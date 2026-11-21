@@ -38,9 +38,8 @@ decided. Raw material for the Week 6 write-up and interviews. Keep entries short
   plumbing across ~60 dependencies before any product feature. This time: managed services, own only the product.
 
 ## Weekly check-ins
-<!-- Weekly review, Sunday (docs/plan.md): What shipped (link)? What did I cut? What slowed me down? Later triage
-     (close, rank top ~5, pull at most one into next week)? Next week's one goal? Kickoff (ADRs, stories, ready) is
-     separate and not logged here. -->
+<!-- Weekly review, Sunday (docs/plan.md): What shipped (link)? What did I cut? What slowed me down? Triage (close,
+     priority + severity, pull into the next milestone what fits). The week's goal is set at kickoff, not here. -->
 
 ### Week 1 check-in (Foundation), 2026-11-20
 **1. What shipped?** https://mixdown-three.vercel.app/
@@ -85,7 +84,7 @@ is the 15-minute check that anonymous sign-ins work with signups disabled.
 **Also for Week 2:** the 1-hour old-repo lessons review (#3), still open. The Week 4 client project is
 lined up (#2 closed).
 
-### Week 2 check-in (Core loop), 2026-11-21 (DRAFT: Ryan's blanks marked TODO)
+### Week 2 check-in (Core loop), 2026-11-21 (DRAFT until the #47 run-through results are in)
 **1. What shipped?** https://mixdown-three.vercel.app/
 - **The v1 loop:** an engineer makes a share link; the client opens it with no account (one click on
   **Listen** → anonymous session → grant), sees a waveform and leaves comments pinned to timestamps or on the
@@ -116,7 +115,7 @@ lined up (#2 closed).
 - Open bug carried over: a red error flickers on the share page for a signed-in engineer (#62).
 
 **3. What slowed me down?**
-- TODO (Ryan): your own take, and anything outside the AI sessions.
+- **Ryan:** not much. Lots of short check-ins on parallel work by Claude, so they were easy hours.
 - Supabase's global "signups off" also blocks anonymous sign-ins, which share links need. A spike and two probes
   before choosing the DB allowlist.
 - Security holes that only show up from the raw API: an allowlisted email could be claimed with a password
@@ -130,29 +129,19 @@ lined up (#2 closed).
   that didn't bound decoded memory, `on delete cascade` that would have erased client comments, an auth test with
   random ids that couldn't fail, a CSRF check that assumed `nextUrl.origin` is the browser's host, and work started
   on a tool-named branch. Playback stopping on post (#72) was a gap in my own spec.
-- **Time:** TODO hours (budget 8–10 h). Done in 2 days, two weeks ahead of the Dec 6 milestone.
+- **Time:** about 6 hours (budget 8–10 h). Done in 2 days, two weeks ahead of the Dec 6 milestone.
 
-**4. Later triage** (43 open `later` issues; AI's suggested ranking, TODO Ryan to confirm or reorder)
-- **Not Later any more: Week 3 stories.** #87 (listen to any version), #90 (current version) and #93 (approve a
-  version) are the detailed stories for epic #10. They should get the Week 3 milestone and lose `later`; they are
-  the week's goal, not pull-ins. Before #93: spike #95 (what approval means when versions change) and the roles
-  ADR #85 (who may approve).
-- **Close or merge:** nothing to close. #65 stays open: spike #73 is done and #65 now holds the decision (an ADR 0010
-  amendment adding `loudness real[]`).
-- **Top 5 Later items, in order:**
-  1. **#71 CI that runs the checks and tests on every push.** 145 pgTAP and 71 E2E tests run only when someone
-     remembers, and Week 3 adds policies on every story. **Suggested pull into Week 3.**
-  2. **#79 Email notification settings.** Week 3 adds email alerts; a minimal off switch should ship with them.
-  3. **#38 Tell the user when a mix file can't be played.** A real client will hit this in Week 4.
-  4. **#23 Captcha / rate limit on anonymous sign-in.** Needed before a real client link is out in the world (Week 4).
-  5. **#25 Edit and delete songs.** The first thing a real engineer will ask for once there are typos and test uploads.
-- **Week 4 watch list (first real client):** #92 download a mix, #39 layout error page, #80 studio name shown to
-  clients, #83 listen-page header, #16 custom domain, #26 orphaned-object cleanup.
-- Everything else stays parked: nothing in Weeks 3–4 depends on it.
+**4. Triage** (43 open `later` issues; decided by Ryan)
+- **Into Week 3:** #87 (listen to any version), #90 (current version), #93 (approve a version): the detailed stories
+  for epic #10. #71 (CI on every push) and #79 (email notification settings, alongside alerts). #65: implement the
+  loudness-based waveform from spike #73 (needs the ADR 0010 amendment the spike proposed).
+- **Stays Later:** #63 (server-side peaks job). #93 still depends on spike #95 and the roles ADR #85, both Later.
+- **Process changes from this review:** no fixed pull-in limit (pull in what fits the budget); the week's goal is
+  set at the kickoff, not here; a weekly kickoff (ADRs, stories, `ready`); triage assigns priority and, for bugs,
+  severity (`docs/plan.md`).
+- Open: #62 (share-page error flash) has no milestone yet.
 
-**5. The single goal for Week 3:** TODO (Ryan). Suggested: an engineer uploads v2 and the client hears it, can
-switch back to v1, and each version keeps its own waveform and comments (#87 + #90). Resolve comments and email
-alerts follow; approval (#93) after its spike and the roles ADR.
+**The goal for Week 3** is set at the Week 3 kickoff.
 
 ## 2026-11-19: Issue #4, magic-link auth (Claude Code)
 - **Asked:** Build #4: invite-only magic-link login, callback, sign-out, protected `/songs`.

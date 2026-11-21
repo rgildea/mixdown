@@ -33,31 +33,53 @@ If you know in advance a week will be lost, move the date now, not later.
 ## How work is tracked
 - **Milestones** = weeks. **Issues** = one session-sized task (≈1–3 h) with a
   "Done when" checklist. Issue template: *What / Out of scope / Done when*.
-- **Labels:** `type:feature`, `type:bug`, `type:chore`, `type:docs`, `later`, `needs-adr`, `blocked`, `epic`,
-  `ready` (passed the Definition of Ready at kickoff; only Ryan adds it).
+- **Labels**, by group (one from each group that applies):
+  - **Type:** `type:feature`, `type:bug`, `type:chore`, `type:docs`, `epic`. Every issue has one.
+  - **Priority:** every open issue except epics, set at triage.
+    - `p1`: next up. The next milestone or the first real client depends on it.
+    - `p2`: soon, within ~2–3 weeks.
+    - `p3`: someday. Fine to stay parked; close freely.
+  - **Severity:** bugs only, set at triage.
+    - `sev:high`: security hole, data loss, or the v1 loop broken on production. Always `p1`, fixed this week
+      whatever the plan.
+    - `sev:medium`: a feature broken or wrong, with a workaround.
+    - `sev:low`: cosmetic or rare.
+  - **State:** `later` (parked: no milestone), `needs-adr`, `blocked`, `ready` (passed the Definition of Ready
+    at kickoff; only Ryan adds it).
 - **Later list:** [`label:later`](../../../issues?q=is%3Aopen+label%3Alater), with no milestone.
   Triaged at every weekly review (step 4 below), never at kickoff.
+- **Triage filters** (bookmark these):
+  - [Needs priority](../../../issues?q=is%3Aissue+is%3Aopen+-label%3Aepic+-label%3Ap1+-label%3Ap2+-label%3Ap3):
+    `is:issue is:open -label:epic -label:p1 -label:p2 -label:p3`
+  - [Bugs without a severity](../../../issues?q=is%3Aissue+is%3Aopen+label%3Atype%3Abug+-label%3Asev%3Ahigh+-label%3Asev%3Amedium+-label%3Asev%3Alow):
+    `is:issue is:open label:type:bug -label:sev:high -label:sev:medium -label:sev:low`
+  - [Backlog by priority](../../../issues?q=is%3Aissue+is%3Aopen+label%3Alater+sort%3Aupdated-asc): `is:issue is:open
+    label:later sort:updated-asc`, oldest-touched first, to re-check `p1`/`p2`.
+  Both "needs" filters should be empty when triage is done.
 - Branch per issue (`w1/2-magic-link-auth`), PR body says `Closes #N`, Vercel preview per PR.
 
 ## Weekly rhythm
-Two meetings, kept separate: the **review** closes a week and decides *what* comes next (including Later triage);
-the **kickoff** opens a week and decides *how* (ADRs, stories, ready). Kickoff doesn't reopen the Later list: an idea
+Two meetings, kept separate: the **review** closes a week, triages the backlog and decides what goes into the next
+milestone; the **kickoff** opens a week and sets its goal and how to get there (ADRs, stories, ready). Kickoff doesn't reopen the Later list: an idea
 that comes up there becomes a `later` issue and waits for the next review.
 
 ## Weekly review (Sunday, 15–20 min, appended to NOTES.md as the week's check-in)
 1. What did I ship? (link)
 2. What did I cut or move to Later?
 3. What slowed me down?
-4. **Later triage.** Review every open `later` issue before choosing next week's goal:
-   - Close what no longer matters, and merge duplicates.
-   - Rank the rest: a short ordered list of the top ~5 in the check-in, with one line on why each matters now.
-   - Consider the top of the list for next week's plan. Pull in at most one (give it the next milestone and drop
-     the `later` label); the rest stay ranked for next Sunday.
-   - Anything the next milestone's goal depends on moves up, whatever its age.
-5. What's next week's one goal? (Usually the next milestone's epic, plus any item pulled in at step 4.)
+4. **Triage.** Work through the two "needs" filters above until both are empty, then the backlog filter:
+   - Close what no longer matters (reason "not planned"), and merge duplicates.
+   - Give every issue a priority, and every bug a severity. Anything the next milestone depends on is `p1`,
+     whatever its age.
+   - Pull into next week what fits its 8–10 h budget alongside the epic: give it the next milestone and drop
+     `later`. No fixed limit. Record what was pulled in and why in the check-in.
+
+The review doesn't set next week's goal; the kickoff does.
 
 ## Weekly kickoff (start of the week, before any story work, ~30 min)
-Input: the goal and pull-ins chosen at the review. Output: an ordered list of `ready` stories in the milestone.
+Input: the milestone (its epic plus what the review pulled in). Output: the week's one goal and an ordered list of
+`ready` stories in the milestone.
+0. **Set the week's one goal**, in one sentence, from the milestone. Write it in the epic's description.
 1. **ADR review.** For the week's epic and pull-ins:
    - Every `needs-adr` issue they depend on gets an ADR drafted (status Proposed) and decided by Ryan, or its
      stories wait for a later week.
