@@ -21,6 +21,11 @@ How to set up a machine, the everyday loop, and every command. Rules for AI tool
    ```bash
    npx playwright install chromium
    ```
+6. Start the app and check it works: open http://localhost:3000, sign in as `dev@example.test`, and
+   click the magic link in Mailpit (http://127.0.0.1:55324).
+   ```bash
+   npm run dev
+   ```
 
 For work against the hosted project you also need:
 - The Supabase CLI logged in and linked to `mixdown-dev` (both per machine):
@@ -48,8 +53,11 @@ Each piece of work starts from a GitHub issue.
    git switch main && git pull
    git switch -c w2/45-waveform && git push -u origin w2/45-waveform
    ```
-2. **Run the stack and app:** `npm run db:start` (safe to re-run; applies migrations pulled since),
-   then `npm run dev`.
+2. **Start the stack, then the app,** and leave the app running while you work (it reloads on save):
+   ```bash
+   npm run db:start   # safe to re-run; applies migrations pulled since
+   npm run dev        # http://localhost:3000
+   ```
 3. **Change the schema, if needed,** only via a migration. Start the migration one of two ways:
    - Writing SQL: `npx supabase migration new <name>`, then write it in `supabase/migrations/`.
    - Prototyped in Studio: capture it **first**, with `npx supabase db diff -f <name>`, before anything below
