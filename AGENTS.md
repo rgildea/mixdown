@@ -40,7 +40,12 @@ Canonical rules for any AI coding tool (Claude Code, Cursor, Codex…). Read `PR
 - `npx supabase migration new <name>`: new SQL migration
 - `npx supabase db push --remote --dry-run`, then without `--dry-run`: apply migrations to the linked
   hosted project. Supabase CLI v3 targets the LOCAL stack by default; hosted needs `--remote`.
-  `npx supabase migration list --remote` shows what's applied where.
+  `npx supabase migration list --remote` shows what's applied where. These use the Supabase CLI login
+  (`npx supabase login`), not 1Password.
+- `npx supabase migration repair --status applied <version> --remote`: record a migration as applied on
+  hosted when its SQL was already run by hand (dry-run `db push` first to see what's pending).
+- `op run --env-file=.env.invite -- npm run invite -- --remote a@b.com`: invite on hosted. `.env.invite`
+  (gitignored) holds 1Password references for `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
 
 ## Gotchas
 - Next.js 16 differs from older training data: read `node_modules/next/dist/docs/`
