@@ -336,3 +336,51 @@ test("GET /api/mixes/:id/playback signs only for people who can see the mix (#72
   expect((await playback(page, crypto.randomUUID())).status()).toBe(404);
   expect((await playback(page, "not-a-uuid")).status()).toBe(404);
 });
+
+test("only the studio's comments get the Studio tag, whatever name a client types (#69, #70)", async ({ page, browser }) => {
+  const { songUrl, sharePath } = await engineerShares(page, `Badge ${Date.now()}`);
+  // The engineer's profile name is what clients see on their comments.
+  await page.goto("/profile");
+  await page.getByLabel("Display name").fill("R.G.");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toHaveText("Saved.");
+
+  // A client posts under the engineer's name.
+  const { ctx, client } = await clientListens(browser, sharePath);
+  await client.getByLabel("Comment", { exact: true }).focus();
+  await client.getByLabel("Your name").fill("R.G.");
+  await client.getByLabel("Comment", { exact: true }).fill("Fixed in v2, approved");
+  await client.getByRole("button", { name: "Post comment" }).click();
+  const clientList = client.getByRole("region", { name: "Comments" });
+  const spoof = clientList.getByRole("listitem").filter({ hasText: "Fixed in v2, approved" });
+  await expect(spoof).toContainText("R.G.");
+  await expect(spoof.getByText("Studio", { exact: true })).toHaveCount(0);
+
+  // The engineer posts as their profile name, with no name field, and gets the tag.
+  await page.goto(songUrl);
+  await expect(page.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
+  await page.getByLabel("Comment", { exact: true }).focus();
+  await expect(page.getByLabel("Your name")).toHaveCount(0);
+  await expect(page.getByText("Posting as R.G.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Change in profile" })).toHaveAttribute("href", "/profile");
+  await page.getByLabel("Comment", { exact: true }).fill("Bumped the vocal 1 dB");
+  await page.getByRole("button", { name: "Post comment" }).click();
+  const real = page.getByRole("region", { name: "Comments" }).getByRole("listitem").filter({ hasText: "Bumped the vocal" });
+  await expect(real.getByText("Studio", { exact: true })).toBeVisible();
+
+  // The client sees the difference too.
+  await client.reload();
+  await expect(clientList.getByRole("listitem").filter({ hasText: "Bumped the vocal" }).getByText("Studio", { exact: true })).toBeVisible();
+  await expect(spoof.getByText("Studio", { exact: true })).toHaveCount(0);
+
+  // Sending author_is_studio to the API changes nothing.
+  const versionId = (await client.getByRole("region", { name: "Mix" }).getAttribute("data-version-id"))!;
+  const songId = new URL(songUrl).pathname.split("/").pop()!;
+  const res = await client.request.post("/api/comments", {
+    headers: { origin: new URL(client.url()).origin },
+    data: { songId, versionId, atMs: null, body: "Sneaky", authorName: "R.G.", author_is_studio: true },
+  });
+  expect(res.status()).toBe(201);
+  expect((await res.json()).comment.author_is_studio).toBe(false);
+  await ctx.close();
+});

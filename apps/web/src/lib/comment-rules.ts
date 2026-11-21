@@ -7,14 +7,24 @@ export const MAX_BODY = 2000;
 export const MAX_NAME = 80;
 
 /** The columns of a CommentRow, for every comments select (the list and the row POST returns). */
-export const COMMENT_COLUMNS = "id, at_ms, body, author_name, created_at";
+export const COMMENT_COLUMNS = "id, at_ms, body, author_name, author_is_studio, created_at";
 
 export type CommentRow = {
   id: string;
   at_ms: number | null;
   body: string;
   author_name: string;
+  /** Set by the database, never from the name: the author is in the song's studio (ADR 0011, #69). */
+  author_is_studio: boolean;
   created_at: string;
+};
+
+/** Who the composer posts as. Never an email. */
+export type Commenter = {
+  /** The pre-filled name ("" if they've never given one). */
+  name: string;
+  /** Engineers post under their profile name (ADR 0011); clients under the name from their last comment. */
+  kind: "engineer" | "client";
 };
 
 /** What POST /api/comments answers: the saved row, or a message to show the commenter. */

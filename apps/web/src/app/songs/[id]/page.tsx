@@ -4,7 +4,7 @@ import { getCurrentWorkspace } from "@/lib/workspace";
 import { getSessionUser } from "@/lib/auth";
 import { presignPlayback } from "@/lib/r2";
 import { MixCard } from "@/components/mix-card";
-import { displayName, getComments } from "@/lib/comments";
+import { getCommenter, getComments } from "@/lib/comments";
 import { LocalDate } from "@/components/local-date";
 import { SharePanel } from "./share-panel";
 import { siteUrl } from "@/lib/site-url";
@@ -68,7 +68,7 @@ export default async function SongPage({ params }: PageProps<"/songs/[id]">) {
           mix={mix}
           audioUrl={audioUrl}
           comments={comments}
-          defaultName={displayName(user)}
+          commenter={await getCommenter(user)}
           postVariant="secondary"
         />
       ) : (

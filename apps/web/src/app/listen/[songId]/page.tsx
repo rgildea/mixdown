@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
 import { presignPlayback } from "@/lib/r2";
 import { MixCard } from "@/components/mix-card";
-import { displayName, getComments } from "@/lib/comments";
+import { getCommenter, getComments } from "@/lib/comments";
 import { EmptyState, Wordmark } from "@/components/ui";
 
 export const metadata: Metadata = { robots: { index: false } };
@@ -45,7 +45,7 @@ export default async function ListenPage({ params }: PageProps<"/listen/[songId]
           mix={mix}
           audioUrl={audioUrl}
           comments={comments}
-          defaultName={displayName(user)}
+          commenter={await getCommenter(user)}
           postVariant="primary"
         />
       ) : (
