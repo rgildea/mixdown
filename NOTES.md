@@ -84,7 +84,7 @@ is the 15-minute check that anonymous sign-ins work with signups disabled.
 **Also for Week 2:** the 1-hour old-repo lessons review (#3), still open. The Week 4 client project is
 lined up (#2 closed).
 
-### Week 2 check-in (Core loop), 2026-11-21 (DRAFT until the #47 run-through results are in)
+### Week 2 check-in (Core loop), 2026-11-21
 **1. What shipped?** https://mixdown-three.vercel.app/
 - **The v1 loop:** an engineer makes a share link; the client opens it with no account (one click on
   **Listen** → anonymous session → grant), sees a waveform and leaves comments pinned to timestamps or on the
@@ -104,7 +104,8 @@ lined up (#2 closed).
 - Tests: pgTAP 19 → 145, Playwright 30 → 71. Every new policy mutation-checked (a loosened policy fails a test).
 - 10 feature PRs merged (#50, #52, #57, #60, #68, #74, #98, plus #56 share-URL fix, #58 + #66 design), the review
   CI (#54), 2 spikes (#49, #96) and 3 docs PRs (#84, #97, #100).
-- Production run-through of the loop: TODO results from #47 (needs the two #98 migrations on hosted first).
+- **The loop works end to end on production** (#47): Ryan ran the checklist by hand; Claude ran it again from the
+  desktop app's browser (engineer UI + client via the raw API, Studio badge spoofing refused, revoke). Results on #47.
 
 **2. What did I cut or move to Later?**
 - Cut from #46 on purpose: no Realtime (refresh to see others' new comments), no editing or deleting comments.
@@ -521,3 +522,21 @@ lined up (#2 closed).
   `profiles_pkey` errors in the DB log after the E2E run). Fixed (2) pgTAP now covers a studio member with no profile
   (keeps the typed name, gets the badge); fails 3 tests with the trigger's null guard removed. **Decided (Ryan):**
   ignore (3) "Change in profile" losing a draft; ADR 0011 accepted (4).
+
+## W2 S6: Production run-through + Week 2 review (#47)
+- **Asked (Ryan):** start #47 (plan first), draft the check-in, then run the Week 2 review; along the way add a Later
+  triage step, a weekly kickoff, priority/severity labels, and fix the bot's lows on the dev-guide PR #84.
+- **Decided (Ryan):** review and kickoff are separate; the week's goal is set at kickoff; no pull-in limit; triage sets
+  `p1`–`p3` and, for bugs, `sev:*`; `ready` gates story work; GitHub's default labels replaced by `type:*` and close
+  reasons. Week 3 gets #87, #90, #93, #71, #79 and #65 (loudness waveform); #63 stays Later; #62 unplanned.
+- **Done:** every open issue labelled (type, needs-adr, priority; #62 sev:low); both triage filters empty.
+- **Production run (Claude):** from the Claude desktop app's built-in browser on Ryan's Mac, after he signed it in. The
+  cloud session can't reach production (egress proxy). Generated the test WAV in the page and set it on the file input,
+  so no real music was used. The client side ran through the raw API with an in-memory anonymous session, because the
+  built-in browser has one cookie jar and the engineer had to stay signed in.
+- **AI got wrong:** advised Ryan to run `migration repair` after a hand-run migration without first checking that hosted
+  matched the file (the bot caught it on #84). Lost the client's token on a page reload, so "the existing client is cut
+  off after revoke" wasn't checked on production (pgTAP covers it). First suggested closing #65 as a duplicate of #73;
+  the spike made #65 the decision issue instead.
+- Not verified: the home page's new line visually (needs the local stack); the client UI on production by Claude.
+
