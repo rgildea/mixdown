@@ -392,3 +392,17 @@ lined up (#2 closed).
   be changed after the first comment; now "Posting as … · Change name". (low) `author_name` can be spoofed by anyone
   with the link: Ryan filed it as later #69 (server-derived Studio badge), plus #70 (engineer profile to set the name
   up front). **AI got wrong:** chose cascade by habit without thinking about throwaway anonymous users.
+
+## Spike #73: loudness-based waveform (for #65)
+- **Asked:** research computing waveform bars from RMS or short-term loudness instead of sample peaks, libraries
+  welcome. Spike doc + prototype in `docs/spikes/2026-11-21-loudness-waveform/`; no production code changed.
+- **Found:** per-slice K-weighted (BS.1770) loudness in a 400 ms window, on a dB scale relative to the track (adaptive
+  8–24 dB window), shows sections that sample peaks hide. Our ~40-line analyzer matches `ffmpeg ebur128` within 0.1 LU.
+  It fits the existing upload scan (300 MB WAV: 2.5 s vs 1.5 s), but chunks hit 50–60 ms, so 2 MB chunks or a Worker.
+  No library fits better: they need a fully decoded file or give whole-file numbers only.
+- **Proposed (RG to decide):** ADR 0010 amendment with a nullable `mix_versions.loudness real[]`; display falls back
+  to peaks.
+- **AI got wrong (caught in the prototype):** the first synthetic "cymbal wash" was a random walk, all subsonic energy,
+  which made the chorus look quieter; and the first master was squashed to 1 LU LRA. Both regenerated.
+- Not verified: real music (music downloads are blocked in the cloud session; RG to run `render.mjs` on the #65 file),
+  Safari/Firefox timings, a Web Worker version.
