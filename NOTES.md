@@ -400,11 +400,15 @@ lined up (#2 closed).
   name), so Next re-rendered the route; the page re-signed the audio URL and the new `src` reloaded `<audio>`.
 - **Built:** `POST /api/comments` Route Handler (same `checkComment`, same RLS-checked insert, returns the row), called
   with `fetch` from `MixReview`; the Server Action is gone. The Route Handler checks `Origin` and a JSON content type
-  itself, since Server Actions did that for us. `MixReview` keeps the first audio URL for the page view, so any other
+  itself (against the Host / x-forwarded-host header, like Server Actions), since Server Actions did that for us. `MixReview` keeps the first audio URL for the page view, so any other
   refresh can't stop playback either (MixCard keys it by version). `COMMENT_COLUMNS` shared by both selects (asked by
   the #69/#70 thread).
 - **Tests:** E2E plays the mix, posts twice (first post saves the name), asserts no RSC/Server Action request, same
   `<audio>` and URL, never paused, time kept advancing, comment in list and pin; a second test checks the endpoint
   refuses a cross-site Origin, a form post, and no session.
 - Not verified: Safari/Firefox, hosted (the comments migration may not be applied there yet). A page left open past
-  the URL's 1 h expiry still needs a reload, as before.
+  the URL's 1 h expiry now needs a reload (before, any re-render happened to re-sign it).
+- **Bot review of #74:** (medium) the first CSRF check compared Origin with `nextUrl.origin`, which outside Vercel is the
+  configured hostname, so posts from 127.0.0.1, a LAN IP or a reverse proxy got 403 (reproduced with curl). Now compares
+  the Origin's host with the Host header; E2E covers 127.0.0.1. (low) the frozen audio URL: noted, not changed.
+  **AI got wrong:** assumed `nextUrl.origin` reflects the browser's host.

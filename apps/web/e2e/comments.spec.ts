@@ -218,4 +218,12 @@ test("POST /api/comments refuses cross-site requests and requests without a sess
   expect(asForm.status()).toBe(403);
   const noSession = await request.post("/api/comments", { data: body, headers: { origin: "http://localhost:3000" } });
   expect(noSession.status()).toBe(401);
+  // Same origin at another hostname (127.0.0.1, a LAN IP) passes the check: it compares with the Host header.
+  const otherHost = await request.post("http://127.0.0.1:3000/api/comments", {
+    data: body,
+    headers: { origin: "http://127.0.0.1:3000" },
+  });
+  expect(otherHost.status()).toBe(401);
+  const missing = await request.post("/api/comments", { data: body });
+  expect(missing.status()).toBe(403);
 });

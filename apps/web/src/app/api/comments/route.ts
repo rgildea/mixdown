@@ -13,11 +13,26 @@ import { checkComment, COMMENT_COLUMNS, type CommentResult } from "@/lib/comment
 
 const json = (body: CommentResult, status = 200) => Response.json(body, { status });
 
+/**
+ * The browser's Origin names the host the request was sent to, as Server Actions check it. Compare with the
+ * Host header (or the proxy's x-forwarded-host), not `nextUrl.origin`: outside Vercel that's the server's
+ * configured hostname, so 127.0.0.1, a LAN IP or a reverse proxy would be refused.
+ */
+function sameOrigin(request: NextRequest): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin) return false;
+  const host = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() || request.headers.get("host");
+  try {
+    return host !== null && new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
 export async function POST(request: NextRequest) {
   // Server Actions check the Origin for us; a Route Handler must do it itself (CSRF). The JSON content
   // type also means a cross-site form can't post here, and a cross-site fetch needs a preflight.
-  const origin = request.headers.get("origin");
-  if (origin !== request.nextUrl.origin || !request.headers.get("content-type")?.startsWith("application/json")) {
+  if (!sameOrigin(request) || !request.headers.get("content-type")?.startsWith("application/json")) {
     return json({ ok: false, error: "Invalid request." }, 403);
   }
 
