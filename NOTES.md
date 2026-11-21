@@ -461,3 +461,12 @@ lined up (#2 closed).
   `profiles_pkey` errors in the DB log after the E2E run). Fixed (2) pgTAP now covers a studio member with no profile
   (keeps the typed name, gets the badge); fails 3 tests with the trigger's null guard removed. **Decided (Ryan):**
   ignore (3) "Change in profile" losing a draft; ADR 0011 accepted (4).
+
+### 2026-11-21: #86 competitive analysis spike
+- **Asked:** compare Mixup, Samply, Pibox, Filepass, Dropbox Replay, DISCO and others on versions, approval, loudness
+  matching, sharing, downloads, payment and pricing; recommend for #85, #87, #89–#94. Docs only, 2-hour timebox.
+- **Got:** `docs/research/2026-11-competitive-analysis.md`. Engineer-focused newcomers (Mixrounds, Soneam, ClearMix,
+  Opusonix) already ship loudness-matched A/B, approval and pay-to-download; in none of the dedicated review tools read does a client need an account or pay.
+- **AI got wrong / limits:** competitor sites were blocked from the cloud container, so pages were read through a web
+  fetch tool; some facts come from third-party listings or competitors' posts (marked). Mixup's "starred current
+  version" wasn't found on its public pages. No trial accounts used.
