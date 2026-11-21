@@ -14,7 +14,7 @@ export default async function ProfilePage() {
   return (
     <main className="flex flex-col gap-6">
       <PageHeader title="Profile" meta="How you appear to clients." />
-      <Card aria-label="Display name">
+      <Card aria-label="Name" className="max-w-md">
         <ProfileForm name={name} />
       </Card>
     </main>

@@ -297,6 +297,16 @@ export function MixReview({ header, songId, mix, audioUrl, comments: initial, co
                     </span>
                   )}
                   <span className="font-medium">{c.author_name}</span>
+                  {c.author_is_studio && (
+                    // From the database (ADR 0011), never from the name: a client can type the engineer's name
+                    // but can't get this tag.
+                    <span
+                      title="Posted by the studio"
+                      className="rounded-control bg-surface-raised px-1.5 py-px text-xs font-medium leading-4 text-subtle ring-1 ring-line ring-inset"
+                    >
+                      Studio
+                    </span>
+                  )}
                 </div>
                 <p className="whitespace-pre-wrap break-words">{c.body}</p>
               </li>

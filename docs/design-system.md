@@ -172,7 +172,10 @@ mono `accent-text` on `accent-surface`, `accent-line` ring); × makes it a whole
 draft's time, never playback; clicking the waveform or a comment seeks and never starts playback. "Post comment"
 is `primary` on the listen page (the view's main action) and `secondary` on the song page. ⌘/Ctrl+Enter posts, Esc
 cancels. In the list, a comment's time is a seek button in the same pill style; whole-mix comments show a
-`surface-raised` "Whole mix" tag and come first. The selected comment gets `accent-surface`.
+`surface-raised` "Whole mix" tag and come first. The selected comment gets `accent-surface`. Comments from the song's studio show a **Studio** tag after the author's
+name (`rounded-control`, `surface-raised`, `text-xs font-medium` `subtle`, 1px `line` ring: the neutral StatusBadge
+look). It comes from `comments.author_is_studio`, set by the database (ADR 0011), never from the name. An engineer's
+"Posting as" line links to their profile instead of offering "Change name".
 
 Don't restyle a component by passing a conflicting utility in `className` (e.g. a second text colour):
 `cx()` joins classes without merging them, so Tailwind's CSS order decides which wins. Add a variant or
@@ -190,6 +193,9 @@ Components are plain Tailwind and React, with no component library (PROJECT.md).
   `Card` (link in a read-only mono `Input`, secondary Copy link, `danger-link` Revoke).
 - **Share redeem** (`/s/[token]`): centered `text-title`, one `muted` line, a `lg` primary "Listen".
 - **Listen** (`/listen/[songId]`): `Wordmark`, title, the mix `Card` (with a primary "Post comment"), the Comments `Card`.
+- **Profile** (`/profile`): `PageHeader` ("How you appear to clients."), a `Card` with the display name `Field` and a
+  primary Save. The engineer header (`SiteHeader`: wordmark, Profile link, mono email, Sign out) is shared by
+  `/songs` and `/profile`.
 
 ## Changing the system
 
