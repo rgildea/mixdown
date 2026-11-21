@@ -38,7 +38,8 @@ decided. Raw material for the Week 6 write-up and interviews. Keep entries short
   plumbing across ~60 dependencies before any product feature. This time: managed services, own only the product.
 
 ## Weekly check-ins
-<!-- Sunday: What shipped (link)? What did I cut? What slowed me down? Next week's one goal? -->
+<!-- Sunday (docs/plan.md): What shipped (link)? What did I cut? What slowed me down? Later triage (close, rank top ~5,
+     pull at most one into next week)? Next week's one goal? -->
 
 ### Week 1 check-in (Foundation), 2026-11-20
 **1. What shipped?** https://mixdown-three.vercel.app/
@@ -106,7 +107,7 @@ lined up (#2 closed).
   copy (#61), staging database (#64), light-theme E2E (#67), set-based RLS helpers (#53), loud-master waveform (#65).
 - Cut from #46 on purpose: no Realtime (refresh to see new comments), no editing or deleting comments.
 - **Pulled forward from Later:** visual design (#28), the one Later item for the week. It also made dark mode the
-  default, so #17 (dark mode) can be closed.
+  default, so #17 (dark mode) is closed.
 - Open bug carried over: a red error flickers on the share page for a signed-in engineer (#62).
 
 **3. What slowed me down?**
@@ -122,7 +123,22 @@ lined up (#2 closed).
   tool-named branch.
 - **Time:** TODO hours (budget 8–10 h). Done in 2 days, two weeks ahead of the Dec 6 milestone.
 
-**4. The single goal for Week 3:** TODO (Ryan). The plan says: multiple versions per song, resolve comments, email
+**4. Later triage** (33 open `later` issues; AI's suggested ranking, TODO Ryan to confirm or reorder)
+- **Close or merge:** #65 and #73 are the same question (a waveform that shows a loud master's dynamics); keep the
+  spike #73 and close #65. #17 (dark mode) was already closed by the design system.
+- **Top 5, in order:**
+  1. **#71 CI that runs the checks and tests on every push.** Nothing runs `db:test` or E2E on a PR today, and the
+     bot review said so. Every Week 3 story adds policies, so this pays back immediately. **Suggested pull into Week 3.**
+  2. **#79 Email notification settings.** Week 3 adds email alerts; the off switch should ship with them, at least
+     a minimal one.
+  3. **#38 Tell the user when a mix file can't be played.** A real client will hit this in Week 4.
+  4. **#23 Captcha / rate limit on anonymous sign-in.** Needed before a real client link is out in the world (Week 4).
+  5. **#25 Edit and delete songs.** The first thing a real engineer will ask for once there are typos and test uploads.
+- **Week 4 watch list (first real client):** #39 layout error page, #80 studio name shown to clients, #16 custom domain,
+  #26 orphaned-object cleanup.
+- Everything else stays parked: nice to have, but nothing in Weeks 3–4 depends on it.
+
+**5. The single goal for Week 3:** TODO (Ryan). The plan says: multiple versions per song, resolve comments, email
 alerts. Suggestion: versions first (upload v2, comments stay with their version), since resolving and alerts build on it.
 
 ## 2026-11-19: Issue #4, magic-link auth (Claude Code)

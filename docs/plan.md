@@ -35,10 +35,17 @@ If you know in advance a week will be lost, move the date now, not later.
   "Done when" checklist. Issue template: *What / Out of scope / Done when*.
 - **Labels:** `type:feature`, `type:bug`, `type:chore`, `type:docs`, `later`, `needs-adr`, `blocked`.
 - **Later list:** [`label:later`](../../../issues?q=is%3Aopen+label%3Alater), with no milestone.
-  Triage at the Sunday check-in: pull at most one into the next week, close the rest freely.
+  Triaged at every Sunday check-in (step 4 below).
 - Branch per issue (`w1/2-magic-link-auth`), PR body says `Closes #N`, Vercel preview per PR.
 
-## Weekly check-in (Sunday, 15 min, appended to NOTES.md)
+## Weekly check-in (Sunday, 15–20 min, appended to NOTES.md)
 1. What did I ship? (link)
-2. What's next week's one goal?
-3. What am I cutting?
+2. What did I cut or move to Later?
+3. What slowed me down?
+4. **Later triage.** Review every open `later` issue before choosing next week's goal:
+   - Close what no longer matters, and merge duplicates.
+   - Rank the rest: a short ordered list of the top ~5 in the check-in, with one line on why each matters now.
+   - Consider the top of the list for next week's plan. Pull in at most one (give it the next milestone and drop
+     the `later` label); the rest stay ranked for next Sunday.
+   - Anything the next milestone's goal depends on moves up, whatever its age.
+5. What's next week's one goal?
