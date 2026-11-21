@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
-import { Button, Card, cx, ErrorText, Input } from "@/components/ui";
+import { Button, ButtonLink, Card, cx, ErrorText, Input } from "@/components/ui";
 import { WaveformPlayer } from "@/components/waveform-player";
-import { addComment } from "@/lib/comment-actions";
-import { byTimeline, formatTimecode, MAX_BODY, MAX_NAME, type CommentRow } from "@/lib/comment-rules";
+import { useFreshAudioUrl } from "@/components/use-fresh-audio-url";
+import { byTimeline, formatTimecode, MAX_BODY, MAX_NAME, type Commenter, type CommentResult, type CommentRow } from "@/lib/comment-rules";
 
 type Mix = { id: string; original_filename: string; duration_ms: number | null; peaks: number[] | null };
 
@@ -14,8 +14,8 @@ type Props = {
   mix: Mix;
   audioUrl: string;
   comments: CommentRow[];
-  /** The name saved on this user from their last comment ("" if they've never commented). */
-  defaultName: string;
+  /** Who posts: an engineer (profile name) or a client (the name from their last comment). */
+  commenter: Commenter;
   /** "primary" where commenting is the view's main action (the client's listen page). */
   postVariant: "primary" | "secondary";
 };
@@ -27,17 +27,21 @@ type Props = {
  *   timecode), and a seek also re-adds a time the commenter had cleared.
  * - The pill's × clears the time: the comment is then on the whole mix.
  */
-export function MixReview({ header, songId, mix, audioUrl, comments: initial, defaultName, postVariant }: Props) {
+export function MixReview({ header, songId, mix, audioUrl, comments: initial, commenter, postVariant }: Props) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
+  // Each server render signs a new audio URL. Keep the first one for this page view (a new src from a
+  // re-render would reload <audio> and stop playback), and re-sign it in place when it expires (#72).
+  // A new mix re-mounts this component (MixCard keys it by version).
+  const { src, failed: audioFailed, restoring } = useFreshAudioUrl(audioRef, mix.id, audioUrl);
   const [comments, setComments] = useState(() => initial.toSorted(byTimeline));
   const [drafting, setDrafting] = useState(false);
   const [draftAt, setDraftAt] = useState<number | null>(null);
   const [body, setBody] = useState("");
-  const [name, setName] = useState(defaultName);
+  const [name, setName] = useState(commenter.name);
   // The name field shows until a name is saved; after that "Posting as … · Change" reopens it.
-  const [editingName, setEditingName] = useState(defaultName === "");
+  const [editingName, setEditingName] = useState(commenter.name === "");
   const [pillHot, setPillHot] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -54,10 +58,12 @@ export function MixReview({ header, songId, mix, audioUrl, comments: initial, de
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
-    const onSeeking = () => draftingRef.current && setDraftAt(Math.floor(audio.currentTime * 1000));
+    // Putting the position back after a URL refresh isn't the listener's seek.
+    const onSeeking = () =>
+      draftingRef.current && !restoring.current && setDraftAt(Math.floor(audio.currentTime * 1000));
     audio.addEventListener("seeking", onSeeking);
     return () => audio.removeEventListener("seeking", onSeeking);
-  }, []);
+  }, [restoring]);
 
   function startDraft() {
     if (drafting) return;
@@ -89,7 +95,13 @@ export function MixReview({ header, songId, mix, audioUrl, comments: initial, de
     start(async () => {
       setError(null);
       try {
-        const r = await addComment({ songId, versionId: mix.id, atMs: draftAt, body, authorName: name });
+        // A plain fetch, not a Server Action: nothing re-renders the page, so playback carries on (#72).
+        const res = await fetch("/api/comments", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ songId, versionId: mix.id, atMs: draftAt, body, authorName: name }),
+        });
+        const r = (await res.json()) as CommentResult;
         if (!r.ok) {
           setError(r.error);
           return;
@@ -116,10 +128,10 @@ export function MixReview({ header, songId, mix, audioUrl, comments: initial, de
 
   return (
     <>
-      <Card aria-label="Mix">
+      <Card aria-label="Mix" data-version-id={mix.id}>
         {header}
         <WaveformPlayer
-          src={audioUrl}
+          src={src}
           label={`Play ${mix.original_filename}`}
           peaks={mix.peaks}
           durationMs={mix.duration_ms}
@@ -133,6 +145,7 @@ export function MixReview({ header, songId, mix, audioUrl, comments: initial, de
             if (c) select(c);
           }}
         />
+        {audioFailed && <ErrorText>Couldn&apos;t load the audio. Reload the page to keep listening.</ErrorText>}
 
         <form
           aria-label="New comment"
@@ -160,9 +173,16 @@ export function MixReview({ header, songId, mix, audioUrl, comments: initial, de
           {drafting && !editingName && (
             <p className="text-sm text-subtle">
               Posting as <span className="font-medium text-foreground">{name}</span> ·{" "}
-              <Button variant="link" size="sm" onClick={() => setEditingName(true)}>
-                Change name
-              </Button>
+              {commenter.kind === "engineer" ? (
+                // An engineer's name is their profile's (ADR 0011): change it there, not per comment.
+                <ButtonLink href="/profile" variant="link" size="sm">
+                  Change in profile
+                </ButtonLink>
+              ) : (
+                <Button variant="link" size="sm" onClick={() => setEditingName(true)}>
+                  Change name
+                </Button>
+              )}
             </p>
           )}
 
@@ -277,6 +297,16 @@ export function MixReview({ header, songId, mix, audioUrl, comments: initial, de
                     </span>
                   )}
                   <span className="font-medium">{c.author_name}</span>
+                  {c.author_is_studio && (
+                    // From the database (ADR 0011), never from the name: a client can type the engineer's name
+                    // but can't get this tag.
+                    <span
+                      title="Posted by the studio"
+                      className="rounded-control bg-surface-raised px-1.5 py-px text-xs font-medium leading-4 text-subtle ring-1 ring-line ring-inset"
+                    >
+                      Studio
+                    </span>
+                  )}
                 </div>
                 <p className="whitespace-pre-wrap break-words">{c.body}</p>
               </li>

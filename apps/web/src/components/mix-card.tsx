@@ -1,5 +1,5 @@
 import { MixReview } from "@/components/mix-review";
-import type { CommentRow } from "@/lib/comment-rules";
+import type { Commenter, CommentRow } from "@/lib/comment-rules";
 import { formatBytes } from "@/lib/upload-rules";
 import { formatDuration } from "@/lib/waveform-rules";
 
@@ -21,18 +21,20 @@ export function MixCard({
   mix,
   audioUrl,
   comments,
-  defaultName,
+  commenter,
   postVariant,
 }: {
   songId: string;
   mix: Mix;
   audioUrl: string;
   comments: CommentRow[];
-  defaultName: string;
+  commenter: Commenter;
   postVariant: "primary" | "secondary";
 }) {
   return (
+    // Keyed by version: a new mix starts a fresh player and composer.
     <MixReview
+      key={mix.id}
       header={
         <div className="flex items-baseline justify-between gap-4">
           <p className="truncate font-medium">{mix.original_filename}</p>
@@ -46,7 +48,7 @@ export function MixCard({
       mix={mix}
       audioUrl={audioUrl}
       comments={comments}
-      defaultName={defaultName}
+      commenter={commenter}
       postVariant={postVariant}
     />
   );

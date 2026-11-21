@@ -1,4 +1,4 @@
-// Comment rules shared by the browser (the composer) and the server (addComment). Issue #46.
+// Comment rules shared by the browser (the composer) and the server (POST /api/comments). Issue #46.
 // The database enforces the same bounds with CHECK constraints.
 
 import { MAX_DURATION_MS } from "./waveform-rules";
@@ -6,19 +6,35 @@ import { MAX_DURATION_MS } from "./waveform-rules";
 export const MAX_BODY = 2000;
 export const MAX_NAME = 80;
 
+/** The columns of a CommentRow, for every comments select (the list and the row POST returns). */
+export const COMMENT_COLUMNS = "id, at_ms, body, author_name, author_is_studio, created_at";
+
 export type CommentRow = {
   id: string;
   at_ms: number | null;
   body: string;
   author_name: string;
+  /** Set by the database, never from the name: the author is in the song's studio (ADR 0011, #69). */
+  author_is_studio: boolean;
   created_at: string;
 };
+
+/** Who the composer posts as. Never an email. */
+export type Commenter = {
+  /** The pre-filled name ("" if they've never given one). */
+  name: string;
+  /** Engineers post under their profile name (ADR 0011); clients under the name from their last comment. */
+  kind: "engineer" | "client";
+};
+
+/** What POST /api/comments answers: the saved row, or a message to show the commenter. */
+export type CommentResult = { ok: true; comment: CommentRow } | { ok: false; error: string };
 
 export type NewComment = { songId: string; versionId: string; atMs: number | null; body: string; authorName: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Validates untrusted input (Server Action arguments). Returns a trimmed copy, or an error message. */
+/** Validates untrusted input (the POST /api/comments body). Returns a trimmed copy, or an error message. */
 export function checkComment(input: unknown): NewComment | { error: string } {
   if (typeof input !== "object" || input === null) return { error: "Invalid comment." };
   const { songId, versionId, atMs, body, authorName } = input as Record<string, unknown>;

@@ -450,3 +450,72 @@ alerts. Suggestion: versions first (upload v2, comments stay with their version)
   be changed after the first comment; now "Posting as … · Change name". (low) `author_name` can be spoofed by anyone
   with the link: Ryan filed it as later #69 (server-derived Studio badge), plus #70 (engineer profile to set the name
   up front). **AI got wrong:** chose cascade by habit without thinking about throwaway anonymous users.
+
+## W2 bug: posting a comment stopped playback (#72)
+- **Asked (Ryan):** file it as a bug (a UX gap in the #46 spec: nothing said playback must survive a post) and fix it
+  now; posting should be a background request with no page reload.
+- **Cause (confirmed with a failing E2E on main):** the `addComment` Server Action wrote cookies (saving the display
+  name), so Next re-rendered the route; the page re-signed the audio URL and the new `src` reloaded `<audio>`.
+- **Built:** `POST /api/comments` Route Handler (same `checkComment`, same RLS-checked insert, returns the row), called
+  with `fetch` from `MixReview`; the Server Action is gone. The Route Handler checks `Origin` and a JSON content type
+  itself (against the Host / x-forwarded-host header, like Server Actions), since Server Actions did that for us. `MixReview` keeps the first audio URL for the page view, so any other
+  refresh can't stop playback either (MixCard keys it by version). `COMMENT_COLUMNS` shared by both selects (asked by
+  the #69/#70 thread).
+- **Tests:** E2E plays the mix, posts twice (first post saves the name), asserts no RSC/Server Action request, same
+  `<audio>` and URL, never paused, time kept advancing, comment in list and pin; a second test checks the endpoint
+  refuses a cross-site Origin, a form post, and no session.
+- Not verified: Safari/Firefox, hosted (the comments migration may not be applied there yet). A page left open past
+  the URL's 1 h expiry now needs a reload (before, any re-render happened to re-sign it).
+- **Bot review of #74:** (medium) the first CSRF check compared Origin with `nextUrl.origin`, which outside Vercel is the
+  configured hostname, so posts from 127.0.0.1, a LAN IP or a reverse proxy got 403 (reproduced with curl). Now compares
+  the Origin's host with the Host header; E2E covers 127.0.0.1. (low) the frozen audio URL could expire mid-review.
+- **Asked (Ryan):** fix the low too: when the URL is expired, fetch a new one and update the player in place.
+  **Built:** `GET /api/mixes/:id/playback` (RLS-checked read of the version, then sign; 401/404) and
+  `useFreshAudioUrl`: re-signs before playing or seeking a URL older than 50 min, and on an audio load error; keeps the
+  position and play state, doesn't move a draft's time; a second error within 30 s shows "Reload the page".
+  **AI got wrong:** two URLs signed in the same second are identical, so swapping `src` did nothing; now it calls
+  `load()` then. E2E: Playwright `clock.setFixedTime` for the 51-minute case, a route that 403s the first audio request.
+  **AI got wrong:** assumed `nextUrl.origin` reflects the browser's host.
+- **Bot review of the re-signing (1 medium, 3 low):** (medium) the endpoint's auth test used random ids, so it couldn't
+  fail; now a real version: owner 200, a client with an active link 200, another studio 404, a client after revoke 404,
+  and it fails (404 expected, 200 received) with the mix_versions select policy loosened to `true`. (low) a fresh URL
+  that also failed left the hook `busy` forever with no message; fixed, with an E2E that failed on the old hook. (low)
+  ADR 0003 updated with a changelog row. (low) clients can re-sign any version they can read:
+  **Decided (Ryan):** allowed, recorded in ADR 0003.
+
+## Spike #73: loudness-based waveform (for #65)
+- **Asked:** research computing waveform bars from RMS or short-term loudness instead of sample peaks, libraries
+  welcome. Spike doc + prototype in `docs/spikes/2026-11-21-loudness-waveform/`; no production code changed.
+- **Found:** per-slice K-weighted (BS.1770) loudness in a 400 ms window, on a dB scale relative to the track (adaptive
+  8–24 dB window), shows sections that sample peaks hide. Our ~40-line analyzer matches `ffmpeg ebur128` within 0.1 LU.
+  It fits the existing upload scan (300 MB WAV: 2.5 s vs 1.5 s), but chunks hit 50–60 ms, so 2 MB chunks or a Worker.
+  No library fits better: they need a fully decoded file or give whole-file numbers only.
+- **Proposed (RG to decide):** ADR 0010 amendment with a nullable `mix_versions.loudness real[]`; display falls back
+  to peaks.
+- **AI got wrong (caught in the prototype):** the first synthetic "cymbal wash" was a random walk, all subsonic energy,
+  which made the chorus look quieter; and the first master was squashed to 1 LU LRA. Both regenerated.
+- Not verified: real music (music downloads are blocked in the cloud session; RG to run `render.mjs` on the #65 file),
+  Safari/Firefox timings, a Web Worker version.
+
+## W2: Engineer profile + Studio badge (#70, #69)
+- **Asked (Ryan):** pull #69 and #70 out of `later` into Week 2, plan them together, show the plan first. Approved
+  ("go ahead and implement the profile page"); built the badge too, as planned, in its own commit.
+- **Decided:** ADR 0011 (Proposed). `public.profiles` holds an engineer's display name (self-only RLS, anonymous users
+  can't have one, only `display_name` writable, backfilled from user metadata). `comments.author_is_studio` is a stored
+  column set by a `BEFORE INSERT` trigger from workspace membership (not a view: cheaper reads, and the badge survives
+  the author leaving). The trigger also sets an engineer's `author_name` from their profile. Clients keep their name
+  in user metadata.
+- **Built:** `/profile` page (Server Action), shared `SiteHeader` with a Profile link, composer shows "Posting as … ·
+  Change in profile" for engineers, Studio tag in the comment list (neutral StatusBadge look).
+- **Tests:** pgTAP `profiles.test.sql`, `studio_badge.test.sql`; each confirmed failing with its policy/trigger
+  loosened (badge trigger trusting grant holders: 4 failures). E2E `profile.spec.ts` and a Studio tag test in
+  `comments.spec.ts` (client using the engineer's name, raw API with `author_is_studio: true`). Full suite: 71 passed.
+- **AI got wrong:** a profile upsert would send `user_id`, which isn't in the column grant; now update-then-insert.
+  The profile Card's aria-label clashed with the field label in Playwright.
+- Also filed `later` issues for the profile page (#75–#82) and the listen-page header (#83); closed #17.
+- Not verified: hosted (both migrations need the comments migration applied first), Safari/Firefox.
+- **Bot review of #98 (4 low):** fixed (1) every engineer comment tried a profile insert that failed on the primary key;
+  now `upsert … ignoreDuplicates` (insert … on conflict do nothing: no error, still only `display_name` sent; no
+  `profiles_pkey` errors in the DB log after the E2E run). Fixed (2) pgTAP now covers a studio member with no profile
+  (keeps the typed name, gets the badge); fails 3 tests with the trigger's null guard removed. **Decided (Ryan):**
+  ignore (3) "Change in profile" losing a draft; ADR 0011 accepted (4).
