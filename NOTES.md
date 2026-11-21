@@ -94,20 +94,24 @@ lined up (#2 closed).
 - Share links: one active per song, re-copyable, revocable; revoking cuts the client off from audio and comments.
 - Waveform from 2,000 peaks measured in the engineer's browser during upload (ADR 0010): shows instantly, and
   the audio still streams by range requests. A 300 MB WAV uploads with no visible jank.
+- Comments post in the background: playback never stops, and an expired audio URL is re-signed in place (#72).
+- Engineer profiles with a display name, and a **Studio** badge on engineer comments set by the database, so a
+  client can't pass as the studio (ADR 0011, #69, #70).
 - The "Control room" design system: dark-first with an equal light theme, tokens and our own components.
 - A review bot we can trust: project-specific prompt, Opus, every push re-reviewed, canary-tested on #55
-  (caught 3 of 3 planted bugs).
-- Tests: pgTAP 19 → 118, Playwright 30 → 62. Every new policy mutation-checked (a loosened policy fails a test).
-- 8 feature PRs merged (#50, #52, #57, #60, #68, plus #56 share-URL fix, #58 + #66 design), and the review CI (#54).
-- Production run-through of the loop: TODO results from #47.
+  (caught 3 of 3 planted bugs). A developer guide (`docs/development.md`) and a refreshed README.
+- Spike: a loudness-based waveform (#73) shows the sections a loud master's peaks hide; the decision is on #65.
+- Tests: pgTAP 19 → 145, Playwright 30 → 71. Every new policy mutation-checked (a loosened policy fails a test).
+- 10 feature PRs merged (#50, #52, #57, #60, #68, #74, #98, plus #56 share-URL fix, #58 + #66 design), the review
+  CI (#54), 2 spikes (#49, #96) and 3 docs PRs (#84, #97, #100).
+- Production run-through of the loop: TODO results from #47 (needs the two #98 migrations on hosted first).
 
 **2. What did I cut or move to Later?**
-- New Later issues: Studio badge so `author_name` can't be spoofed (#69), engineer profile name (#70), CI that
-  runs the tests (#71), server-side peaks job (#63, needs an ADR), link expiry (#59), "You already have access"
-  copy (#61), staging database (#64), light-theme E2E (#67), set-based RLS helpers (#53), loud-master waveform (#65).
-- Cut from #46 on purpose: no Realtime (refresh to see new comments), no editing or deleting comments.
-- **Pulled forward from Later:** visual design (#28), the one Later item for the week. It also made dark mode the
-  default, so #17 (dark mode) is closed.
+- Cut from #46 on purpose: no Realtime (refresh to see others' new comments), no editing or deleting comments.
+- **Pulled forward from Later:** visual design (#28), engineer profile (#70) and the Studio badge (#69). Three, not
+  one, and the week still finished early. #17 (dark mode) closed by the design system.
+- The Later list grew from 17 to 43: Week 2 follow-ups (#53, #59, #61, #63, #64, #67, #71), profile ideas (#75–#83),
+  and Ryan's Week 3+ brainstorm (#85–#95: roles, versions, current version, approval, downloads, payment gate).
 - Open bug carried over: a red error flickers on the share page for a signed-in engineer (#62).
 
 **3. What slowed me down?**
@@ -117,29 +121,37 @@ lined up (#2 closed).
 - Security holes that only show up from the raw API: an allowlisted email could be claimed with a password
   signup; a member could un-revoke a link; anonymous sign-in in a Server Action put every client behind one
   shared 30/hour limit. Found by the independent review and the bot, not by the AI that wrote the code.
+- Hosted migrations lag behind `main`: each merge needs a manual `db push` from the Mac, so production (and the
+  run-through) waits on it.
+- Review loops: the bot found real bugs on every feature PR, but on a docs PR (#84) it took three rounds of lows.
 - AI mistakes I had to catch: two more vacuous tests (an "attack" that inserted nothing), a songs policy that broke
   `insert … returning`, a silent `localhost` fallback in production share links (I found it on production), size caps
-  that didn't bound decoded memory, `on delete cascade` that would have erased client comments, and work started on a
-  tool-named branch.
+  that didn't bound decoded memory, `on delete cascade` that would have erased client comments, an auth test with
+  random ids that couldn't fail, a CSRF check that assumed `nextUrl.origin` is the browser's host, and work started
+  on a tool-named branch. Playback stopping on post (#72) was a gap in my own spec.
 - **Time:** TODO hours (budget 8–10 h). Done in 2 days, two weeks ahead of the Dec 6 milestone.
 
-**4. Later triage** (33 open `later` issues; AI's suggested ranking, TODO Ryan to confirm or reorder)
-- **Close or merge:** #65 and #73 are the same question (a waveform that shows a loud master's dynamics); keep the
-  spike #73 and close #65. #17 (dark mode) was already closed by the design system.
-- **Top 5, in order:**
-  1. **#71 CI that runs the checks and tests on every push.** Nothing runs `db:test` or E2E on a PR today, and the
-     bot review said so. Every Week 3 story adds policies, so this pays back immediately. **Suggested pull into Week 3.**
-  2. **#79 Email notification settings.** Week 3 adds email alerts; the off switch should ship with them, at least
-     a minimal one.
+**4. Later triage** (43 open `later` issues; AI's suggested ranking, TODO Ryan to confirm or reorder)
+- **Not Later any more: Week 3 stories.** #87 (listen to any version), #90 (current version) and #93 (approve a
+  version) are the detailed stories for epic #10. They should get the Week 3 milestone and lose `later`; they are
+  the week's goal, not pull-ins. Before #93: spike #95 (what approval means when versions change) and the roles
+  ADR #85 (who may approve).
+- **Close or merge:** nothing to close. #65 stays open: spike #73 is done and #65 now holds the decision (an ADR 0010
+  amendment adding `loudness real[]`).
+- **Top 5 Later items, in order:**
+  1. **#71 CI that runs the checks and tests on every push.** 145 pgTAP and 71 E2E tests run only when someone
+     remembers, and Week 3 adds policies on every story. **Suggested pull into Week 3.**
+  2. **#79 Email notification settings.** Week 3 adds email alerts; a minimal off switch should ship with them.
   3. **#38 Tell the user when a mix file can't be played.** A real client will hit this in Week 4.
   4. **#23 Captcha / rate limit on anonymous sign-in.** Needed before a real client link is out in the world (Week 4).
   5. **#25 Edit and delete songs.** The first thing a real engineer will ask for once there are typos and test uploads.
-- **Week 4 watch list (first real client):** #39 layout error page, #80 studio name shown to clients, #16 custom domain,
-  #26 orphaned-object cleanup.
-- Everything else stays parked: nice to have, but nothing in Weeks 3–4 depends on it.
+- **Week 4 watch list (first real client):** #92 download a mix, #39 layout error page, #80 studio name shown to
+  clients, #83 listen-page header, #16 custom domain, #26 orphaned-object cleanup.
+- Everything else stays parked: nothing in Weeks 3–4 depends on it.
 
-**5. The single goal for Week 3:** TODO (Ryan). The plan says: multiple versions per song, resolve comments, email
-alerts. Suggestion: versions first (upload v2, comments stay with their version), since resolving and alerts build on it.
+**5. The single goal for Week 3:** TODO (Ryan). Suggested: an engineer uploads v2 and the client hears it, can
+switch back to v1, and each version keeps its own waveform and comments (#87 + #90). Resolve comments and email
+alerts follow; approval (#93) after its spike and the roles ADR.
 
 ## 2026-11-19: Issue #4, magic-link auth (Claude Code)
 - **Asked:** Build #4: invite-only magic-link login, callback, sign-out, protected `/songs`.
