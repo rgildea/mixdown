@@ -27,7 +27,7 @@ export function useFreshAudioUrl(audioRef: RefObject<HTMLAudioElement | null>, v
     let signedAt = Date.now();
     let lastRefresh = -Infinity;
     let busy = false; // a refresh is in flight: fetching a URL, or loading the swapped-in one
-    let swapped = false; // ...and the new URL is loading, so an error now is the new URL failing
+    let pending: string | null = null; // the fresh URL being swapped in, once we have it
     let onLoaded: (() => void) | null = null;
     let wantPlaying = false;
     let cancelled = false;
@@ -37,7 +37,7 @@ export function useFreshAudioUrl(audioRef: RefObject<HTMLAudioElement | null>, v
       if (onLoaded) audio?.removeEventListener("loadedmetadata", onLoaded);
       onLoaded = null;
       busy = false;
-      swapped = false;
+      pending = null;
     }
 
     async function refresh() {
@@ -60,7 +60,7 @@ export function useFreshAudioUrl(audioRef: RefObject<HTMLAudioElement | null>, v
           if (play) audio.play().catch(() => {});
         };
         audio.addEventListener("loadedmetadata", onLoaded, { once: true });
-        swapped = true;
+        pending = url;
         // Signed in the same second, the URL can be identical: then reload the element ourselves.
         if (url === audio.currentSrc) audio.load();
         else setSrc(url);
@@ -83,8 +83,10 @@ export function useFreshAudioUrl(audioRef: RefObject<HTMLAudioElement | null>, v
       if (!restoring.current && stale()) void refresh();
     };
     const onError = () => {
-      if (busy && !swapped) return; // still fetching a URL; that attempt reports its own failure
-      if (swapped) {
+      // Only an error from the fresh URL itself counts as the refresh failing. Until React puts it on the
+      // element, an error is still the old URL's (and while fetching, that attempt reports its own failure).
+      if (busy && (pending === null || audio.currentSrc !== pending)) return;
+      if (pending !== null) {
         // The fresh URL failed too: stop and say so, instead of retrying in a loop.
         settle();
         setFailed(true);
