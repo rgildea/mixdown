@@ -1,7 +1,8 @@
 import "server-only";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
-import { COMMENT_COLUMNS, type CommentRow } from "@/lib/comment-rules";
+import { COMMENT_COLUMNS, type Commenter, type CommentRow } from "@/lib/comment-rules";
+import { getProfileName } from "@/lib/profile";
 
 /** A mix version's comments, as RLS lets the current user see them (members and active grantees). */
 export async function getComments(versionId: string): Promise<CommentRow[]> {
@@ -16,8 +17,8 @@ export async function getComments(versionId: string): Promise<CommentRow[]> {
   return data;
 }
 
-/** The name this user gave on their last comment, to pre-fill the composer. Never their email. */
-export function displayName(user: User | null): string {
+export async function getCommenter(user: User | null): Promise<Commenter> {
+  if (user && !user.is_anonymous) return { name: await getProfileName(user.id), kind: "engineer" };
   const name = user?.user_metadata?.display_name;
-  return typeof name === "string" ? name : "";
+  return { name: typeof name === "string" ? name : "", kind: "client" };
 }

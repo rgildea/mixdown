@@ -17,6 +17,14 @@ export type CommentRow = {
   created_at: string;
 };
 
+/** Who the composer posts as. Never an email. */
+export type Commenter = {
+  /** The pre-filled name ("" if they've never given one). */
+  name: string;
+  /** Engineers post under their profile name (ADR 0011); clients under the name from their last comment. */
+  kind: "engineer" | "client";
+};
+
 /** What POST /api/comments answers: the saved row, or a message to show the commenter. */
 export type CommentResult = { ok: true; comment: CommentRow } | { ok: false; error: string };
 
