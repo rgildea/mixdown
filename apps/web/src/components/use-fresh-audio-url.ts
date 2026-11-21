@@ -26,10 +26,19 @@ export function useFreshAudioUrl(audioRef: RefObject<HTMLAudioElement | null>, v
     if (!audio) return;
     let signedAt = Date.now();
     let lastRefresh = -Infinity;
-    let busy = false;
+    let busy = false; // a refresh is in flight: fetching a URL, or loading the swapped-in one
+    let swapped = false; // ...and the new URL is loading, so an error now is the new URL failing
+    let onLoaded: (() => void) | null = null;
     let wantPlaying = false;
     let cancelled = false;
     const stale = () => Date.now() - signedAt > STALE_MS;
+
+    function settle() {
+      if (onLoaded) audio?.removeEventListener("loadedmetadata", onLoaded);
+      onLoaded = null;
+      busy = false;
+      swapped = false;
+    }
 
     async function refresh() {
       if (busy || !audio) return;
@@ -43,24 +52,22 @@ export function useFreshAudioUrl(audioRef: RefObject<HTMLAudioElement | null>, v
         const { url } = (await res.json()) as { url: string };
         if (cancelled) return;
         signedAt = Date.now();
-        audio.addEventListener(
-          "loadedmetadata",
-          () => {
-            restoring.current = true;
-            audio.addEventListener("seeked", () => (restoring.current = false), { once: true });
-            audio.currentTime = at;
-            if (play) audio.play().catch(() => {});
-            busy = false;
-          },
-          { once: true },
-        );
+        onLoaded = () => {
+          settle();
+          restoring.current = true;
+          audio.addEventListener("seeked", () => (restoring.current = false), { once: true });
+          audio.currentTime = at;
+          if (play) audio.play().catch(() => {});
+        };
+        audio.addEventListener("loadedmetadata", onLoaded, { once: true });
+        swapped = true;
         // Signed in the same second, the URL can be identical: then reload the element ourselves.
         if (url === audio.currentSrc) audio.load();
         else setSrc(url);
         setFailed(false);
       } catch (e) {
         console.error(e);
-        busy = false;
+        settle();
         if (!cancelled) setFailed(true);
       }
     }
@@ -76,8 +83,12 @@ export function useFreshAudioUrl(audioRef: RefObject<HTMLAudioElement | null>, v
       if (!restoring.current && stale()) void refresh();
     };
     const onError = () => {
-      if (busy) return;
-      if (Date.now() - lastRefresh < RETRY_GAP_MS) setFailed(true);
+      if (busy && !swapped) return; // still fetching a URL; that attempt reports its own failure
+      if (swapped) {
+        // The fresh URL failed too: stop and say so, instead of retrying in a loop.
+        settle();
+        setFailed(true);
+      } else if (Date.now() - lastRefresh < RETRY_GAP_MS) setFailed(true);
       else void refresh();
     };
     audio.addEventListener("play", onPlay);
@@ -88,6 +99,7 @@ export function useFreshAudioUrl(audioRef: RefObject<HTMLAudioElement | null>, v
     if (audio.error) onError();
     return () => {
       cancelled = true;
+      settle();
       audio.removeEventListener("play", onPlay);
       audio.removeEventListener("pause", onPause);
       audio.removeEventListener("seeking", onSeeking);

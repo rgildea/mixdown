@@ -128,7 +128,7 @@ export function MixReview({ header, songId, mix, audioUrl, comments: initial, de
 
   return (
     <>
-      <Card aria-label="Mix">
+      <Card aria-label="Mix" data-version-id={mix.id}>
         {header}
         <WaveformPlayer
           src={src}

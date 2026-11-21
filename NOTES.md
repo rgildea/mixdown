@@ -418,3 +418,10 @@ lined up (#2 closed).
   **AI got wrong:** two URLs signed in the same second are identical, so swapping `src` did nothing; now it calls
   `load()` then. E2E: Playwright `clock.setFixedTime` for the 51-minute case, a route that 403s the first audio request.
   **AI got wrong:** assumed `nextUrl.origin` reflects the browser's host.
+- **Bot review of the re-signing (1 medium, 3 low):** (medium) the endpoint's auth test used random ids, so it couldn't
+  fail; now a real version: owner 200, a client with an active link 200, another studio 404, a client after revoke 404,
+  and it fails (404 expected, 200 received) with the mix_versions select policy loosened to `true`. (low) a fresh URL
+  that also failed left the hook `busy` forever with no message; fixed, with an E2E that failed on the old hook. (low)
+  ADR 0003 updated with a changelog row. (low) clients can re-sign any version they can read:
+  **Decided (Ryan):** allowed, recorded in ADR 0003.
+

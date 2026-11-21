@@ -284,22 +284,55 @@ test("audio that fails to load (an expired or refused URL) gets a fresh URL and 
   await expect.poll(() => audioTime(client)).toBeGreaterThan(0.5);
   await expect(client.getByText("Couldn't load the audio")).toHaveCount(0);
 
-  // If storage keeps refusing, say so instead of retrying forever.
-  await client.unroute(/127\.0\.0\.1:55340\//);
-  await client.route(/127\.0\.0\.1:55340\//, (route) => route.fulfill({ status: 403, body: "expired" }));
-  await audio.evaluate((a: HTMLAudioElement) => {
-    a.src = a.currentSrc + "&broken=1";
-  });
-  await expect(client.getByText("Couldn't load the audio. Reload the page to keep listening.")).toBeVisible();
   await ctx.close();
 });
 
-test("GET /api/mixes/:id/playback needs a session and a mix the user can see (#72)", async ({ page }) => {
-  const noSession = await page.request.get(`/api/mixes/${crypto.randomUUID()}/playback`);
-  expect(noSession.status()).toBe(401);
-  await signIn(page, DEV);
-  const unknown = await page.request.get(`/api/mixes/${crypto.randomUUID()}/playback`);
-  expect(unknown.status()).toBe(404);
-  const junk = await page.request.get(`/api/mixes/not-a-uuid/playback`);
-  expect(junk.status()).toBe(404);
+test("if a fresh audio URL fails too, the player says to reload instead of retrying (#72)", async ({ page, browser }) => {
+  const { sharePath } = await engineerShares(page, `Refused twice ${Date.now()}`);
+  let refusals = 0;
+  let resigns = 0;
+  const { ctx, client } = await clientListens(browser, sharePath, async (p) => {
+    p.on("request", (r) => /\/playback$/.test(r.url()) && resigns++);
+    await p.route(/127\.0\.0\.1:55340\//, (route) => (refusals++, route.fulfill({ status: 403, body: "expired" })));
+  });
+  await expect(client.getByText("Couldn't load the audio. Reload the page to keep listening.")).toBeVisible();
+  await client.waitForTimeout(1000);
+  expect(resigns).toBe(1);
+  expect(refusals).toBe(2); // the page's URL, then the fresh one: no loop
+  await ctx.close();
+});
+
+test("GET /api/mixes/:id/playback signs only for people who can see the mix (#72)", async ({ page, browser }) => {
+  const playback = (p: Page, id: string) => p.request.get(`/api/mixes/${id}/playback`);
+  const { songUrl, sharePath } = await engineerShares(page, `Signing ${Date.now()}`);
+  const versionId = (await page.getByRole("region", { name: "Mix" }).getAttribute("data-version-id"))!;
+  expect(versionId).toMatch(/^[0-9a-f-]{36}$/);
+
+  // The engineer, and a client with an active link, get a URL.
+  const own = await playback(page, versionId);
+  expect(own.status()).toBe(200);
+  expect((await own.json()).url).toMatch(/^http:\/\/127\.0\.0\.1:55340\//);
+  const { ctx, client } = await clientListens(browser, sharePath);
+  expect((await playback(client, versionId)).status()).toBe(200);
+
+  // Another studio's engineer: not found.
+  const otherCtx = await browser.newContext();
+  const other = await otherCtx.newPage();
+  await signIn(other, "dev2@example.test");
+  expect((await playback(other, versionId)).status()).toBe(404);
+  await otherCtx.close();
+
+  // Once the link is revoked, the client can't get a new URL.
+  await page.goto(songUrl);
+  page.once("dialog", (d) => d.accept());
+  const panel = page.getByRole("region", { name: "Share with client" });
+  await panel.getByRole("button", { name: "Revoke" }).click();
+  await expect(panel.getByRole("button", { name: "Create share link" })).toBeVisible();
+  expect((await playback(client, versionId)).status()).toBe(404);
+  await ctx.close();
+
+  // No session, an unknown id, junk.
+  expect((await browser.newContext().then((c) => c.request.get(`/api/mixes/${versionId}/playback`))).status()).toBe(401);
+  expect((await playback(page, crypto.randomUUID())).status()).toBe(404);
+  expect((await playback(page, "not-a-uuid")).status()).toBe(404);
 });
