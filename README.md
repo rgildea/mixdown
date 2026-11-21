@@ -31,6 +31,9 @@ Cloudflare R2 (audio, presigned URLs) · Vercel. Decisions and trade-offs are re
 [`docs/adr/`](docs/adr/).
 
 ## Run locally
+Full details (setup, the everyday workflow, hosted migrations, every command) are in the
+[development guide](docs/development.md). The quick start:
+
 Prerequisites: Node 22+ and a Docker runtime ([OrbStack](https://orbstack.dev) or Docker Desktop).
 Everything runs against a local Supabase stack. Email goes to Mailpit, not real inboxes.
 
@@ -43,8 +46,6 @@ npm run dev               # http://localhost:3000
 
 Sign in as `dev@example.test`, then click the link in Mailpit at http://127.0.0.1:55324.
 
-Setup, the everyday workflow, hosted migrations and every command: [docs/development.md](docs/development.md).
-
 Hosted environments (Vercel previews and production) use their own Supabase projects and R2 buckets;
 see [ADR 0009](docs/adr/0009-local-first-development.md) and issue #1 for setup.
 
@@ -55,6 +56,7 @@ see [ADR 0009](docs/adr/0009-local-first-development.md) and issue #1 for setup.
 | `supabase/` | Supabase config, SQL migrations (tables, RLS, functions), email templates |
 | `scripts/` | Local stack start, dev-user seeding, GitHub bootstrap |
 | `infra/` | R2 bucket CORS config |
+| `docs/development.md` | Developer guide: setup, workflow, all commands |
 | `docs/plan.md` | Six-week plan, ground rules, weekly check-in |
 | `docs/specs/` | Per-week / per-feature specs handed to the AI coding tool |
 | `docs/adr/` | Architecture decision records |
