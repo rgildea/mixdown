@@ -104,8 +104,7 @@ tag (ClearMix: car / headphones / phone), and DAW import of comments as markers 
 | Issue | Recommendation |
 |---|---|
 | **#87** version picker | Per-song version list with instant switching that keeps the playhead position. Comments stay attached to their version (never deleted with it); show "N open comments on earlier versions" so feedback isn't lost (copy Replay's carry-forward idea, simply). |
-| **#90** current version | Keep it: Pibox, Mixrounds and Soneam mark an approved version, but none of the pages read show a separate,
-engineer-chosen "current" version that a permanent link always plays. Make the share link open the current version by default, so engineers can send one link forever. |
+| **#90** current version | Keep it: Pibox, Mixrounds and Soneam mark an approved version, but none of the pages read show a separate, engineer-chosen "current" version that a permanent link always plays. Make the share link open the current version by default, so engineers can send one link forever. |
 | **#91** loudness matching | Do it; it's now expected. Measure integrated LUFS (and true peak) per version at upload, apply gain at playback, show the offset in dB, let the listener toggle it. Builds on `docs/spikes/2026-11-21-loudness-waveform`. |
 | **#93** approval | One approved version per song, recorded as who (display name), when, which version, with a "withdraw" option, and keep history instead of overwriting (copy Soneam). Show "Approved" on the version and the song list. Add "Request changes" as the other button so a round always ends in a decision (copy Mixrounds). |
 | **#85** roles | Keep link roles simple: listen / comment / approve / download as switches on the share link, rather than per-person accounts. Workspace members: owner and member is enough for v1. Avoid Filepass's "one link, nobody identifiable": ask for a name before commenting or approving. |
