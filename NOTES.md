@@ -456,3 +456,8 @@ lined up (#2 closed).
   The profile Card's aria-label clashed with the field label in Playwright.
 - Also filed `later` issues for the profile page (#75–#82) and the listen-page header (#83); closed #17.
 - Not verified: hosted (both migrations need the comments migration applied first), Safari/Firefox.
+- **Bot review of #98 (4 low):** fixed (1) every engineer comment tried a profile insert that failed on the primary key;
+  now `upsert … ignoreDuplicates` (insert … on conflict do nothing: no error, still only `display_name` sent; no
+  `profiles_pkey` errors in the DB log after the E2E run). Fixed (2) pgTAP now covers a studio member with no profile
+  (keeps the typed name, gets the badge); fails 3 tests with the trigger's null guard removed. **Decided (Ryan):**
+  ignore (3) "Change in profile" losing a draft; ADR 0011 accepted (4).

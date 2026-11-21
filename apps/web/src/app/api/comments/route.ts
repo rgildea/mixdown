@@ -64,10 +64,13 @@ export async function POST(request: NextRequest) {
 
   // Remember the name for next time (pre-filled in the composer). Best effort: the comment is saved.
   // Engineers keep it in their profile (ADR 0011): the first comment creates the profile, and after that
-  // the composer posts the profile's name. Clients (anonymous) keep it in user metadata.
+  // the composer posts the profile's name. `on conflict do nothing`, so an existing profile is left alone
+  // without a failed insert on every comment (PR #98 review). Clients (anonymous) keep it in user metadata.
   if (!user.is_anonymous) {
-    const { error: nameError } = await supabase.from("profiles").insert({ display_name: c.authorName });
-    if (nameError && nameError.code !== "23505") console.error("POST /api/comments: saving profile:", nameError.message);
+    const { error: nameError } = await supabase
+      .from("profiles")
+      .upsert({ display_name: c.authorName }, { onConflict: "user_id", ignoreDuplicates: true });
+    if (nameError) console.error("POST /api/comments: saving profile:", nameError.code, nameError.message);
   } else if (user.user_metadata?.display_name !== c.authorName) {
     const { error: nameError } = await supabase.auth.updateUser({ data: { display_name: c.authorName } });
     if (nameError) console.error("POST /api/comments: saving display name:", nameError.message);

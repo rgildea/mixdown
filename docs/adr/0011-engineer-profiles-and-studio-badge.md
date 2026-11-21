@@ -1,6 +1,6 @@
 # 0011. Engineer profiles and a server-derived Studio badge
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-21
 
 ## Context
@@ -47,3 +47,4 @@ database can't easily constrain it, so it's a poor source for a name the databas
 | Date | Change | Why |
 |---|---|---|
 | 2026-11-21 | Created. | #69 (name spoofing found in the PR #68 review) and #70. |
+| 2026-11-21 | Accepted by the tech lead. | Reviewed in PR #98. |

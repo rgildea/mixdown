@@ -1,7 +1,7 @@
 -- Studio badge on comments (ADR 0011, #69). Run: npm run db:test
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(10);
+select plan(13);
 
 -- Fixtures: engineers Alice (has a profile) and Bob (another studio); client Carol has Alice's link.
 select public.invite_user('alice@example.test'), public.invite_user('bob@example.test');
@@ -47,6 +47,21 @@ select lives_ok($$ select pg_temp.post('Bumped the vocal', 'Someone else') $$, '
 select is((select author_is_studio from public.comments where body = 'Bumped the vocal'), true, 'the engineer''s comment has the badge');
 select is((select author_name from public.comments where body = 'Bumped the vocal'), 'A.A.',
   'the engineer''s comment takes their profile name, not the one sent');
+
+-- ---------- A studio member with no profile yet (their first comment) keeps the name they typed ----------
+-- Dan joins Alice's workspace and has no profile. Regression guard: the trigger must not null author_name.
+reset role;
+select public.invite_user('dan@example.test');
+insert into auth.users (id, email, aud, role, is_anonymous) values
+  ('d4444444-4444-4444-4444-444444444444', 'dan@example.test', 'authenticated', 'authenticated', false);
+insert into public.workspace_members (workspace_id, user_id)
+select workspace_id, 'd4444444-4444-4444-4444-444444444444' from public.workspace_members
+where user_id = 'a1111111-1111-1111-1111-111111111111';
+select pg_temp.login_as('d4444444-4444-4444-4444-444444444444');
+select lives_ok($$ select pg_temp.post('First note from D', 'D.D.') $$, 'a member without a profile can comment');
+select is((select author_name from public.comments where body = 'First note from D'), 'D.D.',
+  '…under the name they typed');
+select is((select author_is_studio from public.comments where body = 'First note from D'), true, '…with the badge');
 
 -- ---------- An engineer from another studio who holds the link is a client here ----------
 select pg_temp.login_as('b2222222-2222-2222-2222-222222222222');
