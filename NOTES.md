@@ -38,8 +38,9 @@ decided. Raw material for the Week 6 write-up and interviews. Keep entries short
   plumbing across ~60 dependencies before any product feature. This time: managed services, own only the product.
 
 ## Weekly check-ins
-<!-- Sunday (docs/plan.md): What shipped (link)? What did I cut? What slowed me down? Later triage (close, rank top ~5,
-     pull at most one into next week)? Next week's one goal? -->
+<!-- Weekly review, Sunday (docs/plan.md): What shipped (link)? What did I cut? What slowed me down? Later triage
+     (close, rank top ~5, pull at most one into next week)? Next week's one goal? Kickoff (ADRs, stories, ready) is
+     separate and not logged here. -->
 
 ### Week 1 check-in (Foundation), 2026-11-20
 **1. What shipped?** https://mixdown-three.vercel.app/
