@@ -1,0 +1,84 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Loudness scan bench</title>
+<!-- Spike #73: time today's peak-only scan vs peak + RMS + K-weighted loudness on a local WAV, chunked
+     and yielding exactly like scan-audio.ts (4 MB File.slice chunks). Serve this folder over http
+     (e.g. `npx serve` or `python3 -m http.server`), open it, pick a 16/24-bit PCM WAV. -->
+<input type="file" id="f" accept=".wav" />
+<pre id="out"></pre>
+<script type="module">
+  import { createAnalyzer } from "./loudness.mjs";
+
+  const out = document.getElementById("out");
+  const log = (s) => (out.textContent += s + "\n");
+
+  async function wavFormat(file) {
+    const v = new DataView(await file.slice(0, 1 << 16).arrayBuffer());
+    const tag = (at) => String.fromCharCode(...[0, 1, 2, 3].map((i) => v.getUint8(at + i)));
+    let fmt;
+    for (let at = 12; at + 8 <= v.byteLength; ) {
+      const id = tag(at);
+      const size = v.getUint32(at + 4, true);
+      if (id === "fmt ") fmt = { channels: v.getUint16(at + 10, true), sampleRate: v.getUint32(at + 12, true), bytes: v.getUint16(at + 22, true) / 8 };
+      if (id === "data") return { ...fmt, dataStart: at + 8, dataBytes: Math.min(size, file.size - at - 8) };
+      at += 8 + size + (size % 2);
+    }
+    throw new Error("no data chunk in the first 64 KB");
+  }
+
+  function toFloat(buf, bytes) {
+    if (bytes === 2) {
+      const a = new Int16Array(buf);
+      const s = new Float32Array(a.length);
+      for (let i = 0; i < a.length; i++) s[i] = a[i] / 32768;
+      return s;
+    }
+    const a = new Uint8Array(buf);
+    const s = new Float32Array(a.length / 3);
+    for (let i = 0, o = 0; i < s.length; i++, o += 3) s[i] = (((a[o] | (a[o + 1] << 8) | (a[o + 2] << 16)) << 8) >> 8) / 8388608;
+    return s;
+  }
+
+  async function run(file, mode) {
+    const fmt = await wavFormat(file);
+    const frameBytes = fmt.channels * fmt.bytes;
+    const frames = Math.floor(fmt.dataBytes / frameBytes);
+    const chunk = 4 * 1024 * 1024 - ((4 * 1024 * 1024) % frameBytes);
+    const an = createAnalyzer({ sampleRate: fmt.sampleRate, channels: fmt.channels, frames, slices: 2000 });
+    const peaks = new Float32Array(2000);
+    let frame = 0;
+    let longest = 0;
+    let busy = 0;
+    const t0 = performance.now();
+    for (let at = fmt.dataStart; at < fmt.dataStart + frames * frameBytes; at += chunk) {
+      const buf = await file.slice(at, Math.min(at + chunk, fmt.dataStart + frames * frameBytes)).arrayBuffer();
+      const c0 = performance.now();
+      const s = toFloat(buf, fmt.bytes);
+      if (mode === "peak") {
+        // Same work as scan-audio.ts today: max |sample| over channels per slice.
+        for (let i = 0; i < s.length; i += fmt.channels, frame++) {
+          let max = 0;
+          for (let c = 0; c < fmt.channels; c++) {
+            const v = Math.abs(s[i + c]);
+            if (v > max) max = v;
+          }
+          const b = Math.floor((frame * 2000) / frames);
+          if (max > peaks[b]) peaks[b] = max;
+        }
+      } else an.push(s);
+      const dt = performance.now() - c0;
+      busy += dt;
+      if (dt > longest) longest = dt;
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    return { mode, totalMs: Math.round(performance.now() - t0), busyMs: Math.round(busy), longestChunkMs: Math.round(longest), mb: Math.round(file.size / 1e6) };
+  }
+
+  window.bench = async (file) => {
+    const results = [];
+    for (const mode of ["peak", "loudness", "peak", "loudness"]) results.push(await run(file, mode));
+    results.forEach((r) => log(JSON.stringify(r)));
+    return results;
+  };
+  document.getElementById("f").onchange = (e) => window.bench(e.target.files[0]);
+</script>
