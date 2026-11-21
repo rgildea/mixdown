@@ -3,8 +3,7 @@
 import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
 import { Button, Card, cx, ErrorText, Input } from "@/components/ui";
 import { WaveformPlayer } from "@/components/waveform-player";
-import { addComment } from "@/lib/comment-actions";
-import { byTimeline, formatTimecode, MAX_BODY, MAX_NAME, type CommentRow } from "@/lib/comment-rules";
+import { byTimeline, formatTimecode, MAX_BODY, MAX_NAME, type CommentResult, type CommentRow } from "@/lib/comment-rules";
 
 type Mix = { id: string; original_filename: string; duration_ms: number | null; peaks: number[] | null };
 
@@ -31,6 +30,10 @@ export function MixReview({ header, songId, mix, audioUrl, comments: initial, de
   const audioRef = useRef<HTMLAudioElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
+  // Each server render signs a new audio URL. Keep the first one for this page view: a new src would
+  // reload <audio> and stop playback whenever anything refreshes the page (#72). A new mix re-mounts
+  // this component (MixCard keys it by version), and the URL lasts an hour, like the page before.
+  const [src] = useState(audioUrl);
   const [comments, setComments] = useState(() => initial.toSorted(byTimeline));
   const [drafting, setDrafting] = useState(false);
   const [draftAt, setDraftAt] = useState<number | null>(null);
@@ -89,7 +92,13 @@ export function MixReview({ header, songId, mix, audioUrl, comments: initial, de
     start(async () => {
       setError(null);
       try {
-        const r = await addComment({ songId, versionId: mix.id, atMs: draftAt, body, authorName: name });
+        // A plain fetch, not a Server Action: nothing re-renders the page, so playback carries on (#72).
+        const res = await fetch("/api/comments", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ songId, versionId: mix.id, atMs: draftAt, body, authorName: name }),
+        });
+        const r = (await res.json()) as CommentResult;
         if (!r.ok) {
           setError(r.error);
           return;
@@ -119,7 +128,7 @@ export function MixReview({ header, songId, mix, audioUrl, comments: initial, de
       <Card aria-label="Mix">
         {header}
         <WaveformPlayer
-          src={audioUrl}
+          src={src}
           label={`Play ${mix.original_filename}`}
           peaks={mix.peaks}
           durationMs={mix.duration_ms}

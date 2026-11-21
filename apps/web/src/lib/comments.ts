@@ -1,14 +1,14 @@
 import "server-only";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
-import type { CommentRow } from "@/lib/comment-rules";
+import { COMMENT_COLUMNS, type CommentRow } from "@/lib/comment-rules";
 
 /** A mix version's comments, as RLS lets the current user see them (members and active grantees). */
 export async function getComments(versionId: string): Promise<CommentRow[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("comments")
-    .select("id, at_ms, body, author_name, created_at")
+    .select(COMMENT_COLUMNS)
     .eq("version_id", versionId)
     .order("at_ms", { ascending: true, nullsFirst: true })
     .order("created_at", { ascending: true });

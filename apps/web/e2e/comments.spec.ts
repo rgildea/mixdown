@@ -144,3 +144,78 @@ test("the draft's time: seeks move it, the × clears it, a seek brings it back, 
   await expect(list).toContainText("Overall: great balance");
   await expect(page.getByTestId("comment-pin")).toHaveCount(0); // whole-mix comments have no pin
 });
+
+test("posting a comment doesn't reload the page: playback keeps going (#72)", async ({ page, browser }) => {
+  const { sharePath } = await engineerShares(page, `Playback ${Date.now()}`);
+
+  const ctx = await browser.newContext();
+  const client = await ctx.newPage();
+  await client.goto(sharePath);
+  await client.getByRole("button", { name: "Listen" }).click();
+  await expect(client).toHaveURL(/\/listen\//);
+  await expect(client.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
+  await expect.poll(() => client.locator("audio").evaluate((a: HTMLAudioElement) => a.duration)).toBeCloseTo(100, 0);
+
+  // Tag the page and the audio element: a reload or a re-mounted player would lose the tags.
+  await client.evaluate(() => ((window as unknown as { __probe: boolean }).__probe = true));
+  const audio = client.locator("audio");
+  const src = await audio.evaluate((a: HTMLAudioElement) => {
+    a.dataset.probe = "same";
+    return a.currentSrc;
+  });
+  await audio.evaluate((a: HTMLAudioElement) => a.play());
+  await expect.poll(() => audioTime(client)).toBeGreaterThan(0.5);
+
+  // The first comment also saves the client's name (which writes the session cookie).
+  await client.getByLabel("Comment", { exact: true }).focus();
+  await client.getByLabel("Your name").fill("C.S.");
+  await client.getByLabel("Comment", { exact: true }).fill("Love the intro");
+  const before = await audioTime(client);
+  // Any re-render of the page (a Server Action's refresh, router.refresh) is an RSC request.
+  const rsc: string[] = [];
+  client.on("request", (r) => {
+    const h = r.headers();
+    if (h["rsc"] || h["next-action"] || r.url().includes("_rsc=")) rsc.push(r.url());
+  });
+  const posted = client.waitForResponse((r) => r.url().endsWith("/api/comments") && r.request().method() === "POST");
+  await client.getByRole("button", { name: "Post comment" }).click();
+  expect((await posted).status()).toBe(201);
+
+  const list = client.getByRole("region", { name: "Comments" });
+  await expect(list).toContainText("Love the intro");
+  await expect(client.getByTestId("comment-pin")).toHaveCount(1);
+  await expect(client.getByText("Posting as C.S.")).toHaveCount(0); // composer reset
+
+  // Give any refresh time to land, then check nothing was reloaded and the audio never stopped.
+  await client.waitForTimeout(1500);
+  expect(await client.evaluate(() => (window as unknown as { __probe?: boolean }).__probe)).toBe(true);
+  expect(await audio.evaluate((a: HTMLAudioElement) => a.dataset.probe)).toBe("same");
+  expect(await audio.evaluate((a: HTMLAudioElement) => a.currentSrc)).toBe(src);
+  expect(await audioPaused(client)).toBe(false);
+  expect(await audioTime(client)).toBeGreaterThan(before + 1);
+  expect(rsc).toEqual([]);
+
+  // A second post (the name is saved now) keeps playing too.
+  await client.getByLabel("Comment", { exact: true }).focus();
+  await client.getByLabel("Comment", { exact: true }).fill("Chorus lift is great");
+  await client.getByRole("button", { name: "Post comment" }).click();
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await client.waitForTimeout(1000);
+  expect(await audio.evaluate((a: HTMLAudioElement) => a.currentSrc)).toBe(src);
+  expect(await audioPaused(client)).toBe(false);
+  expect(rsc).toEqual([]);
+  await ctx.close();
+});
+
+test("POST /api/comments refuses cross-site requests and requests without a session (#72)", async ({ request }) => {
+  const body = { songId: crypto.randomUUID(), versionId: crypto.randomUUID(), atMs: 0, body: "x", authorName: "x" };
+  const crossSite = await request.post("/api/comments", { data: body, headers: { origin: "https://evil.example" } });
+  expect(crossSite.status()).toBe(403);
+  const asForm = await request.post("/api/comments", {
+    form: { body: "x" },
+    headers: { origin: "http://localhost:3000" },
+  });
+  expect(asForm.status()).toBe(403);
+  const noSession = await request.post("/api/comments", { data: body, headers: { origin: "http://localhost:3000" } });
+  expect(noSession.status()).toBe(401);
+});

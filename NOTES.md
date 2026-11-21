@@ -392,3 +392,19 @@ lined up (#2 closed).
   be changed after the first comment; now "Posting as … · Change name". (low) `author_name` can be spoofed by anyone
   with the link: Ryan filed it as later #69 (server-derived Studio badge), plus #70 (engineer profile to set the name
   up front). **AI got wrong:** chose cascade by habit without thinking about throwaway anonymous users.
+
+## W2 bug: posting a comment stopped playback (#72)
+- **Asked (Ryan):** file it as a bug (a UX gap in the #46 spec: nothing said playback must survive a post) and fix it
+  now; posting should be a background request with no page reload.
+- **Cause (confirmed with a failing E2E on main):** the `addComment` Server Action wrote cookies (saving the display
+  name), so Next re-rendered the route; the page re-signed the audio URL and the new `src` reloaded `<audio>`.
+- **Built:** `POST /api/comments` Route Handler (same `checkComment`, same RLS-checked insert, returns the row), called
+  with `fetch` from `MixReview`; the Server Action is gone. The Route Handler checks `Origin` and a JSON content type
+  itself, since Server Actions did that for us. `MixReview` keeps the first audio URL for the page view, so any other
+  refresh can't stop playback either (MixCard keys it by version). `COMMENT_COLUMNS` shared by both selects (asked by
+  the #69/#70 thread).
+- **Tests:** E2E plays the mix, posts twice (first post saves the name), asserts no RSC/Server Action request, same
+  `<audio>` and URL, never paused, time kept advancing, comment in list and pin; a second test checks the endpoint
+  refuses a cross-site Origin, a form post, and no session.
+- Not verified: Safari/Firefox, hosted (the comments migration may not be applied there yet). A page left open past
+  the URL's 1 h expiry still needs a reload, as before.
