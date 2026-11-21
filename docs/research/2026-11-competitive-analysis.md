@@ -36,20 +36,20 @@ Mixup's public pages; it may only be visible in the app.
 
 Legend: ✓ = public pages say yes, – = not found, ~ = partial / with caveats.
 
-| | Version switching | "Current" / approved shown | Loudness-matched A/B | Timestamped comments | Resolve | Replies | Approval | Grouping | Client needs account? | Download control | Payment gate |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| Mixup | ✓ | – | ✓ (level match) | ✓ | – | ✓ | ✓ (Team plan) | Playlists, folders, teamspaces | No (roles: view/edit/approve) | ✓ quality choice | – |
-| Samply | ✓ | – | – | ✓ (+emoji) | – | ✓ | – | Projects, playlists | No (public/password) | ✓ on/off toggle | – (upload paywall) |
-| Pibox | ✓ version chain, 1-click compare | ✓ status | – (shows LUFS / true peak) | ✓ (+ranges) | – | ✓ | ✓ Draft / In review / Needs revision / Approved, approver named | Projects, folders, playlists | No | ✓ master file, ZIP on Pro | – |
-| Filepass | ✓ (deleting a version deletes its comments) | – | – | ✓ | ✓ | – | – | Projects | No (one link per band, no per-person rights) | ✓ | ✓ Stripe / PayPal, stream-only until paid |
-| Dropbox Replay | ✓ keeps unresolved comments across versions; compare | ~ | – | ✓ | ✓ | ✓ | ~ (due dates) | Projects | No | ✓ on/off | – |
-| DISCO | – | – | – | – | – | – | – | Playlists, library | No (password, expiry on Pro) | ✓ | – |
-| Mixrounds | ✓ | ✓ per round | ✓ toggle | ✓ | ✓ | ✓ | ✓ "Approve" / "Request changes" per round, credited | Albums (gapless) | No (link + optional password) | ✓ original file | ~ "downloads after sign-off" |
-| Soneam | ✓ | ✓ | ✓ "Fair Loudness", measures LUFS + true peak | ✓ (+ranges, voice notes) | ✓ open / in progress / resolved | ✓ | ✓ one version; typed name + time + SHA-256; withdrawable | Projects | No | ✓ | ✓ manual confirm (all plans) or Stripe auto-unlock (Pro), no fee |
-| ClearMix | ✓ | – | ✓ (shows dB offset), vs. commercial reference | ✓ (+listening setup: car, phone…) | – | – | ✓ approval unlocks hi-res master + stems | – | No | ✓ after approval | ~ |
-| Opusonix | ✓ | – | ✓ level match or streaming target, client-controlled | ✓ (+voice memos, transcribed) | – | ✓ | – | – | – | – | – |
-| SoundCloud private link | – (re-upload) | – | – | ✓ | – | ✓ | – | Playlists | Listen: no; comment: yes | ✓ toggle | – |
-| WeTransfer / Drive | – | – | – | – | – | Drive: file-level | – | Folders | No | Always (the point) | WeTransfer has paid requests |
+| | Version switching | Current version marked | Approved version marked | Loudness-matched A/B | Timestamped comments | Resolve | Replies | Approval | Grouping | Client needs account? | Download control | Payment gate |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Mixup | ✓ | – | ~ (approval on Team plan) | ✓ (level match) | ✓ | – | ✓ | ✓ (Team plan) | Playlists, folders, teamspaces | No (roles: view/edit/approve) | ✓ quality choice | – |
+| Samply | ✓ | – | – | – | ✓ (+emoji) | – | ✓ | – | Projects, playlists | No (public/password) | ✓ on/off toggle | – (upload paywall) |
+| Pibox | ✓ version chain, 1-click compare | – | ✓ status | – (shows LUFS / true peak) | ✓ (+ranges) | – | ✓ | ✓ Draft / In review / Needs revision / Approved, approver named | Projects, folders, playlists | No | ✓ master file, ZIP on Pro | – |
+| Filepass | ✓ (deleting a version deletes its comments) | – | – | – | ✓ | ✓ | – | – | Projects | No (one link per band, no per-person rights) | ✓ | ✓ Stripe / PayPal, stream-only until paid |
+| Dropbox Replay | ✓ keeps unresolved comments across versions; compare | – | ~ | – | ✓ | ✓ | ✓ | ~ (due dates) | Projects | No | ✓ on/off | – |
+| DISCO | – | – | – | – | – | – | – | – | Playlists, library | No (password, expiry on Pro) | ✓ | – |
+| Mixrounds | ✓ | – | ✓ per round | ✓ toggle | ✓ | ✓ | ✓ | ✓ "Approve" / "Request changes" per round, credited | Albums (gapless) | No (link + optional password) | ✓ original file | ~ "downloads after sign-off" |
+| Soneam | ✓ | – | ✓ | ✓ "Fair Loudness", measures LUFS + true peak | ✓ (+ranges, voice notes) | ✓ open / in progress / resolved | ✓ | ✓ one version; typed name + time + SHA-256; withdrawable | Projects | No | ✓ | ✓ manual confirm (all plans) or Stripe auto-unlock (Pro), no fee |
+| ClearMix | ✓ | – | ~ (approval unlocks master) | ✓ (shows dB offset), vs. commercial reference | ✓ (+listening setup: car, phone…) | – | – | ✓ approval unlocks hi-res master + stems | – | No | ✓ after approval | ~ |
+| Opusonix | ✓ | – | – | ✓ level match or streaming target, client-controlled | ✓ (+voice memos, transcribed) | – | ✓ | – | – | – | – | – |
+| SoundCloud private link | – (re-upload) | – | – | – | ✓ | – | ✓ | – | Playlists | Listen: no; comment: yes | ✓ toggle | – |
+| WeTransfer / Drive | – | – | – | – | – | – | Drive: file-level | – | Folders | No | Always (the point) | WeTransfer has paid requests |
 
 ### Pricing and who pays
 
@@ -64,7 +64,8 @@ Legend: ✓ = public pages say yes, – = not found, ~ = partial / with caveats.
 | Mixrounds | Free beta; founder price $7–15/mo | Engineer | – |
 | Soneam | Free (5 GB, 3 versions/track), Pro $8/mo yearly | Engineer | Browser on phone |
 
-Nobody charges the client. Clients always listen and comment free, without an account.
+Nobody charges the client. In all the dedicated review tools read, clients listen and comment free, without an
+account (a SoundCloud link needs an account to comment).
 
 ## Patterns worth noting
 
@@ -103,7 +104,8 @@ tag (ClearMix: car / headphones / phone), and DAW import of comments as markers 
 | Issue | Recommendation |
 |---|---|
 | **#87** version picker | Per-song version list with instant switching that keeps the playhead position. Comments stay attached to their version (never deleted with it); show "N open comments on earlier versions" so feedback isn't lost (copy Replay's carry-forward idea, simply). |
-| **#90** current version | Keep it: none of the tools read clearly separates "the engineer's current mix" from "the approved mix". Make the share link open the current version by default, so engineers can send one link forever. |
+| **#90** current version | Keep it: Pibox, Mixrounds and Soneam mark an approved version, but none of the pages read show a separate,
+engineer-chosen "current" version that a permanent link always plays. Make the share link open the current version by default, so engineers can send one link forever. |
 | **#91** loudness matching | Do it; it's now expected. Measure integrated LUFS (and true peak) per version at upload, apply gain at playback, show the offset in dB, let the listener toggle it. Builds on `docs/spikes/2026-11-21-loudness-waveform`. |
 | **#93** approval | One approved version per song, recorded as who (display name), when, which version, with a "withdraw" option, and keep history instead of overwriting (copy Soneam). Show "Approved" on the version and the song list. Add "Request changes" as the other button so a round always ends in a decision (copy Mixrounds). |
 | **#85** roles | Keep link roles simple: listen / comment / approve / download as switches on the share link, rather than per-person accounts. Workspace members: owner and member is enough for v1. Avoid Filepass's "one link, nobody identifiable": ask for a name before commenting or approving. |
@@ -122,7 +124,8 @@ tag (ClearMix: car / headphones / phone), and DAW import of comments as markers 
 ## Gaps Mixdown could own
 
 1. **"Current" vs "approved" as two separate, visible ideas**, with one permanent link that always
-   plays the current version. Nobody shows both clearly.
+   plays the current version. Several tools mark the approved version; none of the pages read show a
+   separate current version.
 2. **Feedback that survives versions**: open comments from v2 visible (and resolvable) while listening
    to v3.
 3. **Approval that unlocks delivery** (and, optionally, payment) in one flow, cheap enough that a
