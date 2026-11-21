@@ -1,0 +1,109 @@
+# Developing Mixdown
+
+How to set up a machine, the everyday loop, and every command. Rules for AI tools are in
+[AGENTS.md](../AGENTS.md); this guide is for humans.
+
+## One-time setup
+1. Install Node 22+ and a Docker runtime ([OrbStack](https://orbstack.dev) or Docker Desktop). Start it.
+2. Clone the repo and install dependencies (all workspaces):
+   ```bash
+   npm install
+   ```
+3. Start the local stack (Supabase, Mailpit, RustFS as the R2 stand-in), apply migrations, seed dev users:
+   ```bash
+   npm run db:start
+   ```
+4. Create the app's env file. The example already holds the local values (fixed demo keys, not secrets):
+   ```bash
+   cp apps/web/.env.example apps/web/.env.local
+   ```
+5. For end-to-end tests, install the browser once:
+   ```bash
+   npx playwright install chromium
+   ```
+
+For work against the hosted project you also need:
+- The Supabase CLI logged in and linked to `mixdown-dev` (both per machine):
+  `npx supabase login`, then `npx supabase link --project-ref cvkiynxleqeacsfuoojh`.
+- The 1Password CLI (`op`) signed in, for hosted invites. `.env.invite` (gitignored) holds 1Password
+  references for `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+
+## Local services
+| Service | URL | Notes |
+|---|---|---|
+| App | http://localhost:3000 | `npm run dev` |
+| Supabase API | http://127.0.0.1:55321 | Ports are 553xx to avoid clashes on 54321 |
+| Mailpit | http://127.0.0.1:55324 | Catches all email; API at `/api/v1` |
+| Studio | http://127.0.0.1:55323 | Local dashboard. Bypasses RLS: never evidence of what a user can see |
+| RustFS | http://127.0.0.1:55340 | S3-compatible storage, bucket `mixdown-local` |
+
+Dev users: `dev@example.test` and `dev2@example.test`. Sign in at the app, then click the magic link
+in Mailpit. Local Supabase allows one email per user per second.
+
+## The core loop
+Each piece of work starts from a GitHub issue.
+
+1. **Branch** from up-to-date main, named `w<week>/<issue>-<slug>`, and push it:
+   ```bash
+   git switch main && git pull
+   git switch -c w2/45-waveform && git push -u origin w2/45-waveform
+   ```
+2. **Run the stack and app:** `npm run db:start` (safe to re-run; applies migrations pulled since),
+   then `npm run dev`.
+3. **Change the schema, if needed,** only via a migration:
+   ```bash
+   npx supabase migration new <name>   # write SQL in supabase/migrations/
+   npm run db:reset                    # rebuild local DB from migrations and re-seed
+   npm run db:types                    # regenerate DB types; commit the result
+   ```
+   Every new table or policy gets a pgTAP test in `supabase/tests/database/`. Check it fails when the
+   policy is loosened. If you prototyped in Studio, capture it with `npx supabase db diff -f <name>`.
+4. **Write code and tests.** E2E tests live in `apps/web/e2e/`.
+5. **Verify** before pushing:
+   ```bash
+   npm run lint && npm run typecheck && npm run build
+   npm run db:test
+   npm run test:e2e
+   ```
+6. **Open a PR** that closes the issue (template in `.github/pull_request_template.md`). The Claude
+   review comments on every push. Check the change on the Vercel preview (login required).
+7. **After merge,** apply any new migrations to hosted (below).
+
+## Applying migrations to hosted
+```bash
+npx supabase db push --remote --dry-run    # shows pending migrations; changes nothing
+npx supabase db push --remote              # applies them
+npx supabase migration list --remote       # local vs remote, per migration
+```
+If a migration's SQL was already run by hand, record it instead of re-running it:
+```bash
+npx supabase migration repair --status applied <version> --remote
+```
+These use the Supabase CLI login, not 1Password. CLI v3 targets the local stack unless you pass `--remote`.
+
+## All commands
+Run from the repo root.
+
+| Command | What |
+|---|---|
+| `npm install` | Install all workspaces |
+| `npm run db:start` | Start local Supabase + Mailpit + RustFS, apply pending migrations, seed dev users |
+| `npm run db:stop` | Stop the local stack |
+| `npm run db:reset` | Rebuild the local DB from migrations and re-seed dev users |
+| `npm run db:users -- a@example.test` | Create extra local users |
+| `npm run db:test` | pgTAP database tests (RLS policies) |
+| `npm run db:types` | Regenerate `apps/web/src/lib/database.types.ts` |
+| `npm run dev` | App on http://localhost:3000 against the local stack |
+| `npm run build` / `lint` / `typecheck` | Production build, ESLint, TypeScript |
+| `npm run test:e2e` | Playwright tests (local stack must be running; starts the app itself) |
+| `npm run invite -- a@b.com` | Invite and create a user locally |
+| `op run --env-file=.env.invite -- npm run invite -- --remote a@b.com` | Invite and create a user on hosted |
+| `npx supabase migration new <name>` | New SQL migration |
+| `REPO=owner/name scripts/bootstrap-github.sh` | Create labels, milestones and initial issues (re-runnable) |
+
+## Troubleshooting
+- **"Docker isn't running":** start OrbStack or Docker Desktop.
+- **Port 55321 already in use:** find the app with `lsof -nP -iTCP:55321 -sTCP:LISTEN`.
+- **Auth settings not picked up after pulling `supabase/config.toml`:** `npx supabase stop && npm run db:start`.
+  `db:reset` does not reload them.
+- **Magic link email missing:** wait a second and retry (rate limit), then check Mailpit.
