@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 
 // Timestamped comments (issue #46): a client comments at a moment, the engineer sees it there.
@@ -226,4 +226,80 @@ test("POST /api/comments refuses cross-site requests and requests without a sess
   expect(otherHost.status()).toBe(401);
   const missing = await request.post("/api/comments", { data: body });
   expect(missing.status()).toBe(403);
+});
+
+/** Opens the client's listen page for a fresh share link, with the player loaded. */
+async function clientListens(browser: Browser, sharePath: string, before?: (p: Page) => Promise<unknown>) {
+  const ctx = await browser.newContext();
+  const client = await ctx.newPage();
+  if (before) await before(client);
+  await client.goto(sharePath);
+  await client.getByRole("button", { name: "Listen" }).click();
+  await expect(client).toHaveURL(/\/listen\//);
+  await expect(client.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
+  return { ctx, client };
+}
+
+test("an expired audio URL is re-signed in place: playback resumes where it was, no reload (#72)", async ({ page, browser }) => {
+  const { sharePath } = await engineerShares(page, `Expiry ${Date.now()}`);
+  const t0 = new Date("2026-11-21T12:00:00Z");
+  const { ctx, client } = await clientListens(browser, sharePath, (p) => p.clock.setFixedTime(t0));
+  const audio = client.locator("audio");
+  await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.duration)).toBeCloseTo(100, 0);
+  const first = await audio.evaluate((a: HTMLAudioElement) => a.currentSrc);
+  await client.evaluate(() => ((window as unknown as { __probe: boolean }).__probe = true));
+
+  // A draft is open at 0:40; restoring the position after the swap must not move it.
+  await seekTo(client, 40);
+  await client.getByLabel("Comment", { exact: true }).focus();
+  await expect(client.getByTestId("draft-time")).toContainText("0:40");
+
+  // 51 minutes later the URL is about to expire: pressing play re-signs it first.
+  await client.clock.setFixedTime(new Date(t0.getTime() + 51 * 60_000));
+  const resigned = client.waitForResponse((r) => /\/api\/mixes\/[0-9a-f-]{36}\/playback$/.test(r.url()));
+  await audio.evaluate((a: HTMLAudioElement) => a.play());
+  expect((await resigned).status()).toBe(200);
+  await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.currentSrc)).not.toBe(first);
+  await expect.poll(() => audioPaused(client)).toBe(false);
+  await expect.poll(() => audioTime(client)).toBeGreaterThan(40.5);
+  expect(await audioTime(client)).toBeLessThan(45);
+  await expect(client.getByTestId("draft-time")).toContainText("0:40");
+  expect(await client.evaluate(() => (window as unknown as { __probe?: boolean }).__probe)).toBe(true);
+  await ctx.close();
+});
+
+test("audio that fails to load (an expired or refused URL) gets a fresh URL and plays (#72)", async ({ page, browser }) => {
+  const { sharePath } = await engineerShares(page, `Refused ${Date.now()}`);
+  // Storage refuses the first audio request, as it would once the page's signed URL expired.
+  let refusals = 0;
+  const { ctx, client } = await clientListens(browser, sharePath, (p) =>
+    p.route(/127\.0\.0\.1:55340\//, (route) =>
+      refusals++ === 0 ? route.fulfill({ status: 403, body: "expired" }) : route.continue(),
+    ),
+  );
+  const audio = client.locator("audio");
+  await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.duration)).toBeCloseTo(100, 0);
+  expect(refusals).toBeGreaterThan(1);
+  await audio.evaluate((a: HTMLAudioElement) => a.play());
+  await expect.poll(() => audioTime(client)).toBeGreaterThan(0.5);
+  await expect(client.getByText("Couldn't load the audio")).toHaveCount(0);
+
+  // If storage keeps refusing, say so instead of retrying forever.
+  await client.unroute(/127\.0\.0\.1:55340\//);
+  await client.route(/127\.0\.0\.1:55340\//, (route) => route.fulfill({ status: 403, body: "expired" }));
+  await audio.evaluate((a: HTMLAudioElement) => {
+    a.src = a.currentSrc + "&broken=1";
+  });
+  await expect(client.getByText("Couldn't load the audio. Reload the page to keep listening.")).toBeVisible();
+  await ctx.close();
+});
+
+test("GET /api/mixes/:id/playback needs a session and a mix the user can see (#72)", async ({ page }) => {
+  const noSession = await page.request.get(`/api/mixes/${crypto.randomUUID()}/playback`);
+  expect(noSession.status()).toBe(401);
+  await signIn(page, DEV);
+  const unknown = await page.request.get(`/api/mixes/${crypto.randomUUID()}/playback`);
+  expect(unknown.status()).toBe(404);
+  const junk = await page.request.get(`/api/mixes/not-a-uuid/playback`);
+  expect(junk.status()).toBe(404);
 });

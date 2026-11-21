@@ -410,5 +410,11 @@ lined up (#2 closed).
   the URL's 1 h expiry now needs a reload (before, any re-render happened to re-sign it).
 - **Bot review of #74:** (medium) the first CSRF check compared Origin with `nextUrl.origin`, which outside Vercel is the
   configured hostname, so posts from 127.0.0.1, a LAN IP or a reverse proxy got 403 (reproduced with curl). Now compares
-  the Origin's host with the Host header; E2E covers 127.0.0.1. (low) the frozen audio URL: noted, not changed.
+  the Origin's host with the Host header; E2E covers 127.0.0.1. (low) the frozen audio URL could expire mid-review.
+- **Asked (Ryan):** fix the low too: when the URL is expired, fetch a new one and update the player in place.
+  **Built:** `GET /api/mixes/:id/playback` (RLS-checked read of the version, then sign; 401/404) and
+  `useFreshAudioUrl`: re-signs before playing or seeking a URL older than 50 min, and on an audio load error; keeps the
+  position and play state, doesn't move a draft's time; a second error within 30 s shows "Reload the page".
+  **AI got wrong:** two URLs signed in the same second are identical, so swapping `src` did nothing; now it calls
+  `load()` then. E2E: Playwright `clock.setFixedTime` for the 51-minute case, a route that 403s the first audio request.
   **AI got wrong:** assumed `nextUrl.origin` reflects the browser's host.

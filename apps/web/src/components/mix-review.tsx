@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
 import { Button, Card, cx, ErrorText, Input } from "@/components/ui";
 import { WaveformPlayer } from "@/components/waveform-player";
+import { useFreshAudioUrl } from "@/components/use-fresh-audio-url";
 import { byTimeline, formatTimecode, MAX_BODY, MAX_NAME, type CommentResult, type CommentRow } from "@/lib/comment-rules";
 
 type Mix = { id: string; original_filename: string; duration_ms: number | null; peaks: number[] | null };
@@ -30,10 +31,10 @@ export function MixReview({ header, songId, mix, audioUrl, comments: initial, de
   const audioRef = useRef<HTMLAudioElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
-  // Each server render signs a new audio URL. Keep the first one for this page view: a new src would
-  // reload <audio> and stop playback whenever anything refreshes the page (#72). A new mix re-mounts
-  // this component (MixCard keys it by version), and the URL lasts an hour, like the page before.
-  const [src] = useState(audioUrl);
+  // Each server render signs a new audio URL. Keep the first one for this page view (a new src from a
+  // re-render would reload <audio> and stop playback), and re-sign it in place when it expires (#72).
+  // A new mix re-mounts this component (MixCard keys it by version).
+  const { src, failed: audioFailed, restoring } = useFreshAudioUrl(audioRef, mix.id, audioUrl);
   const [comments, setComments] = useState(() => initial.toSorted(byTimeline));
   const [drafting, setDrafting] = useState(false);
   const [draftAt, setDraftAt] = useState<number | null>(null);
@@ -57,10 +58,12 @@ export function MixReview({ header, songId, mix, audioUrl, comments: initial, de
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
-    const onSeeking = () => draftingRef.current && setDraftAt(Math.floor(audio.currentTime * 1000));
+    // Putting the position back after a URL refresh isn't the listener's seek.
+    const onSeeking = () =>
+      draftingRef.current && !restoring.current && setDraftAt(Math.floor(audio.currentTime * 1000));
     audio.addEventListener("seeking", onSeeking);
     return () => audio.removeEventListener("seeking", onSeeking);
-  }, []);
+  }, [restoring]);
 
   function startDraft() {
     if (drafting) return;
@@ -142,6 +145,7 @@ export function MixReview({ header, songId, mix, audioUrl, comments: initial, de
             if (c) select(c);
           }}
         />
+        {audioFailed && <ErrorText>Couldn&apos;t load the audio. Reload the page to keep listening.</ErrorText>}
 
         <form
           aria-label="New comment"
