@@ -44,7 +44,9 @@ Canonical rules for any AI coding tool (Claude Code, Cursor, Codex…). Read `PR
   (`npx supabase login`), not 1Password.
 - `npx supabase migration repair --status applied <version> --remote`: recovery only, when a migration's
   SQL was run by hand on hosted and it was exactly that file. Repair runs nothing, so first check
-  `npx supabase db diff --remote` shows no differences; if it does, capture them as a migration (ADR 0006).
+  `npx supabase db diff --remote --schema public,private` shows no differences; if it does, capture them as a
+  migration (ADR 0006). `db diff` skips data and may skip `auth`: check `auth.users` triggers and backfills by
+  hand too (`docs/development.md`).
 - `op run --env-file=.env.invite -- npm run invite -- --remote a@b.com`: invite on hosted. `.env.invite`
   (gitignored) holds 1Password references for `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
 

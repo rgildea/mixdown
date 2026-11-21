@@ -84,10 +84,20 @@ Editor), record it instead of re-running it. This is safe only when what ran was
 file, in full. `repair` runs nothing; it only marks the version applied, and no later `db push` will fix a
 difference. Check first, then record:
 ```bash
-npx supabase db diff --remote                                    # must show no schema differences
+npx supabase db diff --remote --schema public,private            # must show no schema differences
 npx supabase migration repair --status applied <version> --remote
 ```
 If `db diff` shows differences, don't repair: capture them as a migration (ADR 0006).
+
+`db diff` is not the whole check. It compares **schema only, not data**, and it may leave Supabase's own
+schemas (including `auth`) out. Before repairing, also check by hand in the SQL Editor anything the
+migration does outside `public`/`private`, or to data:
+- **Triggers on `auth.users`** (e.g. `guard_auth_users`, the invite-only guard from ADR 0004): list them
+  with `select tgname from pg_trigger where tgrelid = 'auth.users'::regclass and not tgisinternal;` and
+  compare with the migration's `create trigger` lines.
+- **Backfills or other data changes** (e.g. the invite migration filling `private.invites` from
+  `auth.users`): re-run the migration's own query as a count and compare (e.g. `select count(*) from
+  private.invites;` against the accounts it should cover).
 These use the Supabase CLI login, not 1Password. CLI v3 targets the local stack unless you pass `--remote`.
 
 ## All commands
