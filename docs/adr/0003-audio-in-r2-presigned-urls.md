@@ -26,8 +26,15 @@ Upload:
    inserts `mix_versions` (version 1). The DB never points at a missing file. A duplicate insert
    (a retried finish) counts as success.
 
-Playback: the song page (Server Component) checks ownership via RLS and generates a **presigned
-GET URL (1 h)** on each request. `<audio>` streams it with range requests.
+Playback: the song page and the client's listen page (Server Components) read the mix through RLS
+and generate a **presigned GET URL (1 h)** on each render. `<audio>` streams it with range requests.
+The player keeps that URL for the page view (a re-render must not swap it mid-playback) and re-signs
+it in place via `GET /api/mixes/:versionId/playback`, which does the same RLS-checked read of the
+version before signing (401 without a session, 404 if not visible). The player calls it before
+playing or seeking a URL older than 50 min, and when the audio fails to load (`useFreshAudioUrl`).
+A revoked or expired share grant can't re-sign, so open audio still lasts at most an hour. It signs any
+version the caller can read, so a client can play every version of a shared song (Ryan, 2026-11-21:
+ADR 0005 already lets clients read versions, and Week 3 adds version history).
 
 Details:
 - Bucket: private, no public dev URL. CORS allows `PUT`/`GET`/`HEAD` from our origins
@@ -60,3 +67,4 @@ Details:
 | 2026-11-19 | Drafted by AI: Supabase Storage + TUS resumable uploads, 50 MB cap. | Followed the original stack. |
 | 2026-11-19 | Rewritten for R2: presigned PUT/GET, server checks ownership, single PUT, 500 MB limit (`52e185f`). | Follows the R2 decision in 0002. Multipart deferred until real uploads fail. |
 | 2026-11-19 | Amended after the PR #34 review: type decided by extension; **Content-Type signed** (`signableHeaders`); upload requires the song in the user's *own* workspace; a duplicate finish counts as success; key prefix `{workspace_id}` (PR #34). | A probe showed the SDK signs only Content-Length by default. The independent review found that read access was being treated as upload permission. |
+| 2026-11-21 | Playback re-signing: the player keeps its URL for the page view and re-signs via `GET /api/mixes/:versionId/playback` (same RLS-checked read) before the 1 h expiry or after a load error; any readable version, so clients can play every version of a shared song (PR #74). | #72: a re-render's new URL reloaded the player and stopped playback; freezing the URL then needed a way to renew it without a reload. |
