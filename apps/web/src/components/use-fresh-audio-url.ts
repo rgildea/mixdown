@@ -49,7 +49,9 @@ export function useFreshAudioUrl(audioRef: RefObject<HTMLAudioElement | null>, v
       try {
         const res = await fetch(`/api/mixes/${versionId}/playback`, { cache: "no-store" });
         if (!res.ok) throw new Error(`playback URL: ${res.status}`);
-        const { url } = (await res.json()) as { url: string };
+        const { url: signed } = (await res.json()) as { url: string };
+        // Compare in the browser's serialized form, as currentSrc reports it.
+        const url = new URL(signed, document.baseURI).href;
         if (cancelled) return;
         signedAt = Date.now();
         onLoaded = () => {
