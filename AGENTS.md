@@ -42,8 +42,9 @@ Canonical rules for any AI coding tool (Claude Code, Cursor, Codex…). Read `PR
   hosted project. Supabase CLI v3 targets the LOCAL stack by default; hosted needs `--remote`.
   `npx supabase migration list --remote` shows what's applied where. These use the Supabase CLI login
   (`npx supabase login`), not 1Password.
-- `npx supabase migration repair --status applied <version> --remote`: record a migration as applied on
-  hosted when its SQL was already run by hand (dry-run `db push` first to see what's pending).
+- `npx supabase migration repair --status applied <version> --remote`: recovery only, when a migration's
+  SQL was run by hand on hosted and it was exactly that file. Repair runs nothing, so first check
+  `npx supabase db diff --remote` shows no differences; if it does, capture them as a migration (ADR 0006).
 - `op run --env-file=.env.invite -- npm run invite -- --remote a@b.com`: invite on hosted. `.env.invite`
   (gitignored) holds 1Password references for `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
 

@@ -50,14 +50,18 @@ Each piece of work starts from a GitHub issue.
    ```
 2. **Run the stack and app:** `npm run db:start` (safe to re-run; applies migrations pulled since),
    then `npm run dev`.
-3. **Change the schema, if needed,** only via a migration:
+3. **Change the schema, if needed,** only via a migration. Start the migration one of two ways:
+   - Writing SQL: `npx supabase migration new <name>`, then write it in `supabase/migrations/`.
+   - Prototyped in Studio: capture it **first**, with `npx supabase db diff -f <name>`, before anything below
+     (`db:reset` wipes the local DB, Studio changes included).
+
+   Then, either way:
    ```bash
-   npx supabase migration new <name>   # write SQL in supabase/migrations/
-   npm run db:reset                    # rebuild local DB from migrations and re-seed
+   npm run db:reset                    # rebuild local DB from migrations and re-seed (proves the migration rebuilds it)
    npm run db:types                    # regenerate DB types; commit the result
    ```
    Every new table or policy gets a pgTAP test in `supabase/tests/database/`. Check it fails when the
-   policy is loosened. If you prototyped in Studio, capture it with `npx supabase db diff -f <name>`.
+   policy is loosened.
 4. **Write code and tests.** E2E tests live in `apps/web/e2e/`.
 5. **Verify** before pushing:
    ```bash
@@ -75,10 +79,15 @@ npx supabase db push --remote --dry-run    # shows pending migrations; changes n
 npx supabase db push --remote              # applies them
 npx supabase migration list --remote       # local vs remote, per migration
 ```
-If a migration's SQL was already run by hand, record it instead of re-running it:
+**Recovery only:** if a migration's SQL was already run by hand on hosted (e.g. pasted into the SQL
+Editor), record it instead of re-running it. This is safe only when what ran was **exactly** that migration
+file, in full. `repair` runs nothing; it only marks the version applied, and no later `db push` will fix a
+difference. Check first, then record:
 ```bash
+npx supabase db diff --remote                                    # must show no schema differences
 npx supabase migration repair --status applied <version> --remote
 ```
+If `db diff` shows differences, don't repair: capture them as a migration (ADR 0006).
 These use the Supabase CLI login, not 1Password. CLI v3 targets the local stack unless you pass `--remote`.
 
 ## All commands
