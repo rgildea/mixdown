@@ -32,7 +32,9 @@ export function MixCard({
   postVariant: "primary" | "secondary";
 }) {
   return (
+    // Keyed by version: a new mix starts a fresh player and composer.
     <MixReview
+      key={mix.id}
       header={
         <div className="flex items-baseline justify-between gap-4">
           <p className="truncate font-medium">{mix.original_filename}</p>

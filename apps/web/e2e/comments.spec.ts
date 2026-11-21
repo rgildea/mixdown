@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 
 // Timestamped comments (issue #46): a client comments at a moment, the engineer sees it there.
@@ -143,4 +143,196 @@ test("the draft's time: seeks move it, the × clears it, a seek brings it back, 
   await expect(list).toContainText("Whole mix");
   await expect(list).toContainText("Overall: great balance");
   await expect(page.getByTestId("comment-pin")).toHaveCount(0); // whole-mix comments have no pin
+});
+
+test("posting a comment doesn't reload the page: playback keeps going (#72)", async ({ page, browser }) => {
+  const { sharePath } = await engineerShares(page, `Playback ${Date.now()}`);
+
+  const ctx = await browser.newContext();
+  const client = await ctx.newPage();
+  await client.goto(sharePath);
+  await client.getByRole("button", { name: "Listen" }).click();
+  await expect(client).toHaveURL(/\/listen\//);
+  await expect(client.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
+  await expect.poll(() => client.locator("audio").evaluate((a: HTMLAudioElement) => a.duration)).toBeCloseTo(100, 0);
+
+  // Tag the page and the audio element: a reload or a re-mounted player would lose the tags.
+  await client.evaluate(() => ((window as unknown as { __probe: boolean }).__probe = true));
+  const audio = client.locator("audio");
+  const src = await audio.evaluate((a: HTMLAudioElement) => {
+    a.dataset.probe = "same";
+    return a.currentSrc;
+  });
+  await audio.evaluate((a: HTMLAudioElement) => a.play());
+  await expect.poll(() => audioTime(client)).toBeGreaterThan(0.5);
+
+  // The first comment also saves the client's name (which writes the session cookie).
+  await client.getByLabel("Comment", { exact: true }).focus();
+  await client.getByLabel("Your name").fill("C.S.");
+  await client.getByLabel("Comment", { exact: true }).fill("Love the intro");
+  const before = await audioTime(client);
+  // Any re-render of the page (a Server Action's refresh, router.refresh) is an RSC request.
+  const rsc: string[] = [];
+  client.on("request", (r) => {
+    const h = r.headers();
+    if (h["rsc"] || h["next-action"] || r.url().includes("_rsc=")) rsc.push(r.url());
+  });
+  const posted = client.waitForResponse((r) => r.url().endsWith("/api/comments") && r.request().method() === "POST");
+  await client.getByRole("button", { name: "Post comment" }).click();
+  expect((await posted).status()).toBe(201);
+
+  const list = client.getByRole("region", { name: "Comments" });
+  await expect(list).toContainText("Love the intro");
+  await expect(client.getByTestId("comment-pin")).toHaveCount(1);
+  await expect(client.getByText("Posting as C.S.")).toHaveCount(0); // composer reset
+
+  // Give any refresh time to land, then check nothing was reloaded and the audio never stopped.
+  await client.waitForTimeout(1500);
+  expect(await client.evaluate(() => (window as unknown as { __probe?: boolean }).__probe)).toBe(true);
+  expect(await audio.evaluate((a: HTMLAudioElement) => a.dataset.probe)).toBe("same");
+  expect(await audio.evaluate((a: HTMLAudioElement) => a.currentSrc)).toBe(src);
+  expect(await audioPaused(client)).toBe(false);
+  expect(await audioTime(client)).toBeGreaterThan(before + 1);
+  expect(rsc).toEqual([]);
+
+  // A second post (the name is saved now) keeps playing too.
+  await client.getByLabel("Comment", { exact: true }).focus();
+  await client.getByLabel("Comment", { exact: true }).fill("Chorus lift is great");
+  await client.getByRole("button", { name: "Post comment" }).click();
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await client.waitForTimeout(1000);
+  expect(await audio.evaluate((a: HTMLAudioElement) => a.currentSrc)).toBe(src);
+  expect(await audioPaused(client)).toBe(false);
+  expect(rsc).toEqual([]);
+  await ctx.close();
+});
+
+test("POST /api/comments refuses cross-site requests and requests without a session (#72)", async ({ request }) => {
+  const body = { songId: crypto.randomUUID(), versionId: crypto.randomUUID(), atMs: 0, body: "x", authorName: "x" };
+  const crossSite = await request.post("/api/comments", { data: body, headers: { origin: "https://evil.example" } });
+  expect(crossSite.status()).toBe(403);
+  const asForm = await request.post("/api/comments", {
+    form: { body: "x" },
+    headers: { origin: "http://localhost:3000" },
+  });
+  expect(asForm.status()).toBe(403);
+  const noSession = await request.post("/api/comments", { data: body, headers: { origin: "http://localhost:3000" } });
+  expect(noSession.status()).toBe(401);
+  // Same origin at another hostname (127.0.0.1, a LAN IP) passes the check: it compares with the Host header.
+  const otherHost = await request.post("http://127.0.0.1:3000/api/comments", {
+    data: body,
+    headers: { origin: "http://127.0.0.1:3000" },
+  });
+  expect(otherHost.status()).toBe(401);
+  const missing = await request.post("/api/comments", { data: body });
+  expect(missing.status()).toBe(403);
+});
+
+/** Opens the client's listen page for a fresh share link, with the player loaded. */
+async function clientListens(browser: Browser, sharePath: string, before?: (p: Page) => Promise<unknown>) {
+  const ctx = await browser.newContext();
+  const client = await ctx.newPage();
+  if (before) await before(client);
+  await client.goto(sharePath);
+  await client.getByRole("button", { name: "Listen" }).click();
+  await expect(client).toHaveURL(/\/listen\//);
+  await expect(client.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
+  return { ctx, client };
+}
+
+test("an expired audio URL is re-signed in place: playback resumes where it was, no reload (#72)", async ({ page, browser }) => {
+  const { sharePath } = await engineerShares(page, `Expiry ${Date.now()}`);
+  const t0 = new Date("2026-11-21T12:00:00Z");
+  const { ctx, client } = await clientListens(browser, sharePath, (p) => p.clock.setFixedTime(t0));
+  const audio = client.locator("audio");
+  await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.duration)).toBeCloseTo(100, 0);
+  const first = await audio.evaluate((a: HTMLAudioElement) => a.currentSrc);
+  await client.evaluate(() => ((window as unknown as { __probe: boolean }).__probe = true));
+
+  // A draft is open at 0:40; restoring the position after the swap must not move it.
+  await seekTo(client, 40);
+  await client.getByLabel("Comment", { exact: true }).focus();
+  await expect(client.getByTestId("draft-time")).toContainText("0:40");
+
+  // 51 minutes later the URL is about to expire: pressing play re-signs it first.
+  await client.clock.setFixedTime(new Date(t0.getTime() + 51 * 60_000));
+  const resigned = client.waitForResponse((r) => /\/api\/mixes\/[0-9a-f-]{36}\/playback$/.test(r.url()));
+  await audio.evaluate((a: HTMLAudioElement) => a.play());
+  expect((await resigned).status()).toBe(200);
+  await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.currentSrc)).not.toBe(first);
+  await expect.poll(() => audioPaused(client)).toBe(false);
+  await expect.poll(() => audioTime(client)).toBeGreaterThan(40.5);
+  expect(await audioTime(client)).toBeLessThan(45);
+  await expect(client.getByTestId("draft-time")).toContainText("0:40");
+  expect(await client.evaluate(() => (window as unknown as { __probe?: boolean }).__probe)).toBe(true);
+  await ctx.close();
+});
+
+test("audio that fails to load (an expired or refused URL) gets a fresh URL and plays (#72)", async ({ page, browser }) => {
+  const { sharePath } = await engineerShares(page, `Refused ${Date.now()}`);
+  // Storage refuses the first audio request, as it would once the page's signed URL expired.
+  let refusals = 0;
+  const { ctx, client } = await clientListens(browser, sharePath, (p) =>
+    p.route(/127\.0\.0\.1:55340\//, (route) =>
+      refusals++ === 0 ? route.fulfill({ status: 403, body: "expired" }) : route.continue(),
+    ),
+  );
+  const audio = client.locator("audio");
+  await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.duration)).toBeCloseTo(100, 0);
+  expect(refusals).toBeGreaterThan(1);
+  await audio.evaluate((a: HTMLAudioElement) => a.play());
+  await expect.poll(() => audioTime(client)).toBeGreaterThan(0.5);
+  await expect(client.getByText("Couldn't load the audio")).toHaveCount(0);
+
+  await ctx.close();
+});
+
+test("if a fresh audio URL fails too, the player says to reload instead of retrying (#72)", async ({ page, browser }) => {
+  const { sharePath } = await engineerShares(page, `Refused twice ${Date.now()}`);
+  let refusals = 0;
+  let resigns = 0;
+  const { ctx, client } = await clientListens(browser, sharePath, async (p) => {
+    p.on("request", (r) => /\/playback$/.test(r.url()) && resigns++);
+    await p.route(/127\.0\.0\.1:55340\//, (route) => (refusals++, route.fulfill({ status: 403, body: "expired" })));
+  });
+  await expect(client.getByText("Couldn't load the audio. Reload the page to keep listening.")).toBeVisible();
+  await client.waitForTimeout(1000);
+  expect(resigns).toBe(1);
+  expect(refusals).toBe(2); // the page's URL, then the fresh one: no loop
+  await ctx.close();
+});
+
+test("GET /api/mixes/:id/playback signs only for people who can see the mix (#72)", async ({ page, browser }) => {
+  const playback = (p: Page, id: string) => p.request.get(`/api/mixes/${id}/playback`);
+  const { songUrl, sharePath } = await engineerShares(page, `Signing ${Date.now()}`);
+  const versionId = (await page.getByRole("region", { name: "Mix" }).getAttribute("data-version-id"))!;
+  expect(versionId).toMatch(/^[0-9a-f-]{36}$/);
+
+  // The engineer, and a client with an active link, get a URL.
+  const own = await playback(page, versionId);
+  expect(own.status()).toBe(200);
+  expect((await own.json()).url).toMatch(/^http:\/\/127\.0\.0\.1:55340\//);
+  const { ctx, client } = await clientListens(browser, sharePath);
+  expect((await playback(client, versionId)).status()).toBe(200);
+
+  // Another studio's engineer: not found.
+  const otherCtx = await browser.newContext();
+  const other = await otherCtx.newPage();
+  await signIn(other, "dev2@example.test");
+  expect((await playback(other, versionId)).status()).toBe(404);
+  await otherCtx.close();
+
+  // Once the link is revoked, the client can't get a new URL.
+  await page.goto(songUrl);
+  page.once("dialog", (d) => d.accept());
+  const panel = page.getByRole("region", { name: "Share with client" });
+  await panel.getByRole("button", { name: "Revoke" }).click();
+  await expect(panel.getByRole("button", { name: "Create share link" })).toBeVisible();
+  expect((await playback(client, versionId)).status()).toBe(404);
+  await ctx.close();
+
+  // No session, an unknown id, junk.
+  expect((await browser.newContext().then((c) => c.request.get(`/api/mixes/${versionId}/playback`))).status()).toBe(401);
+  expect((await playback(page, crypto.randomUUID())).status()).toBe(404);
+  expect((await playback(page, "not-a-uuid")).status()).toBe(404);
 });
