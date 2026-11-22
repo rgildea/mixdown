@@ -563,3 +563,14 @@ lined up (#2 closed).
 - **AI got wrong:** the fix was first committed on a tool-named branch (`claude/issue-62-…`); the commit was
   cherry-picked unchanged onto `w3/62-share-error-flash`. The first test only covered the anonymous client and one string.
 - **Decided (Ryan):** drop the review's other low (button may read "Listen" again before /listen loads); no `later` issue.
+
+### 2026-11-22: #108 preview share links point to production
+- **Asked (Ryan):** fix #108 (first said #110, which is a merged docs PR; corrected to #108).
+- **Cause:** `siteUrl()` preferred `NEXT_PUBLIC_SITE_URL` (the production URL on Preview too), then
+  `VERCEL_PROJECT_PRODUCTION_URL`; neither varies per preview deployment.
+- **Decided (Ryan):** on `VERCEL_ENV=preview`, use `VERCEL_URL` (set by Vercel, not by the request) rather than a
+  Host header + allowlist, keeping ADR 0005's "no request headers" rule. The link is the deployment's unique URL, not
+  the branch alias. ADR 0005 amended.
+- **Tests:** selection moved into a pure `pickSiteUrl(env)` (`site-url-rules.ts`) tested by `e2e/site-url.spec.ts`
+  (no browser). With the preview rule removed, the preview test fails; with it, 5/5 pass.
+- **Not verified:** a real preview deployment; whether the Supabase redirect allowlist accepts preview URLs for login.

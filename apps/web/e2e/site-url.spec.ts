@@ -1,0 +1,33 @@
+// Which base URL share links use (#108, ADR 0005). Pure function, no browser or server needed.
+import { expect, test } from "@playwright/test";
+import { pickSiteUrl } from "../src/lib/site-url-rules";
+
+const PROD = "https://mixdown.example";
+const vercel = { VERCEL_PROJECT_PRODUCTION_URL: "mixdown.example", NODE_ENV: "production" };
+
+test("a Vercel preview links to its own deployment, even with the production URL configured", () => {
+  const env = { ...vercel, NEXT_PUBLIC_SITE_URL: PROD, VERCEL_ENV: "preview", VERCEL_URL: "mixdown-abc123.vercel.app" };
+  expect(pickSiteUrl(env)).toBe("https://mixdown-abc123.vercel.app");
+});
+
+test("Vercel production uses the configured URL, not the deployment URL", () => {
+  const env = { ...vercel, NEXT_PUBLIC_SITE_URL: `${PROD}/`, VERCEL_ENV: "production", VERCEL_URL: "mixdown-abc123.vercel.app" };
+  expect(pickSiteUrl(env)).toBe(PROD);
+});
+
+test("Vercel production with a missing or localhost URL falls back to the production domain", () => {
+  const env = { ...vercel, VERCEL_ENV: "production", VERCEL_URL: "mixdown-abc123.vercel.app" };
+  expect(pickSiteUrl(env)).toBe(PROD);
+  expect(pickSiteUrl({ ...env, NEXT_PUBLIC_SITE_URL: "http://localhost:3000" })).toBe(PROD);
+});
+
+test("local development keeps the localhost URL", () => {
+  expect(pickSiteUrl({ NEXT_PUBLIC_SITE_URL: "http://localhost:3000", NODE_ENV: "development" })).toBe(
+    "http://localhost:3000",
+  );
+  expect(pickSiteUrl({ NODE_ENV: "development" })).toBe("http://localhost:3000");
+});
+
+test("a production build with no URL configured fails instead of linking to localhost", () => {
+  expect(() => pickSiteUrl({ NODE_ENV: "production" })).toThrow("No site URL configured");
+});

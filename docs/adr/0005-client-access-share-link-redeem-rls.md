@@ -59,7 +59,9 @@ permission system that grows into that, not two.
 - Revoking a link revokes access for everyone who redeemed it (`share_link_id` on the grant), and is
   **final** (the database refuses clearing `revoked_at`). Signed audio URLs already issued (1 hour)
   and audio already downloaded keep working until they expire; the UI says so.
-- Share URLs are built from `NEXT_PUBLIC_SITE_URL`, not request headers.
+- Share URLs are built from the environment, never request headers: `NEXT_PUBLIC_SITE_URL` (production
+  domain fallback on Vercel), except on Vercel preview builds, which use `VERCEL_URL` (that deployment's own
+  URL, set by Vercel) so testers aren't sent to production. Selection: `src/lib/site-url-rules.ts`.
 - Read policies call security-definer helpers per row; fine at this scale, revisit with set-based
   helpers if tables grow (Later issue).
 - Anonymous sign-ins require Supabase's global signups **on**; invite-only is enforced in the database
@@ -79,3 +81,4 @@ permission system that grows into that, not two.
 | 2026-11-21 | Share page copy depends on who is visiting (read-only): own link → "This is your share link" + preview + back to song (revoked → says so, no preview); other signed-in account → "Signed in as …, the mix will be added to this account"; anonymous/no session → "No account needed". A signed-in engineer's grant stays on their real account (no "listen as guest"). | Ryan: a real account shouldn't be told "no account needed". Grants on real accounts are simpler and work on every device. |
 | 2026-11-21 | Comments built (#46): engineers can comment too; whole-mix comments (`at_ms` null); column-limited inserts; composite FK version↔song; display name for everyone (in user metadata, not a cookie); no Realtime yet. | Ryan's UX calls (a cleared timestamp makes a whole-mix comment); a name prompt for engineers keeps their email away from clients; Realtime was first on the cut list. |
 | 2026-11-21 | Fixed after the bot review of PR #68: deleting a user keeps their comments (`on delete set null`, was cascade); the composer always shows the name it posts as, with Change name. | A cleanup job for anonymous users (anticipated in the E2E helpers) would have silently erased client feedback. |
+| 2026-11-22 | Preview builds build share URLs from `VERCEL_URL` (the deployment's own URL) instead of `NEXT_PUBLIC_SITE_URL`; production and local unchanged; still nothing from request headers (#108). | A tester following a share link on a preview was sent to production. Ryan chose `VERCEL_URL` over a Host-header allowlist to keep this ADR's no-headers rule. |
