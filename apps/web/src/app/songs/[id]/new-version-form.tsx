@@ -12,7 +12,8 @@ import { MixFileField, UploadStatus, useMixUpload } from "@/components/mix-uploa
  */
 export function NewVersionForm({ songId, nextVersion }: { songId: string; nextVersion: number }) {
   const router = useRouter();
-  const { phase, setPhase, busy, upload } = useMixUpload();
+  // After losing a race for v{n}, refresh so the card shows the number "Try again" will get.
+  const { phase, setPhase, busy, upload } = useMixUpload({ onRestart: () => router.refresh() });
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);

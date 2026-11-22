@@ -55,9 +55,11 @@ function putWithProgress(
 
 /**
  * Upload state for one form. `upload(songId, file)` resolves true once the mix is saved; on failure the
- * phase says why and whether "Try again" (calling `upload` again) can help.
+ * phase says why and whether "Try again" (calling `upload` again) can help. `onRestart` runs when the
+ * next try must be a fresh upload (e.g. another upload took this version number), so a caller showing
+ * the number can refresh it.
  */
-export function useMixUpload() {
+export function useMixUpload({ onRestart }: { onRestart?: () => void } = {}) {
   const [phase, setPhase] = useState<UploadPhase>({ name: "idle" });
   const xhrRef = useRef<XMLHttpRequest | null>(null);
   // The waveform scan runs alongside the upload, once per file (a retry reuses it). ADR 0010.
@@ -132,6 +134,7 @@ export function useMixUpload() {
     );
     if (!done.ok) {
       if (done.restart || !done.retryable) putDone.current = null;
+      if (done.restart && mounted.current) onRestart?.();
       return fail(done);
     }
     putDone.current = null;

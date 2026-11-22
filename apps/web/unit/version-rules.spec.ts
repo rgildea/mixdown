@@ -1,5 +1,5 @@
-// Version numbers and object keys (ADR 0003, #113). E2E (server-checks.spec.ts) proves finishUpload
-// enforces them; these cover the edge cases.
+// Version numbers and object keys (ADR 0003, #113). E2E (versions.spec.ts, "finishUpload refuses a key that
+// skips ahead…"; server-checks.spec.ts for foreign keys) proves finishUpload enforces them; these cover the edge cases.
 import { expect, test } from "@playwright/test";
 import { MAX_VERSION_NUMBER, nextVersionNumber, versionFromKey, versionKeyPrefix } from "../src/lib/version-rules";
 

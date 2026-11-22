@@ -96,6 +96,7 @@ test("two uploads that claim the same number: the second is told, and Try again 
   });
   await uploadVersion(page, 2, "mine.wav", 3);
   await expect(page.getByText("Another version of this song was saved as v2 at the same time.")).toBeVisible({ timeout: 30_000 });
+  await expect(versionPanel(page).getByLabel("Mix for v3")).toBeVisible(); // the card shows the number it will get
   await versionPanel(page).getByRole("button", { name: "Try again" }).click();
   await expect(mixRegion(page)).toContainText("mine.wav", { timeout: 30_000 });
   await expect(mixRegion(page)).toContainText("v3");
@@ -106,6 +107,7 @@ test("finishUpload refuses a key that skips ahead of the song's next number", as
   await tamperAction(page, isFinishUpload, (a) => ({ ...a, key: String(a.key).replace("/v2-", "/v9-") }));
   await uploadVersion(page, 2, "skip.wav", 1);
   await expect(versionPanel(page).getByText("Invalid upload.")).toBeVisible({ timeout: 30_000 });
+  await expect(versionPanel(page).getByRole("button", { name: "Try again" })).toHaveCount(0); // not retryable
   await page.reload();
   await expect(mixRegion(page)).toContainText("first mix.wav");
 });

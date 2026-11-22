@@ -93,10 +93,10 @@ export async function finishUpload(input: {
   // Only accept keys we could have issued for this song (no registering arbitrary objects), and only
   // the song's next number or an earlier one (a retried finish, or a lost race: both handled below).
   const n = versionFromKey(input.key, song, check.ext);
-  if (n === null) return failRestart("Invalid upload.");
+  if (n === null) return fail("Invalid upload.");
   const next = await nextVersion(song.id);
   if (next === null) return fail("Couldn't save the upload. Try again.", true);
-  if (n > next) return failRestart("Invalid upload.");
+  if (n > next) return fail("Invalid upload.");
 
   // The database must never point at a missing or different file.
   let stored;
@@ -131,12 +131,17 @@ export async function finishUpload(input: {
   if (error?.code === "23505") {
     // Either this exact upload is already saved (the first finish succeeded but its response was lost
     // and the user retried: the goal is met), or another upload took this number first.
-    const { data: saved } = await supabase
+    const { data: saved, error: lookupError } = await supabase
       .from("mix_versions")
       .select("id")
       .eq("song_id", song.id)
       .eq("object_key", input.key)
       .maybeSingle();
+    if (lookupError) {
+      // Unknown whether this key is saved: retry the finish with the same key, never a fresh upload.
+      console.error("finishUpload: lookup after conflict", lookupError.code, lookupError.message);
+      return fail("Couldn't save the upload. Try again.", true);
+    }
     if (saved) return { ok: true };
     // Lost the race. "Try again" starts over with a fresh number; this object is an orphan
     // (cleanup: Later list), like any abandoned upload.
