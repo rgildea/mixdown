@@ -7,11 +7,13 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1, // tests share one Mailpit inbox
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? "github" : "list",
+  // CI: annotations on the PR, plus an HTML report the workflow uploads when a test fails.
+  reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   globalSetup: "./e2e/global-setup.ts",
   use: {
     baseURL: "http://localhost:3000",
-    trace: "off",
+    // A trace only for a test that failed once in CI (the retry records it), for the uploaded report.
+    trace: process.env.CI ? "on-first-retry" : "off",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {

@@ -36,8 +36,8 @@ fi
 # Services we don't use: Storage (audio is in R2), image proxy, edge functions, logging/analytics.
 EXCLUDE="imgproxy,storage-api,edge-runtime,logflare,vector,supavisor"
 # Studio (the local dashboard, plus postgres-meta which it needs) is on by default. Cloud sessions
-# have no browser, so skip it there unless MIXDOWN_STUDIO=1.
-if [[ -n "${CLAUDE_CODE_REMOTE:-}" && "${MIXDOWN_STUDIO:-}" != "1" ]]; then
+# and CI have no browser, so skip it there unless MIXDOWN_STUDIO=1.
+if [[ ( -n "${CLAUDE_CODE_REMOTE:-}" || -n "${CI:-}" ) && "${MIXDOWN_STUDIO:-}" != "1" ]]; then
   EXCLUDE="$EXCLUDE,studio,postgres-meta"
 fi
 start() { npx supabase start -x "$EXCLUDE" "$@"; }
