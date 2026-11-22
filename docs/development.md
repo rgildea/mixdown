@@ -139,6 +139,8 @@ Run from the repo root.
 `.github/workflows/ci.yml` runs on every pull request and every push to `main`, in one job: `npm ci`,
 `npm run check`, `npm run build`, then `npm run db:start` (the same local stack, in Docker on the runner),
 `npm run db:test` and `npm run test:e2e` (Chromium). The stack-free steps come first so they fail fast.
+- Docs-only PRs (every changed file is Markdown or under `docs/`) skip everything after checkout and go
+  green in seconds. Pushes to `main` always run in full.
 - It uses `apps/web/.env.example` as the app's env and needs no secrets. It never reaches the hosted
   projects (ADR 0009).
 - npm packages and Playwright's Chromium are cached (keyed on `package-lock.json`). Supabase's Docker
