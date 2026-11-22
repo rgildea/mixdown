@@ -44,7 +44,8 @@ If you know in advance a week will be lost, move the date now, not later.
       whatever the plan.
     - `sev:medium`: a feature broken or wrong, with a workaround.
     - `sev:low`: cosmetic or rare.
-  - **State:** `later` (parked: no milestone), `needs-adr`, `blocked`, `ready` (passed the Definition of Ready
+  - **State:** `later` (parked: no milestone), `needs-adr`, `needs-design` (changes the UI: needs a mockup Ryan
+    approved), `blocked`, `ready` (passed the Definition of Ready
     at kickoff; only Ryan adds it).
 - **Later list:** [`label:later`](../../../issues?q=is%3Aopen+label%3Alater), with no milestone.
   Triaged at every weekly review (step 4 below), never at kickoff.
@@ -91,11 +92,20 @@ Input: the milestone (its epic plus what the review pulled in). Output: the week
 2. **Break the epic into stories.** One issue per session-sized story (≈1–3 h), from the Feature / task template,
    in the week's milestone, linked from the epic's checklist. A spike comes first wherever a product or technical
    question is still open. Bigger than ~3 h: split it.
+   - **Design review.** A story that changes what a user sees gets `needs-design`, and a mockup or wireframe
+     is linked in its *Design* section (see the Definition of Ready). Ryan approves it in an issue comment and
+     removes the label, or the story waits. Making the mockup is prep work: a session can do it before the story
+     is `ready`.
 3. **Review the stories and mark them ready.** Ryan reads each one and adds `ready` when it meets the
    Definition of Ready:
    - *What*, *Out of scope* and *Done when* are filled in, and every *Done when* box can be checked by a test or
      on production.
    - Its ADRs are accepted and its spikes are closed; no `needs-adr` or `blocked` label.
-   - UX that matters is decided (or the story says "propose first").
+   - If it changes what a user sees, a mockup or wireframe is linked in the issue's *Design* section and Ryan
+     approved it in an issue comment; no `needs-design` label. A mockup shows the change on the real screen, in
+     context: usually a Claude Design frame built from Control room (two or three variants when there's a choice),
+     or a sketch or annotated screenshot for a small change. A design-system component on its own doesn't count
+     (#87 shipped one that didn't match what Ryan pictured, #142). Bugs and Ryan's direct asks skip this unless
+     they change a layout.
    - It fits one session (≈1–3 h).
 4. **Order them** (dependencies first) in the epic's checklist. AI sessions take the first `ready` story in order.

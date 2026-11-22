@@ -15,6 +15,11 @@ Canonical rules for any AI coding tool (Claude Code, Cursor, Codex…). Read `PR
 - Branch per story, named `w<week>/<issue>-<slug>` (e.g. `w2/45-waveform`). Create and push it at the
   start of the story and commit there, so Ryan can check it out and collaborate. Never work on a
   tool-generated branch name (e.g. `claude/...`); if a session can't push the story branch, say so.
+- UI stories need an approved mockup: don't start a story that changes what a user sees unless the issue links a
+  mockup or wireframe that Ryan approved in a comment and has no `needs-design` label (`docs/plan.md`, Definition
+  of Ready). An existing design-system component isn't a mockup. If the build has to depart from the mockup, stop
+  and ask. Making mockups for a `needs-design` story is fine before it's `ready`. Bugs and Ryan's direct asks are
+  exempt (his ask counts as approval) unless they change a layout; then show a mockup first.
 - Small steps: one feature → show the diff → run it → commit. Before writing code
   for a new feature, list the files you'll create or change.
 - When a technical choice would take more than ~30 minutes, pick the common

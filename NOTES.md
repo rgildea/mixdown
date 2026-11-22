@@ -655,3 +655,13 @@ lined up (#2 closed).
   not the page header as in the design, because the player state lives there. 7+ versions scroll sideways (no "Older" menu).
 - **AI got wrong:** after an upload with `?v=1` in the URL, `router.replace` to the bare path was served from the router
   cache and kept v1 open; now it clears `?v` with `replaceState` and calls `router.refresh()`.
+
+### 2026-11-22: #147 mockups before UI stories are ready
+- **Asked (Ryan):** lightweight process so UX/UI stories have wireframes or mockups he reviews before `ready`. Trigger:
+  #87 shipped the design system's segmented VersionSwitcher; Ryan had pictured a dropdown (#142).
+- **Done:** `needs-design` label (blocks `ready`, Ryan removes it); Definition of Ready and kickoff step 2 in
+  `docs/plan.md`; `## Design` section in the feature template; rule in `AGENTS.md`. #142 labelled as the first case.
+- **AI got wrong:** the proposal put design review in kickoff step 1, but stories are only written in step 2, so it
+  lives there instead. Ryan decided bugs and his direct asks are exempt unless they change a layout; label added to
+  `scripts/bootstrap-github.sh` (both from the Claude review). #87 passed the old "UX that matters is decided" line because a design-system component
+  existed, though nobody had seen it on the real screen.
