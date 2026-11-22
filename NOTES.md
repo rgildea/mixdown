@@ -694,6 +694,7 @@ lined up (#2 closed).
 - **Measured:** 300 MB 18 min 24-bit WAV in Chromium: 1.5 s → 2.4 s total, longest main-thread gap 25 → 28 ms (2 MB
   chunks); 4× CPU throttle 98 → 106 ms. Synthetic master vs `ffmpeg ebur128` momentary: median 0.3 LU, p90 1.1 LU (our
   window is slice-aligned and centred, ffmpeg's ends at t).
-- **AI got wrong:** a unit test expected the quietest level of a 12 dB spread above the floor; the window is defined so the
+- **AI got wrong:** the loudness CHECK required `peaks is not null` without a `loudness is null or` guard, so every
+  row without a waveform failed it (CI pgTAP caught it; this session couldn't run it). A unit test expected the quietest level of a 12 dB spread above the floor; the window is defined so the
   5th percentile sits at the floor. Not verified here: `db:test` and E2E (Docker Hub rate-limited the Postgres image in
   this session; CI runs both), and RG's real test file.
