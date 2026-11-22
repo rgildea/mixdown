@@ -177,6 +177,14 @@ name (`rounded-control`, `surface-raised`, `text-xs font-medium` `subtle`, 1px `
 look). It comes from `comments.author_is_studio`, set by the database (ADR 0011), never from the name. An engineer's
 "Posting as" line links to their profile instead of offering "Change name".
 
+**Version switcher** (`src/components/version-switcher.tsx`, #87). Shown at the top of the mix `Card` once a song has
+2+ versions: a segmented radio group on `surface-sunken` with a 1px `line` ring, oldest first, each option `v{n}` in mono
+(`text-sm font-medium`) over its upload date (`text-xs`). The selected option is `surface-raised` with a `line-strong`
+ring and its number in `accent-text`; the others are `subtle`, `foreground` on hover. Arrow keys move the selection.
+Switching keeps the playhead and play/pause and shows that version's waveform and comments. More versions than fit scroll
+sideways (the design system's "latest five + Older menu" isn't built yet). The design places it in the page header; it
+sits in the mix card because that's where the player's state lives.
+
 Don't restyle a component by passing a conflicting utility in `className` (e.g. a second text colour):
 `cx()` joins classes without merging them, so Tailwind's CSS order decides which wins. Add a variant or
 prop instead; `className` is for layout (`w-fit`, margins).
@@ -189,11 +197,11 @@ Components are plain Tailwind and React, with no component library (PROJECT.md).
 - **Login**: `text-title`, `Field` + `Input`, a primary `Button`; `Alert` for the sent link.
 - **Songs** (`/songs`): `PageHeader` with a primary "New song", then rows on `line` dividers.
 - **New song**: `Field`s, the dashed drop zone, the progress bar, one primary submit.
-- **Song** (`/songs/[id]`): `PageHeader`, the mix `Card` (waveform player + composer), the Comments `Card`, the "Upload a new
+- **Song** (`/songs/[id]`): `PageHeader`, the mix `Card` (version switcher with 2+ versions, waveform player + composer), the Comments `Card`, the "Upload a new
   version" `Card` (the dashed drop zone, the progress bar, a secondary "Upload v{n}"), then the share
   `Card` (link in a read-only mono `Input`, secondary Copy link, `danger-link` Revoke).
 - **Share redeem** (`/s/[token]`): centered `text-title`, one `muted` line, a `lg` primary "Listen".
-- **Listen** (`/listen/[songId]`): `Wordmark`, title, the mix `Card` (with a primary "Post comment"), the Comments `Card`.
+- **Listen** (`/listen/[songId]`): `Wordmark`, title, the mix `Card` (version switcher with 2+ versions, a primary "Post comment"), the Comments `Card`.
 - **Profile** (`/profile`): `PageHeader` ("How you appear to clients."), a `Card` with the display name `Field` and a
   primary Save. The engineer header (`SiteHeader`: wordmark, Profile link, mono email, Sign out) is shared by
   `/songs` and `/profile`.

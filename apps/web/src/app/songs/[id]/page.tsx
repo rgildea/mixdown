@@ -4,18 +4,19 @@ import { getCurrentWorkspace } from "@/lib/workspace";
 import { getSessionUser } from "@/lib/auth";
 import { presignPlayback } from "@/lib/r2";
 import { MixCard } from "@/components/mix-card";
-import { getCommenter, getComments } from "@/lib/comments";
+import { getCommenter, getSongComments } from "@/lib/comments";
 import { LocalDate } from "@/components/local-date";
 import { SharePanel } from "./share-panel";
 import { NewVersionForm } from "./new-version-form";
-import { nextVersionNumber } from "@/lib/version-rules";
+import { latestVersion, nextVersionNumber, pickVersion } from "@/lib/version-rules";
 import { siteUrl } from "@/lib/site-url";
 import { EmptyState, PageHeader } from "@/components/ui";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export default async function SongPage({ params }: PageProps<"/songs/[id]">) {
+export default async function SongPage({ params, searchParams }: PageProps<"/songs/[id]">) {
   const { id } = await params;
+  const { v } = await searchParams;
   if (!UUID.test(id)) notFound();
 
   // Pages authorize themselves. Scoped to the user's own workspace explicitly, not just via RLS:
@@ -26,18 +27,18 @@ export default async function SongPage({ params }: PageProps<"/songs/[id]">) {
   const supabase = await createClient();
   const { data: song, error } = await supabase
     .from("songs")
-    .select("id, title, client_name, created_at, mix_versions (id, version_number, object_key, original_filename, size_bytes, duration_ms, peaks)")
+    .select("id, title, client_name, created_at, mix_versions (id, version_number, object_key, original_filename, size_bytes, duration_ms, peaks, created_at)")
     .eq("id", id)
     .eq("workspace_id", workspace.id)
     .maybeSingle();
   if (error) throw error;
   if (!song) notFound();
 
-  // The latest version plays (#113). The current-version pointer (#90) and a version picker (#87) come later.
-  const mix = song.mix_versions.toSorted((a, b) => b.version_number - a.version_number)[0] ?? null;
+  // `?v=N` opens that version, else the latest (#87); the current-version pointer (#90) will be the default.
+  const mix = pickVersion(song.mix_versions, v);
   // A fresh 1-hour signed URL on every request (ADR 0003): refreshing the page restores playback.
   const audioUrl = mix ? await presignPlayback(mix.object_key) : null;
-  const comments = mix ? await getComments(mix.id) : [];
+  const comments = mix ? await getSongComments(song.id) : {};
   const user = await getSessionUser();
 
   // The active share link, if any (readable only by studio members, via RLS).
@@ -68,7 +69,8 @@ export default async function SongPage({ params }: PageProps<"/songs/[id]">) {
       {mix && audioUrl ? (
         <MixCard
           songId={song.id}
-          mix={mix}
+          versions={song.mix_versions}
+          initialVersionId={mix.id}
           audioUrl={audioUrl}
           comments={comments}
           commenter={await getCommenter(user)}
@@ -82,7 +84,7 @@ export default async function SongPage({ params }: PageProps<"/songs/[id]">) {
         />
       )}
 
-      <NewVersionForm songId={song.id} nextVersion={nextVersionNumber(mix?.version_number)} />
+      <NewVersionForm songId={song.id} nextVersion={nextVersionNumber(latestVersion(song.mix_versions)?.version_number)} />
 
       <SharePanel songId={song.id} url={shareUrl} />
     </main>

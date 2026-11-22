@@ -641,6 +641,21 @@ lined up (#2 closed).
 - **AI got wrong:** the first version of the hook re-uploaded after a lost finish response, which would have saved the
   same file as v2 and v3 (before, a duplicate v1 was harmless). Now a retry re-sends the finish for the same key.
 
+### 2026-11-22: #87 listen to any version
+- **Asked (Ryan):** start the next Week 3 story (#87, third in the checklist).
+- **Done:** a version switcher (the design system's VersionSwitcher, a segmented radio group) at the top of the mix card
+  on the song page and `/listen` once a song has 2+ versions. Switching keeps the same `<audio>` element: it signs the
+  picked version's URL with the existing `/api/mixes/:id/playback` route (RLS-checked, ADR 0003 unchanged), then restores
+  the position (clamped to the new length) and play/pause. Waveform and comments switch to that version's; a comment
+  posts to the version on screen. `?v=N` opens a version (pure `pickVersion` in `version-rules.ts`, unit-tested); an
+  invalid N opens the latest. Uploading a new version drops `?v` and opens the new one. No migration, no RLS change.
+- **Decided (AI, for Ryan to overrule):** the page sends every version's peaks and comments (one query) and signs only
+  the opening version's URL, so a switch costs one small request. The URL follows with `replaceState`, so Back leaves
+  the page instead of stepping through versions. An unsent draft survives a switch. The switcher sits in the mix card,
+  not the page header as in the design, because the player state lives there. 7+ versions scroll sideways (no "Older" menu).
+- **AI got wrong:** after an upload with `?v=1` in the URL, `router.replace` to the bare path was served from the router
+  cache and kept v1 open; now it clears `?v` with `replaceState` and calls `router.refresh()`.
+
 ### 2026-11-22: #147 mockups before UI stories are ready
 - **Asked (Ryan):** lightweight process so UX/UI stories have wireframes or mockups he reviews before `ready`. Trigger:
   #87 shipped the design system's segmented VersionSwitcher; Ryan had pictured a dropdown (#142).

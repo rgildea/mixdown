@@ -26,7 +26,10 @@ export function NewVersionForm({ songId, nextVersion }: { songId: string; nextVe
     setFile(null);
     setPhase({ name: "idle" });
     setDone(`Uploaded ${f.name}.`);
-    router.refresh(); // the page now plays the new version
+    // The page now plays the new version: drop a `?v=N` that would keep an older one open (#87).
+    // (A router.replace to the bare path can be served from the router cache; refresh always re-renders.)
+    if (new URLSearchParams(window.location.search).has("v")) window.history.replaceState(null, "", window.location.pathname);
+    router.refresh();
   }
 
   return (

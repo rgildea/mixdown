@@ -4,17 +4,22 @@ import { createClient } from "@/lib/supabase/server";
 import { COMMENT_COLUMNS, type Commenter, type CommentRow } from "@/lib/comment-rules";
 import { getProfileName } from "@/lib/profile";
 
-/** A mix version's comments, as RLS lets the current user see them (members and active grantees). */
-export async function getComments(versionId: string): Promise<CommentRow[]> {
+/**
+ * Every version's comments for a song, by version id (#87): one query, so switching versions needs no
+ * round trip. RLS decides what the current user sees (members and active grantees), as for the song.
+ */
+export async function getSongComments(songId: string): Promise<Record<string, CommentRow[]>> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("comments")
-    .select(COMMENT_COLUMNS)
-    .eq("version_id", versionId)
+    .select(`version_id, ${COMMENT_COLUMNS}`)
+    .eq("song_id", songId)
     .order("at_ms", { ascending: true, nullsFirst: true })
     .order("created_at", { ascending: true });
   if (error) throw error;
-  return data;
+  const byVersion: Record<string, CommentRow[]> = {};
+  for (const { version_id, ...c } of data) (byVersion[version_id] ??= []).push(c);
+  return byVersion;
 }
 
 export async function getCommenter(user: User | null): Promise<Commenter> {
