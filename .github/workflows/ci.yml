@@ -31,30 +31,61 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          # A PR checks out its merge commit; depth 2 brings its first parent (the base) for the diff below.
+          fetch-depth: 2
+
+      # Docs-only fast path. A PR that changes only Markdown or files under docs/ skips everything below
+      # and goes green in seconds. This is a skip INSIDE the job, not a `paths` filter on the trigger: with a
+      # trigger filter the required check would never report, and those PRs could never merge.
+      # Pushes to main and manual runs always do the full run.
+      - name: Docs-only?
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          full=true
+          if [[ "$EVENT" == "pull_request" ]]; then
+            changed=$(git diff --name-only HEAD^1 HEAD)
+            echo "Changed files:"; echo "$changed"
+            if [[ -n "$changed" ]] && ! grep -vE '(\.md$|^docs/)' <<<"$changed" >/dev/null; then
+              full=false
+              echo "::notice::Docs-only change: skipping checks, build, pgTAP and E2E"
+            fi
+          fi
+          echo "full=$full" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@v4
+        if: steps.changes.outputs.full == 'true'
         with:
           node-version: 22
           cache: npm
 
-      - run: npm ci
+      - name: npm ci
+        if: steps.changes.outputs.full == 'true'
+        run: npm ci
 
       # Stack-free steps first, so they fail fast.
       - name: Lint, typecheck, unit tests
+        if: steps.changes.outputs.full == 'true'
         run: npm run check
 
       - name: Build
+        if: steps.changes.outputs.full == 'true'
         run: npm run build
 
       # Supabase's images are pulled fresh each run (~50 s). Caching them was measured slower: restoring
       # and loading the 1.8 GB tarball took ~60 s, plus ~70 s to save it on every cache miss (PR #126).
       - name: Start local stack
+        if: steps.changes.outputs.full == 'true'
         run: npm run db:start
 
       - name: pgTAP
+        if: steps.changes.outputs.full == 'true'
         run: npm run db:test
 
       - name: Cache Playwright browsers
+        if: steps.changes.outputs.full == 'true'
         id: playwright
         uses: actions/cache@v4
         with:
@@ -62,6 +93,7 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
 
       - name: Install Chromium
+        if: steps.changes.outputs.full == 'true'
         working-directory: apps/web
         run: |
           if [[ "${{ steps.playwright.outputs.cache-hit }}" == "true" ]]; then
@@ -71,13 +103,15 @@ jobs:
           fi
 
       - name: Env file (local values)
+        if: steps.changes.outputs.full == 'true'
         run: cp apps/web/.env.example apps/web/.env.local
 
       - name: E2E
+        if: steps.changes.outputs.full == 'true'
         run: npm run test:e2e
 
       - name: Upload Playwright report
-        if: failure()
+        if: failure() && steps.changes.outputs.full == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
