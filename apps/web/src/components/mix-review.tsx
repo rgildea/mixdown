@@ -7,7 +7,6 @@ import { useFreshAudioUrl } from "@/components/use-fresh-audio-url";
 import { VersionSwitcher } from "@/components/version-switcher";
 import { formatBytes } from "@/lib/upload-rules";
 import { formatDuration } from "@/lib/waveform-rules";
-import { byVersionNumber } from "@/lib/version-rules";
 import { byTimeline, formatTimecode, MAX_BODY, MAX_NAME, type Commenter, type CommentResult, type CommentRow } from "@/lib/comment-rules";
 
 export type Mix = {
@@ -227,9 +226,7 @@ export function MixReview({
   return (
     <>
       <Card aria-label="Mix" data-version-id={mix.id}>
-        {versions.length > 1 && (
-          <VersionSwitcher versions={byVersionNumber(versions)} value={mix.id} currentId={currentId} onChange={switchTo} />
-        )}
+        {versions.length > 1 && <VersionSwitcher versions={versions} value={mix.id} currentId={currentId} onChange={switchTo} />}
         <div className="flex items-center justify-between gap-4">
           <p className="truncate font-medium">{mix.original_filename}</p>
           <div className="flex shrink-0 items-center gap-4">
