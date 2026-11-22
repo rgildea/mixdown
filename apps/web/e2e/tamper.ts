@@ -2,7 +2,7 @@
 // reject tampered arguments. Next sends action arguments as a JSON array (text/plain).
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import type { Page } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 
 type Args = Record<string, unknown>;
 
@@ -113,16 +113,6 @@ export async function adminInvite(email: string) {
   if (!res.ok) throw new Error(`invite failed: ${res.status} ${await res.text()}`);
 }
 
-/** Number of anonymous users (admin view; test assertions only). */
-export async function adminAnonymousUserCount() {
-  const { url, key } = localAdmin();
-  const res = await fetch(`${url}/auth/v1/admin/users?per_page=1000`, {
-    headers: { apikey: key, Authorization: `Bearer ${key}` },
-  });
-  const { users } = (await res.json()) as { users: { is_anonymous?: boolean }[] };
-  return users.filter((u) => u.is_anonymous).length;
-}
-
 /** Number of client grants on a song (admin view; test assertions only). */
 export async function adminGrantCount(songId: string) {
   const { url, key } = localAdmin();
@@ -139,18 +129,6 @@ export async function adminActiveLinkCount(songId: string) {
     headers: { apikey: key, Authorization: `Bearer ${key}` },
   });
   return ((await res.json()) as unknown[]).length;
-}
-
-/** Deletes the most recently created anonymous user (simulates a cleanup job; test setup only). */
-export async function adminDeleteNewestAnonymousUser() {
-  const { url, key } = localAdmin();
-  const h = { apikey: key, Authorization: `Bearer ${key}` };
-  const res = await fetch(`${url}/auth/v1/admin/users?per_page=1000`, { headers: h });
-  const { users } = (await res.json()) as { users: { id: string; is_anonymous?: boolean; created_at: string }[] };
-  const newest = users.filter((u) => u.is_anonymous).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
-  if (!newest) throw new Error("no anonymous user to delete");
-  const del = await fetch(`${url}/auth/v1/admin/users/${newest.id}`, { method: "DELETE", headers: h });
-  if (!del.ok) throw new Error(`delete failed: ${del.status}`);
 }
 
 /** The stored duration, peaks, loudness and loudness stats of a song's v1 mix (admin view; test assertions only). */
@@ -187,4 +165,43 @@ export async function adminAddVersion(email: string, songId: string, n: number) 
     }),
   });
   if (!res.ok) throw new Error(`add version failed: ${res.status} ${await res.text()}`);
+}
+
+/**
+ * The user id of the Supabase session a browser context holds, or null. Reads the `sb-…-auth-token`
+ * cookie (possibly chunked as `.0`, `.1`, …, possibly `base64-` encoded). Scoped to one browser, so
+ * it stays correct while other workers create users in parallel (#163).
+ */
+export async function sessionUserId(ctx: BrowserContext): Promise<string | null> {
+  const parts = (await ctx.cookies())
+    .map((c) => ({ c, m: /^sb-.+-auth-token(?:\.(\d+))?$/.exec(c.name) }))
+    .filter((x) => x.m)
+    .sort((a, b) => Number(a.m![1] ?? 0) - Number(b.m![1] ?? 0));
+  if (!parts.length) return null;
+  let raw = parts.map((x) => x.c.value).join("");
+  if (raw.startsWith("base64-")) raw = Buffer.from(raw.slice(7), "base64url").toString();
+  const session = JSON.parse(raw) as { user?: { id?: string } };
+  return session.user?.id ?? null;
+}
+
+/** The users holding a client grant on a song, with whether each is anonymous (admin view; assertions only). */
+export async function adminSongGrants(songId: string) {
+  const { url, key } = localAdmin();
+  const h = { apikey: key, Authorization: `Bearer ${key}` };
+  const rows = (await (await fetch(`${url}/rest/v1/song_access?select=user_id&song_id=eq.${songId}`, { headers: h })).json()) as {
+    user_id: string;
+  }[];
+  return Promise.all(
+    rows.map(async ({ user_id }) => {
+      const u = (await (await fetch(`${url}/auth/v1/admin/users/${user_id}`, { headers: h })).json()) as { is_anonymous?: boolean };
+      return { userId: user_id, anonymous: !!u.is_anonymous };
+    }),
+  );
+}
+
+/** Deletes one user (test setup only), e.g. to simulate a cleanup job removing an anonymous client. */
+export async function adminDeleteUser(id: string) {
+  const { url, key } = localAdmin();
+  const del = await fetch(`${url}/auth/v1/admin/users/${id}`, { method: "DELETE", headers: { apikey: key, Authorization: `Bearer ${key}` } });
+  if (!del.ok) throw new Error(`delete failed: ${del.status}`);
 }

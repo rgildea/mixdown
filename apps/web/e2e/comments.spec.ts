@@ -1,8 +1,8 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
+import { DEV, DEV2 } from "./users";
 
 // Timestamped comments (issue #46): a client comments at a moment, the engineer sees it there.
-const DEV = "dev@example.test";
 
 /** Mono 8 kHz 16-bit WAV, a quiet square wave (so the waveform has bars). Small even at 100 s. */
 function wav(seconds: number): Buffer {
@@ -318,7 +318,7 @@ test("GET /api/mixes/:id/playback signs only for people who can see the mix (#72
   // Another studio's engineer: not found.
   const otherCtx = await browser.newContext();
   const other = await otherCtx.newPage();
-  await signIn(other, "dev2@example.test");
+  await signIn(other, DEV2);
   expect((await playback(other, versionId)).status()).toBe(404);
   await otherCtx.close();
 

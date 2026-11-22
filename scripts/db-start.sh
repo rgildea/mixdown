@@ -33,8 +33,8 @@ if ! docker ps --format '{{.Names}}' | grep -qx supabase_kong_mixdown &&
 fi
 
 # Extra args are passed through, e.g. `npm run db:start -- --debug`.
-# Services we don't use: Storage (audio is in R2), image proxy, edge functions, logging/analytics.
-EXCLUDE="imgproxy,storage-api,edge-runtime,logflare,vector,supavisor"
+# Services we don't use: Storage (audio is in R2), image proxy, edge functions, logging/analytics, Realtime.
+EXCLUDE="imgproxy,storage-api,edge-runtime,logflare,vector,supavisor,realtime"
 # Studio (the local dashboard, plus postgres-meta which it needs) is on by default. Cloud sessions
 # and CI have no browser, so skip it there unless MIXDOWN_STUDIO=1.
 if [[ ( -n "${CLAUDE_CODE_REMOTE:-}" || -n "${CI:-}" ) && "${MIXDOWN_STUDIO:-}" != "1" ]]; then

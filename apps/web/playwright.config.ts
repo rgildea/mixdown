@@ -4,8 +4,10 @@ import { defineConfig, devices } from "@playwright/test";
 // read magic-link emails from Mailpit. See docs/adr/0009-local-first-development.md.
 export default defineConfig({
   testDir: "./e2e",
-  fullyParallel: false,
-  workers: 1, // tests share one Mailpit inbox
+  fullyParallel: false, // files run in parallel; tests within a file stay in order
+  // Each worker has its own users (e2e/users.ts), so workers don't share sessions, data or the
+  // one-email-per-second limit. Mailpit is shared, but tests look mail up by recipient. CI runners have 4 vCPUs.
+  workers: 3,
   retries: process.env.CI ? 1 : 0,
   // CI: annotations on the PR, plus an HTML report the workflow uploads when a test fails.
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",

@@ -1,12 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { signIn } from "./mailpit";
+import { DEV, DEV2 } from "./users";
 
 /** Songs require a mix; a tiny MP3-named file is enough for list/isolation tests. */
 const attachMix = (page: import("@playwright/test").Page) =>
   page.getByLabel("Mix").setInputFiles({ name: "mix.mp3", mimeType: "audio/mpeg", buffer: Buffer.alloc(1000, 1) });
 
-const DEV = "dev@example.test";
-const DEV2 = "dev2@example.test"; // a different workspace
 
 test("create a song and see it at the top of the list", async ({ page }) => {
   const title = `Test Song ${Date.now()}`;

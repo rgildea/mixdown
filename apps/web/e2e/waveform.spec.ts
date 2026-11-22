@@ -3,9 +3,9 @@ import { closeSync, ftruncateSync, mkdirSync, openSync, writeSync } from "node:f
 import path from "node:path";
 import { signIn } from "./mailpit";
 import { adminMixWaveform, isFinishUpload, tamperAction } from "./tamper";
+import { DEV } from "./users";
 
 // Waveform peaks + duration measured in the browser at upload (ADR 0010, issue #45).
-const DEV = "dev@example.test";
 const SONG_URL = /\/songs\/([0-9a-f-]{36})$/;
 const FIXTURES = path.join(__dirname, "fixtures");
 

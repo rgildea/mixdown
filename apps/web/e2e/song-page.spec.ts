@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { requestMagicLink, signIn } from "./mailpit";
 import { adminCreateSong } from "./tamper";
+import { DEV, DEV2 } from "./users";
 
-const DEV = "dev@example.test";
 const SONG_URL = /\/songs\/([0-9a-f-]{36})$/;
 
 /** Valid 16-bit stereo 44.1 kHz WAV of silence. */
@@ -77,7 +77,7 @@ test("a song without a mix says so", async ({ page }) => {
 
 test("another workspace's song is a 404, same as a missing one", async ({ page }) => {
   await signIn(page, DEV);
-  const foreign = await adminCreateSong("dev2@example.test", `dev2 private ${Date.now()}`);
+  const foreign = await adminCreateSong(DEV2, `dev2 private ${Date.now()}`);
   for (const id of [foreign.id, "00000000-0000-0000-0000-000000000000", "not-a-uuid"]) {
     const res = await page.goto(`/songs/${id}`);
     expect(res?.status(), id).toBe(404);

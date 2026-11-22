@@ -2,8 +2,8 @@ import { expect, test } from "@playwright/test";
 import { closeSync, openSync, ftruncateSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { signIn } from "./mailpit";
+import { DEV } from "./users";
 
-const DEV = "dev@example.test";
 const SONG_URL = /\/songs\/[0-9a-f-]{36}$/;
 
 /** A valid PCM WAV: 44-byte header + `seconds` of silence (16-bit, 44.1 kHz, stereo). */

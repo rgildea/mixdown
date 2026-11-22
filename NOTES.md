@@ -727,3 +727,13 @@ lined up (#2 closed).
   letter, so they moved to their own line. The #65 tamper E2E expected the old admin row shape and would have failed in CI.
 - **Verified here this time:** the local stack started (Docker Hub limits had reset): `db:test` passes and the new CHECK
   tests fail with the constraints dropped; all 84 E2E pass.
+
+### 2026-11-22: #163 E2E in parallel
+- **Asked (Ryan):** CI is getting slow; add workers? Picked: per-worker users + skip Realtime.
+- **Measured:** E2E was ~210 s of a ~330 s run (84 tests, ~3 s each, none dominant). A 3-worker trial failed 17 tests:
+  everyone signed in as `dev@`, and Supabase allows one email per user per second. Mailpit was not the problem (lookups
+  are by recipient).
+- **Done:** `e2e/users.ts` gives each worker its own users, seeded by global setup; `workers: 3`. Three tests assumed
+  they ran alone (global anonymous-user counts, deleting "the newest" anonymous user) and now check this browser's
+  session and this song's grants. One keyboard test pressed Enter before ↓ had landed; it now waits. Realtime skipped.
+- **AI got wrong:** first blamed #162's PNGs on the docs-only rule; the PR had a merge conflict, so no CI ran at all.

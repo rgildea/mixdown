@@ -149,6 +149,9 @@ Run from the repo root.
   artifact on the run (Actions → the run → Artifacts). Open it with `npx playwright show-report <folder>`.
   A test that fails once is retried, and the retry records a trace.
 - E2E runs against `next dev` (Playwright's `webServer`), not the production build from the step before.
+- E2E runs with 3 workers. Each worker uses its own pair of users (`dev-w0@example.test`, `dev2-w0@example.test`, …),
+  created by the E2E global setup, so parallel tests don't share sessions, songs or the one-email-per-second limit.
+  Supabase Realtime isn't started (the app doesn't use it).
 - "Checks, build, pgTAP and E2E" should be a required check on `main` (Settings → Branches); until it is,
   a red PR can still be merged.
 
