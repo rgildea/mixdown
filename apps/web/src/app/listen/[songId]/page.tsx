@@ -24,7 +24,7 @@ export default async function ListenPage({ params, searchParams }: PageProps<"/l
   const supabase = await createClient();
   const { data: song, error } = await supabase
     .from("songs")
-    .select("id, title, client_name, current_version_id, mix_versions!mix_versions_song_id_fkey (id, version_number, object_key, original_filename, size_bytes, duration_ms, peaks, created_at)")
+    .select("id, title, client_name, current_version_id, mix_versions!mix_versions_song_id_fkey (id, version_number, object_key, original_filename, size_bytes, duration_ms, peaks, loudness, created_at)")
     .eq("id", songId)
     .maybeSingle();
   if (error) throw error;

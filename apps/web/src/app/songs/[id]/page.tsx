@@ -27,7 +27,7 @@ export default async function SongPage({ params, searchParams }: PageProps<"/son
   const supabase = await createClient();
   const { data: song, error } = await supabase
     .from("songs")
-    .select("id, title, client_name, created_at, current_version_id, mix_versions!mix_versions_song_id_fkey (id, version_number, object_key, original_filename, size_bytes, duration_ms, peaks, created_at)")
+    .select("id, title, client_name, created_at, current_version_id, mix_versions!mix_versions_song_id_fkey (id, version_number, object_key, original_filename, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, created_at)")
     .eq("id", id)
     .eq("workspace_id", workspace.id)
     .maybeSingle();

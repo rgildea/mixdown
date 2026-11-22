@@ -693,3 +693,37 @@ lined up (#2 closed).
 - **AI got wrong:** the global focus-visible rule drew a ring around the whole list while arrowing; the listbox now
   skips it (unlayered rule in `globals.css`), since the highlighted option's tint and ring show focus. A GitHub comment
   (Ryan's pick) didn't reach the thread, so the AI didn't see it until he asked.
+
+### 2026-11-22: #65 loudness-based waveform
+- **Asked (Ryan, via the coordinator):** "pick up the next story", #65 (`ready`, p1). The layout doesn't change (only bar
+  heights), and the look is spike #73's row F, which Ryan chose at the kickoff; no separate mockup was made.
+- **Done:** nullable `mix_versions.loudness real[]` (−70…+6 LUFS, one per peak, needs peaks; CHECK-bounded, pgTAP); the
+  scanner adds per-slice K-weighted energy in the same pass as peaks (`LoudnessMeter` in `src/lib/loudness-rules.ts`), WAV
+  chunks down to 2 MB; `checkWaveform` drops only the loudness when it's invalid; `barHeights()` (400 ms energy average,
+  8–24 dB adaptive window from the 99th percentile, 12 % floor, 0 for silence) feeds wavesurfer on the song page and
+  `/listen`; null loudness falls back to peaks. Integrated LUFS and sample peak stay with #114.
+- **Measured:** 300 MB 18 min 24-bit WAV in Chromium: 1.5 s → 2.4 s total, longest main-thread gap 25 → 28 ms (2 MB
+  chunks); 4× CPU throttle 98 → 106 ms. Synthetic master vs `ffmpeg ebur128` momentary: median 0.3 LU, p90 1.1 LU (our
+  window is slice-aligned and centred, ffmpeg's ends at t).
+- **AI got wrong:** the loudness CHECK required `peaks is not null` without a `loudness is null or` guard, so every
+  row without a waveform failed it (CI pgTAP caught it; this session couldn't run it). The bot review found the K-weighting filters decaying into
+  subnormal floats after audio stops: 30 s of tone + 10 min of silence scanned in 9.3 s with 132 ms chunks; flushing
+  tiny state to 0 made it 1.2 s / 18 ms. Also NaN/Infinity samples now count as silence. A unit test expected the quietest level of a 12 dB spread above the floor; the window is defined so the
+  5th percentile sits at the floor. Not verified here: `db:test` and E2E (Docker Hub rate-limited the Postgres image in
+  this session; CI runs both), and RG's real test file.
+
+### 2026-11-22: #114 measure each version's loudness (in PR 161 with #65)
+- **Asked (Ryan):** ship #114 together with #65 in PR 161. Done on the same branch (`w3/65-loudness-waveform`), so the
+  PR closes both; main (#142 dropdown) merged in first.
+- **Done:** `integrated_lufs` (−70…+6, null when silent) and `sample_peak_dbfs` (−120…+24) in the same migration as
+  `loudness`, plus a CHECK that an integrated value needs its peak. The meter keeps 100 ms block energy and computes
+  BS.1770 gated integrated loudness; the sample peak is the largest raw slice peak. `checkWaveform` drops a bad pair,
+  never the waveform. The song page shows "−9.7 LUFS · −0.3 dBFS" (mono, its own line under the file name) to members
+  only; the client page payload leaves the numbers out. Older versions show "Not measured".
+- **Measured:** integrated loudness equals `ffmpeg -af ebur128` to 0.1 LU on 5 files (synthetic master WAV/MP3, sparse
+  solo, premaster, tone + silence). MP3 sample peak reads 0.0 dBFS where ffmpeg says +2.5: Chromium's decoder clamps to
+  ±1, which is also what the browser plays. 300 MB scan: 2.8 s, longest gap 29 ms.
+- **AI got wrong:** first put the numbers at the end of the file row; on a phone that squeezed the file name to one
+  letter, so they moved to their own line. The #65 tamper E2E expected the old admin row shape and would have failed in CI.
+- **Verified here this time:** the local stack started (Docker Hub limits had reset): `db:test` passes and the new CHECK
+  tests fail with the constraints dropped; all 84 E2E pass.

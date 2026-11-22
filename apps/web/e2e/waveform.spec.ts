@@ -57,9 +57,24 @@ test("upload measures the duration and peaks, and the song page draws the wavefo
   expect(stored.peaks).toHaveLength(2000);
   expect(Math.max(...stored.peaks!.slice(0, 990))).toBe(0); // first half silent
   expect(Math.min(...stored.peaks!.slice(1010))).toBeCloseTo(0.5, 2); // second half at half scale
+  // Loudness (#65): one value per peak, silence at the −70 floor, the steady tone steady.
+  expect(stored.loudness).toHaveLength(2000);
+  expect(new Set(stored.loudness!.slice(0, 990))).toEqual(new Set([-70]));
+  const tone = stored.loudness!.slice(1010);
+  expect(Math.min(...tone)).toBeGreaterThan(-12);
+  // 0.5 not 0: a 480 Hz square wave doesn't divide evenly into 5 ms slices, and the filters ring on each edge.
+  expect(Math.max(...tone) - Math.min(...tone)).toBeLessThanOrEqual(0.5);
+  // #114: the square wave at half scale peaks at exactly −6.0 dBFS; the first half's silence is gated out.
+  expect(stored.sample_peak_dbfs).toBe(-6);
+  expect(stored.integrated_lufs).toBeGreaterThan(-12);
+  expect(stored.integrated_lufs).toBeLessThan(0);
 
   const mix = page.getByRole("region", { name: "Mix" });
   await expect(mix).toContainText("0:10");
+  // The engineer sees the numbers (#114), in the stored form.
+  await expect(page.getByTestId("loudness-stats")).toHaveText(
+    `${stored.integrated_lufs!.toFixed(1).replace("-", "−")} LUFS · −6.0 dBFS`,
+  );
   await expect(page.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
 });
 
@@ -91,9 +106,10 @@ test("a file the browser can't scan still uploads, with the plain player", async
   const songId = await upload(page, `No scan ${Date.now()}`, {
     name: "rough.mp3", mimeType: "audio/mpeg", buffer: Buffer.alloc(300_000, 1),
   });
-  expect(await adminMixWaveform(songId)).toEqual({ duration_ms: null, peaks: null });
+  expect(await adminMixWaveform(songId)).toEqual({ duration_ms: null, peaks: null, loudness: null, integrated_lufs: null, sample_peak_dbfs: null });
   await expect(page.getByRole("region", { name: "Mix" }).locator("audio")).toBeVisible();
   await expect(page.getByTestId("waveform")).toHaveCount(0);
+  await expect(page.getByTestId("loudness-stats")).toHaveText("Not measured");
 });
 
 test("a tampered waveform is dropped by the server, and the upload still succeeds", async ({ page }) => {
@@ -102,7 +118,7 @@ test("a tampered waveform is dropped by the server, and the upload still succeed
   const songId = await upload(page, `Tampered ${Date.now()}`, {
     name: "t.wav", mimeType: "audio/wav", buffer: quietThenLoudWav(),
   });
-  expect(await adminMixWaveform(songId)).toEqual({ duration_ms: null, peaks: null });
+  expect(await adminMixWaveform(songId)).toEqual({ duration_ms: null, peaks: null, loudness: null, integrated_lufs: null, sample_peak_dbfs: null });
 });
 
 test("an MP3 gets a waveform too", async ({ page }) => {
@@ -112,6 +128,25 @@ test("an MP3 gets a waveform too", async ({ page }) => {
   expect(stored.duration_ms).toBeGreaterThan(4900); // encoder padding adds a few ms
   expect(stored.duration_ms).toBeLessThan(5200);
   expect(stored.peaks).toHaveLength(2000);
+  expect(stored.loudness).toHaveLength(2000);
+  await expect(page.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
+});
+
+test("tampered loudness is dropped, and the waveform falls back to the peaks", async ({ page }) => {
+  await signIn(page, DEV);
+  // One value short of the peaks, and one out of range: either alone drops the loudness (#65).
+  await tamperAction(page, isFinishUpload, (a) => {
+    const w = a.waveform as { durationMs: number; peaks: number[]; loudness: number[] };
+    return { ...a, waveform: { ...w, loudness: [99, ...w.loudness.slice(2)] } };
+  });
+  const songId = await upload(page, `Tampered loudness ${Date.now()}`, {
+    name: "tl.wav", mimeType: "audio/wav", buffer: quietThenLoudWav(),
+  });
+  const stored = await adminMixWaveform(songId);
+  expect(stored.peaks).toHaveLength(2000);
+  expect(stored.loudness).toBeNull();
+  // The whole-version numbers weren't tampered with, so they're kept.
+  expect(stored.sample_peak_dbfs).toBe(-6);
   await expect(page.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
 });
 
@@ -128,7 +163,7 @@ test("a long MP3 is not decoded, however small the file (decoded size cap)", asy
     } as typeof original;
   });
   const songId = await upload(page, `Long MP3 ${Date.now()}`, path.join(FIXTURES, "tone-15min-8kbps.mp3"));
-  expect(await adminMixWaveform(songId)).toEqual({ duration_ms: null, peaks: null });
+  expect(await adminMixWaveform(songId)).toEqual({ duration_ms: null, peaks: null, loudness: null, integrated_lufs: null, sample_peak_dbfs: null });
   expect(decoded).toBe(false);
 });
 
@@ -139,7 +174,9 @@ test("a peak too small for Postgres `real` is rounded, not a failed upload", asy
   const songId = await upload(page, `Tiny peak ${Date.now()}`, {
     name: "tiny.wav", mimeType: "audio/wav", buffer: quietThenLoudWav(),
   });
-  expect(await adminMixWaveform(songId)).toEqual({ duration_ms: 10_000, peaks: [0, 0.5] });
+  expect(await adminMixWaveform(songId)).toEqual({
+    duration_ms: 10_000, peaks: [0, 0.5], loudness: null, integrated_lufs: null, sample_peak_dbfs: null,
+  });
 });
 
 test("a scan that never finishes doesn't hold up the upload", async ({ page }) => {
@@ -151,7 +188,7 @@ test("a scan that never finishes doesn't hold up the upload", async ({ page }) =
   await signIn(page, DEV);
   // A real MP3, so the scan gets past the metadata read to the decoder.
   const songId = await upload(page, `Stuck scan ${Date.now()}`, path.join(FIXTURES, "tone-5s.mp3"));
-  expect(await adminMixWaveform(songId)).toEqual({ duration_ms: null, peaks: null });
+  expect(await adminMixWaveform(songId)).toEqual({ duration_ms: null, peaks: null, loudness: null, integrated_lufs: null, sample_peak_dbfs: null });
 });
 
 test("the client's listen page draws the waveform too", async ({ page, browser }) => {

@@ -7,6 +7,7 @@ import { useFreshAudioUrl } from "@/components/use-fresh-audio-url";
 import { VersionSwitcher } from "@/components/version-switcher";
 import { formatBytes } from "@/lib/upload-rules";
 import { formatDuration } from "@/lib/waveform-rules";
+import { formatLoudnessStats } from "@/lib/loudness-rules";
 import { byTimeline, formatTimecode, MAX_BODY, MAX_NAME, type Commenter, type CommentResult, type CommentRow } from "@/lib/comment-rules";
 
 export type Mix = {
@@ -16,6 +17,11 @@ export type Mix = {
   size_bytes: number;
   duration_ms: number | null;
   peaks: number[] | null;
+  /** Per-slice loudness (LUFS), drawn instead of peaks when present (#65). */
+  loudness: number[] | null;
+  /** The version's loudness and sample peak (#114): only sent for the studio's own song page. */
+  integrated_lufs?: number | null;
+  sample_peak_dbfs?: number | null;
   created_at: string;
 };
 
@@ -241,11 +247,19 @@ export function MixReview({
             )}
           </div>
         </div>
+        {/* Studio only (#114): what loudness-matched playback (#91) will level to. Its own line, so the file name
+            keeps its room on a phone. */}
+        {canSetCurrent && (
+          <p className="-mt-2 font-mono text-xs text-subtle" data-testid="loudness-stats">
+            {formatLoudnessStats(mix.integrated_lufs ?? null, mix.sample_peak_dbfs ?? null)}
+          </p>
+        )}
         {currentError && <ErrorText>{currentError}</ErrorText>}
         <WaveformPlayer
           src={src}
           label={`Play ${mix.original_filename}`}
           peaks={mix.peaks}
+          loudness={mix.loudness}
           durationMs={mix.duration_ms}
           audioRef={audioRef}
           markers={markers}
