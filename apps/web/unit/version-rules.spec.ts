@@ -84,6 +84,10 @@ test("the latest is the highest number, whatever the order; the picker lists new
   expect(latestVersion([v(1)])).toEqual(v(1));
   expect(latestVersion([v(10), v(9), v(2)])).toEqual(v(10)); // numbers, not strings
   expect(newestFirst([v(10), v(9), v(2)]).map((x) => x.version_number)).toEqual([10, 9, 2]);
+  expect(newestFirst([v(1), v(2), v(10)]).map((x) => x.version_number)).toEqual([10, 2, 1]); // oldest first in
+  expect(newestFirst([v(3), v(2)])).toEqual([v(3), v(2)]); // already newest first
+  expect(newestFirst([v(4)])).toEqual([v(4)]);
+  expect(newestFirst([])).toEqual([]);
   const input = [v(2), v(1)];
   newestFirst(input);
   expect(input).toEqual([v(2), v(1)]); // unchanged

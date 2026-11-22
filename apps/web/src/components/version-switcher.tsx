@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { cx } from "@/components/ui";
-import { LocalDate } from "@/components/local-date";
+import { LocalDate, localDate } from "@/components/local-date";
 import { newestFirst } from "@/lib/version-rules";
 
 export type VersionOption = { id: string; version_number: number; created_at: string; original_filename: string };
@@ -65,8 +65,8 @@ export function VersionSwitcher({
 
   // Keep the highlighted option in view in a long list.
   useEffect(() => {
-    if (open) document.getElementById(optionId(active))?.scrollIntoView({ block: "nearest" });
-  });
+    if (open) document.getElementById(`${id}-${active}`)?.scrollIntoView({ block: "nearest" });
+  }, [open, active, id]);
 
   function onTriggerKeyDown(e: KeyboardEvent) {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -106,7 +106,9 @@ export function VersionSwitcher({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? `${id}-list` : undefined}
-        aria-label={`Mix version: v${selected.version_number}`}
+        id={`${id}-trigger`}
+        // Named by a hidden "Mix version:" plus what it shows, so the date and Current tag are read out too.
+        aria-labelledby={`${id}-label ${id}-trigger`}
         onClick={() => (open ? close(false) : openMenu())}
         onKeyDown={onTriggerKeyDown}
         className={cx(
@@ -114,6 +116,9 @@ export function VersionSwitcher({
           open ? "bg-surface-raised ring-line-active" : "ring-line-strong",
         )}
       >
+        <span id={`${id}-label`} className="sr-only">
+          Mix version:
+        </span>
         <span className="font-mono font-medium text-accent-text">v{selected.version_number}</span>
         <span className="text-subtle">
           · <LocalDate iso={selected.created_at} />
@@ -134,6 +139,10 @@ export function VersionSwitcher({
             aria-label="Mix version"
             aria-activedescendant={optionId(active)}
             onKeyDown={onListKeyDown}
+            // Focus leaving the list any other way (a screen reader's cursor, a script) closes it too.
+            onBlur={(e) => {
+              if (!rootRef.current?.contains(e.relatedTarget as Node | null)) setOpen(false);
+            }}
             className="max-h-80 overflow-y-auto"
           >
             {ordered.map((v) => {
@@ -144,7 +153,7 @@ export function VersionSwitcher({
                   id={optionId(v.id)}
                   role="option"
                   aria-selected={on}
-                  aria-label={`v${v.version_number}${v.id === currentId ? " (current)" : ""}, ${v.original_filename}`}
+                  aria-label={`v${v.version_number}${v.id === currentId ? " (current)" : ""}, ${v.original_filename}, ${localDate(v.created_at)}`}
                   onPointerEnter={() => setActive(v.id)}
                   onClick={() => pick(v.id)}
                   className={cx(
