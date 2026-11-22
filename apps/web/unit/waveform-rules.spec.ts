@@ -51,6 +51,22 @@ test("bad loudness drops only the loudness: the bars fall back to the peaks", ()
   expect(checkWaveform({ durationMs: 1000, peaks })).toEqual({ durationMs: 1000, peaks });
 });
 
+test("integrated loudness and sample peak (#114) come back rounded to 0.1, as a pair", () => {
+  const base = { durationMs: 1000, peaks: [0.5] };
+  expect(checkWaveform({ ...base, integratedLufs: -9.44, samplePeakDbfs: -0.26 })).toEqual({ ...base, integratedLufs: -9.4, samplePeakDbfs: -0.3 });
+  // Silence: the integrated value is null, the peak still counts.
+  expect(checkWaveform({ ...base, integratedLufs: null, samplePeakDbfs: -120 })).toEqual({ ...base, integratedLufs: null, samplePeakDbfs: -120 });
+  expect(checkWaveform({ ...base, integratedLufs: -70, samplePeakDbfs: 24 })).toEqual({ ...base, integratedLufs: -70, samplePeakDbfs: 24 });
+});
+
+test("a bad integrated loudness or sample peak drops the pair, never the waveform", () => {
+  const base = { durationMs: 1000, peaks: [0.5] };
+  const bad: [unknown, unknown][] = [[-70.1, -1], [6.1, -1], [NaN, -1], ["-9", -1], [-9, -120.1], [-9, 24.1], [-9, NaN], [-9, null], [-9, undefined], [undefined, -1]];
+  for (const [integratedLufs, samplePeakDbfs] of bad) {
+    expect(checkWaveform({ ...base, integratedLufs, samplePeakDbfs }), `${integratedLufs} / ${samplePeakDbfs}`).toEqual(base);
+  }
+});
+
 test("non-objects are refused", () => {
   for (const input of [null, undefined, [], "waveform"]) expect(checkWaveform(input)).toBeNull();
 });

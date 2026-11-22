@@ -8,6 +8,9 @@
 /** Stored per-slice loudness bounds (LUFS). −70 means silence (BS.1770's absolute gate). */
 export const LOUDNESS_MIN = -70;
 export const LOUDNESS_MAX = 6;
+/** Stored whole-version sample peak bounds (dBFS, ADR 0010); float WAVs can exceed 0 dBFS. −120 = silence. */
+export const PEAK_DBFS_MIN = -120;
+export const PEAK_DBFS_MAX = 24;
 
 type Biquad = { b0: number; b1: number; b2: number; a1: number; a2: number };
 
@@ -54,6 +57,8 @@ export function roundLoudness(lufs: number): number {
  * floor(f · slices / frames), the same as the peaks, so loudness[i] and peaks[i] cover the same audio.
  * Channel weights are all 1.0 (BS.1770 for L/R; surround weights aren't applied, and our mixes are stereo).
  *
+ * It also keeps the energy of every 100 ms block, for the version's integrated loudness (#114).
+ *
  * The scanner calls `sample()` for every channel sample, in order within each channel, and `add()` with
  * the result; kept as plain arrays and inlined maths because it runs for every sample of a 500 MB file.
  */
@@ -63,6 +68,9 @@ export class LoudnessMeter {
   /** Per channel: shelf x1, x2, y1, y2, then high-pass x1, x2, y1, y2. */
   private readonly z: Float64Array;
   private readonly energy: Float64Array;
+  /** K-weighted energy per 100 ms block (BS.1770 gating blocks are 4 of these, hopping by 1). */
+  private readonly blocks: Float64Array;
+  private readonly blockFrames: number;
   readonly slices: number;
 
   constructor(
@@ -77,6 +85,8 @@ export class LoudnessMeter {
     this.z = new Float64Array(channels * 8);
     this.slices = Math.max(1, Math.min(slices, frames));
     this.energy = new Float64Array(this.slices);
+    this.blockFrames = Math.max(1, Math.round(sampleRate / 10));
+    this.blocks = new Float64Array(Math.ceil(frames / this.blockFrames));
   }
 
   /** The slice a frame belongs to. */
@@ -114,8 +124,10 @@ export class LoudnessMeter {
     return this.z.every((v) => v === 0);
   }
 
-    add(slice: number, energy: number) {
+  /** Adds one sample's (or frame's) squared K-weighted value to its slice and its 100 ms block. */
+  add(slice: number, frame: number, energy: number) {
     this.energy[slice] += energy;
+    this.blocks[Math.floor(frame / this.blockFrames)] += energy;
   }
 
   /** For tests: interleaved samples (−1…1), a whole number of frames, starting at `firstFrame`. */
@@ -124,7 +136,7 @@ export class LoudnessMeter {
     for (let i = 0, f = firstFrame; i < samples.length; i += ch, f++) {
       let e = 0;
       for (let c = 0; c < ch; c++) e += this.sample(c, samples[i + c]);
-      this.add(this.slice(f), e);
+      this.add(this.slice(f), f, e);
     }
   }
 
@@ -138,6 +150,41 @@ export class LoudnessMeter {
       return roundLoudness(count > 0 ? toLufs(e / count) : -Infinity);
     });
   }
+
+  /**
+   * Integrated loudness (ITU-R BS.1770-4): mean energy of 400 ms blocks every 100 ms, gated at −70 LUFS
+   * absolute and then 10 LU below the absolute-gated mean. Stored form (0.1 steps, ≤ +6), or null when
+   * nothing passes the gate (digital silence, or a file shorter than 400 ms).
+   */
+  integrated(): number | null {
+    const { blocks, blockFrames, frames } = this;
+    const n = blocks.length;
+    // Mean square per 100 ms block (the last one may be short).
+    const mean = Array.from(blocks, (e, i) => e / Math.min(blockFrames, frames - i * blockFrames));
+    const windows: number[] = [];
+    for (let i = 0; i + 4 <= n; i++) windows.push((mean[i] + mean[i + 1] + mean[i + 2] + mean[i + 3]) / 4);
+    const absolute = windows.filter((e) => toLufs(e) > LOUDNESS_MIN);
+    if (absolute.length === 0) return null;
+    const threshold = toLufs(absolute.reduce((a, e) => a + e, 0) / absolute.length) - 10;
+    const relative = absolute.filter((e) => toLufs(e) > threshold);
+    const lufs = toLufs(relative.reduce((a, e) => a + e, 0) / relative.length);
+    return lufs > LOUDNESS_MIN ? roundLoudness(lufs) : null;
+  }
+}
+
+/** A whole version's sample peak (max |sample|, linear) → stored dBFS: −120…+24, 0.1 steps; silence is −120. */
+export function toPeakDbfs(peak: number): number {
+  const db = peak > 0 ? 20 * Math.log10(peak) : -Infinity;
+  const clamped = Number.isFinite(db) ? Math.min(PEAK_DBFS_MAX, Math.max(PEAK_DBFS_MIN, db)) : db > 0 ? PEAK_DBFS_MAX : PEAK_DBFS_MIN;
+  return Math.round(clamped * 10) / 10;
+}
+
+/** "−9.4 LUFS · −0.3 dBFS" (song page, members only, #114). Real minus signs, like the design's timecodes. */
+export function formatLoudnessStats(integratedLufs: number | null, samplePeakDbfs: number | null): string {
+  if (samplePeakDbfs === null) return "Not measured";
+  const n = (v: number) => v.toFixed(1).replace("-", "−");
+  const level = integratedLufs === null ? "Silent" : `${n(integratedLufs)} LUFS`;
+  return `${level} · ${n(samplePeakDbfs)} dBFS`;
 }
 
 /** Display constants (ADR 0010): ~400 ms (momentary) window, 8–24 dB adaptive range, 12 % floor. */

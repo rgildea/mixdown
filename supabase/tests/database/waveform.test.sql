@@ -1,7 +1,7 @@
 -- Waveform peaks + duration on mix_versions (ADR 0010, issue #45). Run: npm run db:test
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(32);
+select plan(41);
 
 -- Fixtures: engineers Alice and Bob (separate studios), anonymous client Carol.
 select public.invite_user('alice@example.test'), public.invite_user('bob@example.test');
@@ -63,6 +63,21 @@ select throws_ok($$ select pg_temp.add_loud(24, array[0.5, 0.5]::real[], array[-
 select throws_ok($$ select pg_temp.add_loud(25, array[0.5, 0.5]::real[], array[-10, null]::real[]) $$, '23514', null, 'a null loudness value is rejected');
 select throws_ok($$ select pg_temp.add_loud(26, array[0.5]::real[], array['NaN']::real[]) $$, '23514', null, 'a NaN loudness value is rejected');
 select throws_ok($$ select pg_temp.add_loud(27, array[0.5, 0.5, 0.5, 0.5]::real[], array[[-10, -10], [-10, -10]]::real[]) $$, '23514', null, 'a 2-D loudness array is rejected');
+
+-- ---------- Integrated loudness and sample peak (#114) ----------
+create function pg_temp.add_stats(n int, lufs real, peak real) returns void language sql as $$
+  insert into public.mix_versions (song_id, version_number, object_key, original_filename, mime_type, size_bytes, integrated_lufs, sample_peak_dbfs)
+  values ('5a000000-0000-0000-0000-00000000000a', n, 'k/a-v' || n || '.wav', 'a.wav', 'audio/wav', 10, lufs, peak);
+$$;
+select lives_ok($$ select pg_temp.add_stats(6, -9.4, -0.3) $$, 'a member can store integrated loudness and sample peak');
+select lives_ok($$ select pg_temp.add_stats(7, null, -120) $$, 'a silent version stores a peak and no integrated loudness');
+select lives_ok($$ select pg_temp.add_stats(8, -70, 24) $$, 'the bounds themselves are accepted');
+select throws_ok($$ select pg_temp.add_stats(30, -70.1, -1) $$, '23514', null, 'integrated loudness below −70 LUFS is rejected');
+select throws_ok($$ select pg_temp.add_stats(31, 6.1, -1) $$, '23514', null, 'integrated loudness above +6 LUFS is rejected');
+select throws_ok($$ select pg_temp.add_stats(32, 'NaN', -1) $$, '23514', null, 'a NaN integrated loudness is rejected');
+select throws_ok($$ select pg_temp.add_stats(33, -9, -120.1) $$, '23514', null, 'a sample peak below −120 dBFS is rejected');
+select throws_ok($$ select pg_temp.add_stats(34, -9, 24.1) $$, '23514', null, 'a sample peak above +24 dBFS is rejected');
+select throws_ok($$ select pg_temp.add_stats(35, -9, null) $$, '23514', null, 'integrated loudness without a sample peak is rejected');
 
 -- ---------- Written once: no one can change them afterwards ----------
 update public.mix_versions set peaks = array[1]::real[], duration_ms = 1 where version_number = 1;

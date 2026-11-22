@@ -153,13 +153,19 @@ export async function adminDeleteNewestAnonymousUser() {
   if (!del.ok) throw new Error(`delete failed: ${del.status}`);
 }
 
-/** The stored duration, peaks and loudness of a song's v1 mix (admin view; test assertions only). */
+/** The stored duration, peaks, loudness and loudness stats of a song's v1 mix (admin view; test assertions only). */
 export async function adminMixWaveform(songId: string) {
   const { url, key } = localAdmin();
-  const res = await fetch(`${url}/rest/v1/mix_versions?select=duration_ms,peaks,loudness&song_id=eq.${songId}`, {
+  const res = await fetch(`${url}/rest/v1/mix_versions?select=duration_ms,peaks,loudness,integrated_lufs,sample_peak_dbfs&song_id=eq.${songId}`, {
     headers: { apikey: key, Authorization: `Bearer ${key}` },
   });
-  const [row] = (await res.json()) as { duration_ms: number | null; peaks: number[] | null; loudness: number[] | null }[];
+  const [row] = (await res.json()) as {
+    duration_ms: number | null;
+    peaks: number[] | null;
+    loudness: number[] | null;
+    integrated_lufs: number | null;
+    sample_peak_dbfs: number | null;
+  }[];
   return row;
 }
 

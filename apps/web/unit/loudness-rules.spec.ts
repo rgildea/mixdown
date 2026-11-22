@@ -1,7 +1,7 @@
 // Loudness for the waveform (#65, ADR 0010 loudness amendment): the K-weighted meter the upload scanner
 // runs, and the bar heights the player draws from what it stored.
 import { expect, test } from "@playwright/test";
-import { barHeights, LoudnessMeter, roundLoudness } from "../src/lib/loudness-rules";
+import { barHeights, formatLoudnessStats, LoudnessMeter, roundLoudness, toPeakDbfs } from "../src/lib/loudness-rules";
 
 /** Interleaved stereo (or mono) sine at `dbfs`, `seconds` long. */
 function sine(sampleRate: number, seconds: number, dbfs: number, channels = 2, hz = 1000): Float32Array {
@@ -26,15 +26,17 @@ function concat(...parts: Float32Array[]): Float32Array {
 }
 
 /** Runs the meter over interleaved samples in uneven chunks, like the scanner's file slices. */
-function measure(samples: Float32Array, sampleRate: number, slices: number, channels = 2): number[] {
+function meter(samples: Float32Array, sampleRate: number, slices: number, channels = 2): LoudnessMeter {
   const frames = samples.length / channels;
-  const meter = new LoudnessMeter(sampleRate, channels, frames, slices);
+  const m = new LoudnessMeter(sampleRate, channels, frames, slices);
   const chunkFrames = 7919; // a prime, so chunk edges never line up with slice edges
   for (let f = 0; f < frames; f += chunkFrames) {
-    meter.push(samples.subarray(f * channels, Math.min(frames, f + chunkFrames) * channels), f);
+    m.push(samples.subarray(f * channels, Math.min(frames, f + chunkFrames) * channels), f);
   }
-  return meter.finish();
+  return m;
 }
+const measure = (samples: Float32Array, sampleRate: number, slices: number, channels = 2) =>
+  meter(samples, sampleRate, slices, channels).finish();
 
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 
@@ -45,6 +47,45 @@ for (const rate of [44100, 48000, 96000]) {
     for (const l of loudness.slice(1)) expect(Math.abs(l - -20)).toBeLessThanOrEqual(0.1);
   });
 }
+
+for (const rate of [44100, 48000, 96000]) {
+  test(`integrated loudness (#114): a 1 kHz sine at −20 dBFS in both channels is −20.0 LUFS at ${rate / 1000} kHz`, () => {
+    expect(meter(sine(rate, 5, -20), rate, 2000).integrated()).toBe(-20);
+  });
+}
+
+test("integrated loudness gates out quiet passages: 10 s at −20 plus 10 s at −40 still reads about −20", () => {
+  // The −40 part is 20 LU below the absolute-gated mean (about −23), so the −10 LU relative gate drops it.
+  // The few 400 ms windows straddling the change pass the gate and pull the value to −20.1.
+  const lufs = meter(concat(sine(48000, 10, -20), sine(48000, 10, -40)), 48000, 2000).integrated()!;
+  expect(lufs).toBe(-20.1);
+  // Without gating (a plain energy mean) it would be about −23.
+});
+
+test("integrated loudness of digital silence, or of anything under 400 ms, is null", () => {
+  expect(meter(new Float32Array(48000 * 2 * 3), 48000, 2000).integrated()).toBeNull();
+  expect(meter(sine(48000, 2, -75), 48000, 2000).integrated()).toBeNull(); // below the −70 LUFS gate
+  expect(meter(sine(48000, 0.3, -20), 48000, 2000).integrated()).toBeNull();
+});
+
+test("toPeakDbfs: a known sample peak is exact to 0.1 dB, clamped to −120…+24", () => {
+  expect(toPeakDbfs(1)).toBe(0);
+  expect(toPeakDbfs(0.5)).toBe(-6);
+  expect(toPeakDbfs(Math.pow(10, -0.3 / 20))).toBe(-0.3);
+  expect(toPeakDbfs(2)).toBe(6); // float WAVs can go over 0 dBFS
+  expect(toPeakDbfs(0)).toBe(-120);
+  expect(toPeakDbfs(1e-9)).toBe(-120);
+  expect(toPeakDbfs(1e6)).toBe(24);
+  expect(toPeakDbfs(Infinity)).toBe(24);
+});
+
+test("formatLoudnessStats: mono-friendly numbers with real minus signs, and the older-version and silence cases", () => {
+  expect(formatLoudnessStats(-9.4, -0.3)).toBe("−9.4 LUFS · −0.3 dBFS");
+  expect(formatLoudnessStats(-14, 0)).toBe("−14.0 LUFS · 0.0 dBFS");
+  expect(formatLoudnessStats(null, -120)).toBe("Silent · −120.0 dBFS");
+  expect(formatLoudnessStats(null, null)).toBe("Not measured");
+  expect(formatLoudnessStats(-9.4, null)).toBe("Not measured");
+});
 
 test("mono counts one channel, so the same sine reads 3 LU quieter (BS.1770 sums channels)", () => {
   const loudness = measure(sine(48000, 2, -20, 1), 48000, 20, 1);

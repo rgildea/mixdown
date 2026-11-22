@@ -42,6 +42,8 @@ export function MixCard({
         duration_ms: v.duration_ms,
         peaks: v.peaks,
         loudness: v.loudness,
+        // Engineer-facing numbers (#114): left out of the client's page payload.
+        ...(canSetCurrent && { integrated_lufs: v.integrated_lufs ?? null, sample_peak_dbfs: v.sample_peak_dbfs ?? null }),
         created_at: v.created_at,
       }))}
       initialVersionId={initialVersionId}

@@ -75,6 +75,7 @@ test("a client opens the link, clicks Listen and the mix plays, with no account"
   await expect(client.getByRole("heading", { name: title })).toBeVisible();
   expect(errors).toEqual([]);
   await expect(client.getByText("C.S.")).toBeVisible();
+  await expect(client.getByTestId("loudness-stats")).toHaveCount(0); // engineer-only numbers (#114)
   const audio = client.locator("audio");
   await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.duration), { timeout: 15_000 }).toBeCloseTo(6, 0);
   await audio.evaluate((a: HTMLAudioElement) => { a.muted = true; return a.play(); });

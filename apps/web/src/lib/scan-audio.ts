@@ -1,8 +1,8 @@
-// Browser-only: measure a mix's duration, waveform peaks and per-slice loudness from the local file at
-// upload (ADR 0010, loudness amendment for #65).
+// Browser-only: measure a mix's duration, waveform peaks, per-slice loudness (#65), integrated loudness and
+// sample peak (#114) from the local file at upload (ADR 0010 and its loudness amendment).
 // Never throws and never blocks the upload: anything we can't scan returns null, and the mix is
 // stored without a waveform (the page then shows the plain player).
-import { LoudnessMeter } from "./loudness-rules";
+import { LoudnessMeter, toPeakDbfs } from "./loudness-rules";
 import { MAX_DURATION_MS, PEAK_COUNT, type Waveform } from "./waveform-rules";
 
 /** 2 MB, not 4 MB, since the loudness filters roughly doubled the work per chunk (spike #73: 50–60 ms at 4 MB). */
@@ -111,11 +111,11 @@ async function scanWav(file: File): Promise<Waveform | null> {
       }
       const b = Math.floor((frame * buckets) / frames);
       if (max > peaks[b]) peaks[b] = max;
-      meter.add(b, energy);
+      meter.add(b, frame, energy);
     }
     await new Promise((r) => setTimeout(r, 0));
   }
-  return { durationMs: Math.round((frames / fmt.sampleRate) * 1000), peaks: finish(peaks), loudness: meter.finish() };
+  return { durationMs: Math.round((frames / fmt.sampleRate) * 1000), ...measured(peaks, meter) };
 }
 
 /** Normalized (-1…1) sample reader over one chunk. Chunks are fresh ArrayBuffers, so typed arrays align. */
@@ -173,12 +173,12 @@ async function scanDecoded(file: File): Promise<Waveform | null> {
         const v = Math.abs(x);
         const b = Math.floor((i * buckets) / frames);
         if (v > peaks[b]) peaks[b] = v;
-        meter.add(b, meter.sample(c, x));
+        meter.add(b, i, meter.sample(c, x));
       }
     });
     await new Promise((r) => setTimeout(r, 0)); // same as scanWav: never freeze the tab
   }
-  return { durationMs: Math.round(audio.duration * 1000), peaks: finish(peaks), loudness: meter.finish() };
+  return { durationMs: Math.round(audio.duration * 1000), ...measured(peaks, meter) };
 }
 
 /** The duration an audio element reads from the file's headers, without decoding it. Null if unknown. */
@@ -198,6 +198,22 @@ function metadataDuration(file: File): Promise<number | null> {
     audio.onerror = () => done(null);
     audio.src = url;
   });
+}
+
+/**
+ * Peaks, per-slice loudness (#65), and the version's integrated loudness and sample peak (#114). The sample
+ * peak is the largest raw slice peak, before clamping (float WAVs can exceed 0 dBFS); an Infinity sample
+ * (a broken float WAV) is ignored rather than reported as +24 dBFS.
+ */
+function measured(peaks: Float32Array, meter: LoudnessMeter) {
+  let top = 0;
+  for (const p of peaks) if (p > top && p !== Infinity) top = p;
+  return {
+    peaks: finish(peaks),
+    loudness: meter.finish(),
+    integratedLufs: meter.integrated(),
+    samplePeakDbfs: toPeakDbfs(top),
+  };
 }
 
 /** Clamp (float WAVs and decoders can exceed 1.0 when clipping) and round to 3 decimals. */
