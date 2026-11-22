@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { isAuthApiError, isAuthSessionMissingError } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
@@ -7,6 +8,7 @@ import { Button, ErrorText } from "@/components/ui";
 import { redeemSharedMix } from "./actions";
 
 export function OpenButton({ token, label = "Listen" }: { token: string; label?: string }) {
+  const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
@@ -42,7 +44,8 @@ export function OpenButton({ token, label = "Listen" }: { token: string; label?:
           }
         }
         const r = await redeemSharedMix(token);
-        if (r?.error) setError(r.error);
+        if ("error" in r) setError(r.error);
+        else router.push(`/listen/${r.songId}`);
       } catch {
         setError("Couldn't reach the server. Try again.");
       }

@@ -35,6 +35,23 @@ async function engineerShares(page: Page, title: string) {
   return { songUrl: page.url(), sharePath: new URL(await field.inputValue()).pathname };
 }
 
+/**
+ * Records every inline error (ErrorText) that renders on the page, even for one frame (#62: a bogus
+ * "Couldn't reach the server" flashed before a successful open). Install before clicking; check the
+ * returned list once the destination page is visible, so late reports from the observer have arrived.
+ */
+async function watchErrorFlash(page: Page) {
+  const seen: string[] = [];
+  await page.exposeFunction("__errorFlash", (text: string) => { seen.push(text); });
+  await page.evaluate(() => {
+    const report = (window as unknown as { __errorFlash: (t: string) => void }).__errorFlash;
+    new MutationObserver(() => {
+      document.querySelectorAll("p.text-danger").forEach((p) => report(p.textContent ?? ""));
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+  return seen;
+}
+
 async function clientPage(browser: Browser) {
   const ctx = await browser.newContext(); // no cookies: a stranger's browser
   return { ctx, page: await ctx.newPage() };
@@ -52,9 +69,11 @@ test("a client opens the link, clicks Listen and the mix plays, with no account"
   await expect(client.getByText(title)).toHaveCount(0); // nothing about the song before redeeming
   expect(await adminAnonymousUserCount()).toBe(anonBefore); // viewing the link creates no user
 
+  const errors = await watchErrorFlash(client); // no error may flash during a successful open (#62)
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(/\/listen\/[0-9a-f-]{36}$/);
   await expect(client.getByRole("heading", { name: title })).toBeVisible();
+  expect(errors).toEqual([]);
   await expect(client.getByText("C.S.")).toBeVisible();
   const audio = client.locator("audio");
   await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.duration), { timeout: 15_000 }).toBeCloseTo(6, 0);
@@ -123,9 +142,11 @@ test("the engineer opening their own link is told so, and can preview the client
   await expect(page.getByRole("heading", { name: "This is your share link" })).toBeVisible();
   await expect(page.getByText("No account needed")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Back to song" })).toHaveAttribute("href", new URL(songUrl).pathname);
+  const errors = await watchErrorFlash(page); // the owner saw an error flash here (#62)
   await page.getByRole("button", { name: "Preview as client" }).click(); // signed in already: no anonymous user
   await expect(page).toHaveURL(/\/listen\//);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  expect(errors).toEqual([]);
 
   // After revoking, the page says what the client now sees, and offers no preview.
   await page.goto(songUrl);
@@ -152,8 +173,11 @@ test("loading the link has no side effects, even for someone already signed in",
   await expect(otherPage.getByRole("heading", { name: "This is your share link" })).toHaveCount(0);
   // Clicking adds the mix to THIS account (no anonymous user), and they can listen.
   const anon = await adminAnonymousUserCount();
+  const errors = await watchErrorFlash(otherPage); // another engineer saw an error flash here (#62)
   await otherPage.getByRole("button", { name: "Listen" }).click();
   await expect(otherPage).toHaveURL(/\/listen\//);
+  await expect(otherPage.getByRole("heading", { name: /No GET writes/ })).toBeVisible();
+  expect(errors).toEqual([]);
   expect(await adminGrantCount(songId)).toBe(1);
   expect(await adminAnonymousUserCount()).toBe(anon);
   await other.close();
