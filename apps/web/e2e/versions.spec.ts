@@ -250,12 +250,18 @@ test("uploading a new version while an older one is open switches to the new one
 });
 
 test("a version that can't be loaded leaves the one that's playing on screen", async ({ page }) => {
-  await songWithV1(page);
-  await uploadVersion(page, 2, "second mix.wav", 3);
+  await songWithV1(page); // 4 s
+  await uploadVersion(page, 2, "second mix.wav", 6);
   await expect(mixRegion(page)).toContainText("second mix.wav", { timeout: 30_000 });
+  await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(6, 0);
+  await seekTo(page, 5);
+  await page.getByLabel("Comment", { exact: true }).focus(); // a draft at 0:05, past v1's end
+  await expect(page.getByTestId("draft-pin")).toHaveAttribute("data-at-ms", /^5\d{3}$/);
   await page.route("**/api/mixes/*/playback", (route) => route.fulfill({ status: 500, body: "{}" }));
   await picker(page).getByRole("radio", { name: /^v1/ }).click();
   await expect(page.getByText("Couldn't load v1. Try again.")).toBeVisible();
+  await expect(page.getByTestId("draft-pin")).toHaveAttribute("data-at-ms", /^5\d{3}$/); // not clamped: v2 never stopped
+  await page.getByLabel("Comment", { exact: true }).press("Escape");
   await expect(picker(page).getByRole("radio", { name: /^v2/ })).toBeChecked();
   await expect(mixRegion(page)).toContainText("second mix.wav");
   await expect(page).toHaveURL(/\?v=2$/);
@@ -265,4 +271,38 @@ test("a version that can't be loaded leaves the one that's playing on screen", a
   await expect(mixRegion(page)).toContainText("first mix.wav");
   await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(4, 0);
   await expect(page.getByText("Couldn't load v1. Try again.")).toHaveCount(0);
+});
+
+test("a quick second switch that fails goes back to the first, which still finishes loading", async ({ page }) => {
+  await songWithV1(page); // 4 s
+  await uploadVersion(page, 2, "second mix.wav", 6);
+  await expect(mixRegion(page)).toContainText("second mix.wav", { timeout: 30_000 });
+  await uploadVersion(page, 3, "third mix.wav", 5);
+  await expect(mixRegion(page)).toContainText("third mix.wav", { timeout: 30_000 });
+  await picker(page).getByRole("radio", { name: /^v1/ }).click();
+  await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(4, 0);
+  await seekTo(page, 3);
+
+  // v2's URL signs, but its audio is slow; v3's URL can't be signed.
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  await page.route(/127\.0\.0\.1:55340\/.*\/v2-/, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  const signedV2 = page.waitForResponse((r) => r.url().includes("/playback") && r.ok());
+  await picker(page).getByRole("radio", { name: /^v2/ }).click();
+  await signedV2;
+  await page.route("**/api/mixes/*/playback", (route) => route.fulfill({ status: 500, body: "{}" }));
+  await picker(page).getByRole("radio", { name: /^v3/ }).click();
+  await expect(page.getByText("Couldn't load v3. Try again.")).toBeVisible();
+  await expect(picker(page).getByRole("radio", { name: /^v2/ })).toBeChecked();
+
+  release(); // v2's audio arrives: it plays from v1's spot and Post works again
+  await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(6, 0);
+  await expect.poll(async () => (await audioState(page)).at).toBeCloseTo(3, 0);
+  await page.getByLabel("Comment", { exact: true }).fill("After the race");
+  const name = page.getByLabel("Your name");
+  if (await name.isVisible()) await name.fill("R.G.");
+  await expect(page.getByRole("button", { name: "Post comment" })).toBeEnabled();
 });
