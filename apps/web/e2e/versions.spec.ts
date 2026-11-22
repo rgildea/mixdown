@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { adminAddVersion, tamperAction, isFinishUpload } from "./tamper";
 
@@ -273,7 +273,8 @@ test("a version that can't be loaded leaves the one that's playing on screen", a
   await expect(page.getByText("Couldn't load v1. Try again.")).toHaveCount(0);
 });
 
-test("a quick second switch that fails goes back to the first, which still finishes loading", async ({ page }) => {
+/** On v1 at 0:03, clicks v2 (its audio held by `hold`) then v3 (whose URL can't be signed): back on a loading v2. */
+async function quickSwitchThatFails(page: Page, hold: (route: Route) => Promise<void>) {
   await songWithV1(page); // 4 s
   await uploadVersion(page, 2, "second mix.wav", 6);
   await expect(mixRegion(page)).toContainText("second mix.wav", { timeout: 30_000 });
@@ -282,14 +283,7 @@ test("a quick second switch that fails goes back to the first, which still finis
   await picker(page).getByRole("radio", { name: /^v1/ }).click();
   await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(4, 0);
   await seekTo(page, 3);
-
-  // v2's URL signs, but its audio is slow; v3's URL can't be signed.
-  let release!: () => void;
-  const held = new Promise<void>((r) => (release = r));
-  await page.route(/127\.0\.0\.1:55340\/.*\/v2-/, async (route) => {
-    await held;
-    await route.fallback();
-  });
+  await page.route(/127\.0\.0\.1:55340\/.*\/v2-/, hold);
   const signedV2 = page.waitForResponse((r) => r.url().includes("/playback") && r.ok());
   await picker(page).getByRole("radio", { name: /^v2/ }).click();
   await signedV2;
@@ -297,6 +291,26 @@ test("a quick second switch that fails goes back to the first, which still finis
   await picker(page).getByRole("radio", { name: /^v3/ }).click();
   await expect(page.getByText("Couldn't load v3. Try again.")).toBeVisible();
   await expect(picker(page).getByRole("radio", { name: /^v2/ })).toBeChecked();
+}
+
+test("a quick second switch that fails, then the first's audio fails too: the listener is told", async ({ page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  await quickSwitchThatFails(page, async (route) => {
+    await held;
+    await route.abort("connectionreset");
+  });
+  release();
+  await expect(page.getByText("Couldn't load the audio. Reload the page to keep listening.")).toBeVisible();
+});
+
+test("a quick second switch that fails goes back to the first, which still finishes loading", async ({ page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  await quickSwitchThatFails(page, async (route) => {
+    await held;
+    await route.fallback();
+  });
 
   release(); // v2's audio arrives: it plays from v1's spot and Post works again
   await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(6, 0);

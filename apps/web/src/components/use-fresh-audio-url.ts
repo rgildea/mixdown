@@ -159,11 +159,14 @@ export function useFreshAudioUrl(
       if (audio.readyState >= HTMLMediaElement.HAVE_METADATA) finish();
       else {
         busy = true;
+        // That URL failing counts as this swap failing (onError), including a failure before this effect ran.
+        pending = audio.currentSrc;
         onLoaded = () => {
           settle();
           finish();
         };
         audio.addEventListener("loadedmetadata", onLoaded, { once: true });
+        if (audio.error) onError();
       }
     }
     // The element may have failed before this effect ran (an expired URL on a restored tab).
