@@ -135,6 +135,21 @@ Run from the repo root.
 | `npx supabase migration new <name>` | New SQL migration |
 | `REPO=owner/name scripts/bootstrap-github.sh` | Create labels, milestones and initial issues (re-runnable) |
 
+## CI
+`.github/workflows/ci.yml` runs on every pull request and every push to `main`, in one job: `npm ci`,
+`npm run check`, `npm run build`, then `npm run db:start` (the same local stack, in Docker on the runner),
+`npm run db:test` and `npm run test:e2e` (Chromium). The stack-free steps come first so they fail fast.
+- It uses `apps/web/.env.example` as the app's env and needs no secrets. It never reaches the hosted
+  projects (ADR 0009).
+- npm packages and Playwright's Chromium are cached (keyed on `package-lock.json`). Supabase's Docker
+  images are pulled each run: caching them was measured slower than pulling (PR #126). A run takes ~5 minutes.
+- When a step fails, the Playwright HTML report and test results are uploaded as the `playwright-report`
+  artifact on the run (Actions → the run → Artifacts). Open it with `npx playwright show-report <folder>`.
+  A test that fails once is retried, and the retry records a trace.
+- E2E runs against `next dev` (Playwright's `webServer`), not the production build from the step before.
+- "Checks, build, pgTAP and E2E" should be a required check on `main` (Settings → Branches); until it is,
+  a red PR can still be merged.
+
 ## Troubleshooting
 - **"Docker isn't running":** start OrbStack or Docker Desktop.
 - **Port 55321 already in use:** find the app with `lsof -nP -iTCP:55321 -sTCP:LISTEN`.

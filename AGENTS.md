@@ -24,7 +24,8 @@ Canonical rules for any AI coding tool (Claude Code, Cursor, Codex…). Read `PR
   issues, commits, or `NOTES.md`. Use initials.
 - Verify before saying it's done: `npm run check` (lint, typecheck, unit tests) and `npm run build`
   (from repo root), plus `db:test` / `test:e2e` when the change touches what they cover. Say plainly what
-  you did not verify.
+  you did not verify. CI (`.github/workflows/ci.yml`) runs all of these on every PR and push to `main`;
+  a red CI check means not done.
 - Every edge case of a pure function in `src/lib` (the `*-rules.ts` modules, `safe-next.ts`, …) gets a
   unit test in `apps/web/unit/`. E2E keeps one test per rule proving the server enforces it (the tamper
   tests), not every edge case.
