@@ -29,8 +29,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      # Supabase images are pinned by the CLI version (package-lock.json) and config.toml.
-      IMAGES_TAR: ${{ github.workspace }}/../docker-images.tar.zst
+      # `docker save` of the stack's images (~1.8 GB). Not compressed: the layers already are.
+      # Outside the checkout. (actions/cache rejects `..` in paths, and job-level env can't use `runner.*`.)
+      IMAGES_TAR: /home/runner/docker-images.tar
     steps:
       - uses: actions/checkout@v4
 
@@ -57,7 +58,7 @@ jobs:
 
       - name: Load Docker images
         if: steps.images.outputs.cache-hit == 'true'
-        run: zstd -dc "$IMAGES_TAR" | docker load
+        run: docker load -i "$IMAGES_TAR"
 
       - name: Start local stack
         run: npm run db:start
@@ -65,8 +66,7 @@ jobs:
       - name: Save Docker images
         if: steps.images.outputs.cache-hit != 'true'
         run: |
-          docker save $(docker images --format '{{.Repository}}:{{.Tag}}' | grep -v '<none>') \
-            | zstd -T0 -3 -o "$IMAGES_TAR"
+          docker save -o "$IMAGES_TAR" $(docker images --format '{{.Repository}}:{{.Tag}}' | grep -v '<none>')
           ls -lh "$IMAGES_TAR"
 
       - name: Cache Docker images
