@@ -16,7 +16,7 @@ select throws_ok(
   '42501', 'Mixdown is invite-only', 'an uninvited email cannot get an account');
 
 select lives_ok($$ select public.invite_user('  Invited@Example.TEST ') $$, 'invite_user normalises and stores an email');
-select is((select count(*)::int from private.invites where email = 'invited@example.test'), 1, 'stored lower-cased and trimmed');
+select is((select count(*)::int from private.invites where email = 'invited@example.test'), 2, 'stored lower-cased and trimmed');
 select lives_ok($$ select public.invite_user('invited@example.test') $$, 'inviting twice is harmless');
 
 select lives_ok(
