@@ -17,12 +17,26 @@ const RETRY_GAP_MS = 30_000;
  * Switching to another version (#87) is the same swap: when `versionId` changes, sign that version's URL
  * and carry the position over (clamped to the new length) and whether it was playing.
  *
+ * `loaded` is the version the element is playing: during a switch it still names the old one, so the caller
+ * can hold off posting. If the new version's URL can't be signed, nothing changes on the element and
+ * `onSwitchFailed` gets the version still playing, so the caller can switch back (PR #140 review).
+ *
  * `restoring` is true while the position is being put back, so the caller can ignore that seek.
  */
-export function useFreshAudioUrl(audioRef: RefObject<HTMLAudioElement | null>, versionId: string, initialUrl: string) {
+export function useFreshAudioUrl(
+  audioRef: RefObject<HTMLAudioElement | null>,
+  versionId: string,
+  initialUrl: string,
+  onSwitchFailed?: (playingVersionId: string) => void,
+) {
   const [src, setSrc] = useState(initialUrl);
   const [failed, setFailed] = useState(false);
   const restoring = useRef(false);
+  const [loaded, setLoaded] = useState(versionId);
+  const onSwitchFailedRef = useRef(onSwitchFailed);
+  useEffect(() => {
+    onSwitchFailedRef.current = onSwitchFailed;
+  }, [onSwitchFailed]);
   // The version `src` belongs to; when the caller switches, it no longer matches `versionId`.
   const srcVersion = useRef(versionId);
   // Where to put the playhead after a switch. Kept across a switch that's overtaken by another one (clicking
@@ -67,6 +81,7 @@ export function useFreshAudioUrl(audioRef: RefObject<HTMLAudioElement | null>, v
         onLoaded = () => {
           settle();
           carry.current = null;
+          setLoaded(versionId);
           restoring.current = true;
           audio.addEventListener("seeked", () => (restoring.current = false), { once: true });
           // A shorter version: stop at its end rather than past it.
@@ -84,7 +99,9 @@ export function useFreshAudioUrl(audioRef: RefObject<HTMLAudioElement | null>, v
         settle();
         if (!cancelled) {
           carry.current = null;
-          setFailed(true);
+          // A switch that never reached the element: the old version still plays, so go back to it.
+          if (srcVersion.current !== versionId && onSwitchFailedRef.current) onSwitchFailedRef.current(srcVersion.current);
+          else setFailed(true);
         }
       }
     }
@@ -129,5 +146,5 @@ export function useFreshAudioUrl(audioRef: RefObject<HTMLAudioElement | null>, v
     };
   }, [audioRef, versionId]);
 
-  return { src, failed, restoring };
+  return { src, failed, restoring, loaded };
 }

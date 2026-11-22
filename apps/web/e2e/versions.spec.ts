@@ -196,9 +196,13 @@ test("switching versions keeps the playhead and shows that version's waveform an
   await picker(page).getByRole("radio", { name: /^v2/ }).click();
   await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(45, 0);
   await seekTo(page, 43);
+  await page.getByLabel("Comment", { exact: true }).focus(); // an open draft at 0:43…
+  await expect(page.getByTestId("draft-pin")).toHaveAttribute("data-at-ms", /^43\d{3}$/);
   await picker(page).getByRole("radio", { name: /^v1/ }).click();
   await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(40, 0);
   await expect.poll(async () => (await audioState(page)).at).toBeCloseTo(40, 0);
+  await expect(page.getByTestId("draft-pin")).toHaveAttribute("data-at-ms", "40000"); // …moves to v1's end
+  await page.getByLabel("Comment", { exact: true }).press("Escape");
 
   // A comment posted on v1 stays on v1.
   await comment(page, "Second note on v1");
@@ -243,4 +247,22 @@ test("uploading a new version while an older one is open switches to the new one
   await expect(mixRegion(page)).toContainText("third mix.wav", { timeout: 30_000 });
   await expect(picker(page).getByRole("radio", { name: /^v3/ })).toBeChecked();
   await expect(page).toHaveURL(new RegExp(`/songs/${songId}$`));
+});
+
+test("a version that can't be loaded leaves the one that's playing on screen", async ({ page }) => {
+  await songWithV1(page);
+  await uploadVersion(page, 2, "second mix.wav", 3);
+  await expect(mixRegion(page)).toContainText("second mix.wav", { timeout: 30_000 });
+  await page.route("**/api/mixes/*/playback", (route) => route.fulfill({ status: 500, body: "{}" }));
+  await picker(page).getByRole("radio", { name: /^v1/ }).click();
+  await expect(page.getByText("Couldn't load v1. Try again.")).toBeVisible();
+  await expect(picker(page).getByRole("radio", { name: /^v2/ })).toBeChecked();
+  await expect(mixRegion(page)).toContainText("second mix.wav");
+  await expect(page).toHaveURL(/\?v=2$/);
+
+  await page.unroute("**/api/mixes/*/playback");
+  await picker(page).getByRole("radio", { name: /^v1/ }).click();
+  await expect(mixRegion(page)).toContainText("first mix.wav");
+  await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(4, 0);
+  await expect(page.getByText("Couldn't load v1. Try again.")).toHaveCount(0);
 });

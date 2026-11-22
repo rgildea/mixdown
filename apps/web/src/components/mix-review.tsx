@@ -58,7 +58,14 @@ export function MixReview({ songId, versions, initialVersionId, audioUrl, commen
   // A new upload re-mounts this component (MixCard keys it by the latest version).
   const [versionId, setVersionId] = useState(initialVersionId);
   const mix = versions.find((v) => v.id === versionId) ?? versions[0];
-  const { src, failed: audioFailed, restoring } = useFreshAudioUrl(audioRef, mix.id, audioUrl);
+  const [switchError, setSwitchError] = useState<string | null>(null);
+  const { src, failed: audioFailed, restoring, loaded } = useFreshAudioUrl(audioRef, mix.id, audioUrl, (playingId) => {
+    const failedVersion = mix.version_number;
+    showVersion(playingId);
+    setSwitchError(`Couldn't load v${failedVersion}. Try again.`);
+  });
+  // Between picking a version and its audio loading, the element still plays the previous one.
+  const switching = loaded !== mix.id;
   const [byVersion, setByVersion] = useState(() =>
     Object.fromEntries(Object.entries(initial).map(([id, cs]) => [id, cs.toSorted(byTimeline)])),
   );
@@ -117,7 +124,8 @@ export function MixReview({ songId, versions, initialVersionId, audioUrl, commen
     if (c.at_ms !== null) seek(c.at_ms);
   }
 
-  function switchTo(id: string) {
+  /** Puts a version on screen and in the URL. */
+  function showVersion(id: string) {
     const next = versions.find((v) => v.id === id);
     if (!next) return;
     setVersionId(id);
@@ -125,10 +133,20 @@ export function MixReview({ songId, versions, initialVersionId, audioUrl, commen
     const params = new URLSearchParams(window.location.search);
     params.set("v", String(next.version_number));
     window.history.replaceState(null, "", `?${params}`);
+    // An open draft keeps its time, but not past the end of a shorter version (PR #140 review).
+    if (next.duration_ms !== null) {
+      const end = next.duration_ms;
+      setDraftAt((at) => (at === null ? at : Math.min(at, end)));
+    }
+  }
+
+  function switchTo(id: string) {
+    setSwitchError(null);
+    showVersion(id);
   }
 
   function post() {
-    if (pending) return;
+    if (pending || switching) return;
     // The version on screen when Post is pressed, even if the listener switches while it's sending.
     const onVersion = mix.id;
     start(async () => {
@@ -191,6 +209,7 @@ export function MixReview({ songId, versions, initialVersionId, audioUrl, commen
             if (c) select(c);
           }}
         />
+        {switchError && <ErrorText>{switchError}</ErrorText>}
         {audioFailed && <ErrorText>Couldn&apos;t load the audio. Reload the page to keep listening.</ErrorText>}
 
         <form
@@ -297,7 +316,7 @@ export function MixReview({ songId, versions, initialVersionId, audioUrl, commen
 
           {drafting && (
             <div className="flex items-center gap-3">
-              <Button type="submit" variant={postVariant} disabled={pending || body.trim() === "" || name.trim() === ""}>
+              <Button type="submit" variant={postVariant} disabled={pending || switching || body.trim() === "" || name.trim() === ""}>
                 {pending ? "Posting…" : "Post comment"}
               </Button>
               <Button variant="link" size="sm" onClick={reset} disabled={pending}>
