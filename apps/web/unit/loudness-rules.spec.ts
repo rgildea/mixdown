@@ -70,8 +70,15 @@ test("a NaN or Infinity sample (float WAV) doesn't blank the rest of the mix", (
   for (const l of loudness.slice(1)) expect(Math.abs(l - -20)).toBeLessThanOrEqual(0.2);
 });
 
-test("after a long silence the meter reads tone again (filter state flushed to zero, not stuck)", () => {
-  const loudness = measure(concat(sine(48000, 1, -20), new Float32Array(48000 * 2 * 20), sine(48000, 1, -20)), 48000, 220);
+test("after a long silence the filter state is exactly 0 (no subnormals), and tone reads −20 again", () => {
+  const meter = new LoudnessMeter(48000, 2, 48000 * 22, 220);
+  meter.push(sine(48000, 1, -20), 0);
+  expect(meter.isSettled()).toBe(false);
+  meter.push(new Float32Array(48000 * 2 * 20), 48000);
+  // Without the 1e-30 flush the state decays through subnormal floats (slow on x86) and never reaches 0 here.
+  expect(meter.isSettled()).toBe(true);
+  meter.push(sine(48000, 1, -20), 48000 * 21);
+  const loudness = meter.finish();
   expect(loudness.slice(20, 200).every((l) => l === -70)).toBe(true);
   expect(Math.abs(loudness[215] - -20)).toBeLessThanOrEqual(0.1);
 });

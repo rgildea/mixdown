@@ -109,7 +109,12 @@ export class LoudnessMeter {
     return y2 * y2;
   }
 
-  add(slice: number, energy: number) {
+  /** For tests: true when every filter's state is exactly 0 (flushed, not decaying through subnormals). */
+  isSettled(): boolean {
+    return this.z.every((v) => v === 0);
+  }
+
+    add(slice: number, energy: number) {
     this.energy[slice] += energy;
   }
 
