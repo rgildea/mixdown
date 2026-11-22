@@ -30,7 +30,7 @@ export function MixCard({
 }) {
   // Loudness matching (#91): computed here on the server from every version's numbers, so the client's page gets
   // each version's gain but not its LUFS and peak.
-  const { gains, unmeasured } = matchGains(
+  const { gains, unmeasured, silent } = matchGains(
     versions.map((v) => ({
       id: v.id,
       version_number: v.version_number,
@@ -59,7 +59,7 @@ export function MixCard({
         gain_db: gains?.[v.id] ?? null,
       }))}
       // Studio only: which versions keep matching off. Needs 2+ versions to matter.
-      unmeasured={canSetCurrent && versions.length > 1 ? unmeasured : []}
+      unmeasured={canSetCurrent && versions.length > 1 ? { unmeasured, silent } : undefined}
       initialVersionId={initialVersionId}
       currentVersionId={currentVersionId}
       canSetCurrent={canSetCurrent}

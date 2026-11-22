@@ -84,8 +84,8 @@ type Props = {
   commenter: Commenter;
   /** "primary" where commenting is the view's main action (the client's listen page). */
   postVariant: "primary" | "secondary";
-  /** Studio only (#91): version numbers without a measurement, which keep loudness matching off. */
-  unmeasured?: number[];
+  /** Studio only (#91): version numbers without a usable measurement, which keep loudness matching off. */
+  unmeasured?: { unmeasured: number[]; silent: number[] };
 };
 
 /**
@@ -111,7 +111,7 @@ export function MixReview({
   comments: initial,
   commenter,
   postVariant,
-  unmeasured = [],
+  unmeasured,
 }: Props) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
@@ -143,7 +143,7 @@ export function MixReview({
   const matchOn = useSyncExternalStore(subscribeMatch, readMatchSnapshot, () => true);
   const playingGain = versions.find((v) => v.id === srcVersion)?.gain_db ?? 0;
   useLoudnessMatch(audioRef, matchApplies ? (matchOn ? playingGain : 0) : null);
-  const note = unmeasuredNote(unmeasured);
+  const note = unmeasured ? unmeasuredNote(unmeasured) : null;
   const [byVersion, setByVersion] = useState(() =>
     Object.fromEntries(Object.entries(initial).map(([id, cs]) => [id, cs.toSorted(byTimeline)])),
   );

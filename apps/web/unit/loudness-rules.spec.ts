@@ -238,14 +238,19 @@ test.describe("matchGains", () => {
   });
 
   test("one version: no matching, nothing unmeasured", () => {
-    expect(matchGains([v(1, -10, -1)])).toEqual({ gains: null, unmeasured: [] });
-    expect(matchGains([])).toEqual({ gains: null, unmeasured: [] });
+    expect(matchGains([v(1, -10, -1)])).toEqual({ gains: null, unmeasured: [], silent: [] });
+    expect(matchGains([])).toEqual({ gains: null, unmeasured: [], silent: [] });
   });
 
   test("one unmeasured version turns matching off for the whole song and is named", () => {
-    expect(matchGains([v(1, null, null), v(2, -9, -1), v(3, -10, -2)])).toEqual({ gains: null, unmeasured: [1] });
-    // A peak without loudness (a silent version) and loudness without a peak both count as unmeasured.
-    expect(matchGains([v(3, -9, null), v(1, null, -60), v(2, -9, -1)])).toEqual({ gains: null, unmeasured: [1, 3] });
+    expect(matchGains([v(1, null, null), v(2, -9, -1), v(3, -10, -2)])).toEqual({ gains: null, unmeasured: [1], silent: [] });
+    // Loudness without a peak can't be stored (CHECK) but counts as unmeasured.
+    expect(matchGains([v(3, -9, null), v(1, null, null), v(2, -9, -1)])).toEqual({ gains: null, unmeasured: [1, 3], silent: [] });
+  });
+
+  test("a silent version (a peak but no integrated loudness) turns matching off and is named as silent, not unmeasured", () => {
+    expect(matchGains([v(2, null, -60), v(1, -9, -1)])).toEqual({ gains: null, unmeasured: [], silent: [2] });
+    expect(matchGains([v(3, null, -120), v(1, null, null), v(2, -9, -1)])).toEqual({ gains: null, unmeasured: [1], silent: [3] });
   });
 
   test("a non-finite number counts as unmeasured", () => {
@@ -253,7 +258,7 @@ test.describe("matchGains", () => {
   });
 
   test("a one-version song with no measurement names it (the studio note shows nothing then: no matching to turn off)", () => {
-    expect(matchGains([v(1, null, null)])).toEqual({ gains: null, unmeasured: [1] });
+    expect(matchGains([v(1, null, null)])).toEqual({ gains: null, unmeasured: [1], silent: [] });
   });
 });
 
@@ -272,8 +277,15 @@ test("formatGainDb uses a real minus, a plus for boosts, and one decimal", () =>
 });
 
 test("unmeasuredNote names the versions keeping matching off", () => {
-  expect(unmeasuredNote([])).toBeNull();
-  expect(unmeasuredNote([1])).toBe("Loudness matching is off for this song: v1 was uploaded before loudness was measured. Upload it again to include it.");
-  expect(unmeasuredNote([1, 2])).toBe("Loudness matching is off for this song: v1 and v2 were uploaded before loudness was measured. Upload them again to include them.");
-  expect(unmeasuredNote([1, 2, 4])).toContain("v1, v2 and v4 were");
+  const note = (unmeasured: number[], silent: number[] = []) => unmeasuredNote({ unmeasured, silent });
+  expect(note([])).toBeNull();
+  expect(note([1])).toBe("Loudness matching is off for this song: v1 was uploaded before loudness was measured. Upload it again to include it.");
+  expect(note([1, 2])).toBe("Loudness matching is off for this song: v1 and v2 were uploaded before loudness was measured. Upload them again to include them.");
+  expect(note([1, 2, 4])).toContain("v1, v2 and v4 were");
+  // Silent versions: re-uploading won't help, so the note doesn't say to.
+  expect(note([], [3])).toBe("Loudness matching is off for this song: v3 is silent or too short to measure.");
+  expect(note([], [2, 3])).toContain("v2 and v3 are silent");
+  expect(note([1], [3])).toBe(
+    "Loudness matching is off for this song: v1 was uploaded before loudness was measured. Upload it again to include it. v3 is silent or too short to measure.",
+  );
 });

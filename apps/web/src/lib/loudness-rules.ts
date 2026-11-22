@@ -253,17 +253,25 @@ type Measured = { id: string; version_number: number; integrated_lufs: number | 
  * ceiling, B = +12 dB boost cap); each version plays at gain `T − L`, so they all sound equally loud, none peaks
  * over C, and none is boosted past B (a very quiet version lowers T for the whole song instead).
  *
- * Applies only with 2+ versions that all have both numbers. Otherwise `gains` is null and `unmeasured` lists the
- * version numbers missing a measurement (a silent version has no integrated loudness, so it counts), oldest first.
- * Gains are rounded to 0.1 dB, as shown.
+ * Applies only with 2+ versions that all have both numbers. Otherwise `gains` is null, and the versions keeping it
+ * off are listed by number, oldest first: `silent` has a peak but no integrated loudness (digital silence or under
+ * 400 ms: re-uploading won't change that), `unmeasured` lacks a measurement (uploaded before #114, or a value
+ * dropped). Gains are rounded to 0.1 dB, as shown.
  */
-export function matchGains(versions: readonly Measured[]): { gains: Record<string, number> | null; unmeasured: number[] } {
+export function matchGains(versions: readonly Measured[]): {
+  gains: Record<string, number> | null;
+  unmeasured: number[];
+  silent: number[];
+} {
   const ok = (n: number | null): n is number => typeof n === "number" && Number.isFinite(n);
-  const unmeasured = versions
-    .filter((v) => !ok(v.integrated_lufs) || !ok(v.sample_peak_dbfs))
-    .map((v) => v.version_number)
-    .toSorted((a, b) => a - b);
-  if (versions.length < 2 || unmeasured.length > 0) return { gains: null, unmeasured };
+  const numbers = (keep: (v: Measured) => boolean) =>
+    versions
+      .filter(keep)
+      .map((v) => v.version_number)
+      .toSorted((a, b) => a - b);
+  const silent = numbers((v) => ok(v.sample_peak_dbfs) && v.integrated_lufs === null);
+  const unmeasured = numbers((v) => !ok(v.sample_peak_dbfs) || (!ok(v.integrated_lufs) && v.integrated_lufs !== null));
+  if (versions.length < 2 || unmeasured.length > 0 || silent.length > 0) return { gains: null, unmeasured, silent };
   const target = Math.min(
     ...versions.map((v) =>
       Math.min(v.integrated_lufs! + MATCH_CEILING_DB - v.sample_peak_dbfs!, v.integrated_lufs! + MATCH_MAX_BOOST_DB),
@@ -271,7 +279,7 @@ export function matchGains(versions: readonly Measured[]): { gains: Record<strin
   );
   // + 0 turns a −0 into 0.
   const gains = Object.fromEntries(versions.map((v) => [v.id, Math.round((target - v.integrated_lufs!) * 10) / 10 + 0]));
-  return { gains, unmeasured };
+  return { gains, unmeasured, silent };
 }
 
 /** dB → linear amplitude, for a GainNode. */
@@ -283,11 +291,23 @@ export function formatGainDb(db: number): string {
   return `${r > 0 ? "+" : r < 0 ? "−" : ""}${Math.abs(r).toFixed(1)} dB`;
 }
 
-/** The studio's note when matching is off because of unmeasured versions (#91); null when there are none. */
-export function unmeasuredNote(versionNumbers: readonly number[]): string | null {
-  if (versionNumbers.length === 0) return null;
-  const names = versionNumbers.map((n) => `v${n}`);
-  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-  const one = names.length === 1;
-  return `Loudness matching is off for this song: ${list} ${one ? "was" : "were"} uploaded before loudness was measured. Upload ${one ? "it" : "them"} again to include ${one ? "it" : "them"}.`;
+const listVersions = (ns: readonly number[]) => {
+  const names = ns.map((n) => `v${n}`);
+  return names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+};
+
+/** The studio's note when matching is off because of unmeasured or silent versions (#91); null when there are none. */
+export function unmeasuredNote({ unmeasured, silent }: { unmeasured: readonly number[]; silent: readonly number[] }): string | null {
+  const parts: string[] = [];
+  if (unmeasured.length > 0) {
+    const one = unmeasured.length === 1;
+    parts.push(
+      `${listVersions(unmeasured)} ${one ? "was" : "were"} uploaded before loudness was measured. Upload ${one ? "it" : "them"} again to include ${one ? "it" : "them"}.`,
+    );
+  }
+  if (silent.length > 0) {
+    const one = silent.length === 1;
+    parts.push(`${listVersions(silent)} ${one ? "is" : "are"} silent or too short to measure.`);
+  }
+  return parts.length === 0 ? null : `Loudness matching is off for this song: ${parts.join(" ")}`;
 }

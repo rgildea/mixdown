@@ -746,3 +746,10 @@ lined up (#2 closed).
   analyser: with `crossorigin` removed it reads RMS 0 (silence) and fails, so it really proves CORS against RustFS.
   **Not verified:** the Vercel preview (behind Deployment Protection) and production CORS on real R2, desktop Safari,
   and an iPhone with the silent switch on: RG's checks in #91.
+- **Bot review of PR 164 (all three fixed):** (1) the element was routed into Web Audio on the `play` event even if the
+  context never started (Safari may not count `play` as a gesture), which would play silence. Now the context is
+  created and resumed on `pointerdown`/`keydown` and the element is routed only once the context is `running` (also on
+  `statechange`); until then it plays at its real level. Headless Chrome runs every context, so the E2E stubs a context
+  that stays suspended. (2) The AudioContext is now closed on unmount. (3) A silent or under-400 ms version was called
+  "uploaded before loudness was measured"; `matchGains` now returns `silent` separately and the note says "silent or too
+  short to measure".

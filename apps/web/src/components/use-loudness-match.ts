@@ -16,38 +16,44 @@ export type MatchedAudio = HTMLAudioElement & { __mixdownGain?: GainNode };
  * MediaElementAudioSourceNode → GainNode → speakers at that gain; with null (one version, or an unmeasured one)
  * the element plays as it is, and no Web Audio graph is ever built.
  *
- * The graph is built on the first Play (browsers only start an AudioContext after a gesture) and resumed on every
- * Play after (iOS suspends it on interruptions). An element can't be unplugged from Web Audio once routed, so
- * turning matching off sets 0 dB rather than removing the graph. Gain changes ramp over ~30 ms: switching
- * versions mid-playback doesn't click.
+ * Browsers only let an AudioContext run after a user gesture, and the media "play" event may come too late to count
+ * (WebKit). So the context is created and resumed inside the gesture itself (pointerdown / keydown on the page),
+ * and the element is routed into it only once the context is running: until then it plays at its real level rather
+ * than through a suspended context, which would be silence. Every Play resumes it again (iOS suspends it on calls
+ * and Siri). An element can't be unplugged from Web Audio once routed, so turning matching off sets 0 dB rather
+ * than removing the graph. Gain changes ramp over ~30 ms: switching versions mid-playback doesn't click. The context
+ * is closed on unmount (browsers cap how many a page may hold).
  *
  * Needs `crossorigin="anonymous"` on the element and R2 CORS for this origin: without them the graph plays
  * silence, with no error (ADR 0003).
  */
 export function useLoudnessMatch(audioRef: RefObject<HTMLAudioElement | null>, gainDb: number | null) {
+  const ctxRef = useRef<AudioContext | null>(null);
   const graph = useRef<Graph | null>(null);
   const target = useRef(gainDb);
   const applies = gainDb !== null;
 
-  // Follow the gain: ramp the live node, or remember it for when the graph is built.
+  // Follow the gain: ramp the live node (to 0 dB if matching stops applying), or remember it for the graph.
   useEffect(() => {
     target.current = gainDb;
     const g = graph.current;
-    if (!g || gainDb === null) return;
+    if (!g) return;
     const now = g.ctx.currentTime;
     g.gain.gain.cancelScheduledValues(now);
     g.gain.gain.setValueAtTime(g.gain.gain.value, now);
-    g.gain.gain.linearRampToValueAtTime(dbToGain(gainDb), now + RAMP_S);
+    g.gain.gain.linearRampToValueAtTime(dbToGain(gainDb ?? 0), now + RAMP_S);
   }, [gainDb]);
 
   useEffect(() => {
     const audio = audioRef.current as MatchedAudio | null;
     if (!audio || !applies) return;
-    const onPlay = () => {
-      let g = graph.current;
-      if (!g) {
+    let cancelled = false;
+
+    /** The context, created on first need and resumed; call from a gesture where possible. */
+    function context(): AudioContext | null {
+      if (!ctxRef.current) {
         const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-        if (!Ctx) return; // no Web Audio: plays at its real level
+        if (!Ctx) return null; // no Web Audio: plays at its real level
         // Safari: without this, the iPhone's silent switch mutes Web Audio (it doesn't mute <audio>).
         const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
         if (session) {
@@ -55,18 +61,52 @@ export function useLoudnessMatch(audioRef: RefObject<HTMLAudioElement | null>, g
             session.type = "playback";
           } catch {}
         }
-        const ctx = new Ctx();
-        const gain = ctx.createGain();
-        gain.gain.value = dbToGain(target.current ?? 0);
-        ctx.createMediaElementSource(audio).connect(gain).connect(ctx.destination);
-        g = graph.current = { ctx, gain };
-        audio.__mixdownGain = gain;
+        ctxRef.current = new Ctx();
+        // However it comes to run (our resume, or the browser after an interruption), route then.
+        ctxRef.current.addEventListener("statechange", route);
       }
-      if (g.ctx.state !== "running") g.ctx.resume().catch(() => {});
+      const ctx = ctxRef.current;
+      if (ctx.state !== "running") ctx.resume().then(route, () => {});
+      return ctx;
+    }
+
+    /** Routes the element through the gain, once the context is actually running. */
+    function route() {
+      const ctx = ctxRef.current;
+      if (cancelled || !audio || !ctx || graph.current || ctx.state !== "running") return;
+      const gain = ctx.createGain();
+      gain.gain.value = dbToGain(target.current ?? 0);
+      ctx.createMediaElementSource(audio).connect(gain).connect(ctx.destination);
+      graph.current = { ctx, gain };
+      audio.__mixdownGain = gain;
+    }
+
+    const onGesture = () => {
+      context();
+      route();
     };
-    audio.addEventListener("play", onPlay);
-    // Already playing when matching started to apply (a second version just uploaded): route it now.
-    if (!audio.paused) onPlay();
-    return () => audio.removeEventListener("play", onPlay);
+    // Capture: the native controls' own handlers can't stop it reaching us.
+    document.addEventListener("pointerdown", onGesture, true);
+    document.addEventListener("keydown", onGesture, true);
+    audio.addEventListener("play", onGesture);
+    // Already playing when matching started to apply (a second version just uploaded): try now.
+    if (!audio.paused) onGesture();
+    return () => {
+      cancelled = true;
+      document.removeEventListener("pointerdown", onGesture, true);
+      document.removeEventListener("keydown", onGesture, true);
+      audio.removeEventListener("play", onGesture);
+    };
   }, [audioRef, applies]);
+
+  // Close the context with the player; the element goes with it.
+  useEffect(() => {
+    const audio = audioRef.current as MatchedAudio | null;
+    return () => {
+      ctxRef.current?.close().catch(() => {});
+      ctxRef.current = null;
+      graph.current = null;
+      if (audio) delete audio.__mixdownGain;
+    };
+  }, [audioRef]);
 }
