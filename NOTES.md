@@ -640,3 +640,12 @@ lined up (#2 closed).
   can't span it) and copying the object server-side to a new key on conflict (more failure modes for a rare race).
 - **AI got wrong:** the first version of the hook re-uploaded after a lost finish response, which would have saved the
   same file as v2 and v3 (before, a duplicate v1 was harmless). Now a retry re-sends the finish for the same key.
+
+### 2026-11-22: #147 mockups before UI stories are ready
+- **Asked (Ryan):** lightweight process so UX/UI stories have wireframes or mockups he reviews before `ready`. Trigger:
+  #87 shipped the design system's segmented VersionSwitcher; Ryan had pictured a dropdown (#142).
+- **Done:** `needs-design` label (blocks `ready`, Ryan removes it); Definition of Ready and kickoff step 2 in
+  `docs/plan.md`; `## Design` section in the feature template; rule in `AGENTS.md`. #142 labelled as the first case.
+- **AI got wrong:** the proposal put design review in kickoff step 1, but stories are only written in step 2, so it
+  lives there instead. #87 passed the old "UX that matters is decided" line because a design-system component
+  existed, though nobody had seen it on the real screen.

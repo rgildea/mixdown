@@ -10,6 +10,10 @@ labels: type:feature
 ## Out of scope
 <!-- What NOT to build. Anything tempting goes in a `later` issue. -->
 
+## Design
+<!-- Does it change what a user sees? If no, write "No UI change". If yes: link the mockup or wireframe
+     (Claude Design frame, sketch or screenshot) and Ryan's approval comment, and add `needs-design` until then. -->
+
 ## Done when
 - [ ]
 - [ ] Works on the live (or preview) URL
