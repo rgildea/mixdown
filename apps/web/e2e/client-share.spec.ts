@@ -45,6 +45,7 @@ test("a client opens the link, clicks Listen and the mix plays, with no account"
   const { sharePath } = await engineerShares(page, title);
 
   const { ctx, page: client } = await clientPage(browser);
+  let sawError = false;
   const anonBefore = await adminAnonymousUserCount();
   await client.goto(sharePath);
   await expect(client.getByRole("heading", { name: "A mix has been shared with you" })).toBeVisible();
@@ -52,8 +53,16 @@ test("a client opens the link, clicks Listen and the mix plays, with no account"
   await expect(client.getByText(title)).toHaveCount(0); // nothing about the song before redeeming
   expect(await adminAnonymousUserCount()).toBe(anonBefore); // viewing the link creates no user
 
+  // The error text must never flash during a successful open (it used to, for one frame).
+  await client.exposeFunction("__sawError", () => { sawError = true; });
+  await client.evaluate(() => {
+    new MutationObserver(() => {
+      if (document.body.innerText.includes("Couldn't reach the server")) (window as unknown as { __sawError: () => void }).__sawError();
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(/\/listen\/[0-9a-f-]{36}$/);
+  expect(sawError).toBe(false);
   await expect(client.getByRole("heading", { name: title })).toBeVisible();
   await expect(client.getByText("C.S.")).toBeVisible();
   const audio = client.locator("audio");
