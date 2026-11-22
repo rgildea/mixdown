@@ -1,7 +1,7 @@
 // Loudness for the waveform (#65, ADR 0010 loudness amendment): the K-weighted meter the upload scanner
 // runs, and the bar heights the player draws from what it stored.
 import { expect, test } from "@playwright/test";
-import { barHeights, formatLoudnessStats, LoudnessMeter, roundLoudness, toPeakDbfs } from "../src/lib/loudness-rules";
+import { barHeights, dbToGain, formatGainDb, formatLoudnessStats, LoudnessMeter, matchGains, roundLoudness, toPeakDbfs, unmeasuredNote } from "../src/lib/loudness-rules";
 
 /** Interleaved stereo (or mono) sine at `dbfs`, `seconds` long. */
 function sine(sampleRate: number, seconds: number, dbfs: number, channels = 2, hz = 1000): Float32Array {
@@ -188,4 +188,92 @@ test("roundLoudness clamps to −70…+6, rounds to 0.1, and maps −Infinity an
   expect(roundLoudness(9)).toBe(6);
   expect(roundLoudness(-Infinity)).toBe(-70);
   expect(roundLoudness(NaN)).toBe(-70);
+});
+
+// Loudness-matched playback (#91, ADR 0010): gains computed at read time from integrated loudness and sample peak.
+test.describe("matchGains", () => {
+  const v = (n: number, lufs: number | null, peak: number | null) => ({
+    id: `v${n}`,
+    version_number: n,
+    integrated_lufs: lufs,
+    sample_peak_dbfs: peak,
+  });
+
+  test("a loud master and a dynamic mix: both play at the level the dynamic mix allows under −1 dBFS", () => {
+    // Master: −8 LUFS peaking at −0.1. Mix: −16 LUFS peaking at −3. The mix can come up 2 dB (to −1 dBFS), so T = −14.
+    const { gains, unmeasured } = matchGains([v(1, -16, -3), v(2, -8, -0.1)]);
+    expect(gains).toEqual({ v1: 2, v2: -6 });
+    expect(unmeasured).toEqual([]);
+  });
+
+  test("the master's own headroom can set the target too", () => {
+    // v1 −10 LUFS, peak −4 → can reach −7; v2 −12 LUFS, peak −2 → can reach −11. T = −11.
+    expect(matchGains([v(1, -10, -4), v(2, -12, -2)]).gains).toEqual({ v1: -1, v2: 1 });
+  });
+
+  test("no version peaks over −1 dBFS after its gain", () => {
+    const vs = [v(1, -9.7, -0.3), v(2, -14.2, -1.8), v(3, -11.1, -4.4)];
+    const { gains } = matchGains(vs);
+    for (const x of vs) expect(x.sample_peak_dbfs! + gains![x.id]).toBeLessThanOrEqual(-1 + 0.05);
+    // and they all land on the same loudness
+    const levels = vs.map((x) => x.integrated_lufs! + gains![x.id]);
+    for (const l of levels) expect(l).toBeCloseTo(levels[0], 1);
+  });
+
+  test("a very quiet version lowers the target for every version instead of being boosted past +12 dB", () => {
+    // v2 at −40 LUFS with huge headroom (peak −30) would want +29 dB. Capped at +12: T = −28, so v1 comes down 18.
+    const { gains } = matchGains([v(1, -10, -1), v(2, -40, -30)]);
+    expect(gains).toEqual({ v1: -18, v2: 12 });
+    expect(Math.max(...Object.values(gains!))).toBeLessThanOrEqual(12);
+  });
+
+  test("identical versions get 0 dB when there's no headroom, and never −0", () => {
+    const { gains } = matchGains([v(1, -9, -1), v(2, -9, -1)]);
+    expect(gains).toEqual({ v1: 0, v2: 0 });
+    expect(Object.is(gains!.v1, -0)).toBe(false);
+  });
+
+  test("gains are rounded to 0.1 dB", () => {
+    expect(matchGains([v(1, -12.34, -3.21), v(2, -9.87, -0.55)]).gains).toEqual({ v1: 2, v2: -0.4 }); // T = −10.32: +2.02 and −0.45
+  });
+
+  test("one version: no matching, nothing unmeasured", () => {
+    expect(matchGains([v(1, -10, -1)])).toEqual({ gains: null, unmeasured: [] });
+    expect(matchGains([])).toEqual({ gains: null, unmeasured: [] });
+  });
+
+  test("one unmeasured version turns matching off for the whole song and is named", () => {
+    expect(matchGains([v(1, null, null), v(2, -9, -1), v(3, -10, -2)])).toEqual({ gains: null, unmeasured: [1] });
+    // A peak without loudness (a silent version) and loudness without a peak both count as unmeasured.
+    expect(matchGains([v(3, -9, null), v(1, null, -60), v(2, -9, -1)])).toEqual({ gains: null, unmeasured: [1, 3] });
+  });
+
+  test("a non-finite number counts as unmeasured", () => {
+    expect(matchGains([v(1, Number.NaN, -1), v(2, -9, -1)]).unmeasured).toEqual([1]);
+  });
+
+  test("a one-version song with no measurement names it (the studio note shows nothing then: no matching to turn off)", () => {
+    expect(matchGains([v(1, null, null)])).toEqual({ gains: null, unmeasured: [1] });
+  });
+});
+
+test("dbToGain", () => {
+  expect(dbToGain(0)).toBe(1);
+  expect(dbToGain(-6)).toBeCloseTo(0.501, 3);
+  expect(dbToGain(12)).toBeCloseTo(3.981, 3);
+});
+
+test("formatGainDb uses a real minus, a plus for boosts, and one decimal", () => {
+  expect(formatGainDb(-4.2)).toBe("−4.2 dB");
+  expect(formatGainDb(1.5)).toBe("+1.5 dB");
+  expect(formatGainDb(0)).toBe("0.0 dB");
+  expect(formatGainDb(-0.04)).toBe("0.0 dB");
+  expect(formatGainDb(12)).toBe("+12.0 dB");
+});
+
+test("unmeasuredNote names the versions keeping matching off", () => {
+  expect(unmeasuredNote([])).toBeNull();
+  expect(unmeasuredNote([1])).toBe("Loudness matching is off for this song: v1 was uploaded before loudness was measured. Upload it again to include it.");
+  expect(unmeasuredNote([1, 2])).toBe("Loudness matching is off for this song: v1 and v2 were uploaded before loudness was measured. Upload them again to include them.");
+  expect(unmeasuredNote([1, 2, 4])).toContain("v1, v2 and v4 were");
 });

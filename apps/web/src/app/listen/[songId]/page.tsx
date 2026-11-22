@@ -24,7 +24,7 @@ export default async function ListenPage({ params, searchParams }: PageProps<"/l
   const supabase = await createClient();
   const { data: song, error } = await supabase
     .from("songs")
-    .select("id, title, client_name, current_version_id, mix_versions!mix_versions_song_id_fkey (id, version_number, object_key, original_filename, size_bytes, duration_ms, peaks, loudness, created_at)")
+    .select("id, title, client_name, current_version_id, mix_versions!mix_versions_song_id_fkey (id, version_number, object_key, original_filename, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, created_at)")
     .eq("id", songId)
     .maybeSingle();
   if (error) throw error;
@@ -36,6 +36,8 @@ export default async function ListenPage({ params, searchParams }: PageProps<"/l
   const current = currentVersion(song.mix_versions, song.current_version_id);
   const audioUrl = mix ? await presignPlayback(mix.object_key) : null;
   const comments = mix ? await getSongComments(song.id) : {};
+  // integrated_lufs / sample_peak_dbfs are read for loudness matching (#91); MixCard turns them into gains and
+  // leaves the numbers out of the client's page.
 
   return (
     <main className="mx-auto flex w-full max-w-shell flex-col gap-6 px-6 py-10">
