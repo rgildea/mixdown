@@ -550,3 +550,16 @@ lined up (#2 closed).
   off after revoke" wasn't checked on production (pgTAP covers it). First suggested closing #65 as a duplicate of #73;
   the spike made #65 the decision issue instead.
 - Not verified: the home page's new line visually (needs the local stack); the client UI on production by Claude.
+
+### 2026-11-22: #62 share-page error flash (PR #109)
+- **Asked (Ryan):** open a PR for the existing #62 fix branch, then fix the review's low about test coverage.
+- **Cause (confirmed):** `redeemSharedMix` ended with `redirect()`, which throws inside the Server Action; the client's
+  bare `catch` around `await redeemSharedMix()` turned it into "Couldn't reach the server" for one frame before the
+  navigation. Fix: the action returns `{ songId }` and the button calls `router.push`. Lesson: don't `redirect()` from
+  a Server Action that a client calls inside `try/catch`, or rethrow framework errors there.
+- **Tests:** `watchErrorFlash()` in `client-share.spec.ts` records any `ErrorText` during a successful open, in the
+  anonymous client, owner "Preview as client" and other-engineer "Listen" tests. With the fix reverted, all three fail
+  with that message; with it, the spec passes (10/10). RG checked the non-owner engineer case by hand.
+- **AI got wrong:** the fix was first committed on a tool-named branch (`claude/issue-62-…`); the commit was
+  cherry-picked unchanged onto `w3/62-share-error-flash`. The first test only covered the anonymous client and one string.
+- **Decided (Ryan):** drop the review's other low (button may read "Listen" again before /listen loads); no `later` issue.
