@@ -70,10 +70,11 @@ Each piece of work starts from a GitHub issue.
    ```
    Every new table or policy gets a pgTAP test in `supabase/tests/database/`. Check it fails when the
    policy is loosened.
-4. **Write code and tests.** E2E tests live in `apps/web/e2e/`.
+4. **Write code and tests.** Unit tests for pure functions in `src/lib` live in `apps/web/unit/` (every
+   edge case goes there); E2E tests live in `apps/web/e2e/` (one per rule proving the server enforces it).
 5. **Verify** before pushing:
    ```bash
-   npm run lint && npm run typecheck && npm run build
+   npm run check && npm run build      # check = lint + typecheck + unit tests (no stack needed)
    npm run db:test
    npm run test:e2e
    ```
@@ -125,7 +126,9 @@ Run from the repo root.
 | `npm run db:test` | pgTAP database tests (RLS policies) |
 | `npm run db:types` | Regenerate `apps/web/src/lib/database.types.ts` |
 | `npm run dev` | App on http://localhost:3000 against the local stack |
+| `npm run check` | Lint, typecheck and unit tests (no stack needed) |
 | `npm run build` / `lint` / `typecheck` | Production build, ESLint, TypeScript |
+| `npm run test:unit` | Pure-function tests in `apps/web/unit/` (no browser, stack or dev server) |
 | `npm run test:e2e` | Playwright tests (local stack must be running; starts the app itself) |
 | `npm run invite -- a@b.com` | Invite and create a user locally |
 | `op run --env-file=.env.invite -- npm run invite -- --remote a@b.com` | Invite and create a user on hosted |

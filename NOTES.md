@@ -591,3 +591,16 @@ lined up (#2 closed).
   fail to load; silence only happens when the attribute is missing. Also overstated the CORS change: production
   already matches `*.vercel.app`.
 - **Found:** the epic had no story for uploading a second version (`finishUpload` hardcodes `version_number: 1`).
+
+### 2026-11-22: #118 unit tests that run and cover the src/lib rules
+- **Asked (Ryan):** review the test procedure after #108 added `test:unit` ("a suite that never gets run is useless; so is
+  a suite with one test"). Recommendation approved: keep it, run it, give it real tests.
+- **Done:** root `npm run check` (lint + typecheck + `test:unit`) is the verify step in `AGENTS.md`, `docs/development.md`
+  and the PR template; #71 amended to run `test:unit` before `db:start`. Rule: every edge case of a pure `src/lib`
+  function gets a unit test; E2E keeps one test per rule proving the server enforces it. Review prompt flags missing ones
+  (takes effect after merge: it is read from the base branch). 5 → 34 unit tests, ~1 s.
+- **Found:** an open redirect in `safeNext`: `/%09/evil.example` passed the prefix checks, and `new URL()` drops tabs and
+  newlines, so the callback redirected to `//evil.example`. Fixed by resolving against a dummy origin and refusing any
+  other origin; the new test fails on the old code.
+- **Left alone:** a file named just `wav` (no dot) counts as a WAV; harmless. WAV header parser tests need
+  `readWavFormat` exported (later).
