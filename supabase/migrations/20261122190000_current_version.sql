@@ -37,8 +37,10 @@ returns trigger language plpgsql set search_path = ''
 as $$
 begin
   -- Lock the song first: under READ COMMITTED the next statement then takes a fresh snapshot and sees a
-  -- higher version that another upload committed while this one waited (PR #158 review).
-  perform 1 from public.songs s where s.id = new.song_id for update;
+  -- higher version that another upload committed while this one waited (PR #158 review). NO KEY UPDATE, not
+  -- FOR UPDATE: the FK check on mix_versions.song_id already holds KEY SHARE on this row, and FOR UPDATE would
+  -- deadlock two uploads finishing together. NO KEY UPDATE still serializes them (it conflicts with itself).
+  perform 1 from public.songs s where s.id = new.song_id for no key update;
   update public.songs s set current_version_id = new.id
   where s.id = new.song_id
     and not exists (
