@@ -173,3 +173,9 @@ body {
 textarea[data-composer]:focus-visible {
   outline: none;
 }
+
+/* A listbox (the version picker, #142) keeps focus while its highlighted option moves; that option's
+   accent-surface tint and accent-line ring are the focus indicator, so the list itself draws no ring. */
+[role="listbox"]:focus-visible {
+  outline: none;
+}
