@@ -18,6 +18,13 @@ label "later"        fbca04 "Parked idea. Not this week."
 label "needs-adr"    5319e7 "Architecture decision required first"
 label "blocked"      b60205 "Waiting on something external"
 label "epic"         0052cc "Week-level goal; split into issues at week start"
+label "ready"        0e8a16 "Passed the Definition of Ready at kickoff (Ryan adds it)"
+label "p1"           b60205 "Priority: next up; the next milestone or first real client depends on it"
+label "p2"           d93f0b "Priority: soon, within ~2-3 weeks"
+label "p3"           fbca04 "Priority: someday; fine to stay parked"
+label "sev:high"     5319e7 "Bug severity: security, data loss, or the v1 loop broken on production (always p1)"
+label "sev:medium"   8a63d2 "Bug severity: broken or wrong, with a workaround"
+label "sev:low"      d4c5f9 "Bug severity: cosmetic or rare"
 
 existing_ms=$(gh api "repos/$REPO/milestones?state=all&per_page=100" --jq '.[].title')
 milestone() { # title due description
@@ -249,6 +256,6 @@ for t in \
   "Clean up orphaned R2 objects from unfinished uploads" \
   "Mastering presets / reference track compare" \
   "Visual design polish"; do
-  issue "Later: $t" "later" "" "Parked from the plan. Triage at a weekly check-in."
+  issue "Later: $t" "later,type:feature" "" "Parked from the plan. Triage at a weekly check-in."
 done
 echo "Done: https://github.com/$REPO/issues"

@@ -136,7 +136,9 @@ lined up (#2 closed).
 - **Into Week 3:** #87 (listen to any version), #90 (current version), #93 (approve a version): the detailed stories
   for epic #10. #71 (CI on every push) and #79 (email notification settings, alongside alerts). #65: implement the
   loudness-based waveform from spike #73 (needs the ADR 0010 amendment the spike proposed).
-- **Stays Later:** #63 (server-side peaks job). #93 still depends on spike #95 and the roles ADR #85, both Later.
+- **Also into Week 3** (after the bot's review of #106): spike #95 (what approval means when versions change) and the
+  roles ADR #85, because #93 can't be `ready` until both are done.
+- **Stays Later:** #63 (server-side peaks job).
 - **Process changes from this review:** no fixed pull-in limit (pull in what fits the budget); the week's goal is
   set at the kickoff, not here; a weekly kickoff (ADRs, stories, `ready`); triage assigns priority and, for bugs,
   severity (`docs/plan.md`).
