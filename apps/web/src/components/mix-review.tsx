@@ -59,10 +59,18 @@ export function MixReview({ songId, versions, initialVersionId, audioUrl, commen
   const [versionId, setVersionId] = useState(initialVersionId);
   const mix = versions.find((v) => v.id === versionId) ?? versions[0];
   const [switchError, setSwitchError] = useState<string | null>(null);
-  const { src, failed: audioFailed, restoring, loaded } = useFreshAudioUrl(audioRef, mix.id, audioUrl, (playingId) => {
-    const failedVersion = mix.version_number;
-    showVersion(playingId);
-    setSwitchError(`Couldn't load v${failedVersion}. Try again.`);
+  const { src, failed: audioFailed, restoring, loaded } = useFreshAudioUrl(audioRef, mix.id, audioUrl, {
+    onSwitchFailed(heldId) {
+      const failedVersion = mix.version_number;
+      showVersion(heldId);
+      setSwitchError(`Couldn't load v${failedVersion}. Try again.`);
+    },
+    // An open draft keeps its time, but not past the end of a shorter version (PR #140 review). Only once the
+    // switch has worked: a failed one goes back to where the listener was.
+    onSwitched(id) {
+      const end = versions.find((v) => v.id === id)?.duration_ms;
+      if (typeof end === "number") setDraftAt((at) => (at === null ? at : Math.min(at, end)));
+    },
   });
   // Between picking a version and its audio loading, the element still plays the previous one.
   const switching = loaded !== mix.id;
@@ -133,11 +141,6 @@ export function MixReview({ songId, versions, initialVersionId, audioUrl, commen
     const params = new URLSearchParams(window.location.search);
     params.set("v", String(next.version_number));
     window.history.replaceState(null, "", `?${params}`);
-    // An open draft keeps its time, but not past the end of a shorter version (PR #140 review).
-    if (next.duration_ms !== null) {
-      const end = next.duration_ms;
-      setDraftAt((at) => (at === null ? at : Math.min(at, end)));
-    }
   }
 
   function switchTo(id: string) {
