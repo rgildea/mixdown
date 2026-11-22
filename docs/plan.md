@@ -105,6 +105,7 @@ Input: the milestone (its epic plus what the review pulled in). Output: the week
      approved it in an issue comment; no `needs-design` label. A mockup shows the change on the real screen, in
      context: usually a Claude Design frame built from Control room (two or three variants when there's a choice),
      or a sketch or annotated screenshot for a small change. A design-system component on its own doesn't count
-     (#87 shipped one that didn't match what Ryan pictured, #142).
+     (#87 shipped one that didn't match what Ryan pictured, #142). Bugs and Ryan's direct asks skip this unless
+     they change a layout.
    - It fits one session (≈1–3 h).
 4. **Order them** (dependencies first) in the epic's checklist. AI sessions take the first `ready` story in order.

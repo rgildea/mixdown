@@ -647,5 +647,6 @@ lined up (#2 closed).
 - **Done:** `needs-design` label (blocks `ready`, Ryan removes it); Definition of Ready and kickoff step 2 in
   `docs/plan.md`; `## Design` section in the feature template; rule in `AGENTS.md`. #142 labelled as the first case.
 - **AI got wrong:** the proposal put design review in kickoff step 1, but stories are only written in step 2, so it
-  lives there instead. #87 passed the old "UX that matters is decided" line because a design-system component
+  lives there instead. Ryan decided bugs and his direct asks are exempt unless they change a layout; label added to
+  `scripts/bootstrap-github.sh` (both from the Claude review). #87 passed the old "UX that matters is decided" line because a design-system component
   existed, though nobody had seen it on the real screen.
