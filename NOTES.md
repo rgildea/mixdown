@@ -626,3 +626,4 @@ lined up (#2 closed).
 - **AI got wrong:** the first image cache path had `..` in it, which actions/cache refuses, so it silently saved
   nothing; and editing `db-start.sh` while it ran locally broke that run (bash reads scripts as it goes).
 
+
