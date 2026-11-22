@@ -89,7 +89,7 @@ test("the latest is the highest number, whatever the order; the picker lists old
   expect(input).toEqual([v(2), v(1)]); // unchanged
 });
 
-// The current version (#90). E2E (current-version.spec.ts) proves the pages and song list use it.
+// The current version (#90). E2E (versions.spec.ts) proves the pages and song list use it.
 test("the current version is the one the pointer names, whatever its number", () => {
   expect(currentVersion(three, "id-1")).toEqual(v(1));
   expect(currentVersion(three, "id-3")).toEqual(v(3));

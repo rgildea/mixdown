@@ -36,6 +36,9 @@ create function private.make_new_version_current()
 returns trigger language plpgsql set search_path = ''
 as $$
 begin
+  -- Lock the song first: under READ COMMITTED the next statement then takes a fresh snapshot and sees a
+  -- higher version that another upload committed while this one waited (PR #158 review).
+  perform 1 from public.songs s where s.id = new.song_id for update;
   update public.songs s set current_version_id = new.id
   where s.id = new.song_id
     and not exists (
