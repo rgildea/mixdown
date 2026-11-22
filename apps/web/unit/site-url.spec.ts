@@ -1,4 +1,4 @@
-// Which base URL share links use (#108, ADR 0005). Pure function, no browser or server needed.
+// Which base URL share links use (#108, ADR 0005). Pure function: `npm run test:unit` (no browser, stack or dev server).
 import { expect, test } from "@playwright/test";
 import { pickSiteUrl } from "../src/lib/site-url-rules";
 

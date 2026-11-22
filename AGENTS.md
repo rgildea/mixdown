@@ -32,6 +32,7 @@ Canonical rules for any AI coding tool (Claude Code, Cursor, Codex…). Read `PR
   pending migrations, seeds dev users
 - `npm run dev`: app on http://localhost:3000 against local Supabase (`apps/web/.env.local`)
 - `npm run test:e2e`: Playwright tests (local stack must be running)
+- `npm run test:unit`: pure-function tests in `apps/web/unit/` (Playwright runner, no browser or stack needed)
 - `npm run db:test`: pgTAP RLS tests. Every new table/policy gets tests here, and confirm they FAIL
   when the policy is loosened (a test that never failed proves nothing)
 - `npm run db:types`: regenerate DB types after each migration (commit the result)
