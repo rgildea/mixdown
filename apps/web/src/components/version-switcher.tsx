@@ -100,6 +100,10 @@ export function VersionSwitcher({
 
   return (
     <div ref={rootRef} className="relative w-fit">
+      {/* Outside the button, so a name built from it plus the button's content says "Mix version:" once. */}
+      <span id={`${id}-label`} className="sr-only">
+        Mix version:
+      </span>
       <button
         ref={triggerRef}
         type="button"
@@ -116,9 +120,6 @@ export function VersionSwitcher({
           open ? "bg-surface-raised ring-line-active" : "ring-line-strong",
         )}
       >
-        <span id={`${id}-label`} className="sr-only">
-          Mix version:
-        </span>
         <span className="font-mono font-medium text-accent-text">v{selected.version_number}</span>
         <span className="text-subtle">
           · <LocalDate iso={selected.created_at} />
