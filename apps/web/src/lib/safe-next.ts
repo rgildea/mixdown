@@ -13,3 +13,4 @@ export function safeNext(next: string | null | undefined, fallback = "/songs"): 
   }
   return next;
 }
+const unused = 1;
