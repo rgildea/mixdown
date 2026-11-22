@@ -96,8 +96,10 @@ the rest was decided at the Week 3 kickoff.
     The engineer also sees each version's LUFS and peak. Songs where matching doesn't apply show no toggle.
   - Gain is applied with **Web Audio**: `MediaElementAudioSourceNode` → `GainNode` → destination, because
     `volume` can't exceed 1 and iOS ignores it. The graph is built only on songs where matching applies
-    (others keep the plain element), and the `AudioContext` starts or resumes on the first press of Play
-    (autoplay rules). The browser can't unplug an element from Web Audio, so turning the toggle off sets
+    (others keep the plain element), and the `AudioContext` starts or resumes on the first press in the player
+    (waveform or native controls: autoplay rules need the gesture itself, and the `play` event can come too late on
+    Safari). The element is routed into it only once it is running; until then it plays at its real level, and the
+    toggle says "real level" rather than a gain it isn't applying. The browser can't unplug an element from Web Audio, so turning the toggle off sets
     the gain to 0 dB. Where `navigator.audioSession` exists (Safari), set its `type` to `"playback"` so the
     iPhone silent switch doesn't mute Web Audio.
   - The audio element gets `crossorigin="anonymous"` on **every** song, matched or not, so there's one playback
@@ -145,3 +147,4 @@ the rest was decided at the Week 3 kickoff.
 | 2026-11-21 | Body updated to what shipped: RIFF chunk walk, 8-bit and 64-bit float WAV, `waveform` argument shape, peak rounding, MP3 cap 20 MB with yielding, 10 s scan grace, null-duration note for #46. | Bot review of PR #60 (MP3 decode could freeze/crash the tab; 1e-50 failed the insert; ADR drifted from code). |
 | 2026-11-21 | MP3 cap changed from 20 MB file size to 300 MB estimated decoded size (~14 min), from the metadata duration. Later issue #63 for server-side peaks. | Bot re-review of PR #60: a size cap doesn't bound decoded memory (a 20 MB 128 kbps stereo MP3 decodes to ~460 MB). Ryan chose this fix for now. |
 | 2026-11-22 | Loudness amendment: per-slice K-weighted `loudness`, `integrated_lufs` and `sample_peak_dbfs` measured in the scanner (2 MB chunks); loudness-based bars; loudness-matched playback via Web Audio with a −1 dB ceiling, +12 dB cap built into the target, `crossorigin` on every song, toggle on by default, only for songs with 2+ measured versions. Decided by Ryan at the Week 3 kickoff (PR #112). | #65 (flat waveform on loud masters), #91 (fair A/B between versions); spike #73. Ryan decided no playback spike was needed. Bot review of PR #112: the cap broke matching, and the `crossorigin` scope was unclear. |
+| 2026-11-22 | #91 build: the `AudioContext` starts on a press in the player (not the `play` event), and the element is routed only once the context runs (PR #164). | Bot review of PR #164: Safari may not count `play` as a gesture, and routing into a suspended context plays silence. |

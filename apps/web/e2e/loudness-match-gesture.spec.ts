@@ -28,13 +28,13 @@ test("playback while the context can't run stays at real level instead of going 
   expect(await nodeGainDb(page)).toBeNull(); // still the plain element, at its real level
   await expect(matchSwitch(page)).toContainText("real level"); // and the switch says so, not a gain it isn't applying
 
-  // Typing outside the player isn't the player's gesture: still not routed.
-  await page.getByLabel("Comment", { exact: true }).click();
-  expect(await nodeGainDb(page)).toBeNull();
-
-  // The browser now allows audio: a press in the player resumes the context and the element is routed through the
-  // gain, ramping from real level (1.0) rather than stepping.
+  // The browser now allows audio. A press outside the player still doesn't route it (only the player's own gestures
+  // count, so typing a comment doesn't start iOS's audio session); a press in the player does.
   await page.evaluate(() => ((window as unknown as { __audioAllowed: boolean }).__audioAllowed = true));
+  await page.getByLabel("Comment", { exact: true }).click();
+  await page.keyboard.type("x");
+  await page.waitForTimeout(300);
+  expect(await nodeGainDb(page)).toBeNull();
   await page.getByTestId("waveform").click();
   await expect.poll(() => nodeGainDb(page)).not.toBeNull();
   await expect(matchSwitch(page)).toContainText(/[+−]\d+\.\d dB/);
