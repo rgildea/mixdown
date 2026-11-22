@@ -8,8 +8,9 @@ comments pinned to exact timestamps on the waveform and approve versions.
 timestamped comments → I see those comments. Anything beyond that loop waits.
 
 ## Current phase
-Week 1: foundation (login, songs, upload, playback). Spec: `docs/specs/week-1-spec.md`.
-Plan: `docs/plan.md`. Work items: GitHub Issues, milestone "Week 1".
+Week 3: versions, resolve comments, email alerts (epic #10). The week's one goal is set at the Week 3 kickoff and
+written in the epic. Plan and weekly rhythm: `docs/plan.md`. Work items: GitHub Issues, milestone "Week 3"; AI
+sessions take the first `ready` story in the epic's order. Weeks 1–2 are done (check-ins in `NOTES.md`).
 
 ## Stack (see docs/adr/)
 Next.js 16 App Router + TypeScript, Tailwind v4, Supabase (Auth + Postgres with RLS),
@@ -43,4 +44,4 @@ Cloudflare R2 for audio (presigned URLs), Vercel hosting. npm workspaces monorep
 ## Later list
 Lives in GitHub Issues with the `later` label, not in code and not here.
 Capture an idea in 10 seconds:
-`gh issue create -l later -t "Idea: …" -b "why it might matter"`
+`gh issue create -l later -l type:feature -t "Idea: …" -b "why it might matter"` (use `type:bug`/`type:chore` if it fits better)

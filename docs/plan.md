@@ -49,13 +49,15 @@ If you know in advance a week will be lost, move the date now, not later.
 - **Later list:** [`label:later`](../../../issues?q=is%3Aopen+label%3Alater), with no milestone.
   Triaged at every weekly review (step 4 below), never at kickoff.
 - **Triage filters** (bookmark these):
+  - [Needs type](../../../issues?q=is%3Aissue+is%3Aopen+-label%3Atype%3Afeature+-label%3Atype%3Abug+-label%3Atype%3Achore+-label%3Atype%3Adocs+-label%3Aepic):
+    `is:issue is:open -label:type:feature -label:type:bug -label:type:chore -label:type:docs -label:epic`
   - [Needs priority](../../../issues?q=is%3Aissue+is%3Aopen+-label%3Aepic+-label%3Ap1+-label%3Ap2+-label%3Ap3):
     `is:issue is:open -label:epic -label:p1 -label:p2 -label:p3`
   - [Bugs without a severity](../../../issues?q=is%3Aissue+is%3Aopen+label%3Atype%3Abug+-label%3Asev%3Ahigh+-label%3Asev%3Amedium+-label%3Asev%3Alow):
     `is:issue is:open label:type:bug -label:sev:high -label:sev:medium -label:sev:low`
-  - [Backlog by priority](../../../issues?q=is%3Aissue+is%3Aopen+label%3Alater+sort%3Aupdated-asc): `is:issue is:open
-    label:later sort:updated-asc`, oldest-touched first, to re-check `p1`/`p2`.
-  Both "needs" filters should be empty when triage is done.
+  - [Backlog, oldest-touched first](../../../issues?q=is%3Aissue+is%3Aopen+label%3Alater+sort%3Aupdated-asc):
+    `is:issue is:open label:later sort:updated-asc`, to re-check `p1`/`p2` that haven't been looked at in a while.
+  All three "needs" filters should be empty when triage is done.
 - Branch per issue (`w1/2-magic-link-auth`), PR body says `Closes #N`, Vercel preview per PR.
 
 ## Weekly rhythm
@@ -67,7 +69,8 @@ that comes up there becomes a `later` issue and waits for the next review.
 1. What did I ship? (link)
 2. What did I cut or move to Later?
 3. What slowed me down?
-4. **Triage.** Work through the two "needs" filters above until both are empty, then the backlog filter:
+4. **Triage.** Work through the three "needs" filters above until all are empty (type first, so an untyped bug gets
+   a severity), then the backlog filter:
    - Close what no longer matters (reason "not planned"), and merge duplicates.
    - Give every issue a priority, and every bug a severity. Anything the next milestone depends on is `p1`,
      whatever its age.
@@ -79,7 +82,8 @@ The review doesn't set next week's goal; the kickoff does.
 ## Weekly kickoff (start of the week, before any story work, ~30 min)
 Input: the milestone (its epic plus what the review pulled in). Output: the week's one goal and an ordered list of
 `ready` stories in the milestone.
-0. **Set the week's one goal**, in one sentence, from the milestone. Write it in the epic's description.
+0. **Set the week's one goal**, in one sentence, from the milestone. Write it in the epic's description, and update
+   "Current phase" in `PROJECT.md` (every AI session reads it).
 1. **ADR review.** For the week's epic and pull-ins:
    - Every `needs-adr` issue they depend on gets an ADR drafted (status Proposed) and decided by Ryan, or its
      stories wait for a later week.
