@@ -2,8 +2,8 @@
 // skips ahead…"; server-checks.spec.ts for foreign keys) proves finishUpload enforces them; these cover the edge cases.
 import { expect, test } from "@playwright/test";
 import {
-  byVersionNumber,
   currentVersion,
+  newestFirst,
   latestVersion,
   MAX_VERSION_NUMBER,
   nextVersionNumber,
@@ -80,12 +80,16 @@ test("a song with no versions opens none", () => {
   expect(latestVersion([])).toBeNull();
 });
 
-test("the latest is the highest number, whatever the order; the picker lists oldest first", () => {
+test("the latest is the highest number, whatever the order; the picker lists newest first", () => {
   expect(latestVersion([v(1)])).toEqual(v(1));
   expect(latestVersion([v(10), v(9), v(2)])).toEqual(v(10)); // numbers, not strings
-  expect(byVersionNumber([v(10), v(9), v(2)]).map((x) => x.version_number)).toEqual([2, 9, 10]);
+  expect(newestFirst([v(10), v(9), v(2)]).map((x) => x.version_number)).toEqual([10, 9, 2]);
+  expect(newestFirst([v(1), v(2), v(10)]).map((x) => x.version_number)).toEqual([10, 2, 1]); // oldest first in
+  expect(newestFirst([v(3), v(2)])).toEqual([v(3), v(2)]); // already newest first
+  expect(newestFirst([v(4)])).toEqual([v(4)]);
+  expect(newestFirst([])).toEqual([]);
   const input = [v(2), v(1)];
-  byVersionNumber(input);
+  newestFirst(input);
   expect(input).toEqual([v(2), v(1)]); // unchanged
 });
 

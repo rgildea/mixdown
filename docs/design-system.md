@@ -177,13 +177,16 @@ name (`rounded-control`, `surface-raised`, `text-xs font-medium` `subtle`, 1px `
 look). It comes from `comments.author_is_studio`, set by the database (ADR 0011), never from the name. An engineer's
 "Posting as" line links to their profile instead of offering "Change name".
 
-**Version switcher** (`src/components/version-switcher.tsx`, #87). Shown at the top of the mix `Card` once a song has
-2+ versions: a segmented radio group on `surface-sunken` with a 1px `line` ring, oldest first, each option `v{n}` in mono
-(`text-sm font-medium`) over its upload date (`text-xs`). The selected option is `surface-raised` with a `line-strong`
-ring and its number in `accent-text`; the others are `subtle`, `foreground` on hover. Arrow keys move the selection.
-Switching keeps the playhead and play/pause and shows that version's waveform and comments. More versions than fit scroll
-sideways (the design system's "latest five + Older menu" isn't built yet). The design places it in the page header; it
-sits in the mix card because that's where the player's state lives.
+**Version switcher** (`src/components/version-switcher.tsx`, #87, a dropdown since #142). Shown at the top of the mix
+`Card` once a song has 2+ versions. The trigger is a secondary-style control (`h-control`, `surface` with a `line-strong`
+ring, `line-active` on hover and while open) showing the selected version: `v{n}` in mono `accent-text`, then `· date` in
+`subtle` and a chevron. It opens a custom listbox on `surface-raised` with a `line-strong` ring and `shadow-popover`,
+headed "N versions · newest first"; each option shows `v{n}` in mono, the file name (mono `text-xs`, `faint`, truncated)
+and the upload date. The selected option has a check and its number in `accent-text`; the keyboard highlight is
+`accent-surface` with an `accent-line` ring. Keys: ↓/↑ (or Enter/Space) open it, ↑↓/Home/End move, Enter/Space pick,
+Esc closes and returns focus to the trigger; a press outside closes it. Long lists scroll inside the menu (no "Older"
+menu). The song's current version (#90) carries the amber Current tag in the trigger and in its option. Switching
+keeps the playhead and play/pause and shows that version's waveform and comments.
 
 **Current version** (#90). The song's current version carries a **Current** tag in the switcher, after its `v{n}`
 (`rounded-control`, `accent-surface`, 1px `accent-line` ring, `text-xs font-medium` `accent-text`: the accent

@@ -682,6 +682,17 @@ lined up (#2 closed).
 - **AI got wrong:** the new FK made `songs` → `mix_versions` embeds ambiguous for PostgREST; the three queries now name
   `mix_versions!mix_versions_song_id_fkey`. The first branch was cut from a stale `origin/main` and was reset.
 
+### 2026-11-22: #142 version picker as a dropdown
+- **Asked (Ryan):** mockups for #142 (needs-design), then implement the one he picked: variant B, a custom menu in the
+  mix card (canvas https://claude.ai/artifact/AozmT92X35Pxo2uXt52VFj, his pick in a #142 comment).
+- **Done:** the design system's VersionSwitcher changed to a dropdown in Claude Design first (bundle, CSS, README,
+  preview, ListenScreen), then the app: `version-switcher.tsx` is a button showing `v{n} · date` that opens a listbox,
+  newest first, with file names; the current version keeps its Current tag (#90). `newestFirst` in `version-rules.ts`
+  replaces `byVersionNumber`. E2E finds the picker by its button and listbox roles and adds a keyboard-only switch.
+  Switching logic unchanged.
+- **AI got wrong:** the global focus-visible rule drew a ring around the whole list while arrowing; the listbox now
+  skips it (unlayered rule in `globals.css`), since the highlighted option's tint and ring show focus. A GitHub comment
+  (Ryan's pick) didn't reach the thread, so the AI didn't see it until he asked.
 
 ### 2026-11-22: #65 loudness-based waveform
 - **Asked (Ryan, via the coordinator):** "pick up the next story", #65 (`ready`, p1). The layout doesn't change (only bar

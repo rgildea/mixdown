@@ -67,7 +67,7 @@ export function latestVersion<V extends { version_number: number }>(versions: re
   return versions.reduce<V | null>((best, v) => (best === null || v.version_number > best.version_number ? v : best), null);
 }
 
-/** Oldest first, as the version picker lists them. Doesn't change the input. */
-export function byVersionNumber<V extends { version_number: number }>(versions: readonly V[]): V[] {
-  return versions.toSorted((a, b) => a.version_number - b.version_number);
+/** A song's versions newest first, for the version picker (#142). Returns a copy; the input is unchanged. */
+export function newestFirst<V extends { version_number: number }>(versions: readonly V[]): V[] {
+  return versions.toSorted((a, b) => b.version_number - a.version_number);
 }
