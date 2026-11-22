@@ -21,8 +21,8 @@ timestamps → I see those comments.** Everything else waits.
 |---|---|---|---|
 | 1 | Sun Nov 29 | Foundation | A live site where I can log in, upload a mix, and play it |
 | 2 | Sun Dec 6 | Core loop | Shareable client link (no account), waveform, timestamped comments |
-| 3 | Sun Dec 13 | Real workflow | Multiple versions per song, resolve comments, email alerts |
-| 4 | Sun Dec 20 | First real client | Prod environment + paid plans first; one real project runs through it. Fix only what hurts |
+| 3 | Sun Dec 13 | Real workflow | Multiple versions per song, switched at the same spot, loudness-matched (comments and email alerts moved to Week 4, 2026-11-22) |
+| 4 | Sun Dec 20 | First real client | Prod environment + paid plans first; one real project runs through it. Fix only what hurts. Also: comment edit/delete/resolve and email alerts (from Week 3) |
 | 5 | Sun Jan 3 | AI feature | Client voice memos/notes → timestamped task list |
 | 6 | Sun Jan 10 | Make it hireable | README w/ architecture, tests + CI, write-up, resume/LinkedIn links |
 
