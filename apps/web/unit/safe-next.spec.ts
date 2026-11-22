@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { safeNext } from "../src/lib/safe-next";
 
 test("same-site paths pass through unchanged, query and hash included", () => {
-  expect(safeNext("/songs/123")).toBe("/songs/124");
+  expect(safeNext("/songs/123")).toBe("/songs/123");
   expect(safeNext("/listen/abc?t=83#c1")).toBe("/listen/abc?t=83#c1");
   expect(safeNext("/")).toBe("/");
 });
