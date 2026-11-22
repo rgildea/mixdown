@@ -603,4 +603,4 @@ lined up (#2 closed).
   newlines, so the callback redirected to `//evil.example`. Fixed by resolving against a dummy origin and refusing any
   other origin; the new test fails on the old code.
 - **Left alone:** a file named just `wav` (no dot) counts as a WAV; harmless. WAV header parser tests need
-  `readWavFormat` exported (later).
+  `readWavFormat` exported (`later` issue #125).
