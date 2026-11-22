@@ -14,12 +14,20 @@ const RETRY_GAP_MS = 30_000;
  * load, fetch a fresh one from GET /api/mixes/:id/playback and swap it in place, keeping the position
  * and whether it was playing. No page reload.
  *
+ * Switching to another version (#87) is the same swap: when `versionId` changes, sign that version's URL
+ * and carry the position over (clamped to the new length) and whether it was playing.
+ *
  * `restoring` is true while the position is being put back, so the caller can ignore that seek.
  */
 export function useFreshAudioUrl(audioRef: RefObject<HTMLAudioElement | null>, versionId: string, initialUrl: string) {
   const [src, setSrc] = useState(initialUrl);
   const [failed, setFailed] = useState(false);
   const restoring = useRef(false);
+  // The version `src` belongs to; when the caller switches, it no longer matches `versionId`.
+  const srcVersion = useRef(versionId);
+  // Where to put the playhead after a switch. Kept across a switch that's overtaken by another one (clicking
+  // v2 then v3 quickly), so v3 starts where v1 was, not at v2's 0:00.
+  const carry = useRef<{ at: number; play: boolean } | null>(null);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -29,7 +37,7 @@ export function useFreshAudioUrl(audioRef: RefObject<HTMLAudioElement | null>, v
     let busy = false; // a refresh is in flight: fetching a URL, or loading the swapped-in one
     let pending: string | null = null; // the fresh URL being swapped in, once we have it
     let onLoaded: (() => void) | null = null;
-    let wantPlaying = false;
+    let wantPlaying = !audio.paused;
     let cancelled = false;
     const stale = () => Date.now() - signedAt > STALE_MS;
 
@@ -44,8 +52,6 @@ export function useFreshAudioUrl(audioRef: RefObject<HTMLAudioElement | null>, v
       if (busy || !audio) return;
       busy = true;
       lastRefresh = Date.now();
-      const at = audio.currentTime;
-      const play = wantPlaying;
       try {
         const res = await fetch(`/api/mixes/${versionId}/playback`, { cache: "no-store" });
         if (!res.ok) throw new Error(`playback URL: ${res.status}`);
@@ -54,11 +60,17 @@ export function useFreshAudioUrl(audioRef: RefObject<HTMLAudioElement | null>, v
         const url = new URL(signed, document.baseURI).href;
         if (cancelled) return;
         signedAt = Date.now();
+        // Read at the swap, not before the fetch: the old URL kept playing meanwhile.
+        const { at, play } = carry.current ?? { at: audio.currentTime, play: wantPlaying };
+        carry.current = { at, play };
+        srcVersion.current = versionId;
         onLoaded = () => {
           settle();
+          carry.current = null;
           restoring.current = true;
           audio.addEventListener("seeked", () => (restoring.current = false), { once: true });
-          audio.currentTime = at;
+          // A shorter version: stop at its end rather than past it.
+          audio.currentTime = Number.isFinite(audio.duration) ? Math.min(at, audio.duration) : at;
           if (play) audio.play().catch(() => {});
         };
         audio.addEventListener("loadedmetadata", onLoaded, { once: true });
@@ -70,7 +82,10 @@ export function useFreshAudioUrl(audioRef: RefObject<HTMLAudioElement | null>, v
       } catch (e) {
         console.error(e);
         settle();
-        if (!cancelled) setFailed(true);
+        if (!cancelled) {
+          carry.current = null;
+          setFailed(true);
+        }
       }
     }
 
@@ -91,6 +106,7 @@ export function useFreshAudioUrl(audioRef: RefObject<HTMLAudioElement | null>, v
       if (pending !== null) {
         // The fresh URL failed too: stop and say so, instead of retrying in a loop.
         settle();
+        carry.current = null;
         setFailed(true);
       } else if (Date.now() - lastRefresh < RETRY_GAP_MS) setFailed(true);
       else void refresh();
@@ -99,8 +115,10 @@ export function useFreshAudioUrl(audioRef: RefObject<HTMLAudioElement | null>, v
     audio.addEventListener("pause", onPause);
     audio.addEventListener("seeking", onSeeking);
     audio.addEventListener("error", onError);
+    // A version switch: swap to its URL now.
+    if (srcVersion.current !== versionId) void refresh();
     // The element may have failed before this effect ran (an expired URL on a restored tab).
-    if (audio.error) onError();
+    else if (audio.error) onError();
     return () => {
       cancelled = true;
       settle();

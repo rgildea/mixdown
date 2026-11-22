@@ -1,19 +1,35 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Button, ButtonLink, Card, cx, ErrorText, Input } from "@/components/ui";
 import { WaveformPlayer } from "@/components/waveform-player";
 import { useFreshAudioUrl } from "@/components/use-fresh-audio-url";
+import { VersionSwitcher } from "@/components/version-switcher";
+import { formatBytes } from "@/lib/upload-rules";
+import { formatDuration } from "@/lib/waveform-rules";
+import { byVersionNumber } from "@/lib/version-rules";
 import { byTimeline, formatTimecode, MAX_BODY, MAX_NAME, type Commenter, type CommentResult, type CommentRow } from "@/lib/comment-rules";
 
-type Mix = { id: string; original_filename: string; duration_ms: number | null; peaks: number[] | null };
+export type Mix = {
+  id: string;
+  version_number: number;
+  original_filename: string;
+  size_bytes: number;
+  duration_ms: number | null;
+  peaks: number[] | null;
+  created_at: string;
+};
 
 type Props = {
-  header: ReactNode;
   songId: string;
-  mix: Mix;
+  /** All the song's versions, each with its peaks, so switching needs no round trip but the audio URL (#87). */
+  versions: Mix[];
+  /** The version to open on (from `?v=N`, else the latest). */
+  initialVersionId: string;
+  /** A signed URL for the initial version only. Other versions are signed when picked. */
   audioUrl: string;
-  comments: CommentRow[];
+  /** Every version's comments, by version id. */
+  comments: Record<string, CommentRow[]>;
   /** Who posts: an engineer (profile name) or a client (the name from their last comment). */
   commenter: Commenter;
   /** "primary" where commenting is the view's main action (the client's listen page). */
@@ -21,21 +37,32 @@ type Props = {
 };
 
 /**
- * The player plus timestamped comments (#46). The draft's time follows these rules (Ryan, 2026-11-21):
+ * The player plus timestamped comments (#46), for one version of the song at a time (#87).
+ *
+ * Picking another version keeps this component, the <audio> element and the composer's draft: only the
+ * audio URL, the waveform and the comments change. The playhead and play/pause carry over (see
+ * useFreshAudioUrl), the URL's `?v=N` follows (replaceState: Back leaves the page, it doesn't step through
+ * versions), and an open draft posts to the version on screen when it's sent.
+ * The draft's time follows these rules (Ryan, 2026-11-21):
  * - Focusing the empty composer starts a draft at the playhead (the time at that moment, even mid-playback).
  * - Playback never moves the draft's time; only a seek does (waveform, native controls, a comment's
  *   timecode), and a seek also re-adds a time the commenter had cleared.
  * - The pill's × clears the time: the comment is then on the whole mix.
  */
-export function MixReview({ header, songId, mix, audioUrl, comments: initial, commenter, postVariant }: Props) {
+export function MixReview({ songId, versions, initialVersionId, audioUrl, comments: initial, commenter, postVariant }: Props) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
   // Each server render signs a new audio URL. Keep the first one for this page view (a new src from a
   // re-render would reload <audio> and stop playback), and re-sign it in place when it expires (#72).
-  // A new mix re-mounts this component (MixCard keys it by version).
+  // A new upload re-mounts this component (MixCard keys it by the latest version).
+  const [versionId, setVersionId] = useState(initialVersionId);
+  const mix = versions.find((v) => v.id === versionId) ?? versions[0];
   const { src, failed: audioFailed, restoring } = useFreshAudioUrl(audioRef, mix.id, audioUrl);
-  const [comments, setComments] = useState(() => initial.toSorted(byTimeline));
+  const [byVersion, setByVersion] = useState(() =>
+    Object.fromEntries(Object.entries(initial).map(([id, cs]) => [id, cs.toSorted(byTimeline)])),
+  );
+  const comments = byVersion[mix.id] ?? [];
   const [drafting, setDrafting] = useState(false);
   const [draftAt, setDraftAt] = useState<number | null>(null);
   const [body, setBody] = useState("");
@@ -90,8 +117,20 @@ export function MixReview({ header, songId, mix, audioUrl, comments: initial, co
     if (c.at_ms !== null) seek(c.at_ms);
   }
 
+  function switchTo(id: string) {
+    const next = versions.find((v) => v.id === id);
+    if (!next) return;
+    setVersionId(id);
+    setActiveId(null);
+    const params = new URLSearchParams(window.location.search);
+    params.set("v", String(next.version_number));
+    window.history.replaceState(null, "", `?${params}`);
+  }
+
   function post() {
     if (pending) return;
+    // The version on screen when Post is pressed, even if the listener switches while it's sending.
+    const onVersion = mix.id;
     start(async () => {
       setError(null);
       try {
@@ -99,14 +138,14 @@ export function MixReview({ header, songId, mix, audioUrl, comments: initial, co
         const res = await fetch("/api/comments", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ songId, versionId: mix.id, atMs: draftAt, body, authorName: name }),
+          body: JSON.stringify({ songId, versionId: onVersion, atMs: draftAt, body, authorName: name }),
         });
         const r = (await res.json()) as CommentResult;
         if (!r.ok) {
           setError(r.error);
           return;
         }
-        setComments((cs) => [...cs, r.comment].toSorted(byTimeline));
+        setByVersion((all) => ({ ...all, [onVersion]: [...(all[onVersion] ?? []), r.comment].toSorted(byTimeline) }));
         setActiveId(r.comment.id);
         setName(r.comment.author_name);
         setEditingName(false);
@@ -129,7 +168,14 @@ export function MixReview({ header, songId, mix, audioUrl, comments: initial, co
   return (
     <>
       <Card aria-label="Mix" data-version-id={mix.id}>
-        {header}
+        {versions.length > 1 && <VersionSwitcher versions={byVersionNumber(versions)} value={mix.id} onChange={switchTo} />}
+        <div className="flex items-baseline justify-between gap-4">
+          <p className="truncate font-medium">{mix.original_filename}</p>
+          <p className="shrink-0 text-sm text-subtle">
+            v{mix.version_number}
+            {mix.duration_ms !== null && ` · ${formatDuration(mix.duration_ms)}`} · {formatBytes(mix.size_bytes)}
+          </p>
+        </div>
         <WaveformPlayer
           src={src}
           label={`Play ${mix.original_filename}`}

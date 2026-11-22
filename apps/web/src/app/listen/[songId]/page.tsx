@@ -4,8 +4,9 @@ import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
 import { presignPlayback } from "@/lib/r2";
 import { MixCard } from "@/components/mix-card";
-import { getCommenter, getComments } from "@/lib/comments";
+import { getCommenter, getSongComments } from "@/lib/comments";
 import { EmptyState, Wordmark } from "@/components/ui";
+import { pickVersion } from "@/lib/version-rules";
 
 export const metadata: Metadata = { robots: { index: false } };
 
@@ -13,8 +14,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // The client's view of a shared song (ADR 0005). Access comes only from RLS: a studio member, or a
 // client whose grant's link is still active. Revoked/expired/never-granted all look the same (404).
-export default async function ListenPage({ params }: PageProps<"/listen/[songId]">) {
+export default async function ListenPage({ params, searchParams }: PageProps<"/listen/[songId]">) {
   const { songId } = await params;
+  const { v } = await searchParams;
   if (!UUID.test(songId)) notFound();
   const user = await getSessionUser();
   if (!user) notFound();
@@ -22,15 +24,17 @@ export default async function ListenPage({ params }: PageProps<"/listen/[songId]
   const supabase = await createClient();
   const { data: song, error } = await supabase
     .from("songs")
-    .select("id, title, client_name, mix_versions (id, version_number, object_key, original_filename, size_bytes, duration_ms, peaks)")
+    .select("id, title, client_name, mix_versions (id, version_number, object_key, original_filename, size_bytes, duration_ms, peaks, created_at)")
     .eq("id", songId)
     .maybeSingle();
   if (error) throw error;
   if (!song) notFound();
 
-  const mix = song.mix_versions.toSorted((a, b) => b.version_number - a.version_number)[0] ?? null;
+  // Clients see every version (ADR 0003: RLS lets them read any version of a granted song). `?v=N` opens
+  // that one, else the latest (#87).
+  const mix = pickVersion(song.mix_versions, v);
   const audioUrl = mix ? await presignPlayback(mix.object_key) : null;
-  const comments = mix ? await getComments(mix.id) : [];
+  const comments = mix ? await getSongComments(song.id) : {};
 
   return (
     <main className="mx-auto flex w-full max-w-shell flex-col gap-6 px-6 py-10">
@@ -42,7 +46,8 @@ export default async function ListenPage({ params }: PageProps<"/listen/[songId]
       {mix && audioUrl ? (
         <MixCard
           songId={song.id}
-          mix={mix}
+          versions={song.mix_versions}
+          initialVersionId={mix.id}
           audioUrl={audioUrl}
           comments={comments}
           commenter={await getCommenter(user)}

@@ -1,51 +1,45 @@
-import { MixReview } from "@/components/mix-review";
+import { MixReview, type Mix } from "@/components/mix-review";
 import type { Commenter, CommentRow } from "@/lib/comment-rules";
-import { formatBytes } from "@/lib/upload-rules";
-import { formatDuration } from "@/lib/waveform-rules";
-
-type Mix = {
-  id: string;
-  version_number: number;
-  original_filename: string;
-  size_bytes: number;
-  duration_ms: number | null;
-  peaks: number[] | null;
-};
+import { latestVersion } from "@/lib/version-rules";
 
 /**
- * The mix on the engineer's song page and the client's listen page: name, version, length, the waveform
- * player, and its timestamped comments (#46).
+ * The mix on the engineer's song page and the client's listen page: the version picker (2+ versions, #87),
+ * name, version, length, the waveform player, and its timestamped comments (#46).
  */
 export function MixCard({
   songId,
-  mix,
+  versions,
+  initialVersionId,
   audioUrl,
   comments,
   commenter,
   postVariant,
 }: {
   songId: string;
-  mix: Mix;
+  versions: Mix[];
+  initialVersionId: string;
   audioUrl: string;
-  comments: CommentRow[];
+  comments: Record<string, CommentRow[]>;
   commenter: Commenter;
   postVariant: "primary" | "secondary";
 }) {
   return (
-    // Keyed by version: a new mix starts a fresh player and composer.
+    // Keyed by the latest version: a new upload starts a fresh player and composer on it. Switching between
+    // existing versions keeps the player (#87).
     <MixReview
-      key={mix.id}
-      header={
-        <div className="flex items-baseline justify-between gap-4">
-          <p className="truncate font-medium">{mix.original_filename}</p>
-          <p className="shrink-0 text-sm text-subtle">
-            v{mix.version_number}
-            {mix.duration_ms !== null && ` · ${formatDuration(mix.duration_ms)}`} · {formatBytes(mix.size_bytes)}
-          </p>
-        </div>
-      }
+      key={latestVersion(versions)?.id}
       songId={songId}
-      mix={mix}
+      // Only what the player shows: object keys stay on the server.
+      versions={versions.map((v) => ({
+        id: v.id,
+        version_number: v.version_number,
+        original_filename: v.original_filename,
+        size_bytes: v.size_bytes,
+        duration_ms: v.duration_ms,
+        peaks: v.peaks,
+        created_at: v.created_at,
+      }))}
+      initialVersionId={initialVersionId}
       audioUrl={audioUrl}
       comments={comments}
       commenter={commenter}

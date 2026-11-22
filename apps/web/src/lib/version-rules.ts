@@ -31,3 +31,31 @@ export function versionFromKey(key: unknown, song: SongRef, ext: string): number
   const n = Number(m[1]);
   return n <= MAX_VERSION_NUMBER ? n : null;
 }
+
+/**
+ * The version a song page opens on (#87): `?v=N` when it names one of the song's versions, else the default
+ * (the latest; the current-version pointer #90 replaces that). Only a plain `N` counts (`3`, not `03`, `3.0`
+ * or `v3`); a repeated `?v=` uses the first. Null only when the song has no versions.
+ */
+export function pickVersion<V extends { version_number: number }>(
+  versions: readonly V[],
+  param: string | string[] | undefined,
+): V | null {
+  const raw = Array.isArray(param) ? param[0] : param;
+  if (typeof raw === "string" && /^[1-9][0-9]{0,3}$/.test(raw)) {
+    const n = Number(raw);
+    const match = versions.find((v) => v.version_number === n);
+    if (match) return match;
+  }
+  return latestVersion(versions);
+}
+
+/** The highest-numbered version, or null for none. */
+export function latestVersion<V extends { version_number: number }>(versions: readonly V[]): V | null {
+  return versions.reduce<V | null>((best, v) => (best === null || v.version_number > best.version_number ? v : best), null);
+}
+
+/** Oldest first, as the version picker lists them. Doesn't change the input. */
+export function byVersionNumber<V extends { version_number: number }>(versions: readonly V[]): V[] {
+  return versions.toSorted((a, b) => a.version_number - b.version_number);
+}
