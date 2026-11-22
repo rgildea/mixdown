@@ -2,7 +2,7 @@
 -- Each test runs inside a transaction that is rolled back, so it never changes the database.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(19);
+select plan(20);
 
 -- ---------- Fixtures: two engineers and one anonymous (share-link) user ----------
 -- Invite-only (ADR 0004): engineers must be invited before their accounts can exist.
@@ -66,8 +66,10 @@ select throws_ok(
      select id, 'k/alice-v2.aiff', 'mix.aiff', 'audio/aiff', 1000 from public.songs where title = 'Alice Song' $$,
   '23514', null, 'unsupported audio types are rejected');
 
--- No UPDATE/DELETE policies in v1: statements succeed but affect no rows.
-update public.songs set title = 'Renamed' where title = 'Alice Song';
+-- Members may update only songs.current_version_id (#90, current_version.test.sql): any other column is a
+-- privilege error. No DELETE policy yet: the statement succeeds but affects no rows.
+select throws_ok($$ update public.songs set title = 'Renamed' where title = 'Alice Song' $$, '42501', null,
+  'songs cannot be renamed yet (only the current version can change)');
 delete from public.songs where title = 'Alice Song';
 select is((select count(*)::int from public.songs where title = 'Alice Song'), 1,
   'songs cannot be edited or deleted yet (Later list)');

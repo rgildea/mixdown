@@ -4,6 +4,7 @@ import { getCurrentWorkspace } from "@/lib/workspace";
 import { LocalDate } from "@/components/local-date";
 import { formatBytes } from "@/lib/upload-rules";
 import { ButtonLink, PageHeader } from "@/components/ui";
+import { currentVersion } from "@/lib/version-rules";
 
 export default async function SongsPage() {
   // Pages check auth themselves; the layout's check doesn't protect them.
@@ -11,7 +12,7 @@ export default async function SongsPage() {
   const supabase = await createClient();
   const { data: songs, error } = await supabase
     .from("songs")
-    .select("id, title, client_name, created_at, mix_versions (original_filename, size_bytes)")
+    .select("id, title, client_name, created_at, current_version_id, mix_versions!mix_versions_song_id_fkey (id, version_number, original_filename, size_bytes)")
     .eq("workspace_id", workspace.id)
     .order("created_at", { ascending: false });
   if (error) throw error;
@@ -24,7 +25,10 @@ export default async function SongsPage() {
         <p className="text-muted">No songs yet. Create one to upload your first mix.</p>
       ) : (
         <ul className="divide-y divide-line border-y border-line" aria-label="Songs">
-          {songs.map((song) => (
+          {songs.map((song) => {
+            // The current version's file (#90); "vN current of M" once there's more than one.
+            const current = currentVersion(song.mix_versions, song.current_version_id);
+            return (
             <li key={song.id} className="flex items-baseline justify-between gap-4 py-3">
               <div className="min-w-0">
                 <Link href={`/songs/${song.id}`} className="block truncate font-medium hover:underline">
@@ -32,16 +36,27 @@ export default async function SongsPage() {
                 </Link>
                 {song.client_name && <p className="truncate text-sm text-subtle">{song.client_name}</p>}
                 <p className="truncate text-xs text-faint">
-                  {song.mix_versions[0]
-                    ? `${song.mix_versions[0].original_filename} · ${formatBytes(song.mix_versions[0].size_bytes)}`
-                    : "No mix yet"}
+                  {current ? (
+                    <>
+                      {song.mix_versions.length > 1 && (
+                        <>
+                          <span className="font-mono text-subtle">v{current.version_number} current</span> of{" "}
+                          {song.mix_versions.length} ·{" "}
+                        </>
+                      )}
+                      {current.original_filename} · {formatBytes(current.size_bytes)}
+                    </>
+                  ) : (
+                    "No mix yet"
+                  )}
                 </p>
               </div>
               <span className="shrink-0 text-sm text-subtle">
                 <LocalDate iso={song.created_at} />
               </span>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </main>

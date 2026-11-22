@@ -185,6 +185,13 @@ Switching keeps the playhead and play/pause and shows that version's waveform an
 sideways (the design system's "latest five + Older menu" isn't built yet). The design places it in the page header; it
 sits in the mix card because that's where the player's state lives.
 
+**Current version** (#90). The song's current version carries a **Current** tag in the switcher, after its `v{n}`
+(`rounded-control`, `accent-surface`, 1px `accent-line` ring, `text-xs font-medium` `accent-text`: the accent
+StatusBadge look), for engineers and clients alike. On the song page, a version that isn't current shows a `secondary`
+`sm` **Make v{n} current** button at the right of the mix's file row, after its meta; the current version shows none.
+Clients get the tag only. The song list's file line reads `v{n} current of {m} · file · size` (`v{n} current` in mono
+`subtle`) once a song has 2+ versions. Approved mockup: variant A in #90.
+
 Don't restyle a component by passing a conflicting utility in `className` (e.g. a second text colour):
 `cx()` joins classes without merging them, so Tailwind's CSS order decides which wins. Add a variant or
 prop instead; `className` is for layout (`w-fit`, margins).

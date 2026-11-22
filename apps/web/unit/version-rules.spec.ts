@@ -3,6 +3,7 @@
 import { expect, test } from "@playwright/test";
 import {
   byVersionNumber,
+  currentVersion,
   latestVersion,
   MAX_VERSION_NUMBER,
   nextVersionNumber,
@@ -55,27 +56,27 @@ const v = (n: number) => ({ id: `id-${n}`, version_number: n });
 const three = [v(2), v(1), v(3)]; // not in order, as the database may return them
 
 test("?v=N opens version N", () => {
-  expect(pickVersion(three, "1")).toEqual(v(1));
-  expect(pickVersion(three, "2")).toEqual(v(2));
-  expect(pickVersion(three, "3")).toEqual(v(3));
+  expect(pickVersion(three, "1", null)).toEqual(v(1));
+  expect(pickVersion(three, "2", null)).toEqual(v(2));
+  expect(pickVersion(three, "3", null)).toEqual(v(3));
 });
 
-test("no ?v, or one that names no version, opens the latest", () => {
-  expect(pickVersion(three, undefined)).toEqual(v(3));
+test("no ?v, or one that names no version, opens the latest when no version is current", () => {
+  expect(pickVersion(three, undefined, null)).toEqual(v(3));
   for (const bad of ["", "4", "0", "-1", "03", "3.0", "1e0", " 2", "2 ", "v2", "abc", "99999", "0x2"]) {
-    expect(pickVersion(three, bad), JSON.stringify(bad)).toEqual(v(3));
+    expect(pickVersion(three, bad, null), JSON.stringify(bad)).toEqual(v(3));
   }
 });
 
 test("a repeated ?v uses the first", () => {
-  expect(pickVersion(three, ["1", "2"])).toEqual(v(1));
-  expect(pickVersion(three, ["9", "1"])).toEqual(v(3));
-  expect(pickVersion(three, [])).toEqual(v(3));
+  expect(pickVersion(three, ["1", "2"], null)).toEqual(v(1));
+  expect(pickVersion(three, ["9", "1"], null)).toEqual(v(3));
+  expect(pickVersion(three, [], null)).toEqual(v(3));
 });
 
 test("a song with no versions opens none", () => {
-  expect(pickVersion([], "1")).toBeNull();
-  expect(pickVersion([], undefined)).toBeNull();
+  expect(pickVersion([], "1", null)).toBeNull();
+  expect(pickVersion([], undefined, null)).toBeNull();
   expect(latestVersion([])).toBeNull();
 });
 
@@ -86,4 +87,26 @@ test("the latest is the highest number, whatever the order; the picker lists old
   const input = [v(2), v(1)];
   byVersionNumber(input);
   expect(input).toEqual([v(2), v(1)]); // unchanged
+});
+
+// The current version (#90). E2E (versions.spec.ts) proves the pages and song list use it.
+test("the current version is the one the pointer names, whatever its number", () => {
+  expect(currentVersion(three, "id-1")).toEqual(v(1));
+  expect(currentVersion(three, "id-3")).toEqual(v(3));
+});
+
+test("a pointer that names none of the versions falls back to the latest", () => {
+  for (const id of [null, undefined, "", "id-4", "ID-1"]) expect(currentVersion(three, id), String(id)).toEqual(v(3));
+  expect(currentVersion([], "id-1")).toBeNull();
+  expect(currentVersion([], null)).toBeNull();
+});
+
+test("no ?v, or one that names no version, opens the current version", () => {
+  expect(pickVersion(three, undefined, "id-1")).toEqual(v(1));
+  for (const bad of ["", "4", "03", "v2"]) expect(pickVersion(three, bad, "id-2"), bad).toEqual(v(2));
+});
+
+test("?v=N wins over the current version", () => {
+  expect(pickVersion(three, "3", "id-1")).toEqual(v(3));
+  expect(pickVersion(three, ["1", "2"], "id-2")).toEqual(v(1));
 });

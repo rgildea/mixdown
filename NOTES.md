@@ -665,3 +665,20 @@ lined up (#2 closed).
   lives there instead. Ryan decided bugs and his direct asks are exempt unless they change a layout; label added to
   `scripts/bootstrap-github.sh` (both from the Claude review). #87 passed the old "UX that matters is decided" line because a design-system component
   existed, though nobody had seen it on the real screen.
+
+### 2026-11-22: #90 pick a song's current version
+- **Asked (Ryan, via the coordinator):** build #90, the next Week 3 story. It changes what users see and had no
+  mockup, so the session made two first (Claude Design canvas): A, a "Make vN current" button in the mix's file row;
+  B, a status line under the picker. Ryan picked A.
+- **Done:** `songs.current_version_id` (composite FK to `mix_versions (song_id, id)`, `on delete set null` of that
+  column only), backfilled to each song's latest version; members may update only that column (column grant + update
+  policy on the row's own `workspace_id`); an invoker trigger makes each upload current unless a higher number already
+  exists. `POST /api/songs/:id/current-version` (fetch, like comments, so the player keeps playing). The picker tags
+  the current version, the song page offers "Make vN current", and the song page, `/listen` and the song list open on
+  or show it (`pickVersion`'s default is now `currentVersion`). pgTAP `current_version.test.sql`; E2E in `versions.spec.ts`.
+- **Decided (AI, for Ryan to overrule):** the trigger rather than a second statement in `finishUpload`, so upload and
+  "make current" are one step and cover the new-song flow too; out-of-order finishes keep the highest number. The tag
+  uses the design system's badge radius (`rounded-control`), not the mockup's full pill.
+- **AI got wrong:** the new FK made `songs` → `mix_versions` embeds ambiguous for PostgREST; the three queries now name
+  `mix_versions!mix_versions_song_id_fkey`. The first branch was cut from a stale `origin/main` and was reset.
+

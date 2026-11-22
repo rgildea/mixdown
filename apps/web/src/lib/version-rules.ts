@@ -33,13 +33,14 @@ export function versionFromKey(key: unknown, song: SongRef, ext: string): number
 }
 
 /**
- * The version a song page opens on (#87): `?v=N` when it names one of the song's versions, else the default
- * (the latest; the current-version pointer #90 replaces that). Only a plain `N` counts (`3`, not `03`, `3.0`
- * or `v3`); a repeated `?v=` uses the first. Null only when the song has no versions.
+ * The version a song page opens on (#87): `?v=N` when it names one of the song's versions, else the song's
+ * current version (#90). Only a plain `N` counts (`3`, not `03`, `3.0` or `v3`); a repeated `?v=` uses the
+ * first. Null only when the song has no versions.
  */
-export function pickVersion<V extends { version_number: number }>(
+export function pickVersion<V extends { id: string; version_number: number }>(
   versions: readonly V[],
   param: string | string[] | undefined,
+  currentId: string | null | undefined,
 ): V | null {
   const raw = Array.isArray(param) ? param[0] : param;
   if (typeof raw === "string" && /^[1-9][0-9]{0,3}$/.test(raw)) {
@@ -47,7 +48,18 @@ export function pickVersion<V extends { version_number: number }>(
     const match = versions.find((v) => v.version_number === n);
     if (match) return match;
   }
-  return latestVersion(versions);
+  return currentVersion(versions, currentId);
+}
+
+/**
+ * A song's current version (#90): the one `songs.current_version_id` names, or the latest when it names none
+ * of these versions (null: no upload yet, or a stale id). Null only when the song has no versions.
+ */
+export function currentVersion<V extends { id: string; version_number: number }>(
+  versions: readonly V[],
+  currentId: string | null | undefined,
+): V | null {
+  return versions.find((v) => v.id === currentId) ?? latestVersion(versions);
 }
 
 /** The highest-numbered version, or null for none. */

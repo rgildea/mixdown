@@ -6,7 +6,7 @@ import { presignPlayback } from "@/lib/r2";
 import { MixCard } from "@/components/mix-card";
 import { getCommenter, getSongComments } from "@/lib/comments";
 import { EmptyState, Wordmark } from "@/components/ui";
-import { pickVersion } from "@/lib/version-rules";
+import { currentVersion, pickVersion } from "@/lib/version-rules";
 
 export const metadata: Metadata = { robots: { index: false } };
 
@@ -24,15 +24,16 @@ export default async function ListenPage({ params, searchParams }: PageProps<"/l
   const supabase = await createClient();
   const { data: song, error } = await supabase
     .from("songs")
-    .select("id, title, client_name, mix_versions (id, version_number, object_key, original_filename, size_bytes, duration_ms, peaks, created_at)")
+    .select("id, title, client_name, current_version_id, mix_versions!mix_versions_song_id_fkey (id, version_number, object_key, original_filename, size_bytes, duration_ms, peaks, created_at)")
     .eq("id", songId)
     .maybeSingle();
   if (error) throw error;
   if (!song) notFound();
 
   // Clients see every version (ADR 0003: RLS lets them read any version of a granted song). `?v=N` opens
-  // that one, else the latest (#87).
-  const mix = pickVersion(song.mix_versions, v);
+  // that one (#87), else the current version the studio picked (#90): one link for the life of a song.
+  const mix = pickVersion(song.mix_versions, v, song.current_version_id);
+  const current = currentVersion(song.mix_versions, song.current_version_id);
   const audioUrl = mix ? await presignPlayback(mix.object_key) : null;
   const comments = mix ? await getSongComments(song.id) : {};
 
@@ -48,6 +49,8 @@ export default async function ListenPage({ params, searchParams }: PageProps<"/l
           songId={song.id}
           versions={song.mix_versions}
           initialVersionId={mix.id}
+          currentVersionId={current?.id ?? mix.id}
+          canSetCurrent={false}
           audioUrl={audioUrl}
           comments={comments}
           commenter={await getCommenter(user)}

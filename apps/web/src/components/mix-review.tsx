@@ -24,8 +24,12 @@ type Props = {
   songId: string;
   /** All the song's versions, each with its peaks, so switching needs no round trip but the audio URL (#87). */
   versions: Mix[];
-  /** The version to open on (from `?v=N`, else the latest). */
+  /** The version to open on (from `?v=N`, else the current one). */
   initialVersionId: string;
+  /** The song's current version (#90): tagged in the picker, and what the client's link opens on. */
+  currentVersionId: string;
+  /** Studio members get "Make vN current" (#90); clients only see the tag. The database enforces it too. */
+  canSetCurrent: boolean;
   /** A signed URL for the initial version only. Other versions are signed when picked. */
   audioUrl: string;
   /** Every version's comments, by version id. */
@@ -49,7 +53,17 @@ type Props = {
  *   timecode), and a seek also re-adds a time the commenter had cleared.
  * - The pill's × clears the time: the comment is then on the whole mix.
  */
-export function MixReview({ songId, versions, initialVersionId, audioUrl, comments: initial, commenter, postVariant }: Props) {
+export function MixReview({
+  songId,
+  versions,
+  initialVersionId,
+  currentVersionId,
+  canSetCurrent,
+  audioUrl,
+  comments: initial,
+  commenter,
+  postVariant,
+}: Props) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
@@ -88,6 +102,9 @@ export function MixReview({ songId, versions, initialVersionId, audioUrl, commen
   const [activeId, setActiveId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const [currentId, setCurrentId] = useState(currentVersionId);
+  const [currentError, setCurrentError] = useState<string | null>(null);
+  const [settingCurrent, startSettingCurrent] = useTransition();
   const ids = { text: useId(), name: useId(), hint: useId() };
 
   const playheadMs = () => Math.floor((audioRef.current?.currentTime ?? 0) * 1000);
@@ -145,7 +162,28 @@ export function MixReview({ songId, versions, initialVersionId, audioUrl, commen
 
   function switchTo(id: string) {
     setSwitchError(null);
+    setCurrentError(null);
     showVersion(id);
+  }
+
+  /** Makes the version on screen the song's current one (#90). A fetch, like posting a comment (#72). */
+  function makeCurrent() {
+    const versionId = mix.id;
+    startSettingCurrent(async () => {
+      setCurrentError(null);
+      try {
+        const res = await fetch(`/api/songs/${songId}/current-version`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ versionId }),
+        });
+        const r = (await res.json()) as { ok: true } | { ok: false; error: string };
+        if (r.ok) setCurrentId(versionId);
+        else setCurrentError(r.error);
+      } catch {
+        setCurrentError("Couldn't reach the server. Try again.");
+      }
+    });
   }
 
   function post() {
@@ -189,14 +227,24 @@ export function MixReview({ songId, versions, initialVersionId, audioUrl, commen
   return (
     <>
       <Card aria-label="Mix" data-version-id={mix.id}>
-        {versions.length > 1 && <VersionSwitcher versions={byVersionNumber(versions)} value={mix.id} onChange={switchTo} />}
-        <div className="flex items-baseline justify-between gap-4">
+        {versions.length > 1 && (
+          <VersionSwitcher versions={byVersionNumber(versions)} value={mix.id} currentId={currentId} onChange={switchTo} />
+        )}
+        <div className="flex items-center justify-between gap-4">
           <p className="truncate font-medium">{mix.original_filename}</p>
-          <p className="shrink-0 text-sm text-subtle">
-            v{mix.version_number}
-            {mix.duration_ms !== null && ` · ${formatDuration(mix.duration_ms)}`} · {formatBytes(mix.size_bytes)}
-          </p>
+          <div className="flex shrink-0 items-center gap-4">
+            <p className="text-sm text-subtle">
+              v{mix.version_number}
+              {mix.duration_ms !== null && ` · ${formatDuration(mix.duration_ms)}`} · {formatBytes(mix.size_bytes)}
+            </p>
+            {canSetCurrent && mix.id !== currentId && (
+              <Button size="sm" onClick={makeCurrent} disabled={settingCurrent}>
+                Make v{mix.version_number} current
+              </Button>
+            )}
+          </div>
         </div>
+        {currentError && <ErrorText>{currentError}</ErrorText>}
         <WaveformPlayer
           src={src}
           label={`Play ${mix.original_filename}`}

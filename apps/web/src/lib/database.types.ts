@@ -113,17 +113,23 @@ isOneToOne: false
                   ]
                 },"songs": {
                   Row: {
-                    "client_name": string | null,"created_at": string,"created_by": string,"id": string,"title": string,"workspace_id": string
+                    "client_name": string | null,"created_at": string,"created_by": string,"current_version_id": string | null,"id": string,"title": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "client_name"?: string | null,"created_at"?: string,"created_by"?: string,"id"?: string,"title": string,"workspace_id": string
+                    "client_name"?: string | null,"created_at"?: string,"created_by"?: string,"current_version_id"?: string | null,"id"?: string,"title": string,"workspace_id": string
                   }
                   Update: {
-                    "client_name"?: string | null,"created_at"?: string,"created_by"?: string,"id"?: string,"title"?: string,"workspace_id"?: string
+                    "client_name"?: string | null,"created_at"?: string,"created_by"?: string,"current_version_id"?: string | null,"id"?: string,"title"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "songs_current_version_fkey"
+      columns: ["id","current_version_id"]
+isOneToOne: false
+      referencedRelation: "mix_versions"
+      referencedColumns: ["song_id","id"]
+    },{
       foreignKeyName: "songs_workspace_id_fkey"
       columns: ["workspace_id"]
 isOneToOne: false
