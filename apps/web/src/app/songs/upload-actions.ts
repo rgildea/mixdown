@@ -126,6 +126,7 @@ export async function finishUpload(input: {
     size_bytes: input.size,
     duration_ms: waveform?.durationMs ?? null,
     peaks: waveform?.peaks ?? null,
+    loudness: waveform?.loudness ?? null,
   });
 
   if (error?.code === "23505") {

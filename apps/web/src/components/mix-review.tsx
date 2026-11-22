@@ -17,6 +17,8 @@ export type Mix = {
   size_bytes: number;
   duration_ms: number | null;
   peaks: number[] | null;
+  /** Per-slice loudness (LUFS), drawn instead of peaks when present (#65). */
+  loudness: number[] | null;
   created_at: string;
 };
 
@@ -249,6 +251,7 @@ export function MixReview({
           src={src}
           label={`Play ${mix.original_filename}`}
           peaks={mix.peaks}
+          loudness={mix.loudness}
           durationMs={mix.duration_ms}
           audioRef={audioRef}
           markers={markers}

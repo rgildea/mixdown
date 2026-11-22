@@ -1,9 +1,12 @@
-// Browser-only: measure a mix's duration and waveform peaks from the local file at upload (ADR 0010).
+// Browser-only: measure a mix's duration, waveform peaks and per-slice loudness from the local file at
+// upload (ADR 0010, loudness amendment for #65).
 // Never throws and never blocks the upload: anything we can't scan returns null, and the mix is
 // stored without a waveform (the page then shows the plain player).
+import { LoudnessMeter } from "./loudness-rules";
 import { MAX_DURATION_MS, PEAK_COUNT, type Waveform } from "./waveform-rules";
 
-const CHUNK_BYTES = 4 * 1024 * 1024;
+/** 2 MB, not 4 MB, since the loudness filters roughly doubled the work per chunk (spike #73: 50–60 ms at 4 MB). */
+const CHUNK_BYTES = 2 * 1024 * 1024;
 /**
  * decodeAudioData holds the whole file as float32 PCM, resampled to 44.1 kHz, in every channel: about
  * 21 MB per minute of stereo, whatever the MP3's bitrate. So the cap is on the decoded size, estimated
@@ -78,7 +81,7 @@ async function readWavFormat(file: Blob): Promise<WavFormat | null> {
   return null;
 }
 
-/** Reads the samples in 4 MB slices, yielding between them, so a 500 MB file never freezes the tab. */
+/** Reads the samples in 2 MB slices, yielding between them, so a 500 MB file never freezes the tab. */
 async function scanWav(file: File): Promise<Waveform | null> {
   const fmt = await readWavFormat(file);
   if (!fmt) return null;
@@ -86,7 +89,8 @@ async function scanWav(file: File): Promise<Waveform | null> {
   const frames = fmt.dataBytes / frameBytes;
   if (frames < 1) return null;
 
-  const buckets = Math.min(PEAK_COUNT, frames);
+  const meter = new LoudnessMeter(fmt.sampleRate, fmt.channels, frames, PEAK_COUNT);
+  const buckets = meter.slices;
   const peaks = new Float32Array(buckets);
   const chunk = CHUNK_BYTES - (CHUNK_BYTES % frameBytes);
   const end = fmt.dataStart + fmt.dataBytes;
@@ -98,16 +102,20 @@ async function scanWav(file: File): Promise<Waveform | null> {
     const n = samples.length;
     for (let i = 0; i < n; i += fmt.channels, frame++) {
       let max = 0;
+      let energy = 0;
       for (let c = 0; c < fmt.channels; c++) {
-        const v = Math.abs(samples.get(i + c));
+        const x = samples.get(i + c);
+        const v = Math.abs(x);
         if (v > max) max = v;
+        energy += meter.sample(c, x);
       }
       const b = Math.floor((frame * buckets) / frames);
       if (max > peaks[b]) peaks[b] = max;
+      meter.add(b, energy);
     }
     await new Promise((r) => setTimeout(r, 0));
   }
-  return { durationMs: Math.round((frames / fmt.sampleRate) * 1000), peaks: finish(peaks) };
+  return { durationMs: Math.round((frames / fmt.sampleRate) * 1000), peaks: finish(peaks), loudness: meter.finish() };
 }
 
 /** Normalized (-1…1) sample reader over one chunk. Chunks are fresh ArrayBuffers, so typed arrays align. */
@@ -151,21 +159,26 @@ async function scanDecoded(file: File): Promise<Waveform | null> {
   const audio = await ctx.decodeAudioData(await file.arrayBuffer());
   const frames = audio.length;
   if (frames < 1) return null;
-  const buckets = Math.min(PEAK_COUNT, frames);
+  // Decoded at 44.1 kHz, so the K-weighting is derived for that rate, not the MP3's own.
+  const meter = new LoudnessMeter(audio.sampleRate, audio.numberOfChannels, frames, PEAK_COUNT);
+  const buckets = meter.slices;
   const peaks = new Float32Array(buckets);
   const channels = Array.from({ length: audio.numberOfChannels }, (_, c) => audio.getChannelData(c));
   for (let start = 0; start < frames; start += DECODED_SLICE_FRAMES) {
     const end = Math.min(start + DECODED_SLICE_FRAMES, frames);
-    for (const data of channels) {
+    // Channel by channel: each channel's filter state is its own, and energy just sums into the slice.
+    channels.forEach((data, c) => {
       for (let i = start; i < end; i++) {
-        const v = Math.abs(data[i]);
+        const x = data[i];
+        const v = Math.abs(x);
         const b = Math.floor((i * buckets) / frames);
         if (v > peaks[b]) peaks[b] = v;
+        meter.add(b, meter.sample(c, x));
       }
-    }
+    });
     await new Promise((r) => setTimeout(r, 0)); // same as scanWav: never freeze the tab
   }
-  return { durationMs: Math.round(audio.duration * 1000), peaks: finish(peaks) };
+  return { durationMs: Math.round(audio.duration * 1000), peaks: finish(peaks), loudness: meter.finish() };
 }
 
 /** The duration an audio element reads from the file's headers, without decoding it. Null if unknown. */

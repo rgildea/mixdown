@@ -41,6 +41,7 @@ export function MixCard({
         size_bytes: v.size_bytes,
         duration_ms: v.duration_ms,
         peaks: v.peaks,
+        loudness: v.loudness,
         created_at: v.created_at,
       }))}
       initialVersionId={initialVersionId}

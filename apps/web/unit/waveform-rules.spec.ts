@@ -35,6 +35,22 @@ test("the duration must be whole milliseconds, 1 ms to 24 h", () => {
   }
 });
 
+test("loudness (#65) comes back rounded to 0.1, one value per peak", () => {
+  expect(checkWaveform({ durationMs: 1000, peaks: [0.5, 1, 0], loudness: [-14.26, 6, -70] })).toEqual({
+    durationMs: 1000,
+    peaks: [0.5, 1, 0],
+    loudness: [-14.3, 6, -70],
+  });
+});
+
+test("bad loudness drops only the loudness: the bars fall back to the peaks", () => {
+  const peaks = [0.5, 0.5];
+  for (const loudness of [[-10], [-10, -10, -10], [-70.1, -10], [-10, 6.1], [-10, NaN], [-10, "-10"], [-10, null], "x", {}]) {
+    expect(checkWaveform({ durationMs: 1000, peaks, loudness }), JSON.stringify(loudness)).toEqual({ durationMs: 1000, peaks });
+  }
+  expect(checkWaveform({ durationMs: 1000, peaks })).toEqual({ durationMs: 1000, peaks });
+});
+
 test("non-objects are refused", () => {
   for (const input of [null, undefined, [], "waveform"]) expect(checkWaveform(input)).toBeNull();
 });

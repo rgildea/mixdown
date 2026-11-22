@@ -682,3 +682,18 @@ lined up (#2 closed).
 - **AI got wrong:** the new FK made `songs` → `mix_versions` embeds ambiguous for PostgREST; the three queries now name
   `mix_versions!mix_versions_song_id_fkey`. The first branch was cut from a stale `origin/main` and was reset.
 
+
+### 2026-11-22: #65 loudness-based waveform
+- **Asked (Ryan, via the coordinator):** "pick up the next story", #65 (`ready`, p1). The layout doesn't change (only bar
+  heights), and the look is spike #73's row F, which Ryan chose at the kickoff; no separate mockup was made.
+- **Done:** nullable `mix_versions.loudness real[]` (−70…+6 LUFS, one per peak, needs peaks; CHECK-bounded, pgTAP); the
+  scanner adds per-slice K-weighted energy in the same pass as peaks (`LoudnessMeter` in `src/lib/loudness-rules.ts`), WAV
+  chunks down to 2 MB; `checkWaveform` drops only the loudness when it's invalid; `barHeights()` (400 ms energy average,
+  8–24 dB adaptive window from the 99th percentile, 12 % floor, 0 for silence) feeds wavesurfer on the song page and
+  `/listen`; null loudness falls back to peaks. Integrated LUFS and sample peak stay with #114.
+- **Measured:** 300 MB 18 min 24-bit WAV in Chromium: 1.5 s → 2.4 s total, longest main-thread gap 25 → 28 ms (2 MB
+  chunks); 4× CPU throttle 98 → 106 ms. Synthetic master vs `ffmpeg ebur128` momentary: median 0.3 LU, p90 1.1 LU (our
+  window is slice-aligned and centred, ffmpeg's ends at t).
+- **AI got wrong:** a unit test expected the quietest level of a 12 dB spread above the floor; the window is defined so the
+  5th percentile sits at the floor. Not verified here: `db:test` and E2E (Docker Hub rate-limited the Postgres image in
+  this session; CI runs both), and RG's real test file.

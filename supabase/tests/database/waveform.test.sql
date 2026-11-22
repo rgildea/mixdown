@@ -1,7 +1,7 @@
 -- Waveform peaks + duration on mix_versions (ADR 0010, issue #45). Run: npm run db:test
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(20);
+select plan(32);
 
 -- Fixtures: engineers Alice and Bob (separate studios), anonymous client Carol.
 select public.invite_user('alice@example.test'), public.invite_user('bob@example.test');
@@ -46,10 +46,31 @@ select throws_ok($$ select pg_temp.add_version(17, 1000, array[0.5, null]::real[
 select throws_ok($$ select pg_temp.add_version(18, 1000, array['NaN']::real[]) $$, '23514', null, 'a NaN peak is rejected');
 select throws_ok($$ select pg_temp.add_version(19, 1000, array[[0.1, 0.2], [0.3, 0.4]]::real[]) $$, '23514', null, 'a 2-D peaks array is rejected');
 
+-- ---------- Loudness (#65): one value per peak, −70…+6 LUFS ----------
+create function pg_temp.add_loud(n int, p real[], l real[]) returns void language sql as $$
+  insert into public.mix_versions (song_id, version_number, object_key, original_filename, mime_type, size_bytes, duration_ms, peaks, loudness)
+  values ('5a000000-0000-0000-0000-00000000000a', n, 'k/a-v' || n || '.wav', 'a.wav', 'audio/wav', 10, 1000, p, l);
+$$;
+select lives_ok($$ select pg_temp.add_loud(4, array[0, 0.5, 1]::real[], array[-70, -14.3, 6]::real[]) $$,
+  'a member can store loudness with a new version');
+select lives_ok($$ select pg_temp.add_loud(5, array[0.5]::real[], null) $$,
+  'loudness is optional (older uploads draw from peaks)');
+select throws_ok($$ select pg_temp.add_loud(20, array[0.5, 0.5]::real[], array[-10]::real[]) $$, '23514', null, 'fewer loudness values than peaks are rejected');
+select throws_ok($$ select pg_temp.add_loud(21, array[0.5]::real[], array[-10, -10]::real[]) $$, '23514', null, 'more loudness values than peaks are rejected');
+select throws_ok($$ select pg_temp.add_loud(22, null, array[-10]::real[]) $$, '23514', null, 'loudness without peaks is rejected');
+select throws_ok($$ select pg_temp.add_loud(23, array[0.5, 0.5]::real[], array[-10, -70.1]::real[]) $$, '23514', null, 'loudness below −70 is rejected');
+select throws_ok($$ select pg_temp.add_loud(24, array[0.5, 0.5]::real[], array[-10, 6.1]::real[]) $$, '23514', null, 'loudness above +6 is rejected');
+select throws_ok($$ select pg_temp.add_loud(25, array[0.5, 0.5]::real[], array[-10, null]::real[]) $$, '23514', null, 'a null loudness value is rejected');
+select throws_ok($$ select pg_temp.add_loud(26, array[0.5]::real[], array['NaN']::real[]) $$, '23514', null, 'a NaN loudness value is rejected');
+select throws_ok($$ select pg_temp.add_loud(27, array[0.5, 0.5, 0.5, 0.5]::real[], array[[-10, -10], [-10, -10]]::real[]) $$, '23514', null, 'a 2-D loudness array is rejected');
+
 -- ---------- Written once: no one can change them afterwards ----------
 update public.mix_versions set peaks = array[1]::real[], duration_ms = 1 where version_number = 1;
+update public.mix_versions set loudness = array[0, 0, 0]::real[] where version_number = 4;
 select is((select duration_ms from public.mix_versions where version_number = 1), 215000,
   'a member cannot change a version''s duration or peaks after upload (no UPDATE policy)');
+select is((select loudness from public.mix_versions where version_number = 4), array[-70, -14.3, 6]::real[],
+  'a member cannot change a version''s loudness after upload');
 
 -- ---------- Who can read them ----------
 select pg_temp.login_as('b2222222-2222-2222-2222-222222222222');
@@ -64,6 +85,8 @@ select is((select peaks from public.mix_versions where version_number = 1), arra
   'a client with a grant reads the peaks');
 select is((select duration_ms from public.mix_versions where version_number = 1), 215000,
   'a client with a grant reads the duration');
+select is((select loudness from public.mix_versions where version_number = 4), array[-70, -14.3, 6]::real[],
+  'a client with a grant reads the loudness');
 
 update public.mix_versions set peaks = array[0]::real[] where version_number = 1;
 reset role;

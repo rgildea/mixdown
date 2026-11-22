@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { cx } from "@/components/ui";
 import { formatTimecode } from "@/lib/comment-rules";
+import { barHeights } from "@/lib/loudness-rules";
 
 export type Marker = { id: string; atMs: number; label: string };
 
@@ -11,6 +12,8 @@ type Props = {
   label: string;
   /** Stored at upload (ADR 0010). Without both, this is the plain audio player (no pins either). */
   peaks: number[] | null;
+  /** Per-slice loudness (#65): bars follow how loud each moment is. Null (older uploads): bars are the peaks. */
+  loudness?: number[] | null;
   durationMs: number | null;
   /** The audio element, owned by the parent so it can read the playhead and seek. */
   audioRef: RefObject<HTMLAudioElement | null>;
@@ -47,7 +50,7 @@ function Pin({ hollow, active }: { hollow?: boolean; active?: boolean }) {
 }
 
 /**
- * The mix player: a waveform drawn from stored peaks over the native audio element. wavesurfer.js
+ * The mix player: a waveform drawn from stored loudness (or, for older uploads, peaks) over the native audio element. wavesurfer.js
  * plays through that element, so audio still streams from the signed URL with range requests and the
  * file is never downloaded or decoded up front. The native controls stay for keyboard and screen readers.
  *
@@ -59,6 +62,7 @@ export function WaveformPlayer({
   src,
   label,
   peaks,
+  loudness = null,
   durationMs,
   audioRef,
   markers = [],
@@ -71,11 +75,16 @@ export function WaveformPlayer({
   const playheadRef = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   const hasWaveform = peaks !== null && peaks.length > 0 && durationMs !== null;
+  // Each mix scaled to itself on a dB scale (ADR 0010); a limited master's peaks would be a flat block.
+  const bars = useMemo(
+    () => (loudness && loudness.length > 0 && durationMs !== null ? barHeights(loudness, durationMs) : peaks),
+    [loudness, peaks, durationMs],
+  );
 
   useEffect(() => {
     const audio = audioRef.current;
     const container = waveRef.current;
-    if (!hasWaveform || !audio || !container) return;
+    if (!hasWaveform || !bars || !audio || !container) return;
     let destroyed = false;
     let ws: { destroy(): void } | null = null;
 
@@ -92,7 +101,7 @@ export function WaveformPlayer({
       const w = WaveSurfer.create({
         container,
         media: audio,
-        peaks: [peaks],
+        peaks: [bars],
         duration: durationMs / 1000,
         height: 80,
         barWidth: 2,
@@ -115,7 +124,7 @@ export function WaveformPlayer({
       audio.removeEventListener("timeupdate", onMediaTime);
       ws?.destroy();
     };
-  }, [hasWaveform, peaks, durationMs, audioRef]);
+  }, [hasWaveform, bars, durationMs, audioRef]);
 
   // The draft's timecode sits beside its pin, flipped to the left near the end so it stays in view.
   const draftFlip = hasWaveform && draftMs !== null && draftMs / durationMs > 0.85;
