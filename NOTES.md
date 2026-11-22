@@ -523,6 +523,15 @@ lined up (#2 closed).
   (keeps the typed name, gets the badge); fails 3 tests with the trigger's null guard removed. **Decided (Ryan):**
   ignore (3) "Change in profile" losing a draft; ADR 0011 accepted (4).
 
+### 2026-11-21: #86 competitive analysis spike
+- **Asked:** compare Mixup, Samply, Pibox, Filepass, Dropbox Replay, DISCO and others on versions, approval, loudness
+  matching, sharing, downloads, payment and pricing; recommend for #85, #87, #89–#94. Docs only, 2-hour timebox.
+- **Got:** `docs/research/2026-11-competitive-analysis.md`. Engineer-focused newcomers (Mixrounds, Soneam, ClearMix,
+  Opusonix) already ship loudness-matched A/B, approval and pay-to-download; in none of the dedicated review tools read does a client need an account or pay.
+- **AI got wrong / limits:** competitor sites were blocked from the cloud container, so pages were read through a web
+  fetch tool; some facts come from third-party listings or competitors' posts (marked). Mixup's "starred current
+  version" wasn't found on its public pages. No trial accounts used.
+
 ## W2 S6: Production run-through + Week 2 review (#47)
 - **Asked (Ryan):** start #47 (plan first), draft the check-in, then run the Week 2 review; along the way add a Later
   triage step, a weekly kickoff, priority/severity labels, and fix the bot's lows on the dev-guide PR #84.
@@ -539,4 +548,3 @@ lined up (#2 closed).
   off after revoke" wasn't checked on production (pgTAP covers it). First suggested closing #65 as a duplicate of #73;
   the spike made #65 the decision issue instead.
 - Not verified: the home page's new line visually (needs the local stack); the client UI on production by Claude.
-
