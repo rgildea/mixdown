@@ -7,6 +7,8 @@ import { MixCard } from "@/components/mix-card";
 import { getCommenter, getComments } from "@/lib/comments";
 import { LocalDate } from "@/components/local-date";
 import { SharePanel } from "./share-panel";
+import { NewVersionForm } from "./new-version-form";
+import { nextVersionNumber } from "@/lib/version-rules";
 import { siteUrl } from "@/lib/site-url";
 import { EmptyState, PageHeader } from "@/components/ui";
 
@@ -31,7 +33,7 @@ export default async function SongPage({ params }: PageProps<"/songs/[id]">) {
   if (error) throw error;
   if (!song) notFound();
 
-  // Latest version (only v1 exists until Week 3 adds versions).
+  // The latest version plays (#113). The current-version pointer (#90) and a version picker (#87) come later.
   const mix = song.mix_versions.toSorted((a, b) => b.version_number - a.version_number)[0] ?? null;
   // A fresh 1-hour signed URL on every request (ADR 0003): refreshing the page restores playback.
   const audioUrl = mix ? await presignPlayback(mix.object_key) : null;
@@ -76,9 +78,11 @@ export default async function SongPage({ params }: PageProps<"/songs/[id]">) {
         <EmptyState
           aria-label="Mix"
           title="No mix uploaded"
-          description="The upload for this song didn't finish."
+          description="The upload for this song didn't finish. Upload the mix below."
         />
       )}
+
+      <NewVersionForm songId={song.id} nextVersion={nextVersionNumber(mix?.version_number)} />
 
       <SharePanel songId={song.id} url={shareUrl} />
     </main>

@@ -189,7 +189,8 @@ Components are plain Tailwind and React, with no component library (PROJECT.md).
 - **Login**: `text-title`, `Field` + `Input`, a primary `Button`; `Alert` for the sent link.
 - **Songs** (`/songs`): `PageHeader` with a primary "New song", then rows on `line` dividers.
 - **New song**: `Field`s, the dashed drop zone, the progress bar, one primary submit.
-- **Song** (`/songs/[id]`): `PageHeader`, the mix `Card` (waveform player + composer), the Comments `Card`, then the share
+- **Song** (`/songs/[id]`): `PageHeader`, the mix `Card` (waveform player + composer), the Comments `Card`, the "Upload a new
+  version" `Card` (the dashed drop zone, the progress bar, a secondary "Upload v{n}"), then the share
   `Card` (link in a read-only mono `Input`, secondary Copy link, `danger-link` Revoke).
 - **Share redeem** (`/s/[token]`): centered `text-title`, one `muted` line, a `lg` primary "Listen".
 - **Listen** (`/listen/[songId]`): `Wordmark`, title, the mix `Card` (with a primary "Post comment"), the Comments `Card`.

@@ -14,17 +14,24 @@ ADR 0002 puts audio in R2 (zero egress fees) and authorization in Supabase.
 
 Upload:
 1. Browser validates type (`audio/wav`, `audio/x-wav`, `audio/mpeg`) and size (≤ **500 MB**,
-   one constant `MAX_UPLOAD_BYTES`), then a Server Action creates the `songs` row.
+   one constant `MAX_UPLOAD_BYTES`), then a Server Action creates the `songs` row (new song), or the
+   engineer picks "Upload a new version" on the song page (v2, v3…).
 2. Server Action `createUploadUrl({ songId, filename, size })`: confirms the user, re-checks
    type/size (type decided by file extension, stored as one canonical MIME type), loads the song
    through RLS **and requires it to be in the user's own workspace** (read access alone isn't
-   enough once share links exist), and returns a **presigned PUT URL** (15 min) with
+   enough once share links exist), reads the song's next version number (highest + 1, per song) and puts it
+   in the key, and returns a **presigned PUT URL** (15 min) with
    `Content-Type` and `Content-Length` signed in (`signableHeaders`), so storage rejects anything else.
 3. Browser uploads with a **single PUT via XHR** (for `upload.onprogress`), and shows a progress bar.
 4. Server Action `finishUpload({ songId, key, filename, size })`: accepts only a key this song could
-   have been issued, `HeadObject` to confirm the object exists with the expected size and type, then
-   inserts `mix_versions` (version 1). The DB never points at a missing file. A duplicate insert
-   (a retried finish) counts as success.
+   have been issued (its prefix, and a number no higher than the song's next), `HeadObject` to confirm the
+   object exists with the expected size and type, then inserts `mix_versions` with the key's number.
+   The DB never points at a missing file. The `unique (song_id, version_number)` constraint decides
+   between two uploads that claimed the same number: if the row with that number has this key, it was a
+   retried finish and counts as success; otherwise the upload lost the race, and "Try again" uploads it
+   again under the next number (the first object is an orphan, like any abandoned upload). After a lost
+   finish response the browser retries the finish with the same key rather than uploading again, so one
+   file is never saved as two versions.
 
 Playback: the song page and the client's listen page (Server Components) read the mix through RLS
 and generate a **presigned GET URL (1 h)** on each render. `<audio>` streams it with range requests.
@@ -74,3 +81,4 @@ Details:
 | 2026-11-19 | Amended after the PR #34 review: type decided by extension; **Content-Type signed** (`signableHeaders`); upload requires the song in the user's *own* workspace; a duplicate finish counts as success; key prefix `{workspace_id}` (PR #34). | A probe showed the SDK signs only Content-Length by default. The independent review found that read access was being treated as upload permission. |
 | 2026-11-21 | Playback re-signing: the player keeps its URL for the page view and re-signs via `GET /api/mixes/:versionId/playback` (same RLS-checked read) before the 1 h expiry or after a load error; any readable version, so clients can play every version of a shared song (PR #74). | #72: a re-render's new URL reloaded the player and stopped playback; freezing the URL then needed a way to renew it without a reload. |
 | 2026-11-22 | Audio element uses `crossorigin="anonymous"`; CORS origins must list every serving domain exactly. Bucket CORS unchanged (production is on `*.vercel.app`) (PR #112). | Loudness-matched playback (ADR 0010 amendment, #91) routes audio through Web Audio, which needs CORS-fetched media. |
+| 2026-11-22 | Upload to an existing song (v2, v3…): `createUploadUrl` claims the next per-song number in the key, `finishUpload` inserts it and lets the unique constraint settle a race; a retried finish re-sends the same key (#113, PR #130). | Week 3 versions. Keys keep the real number (`v{n}-`), and no global sequence (#3 review). |
