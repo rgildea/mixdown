@@ -5,7 +5,7 @@ const USER = "dev@example.test"; // seeded by scripts/dev-seed-users.mjs
 
 test("signed-out visitors are sent to login, keeping their destination", async ({ page }) => {
   await page.goto("/songs");
-  await expect(page).toHaveURL("/login?next=%2Fnope");
+  await expect(page).toHaveURL("/login?next=%2Fsongs");
 });
 
 test("magic link signs in; sign out signs out", async ({ page }) => {
