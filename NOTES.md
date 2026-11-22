@@ -564,12 +564,24 @@ lined up (#2 closed).
   cherry-picked unchanged onto `w3/62-share-error-flash`. The first test only covered the anonymous client and one string.
 - **Decided (Ryan):** drop the review's other low (button may read "Listen" again before /listen loads); no `later` issue.
 
+### 2026-11-22: #108 preview share links point to production
+- **Asked (Ryan):** fix #108 (first said #110, which is a merged docs PR; corrected to #108).
+- **Cause:** `siteUrl()` preferred `NEXT_PUBLIC_SITE_URL` (the production URL on Preview too), then
+  `VERCEL_PROJECT_PRODUCTION_URL`; neither varies per preview deployment.
+- **Decided (Ryan):** on `VERCEL_ENV=preview`, use `VERCEL_URL` (set by Vercel, not by the request) rather than a
+  Host header + allowlist, keeping ADR 0005's "no request headers" rule. The link is the deployment's unique URL, not
+  the branch alias. ADR 0005 amended. Trade-off (raised by the Claude review): a link copied on a preview needs a
+  Vercel login, so client links come from production; the old page comment said previews pointed at prod on purpose.
+- **Tests:** selection moved into a pure `pickSiteUrl(env)` (`site-url-rules.ts`) tested by `unit/site-url.spec.ts`
+  (`npm run test:unit`: Playwright runner, no browser, stack or dev server). With the preview rule removed, the preview test fails; with it, 5/5 pass.
+- **Not verified:** a real preview deployment; whether the Supabase redirect allowlist accepts preview URLs for login.
+
 ## W3 kickoff (2026-11-22, #10)
 - **Asked (Ryan):** run the Week 3 kickoff; write a story for loudness-normalized playback, and discuss whether it needs
   a spike first.
 - **Decided (Ryan):** goal as in `PROJECT.md`. No loudness spike: the design went straight into an ADR 0010 amendment
   (measure per-slice loudness, integrated LUFS and sample peak at upload; matched playback through Web Audio, −1 dB
-  ceiling, +12 dB cap, only for songs with 2+ measured versions, toggle on by default) plus an ADR 0003 note
+  ceiling, +12 dB cap built into the target, `crossorigin` on every song, only for songs with 2+ measured versions, toggle on by default) plus an ADR 0003 note
   (`crossorigin` audio; bucket CORS unchanged because production is on `*.vercel.app`), PR #112. A new upload becomes
   current. Studio members and a comment's own author can resolve it. Stretch stories stay in the week.
 - **Done:** new stories #113 (upload v2), #114 (measure loudness), #115 (resolve), #116 (client-comment email, needs an

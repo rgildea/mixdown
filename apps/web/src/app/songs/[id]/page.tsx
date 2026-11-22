@@ -45,8 +45,9 @@ export default async function SongPage({ params }: PageProps<"/songs/[id]">) {
     .eq("song_id", song.id)
     .is("revoked_at", null)
     .maybeSingle();
-  // Built from the configured site URL, not request headers: a link copied on a (login-protected)
-  // Vercel preview still points at production, and no proxy header can change the domain.
+  // Built from the environment, not request headers, so no proxy header can change the domain (ADR 0005).
+  // On a Vercel preview it points at that deployment (#108), which is behind Deployment Protection:
+  // send clients links copied on production.
   const shareUrl = link ? `${siteUrl()}/s/${link.token}` : null;
 
   return (
