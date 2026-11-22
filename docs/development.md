@@ -141,8 +141,8 @@ Run from the repo root.
 `npm run db:test` and `npm run test:e2e` (Chromium). The stack-free steps come first so they fail fast.
 - It uses `apps/web/.env.example` as the app's env and needs no secrets. It never reaches the hosted
   projects (ADR 0009).
-- Supabase's Docker images and Playwright's Chromium are cached; the cache key changes with
-  `package-lock.json`, `supabase/config.toml` and `scripts/db-start.sh`.
+- npm packages and Playwright's Chromium are cached (keyed on `package-lock.json`). Supabase's Docker
+  images are pulled each run: caching them was measured slower than pulling (PR #126). A run takes ~5 minutes.
 - When a step fails, the Playwright HTML report and test results are uploaded as the `playwright-report`
   artifact on the run (Actions → the run → Artifacts). Open it with `npx playwright show-report <folder>`.
   A test that fails once is retried, and the retry records a trace.

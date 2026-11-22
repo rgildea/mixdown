@@ -28,10 +28,6 @@ jobs:
     name: Checks, build, pgTAP and E2E
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    env:
-      # `docker save` of the stack's images (~1.8 GB). Not compressed: the layers already are.
-      # Outside the checkout. (actions/cache rejects `..` in paths, and job-level env can't use `runner.*`.)
-      IMAGES_TAR: /home/runner/docker-images.tar
     steps:
       - uses: actions/checkout@v4
 
@@ -49,32 +45,10 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Restore Docker images
-        id: images
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ env.IMAGES_TAR }}
-          key: docker-images-${{ hashFiles('package-lock.json', 'supabase/config.toml', 'scripts/db-start.sh') }}
-
-      - name: Load Docker images
-        if: steps.images.outputs.cache-hit == 'true'
-        run: docker load -i "$IMAGES_TAR"
-
+      # Supabase's images are pulled fresh each run (~50 s). Caching them was measured slower: restoring
+      # and loading the 1.8 GB tarball took ~60 s, plus ~70 s to save it on every cache miss (PR #126).
       - name: Start local stack
         run: npm run db:start
-
-      - name: Save Docker images
-        if: steps.images.outputs.cache-hit != 'true'
-        run: |
-          docker save -o "$IMAGES_TAR" $(docker images --format '{{.Repository}}:{{.Tag}}' | grep -v '<none>')
-          ls -lh "$IMAGES_TAR"
-
-      - name: Cache Docker images
-        if: steps.images.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ env.IMAGES_TAR }}
-          key: ${{ steps.images.outputs.cache-primary-key }}
 
       - name: pgTAP
         run: npm run db:test
