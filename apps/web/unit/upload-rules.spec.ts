@@ -21,7 +21,7 @@ test("the size must be a positive whole number, at most 500 MB", () => {
   expect(checkUpload({ name: "mix.wav", size: MAX_UPLOAD_BYTES }).ok).toBe(true);
   expect(checkUpload({ name: "mix.wav", size: MAX_UPLOAD_BYTES + 1 })).toEqual({
     ok: false,
-    error: "That file is 500 MB. The limit is 500 MB.",
+    error: "That file is 501 MB. The limit is 500 MB.",
   });
   expect(checkUpload({ name: "mix.wav", size: 600 * 1024 * 1024 })).toEqual({
     ok: false,

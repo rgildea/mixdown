@@ -26,7 +26,7 @@ export function checkUpload(file: { name: unknown; size: unknown }): UploadCheck
   }
   if (file.size <= 0) return { ok: false, error: "That file is empty." };
   if (file.size > MAX_UPLOAD_BYTES) {
-    const mb = Math.round(file.size / 1024 / 1024);
+    const mb = Math.ceil(file.size / 1024 / 1024); // up, so 500 MB + 1 byte reads "501 MB", not "500 MB"
     return { ok: false, error: `That file is ${mb} MB. The limit is ${MAX_UPLOAD_BYTES / 1024 / 1024} MB.` };
   }
   const key = ext as keyof typeof TYPES;
