@@ -1,0 +1,48 @@
+// Waveform data rules (ADR 0010), shared by the upload scanner and finishUpload. Bad input means "no
+// waveform" (null), never a failed upload.
+import { expect, test } from "@playwright/test";
+import { checkWaveform, formatDuration, MAX_DURATION_MS, MAX_PEAKS } from "../src/lib/waveform-rules";
+
+test("valid peaks come back rounded to 3 decimals", () => {
+  expect(checkWaveform({ durationMs: 185_000, peaks: [0, 0.12345, 0.9996, 1] })).toEqual({
+    durationMs: 185_000,
+    peaks: [0, 0.123, 1, 1],
+  });
+});
+
+test("peaks too small for Postgres `real` round to 0 instead of failing the insert", () => {
+  expect(checkWaveform({ durationMs: 1000, peaks: [1e-50, 5e-324] })).toEqual({ durationMs: 1000, peaks: [0, 0] });
+});
+
+test("a peak outside 0..1, or not a number, drops the whole waveform", () => {
+  for (const bad of [-0.001, 1.001, NaN, Infinity, "0.5", null]) {
+    expect(checkWaveform({ durationMs: 1000, peaks: [0.5, bad] }), String(bad)).toBeNull();
+  }
+});
+
+test("the peak count must be 1..MAX_PEAKS", () => {
+  expect(checkWaveform({ durationMs: 1000, peaks: [] })).toBeNull();
+  expect(checkWaveform({ durationMs: 1000, peaks: Array(MAX_PEAKS).fill(0.5) })).not.toBeNull();
+  expect(checkWaveform({ durationMs: 1000, peaks: Array(MAX_PEAKS + 1).fill(0.5) })).toBeNull();
+  expect(checkWaveform({ durationMs: 1000, peaks: { length: 1, 0: 0.5 } })).toBeNull();
+});
+
+test("the duration must be whole milliseconds, 1 ms to 24 h", () => {
+  expect(checkWaveform({ durationMs: 1, peaks: [0] })).not.toBeNull();
+  expect(checkWaveform({ durationMs: MAX_DURATION_MS, peaks: [0] })).not.toBeNull();
+  for (const durationMs of [0, -1, 1.5, MAX_DURATION_MS + 1, NaN, "1000", undefined]) {
+    expect(checkWaveform({ durationMs, peaks: [0] }), String(durationMs)).toBeNull();
+  }
+});
+
+test("non-objects are refused", () => {
+  for (const input of [null, undefined, [], "waveform"]) expect(checkWaveform(input)).toBeNull();
+});
+
+test("formatDuration rounds to the nearest second (unlike formatTimecode, which floors)", () => {
+  expect(formatDuration(0)).toBe("0:00");
+  expect(formatDuration(184_499)).toBe("3:04");
+  expect(formatDuration(184_500)).toBe("3:05");
+  expect(formatDuration(3_599_600)).toBe("1:00:00");
+  expect(formatDuration(3_729_000)).toBe("1:02:09");
+});

@@ -22,8 +22,12 @@ Canonical rules for any AI coding tool (Claude Code, Cursor, Codex…). Read `PR
 - Never commit secrets. Env vars are documented in `apps/web/.env.example`.
 - The repo is public: no client names, emails, or details of unreleased music in code,
   issues, commits, or `NOTES.md`. Use initials.
-- Verify before saying it's done: `npm run lint`, `npm run typecheck`, `npm run build`
-  (from repo root). Say plainly what you did not verify.
+- Verify before saying it's done: `npm run check` (lint, typecheck, unit tests) and `npm run build`
+  (from repo root), plus `db:test` / `test:e2e` when the change touches what they cover. Say plainly what
+  you did not verify.
+- Every edge case of a pure function in `src/lib` (the `*-rules.ts` modules, `safe-next.ts`, …) gets a
+  unit test in `apps/web/unit/`. E2E keeps one test per rule proving the server enforces it (the tamper
+  tests), not every edge case.
 - After a session, append what you asked, what you got wrong, and what was decided to `NOTES.md`.
 
 ## Commands (run from repo root)
@@ -39,6 +43,7 @@ Canonical rules for any AI coding tool (Claude Code, Cursor, Codex…). Read `PR
 - `npm run db:reset`: rebuild local DB from migrations + re-seed
 - Studio (local dashboard): http://127.0.0.1:55323 on the Mac. Off in cloud sessions unless
   `MIXDOWN_STUDIO=1`. It bypasses RLS, so never use it as evidence of what a user can see.
+- `npm run check`: lint + typecheck + unit tests (no stack needed; run it before every commit)
 - `npm run build` / `npm run lint` / `npm run typecheck`
 - `npx supabase migration new <name>`: new SQL migration
 - `npx supabase db push --remote --dry-run`, then without `--dry-run`: apply migrations to the linked

@@ -41,6 +41,8 @@ The project rules live in `AGENTS.md`, `PROJECT.md` and `apps/web/AGENTS.md` (al
   that selects its target through RLS gets zero rows and inserts or updates nothing, so it "passes".
   Look for ids captured as the attacker (should be captured as admin/owner), `throws_ok` on the wrong
   error, test names that promise more than they assert, and new policies or tables without tests.
+  A new or changed pure function in `apps/web/src/lib` without unit tests for its edge cases in
+  `apps/web/unit/` is a finding too.
 - **Next.js 16 drift**: middleware is `src/proxy.ts`; async `params`/`cookies()`; APIs that changed
   since older versions. Check `apps/web/node_modules/next/dist/docs/` if unsure, and say so if you
   couldn't.
