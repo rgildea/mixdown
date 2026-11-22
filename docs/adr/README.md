@@ -24,3 +24,4 @@ supersedes the old one, which keeps its changelog.
 | [0009](0009-local-first-development.md) | Local-first dev (Supabase CLI + Mailpit), token_hash magic links, custom SMTP | Accepted (reviewed) |
 | [0010](0010-waveform-peaks-computed-at-upload.md) | Waveform peaks, loudness + duration computed in the browser at upload; loudness-matched playback | Accepted (amended 2026-11-22) |
 | [0011](0011-engineer-profiles-and-studio-badge.md) | Engineer profiles table; Studio badge stored on comments, set by a trigger | Accepted |
+| [0015](0015-song-approver-and-approvals.md) | One invited approver per song (signs in by email); approvals log + approved pointer | Proposed |
