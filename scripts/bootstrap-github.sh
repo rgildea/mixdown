@@ -256,6 +256,6 @@ for t in \
   "Clean up orphaned R2 objects from unfinished uploads" \
   "Mastering presets / reference track compare" \
   "Visual design polish"; do
-  issue "Later: $t" "later" "" "Parked from the plan. Triage at a weekly check-in."
+  issue "Later: $t" "later,type:feature" "" "Parked from the plan. Triage at a weekly check-in."
 done
 echo "Done: https://github.com/$REPO/issues"
