@@ -8,9 +8,10 @@ comments pinned to exact timestamps on the waveform and approve versions.
 timestamped comments → I see those comments. Anything beyond that loop waits.
 
 ## Current phase
-Week 3: versions, resolve comments, email alerts (epic #10). The week's one goal is set at the Week 3 kickoff and
-written in the epic. Plan and weekly rhythm: `docs/plan.md`. Work items: GitHub Issues, milestone "Week 3"; AI
-sessions take the first `ready` story in the epic's order. Weeks 1–2 are done (check-ins in `NOTES.md`).
+Week 3: versions, resolve comments, email alerts (epic #10). **Goal (kickoff 2026-11-22): I upload v2 of a song, and
+the client, on the same link, switches between versions at the same spot, each with its own waveform and comments.**
+Plan and weekly rhythm: `docs/plan.md`. Work items: GitHub Issues, milestone "Week 3"; AI sessions take the first
+`ready` story in the epic's checklist order. Weeks 1–2 are done (check-ins in `NOTES.md`).
 
 ## Stack (see docs/adr/)
 Next.js 16 App Router + TypeScript, Tailwind v4, Supabase (Auth + Postgres with RLS),
