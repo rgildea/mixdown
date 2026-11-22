@@ -80,16 +80,17 @@ async function choose(page: Page, n: number) {
 
 test("two measured versions: matched by default, gains follow matchGains, audio really plays, and the switch is remembered", async ({ page, browser }) => {
   const songId = await songWith(page, [
-    { name: "quiet.wav", dbfs: -20 },
+    { name: "quiet.wav", dbfs: -10 },
     { name: "loud.wav", dbfs: -2 },
   ]);
   const rows = await adminMixLoudness(songId);
   const { gains } = matchGains(rows);
   expect(gains).not.toBeNull();
   const [v1, v2] = rows;
-  // v2 (peak −2 dBFS) can rise only 1 dB, so it sets the target; the quiet v1 comes up to match it.
+  // Stereo sines measure ~3 LU above their peak, so each can rise to −1 dBFS (+1 and +9 dB) and both land on the
+  // same level: neither the ceiling nor the +12 dB cap cuts in (unit tests cover those).
   expect(gains![v2.id]).toBeCloseTo(1, 0);
-  expect(gains![v1.id]).toBeGreaterThan(15);
+  expect(gains![v1.id]).toBeCloseTo(9, 0);
 
   // Opens on v2 (the newest, current).
   await expect(matchSwitch(page)).toHaveAttribute("aria-checked", "true");
@@ -104,8 +105,8 @@ test("two measured versions: matched by default, gains follow matchGains, audio 
   await expect(matchSwitch(page)).toContainText(formatGainDb(gains![v1.id]));
   await expect.poll(() => nodeGainDb(page), { timeout: 15_000 }).toBeCloseTo(gains![v1.id], 1);
   const rmsV1 = await outputRms(page);
-  // A sine's RMS is its peak − 3 dB: the −20 dBFS mix comes out at −20 + gain.
-  expect(20 * Math.log10(rmsV1)).toBeCloseTo(-20 + gains![v1.id] - 3.01, 0);
+  // A sine's RMS is its peak − 3 dB: the −10 dBFS mix comes out at −10 + gain.
+  expect(20 * Math.log10(rmsV1)).toBeCloseTo(-10 + gains![v1.id] - 3.01, 0);
 
   // Off: real level (0 dB), and the label says so. Remembered after a reload.
   await matchSwitch(page).click();
@@ -126,7 +127,12 @@ test("two measured versions: matched by default, gains follow matchGains, audio 
   await expect(client).toHaveURL(/\/listen\//);
   await expect(matchSwitch(client)).toContainText(formatGainDb(gains![v2.id]));
   await expect(client.getByTestId("loudness-stats")).toHaveCount(0);
-  expect(await client.content()).not.toContain(String(v2.integrated_lufs));
+  await client.reload(); // a full load, so the HTML carries the page's serialized props
+  await expect(matchSwitch(client)).toBeVisible();
+  const html = await client.content();
+  expect(html).toContain("gain_db");
+  expect(html).not.toContain("integrated_lufs");
+  expect(html).not.toContain("sample_peak_dbfs");
   await play(client);
   await expect.poll(() => nodeGainDb(client)).toBeCloseTo(gains![v2.id], 1);
   expect(await outputRms(client)).toBeGreaterThan(0.01);

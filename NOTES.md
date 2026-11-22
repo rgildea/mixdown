@@ -727,3 +727,22 @@ lined up (#2 closed).
   letter, so they moved to their own line. The #65 tamper E2E expected the old admin row shape and would have failed in CI.
 - **Verified here this time:** the local stack started (Docker Hub limits had reset): `db:test` passes and the new CHECK
   tests fail with the constraints dropped; all 84 E2E pass.
+
+### 2026-11-22: #91 loudness-matched playback when switching versions
+- **Asked (Ryan):** "implement 91". #91 had no mockup, so two placements were shown first; RG picked **A** (switch on the
+  version picker row). Recorded in #91's `## Design` and `docs/specs/91-loudness-match/`.
+- **Done:** `matchGains()` in `src/lib/loudness-rules.ts` (ADR 0010 rule, 0.1 dB, null + unmeasured list otherwise),
+  computed in `MixCard` on the server, so the client's page gets `gain_db` per version but not LUFS/peak (the listen
+  page now reads both columns for this). `useLoudnessMatch` builds `MediaElementAudioSourceNode → GainNode` on the
+  first Play, only on songs where matching applies, resumes the context on every Play, sets
+  `navigator.audioSession.type = "playback"`, and ramps gain changes over 30 ms. The gain follows the version whose URL
+  is on the element (`srcVersion` from `useFreshAudioUrl`), so a switch changes level when the new audio starts.
+  `crossOrigin="anonymous"` on every `<audio>`. New `Switch` component; the preference lives in `localStorage` via
+  `useSyncExternalStore` (works with storage blocked). Studio-only note names unmeasured versions.
+- **AI got wrong:** the first E2E expected the ceiling to set the target, but two sines at −20 and −2 dBFS hit the
+  +12 dB cap instead; and a "LUFS not in the client page" check matched an unrelated "-2" in the dev HTML (and the
+  page's props aren't in the HTML after a client-side navigation). Both fixed.
+- **Verified here:** `npm run check`, `npm run build`, all 87 E2E against the local stack. The E2E taps the GainNode with an
+  analyser: with `crossorigin` removed it reads RMS 0 (silence) and fails, so it really proves CORS against RustFS.
+  **Not verified:** the Vercel preview (behind Deployment Protection) and production CORS on real R2, desktop Safari,
+  and an iPhone with the silent switch on: RG's checks in #91.
