@@ -1,0 +1,241 @@
+// Loudness for the waveform (ADR 0010, loudness amendment; spike #73; #65). Pure, no DOM: the upload
+// scanner feeds it samples, the server validates with it, and the player turns its output into bar heights.
+//
+// Why loudness and not sample peaks: a limiter keeps a peak near 0 dBFS in almost every slice of a loud
+// master, so peak bars are a flat block. K-weighted loudness (ITU-R BS.1770, the measure behind LUFS)
+// still moves with the song's sections.
+
+/** Stored per-slice loudness bounds (LUFS). −70 means silence (BS.1770's absolute gate). */
+export const LOUDNESS_MIN = -70;
+export const LOUDNESS_MAX = 6;
+/** Stored whole-version sample peak bounds (dBFS, ADR 0010); float WAVs can exceed 0 dBFS. −120 = silence. */
+export const PEAK_DBFS_MIN = -120;
+export const PEAK_DBFS_MAX = 24;
+
+type Biquad = { b0: number; b1: number; b2: number; a1: number; a2: number };
+
+/**
+ * K-weighting as two biquads (a high-shelf of about +4 dB above ~1.7 kHz, then a high-pass at ~38 Hz),
+ * with coefficients derived for any sample rate the way libebur128 (MIT) does it. At 48 kHz they match
+ * BS.1770's table.
+ */
+export function kWeighting(sampleRate: number): { shelf: Biquad; highpass: Biquad } {
+  let f0 = 1681.974450955533;
+  const G = 3.999843853973347;
+  let Q = 0.7071752369554196;
+  let K = Math.tan((Math.PI * f0) / sampleRate);
+  const Vh = Math.pow(10, G / 20);
+  const Vb = Math.pow(Vh, 0.4996667741545416);
+  let a0 = 1 + K / Q + K * K;
+  const shelf = {
+    b0: (Vh + (Vb * K) / Q + K * K) / a0,
+    b1: (2 * (K * K - Vh)) / a0,
+    b2: (Vh - (Vb * K) / Q + K * K) / a0,
+    a1: (2 * (K * K - 1)) / a0,
+    a2: (1 - K / Q + K * K) / a0,
+  };
+  f0 = 38.13547087602444;
+  Q = 0.5003270373238773;
+  K = Math.tan((Math.PI * f0) / sampleRate);
+  a0 = 1 + K / Q + K * K;
+  const highpass = { b0: 1, b1: -2, b2: 1, a1: (2 * (K * K - 1)) / a0, a2: (1 - K / Q + K * K) / a0 };
+  return { shelf, highpass };
+}
+
+/** Mean square (K-weighted, summed over channels) → LUFS, before rounding. −Infinity for digital silence. */
+export const toLufs = (meanSquare: number) => (meanSquare > 0 ? -0.691 + 10 * Math.log10(meanSquare) : -Infinity);
+const fromLufs = (lufs: number) => (lufs > LOUDNESS_MIN ? Math.pow(10, (lufs + 0.691) / 10) : 0);
+
+/** The stored form: clamped to −70…+6 and rounded to 0.1 (ADR 0010). */
+export function roundLoudness(lufs: number): number {
+  const clamped = Number.isFinite(lufs) ? Math.min(LOUDNESS_MAX, Math.max(LOUDNESS_MIN, lufs)) : LOUDNESS_MIN;
+  return Math.round(clamped * 10) / 10;
+}
+
+/**
+ * Per-slice K-weighted energy for one mix, fed in any chunking and channel order. Frame f goes to slice
+ * floor(f · slices / frames), the same as the peaks, so loudness[i] and peaks[i] cover the same audio.
+ * Channel weights are all 1.0 (BS.1770 for L/R; surround weights aren't applied, and our mixes are stereo).
+ *
+ * It also keeps the energy of every 100 ms block, for the version's integrated loudness (#114).
+ *
+ * The scanner calls `sample()` for every channel sample, in order within each channel, and `add()` with
+ * the result; kept as plain arrays and inlined maths because it runs for every sample of a 500 MB file.
+ */
+export class LoudnessMeter {
+  private readonly s: Biquad;
+  private readonly h: Biquad;
+  /** Per channel: shelf x1, x2, y1, y2, then high-pass x1, x2, y1, y2. */
+  private readonly z: Float64Array;
+  private readonly energy: Float64Array;
+  /** K-weighted energy per 100 ms block (BS.1770 gating blocks are 4 of these, hopping by 1). */
+  private readonly blocks: Float64Array;
+  private readonly blockFrames: number;
+  readonly slices: number;
+
+  constructor(
+    sampleRate: number,
+    private readonly channels: number,
+    private readonly frames: number,
+    slices: number,
+  ) {
+    const { shelf, highpass } = kWeighting(sampleRate);
+    this.s = shelf;
+    this.h = highpass;
+    this.z = new Float64Array(channels * 8);
+    this.slices = Math.max(1, Math.min(slices, frames));
+    this.energy = new Float64Array(this.slices);
+    this.blockFrames = Math.max(1, Math.round(sampleRate / 10));
+    this.blocks = new Float64Array(Math.ceil(frames / this.blockFrames));
+  }
+
+  /** The slice a frame belongs to. */
+  slice(frame: number): number {
+    return Math.floor((frame * this.slices) / this.frames);
+  }
+
+  /** One channel's next sample x (−1…1); returns its squared K-weighted value. */
+  sample(channel: number, x: number): number {
+    const { s, h, z } = this;
+    const o = channel * 8;
+    // A NaN or ±Infinity sample (float WAVs from a crashed render) would poison the filter state for the rest
+    // of the file; count it as silence instead.
+    if (!Number.isFinite(x)) x = 0;
+    // Flush values below ~−600 dB to 0: in digital silence the filter state otherwise decays into subnormal
+    // floats, which are many times slower on x86 (2 min of silence took a 30 ms chunk to 130 ms). libebur128
+    // flushes denormals for the same reason.
+    let y1 = s.b0 * x + s.b1 * z[o] + s.b2 * z[o + 1] - s.a1 * z[o + 2] - s.a2 * z[o + 3];
+    z[o + 1] = z[o];
+    z[o] = x;
+    z[o + 3] = z[o + 2];
+    if (y1 < 1e-30 && y1 > -1e-30) y1 = 0;
+    z[o + 2] = y1;
+    let y2 = y1 - 2 * z[o + 4] + z[o + 5] - h.a1 * z[o + 6] - h.a2 * z[o + 7]; // high-pass b = [1, −2, 1]
+    z[o + 5] = z[o + 4];
+    z[o + 4] = y1;
+    z[o + 7] = z[o + 6];
+    if (y2 < 1e-30 && y2 > -1e-30) y2 = 0;
+    z[o + 6] = y2;
+    return y2 * y2;
+  }
+
+  /** For tests: true when every filter's state is exactly 0 (flushed, not decaying through subnormals). */
+  isSettled(): boolean {
+    return this.z.every((v) => v === 0);
+  }
+
+  /** Adds one sample's (or frame's) squared K-weighted value to its slice and its 100 ms block. */
+  add(slice: number, frame: number, energy: number) {
+    this.energy[slice] += energy;
+    this.blocks[Math.floor(frame / this.blockFrames)] += energy;
+  }
+
+  /** For tests: interleaved samples (−1…1), a whole number of frames, starting at `firstFrame`. */
+  push(samples: ArrayLike<number>, firstFrame: number) {
+    const ch = this.channels;
+    for (let i = 0, f = firstFrame; i < samples.length; i += ch, f++) {
+      let e = 0;
+      for (let c = 0; c < ch; c++) e += this.sample(c, samples[i + c]);
+      this.add(this.slice(f), f, e);
+    }
+  }
+
+  /** Per-slice loudness in LUFS, stored form (−70…+6, 0.1 steps). */
+  finish(): number[] {
+    const { frames, slices } = this;
+    // Frames in slice i: those f with i·frames/slices ≤ f < (i+1)·frames/slices.
+    const first = (i: number) => Math.ceil((i * frames) / slices);
+    return Array.from(this.energy, (e, i) => {
+      const count = first(i + 1) - first(i);
+      return roundLoudness(count > 0 ? toLufs(e / count) : -Infinity);
+    });
+  }
+
+  /**
+   * Integrated loudness (ITU-R BS.1770-4): mean energy of 400 ms blocks every 100 ms, gated at −70 LUFS
+   * absolute and then 10 LU below the absolute-gated mean. Stored form (0.1 steps, ≤ +6), or null when
+   * nothing passes the gate (digital silence, or a file shorter than 400 ms).
+   */
+  integrated(): number | null {
+    const { blocks, blockFrames, frames } = this;
+    const n = blocks.length;
+    // Mean square per 100 ms block (the last one may be short).
+    const mean = Array.from(blocks, (e, i) => e / Math.min(blockFrames, frames - i * blockFrames));
+    const windows: number[] = [];
+    for (let i = 0; i + 4 <= n; i++) windows.push((mean[i] + mean[i + 1] + mean[i + 2] + mean[i + 3]) / 4);
+    const absolute = windows.filter((e) => toLufs(e) > LOUDNESS_MIN);
+    if (absolute.length === 0) return null;
+    const threshold = toLufs(absolute.reduce((a, e) => a + e, 0) / absolute.length) - 10;
+    const relative = absolute.filter((e) => toLufs(e) > threshold);
+    const lufs = toLufs(relative.reduce((a, e) => a + e, 0) / relative.length);
+    return lufs > LOUDNESS_MIN ? roundLoudness(lufs) : null;
+  }
+}
+
+/** A whole version's sample peak (max |sample|, linear) → stored dBFS: −120…+24, 0.1 steps; silence is −120. */
+export function toPeakDbfs(peak: number): number {
+  const db = peak > 0 ? 20 * Math.log10(peak) : -Infinity;
+  const clamped = Number.isFinite(db) ? Math.min(PEAK_DBFS_MAX, Math.max(PEAK_DBFS_MIN, db)) : db > 0 ? PEAK_DBFS_MAX : PEAK_DBFS_MIN;
+  return Math.round(clamped * 10) / 10;
+}
+
+/** "−9.4 LUFS · −0.3 dBFS" (song page, members only, #114). Real minus signs, like the design's timecodes. */
+export function formatLoudnessStats(integratedLufs: number | null, samplePeakDbfs: number | null): string {
+  if (samplePeakDbfs === null) return "Not measured";
+  const n = (v: number) => v.toFixed(1).replace("-", "−");
+  const level = integratedLufs === null ? "Silent" : `${n(integratedLufs)} LUFS`;
+  return `${level} · ${n(samplePeakDbfs)} dBFS`;
+}
+
+/** Display constants (ADR 0010): ~400 ms (momentary) window, 8–24 dB adaptive range, 12 % floor. */
+const WINDOW_MS = 400;
+const MIN_SPAN_DB = 8;
+const MAX_SPAN_DB = 24;
+const FLOOR = 0.12;
+
+function quantile(sorted: number[], q: number): number {
+  return sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(q * (sorted.length - 1))))];
+}
+
+/**
+ * Bar heights (0–1) from stored per-slice loudness, for wavesurfer.
+ * 1. Momentary loudness: the energy average of the slices within ~400 ms (the slice alone once slices
+ *    are longer than that, i.e. songs over ~13 min).
+ * 2. A dB window anchored at the mix's own 99th percentile (full height) and reaching down by its spread
+ *    (99th − 5th percentile), kept between 8 and 24 dB: a squashed master gets a narrow window so its
+ *    sections show; the 8 dB minimum stops a steady quiet track's small wobble being stretched into noise.
+ * 3. Mapped to 12–100 %; anything quieter than the window draws at 12 %, silence (≤ −70 LUFS) at 0.
+ * Each mix is scaled to itself: a quiet piece fills the same height as a loud master.
+ */
+export function barHeights(loudness: readonly number[], durationMs: number): number[] {
+  const n = loudness.length;
+  if (n === 0) return [];
+  const sliceMs = durationMs / n;
+  const half = sliceMs > 0 ? Math.max(0, Math.round(WINDOW_MS / sliceMs / 2)) : 0;
+  const energy = loudness.map(fromLufs);
+
+  // Sliding-window mean with a running sum (2,000 slices, so this is cheap either way).
+  const momentary = new Array<number>(n);
+  let sum = 0;
+  let lo = 0;
+  let hi = -1;
+  for (let i = 0; i < n; i++) {
+    const from = Math.max(0, i - half);
+    const to = Math.min(n - 1, i + half);
+    while (hi < to) sum += energy[++hi];
+    while (lo < from) sum -= energy[lo++];
+    const mean = Math.max(0, sum) / (to - from + 1); // max(): float drift can't make silence negative
+    momentary[i] = toLufs(mean);
+  }
+
+  const audible = momentary.filter((d) => d > LOUDNESS_MIN).sort((a, b) => a - b);
+  if (audible.length === 0) return new Array<number>(n).fill(0);
+  const top = quantile(audible, 0.99);
+  const span = Math.min(MAX_SPAN_DB, Math.max(MIN_SPAN_DB, top - quantile(audible, 0.05)));
+  const bottom = top - span;
+  return momentary.map((d) => {
+    if (!(d > LOUDNESS_MIN)) return 0;
+    const t = Math.min(1, Math.max(0, (d - bottom) / span));
+    return Math.round((FLOOR + (1 - FLOOR) * t) * 1000) / 1000;
+  });
+}
