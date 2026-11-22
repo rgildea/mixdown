@@ -62,6 +62,20 @@ test("the meter fills exactly the requested slices, fewer only when the file has
   expect(measure(sine(48000, 0.001, -20), 48000, 2000)).toHaveLength(48);
 });
 
+test("a NaN or Infinity sample (float WAV) doesn't blank the rest of the mix", () => {
+  const bad = sine(48000, 2, -20);
+  bad[2 * 48000] = NaN;
+  bad[2 * 48000 + 3] = Infinity;
+  const loudness = measure(concat(sine(48000, 1, -20), bad), 48000, 30);
+  for (const l of loudness.slice(1)) expect(Math.abs(l - -20)).toBeLessThanOrEqual(0.2);
+});
+
+test("after a long silence the meter reads tone again (filter state flushed to zero, not stuck)", () => {
+  const loudness = measure(concat(sine(48000, 1, -20), new Float32Array(48000 * 2 * 20), sine(48000, 1, -20)), 48000, 220);
+  expect(loudness.slice(20, 200).every((l) => l === -70)).toBe(true);
+  expect(Math.abs(loudness[215] - -20)).toBeLessThanOrEqual(0.1);
+});
+
 test("digital silence is stored as −70 and draws as zero-height bars", () => {
   const loudness = measure(new Float32Array(48000 * 2 * 3), 48000, 300);
   expect(new Set(loudness)).toEqual(new Set([-70]));

@@ -88,15 +88,23 @@ export class LoudnessMeter {
   sample(channel: number, x: number): number {
     const { s, h, z } = this;
     const o = channel * 8;
-    const y1 = s.b0 * x + s.b1 * z[o] + s.b2 * z[o + 1] - s.a1 * z[o + 2] - s.a2 * z[o + 3];
+    // A NaN or ±Infinity sample (float WAVs from a crashed render) would poison the filter state for the rest
+    // of the file; count it as silence instead.
+    if (!Number.isFinite(x)) x = 0;
+    // Flush values below ~−600 dB to 0: in digital silence the filter state otherwise decays into subnormal
+    // floats, which are many times slower on x86 (2 min of silence took a 30 ms chunk to 130 ms). libebur128
+    // flushes denormals for the same reason.
+    let y1 = s.b0 * x + s.b1 * z[o] + s.b2 * z[o + 1] - s.a1 * z[o + 2] - s.a2 * z[o + 3];
     z[o + 1] = z[o];
     z[o] = x;
     z[o + 3] = z[o + 2];
+    if (y1 < 1e-30 && y1 > -1e-30) y1 = 0;
     z[o + 2] = y1;
-    const y2 = y1 - 2 * z[o + 4] + z[o + 5] - h.a1 * z[o + 6] - h.a2 * z[o + 7]; // high-pass b = [1, −2, 1]
+    let y2 = y1 - 2 * z[o + 4] + z[o + 5] - h.a1 * z[o + 6] - h.a2 * z[o + 7]; // high-pass b = [1, −2, 1]
     z[o + 5] = z[o + 4];
     z[o + 4] = y1;
     z[o + 7] = z[o + 6];
+    if (y2 < 1e-30 && y2 > -1e-30) y2 = 0;
     z[o + 6] = y2;
     return y2 * y2;
   }

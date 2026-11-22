@@ -695,6 +695,8 @@ lined up (#2 closed).
   chunks); 4× CPU throttle 98 → 106 ms. Synthetic master vs `ffmpeg ebur128` momentary: median 0.3 LU, p90 1.1 LU (our
   window is slice-aligned and centred, ffmpeg's ends at t).
 - **AI got wrong:** the loudness CHECK required `peaks is not null` without a `loudness is null or` guard, so every
-  row without a waveform failed it (CI pgTAP caught it; this session couldn't run it). A unit test expected the quietest level of a 12 dB spread above the floor; the window is defined so the
+  row without a waveform failed it (CI pgTAP caught it; this session couldn't run it). The bot review found the K-weighting filters decaying into
+  subnormal floats after audio stops: 30 s of tone + 10 min of silence scanned in 9.3 s with 132 ms chunks; flushing
+  tiny state to 0 made it 1.2 s / 18 ms. Also NaN/Infinity samples now count as silence. A unit test expected the quietest level of a 12 dB spread above the floor; the window is defined so the
   5th percentile sits at the floor. Not verified here: `db:test` and E2E (Docker Hub rate-limited the Postgres image in
   this session; CI runs both), and RG's real test file.
