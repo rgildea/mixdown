@@ -25,9 +25,9 @@ existing signed `<audio>` URL. Nobody downloads or decodes the whole file to see
 
 Details:
 - **WAV:** walk the RIFF chunks to `fmt ` and `data` (PCM 8/16/24/32-bit integer, 32/64-bit float, and
-  `WAVE_FORMAT_EXTENSIBLE` wrapping those), then scan the samples in 4 MB `File.slice()` chunks, yielding between chunks. No
+  `WAVE_FORMAT_EXTENSIBLE` wrapping those), then scan the samples in 2 MB `File.slice()` chunks (4 MB before the loudness amendment), yielding between chunks. No
   `decodeAudioData`, constant memory. Duration comes from the header (data bytes ÷ byte rate), so
-  it's exact. Spike: a 300 MB 24-bit stereo WAV took **2.1 s** in Chromium, each chunk ~30 ms
+  it's exact. Spike (peaks only, 4 MB chunks): a 300 MB 24-bit stereo WAV took **2.1 s** in Chromium, each chunk ~30 ms
   (under the 50 ms "long task" line), so the tab stays responsive during the upload.
 - **MP3:** `decodeAudioData` on the file, with the peak loop in slices that yield. Decoding holds the
   whole file as float32 PCM at 44.1 kHz (~21 MB per stereo minute, whatever the bitrate), so the cap is
@@ -83,9 +83,11 @@ the rest was decided at the Week 3 kickoff.
   and `/listen`.
 - **Loudness-matched playback:** gains are computed at read time from the stored numbers, never stored,
   because they change whenever a version is added:
-  - Ceiling `C = −1 dB` (sample peak). Target `T = min over versions of (L_v + C − P_v)`, where `L_v` is
-    `integrated_lufs` and `P_v` is `sample_peak_dbfs`. Gain `g_v = T − L_v`, capped at **+12 dB**. Every version
-    then plays at loudness `T` and none peaks above `C`.
+  - Ceiling `C = −1 dB` (sample peak), boost cap `B = +12 dB`. Target
+    `T = min over versions of min(L_v + C − P_v, L_v + B)`, where `L_v` is `integrated_lufs` and `P_v` is
+    `sample_peak_dbfs`. Gain `g_v = T − L_v`. Because the cap is part of the target, no gain exceeds `B` and
+    every version still plays at loudness `T` with no peak above `C`: a very quiet version lowers `T` for the
+    whole song rather than being left unmatched.
   - Matching **applies only** when a song has 2 or more versions and every version has both numbers.
     Otherwise every version plays at its real level, and the engineer sees a note naming the unmeasured
     version. No backfill: re-uploading a version measures it.
@@ -98,8 +100,9 @@ the rest was decided at the Week 3 kickoff.
     (autoplay rules). The browser can't unplug an element from Web Audio, so turning the toggle off sets
     the gain to 0 dB. Where `navigator.audioSession` exists (Safari), set its `type` to `"playback"` so the
     iPhone silent switch doesn't mute Web Audio.
-  - The audio element gets `crossorigin="anonymous"`: Web Audio only receives a cross-origin file's samples
-    when it was fetched with CORS (otherwise the graph outputs silence, with no error). See ADR 0003.
+  - The audio element gets `crossorigin="anonymous"` on **every** song, matched or not, so there's one playback
+    path: Web Audio only receives a cross-origin file's samples when it was fetched with CORS (otherwise the
+    graph outputs silence, with no error). See ADR 0003.
 
 ## Alternatives considered
 - **Decode in the browser on every view** (cut-list fallback in #9): the viewer downloads all 300 MB
@@ -128,9 +131,10 @@ the rest was decided at the Week 3 kickoff.
   Uploads from before the amendment draw from peaks and turn matching off for their song until re-uploaded.
 - Values are supplied by the engineer's browser, like peaks: a wrong value only mis-levels or misdraws that
   studio's own song, within the CHECK bounds.
-- Matched playback depends on R2 answering CORS for the page's origin: a missing origin makes the audio fail to
-  load (the existing error path), so adding a production domain must update the bucket CORS (ADR 0003, #16).
-- Later, if needed: a Web Worker for the scan (only if the 30 ms chunks prove janky on slow laptops),
+- **All playback** now depends on R2 answering CORS for the page's origin (as uploads already do): a missing origin
+  makes the audio fail to load on every song (the existing error path), so adding a production domain must update
+  the bucket CORS (ADR 0003, #16).
+- Later, if needed: a Web Worker for the scan (only if the ~2 MB chunks prove janky on slow laptops),
   more peak resolution for zoom, and RF64 for WAVs over 4 GB (above our 500 MB limit anyway).
 
 ## Changelog
@@ -140,4 +144,4 @@ the rest was decided at the Week 3 kickoff.
 | 2026-11-21 | Accepted by Ryan as drafted. | — |
 | 2026-11-21 | Body updated to what shipped: RIFF chunk walk, 8-bit and 64-bit float WAV, `waveform` argument shape, peak rounding, MP3 cap 20 MB with yielding, 10 s scan grace, null-duration note for #46. | Bot review of PR #60 (MP3 decode could freeze/crash the tab; 1e-50 failed the insert; ADR drifted from code). |
 | 2026-11-21 | MP3 cap changed from 20 MB file size to 300 MB estimated decoded size (~14 min), from the metadata duration. Later issue #63 for server-side peaks. | Bot re-review of PR #60: a size cap doesn't bound decoded memory (a 20 MB 128 kbps stereo MP3 decodes to ~460 MB). Ryan chose this fix for now. |
-| 2026-11-22 | Loudness amendment: per-slice K-weighted `loudness`, `integrated_lufs` and `sample_peak_dbfs` measured in the scanner (2 MB chunks); loudness-based bars; loudness-matched playback via Web Audio with a −1 dB ceiling, +12 dB cap, toggle on by default, only for songs with 2+ measured versions. Decided by Ryan at the Week 3 kickoff. | #65 (flat waveform on loud masters), #91 (fair A/B between versions); spike #73. Ryan decided no playback spike was needed. |
+| 2026-11-22 | Loudness amendment: per-slice K-weighted `loudness`, `integrated_lufs` and `sample_peak_dbfs` measured in the scanner (2 MB chunks); loudness-based bars; loudness-matched playback via Web Audio with a −1 dB ceiling, +12 dB cap built into the target, `crossorigin` on every song, toggle on by default, only for songs with 2+ measured versions. Decided by Ryan at the Week 3 kickoff (PR #112). | #65 (flat waveform on loud masters), #91 (fair A/B between versions); spike #73. Ryan decided no playback spike was needed. Bot review of PR #112: the cap broke matching, and the `crossorigin` scope was unclear. |

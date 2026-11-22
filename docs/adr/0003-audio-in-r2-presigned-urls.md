@@ -41,9 +41,9 @@ Details:
   (localhost, production, Vercel previews). CORS is not the security layer; signatures are.
   Every origin the app is served from must be listed exactly (apex and `www.` separately); a new production
   domain (#16) means updating `infra/` and the bucket, or uploads and playback fail.
-- The audio element sets `crossorigin="anonymous"`, so GETs are CORS requests. That's required for
-  loudness-matched playback through Web Audio (ADR 0010), which receives silence from a cross-origin file
-  fetched without CORS.
+- The audio element sets `crossorigin="anonymous"` on every song, so GETs are CORS requests. That's required
+  for loudness-matched playback through Web Audio (ADR 0010), which receives silence from a cross-origin file
+  fetched without CORS. So playback, like upload, fails on any origin missing from the bucket CORS.
 - Object key: `{workspace_id}/{song_id}/v{n}-{uuid}.{ext}`. Original filename lives only in the DB.
 - Library: `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner`, endpoint
   `https://<account_id>.r2.cloudflarestorage.com`.
@@ -73,4 +73,4 @@ Details:
 | 2026-11-19 | Rewritten for R2: presigned PUT/GET, server checks ownership, single PUT, 500 MB limit (`52e185f`). | Follows the R2 decision in 0002. Multipart deferred until real uploads fail. |
 | 2026-11-19 | Amended after the PR #34 review: type decided by extension; **Content-Type signed** (`signableHeaders`); upload requires the song in the user's *own* workspace; a duplicate finish counts as success; key prefix `{workspace_id}` (PR #34). | A probe showed the SDK signs only Content-Length by default. The independent review found that read access was being treated as upload permission. |
 | 2026-11-21 | Playback re-signing: the player keeps its URL for the page view and re-signs via `GET /api/mixes/:versionId/playback` (same RLS-checked read) before the 1 h expiry or after a load error; any readable version, so clients can play every version of a shared song (PR #74). | #72: a re-render's new URL reloaded the player and stopped playback; freezing the URL then needed a way to renew it without a reload. |
-| 2026-11-22 | Audio element uses `crossorigin="anonymous"`; CORS origins must list every serving domain exactly. Bucket CORS unchanged (production is on `*.vercel.app`). | Loudness-matched playback (ADR 0010 amendment, #91) routes audio through Web Audio, which needs CORS-fetched media. |
+| 2026-11-22 | Audio element uses `crossorigin="anonymous"`; CORS origins must list every serving domain exactly. Bucket CORS unchanged (production is on `*.vercel.app`) (PR #112). | Loudness-matched playback (ADR 0010 amendment, #91) routes audio through Web Audio, which needs CORS-fetched media. |
