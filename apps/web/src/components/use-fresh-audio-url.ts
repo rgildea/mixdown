@@ -19,7 +19,8 @@ const RETRY_GAP_MS = 30_000;
  *
  * `loaded` is the version the element is playing: during a switch it still names the old one, so the caller
  * can hold off posting. If the new version's URL can't be signed, nothing changes on the element and
- * `onSwitchFailed` gets the version still playing, so the caller can switch back (PR #140 review).
+ * `onSwitchFailed` gets the version the element holds, so the caller can switch back (PR #140 review).
+ * `onSwitched` runs once a picked version has loaded and its position is back.
  *
  * `restoring` is true while the position is being put back, so the caller can ignore that seek.
  */
@@ -27,16 +28,17 @@ export function useFreshAudioUrl(
   audioRef: RefObject<HTMLAudioElement | null>,
   versionId: string,
   initialUrl: string,
-  onSwitchFailed?: (playingVersionId: string) => void,
+  on: { onSwitchFailed?: (playingVersionId: string) => void; onSwitched?: (versionId: string) => void } = {},
 ) {
   const [src, setSrc] = useState(initialUrl);
   const [failed, setFailed] = useState(false);
   const restoring = useRef(false);
   const [loaded, setLoaded] = useState(versionId);
-  const onSwitchFailedRef = useRef(onSwitchFailed);
+  const loadedRef = useRef(versionId);
+  const onRef = useRef(on);
   useEffect(() => {
-    onSwitchFailedRef.current = onSwitchFailed;
-  }, [onSwitchFailed]);
+    onRef.current = on;
+  });
   // The version `src` belongs to; when the caller switches, it no longer matches `versionId`.
   const srcVersion = useRef(versionId);
   // Where to put the playhead after a switch. Kept across a switch that's overtaken by another one (clicking
@@ -62,6 +64,24 @@ export function useFreshAudioUrl(
       pending = null;
     }
 
+    /** The swapped-in URL has loaded: put the carried position and play state back. */
+    function finish() {
+      if (!audio) return;
+      const c = carry.current;
+      carry.current = null;
+      const switched = loadedRef.current !== versionId;
+      loadedRef.current = versionId;
+      setLoaded(versionId);
+      if (c) {
+        restoring.current = true;
+        audio.addEventListener("seeked", () => (restoring.current = false), { once: true });
+        // A shorter version: stop at its end rather than past it.
+        audio.currentTime = Number.isFinite(audio.duration) ? Math.min(c.at, audio.duration) : c.at;
+        if (c.play) audio.play().catch(() => {});
+      }
+      if (switched) onRef.current.onSwitched?.(versionId);
+    }
+
     async function refresh() {
       if (busy || !audio) return;
       busy = true;
@@ -75,18 +95,11 @@ export function useFreshAudioUrl(
         if (cancelled) return;
         signedAt = Date.now();
         // Read at the swap, not before the fetch: the old URL kept playing meanwhile.
-        const { at, play } = carry.current ?? { at: audio.currentTime, play: wantPlaying };
-        carry.current = { at, play };
+        carry.current ??= { at: audio.currentTime, play: wantPlaying };
         srcVersion.current = versionId;
         onLoaded = () => {
           settle();
-          carry.current = null;
-          setLoaded(versionId);
-          restoring.current = true;
-          audio.addEventListener("seeked", () => (restoring.current = false), { once: true });
-          // A shorter version: stop at its end rather than past it.
-          audio.currentTime = Number.isFinite(audio.duration) ? Math.min(at, audio.duration) : at;
-          if (play) audio.play().catch(() => {});
+          finish();
         };
         audio.addEventListener("loadedmetadata", onLoaded, { once: true });
         pending = url;
@@ -98,10 +111,16 @@ export function useFreshAudioUrl(
         console.error(e);
         settle();
         if (!cancelled) {
-          carry.current = null;
-          // A switch that never reached the element: the old version still plays, so go back to it.
-          if (srcVersion.current !== versionId && onSwitchFailedRef.current) onSwitchFailedRef.current(srcVersion.current);
-          else setFailed(true);
+          // A switch that never reached the element: go back to the version it holds. If that one is still
+          // loading (a quick second switch overtook it), keep the carried position for it.
+          const onFail = onRef.current.onSwitchFailed;
+          if (srcVersion.current !== versionId && onFail) {
+            if (srcVersion.current === loadedRef.current) carry.current = null;
+            onFail(srcVersion.current);
+          } else {
+            carry.current = null;
+            setFailed(true);
+          }
         }
       }
     }
@@ -134,6 +153,22 @@ export function useFreshAudioUrl(
     audio.addEventListener("error", onError);
     // A version switch: swap to its URL now.
     if (srcVersion.current !== versionId) void refresh();
+    // Back on a version whose URL is on the element but hasn't finished loading (its listener went with the
+    // switch that overtook it): finish it when it loads.
+    else if (loadedRef.current !== versionId) {
+      if (audio.readyState >= HTMLMediaElement.HAVE_METADATA) finish();
+      else {
+        busy = true;
+        // That URL failing counts as this swap failing (onError), including a failure before this effect ran.
+        pending = audio.currentSrc;
+        onLoaded = () => {
+          settle();
+          finish();
+        };
+        audio.addEventListener("loadedmetadata", onLoaded, { once: true });
+        if (audio.error) onError();
+      }
+    }
     // The element may have failed before this effect ran (an expired URL on a restored tab).
     else if (audio.error) onError();
     return () => {
