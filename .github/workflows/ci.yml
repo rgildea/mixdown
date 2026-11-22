@@ -15,10 +15,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# A new push cancels the run still going for the previous push on the same branch.
+# On a PR, a new push cancels the run still going for the previous one. On main every commit keeps its
+# run, so a red main points at the merge that broke it.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
