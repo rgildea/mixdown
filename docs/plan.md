@@ -33,12 +33,65 @@ If you know in advance a week will be lost, move the date now, not later.
 ## How work is tracked
 - **Milestones** = weeks. **Issues** = one session-sized task (≈1–3 h) with a
   "Done when" checklist. Issue template: *What / Out of scope / Done when*.
-- **Labels:** `type:feature`, `type:bug`, `type:chore`, `type:docs`, `later`, `needs-adr`, `blocked`.
+- **Labels**, by group (one from each group that applies):
+  - **Type:** `type:feature`, `type:bug`, `type:chore`, `type:docs`, `epic`. Every issue has one.
+  - **Priority:** every open issue except epics, set at triage.
+    - `p1`: next up. The next milestone or the first real client depends on it.
+    - `p2`: soon, within ~2–3 weeks.
+    - `p3`: someday. Fine to stay parked; close freely.
+  - **Severity:** bugs only, set at triage.
+    - `sev:high`: security hole, data loss, or the v1 loop broken on production. Always `p1`, fixed this week
+      whatever the plan.
+    - `sev:medium`: a feature broken or wrong, with a workaround.
+    - `sev:low`: cosmetic or rare.
+  - **State:** `later` (parked: no milestone), `needs-adr`, `blocked`, `ready` (passed the Definition of Ready
+    at kickoff; only Ryan adds it).
 - **Later list:** [`label:later`](../../../issues?q=is%3Aopen+label%3Alater), with no milestone.
-  Triage at the Sunday check-in: pull at most one into the next week, close the rest freely.
+  Triaged at every weekly review (step 4 below), never at kickoff.
+- **Triage filters** (bookmark these):
+  - [Needs priority](../../../issues?q=is%3Aissue+is%3Aopen+-label%3Aepic+-label%3Ap1+-label%3Ap2+-label%3Ap3):
+    `is:issue is:open -label:epic -label:p1 -label:p2 -label:p3`
+  - [Bugs without a severity](../../../issues?q=is%3Aissue+is%3Aopen+label%3Atype%3Abug+-label%3Asev%3Ahigh+-label%3Asev%3Amedium+-label%3Asev%3Alow):
+    `is:issue is:open label:type:bug -label:sev:high -label:sev:medium -label:sev:low`
+  - [Backlog by priority](../../../issues?q=is%3Aissue+is%3Aopen+label%3Alater+sort%3Aupdated-asc): `is:issue is:open
+    label:later sort:updated-asc`, oldest-touched first, to re-check `p1`/`p2`.
+  Both "needs" filters should be empty when triage is done.
 - Branch per issue (`w1/2-magic-link-auth`), PR body says `Closes #N`, Vercel preview per PR.
 
-## Weekly check-in (Sunday, 15 min, appended to NOTES.md)
+## Weekly rhythm
+Two meetings, kept separate: the **review** closes a week, triages the backlog and decides what goes into the next
+milestone; the **kickoff** opens a week and sets its goal and how to get there (ADRs, stories, ready). Kickoff doesn't reopen the Later list: an idea
+that comes up there becomes a `later` issue and waits for the next review.
+
+## Weekly review (Sunday, 15–20 min, appended to NOTES.md as the week's check-in)
 1. What did I ship? (link)
-2. What's next week's one goal?
-3. What am I cutting?
+2. What did I cut or move to Later?
+3. What slowed me down?
+4. **Triage.** Work through the two "needs" filters above until both are empty, then the backlog filter:
+   - Close what no longer matters (reason "not planned"), and merge duplicates.
+   - Give every issue a priority, and every bug a severity. Anything the next milestone depends on is `p1`,
+     whatever its age.
+   - Pull into next week what fits its 8–10 h budget alongside the epic: give it the next milestone and drop
+     `later`. No fixed limit. Record what was pulled in and why in the check-in.
+
+The review doesn't set next week's goal; the kickoff does.
+
+## Weekly kickoff (start of the week, before any story work, ~30 min)
+Input: the milestone (its epic plus what the review pulled in). Output: the week's one goal and an ordered list of
+`ready` stories in the milestone.
+0. **Set the week's one goal**, in one sentence, from the milestone. Write it in the epic's description.
+1. **ADR review.** For the week's epic and pull-ins:
+   - Every `needs-adr` issue they depend on gets an ADR drafted (status Proposed) and decided by Ryan, or its
+     stories wait for a later week.
+   - Re-read the accepted ADRs they touch. If the week's work changes one, amend it now (body + changelog row).
+2. **Break the epic into stories.** One issue per session-sized story (≈1–3 h), from the Feature / task template,
+   in the week's milestone, linked from the epic's checklist. A spike comes first wherever a product or technical
+   question is still open. Bigger than ~3 h: split it.
+3. **Review the stories and mark them ready.** Ryan reads each one and adds `ready` when it meets the
+   Definition of Ready:
+   - *What*, *Out of scope* and *Done when* are filled in, and every *Done when* box can be checked by a test or
+     on production.
+   - Its ADRs are accepted and its spikes are closed; no `needs-adr` or `blocked` label.
+   - UX that matters is decided (or the story says "propose first").
+   - It fits one session (≈1–3 h).
+4. **Order them** (dependencies first) in the epic's checklist. AI sessions take the first `ready` story in order.

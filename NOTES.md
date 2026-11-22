@@ -38,7 +38,8 @@ decided. Raw material for the Week 6 write-up and interviews. Keep entries short
   plumbing across ~60 dependencies before any product feature. This time: managed services, own only the product.
 
 ## Weekly check-ins
-<!-- Sunday: What shipped (link)? What did I cut? What slowed me down? Next week's one goal? -->
+<!-- Weekly review, Sunday (docs/plan.md): What shipped (link)? What did I cut? What slowed me down? Triage (close,
+     priority + severity, pull into the next milestone what fits). The week's goal is set at kickoff, not here. -->
 
 ### Week 1 check-in (Foundation), 2026-11-20
 **1. What shipped?** https://mixdown-three.vercel.app/
@@ -82,6 +83,66 @@ is the 15-minute check that anonymous sign-ins work with signups disabled.
 
 **Also for Week 2:** the 1-hour old-repo lessons review (#3), still open. The Week 4 client project is
 lined up (#2 closed).
+
+### Week 2 check-in (Core loop), 2026-11-21
+**1. What shipped?** https://mixdown-three.vercel.app/
+- **The v1 loop:** an engineer makes a share link; the client opens it with no account (one click on
+  **Listen** → anonymous session → grant), sees a waveform and leaves comments pinned to timestamps or on the
+  whole mix; the engineer sees them on the song page, and clicking a pin seeks there.
+- Invite-only moved into the database (`private.invites` + `guard_auth_users`, fails closed), so signups and
+  anonymous sign-ins could be turned on safely. Invite = allowlist + account in one step.
+- Share links: one active per song, re-copyable, revocable; revoking cuts the client off from audio and comments.
+- Waveform from 2,000 peaks measured in the engineer's browser during upload (ADR 0010): shows instantly, and
+  the audio still streams by range requests. A 300 MB WAV uploads with no visible jank.
+- Comments post in the background: playback never stops, and an expired audio URL is re-signed in place (#72).
+- Engineer profiles with a display name, and a **Studio** badge on engineer comments set by the database, so a
+  client can't pass as the studio (ADR 0011, #69, #70).
+- The "Control room" design system: dark-first with an equal light theme, tokens and our own components.
+- A review bot we can trust: project-specific prompt, Opus, every push re-reviewed, canary-tested on #55
+  (caught 3 of 3 planted bugs). A developer guide (`docs/development.md`) and a refreshed README.
+- Spike: a loudness-based waveform (#73) shows the sections a loud master's peaks hide; the decision is on #65.
+- Tests: pgTAP 19 → 145, Playwright 30 → 71. Every new policy mutation-checked (a loosened policy fails a test).
+- 10 feature PRs merged (#50, #52, #57, #60, #68, #74, #98, plus #56 share-URL fix, #58 + #66 design), the review
+  CI (#54), 2 spikes (#49, #96) and 3 docs PRs (#84, #97, #100).
+- **The loop works end to end on production** (#47): Ryan ran the checklist by hand; Claude ran it again from the
+  desktop app's browser (engineer UI + client via the raw API, Studio badge spoofing refused, revoke). Results on #47.
+
+**2. What did I cut or move to Later?**
+- Cut from #46 on purpose: no Realtime (refresh to see others' new comments), no editing or deleting comments.
+- **Pulled forward from Later:** visual design (#28), engineer profile (#70) and the Studio badge (#69). Three, not
+  one, and the week still finished early. #17 (dark mode) closed by the design system.
+- The Later list grew from 17 to 43: Week 2 follow-ups (#53, #59, #61, #63, #64, #67, #71), profile ideas (#75–#83),
+  and Ryan's Week 3+ brainstorm (#85–#95: roles, versions, current version, approval, downloads, payment gate).
+- Open bug carried over: a red error flickers on the share page for a signed-in engineer (#62).
+
+**3. What slowed me down?**
+- **Ryan:** not much. Lots of short check-ins on parallel work by Claude, so they were easy hours.
+- Supabase's global "signups off" also blocks anonymous sign-ins, which share links need. A spike and two probes
+  before choosing the DB allowlist.
+- Security holes that only show up from the raw API: an allowlisted email could be claimed with a password
+  signup; a member could un-revoke a link; anonymous sign-in in a Server Action put every client behind one
+  shared 30/hour limit. Found by the independent review and the bot, not by the AI that wrote the code.
+- Hosted migrations lag behind `main`: each merge needs a manual `db push` from the Mac, so production (and the
+  run-through) waits on it.
+- Review loops: the bot found real bugs on every feature PR, but on a docs PR (#84) it took three rounds of lows.
+- AI mistakes I had to catch: two more vacuous tests (an "attack" that inserted nothing), a songs policy that broke
+  `insert … returning`, a silent `localhost` fallback in production share links (I found it on production), size caps
+  that didn't bound decoded memory, `on delete cascade` that would have erased client comments, an auth test with
+  random ids that couldn't fail, a CSRF check that assumed `nextUrl.origin` is the browser's host, and work started
+  on a tool-named branch. Playback stopping on post (#72) was a gap in my own spec.
+- **Time:** about 6 hours (budget 8–10 h). Done in 2 days, two weeks ahead of the Dec 6 milestone.
+
+**4. Triage** (43 open `later` issues; decided by Ryan)
+- **Into Week 3:** #87 (listen to any version), #90 (current version), #93 (approve a version): the detailed stories
+  for epic #10. #71 (CI on every push) and #79 (email notification settings, alongside alerts). #65: implement the
+  loudness-based waveform from spike #73 (needs the ADR 0010 amendment the spike proposed).
+- **Stays Later:** #63 (server-side peaks job). #93 still depends on spike #95 and the roles ADR #85, both Later.
+- **Process changes from this review:** no fixed pull-in limit (pull in what fits the budget); the week's goal is
+  set at the kickoff, not here; a weekly kickoff (ADRs, stories, `ready`); triage assigns priority and, for bugs,
+  severity (`docs/plan.md`).
+- Open: #62 (share-page error flash) has no milestone yet.
+
+**The goal for Week 3** is set at the Week 3 kickoff.
 
 ## 2026-11-19: Issue #4, magic-link auth (Claude Code)
 - **Asked:** Build #4: invite-only magic-link login, callback, sign-out, protected `/songs`.
@@ -470,3 +531,20 @@ lined up (#2 closed).
 - **AI got wrong / limits:** competitor sites were blocked from the cloud container, so pages were read through a web
   fetch tool; some facts come from third-party listings or competitors' posts (marked). Mixup's "starred current
   version" wasn't found on its public pages. No trial accounts used.
+
+## W2 S6: Production run-through + Week 2 review (#47)
+- **Asked (Ryan):** start #47 (plan first), draft the check-in, then run the Week 2 review; along the way add a Later
+  triage step, a weekly kickoff, priority/severity labels, and fix the bot's lows on the dev-guide PR #84.
+- **Decided (Ryan):** review and kickoff are separate; the week's goal is set at kickoff; no pull-in limit; triage sets
+  `p1`–`p3` and, for bugs, `sev:*`; `ready` gates story work; GitHub's default labels replaced by `type:*` and close
+  reasons. Week 3 gets #87, #90, #93, #71, #79 and #65 (loudness waveform); #63 stays Later; #62 unplanned.
+- **Done:** every open issue labelled (type, needs-adr, priority; #62 sev:low); both triage filters empty.
+- **Production run (Claude):** from the Claude desktop app's built-in browser on Ryan's Mac, after he signed it in. The
+  cloud session can't reach production (egress proxy). Generated the test WAV in the page and set it on the file input,
+  so no real music was used. The client side ran through the raw API with an in-memory anonymous session, because the
+  built-in browser has one cookie jar and the engineer had to stay signed in.
+- **AI got wrong:** advised Ryan to run `migration repair` after a hand-run migration without first checking that hosted
+  matched the file (the bot caught it on #84). Lost the client's token on a page reload, so "the existing client is cut
+  off after revoke" wasn't checked on production (pgTAP covers it). First suggested closing #65 as a duplicate of #73;
+  the spike made #65 the decision issue instead.
+- Not verified: the home page's new line visually (needs the local stack); the client UI on production by Claude.
