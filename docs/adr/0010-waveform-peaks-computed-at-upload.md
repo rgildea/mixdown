@@ -1,8 +1,8 @@
-# 0010. Waveform peaks and duration computed in the browser at upload, stored on the mix version
+# 0010. Waveform peaks, loudness and duration computed in the browser at upload, stored on the mix version
 
 - Status: Accepted
 - Date: 2026-11-21
-- Decided by: Ryan (accepted as drafted, 2026-11-21)
+- Decided by: Ryan (accepted as drafted, 2026-11-21; loudness amendment decided at the Week 3 kickoff, 2026-11-22)
 
 ## Context
 Week 2 needs a waveform on the song page and on the client's listen page (#45), and Week 2 S5 pins
@@ -53,6 +53,54 @@ Details:
   `media: <the audio element>`, `peaks`, `duration`, click and drag to seek. The `<audio controls>` stays
   as the keyboard- and screen-reader-accessible control.
 
+### Loudness (amendment, Week 3: #65 waveform, #91 loudness-matched playback)
+Sample peaks make a limited master a flat block (#65), and switching versions needs every version at the
+same loudness (#91). Spike #73 (`docs/spikes/2026-11-21-loudness-waveform/`) settled the measurement;
+the rest was decided at the Week 3 kickoff.
+
+- **Scanner:** the same pass that computes peaks also accumulates, per slice, the **K-weighted** mean
+  square (ITU-R BS.1770, channel weights 1.0), plus **integrated loudness** (BS.1770 gating: 400 ms
+  blocks every 100 ms, −70 LUFS absolute and −10 LU relative gates) and the **sample peak** of the whole
+  version (max |sample| over all channels, before rounding). Our own ~40 lines, no dependency; K-weighting
+  coefficients are derived per sample rate as libebur128 does. WAV chunks drop from 4 MB to **2 MB**, so no
+  chunk passes ~50 ms (the spike measured 50–60 ms at 4 MB). No Web Worker yet. MP3s are measured from the
+  decoded audio, within the same ~14 min cap.
+- **Sample peak, not true peak.** True peak (4× oversampling) costs several times the scan and would need
+  a Worker. The −1 dB ceiling below covers typical intersample overs. True peak comes with server-side
+  analysis (#63, `ffmpeg ebur128`), in a new column, without changing this one.
+- **Schema (new migration):** three nullable columns on `mix_versions`, `CHECK`-bounded like `peaks`,
+  same RLS as the row (written only at insert):
+  - `loudness real[]`: per-slice loudness in LUFS, rounded to 0.1, clamped to −70…+6 (−70 = silence), the
+    same length as `peaks`.
+  - `integrated_lufs real`: −70…+6, rounded to 0.1; null when the whole version is below the gate.
+  - `sample_peak_dbfs real`: −120…+24 (float WAVs can exceed 0 dBFS), rounded to 0.1.
+  `finishUpload`'s `waveform` argument gains `loudness`, `integratedLufs` and `samplePeakDbfs`, validated
+  like `peaks` (type, range, `loudness.length === peaks.length`). Invalid values are dropped, never fail the upload.
+- **Waveform display:** one pure function turns `loudness` into bar heights: energy average over ~400 ms
+  of neighbouring slices, then a dB window from the track's 99th percentile down 8–24 dB (sized to its
+  spread), mapped to 12–100 %, 0 for silence. Each mix is scaled to itself, and playback gain never changes
+  the bars. With `loudness` null (older uploads), bars come from `peaks` as before. Same on the song page
+  and `/listen`.
+- **Loudness-matched playback:** gains are computed at read time from the stored numbers, never stored,
+  because they change whenever a version is added:
+  - Ceiling `C = −1 dB` (sample peak). Target `T = min over versions of (L_v + C − P_v)`, where `L_v` is
+    `integrated_lufs` and `P_v` is `sample_peak_dbfs`. Gain `g_v = T − L_v`, capped at **+12 dB**. Every version
+    then plays at loudness `T` and none peaks above `C`.
+  - Matching **applies only** when a song has 2 or more versions and every version has both numbers.
+    Otherwise every version plays at its real level, and the engineer sees a note naming the unmeasured
+    version. No backfill: re-uploading a version measures it.
+  - Where it applies, a toggle in the player, **on by default** for clients and engineers alike, shows the
+    applied offset (e.g. "Matched −4.2 dB") and is remembered per browser (`localStorage`). Off = 0 dB gain.
+    The engineer also sees each version's LUFS and peak. Songs where matching doesn't apply show no toggle.
+  - Gain is applied with **Web Audio**: `MediaElementAudioSourceNode` → `GainNode` → destination, because
+    `volume` can't exceed 1 and iOS ignores it. The graph is built only on songs where matching applies
+    (others keep the plain element), and the `AudioContext` starts or resumes on the first press of Play
+    (autoplay rules). The browser can't unplug an element from Web Audio, so turning the toggle off sets
+    the gain to 0 dB. Where `navigator.audioSession` exists (Safari), set its `type` to `"playback"` so the
+    iPhone silent switch doesn't mute Web Audio.
+  - The audio element gets `crossorigin="anonymous"`: Web Audio only receives a cross-origin file's samples
+    when it was fetched with CORS (otherwise the graph outputs silence, with no error). See ADR 0003.
+
 ## Alternatives considered
 - **Decode in the browser on every view** (cut-list fallback in #9): the viewer downloads all 300 MB
   before the waveform appears, and decoded 18 min stereo float audio is ~400 MB of RAM, enough to kill a
@@ -76,6 +124,12 @@ Details:
 - Week 3 versions reuse the same upload step, so every new version gets peaks for free.
 - Ryan's preference was server-side peaks; this ADR is the Week 2 step. **#63** (later, needs an ADR)
   tracks an async server job that measures every format with no size or length limit.
+- Loudness adds ~24 bytes plus ~8 KB per version, and about 1 s to a 300 MB scan on a desktop CPU (spike #73).
+  Uploads from before the amendment draw from peaks and turn matching off for their song until re-uploaded.
+- Values are supplied by the engineer's browser, like peaks: a wrong value only mis-levels or misdraws that
+  studio's own song, within the CHECK bounds.
+- Matched playback depends on R2 answering CORS for the page's origin: a missing origin makes the audio fail to
+  load (the existing error path), so adding a production domain must update the bucket CORS (ADR 0003, #16).
 - Later, if needed: a Web Worker for the scan (only if the 30 ms chunks prove janky on slow laptops),
   more peak resolution for zoom, and RF64 for WAVs over 4 GB (above our 500 MB limit anyway).
 
@@ -86,3 +140,4 @@ Details:
 | 2026-11-21 | Accepted by Ryan as drafted. | — |
 | 2026-11-21 | Body updated to what shipped: RIFF chunk walk, 8-bit and 64-bit float WAV, `waveform` argument shape, peak rounding, MP3 cap 20 MB with yielding, 10 s scan grace, null-duration note for #46. | Bot review of PR #60 (MP3 decode could freeze/crash the tab; 1e-50 failed the insert; ADR drifted from code). |
 | 2026-11-21 | MP3 cap changed from 20 MB file size to 300 MB estimated decoded size (~14 min), from the metadata duration. Later issue #63 for server-side peaks. | Bot re-review of PR #60: a size cap doesn't bound decoded memory (a 20 MB 128 kbps stereo MP3 decodes to ~460 MB). Ryan chose this fix for now. |
+| 2026-11-22 | Loudness amendment: per-slice K-weighted `loudness`, `integrated_lufs` and `sample_peak_dbfs` measured in the scanner (2 MB chunks); loudness-based bars; loudness-matched playback via Web Audio with a −1 dB ceiling, +12 dB cap, toggle on by default, only for songs with 2+ measured versions. Decided by Ryan at the Week 3 kickoff. | #65 (flat waveform on loud masters), #91 (fair A/B between versions); spike #73. Ryan decided no playback spike was needed. |
