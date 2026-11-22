@@ -142,7 +142,7 @@ export function MixReview({
   const matchApplies = versions.length > 1 && versions.every((v) => typeof v.gain_db === "number");
   const matchOn = useSyncExternalStore(subscribeMatch, readMatchSnapshot, () => true);
   const playingGain = versions.find((v) => v.id === srcVersion)?.gain_db ?? 0;
-  useLoudnessMatch(audioRef, matchApplies ? (matchOn ? playingGain : 0) : null);
+  const { unmatched } = useLoudnessMatch(audioRef, matchApplies ? (matchOn ? playingGain : 0) : null);
   const note = unmeasured ? unmeasuredNote(unmeasured) : null;
   const [byVersion, setByVersion] = useState(() =>
     Object.fromEntries(Object.entries(initial).map(([id, cs]) => [id, cs.toSorted(byTimeline)])),
@@ -289,8 +289,12 @@ export function MixReview({
             {matchApplies && (
               <Switch checked={matchOn} onCheckedChange={writeMatch} data-testid="match-loudness">
                 Match loudness
-                <span className={cx("font-mono text-xs font-medium", matchOn ? "text-accent-text" : "text-subtle")}>
-                  {matchOn ? formatGainDb(mix.gain_db ?? 0) : "real level"}
+                <span
+                  className={cx("font-mono text-xs font-medium", matchOn && !unmatched ? "text-accent-text" : "text-subtle")}
+                  // The browser hasn't let the audio through the gain yet (no tap on the player): say what's heard.
+                  title={matchOn && unmatched ? "Tap the player to match" : undefined}
+                >
+                  {matchOn && !unmatched ? formatGainDb(mix.gain_db ?? 0) : "real level"}
                 </span>
               </Switch>
             )}

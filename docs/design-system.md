@@ -200,7 +200,8 @@ its label in `text-sm`. Off: `surface-sunken` track, `line-strong` ring, `subtle
 `accent-line` ring, `accent-text` knob (amber as a state, like the Current tag, never a primary action). The global
 focus ring applies. **Match loudness** (#91) is its first use: right-aligned on the version switcher's row (wrapping
 under it on a phone), only on songs where loudness matching applies (2+ versions, all measured). After the label, the
-version's offset in mono `text-xs font-medium` `accent-text` ("−4.2 dB"), or "real level" in `subtle` when off. Where
+version's offset in mono `text-xs font-medium` `accent-text` ("−4.2 dB"), or "real level" in `subtle` when off, or while the browser hasn't yet let the audio through the gain (no press in
+the player yet). Where
 an unmeasured (or silent) version keeps matching off, the studio sees a `text-sm` `subtle` note with a 2 px
 `line-strong` left rule naming it; clients see nothing. Approved mockup: variant A in #91 (`docs/specs/91-loudness-match/`).
 

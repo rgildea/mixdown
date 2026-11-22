@@ -301,9 +301,8 @@ export function unmeasuredNote({ unmeasured, silent }: { unmeasured: readonly nu
   const parts: string[] = [];
   if (unmeasured.length > 0) {
     const one = unmeasured.length === 1;
-    parts.push(
-      `${listVersions(unmeasured)} ${one ? "was" : "were"} uploaded before loudness was measured. Upload ${one ? "it" : "them"} again to include ${one ? "it" : "them"}.`,
-    );
+    // No re-upload advice: an upload always adds a new version, it never re-measures an old one.
+    parts.push(`${listVersions(unmeasured)} ${one ? "was" : "were"} uploaded before loudness was measured.`);
   }
   if (silent.length > 0) {
     const one = silent.length === 1;

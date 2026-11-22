@@ -130,7 +130,8 @@ export function WaveformPlayer({
   const draftFlip = hasWaveform && draftMs !== null && draftMs / durationMs > 0.85;
 
   return (
-    <div className="flex flex-col gap-3">
+    // data-player: where a press counts as the gesture that starts loudness matching's audio (#91).
+    <div className="flex flex-col gap-3" data-player>
       {hasWaveform && (
         <div className="flex flex-col gap-1.5">
           {/* The comment rail. Pins are mouse shortcuts; the comment list below has the same actions for keyboards. */}

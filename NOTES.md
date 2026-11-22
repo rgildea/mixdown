@@ -753,3 +753,9 @@ lined up (#2 closed).
   that stays suspended. (2) The AudioContext is now closed on unmount. (3) A silent or under-400 ms version was called
   "uploaded before loudness was measured"; `matchGains` now returns `silent` separately and the note says "silent or too
   short to measure".
+- **Bot re-review (fixed):** touch `pointerdown` isn't a user activation, so the hook now listens for mouse
+  pointerdown, touch pointerup, touchend, click and keydown, only inside the player (`[data-player]`), so typing a
+  comment doesn't start iOS's audio session. Routing mid-playback ramps from 1.0. The switch reads "real level" while
+  the song plays unrouted. The note no longer says "upload it again": an upload always adds a new version. Whether old
+  unmeasured versions should block matching forever (ADR 0010 says "re-uploading a version measures it", but nothing
+  replaces a version) is an ADR call for RG.
