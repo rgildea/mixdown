@@ -162,3 +162,23 @@ export async function adminMixWaveform(songId: string) {
   const [row] = (await res.json()) as { duration_ms: number | null; peaks: number[] | null }[];
   return row;
 }
+
+/** Adds version `n` of a song as `email` with admin rights, as a concurrent upload would (test setup only). */
+export async function adminAddVersion(email: string, songId: string, n: number) {
+  const { url, key } = localAdmin();
+  const h = { apikey: key, Authorization: `Bearer ${key}`, "content-type": "application/json" };
+  const users = (await (await fetch(`${url}/auth/v1/admin/users?per_page=1000`, { headers: h })).json()) as {
+    users: { id: string; email: string }[];
+  };
+  const user = users.users.find((u) => u.email === email);
+  if (!user) throw new Error(`no local user ${email}`);
+  const res = await fetch(`${url}/rest/v1/mix_versions`, {
+    method: "POST",
+    headers: h,
+    body: JSON.stringify({
+      song_id: songId, version_number: n, object_key: `race/${songId}/v${n}-${crypto.randomUUID()}.wav`,
+      original_filename: "concurrent.wav", mime_type: "audio/wav", size_bytes: 10, created_by: user.id,
+    }),
+  });
+  if (!res.ok) throw new Error(`add version failed: ${res.status} ${await res.text()}`);
+}

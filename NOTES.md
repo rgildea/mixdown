@@ -626,3 +626,17 @@ lined up (#2 closed).
 - **AI got wrong:** the first image cache path had `..` in it, which actions/cache refuses, so it silently saved
   nothing; and editing `db-start.sh` while it ran locally broke that run (bash reads scripts as it goes).
 
+
+### 2026-11-22: #113 upload a new version (v2, v3…)
+- **Asked (Ryan):** start the next story (#113, second in the Week 3 checklist).
+- **Done:** "Upload a new version" card on the song page (members only; not on `/listen`), sharing the new-song form's
+  file picker, progress bar and upload hook (`src/components/mix-upload.tsx`). `createUploadUrl` / `finishUpload` moved to
+  `src/app/songs/upload-actions.ts` and take any song in the user's own workspace. The latest version plays on the song
+  page and the share link; comments stay with their version. ADR 0003 amended. No migration: the existing
+  `unique (song_id, version_number)` and insert policy already enforce it (new pgTAP file proves both, and fails when loosened).
+- **Decided (AI, for Ryan to overrule):** the number is claimed in the key at `createUploadUrl` (so the key has the real
+  `v{n}`) and the unique constraint settles a race at finish. The loser is told and "Try again" re-uploads under the next
+  number. Rejected: a definer function that locks the song row (the insert happens minutes after the claim, so a lock
+  can't span it) and copying the object server-side to a new key on conflict (more failure modes for a rare race).
+- **AI got wrong:** the first version of the hook re-uploaded after a lost finish response, which would have saved the
+  same file as v2 and v3 (before, a duplicate v1 was harmless). Now a retry re-sends the finish for the same key.
