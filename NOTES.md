@@ -625,3 +625,4 @@ lined up (#2 closed).
   restoring and loading the 1.8 GB cached tarball took ~60 s, and saving it costs ~70 s on each miss.
 - **AI got wrong:** the first image cache path had `..` in it, which actions/cache refuses, so it silently saved
   nothing; and editing `db-start.sh` while it ran locally broke that run (bash reads scripts as it goes).
+
