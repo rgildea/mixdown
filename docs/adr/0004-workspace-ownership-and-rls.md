@@ -28,7 +28,8 @@ mix_versions      (id, song_id → songs, version_number, object_key, original_f
 - RLS on every table. One helper, `private.is_member(workspace_id)`, a `security definer`
   `stable` function checking `workspace_members` for `(select auth.uid())`. Policies call it, which
   avoids recursive RLS on `workspace_members` and keeps policies one line each.
-- `songs`: members can do everything. `mix_versions`: members of the song's workspace.
+- `songs`: members can read and create; the only update is `current_version_id` (#90: column grant + an update
+  policy on the row's own `workspace_id`). Renames and deletes wait for their stories (#137, #25). `mix_versions`: members of the song's workspace.
   `workspaces`/`workspace_members`: members can read; writes only via migrations or the
   dashboard in v1.
 - **Every user gets a personal workspace automatically**: an `after insert on auth.users`
@@ -83,3 +84,4 @@ mix_versions      (id, song_id → songs, version_number, object_key, original_f
 | 2026-11-19 | Implemented in #5 with narrower privileges than drafted: select/insert-only policies, `anon` revoked, and the workspace trigger skips anonymous users (PR #32). | Least privilege until edit/delete exists; anonymous share-link users must not get workspaces. |
 | 2026-11-20 | **Invite-only moved from Supabase's global signup switch into the database:** `private.invites` allowlist + `guard_auth_users` trigger + service-role `invite_user()`; signups and anonymous sign-ins switched on; inviting = allowlisting, and invited people sign in normally (#42). | Week 2 spike: the global switch also blocks anonymous sign-ins (needed by ADR 0005). Ryan chose the DB allowlist over an auth hook because it fails closed. |
 | 2026-11-20 | **Tightened before rollout:** inviting now creates the account in the same step (no invited-but-unregistered window); the login form never creates accounts; anonymous users can never become permanent; permanent users can't move to an uninvited email; API-level attack tests added (PR #50). | An independent review found, and a live probe confirmed, that allowlist-only invites let anyone pre-claim an invited address via the public `/signup` endpoint with a password. Supersedes the same-day "allowlist-only" choice. |
+| 2026-11-22 | First update on `songs`: members may set `current_version_id` and nothing else (column-level grant, policy checks the row's own `workspace_id`); a version insert makes it current via an invoker trigger (#90, PR TBD). | The current-version pointer (#90) needs a member write; least privilege keeps title/workspace/owner unchangeable until rename/delete have their own ADR (#133). |

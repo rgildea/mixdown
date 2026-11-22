@@ -8,7 +8,7 @@ import { getCommenter, getSongComments } from "@/lib/comments";
 import { LocalDate } from "@/components/local-date";
 import { SharePanel } from "./share-panel";
 import { NewVersionForm } from "./new-version-form";
-import { latestVersion, nextVersionNumber, pickVersion } from "@/lib/version-rules";
+import { currentVersion, latestVersion, nextVersionNumber, pickVersion } from "@/lib/version-rules";
 import { siteUrl } from "@/lib/site-url";
 import { EmptyState, PageHeader } from "@/components/ui";
 
@@ -27,15 +27,16 @@ export default async function SongPage({ params, searchParams }: PageProps<"/son
   const supabase = await createClient();
   const { data: song, error } = await supabase
     .from("songs")
-    .select("id, title, client_name, created_at, mix_versions (id, version_number, object_key, original_filename, size_bytes, duration_ms, peaks, created_at)")
+    .select("id, title, client_name, created_at, current_version_id, mix_versions!mix_versions_song_id_fkey (id, version_number, object_key, original_filename, size_bytes, duration_ms, peaks, created_at)")
     .eq("id", id)
     .eq("workspace_id", workspace.id)
     .maybeSingle();
   if (error) throw error;
   if (!song) notFound();
 
-  // `?v=N` opens that version, else the latest (#87); the current-version pointer (#90) will be the default.
-  const mix = pickVersion(song.mix_versions, v);
+  // `?v=N` opens that version (#87), else the song's current version (#90).
+  const mix = pickVersion(song.mix_versions, v, song.current_version_id);
+  const current = currentVersion(song.mix_versions, song.current_version_id);
   // A fresh 1-hour signed URL on every request (ADR 0003): refreshing the page restores playback.
   const audioUrl = mix ? await presignPlayback(mix.object_key) : null;
   const comments = mix ? await getSongComments(song.id) : {};
@@ -71,6 +72,8 @@ export default async function SongPage({ params, searchParams }: PageProps<"/son
           songId={song.id}
           versions={song.mix_versions}
           initialVersionId={mix.id}
+          currentVersionId={current?.id ?? mix.id}
+          canSetCurrent={true}
           audioUrl={audioUrl}
           comments={comments}
           commenter={await getCommenter(user)}

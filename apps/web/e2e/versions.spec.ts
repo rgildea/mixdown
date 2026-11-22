@@ -320,3 +320,71 @@ test("a quick second switch that fails goes back to the first, which still finis
   if (await name.isVisible()) await name.fill("R.G.");
   await expect(page.getByRole("button", { name: "Post comment" })).toBeEnabled();
 });
+
+// ---------- The current version (#90) ----------
+const versionRadio = (page: Page, n: number) => mixRegion(page).getByRole("radio", { name: new RegExp(`^v${n}\\b`) });
+
+test("uploading v2 makes it current; making v1 current makes the song list, song page and share link open v1", async ({
+  page,
+  browser,
+}) => {
+  const title = `Current ${Date.now()}`;
+  const songId = await songWithV1(page, title);
+  await uploadVersion(page, 2, "second mix.wav", 7);
+  await expect(versionPanel(page).getByText("Uploaded second mix.wav.")).toBeVisible({ timeout: 30_000 });
+  await expect(versionRadio(page, 2)).toContainText("Current");
+  await expect(versionRadio(page, 1)).not.toContainText("Current");
+  await expect(mixRegion(page).getByRole("button", { name: /^Make v\d current$/ })).toHaveCount(0);
+  const v2Id = (await mixRegion(page).getAttribute("data-version-id"))!;
+
+  // The engineer makes v1 current from the song page.
+  await versionRadio(page, 1).click();
+  await expect(mixRegion(page)).toContainText("first mix.wav");
+  await mixRegion(page).getByRole("button", { name: "Make v1 current" }).click();
+  await expect(versionRadio(page, 1)).toContainText("Current");
+  await expect(versionRadio(page, 2)).not.toContainText("Current");
+  await expect(mixRegion(page).getByRole("button", { name: "Make v1 current" })).toHaveCount(0);
+
+  // A fresh load with no ?v opens v1, and the song list shows it.
+  await page.goto(`/songs/${songId}`);
+  await expect(versionRadio(page, 1)).toHaveAttribute("aria-checked", "true");
+  await expect(mixRegion(page)).toContainText("first mix.wav");
+  await page.goto("/songs");
+  const row = page.getByRole("listitem").filter({ hasText: title });
+  await expect(row).toContainText("v1 current of 2");
+  await expect(row).toContainText("first mix.wav");
+
+  // The client's link opens v1, tagged Current, with no way to change it.
+  await page.goto(`/songs/${songId}`);
+  const panel = page.getByRole("region", { name: "Share with client" });
+  await panel.getByRole("button", { name: "Create share link" }).click();
+  const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
+  const ctx = await browser.newContext();
+  const client = await ctx.newPage();
+  await client.goto(sharePath);
+  await client.getByRole("button", { name: "Listen" }).click();
+  await expect(client).toHaveURL(/\/listen\//);
+  await expect(mixRegion(client)).toContainText("first mix.wav");
+  await expect(versionRadio(client, 1)).toContainText("Current");
+  await versionRadio(client, 2).click();
+  await expect(mixRegion(client)).toContainText("second mix.wav");
+  await expect(client.getByRole("button", { name: /^Make v\d current$/ })).toHaveCount(0);
+
+  // The server enforces it: the client's own request to make v2 current changes nothing.
+  const res = await client.request.post(`/api/songs/${songId}/current-version`, {
+    headers: { origin: new URL(client.url()).origin },
+    data: { versionId: v2Id },
+  });
+  expect(res.status()).toBe(403);
+  await client.goto(new URL(client.url()).pathname); // no ?v
+  await expect(mixRegion(client)).toContainText("first mix.wav");
+  await ctx.close();
+});
+
+test("POST /api/songs/:id/current-version refuses cross-site requests and requests without a session", async ({ request }) => {
+  const url = `/api/songs/${crypto.randomUUID()}/current-version`;
+  const data = { versionId: crypto.randomUUID() };
+  expect((await request.post(url, { data, headers: { origin: "https://evil.example" } })).status()).toBe(403);
+  expect((await request.post(url, { data })).status()).toBe(403);
+  expect((await request.post(url, { data, headers: { origin: "http://localhost:3000" } })).status()).toBe(401);
+});

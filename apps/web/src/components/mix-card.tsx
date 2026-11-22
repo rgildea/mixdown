@@ -4,12 +4,14 @@ import { latestVersion } from "@/lib/version-rules";
 
 /**
  * The mix on the engineer's song page and the client's listen page: the version picker (2+ versions, #87),
- * name, version, length, the waveform player, and its timestamped comments (#46).
+ * name, version, length, "Make current" for the studio (#90), the waveform player, and its timestamped comments (#46).
  */
 export function MixCard({
   songId,
   versions,
   initialVersionId,
+  currentVersionId,
+  canSetCurrent,
   audioUrl,
   comments,
   commenter,
@@ -18,6 +20,8 @@ export function MixCard({
   songId: string;
   versions: Mix[];
   initialVersionId: string;
+  currentVersionId: string;
+  canSetCurrent: boolean;
   audioUrl: string;
   comments: Record<string, CommentRow[]>;
   commenter: Commenter;
@@ -40,6 +44,8 @@ export function MixCard({
         created_at: v.created_at,
       }))}
       initialVersionId={initialVersionId}
+      currentVersionId={currentVersionId}
+      canSetCurrent={canSetCurrent}
       audioUrl={audioUrl}
       comments={comments}
       commenter={commenter}
