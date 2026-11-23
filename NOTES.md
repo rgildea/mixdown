@@ -727,6 +727,41 @@ lined up (#2 closed).
   letter, so they moved to their own line. The #65 tamper E2E expected the old admin row shape and would have failed in CI.
 - **Verified here this time:** the local stack started (Docker Hub limits had reset): `db:test` passes and the new CHECK
   tests fail with the constraints dropped; all 84 E2E pass.
+
+### 2026-11-22: #91 loudness-matched playback when switching versions
+- **Asked (Ryan):** "implement 91". #91 had no mockup, so two placements were shown first; RG picked **A** (switch on the
+  version picker row). Recorded in #91's `## Design` and `docs/specs/91-loudness-match/`.
+- **Done:** `matchGains()` in `src/lib/loudness-rules.ts` (ADR 0010 rule, 0.1 dB, null + unmeasured list otherwise),
+  computed in `MixCard` on the server, so the client's page gets `gain_db` per version but not LUFS/peak (the listen
+  page now reads both columns for this). `useLoudnessMatch` builds `MediaElementAudioSourceNode → GainNode` on the
+  first Play, only on songs where matching applies, resumes the context on every Play, sets
+  `navigator.audioSession.type = "playback"`, and ramps gain changes over 30 ms. The gain follows the version whose URL
+  is on the element (`srcVersion` from `useFreshAudioUrl`), so a switch changes level when the new audio starts.
+  `crossOrigin="anonymous"` on every `<audio>`. New `Switch` component; the preference lives in `localStorage` via
+  `useSyncExternalStore` (works with storage blocked). Studio-only note names unmeasured versions.
+- **AI got wrong:** the first E2E expected the ceiling to set the target, but two sines at −20 and −2 dBFS hit the
+  +12 dB cap instead; and a "LUFS not in the client page" check matched an unrelated "-2" in the dev HTML (and the
+  page's props aren't in the HTML after a client-side navigation). Both fixed.
+- **Verified here:** `npm run check`, `npm run build`, all 87 E2E against the local stack. The E2E taps the GainNode with an
+  analyser: with `crossorigin` removed it reads RMS 0 (silence) and fails, so it really proves CORS against RustFS.
+  **Not verified:** the Vercel preview (behind Deployment Protection) and production CORS on real R2, desktop Safari,
+  and an iPhone with the silent switch on: RG's checks in #91.
+- **Bot review of PR 164 (all three fixed):** (1) the element was routed into Web Audio on the `play` event even if the
+  context never started (Safari may not count `play` as a gesture), which would play silence. Now the context is
+  created and resumed on `pointerdown`/`keydown` and the element is routed only once the context is `running` (also on
+  `statechange`); until then it plays at its real level. Headless Chrome runs every context, so the E2E stubs a context
+  that stays suspended. (2) The AudioContext is now closed on unmount. (3) A silent or under-400 ms version was called
+  "uploaded before loudness was measured"; `matchGains` now returns `silent` separately and the note says "silent or too
+  short to measure".
+- **Bot re-review (fixed):** touch `pointerdown` isn't a user activation, so the hook now listens for mouse
+  pointerdown, touch pointerup, touchend, click and keydown, only inside the player (`[data-player]`), so typing a
+  comment doesn't start iOS's audio session. Routing mid-playback ramps from 1.0. The switch reads "real level" while
+  the song plays unrouted. The note no longer says "upload it again": an upload always adds a new version. Whether old
+  unmeasured versions should block matching forever (ADR 0010 says "re-uploading a version measures it", but nothing
+  replaces a version) is an ADR call for RG.
+- **Decided (RG):** keep the rule (any unmeasured version turns matching off for the song); backfill is `later` issue
+  #166. ADR 0010 corrected: an upload never re-measures an old version.
+
 ### 2026-11-22: #95 approval design spike (with Ryan)
 - **Asked (Ryan):** work through #95 together, interactively; output a design, mockups and a draft ADR, no code.
 - **Decided (Ryan):** an approval survives new uploads and current changes (shown as "Approved v3 · v4 in review");

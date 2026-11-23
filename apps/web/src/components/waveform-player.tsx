@@ -130,7 +130,8 @@ export function WaveformPlayer({
   const draftFlip = hasWaveform && draftMs !== null && draftMs / durationMs > 0.85;
 
   return (
-    <div className="flex flex-col gap-3">
+    // data-player: where a press counts as the gesture that starts loudness matching's audio (#91).
+    <div className="flex flex-col gap-3" data-player>
       {hasWaveform && (
         <div className="flex flex-col gap-1.5">
           {/* The comment rail. Pins are mouse shortcuts; the comment list below has the same actions for keyboards. */}
@@ -200,7 +201,8 @@ export function WaveformPlayer({
           </div>
         </div>
       )}
-      <audio ref={audioRef} controls preload="metadata" src={src} className="w-full" aria-label={label}>
+      {/* CORS on every song (ADR 0003, #91): Web Audio gets only silence from a cross-origin file fetched without it. */}
+      <audio ref={audioRef} controls preload="metadata" crossOrigin="anonymous" src={src} className="w-full" aria-label={label}>
         Your browser can&apos;t play this file.
       </audio>
     </div>
