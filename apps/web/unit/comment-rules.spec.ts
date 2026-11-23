@@ -1,6 +1,17 @@
 // Comment rules (#46), shared by the composer and POST /api/comments.
 import { expect, test } from "@playwright/test";
-import { byTimeline, checkComment, formatTimecode, MAX_BODY, MAX_NAME, type CommentRow } from "../src/lib/comment-rules";
+import {
+  byTimeline,
+  checkBody,
+  checkComment,
+  checkCommentChange,
+  commentActions,
+  formatTimecode,
+  isUuid,
+  MAX_BODY,
+  MAX_NAME,
+  type CommentRow,
+} from "../src/lib/comment-rules";
 import { MAX_DURATION_MS } from "../src/lib/waveform-rules";
 
 const SONG = "0b9a4c1e-2f3d-4e5a-8b6c-7d8e9f0a1b2c";
@@ -65,7 +76,11 @@ const row = (id: string, at_ms: number | null, created_at: string): CommentRow =
   body: "",
   author_name: "",
   author_is_studio: false,
+  author_user_id: null,
   created_at,
+  edited_at: null,
+  resolved_at: null,
+  resolved_by_name: null,
 });
 
 test("byTimeline: whole-mix comments first, then by time, then oldest first", () => {
@@ -85,4 +100,64 @@ test("byTimeline: whole-mix comments first, then by time, then oldest first", ()
     "early-newer",
     "late",
   ]);
+});
+
+// ---------- Edit, delete and resolve (ADR 0013; #121, #122, #115) ----------
+
+test("checkBody trims, and keeps the posting limits (1 to 2000 characters)", () => {
+  expect(checkBody("  new text \n")).toEqual({ body: "new text" });
+  expect(checkBody("a".repeat(MAX_BODY))).toEqual({ body: "a".repeat(MAX_BODY) });
+  expect(checkBody("a".repeat(MAX_BODY + 1))).toEqual({ error: "Keep comments under 2,000 characters." });
+  for (const bad of ["", "   \n", null, undefined, 42]) {
+    expect(checkBody(bad), String(bad)).toEqual({ error: "Write a comment first." });
+  }
+});
+
+test("checkCommentChange: edit needs a valid body; resolve and reopen need nothing else", () => {
+  expect(checkCommentChange({ action: "edit", body: " Fixed " })).toEqual({ action: "edit", body: "Fixed" });
+  expect(checkCommentChange({ action: "edit", body: " " })).toEqual({ error: "Write a comment first." });
+  expect(checkCommentChange({ action: "edit" })).toEqual({ error: "Write a comment first." });
+  expect(checkCommentChange({ action: "resolve", body: "ignored" })).toEqual({ action: "resolve" });
+  expect(checkCommentChange({ action: "reopen" })).toEqual({ action: "reopen" });
+  for (const bad of [null, "edit", 1, [], {}, { action: "delete" }, { action: "RESOLVE" }]) {
+    expect(checkCommentChange(bad), JSON.stringify(bad)).toEqual({ error: "Invalid request." });
+  }
+});
+
+test("isUuid", () => {
+  expect(isUuid(SONG)).toBe(true);
+  expect(isUuid(SONG.toUpperCase())).toBe(true);
+  for (const bad of ["", "1", `${SONG}x`, SONG.slice(1)]) expect(isUuid(bad), bad).toBe(false);
+});
+
+const ME = "11111111-1111-4111-8111-111111111111";
+const OTHER = "22222222-2222-4222-8222-222222222222";
+const open = { author_user_id: ME, resolved_at: null };
+const resolved = { author_user_id: ME, resolved_at: "2026-11-23T10:00:00Z" };
+
+test("commentActions: a client gets every action on their own comment, none on others'", () => {
+  const client = { id: ME, moderator: false };
+  expect(commentActions(open, client)).toEqual({ edit: true, resolve: true, delete: true });
+  expect(commentActions({ ...open, author_user_id: OTHER }, client)).toEqual({ edit: false, resolve: false, delete: false });
+  expect(commentActions({ ...open, author_user_id: null }, client)).toEqual({ edit: false, resolve: false, delete: false });
+});
+
+test("commentActions: the studio resolves and deletes anything, but edits only its own words", () => {
+  const studio = { id: ME, moderator: true };
+  expect(commentActions({ ...open, author_user_id: OTHER }, studio)).toEqual({ edit: false, resolve: true, delete: true });
+  expect(commentActions({ ...open, author_user_id: null }, studio)).toEqual({ edit: false, resolve: true, delete: true });
+  expect(commentActions(open, studio)).toEqual({ edit: true, resolve: true, delete: true });
+});
+
+test("commentActions: a resolved comment can't be edited until it is reopened", () => {
+  expect(commentActions(resolved, { id: ME, moderator: false })).toEqual({ edit: false, resolve: true, delete: true });
+  expect(commentActions(resolved, { id: ME, moderator: true })).toEqual({ edit: false, resolve: true, delete: true });
+});
+
+test("commentActions: no session (null id) never matches an orphaned comment's null author", () => {
+  expect(commentActions({ ...open, author_user_id: null }, { id: null, moderator: false })).toEqual({
+    edit: false,
+    resolve: false,
+    delete: false,
+  });
 });

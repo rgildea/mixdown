@@ -926,3 +926,15 @@ the same spot, each with its own waveform and comments. **Met on `main` and prod
 - **Decided:** from Ryan's Soneam help-page link, approved vs current (#90, ADR 0015) and an approval record that keeps
   withdrawals are parity with Soneam, not differentiators; only the device-bound approver link (forwarded copies
   can't approve) stays ours. The one-line pitch now leads with that. Research docs marked superseded on that point.
+
+### 2026-11-23: Comment edit, delete and resolve (#121, #122, #115)
+- **Asked (Ryan):** build the three comment stories (ADR 0013, mockup A) as one PR.
+- **Done:** four definer functions, PATCH/DELETE `/api/comments/:id`, edit in place, inline delete confirm, resolved
+  styling with grey pins and a Show resolved switch. pgTAP matrix of 55 tests; each rule was loosened once to see its
+  tests fail (dropping the access check, letting any client moderate, dropping the null-author guard, granting anon).
+- **AI got wrong:** the first draft of the moderation check returned null (not false) for a comment whose author's
+  account was deleted, which `if not …` treats as allowed; a pgTAP test now covers it. The first anon tests passed even
+  with execute granted (the functions refuse a null caller anyway), so they check the privilege directly.
+- **Decided (AI, flagged in the PR):** store `resolved_by_name`, since clients can't read profiles and the approved
+  mockup shows "Resolved by R.G." to them (ADR 0013 changelog). Edit isn't offered on a resolved comment (as in the
+  mockup); the database doesn't forbid it.

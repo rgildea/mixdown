@@ -64,6 +64,7 @@ check the theme.
 | `waveform-rest` | `#4a463f` | `#b3ab9e` | Waveform bars not yet played |
 | `playhead` | `#e8a54b` | `#b86e16` | The playhead line |
 | `marker` | `#e8a54b` | `#b86e16` | A comment's pin on the waveform rail (solid saved, hollow draft) |
+| `marker-resolved` | `#5f5a52` | `#a39b8e` | A resolved comment's pin (#115) |
 | `danger` | `#f08473` | `#b3261e` | Inline errors, destructive links |
 | `danger-strong` | `#f7a99c` | `#8c1d17` | Text on `danger-surface` |
 | `danger-surface` | `#2c1714` | `#fbeae7` | Error alerts, drop zone with a bad file |
@@ -71,7 +72,7 @@ check the theme.
 | `success` | `#9fd4b3` | `#245a3c` | Text on `success-surface` |
 | `success-surface` | `#15241b` | `#e6f2ea` | Success alerts (link sent, link copied) |
 
-The design system also defines tokens for features that don't exist yet (`marker-resolved`,
+The design system also defines tokens for features that don't exist yet (
 `waveform-hover`, `waveform-range`, `approved`, `approved-surface`, `approved-line`). Add each to
 `globals.css` with the story that first uses it, with the values from the design system.
 
@@ -133,7 +134,7 @@ replacing it.
 
 | Component | Props | Notes |
 | --- | --- | --- |
-| `Button` | `variant`: `secondary` (default), `primary`, `ghost`, `link`, `danger-link`. `size`: `sm` (default, 13px), `md` (15px), `lg` (44px tall, semibold). | `type="button"` unless set. Disabled = 50% opacity. |
+| `Button` | `variant`: `secondary` (default), `primary`, `danger`, `ghost`, `link`, `subtle-link`, `danger-link`. `size`: `sm` (default, 13px), `md` (15px), `lg` (44px tall, semibold). | `type="button"` unless set. Disabled = 50% opacity. |
 | `ButtonLink` | Same as `Button`, plus Next `Link` props | Navigation that looks like a button |
 | `buttonClasses()` | `{ variant, size, className }` | For an element that's neither of the above |
 | `Input` | `<input>` props | `surface` with a `line-strong` border; `readOnly` sinks it (`surface-sunken`, `muted` text) |
@@ -148,8 +149,10 @@ replacing it.
 
 **Buttons:** pick the variant by role, not looks. `primary` is the one action the view exists for
 (Create song and upload, Create share link, Listen, New song; Try again when recovering is the view's
-main action). `secondary` is every other button (Copy link). `ghost` is for toolbars. `link` and `danger-link` are inline
-actions (Sign out, Back to songs, Revoke). Labels are verb first, sentence case, 1–3 words.
+main action). `secondary` is every other button (Copy link). `danger` (`danger-surface`, `danger-line` ring,
+`danger-strong` text; never a solid red block) confirms a destructive action after the user asked for it (Delete in a
+comment's confirm strip, #122). `ghost` is for toolbars. `link` and `danger-link` are inline actions (Sign out, Back to
+songs, Revoke); `subtle-link` is the quieter link for a row of actions under each item (a comment's Edit · Resolve). Labels are verb first, sentence case, 1–3 words.
 
 **Waveform player** (`src/components/waveform-player.tsx`): bars sit in a `surface-sunken` well;
 played bars are `waveform-played`, unplayed `waveform-rest`, the playhead is a 2px `playhead` line.
@@ -177,6 +180,19 @@ cancels. In the list, a comment's time is a seek button in the same pill style; 
 name (`rounded-control`, `surface-raised`, `text-xs font-medium` `subtle`, 1px `line` ring: the neutral StatusBadge
 look). It comes from `comments.author_is_studio`, set by the database (ADR 0011), never from the name. An engineer's
 "Posting as" line links to their profile instead of offering "Change name".
+
+**Comment actions** (`src/components/comment-item.tsx`, ADR 0013, #121/#122/#115, mockup A). Under each comment's body,
+`subtle-link` buttons Edit · Resolve (Reopen when resolved) and a `danger-link` Delete, only where the viewer may:
+the studio gets Resolve and Delete on every comment and Edit on its own; a client gets all three on their own comments
+and none on others'. Edit isn't offered on a resolved comment (reopen first). **Edit** swaps the body for a bordered
+box in place (focus ring on the box), a `secondary` Save (disabled while empty or unchanged) and Cancel, "⌘/Ctrl+Enter
+to save · Esc cancels"; the timecode can't change. After saving, "· edited" (`text-xs subtle`) follows the author, its
+title showing when. **Delete** confirms inline in the row, no dialog: a `danger-surface` strip with a `danger-line`
+ring, "Delete this comment for everyone? This can't be undone.", a `danger` Delete and Cancel; Esc cancels.
+**Resolved**: the timecode pill turns neutral (`surface-raised`, `subtle`), author and body `muted`, a "✓ Resolved by
+{name}" flag (`text-xs font-medium subtle`), and its pin `marker-resolved`. A "Show resolved" `Switch` in the Comments
+card header (shown once any comment is resolved, default on) hides resolved comments and their pins, with
+"N resolved comment(s) hidden · Show" under the list.
 
 **Version switcher** (`src/components/version-switcher.tsx`, #87, a dropdown since #142). Shown at the top of the mix
 `Card` once a song has 2+ versions. The trigger is a secondary-style control (`h-control`, `surface` with a `line-strong`

@@ -7,14 +7,14 @@ export type Database = {
           Tables: {
             "comments": {
                   Row: {
-                    "at_ms": number | null,"author_is_studio": boolean,"author_name": string,"author_user_id": string | null,"body": string,"created_at": string,"id": string,"song_id": string,"version_id": string
+                    "at_ms": number | null,"author_is_studio": boolean,"author_name": string,"author_user_id": string | null,"body": string,"created_at": string,"edited_at": string | null,"id": string,"resolved_at": string | null,"resolved_by": string | null,"resolved_by_name": string | null,"song_id": string,"version_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "at_ms"?: number | null,"author_is_studio"?: boolean,"author_name": string,"author_user_id"?: string | null,"body": string,"created_at"?: string,"id"?: string,"song_id": string,"version_id": string
+                    "at_ms"?: number | null,"author_is_studio"?: boolean,"author_name": string,"author_user_id"?: string | null,"body": string,"created_at"?: string,"edited_at"?: string | null,"id"?: string,"resolved_at"?: string | null,"resolved_by"?: string | null,"resolved_by_name"?: string | null,"song_id": string,"version_id": string
                   }
                   Update: {
-                    "at_ms"?: number | null,"author_is_studio"?: boolean,"author_name"?: string,"author_user_id"?: string | null,"body"?: string,"created_at"?: string,"id"?: string,"song_id"?: string,"version_id"?: string
+                    "at_ms"?: number | null,"author_is_studio"?: boolean,"author_name"?: string,"author_user_id"?: string | null,"body"?: string,"created_at"?: string,"edited_at"?: string | null,"id"?: string,"resolved_at"?: string | null,"resolved_by"?: string | null,"resolved_by_name"?: string | null,"song_id"?: string,"version_id"?: string
                   }
                   Relationships: [
                     {
@@ -177,12 +177,100 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "invite_user":
+            "delete_comment":
+{ Args: { "comment_id": string }; Returns: {
+              "at_ms": number | null,
+"author_is_studio": boolean,
+"author_name": string,
+"author_user_id": string | null,
+"body": string,
+"created_at": string,
+"edited_at": string | null,
+"id": string,
+"resolved_at": string | null,
+"resolved_by": string | null,
+"resolved_by_name": string | null,
+"song_id": string,
+"version_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "comments"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"edit_comment":
+{ Args: { "comment_id": string,"new_body": string }; Returns: {
+              "at_ms": number | null,
+"author_is_studio": boolean,
+"author_name": string,
+"author_user_id": string | null,
+"body": string,
+"created_at": string,
+"edited_at": string | null,
+"id": string,
+"resolved_at": string | null,
+"resolved_by": string | null,
+"resolved_by_name": string | null,
+"song_id": string,
+"version_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "comments"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"invite_user":
 { Args: { "email": string }; Returns: undefined
                            },
 "redeem_share_link":
 { Args: { "link_token": string }; Returns: string
-                           }
+                           },
+"reopen_comment":
+{ Args: { "comment_id": string }; Returns: {
+              "at_ms": number | null,
+"author_is_studio": boolean,
+"author_name": string,
+"author_user_id": string | null,
+"body": string,
+"created_at": string,
+"edited_at": string | null,
+"id": string,
+"resolved_at": string | null,
+"resolved_by": string | null,
+"resolved_by_name": string | null,
+"song_id": string,
+"version_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "comments"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"resolve_comment":
+{ Args: { "comment_id": string }; Returns: {
+              "at_ms": number | null,
+"author_is_studio": boolean,
+"author_name": string,
+"author_user_id": string | null,
+"body": string,
+"created_at": string,
+"edited_at": string | null,
+"id": string,
+"resolved_at": string | null,
+"resolved_by": string | null,
+"resolved_by_name": string | null,
+"song_id": string,
+"version_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "comments"
+        isOneToOne: true
+        isSetofReturn: false
+      } }
           }
           Enums: {
             [_ in never]: never

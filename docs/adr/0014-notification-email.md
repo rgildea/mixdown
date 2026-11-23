@@ -1,8 +1,8 @@
 # 0014. Notification email: an outbox in Postgres, sent over SMTP by the Next.js server
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-23
-- Decided by: (Ryan, pending; drafted by AI for #120)
+- Decided by: Ryan, 2026-11-23 (in the project chat; drafted by AI for #120)
 
 ## Context
 Sprint 4 needs one notification: **email the studio when a client comments** (#116). Sprint 5 adds approval
@@ -69,15 +69,27 @@ and unsubscribe links (#79). Constraints:
    lease can't produce emails less than 10 minutes apart. It also holds back a
    recipient (user or typed email, so approver receipts are capped too) already sent 20 notification emails in the
    last 24 hours (a rolling window, so no time zone question),
-   counted from `email_sends`; held rows go out in the next allowed email. The window length is one constant in
+   counted from `email_sends`; held rows go out in the next allowed email. **Total cap:** claim also holds back
+   every row once `email_sends` has 50 entries in the last 24 hours (rolling), whoever they went to, so
+   notifications can never use more than half of the free tier's 100 a day, however many members or approver
+   addresses there are, and magic-link mail always has room while the account is shared (point 4). **Both caps are
+   budgets, not a single check before the batch:** inside the advisory lock, claim ranks the sendable groups (oldest
+   first) and returns at most `50 − (entries in the last 24 hours)` emails in total and at most
+   `20 − (that recipient's entries)` per recipient, stopping when either budget runs out, so one call can never send
+   past a cap whatever `p_limit` is. Concurrent claims can't either, because the lock makes each see the last one's
+   entries. The window length is one constant in
    claim; per-user choices (5 or 10 minutes, instant, daily) come with notification preferences (#186, #79). So a client
-   scripting comments through the API triggers at most 6 emails an hour per song per member and 20 a day per member.
+   scripting comments through the API triggers at most 6 emails an hour per song per member, 20 a day per member, and
+   50 a day in total.
    The key is a server-only env var `EMAIL_WORKER_KEY`, read only in `src/lib/email.ts` (`import "server-only"`), like
    the R2 credentials. Each environment stores its own key in Vault once, by hand (documented next to the
    email-template paste step).
-4. **Sender.** `src/lib/email.ts` sends over **SMTP** with nodemailer: on hosted, a **separate Resend account** for
-   notifications (its own SMTP credentials and quota, not the auth-mail account from ADR 0009), Mailpit's SMTP port
-   locally (exposed in `supabase/config.toml`). Templates are plain TypeScript functions returning text and simple
+4. **Sender.** `src/lib/email.ts` sends over **SMTP** with nodemailer: on hosted, **the existing Resend account
+   that already sends auth mail** (ADR 0009) for now, with its own API key as the SMTP password so it can be revoked
+   without touching sign-in mail; Mailpit's SMTP port locally (exposed in `supabase/config.toml`). The total cap
+   (point 3) keeps notifications to 50 of the free tier's 100 a day. **Before the public beta (#146)**, notifications move to a second
+   Resend account or the account moves to Resend's paid tier, so notifications can never use up the quota that
+   magic-link sign-in mail needs. Templates are plain TypeScript functions returning text and simple
    HTML; every client-written value (comment text, author name, song title) is HTML-escaped, and links are built
    only from ids, never from user text.
 5. **When it runs.** The window means nothing can be sent while the comment is being posted, so sending is
@@ -149,8 +161,8 @@ flowchart TD
     K1 -- no --> K0([Return nothing])
     K1 -- yes --> K2["pg_advisory_xact_lock: claims run one at a time"]
     K2 --> K3["Drop rows whose recipient left the workspace"]
-    K3 --> K4["Hold back a recipient and song if the oldest sendable row is under 10 min old (window), they were mailed under 10 min ago (gap), or the recipient had 20 emails in 24 h (cap)"]
-    K4 --> K5["Lock up to p_limit sendable rows: skip locked, past next_attempt_at, no active lease"]
+    K3 --> K4["Hold back a recipient and song if the oldest sendable row is under 10 min old (window), they were mailed under 10 min ago (gap), the recipient had 20 emails in 24 h (cap), or 50 emails went out in 24 h in total (total cap)"]
+    K4 --> K5["Rank groups oldest first; take groups only while the total budget (50 minus last 24 h) and that recipient's budget (20 minus theirs) last; lock up to p_limit of their rows: skip locked, past next_attempt_at, no active lease"]
     K5 --> K6["Set a 5-min lease and claim_id, attempts + 1; write one email_sends entry per recipient and song"]
     K6 --> K7["Return groups: address and each comment's current text"]
   end
@@ -179,7 +191,10 @@ flowchart TD
   unsent after mark sent; claim holds back a recipient and song until the oldest sendable row (as defined in point 3) is 10 minutes old (backdated
   `created_at`), then returns every row in the window as one email; it holds back a recipient at the daily cap, also after the sent comment is deleted; a second claim straight after the first returns none of its
   rows and holds back the same recipient and song while the first is unmarked; a grouped email of many comments
-  counts once toward the daily cap; an expired lease frees its rows; a mark with a stale `claim_id` changes nothing; held rows keep their attempts and don't fill `p_limit`; a
+  counts once toward the daily cap; with 50 `email_sends` entries in the last 24 hours (to different recipients) claim
+  returns nothing, and with 49 entries and three past-window emails waiting for different recipients it returns
+  exactly one; a recipient with 19 entries and past-window emails waiting on two songs gets exactly one (both checked
+  to fail with the budget limit removed); an expired lease frees its rows; a mark with a stale `claim_id` changes nothing; held rows keep their attempts and don't fill `p_limit`; a
   deleted comment leaves no row; a removed member's rows are dropped. Each fails when loosened.
 - Concurrency, in pgTAP: a claim with the right key holds the advisory lock (`pg_locks`), and a wrong-key claim
   doesn't take it. Ordering, with dblink in a pgTAP file that commits its own fixtures and cleans up: session A claims
@@ -221,15 +236,19 @@ flowchart TD
   - `EMAIL_WORKER_KEY`: Vercel env (production; Preview only if someone drains hosted dev by hand) and Supabase
     Vault (production, with `email_drain_url` for pg_cron; local stacks get a dev key from the seed and no URL). Leaking it lets someone read pending notifications (addresses and
     comment text), so it is rotated like the R2 keys.
-  - `SMTP_HOST` / `SMTP_USER` / `SMTP_PASS` / `EMAIL_FROM`: Vercel env only.
+  - `SMTP_HOST` / `SMTP_USER` / `SMTP_PASS` / `EMAIL_FROM`: Vercel env only. For now they point at the same Resend
+    account as Supabase's auth SMTP (ADR 0009), with a notifications-only API key as `SMTP_PASS`; Supabase keeps its
+    own key. Moving to a second account before #146 changes only these values.
   - `UNSUBSCRIBE_SIGNING_KEY` (HMAC for #79's links): Vercel env only, added with #79.
 - Notifications are at least once: a server that sends but dies before mark sent leaves the lease to expire, and
   the next claim sends again. Concurrent claims don't send the same row twice: the lease, plus the sender's 4-minute deadline inside it. Acceptable for alerts.
-- Resend free tier: 100 emails/day, 3,000/month, shared by everything on the account. Notifications use a
-  **separate Resend account** (its own SMTP key and quota) so that a flood of notifications can never block
-  magic-link sign-in mail. Grouping, the 10-minute window and the 20-a-day cap per member keep a scripted client well
-  under the notification account's quota for one studio; many studios at once would need the paid tier or #79's
-  digest.
+- Resend free tier: 100 emails/day, 3,000/month, shared by everything on the account. For now notifications
+  **share the auth-mail account**: with one studio, grouping, the 10-minute window and the 20-a-day cap per member keep
+  a scripted client well under 100 a day, and the **total cap of 50 a day** (point 3) guarantees it however many
+  members or approver addresses there are, so sign-in mail always keeps at least 50. The cost is that a busy day
+  delays notifications past the 50th until the rolling 24 hours allow them. So **before the public beta (#146)**
+  notifications move to a separate Resend account (its own quota) or the account moves to the paid tier; #146's
+  checklist tracks it. Many studios at once would need the paid tier or #79's digest either way.
 - Every new email kind is a trigger (or a definer function) adding outbox rows plus a template; nothing else changes.
 
 ## Changelog
@@ -254,3 +273,6 @@ flowchart TD
 | 2026-11-23 | Outcome check names `net._http_response`; re-check sentence matches it. | Ninth review on PR #182. |
 | 2026-11-23 | Activity diagram added (no change to the decision). | Ryan asked for one. |
 | 2026-11-23 | `email_sends` has no foreign key to songs: a song delete neither fails on it nor resets the caps. | Claude review on PR #183 (ADR 0016's song delete). |
+| 2026-11-23 | Accepted. Notifications use the existing Resend account (the auth-mail one, ADR 0009) with their own API key, for now; before the public beta (#146) they move to a second account or the paid tier. Point 4, Consequences and the secrets list updated. The 10-minute window, the cap of 20 a day, no email from hosted dev and #116 in Sprint 4 stand. | Ryan's review in the project chat: one studio can't come near the 100/day free quota, so a second account isn't needed yet; PR #196. |
+| 2026-11-23 | Total cap: claim holds every row once 50 notifications went out in the last 24 hours, so the shared account always leaves room for sign-in mail; pgTAP case added. | Claude review on PR #196: per-recipient caps don't bound the total (5 recipients reach 100/day). Ryan chose a total cap of 50. |
+| 2026-11-23 | Total and per-recipient caps are budgets claim spends inside the lock (at most `50 − sent` and `20 − sent` emails per call), not one check before the batch; pgTAP cases set up more waiting emails than the budget. | Second Claude review on PR #196: a claim starting at 49 could send up to `p_limit` emails past the cap. |
