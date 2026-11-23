@@ -124,7 +124,7 @@ tag (ClearMix: car / headphones / phone), and DAW import of comments as markers 
 
 1. **"Current" vs "approved" as two separate, visible ideas**, with one permanent link that always
    plays the current version. Several tools mark the approved version; none of the pages read show a
-   separate current version.
+   separate current version. **Superseded 2026-11-23:** parity with Soneam (`docs/positioning.md`).
 2. **Feedback that survives versions**: open comments from v2 visible (and resolvable) while listening
    to v3.
 3. **Approval that unlocks delivery** (and, optionally, payment) in one flow, cheap enough that a

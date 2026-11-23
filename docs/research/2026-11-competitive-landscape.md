@@ -14,7 +14,8 @@ found" means the pages read didn't say, not that the feature is absent. See "Sti
 The core loop (timestamped client comments, versions, approval, loudness matching, pay-to-download) is
 standard across at least eight engineer-focused tools, most completely **Soneam** ($8/mo yearly). Shipping
 parity features gives Mixdown no defensible position. The best opening is narrower: **mix approval for
-bands**: many-stakeholder feedback consolidation, a clean "approved vs. current" version model, and
+bands**: many-stakeholder feedback consolidation, a clean "approved vs. current" version model (superseded 2026-11-23: parity with Soneam, see
+`docs/positioning.md`), and
 album/sequence approval for reference-heavy indie and psych records. The market is small (whole-category
 TAM in the low tens of millions of dollars), so Mixdown's value is highest as a tool for Ryan's own
 practice and as a portfolio piece, then as a niche product.
