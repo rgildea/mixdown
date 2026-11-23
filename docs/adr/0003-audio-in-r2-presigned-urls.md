@@ -19,7 +19,8 @@ Upload:
 2. Server Action `createUploadUrl({ songId, filename, size })`: confirms the user, re-checks
    type/size (type decided by file extension, stored as one canonical MIME type), loads the song
    through RLS **and requires it to be in the user's own workspace** (read access alone isn't
-   enough once share links exist), reads the song's next version number (highest + 1, per song) and puts it
+   enough once share links exist), reads the song's next version number (highest + 1, per song; from #138, the song's
+   `next_version_number` counter, so a deleted number is never reused, ADR 0016) and puts it
    in the key, and returns a **presigned PUT URL** (15 min) with
    `Content-Type` and `Content-Length` signed in (`signableHeaders`), so storage rejects anything else.
 3. Browser uploads with a **single PUT via XHR** (for `upload.onprogress`), and shows a progress bar.
@@ -85,4 +86,5 @@ Details:
 | 2026-11-21 | Playback re-signing: the player keeps its URL for the page view and re-signs via `GET /api/mixes/:versionId/playback` (same RLS-checked read) before the 1 h expiry or after a load error; any readable version, so clients can play every version of a shared song (PR #74). | #72: a re-render's new URL reloaded the player and stopped playback; freezing the URL then needed a way to renew it without a reload. |
 | 2026-11-22 | Audio element uses `crossorigin="anonymous"`; CORS origins must list every serving domain exactly. Bucket CORS unchanged (production is on `*.vercel.app`) (PR #112). | Loudness-matched playback (ADR 0010 amendment, #91) routes audio through Web Audio, which needs CORS-fetched media. |
 | 2026-11-22 | Upload to an existing song (v2, v3…): `createUploadUrl` claims the next per-song number in the key, `finishUpload` inserts it and lets the unique constraint settle a race; a retried finish re-sends the same key (#113, PR #130). | Week 3 versions. Keys keep the real number (`v{n}-`), and no global sequence (#3 review). |
+| 2026-11-23 | From #138, version numbers come from a per-song counter (`songs.next_version_number`) advanced by an insert trigger that refuses a reused number with 23505, so the finish's retry and race handling is unchanged (ADR 0016). | Deleting one version (#138) must never give its number to a new upload. |
 | 2026-11-23 | Server may delete R2 objects (song delete, later version delete): DB row first, prefix from the deleted row (proposed with ADR 0016). | #133 / #25: engineers need to delete songs. |

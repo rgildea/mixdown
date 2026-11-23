@@ -68,8 +68,14 @@ Each refusal is enforced by the database, not the handler, since a member can ca
   so #138 adds `songs.next_version_number` (backfilled with highest + 1), with no column grant. A `before insert`
   trigger on `mix_versions` (definer, `search_path = ''`, execute revoked from `public`) locks the song row, **refuses
   a `version_number` that isn't the counter's value**, and advances the counter. The presigned key keeps its `v{n}`
-  (ADR 0003): an upload that loses the race to a newer number gets the refusal and retries under the next one, as
-  today's unique-constraint race does. pgTAP: a member deletes vN, then inserting vN directly is refused.
+  (ADR 0003). The trigger raises with `errcode = 'unique_violation'` (23505), so today's `finishUpload` handling
+  stays as it is: look the row up by `object_key`; if it's saved, a retried finish counts as success, otherwise the
+  upload lost the race and "Try again" restarts it under the next number. **#138 changes the upload actions too:**
+  `nextVersion()` (`upload-actions.ts`, `nextVersionNumber` in `version-rules.ts`) reads `songs.next_version_number`
+  (members can already select `songs`) instead of highest + 1, for both the presign and `finishUpload`'s
+  "no higher than next" check. Tests: pgTAP, a member deletes vN, then inserting vN directly is refused with 23505;
+  E2E, after deleting the top version the next upload gets the next unused number, and a retried finish after a
+  lost response still succeeds.
 - Its R2 object is deleted after the row, by the returned `object_key`, **only if that key starts with the returned
   row's `{workspace_id}/{song_id}/`** (the database doesn't constrain `object_key` for rows inserted through the API,
   so the handler checks it, with `versionFromKey`).
@@ -111,3 +117,4 @@ just deleted through RLS. The bucket token already has Object Read & Write, so n
 | 2026-11-23 | Created (Proposed). Numbered 0016: #133 named 0015, which became the approver ADR. | Sprint 4 kickoff (#12): blocks #25; settles #136, #137, #138 too. |
 | 2026-11-23 | Version-delete refusals enforced in the database (comments FK to NO ACTION, only-version trigger, trigger-only counter, key prefix check); pre-issued URLs and CSRF stated; pgTAP checks rows survive; ADR 0012 and 0015 amended. | Claude review on PR #183. |
 | 2026-11-23 | Version counter enforced at insert (definer trigger refuses a reused number); only-version check is a definer statement trigger that handles cascades and bulk deletes. | Second Claude review on PR #183. |
+| 2026-11-23 | Counter trigger raises 23505 so `finishUpload`'s retry and race handling still works; #138 must switch `nextVersion()` to the counter; tests named; ADR 0003's numbering rule amended. | Third Claude review on PR #183. |
