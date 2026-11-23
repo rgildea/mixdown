@@ -2,19 +2,25 @@ import Link from "next/link";
 import type { ComponentProps } from "react";
 import { cx } from "./cx";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "link" | "danger-link";
+export type ButtonVariant = "primary" | "secondary" | "danger" | "ghost" | "link" | "subtle-link" | "danger-link";
 export type ButtonSize = "sm" | "md" | "lg";
 
 const base =
   "inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap transition-colors duration-[120ms] disabled:cursor-default disabled:opacity-50";
 
-// `primary` is the one amber action per view. `secondary` (the default) is most buttons; `ghost` is for toolbars.
+// `primary` is the one amber action per view. `secondary` (the default) is most buttons; `danger` confirms a
+// destructive action; `ghost` is for toolbars.
 const variants: Record<ButtonVariant, string> = {
   primary: "rounded-control bg-primary text-on-primary hover:bg-primary-hover",
   secondary:
     "rounded-control bg-surface text-foreground ring-1 ring-line-strong ring-inset hover:bg-surface-raised hover:ring-line-active",
+  // Confirms a destructive action (delete a comment #122, delete a song #25): tinted, never a solid red block.
+  danger:
+    "rounded-control bg-danger-surface text-danger-strong ring-1 ring-danger-line ring-inset hover:ring-danger",
   ghost: "rounded-control text-muted hover:bg-surface-raised hover:text-foreground",
   link: "text-muted underline decoration-line-active underline-offset-4 hover:text-foreground",
+  // The quieter link for a row of actions under each item (comment actions, #121).
+  "subtle-link": "text-subtle underline decoration-line-active underline-offset-4 hover:text-foreground",
   "danger-link": "text-danger underline underline-offset-4",
 };
 
@@ -31,7 +37,7 @@ export function buttonClasses({
   size = "sm",
   className,
 }: { variant?: ButtonVariant; size?: ButtonSize; className?: string } = {}) {
-  const isLink = variant === "link" || variant === "danger-link";
+  const isLink = variant === "link" || variant === "subtle-link" || variant === "danger-link";
   // One weight per button, chosen here: two weight utilities would be decided by Tailwind's CSS order.
   const sizing = isLink
     ? size === "sm" && "text-sm"

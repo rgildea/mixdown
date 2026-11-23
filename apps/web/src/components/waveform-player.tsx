@@ -5,7 +5,8 @@ import { cx } from "@/components/ui";
 import { formatTimecode } from "@/lib/comment-rules";
 import { barHeights } from "@/lib/loudness-rules";
 
-export type Marker = { id: string; atMs: number; label: string };
+/** A saved comment's pin. Resolved ones (#115) are grey (`marker-resolved`). */
+export type Marker = { id: string; atMs: number; label: string; resolved?: boolean };
 
 type Props = {
   src: string;
@@ -34,7 +35,7 @@ function token(el: Element, name: string) {
 const pct = (ms: number, durationMs: number) => `${Math.min(100, Math.max(0, (ms / durationMs) * 100))}%`;
 
 /** A comment pin: 10×14, flat top, pointed bottom. Hollow for the unsaved draft. */
-function Pin({ hollow, active }: { hollow?: boolean; active?: boolean }) {
+function Pin({ hollow, active, resolved }: { hollow?: boolean; active?: boolean; resolved?: boolean }) {
   return (
     <svg width="10" height="14" viewBox="0 0 10 14" aria-hidden="true" className="block">
       <path
@@ -42,7 +43,7 @@ function Pin({ hollow, active }: { hollow?: boolean; active?: boolean }) {
         className={cx(
           hollow ? "fill-surface-sunken stroke-[1.5]" : "",
           hollow && (active ? "stroke-foreground" : "stroke-marker"),
-          !hollow && (active ? "fill-foreground" : "fill-marker"),
+          !hollow && (active ? "fill-foreground" : resolved ? "fill-marker-resolved" : "fill-marker"),
         )}
       />
     </svg>
@@ -145,6 +146,7 @@ export function WaveformPlayer({
                 title={`${formatTimecode(m.atMs)} · ${m.label}`}
                 data-testid="comment-pin"
                 data-at-ms={m.atMs}
+                data-resolved={m.resolved ? "" : undefined}
                 onClick={() => onMarkerClick?.(m.id)}
                 className={cx(
                   "absolute top-0 -ml-[5px] cursor-pointer transition-transform duration-[120ms] hover:-translate-y-0.5",
@@ -152,7 +154,7 @@ export function WaveformPlayer({
                 )}
                 style={{ left: pct(m.atMs, durationMs) }}
               >
-                <Pin active={m.id === activeMarkerId} />
+                <Pin active={m.id === activeMarkerId} resolved={m.resolved} />
               </button>
             ))}
             {draftMs !== null && (
