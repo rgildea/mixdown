@@ -740,4 +740,5 @@ lined up (#2 closed).
   the approved status from a rule over the log; Ryan asked if it was overkill, and for single or any-one-of-many
   approvers it was, so it was dropped.
 - **Output:** `docs/spikes/2026-11-22-approval/` (decisions, state diagram, 7 mockup frames in both themes),
-  ADR 0015 (Proposed).
+  ADR 0015 (Accepted; tightened after the Claude review: approve takes the version id, withdraw only by the approver
+  who approved, approver changes logged).

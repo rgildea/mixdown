@@ -22,7 +22,8 @@ song_approvers (song_id → songs, user_id → auth.users, display_name, invited
                 primary key (song_id, user_id))
 -- unique (song_id) for now: one approver per song. Dropping it is the "many approvers" change.
 
-approvals (id, song_id, version_id, user_id, display_name, action check (action in ('approve','withdraw')),
+approvals (id, song_id, version_id, user_id, display_name,
+           action check (action in ('approve','withdraw','approver_invited','approver_removed')),
            file_sha256, created_at,
            foreign key (song_id, version_id) references mix_versions (song_id, id))
 -- append-only: no update or delete grants for anyone.
@@ -32,14 +33,24 @@ mix_versions.sha256        -- hex, computed in the browser at upload (ADR 0010);
 ```
 
 - **Approver access is its own grant, not a `song_access` row.** `song_access` is tied to a share link and dies
-  when the link is revoked; the approver keeps access until the engineer removes them. `private.can_access_song`
-  gains "or is this song's approver".
-- **Approve and withdraw are `security definer` functions** (`public.approve_current_version(song_id)`,
-  `public.withdraw_approval(song_id)`), not policies: each checks the caller is the song's approver (and, for
-  approve, that the target is `current_version_id`), writes the log row with the version's `sha256`, and sets or
-  clears `songs.approved_version_id`. Members keep their column grant on `current_version_id` only; nobody gets a
+  when the link is revoked; the approver keeps access until the engineer removes them. A helper
+  `private.is_song_approver(song_id)` (checks `song_approvers` only, never `songs`, per the same-table RLS gotcha) is
+  added to every read path a share-link client has: the `songs` select policy (which calls `has_active_grant`
+  directly, not `can_access_song`), `private.can_access_song` (`mix_versions`, `comments`), and the comment insert
+  policy. pgTAP proves an approver can read the song, its versions and comments, and a removed approver can't.
+- **Approve and withdraw are `security definer` functions** (`public.approve_version(song_id, version_id)`,
+  `public.withdraw_approval(song_id)`), not policies. Approve takes the version the approver saw and refuses unless
+  the caller is the song's approver and `version_id` is still `current_version_id`, read with `select … for update`
+  so a concurrent upload or "make current" can't slip in between (the UI then says "A new version is current. Listen
+  to it first."). Withdraw succeeds only for the user on the latest `approve` row, and only while that approval is the
+  song's approved version. Each writes the log row (with the version's `sha256`) and sets or clears
+  `songs.approved_version_id`. Members keep their column grant on `current_version_id` only; nobody gets a
   grant on `approved_version_id`.
 - **Engineers can't approve.** A studio member who is also invited as approver is refused (no self-approval).
+- **Trust model.** The engineer chooses the approver, so an engineer could invite a second address they control. The
+  control is the record, not a lock: every approver invite and removal is logged in `approvals`, the log names who
+  approved, and the UI marks an approval by someone who is no longer the approver ("approved by R.S., former
+  approver"). A new approver can't withdraw an approval they didn't make.
 
 ### Invites (amends ADR 0004)
 ADR 0004 says inviting = allowlisting **and** creating the account in one step, because an allowlisted email with no
@@ -52,13 +63,17 @@ accounts without the service-role key. Two ways to keep that guarantee; **chosen
   with a definer function `public.invite_approver(song_id, email, display_name)` (members of the song's studio only)
   that allowlists the email as kind `approver` and records the `song_approvers` row, then calls
   `signInWithOtp({ email, shouldCreateUser: true })`, whose magic link is the invite email. No service-role key.
+  This widens who can allowlist: any member of a studio can now mint a permanent (approver-kind) account, which used
+  to be service-role only. Accepted for the private beta; rate limits and abuse controls belong to #146.
 - **B. A server-only admin module** (`src/lib/supabase-admin.ts`, `import "server-only"`, like `r2.ts`) creates the
   account with the service-role key after an RLS-checked membership read. Keeps ADR 0004's rule as written but puts
   the service-role key on Vercel, which PROJECT.md rules out.
 
 Either way:
 - `private.invites` gains `kind check (kind in ('studio','approver'))`. **`handle_new_user` skips `approver`
-  invites**: approvers get no workspace and can't upload. The login form keeps `shouldCreateUser: false`.
+  invites**: approvers get no workspace and can't upload. One email has one kind, and `studio` wins: inviting an
+  existing approver to a studio (`npm run invite`) upgrades the row to `studio` and creates the missing workspace;
+  inviting an existing studio user as approver leaves the kind alone (and self-approval is still refused). The login form keeps `shouldCreateUser: false`.
 - After sign-in an approver lands on a list of the songs they approve, not `/songs`.
 - A pending invite expires (e.g. 14 days); cancelling it removes the allowlist row if no account exists.
 
@@ -81,8 +96,11 @@ Either way:
   see other songs, or approve a version that isn't current (pgTAP), and that password signup for an allowlisted
   email is refused through the raw Auth API (E2E, like `invites.spec.ts`). Confirm each test fails when its rule is
   loosened.
-- Option A changes `guard_auth_users`; anything relying on passwords (none today) would break. Before accepting A,
-  check on the local stack what GoTrue writes to `encrypted_password` for OTP-created users (expected empty).
+- Option A changes `guard_auth_users`; anything relying on passwords (none today) would break. **Acceptance of A is
+  conditional** on the first story verifying, on the local stack, what GoTrue writes to `encrypted_password` for
+  OTP- and admin-created users (expected empty), with raw-API E2E tests that password signup on an allowlisted
+  approver email and setting a password via `PUT /user` are refused. With `enable_confirmations = false`, this
+  refusal is the only thing preventing the PR #50 pre-claim. If the check fails, this ADR changes before the story ships.
 - The SHA-256 is computed by the uploader's browser; it proves the approved file is the one uploaded, not who made it.
 - Emails (approved, withdrawn, "ready for your approval") wait for the email ADR (#120).
 
@@ -92,3 +110,4 @@ Either way:
 | 2026-11-22 | Drafted by AI from the #95 spike decisions. | #93 needs an approver model before it can be built. |
 | 2026-11-22 | Invites: option A (refuse password signups in the guard trigger) chosen over B (service-role admin module). | Ryan: keeps the app free of the service-role key; Mixdown only uses magic links. |
 | 2026-11-22 | Accepted. Changing the approver keeps the existing approval; the new approver approves from the current version on. | Ryan: an approval is a fact about a version. |
+| 2026-11-22 | Approve takes the version id and locks the current pointer; withdraw only by the approver who approved; approver invites/removals logged and the trust model stated; approver read paths named; invite kind conflicts defined; option A's precondition made a story acceptance criterion. | Claude review on PR #162 (findings 1, 2, 4, 5). |

@@ -12,7 +12,7 @@ What does "approved" mean on a song that keeps getting new versions, who may app
 |---|---|
 | 1 | **An approval is a fact about a version, and nothing the engineer does later erases it.** A new upload, or "Make vN current", keeps the approval and shows the gap: "Approved v3 · v4 in review". No auto-unapprove, no warn-and-confirm. |
 | 2 | **Only the current version can be approved.** Approving it replaces the previous approval as the song's approved version; the history keeps both. |
-| 3 | **Listeners aren't approvers.** For a band, one point of contact's approval is the one that counts. Each song has **one approver**, invited by email by the engineer, who **signs in** to approve (option B). Everyone else on the share link sees the status but has no Approve control. |
+| 3 | **Listeners aren't approvers.** For a band, one point of contact's approval is the one that counts. Each song has **one approver**, invited by email by the engineer, who **signs in** to approve. Everyone else on the share link sees the status but has no Approve control. |
 | 4 | **Engineers can invite approvers from the app** (new scope). Pre-private-beta this is Ryan's own testing; in private beta, engineers may invite their real stakeholders. |
 | 5 | **Approval is per song.** A project counts as approved when all its songs are; no project-level flag for now (#89). |
 | 6 | **No "Request changes" button in #93.** Comments are the request. A `later` issue can design rounds. |
@@ -50,7 +50,7 @@ stateDiagram-v2
 ```
 
 Every transition into or out of Approved writes a row to the approvals log. Changing the approver keeps the
-current state (open question above).
+current state.
 
 ## Screens (mockups)
 `mock.html` renders every frame in both themes; PNGs alongside (`*-dark.png`, `*-light.png`).
