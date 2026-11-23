@@ -263,12 +263,32 @@ begin
 end;
 $$;
 
+-- Give a claimed group back unsent and uncounted: the sender skipped it at its deadline, or every comment in it was
+-- deleted. Clears the lease, returns the attempt and deletes the claim's email_sends entry, so an email that never
+-- went out doesn't use up the caps or start the 10-minute gap.
+create function public.email_release(p_key text, p_claim_id uuid, p_ids uuid[], p_send_id uuid)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if not private.email_key_ok(p_key) then
+    return;
+  end if;
+  update private.email_outbox
+  set claimed_until = null, claim_id = null, attempts = greatest(attempts - 1, 0)
+  where id = any(p_ids) and claim_id = p_claim_id and sent_at is null;
+  delete from private.email_sends where id = p_send_id and claim_id = p_claim_id;
+end;
+$$;
+
 -- Supabase grants execute on new public functions to anon directly, so revoke it from anon as well as public, then
 -- grant it back on purpose: the drain route calls them without a session, and the key is the gate.
 revoke all on function public.email_claim_batch(text, int), public.email_mark_sent(text, uuid, uuid[]),
-  public.email_mark_failed(text, uuid, uuid[], uuid, text) from public, anon, authenticated;
+  public.email_mark_failed(text, uuid, uuid[], uuid, text), public.email_release(text, uuid, uuid[], uuid)
+  from public, anon, authenticated;
 grant execute on function public.email_claim_batch(text, int), public.email_mark_sent(text, uuid, uuid[]),
-  public.email_mark_failed(text, uuid, uuid[], uuid, text) to anon, authenticated;
+  public.email_mark_failed(text, uuid, uuid[], uuid, text), public.email_release(text, uuid, uuid[], uuid)
+  to anon, authenticated;
 
 -- ---------------------------------------------------------------------------------------------
 -- The drain schedule. Runs everywhere; does nothing unless `email_drain_url` is in Vault (production only).

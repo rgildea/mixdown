@@ -230,6 +230,9 @@ isOneToOne: false
 "email_mark_sent":
 { Args: { "p_claim_id": string,"p_ids": (string)[],"p_key": string }; Returns: undefined
                            },
+"email_release":
+{ Args: { "p_claim_id": string,"p_ids": (string)[],"p_key": string,"p_send_id": string }; Returns: undefined
+                           },
 "invite_user":
 { Args: { "email": string }; Returns: undefined
                            },

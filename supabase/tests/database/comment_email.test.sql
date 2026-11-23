@@ -1,7 +1,7 @@
 -- Notification email outbox (ADR 0014, #116). Run: npm run db:test
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(53);
+select plan(60);
 
 -- A known key for this test (the seed's local key is put back by the rollback).
 delete from vault.secrets where name in ('email_worker_key', 'email_drain_url');
@@ -139,6 +139,29 @@ select is(pg_temp.claim(), '[]'::jsonb, 'a failed row is not claimable before it
 update private.email_outbox set next_attempt_at = now() where sent_at is null;
 select is(jsonb_array_length(pg_temp.claim()), 1, 'it is claimable after (the other one is still leased)');
 
+-- ================================ release (skipped at the deadline, or every comment deleted) ================================
+select pg_temp.reset();
+select pg_temp.comment('c3333333-3333-3333-3333-333333333333', 'release');
+select pg_temp.backdate(11);
+create temp table r1 as select pg_temp.claim() as r;
+create temp table g0 as select ((select r from r1)->0->>'claim_id')::uuid as claim, ((select r from r1)->0->>'send_id')::uuid as send,
+  array(select jsonb_array_elements_text((select r from r1)->0->'outbox_ids')::uuid) as ids,
+  (select r from r1)->0->>'recipient_user_id' as uid;
+select public.email_release('wrong-key', claim, ids, send) from g0;
+select is((select count(*)::int from private.email_sends where id = (select send from g0)), 1, 'release with a wrong key changes nothing');
+select public.email_release('test-key', gen_random_uuid(), ids, send) from g0;
+select is((select count(*)::int from private.email_sends where id = (select send from g0)), 1, 'release with a stale claim id changes nothing');
+select public.email_release('test-key', claim, ids, send) from g0;
+select is((select count(*)::int from private.email_sends where id = (select send from g0)), 0,
+  'release deletes the group''s email_sends entry (no cap spent)');
+select is((select count(*)::int from private.email_sends where id = ((select r from r1)->1->>'send_id')::uuid), 1,
+  '…and only its own');
+select ok((select bool_and(claimed_until is null and claim_id is null and attempts = 0 and sent_at is null)
+           from private.email_outbox, g0 where id = any(g0.ids)),
+  'release clears the lease and gives the attempt back');
+select is(pg_temp.claim()->0->>'recipient_user_id', (select uid from g0),
+  'a released group is claimable again at once (no 10-minute gap started)');
+
 -- ================================ lease ================================
 select pg_temp.reset();
 select pg_temp.comment('c3333333-3333-3333-3333-333333333333', 'lease');
@@ -237,10 +260,25 @@ select is((select count(*)::int from private.email_sends where song_id = '5a0000
 select ok(not has_function_privilege('anon', 'private.email_drain_tick()', 'execute')
       and not has_function_privilege('authenticated', 'private.email_drain_tick()', 'execute'),
   'nobody but the job can run the drain tick (the only caller of pg_net)');
-select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-           where n.nspname = 'public' and p.prosrc ilike '%net.http%'
-             and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'))), 0,
-  'no API-callable function reaches pg_net');
+-- Every function that reaches pg_net, directly or through another function (by name in its source), outside the net
+-- schema itself. None may be callable by anon or authenticated, in any schema.
+select is((with recursive reach(oid) as (
+             select p.oid from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+             where n.nspname <> 'net' and p.prosrc ilike '%net.http%'
+             union
+             select p.oid from pg_proc p join pg_namespace n on n.oid = p.pronamespace, reach r
+             join pg_proc rp on rp.oid = r.oid join pg_namespace rn on rn.oid = rp.pronamespace
+             where n.nspname <> 'net' and p.prosrc ilike '%' || rn.nspname || '.' || rp.proname || '%')
+           select count(*)::int from reach r join pg_proc p on p.oid = r.oid
+           -- Trigger functions can't be called directly (Supabase's webhook and pg_net grant helpers are two).
+           where p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype)
+             and (has_function_privilege('anon', r.oid, 'execute') or has_function_privilege('authenticated', r.oid, 'execute'))), 0,
+  'no API-callable function reaches pg_net, directly or through another function');
+-- pg_net's own grants to anon/authenticated stay (Supabase made them; ADR 0014), so `net` must never be an API schema.
+-- Hosted sets this on the authenticator role (dashboard: API → Exposed schemas); docs/development.md checks it there.
+select ok(not exists (select 1 from pg_roles, unnest(rolconfig) c
+                      where rolname = 'authenticator' and c ilike 'pgrst.db_schemas=%' and c ~* '(^|[=,\s])net(,|\s|$)'),
+  'net is not an exposed API schema');
 create temp table q as select count(*)::int as n from net.http_request_queue;
 select private.email_drain_tick();
 select is((select count(*)::int from net.http_request_queue), (select n from q), 'without email_drain_url in Vault the tick calls nothing');

@@ -45,7 +45,7 @@ function smtp(): Transporter {
 
 /**
  * Claims what's due and sends it: one email per recipient and song. Each group is marked sent or failed with the
- * claim's id. Stops starting sends 4 minutes after the claim; unsent groups wait for their lease to expire.
+ * claim's id. Stops starting sends 4 minutes after the claim and gives the rest back (email_release).
  * Never throws: it runs after the drain route has answered.
  */
 export async function drainEmail(limit = 50): Promise<{ sent: number; failed: number; skipped: number }> {
@@ -62,16 +62,27 @@ export async function drainEmail(limit = 50): Promise<{ sent: number; failed: nu
   }
   const groups = (data ?? []) as unknown as EmailGroup[];
   let sent = 0, failed = 0, skipped = 0;
+  // Gives a group back unsent: no attempt used, and nothing counted against the caps or the gap.
+  const release = async (g: EmailGroup) => {
+    const { error: releaseError } = await db.rpc("email_release", {
+      p_key: key,
+      p_claim_id: g.claim_id,
+      p_ids: g.outbox_ids,
+      p_send_id: g.send_id,
+    });
+    if (releaseError) console.error("email drain: release failed:", releaseError.code, releaseError.message);
+  };
   for (const g of groups) {
     if (!mayStartSend(claimedAt, Date.now())) {
       skipped++;
+      await release(g);
       continue;
     }
     try {
       if (!g.to) throw new Error("recipient has no email address");
       if (g.comments.length === 0) {
         // Every comment in the group was deleted after the claim: nothing to say.
-        await db.rpc("email_mark_sent", { p_key: key, p_claim_id: g.claim_id, p_ids: g.outbox_ids });
+        await release(g);
         continue;
       }
       const mail = renderClientCommentEmail(g, `${siteUrl()}/songs/${g.song_id}`);

@@ -101,6 +101,23 @@ Once, after `db push` applies `20261124010000_comment_email.sql`. Nothing here i
    select status_code, created from net._http_response order by created desc limit 3;
    ```
    Expect `succeeded` runs and `202` responses. Repeat this check after any change to the pg_net extension.
+   **Revoke pg_net's grants by hand (Ryan's choice, ADR 0014).** Supabase grants `anon`/`authenticated` usage on `net`
+   and execute on its functions as `supabase_admin`, so migrations (run as `postgres`) can't revoke them. Try it
+   in the SQL Editor:
+   ```sql
+   revoke execute on all functions in schema net from anon, authenticated;
+   revoke usage on schema net from anon, authenticated, public;
+   select has_function_privilege('anon', 'net.http_post(text,jsonb,jsonb,jsonb,integer)', 'execute') as anon_post,
+          has_schema_privilege('anon', 'net', 'usage') as anon_usage;
+   ```
+   Both must be `false`. If the editor answers "no privileges could be revoked" and they stay `true`, the editor ran as
+   `postgres` (locally it does exactly that). The tested protections below still hold; say so in #116 so we can decide
+   whether to ask Supabase support. Redo this after any change to the pg_net extension: its event trigger grants again.
+   Also check that `net` isn't an exposed API schema (pg_net keeps its grants to `anon`/`authenticated`, ADR 0014):
+   Dashboard → API → Exposed schemas must not list `net`, and this must return no rows:
+   ```sql
+   select c from pg_roles, unnest(rolconfig) c where rolname = 'authenticator' and c ilike 'pgrst.db_schemas=%net%';
+   ```
 5. Post a comment as a client (a private window on a share link) and check the inbox 10 to 11 minutes later.
 
 To rotate the key: update Vercel and `vault.update_secret(...)` together.
