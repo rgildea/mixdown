@@ -175,6 +175,19 @@ test("the server refuses changes the rules don't allow (another client, the stud
   await expect(after).toHaveCount(1);
   await expect(after).not.toContainText("· edited");
   await expect(after.getByTestId("resolved-flag")).toHaveCount(0);
+
+  // Once the link is revoked, Carol can't change her own comment either.
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("region", { name: "Share with client" }).getByRole("button", { name: "Revoke" }).click();
+  await expect(page.getByRole("region", { name: "Share with client" }).getByRole("button", { name: "Create share link" })).toBeVisible();
+  expect(await call(carol, id, "PATCH", { action: "edit", body: "after revoke" })).toBe(403);
+  expect(await call(carol, id, "PATCH", { action: "resolve" })).toBe(403);
+  expect(await call(carol, id, "DELETE")).toBe(403);
+  await page.reload();
+  const kept = row(page, "Carol's note");
+  await expect(kept).toHaveCount(1);
+  await expect(kept).not.toContainText("· edited");
+  await expect(kept.getByTestId("resolved-flag")).toHaveCount(0);
   await ctx.close();
   await ctx2.close();
 });
