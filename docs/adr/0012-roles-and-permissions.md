@@ -63,7 +63,8 @@ client's behalf" would be a later idea with its own record). **Commenter** is th
   link that binds to the first browser that opens it. **No one outside the studio needs a login** (Ryan, 2026-11-23:
   "no login required" stays true for listeners and approvers). Their typed email is for transactional messages
   only; turning a guest into an account is opt-in and needs a "client accounts" ADR.
-- **Download** is a per-link switch (`share_links.allow_download`, default off) plus the approver, decided in #92.
+- **Download** is a per-link switch (`share_links.allow_download`, default off) that gives the file as uploaded; the
+  approver downloads when their song's share link allows it. Approval unlocking download is #103.
   Being allowed to download and having paid are **separate checks**: #94 adds a payment gate on top of the right,
   it doesn't replace it.
 - **No per-link roles on the share link** (no "listen-only" link). Approval goes through the separate, personal
@@ -147,3 +148,4 @@ the API is refused.
 | 2026-11-23 | Owner tests force the deferred check immediate; the check covers old and new workspace. | Third Claude review on PR #175. |
 | 2026-11-23 | Approvers are guests with a personal link (ADR 0015 amended); no one outside the studio needs a login; approver email transactional-only, conversion opt-in. Transfer test stays deferred. | Ryan in the #85 thread; fourth Claude review (low). |
 | 2026-11-23 | Studio roles and the owner-only list confirmed; admins may invite and remove members. | Ryan in the #85 thread ("yes and yes"). |
+| 2026-11-23 | Download: `allow_download` off by default per share link and gives the file as uploaded; approval unlocking download stays #103; compressed-only is a possible #92 option. | Ryan in the #85 thread ("agreed"). |
