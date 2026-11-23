@@ -57,12 +57,19 @@ Each refusal is enforced by the database, not the handler, since a member can ca
   (ADR 0015). A song delete still removes comments through `comments.song_id`; a direct version delete with comments
   fails. Comments are never deleted with their version (#87).
 - **In the approvals log:** already NO ACTION (ADR 0015).
-- **The song's only version:** a `before delete` trigger on `mix_versions` refuses it unless the song row itself is
-  being deleted (the song cascade must still work).
+- **The song's only version:** an `after delete` statement trigger on `mix_versions` (definer, `search_path = ''`,
+  with a transition table) checks every song it touched: if the song row still exists and has no versions left, it
+  raises. A song cascade passes because the song row is already gone (the definer reads `songs` past RLS, so "gone"
+  can't be faked by a song the caller can't see). A bulk `delete … where song_id = X` of all versions is refused the
+  same way. pgTAP covers both.
 - Deleting the current version makes the latest remaining one current (`current_version_id` is `on delete set null`
   today; the same trigger repoints it).
 - **Numbers are never reused.** Today's "highest + 1" (ADR 0003) would give a deleted top number to the next upload,
-  so #138 adds `songs.next_version_number`, advanced only by a trigger on `mix_versions` insert, with no column grant.
+  so #138 adds `songs.next_version_number` (backfilled with highest + 1), with no column grant. A `before insert`
+  trigger on `mix_versions` (definer, `search_path = ''`, execute revoked from `public`) locks the song row, **refuses
+  a `version_number` that isn't the counter's value**, and advances the counter. The presigned key keeps its `v{n}`
+  (ADR 0003): an upload that loses the race to a newer number gets the refusal and retries under the next one, as
+  today's unique-constraint race does. pgTAP: a member deletes vN, then inserting vN directly is refused.
 - Its R2 object is deleted after the row, by the returned `object_key`, **only if that key starts with the returned
   row's `{workspace_id}/{song_id}/`** (the database doesn't constrain `object_key` for rows inserted through the API,
   so the handler checks it, with `versionFromKey`).
@@ -103,3 +110,4 @@ just deleted through RLS. The bucket token already has Object Read & Write, so n
 |---|---|---|
 | 2026-11-23 | Created (Proposed). Numbered 0016: #133 named 0015, which became the approver ADR. | Sprint 4 kickoff (#12): blocks #25; settles #136, #137, #138 too. |
 | 2026-11-23 | Version-delete refusals enforced in the database (comments FK to NO ACTION, only-version trigger, trigger-only counter, key prefix check); pre-issued URLs and CSRF stated; pgTAP checks rows survive; ADR 0012 and 0015 amended. | Claude review on PR #183. |
+| 2026-11-23 | Version counter enforced at insert (definer trigger refuses a reused number); only-version check is a definer statement trigger that handles cascades and bulk deletes. | Second Claude review on PR #183. |
