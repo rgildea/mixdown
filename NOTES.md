@@ -1036,3 +1036,18 @@ the same spot, each with its own waveform and comments. **Met on `main` and prod
   privileges for role postgres`), so a forgotten grant fails `db:test`/E2E like it would on a branch.
 - **Decided (Ryan):** branches send sign-in email through Supabase's built-in sender: `config.toml` sets
   `[auth.email.smtp] enabled = false` (branches only; production's SMTP lives in its dashboard).
+
+### 2026-11-23: agent bug fixer (#214, ADR 0019, proposed)
+- **Asked (Ryan):** how people run semi-autonomous Claude agents (fix verified, prioritized bugs and open PRs; later
+  features, deploys, monitoring, rollbacks, escalation); then "that sounds great" to drafting an ADR and a workflow.
+- **Done:** ADR 0019 (Proposed), `.github/workflows/claude-bugfix.yml`, `.github/agent-bugfix-prompt.md`, and
+  `ready_for_review` added to `ci.yml`. Same shape as the PR review: the model job has read-only GitHub permissions
+  and a strict tool list; deterministic jobs enforce protected paths and a size limit, open a DRAFT PR or comment
+  `agent:blocked`. Deploys/rollbacks stay deterministic; feature agents and an automatic CI loop are later.
+- **Not verified:** the workflow has not run (the Claude App OIDC check only allows workflows identical to `main`'s,
+  so the first real run is after merge). YAML parses and the guard regex/slug logic were tested locally; actionlint
+  was not run. Labels `agent:*` don't exist yet.
+- **AI got wrong:** numbered the ADR 0017 (taken by Projects, #89; 0018 is preview databases), so it's 0019; and
+  pushed to a tool branch with no issue. Moved to #214 on `s4/214-agent-bug-fixer` (2026-11-24).
+- **Decided (Ryan, 2026-11-24):** limits stay at 15 files / 400 lines, $10 and 120 turns per run, Opus; no extra rule
+  for `sev:high` bugs (Ryan's `agent:go` decides).

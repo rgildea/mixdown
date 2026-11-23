@@ -1,0 +1,130 @@
+# 0019. Agent bug fixer: label-triggered GitHub workflow, model job without write access, draft PRs only
+
+- Status: Proposed
+- Date: 2026-11-23
+- Issue: #214
+- Decided by: (Ryan, pending; drafted by AI from Ryan's direct ask)
+
+## Context
+Ryan asked how to have Claude pick up bugs that are filed, verified and prioritized, fix them and open a PR, and
+later do the same for features, deploys, monitoring and rollbacks, escalating to a human when it should.
+
+What we already have, and what constrains this:
+- `claude-code-review.yml` (research: `docs/research/2026-11-claude-code-review.md`) set the pattern: the model
+  runs in a job with **read-only** GitHub permissions and `--permission-mode default` (a strict tool list; the
+  action's default auto mode lets a classifier approve tools outside it), returns `--json-schema` structured output,
+  and a separate deterministic job posts the result. The model never holds a write token.
+- `claude.yml` (`@claude` mentions) exists with the action's defaults. It is not changed here.
+- The repo is **public**: anyone can open an issue, so issue text is untrusted input; Actions logs and artifacts
+  are public too.
+- `AGENTS.md` rules an agent must keep: work only on a `ready` story (a bug, or Ryan's ask, is enough); branch
+  `s<sprint>/<issue>-<slug>`; stop and propose an ADR for data model, security policy or upload changes; no client
+  details; `npm run check` and `npm run build` before saying done; a red CI means not done.
+- Pushes and PRs made with the workflow's `GITHUB_TOKEN` **do not trigger other workflows** (GitHub's rule against
+  loops), so a PR the bot opens gets no CI run until a human acts on it.
+- The Claude App token's OIDC exchange only works when the workflow file matches the default branch's, so the
+  workflow can't be tried from a PR; it runs only once merged.
+
+## Decision
+**One workflow, `.github/workflows/claude-bugfix.yml`, for bugs only.** Ryan starts it by adding the label
+`agent:go`; it ends with a **draft** PR or an `agent:blocked` comment. Nothing is merged or deployed by the agent.
+
+### Trigger (the human gate)
+The `issues: labeled` event with label `agent:go`, accepted only when **all** hold (checked in the workflow, not
+by the model):
+- the label was added by the repository owner (`github.event.sender.login == github.repository_owner`);
+- the issue has `type:bug`, a priority (`p1`/`p2`/`p3`) and a `Sprint N` milestone (that is "verified and
+  prioritized", and the milestone gives the branch its `s<N>/` prefix);
+- it has none of `needs-adr`, `needs-design`, `blocked`, `agent:working`.
+
+Otherwise the workflow comments why and stops. Adding `agent:go` means Ryan has read the issue: it is the only
+defence against an injected instruction in a stranger's issue text (see Consequences).
+
+### Jobs
+1. **claim** (deterministic; `issues: write`): swaps `agent:go` for `agent:working`, comments with the run link.
+   Concurrency group per issue, so a second label can't start a second run. Removing `agent:go` means re-adding it
+   retries.
+2. **fix** (the model; `contents: read`, `issues: read`; `persist-credentials: false`): checks out `main`,
+   `npm ci`, writes the issue (title, body, comments with their authors) into the prompt **as data**, and runs
+   `claude-code-action@v1` with the instructions in `.github/agent-bugfix-prompt.md` and:
+   - `--permission-mode default`, `--model claude-opus-5-5 --effort high`, `--max-turns 120`,
+     `--max-budget-usd 10` (runaway guards; hitting one is "blocked: did not finish", never a silent pass);
+   - allowed: `Read, Grep, Glob, Edit, Write`, `npm run check|lint|typecheck|test:unit|build`,
+     `git diff|status|log|show`; disallowed: web tools, `Agent`, `git add|commit|push`;
+   - structured output: `{outcome: "fixed"|"blocked", summary, root_cause, test_added, verification,
+     not_verified, escalation_reason, slug}`.
+   The working tree diff is saved as a patch artifact. The model needs a failing test first, then the fix
+   (prompt rules); E2E and pgTAP are left to CI because they need the Docker stack.
+3. **guard** (deterministic, inside **publish**): before anything is pushed, the patch is refused (→ blocked) if:
+   - it touches a **protected path**: `supabase/**` (migrations, RLS, config, email templates), `.github/**`,
+     `apps/web/src/proxy.ts`, `apps/web/src/lib/r2.ts`, `apps/web/src/lib/supabase/**`, any `package.json` or
+     `package-lock.json`, `.env*`, `docs/adr/**`, `AGENTS.md`, `CLAUDE.md`, `PROJECT.md`;
+   - it changes more than **15 files or 400 lines**;
+   - it is empty while the model said "fixed".
+   These are the "stop and propose an ADR" areas of `AGENTS.md`, plus the workflow's own rules.
+4. **publish** (deterministic; `contents: write`, `pull-requests: write`, `issues: write`): applies the patch on
+   `s<N>/<issue>-<slug>` from `main`, commits as `github-actions[bot]`, pushes, and opens a **draft** PR in the
+   template's shape (`Closes #N`, what changed, root cause, how verified, not verified). Label `agent:working` →
+   `agent:needs-review`.
+5. **escalate** (deterministic; runs on "blocked", a guard refusal, or any job failing): comments the reason and
+   what was tried, label `agent:working` → `agent:blocked`. The agent never guesses past a blocker.
+
+### How the PR gets CI
+Ryan reads the draft and clicks **Ready for review**. That is a human event, so it triggers CI and the Claude
+review; `ci.yml` gains `ready_for_review` in its `pull_request` types for this. A red CI is fixed by a normal session
+or an `@claude` comment, not by this workflow (v1).
+
+### Escalate, don't guess (prompt rules, enforced by the guard where possible)
+Blocked when: the bug can't be reproduced from the issue; the fix needs a protected path, a new dependency or a
+schema/RLS change; it changes what a user sees beyond restoring the intended behaviour (`needs-design`); the issue is
+ambiguous; `npm run check` or `npm run build` still fails; or a limit was hit.
+
+### Not decided here (later ADRs or amendments)
+- **Feature agents.** A second workflow on `ready` + `agent:go` that stops at a plan comment (and mockup for UI),
+  then waits for Ryan's approval comment before writing code. After v1 has a track record.
+- **Closing the CI loop automatically.** Needs a dedicated GitHub App token (`actions/create-github-app-token`) so
+  the bot's pushes trigger CI, plus a job that feeds a red run back to the agent with an attempt limit.
+- **Deploys, monitoring, rollbacks.** Production stays deterministic: merge to `main` → Vercel; rollback by Vercel's
+  instant rollback, by a person. An agent's future role is triage only (read alerts and logs, file an issue with a
+  likely cause, open a revert PR), never holding production credentials.
+
+## Alternatives considered
+- **Give the model job write access (the action's tag mode: its own `git push` and PR tools).** Simplest, but the
+  job that reads untrusted issue text would hold a write token, and the protected-path and size rules would be
+  advice to the model rather than checks. The split costs one more job.
+- **Claude Code on the web / Managed Agents with a scheduled poll of an issue filter.** Better for long work and
+  for watching PRs, but a second place to configure, secrets outside GitHub, and polling instead of an event.
+  Worth revisiting for the CI-loop and triage phases.
+- **Agent SDK orchestrator on our own server.** Most control, but a service to host and pay for; not justified for
+  one person and a handful of bugs a sprint.
+- **Open a normal (non-draft) PR with a GitHub App token so CI runs at once.** Planned for later; first we want
+  Ryan to look at each diff before spending CI and review runs on it.
+- **Self-assign the issue.** The Claude App and `github-actions[bot]` can't be assignees; labels do the job, are
+  visible in triage filters, and work as a lock.
+
+## Consequences
+- **Prompt injection is the main risk.** The model reads a stranger's issue text and runs `npm` scripts it can
+  edit, so it can run code on the runner. It holds no GitHub write token and no deploy or database secrets (CI has
+  none), but it does hold `CLAUDE_CODE_OAUTH_TOKEN` (abuse = our Claude quota; revoke and rotate) and the runner has
+  open egress. Mitigations: only Ryan's `agent:go` starts a run, after reading the issue; issue text is passed as
+  data; everything it produces is a draft PR a human reads before CI runs; protected paths are refused outside the
+  model. Revisit before the repo gets outside contributors at scale.
+- Ryan's work per bug shrinks to: triage, add `agent:go`, read a draft, click Ready, merge. Blocked runs leave a
+  comment that says why, which is the point.
+- New labels (`agent:go`, `agent:working`, `agent:needs-review`, `agent:blocked`) go into
+  `scripts/bootstrap-github.sh` and `docs/plan.md` when this is accepted.
+- Repo setting needed: Settings → Actions → General → "Allow GitHub Actions to create and approve pull requests".
+- The workflow can't run from its own PR (Claude App OIDC check); the first real test is after merge, on a small
+  `p3` bug.
+- Cost: each run is bounded by `--max-budget-usd` and `--max-turns`; quota is shared with the PR review.
+- Each draft PR also gets a Supabase preview branch and a Vercel preview (ADR 0018, every PR), so an open agent PR
+  costs about $0.013/hour of branch compute (~$0.32/day) until it's merged or closed. Close a bad draft quickly.
+- Actions minutes are free (public repo). Runs use `CLAUDE_CODE_OAUTH_TOKEN`, so they count against the Claude plan's
+  usage like the PR review, not an API bill; `--max-budget-usd 10` caps one run's share.
+- The model writes commits as `github-actions[bot]`; the PR body says it was generated, so the history stays honest.
+
+## Changelog
+| Date | Change | Why |
+|---|---|---|
+| 2026-11-23 | Created (Proposed). | Ryan asked how to run semi-autonomous bug-fixing agents on this repo. |
+| 2026-11-24 | Renumbered 0017 → 0019; preview-branch and plan-usage costs added; limits and `sev:high` (no extra rule) confirmed by Ryan. | 0017 is Projects (#89), 0018 preview databases; ADR 0018 gave every PR a branch. |
