@@ -9,7 +9,17 @@ import { formatBytes } from "@/lib/upload-rules";
 import { formatDuration } from "@/lib/waveform-rules";
 import { formatGainDb, formatLoudnessStats, unmeasuredNote } from "@/lib/loudness-rules";
 import { useLoudnessMatch } from "@/components/use-loudness-match";
-import { byTimeline, formatTimecode, MAX_BODY, MAX_NAME, type Commenter, type CommentResult, type CommentRow } from "@/lib/comment-rules";
+import { CommentItem } from "@/components/comment-item";
+import {
+  byTimeline,
+  commentActions,
+  formatTimecode,
+  MAX_BODY,
+  MAX_NAME,
+  type Commenter,
+  type CommentResult,
+  type CommentRow,
+} from "@/lib/comment-rules";
 
 export type Mix = {
   id: string;
@@ -74,7 +84,10 @@ type Props = {
   initialVersionId: string;
   /** The song's current version (#90): tagged in the picker, and what the client's link opens on. */
   currentVersionId: string;
-  /** Studio members get "Make vN current" (#90); clients only see the tag. The database enforces it too. */
+  /**
+   * The studio's own song page: "Make vN current" (#90), and Resolve and Delete on every comment (ADR 0013).
+   * Clients only see the tag, and actions on their own comments. The database enforces both.
+   */
   canSetCurrent: boolean;
   /** A signed URL for the initial version only. Other versions are signed when picked. */
   audioUrl: string;
@@ -149,7 +162,12 @@ export function MixReview({
   const [byVersion, setByVersion] = useState(() =>
     Object.fromEntries(Object.entries(initial).map(([id, cs]) => [id, cs.toSorted(byTimeline)])),
   );
-  const comments = byVersion[mix.id] ?? [];
+  const allComments = byVersion[mix.id] ?? [];
+  // "Show resolved" (#115): on by default; off hides resolved comments and their pins for this page view.
+  const [showResolved, setShowResolved] = useState(true);
+  const comments = showResolved ? allComments : allComments.filter((c) => c.resolved_at === null);
+  const hiddenCount = allComments.length - comments.length;
+  const viewer = { id: commenter.id, moderator: canSetCurrent };
   const [drafting, setDrafting] = useState(false);
   const [draftAt, setDraftAt] = useState<number | null>(null);
   const [body, setBody] = useState("");
@@ -273,9 +291,22 @@ export function MixReview({
     });
   }
 
+  /** Puts a changed comment (edited, resolved, reopened) back in its version's list. */
+  function replaceComment(onVersion: string, row: CommentRow) {
+    setByVersion((all) => ({ ...all, [onVersion]: (all[onVersion] ?? []).map((c) => (c.id === row.id ? row : c)) }));
+  }
+
+  function removeComment(onVersion: string, id: string) {
+    setByVersion((all) => ({ ...all, [onVersion]: (all[onVersion] ?? []).filter((c) => c.id !== id) }));
+    setActiveId((a) => (a === id ? null : a));
+  }
+
   const markers = comments.flatMap((c) =>
-    c.at_ms === null ? [] : [{ id: c.id, atMs: c.at_ms, label: `${c.author_name}: ${c.body.slice(0, 80)}` }],
+    c.at_ms === null
+      ? []
+      : [{ id: c.id, atMs: c.at_ms, label: `${c.author_name}: ${c.body.slice(0, 80)}`, resolved: c.resolved_at !== null }],
   );
+  const hasResolved = allComments.some((c) => c.resolved_at !== null);
 
   // Clicking a pin selects its comment in the list too.
   useEffect(() => {
@@ -466,53 +497,39 @@ export function MixReview({
       </Card>
 
       <Card aria-label="Comments">
-        <h2 className="text-heading font-semibold">
-          Comments {comments.length > 0 && <span className="font-normal text-subtle">{comments.length}</span>}
-        </h2>
-        {comments.length === 0 ? (
-          <p className="text-sm text-subtle">No comments yet.</p>
-        ) : (
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-heading font-semibold">
+            Comments {comments.length > 0 && <span className="font-normal text-subtle">{comments.length}</span>}
+          </h2>
+          {hasResolved && (
+            <Switch checked={showResolved} onCheckedChange={setShowResolved} data-testid="show-resolved">
+              Show resolved
+            </Switch>
+          )}
+        </div>
+        {comments.length === 0 && hiddenCount === 0 && <p className="text-sm text-subtle">No comments yet.</p>}
+        {comments.length > 0 && (
           <ol ref={listRef} className="-mx-4 flex flex-col">
             {comments.map((c) => (
-              <li
+              <CommentItem
                 key={c.id}
-                data-comment-id={c.id}
-                className={cx(
-                  "flex flex-col gap-1 px-4 py-3 [&+&]:border-t [&+&]:border-line",
-                  c.id === activeId && "bg-accent-surface",
-                )}
-              >
-                <div className="flex flex-wrap items-baseline gap-2">
-                  {c.at_ms !== null ? (
-                    <button
-                      type="button"
-                      onClick={() => select(c)}
-                      aria-label={`Seek to ${formatTimecode(c.at_ms)}`}
-                      className="cursor-pointer rounded-marker bg-accent-surface px-1.5 py-px font-mono text-xs font-medium leading-4 text-accent-text hover:ring-1 hover:ring-accent-line hover:ring-inset"
-                    >
-                      {formatTimecode(c.at_ms)}
-                    </button>
-                  ) : (
-                    <span className="rounded-marker bg-surface-raised px-1.5 py-px text-xs font-medium leading-4 text-subtle">
-                      Whole mix
-                    </span>
-                  )}
-                  <span className="font-medium">{c.author_name}</span>
-                  {c.author_is_studio && (
-                    // From the database (ADR 0011), never from the name: a client can type the engineer's name
-                    // but can't get this tag.
-                    <span
-                      title="Posted by the studio"
-                      className="rounded-control bg-surface-raised px-1.5 py-px text-xs font-medium leading-4 text-subtle ring-1 ring-line ring-inset"
-                    >
-                      Studio
-                    </span>
-                  )}
-                </div>
-                <p className="whitespace-pre-wrap break-words">{c.body}</p>
-              </li>
+                c={c}
+                active={c.id === activeId}
+                actions={commentActions(c, viewer)}
+                onSelect={() => select(c)}
+                onChanged={(row) => replaceComment(mix.id, row)}
+                onDeleted={() => removeComment(mix.id, c.id)}
+              />
             ))}
           </ol>
+        )}
+        {hiddenCount > 0 && (
+          <p className={cx("-mx-4 px-4 text-sm text-subtle", comments.length > 0 && "border-t border-line pt-2.5")}>
+            {hiddenCount} resolved {hiddenCount === 1 ? "comment" : "comments"} hidden ·{" "}
+            <Button variant="link" size="sm" onClick={() => setShowResolved(true)}>
+              Show
+            </Button>
+          </p>
         )}
       </Card>
     </>

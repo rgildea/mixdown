@@ -927,6 +927,50 @@ the same spot, each with its own waveform and comments. **Met on `main` and prod
   withdrawals are parity with Soneam, not differentiators; only the device-bound approver link (forwarded copies
   can't approve) stays ours. The one-line pitch now leads with that. Research docs marked superseded on that point.
 
+### 2026-11-23: Comment edit, delete and resolve (#121, #122, #115)
+- **Asked (Ryan):** build the three comment stories (ADR 0013, mockup A) as one PR.
+- **Done:** four definer functions, PATCH/DELETE `/api/comments/:id`, edit in place, inline delete confirm, resolved
+  styling with grey pins and a Show resolved switch. pgTAP matrix of 55 tests; each rule was loosened once to see its
+  tests fail (dropping the access check, letting any client moderate, dropping the null-author guard, granting anon).
+- **AI got wrong:** the first draft of the moderation check returned null (not false) for a comment whose author's
+  account was deleted, which `if not …` treats as allowed; a pgTAP test now covers it. The first anon tests passed even
+  with execute granted (the functions refuse a null caller anyway), so they check the privilege directly.
+- **Decided (AI, flagged in the PR):** store `resolved_by_name`, since clients can't read profiles and the approved
+  mockup shows "Resolved by R.G." to them (ADR 0013 changelog). Edit isn't offered on a resolved comment (as in the
+  mockup); the database doesn't forbid it.
+
+### 2026-11-23: Delete a song (#25)
+- **Asked (Ryan):** build song delete after the comment actions (ADR 0016, mockup A).
+- **Done:** delete policy on `songs` (members of the row's workspace), `DELETE /api/songs/:id` (database first, then
+  every R2 object under the deleted row's prefix), the typed-title dialog (a bottom sheet on phones), and "Deleted
+  {title}." on Songs, carried in sessionStorage so nothing about the song goes in the URL. pgTAP checked to fail with
+  a loosened policy; E2E checks RustFS is empty for the song afterwards.
+- **AI got wrong:** `waveform.test.sql` fails after an E2E run (it reads `version_number = 1` as the test runner, and
+  E2E leaves many songs); `npm run db:reset` first. Not caused by this change.
+- **Not yet testable:** ADR 0016's pgTAP cases for approvals (ADR 0015) and the email outbox (ADR 0014) wait for those
+  tables; the outbox case lands with #116.
+
+### 2026-11-23: Email the studio when a client comments (#116)
+- **Asked (Ryan):** build #116 after the comment actions and song delete (ADR 0014, approved mockup).
+- **Done:** `private.email_outbox` and `email_sends`, the comment trigger, key-gated claim/mark functions (advisory
+  lock, 10-minute window and gap, 20/day per recipient and 50/day total as budgets, leases, backoff), the
+  pg_cron + pg_net drain job (gated on a production-only Vault URL), `POST /api/email/drain`, the nodemailer sender
+  and the template. Mailpit's SMTP port is exposed (config change: recreate the stack). 53 pgTAP tests; each rule
+  loosened once to see its tests fail. E2E against Mailpit as a serial test.
+- **AI got wrong:** ADR 0014 assumed a migration can revoke pg_net's grants from anon/authenticated; Supabase makes
+  them as `supabase_admin`, so `postgres` can't. Ryan chose to revoke them by hand on production (a
+  `docs/development.md` step; as `postgres` it may do nothing). The tested protections stay as a second layer. nodemailer 7 had open
+  advisories; pinned 10.4.0.
+- **Not done:** the cross-session dblink ordering test from ADR 0014's Tests list (the advisory lock is tested in one
+  session only); deferred to #203.
+- **Review on PR #202 (AI got wrong):** groups the sender skipped at its deadline, or whose comments were all
+  deleted, kept their `email_sends` entry and used an attempt, so emails that never went out spent the caps. Added
+  `email_release`. The pg_net check only grepped `public` for `net.http`; it now follows calls through other
+  functions in every schema, and checks `net` isn't exposed (pgTAP, a config.toml unit test, a production step).
+  Supabase's own trigger functions (webhooks, pg_net grant helper) reach pg_net and are executable by anon, but
+  can't be called directly, so the check skips trigger functions. Song delete review (PR #200): the "Deleted" alert
+  cached its read per module, so in-app navigation never showed it; now read once per mount.
+
 ### 2026-11-23: Sprint 5 refocus (#198)
 - **Asked (Ryan):** "Amend the focus of Sprint 5 to be Projects and Approvals". Projects comes from Soneam's model
   (everything is a project: a single or an album, optional artist; uploading a file starts one).

@@ -5,6 +5,7 @@ import { LocalDate } from "@/components/local-date";
 import { formatBytes } from "@/lib/upload-rules";
 import { ButtonLink, PageHeader } from "@/components/ui";
 import { currentVersion } from "@/lib/version-rules";
+import { DeletedAlert } from "./deleted-alert";
 
 export default async function SongsPage() {
   // Pages check auth themselves; the layout's check doesn't protect them.
@@ -20,6 +21,7 @@ export default async function SongsPage() {
   return (
     <main className="flex flex-col gap-6">
       <PageHeader title="Songs" actions={<ButtonLink href="/songs/new" variant="primary">New song</ButtonLink>} />
+      <DeletedAlert />
 
       {songs.length === 0 ? (
         <p className="text-muted">No songs yet. Create one to upload your first mix.</p>

@@ -38,7 +38,7 @@ For work against the hosted project you also need:
 |---|---|---|
 | App | http://localhost:3000 | `npm run dev` |
 | Supabase API | http://127.0.0.1:55321 | Ports are 553xx to avoid clashes on 54321 |
-| Mailpit | http://127.0.0.1:55324 | Catches all email; API at `/api/v1` |
+| Mailpit | http://127.0.0.1:55324 | Catches all email; API at `/api/v1`. SMTP on 55325 for the app's notification email |
 | Studio | http://127.0.0.1:55323 | Local dashboard. Bypasses RLS: never evidence of what a user can see |
 | RustFS | http://127.0.0.1:55340 | S3-compatible storage, bucket `mixdown-local` |
 
@@ -81,6 +81,49 @@ Each piece of work starts from a GitHub issue.
 6. **Open a PR** that closes the issue (template in `.github/pull_request_template.md`). The Claude
    review comments on every push. Check the change on the Vercel preview (login required).
 7. **After merge,** apply any new migrations to hosted (below).
+
+## Notification email on production (ADR 0014, #116)
+Once, after `db push` applies `20261124010000_comment_email.sql`. Nothing here is in the repo: the key and URL are secrets.
+1. Generate a key: `openssl rand -hex 32`.
+2. **Vercel** (Production): `EMAIL_WORKER_KEY` (the key), `SMTP_HOST=smtp.resend.com`, `SMTP_PORT=465`,
+   `SMTP_USER=resend`, `SMTP_PASS` (a new Resend API key used only for notifications, so it can be revoked without
+   touching sign-in mail), `EMAIL_FROM` (an address on the verified domain, e.g. `Mixdown <notifications@…>`). Redeploy.
+3. **Supabase SQL Editor** (production project), after the redeploy is live:
+   ```sql
+   select vault.create_secret('<the key>', 'email_worker_key');
+   select vault.create_secret('https://<production domain>/api/email/drain', 'email_drain_url');
+   ```
+   Only production stores `email_drain_url`; without it the every-minute job does nothing (hosted dev sends no email).
+4. **Check the outcome** a few minutes later (pg_net keeps responses only a few hours):
+   ```sql
+   select status, return_message, start_time from cron.job_run_details
+   where jobid = (select jobid from cron.job where jobname = 'email-drain') order by start_time desc limit 3;
+   select status_code, created from net._http_response order by created desc limit 3;
+   ```
+   Expect `succeeded` runs and `202` responses. Repeat this check after any change to the pg_net extension.
+   **Revoke pg_net's grants by hand (Ryan's choice, ADR 0014).** Supabase grants `anon`/`authenticated` usage on `net`
+   and execute on its functions as `supabase_admin`, so migrations (run as `postgres`) can't revoke them. Try it
+   in the SQL Editor:
+   ```sql
+   revoke execute on all functions in schema net from anon, authenticated, public;
+   revoke usage on schema net from anon, authenticated, public;
+   select has_function_privilege('anon', 'net.http_post(text,jsonb,jsonb,jsonb,integer)', 'execute') as anon_post,
+          has_schema_privilege('anon', 'net', 'usage') as anon_usage;
+   ```
+   Both must be `false`. If the editor answers "no privileges could be revoked" and they stay `true`, the editor ran as
+   `postgres` (locally it does exactly that). The tested protections below still hold; say so in #116 so we can decide
+   whether to ask Supabase support. After the revoke, run the outcome check above again a few minutes later: the drain
+   job runs as `postgres`, which keeps its own grants, so it should still show `succeeded` and `202`. Redo all of this
+   after any change to the pg_net extension: its event trigger grants again.
+   Also check that `net` isn't an exposed API schema (pg_net may keep its grants to `anon`/`authenticated`, ADR 0014).
+   The main check is the dashboard: API → Exposed schemas must not list `net`. As a supplement (the setting may not
+   be stored on the role), this must return no rows:
+   ```sql
+   select c from pg_roles, unnest(rolconfig) c where rolname = 'authenticator' and c ilike 'pgrst.db_schemas=%net%';
+   ```
+5. Post a comment as a client (a private window on a share link) and check the inbox 10 to 11 minutes later.
+
+To rotate the key: update Vercel and `vault.update_secret(...)` together.
 
 ## Applying migrations to hosted
 ```bash

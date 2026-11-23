@@ -1,0 +1,150 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Comment actions mockups</title>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>.t-dark{--background:#141311;--surface:#1b1a17;--surface-raised:#24221e;--surface-sunken:#0f0e0c;--foreground:#ece7de;--muted:#b5aea3;--subtle:#9a9388;--faint:#77716a;--line:#2b2925;--line-strong:#3d3a34;--line-active:#6b655c;--primary:#e8a54b;--on-primary:#1a1206;--accent-text:#e8a54b;--accent-surface:#2a2114;--accent-line:#5c4321;--focus-ring:#f2b867;--waveform-played:#ece7de;--waveform-rest:#4a463f;--playhead:#e8a54b;--marker:#e8a54b;--marker-resolved:#5f5a52;--success:#9fd4b3;--success-surface:#15241b;--success-line:#2f5c42;--danger:#f08473;--danger-strong:#f7a99c;--danger-surface:#2c1714;--danger-line:#6b2e26;--shadow:0 8px 24px rgba(0,0,0,.5);--scrim:rgba(0,0,0,.6)}
+.t-light{--background:#f6f3ee;--surface:#fff;--surface-raised:#fff;--surface-sunken:#ede9e2;--foreground:#1a1815;--muted:#4f4a43;--subtle:#655f56;--faint:#8a8378;--line:#e3ded5;--line-strong:#cbc4b8;--line-active:#8f887d;--primary:#e39a3b;--on-primary:#1a1206;--accent-text:#985910;--accent-surface:#fbefdc;--accent-line:#ecc78f;--focus-ring:#b86e16;--waveform-played:#1a1815;--waveform-rest:#b3ab9e;--playhead:#b86e16;--marker:#b86e16;--marker-resolved:#a39b8e;--success:#245a3c;--success-surface:#e6f2ea;--success-line:#a9d3b8;--danger:#b3261e;--danger-strong:#8c1d17;--danger-surface:#fbeae7;--danger-line:#eba79d;--shadow:0 8px 24px rgba(26,24,21,.12);--scrim:rgba(26,24,21,.35)}
+*{box-sizing:border-box}body{margin:0;background:#888;font-family:"Hanken Grotesk",system-ui,sans-serif;font-size:15px;line-height:22px;-webkit-font-smoothing:antialiased}
+p{margin:0}
+.mono{font-family:"JetBrains Mono",monospace;font-variant-numeric:tabular-nums}
+.frame{width:820px;background:var(--background);color:var(--foreground);padding:28px 32px 36px;display:flex;flex-direction:column;gap:20px;position:relative}
+.frame.phone{width:390px;padding:20px 16px 28px}
+.label{font-size:12px;line-height:16px;font-weight:500;color:var(--subtle);border-bottom:1px solid var(--line);padding-bottom:12px;display:flex;justify-content:space-between;gap:12px}
+.label b{color:var(--foreground);font-weight:600;font-size:13px}
+.back{font-size:13px;color:var(--subtle)}
+.title{margin:4px 0 0;font-size:28px;line-height:34px;font-weight:600;letter-spacing:-.015em}
+.meta{margin:4px 0 0;font-size:13px;line-height:18px;color:var(--subtle)}
+.card{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.fname{font-family:"JetBrains Mono",monospace;font-size:13px}
+.small{font-size:13px;line-height:18px;color:var(--subtle)}
+.xs{font-size:12px;line-height:16px;color:var(--subtle)}
+.rail{position:relative;height:14px;margin-bottom:-6px}
+.pin{position:absolute;top:0;margin-left:-5px}
+.well{height:96px;background:var(--surface-sunken);border-radius:6px;position:relative;overflow:hidden}
+.well svg{display:block;width:100%;height:100%}
+.ph-line{position:absolute;top:0;bottom:0;width:2px;background:var(--playhead)}
+.audio{height:44px;border-radius:999px;background:var(--surface-raised);border:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:0 16px;font-size:13px;color:var(--muted)}
+.audio .bar{flex:1;height:3px;background:var(--line-strong);border-radius:2px}
+.composer{border:1px solid var(--line-strong);border-radius:6px;padding:10px 12px;color:var(--faint);font-size:14px;background:var(--surface)}
+.trig{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 10px 0 12px;border-radius:6px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line-strong);font-size:13px;white-space:nowrap}
+.trig .v{font-family:"JetBrains Mono",monospace;font-weight:500;color:var(--accent-text)}
+.trig .d{color:var(--subtle)}
+.tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:6px;font-size:12px;line-height:16px;font-weight:500}
+.tag.cur{background:var(--accent-surface);color:var(--accent-text);box-shadow:inset 0 0 0 1px var(--accent-line)}
+.tag.neu{background:var(--surface-raised);color:var(--subtle);box-shadow:inset 0 0 0 1px var(--line)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 14px;border-radius:6px;font-size:13px;font-weight:500;white-space:nowrap;background:var(--surface);color:var(--foreground);box-shadow:inset 0 0 0 1px var(--line-strong)}
+.btn.primary{background:var(--primary);color:var(--on-primary);box-shadow:none}
+.btn.danger{background:var(--danger-surface);color:var(--danger-strong);box-shadow:inset 0 0 0 1px var(--danger-line)}
+.btn.danger.solid{background:var(--danger);color:var(--background);box-shadow:none}
+.btn.dis{opacity:.5}
+.btn.ghost{background:none;box-shadow:none;color:var(--muted)}
+.btn.icon{width:32px;height:32px;padding:0}
+.link{color:var(--muted);font-size:13px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--line-active);white-space:nowrap}
+.dlink{color:var(--danger);font-size:13px;text-decoration:underline;text-underline-offset:4px;white-space:nowrap}
+.note{font-size:12px;line-height:16px;color:var(--subtle);border-left:2px solid var(--line-strong);padding-left:10px}
+h2{margin:0;font-size:18px;line-height:26px;font-weight:600;letter-spacing:-.01em}
+.input{height:36px;border:1px solid var(--line-strong);border-radius:6px;padding:0 12px;display:flex;align-items:center;font-size:15px;color:var(--foreground);background:var(--surface)}
+.input.focus{border-color:var(--focus-ring)}
+.input.ph{color:var(--faint)}
+.scrim{position:absolute;inset:0;background:var(--scrim);display:flex;align-items:center;justify-content:center;z-index:5;padding:16px}
+.dialog{width:480px;max-width:100%;background:var(--surface-raised);border:1px solid var(--line-strong);border-radius:10px;box-shadow:var(--shadow);padding:20px;display:flex;flex-direction:column;gap:14px}
+.alert{padding:12px 16px;border-radius:6px;font-size:13px;line-height:18px}
+.alert.ok{background:var(--success-surface);color:var(--success)}
+.alert.err{background:var(--danger-surface);color:var(--danger-strong)}
+.sw{display:inline-flex;align-items:center;gap:8px;font-size:13px;white-space:nowrap;color:var(--foreground)}
+.sw .tr{position:relative;width:30px;height:18px;border-radius:999px;box-shadow:inset 0 0 0 1px var(--line-strong);background:var(--surface-sunken)}
+.sw .tr i{position:absolute;top:3px;left:3px;width:12px;height:12px;border-radius:999px;background:var(--subtle)}
+.sw.on .tr{background:var(--accent-surface);box-shadow:inset 0 0 0 1px var(--accent-line)}
+.sw.on .tr i{left:15px;background:var(--accent-text)}
+.menu{position:absolute;z-index:3;background:var(--surface-raised);border:1px solid var(--line-strong);border-radius:10px;box-shadow:var(--shadow);padding:4px;min-width:170px}
+.mi{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:6px;font-size:13px;line-height:18px}
+.mi.hl{background:var(--accent-surface);box-shadow:inset 0 0 0 1px var(--accent-line)}
+.mi.dg{color:var(--danger)}
+.msep{height:1px;background:var(--line);margin:4px 0}
+.wordmark{display:inline-flex;align-items:center;gap:8px;font-size:18px;line-height:26px;font-weight:600;letter-spacing:-.01em}
+.wordmark .b{display:inline-flex;align-items:center;gap:2px;height:16px}.wordmark .b i{display:block;width:3px;border-radius:2px;background:var(--foreground)}
+.clist{margin:0 -16px;display:flex;flex-direction:column;list-style:none;padding:0}
+.c{display:flex;flex-direction:column;gap:4px;padding:12px 16px;position:relative}
+.c+.c{border-top:1px solid var(--line)}
+.c.sel{background:var(--accent-surface)}
+.chead{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px}
+.tc{font-family:"JetBrains Mono",monospace;font-size:12px;line-height:16px;font-weight:500;padding:1px 6px;border-radius:2px;background:var(--accent-surface);color:var(--accent-text)}
+.c.sel .tc{box-shadow:inset 0 0 0 1px var(--accent-line)}
+.whole{font-size:12px;line-height:16px;font-weight:500;padding:1px 6px;border-radius:2px;background:var(--surface-raised);color:var(--subtle)}
+.au{font-weight:500}
+.studio{font-size:12px;line-height:16px;font-weight:500;padding:1px 6px;border-radius:6px;background:var(--surface-raised);color:var(--subtle);box-shadow:inset 0 0 0 1px var(--line)}
+.ed{font-size:12px;line-height:16px;color:var(--subtle)}
+.flag{display:inline-flex;align-items:center;gap:4px;font-size:12px;line-height:16px;font-weight:500;color:var(--subtle)}
+.cbody{white-space:pre-wrap}
+.c.res .tc{background:var(--surface-raised);color:var(--subtle)}
+.c.res .cbody,.c.res .au{color:var(--muted)}
+.acts{display:flex;gap:16px;margin-top:2px}
+.acts .link{color:var(--subtle)}
+.more{position:absolute;top:8px;right:8px}
+.chead.pr{padding-right:36px}
+.ebox{display:flex;flex-direction:column;gap:6px;border:1px solid var(--focus-ring);border-radius:6px;background:var(--surface);padding:10px 12px;margin-top:2px}
+.ebox .txt{min-height:44px}
+.ebox .caret{display:inline-block;width:1px;height:17px;background:var(--foreground);vertical-align:-3px}
+.erow{display:flex;align-items:center;gap:12px;margin-top:6px}
+.confirm{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:6px;padding:10px 12px;border-radius:6px;background:var(--danger-surface);box-shadow:inset 0 0 0 1px var(--danger-line)}
+.confirm .q{font-size:13px;line-height:18px;color:var(--danger-strong);flex:1;min-width:180px}
+.hidden-note{font-size:13px;line-height:18px;color:var(--subtle);padding:10px 16px 0;margin:0 -16px;border-top:1px solid var(--line)}
+</style></head><body><div id="root"></div>
+<script>function wave(p,pins=[]){let s='';const N=150;for(let i=0;i<N;i++){const x=i*(1000/N);const a=0.25+0.7*Math.abs(Math.sin(i/11)*Math.cos(i/37))+0.08*Math.sin(i*1.7);const h=Math.max(4,a*82);s+=`<rect x="${x+1}" y="${48-h/2}" width="${1000/N-2.5}" height="${h}" rx="1" fill="var(${i/N<p?'--waveform-played':'--waveform-rest'})"/>`}
+ const rail=`<div class="rail">${pins.map(([at,kind])=>`<span class="pin" style="left:${at*100}%">${pinSvg(kind)}</span>`).join('')}</div>`;
+ return `<div>${rail}</div><div class="well"><svg viewBox="0 0 1000 96" preserveAspectRatio="none">${s}</svg><div class="ph-line" style="left:${p*100}%"></div></div>`}
+function pinSvg(kind){const fill=kind==='active'?'var(--foreground)':kind==='resolved'?'var(--marker-resolved)':'var(--marker)';return `<svg width="10" height="14" viewBox="0 0 10 14" style="display:block;${kind==='active'?'transform:translateY(-2px)':''}"><path d="M2 0h6a2 2 0 0 1 2 2v8l-5 4-5-4V2a2 2 0 0 1 2-2Z" fill="${fill}"/></svg>`}
+const chev=`<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="color:var(--subtle)"><path d="M4 6l4 4 4-4"/></svg>`;
+const dots=`<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><circle cx="3.5" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="12.5" cy="8" r="1.4"/></svg>`;
+const checkIc=(c='currentColor')=>`<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="${c}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5l3 3 6-7"/></svg>`;
+const wm=`<span class="wordmark"><span class="b"><i style="height:7px"></i><i style="height:16px"></i><i style="height:11px;background:var(--primary)"></i><i style="height:5px"></i></span>Mixdown</span>`;
+const sw=(on,label)=>`<span class="sw ${on?'on':''}"><span class="tr"><i></i></span>${label}</span>`;
+function render(frames,themes=['dark','light']){let h='';for(const t of themes)for(const f of frames)h+=`<div class="frame t-${t} ${f.phone?'phone':''}" id="${f.id}-${t}"><div class="label"><span><b>${f.name}</b></span><span>${t}</span></div>${f.body()}</div>`;document.getElementById('root').innerHTML=h}
+// Data: one song, v4, as the engineer (R.G.) sees it and as the client (J.M.) sees it.
+const C=[
+ {id:'w',at:null,au:'J.M.',body:'Overall this feels great. Kick is a touch loud on my car speakers.',mine:'client'},
+ {id:'a',at:'0:42',au:'J.M.',body:'Can the backing vocals come up here? They disappear under the guitars.',mine:'client'},
+ {id:'b',at:'1:18',au:'R.G.',studio:true,body:'Pushed the BVs 1.5 dB in v4, and rode them through the bridge.',mine:'studio',edited:true},
+ {id:'c',at:'2:05',au:'K.L.',body:'Love the delay throw on "again".',mine:'other'},
+ {id:'d',at:'2:51',au:'J.M.',body:'Snare reverb is too long in the last chorus.',mine:'client',res:'R.G.'},
+];
+const PINS=[[42/222],[78/222],[125/222],[171/222,'resolved']];
+// Who may do what (ADR 0013): engineer = studio member; client = J.M. (author of w, a, d).
+function rights(c,viewer){
+ const author=(viewer==='engineer'&&c.mine==='studio')||(viewer==='client'&&c.mine==='client');
+ const member=viewer==='engineer';
+ return {edit:author,del:author||member,res:author||member};
+}
+function head(c,{pr=false}={}){return `<div class="chead ${pr?'pr':''}">${c.at?`<span class="tc">${c.at}</span>`:'<span class="whole">Whole mix</span>'}<span class="au">${c.au}</span>${c.studio?'<span class="studio">Studio</span>':''}${c.edited?'<span class="ed" title="Edited Nov 23, 14:02">· edited</span>':''}${c.res?`<span class="flag">${checkIc()}Resolved by ${c.res}</span>`:''}</div>`}
+function actsA(c,viewer){const r=rights(c,viewer);const l=[];if(r.edit&&!c.res)l.push('<span class="link">Edit</span>');if(r.res)l.push(`<span class="link">${c.res?'Reopen':'Resolve'}</span>`);if(r.del)l.push('<span class="dlink">Delete</span>');return l.length?`<div class="acts">${l.join('')}</div>`:''}
+function moreB(c,viewer,open){const r=rights(c,viewer);if(!r.del&&!r.res&&!r.edit)return '';
+ const items=[];if(r.edit&&!c.res)items.push('<div class="mi">Edit</div>');if(r.res)items.push(`<div class="mi ${open?'hl':''}">${c.res?'Reopen':'Resolve'}</div>`);if(r.del)items.push('<div class="msep"></div><div class="mi dg">Delete…</div>');
+ return `<span class="more"><span class="btn ghost icon" style="${open?'background:var(--surface-raised);color:var(--foreground)':''}">${dots}</span>${open?`<div class="menu" style="right:0;top:36px">${items.join('')}</div>`:''}</span>`}
+function row(c,viewer,{style='A',sel=false,open=false,edit=false,confirm=false}={}){
+ let inner=head(c,{pr:style==='B'});
+ if(edit){inner+=`<div class="ebox"><div class="txt">${c.body.replace('come up here','come up a little here')}<span class="caret"></span></div></div><div class="erow"><span class="btn">Save</span><span class="link">Cancel</span><span class="xs" style="margin-left:auto">⌘/Ctrl+Enter to save · Esc cancels</span></div>`}
+ else{inner+=`<p class="cbody">${c.body}</p>`;
+  if(confirm)inner+=`<div class="confirm"><span class="q">Delete this comment for everyone? This can't be undone.</span><span class="btn danger">Delete</span><span class="link">Cancel</span></div>`;
+  else if(style==='A')inner+=actsA(c,viewer);
+  else inner+=moreB(c,viewer,open)}
+ return `<li class="c ${sel?'sel':''} ${c.res?'res':''}">${inner}</li>`}
+const mixCard=({listen=false,pins=PINS,active=null})=>`<div class="card"><div class="head"><span class="trig"><span class="v">v4</span><span class="tag cur">Current</span><span class="d">· Nov 22</span>${chev}</span>${sw(true,'Match loudness <span class="mono" style="font-size:12px;color:var(--accent-text);font-weight:500">−1.8 dB</span>')}</div><div class="head"><span style="font-weight:500" class="trunc">slow-dissolve-v4-vox-up.wav</span><span class="small">v4 · 3:42 · 41.2 MB</span></div>${wave(.19,pins.map((p,i)=>i===active?[p[0],'active']:p))}<div class="composer">Comment at the playhead…</div></div>`;
+const commentsCard=(viewer,opts={},{showResolved=true,list=C}={})=>{const shown=list.filter(c=>showResolved||!c.res);const hidden=list.length-shown.length;
+ return `<div class="card"><div class="head"><h2>Comments <span style="font-weight:400;color:var(--subtle)">${shown.length}</span></h2>${sw(showResolved,'Show resolved')}</div><ol class="clist">${shown.map(c=>row(c,viewer,Object.assign({},opts.all||{},opts[c.id]||{}))).join('')}</ol>${hidden?`<p class="hidden-note">${hidden} resolved comment hidden · <span class="link">Show</span></p>`:''}</div>`};
+const songHead=`<div><div class="back">← Songs</div><h1 class="title">Slow dissolve</h1><p class="meta">J.M. · Created Nov 14, 2026</p></div>`;
+const listenHead=`${wm}<div><h1 class="title" style="margin:0">Slow dissolve</h1><p class="meta">J.M.</p></div>`;
+const frames=[
+ {id:'a-song-page',name:'A1 · Song page (engineer) · option A: text actions under each comment',
+  body:()=>songHead+mixCard({active:0})+commentsCard('engineer',{all:{style:'A'},a:{sel:true}})+`<p class="note">Option A uses the design system's comment actions row: 13px link buttons in <i>subtle</i> under the body, Delete in <i>danger</i>. The engineer gets Resolve and Delete on every comment (moderation) but Edit only on their own (never a client's words, ADR 0013). Resolved comments: neutral timecode, muted text, "✓ Resolved by R.G.", Reopen instead of Resolve, and a grey pin (<i>marker-resolved</i>) on the rail. "· edited" follows the author; hovering it shows when.</p>`},
+ {id:'b-song-page',name:'B1 · Song page (engineer) · option B: ⋯ menu per comment',
+  body:()=>songHead+mixCard({active:0})+commentsCard('engineer',{all:{style:'B'},a:{sel:true,open:true}})+`<p class="note">Option B hides the actions behind a ghost ⋯ button at each row's right, opening a menu (<i>surface-raised</i>, <i>shadow-popover</i>, like the version menu). Quieter list, but one more tap for everything, and Resolve, the action engineers will use most, is hidden. Delete… then shows the same inline confirm as frame 4.</p>`},
+ {id:'listen-client',name:'2 · /listen as the client (J.M.) · option A',
+  body:()=>listenHead+mixCard({listen:true})+commentsCard('client',{all:{style:'A'}})+`<p class="note">A client sees actions only on their own comments (Edit, Resolve, Delete), while their share grant is active. Nothing on R.G.'s or K.L.'s. A revoked client can't open the page at all.</p>`},
+ {id:'edit',name:'3 · Editing in place (client, on /listen)',
+  body:()=>commentsCard('client',{all:{style:'A'},a:{edit:true}},{list:C.slice(0,3)})+`<p class="note">Edit swaps the body for a box with the cursor at the end (focus ring on the box, like the composer). The timecode can't change (delete and re-post to move it). Save is <i>secondary</i> (the page's one primary stays Post comment), disabled while empty or unchanged; same 2000-character limit as posting. After saving: "· edited".</p>`},
+ {id:'delete',name:'4 · Delete confirm, inline in the row (either option)',
+  body:()=>commentsCard('engineer',{all:{style:'A'},c:{confirm:true}},{list:C.slice(1,4)})+`<p class="note">Delete asks in the row instead of a dialog: a <i>danger-surface</i> strip with a <i>danger</i> button (new Button variant: danger-surface, danger-line ring, danger-strong text; the same one the song delete dialog uses) and Cancel. Esc cancels. On delete the row and its pin go for everyone. This is the engineer deleting K.L.'s comment (moderation).</p>`},
+ {id:'phone',name:'5 · Phone, /listen, option A, Show resolved off',phone:true,
+  body:()=>listenHead+commentsCard('client',{all:{style:'A'}},{showResolved:false})+`<p class="note">Option A's links are always visible, so they work by touch with no hover. With Show resolved off (default on), a line says how many are hidden. The resolved pin is hidden from the rail too.</p>`},
+];
+
+render(frames);</script></body></html>
