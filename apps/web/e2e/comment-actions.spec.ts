@@ -1,0 +1,180 @@
+import { expect, test, type Page } from "@playwright/test";
+import { clientPage, engineerShares } from "./share";
+
+// Comment edit, delete and resolve (ADR 0013; #121, #122, #115). The UI shows links only where the rules allow;
+// the "server refuses" tests call the Route Handler directly, as a tampering browser could.
+
+/** Opens the share link in a fresh browser and lands on /listen. */
+async function openAsClient(page: Page, sharePath: string) {
+  await page.goto(sharePath);
+  await page.getByRole("button", { name: "Listen" }).click();
+  await expect(page).toHaveURL(/\/listen\//);
+}
+
+/** Posts a comment at the playhead through the composer, giving a name if asked for one. Returns its row. */
+async function post(page: Page, text: string, name = "R.G.") {
+  const composer = page.getByLabel("Comment", { exact: true });
+  await composer.focus();
+  await expect(page.getByTestId("draft-time")).toBeVisible(); // the draft is open, so the name field is decided
+  const nameField = page.getByLabel("Your name");
+  if (await nameField.isVisible()) await nameField.fill(name);
+  await composer.fill(text);
+  await page.getByRole("button", { name: "Post comment" }).click();
+  const posted = comments(page).filter({ hasText: text });
+  await expect(posted).toHaveCount(1);
+  // By id: while it's being edited, its text is in a textarea, which hasText doesn't see.
+  return page.locator(`[data-comment-id="${await posted.getAttribute("data-comment-id")}"]`);
+}
+
+const comments = (page: Page) => page.getByRole("region", { name: "Comments" }).getByRole("listitem");
+const row = (page: Page, text: string) => comments(page).filter({ hasText: text });
+
+/** Calls PATCH or DELETE /api/comments/:id from the page, with its session, as the UI does. */
+async function call(page: Page, id: string, method: "PATCH" | "DELETE", body?: object) {
+  return page.evaluate(
+    async ([id, method, body]) => {
+      const res = await fetch(`/api/comments/${id}`, {
+        method: method as string,
+        headers: { "content-type": "application/json" },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      return res.status;
+    },
+    [id, method, body] as const,
+  );
+}
+
+test("a client edits their comment; the engineer sees the new text marked edited", async ({ page, browser }) => {
+  const { songUrl, sharePath } = await engineerShares(page, `Edit ${Date.now()}`);
+  await post(page, "Engineer note");
+
+  const { ctx, page: client } = await clientPage(browser);
+  await openAsClient(client, sharePath);
+  const mine = await post(client, "Kick too loud", "C.S.");
+
+  // A client gets actions on their own comment only.
+  await expect(row(client, "Engineer note").getByRole("button", { name: /^(Edit|Resolve|Delete)$/ })).toHaveCount(0);
+
+  await mine.getByRole("button", { name: "Edit" }).click();
+  const box = mine.getByLabel("Comment text");
+  await expect(box).toBeFocused();
+  await expect(mine.getByRole("button", { name: "Save" })).toBeDisabled(); // unchanged
+  await box.fill("   ");
+  await expect(mine.getByRole("button", { name: "Save" })).toBeDisabled(); // empty
+  // Esc cancels and keeps the old text.
+  await box.fill("something else");
+  await box.press("Escape");
+  await expect(mine).toContainText("Kick too loud");
+
+  await mine.getByRole("button", { name: "Edit" }).click();
+  await mine.getByLabel("Comment text").fill("Kick a touch too loud");
+  await mine.getByLabel("Comment text").press("ControlOrMeta+Enter");
+  const edited = row(client, "Kick a touch too loud");
+  await expect(edited).toContainText("· edited");
+  await expect(edited.getByLabel("Comment text")).toHaveCount(0);
+
+  await page.goto(songUrl);
+  const seen = row(page, "Kick a touch too loud");
+  await expect(seen).toContainText("· edited");
+  await expect(seen).toContainText("C.S.");
+  // The engineer never edits a client's words, but can resolve and delete them.
+  await expect(seen.getByRole("button", { name: "Edit" })).toHaveCount(0);
+  await expect(seen.getByRole("button", { name: "Resolve" })).toBeVisible();
+  await expect(seen.getByRole("button", { name: "Delete" })).toBeVisible();
+  await expect(row(page, "Engineer note").getByRole("button", { name: "Edit" })).toBeVisible();
+  await ctx.close();
+});
+
+test("a client resolves their comment; the engineer sees it resolved, hides it, and reopens it", async ({ page, browser }) => {
+  const { songUrl, sharePath } = await engineerShares(page, `Resolve ${Date.now()}`);
+  const { ctx, page: client } = await clientPage(browser);
+  await openAsClient(client, sharePath);
+  // A timed comment, so it has a pin.
+  await expect.poll(() => client.locator("audio").evaluate((a: HTMLAudioElement) => a.duration)).toBeGreaterThan(5);
+  await client.locator("audio").evaluate((a: HTMLAudioElement) => (a.currentTime = 2));
+  const mine = await post(client, "Snare reverb too long", "C.S.");
+  await post(client, "Love the chorus");
+
+  await mine.getByRole("button", { name: "Resolve" }).click();
+  await expect(mine.getByTestId("resolved-flag")).toHaveText("Resolved by C.S.");
+  await expect(mine.getByRole("button", { name: "Reopen" })).toBeVisible();
+  await expect(mine.getByRole("button", { name: "Edit" })).toHaveCount(0); // reopen to edit
+
+  await page.goto(songUrl);
+  const seen = row(page, "Snare reverb too long");
+  await expect(seen.getByTestId("resolved-flag")).toHaveText("Resolved by C.S.");
+  await expect(page.locator("[data-testid=comment-pin][data-resolved]")).toHaveCount(1);
+
+  // Show resolved off hides it and its pin, and says so.
+  await page.getByTestId("show-resolved").click();
+  await expect(seen).toHaveCount(0);
+  await expect(page.locator("[data-testid=comment-pin][data-resolved]")).toHaveCount(0);
+  await expect(page.getByText("1 resolved comment hidden")).toBeVisible();
+  await page.getByRole("button", { name: "Show", exact: true }).click();
+  await expect(seen).toHaveCount(1);
+
+  await seen.getByRole("button", { name: "Reopen" }).click();
+  await expect(seen.getByTestId("resolved-flag")).toHaveCount(0);
+  await client.reload();
+  await expect(row(client, "Snare reverb too long").getByRole("button", { name: "Resolve" })).toBeVisible();
+  await ctx.close();
+});
+
+test("a client deletes their comment and the engineer deletes a client's; both go for everyone", async ({ page, browser }) => {
+  const { songUrl, sharePath } = await engineerShares(page, `Delete ${Date.now()}`);
+  const { ctx, page: client } = await clientPage(browser);
+  await openAsClient(client, sharePath);
+  const first = await post(client, "Typo comment", "C.S.");
+  await post(client, "Bass is muddy");
+
+  // Delete asks first; Esc cancels.
+  await first.getByRole("button", { name: "Delete" }).click();
+  await expect(first).toContainText("Delete this comment for everyone?");
+  await page.keyboard.press("Escape"); // other page: nothing happens there
+  await client.keyboard.press("Escape");
+  await expect(first).not.toContainText("Delete this comment for everyone?");
+  await first.getByRole("button", { name: "Delete" }).click();
+  await first.getByRole("button", { name: "Delete" }).click(); // the confirm strip's button
+  await expect(row(client, "Typo comment")).toHaveCount(0);
+
+  await page.goto(songUrl);
+  await expect(row(page, "Typo comment")).toHaveCount(0);
+  const muddy = row(page, "Bass is muddy");
+  await muddy.getByRole("button", { name: "Delete" }).click();
+  await muddy.getByRole("button", { name: "Delete" }).click();
+  await expect(muddy).toHaveCount(0);
+  await page.reload();
+  await expect(row(page, "Bass is muddy")).toHaveCount(0);
+
+  await client.reload();
+  await expect(comments(client)).toHaveCount(0);
+  await ctx.close();
+});
+
+test("the server refuses changes the rules don't allow (another client, the studio editing)", async ({ page, browser }) => {
+  const { songUrl, sharePath } = await engineerShares(page, `Refuse ${Date.now()}`);
+  const { ctx, page: carol } = await clientPage(browser);
+  await openAsClient(carol, sharePath);
+  const mine = await post(carol, "Carol's note", "C.S.");
+  const id = (await mine.getAttribute("data-comment-id"))!;
+
+  // Another client on the same song: no edit, resolve or delete on Carol's comment.
+  const { ctx: ctx2, page: erin } = await clientPage(browser);
+  await openAsClient(erin, sharePath);
+  await expect(row(erin, "Carol's note").getByRole("button", { name: /^(Edit|Resolve|Delete)$/ })).toHaveCount(0);
+  expect(await call(erin, id, "PATCH", { action: "edit", body: "hijacked" })).toBe(403);
+  expect(await call(erin, id, "PATCH", { action: "resolve" })).toBe(403);
+  expect(await call(erin, id, "DELETE")).toBe(403);
+
+  // The studio may not change a client's words.
+  await page.goto(songUrl);
+  expect(await call(page, id, "PATCH", { action: "edit", body: "rewritten" })).toBe(403);
+
+  await carol.reload();
+  const after = row(carol, "Carol's note");
+  await expect(after).toHaveCount(1);
+  await expect(after).not.toContainText("· edited");
+  await expect(after.getByTestId("resolved-flag")).toHaveCount(0);
+  await ctx.close();
+  await ctx2.close();
+});

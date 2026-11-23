@@ -23,7 +23,7 @@ export async function getSongComments(songId: string): Promise<Record<string, Co
 }
 
 export async function getCommenter(user: User | null): Promise<Commenter> {
-  if (user && !user.is_anonymous) return { name: await getProfileName(user.id), kind: "engineer" };
+  if (user && !user.is_anonymous) return { id: user.id, name: await getProfileName(user.id), kind: "engineer" };
   const name = user?.user_metadata?.display_name;
-  return { name: typeof name === "string" ? name : "", kind: "client" };
+  return { id: user?.id ?? null, name: typeof name === "string" ? name : "", kind: "client" };
 }

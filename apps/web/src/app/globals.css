@@ -37,6 +37,7 @@
   --waveform-rest: #4a463f; /* bars not yet played */
   --playhead: #e8a54b; /* the playhead line (3:1 on the well) */
   --marker: #e8a54b; /* a comment's pin on the waveform rail */
+  --marker-resolved: #5f5a52; /* a resolved comment's pin (#115) */
 
   /* Feedback */
   --danger: #f08473; /* inline errors, destructive links */
@@ -78,6 +79,7 @@
     --waveform-rest: #b3ab9e;
     --playhead: #b86e16;
     --marker: #b86e16;
+    --marker-resolved: #a39b8e;
 
     --danger: #b3261e;
     --danger-strong: #8c1d17;
@@ -113,6 +115,7 @@
   --color-waveform-rest: var(--waveform-rest);
   --color-playhead: var(--playhead);
   --color-marker: var(--marker);
+  --color-marker-resolved: var(--marker-resolved);
   --color-danger: var(--danger);
   --color-danger-strong: var(--danger-strong);
   --color-danger-surface: var(--danger-surface);
