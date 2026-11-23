@@ -7,8 +7,7 @@ import { adminMixWaveform } from "./tamper";
 import { DEV } from "./users";
 
 // The main-thread budget below is a timing measurement, so it runs alone in the "serial" project
-// (playwright.config.ts): sharing the runner's CPUs with other workers' browsers made the longest gap
-// exceed 250 ms in CI (#163), which says nothing about the app.
+// (playwright.config.ts), away from other workers' browsers (#163). Runner noise remains; see the budget (#173).
 const SONG_URL = /\/songs\/([0-9a-f-]{36})$/;
 
 test("a 300 MB WAV is scanned without freezing the tab", async ({ page }, testInfo) => {
@@ -51,7 +50,10 @@ test("a 300 MB WAV is scanned without freezing the tab", async ({ page }, testIn
     )
     .toBe(true);
   console.log(`longest main-thread gap during the 300 MB upload: ${Math.round(maxGap)} ms`);
-  expect(maxGap).toBeLessThan(250);
+  // What this catches: a scan that reads the file in one piece blocks the tab for the whole scan (1.4 s on a fast
+  // machine, more in CI). 2 MB chunks normally pause 35-85 ms, but on CI runners chunks that overlap the 300 MB upload
+  // stretch to 200-330 ms (#173: every long task fell while the upload ran, none after it), so the budget sits between.
+  expect(maxGap).toBeLessThan(750);
 
   const songId = SONG_URL.exec(page.url())![1];
   const stored = await adminMixWaveform(songId);
