@@ -81,8 +81,11 @@ Each refusal is enforced by the database, not the handler, since a member can ca
   check), and the existing 42501 tamper tests (`rls.test.sql`, `share_links.test.sql`, `versions.test.sql`) keep
   expecting 42501. The trigger also runs before CHECK constraints, so `waveform.test.sql`'s helpers that insert
   arbitrary numbers (10–19, 20–27, 30…) change to insert at the song's counter value, keeping their 23514 checks.
-  Fixtures that insert versions as the test runner with no login (`comments.test.sql`, `studio_badge.test.sql`) insert
-  as a member via `login_as` instead; the trigger has no bypass for a missing `auth.uid()`. `current_version.test.sql`'s
+  Fixtures that insert versions as the test runner with no login (`comments.test.sql`, `studio_badge.test.sql`,
+  `share_links.test.sql`) insert as a member via `login_as` at the counter's value instead; the trigger has no bypass
+  for a missing `auth.uid()`, service role included. The E2E helper `adminAddVersion` (`e2e/tamper.ts`) therefore
+  inserts through the member's own signed-in session at the counter's value, not the service-role key, so the
+  concurrent-upload test keeps working. `current_version.test.sql`'s
   v4-before-v3 case can no longer happen (the loser of a race is refused and restarts), so it becomes "a second insert
   at the same number is refused with 23505"; `mix_versions_make_current`'s "newest number stays current" branch is
   then unreachable from an insert and is removed;
@@ -105,7 +108,8 @@ just deleted through RLS. The bucket token already has Object Read & Write, so n
 - E2E against RustFS: every object under the prefix is gone; the share link shows "This link is no longer active";
   `/listen/<id>` is not found; tamper tests: a client or another workspace calling the handler, and a cross-origin
   request, get an error and nothing is deleted.
-- Unit: the handler's result when R2 fails (song deleted, message shown).
+- Unit: a pure function in `src/lib` maps the database result and the R2 result to the response and message
+  (song deleted and R2 failed: deleted, plain message), with its edge cases in `apps/web/unit/`.
 
 ## Alternatives considered
 - **Soft delete (`deleted_at`):** undo for free, but every policy and query must filter it, and a purge job must
@@ -132,3 +136,4 @@ just deleted through RLS. The bucket token already has Object Read & Write, so n
 | 2026-11-23 | Counter trigger raises 23505 so `finishUpload`'s retry and race handling still works; #138 must switch `nextVersion()` to the counter; tests named; ADR 0003's numbering rule amended. | Third Claude review on PR #183. |
 | 2026-11-23 | Counter trigger checks membership (42501) before reading or locking the counter; existing tamper tests keep 42501; `waveform.test.sql` helpers insert at the counter. | Fourth Claude review on PR #183: BEFORE ROW triggers run ahead of RLS `with check` and CHECK constraints. |
 | 2026-11-23 | Test-runner fixtures insert via `login_as` (no bypass); out-of-order current-version test replaced, its unreachable branch removed. | Fifth Claude review on PR #183. |
+| 2026-11-23 | `share_links.test.sql` fixture and `adminAddVersion` named under the no-bypass counter; R2-failure outcome tested through a pure function. | Claude review on PR #183 after merging main. |
