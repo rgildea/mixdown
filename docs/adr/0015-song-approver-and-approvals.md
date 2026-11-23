@@ -59,11 +59,17 @@ mix_versions.sha256        -- hex, computed in the browser at upload (ADR 0010);
   no session the browser signs in anonymously; then `public.claim_approver_link(token)` (definer) runs:
   - the link must exist, be unrevoked, and belong to an existing song; studio members of that song are refused
     (no self-approval);
-  - **the first caller claims it**: `claimed_by = auth.uid()`, a `song_approvers` row, `approver_joined` logged.
+  - **the first caller claims it**, atomically: `update approver_links set claimed_by = auth.uid(), claimed_at = now()
+    where token = … and claimed_by is null and revoked_at is null returning …`, then a `song_approvers` row and
+    `approver_joined` (which records whether the claimer is anonymous). Two concurrent claims can't both win, with
+    or without `unique (song_id)`.
     The same user calling again is a no-op. **Any other user is refused** ("This approver link was already opened
     on another device or browser. Ask the engineer for a new one."). That keeps a forwarded link from approving
     once the approver has opened it;
   - a signed-in account (e.g. an engineer from another studio) claims with that account, like ADR 0005.
+- Before Open, the page reads only `public.approver_link_preview(token)` (definer, read-only): song title, the
+  engineer-typed `display_name`, and the link state (unclaimed, claimed by you, claimed elsewhere, revoked). Never
+  the email or token (pgTAP).
 - The approver gives a display name before approving (pre-filled from the engineer's `display_name`, saved like the
   comment name, ADR 0005), and then goes to `/listen/[songId]`, which also shows them Approve.
 - **Removing or changing the approver = revoking the link** (`public.revoke_approver_link(song_id)`, members only).
@@ -86,14 +92,24 @@ mix_versions.sha256        -- hex, computed in the browser at upload (ADR 0010);
   Each writes the log row (with the version's `sha256`, the link id, the link's email and the typed display name)
   and sets or clears `songs.approved_version_id`. Members keep their column grant on `current_version_id` only;
   nobody gets a grant on `approved_version_id`.
-- **Engineers can't approve.** A studio member can't claim an approver link for their own studio's song.
+- **Definer functions** (`create_approver_link`, `claim_approver_link`, `approver_link_preview`,
+  `revoke_approver_link`, `approve_version`, `withdraw_approval`) use `set search_path = ''`, have execute revoked
+  from `public` and `anon` and granted to `authenticated` (anonymous users run as `authenticated`), and act only for
+  `auth.uid()`.
+- **Engineers can't approve, in their own session.** `claim_approver_link` refuses members of the song's studio,
+  and `approve_version` and `withdraw_approval` refuse them too, so an approver who later joins the studio (#19)
+  can't approve its mixes. This does **not** stop a member who holds the token from claiming it in a private
+  window as an anonymous user; nothing can, short of verifying the approver. The control for that is the record
+  (below) and, from #171, the receipt to the typed address.
 - **Trust model.** Whoever opens the link first is the approver; nothing verifies who that is. The control is the
   record, not a lock: every link creation, claim, revocation, approval and withdrawal is logged with the link, the
   engineer-typed email (marked unverified), the approver's typed name, time, version and SHA-256. Once emails exist
   (#171), a **receipt goes to the link's email** on approve and withdraw ("R.S. approved v3 of …"), with a "This
   wasn't me" link that tells the engineer, so a misused link is noticed by the real approver. The engineer chooses
   the address, so the receipt proves nothing against the engineer; it protects the engineer and the approver from a
-  forwarded link. A new approver can't withdraw an approval they didn't make, and the engineer can't clear it: a
+  forwarded link. What the log can show: the link, the typed email and name, and the claimer's user id and whether it
+  was anonymous; not who was at the keyboard. **Before #171 ships, the studio's own log is the only control**; #171
+  should ship before approval is used with real clients (private beta, #145). A new approver can't withdraw an approval they didn't make, and the engineer can't clear it: a
   wrong approval stays until a newer version is approved, marked as a former approver's.
 - **Who reads the log.** Studio members read every column, including `approver_email`. Share-link listeners and the
   approver read the song's status and display names only, through a definer function, never the email (pgTAP).
@@ -132,7 +148,8 @@ mix_versions.sha256        -- hex, computed in the browser at upload (ADR 0010);
 
 ## Consequences
 - pgTAP also proves: an unclaimed or revoked link gives no read access; a second user can't claim a claimed link;
-  a studio member can't claim their own song's link; claiming writes `approver_joined`; a direct insert into
+  a studio member can't claim their own song's link; an approver who is then added to the studio can't approve or
+  withdraw; `approver_link_preview` never returns the email or token; claiming writes `approver_joined`; a direct insert into
   `approvals` or `song_approvers` as an approver or a member is refused; `revoke_approver_link` writes its log row
   and ends access; a revoked approver's `withdraw_approval` is refused; a listener can't read `approver_email` or
   an approver link's token. Each fails when its grant or check is loosened. E2E keeps one tamper test: claiming a
@@ -163,3 +180,4 @@ mix_versions.sha256        -- hex, computed in the browser at upload (ADR 0010);
 | 2026-11-23 | Cleanup never deletes the allowlist row of a confirmed account or a `studio` row; deleting unconfirmed accounts from a definer function must be verified on hosted. | Sixth Claude review on PR #162 (one studio could delete another studio's user's allowlist row). |
 | 2026-11-23 | Fallback keeps the allowlist row when the account can't be deleted; per-email advisory lock on invite/cancel/accept. | Seventh Claude review on PR #162 (lows). |
 | 2026-11-23 | **Approvers are guests with a personal approver link** (first opener claims it; revoking ends access), not email sign-in. Invites section, ADR 0004 exception, `approver_invites`, `invites.kind` and the password refusal removed; receipts to the typed email planned (#171); typed email is transactional-only, account conversion opt-in; ToS shrink-wrap, marketing by a separate unticked checkbox. | Ryan in #85: keep everyone outside the studio login-free ("click, listen, approve, move on"). The sign-in path was the riskiest part of this ADR. Nothing had been built (#169 not started). PR #175. |
+| 2026-11-23 | Members refused in approve/withdraw too; atomic claim; preview function; definer hardening; trust model says plainly that a member can claim their own link anonymously and that #171 receipts should precede real clients. | Claude review on PR #175. |

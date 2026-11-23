@@ -50,7 +50,8 @@ mix_versions      (id, song_id → songs, version_number, object_key, original_f
   their own password (found by the PR #50 review and confirmed live). `/signup` can't touch an existing
   account ("User already registered"). The login form never creates accounts (`shouldCreateUser: false`).
   Approvers (ADR 0015) are guests with a personal link, not accounts, so they don't touch the allowlist.
-- **Anonymous users never become permanent accounts or get an email.** A future "client accounts" feature
+- **Anonymous users never become permanent accounts or get an auth email address** (`auth.users.email`). Approver
+  contact emails live in `approver_links` (ADR 0015), not on the user. A future "client accounts" feature
   needs its own ADR. Permanent users can't change their email to an uninvited address.
 - **The UI is not a security boundary.** Anyone can call the Supabase Auth API with the public anon key,
   including password signup, even though Mixdown only uses magic links. Every rule lives in the database.

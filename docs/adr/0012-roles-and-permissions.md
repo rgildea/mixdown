@@ -38,7 +38,8 @@ and outside people never get a studio role.
 | Make someone admin, or demote an admin | ✓ | ✗ | ✗ | ✗ | ✗ |
 | Remove an admin, transfer ownership, billing/payouts, delete studio | ✓ | ✗ | ✗ | ✗ | ✗ |
 
-Changes from the brainstorm: **Approve is ✗ for studio roles** (ADR 0015: no self-approval; "mark approved on the
+Changes from the brainstorm: **Approve is ✗ for studio roles** (ADR 0015: refused in a member's own session; a member
+claiming their own approver link anonymously is caught by the log and receipt, not prevented; "mark approved on the
 client's behalf" would be a later idea with its own record). **Commenter** is the share-link listener, not a role.
 **Approver** is the ADR 0015 grant, not a workspace role.
 
@@ -130,7 +131,7 @@ the API is refused.
 - **Build `admin` and the helper now:** no feature distinguishes the roles yet, so it's untestable in the product.
 
 ## Consequences
-- #19 (invite members) owns: `admin` in the check, the one-owner index, `has_studio_right`, moving member policies
+- #19 (invite members) owns (and its tests include an approver who becomes a member losing approve): `admin` in the check, the one-owner index, `has_studio_right`, moving member policies
   onto it, transfer ownership, and `roles_matrix.test.sql`. Its UI needs a mockup (`needs-design`).
 - #92 owns `share_links.allow_download`, `can_download`, and whether approvers can always download.
 - #94 adds payment on top of the download right; per-album gating waits for #89.
