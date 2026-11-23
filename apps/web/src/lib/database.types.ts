@@ -221,6 +221,15 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"email_claim_batch":
+{ Args: { "p_key": string,"p_limit"?: number }; Returns: Json
+                           },
+"email_mark_failed":
+{ Args: { "p_claim_id": string,"p_error": string,"p_ids": (string)[],"p_key": string,"p_send_id": string }; Returns: undefined
+                           },
+"email_mark_sent":
+{ Args: { "p_claim_id": string,"p_ids": (string)[],"p_key": string }; Returns: undefined
+                           },
 "invite_user":
 { Args: { "email": string }; Returns: undefined
                            },

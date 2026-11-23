@@ -243,3 +243,14 @@ export async function adminMixLoudness(songId: string) {
   );
   return (await res.json()) as { id: string; version_number: number; integrated_lufs: number | null; sample_peak_dbfs: number | null }[];
 }
+
+/**
+ * Runs SQL as the local database's superuser (test setup only), for tables the API doesn't expose (the email
+ * outbox, ADR 0014). The local stack's container is `supabase_db_<project_id>` (supabase/config.toml).
+ */
+export function adminSql(sql: string): string {
+  return execFileSync("docker", ["exec", "-i", "supabase_db_mixdown", "psql", "-U", "postgres", "-tA", "-v", "ON_ERROR_STOP=1"], {
+    input: sql,
+    encoding: "utf8",
+  }).trim();
+}

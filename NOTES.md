@@ -949,3 +949,16 @@ the same spot, each with its own waveform and comments. **Met on `main` and prod
   E2E leaves many songs); `npm run db:reset` first. Not caused by this change.
 - **Not yet testable:** ADR 0016's pgTAP cases for approvals (ADR 0015) and the email outbox (ADR 0014) wait for those
   tables; the outbox case lands with #116.
+
+### 2026-11-23: Email the studio when a client comments (#116)
+- **Asked (Ryan):** build #116 after the comment actions and song delete (ADR 0014, approved mockup).
+- **Done:** `private.email_outbox` and `email_sends`, the comment trigger, key-gated claim/mark functions (advisory
+  lock, 10-minute window and gap, 20/day per recipient and 50/day total as budgets, leases, backoff), the
+  pg_cron + pg_net drain job (gated on a production-only Vault URL), `POST /api/email/drain`, the nodemailer sender
+  and the template. Mailpit's SMTP port is exposed (config change: recreate the stack). 53 pgTAP tests; each rule
+  loosened once to see its tests fail. E2E against Mailpit as a serial test.
+- **AI got wrong:** ADR 0014 assumed a migration can revoke pg_net's grants from anon/authenticated; Supabase makes
+  them as `supabase_admin`, so `postgres` can't. Asked Ryan; ADR amended pending his OK. nodemailer 7 had open
+  advisories; pinned 10.4.0.
+- **Not done:** the cross-session dblink ordering test from ADR 0014's Tests list (the advisory lock is tested in one
+  session only).
