@@ -93,11 +93,13 @@ and unsubscribe links (#79). Constraints:
    `has_function_privilege` on `net.http_get`, `net.http_post` and `net.http_delete`, are false for both roles, and the checks are shown to fail with the revoke removed. Whether the drain job's owner can
    still call `net.http_post` isn't left to a pgTAP privilege check (a superuser owner, PUBLIC or role membership
    could make it pass vacuously): the production setup step checks the outcome instead, that
-   `cron.job_run_details` shows the drain job succeeding and pg_net's response is 202, within a few minutes of
+   `cron.job_run_details` shows the drain job `succeeded` (the request was queued) and `net._http_response` has a
+   `status_code = 202` row from after the Vault URL was stored (pg_net keeps responses only a few hours, so check soon), within a few minutes of
    storing the Vault URL and after any change to the extension. Table checks are added only if
    the local stack shows table grants. The
    grant comes from an event trigger that re-runs when pg_net is re-created, so the hosted setup step (next to the
-   Vault paste) says to re-check these privileges, including the job owner's, on production after any change to the extension. A
+   Vault paste) says to re-run the `anon`/`authenticated` privilege checks and repeat the drain outcome check on production after
+   any change to the extension. A
    client's comment reaches the inbox 10 to 11 minutes after their first comment of the session. The same run
    retries failures and sends rows held by the daily cap once it allows. The comment Route Handler doesn't send at
    all, so posting is exactly as fast as today and can't fail on email. Rows give up after 5 attempts. Previews sit
@@ -189,3 +191,4 @@ and unsubscribe links (#79). Constraints:
 | 2026-11-23 | Positive check that the pg_cron job owner keeps `net.http_post`. | Sixth review of the batching change on PR #182. |
 | 2026-11-23 | Positive job-owner check reads `cron.job` by name and has its own failing case. | Seventh review of the batching change on PR #182. |
 | 2026-11-23 | Job-owner privilege check replaced by a production outcome check (cron run succeeded, 202). | Eighth review of the batching change on PR #182: a privilege check can pass vacuously. |
+| 2026-11-23 | Outcome check names `net._http_response`; re-check sentence matches it. | Ninth review on PR #182. |
