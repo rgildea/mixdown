@@ -22,8 +22,8 @@ timestamps → I see those comments.** Everything else waits.
 | Week 1 | Done Fri Nov 20 | Foundation | A live site where I can log in, upload a mix, and play it |
 | Week 2 | Done Sat Nov 21 | Core loop | Shareable client link (no account), waveform, timestamped comments |
 | Week 3 | Mon Nov 23 | Real workflow | Multiple versions per song, switched at the same spot, loudness-matched (comment edit/delete/resolve and email alerts moved to Sprint 4, 2026-11-22) |
-| Sprint 4 | Wed Nov 25 | First real client | Prod environment + paid plans first; one real project runs through it. Fix only what hurts. Also: comment edit/delete/resolve and email alerts (from Week 3) |
-| Sprint 5 | Fri Nov 27 | AI feature | Client voice memos/notes → timestamped task list |
+| Sprint 4 | Wed Nov 25 | Comments, then first real client | Comments work fully on production (edit, delete, resolve, email when a client comments) and test songs can be deleted, so a real client can be invited; prod environment + paid plans (#11). Approval moved to Sprint 5 (kickoff 2026-11-23) |
+| Sprint 5 | Fri Nov 27 | AI feature | Client voice memos/notes → timestamped task list. Also: approval (approver link, approve/withdraw, approval emails) and notification settings, from Sprint 4 |
 | Sprint 6 | Sun Nov 29 | Make it hireable | README w/ architecture, tests + CI, write-up, resume/LinkedIn links |
 
 The iterations were planned as weeks (~8–10 h each) but took about a day, so from Sprint 4 on they are **sprints**,
