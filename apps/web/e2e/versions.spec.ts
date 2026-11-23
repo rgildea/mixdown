@@ -273,6 +273,38 @@ test("switching versions keeps the playhead and shows that version's waveform an
   await ctx.close();
 });
 
+test("the open version menu covers the waveform's playhead (#168)", async ({ page }) => {
+  // A long menu (6 versions here) reaches down over the waveform. v2–v6 are rows only (no audio), so open v1.
+  const songId = await songWithV1(page, `Menu layer ${Date.now()}`, 20);
+  for (let n = 2; n <= 6; n++) await adminAddVersion(DEV, songId, n);
+  await page.goto(`/songs/${songId}?v=1`);
+  await expect(page.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
+  await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(20, 0);
+  await seekTo(page, 2); // the playhead sits near the left, under where the menu opens
+  await picker(page).click();
+  const panel = versionList(page).locator("..");
+  const list = (await panel.boundingBox())!;
+  const head = (await page.getByTestId("playhead").boundingBox())!;
+  // A point on the playhead line that is also inside the open menu.
+  const x = head.x + head.width / 2;
+  const top = Math.max(list.y, head.y);
+  const bottom = Math.min(list.y + list.height, head.y + head.height);
+  expect(x).toBeGreaterThan(list.x);
+  expect(x).toBeLessThan(list.x + list.width);
+  expect(bottom).toBeGreaterThan(top); // they overlap, so the test proves something
+  const onTop = await page.evaluate(
+    ([px, py]) => {
+      // elementFromPoint skips pointer-events: none, which the playhead has; let it be hit for this check.
+      (document.querySelector('[data-testid="playhead"]') as HTMLElement).style.pointerEvents = "auto";
+      const el = document.elementFromPoint(px, py);
+      const menu = document.querySelector('[role="listbox"]')?.parentElement; // the popover, header and padding too
+      return !!el && !!menu?.contains(el) && el.getAttribute("data-testid") !== "playhead";
+    },
+    [x, (top + bottom) / 2],
+  );
+  expect(onTop).toBe(true);
+});
+
 test("uploading a new version while an older one is open switches to the new one", async ({ page }) => {
   const songId = await songWithV1(page);
   await uploadVersion(page, 2, "second mix.wav", 3);
