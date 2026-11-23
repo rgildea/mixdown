@@ -1,7 +1,7 @@
 -- Notification email outbox (ADR 0014, #116). Run: npm run db:test
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(60);
+select plan(61);
 
 -- A known key for this test (the seed's local key is put back by the rollback).
 delete from vault.secrets where name in ('email_worker_key', 'email_drain_url');
@@ -261,24 +261,35 @@ select ok(not has_function_privilege('anon', 'private.email_drain_tick()', 'exec
       and not has_function_privilege('authenticated', 'private.email_drain_tick()', 'execute'),
   'nobody but the job can run the drain tick (the only caller of pg_net)');
 -- Every function that reaches pg_net, directly or through another function (by name in its source), outside the net
--- schema itself. None may be callable by anon or authenticated, in any schema.
-select is((with recursive reach(oid) as (
-             select p.oid from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-             where n.nspname <> 'net' and p.prosrc ilike '%net.http%'
-             union
-             select p.oid from pg_proc p join pg_namespace n on n.oid = p.pronamespace, reach r
-             join pg_proc rp on rp.oid = r.oid join pg_namespace rn on rn.oid = rp.pronamespace
-             where n.nspname <> 'net' and p.prosrc ilike '%' || rn.nspname || '.' || rp.proname || '%')
-           select count(*)::int from reach r join pg_proc p on p.oid = r.oid
-           -- Trigger functions can't be called directly (Supabase's webhook and pg_net grant helpers are two).
+-- schema itself.
+create temp table reach as
+  with recursive reach(oid) as (
+    select p.oid from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname <> 'net' and p.prosrc ilike '%net.http%'
+    union
+    select p.oid from pg_proc p join pg_namespace n on n.oid = p.pronamespace, reach r
+    join pg_proc rp on rp.oid = r.oid join pg_namespace rn on rn.oid = rp.pronamespace
+    where n.nspname <> 'net' and p.prosrc ilike '%' || rn.nspname || '.' || rp.proname || '%')
+  select oid from reach;
+-- None may be callable by anon or authenticated, in any schema. Trigger functions can't be called directly (Supabase's
+-- webhook and pg_net grant helpers are two), so they're checked by where they fire instead (next test).
+select is((select count(*)::int from reach r join pg_proc p on p.oid = r.oid
            where p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype)
              and (has_function_privilege('anon', r.oid, 'execute') or has_function_privilege('authenticated', r.oid, 'execute'))), 0,
   'no API-callable function reaches pg_net, directly or through another function');
+-- A trigger fires for whoever writes the row: none on an API-schema table may reach pg_net (a client posting a comment
+-- must not make the database send a request).
+select is((select count(*)::int from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_namespace n on n.oid = c.relnamespace
+           where n.nspname in ('public', 'graphql_public') and t.tgfoid in (select oid from reach)), 0,
+  'no trigger on an API-schema table reaches pg_net');
 -- pg_net's own grants to anon/authenticated stay (Supabase made them; ADR 0014), so `net` must never be an API schema.
--- Hosted sets this on the authenticator role (dashboard: API → Exposed schemas); docs/development.md checks it there.
-select ok(not exists (select 1 from pg_roles, unnest(rolconfig) c
+-- Hosted may set this on the authenticator role. The local stack passes config.toml's list to PostgREST instead (the
+-- unit test api-schemas.spec.ts checks it), so without a role setting this is a skip, not a vacuous pass.
+select case when exists (select 1 from pg_roles, unnest(rolconfig) c where rolname = 'authenticator' and c ilike 'pgrst.db_schemas=%')
+  then ok(not exists (select 1 from pg_roles, unnest(rolconfig) c
                       where rolname = 'authenticator' and c ilike 'pgrst.db_schemas=%' and c ~* '(^|[=,\s])net(,|\s|$)'),
-  'net is not an exposed API schema');
+          'net is not an exposed API schema (authenticator role setting)')
+  else skip('no pgrst.db_schemas role setting here: config.toml sets the exposed schemas (unit test)', 1) end;
 create temp table q as select count(*)::int as n from net.http_request_queue;
 select private.email_drain_tick();
 select is((select count(*)::int from net.http_request_queue), (select n from q), 'without email_drain_url in Vault the tick calls nothing');
