@@ -88,8 +88,11 @@ and unsubscribe links (#79). Constraints:
    depends on pg_net staying connected. pg_net's request and response tables hold the key header briefly. The `net` schema
    isn't exposed through the API, but Supabase's pg_net setup grants `anon` and `authenticated` usage on it and
    execute on `net.http_post` (for Database Webhooks, which we don't use). So the #116 migration revokes those from
-   `anon` and `authenticated`, and pgTAP asserts they can't select from `net.http_request_queue` or
-   `net._http_response` or execute `net.http_post` (grants to be confirmed on the local stack when #116 enables pg_net). A
+   `anon` and `authenticated`, and pgTAP asserts exactly that: `has_schema_privilege` on `net` for `usage`, and
+   `has_function_privilege` on `net.http_get`, `net.http_post` and `net.http_delete`, are false for both roles
+   (checked to fail with the revoke removed; table checks added only if the local stack shows table grants). The
+   grant comes from an event trigger that re-runs when pg_net is re-created, so the hosted setup step (next to the
+   Vault paste) says to re-check these privileges on production after any change to the extension. A
    client's comment reaches the inbox 10 to 11 minutes after their first comment of the session. The same run
    retries failures and sends rows held by the daily cap once it allows. The comment Route Handler doesn't send at
    all, so posting is exactly as fast as today and can't fail on email. Rows give up after 5 attempts. Previews sit
@@ -176,3 +179,4 @@ and unsubscribe links (#79). Constraints:
 | 2026-11-23 | Exponential retry backoff (`next_attempt_at`); failed sends don't count toward the caps; the 10-minute gap since the last email kept alongside the window; pg_cron job created everywhere, gated on a production-only Vault URL; lock ordering test with dblink. | Claude review of the batching change on PR #182. |
 | 2026-11-23 | `email_sends` gets `id` and `claim_id`, mark failed deletes only its own group's entry; window counts only sendable rows; drain answers 202 and works in `after()`, pg_net timeout explicit; drain URL in production's Vault only (hosted dev sends none); lock ordering test uses an unlocked second row. | Second review of the batching change on PR #182. |
 | 2026-11-23 | Drain route checks the key (401) before answering 202; pg_net grants to `anon`/`authenticated` revoked and tested; window test wording matches point 3. | Third review of the batching change on PR #182. |
+| 2026-11-23 | pg_net revoke tests assert the schema usage and function privileges actually revoked; re-check step after extension changes. | Fourth review of the batching change on PR #182. |
