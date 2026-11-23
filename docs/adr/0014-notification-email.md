@@ -24,7 +24,7 @@ and unsubscribe links (#79). Constraints:
    now; `approval_*` in #171), `recipient_user_id` *or* `recipient_email` (one of the two, by check; the email form is
    for the approver receipts), `song_id` (FK, `on delete cascade`), `comment_id` (FK, `on delete cascade`: a deleted
    comment takes its pending mail with it; this relies on hard delete, ADR 0013), `created_at`, `sent_at`, `attempts`,
-   `claimed_until` (a lease, point 3), `last_error`. No comment text. Emails are also logged in
+   `claimed_until` and `claim_id` (a lease, point 3), `last_error`. No comment text. Emails are also logged in
    `private.email_sends` (no grants to `anon` or `authenticated`): **one entry per email**, not per comment
    (recipient, song, kind, `sent_at`; no foreign key to comments). Claim writes it when it hands out an email (point 3)
    and deletes entries older than 30 days on each run, so retention needs no schedule of its own. The caps below
@@ -35,21 +35,26 @@ and unsubscribe links (#79). Constraints:
    the commenter never sees who was notified. Rows are never merged at insert, so no comment can fall between two
    emails; grouping happens when sending (point 3).
 3. **Worker functions, gated by a key.** `email_claim_batch(p_key text, p_limit int)` and
-   `email_mark_sent(p_key, id)` / `email_mark_failed(p_key, id, error)` are definer functions callable by
+   `email_mark_sent(p_key, claim_id, id)` / `email_mark_failed(p_key, claim_id, id, error)` are definer functions callable by
    `authenticated` and `anon`, but they do nothing unless `p_key` matches the `email_worker_key` secret in Supabase
-   Vault. Claim first filters out held rows (below) and rows with an active lease, then locks up to `p_limit` of the
+   Vault. Claim starts with `pg_advisory_xact_lock` on one constant, so claims run one after another and each sees
+   the leases and log entries the previous one committed (a claim is a few short queries, so one global lock costs
+   little). It then filters out held rows (below) and rows with an active lease, then locks up to `p_limit` of the
    rest (`for update skip locked`, `attempts + 1` only on rows it returns, so held rows never use up attempts or fill
-   a batch), sets `claimed_until = now() + 5 minutes` on them, writes one `email_sends` entry per email, and returns
+   a batch), sets `claimed_until = now() + 5 minutes` and a fresh `claim_id` on them, writes one `email_sends` entry per email, and returns
    them **grouped by recipient and song**, one email per group, with addresses (`auth.users.email`) and content read at send time: each
    comment's current text (an edited comment shows its new text; a deleted one has no row any more). Mark sent and
    mark failed take the ids claim returned, so a comment inserted while an email is being sent keeps its own unsent
    row for the next email. Because the row locks end when the claim call returns (each RPC is its own transaction),
    the lease and the log entry written at claim are what stop a second claim running at the same time (another
    comment's `after()`, or the drain) from re-sending in-flight rows or getting past the caps. Mark failed clears the
-   lease so the row is retried; its log entry stays, so a failing send still counts toward the caps. A lease that
+   lease so the row is retried. Both marks act only on rows whose `claim_id` still matches, so a worker whose lease
+   ran out can't mark or free rows a later claim now holds. The sender sets nodemailer's connection, greeting and
+   socket timeouts to 60 seconds, well inside the lease. A failed send's log entry stays, so a failing send still counts toward the caps. A lease that
    expires (the server died mid-send) frees its rows for the next claim. Claim also drops (marks sent without sending) rows whose recipient is **no longer a
    member** of the song's workspace, and it **holds back** a recipient and song mailed in the last 10 minutes, and a
-   recipient (user or typed email, so approver receipts are capped too) already sent 20 notification emails that day,
+   recipient (user or typed email, so approver receipts are capped too) already sent 20 notification emails in the
+   last 24 hours (a rolling window, so no time zone question),
    both counted from `email_sends`; held rows go out in the next allowed email. So a client
    scripting comments through the API triggers at most 6 emails an hour per song per member and 20 a day per member.
    The key is a server-only env var `EMAIL_WORKER_KEY`, read only in `src/lib/email.ts` (`import "server-only"`), like
@@ -73,14 +78,16 @@ and unsubscribe links (#79). Constraints:
    Handler that changes only that user's setting. No sign-in needed; a token can't touch anyone else.
 
 ### Tests
-- pgTAP: `authenticated`, `anon` and an active grantee can't read or write `email_outbox`; the worker functions
+- pgTAP: `authenticated`, `anon` and an active grantee can't read or write `email_outbox` or `email_sends`; the worker functions
   return nothing with a wrong or missing key; a client comment adds one row per studio member and a studio comment
   adds none; claim groups a recipient's rows for one song into one email; a comment inserted after a claim stays
   unsent after mark sent; claim holds back a recipient and song mailed under 10 minutes ago and a recipient at the
   daily cap, also after the sent comment is deleted; a second claim straight after the first returns none of its
   rows and holds back the same recipient and song while the first is unmarked; a grouped email of many comments
-  counts once toward the daily cap; an expired lease frees its rows; held rows keep their attempts and don't fill `p_limit`; a
+  counts once toward the daily cap; an expired lease frees its rows; a mark with a stale `claim_id` changes nothing; held rows keep their attempts and don't fill `p_limit`; a
   deleted comment leaves no row; a removed member's rows are dropped. Each fails when loosened.
+- Concurrency (a `*.serial.spec.ts` E2E): parallel claims for the same recipient and song return rows to only one
+  of them. Fails without the advisory lock.
 - Unit: a comment containing HTML renders escaped.
 - E2E against Mailpit: a client comments, the engineer's inbox has the email with the right song and timecode; the
   email contains no `/s/` or R2 URL.
@@ -121,3 +128,4 @@ and unsubscribe links (#79). Constraints:
 | 2026-11-23 | One row per comment and recipient, grouped at claim (no lost comments between claim and send); daily cap of 20 per member; non-members dropped at claim; HTML escaping; Decision point 4 says separate account. | Second Claude review on PR #182. |
 | 2026-11-23 | Caps counted from an `email_sends` log that comment deletes can't touch; held rows filtered before the batch limit and never use attempts; typed-email recipients capped too. | Third Claude review on PR #182. |
 | 2026-11-23 | Claimed rows get a 5-minute lease and claim writes the `email_sends` entry (one per email), so a concurrent claim can't re-send in-flight rows or get past the caps; `email_sends` grants and claim-run retention stated. | Fourth Claude review on PR #182: row locks end when the claim RPC returns. |
+| 2026-11-23 | Claims serialised with an advisory lock; marks take the `claim_id` so a stale worker can't touch re-claimed rows; SMTP timeouts inside the lease; daily cap is a rolling 24 hours; `email_sends` grant tests. | Fifth Claude review on PR #182: simultaneous claims couldn't see each other's uncommitted entries. |
