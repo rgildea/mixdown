@@ -125,8 +125,9 @@ flowchart TD
     A2 --> T1{"author_is_studio?"}
     T1 -- yes --> T0([No email])
     T1 -- no --> T2["After-insert trigger adds one email_outbox row per workspace member"]
-    T2 --> A3(["Comment saved, response returned; nothing is sent"])
+    T2 --> T3["Commit: comment and outbox rows together"]
   end
+  T3 --> A3(["Response returned; nothing is sent"])
 
   subgraph Cron["Postgres: pg_cron, every minute"]
     C1([Tick]) --> C2{"email_drain_url in Vault?"}
