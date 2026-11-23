@@ -1,0 +1,89 @@
+# 0016. Songs: hard delete (database first, then R2), archive as a flag, rename by column grant
+
+- Status: Proposed
+- Date: 2026-11-23
+- Decided by: (Ryan, pending; drafted by AI for #133)
+
+## Context
+Engineers can't remove anything today: `songs` has no delete policy, and the only update grant is
+`current_version_id` (#90). Ryan asked for a way to manage the song list (2026-11-22, [proposal doc](https://claude.ai/artifact/CG8gQrWWezwq14JoFcVBxD)).
+Sprint 4 builds **delete** (#25); archive (#136), rename (#137) and deleting one version (#138) are `later`, but
+this ADR settles all four so they share one model.
+
+What a song owns today, and how it goes when the song row goes:
+
+| Data | On song delete |
+|---|---|
+| `mix_versions` | cascade |
+| `share_links`, `song_access` grants | cascade (the link then says "no longer active") |
+| `comments` | cascade (through the song and the version) |
+| `approver_links`, `song_approvers`, `approvals` log (ADR 0015, Sprint 5) | cascade; the log's version FK is NO ACTION, which a song cascade still satisfies |
+| R2 objects `{workspace_id}/{song_id}/v{n}-{uuid}.{ext}` (ADR 0003) | nothing today |
+
+## Decision
+### Delete a song (#25)
+- **Hard delete, no trash.** A `delete` policy on `songs` for members of the row's own workspace
+  (`private.is_member(workspace_id)`, the row's column, never a lookup of `songs` by id), plus `grant delete on
+  songs to authenticated`. Cascades remove everything in the table above. Archive is the reversible option.
+- **Who:** every studio role (ADR 0012: owner, admin, member), like upload and rename. Grantees (share-link
+  listeners, approvers) and other workspaces can't. When #19 adds `has_studio_right`, this becomes a
+  `'delete_songs'` right, so it can be narrowed to owner/admin without a new ADR.
+- **Order: database first, then R2.** `DELETE /api/songs/[songId]` (Route Handler, #72) deletes the row through RLS
+  with `returning workspace_id, id`, then deletes every object under `{workspace_id}/{song_id}/`, the prefix built
+  from the **returned row's own columns**, never from the request. `deleteSongObjects(prefix)` in `src/lib/r2.ts`
+  lists and deletes in batches (S3 `ListObjectsV2` + `DeleteObjects`). If R2 fails, the song stays deleted, the
+  failure is logged and the engineer sees a plain message; the leftover objects can't be reached, because nothing
+  signs a URL for a key without a row, and the orphan sweep (#134) clears them.
+- **Confirm:** a dialog shows the counts of versions, comments and active links, and needs the song's title typed.
+  Destructive button style, not the amber primary (#25 mockup).
+- An upload in flight when its song is deleted fails at its finish step (the song row is gone); its object is an
+  orphan like any abandoned upload.
+
+### Archive (#136, later)
+- `songs.archived_at timestamptz`, set and cleared by members through the existing update policy plus a column grant.
+- Engineer-side only: archived songs leave the song list (with a "Show archived" filter); clients' links, comments
+  and uploads keep working.
+
+### Rename (#137, later)
+- `title` and `client_name` join the same column grant. The update policy already checks the row's own `workspace_id`.
+
+### Delete one version (#138, later)
+- Refused for a version that has comments (comments are never deleted with their version, #87), the song's only
+  version, and a version in the approvals log (ADR 0015).
+- Deleting the current version makes the latest remaining one current.
+- **Numbers are never reused.** Today's "highest + 1" (ADR 0003) would give a deleted top number to the next upload,
+  so #138 adds a per-song counter (`songs.next_version_number`) taken in the same transaction as the insert.
+- Its R2 object is deleted after the row, by key, the same way as a song.
+
+### R2 deletes (amends ADR 0003)
+The server may now delete R2 objects, only in `src/lib/r2.ts`, only for a prefix or key taken from a row the caller
+just deleted through RLS. The bucket token already has Object Read & Write, so no credential changes.
+
+### Tests
+- pgTAP: a member deletes their song; a grantee, an approver, a non-member and anon can't (0 rows); deleting removes
+  versions, share links, grants and comments; deleting a song with an approval succeeds (ADR 0015). Each fails when
+  the policy is loosened.
+- E2E against RustFS: every object under the prefix is gone; the share link shows "This link is no longer active";
+  `/listen/<id>` is not found; tamper test: a client or another workspace calling the handler gets an error and
+  nothing is deleted.
+- Unit: the handler's result when R2 fails (song deleted, message shown).
+
+## Alternatives considered
+- **Soft delete (`deleted_at`):** undo for free, but every policy and query must filter it, and a purge job must
+  still delete rows and R2 objects later. Archive covers "hide it but keep it".
+- **R2 first, then the database:** a failed DB delete would leave a song whose audio is gone. A DB-first failure only
+  leaves unreachable bytes.
+- **Delete R2 objects from the database** (trigger + pg_net): moves R2 credentials into Supabase; rejected, ADR 0003
+  keeps them in one server-only module.
+- **Owner/admin only:** today every studio has one person, so it changes nothing yet; the `'delete_songs'` right
+  (above) allows it later.
+
+## Consequences
+- Deleting is permanent: a mistaken delete can't be undone, so the typed-title confirm is the only guard.
+- Comments, approvals and share links go with the song; nothing outlives it except unreachable R2 bytes until #134.
+- One more R2 operation and one more grant on `songs` to keep in mind when roles arrive (#19).
+
+## Changelog
+| Date | Change | Why |
+|---|---|---|
+| 2026-11-23 | Created (Proposed). Numbered 0016: #133 named 0015, which became the approver ADR. | Sprint 4 kickoff (#12): blocks #25; settles #136, #137, #138 too. |
