@@ -11,27 +11,27 @@ timestamps → I see those comments.** Everything else waits.
 3. **Small decisions fast.** If a choice takes >30 min, take the common default, write
    one line on why, move on.
 4. **Live in week 1, ship every week.** Every push to `main` deploys.
-5. **Real deadline, real user.** One actual client project runs through it by week 4.
+5. **Real deadline, real user.** One actual client project runs through it by Sprint 4.
 6. **Fresh start.** The old `mixdown-*` repos get one hour of review for lessons
    (tracked as an issue), then are left alone.
-7. **If a week slips, cut scope, not the timeline.** If a session runs >1 h over, stop and cut.
+7. **If a sprint slips, cut scope, not the timeline.** If a session runs >1 h over, stop and cut.
 
-## Six weeks (~8–10 h/week)
-| Week | Milestone due | Goal | Done when |
+## Three weeks, then ~2-day sprints
+| Iteration | Milestone due | Goal | Done when |
 |---|---|---|---|
-| 1 | Sun Nov 29 | Foundation | A live site where I can log in, upload a mix, and play it |
-| 2 | Sun Dec 6 | Core loop | Shareable client link (no account), waveform, timestamped comments |
-| 3 | Sun Dec 13 | Real workflow | Multiple versions per song, switched at the same spot, loudness-matched (comment edit/delete/resolve and email alerts moved to Week 4, 2026-11-22) |
-| 4 | Sun Dec 20 | First real client | Prod environment + paid plans first; one real project runs through it. Fix only what hurts. Also: comment edit/delete/resolve and email alerts (from Week 3) |
-| 5 | Sun Jan 3 | AI feature | Client voice memos/notes → timestamped task list |
-| 6 | Sun Jan 10 | Make it hireable | README w/ architecture, tests + CI, write-up, resume/LinkedIn links |
+| Week 1 | Sun Nov 29 | Foundation | A live site where I can log in, upload a mix, and play it |
+| Week 2 | Sun Dec 6 | Core loop | Shareable client link (no account), waveform, timestamped comments |
+| Week 3 | Mon Nov 23 | Real workflow | Multiple versions per song, switched at the same spot, loudness-matched (comment edit/delete/resolve and email alerts moved to Sprint 4, 2026-11-22) |
+| Sprint 4 | Wed Nov 25 | First real client | Prod environment + paid plans first; one real project runs through it. Fix only what hurts. Also: comment edit/delete/resolve and email alerts (from Week 3) |
+| Sprint 5 | Fri Nov 27 | AI feature | Client voice memos/notes → timestamped task list |
+| Sprint 6 | Sun Nov 29 | Make it hireable | README w/ architecture, tests + CI, write-up, resume/LinkedIn links |
 
-Week 1 gets a few extra days because it starts mid-week (Thu Nov 19). Thanksgiving falls in
-Week 1 and the holidays fall around Weeks 4–5, so week 5 is pushed back a week.
-If you know in advance a week will be lost, move the date now, not later.
+The iterations were planned as weeks (~8–10 h each) but took about a day, so from Sprint 4 on they are **sprints**,
+planned at ~2 days each (decided 2026-11-22). Weeks 1–3 keep their names and milestones; Week 3 was re-dated to
+Mon Nov 23. If you know in advance a day will be lost (Thanksgiving is Thu Nov 26, in Sprint 5), move the dates now, not later.
 
 ## How work is tracked
-- **Milestones** = weeks. **Issues** = one session-sized task (≈1–3 h) with a
+- **Milestones** = sprints (Weeks 1–3 before that). **Issues** = one session-sized task (≈1–3 h) with a
   "Done when" checklist. Issue template: *What / Out of scope / Done when*.
 - **Labels**, by group (one from each group that applies):
   - **Type:** `type:feature`, `type:bug`, `type:chore`, `type:docs`, `epic`. Every issue has one.
@@ -40,7 +40,7 @@ If you know in advance a week will be lost, move the date now, not later.
     - `p2`: soon, within ~2–3 weeks.
     - `p3`: someday. Fine to stay parked; close freely.
   - **Severity:** bugs only, set at triage.
-    - `sev:high`: security hole, data loss, or the v1 loop broken on production. Always `p1`, fixed this week
+    - `sev:high`: security hole, data loss, or the v1 loop broken on production. Always `p1`, fixed this sprint
       whatever the plan.
     - `sev:medium`: a feature broken or wrong, with a workaround.
     - `sev:low`: cosmetic or rare.
@@ -48,7 +48,7 @@ If you know in advance a week will be lost, move the date now, not later.
     approved), `blocked`, `ready` (passed the Definition of Ready
     at kickoff; only Ryan adds it).
 - **Later list:** [`label:later`](../../../issues?q=is%3Aopen+label%3Alater), with no milestone.
-  Triaged at every weekly review (step 4 below), never at kickoff.
+  Triaged at every sprint review (step 4 below), never at kickoff.
 - **Triage filters** (bookmark these):
   - [Needs type](../../../issues?q=is%3Aissue+is%3Aopen+-label%3Atype%3Afeature+-label%3Atype%3Abug+-label%3Atype%3Achore+-label%3Atype%3Adocs+-label%3Aepic):
     `is:issue is:open -label:type:feature -label:type:bug -label:type:chore -label:type:docs -label:epic`
@@ -59,14 +59,14 @@ If you know in advance a week will be lost, move the date now, not later.
   - [Backlog, oldest-touched first](../../../issues?q=is%3Aissue+is%3Aopen+label%3Alater+sort%3Aupdated-asc):
     `is:issue is:open label:later sort:updated-asc`, to re-check `p1`/`p2` that haven't been looked at in a while.
   All three "needs" filters should be empty when triage is done.
-- Branch per issue (`w1/2-magic-link-auth`), PR body says `Closes #N`, Vercel preview per PR.
+- Branch per issue (`s4/169-invite-approver`; Weeks 1–3 used `w1/2-magic-link-auth`), PR body says `Closes #N`, Vercel preview per PR.
 
-## Weekly rhythm
-Two meetings, kept separate: the **review** closes a week, triages the backlog and decides what goes into the next
-milestone; the **kickoff** opens a week and sets its goal and how to get there (ADRs, stories, ready). Kickoff doesn't reopen the Later list: an idea
+## Sprint rhythm
+Two meetings, kept separate: the **review** closes a sprint, triages the backlog and decides what goes into the next
+milestone; the **kickoff** opens a sprint and sets its goal and how to get there (ADRs, stories, ready). Kickoff doesn't reopen the Later list: an idea
 that comes up there becomes a `later` issue and waits for the next review.
 
-## Weekly review (Sunday, 15–20 min, appended to NOTES.md as the week's check-in)
+## Sprint review (end of the sprint, 15–20 min, appended to NOTES.md as the sprint's check-in)
 1. What did I ship? (link)
 2. What did I cut or move to Later?
 3. What slowed me down?
@@ -75,22 +75,22 @@ that comes up there becomes a `later` issue and waits for the next review.
    - Close what no longer matters (reason "not planned"), and merge duplicates.
    - Give every issue a priority, and every bug a severity. Anything the next milestone depends on is `p1`,
      whatever its age.
-   - Pull into next week what fits its 8–10 h budget alongside the epic: give it the next milestone and drop
+   - Pull into the next sprint what fits alongside its epic: give it the next milestone and drop
      `later`. No fixed limit. Record what was pulled in and why in the check-in.
 
-The review doesn't set next week's goal; the kickoff does.
+The review doesn't set the next sprint's goal; the kickoff does.
 
-## Weekly kickoff (start of the week, before any story work, ~30 min)
-Input: the milestone (its epic plus what the review pulled in). Output: the week's one goal and an ordered list of
+## Sprint kickoff (start of the sprint, before any story work, ~30 min)
+Input: the milestone (its epic plus what the review pulled in). Output: the sprint's one goal and an ordered list of
 `ready` stories in the milestone.
-0. **Set the week's one goal**, in one sentence, from the milestone. Write it in the epic's description, and update
+0. **Set the sprint's one goal**, in one sentence, from the milestone. Write it in the epic's description, and update
    "Current phase" in `PROJECT.md` (every AI session reads it).
-1. **ADR review.** For the week's epic and pull-ins:
+1. **ADR review.** For the sprint's epic and pull-ins:
    - Every `needs-adr` issue they depend on gets an ADR drafted (status Proposed) and decided by Ryan, or its
-     stories wait for a later week.
-   - Re-read the accepted ADRs they touch. If the week's work changes one, amend it now (body + changelog row).
+     stories wait for a later sprint.
+   - Re-read the accepted ADRs they touch. If the sprint's work changes one, amend it now (body + changelog row).
 2. **Break the epic into stories.** One issue per session-sized story (≈1–3 h), from the Feature / task template,
-   in the week's milestone, linked from the epic's checklist. A spike comes first wherever a product or technical
+   in the sprint's milestone, linked from the epic's checklist. A spike comes first wherever a product or technical
    question is still open. Bigger than ~3 h: split it.
    - **Design review.** A story that changes what a user sees gets `needs-design`, and a mockup or wireframe
      is linked in its *Design* section (see the Definition of Ready). Ryan approves it in an issue comment and

@@ -9,9 +9,10 @@ timestamped comments → I see those comments. Anything beyond that loop waits.
 
 ## Current phase
 Week 3: versions and loudness-matched comparison (epic #10). Comment edit/delete/resolve and email alerts moved to
-Week 4 behind two ADRs (#119, #120). **Goal (kickoff 2026-11-22): I upload v2 of a song, and
+Sprint 4 behind two ADRs (#119, #120). **Goal (kickoff 2026-11-22): I upload v2 of a song, and
 the client, on the same link, switches between versions at the same spot, each with its own waveform and comments.**
-Plan and weekly rhythm: `docs/plan.md`. Work items: GitHub Issues, milestone "Week 3"; AI sessions take the first
+Plan and sprint rhythm: `docs/plan.md`. From Sprint 4 on, iterations are ~2-day **sprints** (Weeks 1–3 kept
+their names). Work items: GitHub Issues, milestone "Week 3"; AI sessions take the first
 `ready` story in the epic's checklist order. Weeks 1–2 are done (check-ins in `NOTES.md`).
 
 ## Stack (see docs/adr/)
@@ -23,7 +24,7 @@ Cloudflare R2 for audio (presigned URLs), Vercel hosting. npm workspaces monorep
 - `supabase/`: config + SQL migrations (source of truth for schema and RLS)
 - `infra/`: R2 bucket config (CORS)
 - `docs/`: plan, specs, ADRs
-- `NOTES.md`: log of working with AI tools, plus weekly check-ins
+- `NOTES.md`: log of working with AI tools, plus sprint check-ins
 
 ## Conventions
 - Server Components by default; Client Components only for interactivity.
@@ -41,7 +42,7 @@ Cloudflare R2 for audio (presigned URLs), Vercel hosting. npm workspaces monorep
   and our own components in `src/components/ui/`, never raw palette shades, hex values or one-off button
   styles. One amber `primary` action per view; timecodes, links and file names in mono; lines, not
   shadows; every colour token defined for both dark (default) and light.
-- One feature per branch/PR, closing its GitHub issue. Branch: `w<week>/<issue>-<slug>` (see `AGENTS.md`).
+- One feature per branch/PR, closing its GitHub issue. Branch: `s<sprint>/<issue>-<slug>` (see `AGENTS.md`).
 
 ## Later list
 Lives in GitHub Issues with the `later` label, not in code and not here.

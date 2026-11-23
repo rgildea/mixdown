@@ -8,10 +8,11 @@
 The previous attempt stalled in details. Planning has to be cheap, visible, and next to the code.
 
 ## Decision
-- One **milestone per week** with a due date (see `docs/plan.md`).
+- One **milestone per sprint** with a due date (see `docs/plan.md`). Weeks 1–3 were week-long milestones;
+  from Sprint 4 a sprint is planned at ~2 days.
 - One **issue per session-sized task** with *What / Out of scope / Done when*. The issue
   body *is* the spec handed to the AI tool.
-- **Later list = issues labelled `later`, no milestone.** Capture with one command; triage weekly.
+- **Later list = issues labelled `later`, no milestone.** Capture with one command; triage at every sprint review.
 - PRs close issues (`Closes #N`). `scripts/bootstrap-github.sh` creates labels, milestones and
   the initial backlog.
 
@@ -23,3 +24,4 @@ The previous attempt stalled in details. Planning has to be cheap, visible, and 
 | Date | Change | Why |
 |---|---|---|
 | 2026-11-19 | Drafted by AI; reviewed and accepted unchanged, plus a no-client-names rule for the public repo (`52e185f`). | — |
+| 2026-11-22 | Milestones are sprints (~2 days) from Sprint 4, not weeks; Week 4–6 milestones renamed Sprint 4–6 and re-dated. | Iterations were taking about a day, not a week (Ryan). #176 |

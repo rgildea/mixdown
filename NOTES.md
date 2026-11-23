@@ -801,3 +801,10 @@ lined up (#2 closed).
   CPU-heavy test overlapped other workers' browsers on a 4-vCPU runner. It moved to `waveform.serial.spec.ts`; the
   serial project now runs with `workers: 1` (before, two serial files ran side by side). Also from the review: only the
   explicit `E2E_SERVER=start` (set on CI's E2E step) switches to the build, not any shell with `CI` set.
+### 2026-11-22: #176 weeks become sprints
+- **Asked (Ryan):** "these aren't weeks, they're turning out to be days… they feel like sprints?" Start in Sprint 4, and
+  "update the due dates to expect sprints to last 2 days".
+- **Done:** milestones Week 4–6 renamed Sprint 4–6 and due Nov 25 / 27 / 29; Week 3 re-dated to Nov 23 (name kept); epics
+  #12–#14 renamed. Docs say sprint review / kickoff; branches are `s<sprint>/<issue>-<slug>` from Sprint 4. ADR 0007
+  changelog row. No labels mentioned weeks. Old issue text saying "Week 4" left as written.
+- **Not decided:** the per-iteration hour budget (was 8–10 h/week); the plan no longer states one.

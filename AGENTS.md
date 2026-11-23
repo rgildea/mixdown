@@ -8,11 +8,12 @@ Canonical rules for any AI coding tool (Claude Code, Cursor, Codex…). Read `PR
   policies, upload approach). If a change touches those, stop and propose an ADR
   in `docs/adr/` instead of just doing it. When a change amends an existing ADR, update its body
   AND add a row to its `## Changelog` (date, change, why, PR); see `docs/adr/README.md`.
-- Each session starts from a GitHub issue or spec. A story must be labelled `ready` (weekly kickoff,
+- Each session starts from a GitHub issue or spec. A story must be labelled `ready` (sprint kickoff,
   `docs/plan.md`); if it isn't, say so and don't start it
   (a bug, or Ryan asking for it directly, is enough). Work only on that. If you notice
   something out of scope, suggest a `later` issue; don't build it.
-- Branch per story, named `w<week>/<issue>-<slug>` (e.g. `w2/45-waveform`). Create and push it at the
+- Branch per story, named `s<sprint>/<issue>-<slug>` (e.g. `s4/169-invite-approver`; Weeks 1–3 used
+  `w<week>/`, e.g. `w2/45-waveform`). Create and push it at the
   start of the story and commit there, so Ryan can check it out and collaborate. Never work on a
   tool-generated branch name (e.g. `claude/...`); if a session can't push the story branch, say so.
 - UI stories need an approved mockup: don't start a story that changes what a user sees unless the issue links a

@@ -1,6 +1,6 @@
 ---
 name: Later idea
-about: Park an idea so it doesn't derail the current week.
+about: Park an idea so it doesn't derail the current sprint.
 labels: later, type:feature
 ---
 
