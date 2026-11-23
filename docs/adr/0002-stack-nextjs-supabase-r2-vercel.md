@@ -20,7 +20,7 @@ is about 0.85 GB of egress), so storage egress pricing matters more than usual.
 | Framework | **Next.js 16** App Router + TypeScript, Tailwind v4 | Medium. Logic lives in Postgres/RLS; the app is mostly React |
 | Auth + database | **Supabase** Auth (magic links) + Postgres with RLS (+ Realtime in Week 2) | Hard. Auth users and `auth.uid()` policies are Supabase-specific |
 | Audio storage | **Cloudflare R2** (S3 API, zero egress fees) | Easy. S3-compatible; paths stored in Postgres |
-| Hosting | **Vercel**: free Hobby plan through Week 3, **Pro before Week 4** (Hobby is non-commercial only) | Easy, as long as we use no Vercel-only services |
+| Hosting | **Vercel**: free Hobby plan through Week 3, **Pro before Sprint 4** (Hobby is non-commercial only) | Easy, as long as we use no Vercel-only services |
 
 ## Alternatives considered
 - **Everything in Supabase, including Storage:** one vendor, but egress-metered, and a 50 MB per-file cap
@@ -40,7 +40,7 @@ is about 0.85 GB of egress), so storage egress pricing matters more than usual.
 - R2 credentials are the first **server-only secrets**. They must never reach the browser bundle.
 - No Vercel-specific products (KV, Blob, Edge Config, Vercel Postgres); keeps hosting portable.
 - Next.js 16 conventions differ from older AI training data (e.g. `middleware.ts` became `proxy.ts`).
-- Budget from Week 4: Vercel Pro (~$20/mo) + Supabase Pro (~$25/mo; avoids idle pausing) + R2
+- Budget from Sprint 4: Vercel Pro (~$20/mo) + Supabase Pro (~$25/mo; avoids idle pausing) + R2
   (likely within free tier). Check current pricing at the time.
 
 ## Changelog
@@ -48,3 +48,4 @@ is about 0.85 GB of egress), so storage egress pricing matters more than usual.
 |---|---|---|
 | 2026-11-19 | Drafted by AI: Next.js + Supabase (Auth, Postgres **and Storage**) + Vercel, decided without discussion in an earlier chat. | Initial plan. |
 | 2026-11-19 | Reviewed: **audio moved to Cloudflare R2**; Vercel Hobby until Week 4, then Pro; no Vercel-only services (`52e185f`). | Audio streaming is egress-heavy and R2 has zero egress fees; Hobby is non-commercial. Netlify was considered and rejected. |
+| 2026-11-22 | Week 4–6 milestones renamed Sprint 4–6 (~2 days each, Sprint 4 due Nov 25); dates in the body now say Sprint. Decision unchanged. | Iterations took about a day, not a week (Ryan). #176, PR #177 |

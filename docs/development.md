@@ -48,10 +48,10 @@ in Mailpit. Local Supabase allows one email per user per second.
 ## The core loop
 Each piece of work starts from a GitHub issue.
 
-1. **Branch** from up-to-date main, named `w<week>/<issue>-<slug>`, and push it:
+1. **Branch** from up-to-date main, named `s<sprint>/<issue>-<slug>` (Weeks 1–3 used `w<week>/`), and push it:
    ```bash
    git switch main && git pull
-   git switch -c w2/45-waveform && git push -u origin w2/45-waveform
+   git switch -c s4/169-invite-approver && git push -u origin s4/169-invite-approver
    ```
 2. **Start the stack, then the app,** and leave the app running while you work (it reloads on save):
    ```bash

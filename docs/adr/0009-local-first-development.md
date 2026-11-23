@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-19
-- Decided by: Ryan (reviewed). Brings forward the local stack that ADR 0006 planned for Week 6.
+- Decided by: Ryan (reviewed). Brings forward the local stack that ADR 0006 planned for Week 6 (now Sprint 6).
 
 ## Context
 Testing #4 against the hosted dev project hit Supabase's built-in email limit (~2 emails/hour,
@@ -20,7 +20,7 @@ because the default registry rejects the shared proxy IP).
 |---|---|---|---|
 | Local (Mac *and* cloud sessions) | CLI stack in Docker (`npm run db:start`) + RustFS for audio | Mailpit, http://127.0.0.1:55324 | Daily dev, migrations, E2E tests |
 | Hosted dev | `mixdown-dev` (Free) | Custom SMTP | Vercel previews |
-| Prod (before Week 4) | `mixdown-prod` (Pro) | Custom SMTP | Me and real clients |
+| Prod (before Sprint 4) | `mixdown-prod` (Pro) | Custom SMTP | Me and real clients |
 
 "Local" means local to wherever the code runs. A cloud session's stack lives in its own
 container and never touches the Mac. Databases are disposable; migrations + seed make them equivalent.
@@ -47,7 +47,7 @@ HEAD, range GET, bucket CORS. MinIO was the obvious choice but no longer publish
 sessions/CI couldn't run upload tests. Previews and production always use R2.
 
 **Tests:** one Playwright auth smoke suite now (`npm run test:e2e`, local stack + Mailpit).
-The full suite and CI stay in Week 6.
+The full suite and CI stay in Sprint 6.
 
 ## Alternatives considered
 - **Hosted dev for everything:** no Docker needed, but rate limits, real email, and a shared DB.
@@ -68,3 +68,4 @@ The full suite and CI stay in Week 6.
 | 2026-11-19 | Created: local Supabase + Mailpit by default, `token_hash` magic links, custom SMTP on hosted (PR #30). | Hit Supabase's built-in email limit (~2/hour) while testing on hosted dev. |
 | 2026-11-19 | Local ports moved from 543xx to 553xx (PR #30). | CleanMyMac listens on 54321 on macOS. |
 | 2026-11-19 | Local audio storage decided: **RustFS** (PR #34). | MinIO no longer publishes free Docker images. Real R2 locally would need secrets on every machine and block cloud/CI tests. |
+| 2026-11-22 | Week 4–6 milestones renamed Sprint 4–6 (~2 days each, Sprint 4 due Nov 25); dates in the body now say Sprint. Decision unchanged. | Iterations took about a day, not a week (Ryan). #176, PR #177 |

@@ -1,4 +1,4 @@
-# 0006. Schema and infra changes as code; split dev/prod before Week 4
+# 0006. Schema and infra changes as code; split dev/prod before Sprint 4
 
 - Status: Accepted
 - Date: 2026-11-19
@@ -6,7 +6,7 @@
 
 ## Context
 Clicking in the Supabase or Cloudflare dashboards leaves no history, can't be reviewed in a PR,
-and can't recreate an environment. From Week 4 real client data exists, so experiments must
+and can't recreate an environment. From Sprint 4 real client data exists, so experiments must
 not run against it.
 
 ## Decision
@@ -21,10 +21,10 @@ not run against it.
 - **Types:** `npm run db:types` (generated from the local stack) after each migration, committed.
 - **Environments:**
   - Weeks 1–3: one hosted Supabase project (`mixdown-dev`) for local dev, previews and production.
-  - **Before Week 4:** create `mixdown-prod` (Supabase) and a prod R2 bucket, `db push --remote` all migrations,
+  - **Before Sprint 4:** create `mixdown-prod` (Supabase) and a prod R2 bucket, `db push --remote` all migrations,
     point Vercel *Production* env vars at them. Previews and local stay on dev.
   - ~~Week 6: add the local Docker stack~~ **Brought forward by ADR 0009:** local Supabase is the
-    default dev environment now. Week 6 still moves migration deploys into GitHub Actions.
+    default dev environment now. Sprint 6 still moves migration deploys into GitHub Actions.
 
 ## Alternatives considered
 - Dev + prod from Session 1: same end state, double the setup in the momentum-critical first week.
@@ -36,7 +36,7 @@ not run against it.
   may record it, after `supabase db diff --remote` shows no differences and a hand check of what `db diff`
   doesn't cover (`auth` triggers, data backfills) matches (`docs/development.md`).
 - Because migrations fully describe the schema, creating prod is ~10 minutes. This is tested
-  for real in Week 4.
+  for real in Sprint 4.
 
 ## Changelog
 | Date | Change | Why |
@@ -46,3 +46,4 @@ not run against it.
 | 2026-11-19 | Local Supabase stack **brought forward** to the default dev environment (ADR 0009, PR #30). | Hosted email rate limits made testing against the hosted dev project impractical. |
 | 2026-11-19 | Commands corrected: Supabase CLI v3 needs `--remote` for `db push` / `migration list`; types are generated from the local stack (PR #32). | `db push` silently targeted the local stack. |
 | 2026-11-21 | `migration repair` documented as a recovery-only step, gated on `db diff --remote` showing no differences plus a hand check of `auth` triggers and data, which `db diff` doesn't cover (PR #84). | A migration was run by hand in the SQL Editor; repair marks it applied without running anything, so it must not hide a hand-edited or partial run. |
+| 2026-11-22 | Week 4–6 milestones renamed Sprint 4–6 (~2 days each, Sprint 4 due Nov 25); dates in the body now say Sprint. Decision unchanged. | Iterations took about a day, not a week (Ryan). #176, PR #177 |
