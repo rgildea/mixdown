@@ -124,7 +124,7 @@ flowchart TD
 
   subgraph DB1["Postgres: same transaction as the comment"]
     A2 --> T1{"author_is_studio?"}
-    T1 -- yes --> T0([No email])
+    T1 -- "yes: no outbox rows" --> T3
     T1 -- no --> T2["After-insert trigger adds one email_outbox row per workspace member"]
     T2 --> T3["Commit: comment and outbox rows together"]
   end
