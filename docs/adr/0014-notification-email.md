@@ -22,32 +22,36 @@ and unsubscribe links (#79). Constraints:
 
 1. **Outbox.** `private.email_outbox` (no grants to `anon` or `authenticated`): `id`, `kind` (`client_commented`
    now; `approval_*` in #171), `recipient_user_id` *or* `recipient_email` (one of the two, by check; the email form is
-   for the approver receipts), `song_id` (FK, `on delete cascade`: a deleted song takes its pending mail with it),
-   `since` (the first unsent event's time), `created_at`, `sent_at`, `attempts`, `last_error`. No comment ids or text.
-2. **Trigger, one pending row per recipient and song.** An `after insert` trigger on `comments` (definer,
-   `search_path = ''`) runs when `author_is_studio` is false. For each member of the song's workspace it adds a
-   `client_commented` row **unless that member already has an unsent one for this song**, so a burst of comments
-   becomes one email. It's in the comment's own transaction, so a comment never exists without its notification,
-   and the commenter never sees who was notified.
+   for the approver receipts), `song_id` (FK, `on delete cascade`), `comment_id` (FK, `on delete cascade`: a deleted
+   comment takes its pending mail with it), `created_at`, `sent_at`, `attempts`, `last_error`. No comment text.
+2. **Trigger: one row per comment and recipient.** An `after insert` trigger on `comments` (definer,
+   `search_path = ''`) runs when `author_is_studio` is false and adds one `client_commented` row per member of the
+   song's workspace. It's in the comment's own transaction, so a comment never exists without its notification, and
+   the commenter never sees who was notified. Rows are never merged at insert, so no comment can fall between two
+   emails; grouping happens when sending (point 3).
 3. **Worker functions, gated by a key.** `email_claim_batch(p_key text, p_limit int)` and
    `email_mark_sent(p_key, id)` / `email_mark_failed(p_key, id, error)` are definer functions callable by
    `authenticated` and `anon`, but they do nothing unless `p_key` matches the `email_worker_key` secret in Supabase
-   Vault. Claim resolves addresses (`auth.users.email`) and the content at send time: the song, and every client
-   comment on it created at or after `since` **that still exists**, with its current text (an edited comment shows
-   its new text; a deleted one is left out). A row with nothing left to report is marked sent without sending.
-   Claim locks the rows it returns (`for update skip locked`, `attempts + 1`) and **skips a recipient and song mailed
-   in the last 10 minutes**, so a client can trigger at most 6 emails an hour per song per member, whatever they post
-   through the API.
+   Vault. Claim locks unsent rows (`for update skip locked`, `attempts + 1`) and returns them **grouped by recipient
+   and song**, one email per group, with addresses (`auth.users.email`) and content read at send time: each
+   comment's current text (an edited comment shows its new text; a deleted one has no row any more). Mark sent and
+   mark failed take the ids claim returned, so a comment inserted while an email is being sent keeps its own unsent
+   row for the next email. Claim also drops (marks sent without sending) rows whose recipient is **no longer a
+   member** of the song's workspace, and it **holds back** a recipient and song mailed in the last 10 minutes, and a
+   recipient already sent 20 notification emails that day; held rows go out in the next allowed email. So a client
+   scripting comments through the API triggers at most 6 emails an hour per song per member and 20 a day per member.
    The key is a server-only env var `EMAIL_WORKER_KEY`, read only in `src/lib/email.ts` (`import "server-only"`), like
    the R2 credentials. Each environment stores its own key in Vault once, by hand (documented next to the
    email-template paste step).
-4. **Sender.** `src/lib/email.ts` sends over **SMTP** with nodemailer: Resend SMTP on hosted (the same account as
-   auth mail, a separate API key), Mailpit's SMTP port locally (exposed in `supabase/config.toml`). Templates are
-   plain TypeScript functions returning text and simple HTML.
+4. **Sender.** `src/lib/email.ts` sends over **SMTP** with nodemailer: on hosted, a **separate Resend account** for
+   notifications (its own SMTP credentials and quota, not the auth-mail account from ADR 0009), Mailpit's SMTP port
+   locally (exposed in `supabase/config.toml`). Templates are plain TypeScript functions returning text and simple
+   HTML; every client-written value (comment text, author name, song title) is HTML-escaped, and links are built
+   only from ids, never from user text.
 5. **When it runs.** The comments Route Handler calls the sender in `after()` (Next.js runs it once the response has
    been sent), so posting returns as fast as today and a failed send is only logged. A **GitHub Actions schedule**
    (every 15 min) calls `POST /api/email/drain` on **production** with the key, to retry failures, rows held back by
-   the 10-minute rule, and anything `after()` missed. Previews sit behind Vercel Deployment Protection, so on hosted
+   the 10-minute and daily caps, and anything `after()` missed. Previews sit behind Vercel Deployment Protection, so on hosted
    dev only `after()` sends. Rows give up after 5 attempts. #79's daily digest uses the same route on a daily
    schedule. GitHub pauses scheduled workflows after 60 days without repo activity and may run them late; acceptable
    for a retry path, and pg_cron + pg_net can replace it without changing anything else.
@@ -58,9 +62,11 @@ and unsubscribe links (#79). Constraints:
 
 ### Tests
 - pgTAP: `authenticated`, `anon` and an active grantee can't read or write `email_outbox`; the worker functions
-  return nothing with a wrong or missing key; a client comment adds one row per studio member, a second one before
-  the send adds none, and a studio comment adds none; claim skips a recipient and song mailed under 10 minutes ago;
-  a deleted comment is left out, and a row with no comments left is marked sent. Each fails when loosened.
+  return nothing with a wrong or missing key; a client comment adds one row per studio member and a studio comment
+  adds none; claim groups a recipient's rows for one song into one email; a comment inserted after a claim stays
+  unsent after mark sent; claim holds back a recipient and song mailed under 10 minutes ago and a recipient at the
+  daily cap; a deleted comment leaves no row; a removed member's rows are dropped. Each fails when loosened.
+- Unit: a comment containing HTML renders escaped.
 - E2E against Mailpit: a client comments, the engineer's inbox has the email with the right song and timecode; the
   email contains no `/s/` or R2 URL.
 - Unit: template rendering and the 500-character cut in `apps/web/unit/`.
@@ -86,8 +92,9 @@ and unsubscribe links (#79). Constraints:
 - Notifications are at least once: a crash between send and mark can send twice. Acceptable for alerts.
 - Resend free tier: 100 emails/day, 3,000/month, shared by everything on the account. Notifications use a
   **separate Resend account** (its own SMTP key and quota) so that a flood of notifications can never block
-  magic-link sign-in mail. The one-email-per-burst rule and the 10-minute gap keep a scripted client to a few
-  emails an hour per song.
+  magic-link sign-in mail. Grouping, the 10-minute gap and the 20-a-day cap per member keep a scripted client well
+  under the notification account's quota for one studio; many studios at once would need the paid tier or #79's
+  digest.
 - Every new email kind is a trigger (or a definer function) adding outbox rows plus a template; nothing else changes.
 
 ## Changelog
@@ -95,3 +102,4 @@ and unsubscribe links (#79). Constraints:
 |---|---|---|
 | 2026-11-23 | Created (Proposed). | Sprint 4 kickoff (#12): blocks #116; #171 and #79 follow in Sprint 5. |
 | 2026-11-23 | One pending row per recipient and song plus a 10-minute gap; content read at send time, deleted comments left out; separate Resend account for notifications; full secrets list; drain targets production only. | Claude review on PR #182: an API-scripted client could exhaust the shared Resend quota and block sign-in mail. |
+| 2026-11-23 | One row per comment and recipient, grouped at claim (no lost comments between claim and send); daily cap of 20 per member; non-members dropped at claim; HTML escaping; Decision point 4 says separate account. | Second Claude review on PR #182. |
