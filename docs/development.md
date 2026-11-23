@@ -148,9 +148,16 @@ Run from the repo root.
 - When a step fails, the Playwright HTML report and test results are uploaded as the `playwright-report`
   artifact on the run (Actions → the run → Artifacts). Open it with `npx playwright show-report <folder>`.
   A test that fails once is retried, and the retry records a trace.
-- E2E runs against `next dev` (Playwright's `webServer`), not the production build from the step before.
-- "Checks, build, pgTAP and E2E" should be a required check on `main` (Settings → Branches); until it is,
-  a red PR can still be merged.
+- E2E runs against the production build from the step before (`next start`; `next dev` compiles each route on its
+  first visit, which made E2E about twice as slow). Locally it's still `next dev`; `E2E_SERVER=start` after
+  `npm run build` runs it the CI way (the workflow sets it on the E2E step; `CI` alone doesn't switch). The env file is copied before the build, since `NEXT_PUBLIC_*` is inlined then.
+- E2E runs with 3 workers. Each worker uses its own pair of users (`dev-w0@example.test`, `dev2-w0@example.test`, …),
+  created by the E2E global setup, so parallel tests don't share sessions, songs or the one-email-per-second limit.
+  Tests that must count ALL anonymous users, or measure a timing budget, go in `*.serial.spec.ts`: the `serial` Playwright project runs them
+  after every parallel test has finished. `signIn()` signs each user in by magic link once per worker and reuses that
+  session afterwards (it signs in again if a test signed the user out). Supabase Realtime isn't started (the app
+  doesn't use it).
+- "Checks, build, pgTAP and E2E" is a required check on `main` (ruleset); renaming the job means updating the ruleset.
 
 ## Troubleshooting
 - **"Docker isn't running":** start OrbStack or Docker Desktop.

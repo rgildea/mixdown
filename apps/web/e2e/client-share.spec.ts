@@ -1,39 +1,10 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
-import { adminActiveLinkCount, adminAnonymousUserCount, adminDeleteNewestAnonymousUser, adminGrantCount } from "./tamper";
+import { clientPage, engineerShares, withoutCookie } from "./share";
+import { adminActiveLinkCount, adminDeleteUser, adminGrantCount, adminSongGrants, sessionUserId } from "./tamper";
+import { DEV2 } from "./users";
 
 // The client side of share links (ADR 0005, issue #44): no account, one click, then listen.
-const DEV = "dev@example.test";
-
-/** Request headers minus the cookie, so a replay carries the replaying browser's session instead. */
-const withoutCookie = (h: Record<string, string>) =>
-  Object.fromEntries(Object.entries(h).filter(([k]) => k.toLowerCase() !== "cookie"));
-
-function wav(seconds: number): Buffer {
-  const data = 44100 * 4 * seconds;
-  const b = Buffer.alloc(44 + data);
-  b.write("RIFF", 0); b.writeUInt32LE(36 + data, 4); b.write("WAVE", 8);
-  b.write("fmt ", 12); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(2, 22);
-  b.writeUInt32LE(44100, 24); b.writeUInt32LE(44100 * 4, 28); b.writeUInt16LE(4, 32); b.writeUInt16LE(16, 34);
-  b.write("data", 36); b.writeUInt32LE(data, 40);
-  return b;
-}
-
-/** Engineer uploads a song and creates a share link; returns the song page URL and the share path. */
-async function engineerShares(page: Page, title: string) {
-  await signIn(page, DEV);
-  await page.goto("/songs/new");
-  await page.getByLabel("Title").fill(title);
-  await page.getByLabel(/Client/).fill("C.S.");
-  await page.getByLabel("Mix").setInputFiles({ name: "client mix.wav", mimeType: "audio/wav", buffer: wav(6) });
-  await page.getByRole("button", { name: "Create song and upload" }).click();
-  await expect(page).toHaveURL(/\/songs\/[0-9a-f-]{36}$/, { timeout: 30_000 });
-  const panel = page.getByRole("region", { name: "Share with client" });
-  await panel.getByRole("button", { name: "Create share link" }).click();
-  const field = panel.getByLabel("Share link");
-  await expect(field).toHaveValue(/\/s\//);
-  return { songUrl: page.url(), sharePath: new URL(await field.inputValue()).pathname };
-}
 
 /**
  * Records every inline error (ErrorText) that renders on the page, even for one frame (#62: a bogus
@@ -52,22 +23,20 @@ async function watchErrorFlash(page: Page) {
   return seen;
 }
 
-async function clientPage(browser: Browser) {
-  const ctx = await browser.newContext(); // no cookies: a stranger's browser
-  return { ctx, page: await ctx.newPage() };
-}
-
 test("a client opens the link, clicks Listen and the mix plays, with no account", async ({ page, browser }) => {
   const title = `Client listen ${Date.now()}`;
-  const { sharePath } = await engineerShares(page, title);
+  const { songUrl, sharePath } = await engineerShares(page, title);
+  const songId = songUrl.split("/").pop()!;
 
+  // Assertions are scoped to this browser and this song (not global user counts), so they hold while
+  // other workers create anonymous clients in parallel (#163).
   const { ctx, page: client } = await clientPage(browser);
-  const anonBefore = await adminAnonymousUserCount();
   await client.goto(sharePath);
   await expect(client.getByRole("heading", { name: "A mix has been shared with you" })).toBeVisible();
   await expect(client.getByText("No account needed. Listen in your browser.")).toBeVisible();
   await expect(client.getByText(title)).toHaveCount(0); // nothing about the song before redeeming
-  expect(await adminAnonymousUserCount()).toBe(anonBefore); // viewing the link creates no user
+  expect(await sessionUserId(ctx)).toBeNull(); // viewing the link creates no user or session
+  expect(await adminGrantCount(songId)).toBe(0);
 
   const errors = await watchErrorFlash(client); // no error may flash during a successful open (#62)
   await client.getByRole("button", { name: "Listen" }).click();
@@ -80,13 +49,16 @@ test("a client opens the link, clicks Listen and the mix plays, with no account"
   await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.duration), { timeout: 15_000 }).toBeCloseTo(6, 0);
   await audio.evaluate((a: HTMLAudioElement) => { a.muted = true; return a.play(); });
   await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThan(0.2);
-  expect(await adminAnonymousUserCount()).toBe(anonBefore + 1);
+  const clientId = await sessionUserId(ctx);
+  expect(clientId).not.toBeNull();
+  expect(await adminSongGrants(songId)).toEqual([{ userId: clientId, anonymous: true }]); // one anonymous client
 
   // Coming back: one more click, same anonymous user (the session is reused, not recreated).
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(/\/listen\//);
-  expect(await adminAnonymousUserCount()).toBe(anonBefore + 1);
+  expect(await sessionUserId(ctx)).toBe(clientId);
+  expect(await adminSongGrants(songId)).toEqual([{ userId: clientId, anonymous: true }]);
   await ctx.close();
 });
 
@@ -164,51 +136,24 @@ test("loading the link has no side effects, even for someone already signed in",
   const songId = songUrl.split("/").pop()!;
   const other = await browser.newContext(); // another studio's engineer, signed in
   const otherPage = await other.newPage();
-  await signIn(otherPage, "dev2@example.test");
+  await signIn(otherPage, DEV2);
   await otherPage.goto(sharePath);
   await expect(otherPage.getByRole("button", { name: "Listen" })).toBeVisible();
   expect(await adminGrantCount(songId)).toBe(0); // nothing redeemed just by loading
   // Copy for a real account: not "no account needed", and not "your share link" (it isn't theirs).
-  await expect(otherPage.getByText("Signed in as dev2@example.test")).toBeVisible();
+  await expect(otherPage.getByText(`Signed in as ${DEV2}`)).toBeVisible();
   await expect(otherPage.getByText("No account needed")).toHaveCount(0);
   await expect(otherPage.getByRole("heading", { name: "This is your share link" })).toHaveCount(0);
   // Clicking adds the mix to THIS account (no anonymous user), and they can listen.
-  const anon = await adminAnonymousUserCount();
+  const otherId = await sessionUserId(other);
   const errors = await watchErrorFlash(otherPage); // another engineer saw an error flash here (#62)
   await otherPage.getByRole("button", { name: "Listen" }).click();
   await expect(otherPage).toHaveURL(/\/listen\//);
   await expect(otherPage.getByRole("heading", { name: /No GET writes/ })).toBeVisible();
   expect(errors).toEqual([]);
-  expect(await adminGrantCount(songId)).toBe(1);
-  expect(await adminAnonymousUserCount()).toBe(anon);
+  expect(await adminSongGrants(songId)).toEqual([{ userId: otherId, anonymous: false }]);
+  expect(await sessionUserId(other)).toBe(otherId); // same session, not swapped for an anonymous one
   await other.close();
-});
-
-test("the redeem action never creates users: replayed without a session it is refused", async ({ page, browser }) => {
-  const { sharePath } = await engineerShares(page, `Replay redeem ${Date.now()}`);
-  const { ctx, page: client } = await clientPage(browser);
-
-  // Capture the real redeem Server Action request from a normal client click.
-  let captured: { url: string; headers: Record<string, string>; body: string } | null = null;
-  client.on("request", (r) => {
-    if (r.method() === "POST" && r.headers()["next-action"] && !captured) {
-      captured = { url: r.url(), headers: r.headers(), body: r.postData() ?? "" };
-    }
-  });
-  await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
-  await expect(client).toHaveURL(/\/listen\//);
-  expect(captured).not.toBeNull();
-
-  // Replay it from a browser with no cookies: no session → refused, and no anonymous user is created.
-  const stranger = await browser.newContext();
-  const anonBefore = await adminAnonymousUserCount();
-  const headers = withoutCookie(captured!.headers);
-  const res = await stranger.request.post(captured!.url, { headers, data: captured!.body });
-  expect(await adminAnonymousUserCount(), "the replayed action must not create an anonymous user").toBe(anonBefore);
-  expect(await res.text()).toContain("listening session");
-  await stranger.close();
-  await ctx.close();
 });
 
 test("engineer Server Actions refuse an anonymous session (with a positive control)", async ({ page, browser }) => {
@@ -261,10 +206,12 @@ test("a stale session (its anonymous user was deleted) recovers instead of getti
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(/\/listen\//);
 
-  await adminDeleteNewestAnonymousUser(); // e.g. a future cleanup job; the browser still holds the cookie
+  const stale = await sessionUserId(ctx);
+  await adminDeleteUser(stale!); // e.g. a future cleanup job; the browser still holds the cookie
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(/\/listen\//); // a fresh anonymous session, not "Try again"
+  expect(await sessionUserId(ctx)).not.toBe(stale);
   await ctx.close();
 });
 
@@ -274,7 +221,7 @@ test("a failed session check (offline, 5xx) keeps the client's session instead o
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(/\/listen\//);
-  const anon = await adminAnonymousUserCount();
+  const session = await sessionUserId(ctx);
 
   // Supabase's "who am I" check fails once: first the network, then a server error.
   for (const fail of ["abort", "500"] as const) {
@@ -282,12 +229,12 @@ test("a failed session check (offline, 5xx) keeps the client's session instead o
     await client.goto(sharePath);
     await client.getByRole("button", { name: "Listen" }).click();
     await expect(client.getByText("Couldn't reach the server. Try again.")).toBeVisible();
-    expect(await adminAnonymousUserCount()).toBe(anon); // no new identity
+    expect(await sessionUserId(ctx)).toBe(session); // no new identity
   }
 
   // The next click works with the SAME session: still no new anonymous user.
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(/\/listen\//);
-  expect(await adminAnonymousUserCount()).toBe(anon);
+  expect(await sessionUserId(ctx)).toBe(session);
   await ctx.close();
 });

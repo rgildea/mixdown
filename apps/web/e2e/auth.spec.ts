@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { messagesTo, requestMagicLink } from "./mailpit";
+import { DEV } from "./users";
 
-const USER = "dev@example.test"; // seeded by scripts/dev-seed-users.mjs
+const USER = DEV; // this worker's user (e2e/users.ts)
 
 test("signed-out visitors are sent to login, keeping their destination", async ({ page }) => {
   await page.goto("/songs");

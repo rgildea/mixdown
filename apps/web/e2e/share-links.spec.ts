@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { adminCreateSong } from "./tamper";
+import { DEV } from "./users";
 
-const DEV = "dev@example.test";
 
 test("create, copy, re-copy after reload, revoke, and recreate a share link", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);

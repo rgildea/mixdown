@@ -4,8 +4,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { adminCountSongs, adminCreateSong, isCreateUploadUrl, isFinishUpload, tamperAction } from "./tamper";
+import { DEV, DEV2 } from "./users";
 
-const DEV = "dev@example.test";
 const mp3 = { name: "mix.mp3", mimeType: "audio/mpeg", buffer: Buffer.alloc(2000, 1) };
 
 async function submitNewSong(page: Page, title = `Server check ${Date.now()}`) {
@@ -21,7 +21,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("can't get an upload URL for another workspace's song", async ({ page }) => {
-  const foreign = await adminCreateSong("dev2@example.test", `dev2 song ${Date.now()}`);
+  const foreign = await adminCreateSong(DEV2, `dev2 song ${Date.now()}`);
   await tamperAction(page, isCreateUploadUrl, (a) => ({ ...a, songId: foreign.id }));
   await submitNewSong(page);
   await expect(page.getByText("Song not found.")).toBeVisible();
@@ -47,7 +47,7 @@ test("non-integer sizes are rejected", async ({ page }) => {
 });
 
 test("can't register an object key that wasn't issued for this song", async ({ page }) => {
-  const foreign = await adminCreateSong("dev2@example.test", `dev2 song ${Date.now()}`);
+  const foreign = await adminCreateSong(DEV2, `dev2 song ${Date.now()}`);
   await tamperAction(page, isFinishUpload, (a) => ({
     ...a,
     key: `${foreign.workspace_id}/${foreign.id}/v1-00000000-0000-0000-0000-000000000000.mp3`,

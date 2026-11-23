@@ -1,9 +1,10 @@
 // Shared by the loudness-matching E2E files (#91).
 import { expect, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
+import { DEV } from "./users";
 import type { MatchedAudio } from "../src/components/use-loudness-match";
 
-export const DEV = "dev@example.test";
+export { DEV }; // per-worker user (#163)
 export const SONG_URL = /\/songs\/([0-9a-f-]{36})$/;
 
 /** 16-bit stereo 44.1 kHz, a 1 kHz sine at `dbfs`. */

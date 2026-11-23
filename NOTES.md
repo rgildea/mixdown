@@ -777,3 +777,27 @@ lined up (#2 closed).
 - **Output:** `docs/spikes/2026-11-22-approval/` (decisions, state diagram, 7 mockup frames in both themes),
   ADR 0015 (Accepted; tightened after the Claude review: approve takes the version id, withdraw only by the approver
   who approved, approver changes logged).
+### 2026-11-22: #163 E2E in parallel
+- **Asked (Ryan):** CI is getting slow; add workers? Picked: per-worker users + skip Realtime.
+- **Measured:** E2E was ~210 s of a ~330 s run (84 tests, ~3 s each, none dominant). A 3-worker trial failed 17 tests:
+  everyone signed in as `dev@`, and Supabase allows one email per user per second. Mailpit was not the problem (lookups
+  are by recipient).
+- **Done:** `e2e/users.ts` gives each worker its own users, seeded by global setup; `workers: 3`. Three tests assumed
+  they ran alone (global anonymous-user counts, deleting "the newest" anonymous user) and now check this browser's
+  session and this song's grants. One keyboard test pressed Enter before ↓ had landed; it now waits. Realtime skipped.
+- **AI got wrong:** first blamed #162's PNGs on the docs-only rule; the PR had a merge conflict, so no CI ran at all.
+- **Review fix:** the Claude review showed two security tests had lost their global proofs ("redeem creates no users",
+  "Listen creates exactly one"). They moved to `client-share.serial.spec.ts`, a project that runs after the parallel one.
+- **Sign-in reuse (Ryan: "Yes, in this PR"):** `signIn()` keeps each user's first session per worker and reuses it
+  (local E2E ~180 s → ~135 s). First try looped (`ERR_TOO_MANY_REDIRECTS`) after a test signed out: a revoked session
+  still passes the proxy's `getClaims()` but fails pages' `getUser()`, so /songs ↔ /login bounce. The helper now checks
+  the session with Auth first. The app bug itself is #167.
+- **AI got wrong:** reported ~4 min from one CI run; three runs showed 4.2–5.5 min (runners vary a lot).
+- **E2E on the production build (Ryan: "do this"):** CI's E2E now runs against `next start` on the build the job
+  already makes (env file copied before the build). Local full E2E ~135 s → ~56 s. Two tests leaned on dev-mode
+  slowness: the URL re-sign test got the same signed URL back within one second, and the keyboard test's parked
+  mouse highlighted an option on hover. Both fixed in the tests.
+- **Third CI run red:** the 300 MB WAV test's main-thread budget (<250 ms) hit 260–289 ms. With the faster server, that
+  CPU-heavy test overlapped other workers' browsers on a 4-vCPU runner. It moved to `waveform.serial.spec.ts`; the
+  serial project now runs with `workers: 1` (before, two serial files ran side by side). Also from the review: only the
+  explicit `E2E_SERVER=start` (set on CI's E2E step) switches to the build, not any shell with `CI` set.

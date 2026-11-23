@@ -1,10 +1,10 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { adminAddVersion, tamperAction, isFinishUpload } from "./tamper";
+import { DEV } from "./users";
 
 // Uploading v2, v3… of a song (#113). The latest version plays on the song page and the share link, and
 // the version picker switches between them (#87).
-const DEV = "dev@example.test";
 const SONG_URL = /\/songs\/([0-9a-f-]{36})$/;
 
 function wav(seconds: number): Buffer {
@@ -229,11 +229,16 @@ test("switching versions keeps the playhead and shows that version's waveform an
   await expect(comments.getByText("Second note on v1")).toHaveCount(0);
 
   // Keyboard only: ↓ opens on the selected version, ↓ moves, Enter picks and focus returns to the button.
+  // Park the mouse first: the last click left it where the list opens, and hovering an option highlights it.
+  await page.mouse.move(0, 0);
   await picker(page).focus();
   await page.keyboard.press("ArrowDown");
   await expect(versionList(page)).toBeFocused();
   await expect(versionList(page)).toHaveAttribute("aria-activedescendant", /.+/);
   await page.keyboard.press("ArrowDown");
+  // Wait for ↓ to land on v1 before Enter: on a busy machine (parallel workers) Enter could arrive first.
+  const v1Option = versionList(page).getByRole("option", { name: /^v1\b/ });
+  await expect(versionList(page)).toHaveAttribute("aria-activedescendant", (await v1Option.getAttribute("id"))!);
   await page.keyboard.press("Enter");
   await expect(versionList(page)).toHaveCount(0);
   await expect(picker(page)).toBeFocused();

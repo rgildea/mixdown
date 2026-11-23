@@ -4,8 +4,10 @@ import { defineConfig, devices } from "@playwright/test";
 // read magic-link emails from Mailpit. See docs/adr/0009-local-first-development.md.
 export default defineConfig({
   testDir: "./e2e",
-  fullyParallel: false,
-  workers: 1, // tests share one Mailpit inbox
+  fullyParallel: false, // files run in parallel; tests within a file stay in order
+  // Each worker has its own users (e2e/users.ts), so workers don't share sessions, data or the
+  // one-email-per-second limit. Mailpit is shared, but tests look mail up by recipient. CI runners have 4 vCPUs.
+  workers: 3,
   retries: process.env.CI ? 1 : 0,
   // CI: annotations on the PR, plus an HTML report the workflow uploads when a test fails.
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
@@ -15,9 +17,17 @@ export default defineConfig({
     // A trace only for a test that failed once in CI (the retry records it), for the uploaded report.
     trace: process.env.CI ? "on-first-retry" : "off",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    { name: "chromium", testIgnore: /\.serial\.spec\.ts$/, use: { ...devices["Desktop Chrome"] } },
+    // Tests that assert GLOBAL counts (all anonymous users) or a timing budget. They run after "chromium" has
+    // finished, one at a time, when no other worker is creating users or using the CPUs. Run one alone with `--project serial --no-deps`.
+    { name: "serial", testMatch: /\.serial\.spec\.ts$/, dependencies: ["chromium"], workers: 1, use: { ...devices["Desktop Chrome"] } },
+  ],
+  // E2E_SERVER=start (set by the CI workflow, right after its build) tests the production build: no per-route
+  // compile on first visit. Only that explicit flag, not `CI`, which other shells set: with a stale `.next` they'd
+  // test old code. Locally the default stays `next dev`, so no rebuild is needed per change.
   webServer: {
-    command: "npm run dev",
+    command: process.env.E2E_SERVER === "start" ? "npm run start" : "npm run dev",
     url: "http://localhost:3000",
     reuseExistingServer: true,
     timeout: 120_000,

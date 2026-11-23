@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { signIn } from "./mailpit";
+import { DEV2 } from "./users";
 
 // Engineer profile (ADR 0011, #70): the display name clients see on the engineer's comments.
-const DEV2 = "dev2@example.test"; // not used by the comment tests, so renaming it here can't break them
 
 test("an engineer sets their display name on the profile page", async ({ page }) => {
   await signIn(page, DEV2);

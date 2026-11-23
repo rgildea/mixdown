@@ -1,8 +1,8 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
+import { DEV, DEV2 } from "./users";
 
 // Timestamped comments (issue #46): a client comments at a moment, the engineer sees it there.
-const DEV = "dev@example.test";
 
 /** Mono 8 kHz 16-bit WAV, a quiet square wave (so the waveform has bars). Small even at 100 s. */
 function wav(seconds: number): Buffer {
@@ -254,7 +254,10 @@ test("an expired audio URL is re-signed in place: playback resumes where it was,
   await client.getByLabel("Comment", { exact: true }).focus();
   await expect(client.getByTestId("draft-time")).toContainText("0:40");
 
-  // 51 minutes later the URL is about to expire: pressing play re-signs it first.
+  // 51 minutes later the URL is about to expire: pressing play re-signs it first. The browser's clock is fake
+  // but the server signs with real time, to the second: let a second pass so the new URL differs from the first
+  // (against the fast production build both signings can land in the same second).
+  await client.waitForTimeout(1_100);
   await client.clock.setFixedTime(new Date(t0.getTime() + 51 * 60_000));
   const resigned = client.waitForResponse((r) => /\/api\/mixes\/[0-9a-f-]{36}\/playback$/.test(r.url()));
   await audio.evaluate((a: HTMLAudioElement) => a.play());
@@ -318,7 +321,7 @@ test("GET /api/mixes/:id/playback signs only for people who can see the mix (#72
   // Another studio's engineer: not found.
   const otherCtx = await browser.newContext();
   const other = await otherCtx.newPage();
-  await signIn(other, "dev2@example.test");
+  await signIn(other, DEV2);
   expect((await playback(other, versionId)).status()).toBe(404);
   await otherCtx.close();
 
