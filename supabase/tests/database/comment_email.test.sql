@@ -277,11 +277,11 @@ select is((select count(*)::int from reach r join pg_proc p on p.oid = r.oid
            where p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype)
              and (has_function_privilege('anon', r.oid, 'execute') or has_function_privilege('authenticated', r.oid, 'execute'))), 0,
   'no API-callable function reaches pg_net, directly or through another function');
--- A trigger fires for whoever writes the row: none on an API-schema table may reach pg_net (a client posting a comment
--- must not make the database send a request).
-select is((select count(*)::int from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_namespace n on n.oid = c.relnamespace
-           where n.nspname in ('public', 'graphql_public') and t.tgfoid in (select oid from reach)), 0,
-  'no trigger on an API-schema table reaches pg_net');
+-- A trigger fires for whoever writes the row, also through a cascade (a comment inserts into private.email_outbox) or
+-- an anonymous signup (auth.users): no trigger on any table may reach pg_net (a client posting a comment must not make
+-- the database send a request). If one is ever wanted, allowlist that table here.
+select is((select count(*)::int from pg_trigger t where t.tgfoid in (select oid from reach)), 0,
+  'no trigger on any table reaches pg_net');
 -- pg_net's own grants to anon/authenticated stay (Supabase made them; ADR 0014), so `net` must never be an API schema.
 -- Hosted may set this on the authenticator role. The local stack passes config.toml's list to PostgREST instead (the
 -- unit test api-schemas.spec.ts checks it), so without a role setting this is a skip, not a vacuous pass.
