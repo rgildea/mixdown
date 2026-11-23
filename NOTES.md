@@ -810,3 +810,12 @@ lined up (#2 closed).
 - **Decided:** budget 750 ms. A scan that reads the file in one piece (the regression the test exists for) measured
   1420 ms locally. The 750 ms budget misses mid-sized slices (Claude review), so `unit/scan-audio.spec.ts` pins slices
   at ≤ 4 MB; it fails with 64 MB. One diagnostic run also failed at `db:start` (Docker networking on the runner), unrelated.
+### 2026-11-22: #176 weeks become sprints
+- **Asked (Ryan):** "these aren't weeks, they're turning out to be days… they feel like sprints?" Start in Sprint 4, and
+  "update the due dates to expect sprints to last 2 days".
+- **Done:** milestones Week 4–6 renamed Sprint 4–6 and due Nov 25 / 27 / 29; Week 3 re-dated to Nov 23 (name kept); epics
+  #12–#14 renamed. Docs say sprint review / kickoff; branches are `s<sprint>/<issue>-<slug>` from Sprint 4. ADR 0007
+  changelog row. No labels mentioned weeks. Old issue text saying "Week 4" left as written.
+- **AI got wrong:** said no labels mentioned weeks; `epic` and `later` descriptions did (Claude review). Fixed live and in
+  `scripts/bootstrap-github.sh`, plus ADRs 0002/0006/0009 deadlines now say Sprint 4/6, and Weeks 1–2 show their close dates.
+- **Not decided:** the per-iteration hour budget (was 8–10 h/week); the plan no longer states one.

@@ -57,7 +57,7 @@ npm run dev               # http://localhost:3000
 Sign in as `dev@example.test`, then click the link in Mailpit at http://127.0.0.1:55324.
 
 Hosted: for now one Supabase project and R2 bucket (`mixdown-dev`) serve Vercel previews and
-production; a separate prod project comes before Week 4. See [ADR 0009](docs/adr/0009-local-first-development.md)
+production; a separate prod project comes before Sprint 4. See [ADR 0009](docs/adr/0009-local-first-development.md)
 and [ADR 0006](docs/adr/0006-schema-as-migrations.md).
 
 ## Repo layout
@@ -68,8 +68,8 @@ and [ADR 0006](docs/adr/0006-schema-as-migrations.md).
 | `scripts/` | Local stack start, dev users and storage, invites, pgTAP runner, GitHub bootstrap |
 | `infra/` | R2 bucket CORS config |
 | `docs/development.md` | Developer guide: setup, workflow, all commands |
-| `docs/plan.md` | Six-week plan, ground rules, weekly check-in |
+| `docs/plan.md` | Plan (three weeks, then ~2-day sprints), ground rules, sprint review and kickoff |
 | `docs/specs/` | Per-week / per-feature specs handed to the AI coding tool |
 | `docs/adr/` | Architecture decision records |
 | `PROJECT.md`, `AGENTS.md`, `CLAUDE.md` | Project doc; AI-agent rules (tool-neutral); Claude Code entry point |
-| `NOTES.md` | Log of how I worked with AI tools, plus weekly check-ins |
+| `NOTES.md` | Log of how I worked with AI tools, plus sprint check-ins |
