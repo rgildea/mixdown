@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { adminMixLoudness, isFinishUpload, tamperAction } from "./tamper";
 import { formatGainDb, matchGains } from "../src/lib/loudness-rules";
+import type { MatchedAudio } from "../src/components/use-loudness-match";
 import { choose, DEV, matchSwitch, mixRegion, nodeGainDb, outputRms, play, sineWav, songWith, SONG_URL, versionPanel } from "./loudness-helpers";
 
 // Loudness-matched playback when switching versions (#91, ADR 0010): gains from matchGains, applied with a Web
@@ -99,3 +100,25 @@ test("an unmeasured version turns matching off for the song, and the studio is t
   expect(await nodeGainDb(page)).toBeNull();
 });
 
+test("a context the browser suspends mid-song is resumed while playing, and left alone while paused", async ({ page }) => {
+  await songWith(page, [
+    { name: "a.wav", dbfs: -10 },
+    { name: "b.wav", dbfs: -2 },
+  ]);
+  await expect(matchSwitch(page)).toContainText("dB");
+  await play(page);
+  await expect.poll(() => nodeGainDb(page)).not.toBeNull();
+  const ctxState = () => page.locator("audio").evaluate((a: MatchedAudio) => a.__mixdownGain!.context.state);
+  const suspend = () => page.locator("audio").evaluate((a: MatchedAudio) => (a.__mixdownGain!.context as AudioContext).suspend());
+
+  // As iOS does on an interruption: suspended while the song plays. A routed song is only audible through the context.
+  await suspend();
+  await expect.poll(ctxState).toBe("running");
+  expect(await outputRms(page)).toBeGreaterThan(0.01);
+
+  // Paused: nothing to keep audible, so it isn't resumed.
+  await page.locator("audio").evaluate((a: HTMLAudioElement) => a.pause());
+  await suspend();
+  await page.waitForTimeout(300);
+  expect(await ctxState()).toBe("suspended");
+});

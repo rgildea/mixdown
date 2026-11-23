@@ -56,6 +56,7 @@ export function useLoudnessMatch(audioRef: RefObject<HTMLAudioElement | null>, g
     const audio = audioRef.current as MatchedAudio | null;
     if (!audio || !applies) return;
     let cancelled = false;
+    let triedHidden = false; // a resume already tried while the page was hidden (reset when it's visible again)
 
     /** The context, created on first need and resumed; call from a gesture where possible. */
     function context(): AudioContext | null {
@@ -75,7 +76,12 @@ export function useLoudnessMatch(audioRef: RefObject<HTMLAudioElement | null>, g
         // element is only audible through it.
         ctxRef.current.addEventListener("statechange", () => {
           const c = ctxRef.current;
-          if (c && c.state !== "running" && c.state !== "closed" && audio && !audio.paused) c.resume().catch(() => {});
+          // While hidden, only once: if the browser keeps suspending it, don't flip it back and forth while locked.
+          const hidden = document.visibilityState === "hidden";
+          if (c && c.state !== "running" && c.state !== "closed" && audio && !audio.paused && !(hidden && triedHidden)) {
+            if (hidden) triedHidden = true;
+            c.resume().catch(() => {});
+          }
           route();
         });
       }
@@ -115,6 +121,7 @@ export function useLoudnessMatch(audioRef: RefObject<HTMLAudioElement | null>, g
     const onPause = () => setPlaying(false);
     // Back in the foreground mid-song: resume a context the browser suspended while hidden.
     const onVisible = () => {
+      if (document.visibilityState === "visible") triedHidden = false;
       const c = ctxRef.current;
       if (document.visibilityState === "visible" && c && c.state !== "running" && c.state !== "closed" && !audio.paused)
         c.resume().catch(() => {});
