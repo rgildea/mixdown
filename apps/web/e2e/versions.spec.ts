@@ -274,9 +274,11 @@ test("switching versions keeps the playhead and shows that version's waveform an
 });
 
 test("the open version menu covers the waveform's playhead (#168)", async ({ page }) => {
-  await songWithV1(page, `Menu layer ${Date.now()}`, 20);
-  await uploadVersion(page, 2, "second mix.wav", 20);
-  await expect(mixRegion(page)).toContainText("second mix.wav", { timeout: 30_000 });
+  // Seen with 7 versions: a long menu reaches down over the waveform. v2–v6 are rows only (no audio), so open v1.
+  const songId = await songWithV1(page, `Menu layer ${Date.now()}`, 20);
+  for (let n = 2; n <= 6; n++) await adminAddVersion(DEV, songId, n);
+  await page.goto(`/songs/${songId}?v=1`);
+  await expect(page.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
   await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(20, 0);
   await seekTo(page, 2); // the playhead sits near the left, under where the menu opens
   await picker(page).click();
@@ -292,6 +294,8 @@ test("the open version menu covers the waveform's playhead (#168)", async ({ pag
   expect(bottom).toBeGreaterThan(top); // they overlap, so the test proves something
   const onTop = await page.evaluate(
     ([px, py]) => {
+      // elementFromPoint skips pointer-events: none, which the playhead has; let it be hit for this check.
+      (document.querySelector('[data-testid="playhead"]') as HTMLElement).style.pointerEvents = "auto";
       const el = document.elementFromPoint(px, py);
       return !!el?.closest('[role="listbox"]')?.parentElement?.contains(el);
     },
