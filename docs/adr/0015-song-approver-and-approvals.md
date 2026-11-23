@@ -101,10 +101,14 @@ Either way:
   inviting an existing studio user as approver leaves the kind alone (and self-approval is still refused). The login form keeps `shouldCreateUser: false`.
 - After sign-in an approver lands on a list of the songs they approve, not `/songs`.
 - **One cleanup rule:** when an invite is cancelled, replaced or found expired, and no other pending, unexpired invite
-  (any studio) uses the email, delete its allowlist row and, if one exists, the unconfirmed approver-kind account
-  (`email_confirmed_at is null`, no `song_approvers` rows). Lazy cleanup only touches the song being changed, so an
-  expired invite on an untouched song leaves its rows behind; they grant nothing and that is accepted. pgTAP:
-  cancelling one of two pending invites for the same email keeps the allowlist row.
+  (any studio) uses the email, delete its allowlist row **only if** no account uses the email, or the only account is
+  an unconfirmed approver-kind one (`email_confirmed_at is null`, no `song_approvers` rows), which is deleted with it.
+  A row of kind `studio`, or one belonging to a confirmed account, is never deleted. Lazy cleanup only touches the
+  song being changed, so an expired invite on an untouched song leaves its rows behind; they grant nothing and that
+  is accepted. Deleting from `auth.users` from a definer function must be verified on hosted (owner
+  `supabase_auth_admin`, and `identities` / `one_time_tokens` cleaned up); if it isn't allowed, cancel leaves the
+  unconfirmed account in place, which also grants nothing. pgTAP: cancelling an invite for a confirmed user's or a
+  studio member's email keeps their allowlist row and kind; cancelling one of two pending invites for the same email keeps the allowlist row.
 
 ### Later (no work now)
 - **Many approvers, any one may approve:** drop `unique (song_id)` on `song_approvers`; the pointer and log are unchanged.
@@ -154,3 +158,4 @@ Either way:
 | 2026-11-22 | Pending approvers live in `approver_invites`; `accept_approver_invites` binds on sign-in and logs `approver_joined` with the verified email; delete behaviour of the log stated. | Third Claude review on PR #162: a first-time invitee has no `auth.users` row when invited. |
 | 2026-11-22 | Spec gaps closed: nullable `user_id` with check, `approver_invite_cancelled`, accept refuses anonymous/unconfirmed callers, normalized emails, lazy expiry, NO ACTION on the version FK, OTP account-creation timing added to story 1's check. | Fourth Claude review on PR #162 (lows). |
 | 2026-11-22 | Single invite cleanup rule (respects other studios' pending invites); user FKs on the log are NO ACTION. | Fifth Claude review on PR #162 (lows). |
+| 2026-11-23 | Cleanup never deletes the allowlist row of a confirmed account or a `studio` row; deleting unconfirmed accounts from a definer function must be verified on hosted. | Sixth Claude review on PR #162 (one studio could delete another studio's user's allowlist row). |
