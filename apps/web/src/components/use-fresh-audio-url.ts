@@ -23,6 +23,9 @@ const RETRY_GAP_MS = 30_000;
  * `onSwitched` runs once a picked version has loaded and its position is back.
  *
  * `restoring` is true while the position is being put back, so the caller can ignore that seek.
+ *
+ * `srcVersion` is the version whose URL is on the element: it changes the moment the new URL goes on, before it
+ * loads, so loudness matching (#91) can set that version's gain before any of its audio plays.
  */
 export function useFreshAudioUrl(
   audioRef: RefObject<HTMLAudioElement | null>,
@@ -41,6 +44,7 @@ export function useFreshAudioUrl(
   });
   // The version `src` belongs to; when the caller switches, it no longer matches `versionId`.
   const srcVersion = useRef(versionId);
+  const [srcVersionState, setSrcVersion] = useState(versionId);
   // Where to put the playhead after a switch. Kept across a switch that's overtaken by another one (clicking
   // v2 then v3 quickly), so v3 starts where v1 was, not at v2's 0:00.
   const carry = useRef<{ at: number; play: boolean } | null>(null);
@@ -97,6 +101,7 @@ export function useFreshAudioUrl(
         // Read at the swap, not before the fetch: the old URL kept playing meanwhile.
         carry.current ??= { at: audio.currentTime, play: wantPlaying };
         srcVersion.current = versionId;
+        setSrcVersion(versionId);
         onLoaded = () => {
           settle();
           finish();
@@ -181,5 +186,5 @@ export function useFreshAudioUrl(
     };
   }, [audioRef, versionId]);
 
-  return { src, failed, restoring, loaded };
+  return { src, failed, restoring, loaded, srcVersion: srcVersionState };
 }

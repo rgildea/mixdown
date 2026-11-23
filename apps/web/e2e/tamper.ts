@@ -188,3 +188,13 @@ export async function adminAddVersion(email: string, songId: string, n: number) 
   });
   if (!res.ok) throw new Error(`add version failed: ${res.status} ${await res.text()}`);
 }
+
+/** Every version's loudness numbers, oldest first (#91: what matchGains reads). */
+export async function adminMixLoudness(songId: string) {
+  const { url, key } = localAdmin();
+  const res = await fetch(
+    `${url}/rest/v1/mix_versions?select=id,version_number,integrated_lufs,sample_peak_dbfs&song_id=eq.${songId}&order=version_number`,
+    { headers: { apikey: key, Authorization: `Bearer ${key}` } },
+  );
+  return (await res.json()) as { id: string; version_number: number; integrated_lufs: number | null; sample_peak_dbfs: number | null }[];
+}
