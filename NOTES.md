@@ -810,3 +810,8 @@ lined up (#2 closed).
   introduced by #19 rather than now, since nothing distinguishes the roles yet. Download is a link switch (#92),
   payment a separate check (#94), album scope left to #89.
 - **AI got wrong:** the issue says "ADR 0011", which was already taken by engineer profiles; 0012 was the reserved number.
+- **Approvers (Ryan):** listeners stay no-login; torn on approvers, asked for account-vs-guest trade-offs. Picked guest
+  approver links (bind to the first browser, typed name, receipt email to the engineer-typed address). ADR 0015 amended
+  (invite/sign-in machinery dropped, never built), ADR 0004 exception withdrawn, #169 rewritten. Ryan asked about
+  converting approvers later: email is joined to the guest, but it's transactional; conversion only by opt-in, legal
+  check in #146.

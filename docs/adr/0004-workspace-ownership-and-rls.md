@@ -49,10 +49,7 @@ mix_versions      (id, song_id → songs, version_number, object_key, original_f
   public `/auth/v1/signup` endpoint could otherwise let anyone who knows that address claim it first with
   their own password (found by the PR #50 review and confirmed live). `/signup` can't touch an existing
   account ("User already registered"). The login form never creates accounts (`shouldCreateUser: false`).
-  **Exception (ADR 0015):** approver invites from the app allowlist first and the account is created when the
-  invitee follows the magic link. That is safe only because `guard_auth_users` refuses password signups and password
-  changes, so an allowlisted email can only become an account through its own inbox. Studio members can allowlist
-  approver-kind emails through `invite_approver`; `private.invites.kind` keeps approvers out of `handle_new_user`.
+  Approvers (ADR 0015) are guests with a personal link, not accounts, so they don't touch the allowlist.
 - **Anonymous users never become permanent accounts or get an email.** A future "client accounts" feature
   needs its own ADR. Permanent users can't change their email to an uninvited address.
 - **The UI is not a security boundary.** Anyone can call the Supabase Auth API with the public anon key,
@@ -90,3 +87,4 @@ mix_versions      (id, song_id → songs, version_number, object_key, original_f
 | 2026-11-20 | **Tightened before rollout:** inviting now creates the account in the same step (no invited-but-unregistered window); the login form never creates accounts; anonymous users can never become permanent; permanent users can't move to an uninvited email; API-level attack tests added (PR #50). | An independent review found, and a live probe confirmed, that allowlist-only invites let anyone pre-claim an invited address via the public `/signup` endpoint with a password. Supersedes the same-day "allowlist-only" choice. |
 | 2026-11-22 | First update on `songs`: members may set `current_version_id` and nothing else (column-level grant, policy checks the row's own `workspace_id`); a version insert makes it current via an invoker trigger (#90, PR #158). | The current-version pointer (#90) needs a member write; least privilege keeps title/workspace/owner unchangeable until rename/delete have their own ADR (#133). |
 | 2026-11-22 | Approver invites (ADR 0015) may allowlist before the account exists; safe because the guard trigger refuses passwords. Studio members can allowlist approver-kind emails; approvers get no workspace. | #95 spike: the app holds no service-role key (Ryan chose option A). PR #162. |
+| 2026-11-23 | **Exception withdrawn** (never built): approvers became guests with a personal link (ADR 0015 amended), so the allowlist, `guard_auth_users` and `handle_new_user` stay as before. | Ryan in #85: keep everyone outside the studio login-free. PR #175. |
