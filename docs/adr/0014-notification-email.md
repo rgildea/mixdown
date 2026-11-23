@@ -1,0 +1,254 @@
+# 0014. Notification email: an outbox in Postgres, sent over SMTP by the Next.js server
+
+- Status: Proposed
+- Date: 2026-11-23
+- Decided by: (Ryan, pending; drafted by AI for #120)
+
+## Context
+Sprint 4 needs one notification: **email the studio when a client comments** (#116). Sprint 5 adds approval
+emails, including receipts to the approver link's typed address (#171, ADR 0015), and settings with a daily digest
+and unsubscribe links (#79). Constraints:
+
+- **No service-role key in the app** (PROJECT.md; Ryan kept it out again in ADR 0015). The commenter is often an
+  anonymous client whose session can't read the studio's emails, and must never be able to.
+- **Nothing Vercel-only** (ADR 0002). Hosted email already goes through custom SMTP on Resend's free tier for auth
+  mail (ADR 0009); locally Mailpit catches everything and E2E reads it through its API.
+- A send must never slow or fail the comment (#116).
+- Emails carry no audio link and nothing that opens the song without signing in (#116).
+- The repo is public: no addresses in code or fixtures.
+
+## Decision
+**The database decides who gets what; the Next.js server only sends.**
+
+1. **Outbox.** `private.email_outbox` (no grants to `anon` or `authenticated`): `id`, `kind` (`client_commented`
+   now; `approval_*` in #171), `recipient_user_id` *or* `recipient_email` (one of the two, by check; the email form is
+   for the approver receipts), `song_id` (FK, `on delete cascade`), `comment_id` (FK, `on delete cascade`: a deleted
+   comment takes its pending mail with it; this relies on hard delete, ADR 0013), `created_at`, `sent_at`, `attempts`, `next_attempt_at`,
+   `claimed_until` and `claim_id` (a lease, point 3), `last_error`. No comment text. Emails are also logged in
+   `private.email_sends` (no grants to `anon` or `authenticated`): **one entry per email**, not per comment
+   (`id`, recipient, song, kind, `claim_id`, `sent_at`; no foreign key to comments). Claim writes it when it hands out an email (point 3)
+   and deletes entries older than 30 days on each run, so retention needs no schedule of its own. The caps below
+   count from this log, so deleting comments or rows can't reset them.
+2. **Trigger: one row per comment and recipient.** An `after insert` trigger on `comments` (definer,
+   `search_path = ''`) runs when `author_is_studio` is false and adds one `client_commented` row per member of the
+   song's workspace. It's in the comment's own transaction, so a comment never exists without its notification, and
+   the commenter never sees who was notified. Rows are never merged at insert, so no comment can fall between two
+   emails; grouping happens when sending (point 3).
+3. **Worker functions, gated by a key.** `email_claim_batch(p_key text, p_limit int)` and
+   `email_mark_sent(p_key, claim_id, id)` / `email_mark_failed(p_key, claim_id, id, send_id, error)` are definer functions callable by
+   `authenticated` and `anon`, but they do nothing unless `p_key` matches the `email_worker_key` secret in Supabase
+   Vault. After checking the key (so wrong-key calls never queue behind it), claim takes `pg_advisory_xact_lock` on one constant, so claims run one after another and each sees
+   the leases and log entries the previous one committed (a claim is a few short queries, so one global lock costs
+   little). It then filters out held rows (below) and rows with an active lease, then locks up to `p_limit` of the
+   rest (`for update skip locked`, `attempts + 1` only on rows it returns, so held rows never use up attempts or fill
+   a batch), sets `claimed_until = now() + 5 minutes` and a fresh `claim_id` on them, writes one `email_sends` entry per email, and returns
+   them **grouped by recipient and song**, one email per group, with addresses (`auth.users.email`) and content read at send time: each
+   comment's current text (an edited comment shows its new text; a deleted one has no row any more). Mark sent and
+   mark failed take the ids claim returned, so a comment inserted while an email is being sent keeps its own unsent
+   row for the next email. Because the row locks end when the claim call returns (each RPC is its own transaction),
+   the lease and the log entry written at claim are what stop a second claim running at the same time (an
+   overlapping drain run, or a manual drain call) from re-sending in-flight rows or getting past the caps. Mark failed clears the
+   lease and sets `next_attempt_at = now() + 2^attempts minutes` (2, 4, 8, 16 minutes, so 5 attempts span about
+   half an hour and ride out a short SMTP outage); claim skips rows before their `next_attempt_at`. Both marks act only on rows whose `claim_id` still matches, so a worker whose lease
+   ran out can't mark or free rows a later claim now holds. The sender sets nodemailer's connection, greeting and
+   socket timeouts to 60 seconds, and starts no send later than 4 minutes after its claim: rows it hasn't reached are
+   left for their lease to expire and the next claim to take. The drain route's `maxDuration` is 240 seconds, so a
+   worker never outlives its lease. Claim returns each group with its `email_sends` entry's `id`, and mark failed takes it as `send_id` and deletes
+   only that entry (if its `claim_id` matches; deleting an already-deleted entry is a no-op, since mark failed runs once
+   per row of the group), so an email that never went out doesn't use up the caps and the other emails of the same
+   claim keep theirs; the
+   backoff and the 5-attempt limit stop a failing address from being retried quickly. A lease that
+   expires (the server died mid-send) frees its rows for the next claim. Claim also drops (marks sent without sending) rows whose recipient is **no longer a
+   member** of the song's workspace. It **holds back** a recipient and song until the oldest row claim could send now
+   (unsent, under the attempt limit, no active lease, past its `next_attempt_at`) is 10 minutes old: this is the
+   **batching window**. Rows that gave up or are waiting out a backoff don't open it early. A client's first comment opens it, and everything they post
+   before it closes goes out as one email, so one review session is one email, not five (Ryan, 2026-11-23). The next
+   comment after a send opens a new window. Claim still also holds back a recipient and song **mailed in the last 10
+   minutes** (counted from `email_sends`), so a group split by `p_limit`, a retried row or a row freed by an expired
+   lease can't produce emails less than 10 minutes apart. It also holds back a
+   recipient (user or typed email, so approver receipts are capped too) already sent 20 notification emails in the
+   last 24 hours (a rolling window, so no time zone question),
+   counted from `email_sends`; held rows go out in the next allowed email. The window length is one constant in
+   claim; per-user choices (5 or 10 minutes, instant, daily) come with notification preferences (#186, #79). So a client
+   scripting comments through the API triggers at most 6 emails an hour per song per member and 20 a day per member.
+   The key is a server-only env var `EMAIL_WORKER_KEY`, read only in `src/lib/email.ts` (`import "server-only"`), like
+   the R2 credentials. Each environment stores its own key in Vault once, by hand (documented next to the
+   email-template paste step).
+4. **Sender.** `src/lib/email.ts` sends over **SMTP** with nodemailer: on hosted, a **separate Resend account** for
+   notifications (its own SMTP credentials and quota, not the auth-mail account from ADR 0009), Mailpit's SMTP port
+   locally (exposed in `supabase/config.toml`). Templates are plain TypeScript functions returning text and simple
+   HTML; every client-written value (comment text, author name, song title) is HTML-escaped, and links are built
+   only from ids, never from user text.
+5. **When it runs.** The window means nothing can be sent while the comment is being posted, so sending is
+   **scheduled, not triggered by the post**: on production, **pg_cron runs every minute and calls
+   `POST /api/email/drain` with pg_net**, passing the key from Vault (the drain URL is stored in Vault next to it) with an explicit 10-second
+   `timeout_milliseconds`. The route first compares the request's key header with `EMAIL_WORKER_KEY` in constant time; a missing or wrong
+   key gets 401 with no `after()` and no RPC, so unauthenticated calls never start a drain or queue on the lock. With
+   the right key it answers 202 at once and drains in `after()` (`maxDuration` 240 s), so nothing
+   depends on pg_net staying connected. pg_net's request and response tables hold the key header briefly. The `net` schema
+   isn't exposed through the API, but Supabase's pg_net setup grants `anon` and `authenticated` usage on it and
+   execute on `net.http_post` (for Database Webhooks, which we don't use). So the #116 migration revokes `usage` on schema `net`
+   and `execute` on `net.http_get`, `net.http_post` and `net.http_delete` (whichever exist) from `anon` and
+   `authenticated`, and from `public` too if the local stack shows execute granted to PUBLIC, and pgTAP asserts exactly that: `has_schema_privilege` on `net` for `usage`, and
+   `has_function_privilege` on `net.http_get`, `net.http_post` and `net.http_delete`, are false for both roles, and the checks are shown to fail with the revoke removed. Whether the drain job's owner can
+   still call `net.http_post` isn't left to a pgTAP privilege check (a superuser owner, PUBLIC or role membership
+   could make it pass vacuously): the production setup step checks the outcome instead, that
+   `cron.job_run_details` shows the drain job `succeeded` (the request was queued) and `net._http_response` has a
+   `status_code = 202` row from after the Vault URL was stored (pg_net keeps responses only a few hours, so check soon), within a few minutes of
+   storing the Vault URL and after any change to the extension. Table checks are added only if
+   the local stack shows table grants. The
+   grant comes from an event trigger that re-runs when pg_net is re-created, so the hosted setup step (next to the
+   Vault paste) says to re-run the `anon`/`authenticated` privilege checks and repeat the drain outcome check on production after
+   any change to the extension. A
+   client's comment reaches the inbox 10 to 11 minutes after their first comment of the session. The same run
+   retries failures and sends rows held by the daily cap once it allows. The comment Route Handler doesn't send at
+   all, so posting is exactly as fast as today and can't fail on email. Rows give up after 5 attempts. Previews sit
+   behind Vercel Deployment Protection, so the schedule targets production only. #79's daily digest uses the same
+   route. The job is created by a migration and runs everywhere, but its command reads `email_drain_url` from Vault
+   and does nothing when it's absent; only production stores it (by hand, with the key), so local stacks and any
+   other project never call out. Hosted dev (Preview) therefore sends no notification email; that's expected. E2E backdates the rows and calls the drain route itself.
+6. **Content.** Song title, then for each new comment its version, timecode, first 500 characters and author's display name, and a
+   link to the song page, which needs the engineer's sign-in. No audio or share links, no recipient list.
+7. **Unsubscribe (#79, shape only):** an HMAC-signed token per user and kind in each email, checked by a Route
+   Handler that changes only that user's setting. No sign-in needed; a token can't touch anyone else.
+
+### Activity diagram
+One client comment, from the post to the engineer's inbox. Each lane is where the step runs.
+
+```mermaid
+flowchart TD
+  subgraph App["Next.js: comment Route Handler"]
+    A1([Client posts a comment]) --> A2["Insert into comments with the client's session"]
+    A3(["Response returned; nothing is sent"])
+  end
+
+  subgraph DB1["Postgres: same transaction as the comment"]
+    A2 --> T1{"author_is_studio?"}
+    T1 -- "yes: no outbox rows" --> T3
+    T1 -- no --> T2["After-insert trigger adds one email_outbox row per workspace member"]
+    T2 --> T3["Commit: comment and outbox rows together"]
+  end
+  T3 --> A3
+
+  subgraph Cron["Postgres: pg_cron, every minute"]
+    C1([Tick]) --> C2{"email_drain_url in Vault?"}
+    C2 -- "no (local, hosted dev)" --> C0([Do nothing])
+    C2 -- "yes (production)" --> C3["pg_net POSTs /api/email/drain with the key, 10 s timeout"]
+  end
+
+  subgraph Drain["Next.js: drain Route Handler"]
+    C3 --> D1{"Key matches EMAIL_WORKER_KEY?"}
+    D1 -- no --> D0(["401, no RPC"])
+    D1 -- yes --> D2["202 at once; the rest runs in after(), maxDuration 240 s"]
+    D2 --> D3["RPC email_claim_batch(key, limit)"]
+  end
+
+  subgraph Claim["Postgres: email_claim_batch (definer)"]
+    D3 --> K1{"Key matches the Vault secret?"}
+    K1 -- no --> K0([Return nothing])
+    K1 -- yes --> K2["pg_advisory_xact_lock: claims run one at a time"]
+    K2 --> K3["Drop rows whose recipient left the workspace"]
+    K3 --> K4["Hold back a recipient and song if the oldest sendable row is under 10 min old (window), they were mailed under 10 min ago (gap), or the recipient had 20 emails in 24 h (cap)"]
+    K4 --> K5["Lock up to p_limit sendable rows: skip locked, past next_attempt_at, no active lease"]
+    K5 --> K6["Set a 5-min lease and claim_id, attempts + 1; write one email_sends entry per recipient and song"]
+    K6 --> K7["Return groups: address and each comment's current text"]
+  end
+
+  subgraph Send["Next.js: sender in src/lib/email.ts"]
+    K7 --> S1{"More groups, and under 4 min since the claim?"}
+    S1 -- no --> S9(["Stop; unsent groups wait for their lease to expire"])
+    S1 -- yes --> S2["Render the template (HTML-escaped), send over SMTP: Resend on production, Mailpit locally"]
+    S2 --> S3{"Sent?"}
+    S3 -- yes --> M1["email_mark_sent(key, claim_id, ids)"]
+    S3 -- no --> M2["email_mark_failed(key, claim_id, ids, send_id, error)"]
+    M1 --> S1
+    M2 --> S1
+  end
+
+  subgraph Mark["Postgres: mark functions, only if claim_id still matches"]
+    M1 -.-> P1["Set sent_at on the rows"]
+    M2 -.-> P2["Clear the lease, next_attempt_at = now + 2^attempts min, delete that group's email_sends entry; give up after 5 attempts"]
+  end
+```
+
+### Tests
+- pgTAP: `authenticated`, `anon` and an active grantee can't read or write `email_outbox` or `email_sends`; the worker functions
+  return nothing with a wrong or missing key; a client comment adds one row per studio member and a studio comment
+  adds none; claim groups a recipient's rows for one song into one email; a comment inserted after a claim stays
+  unsent after mark sent; claim holds back a recipient and song until the oldest sendable row (as defined in point 3) is 10 minutes old (backdated
+  `created_at`), then returns every row in the window as one email; it holds back a recipient at the daily cap, also after the sent comment is deleted; a second claim straight after the first returns none of its
+  rows and holds back the same recipient and song while the first is unmarked; a grouped email of many comments
+  counts once toward the daily cap; an expired lease frees its rows; a mark with a stale `claim_id` changes nothing; held rows keep their attempts and don't fill `p_limit`; a
+  deleted comment leaves no row; a removed member's rows are dropped. Each fails when loosened.
+- Concurrency, in pgTAP: a claim with the right key holds the advisory lock (`pg_locks`), and a wrong-key claim
+  doesn't take it. Ordering, with dblink in a pgTAP file that commits its own fixtures and cleans up: session A claims
+  with `p_limit = 1` over two past-window rows for the same recipient and song, inside an open transaction, so only
+  one row is row-locked; session B's claim, sent asynchronously (`dblink_send_query`), is shown waiting on the
+  advisory lock (`pg_locks` with `granted = false`); after A commits, B returns neither row, because only A's
+  `email_sends` entry (the 10-minute gap) can hold back the row A didn't lock. Checked to fail with the lock moved
+  after the `email_sends` reads, and without it.
+- pgTAP: a row that just failed isn't claimable before its `next_attempt_at` and is after; a failed send leaves no
+  `email_sends` entry; claim holds back a recipient and song mailed under 10 minutes ago even when the window of
+  newer rows has closed; in a claim with several groups, one failed group deletes only its own entry and the
+  others' gap and cap still apply; a row that gave up, a row waiting on its `next_attempt_at` and a leased row, each with a new comment, don't
+  open the window early.
+- E2E: a drain call with a missing or wrong key returns 401 and backdated rows stay unsent (Mailpit gets nothing);
+  the same call with the right key sends them.
+- Unit: the sender starts no send past its 4-minute deadline.
+- Unit: a comment containing HTML renders escaped.
+- E2E against Mailpit: a client posts three comments, the test backdates them past the window and calls the drain
+  route, and the engineer's inbox has one email with all three, the right song and timecodes; it contains no `/s/` or
+  R2 URL. Nothing arrives before the window closes.
+- Unit: template rendering and the 500-character cut in `apps/web/unit/`.
+
+## Alternatives considered
+- **Send directly in the Route Handler's `after()`** without an outbox: simplest, but the anonymous client's session
+  can't read members' emails, so it would need the service-role key; a lost send is lost for good; and it can't
+  batch a session.
+- **Send the first comment at once in `after()`, then hold the song 10 minutes** (this ADR's first version): faster
+  first email, but a five-comment session still sends two emails. Ryan chose batching from the first comment.
+- **Supabase Edge Function triggered by a Database Webhook (pg_net):** keeps the service role inside Supabase and
+  needs no key in the app, but adds a Deno runtime, a second deploy (`supabase functions deploy`) and its own local
+  setup and CI steps. Worth revisiting if sends outgrow the Next.js server.
+- **A transactional email API (Resend's HTTP API) instead of SMTP:** nicer errors, but locally it needs a fake API
+  or a mode switch, while SMTP works with Mailpit unchanged. The sender module hides the choice, so it can change later.
+- **A GitHub Actions schedule to call the drain route:** keeps the schedule in the repo, but runs at most every
+  5 minutes, often late, and pauses after 60 days without repo activity, too slow for a 10-minute window.
+
+## Consequences
+- Secrets, all server-only and documented in `apps/web/.env.example`:
+  - `EMAIL_WORKER_KEY`: Vercel env (production; Preview only if someone drains hosted dev by hand) and Supabase
+    Vault (production, with `email_drain_url` for pg_cron; local stacks get a dev key from the seed and no URL). Leaking it lets someone read pending notifications (addresses and
+    comment text), so it is rotated like the R2 keys.
+  - `SMTP_HOST` / `SMTP_USER` / `SMTP_PASS` / `EMAIL_FROM`: Vercel env only.
+  - `UNSUBSCRIBE_SIGNING_KEY` (HMAC for #79's links): Vercel env only, added with #79.
+- Notifications are at least once: a server that sends but dies before mark sent leaves the lease to expire, and
+  the next claim sends again. Concurrent claims don't send the same row twice: the lease, plus the sender's 4-minute deadline inside it. Acceptable for alerts.
+- Resend free tier: 100 emails/day, 3,000/month, shared by everything on the account. Notifications use a
+  **separate Resend account** (its own SMTP key and quota) so that a flood of notifications can never block
+  magic-link sign-in mail. Grouping, the 10-minute window and the 20-a-day cap per member keep a scripted client well
+  under the notification account's quota for one studio; many studios at once would need the paid tier or #79's
+  digest.
+- Every new email kind is a trigger (or a definer function) adding outbox rows plus a template; nothing else changes.
+
+## Changelog
+| Date | Change | Why |
+|---|---|---|
+| 2026-11-23 | Created (Proposed). | Sprint 4 kickoff (#12): blocks #116; #171 and #79 follow in Sprint 5. |
+| 2026-11-23 | One pending row per recipient and song plus a 10-minute gap; content read at send time, deleted comments left out; separate Resend account for notifications; full secrets list; drain targets production only. | Claude review on PR #182: an API-scripted client could exhaust the shared Resend quota and block sign-in mail. |
+| 2026-11-23 | One row per comment and recipient, grouped at claim (no lost comments between claim and send); daily cap of 20 per member; non-members dropped at claim; HTML escaping; Decision point 4 says separate account. | Second Claude review on PR #182. |
+| 2026-11-23 | Caps counted from an `email_sends` log that comment deletes can't touch; held rows filtered before the batch limit and never use attempts; typed-email recipients capped too. | Third Claude review on PR #182. |
+| 2026-11-23 | Claimed rows get a 5-minute lease and claim writes the `email_sends` entry (one per email), so a concurrent claim can't re-send in-flight rows or get past the caps; `email_sends` grants and claim-run retention stated. | Fourth Claude review on PR #182: row locks end when the claim RPC returns. |
+| 2026-11-23 | Claims serialised with an advisory lock; marks take the `claim_id` so a stale worker can't touch re-claimed rows; SMTP timeouts inside the lease; daily cap is a rolling 24 hours; `email_sends` grant tests. | Fifth Claude review on PR #182: simultaneous claims couldn't see each other's uncommitted entries. |
+| 2026-11-23 | Sender stops starting sends 4 minutes after its claim, drain `maxDuration` 240 s; lock taken after the key check; lock test made deterministic (`pg_locks`). | Sixth Claude review on PR #182. |
+| 2026-11-23 | Batching window: the first comment opens a 10-minute window and the session goes out as one email; sending moves from `after()` to a pg_cron + pg_net drain every minute (GitHub Actions schedule dropped). | Ryan: a listener's review session shouldn't send several emails (#186). |
+| 2026-11-23 | Exponential retry backoff (`next_attempt_at`); failed sends don't count toward the caps; the 10-minute gap since the last email kept alongside the window; pg_cron job created everywhere, gated on a production-only Vault URL; lock ordering test with dblink. | Claude review of the batching change on PR #182. |
+| 2026-11-23 | `email_sends` gets `id` and `claim_id`, mark failed deletes only its own group's entry; window counts only sendable rows; drain answers 202 and works in `after()`, pg_net timeout explicit; drain URL in production's Vault only (hosted dev sends none); lock ordering test uses an unlocked second row. | Second review of the batching change on PR #182. |
+| 2026-11-23 | Drain route checks the key (401) before answering 202; pg_net grants to `anon`/`authenticated` revoked and tested; window test wording matches point 3. | Third review of the batching change on PR #182. |
+| 2026-11-23 | pg_net revoke tests assert the schema usage and function privileges actually revoked; re-check step after extension changes. | Fourth review of the batching change on PR #182. |
+| 2026-11-23 | pg_net revoke list matches the tests (all net http functions, PUBLIC if granted). | Fifth review of the batching change on PR #182. |
+| 2026-11-23 | Positive check that the pg_cron job owner keeps `net.http_post`. | Sixth review of the batching change on PR #182. |
+| 2026-11-23 | Positive job-owner check reads `cron.job` by name and has its own failing case. | Seventh review of the batching change on PR #182. |
+| 2026-11-23 | Job-owner privilege check replaced by a production outcome check (cron run succeeded, 202). | Eighth review of the batching change on PR #182: a privilege check can pass vacuously. |
+| 2026-11-23 | Outcome check names `net._http_response`; re-check sentence matches it. | Ninth review on PR #182. |
+| 2026-11-23 | Activity diagram added (no change to the decision). | Ryan asked for one. |
