@@ -101,7 +101,8 @@ the rest was decided at the Week 3 kickoff.
     (waveform or native controls: autoplay rules need the gesture itself, and the `play` event can come too late on
     Safari). The element is routed into it only once it is running; until then it plays at its real level, and the
     toggle says "real level" rather than a gain it isn't applying. A context the browser suspends mid-song (iOS on
-    lock or in the background) is resumed on `statechange` and when the page is visible again; whether iOS keeps a
+    lock or in the background) is resumed on `statechange` (at most once while the page is hidden, so it can't flip
+    back and forth on a locked phone) and when the page is visible again; whether iOS keeps a
     routed song playing on the lock screen is checked on a device (#91). The browser can't unplug an element from Web Audio, so turning the toggle off sets
     the gain to 0 dB. Where `navigator.audioSession` exists (Safari), set its `type` to `"playback"` so the
     iPhone silent switch doesn't mute Web Audio.

@@ -122,3 +122,31 @@ test("a context the browser suspends mid-song is resumed while playing, and left
   await page.waitForTimeout(300);
   expect(await ctxState()).toBe("suspended");
 });
+
+test("while the page is hidden (a locked phone), a suspended context is resumed once, not over and over", async ({ page }) => {
+  await songWith(page, [
+    { name: "a.wav", dbfs: -10 },
+    { name: "b.wav", dbfs: -2 },
+  ]);
+  await expect(matchSwitch(page)).toContainText("dB");
+  await play(page);
+  await expect.poll(() => nodeGainDb(page)).not.toBeNull();
+  const ctxState = () => page.locator("audio").evaluate((a: MatchedAudio) => a.__mixdownGain!.context.state);
+  const suspend = () => page.locator("audio").evaluate((a: MatchedAudio) => (a.__mixdownGain!.context as AudioContext).suspend());
+  const setVisibility = (v: "hidden" | "visible") =>
+    page.evaluate((state) => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, v);
+
+  await setVisibility("hidden");
+  await suspend();
+  await expect.poll(ctxState).toBe("running"); // first suspension while hidden: asked back
+  await suspend();
+  await page.waitForTimeout(300);
+  expect(await ctxState()).toBe("suspended"); // second: left alone until the page is visible
+  await setVisibility("visible");
+  await expect.poll(ctxState).toBe("running");
+  await suspend();
+  await expect.poll(ctxState).toBe("running"); // visible again: the once-while-hidden allowance is reset
+});
