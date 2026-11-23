@@ -73,7 +73,7 @@ mix_versions.sha256        -- hex, computed in the browser at upload (ADR 0010);
   by you, claimed elsewhere, revoked), plus the song title and engineer-typed `display_name` **only** when the link is
   unclaimed and unrevoked or claimed by the caller (anyone with the token can get an anonymous session, so a revoked
   or forwarded link must not reveal the song). Never the email or token. pgTAP: `anon` can't execute it; it never
-  returns the email or token; another session gets a null title for a revoked or claimed link.
+  returns the email or token; another session gets a null title and `display_name` for a revoked or claimed link.
 - The approver gives a display name before approving (pre-filled from the engineer's `display_name`, saved like the
   comment name, ADR 0005), and then goes to `/listen/[songId]`, which also shows them Approve.
 - **Removing or changing the approver = revoking the link** (`public.revoke_approver_link(song_id)`, members only).
@@ -156,7 +156,8 @@ mix_versions.sha256        -- hex, computed in the browser at upload (ADR 0010);
 ## Consequences
 - pgTAP also proves: an unclaimed or revoked link gives no read access; a second user can't claim a claimed link;
   a studio member can't claim their own song's link; an approver who is then added to the studio can't approve or
-  withdraw; `approver_link_preview` never returns the email or token; claiming writes `approver_joined`; a direct insert into
+  withdraw; `approver_link_preview` never returns the email or token, and gives another session a null title and
+  `display_name` for a revoked or claimed link; claiming writes `approver_joined`; a direct insert into
   `approvals` or `song_approvers` as an approver or a member is refused; `revoke_approver_link` writes its log row
   and ends access; a revoked approver's `withdraw_approval` is refused; a listener can't read `approver_email` or
   an approver link's token. Each fails when its grant or check is loosened. E2E keeps one tamper test: claiming a
