@@ -19,14 +19,15 @@ export default defineConfig({
   },
   projects: [
     { name: "chromium", testIgnore: /\.serial\.spec\.ts$/, use: { ...devices["Desktop Chrome"] } },
-    // Tests that assert GLOBAL counts (all anonymous users). They run after "chromium" has finished, when no
-    // other worker is creating users. Run one alone with `--project serial --no-deps`.
-    { name: "serial", testMatch: /\.serial\.spec\.ts$/, dependencies: ["chromium"], use: { ...devices["Desktop Chrome"] } },
+    // Tests that assert GLOBAL counts (all anonymous users) or a timing budget. They run after "chromium" has
+    // finished, one at a time, when no other worker is creating users or using the CPUs. Run one alone with `--project serial --no-deps`.
+    { name: "serial", testMatch: /\.serial\.spec\.ts$/, dependencies: ["chromium"], workers: 1, use: { ...devices["Desktop Chrome"] } },
   ],
-  // CI (or E2E_SERVER=start) tests the production build from `npm run build`: no per-route compile on first
-  // visit, and it's what Vercel runs. Locally the default stays `next dev`, so no rebuild is needed per change.
+  // E2E_SERVER=start (set by the CI workflow, right after its build) tests the production build: no per-route
+  // compile on first visit. Only that explicit flag, not `CI`, which other shells set: with a stale `.next` they'd
+  // test old code. Locally the default stays `next dev`, so no rebuild is needed per change.
   webServer: {
-    command: process.env.CI || process.env.E2E_SERVER === "start" ? "npm run start" : "npm run dev",
+    command: process.env.E2E_SERVER === "start" ? "npm run start" : "npm run dev",
     url: "http://localhost:3000",
     reuseExistingServer: true,
     timeout: 120_000,

@@ -44,7 +44,8 @@ Canonical rules for any AI coding tool (Claude Code, Cursor, Codex…). Read `PR
 - `npm run test:e2e`: Playwright tests (local stack must be running). 3 workers in parallel; each worker signs in as its own
   users (`dev-w<N>@` / `dev2-w<N>@example.test`, `e2e/users.ts`), so never hardcode `dev@`, and never assert global
   counts (all users, all anonymous users): another worker changes them. Scope assertions to the test's own song or browser.
-  A rule that can only be proved by a global count goes in a `*.serial.spec.ts` file, which runs alone after the rest.
+  A rule that can only be proved by a global count, or a timing budget, goes in a `*.serial.spec.ts` file, which runs
+  alone after the rest. Runs against `next dev`; CI sets `E2E_SERVER=start` to test its fresh `npm run build` instead.
   `signIn()` reuses each user's first session in a worker (real magic link once); tests of the sign-in flow itself
   use `requestMagicLink()`.
 - `npm run test:unit`: pure-function tests in `apps/web/unit/` (Playwright runner, no browser or stack needed)

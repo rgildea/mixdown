@@ -748,3 +748,7 @@ lined up (#2 closed).
   already makes (env file copied before the build). Local full E2E ~135 s → ~56 s. Two tests leaned on dev-mode
   slowness: the URL re-sign test got the same signed URL back within one second, and the keyboard test's parked
   mouse highlighted an option on hover. Both fixed in the tests.
+- **Third CI run red:** the 300 MB WAV test's main-thread budget (<250 ms) hit 260–289 ms. With the faster server, that
+  CPU-heavy test overlapped other workers' browsers on a 4-vCPU runner. It moved to `waveform.serial.spec.ts`; the
+  serial project now runs with `workers: 1` (before, two serial files ran side by side). Also from the review: only the
+  explicit `E2E_SERVER=start` (set on CI's E2E step) switches to the build, not any shell with `CI` set.

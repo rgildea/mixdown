@@ -108,8 +108,11 @@ jobs:
             npx playwright install --with-deps chromium
           fi
 
+      # Against the build from the Build step (`next start`), not `next dev`, which compiles each route on first visit.
       - name: E2E
         if: steps.changes.outputs.full == 'true'
+        env:
+          E2E_SERVER: start
         run: npm run test:e2e
 
       - name: Upload Playwright report

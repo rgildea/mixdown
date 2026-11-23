@@ -38,3 +38,14 @@ export async function clientPage(browser: Browser) {
   const ctx = await browser.newContext(); // no cookies: a stranger's browser
   return { ctx, page: await ctx.newPage() };
 }
+
+/** WAV header for `dataBytes` of PCM. */
+export function wavHeader(dataBytes: number, channels: number, sampleRate: number, bits: number): Buffer {
+  const block = (channels * bits) / 8;
+  const b = Buffer.alloc(44);
+  b.write("RIFF", 0); b.writeUInt32LE(36 + dataBytes, 4); b.write("WAVE", 8);
+  b.write("fmt ", 12); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(channels, 22);
+  b.writeUInt32LE(sampleRate, 24); b.writeUInt32LE(sampleRate * block, 28); b.writeUInt16LE(block, 32); b.writeUInt16LE(bits, 34);
+  b.write("data", 36); b.writeUInt32LE(dataBytes, 40);
+  return b;
+}
