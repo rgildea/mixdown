@@ -80,7 +80,12 @@ Each refusal is enforced by the database, not the handler, since a member can ca
   a non-member and a share-link client inserting with a wrong number still get 42501 (fails without the membership
   check), and the existing 42501 tamper tests (`rls.test.sql`, `share_links.test.sql`, `versions.test.sql`) keep
   expecting 42501. The trigger also runs before CHECK constraints, so `waveform.test.sql`'s helpers that insert
-  arbitrary numbers (10–19, 20–27, 30…) change to insert at the song's counter value, keeping their 23514 checks;
+  arbitrary numbers (10–19, 20–27, 30…) change to insert at the song's counter value, keeping their 23514 checks.
+  Fixtures that insert versions as the test runner with no login (`comments.test.sql`, `studio_badge.test.sql`) insert
+  as a member via `login_as` instead; the trigger has no bypass for a missing `auth.uid()`. `current_version.test.sql`'s
+  v4-before-v3 case can no longer happen (the loser of a race is refused and restarts), so it becomes "a second insert
+  at the same number is refused with 23505"; `mix_versions_make_current`'s "newest number stays current" branch is
+  then unreachable from an insert and is removed;
   E2E, after deleting the top version the next upload gets the next unused number, and a retried finish after a
   lost response still succeeds.
 - Its R2 object is deleted after the row, by the returned `object_key`, **only if that key starts with the returned
@@ -126,3 +131,4 @@ just deleted through RLS. The bucket token already has Object Read & Write, so n
 | 2026-11-23 | Version counter enforced at insert (definer trigger refuses a reused number); only-version check is a definer statement trigger that handles cascades and bulk deletes. | Second Claude review on PR #183. |
 | 2026-11-23 | Counter trigger raises 23505 so `finishUpload`'s retry and race handling still works; #138 must switch `nextVersion()` to the counter; tests named; ADR 0003's numbering rule amended. | Third Claude review on PR #183. |
 | 2026-11-23 | Counter trigger checks membership (42501) before reading or locking the counter; existing tamper tests keep 42501; `waveform.test.sql` helpers insert at the counter. | Fourth Claude review on PR #183: BEFORE ROW triggers run ahead of RLS `with check` and CHECK constraints. |
+| 2026-11-23 | Test-runner fixtures insert via `login_as` (no bypass); out-of-order current-version test replaced, its unreachable branch removed. | Fifth Claude review on PR #183. |
