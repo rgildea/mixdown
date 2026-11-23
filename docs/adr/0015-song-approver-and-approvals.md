@@ -168,9 +168,9 @@ mix_versions.sha256        -- hex, computed in the browser at upload (ADR 0010);
 - **Deleting users:** `approvals.user_id` and `actor_id` reference `auth.users` with NO ACTION, so an account (an
   anonymous one included) that appears in the log can't be deleted; any anonymous-user cleanup job must skip them,
   and account deletion must decide the log's retention first.
-- **Deleting:** the log follows its song (cascade); song delete is #25/#133, which decides retention. A version
+- **Deleting:** the log follows its song (cascade; ADR 0016 keeps that for song delete, #25). A version
   referenced by the log can't be deleted directly (NO ACTION, not RESTRICT, so the song cascade still works; pgTAP:
-  deleting a song with an approval succeeds); version delete (#134) must account for that.
+  deleting a song with an approval succeeds); version delete (#138, ADR 0016) relies on that.
 - The SHA-256 is computed by the uploader's browser; it proves the approved file is the one uploaded, not who made it.
 - Emails (the link, receipts, "ready for your approval") wait for the email ADR (#120).
 
@@ -192,3 +192,4 @@ mix_versions.sha256        -- hex, computed in the browser at upload (ADR 0010);
 | 2026-11-23 | No-session visitors to `/a/[token]` get generic copy; the preview needs a session. | Second Claude review on PR #175: an `anon` preview would show unreleased song titles to link unfurlers. |
 | 2026-11-23 | Later: recording an approval on the client's behalf (#178). | Ryan: blocking members is right for now, but clients often approve outside Mixdown. |
 | 2026-11-23 | Preview returns the title only for an open link or its own claimer; revoked and claimed-elsewhere get the state alone. | Claude review on PR #175 (low): a revoked or forwarded link would still reveal the song. |
+| 2026-11-23 | Deleting bullet points at ADR 0016 (song delete keeps the cascade) and #138 for version delete (was #134, the orphan sweep). | ADR 0016 (#133), PR #183 review. |

@@ -158,7 +158,8 @@ on a canvas, so the player reads token values with `getComputedStyle` when it mo
 
 **Comment marks on the waveform** (#46). Three marks, told apart by shape rather than a new colour:
 - **Playhead:** a solid 2px `playhead` line across the bars. We draw it ourselves (wavesurfer's cursor is off) so
-  it layers above the draft line.
+  it layers above the draft line. The well is its own stacking context (`isolate`), so these layers never cover a
+  menu or popover elsewhere on the page (#168).
 - **Saved comment:** a solid 10×14 `marker` pin on a rail above the well (never on the bars). The selected
   comment's pin turns `foreground` and lifts 2px.
 - **Draft comment:** a hollow `marker` pin on the rail with its timecode beside it (mono, `accent-text`), plus a

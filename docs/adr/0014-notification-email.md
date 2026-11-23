@@ -26,7 +26,8 @@ and unsubscribe links (#79). Constraints:
    comment takes its pending mail with it; this relies on hard delete, ADR 0013), `created_at`, `sent_at`, `attempts`, `next_attempt_at`,
    `claimed_until` and `claim_id` (a lease, point 3), `last_error`. No comment text. Emails are also logged in
    `private.email_sends` (no grants to `anon` or `authenticated`): **one entry per email**, not per comment
-   (`id`, recipient, song, kind, `claim_id`, `sent_at`; no foreign key to comments). Claim writes it when it hands out an email (point 3)
+   (`id`, recipient, song, kind, `claim_id`, `sent_at`; no foreign key to comments or songs, so deleting a song (ADR 0016)
+   neither fails on these entries nor removes them). Claim writes it when it hands out an email (point 3)
    and deletes entries older than 30 days on each run, so retention needs no schedule of its own. The caps below
    count from this log, so deleting comments or rows can't reset them.
 2. **Trigger: one row per comment and recipient.** An `after insert` trigger on `comments` (definer,
@@ -252,3 +253,4 @@ flowchart TD
 | 2026-11-23 | Job-owner privilege check replaced by a production outcome check (cron run succeeded, 202). | Eighth review of the batching change on PR #182: a privilege check can pass vacuously. |
 | 2026-11-23 | Outcome check names `net._http_response`; re-check sentence matches it. | Ninth review on PR #182. |
 | 2026-11-23 | Activity diagram added (no change to the decision). | Ryan asked for one. |
+| 2026-11-23 | `email_sends` has no foreign key to songs: a song delete neither fails on it nor resets the caps. | Claude review on PR #183 (ADR 0016's song delete). |

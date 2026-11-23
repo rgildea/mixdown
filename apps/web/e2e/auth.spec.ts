@@ -20,6 +20,28 @@ test("magic link signs in; sign out signs out", async ({ page }) => {
   await expect(page).toHaveURL(/\/login/);
 });
 
+test("signing out on one device sends the other to login, not into a redirect loop (#167)", async ({ page, browser }) => {
+  await page.goto(await requestMagicLink(page, USER));
+  await expect(page).toHaveURL("/songs");
+  // A second device holding the same session (as if signed in there too).
+  const other = await browser.newContext();
+  await other.addCookies(await page.context().cookies());
+  const phone = await other.newPage();
+  await phone.goto("/songs");
+  await expect(phone).toHaveURL("/songs");
+
+  await page.getByRole("button", { name: "Sign out" }).click(); // global: ends the other device's session too
+  await expect(page).toHaveURL("/login");
+
+  // Its JWT still verifies locally, but the session is gone: it lands on the login form, and its stale
+  // auth cookies are cleared, so the next visit doesn't ask Auth again.
+  await phone.goto("/songs");
+  await expect(phone).toHaveURL(/\/login/);
+  await expect(phone.getByLabel("Email")).toBeVisible();
+  expect((await other.cookies()).filter((c) => /^sb-.+-auth-token/.test(c.name))).toEqual([]);
+  await other.close();
+});
+
 test("the link works in a different browser (e.g. opened on a phone)", async ({ page, browser }) => {
   const link = await requestMagicLink(page, USER);
   const otherDevice = await browser.newContext(); // none of the requesting browser's cookies
