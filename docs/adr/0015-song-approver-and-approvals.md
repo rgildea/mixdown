@@ -18,14 +18,19 @@ and hold `song_access` grants that live and die with the link (ADR 0005). The ap
 
 ### Tables
 ```sql
-song_approvers (song_id → songs, user_id → auth.users, display_name, invited_by, invited_at,
+approver_invites (id, song_id → songs, email, display_name, invited_by, created_at, expires_at,
+                  cancelled_at null, accepted_at null)
+-- a pending approver, keyed by the email the engineer typed (unverified). Gives no read access.
+
+song_approvers (song_id → songs, user_id → auth.users, display_name, invite_id → approver_invites, joined_at,
                 primary key (song_id, user_id))
+-- created only when the invitee signs in (accept_approver_invites below).
 -- unique (song_id) for now: one approver per song. Dropping it is the "many approvers" change.
 
-approvals (id, song_id → songs, version_id null, user_id, approver_email, display_name,
-           action check (action in ('approve','withdraw','approver_invited','approver_removed')),
+approvals (id, song_id → songs (on delete cascade), version_id null, user_id, approver_email, display_name,
+           action check (action in ('approve','withdraw','approver_invited','approver_joined','approver_removed')),
            file_sha256 null, actor_id, created_at,
-           foreign key (song_id, version_id) references mix_versions (song_id, id),
+           foreign key (song_id, version_id) references mix_versions (song_id, id) on delete restrict,
            check ((action in ('approve','withdraw')) = (version_id is not null)))
 -- append-only and written ONLY by the definer functions below: no insert, update or delete grant
 -- for anon or authenticated. song_approvers has no direct write grant either.
@@ -48,13 +53,21 @@ mix_versions.sha256        -- hex, computed in the browser at upload (ADR 0010);
   approver, and only while that approval is the song's approved version. A removed approver can't withdraw. Each writes the log row (with the version's `sha256`) and sets or clears
   `songs.approved_version_id`. Members keep their column grant on `current_version_id` only; nobody gets a
   grant on `approved_version_id`.
-- **Approver changes go through definer functions too:** `invite_approver` (below) and
-  `public.remove_approver(song_id)` (members of the song's studio), each writing `approver_invited` /
-  `approver_removed` in the same transaction as the `song_approvers` change. `actor_id` records who did it.
+- **Approver changes go through definer functions too**, each writing its log row in the same transaction;
+  `actor_id` records who did it:
+  - `invite_approver` (below) creates an `approver_invites` row and logs `approver_invited` with the email **as
+    typed** (unverified). It replaces any pending invite for the song.
+  - `public.accept_approver_invites()`, called by `/auth/callback` after every non-anonymous sign-in, binds each
+    pending, unexpired, uncancelled invite whose email matches the caller's `auth.users` email: it creates the
+    `song_approvers` row (replacing a previous approver, which logs `approver_removed`), sets `accepted_at`, and logs
+    `approver_joined` with the **verified** email from `auth.users`. It's idempotent.
+  - `public.remove_approver(song_id)` and `public.cancel_approver_invite(song_id)` (members of the song's studio)
+    log `approver_removed`.
 - **Engineers can't approve.** A studio member who is also invited as approver is refused (no self-approval).
 - **Trust model.** The engineer chooses the approver, so an engineer could invite a second address they control. The
-  control is the record, not a lock: every approver invite and removal is logged in `approvals`, and each row stores
-  the approver's verified email (copied from `auth.users` inside the function, not the engineer-typed display name), and the UI marks an approval by someone who is no longer the approver ("approved by R.S., former
+  control is the record, not a lock: every approver invite, join and removal is logged in `approvals`. Join,
+  approve and withdraw rows store the approver's verified email (copied from `auth.users` inside the function, not
+  the engineer-typed display name); invite rows store the typed email and are marked unverified, and the UI marks an approval by someone who is no longer the approver ("approved by R.S., former
   approver"). A new approver can't withdraw an approval they didn't make, and the engineer can't clear it:
   a wrong approval stays until a newer version is approved, marked as a former approver's.
 - **Who reads the log.** Studio members read every column, including `approver_email`. Share-link listeners and the
@@ -69,7 +82,7 @@ accounts without the service-role key. Two ways to keep that guarantee; **chosen
   insert with a non-empty `encrypted_password` (and password changes on update). Then an allowlisted email can only
   become an account through a magic link sent to that inbox, so "invited but unregistered" is safe. The app invites
   with a definer function `public.invite_approver(song_id, email, display_name)` (members of the song's studio only)
-  that allowlists the email as kind `approver` and records the `song_approvers` row, then calls
+  that allowlists the email as kind `approver` and records the pending `approver_invites` row, then calls
   `signInWithOtp({ email, shouldCreateUser: true })`, whose magic link is the invite email. No service-role key.
   This widens who can allowlist: any member of a studio can now mint a permanent (approver-kind) account, which used
   to be service-role only. Accepted for the private beta; rate limits and abuse controls belong to #146.
@@ -83,7 +96,8 @@ Either way:
   existing approver to a studio (`npm run invite`) upgrades the row to `studio` and creates the missing workspace;
   inviting an existing studio user as approver leaves the kind alone (and self-approval is still refused). The login form keeps `shouldCreateUser: false`.
 - After sign-in an approver lands on a list of the songs they approve, not `/songs`.
-- A pending invite expires (e.g. 14 days); cancelling it removes the allowlist row if no account exists.
+- A pending invite expires after 14 days; cancelling or expiry removes the allowlist row if no account exists and
+  no other pending invite uses the email.
 
 ### Later (no work now)
 - **Many approvers, any one may approve:** drop `unique (song_id)` on `song_approvers`; the pointer and log are unchanged.
@@ -100,7 +114,8 @@ Either way:
 - **Only a pointer, no log:** loses the history (approved, withdrawn, re-approved) that the record needs.
 
 ## Consequences
-- pgTAP also proves: a direct insert into `approvals` or `song_approvers` as an approver or a member is refused;
+- pgTAP also proves: a pending invite gives no read access; binding happens only for the matching email, never for
+  an expired or cancelled invite, and writes `approver_joined`. And: a direct insert into `approvals` or `song_approvers` as an approver or a member is refused;
   `remove_approver` writes its log row; a removed approver's `withdraw_approval` is refused; a listener can't read
   `approver_email`. Each fails when its grant or check is loosened.
 - First non-studio permanent accounts. Tests must prove an approver can't create a workspace, upload, set current,
@@ -112,6 +127,8 @@ Either way:
   OTP- and admin-created users (expected empty), with raw-API E2E tests that password signup on an allowlisted
   approver email and setting a password via `PUT /user` are refused. With `enable_confirmations = false`, this
   refusal is the only thing preventing the PR #50 pre-claim. If the check fails, this ADR changes before the story ships.
+- **Deleting:** the log follows its song (cascade); song delete is #25/#133, which decides retention. A version
+  referenced by the log can't be deleted (`restrict`); version delete (#134) must account for that.
 - The SHA-256 is computed by the uploader's browser; it proves the approved file is the one uploaded, not who made it.
 - Emails (approved, withdrawn, "ready for your approval") wait for the email ADR (#120).
 
@@ -123,3 +140,4 @@ Either way:
 | 2026-11-22 | Accepted. Changing the approver keeps the existing approval; the new approver approves from the current version on. | Ryan: an approval is a fact about a version. |
 | 2026-11-22 | Approve takes the version id and locks the current pointer; withdraw only by the approver who approved; approver invites/removals logged and the trust model stated; approver read paths named; invite kind conflicts defined; option A's precondition made a story acceptance criterion. | Claude review on PR #162 (findings 1, 2, 4, 5). |
 | 2026-11-22 | Log written only by definer functions (`remove_approver` added); event rows have no version (FK on song, check); verified email stored, members-only; removed approvers can't withdraw. | Second Claude review on PR #162. |
+| 2026-11-22 | Pending approvers live in `approver_invites`; `accept_approver_invites` binds on sign-in and logs `approver_joined` with the verified email; delete behaviour of the log stated. | Third Claude review on PR #162: a first-time invitee has no `auth.users` row when invited. |
