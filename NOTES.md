@@ -915,3 +915,11 @@ the same spot, each with its own waveform and comments. **Met on `main` and prod
 - **Done:** #12 goal + order; #11 lost "disable signups" (contradicts ADR 0004/0005) and gained auth/SMTP/CORS steps;
   #93 and #171 reworded for guest approver links; `needs-design` on #25, #121, #122, #115, #116; #133 targets ADR 0016.
 - **AI got wrong:** #133 and #25 named ADR 0015 for songs, but 0015 had become the approver ADR; songs is 0016.
+
+### 2026-11-23: Positioning doc (#193)
+- **Asked (Ryan):** worried Mixdown copies Mixup (the name) and Soneam (metrics, projects, comment carry-forward); asked
+  for a short positioning doc and a name/trademark check in the public beta epic (#146).
+- **Proposed:** `docs/positioning.md`: "mix approval for bands", what's ours vs table stakes, what we won't copy, an
+  8-question checklist for product decisions. Name/trademark search split into its own #146 checklist line.
+- **AI got wrong:** the brief listed loudness-matched playback (#91) as a differentiator; our own research says four
+  competitors ship it, so the doc calls it table stakes.
