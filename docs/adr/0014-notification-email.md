@@ -23,7 +23,10 @@ and unsubscribe links (#79). Constraints:
 1. **Outbox.** `private.email_outbox` (no grants to `anon` or `authenticated`): `id`, `kind` (`client_commented`
    now; `approval_*` in #171), `recipient_user_id` *or* `recipient_email` (one of the two, by check; the email form is
    for the approver receipts), `song_id` (FK, `on delete cascade`), `comment_id` (FK, `on delete cascade`: a deleted
-   comment takes its pending mail with it), `created_at`, `sent_at`, `attempts`, `last_error`. No comment text.
+   comment takes its pending mail with it; this relies on hard delete, ADR 0013), `created_at`, `sent_at`, `attempts`,
+   `last_error`. No comment text. Sends are also logged in `private.email_sends` (recipient, song, kind, `sent_at`;
+   no foreign key to comments, kept 30 days), written by mark sent; the caps below count from this log, so deleting
+   comments or rows can't reset them.
 2. **Trigger: one row per comment and recipient.** An `after insert` trigger on `comments` (definer,
    `search_path = ''`) runs when `author_is_studio` is false and adds one `client_commented` row per member of the
    song's workspace. It's in the comment's own transaction, so a comment never exists without its notification, and
@@ -32,13 +35,15 @@ and unsubscribe links (#79). Constraints:
 3. **Worker functions, gated by a key.** `email_claim_batch(p_key text, p_limit int)` and
    `email_mark_sent(p_key, id)` / `email_mark_failed(p_key, id, error)` are definer functions callable by
    `authenticated` and `anon`, but they do nothing unless `p_key` matches the `email_worker_key` secret in Supabase
-   Vault. Claim locks unsent rows (`for update skip locked`, `attempts + 1`) and returns them **grouped by recipient
-   and song**, one email per group, with addresses (`auth.users.email`) and content read at send time: each
+   Vault. Claim first filters out held rows (below), then locks up to `p_limit` of the rest (`for update skip
+   locked`, `attempts + 1` only on rows it returns, so held rows never use up attempts or fill a batch) and returns
+   them **grouped by recipient and song**, one email per group, with addresses (`auth.users.email`) and content read at send time: each
    comment's current text (an edited comment shows its new text; a deleted one has no row any more). Mark sent and
    mark failed take the ids claim returned, so a comment inserted while an email is being sent keeps its own unsent
    row for the next email. Claim also drops (marks sent without sending) rows whose recipient is **no longer a
    member** of the song's workspace, and it **holds back** a recipient and song mailed in the last 10 minutes, and a
-   recipient already sent 20 notification emails that day; held rows go out in the next allowed email. So a client
+   recipient (user or typed email, so approver receipts are capped too) already sent 20 notification emails that day,
+   both counted from `email_sends`; held rows go out in the next allowed email. So a client
    scripting comments through the API triggers at most 6 emails an hour per song per member and 20 a day per member.
    The key is a server-only env var `EMAIL_WORKER_KEY`, read only in `src/lib/email.ts` (`import "server-only"`), like
    the R2 credentials. Each environment stores its own key in Vault once, by hand (documented next to the
@@ -65,7 +70,8 @@ and unsubscribe links (#79). Constraints:
   return nothing with a wrong or missing key; a client comment adds one row per studio member and a studio comment
   adds none; claim groups a recipient's rows for one song into one email; a comment inserted after a claim stays
   unsent after mark sent; claim holds back a recipient and song mailed under 10 minutes ago and a recipient at the
-  daily cap; a deleted comment leaves no row; a removed member's rows are dropped. Each fails when loosened.
+  daily cap, also after the sent comment is deleted; held rows keep their attempts and don't fill `p_limit`; a
+  deleted comment leaves no row; a removed member's rows are dropped. Each fails when loosened.
 - Unit: a comment containing HTML renders escaped.
 - E2E against Mailpit: a client comments, the engineer's inbox has the email with the right song and timecode; the
   email contains no `/s/` or R2 URL.
@@ -103,3 +109,4 @@ and unsubscribe links (#79). Constraints:
 | 2026-11-23 | Created (Proposed). | Sprint 4 kickoff (#12): blocks #116; #171 and #79 follow in Sprint 5. |
 | 2026-11-23 | One pending row per recipient and song plus a 10-minute gap; content read at send time, deleted comments left out; separate Resend account for notifications; full secrets list; drain targets production only. | Claude review on PR #182: an API-scripted client could exhaust the shared Resend quota and block sign-in mail. |
 | 2026-11-23 | One row per comment and recipient, grouped at claim (no lost comments between claim and send); daily cap of 20 per member; non-members dropped at claim; HTML escaping; Decision point 4 says separate account. | Second Claude review on PR #182. |
+| 2026-11-23 | Caps counted from an `email_sends` log that comment deletes can't touch; held rows filtered before the batch limit and never use attempts; typed-email recipients capped too. | Third Claude review on PR #182. |
