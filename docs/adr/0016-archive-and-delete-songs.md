@@ -66,7 +66,10 @@ Each refusal is enforced by the database, not the handler, since a member can ca
   today; the same trigger repoints it).
 - **Numbers are never reused.** Today's "highest + 1" (ADR 0003) would give a deleted top number to the next upload,
   so #138 adds `songs.next_version_number` (backfilled with highest + 1), with no column grant. A `before insert`
-  trigger on `mix_versions` (definer, `search_path = ''`, execute revoked from `public`) locks the song row, **refuses
+  trigger on `mix_versions` (definer, `search_path = ''`, execute revoked from `public`) **first checks authorization**:
+  it loads the song's `workspace_id` and raises 42501 unless the song exists and `private.is_member(workspace_id)`
+  (Postgres runs BEFORE ROW triggers ahead of the RLS `with check`, so without this a non-member or share-link client
+  would get 23505, learn that a song exists and its counter, and lock another workspace's row). Only then it locks the song row, **refuses
   a `version_number` that isn't the counter's value**, and advances the counter. The presigned key keeps its `v{n}`
   (ADR 0003). The trigger raises with `errcode = 'unique_violation'` (23505), so today's `finishUpload` handling
   stays as it is: look the row up by `object_key`; if it's saved, a retried finish counts as success, otherwise the
@@ -74,6 +77,10 @@ Each refusal is enforced by the database, not the handler, since a member can ca
   `nextVersion()` (`upload-actions.ts`, `nextVersionNumber` in `version-rules.ts`) reads `songs.next_version_number`
   (members can already select `songs`) instead of highest + 1, for both the presign and `finishUpload`'s
   "no higher than next" check. Tests: pgTAP, a member deletes vN, then inserting vN directly is refused with 23505;
+  a non-member and a share-link client inserting with a wrong number still get 42501 (fails without the membership
+  check), and the existing 42501 tamper tests (`rls.test.sql`, `share_links.test.sql`, `versions.test.sql`) keep
+  expecting 42501. The trigger also runs before CHECK constraints, so `waveform.test.sql`'s helpers that insert
+  arbitrary numbers (10–19, 20–27, 30…) change to insert at the song's counter value, keeping their 23514 checks;
   E2E, after deleting the top version the next upload gets the next unused number, and a retried finish after a
   lost response still succeeds.
 - Its R2 object is deleted after the row, by the returned `object_key`, **only if that key starts with the returned
@@ -118,3 +125,4 @@ just deleted through RLS. The bucket token already has Object Read & Write, so n
 | 2026-11-23 | Version-delete refusals enforced in the database (comments FK to NO ACTION, only-version trigger, trigger-only counter, key prefix check); pre-issued URLs and CSRF stated; pgTAP checks rows survive; ADR 0012 and 0015 amended. | Claude review on PR #183. |
 | 2026-11-23 | Version counter enforced at insert (definer trigger refuses a reused number); only-version check is a definer statement trigger that handles cascades and bulk deletes. | Second Claude review on PR #183. |
 | 2026-11-23 | Counter trigger raises 23505 so `finishUpload`'s retry and race handling still works; #138 must switch `nextVersion()` to the counter; tests named; ADR 0003's numbering rule amended. | Third Claude review on PR #183. |
+| 2026-11-23 | Counter trigger checks membership (42501) before reading or locking the counter; existing tamper tests keep 42501; `waveform.test.sql` helpers insert at the counter. | Fourth Claude review on PR #183: BEFORE ROW triggers run ahead of RLS `with check` and CHECK constraints. |
