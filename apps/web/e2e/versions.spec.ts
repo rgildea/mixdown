@@ -273,6 +273,33 @@ test("switching versions keeps the playhead and shows that version's waveform an
   await ctx.close();
 });
 
+test("the open version menu covers the waveform's playhead (#168)", async ({ page }) => {
+  await songWithV1(page, `Menu layer ${Date.now()}`, 20);
+  await uploadVersion(page, 2, "second mix.wav", 20);
+  await expect(mixRegion(page)).toContainText("second mix.wav", { timeout: 30_000 });
+  await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(20, 0);
+  await seekTo(page, 2); // the playhead sits near the left, under where the menu opens
+  await picker(page).click();
+  const panel = versionList(page).locator("..");
+  const list = (await panel.boundingBox())!;
+  const head = (await page.getByTestId("playhead").boundingBox())!;
+  // A point on the playhead line that is also inside the open menu.
+  const x = head.x + head.width / 2;
+  const top = Math.max(list.y, head.y);
+  const bottom = Math.min(list.y + list.height, head.y + head.height);
+  expect(x).toBeGreaterThan(list.x);
+  expect(x).toBeLessThan(list.x + list.width);
+  expect(bottom).toBeGreaterThan(top); // they overlap, so the test proves something
+  const onTop = await page.evaluate(
+    ([px, py]) => {
+      const el = document.elementFromPoint(px, py);
+      return !!el?.closest('[role="listbox"]')?.parentElement?.contains(el);
+    },
+    [x, (top + bottom) / 2],
+  );
+  expect(onTop).toBe(true);
+});
+
 test("uploading a new version while an older one is open switches to the new one", async ({ page }) => {
   const songId = await songWithV1(page);
   await uploadVersion(page, 2, "second mix.wav", 3);

@@ -174,7 +174,9 @@ export function WaveformPlayer({
             )}
           </div>
 
-          <div className="relative">
+          {/* `isolate`: the draft line and playhead layer inside the well only, so a menu above the player (the version
+              picker, z-20) always covers them (#168). */}
+          <div className="relative isolate">
             {/* Decorative for assistive tech: seeking is also available on the native controls below. */}
             <div
               ref={waveRef}
@@ -194,6 +196,7 @@ export function WaveformPlayer({
                 in the well's top and bottom padding. */}
             <div
               ref={playheadRef}
+              data-testid="playhead"
               aria-hidden="true"
               className="pointer-events-none absolute inset-y-2 z-20 -ml-px w-0.5 bg-playhead"
               style={{ left: "0%" }}
