@@ -1,5 +1,8 @@
 # Spike: product design for approval (#95)
 
+> **Amended 2026-11-23 (#85, PR #175):** approvers are now guests with a personal approver link, not an email
+> sign-in. Decisions 3, 4 and 14 and the invite/sign-in parts of frames 2 and 5 are superseded; see ADR 0015.
+
 Date: 2026-11-22 · Worked through with Ryan in a project thread · Blocks #93 · Data and security rules: ADR 0015
 
 ## Question
