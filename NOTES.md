@@ -801,3 +801,12 @@ lined up (#2 closed).
   CPU-heavy test overlapped other workers' browsers on a 4-vCPU runner. It moved to `waveform.serial.spec.ts`; the
   serial project now runs with `workers: 1` (before, two serial files ran side by side). Also from the review: only the
   explicit `E2E_SERVER=start` (set on CI's E2E step) switches to the build, not any shell with `CI` set.
+### 2026-11-23: #85 roles and permissions (ADR)
+- **Asked (Ryan):** do #85, the last Week 3 item. Output is a draft ADR plus a pgTAP plan, no code.
+- **Found:** `workspace_members.role` is never read; every studio right is `is_member`. ADR 0015 already settled
+  approval as a per-song grant with no self-approval, which contradicts the brainstorm's "Owner can approve".
+- **Drafted:** ADR 0012 (Proposed): studio roles owner/admin/member for people in the studio, per-song grants
+  (share-link listener, ADR 0015 approver) for everyone else; one `has_studio_right` function holding the matrix,
+  introduced by #19 rather than now, since nothing distinguishes the roles yet. Download is a link switch (#92),
+  payment a separate check (#94), album scope left to #89.
+- **AI got wrong:** the issue says "ADR 0011", which was already taken by engineer profiles; 0012 was the reserved number.

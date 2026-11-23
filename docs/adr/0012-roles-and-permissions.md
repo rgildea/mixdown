@@ -1,0 +1,116 @@
+# 0012. Roles: studio roles for members, per-song grants for everyone else
+
+- Status: Proposed
+- Date: 2026-11-23
+- Decided by: (Ryan, pending; drafted by AI for #85)
+
+## Context
+Approval (#93), download (#92), payment gating (#94), member invites (#19) and the members screens (#88) all depend on
+who may do what. Today:
+
+- `workspace_members.role` is `owner` or `member` (ADR 0004), but **no policy or app code reads it**: every studio
+  right is `private.is_member(workspace_id)`. Every studio has exactly one person, its `owner`; no `member` rows exist.
+- Share-link clients are anonymous users with a `song_access` grant, `role = 'client'` (only value), which lives and
+  dies with the link (ADR 0005). They listen and comment, and give a name before commenting.
+- ADR 0015 (accepted) already decided approval: one invited **approver per song**, who signs in by email; a
+  `song_approvers` grant, not a share-link role and not a workspace role. **Engineers can't approve their own mixes.**
+
+Ryan's brainstorm in #85 listed five roles (Owner, Full access, Collaborator, Approver, Commenter) in one table. The
+competitive analysis (#86, agreed 2026-11-21) found that review tools give clients rights through the link, not
+per-person roles, and recommended keeping workspace roles to owner + member for v1.
+
+## Decision
+**Two kinds of access, kept apart.** People who work *in* the studio hold a **studio role** on the workspace. People
+the studio works *for* (artists, labels, band members) hold a **grant on a song**. No one is both through one row,
+and outside people never get a studio role.
+
+### The matrix
+| Right | Owner | Admin ("Full access") | Member ("Collaborator") | Approver (grant) | Listener (share link) |
+|---|---|---|---|---|---|
+| Listen, see versions | ✓ | ✓ | ✓ | ✓ (their songs) | ✓ (that song) |
+| Comment | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Approve / withdraw | ✗ | ✗ | ✗ | ✓ (ADR 0015) | ✗ |
+| Download | ✓ | ✓ | ✓ | if the link/song allows (#92) | if the link allows (#92) |
+| Upload, set current, rename | ✓ | ✓ | ✓ | ✗ | ✗ |
+| Share links, invite approver | ✓ | ✓ | ✓ | ✗ | ✗ |
+| Invite/remove members, studio settings | ✓ | ✓ | ✗ | ✗ | ✗ |
+| Remove an admin, transfer ownership, billing/payouts, delete studio | ✓ | ✗ | ✗ | ✗ | ✗ |
+
+Changes from the brainstorm: **Approve is ✗ for studio roles** (ADR 0015: no self-approval; "mark approved on the
+client's behalf" would be a later idea with its own record). **Commenter** is the share-link listener, not a role.
+**Approver** is the ADR 0015 grant, not a workspace role.
+
+### Studio roles
+- `workspace_members.role` values: `owner`, `admin`, `member`. **`admin` is added by the first story that lets a
+  studio have a second person (#19)**, not now: until then there is nothing that tells `admin` and `member` apart.
+- **Exactly one owner per workspace** (partial unique index on `(workspace_id) where role = 'owner'`, added with #19).
+  Transfer ownership is one definer function that swaps the two rows in one transaction.
+- Roles are **workspace-wide**. No per-song or per-album restriction for members: someone who shouldn't see a song
+  shouldn't be in that studio.
+
+### Outside people (per-song grants)
+- **Listener** = a share-link grant (`song_access`, ADR 0005): listen + comment. Unchanged.
+- **Approver** = a `song_approvers` grant (ADR 0015): listen + comment + approve, signed in, by email.
+- **Download** is a per-link switch (`share_links.allow_download`, default off) plus the approver, decided in #92.
+  Being allowed to download and having paid are **separate checks**: #94 adds a payment gate on top of the right,
+  it doesn't replace it.
+- **No per-link roles beyond that for now** (no "listen-only" or "approve" link). Approval stays tied to a signed-in
+  person (ADR 0015), so a forwarded link can never approve.
+- **Scope:** per song today. When albums land (#89), an album link or album approver is a grant on the album that
+  reaches its songs; `private.can_access_song` gains that path. Album scope is decided in #89, not here.
+
+### Enforcement
+- **One function holds the studio matrix:** `private.has_studio_right(ws uuid, studio_right text)`, `security definer`,
+  `stable`, a `case` over the caller's role. Policies and definer functions call it with a named right (`'upload'`,
+  `'share'`, `'manage_members'`, `'owner_only'`). The matrix lives in SQL, not in a table, so it can only change by
+  migration. Unknown rights return false (fail closed).
+- **Song-level access stays as it is:** `private.can_access_song(song_id)` (member or active grant or approver) for
+  reading and commenting; ADR 0015's definer functions for approving. Download (#92) gets
+  `private.can_download(song_id)`.
+- **No refactor now.** Today every studio right equals `is_member`, so swapping helpers changes nothing and risks
+  regressions. The story that adds `admin` (#19) introduces `has_studio_right` and moves the existing member policies
+  onto it in the same migration, with the matrix tests below.
+- The UI hides what a role can't do, but every rule is in the database (ADR 0004).
+
+### Migration
+- Existing rows: every `owner` stays `owner`; there are no `member` rows. If any appear before #19, they keep today's
+  rights (all studio rights except the owner/admin rows of the matrix). `song_access.role = 'client'` stays as is;
+  the column is kept for the download switch's history, not widened.
+
+## pgTAP test plan
+One file, `supabase/tests/database/roles_matrix.test.sql`, added with #19 (and extended by #92/#94). Personas, each
+a real `auth.users` row set via `request.jwt.claims`: owner, admin, member, a member of another studio, an approver,
+a removed approver, a listener with an active grant, a listener whose link was revoked, an anonymous user with no
+grant, and a pending (unaccepted) approver invitee.
+
+- Rows of the matrix above, one `lives_ok`/`throws_ok` (or a row-count check for reads) per cell, driven from a
+  `values (persona, right, expected)` list so the file reads like the table.
+- Owner uniqueness: a second owner row is refused; transfer leaves exactly one owner.
+- An admin can't remove the owner or another admin; a member can't change any role, including their own.
+- `has_studio_right` with an unknown right returns false.
+- **Loosening check:** before merging, change one `case` branch (e.g. give `member` `'manage_members'`) and one
+  policy (drop the `has_studio_right` call) locally and record in the PR that the matrix test fails for each.
+
+E2E (`apps/web/e2e/`) keeps one tamper test per new rule: a member calling the member-management function through
+the API is refused.
+
+## Alternatives considered
+- **All five brainstorm roles as workspace roles:** puts clients in the studio's member table, gives them the
+  personal-workspace and invite path of engineers, and makes "approve one song" impossible without per-song scoping.
+- **A `role_rights` table:** editable data that needs its own RLS, and a wrong row silently grants a right.
+  The `case` function changes only by migration.
+- **Role checks written into each policy:** no single place to read the matrix; easy to miss one when a role is added.
+- **Build `admin` and the helper now:** no feature distinguishes the roles yet, so it's untestable in the product.
+
+## Consequences
+- #19 (invite members) owns: `admin` in the check, the one-owner index, `has_studio_right`, moving member policies
+  onto it, transfer ownership, and `roles_matrix.test.sql`. Its UI needs a mockup (`needs-design`).
+- #92 owns `share_links.allow_download`, `can_download`, and whether approvers can always download.
+- #94 adds payment on top of the download right; per-album gating waits for #89.
+- #89 decides album scope and adds the album path to `can_access_song`.
+- Nothing ships from this ADR alone: no migration, no code.
+
+## Changelog
+| Date | Change | Why |
+|---|---|---|
+| 2026-11-23 | Drafted by AI for #85 from the brainstorm, ADR 0015 and the #86 analysis. | Approval, download and payment need a role model first. |
