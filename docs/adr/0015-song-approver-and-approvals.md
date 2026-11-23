@@ -106,8 +106,11 @@ Either way:
   A row of kind `studio`, or one belonging to a confirmed account, is never deleted. Lazy cleanup only touches the
   song being changed, so an expired invite on an untouched song leaves its rows behind; they grant nothing and that
   is accepted. Deleting from `auth.users` from a definer function must be verified on hosted (owner
-  `supabase_auth_admin`, and `identities` / `one_time_tokens` cleaned up); if it isn't allowed, cancel leaves the
-  unconfirmed account in place, which also grants nothing. pgTAP: cancelling an invite for a confirmed user's or a
+  `supabase_auth_admin`, and `identities` / `one_time_tokens` cleaned up); if it isn't allowed, cancel keeps both the
+  unconfirmed account and its allowlist row (kind `approver`): the invitee can at most become a confirmed approver
+  with no songs, and their magic link stays usable until it expires. `invite_approver`, `cancel_approver_invite` and
+  `accept_approver_invites` take `pg_advisory_xact_lock(hashtext(email))` first, so two studios' calls for one email
+  can't interleave. pgTAP: cancelling an invite for a confirmed user's or a
   studio member's email keeps their allowlist row and kind; cancelling one of two pending invites for the same email keeps the allowlist row.
 
 ### Later (no work now)
@@ -159,3 +162,4 @@ Either way:
 | 2026-11-22 | Spec gaps closed: nullable `user_id` with check, `approver_invite_cancelled`, accept refuses anonymous/unconfirmed callers, normalized emails, lazy expiry, NO ACTION on the version FK, OTP account-creation timing added to story 1's check. | Fourth Claude review on PR #162 (lows). |
 | 2026-11-22 | Single invite cleanup rule (respects other studios' pending invites); user FKs on the log are NO ACTION. | Fifth Claude review on PR #162 (lows). |
 | 2026-11-23 | Cleanup never deletes the allowlist row of a confirmed account or a `studio` row; deleting unconfirmed accounts from a definer function must be verified on hosted. | Sixth Claude review on PR #162 (one studio could delete another studio's user's allowlist row). |
+| 2026-11-23 | Fallback keeps the allowlist row when the account can't be deleted; per-email advisory lock on invite/cancel/accept. | Seventh Claude review on PR #162 (lows). |
