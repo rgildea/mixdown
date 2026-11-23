@@ -938,3 +938,14 @@ the same spot, each with its own waveform and comments. **Met on `main` and prod
 - **Decided (AI, flagged in the PR):** store `resolved_by_name`, since clients can't read profiles and the approved
   mockup shows "Resolved by R.G." to them (ADR 0013 changelog). Edit isn't offered on a resolved comment (as in the
   mockup); the database doesn't forbid it.
+
+### 2026-11-23: Delete a song (#25)
+- **Asked (Ryan):** build song delete after the comment actions (ADR 0016, mockup A).
+- **Done:** delete policy on `songs` (members of the row's workspace), `DELETE /api/songs/:id` (database first, then
+  every R2 object under the deleted row's prefix), the typed-title dialog (a bottom sheet on phones), and "Deleted
+  {title}." on Songs, carried in sessionStorage so nothing about the song goes in the URL. pgTAP checked to fail with
+  a loosened policy; E2E checks RustFS is empty for the song afterwards.
+- **AI got wrong:** `waveform.test.sql` fails after an E2E run (it reads `version_number = 1` as the test runner, and
+  E2E leaves many songs); `npm run db:reset` first. Not caused by this change.
+- **Not yet testable:** ADR 0016's pgTAP cases for approvals (ADR 0015) and the email outbox (ADR 0014) wait for those
+  tables; the outbox case lands with #116.

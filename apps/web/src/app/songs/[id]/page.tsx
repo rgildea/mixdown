@@ -8,6 +8,7 @@ import { getCommenter, getSongComments } from "@/lib/comments";
 import { LocalDate } from "@/components/local-date";
 import { SharePanel } from "./share-panel";
 import { NewVersionForm } from "./new-version-form";
+import { DeleteSong } from "./delete-song";
 import { currentVersion, latestVersion, nextVersionNumber, pickVersion } from "@/lib/version-rules";
 import { siteUrl } from "@/lib/site-url";
 import { EmptyState, PageHeader } from "@/components/ui";
@@ -90,6 +91,15 @@ export default async function SongPage({ params, searchParams }: PageProps<"/son
       <NewVersionForm songId={song.id} nextVersion={nextVersionNumber(latestVersion(song.mix_versions)?.version_number)} />
 
       <SharePanel songId={song.id} url={shareUrl} />
+
+      <DeleteSong
+        songId={song.id}
+        title={song.title}
+        clientName={song.client_name}
+        versionCount={song.mix_versions.length}
+        commentCount={Object.values(comments).reduce((n, cs) => n + cs.length, 0)}
+        hasActiveLink={link !== null}
+      />
     </main>
   );
 }

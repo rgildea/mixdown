@@ -1,5 +1,12 @@
 import "server-only";
-import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  DeleteObjectsCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  ListObjectsV2Command,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 // Object storage for audio (ADR 0003). Cloudflare R2 in hosted environments; a local
@@ -60,4 +67,27 @@ export async function statObject(key: string): Promise<{ size: number; contentTy
 /** Presigned GET valid for 1 hour, for <audio> playback (issue #7). */
 export async function presignPlayback(key: string): Promise<string> {
   return getSignedUrl(s3(), new GetObjectCommand({ Bucket: bucket(), Key: key }), { expiresIn: 60 * 60 });
+}
+
+/**
+ * Deletes every object under `prefix` (a song's `{workspace_id}/{song_id}/`, ADR 0016). Only call it with a prefix
+ * built from a row the caller just deleted through RLS. Lists and deletes in pages of up to 1000 (the S3 limit).
+ * Returns how many objects were deleted; throws if listing or any delete fails.
+ */
+export async function deleteSongObjects(prefix: string): Promise<number> {
+  // A prefix must name one song's folder: never the bucket root or a whole workspace.
+  if (!/^[0-9a-f-]{36}\/[0-9a-f-]{36}\/$/i.test(prefix)) throw new Error(`Refusing to delete under prefix ${prefix}`);
+  let deleted = 0;
+  let token: string | undefined;
+  do {
+    const page = await s3().send(new ListObjectsV2Command({ Bucket: bucket(), Prefix: prefix, ContinuationToken: token }));
+    const keys = (page.Contents ?? []).flatMap((o) => (o.Key ? [{ Key: o.Key }] : []));
+    if (keys.length > 0) {
+      const res = await s3().send(new DeleteObjectsCommand({ Bucket: bucket(), Delete: { Objects: keys, Quiet: true } }));
+      if (res.Errors?.length) throw new Error(`R2 refused to delete ${res.Errors.length} object(s): ${res.Errors[0].Code}`);
+      deleted += keys.length;
+    }
+    token = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (token);
+  return deleted;
 }
