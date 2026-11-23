@@ -737,3 +737,10 @@ lined up (#2 closed).
   they ran alone (global anonymous-user counts, deleting "the newest" anonymous user) and now check this browser's
   session and this song's grants. One keyboard test pressed Enter before ↓ had landed; it now waits. Realtime skipped.
 - **AI got wrong:** first blamed #162's PNGs on the docs-only rule; the PR had a merge conflict, so no CI ran at all.
+- **Review fix:** the Claude review showed two security tests had lost their global proofs ("redeem creates no users",
+  "Listen creates exactly one"). They moved to `client-share.serial.spec.ts`, a project that runs after the parallel one.
+- **Sign-in reuse (Ryan: "Yes, in this PR"):** `signIn()` keeps each user's first session per worker and reuses it
+  (local E2E ~180 s → ~135 s). First try looped (`ERR_TOO_MANY_REDIRECTS`) after a test signed out: a revoked session
+  still passes the proxy's `getClaims()` but fails pages' `getUser()`, so /songs ↔ /login bounce. The helper now checks
+  the session with Auth first. The app bug itself is #167.
+- **AI got wrong:** reported ~4 min from one CI run; three runs showed 4.2–5.5 min (runners vary a lot).

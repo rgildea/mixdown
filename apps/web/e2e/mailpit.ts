@@ -1,5 +1,6 @@
 // Minimal Mailpit API client: https://mailpit.axllent.org/docs/api-v1/
-import { expect, type Page } from "@playwright/test";
+import { expect, type Cookie, type Page } from "@playwright/test";
+import { sessionIsLive } from "./tamper";
 
 const MAILPIT = process.env.MAILPIT_URL ?? "http://127.0.0.1:55324";
 const MIN_GAP_MS = 1_100; // Supabase allows one email per user per second (auth.email.max_frequency)
@@ -48,8 +49,29 @@ export async function requestMagicLink(page: Page, email: string, path = "/login
   return newLink(email, seenIds);
 }
 
-/** Signs `page` in as `email` through the real magic-link flow. */
+/** Session cookies from each user's first sign-in in this worker (one worker = one module instance). */
+const savedSessions = new Map<string, Cookie[]>();
+const SESSION = /^sb-.+-auth-token/;
+
+/**
+ * Signs `page` in as `email`. The first call per user in a worker goes through the real magic-link flow
+ * (email, Mailpit, /auth/callback); later calls reuse that session's cookies, which saves an email round
+ * trip per test (#163). A saved session that Supabase no longer accepts (a test signed that user out,
+ * which ends all of their sessions) is dropped, and the real flow runs again. Tests OF the sign-in flow
+ * use `requestMagicLink`.
+ */
 export async function signIn(page: Page, email: string) {
+  const ctx = page.context();
+  const saved = savedSessions.get(email);
+  if (saved && (await sessionIsLive(saved))) {
+    await ctx.clearCookies({ name: SESSION }); // drop any other session (e.g. an anonymous client's) first
+    await ctx.addCookies(saved);
+    await page.goto("/songs");
+    await expect(page).toHaveURL("/songs");
+    return;
+  }
+  savedSessions.delete(email);
   await page.goto(await requestMagicLink(page, email));
   await expect(page).toHaveURL("/songs");
+  savedSessions.set(email, (await ctx.cookies()).filter((c) => SESSION.test(c.name)));
 }

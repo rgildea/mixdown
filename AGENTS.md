@@ -45,6 +45,8 @@ Canonical rules for any AI coding tool (Claude Code, Cursor, Codex…). Read `PR
   users (`dev-w<N>@` / `dev2-w<N>@example.test`, `e2e/users.ts`), so never hardcode `dev@`, and never assert global
   counts (all users, all anonymous users): another worker changes them. Scope assertions to the test's own song or browser.
   A rule that can only be proved by a global count goes in a `*.serial.spec.ts` file, which runs alone after the rest.
+  `signIn()` reuses each user's first session in a worker (real magic link once); tests of the sign-in flow itself
+  use `requestMagicLink()`.
 - `npm run test:unit`: pure-function tests in `apps/web/unit/` (Playwright runner, no browser or stack needed)
 - `npm run db:test`: pgTAP RLS tests. Every new table/policy gets tests here, and confirm they FAIL
   when the policy is loosened (a test that never failed proves nothing)

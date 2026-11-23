@@ -186,15 +186,28 @@ export async function adminAddVersion(email: string, songId: string, n: number) 
  * it stays correct while other workers create users in parallel (#163).
  */
 export async function sessionUserId(ctx: BrowserContext): Promise<string | null> {
-  const parts = (await ctx.cookies())
+  return decodeSession(await ctx.cookies())?.user?.id ?? null;
+}
+
+/** The Supabase session stored in a browser's `sb-…-auth-token` cookie(s), or null. */
+export function decodeSession(cookies: { name: string; value: string }[]) {
+  const parts = cookies
     .map((c) => ({ c, m: /^sb-.+-auth-token(?:\.(\d+))?$/.exec(c.name) }))
     .filter((x) => x.m)
     .sort((a, b) => Number(a.m![1] ?? 0) - Number(b.m![1] ?? 0));
   if (!parts.length) return null;
   let raw = parts.map((x) => x.c.value).join("");
   if (raw.startsWith("base64-")) raw = Buffer.from(raw.slice(7), "base64url").toString();
-  const session = JSON.parse(raw) as { user?: { id?: string } };
-  return session.user?.id ?? null;
+  return JSON.parse(raw) as { access_token?: string; user?: { id?: string } };
+}
+
+/** Whether Supabase Auth still accepts this session (a sign-out ends all of a user's sessions). */
+export async function sessionIsLive(cookies: { name: string; value: string }[]) {
+  const token = decodeSession(cookies)?.access_token;
+  if (!token) return false;
+  const { url, anon } = localAdmin();
+  const res = await fetch(`${url}/auth/v1/user`, { headers: { apikey: anon, Authorization: `Bearer ${token}` } });
+  return res.ok;
 }
 
 /** The users holding a client grant on a song, with whether each is anonymous (admin view; assertions only). */
