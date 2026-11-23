@@ -28,3 +28,4 @@ supersedes the old one, which keeps its changelog.
 | [0013](0013-comment-edit-delete-resolve.md) | Comment edit, delete and resolve through security-definer functions; no direct update/delete grants | Proposed |
 | [0014](0014-notification-email.md) | Notification email: Postgres outbox filled by triggers, sent over SMTP by the Next.js server | Proposed |
 | [0015](0015-song-approver-and-approvals.md) | One approver per song via a personal approver link (no login); approvals log + approved pointer | Accepted (amended 2026-11-23) |
+| [0016](0016-archive-and-delete-songs.md) | Songs: hard delete (database first, then R2), archive flag, rename by column grant | Proposed |
