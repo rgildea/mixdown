@@ -130,6 +130,9 @@ mix_versions.sha256        -- hex, computed in the browser at upload (ADR 0010);
   Wording confirmed in #146's legal review.
 
 ### Later (no work now)
+- **Record an approval on the client's behalf (#178):** soften "engineers can't approve" to a confirm step for a
+  client who approved by email or in person. Its own log action (`actor_id` = the member), always labelled
+  "recorded by … for …", withdrawable by the approver. Needs an amendment here when planned (Ryan, 2026-11-23).
 - **Require sign-in for this song:** an option for engineers who want a verified approver; it would bring back an
   email-verified path, with its own ADR 0004 change.
 - **Many approvers, any one may approve:** drop `unique (song_id)` on `song_approvers`, one active link per
@@ -184,3 +187,4 @@ mix_versions.sha256        -- hex, computed in the browser at upload (ADR 0010);
 | 2026-11-23 | **Approvers are guests with a personal approver link** (first opener claims it; revoking ends access), not email sign-in. Invites section, ADR 0004 exception, `approver_invites`, `invites.kind` and the password refusal removed; receipts to the typed email planned (#171); typed email is transactional-only, account conversion opt-in; ToS shrink-wrap, marketing by a separate unticked checkbox. | Ryan in #85: keep everyone outside the studio login-free ("click, listen, approve, move on"). The sign-in path was the riskiest part of this ADR. Nothing had been built (#169 not started). PR #175. |
 | 2026-11-23 | Members refused in approve/withdraw too; atomic claim; preview function; definer hardening; trust model says plainly that a member can claim their own link anonymously and that #171 receipts should precede real clients. | Claude review on PR #175. |
 | 2026-11-23 | No-session visitors to `/a/[token]` get generic copy; the preview needs a session. | Second Claude review on PR #175: an `anon` preview would show unreleased song titles to link unfurlers. |
+| 2026-11-23 | Later: recording an approval on the client's behalf (#178). | Ryan: blocking members is right for now, but clients often approve outside Mixdown. |

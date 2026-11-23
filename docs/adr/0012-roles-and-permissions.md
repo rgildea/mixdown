@@ -39,8 +39,8 @@ and outside people never get a studio role.
 | Remove an admin, transfer ownership, billing/payouts, delete studio | ✓ | ✗ | ✗ | ✗ | ✗ |
 
 Changes from the brainstorm: **Approve is ✗ for studio roles** (ADR 0015: refused in a member's own session; a member
-claiming their own approver link anonymously is caught by the log and receipt, not prevented; "mark approved on the
-client's behalf" would be a later idea with its own record). **Commenter** is the share-link listener, not a role.
+claiming their own approver link anonymously is caught by the log and receipt, not prevented; "record an approval on the
+client's behalf" is later issue #178, with its own record). **Commenter** is the share-link listener, not a role.
 **Approver** is the ADR 0015 grant, not a workspace role.
 
 ### Studio roles
