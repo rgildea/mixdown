@@ -18,6 +18,8 @@ What a song owns today, and how it goes when the song row goes:
 | `share_links`, `song_access` grants | cascade (the link then says "no longer active") |
 | `comments` | cascade (through the song and the version) |
 | `approver_links`, `song_approvers`, `approvals` log (ADR 0015, Sprint 5) | cascade; the log's version FK is NO ACTION, which a song cascade still satisfies |
+| `email_outbox` (ADR 0014) | cascade (pending notifications for the song are dropped) |
+| `email_sends` log (ADR 0014) | kept: no foreign key to songs, so the email caps aren't reset; cleared after 30 days |
 | R2 objects `{workspace_id}/{song_id}/v{n}-{uuid}.{ext}` (ADR 0003) | nothing today |
 
 ## Decision
@@ -103,7 +105,8 @@ just deleted through RLS. The bucket token already has Object Read & Write, so n
 - pgTAP: a member deletes their song; a grantee, an approver, a non-member and anon can't: the song id is captured as
   the owner first, and afterwards the song, its versions and comments still exist, checked as the owner (a 0-row
   delete alone proves nothing); deleting removes
-  versions, share links, grants and comments; deleting a song with an approval succeeds (ADR 0015). Each fails when
+  versions, share links, grants and comments; deleting a song with an approval succeeds (ADR 0015); deleting a song with a pending
+  outbox row and a sent `email_sends` entry succeeds, the outbox row is gone and the `email_sends` entry remains (ADR 0014). Each fails when
   the policy is loosened.
 - E2E against RustFS: every object under the prefix is gone; the share link shows "This link is no longer active";
   `/listen/<id>` is not found; tamper tests: a client or another workspace calling the handler, and a cross-origin
@@ -137,3 +140,4 @@ just deleted through RLS. The bucket token already has Object Read & Write, so n
 | 2026-11-23 | Counter trigger checks membership (42501) before reading or locking the counter; existing tamper tests keep 42501; `waveform.test.sql` helpers insert at the counter. | Fourth Claude review on PR #183: BEFORE ROW triggers run ahead of RLS `with check` and CHECK constraints. |
 | 2026-11-23 | Test-runner fixtures insert via `login_as` (no bypass); out-of-order current-version test replaced, its unreachable branch removed. | Fifth Claude review on PR #183. |
 | 2026-11-23 | `share_links.test.sql` fixture and `adminAddVersion` named under the no-bypass counter; R2-failure outcome tested through a pure function. | Claude review on PR #183 after merging main. |
+| 2026-11-23 | ADR 0014's email tables added to what a song owns (outbox cascades, send log kept) with a pgTAP case; ADR 0014 amended. | Claude review on PR #183 after ADR 0014 merged. |
