@@ -53,6 +53,7 @@ test("a 300 MB WAV is scanned without freezing the tab", async ({ page }, testIn
   // What this catches: a scan that reads the file in one piece blocks the tab for the whole scan (1.4 s on a fast
   // machine, more in CI). 2 MB chunks normally pause 35-85 ms, but on CI runners chunks that overlap the 300 MB upload
   // stretch to 200-330 ms (#173: every long task fell while the upload ran, none after it), so the budget sits between.
+  // The slice size itself (a mid-sized regression this budget would miss) is pinned in unit/scan-audio.spec.ts.
   expect(maxGap).toBeLessThan(750);
 
   const songId = SONG_URL.exec(page.url())![1];

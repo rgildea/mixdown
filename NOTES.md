@@ -808,4 +808,5 @@ lined up (#2 closed).
   before #165). Diagnostic CI runs: every long task (80–210 ms) fell while the XHR upload overlapped the scan, none after
   the upload ended, so it's the runner under upload load, not the scan. Locally 35–55 ms even with all cores busy.
 - **Decided:** budget 750 ms. A scan that reads the file in one piece (the regression the test exists for) measured
-  1420 ms locally. One diagnostic run also failed at `db:start` (Docker networking on the runner), unrelated.
+  1420 ms locally. The 750 ms budget misses mid-sized slices (Claude review), so `unit/scan-audio.spec.ts` pins slices
+  at ≤ 4 MB; it fails with 64 MB. One diagnostic run also failed at `db:start` (Docker networking on the runner), unrelated.
