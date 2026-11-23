@@ -7,7 +7,8 @@ export const MAX_BODY = 2000;
 export const MAX_NAME = 80;
 
 /** The columns of a CommentRow, for every comments select (the list and the row POST returns). */
-export const COMMENT_COLUMNS = "id, at_ms, body, author_name, author_is_studio, created_at";
+export const COMMENT_COLUMNS =
+  "id, at_ms, body, author_name, author_user_id, author_is_studio, created_at, edited_at, resolved_at, resolved_by_name";
 
 export type CommentRow = {
   id: string;
@@ -16,11 +17,21 @@ export type CommentRow = {
   author_name: string;
   /** Set by the database, never from the name: the author is in the song's studio (ADR 0011, #69). */
   author_is_studio: boolean;
+  /** Who wrote it: decides who sees Edit (ADR 0013). Null once the author's account is deleted. */
+  author_user_id: string | null;
   created_at: string;
+  /** Set by the database when the author changes the text (#121). */
+  edited_at: string | null;
+  /** Set by the database when resolved (#115); null while open. */
+  resolved_at: string | null;
+  /** The resolver's display name at the time ("Resolved by R.G."). */
+  resolved_by_name: string | null;
 };
 
 /** Who the composer posts as. Never an email. */
 export type Commenter = {
+  /** The signed-in user's id (null without a session): their own comments get Edit (ADR 0013). */
+  id: string | null;
   /** The pre-filled name ("" if they've never given one). */
   name: string;
   /** Engineers post under their profile name (ADR 0011); clients under the name from their last comment. */
@@ -34,6 +45,14 @@ export type NewComment = { songId: string; versionId: string; atMs: number | nul
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** The comment text, trimmed, or the message to show. Posting and editing share it; the database checks the same. */
+export function checkBody(body: unknown): { body: string } | { error: string } {
+  const text = typeof body === "string" ? body.trim() : "";
+  if (text.length < 1) return { error: "Write a comment first." };
+  if (text.length > MAX_BODY) return { error: `Keep comments under ${MAX_BODY.toLocaleString("en-US")} characters.` };
+  return { body: text };
+}
+
 /** Validates untrusted input (the POST /api/comments body). Returns a trimmed copy, or an error message. */
 export function checkComment(input: unknown): NewComment | { error: string } {
   if (typeof input !== "object" || input === null) return { error: "Invalid comment." };
@@ -44,13 +63,43 @@ export function checkComment(input: unknown): NewComment | { error: string } {
   if (atMs !== null && (!Number.isSafeInteger(atMs) || (atMs as number) < 0 || (atMs as number) > MAX_DURATION_MS)) {
     return { error: "Invalid timestamp." };
   }
-  const text = typeof body === "string" ? body.trim() : "";
-  if (text.length < 1) return { error: "Write a comment first." };
-  if (text.length > MAX_BODY) return { error: `Keep comments under ${MAX_BODY.toLocaleString("en-US")} characters.` };
+  const text = checkBody(body);
+  if ("error" in text) return text;
   const name = typeof authorName === "string" ? authorName.trim() : "";
   if (name.length < 1) return { error: "Add your name so the engineer knows who's commenting." };
   if (name.length > MAX_NAME) return { error: `Keep your name under ${MAX_NAME} characters.` };
-  return { songId, versionId, atMs: atMs as number | null, body: text, authorName: name };
+  return { songId, versionId, atMs: atMs as number | null, body: text.body, authorName: name };
+}
+
+/** What PATCH /api/comments/:id may do (ADR 0013). */
+export type CommentChange = { action: "edit"; body: string } | { action: "resolve" } | { action: "reopen" };
+
+/** Validates untrusted input (the PATCH /api/comments/:id body). */
+export function checkCommentChange(input: unknown): CommentChange | { error: string } {
+  if (typeof input !== "object" || input === null) return { error: "Invalid request." };
+  const { action, body } = input as Record<string, unknown>;
+  if (action === "resolve" || action === "reopen") return { action };
+  if (action !== "edit") return { error: "Invalid request." };
+  const text = checkBody(body);
+  return "error" in text ? text : { action, body: text.body };
+}
+
+export function isUuid(s: string): boolean {
+  return UUID.test(s);
+}
+
+/**
+ * Which actions to show on a comment (ADR 0013; mockup A, #121/#122/#115). The database functions are the
+ * boundary; this only hides links that would fail. The author edits (not once resolved, as in the mockup), and
+ * the author or the studio (`moderator`) resolves, reopens and deletes. Never on someone else's comment for a client.
+ */
+export function commentActions(
+  c: Pick<CommentRow, "author_user_id" | "resolved_at">,
+  viewer: { id: string | null; moderator: boolean },
+): { edit: boolean; resolve: boolean; delete: boolean } {
+  const mine = viewer.id !== null && c.author_user_id === viewer.id;
+  const may = mine || viewer.moderator;
+  return { edit: mine && c.resolved_at === null, resolve: may, delete: may };
 }
 
 /** A position in the mix: 1:23, 1:02:09. Floors, so a comment made at 1:23.9 reads 1:23 (where it is). */

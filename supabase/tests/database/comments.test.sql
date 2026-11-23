@@ -72,7 +72,7 @@ select throws_ok($$ insert into public.comments (song_id, version_id, at_ms, bod
                    values ('5a000000-0000-0000-0000-00000000000a', '7a000000-0000-0000-0000-00000000000a', -1, 'x', 'C') $$,
   '23514', null, 'a negative timestamp is refused');
 
--- ---------- No edits or deletes in v1 ----------
+-- ---------- No direct edits or deletes (ADR 0013: only through the definer functions) ----------
 select throws_ok($$ update public.comments set body = 'edited' $$, '42501', null, 'comments cannot be edited');
 select throws_ok($$ delete from public.comments $$, '42501', null, 'comments cannot be deleted');
 

@@ -1,8 +1,8 @@
 # 0013. Comment changes: edit, delete and resolve through definer functions
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-23
-- Decided by: (Ryan, pending; drafted by AI for #119)
+- Decided by: Ryan, 2026-11-23 (in the project chat; drafted by AI for #119)
 
 ## Context
 Comments (ADR 0005, #46) are insert-only today: `authenticated` holds an `insert` grant on five columns and no
@@ -32,23 +32,27 @@ that checks the caller's right itself, changes only its own columns, and returns
 |---|---|---|
 | `edit_comment(comment_id, body)` | caller is the author and `can_access_song` | `body`, `edited_at = now()` |
 | `delete_comment(comment_id)` | (author and `can_access_song`) or `is_song_member` | deletes the row |
-| `resolve_comment(comment_id)` / `reopen_comment(comment_id)` | (author and `can_access_song`) or `is_song_member` | `resolved_at`, `resolved_by` (set / cleared) |
+| `resolve_comment(comment_id)` / `reopen_comment(comment_id)` | (author and `can_access_song`) or `is_song_member` | `resolved_at`, `resolved_by`, `resolved_by_name` (set / cleared) |
 
 - **New columns:** `edited_at timestamptz`, `resolved_at timestamptz`, `resolved_by uuid` (references
-  `auth.users`, `on delete set null`), all null by default and written only by these functions. A check keeps
-  `resolved_by` null whenever `resolved_at` is null.
+  `auth.users`, `on delete set null`) and `resolved_by_name text` (display text, like `author_name`: the member's
+  profile name, else the comment's `author_name` when the author resolves, else "Studio"), all null by default and
+  written only by these functions. A check keeps `resolved_by` and `resolved_by_name` null whenever `resolved_at` is
+  null. The name is stored because clients can't read the studio's profiles, and the list says "Resolved by R.G."
+  to everyone (mockup A).
 - **Function rules:** they live in `public` (PostgREST RPC), `set search_path = ''`, `revoke all … from public, anon`
   (Supabase grants execute on new public functions to `anon` directly, as `redeem_share_link` and ADR 0015 handle),
   `grant execute … to authenticated`; each
   locks the row (`select … for update`) before checking it; the body check is the same as the table's (1–2000
-  characters after trimming), so the table's own check stays the last line of defence. Errors are one
+  characters after trimming), so the table's own check stays the last line of defence. Two no-ops: saving the same text (after trimming) changes nothing and doesn't set
+  `edited_at`, and resolving a comment that is already resolved keeps its first resolver. Errors are one
   `insufficient_privilege` (42501) for "no such comment or not allowed", so a caller can't probe which comment ids exist.
 - **Nothing else changes:** `song_id`, `version_id`, `at_ms`, `author_name`, `author_user_id`, `author_is_studio`
   and `created_at` can't be changed by anyone. Moving a timecode is delete and re-post (#121 out of scope).
-- **Delete is hard** (no trash, no placeholder; #122). A comment whose author's account was deleted
+- **Delete is hard** (no trash, no placeholder; #122), for now. A comment whose author's account was deleted
   (`author_user_id` null) can no longer be edited, but members can still delete or resolve it.
 - **Song and version deletes:** today comments cascade with their song and their version (`comments.sql`). Whether
-  that changes is decided in #133 (ADR 0016, proposed alongside this one: song delete keeps the cascade, version
+  that changes is decided in #133 (ADR 0016, accepted 2026-11-23: song delete keeps the cascade, version
   delete would be refused for a version with comments).
 - **Route Handlers, not Server Actions (#72):** `PATCH /api/comments/[id]` (edit, resolve, reopen) and
   `DELETE /api/comments/[id]`, each checking same-origin and the session, then calling the function with the user's
@@ -87,3 +91,5 @@ is checked to FAIL when its rule is loosened (e.g. dropping the `can_access_song
 |---|---|---|
 | 2026-11-23 | Created (Proposed). | Sprint 4 kickoff (#12): blocks #121, #122, #115. |
 | 2026-11-23 | Execute revoked from `anon` too; song/version delete described as today's behaviour plus #133's proposal; `anon` and approver personas in the pgTAP matrix. | Claude review on PR #181. |
+| 2026-11-23 | Accepted. Ryan confirmed: (1) hard delete is OK for now; (2) other clients on the same song can't resolve comments, for now; (3) a comment whose author's account was deleted stays uneditable, and the studio can still delete or resolve it. Song/version delete bullet now points to ADR 0016 as accepted. | Ryan's review in the project chat; PR #195. |
+| 2026-11-23 | Added `resolved_by_name` (set by `resolve_comment`, cleared by `reopen_comment`). Resolving an already-resolved comment keeps the first resolver; saving unchanged text isn't an edit. | Building #115: the approved mockup shows "Resolved by R.G." to clients, who can't read profiles. PR #197. |
