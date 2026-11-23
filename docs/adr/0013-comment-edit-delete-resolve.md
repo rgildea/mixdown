@@ -37,7 +37,9 @@ that checks the caller's right itself, changes only its own columns, and returns
 - **New columns:** `edited_at timestamptz`, `resolved_at timestamptz`, `resolved_by uuid` (references
   `auth.users`, `on delete set null`), all null by default and written only by these functions. A check keeps
   `resolved_by` null whenever `resolved_at` is null.
-- **Function rules:** `set search_path = ''`, `revoke all … from public`, `grant execute … to authenticated`; each
+- **Function rules:** they live in `public` (PostgREST RPC), `set search_path = ''`, `revoke all … from public, anon`
+  (Supabase grants execute on new public functions to `anon` directly, as `redeem_share_link` and ADR 0015 handle),
+  `grant execute … to authenticated`; each
   locks the row (`select … for update`) before checking it; the body check is the same as the table's (1–2000
   characters after trimming), so the table's own check stays the last line of defence. Errors are one
   `insufficient_privilege` (42501) for "no such comment or not allowed", so a caller can't probe which comment ids exist.
@@ -45,8 +47,9 @@ that checks the caller's right itself, changes only its own columns, and returns
   and `created_at` can't be changed by anyone. Moving a timecode is delete and re-post (#121 out of scope).
 - **Delete is hard** (no trash, no placeholder; #122). A comment whose author's account was deleted
   (`author_user_id` null) can no longer be edited, but members can still delete or resolve it.
-- **Song and version deletes:** deleting a song still cascades its comments (ADR 0016, #133). Comments are never
-  deleted with a single version: ADR 0016 refuses deleting a version that has comments (#138).
+- **Song and version deletes:** today comments cascade with their song and their version (`comments.sql`). Whether
+  that changes is decided in #133 (ADR 0016, proposed alongside this one: song delete keeps the cascade, version
+  delete would be refused for a version with comments).
 - **Route Handlers, not Server Actions (#72):** `PATCH /api/comments/[id]` (edit, resolve, reopen) and
   `DELETE /api/comments/[id]`, each checking same-origin and the session, then calling the function with the user's
   session. The UI shows controls only where the matrix allows, but the functions are the boundary.
@@ -55,7 +58,9 @@ that checks the caller's right itself, changes only its own columns, and returns
 
 ### pgTAP matrix (one file, `comment_changes.test.sql`)
 Personas: author client (active grant), author client after revoke, other client on the same song, studio member,
-member of another workspace, the engineer as author of their own comment. For each function: the allowed personas
+member of another workspace, the engineer as author of their own comment, and a caller with no session (`anon`: no
+execute privilege on any of the four). When ADR 0015's `is_song_approver` ships (#169), the file gains "approver as
+author", "revoked approver as author" and "approver on someone else's comment". For each function: the allowed personas
 succeed and the others get 42501 with the row unchanged; direct `update` and `delete` on `comments` are refused for
 everyone; `edit_comment` can't change any column but `body` and `edited_at`; `resolved_by` is the caller. Each test
 is checked to FAIL when its rule is loosened (e.g. dropping the `can_access_song` part lets a revoked client edit).
@@ -81,3 +86,4 @@ is checked to FAIL when its rule is loosened (e.g. dropping the `can_access_song
 | Date | Change | Why |
 |---|---|---|
 | 2026-11-23 | Created (Proposed). | Sprint 4 kickoff (#12): blocks #121, #122, #115. |
+| 2026-11-23 | Execute revoked from `anon` too; song/version delete described as today's behaviour plus #133's proposal; `anon` and approver personas in the pgTAP matrix. | Claude review on PR #181. |
