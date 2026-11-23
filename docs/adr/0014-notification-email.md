@@ -87,8 +87,9 @@ and unsubscribe links (#79). Constraints:
    the right key it answers 202 at once and drains in `after()` (`maxDuration` 240 s), so nothing
    depends on pg_net staying connected. pg_net's request and response tables hold the key header briefly. The `net` schema
    isn't exposed through the API, but Supabase's pg_net setup grants `anon` and `authenticated` usage on it and
-   execute on `net.http_post` (for Database Webhooks, which we don't use). So the #116 migration revokes those from
-   `anon` and `authenticated`, and pgTAP asserts exactly that: `has_schema_privilege` on `net` for `usage`, and
+   execute on `net.http_post` (for Database Webhooks, which we don't use). So the #116 migration revokes `usage` on schema `net`
+   and `execute` on `net.http_get`, `net.http_post` and `net.http_delete` (whichever exist) from `anon` and
+   `authenticated`, and from `public` too if the local stack shows execute granted to PUBLIC, and pgTAP asserts exactly that: `has_schema_privilege` on `net` for `usage`, and
    `has_function_privilege` on `net.http_get`, `net.http_post` and `net.http_delete`, are false for both roles
    (checked to fail with the revoke removed; table checks added only if the local stack shows table grants). The
    grant comes from an event trigger that re-runs when pg_net is re-created, so the hosted setup step (next to the
@@ -180,3 +181,4 @@ and unsubscribe links (#79). Constraints:
 | 2026-11-23 | `email_sends` gets `id` and `claim_id`, mark failed deletes only its own group's entry; window counts only sendable rows; drain answers 202 and works in `after()`, pg_net timeout explicit; drain URL in production's Vault only (hosted dev sends none); lock ordering test uses an unlocked second row. | Second review of the batching change on PR #182. |
 | 2026-11-23 | Drain route checks the key (401) before answering 202; pg_net grants to `anon`/`authenticated` revoked and tested; window test wording matches point 3. | Third review of the batching change on PR #182. |
 | 2026-11-23 | pg_net revoke tests assert the schema usage and function privileges actually revoked; re-check step after extension changes. | Fourth review of the batching change on PR #182. |
+| 2026-11-23 | pg_net revoke list matches the tests (all net http functions, PUBLIC if granted). | Fifth review of the batching change on PR #182. |
