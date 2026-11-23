@@ -1,8 +1,8 @@
 # 0014. Notification email: an outbox in Postgres, sent over SMTP by the Next.js server
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-23
-- Decided by: (Ryan, pending; drafted by AI for #120)
+- Decided by: Ryan, 2026-11-23 (in the project chat; drafted by AI for #120)
 
 ## Context
 Sprint 4 needs one notification: **email the studio when a client comments** (#116). Sprint 5 adds approval
@@ -75,9 +75,12 @@ and unsubscribe links (#79). Constraints:
    The key is a server-only env var `EMAIL_WORKER_KEY`, read only in `src/lib/email.ts` (`import "server-only"`), like
    the R2 credentials. Each environment stores its own key in Vault once, by hand (documented next to the
    email-template paste step).
-4. **Sender.** `src/lib/email.ts` sends over **SMTP** with nodemailer: on hosted, a **separate Resend account** for
-   notifications (its own SMTP credentials and quota, not the auth-mail account from ADR 0009), Mailpit's SMTP port
-   locally (exposed in `supabase/config.toml`). Templates are plain TypeScript functions returning text and simple
+4. **Sender.** `src/lib/email.ts` sends over **SMTP** with nodemailer: on hosted, **the existing Resend account
+   that already sends auth mail** (ADR 0009) for now, with its own API key as the SMTP password so it can be revoked
+   without touching sign-in mail; Mailpit's SMTP port locally (exposed in `supabase/config.toml`). One studio can't
+   come near the free tier's 100 a day (below). **Before the public beta (#146)**, notifications move to a second
+   Resend account or the account moves to Resend's paid tier, so notifications can never use up the quota that
+   magic-link sign-in mail needs. Templates are plain TypeScript functions returning text and simple
    HTML; every client-written value (comment text, author name, song title) is HTML-escaped, and links are built
    only from ids, never from user text.
 5. **When it runs.** The window means nothing can be sent while the comment is being posted, so sending is
@@ -221,15 +224,18 @@ flowchart TD
   - `EMAIL_WORKER_KEY`: Vercel env (production; Preview only if someone drains hosted dev by hand) and Supabase
     Vault (production, with `email_drain_url` for pg_cron; local stacks get a dev key from the seed and no URL). Leaking it lets someone read pending notifications (addresses and
     comment text), so it is rotated like the R2 keys.
-  - `SMTP_HOST` / `SMTP_USER` / `SMTP_PASS` / `EMAIL_FROM`: Vercel env only.
+  - `SMTP_HOST` / `SMTP_USER` / `SMTP_PASS` / `EMAIL_FROM`: Vercel env only. For now they point at the same Resend
+    account as Supabase's auth SMTP (ADR 0009), with a notifications-only API key as `SMTP_PASS`; Supabase keeps its
+    own key. Moving to a second account before #146 changes only these values.
   - `UNSUBSCRIBE_SIGNING_KEY` (HMAC for #79's links): Vercel env only, added with #79.
 - Notifications are at least once: a server that sends but dies before mark sent leaves the lease to expire, and
   the next claim sends again. Concurrent claims don't send the same row twice: the lease, plus the sender's 4-minute deadline inside it. Acceptable for alerts.
-- Resend free tier: 100 emails/day, 3,000/month, shared by everything on the account. Notifications use a
-  **separate Resend account** (its own SMTP key and quota) so that a flood of notifications can never block
-  magic-link sign-in mail. Grouping, the 10-minute window and the 20-a-day cap per member keep a scripted client well
-  under the notification account's quota for one studio; many studios at once would need the paid tier or #79's
-  digest.
+- Resend free tier: 100 emails/day, 3,000/month, shared by everything on the account. For now notifications
+  **share the auth-mail account**: with one studio, grouping, the 10-minute window and the 20-a-day cap per member keep
+  even a scripted client far under 100 a day, so sign-in mail keeps room. The risk is that several busy studios, or
+  many members, could use up the shared quota and block magic links. So **before the public beta (#146)**
+  notifications move to a separate Resend account (its own quota) or the account moves to the paid tier; #146's
+  checklist tracks it. Many studios at once would need the paid tier or #79's digest either way.
 - Every new email kind is a trigger (or a definer function) adding outbox rows plus a template; nothing else changes.
 
 ## Changelog
@@ -254,3 +260,4 @@ flowchart TD
 | 2026-11-23 | Outcome check names `net._http_response`; re-check sentence matches it. | Ninth review on PR #182. |
 | 2026-11-23 | Activity diagram added (no change to the decision). | Ryan asked for one. |
 | 2026-11-23 | `email_sends` has no foreign key to songs: a song delete neither fails on it nor resets the caps. | Claude review on PR #183 (ADR 0016's song delete). |
+| 2026-11-23 | Accepted. Notifications use the existing Resend account (the auth-mail one, ADR 0009) with their own API key, for now; before the public beta (#146) they move to a second account or the paid tier. Point 4, Consequences and the secrets list updated. The 10-minute window, the cap of 20 a day, no email from hosted dev and #116 in Sprint 4 stand. | Ryan's review in the project chat: one studio can't come near the 100/day free quota, so a second account isn't needed yet; PR #TBD. |
