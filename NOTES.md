@@ -801,6 +801,15 @@ lined up (#2 closed).
   CPU-heavy test overlapped other workers' browsers on a 4-vCPU runner. It moved to `waveform.serial.spec.ts`; the
   serial project now runs with `workers: 1` (before, two serial files ran side by side). Also from the review: only the
   explicit `E2E_SERVER=start` (set on CI's E2E step) switches to the build, not any shell with `CI` set.
+
+### 2026-11-23: #173 flaky 300 MB upload timing test
+- **Asked (Ryan):** main's check failed after #165; flaky or real?
+- **Found:** flaky. The 250 ms main-thread budget measured 36–326 ms on the same code across the day's CI runs (main too,
+  before #165). Diagnostic CI runs: every long task (80–210 ms) fell while the XHR upload overlapped the scan, none after
+  the upload ended, so it's the runner under upload load, not the scan. Locally 35–55 ms even with all cores busy.
+- **Decided:** budget 750 ms. A scan that reads the file in one piece (the regression the test exists for) measured
+  1420 ms locally. The 750 ms budget misses mid-sized slices (Claude review), so `unit/scan-audio.spec.ts` pins slices
+  at ≤ 4 MB; it fails with 64 MB. One diagnostic run also failed at `db:start` (Docker networking on the runner), unrelated.
 ### 2026-11-22: #176 weeks become sprints
 - **Asked (Ryan):** "these aren't weeks, they're turning out to be days… they feel like sprints?" Start in Sprint 4, and
   "update the due dates to expect sprints to last 2 days".
