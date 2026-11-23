@@ -18,7 +18,7 @@ What does "approved" mean on a song that keeps getting new versions, who may app
 | 6 | **No "Request changes" button in #93.** Comments are the request. A `later` issue can design rounds. |
 | 7 | **Markers.** The share link keeps playing current. Approved gets a green **Approved** tag beside the amber **Current** tag (picker trigger and options); a version that is both shows only Approved. Song list tag: Approved / In review; status line under the song title: "Approved v3 by R.S. · Nov 21 · In review v4". |
 | 8 | **Approve step:** a confirm dialog naming the version, "approving as", and the open comment count (once resolve, #115, exists). Unresolved comments never block approval. |
-| 9 | **Withdraw:** only the approver can withdraw, back to In review; both entries stay in the history. The engineer can't clear an approval; a wrong approver is fixed by changing the approver. |
+| 9 | **Withdraw:** only the approver can withdraw, back to In review; both entries stay in the history. The engineer can't clear an approval. Changing the approver keeps it, marked as a former approver's, until a newer version is approved; a removed approver can't withdraw. |
 | 10 | **Record:** approver name and email, time, version, SHA-256 of the file. The hash is computed in the uploader's browser next to the peaks (ADR 0010), so audio never goes through the server; it is the engineer's browser that vouches for it. |
 | 11 | **Emails** (built after the email ADR, #120): the engineer on approve and withdraw; the approver on invite and when the version they'd approve changes ("v4 is ready for your approval"). |
 | 12 | **Words:** "Approve", "Approved", "In review". "Final" only in the confirm text; no "sign-off" in the app. |

@@ -22,11 +22,13 @@ song_approvers (song_id → songs, user_id → auth.users, display_name, invited
                 primary key (song_id, user_id))
 -- unique (song_id) for now: one approver per song. Dropping it is the "many approvers" change.
 
-approvals (id, song_id, version_id, user_id, display_name,
+approvals (id, song_id → songs, version_id null, user_id, approver_email, display_name,
            action check (action in ('approve','withdraw','approver_invited','approver_removed')),
-           file_sha256, created_at,
-           foreign key (song_id, version_id) references mix_versions (song_id, id))
--- append-only: no update or delete grants for anyone.
+           file_sha256 null, actor_id, created_at,
+           foreign key (song_id, version_id) references mix_versions (song_id, id),
+           check ((action in ('approve','withdraw')) = (version_id is not null)))
+-- append-only and written ONLY by the definer functions below: no insert, update or delete grant
+-- for anon or authenticated. song_approvers has no direct write grant either.
 
 songs.approved_version_id  -- nullable, composite FK to mix_versions (song_id, id), like current_version_id
 mix_versions.sha256        -- hex, computed in the browser at upload (ADR 0010); nullable for old rows
@@ -42,15 +44,21 @@ mix_versions.sha256        -- hex, computed in the browser at upload (ADR 0010);
   `public.withdraw_approval(song_id)`), not policies. Approve takes the version the approver saw and refuses unless
   the caller is the song's approver and `version_id` is still `current_version_id`, read with `select … for update`
   so a concurrent upload or "make current" can't slip in between (the UI then says "A new version is current. Listen
-  to it first."). Withdraw succeeds only for the user on the latest `approve` row, and only while that approval is the
-  song's approved version. Each writes the log row (with the version's `sha256`) and sets or clears
+  to it first."). Withdraw succeeds only for the user on the latest `approve` row, only while they are still the song's
+  approver, and only while that approval is the song's approved version. A removed approver can't withdraw. Each writes the log row (with the version's `sha256`) and sets or clears
   `songs.approved_version_id`. Members keep their column grant on `current_version_id` only; nobody gets a
   grant on `approved_version_id`.
+- **Approver changes go through definer functions too:** `invite_approver` (below) and
+  `public.remove_approver(song_id)` (members of the song's studio), each writing `approver_invited` /
+  `approver_removed` in the same transaction as the `song_approvers` change. `actor_id` records who did it.
 - **Engineers can't approve.** A studio member who is also invited as approver is refused (no self-approval).
 - **Trust model.** The engineer chooses the approver, so an engineer could invite a second address they control. The
-  control is the record, not a lock: every approver invite and removal is logged in `approvals`, the log names who
-  approved, and the UI marks an approval by someone who is no longer the approver ("approved by R.S., former
-  approver"). A new approver can't withdraw an approval they didn't make.
+  control is the record, not a lock: every approver invite and removal is logged in `approvals`, and each row stores
+  the approver's verified email (copied from `auth.users` inside the function, not the engineer-typed display name), and the UI marks an approval by someone who is no longer the approver ("approved by R.S., former
+  approver"). A new approver can't withdraw an approval they didn't make, and the engineer can't clear it:
+  a wrong approval stays until a newer version is approved, marked as a former approver's.
+- **Who reads the log.** Studio members read every column, including `approver_email`. Share-link listeners and the
+  approver read the song's status and display names only, through a definer function, never the email (pgTAP).
 
 ### Invites (amends ADR 0004)
 ADR 0004 says inviting = allowlisting **and** creating the account in one step, because an allowlisted email with no
@@ -92,6 +100,9 @@ Either way:
 - **Only a pointer, no log:** loses the history (approved, withdrawn, re-approved) that the record needs.
 
 ## Consequences
+- pgTAP also proves: a direct insert into `approvals` or `song_approvers` as an approver or a member is refused;
+  `remove_approver` writes its log row; a removed approver's `withdraw_approval` is refused; a listener can't read
+  `approver_email`. Each fails when its grant or check is loosened.
 - First non-studio permanent accounts. Tests must prove an approver can't create a workspace, upload, set current,
   see other songs, or approve a version that isn't current (pgTAP), and that password signup for an allowlisted
   email is refused through the raw Auth API (E2E, like `invites.spec.ts`). Confirm each test fails when its rule is
@@ -111,3 +122,4 @@ Either way:
 | 2026-11-22 | Invites: option A (refuse password signups in the guard trigger) chosen over B (service-role admin module). | Ryan: keeps the app free of the service-role key; Mixdown only uses magic links. |
 | 2026-11-22 | Accepted. Changing the approver keeps the existing approval; the new approver approves from the current version on. | Ryan: an approval is a fact about a version. |
 | 2026-11-22 | Approve takes the version id and locks the current pointer; withdraw only by the approver who approved; approver invites/removals logged and the trust model stated; approver read paths named; invite kind conflicts defined; option A's precondition made a story acceptance criterion. | Claude review on PR #162 (findings 1, 2, 4, 5). |
+| 2026-11-22 | Log written only by definer functions (`remove_approver` added); event rows have no version (FK on song, check); verified email stored, members-only; removed approvers can't withdraw. | Second Claude review on PR #162. |
