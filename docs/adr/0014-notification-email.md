@@ -112,6 +112,63 @@ and unsubscribe links (#79). Constraints:
 7. **Unsubscribe (#79, shape only):** an HMAC-signed token per user and kind in each email, checked by a Route
    Handler that changes only that user's setting. No sign-in needed; a token can't touch anyone else.
 
+### Activity diagram
+One client comment, from the post to the engineer's inbox. Each lane is where the step runs.
+
+```mermaid
+flowchart TD
+  subgraph App["Next.js: comment Route Handler"]
+    A1([Client posts a comment]) --> A2["Insert into comments with the client's session"]
+  end
+
+  subgraph DB1["Postgres: same transaction as the comment"]
+    A2 --> T1{"author_is_studio?"}
+    T1 -- yes --> T0([No email])
+    T1 -- no --> T2["After-insert trigger adds one email_outbox row per workspace member"]
+    T2 --> A3(["Comment saved, response returned; nothing is sent"])
+  end
+
+  subgraph Cron["Postgres: pg_cron, every minute"]
+    C1([Tick]) --> C2{"email_drain_url in Vault?"}
+    C2 -- "no (local, hosted dev)" --> C0([Do nothing])
+    C2 -- "yes (production)" --> C3["pg_net POSTs /api/email/drain with the key, 10 s timeout"]
+  end
+
+  subgraph Drain["Next.js: drain Route Handler"]
+    C3 --> D1{"Key matches EMAIL_WORKER_KEY?"}
+    D1 -- no --> D0(["401, no RPC"])
+    D1 -- yes --> D2["202 at once; the rest runs in after(), maxDuration 240 s"]
+    D2 --> D3["RPC email_claim_batch(key, limit)"]
+  end
+
+  subgraph Claim["Postgres: email_claim_batch (definer)"]
+    D3 --> K1{"Key matches the Vault secret?"}
+    K1 -- no --> K0([Return nothing])
+    K1 -- yes --> K2["pg_advisory_xact_lock: claims run one at a time"]
+    K2 --> K3["Drop rows whose recipient left the workspace"]
+    K3 --> K4["Hold back a recipient and song if the oldest sendable row is under 10 min old (window), they were mailed under 10 min ago (gap), or the recipient had 20 emails in 24 h (cap)"]
+    K4 --> K5["Lock up to p_limit sendable rows: skip locked, past next_attempt_at, no active lease"]
+    K5 --> K6["Set a 5-min lease and claim_id, attempts + 1; write one email_sends entry per recipient and song"]
+    K6 --> K7["Return groups: address and each comment's current text"]
+  end
+
+  subgraph Send["Next.js: sender in src/lib/email.ts"]
+    K7 --> S1{"More groups, and under 4 min since the claim?"}
+    S1 -- no --> S9(["Stop; unsent groups wait for their lease to expire"])
+    S1 -- yes --> S2["Render the template (HTML-escaped), send over SMTP: Resend on production, Mailpit locally"]
+    S2 --> S3{"Sent?"}
+    S3 -- yes --> M1["email_mark_sent(key, claim_id, ids)"]
+    S3 -- no --> M2["email_mark_failed(key, claim_id, ids, send_id, error)"]
+    M1 --> S1
+    M2 --> S1
+  end
+
+  subgraph Mark["Postgres: mark functions, only if claim_id still matches"]
+    M1 -.-> P1["Set sent_at on the rows"]
+    M2 -.-> P2["Clear the lease, next_attempt_at = now + 2^attempts min, delete that group's email_sends entry; give up after 5 attempts"]
+  end
+```
+
 ### Tests
 - pgTAP: `authenticated`, `anon` and an active grantee can't read or write `email_outbox` or `email_sends`; the worker functions
   return nothing with a wrong or missing key; a client comment adds one row per studio member and a studio comment
@@ -192,3 +249,4 @@ and unsubscribe links (#79). Constraints:
 | 2026-11-23 | Positive job-owner check reads `cron.job` by name and has its own failing case. | Seventh review of the batching change on PR #182. |
 | 2026-11-23 | Job-owner privilege check replaced by a production outcome check (cron run succeeded, 202). | Eighth review of the batching change on PR #182: a privilege check can pass vacuously. |
 | 2026-11-23 | Outcome check names `net._http_response`; re-check sentence matches it. | Ninth review on PR #182. |
+| 2026-11-23 | Activity diagram added (no change to the decision). | Ryan asked for one. |
