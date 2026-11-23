@@ -37,7 +37,7 @@ and unsubscribe links (#79). Constraints:
 3. **Worker functions, gated by a key.** `email_claim_batch(p_key text, p_limit int)` and
    `email_mark_sent(p_key, claim_id, id)` / `email_mark_failed(p_key, claim_id, id, error)` are definer functions callable by
    `authenticated` and `anon`, but they do nothing unless `p_key` matches the `email_worker_key` secret in Supabase
-   Vault. Claim starts with `pg_advisory_xact_lock` on one constant, so claims run one after another and each sees
+   Vault. After checking the key (so wrong-key calls never queue behind it), claim takes `pg_advisory_xact_lock` on one constant, so claims run one after another and each sees
    the leases and log entries the previous one committed (a claim is a few short queries, so one global lock costs
    little). It then filters out held rows (below) and rows with an active lease, then locks up to `p_limit` of the
    rest (`for update skip locked`, `attempts + 1` only on rows it returns, so held rows never use up attempts or fill
@@ -50,7 +50,9 @@ and unsubscribe links (#79). Constraints:
    comment's `after()`, or the drain) from re-sending in-flight rows or getting past the caps. Mark failed clears the
    lease so the row is retried. Both marks act only on rows whose `claim_id` still matches, so a worker whose lease
    ran out can't mark or free rows a later claim now holds. The sender sets nodemailer's connection, greeting and
-   socket timeouts to 60 seconds, well inside the lease. A failed send's log entry stays, so a failing send still counts toward the caps. A lease that
+   socket timeouts to 60 seconds, and starts no send later than 4 minutes after its claim: rows it hasn't reached are
+   left for their lease to expire and the next claim to take. The drain route's `maxDuration` is 240 seconds, so a
+   worker never outlives its lease. A failed send's log entry stays, so a failing send still counts toward the caps. A lease that
    expires (the server died mid-send) frees its rows for the next claim. Claim also drops (marks sent without sending) rows whose recipient is **no longer a
    member** of the song's workspace, and it **holds back** a recipient and song mailed in the last 10 minutes, and a
    recipient (user or typed email, so approver receipts are capped too) already sent 20 notification emails in the
@@ -86,8 +88,9 @@ and unsubscribe links (#79). Constraints:
   rows and holds back the same recipient and song while the first is unmarked; a grouped email of many comments
   counts once toward the daily cap; an expired lease frees its rows; a mark with a stale `claim_id` changes nothing; held rows keep their attempts and don't fill `p_limit`; a
   deleted comment leaves no row; a removed member's rows are dropped. Each fails when loosened.
-- Concurrency (a `*.serial.spec.ts` E2E): parallel claims for the same recipient and song return rows to only one
-  of them. Fails without the advisory lock.
+- Concurrency, deterministic in pgTAP: inside one transaction, a claim with the right key leaves this backend holding
+  the advisory lock (`pg_locks`), and a wrong-key claim doesn't take it. Fails without the lock.
+- Unit: the sender starts no send past its 4-minute deadline.
 - Unit: a comment containing HTML renders escaped.
 - E2E against Mailpit: a client comments, the engineer's inbox has the email with the right song and timecode; the
   email contains no `/s/` or R2 URL.
@@ -112,7 +115,7 @@ and unsubscribe links (#79). Constraints:
   - `SMTP_HOST` / `SMTP_USER` / `SMTP_PASS` / `EMAIL_FROM`: Vercel env only.
   - `UNSUBSCRIBE_SIGNING_KEY` (HMAC for #79's links): Vercel env only, added with #79.
 - Notifications are at least once: a server that sends but dies before mark sent leaves the lease to expire, and
-  the next claim sends again. Concurrent claims never send the same row twice (the lease). Acceptable for alerts.
+  the next claim sends again. Concurrent claims don't send the same row twice: the lease, plus the sender's 4-minute deadline inside it. Acceptable for alerts.
 - Resend free tier: 100 emails/day, 3,000/month, shared by everything on the account. Notifications use a
   **separate Resend account** (its own SMTP key and quota) so that a flood of notifications can never block
   magic-link sign-in mail. Grouping, the 10-minute gap and the 20-a-day cap per member keep a scripted client well
@@ -129,3 +132,4 @@ and unsubscribe links (#79). Constraints:
 | 2026-11-23 | Caps counted from an `email_sends` log that comment deletes can't touch; held rows filtered before the batch limit and never use attempts; typed-email recipients capped too. | Third Claude review on PR #182. |
 | 2026-11-23 | Claimed rows get a 5-minute lease and claim writes the `email_sends` entry (one per email), so a concurrent claim can't re-send in-flight rows or get past the caps; `email_sends` grants and claim-run retention stated. | Fourth Claude review on PR #182: row locks end when the claim RPC returns. |
 | 2026-11-23 | Claims serialised with an advisory lock; marks take the `claim_id` so a stale worker can't touch re-claimed rows; SMTP timeouts inside the lease; daily cap is a rolling 24 hours; `email_sends` grant tests. | Fifth Claude review on PR #182: simultaneous claims couldn't see each other's uncommitted entries. |
+| 2026-11-23 | Sender stops starting sends 4 minutes after its claim, drain `maxDuration` 240 s; lock taken after the key check; lock test made deterministic (`pg_locks`). | Sixth Claude review on PR #182. |
