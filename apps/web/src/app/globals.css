@@ -48,6 +48,7 @@
   --success-surface: #15241b;
 
   --shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --scrim: rgba(0, 0, 0, 0.6); /* behind a modal dialog (#25) */
 }
 
 @media (prefers-color-scheme: light) {
@@ -89,6 +90,7 @@
     --success-surface: #e6f2ea;
 
     --shadow-popover: 0 8px 24px rgba(26, 24, 21, 0.12);
+    --scrim: rgba(26, 24, 21, 0.35);
   }
 }
 
@@ -122,6 +124,7 @@
   --color-danger-line: var(--danger-line);
   --color-success: var(--success);
   --color-success-surface: var(--success-surface);
+  --color-scrim: var(--scrim);
 
   --shadow-popover: var(--shadow-popover);
 

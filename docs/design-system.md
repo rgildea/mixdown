@@ -71,6 +71,7 @@ check the theme.
 | `danger-line` | `#6b2e26` | `#eba79d` | Drop zone with a bad file |
 | `success` | `#9fd4b3` | `#245a3c` | Text on `success-surface` |
 | `success-surface` | `#15241b` | `#e6f2ea` | Success alerts (link sent, link copied) |
+| `scrim` | black 60% | `#1a1815` 35% | Behind a modal dialog (#25) |
 
 The design system also defines tokens for features that don't exist yet (
 `waveform-hover`, `waveform-range`, `approved`, `approved-surface`, `approved-line`). Add each to
@@ -151,7 +152,7 @@ replacing it.
 (Create song and upload, Create share link, Listen, New song; Try again when recovering is the view's
 main action). `secondary` is every other button (Copy link). `danger` (`danger-surface`, `danger-line` ring,
 `danger-strong` text; never a solid red block) confirms a destructive action after the user asked for it (Delete in a
-comment's confirm strip, #122). `ghost` is for toolbars. `link` and `danger-link` are inline actions (Sign out, Back to
+comment's confirm strip, #122; Delete song… and the delete dialog's Delete song, #25). `ghost` is for toolbars. `link` and `danger-link` are inline actions (Sign out, Back to
 songs, Revoke); `subtle-link` is the quieter link for a row of actions under each item (a comment's Edit · Resolve). Labels are verb first, sentence case, 1–3 words.
 
 **Waveform player** (`src/components/waveform-player.tsx`): bars sit in a `surface-sunken` well;
@@ -180,6 +181,14 @@ cancels. In the list, a comment's time is a seek button in the same pill style; 
 name (`rounded-control`, `surface-raised`, `text-xs font-medium` `subtle`, 1px `line` ring: the neutral StatusBadge
 look). It comes from `comments.author_is_studio`, set by the database (ADR 0011), never from the name. An engineer's
 "Posting as" line links to their profile instead of offering "Change name".
+
+**Confirm dialog** (`src/app/songs/[id]/delete-song.tsx`, #25, mockup A). A native `<dialog>` opened with
+`showModal()` (focus trap and Esc for free): `surface-raised`, `line-strong` border, `rounded-card`, `shadow-popover`,
+over a `scrim` backdrop (new token: black 60% dark, warm 35% light). Title "Delete {title}?", one `muted` line, a
+bordered list of what goes (counts left, `subtle` notes right), then a "Type {title} to confirm" field (case-sensitive,
+spaces around ignored). Buttons right-aligned: `secondary` Cancel and a `danger` action, enabled only on a match;
+"Deleting…" with everything disabled while it runs. Under 640px it's a bottom sheet: full width, square bottom
+corners, buttons stacked full-width with the action on top. A song's "Delete this song" row is the page's last `Card`.
 
 **Comment actions** (`src/components/comment-item.tsx`, ADR 0013, #121/#122/#115, mockup A). Under each comment's body,
 `subtle-link` buttons Edit · Resolve (Reopen when resolved) and a `danger-link` Delete, only where the viewer may:
