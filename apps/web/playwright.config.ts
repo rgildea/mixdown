@@ -17,7 +17,12 @@ export default defineConfig({
     // A trace only for a test that failed once in CI (the retry records it), for the uploaded report.
     trace: process.env.CI ? "on-first-retry" : "off",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    { name: "chromium", testIgnore: /\.serial\.spec\.ts$/, use: { ...devices["Desktop Chrome"] } },
+    // Tests that assert GLOBAL counts (all anonymous users). They run after "chromium" has finished, when no
+    // other worker is creating users. Run one alone with `--project serial --no-deps`.
+    { name: "serial", testMatch: /\.serial\.spec\.ts$/, dependencies: ["chromium"], use: { ...devices["Desktop Chrome"] } },
+  ],
   webServer: {
     command: "npm run dev",
     url: "http://localhost:3000",

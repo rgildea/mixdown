@@ -1,39 +1,10 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
+import { clientPage, engineerShares, withoutCookie } from "./share";
 import { adminActiveLinkCount, adminDeleteUser, adminGrantCount, adminSongGrants, sessionUserId } from "./tamper";
-import { DEV, DEV2 } from "./users";
+import { DEV2 } from "./users";
 
 // The client side of share links (ADR 0005, issue #44): no account, one click, then listen.
-
-/** Request headers minus the cookie, so a replay carries the replaying browser's session instead. */
-const withoutCookie = (h: Record<string, string>) =>
-  Object.fromEntries(Object.entries(h).filter(([k]) => k.toLowerCase() !== "cookie"));
-
-function wav(seconds: number): Buffer {
-  const data = 44100 * 4 * seconds;
-  const b = Buffer.alloc(44 + data);
-  b.write("RIFF", 0); b.writeUInt32LE(36 + data, 4); b.write("WAVE", 8);
-  b.write("fmt ", 12); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(2, 22);
-  b.writeUInt32LE(44100, 24); b.writeUInt32LE(44100 * 4, 28); b.writeUInt16LE(4, 32); b.writeUInt16LE(16, 34);
-  b.write("data", 36); b.writeUInt32LE(data, 40);
-  return b;
-}
-
-/** Engineer uploads a song and creates a share link; returns the song page URL and the share path. */
-async function engineerShares(page: Page, title: string) {
-  await signIn(page, DEV);
-  await page.goto("/songs/new");
-  await page.getByLabel("Title").fill(title);
-  await page.getByLabel(/Client/).fill("C.S.");
-  await page.getByLabel("Mix").setInputFiles({ name: "client mix.wav", mimeType: "audio/wav", buffer: wav(6) });
-  await page.getByRole("button", { name: "Create song and upload" }).click();
-  await expect(page).toHaveURL(/\/songs\/[0-9a-f-]{36}$/, { timeout: 30_000 });
-  const panel = page.getByRole("region", { name: "Share with client" });
-  await panel.getByRole("button", { name: "Create share link" }).click();
-  const field = panel.getByLabel("Share link");
-  await expect(field).toHaveValue(/\/s\//);
-  return { songUrl: page.url(), sharePath: new URL(await field.inputValue()).pathname };
-}
 
 /**
  * Records every inline error (ErrorText) that renders on the page, even for one frame (#62: a bogus
@@ -50,11 +21,6 @@ async function watchErrorFlash(page: Page) {
     }).observe(document.body, { childList: true, subtree: true, characterData: true });
   });
   return seen;
-}
-
-async function clientPage(browser: Browser) {
-  const ctx = await browser.newContext(); // no cookies: a stranger's browser
-  return { ctx, page: await ctx.newPage() };
 }
 
 test("a client opens the link, clicks Listen and the mix plays, with no account", async ({ page, browser }) => {
@@ -188,37 +154,6 @@ test("loading the link has no side effects, even for someone already signed in",
   expect(await adminSongGrants(songId)).toEqual([{ userId: otherId, anonymous: false }]);
   expect(await sessionUserId(other)).toBe(otherId); // same session, not swapped for an anonymous one
   await other.close();
-});
-
-test("the redeem action never creates users: replayed without a session it is refused", async ({ page, browser }) => {
-  const { songUrl, sharePath } = await engineerShares(page, `Replay redeem ${Date.now()}`);
-  const songId = songUrl.split("/").pop()!;
-  const { ctx, page: client } = await clientPage(browser);
-
-  // Capture the real redeem Server Action request from a normal client click.
-  let captured: { url: string; headers: Record<string, string>; body: string } | null = null;
-  client.on("request", (r) => {
-    if (r.method() === "POST" && r.headers()["next-action"] && !captured) {
-      captured = { url: r.url(), headers: r.headers(), body: r.postData() ?? "" };
-    }
-  });
-  await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
-  await expect(client).toHaveURL(/\/listen\//);
-  expect(captured).not.toBeNull();
-
-  // Replay it from a browser with no cookies: no session → refused, and no anonymous user is created.
-  const stranger = await browser.newContext();
-  const grantsBefore = await adminGrantCount(songId);
-  const headers = withoutCookie(captured!.headers);
-  const res = await stranger.request.post(captured!.url, { headers, data: captured!.body });
-  // A created user would come back as a session cookie, and could only use it by redeeming the link.
-  expect(await sessionUserId(stranger), "the replayed action must not create an anonymous user").toBeNull();
-  expect(res.headersArray().filter((h) => h.name.toLowerCase() === "set-cookie" && /sb-.+-auth-token/.test(h.value))).toEqual([]);
-  expect(await adminGrantCount(songId)).toBe(grantsBefore);
-  expect(await res.text()).toContain("listening session");
-  await stranger.close();
-  await ctx.close();
 });
 
 test("engineer Server Actions refuse an anonymous session (with a positive control)", async ({ page, browser }) => {

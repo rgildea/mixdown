@@ -151,9 +151,9 @@ Run from the repo root.
 - E2E runs against `next dev` (Playwright's `webServer`), not the production build from the step before.
 - E2E runs with 3 workers. Each worker uses its own pair of users (`dev-w0@example.test`, `dev2-w0@example.test`, …),
   created by the E2E global setup, so parallel tests don't share sessions, songs or the one-email-per-second limit.
-  Supabase Realtime isn't started (the app doesn't use it).
-- "Checks, build, pgTAP and E2E" should be a required check on `main` (Settings → Branches); until it is,
-  a red PR can still be merged.
+  Tests that must count ALL anonymous users go in `*.serial.spec.ts`: the `serial` Playwright project runs them
+  after every parallel test has finished. Supabase Realtime isn't started (the app doesn't use it).
+- "Checks, build, pgTAP and E2E" is a required check on `main` (ruleset); renaming the job means updating the ruleset.
 
 ## Troubleshooting
 - **"Docker isn't running":** start OrbStack or Docker Desktop.

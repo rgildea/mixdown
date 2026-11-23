@@ -1,0 +1,40 @@
+import { expect, type Browser, type Page } from "@playwright/test";
+import { signIn } from "./mailpit";
+import { DEV } from "./users";
+
+// Shared by the share-link specs (client-share.spec.ts and client-share.serial.spec.ts).
+
+/** Request headers minus the cookie, so a replay carries the replaying browser's session instead. */
+export const withoutCookie = (h: Record<string, string>) =>
+  Object.fromEntries(Object.entries(h).filter(([k]) => k.toLowerCase() !== "cookie"));
+
+export function wav(seconds: number): Buffer {
+  const data = 44100 * 4 * seconds;
+  const b = Buffer.alloc(44 + data);
+  b.write("RIFF", 0); b.writeUInt32LE(36 + data, 4); b.write("WAVE", 8);
+  b.write("fmt ", 12); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(2, 22);
+  b.writeUInt32LE(44100, 24); b.writeUInt32LE(44100 * 4, 28); b.writeUInt16LE(4, 32); b.writeUInt16LE(16, 34);
+  b.write("data", 36); b.writeUInt32LE(data, 40);
+  return b;
+}
+
+/** Engineer uploads a song and creates a share link; returns the song page URL and the share path. */
+export async function engineerShares(page: Page, title: string) {
+  await signIn(page, DEV);
+  await page.goto("/songs/new");
+  await page.getByLabel("Title").fill(title);
+  await page.getByLabel(/Client/).fill("C.S.");
+  await page.getByLabel("Mix").setInputFiles({ name: "client mix.wav", mimeType: "audio/wav", buffer: wav(6) });
+  await page.getByRole("button", { name: "Create song and upload" }).click();
+  await expect(page).toHaveURL(/\/songs\/[0-9a-f-]{36}$/, { timeout: 30_000 });
+  const panel = page.getByRole("region", { name: "Share with client" });
+  await panel.getByRole("button", { name: "Create share link" }).click();
+  const field = panel.getByLabel("Share link");
+  await expect(field).toHaveValue(/\/s\//);
+  return { songUrl: page.url(), sharePath: new URL(await field.inputValue()).pathname };
+}
+
+export async function clientPage(browser: Browser) {
+  const ctx = await browser.newContext(); // no cookies: a stranger's browser
+  return { ctx, page: await ctx.newPage() };
+}

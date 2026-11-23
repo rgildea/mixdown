@@ -113,6 +113,19 @@ export async function adminInvite(email: string) {
   if (!res.ok) throw new Error(`invite failed: ${res.status} ${await res.text()}`);
 }
 
+/**
+ * Anonymous users in the whole database (admin view). A GLOBAL count: other workers change it, so use it
+ * only in *.serial.spec.ts, which runs alone after the parallel tests (playwright.config.ts).
+ */
+export async function adminAnonymousUserCount() {
+  const { url, key } = localAdmin();
+  const res = await fetch(`${url}/auth/v1/admin/users?per_page=1000`, {
+    headers: { apikey: key, Authorization: `Bearer ${key}` },
+  });
+  const { users } = (await res.json()) as { users: { is_anonymous?: boolean }[] };
+  return users.filter((u) => u.is_anonymous).length;
+}
+
 /** Number of client grants on a song (admin view; test assertions only). */
 export async function adminGrantCount(songId: string) {
   const { url, key } = localAdmin();

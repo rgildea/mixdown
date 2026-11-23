@@ -13,7 +13,7 @@ export default async function globalSetup(config: FullConfig) {
   const emails = Array.from({ length: config.workers }, (_, i) => Object.values(workerUsers(i))).flat();
   try {
     execFileSync("node", ["scripts/dev-seed-users.mjs", ...emails], { cwd: root, stdio: "inherit" });
-  } catch {
-    throw new Error("Local Supabase isn't running. Run `npm run db:start` from the repo root.");
+  } catch (e) {
+    throw new Error("Seeding E2E users failed (output above). Is the local stack running? `npm run db:start`", { cause: e });
   }
 }
