@@ -23,7 +23,7 @@ and unsubscribe links (#79). Constraints:
 1. **Outbox.** `private.email_outbox` (no grants to `anon` or `authenticated`): `id`, `kind` (`client_commented`
    now; `approval_*` in #171), `recipient_user_id` *or* `recipient_email` (one of the two, by check; the email form is
    for the approver receipts), `song_id` (FK, `on delete cascade`), `comment_id` (FK, `on delete cascade`: a deleted
-   comment takes its pending mail with it; this relies on hard delete, ADR 0013), `created_at`, `sent_at`, `attempts`,
+   comment takes its pending mail with it; this relies on hard delete, ADR 0013), `created_at`, `sent_at`, `attempts`, `next_attempt_at`,
    `claimed_until` and `claim_id` (a lease, point 3), `last_error`. No comment text. Emails are also logged in
    `private.email_sends` (no grants to `anon` or `authenticated`): **one entry per email**, not per comment
    (recipient, song, kind, `sent_at`; no foreign key to comments). Claim writes it when it hands out an email (point 3)
@@ -48,16 +48,20 @@ and unsubscribe links (#79). Constraints:
    row for the next email. Because the row locks end when the claim call returns (each RPC is its own transaction),
    the lease and the log entry written at claim are what stop a second claim running at the same time (an
    overlapping drain run, or a manual drain call) from re-sending in-flight rows or getting past the caps. Mark failed clears the
-   lease so the row is retried. Both marks act only on rows whose `claim_id` still matches, so a worker whose lease
+   lease and sets `next_attempt_at = now() + 2^attempts minutes` (2, 4, 8, 16 minutes, so 5 attempts span about
+   half an hour and ride out a short SMTP outage); claim skips rows before their `next_attempt_at`. Both marks act only on rows whose `claim_id` still matches, so a worker whose lease
    ran out can't mark or free rows a later claim now holds. The sender sets nodemailer's connection, greeting and
    socket timeouts to 60 seconds, and starts no send later than 4 minutes after its claim: rows it hasn't reached are
    left for their lease to expire and the next claim to take. The drain route's `maxDuration` is 240 seconds, so a
-   worker never outlives its lease. A failed send's log entry stays, so a failing send still counts toward the caps. A lease that
+   worker never outlives its lease. Mark failed deletes the claim's `email_sends` entry, so an email that never went out doesn't use up the caps; the
+   backoff and the 5-attempt limit stop a failing address from being retried quickly. A lease that
    expires (the server died mid-send) frees its rows for the next claim. Claim also drops (marks sent without sending) rows whose recipient is **no longer a
    member** of the song's workspace. It **holds back** a recipient and song until the oldest unsent row for them is
    10 minutes old: this is the **batching window**. A client's first comment opens it, and everything they post
    before it closes goes out as one email, so one review session is one email, not five (Ryan, 2026-11-23). The next
-   comment after a send opens a new window. It also holds back a
+   comment after a send opens a new window. Claim still also holds back a recipient and song **mailed in the last 10
+   minutes** (counted from `email_sends`), so a group split by `p_limit`, a retried row or a row freed by an expired
+   lease can't produce emails less than 10 minutes apart. It also holds back a
    recipient (user or typed email, so approver receipts are capped too) already sent 20 notification emails in the
    last 24 hours (a rolling window, so no time zone question),
    counted from `email_sends`; held rows go out in the next allowed email. The window length is one constant in
@@ -78,7 +82,9 @@ and unsubscribe links (#79). Constraints:
    retries failures and sends rows held by the daily cap once it allows. The comment Route Handler doesn't send at
    all, so posting is exactly as fast as today and can't fail on email. Rows give up after 5 attempts. Previews sit
    behind Vercel Deployment Protection, so the schedule targets production only. #79's daily digest uses the same
-   route. Locally pg_cron isn't scheduled; E2E backdates the rows and calls the drain route itself.
+   route. The job is created by a migration and runs everywhere, but its command reads `email_drain_url` from Vault
+   and does nothing when it's absent; only production stores it (by hand, with the key), so local stacks and any
+   other project never call out. E2E backdates the rows and calls the drain route itself.
 6. **Content.** Song title, then for each new comment its version, timecode, first 500 characters and author's display name, and a
    link to the song page, which needs the engineer's sign-in. No audio or share links, no recipient list.
 7. **Unsubscribe (#79, shape only):** an HMAC-signed token per user and kind in each email, checked by a Route
@@ -93,8 +99,13 @@ and unsubscribe links (#79). Constraints:
   rows and holds back the same recipient and song while the first is unmarked; a grouped email of many comments
   counts once toward the daily cap; an expired lease frees its rows; a mark with a stale `claim_id` changes nothing; held rows keep their attempts and don't fill `p_limit`; a
   deleted comment leaves no row; a removed member's rows are dropped. Each fails when loosened.
-- Concurrency, deterministic in pgTAP: inside one transaction, a claim with the right key leaves this backend holding
-  the advisory lock (`pg_locks`), and a wrong-key claim doesn't take it. Fails without the lock.
+- Concurrency, in pgTAP: a claim with the right key holds the advisory lock (`pg_locks`), and a wrong-key claim
+  doesn't take it. Ordering, with dblink in a pgTAP file that commits its own fixtures and cleans up: session A claims
+  inside an open transaction; session B's claim, sent asynchronously (`dblink_send_query`), is still waiting; after A
+  commits, B returns none of A's recipient and song. Fails if the lock is taken after the reads, or not at all.
+- pgTAP: a row that just failed isn't claimable before its `next_attempt_at` and is after; a failed send leaves no
+  `email_sends` entry; claim holds back a recipient and song mailed under 10 minutes ago even when the window of
+  newer rows has closed.
 - Unit: the sender starts no send past its 4-minute deadline.
 - Unit: a comment containing HTML renders escaped.
 - E2E against Mailpit: a client posts three comments, the test backdates them past the window and calls the drain
@@ -143,3 +154,4 @@ and unsubscribe links (#79). Constraints:
 | 2026-11-23 | Claims serialised with an advisory lock; marks take the `claim_id` so a stale worker can't touch re-claimed rows; SMTP timeouts inside the lease; daily cap is a rolling 24 hours; `email_sends` grant tests. | Fifth Claude review on PR #182: simultaneous claims couldn't see each other's uncommitted entries. |
 | 2026-11-23 | Sender stops starting sends 4 minutes after its claim, drain `maxDuration` 240 s; lock taken after the key check; lock test made deterministic (`pg_locks`). | Sixth Claude review on PR #182. |
 | 2026-11-23 | Batching window: the first comment opens a 10-minute window and the session goes out as one email; sending moves from `after()` to a pg_cron + pg_net drain every minute (GitHub Actions schedule dropped). | Ryan: a listener's review session shouldn't send several emails (#186). |
+| 2026-11-23 | Exponential retry backoff (`next_attempt_at`); failed sends don't count toward the caps; the 10-minute gap since the last email kept alongside the window; pg_cron job created everywhere, gated on a production-only Vault URL; lock ordering test with dblink. | Claude review of the batching change on PR #182. |
