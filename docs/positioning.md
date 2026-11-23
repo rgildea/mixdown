@@ -30,13 +30,11 @@ The technical half is solved by many tools. The half that still hurts is social:
 Be honest about which of these are ours and which are table stakes.
 
 **Ours (not found in the tools we read, or done differently):**
-- **Approved and current are two separate things.** The share link always plays the current version (#90); the
-  approved version is its own pointer that survives later uploads (ADR 0015). The UI can say "approved v3, current
-  v4". Competitors tie delivery to *current* or mark one approved version, but none we read keep both visible.
-- **An approval you can trust, with no login** (ADR 0015). One named approver per song gets a personal link that
-  works only on the first device that opens it, so a forwarded link can't approve, and every approval and
-  withdrawal is kept in an append-only log. Separate approve rights per link aren't new (Mixup has view/edit/approve
-  roles, Pibox names the approver); the tools we read don't verify who pressed Approve.
+- **Only the chosen approver can approve, with no login** (ADR 0015). Listeners and the approver get different
+  links; the approver's personal link works only on the first device that opens it, so a forwarded link can't
+  approve. Soneam's approval is pressed on the shared review link by anyone who has it, with no designated approver
+  ([Soneam help](https://soneam.com/help/make-client-approval-a-step/), read 2026-11-23). Mixup has view/edit/approve
+  roles per link and Pibox names the approver, but we found no tool that stops a forwarded link from approving.
 - **A waveform drawn from loudness, not peaks** (#65; unverified: our research didn't compare waveforms). Bars show
   how loud each moment feels, so a crushed master looks crushed. Paired with per-version LUFS and peak for the
   engineer.
@@ -45,7 +43,10 @@ Be honest about which of these are ours and which are table stakes.
 
 **Table stakes (we build them because clients expect them, not because they set us apart):**
 loudness-matched playback (#91; Soneam, Mixup, ClearMix and Opusonix all ship it), timestamped comments without an
-account, versions on one song, resolve, browser-first on phones, flat pricing.
+account, versions on one song, resolve, browser-first on phones, flat pricing. Also **approved vs current shown
+separately** (#90, ADR 0015) and an **approval record that keeps withdrawals**: Soneam shows the approved version and
+approver beside the review link while the player plays the current version, keeps an approval with its version
+after new uploads, and shows a withdrawn approval as withdrawn rather than deleting it.
 
 **How we win against "just email and Dropbox":** one link the engineer can send once and never resend, that opens
 instantly on a phone, plays fairly, and ends in a clear "approved" the engineer can point to.
@@ -86,4 +87,4 @@ Use this when filing or marking a story `ready`. Put the answers in the issue.
 ## Open questions
 - Is "bands" the right wedge, or is it Ryan's own client mix? Check after the first real client project (#12).
 - Competitor claims above come from marketing pages; trial Soneam (free tier) before leaning on the
-  approved-vs-current gap or the loudness waveform in public copy.
+  approver-link or loudness waveform claims in public copy.
