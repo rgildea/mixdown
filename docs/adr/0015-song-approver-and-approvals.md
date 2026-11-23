@@ -104,6 +104,12 @@ mix_versions.sha256        -- hex, computed in the browser at upload (ADR 0010);
 - Conversion to an account is **opt-in**: an approver may later choose to create an account (e.g. "keep your
   approvals in one place"), which needs a "client accounts" ADR (ADR 0004 blocks anonymous users becoming permanent
   today). Consent wording and the privacy policy for this data are checked in the public beta epic (#146).
+- **Consent pattern:** the terms of service and privacy notice may be accepted shrink-wrap ("By opening this link
+  you agree to …" on the Open button). Marketing consent may not: GDPR and CASL need it separate, active and
+  unbundled. So the approve screen has **one unticked "Email me about Mixdown" checkbox**, never required to approve.
+  A tick is stored with its time and wording version (`marketing_consents (user_id, email, wording_version,
+  created_at, withdrawn_at)`, built with the first marketing email, not now); unsubscribing sets `withdrawn_at`.
+  Wording confirmed in #146's legal review.
 
 ### Later (no work now)
 - **Require sign-in for this song:** an option for engineers who want a verified approver; it would bring back an
@@ -156,4 +162,4 @@ mix_versions.sha256        -- hex, computed in the browser at upload (ADR 0010);
 | 2026-11-22 | Single invite cleanup rule (respects other studios' pending invites); user FKs on the log are NO ACTION. | Fifth Claude review on PR #162 (lows). |
 | 2026-11-23 | Cleanup never deletes the allowlist row of a confirmed account or a `studio` row; deleting unconfirmed accounts from a definer function must be verified on hosted. | Sixth Claude review on PR #162 (one studio could delete another studio's user's allowlist row). |
 | 2026-11-23 | Fallback keeps the allowlist row when the account can't be deleted; per-email advisory lock on invite/cancel/accept. | Seventh Claude review on PR #162 (lows). |
-| 2026-11-23 | **Approvers are guests with a personal approver link** (first opener claims it; revoking ends access), not email sign-in. Invites section, ADR 0004 exception, `approver_invites`, `invites.kind` and the password refusal removed; receipts to the typed email planned (#171); typed email is transactional-only, account conversion opt-in. | Ryan in #85: keep everyone outside the studio login-free ("click, listen, approve, move on"). The sign-in path was the riskiest part of this ADR. Nothing had been built (#169 not started). PR #175. |
+| 2026-11-23 | **Approvers are guests with a personal approver link** (first opener claims it; revoking ends access), not email sign-in. Invites section, ADR 0004 exception, `approver_invites`, `invites.kind` and the password refusal removed; receipts to the typed email planned (#171); typed email is transactional-only, account conversion opt-in; ToS shrink-wrap, marketing by a separate unticked checkbox. | Ryan in #85: keep everyone outside the studio login-free ("click, listen, approve, move on"). The sign-in path was the riskiest part of this ADR. Nothing had been built (#169 not started). PR #175. |
