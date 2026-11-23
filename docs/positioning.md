@@ -1,6 +1,6 @@
 # Mixdown positioning
 
-Status: draft for Ryan (2026-11-23, #193). Evidence: `docs/research/2026-11-competitive-landscape.md` (read
+Status: draft for Ryan (2026-11-23, #193). Evidence: `docs/research/2026-11-competitive-landscape.md` and `docs/research/2026-11-competitive-analysis.md` (read
 19–21 Nov 2026, public pages only). Revisit after the first real client project and before the public beta (#146).
 
 ## In one line
