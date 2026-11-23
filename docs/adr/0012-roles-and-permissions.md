@@ -34,6 +34,7 @@ and outside people never get a studio role.
 | Upload, set current, rename | ✓ | ✓ | ✓ | ✗ | ✗ |
 | Share links, invite approver | ✓ | ✓ | ✓ | ✗ | ✗ |
 | Invite/remove members, studio settings | ✓ | ✓ | ✗ | ✗ | ✗ |
+| Make someone admin, or demote an admin | ✓ | ✗ | ✗ | ✗ | ✗ |
 | Remove an admin, transfer ownership, billing/payouts, delete studio | ✓ | ✗ | ✗ | ✗ | ✗ |
 
 Changes from the brainstorm: **Approve is ✗ for studio roles** (ADR 0015: no self-approval; "mark approved on the
@@ -43,8 +44,13 @@ client's behalf" would be a later idea with its own record). **Commenter** is th
 ### Studio roles
 - `workspace_members.role` values: `owner`, `admin`, `member`. **`admin` is added by the first story that lets a
   studio have a second person (#19)**, not now: until then there is nothing that tells `admin` and `member` apart.
-- **Exactly one owner per workspace** (partial unique index on `(workspace_id) where role = 'owner'`, added with #19).
-  Transfer ownership is one definer function that swaps the two rows in one transaction.
+- **Exactly one owner per workspace.** A partial unique index on `(workspace_id) where role = 'owner'` stops a second
+  owner; a trigger refuses deleting the owner row or changing it away from `owner` except inside the transfer function
+  (which swaps the two rows in one transaction), so a studio can't end up with none. The owner can't leave without
+  transferring first. Deleting an owner's account (no feature does this today) must transfer or delete the studio
+  first; the trigger refuses the cascade otherwise.
+- **Admins manage `member` rows only.** Adding or removing a member is `'manage_members'`; granting or revoking
+  `admin`, and removing an admin, is `'owner_only'`. Otherwise an admin could demote another admin and then remove them.
 - Roles are **workspace-wide**. No per-song or per-album restriction for members: someone who shouldn't see a song
   shouldn't be in that studio.
 
@@ -61,11 +67,14 @@ client's behalf" would be a later idea with its own record). **Commenter** is th
 
 ### Enforcement
 - **One function holds the studio matrix:** `private.has_studio_right(ws uuid, studio_right text)`, `security definer`,
-  `stable`, a `case` over the caller's role. Policies and definer functions call it with a named right (`'upload'`,
+  `stable`, `set search_path = ''`, execute revoked from `public` and `anon` and granted to `authenticated` (like
+  `private.is_member`), a `case` over the **caller's own** role (no user id parameter). Anonymous share-link users run
+  as `authenticated` and can call it; they hold no membership, so every right is false. Policies and definer functions call it with a named right (`'upload'`,
   `'share'`, `'manage_members'`, `'owner_only'`). The matrix lives in SQL, not in a table, so it can only change by
   migration. Unknown rights return false (fail closed).
-- **Song-level access stays as it is:** `private.can_access_song(song_id)` (member or active grant or approver) for
-  reading and commenting; ADR 0015's definer functions for approving. Download (#92) gets
+- **Song-level access stays as it is:** the `songs` select policy (its own `workspace_id` check or
+  `has_active_grant`, plus `is_song_approver` from ADR 0015) and `private.can_access_song(song_id)` (versions, comments)
+  for reading and commenting; ADR 0015's definer functions for approving. Download (#92) gets
   `private.can_download(song_id)`.
 - **No refactor now.** Today every studio right equals `is_member`, so swapping helpers changes nothing and risks
   regressions. The story that adds `admin` (#19) introduces `has_studio_right` and moves the existing member policies
@@ -74,8 +83,8 @@ client's behalf" would be a later idea with its own record). **Commenter** is th
 
 ### Migration
 - Existing rows: every `owner` stays `owner`; there are no `member` rows. If any appear before #19, they keep today's
-  rights (all studio rights except the owner/admin rows of the matrix). `song_access.role = 'client'` stays as is;
-  the column is kept for the download switch's history, not widened.
+  rights (all studio rights except the owner/admin rows of the matrix). `song_access.role = 'client'` stays as is
+  and isn't widened: download is a link switch, and approvers have their own table.
 
 ## pgTAP test plan
 One file, `supabase/tests/database/roles_matrix.test.sql`, added with #19 (and extended by #92/#94). Personas, each
@@ -83,11 +92,16 @@ a real `auth.users` row set via `request.jwt.claims`: owner, admin, member, a me
 a removed approver, a listener with an active grant, a listener whose link was revoked, an anonymous user with no
 grant, and a pending (unaccepted) approver invitee.
 
-- Rows of the matrix above, one `lives_ok`/`throws_ok` (or a row-count check for reads) per cell, driven from a
-  `values (persona, right, expected)` list so the file reads like the table.
-- Owner uniqueness: a second owner row is refused; transfer leaves exactly one owner.
-- An admin can't remove the owner or another admin; a member can't change any role, including their own.
-- `has_studio_right` with an unknown right returns false.
+- Rows of the matrix above, one check per cell, driven from a `values (persona, right, expected)` list so the file
+  reads like the table. **Every write cell checks the resulting state**, read back as `postgres` with target ids
+  captured beforehand: an RLS-filtered update or delete affects 0 rows and raises nothing, so `lives_ok` alone would
+  pass for a denied right. Allowed cells assert the row changed; denied cells assert it didn't. `throws_ok` with a
+  specific SQLSTATE only for definer functions and inserts refused by `with check`, which do raise.
+- Owner: a second owner row is refused; transfer leaves exactly one owner; deleting the owner row, the owner leaving,
+  or deleting the owner's account directly are refused.
+- An admin can't remove the owner or another admin, demote another admin, promote a member, or demote the owner; a
+  member can't change any role, including their own.
+- `has_studio_right` with an unknown right returns false; an anonymous grantee gets false for every right.
 - **Loosening check:** before merging, change one `case` branch (e.g. give `member` `'manage_members'`) and one
   policy (drop the `has_studio_right` call) locally and record in the PR that the matrix test fails for each.
 
@@ -109,8 +123,11 @@ the API is refused.
 - #94 adds payment on top of the download right; per-album gating waits for #89.
 - #89 decides album scope and adds the album path to `can_access_song`.
 - Nothing ships from this ADR alone: no migration, no code.
+- On acceptance, ADR 0015's "Later" bullet ("approve becomes a right a role can carry") is corrected: approve is a
+  per-song grant, never a studio right, with a changelog row there.
 
 ## Changelog
 | Date | Change | Why |
 |---|---|---|
 | 2026-11-23 | Drafted by AI for #85 from the brainstorm, ADR 0015 and the #86 analysis. | Approval, download and payment need a role model first. |
+| 2026-11-23 | Only the owner grants or revokes admin; the owner row changes only by transfer (none-left refused); write tests check state, not just "no error"; helper hardening; both read paths named. | Claude review on PR #175. |
