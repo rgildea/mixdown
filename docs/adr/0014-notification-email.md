@@ -82,9 +82,14 @@ and unsubscribe links (#79). Constraints:
 5. **When it runs.** The window means nothing can be sent while the comment is being posted, so sending is
    **scheduled, not triggered by the post**: on production, **pg_cron runs every minute and calls
    `POST /api/email/drain` with pg_net**, passing the key from Vault (the drain URL is stored in Vault next to it) with an explicit 10-second
-   `timeout_milliseconds`. The route answers 202 at once and drains in `after()` (`maxDuration` 240 s), so nothing
-   depends on pg_net staying connected. pg_net's request and response tables, which hold the key header briefly, live
-   in the `net` schema, which isn't exposed through the API and has no grants to `anon` or `authenticated`. A
+   `timeout_milliseconds`. The route first compares the request's key header with `EMAIL_WORKER_KEY` in constant time; a missing or wrong
+   key gets 401 with no `after()` and no RPC, so unauthenticated calls never start a drain or queue on the lock. With
+   the right key it answers 202 at once and drains in `after()` (`maxDuration` 240 s), so nothing
+   depends on pg_net staying connected. pg_net's request and response tables hold the key header briefly. The `net` schema
+   isn't exposed through the API, but Supabase's pg_net setup grants `anon` and `authenticated` usage on it and
+   execute on `net.http_post` (for Database Webhooks, which we don't use). So the #116 migration revokes those from
+   `anon` and `authenticated`, and pgTAP asserts they can't select from `net.http_request_queue` or
+   `net._http_response` or execute `net.http_post` (grants to be confirmed on the local stack when #116 enables pg_net). A
    client's comment reaches the inbox 10 to 11 minutes after their first comment of the session. The same run
    retries failures and sends rows held by the daily cap once it allows. The comment Route Handler doesn't send at
    all, so posting is exactly as fast as today and can't fail on email. Rows give up after 5 attempts. Previews sit
@@ -101,7 +106,7 @@ and unsubscribe links (#79). Constraints:
 - pgTAP: `authenticated`, `anon` and an active grantee can't read or write `email_outbox` or `email_sends`; the worker functions
   return nothing with a wrong or missing key; a client comment adds one row per studio member and a studio comment
   adds none; claim groups a recipient's rows for one song into one email; a comment inserted after a claim stays
-  unsent after mark sent; claim holds back a recipient and song until the oldest unsent row is 10 minutes old (backdated
+  unsent after mark sent; claim holds back a recipient and song until the oldest sendable row (as defined in point 3) is 10 minutes old (backdated
   `created_at`), then returns every row in the window as one email; it holds back a recipient at the daily cap, also after the sent comment is deleted; a second claim straight after the first returns none of its
   rows and holds back the same recipient and song while the first is unmarked; a grouped email of many comments
   counts once toward the daily cap; an expired lease frees its rows; a mark with a stale `claim_id` changes nothing; held rows keep their attempts and don't fill `p_limit`; a
@@ -116,7 +121,10 @@ and unsubscribe links (#79). Constraints:
 - pgTAP: a row that just failed isn't claimable before its `next_attempt_at` and is after; a failed send leaves no
   `email_sends` entry; claim holds back a recipient and song mailed under 10 minutes ago even when the window of
   newer rows has closed; in a claim with several groups, one failed group deletes only its own entry and the
-  others' gap and cap still apply; a row that gave up plus a new comment doesn't open the window early.
+  others' gap and cap still apply; a row that gave up, a row waiting on its `next_attempt_at` and a leased row, each with a new comment, don't
+  open the window early.
+- E2E: a drain call with a missing or wrong key returns 401 and backdated rows stay unsent (Mailpit gets nothing);
+  the same call with the right key sends them.
 - Unit: the sender starts no send past its 4-minute deadline.
 - Unit: a comment containing HTML renders escaped.
 - E2E against Mailpit: a client posts three comments, the test backdates them past the window and calls the drain
@@ -167,3 +175,4 @@ and unsubscribe links (#79). Constraints:
 | 2026-11-23 | Batching window: the first comment opens a 10-minute window and the session goes out as one email; sending moves from `after()` to a pg_cron + pg_net drain every minute (GitHub Actions schedule dropped). | Ryan: a listener's review session shouldn't send several emails (#186). |
 | 2026-11-23 | Exponential retry backoff (`next_attempt_at`); failed sends don't count toward the caps; the 10-minute gap since the last email kept alongside the window; pg_cron job created everywhere, gated on a production-only Vault URL; lock ordering test with dblink. | Claude review of the batching change on PR #182. |
 | 2026-11-23 | `email_sends` gets `id` and `claim_id`, mark failed deletes only its own group's entry; window counts only sendable rows; drain answers 202 and works in `after()`, pg_net timeout explicit; drain URL in production's Vault only (hosted dev sends none); lock ordering test uses an unlocked second row. | Second review of the batching change on PR #182. |
+| 2026-11-23 | Drain route checks the key (401) before answering 202; pg_net grants to `anon`/`authenticated` revoked and tested; window test wording matches point 3. | Third review of the batching change on PR #182. |
