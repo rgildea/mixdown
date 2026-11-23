@@ -32,7 +32,7 @@ that checks the caller's right itself, changes only its own columns, and returns
 |---|---|---|
 | `edit_comment(comment_id, body)` | caller is the author and `can_access_song` | `body`, `edited_at = now()` |
 | `delete_comment(comment_id)` | (author and `can_access_song`) or `is_song_member` | deletes the row |
-| `resolve_comment(comment_id)` / `reopen_comment(comment_id)` | (author and `can_access_song`) or `is_song_member` | `resolved_at`, `resolved_by` (set / cleared) |
+| `resolve_comment(comment_id)` / `reopen_comment(comment_id)` | (author and `can_access_song`) or `is_song_member` | `resolved_at`, `resolved_by`, `resolved_by_name` (set / cleared) |
 
 - **New columns:** `edited_at timestamptz`, `resolved_at timestamptz`, `resolved_by uuid` (references
   `auth.users`, `on delete set null`) and `resolved_by_name text` (display text, like `author_name`: the member's
@@ -44,7 +44,8 @@ that checks the caller's right itself, changes only its own columns, and returns
   (Supabase grants execute on new public functions to `anon` directly, as `redeem_share_link` and ADR 0015 handle),
   `grant execute … to authenticated`; each
   locks the row (`select … for update`) before checking it; the body check is the same as the table's (1–2000
-  characters after trimming), so the table's own check stays the last line of defence. Errors are one
+  characters after trimming), so the table's own check stays the last line of defence. Two no-ops: saving the same text (after trimming) changes nothing and doesn't set
+  `edited_at`, and resolving a comment that is already resolved keeps its first resolver. Errors are one
   `insufficient_privilege` (42501) for "no such comment or not allowed", so a caller can't probe which comment ids exist.
 - **Nothing else changes:** `song_id`, `version_id`, `at_ms`, `author_name`, `author_user_id`, `author_is_studio`
   and `created_at` can't be changed by anyone. Moving a timecode is delete and re-post (#121 out of scope).

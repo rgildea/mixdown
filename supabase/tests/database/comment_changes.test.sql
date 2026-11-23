@@ -2,7 +2,7 @@
 -- Run: npm run db:test
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(55);
+select plan(61);
 
 -- Personas: Alice (engineer, owns the song), Bob (engineer, another studio), Carol (client, author, active grant),
 -- Erin (another client on the same song), Frank (client whose link was revoked), and anon (no session).
@@ -15,12 +15,20 @@ insert into auth.users (id, email, aud, role, is_anonymous) values
   ('f6666666-6666-6666-6666-666666666666', null,                 'authenticated', 'authenticated', true),
   ('99999999-9999-9999-9999-999999999999', null,                 'authenticated', 'authenticated', true);
 insert into public.profiles (user_id, display_name) values ('a1111111-1111-1111-1111-111111111111', 'A.G.');
+-- Gina: a second member of Alice's studio with no profile yet (resolves as "Studio").
+select public.invite_user('gina@example.test');
+insert into auth.users (id, email, aud, role, is_anonymous) values
+  ('a7777777-7777-7777-7777-777777777777', 'gina@example.test', 'authenticated', 'authenticated', false);
 
 insert into public.songs (id, workspace_id, created_by, title)
 select '5a000000-0000-0000-0000-00000000000a', workspace_id, user_id, 'Alice Song'
 from public.workspace_members where user_id = 'a1111111-1111-1111-1111-111111111111';
 insert into public.mix_versions (id, song_id, object_key, original_filename, mime_type, size_bytes, created_by) values
   ('7a000000-0000-0000-0000-00000000000a', '5a000000-0000-0000-0000-00000000000a', 'k/a.wav', 'a.wav', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');
+
+insert into public.workspace_members (workspace_id, user_id, role)
+select workspace_id, 'a7777777-7777-7777-7777-777777777777', 'member'
+from public.workspace_members where user_id = 'a1111111-1111-1111-1111-111111111111';
 
 create function pg_temp.login_as(uid uuid) returns void language sql as $$
   select set_config('role', 'authenticated', true),
@@ -129,6 +137,17 @@ select results_eq(
   $$ values (true, 'c3333333-3333-3333-3333-333333333333'::uuid, 'C', 'Carol edited') $$,
   'resolve: resolved_by is the caller, named as on the comment, and the text is unchanged');
 
+-- Resolving it again, as the studio, keeps the first resolver.
+select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
+select lives_ok($$ select public.resolve_comment('c0000000-0000-0000-0000-000000000000') $$, 'resolve: the studio resolves it again');
+select results_eq(
+  $$ select resolved_by, resolved_by_name from public.comments where id = 'c0000000-0000-0000-0000-000000000000' $$,
+  $$ values ('c3333333-3333-3333-3333-333333333333'::uuid, 'C') $$,
+  'resolve: …which keeps the first resolver');
+
+select pg_temp.login_as('f6666666-6666-6666-6666-666666666666');
+select throws_ok($$ select public.reopen_comment('c0000000-0000-0000-0000-000000000000') $$,
+  '42501', null, 'reopen: a revoked client cannot reopen');
 select pg_temp.login_as('e5555555-5555-5555-5555-555555555555');
 select throws_ok($$ select public.reopen_comment('c0000000-0000-0000-0000-000000000000') $$,
   '42501', null, 'reopen: another client cannot reopen it');
@@ -157,6 +176,13 @@ select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 select lives_ok($$ select public.resolve_comment('e0000000-0000-0000-0000-000000000000') $$, 'resolve: the studio resolves it again');
 select lives_ok($$ select public.reopen_comment('e0000000-0000-0000-0000-000000000000') $$,
   'reopen: a studio member can reopen');
+select pg_temp.login_as('a7777777-7777-7777-7777-777777777777');
+select lives_ok($$ select public.resolve_comment('a0000000-0000-0000-0000-000000000000') $$,
+  'resolve: another studio member can resolve a colleague''s comment');
+select is((select resolved_by_name from public.comments where id = 'a0000000-0000-0000-0000-000000000000'), 'Studio',
+  'resolve: …a member without a profile shows as "Studio"');
+select lives_ok($$ select public.reopen_comment('a0000000-0000-0000-0000-000000000000') $$, 'reopen: …and reopen it');
+select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 select lives_ok($$ select public.resolve_comment('00000000-0000-0000-0000-0000000000ff') $$,
   'resolve: the studio can resolve a comment whose author''s account was deleted');
 select is(pg_temp.body('00000000-0000-0000-0000-0000000000ff'), 'Orphan note', 'resolve: …without touching its text');
