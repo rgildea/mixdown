@@ -33,11 +33,13 @@ Be honest about which of these are ours and which are table stakes.
 - **Approved and current are two separate things.** The share link always plays the current version (#90); the
   approved version is its own pointer that survives later uploads (ADR 0015). The UI can say "approved v3, current
   v4". Competitors tie delivery to *current* or mark one approved version, but none we read keep both visible.
-- **One named approver per song, with no login** (ADR 0015). Listeners and the approver get different links. The
-  approver's personal link works on the first device that opens it, so a forwarded link can't approve. Every
-  approval and withdrawal is kept in an append-only log. Most tools let anyone with the link press Approve.
-- **A waveform drawn from loudness, not peaks** (#65). Bars show how loud each moment feels, so a crushed master
-  looks crushed. Paired with per-version LUFS and peak for the engineer.
+- **An approval you can trust, with no login** (ADR 0015). One named approver per song gets a personal link that
+  works only on the first device that opens it, so a forwarded link can't approve, and every approval and
+  withdrawal is kept in an append-only log. Separate approve rights per link aren't new (Mixup has view/edit/approve
+  roles, Pibox names the approver); the tools we read don't verify who pressed Approve.
+- **A waveform drawn from loudness, not peaks** (#65; unverified: our research didn't compare waveforms). Bars show
+  how loud each moment feels, so a crushed master looks crushed. Paired with per-version LUFS and peak for the
+  engineer.
 - **Built for bands' disagreement** (direction, not built yet): who said what, conflicting notes side by side,
   routed to the approver. Nobody we read does this in software.
 
@@ -61,7 +63,7 @@ Shared features are fine; borrowed identity isn't. We don't copy:
 - **Layouts and visual design.** Our UI comes from our own "Control room" design system (`docs/design-system.md`) and
   mockups Ryan approves.
 - **Soneam's model as a whole.** We use workspaces → songs → versions (ADR 0004), not their projects model.
-  Comment carry-forward (#192) is a common pattern (Dropbox Replay had it first) and we'll design our own rule.
+  Comment carry-forward (#192) is a common pattern (Soneam and Dropbox Replay both have it) and we'll design our own rule.
   Streaming-platform loudness previews and checksummed approval certificates stay out unless a real client needs
   them.
 - **Anything that makes clients sign in or install** (native apps, DAW plugins as the main surface).
@@ -84,4 +86,4 @@ Use this when filing or marking a story `ready`. Put the answers in the issue.
 ## Open questions
 - Is "bands" the right wedge, or is it Ryan's own client mix? Check after the first real client project (#12).
 - Competitor claims above come from marketing pages; trial Soneam (free tier) before leaning on the
-  approved-vs-current gap in public copy.
+  approved-vs-current gap or the loudness waveform in public copy.
