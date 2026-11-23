@@ -25,7 +25,7 @@ supersedes the old one, which keeps its changelog.
 | [0010](0010-waveform-peaks-computed-at-upload.md) | Waveform peaks, loudness + duration computed in the browser at upload; loudness-matched playback | Accepted (amended 2026-11-22) |
 | [0011](0011-engineer-profiles-and-studio-badge.md) | Engineer profiles table; Studio badge stored on comments, set by a trigger | Accepted |
 | [0012](0012-roles-and-permissions.md) | Studio roles (owner/admin/member) for members; per-song grants for listeners and approvers | Accepted |
-| [0013](0013-comment-edit-delete-resolve.md) | Comment edit, delete and resolve through security-definer functions; no direct update/delete grants | Proposed |
+| [0013](0013-comment-edit-delete-resolve.md) | Comment edit, delete and resolve through security-definer functions; no direct update/delete grants | Accepted |
 | [0014](0014-notification-email.md) | Notification email: Postgres outbox filled by triggers, sent over SMTP by the Next.js server | Proposed |
 | [0015](0015-song-approver-and-approvals.md) | One approver per song via a personal approver link (no login); approvals log + approved pointer | Accepted (amended 2026-11-23) |
-| [0016](0016-archive-and-delete-songs.md) | Songs: hard delete (database first, then R2), archive flag, rename by column grant | Proposed |
+| [0016](0016-archive-and-delete-songs.md) | Songs: hard delete (database first, then R2), archive flag, rename by column grant | Accepted |

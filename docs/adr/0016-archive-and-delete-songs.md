@@ -1,8 +1,8 @@
 # 0016. Songs: hard delete (database first, then R2), archive as a flag, rename by column grant
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-23
-- Decided by: (Ryan, pending; drafted by AI for #133)
+- Decided by: Ryan, 2026-11-23 (in the project chat; drafted by AI for #133)
 
 ## Context
 Engineers can't remove anything today: `songs` has no delete policy, and the only update grant is
@@ -27,7 +27,7 @@ What a song owns today, and how it goes when the song row goes:
 - **Hard delete, no trash.** A `delete` policy on `songs` for members of the row's own workspace
   (`private.is_member(workspace_id)`, the row's column, never a lookup of `songs` by id), plus `grant delete on
   songs to authenticated`. Cascades remove everything in the table above. Archive is the reversible option.
-- **Who:** every studio role (ADR 0012: owner, admin, member), like upload and rename. Grantees (share-link
+- **Who:** decided in ADR 0012: every studio role (owner, admin, member), like upload and rename. Grantees (share-link
   listeners, approvers) and other workspaces can't. When #19 adds `has_studio_right`, this becomes a
   `'delete_songs'` right, so it can be narrowed to owner/admin without a new ADR.
 - **Order: database first, then R2.** `DELETE /api/songs/[songId]` (Route Handler, #72) deletes the row through RLS
@@ -49,6 +49,8 @@ What a song owns today, and how it goes when the song row goes:
 - `songs.archived_at timestamptz`, set and cleared by members through the existing update policy plus a column grant.
 - Engineer-side only: archived songs leave the song list (with a "Show archived" filter); clients' links, comments
   and uploads keep working.
+- **Possible future change:** Ryan may later want archive to also freeze a song (no new comments, uploads or
+  edits). That would be an amendment to this ADR, with the freeze enforced by the database, not the UI.
 
 ### Rename (#137, later)
 - `title` and `client_name` join the same column grant. The update policy already checks the row's own `workspace_id`.
@@ -141,3 +143,4 @@ just deleted through RLS. The bucket token already has Object Read & Write, so n
 | 2026-11-23 | Test-runner fixtures insert via `login_as` (no bypass); out-of-order current-version test replaced, its unreachable branch removed. | Fifth Claude review on PR #183. |
 | 2026-11-23 | `share_links.test.sql` fixture and `adminAddVersion` named under the no-bypass counter; R2-failure outcome tested through a pure function. | Claude review on PR #183 after merging main. |
 | 2026-11-23 | ADR 0014's email tables added to what a song owns (outbox cascades, send log kept) with a pgTAP case; ADR 0014 amended. | Claude review on PR #183 after ADR 0014 merged. |
+| 2026-11-23 | Accepted. Ryan confirmed: (1) permanent delete with a typed-title confirm is enough, since archive is the reversible option; (2) who may delete follows ADR 0012; (3) archive hides the song from the engineer only, for now; archive freezing edits is recorded as a possible future change. | Ryan's review in the project chat. |

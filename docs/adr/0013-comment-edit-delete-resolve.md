@@ -1,8 +1,8 @@
 # 0013. Comment changes: edit, delete and resolve through definer functions
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-23
-- Decided by: (Ryan, pending; drafted by AI for #119)
+- Decided by: Ryan, 2026-11-23 (in the project chat; drafted by AI for #119)
 
 ## Context
 Comments (ADR 0005, #46) are insert-only today: `authenticated` holds an `insert` grant on five columns and no
@@ -45,7 +45,7 @@ that checks the caller's right itself, changes only its own columns, and returns
   `insufficient_privilege` (42501) for "no such comment or not allowed", so a caller can't probe which comment ids exist.
 - **Nothing else changes:** `song_id`, `version_id`, `at_ms`, `author_name`, `author_user_id`, `author_is_studio`
   and `created_at` can't be changed by anyone. Moving a timecode is delete and re-post (#121 out of scope).
-- **Delete is hard** (no trash, no placeholder; #122). A comment whose author's account was deleted
+- **Delete is hard** (no trash, no placeholder; #122), for now. A comment whose author's account was deleted
   (`author_user_id` null) can no longer be edited, but members can still delete or resolve it.
 - **Song and version deletes:** today comments cascade with their song and their version (`comments.sql`). Whether
   that changes is decided in #133 (ADR 0016, proposed alongside this one: song delete keeps the cascade, version
@@ -87,3 +87,4 @@ is checked to FAIL when its rule is loosened (e.g. dropping the `can_access_song
 |---|---|---|
 | 2026-11-23 | Created (Proposed). | Sprint 4 kickoff (#12): blocks #121, #122, #115. |
 | 2026-11-23 | Execute revoked from `anon` too; song/version delete described as today's behaviour plus #133's proposal; `anon` and approver personas in the pgTAP matrix. | Claude review on PR #181. |
+| 2026-11-23 | Accepted. Ryan confirmed: (1) hard delete is OK for now; (2) other clients on the same song can't resolve comments, for now; (3) a comment whose author's account was deleted stays uneditable, and the studio can still delete or resolve it. | Ryan's review in the project chat. |
