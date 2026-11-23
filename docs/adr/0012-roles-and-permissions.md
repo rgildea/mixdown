@@ -151,3 +151,4 @@ the API is refused.
 | 2026-11-23 | Studio roles and the owner-only list confirmed; admins may invite and remove members. | Ryan in the #85 thread ("yes and yes"). |
 | 2026-11-23 | Download: `allow_download` off by default per share link and gives the file as uploaded; approval unlocking download stays #103; compressed-only is a possible #92 option. | Ryan in the #85 thread ("agreed"). |
 | 2026-11-23 | Accepted. Scope stays per song; album grants decided in #89. | Ryan in the #85 thread ("that's fine"). |
+| 2026-11-23 | Approve ✗ note says plainly that a member's own session is refused but an anonymous self-claim is caught by the log and receipt, not prevented; #19 tests an approver who becomes a member losing approve. | Claude review on PR #175 (ADR 0015 amendment). |
