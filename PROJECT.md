@@ -8,12 +8,13 @@ comments pinned to exact timestamps on the waveform and approve versions.
 timestamped comments → I see those comments. Anything beyond that loop waits.
 
 ## Current phase
-Week 3: versions and loudness-matched comparison (epic #10). Comment edit/delete/resolve and email alerts moved to
-Sprint 4 behind two ADRs (#119, #120). **Goal (kickoff 2026-11-22): I upload v2 of a song, and
-the client, on the same link, switches between versions at the same spot, each with its own waveform and comments.**
+Sprint 4: comments work fully, then one real client project (epic #12). **Goal (kickoff 2026-11-23): comments work
+fully on production: clients and I can edit, delete and resolve them, I'm emailed when a client comments, and I can
+delete test songs, so a real client can be invited.** Needs ADRs 0013 (comments, #119), 0014 (email, #120) and 0016
+(songs, #133). Approval (#169, #93, #171) moved to Sprint 5.
 Plan and sprint rhythm: `docs/plan.md`. From Sprint 4 on, iterations are ~2-day **sprints** (Weeks 1–3 kept
-their names). Work items: GitHub Issues, milestone "Week 3"; AI sessions take the first
-`ready` story in the epic's checklist order. Weeks 1–2 are done (check-ins in `NOTES.md`).
+their names). Work items: GitHub Issues, milestone "Sprint 4"; AI sessions take the first
+`ready` story in the epic's checklist order. Weeks 1–3 are done (check-ins in `NOTES.md`).
 
 ## Stack (see docs/adr/)
 Next.js 16 App Router + TypeScript, Tailwind v4, Supabase (Auth + Postgres with RLS),
