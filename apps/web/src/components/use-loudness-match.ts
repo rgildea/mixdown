@@ -70,8 +70,14 @@ export function useLoudnessMatch(audioRef: RefObject<HTMLAudioElement | null>, g
           } catch {}
         }
         ctxRef.current = new Ctx();
-        // However it comes to run (our resume, or the browser after an interruption), route then.
-        ctxRef.current.addEventListener("statechange", route);
+        // However it comes to run (our resume, or the browser after an interruption), route then. And if the browser
+        // suspends it while the song plays (iOS on lock or in the background), ask for it back: once routed, the
+        // element is only audible through it.
+        ctxRef.current.addEventListener("statechange", () => {
+          const c = ctxRef.current;
+          if (c && c.state !== "running" && c.state !== "closed" && audio && !audio.paused) c.resume().catch(() => {});
+          route();
+        });
       }
       const ctx = ctxRef.current;
       if (ctx.state !== "running") ctx.resume().then(route, () => {});
@@ -107,6 +113,12 @@ export function useLoudnessMatch(audioRef: RefObject<HTMLAudioElement | null>, g
       onGesture();
     };
     const onPause = () => setPlaying(false);
+    // Back in the foreground mid-song: resume a context the browser suspended while hidden.
+    const onVisible = () => {
+      const c = ctxRef.current;
+      if (document.visibilityState === "visible" && c && c.state !== "running" && c.state !== "closed" && !audio.paused)
+        c.resume().catch(() => {});
+    };
     const scope = audio.closest("[data-player]") ?? audio;
     const gestures = [
       ["pointerdown", onPointerDown],
@@ -119,6 +131,7 @@ export function useLoudnessMatch(audioRef: RefObject<HTMLAudioElement | null>, g
     for (const [type, fn] of gestures) scope.addEventListener(type, fn as EventListener, true);
     audio.addEventListener("play", onPlay);
     audio.addEventListener("pause", onPause);
+    document.addEventListener("visibilitychange", onVisible);
     // Already playing when matching started to apply (a second version just uploaded): try now.
     if (!audio.paused) onPlay();
     return () => {
@@ -126,6 +139,7 @@ export function useLoudnessMatch(audioRef: RefObject<HTMLAudioElement | null>, g
       for (const [type, fn] of gestures) scope.removeEventListener(type, fn as EventListener, true);
       audio.removeEventListener("play", onPlay);
       audio.removeEventListener("pause", onPause);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [audioRef, applies]);
 

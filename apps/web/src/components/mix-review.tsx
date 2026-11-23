@@ -141,6 +141,8 @@ export function MixReview({
   // whose URL is on the element, so a switch changes level only when the new audio starts.
   const matchApplies = versions.length > 1 && versions.every((v) => typeof v.gain_db === "number");
   const matchOn = useSyncExternalStore(subscribeMatch, readMatchSnapshot, () => true);
+  // The gain of what's actually on the element: during a switch the old version keeps playing (and the switch shows
+  // its gain) until the new one's URL is signed.
   const playingGain = versions.find((v) => v.id === srcVersion)?.gain_db ?? 0;
   const { unmatched } = useLoudnessMatch(audioRef, matchApplies ? (matchOn ? playingGain : 0) : null);
   const note = unmeasured ? unmeasuredNote(unmeasured) : null;
@@ -294,7 +296,7 @@ export function MixReview({
                   // The browser hasn't let the audio through the gain yet (no tap on the player): say what's heard.
                   title={matchOn && unmatched ? "Tap the player to match" : undefined}
                 >
-                  {matchOn && !unmatched ? formatGainDb(mix.gain_db ?? 0) : "real level"}
+                  {matchOn && !unmatched ? formatGainDb(playingGain) : "real level"}
                 </span>
               </Switch>
             )}

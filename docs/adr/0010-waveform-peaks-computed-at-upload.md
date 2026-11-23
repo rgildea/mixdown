@@ -93,14 +93,16 @@ the rest was decided at the Week 3 kickoff.
     version. No backfill for now, and an upload always adds a new version (it never re-measures an old one), so a
     song with a pre-amendment version stays unmatched until a backfill exists (#166, `later`).
   - Where it applies, a toggle in the player, **on by default** for clients and engineers alike, shows the
-    applied offset (e.g. "Matched −4.2 dB") and is remembered per browser (`localStorage`). Off = 0 dB gain.
+    applied offset ("Match loudness −4.2 dB", or "real level" when off or not yet applied) and is remembered per browser (`localStorage`). Off = 0 dB gain.
     The engineer also sees each version's LUFS and peak. Songs where matching doesn't apply show no toggle.
   - Gain is applied with **Web Audio**: `MediaElementAudioSourceNode` → `GainNode` → destination, because
     `volume` can't exceed 1 and iOS ignores it. The graph is built only on songs where matching applies
     (others keep the plain element), and the `AudioContext` starts or resumes on the first press in the player
     (waveform or native controls: autoplay rules need the gesture itself, and the `play` event can come too late on
     Safari). The element is routed into it only once it is running; until then it plays at its real level, and the
-    toggle says "real level" rather than a gain it isn't applying. The browser can't unplug an element from Web Audio, so turning the toggle off sets
+    toggle says "real level" rather than a gain it isn't applying. A context the browser suspends mid-song (iOS on
+    lock or in the background) is resumed on `statechange` and when the page is visible again; whether iOS keeps a
+    routed song playing on the lock screen is checked on a device (#91). The browser can't unplug an element from Web Audio, so turning the toggle off sets
     the gain to 0 dB. Where `navigator.audioSession` exists (Safari), set its `type` to `"playback"` so the
     iPhone silent switch doesn't mute Web Audio.
   - The audio element gets `crossorigin="anonymous"` on **every** song, matched or not, so there's one playback
@@ -150,3 +152,4 @@ the rest was decided at the Week 3 kickoff.
 | 2026-11-22 | Loudness amendment: per-slice K-weighted `loudness`, `integrated_lufs` and `sample_peak_dbfs` measured in the scanner (2 MB chunks); loudness-based bars; loudness-matched playback via Web Audio with a −1 dB ceiling, +12 dB cap built into the target, `crossorigin` on every song, toggle on by default, only for songs with 2+ measured versions. Decided by Ryan at the Week 3 kickoff (PR #112). | #65 (flat waveform on loud masters), #91 (fair A/B between versions); spike #73. Ryan decided no playback spike was needed. Bot review of PR #112: the cap broke matching, and the `crossorigin` scope was unclear. |
 | 2026-11-22 | #91 build: the `AudioContext` starts on a press in the player (not the `play` event), and the element is routed only once the context runs (PR #164). | Bot review of PR #164: Safari may not count `play` as a gesture, and routing into a suspended context plays silence. |
 | 2026-11-23 | Unmeasured versions: corrected "re-uploading measures it" (an upload adds a new version); the rule stays, backfill is #166 (PR #164). | Bot review of PR #164; RG kept the rule and asked for a backfill issue (2026-11-22). |
+| 2026-11-23 | Toggle label as built ("Match loudness −4.2 dB" / "real level"); a suspended context is resumed mid-song (PR #164). | Bot review of PR #164: the ADR's example label differed from mockup A; iOS may suspend Web Audio on lock. |
