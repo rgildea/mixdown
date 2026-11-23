@@ -146,7 +146,9 @@ test("while the page is hidden (a locked phone), a suspended context is resumed 
   await page.waitForTimeout(300);
   expect(await ctxState()).toBe("suspended"); // second: left alone until the page is visible
   await setVisibility("visible");
-  await expect.poll(ctxState).toBe("running");
+  await expect.poll(ctxState).toBe("running"); // visible again: resumed
+  // A new hidden period (the phone locked again) gets its one resume again.
+  await setVisibility("hidden");
   await suspend();
-  await expect.poll(ctxState).toBe("running"); // visible again: the once-while-hidden allowance is reset
+  await expect.poll(ctxState).toBe("running");
 });
