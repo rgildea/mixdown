@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Creates labels, milestones (Weeks 1–3, then Sprints 4–6) and the initial backlog in GitHub Issues.
 # Safe to re-run: labels are upserted, existing milestones/issues (by title) are skipped.
+# Titles must match the live issues exactly (e.g. #2 keeps its "Week 4" title), or a re-run opens duplicates.
 # Usage: REPO=owner/name scripts/bootstrap-github.sh
 set -euo pipefail
 REPO="${REPO:?set REPO=owner/name}"
@@ -76,7 +77,7 @@ Login, tables, uploads.
 EOF
 )"
 
-issue "Line up the Sprint 4 client project now" "type:chore" "Week 1" "$(cat <<'EOF'
+issue "Line up the Week 4 client project now" "type:chore" "Week 1" "$(cat <<'EOF'
 ## What
 The real deadline is what keeps this moving. Pick one actual client project that will
 need mix revisions around **Dec 14–20**, and tell the client you'll send mixes through a
