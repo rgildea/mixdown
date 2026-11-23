@@ -23,8 +23,10 @@ export default defineConfig({
     // other worker is creating users. Run one alone with `--project serial --no-deps`.
     { name: "serial", testMatch: /\.serial\.spec\.ts$/, dependencies: ["chromium"], use: { ...devices["Desktop Chrome"] } },
   ],
+  // CI (or E2E_SERVER=start) tests the production build from `npm run build`: no per-route compile on first
+  // visit, and it's what Vercel runs. Locally the default stays `next dev`, so no rebuild is needed per change.
   webServer: {
-    command: "npm run dev",
+    command: process.env.CI || process.env.E2E_SERVER === "start" ? "npm run start" : "npm run dev",
     url: "http://localhost:3000",
     reuseExistingServer: true,
     timeout: 120_000,

@@ -123,6 +123,8 @@ export async function adminAnonymousUserCount() {
     headers: { apikey: key, Authorization: `Bearer ${key}` },
   });
   const { users } = (await res.json()) as { users: { is_anonymous?: boolean }[] };
+  // One page only: past 1000 users a count could miss new ones, so fail loudly instead of proving nothing.
+  if (users.length >= 1000) throw new Error("More than 1000 local users: run `npm run db:reset` first");
   return users.filter((u) => u.is_anonymous).length;
 }
 

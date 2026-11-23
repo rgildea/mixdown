@@ -744,3 +744,7 @@ lined up (#2 closed).
   still passes the proxy's `getClaims()` but fails pages' `getUser()`, so /songs ↔ /login bounce. The helper now checks
   the session with Auth first. The app bug itself is #167.
 - **AI got wrong:** reported ~4 min from one CI run; three runs showed 4.2–5.5 min (runners vary a lot).
+- **E2E on the production build (Ryan: "do this"):** CI's E2E now runs against `next start` on the build the job
+  already makes (env file copied before the build). Local full E2E ~135 s → ~56 s. Two tests leaned on dev-mode
+  slowness: the URL re-sign test got the same signed URL back within one second, and the keyboard test's parked
+  mouse highlighted an option on hover. Both fixed in the tests.

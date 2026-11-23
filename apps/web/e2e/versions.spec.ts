@@ -229,6 +229,8 @@ test("switching versions keeps the playhead and shows that version's waveform an
   await expect(comments.getByText("Second note on v1")).toHaveCount(0);
 
   // Keyboard only: ↓ opens on the selected version, ↓ moves, Enter picks and focus returns to the button.
+  // Park the mouse first: the last click left it where the list opens, and hovering an option highlights it.
+  await page.mouse.move(0, 0);
   await picker(page).focus();
   await page.keyboard.press("ArrowDown");
   await expect(versionList(page)).toBeFocused();

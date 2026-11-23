@@ -71,6 +71,11 @@ jobs:
         if: steps.changes.outputs.full == 'true'
         run: npm run check
 
+      # Before the build: NEXT_PUBLIC_* values are inlined at build time, and E2E runs against this build.
+      - name: Env file (local values)
+        if: steps.changes.outputs.full == 'true'
+        run: cp apps/web/.env.example apps/web/.env.local
+
       - name: Build
         if: steps.changes.outputs.full == 'true'
         run: npm run build
@@ -102,10 +107,6 @@ jobs:
           else
             npx playwright install --with-deps chromium
           fi
-
-      - name: Env file (local values)
-        if: steps.changes.outputs.full == 'true'
-        run: cp apps/web/.env.example apps/web/.env.local
 
       - name: E2E
         if: steps.changes.outputs.full == 'true'

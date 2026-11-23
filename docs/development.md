@@ -148,7 +148,9 @@ Run from the repo root.
 - When a step fails, the Playwright HTML report and test results are uploaded as the `playwright-report`
   artifact on the run (Actions → the run → Artifacts). Open it with `npx playwright show-report <folder>`.
   A test that fails once is retried, and the retry records a trace.
-- E2E runs against `next dev` (Playwright's `webServer`), not the production build from the step before.
+- E2E runs against the production build from the step before (`next start`; `next dev` compiles each route on its
+  first visit, which made E2E about twice as slow). Locally it's still `next dev`; `E2E_SERVER=start` after
+  `npm run build` runs it the CI way. The env file is copied before the build, since `NEXT_PUBLIC_*` is inlined then.
 - E2E runs with 3 workers. Each worker uses its own pair of users (`dev-w0@example.test`, `dev2-w0@example.test`, …),
   created by the E2E global setup, so parallel tests don't share sessions, songs or the one-email-per-second limit.
   Tests that must count ALL anonymous users go in `*.serial.spec.ts`: the `serial` Playwright project runs them
