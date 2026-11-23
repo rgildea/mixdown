@@ -923,3 +923,6 @@ the same spot, each with its own waveform and comments. **Met on `main` and prod
   8-question checklist for product decisions. Name/trademark search split into its own #146 checklist line.
 - **AI got wrong:** the brief listed loudness-matched playback (#91) as a differentiator; our own research says four
   competitors ship it, so the doc calls it table stakes.
+- **Decided:** from Ryan's Soneam help-page link, approved vs current (#90, ADR 0015) and an approval record that keeps
+  withdrawals are parity with Soneam, not differentiators; only the device-bound approver link (forwarded copies
+  can't approve) stays ours. The one-line pitch now leads with that. Research docs marked superseded on that point.

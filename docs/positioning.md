@@ -4,8 +4,8 @@ Status: draft for Ryan (2026-11-23, #193). Evidence: `docs/research/2026-11-comp
 19–21 Nov 2026, public pages only). Revisit after the first real client project and before the public beta (#146).
 
 ## In one line
-**Mix approval for bands: everyone hears the same mix fairly, one person signs off, and the engineer always knows
-which version is approved and which is current.**
+**Mix approval for bands: everyone hears the same mix fairly, and only the one person the band chose can sign
+off.**
 
 ## Who it's for
 - **Buyer:** a freelance mix or mastering engineer working remotely, mostly with independent bands (3–6 people,
@@ -46,7 +46,8 @@ loudness-matched playback (#91; Soneam, Mixup, ClearMix and Opusonix all ship it
 account, versions on one song, resolve, browser-first on phones, flat pricing. Also **approved vs current shown
 separately** (#90, ADR 0015) and an **approval record that keeps withdrawals**: Soneam shows the approved version and
 approver beside the review link while the player plays the current version, keeps an approval with its version
-after new uploads, and shows a withdrawn approval as withdrawn rather than deleting it.
+after new uploads, and shows a withdrawn approval as withdrawn rather than deleting it
+([Soneam help](https://soneam.com/help/make-client-approval-a-step/), read 2026-11-23).
 
 **How we win against "just email and Dropbox":** one link the engineer can send once and never resend, that opens
 instantly on a phone, plays fairly, and ends in a clear "approved" the engineer can point to.

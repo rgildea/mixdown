@@ -223,7 +223,7 @@ Inferences from evidence plus genre norms; **validate with real clients**.
 
 | Planned gap | Status Nov 2026 | Verdict |
 |---|---|---|
-| Separate current vs approved, one permanent link (#90, #93) | Soneam releases follow current; Mixrounds "latest mix only"; Mix Revision persistent URLs; no explicit approved pointer found | **Partially open**; narrow but cheap to own |
+| Separate current vs approved, one permanent link (#90, #93) | Soneam releases follow current; Mixrounds "latest mix only"; Mix Revision persistent URLs; no explicit approved pointer found | **Partially open**; narrow but cheap to own. **Superseded 2026-11-23:** Soneam's help page (make-client-approval-a-step) shows the approved version beside the review link while the player plays current, so this is parity (`docs/positioning.md`) |
 | Feedback survives versions | Soneam, Dropbox Replay | Covered (parity) |
 | Approval unlocks delivery + payment, manual mark-paid (#94) | Soneam, ClearMix, Filepass, Mixrounds | Covered (parity) |
 | Loudness matching on by default (#91) | Soneam, Mixup, ClearMix, Opusonix | Covered; Bandcamp preview adds niche value |
