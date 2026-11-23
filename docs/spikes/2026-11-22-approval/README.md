@@ -23,13 +23,13 @@ What does "approved" mean on a song that keeps getting new versions, who may app
 | 11 | **Emails** (built after the email ADR, #120): the engineer on approve and withdraw; the approver on invite and when the version they'd approve changes ("v4 is ready for your approval"). |
 | 12 | **Words:** "Approve", "Approved", "In review". "Final" only in the confirm text; no "sign-off" in the app. |
 | 13 | **Later, not now:** many approvers where any one may approve (still one approved flag per song) is a lifted limit, not a redesign. Consensus is out of scope; if it ever comes, the song's approved pointer becomes a cached result of a rule over the approvals log. No UI for either now. |
+| 14 | **Invites:** the guard trigger refuses password signups, so the app can allowlist an approver before their account exists without the service-role key (ADR 0015, option A). |
 
 Mockups below approved by Ryan (2026-11-22, project thread).
 
 ### Still open (Ryan to decide)
 - **`success-line` token** for the Approved tag's border: dark `#2f5c42`, light `#a9d3b8` (new tokens need Ryan, `docs/design-system.md`).
 - **Changing the approver:** recommendation is to keep the existing approval (it's a fact), and the new approver can approve the current version from then on.
-- **Invite security** (ADR 0015): see "Invites" there; the first draft in the thread would have reopened the PR #50 pre-claim hole.
 
 ## States
 

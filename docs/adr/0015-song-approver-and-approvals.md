@@ -44,7 +44,7 @@ mix_versions.sha256        -- hex, computed in the browser at upload (ADR 0010);
 ### Invites (amends ADR 0004)
 ADR 0004 says inviting = allowlisting **and** creating the account in one step, because an allowlisted email with no
 account could be pre-claimed through the public `/auth/v1/signup` with a password (PR #50). The app can't create
-accounts without the service-role key. Two ways to keep that guarantee; **recommended: A**.
+accounts without the service-role key. Two ways to keep that guarantee; **chosen: A** (Ryan, 2026-11-22).
 
 - **A. Refuse password signups in the guard trigger.** Mixdown only uses magic links. `guard_auth_users` refuses any
   insert with a non-empty `encrypted_password` (and password changes on update). Then an allowlisted email can only
@@ -90,3 +90,4 @@ Either way:
 | Date | Change | Why |
 |---|---|---|
 | 2026-11-22 | Drafted by AI from the #95 spike decisions. | #93 needs an approver model before it can be built. |
+| 2026-11-22 | Invites: option A (refuse password signups in the guard trigger) chosen over B (service-role admin module). | Ryan: keeps the app free of the service-role key; Mixdown only uses magic links. |
