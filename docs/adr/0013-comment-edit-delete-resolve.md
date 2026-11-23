@@ -48,7 +48,7 @@ that checks the caller's right itself, changes only its own columns, and returns
 - **Delete is hard** (no trash, no placeholder; #122), for now. A comment whose author's account was deleted
   (`author_user_id` null) can no longer be edited, but members can still delete or resolve it.
 - **Song and version deletes:** today comments cascade with their song and their version (`comments.sql`). Whether
-  that changes is decided in #133 (ADR 0016, proposed alongside this one: song delete keeps the cascade, version
+  that changes is decided in #133 (ADR 0016, accepted 2026-11-23: song delete keeps the cascade, version
   delete would be refused for a version with comments).
 - **Route Handlers, not Server Actions (#72):** `PATCH /api/comments/[id]` (edit, resolve, reopen) and
   `DELETE /api/comments/[id]`, each checking same-origin and the session, then calling the function with the user's
@@ -87,4 +87,4 @@ is checked to FAIL when its rule is loosened (e.g. dropping the `can_access_song
 |---|---|---|
 | 2026-11-23 | Created (Proposed). | Sprint 4 kickoff (#12): blocks #121, #122, #115. |
 | 2026-11-23 | Execute revoked from `anon` too; song/version delete described as today's behaviour plus #133's proposal; `anon` and approver personas in the pgTAP matrix. | Claude review on PR #181. |
-| 2026-11-23 | Accepted. Ryan confirmed: (1) hard delete is OK for now; (2) other clients on the same song can't resolve comments, for now; (3) a comment whose author's account was deleted stays uneditable, and the studio can still delete or resolve it. | Ryan's review in the project chat. |
+| 2026-11-23 | Accepted. Ryan confirmed: (1) hard delete is OK for now; (2) other clients on the same song can't resolve comments, for now; (3) a comment whose author's account was deleted stays uneditable, and the studio can still delete or resolve it. Song/version delete bullet now points to ADR 0016 as accepted. | Ryan's review in the project chat; PR #195. |
