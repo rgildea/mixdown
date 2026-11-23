@@ -1,0 +1,99 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Approval mockups</title>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+.t-dark{--background:#141311;--surface:#1b1a17;--surface-raised:#24221e;--surface-sunken:#0f0e0c;--foreground:#ece7de;--muted:#b5aea3;--subtle:#9a9388;--faint:#77716a;--line:#2b2925;--line-strong:#3d3a34;--line-active:#6b655c;--primary:#e8a54b;--on-primary:#1a1206;--accent-text:#e8a54b;--accent-surface:#2a2114;--accent-line:#5c4321;--focus-ring:#f2b867;--waveform-played:#ece7de;--waveform-rest:#4a463f;--playhead:#e8a54b;--success:#9fd4b3;--success-surface:#15241b;--success-line:#2f5c42;--danger:#f08473;--shadow:0 8px 24px rgba(0,0,0,.5);--scrim:rgba(0,0,0,.6)}
+.t-light{--background:#f6f3ee;--surface:#fff;--surface-raised:#fff;--surface-sunken:#ede9e2;--foreground:#1a1815;--muted:#4f4a43;--subtle:#655f56;--faint:#8a8378;--line:#e3ded5;--line-strong:#cbc4b8;--line-active:#8f887d;--primary:#e39a3b;--on-primary:#1a1206;--accent-text:#985910;--accent-surface:#fbefdc;--accent-line:#ecc78f;--focus-ring:#b86e16;--waveform-played:#1a1815;--waveform-rest:#b3ab9e;--playhead:#b86e16;--success:#245a3c;--success-surface:#e6f2ea;--success-line:#a9d3b8;--danger:#b3261e;--shadow:0 8px 24px rgba(26,24,21,.12);--scrim:rgba(26,24,21,.35)}
+*{box-sizing:border-box}body{margin:0;background:#888;font-family:"Hanken Grotesk",system-ui,sans-serif;font-size:15px;line-height:22px;-webkit-font-smoothing:antialiased}
+.mono{font-family:"JetBrains Mono",monospace;font-variant-numeric:tabular-nums}
+.frame{width:820px;background:var(--background);color:var(--foreground);padding:28px 32px 36px;display:flex;flex-direction:column;gap:20px;position:relative}
+.label{font-size:12px;line-height:16px;font-weight:500;color:var(--subtle);border-bottom:1px solid var(--line);padding-bottom:12px;display:flex;justify-content:space-between}
+.label b{color:var(--foreground);font-weight:600;font-size:13px}
+.back{font-size:13px;color:var(--subtle)}
+.title{margin:4px 0 0;font-size:28px;line-height:34px;font-weight:600;letter-spacing:-.015em}
+.meta{margin:4px 0 0;font-size:13px;line-height:18px;color:var(--subtle)}
+.status{margin:8px 0 0;display:flex;gap:8px;align-items:center;font-size:13px;line-height:18px;color:var(--muted);flex-wrap:wrap}
+.card{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.fname{font-family:"JetBrains Mono",monospace;font-size:13px}
+.small{font-size:13px;line-height:18px;color:var(--subtle)}
+.well{height:80px;background:var(--surface-sunken);border-radius:6px;position:relative;overflow:hidden}
+.well svg{display:block;width:100%;height:100%}
+.ph-line{position:absolute;top:0;bottom:0;width:2px;background:var(--playhead)}
+.audio{height:44px;border-radius:999px;background:var(--surface-raised);border:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:0 16px;font-size:13px;color:var(--muted)}
+.audio .bar{flex:1;height:3px;background:var(--line-strong);border-radius:2px}
+.composer{border:1px solid var(--line-strong);border-radius:6px;padding:10px 12px;color:var(--faint);font-size:14px}
+.trig{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 10px 0 12px;border-radius:6px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line-strong);font-size:13px;white-space:nowrap}
+.trig .v{font-family:"JetBrains Mono",monospace;font-weight:500;color:var(--accent-text)}
+.trig .d{color:var(--subtle)}
+.rel{position:relative;display:inline-block}
+.menu{position:absolute;z-index:2;top:42px;left:0;width:470px;background:var(--surface-raised);border:1px solid var(--line-strong);border-radius:10px;box-shadow:var(--shadow);padding:4px}
+.opt{display:grid;grid-template-columns:16px 150px 1fr auto;align-items:center;gap:8px;padding:7px 10px;border-radius:6px;font-size:13px;line-height:18px}
+.opt .n{font-family:"JetBrains Mono",monospace;font-weight:500;display:flex;gap:6px;align-items:center}
+.opt .f{color:var(--faint);font-family:"JetBrains Mono",monospace;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.opt .dt{color:var(--subtle)}
+.opt.sel .n>span:first-child{color:var(--accent-text)}
+.mhead{font-size:12px;line-height:16px;font-weight:500;color:var(--subtle);padding:6px 10px 4px}
+.tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:6px;font-size:12px;line-height:16px;font-weight:500;font-family:"Hanken Grotesk",sans-serif}
+.tag.cur{background:var(--accent-surface);color:var(--accent-text);box-shadow:inset 0 0 0 1px var(--accent-line)}
+.tag.ok{background:var(--success-surface);color:var(--success);box-shadow:inset 0 0 0 1px var(--success-line)}
+.tag.rev{background:var(--surface-raised);color:var(--subtle);box-shadow:inset 0 0 0 1px var(--line)}
+.btn{display:inline-flex;align-items:center;justify-content:center;height:36px;padding:0 14px;border-radius:6px;font-size:14px;font-weight:500;white-space:nowrap;background:var(--surface);color:var(--foreground);box-shadow:inset 0 0 0 1px var(--line-strong)}
+.btn.sm{height:32px;padding:0 12px;font-size:13px}
+.btn.primary{background:var(--primary);color:var(--on-primary);box-shadow:none}
+.link{color:var(--accent-text);font-size:13px;text-decoration:underline;text-underline-offset:3px}
+.note{font-size:12px;line-height:16px;color:var(--subtle);border-left:2px solid var(--line-strong);padding-left:10px}
+.band{display:flex;justify-content:space-between;align-items:center;gap:16px;border-radius:6px;padding:12px 14px;border:1px solid var(--line)}
+.band.ok{background:var(--success-surface);border-color:var(--success-line)}
+.band.wait{background:var(--accent-surface);border-color:var(--accent-line)}
+.band .t{font-size:14px;line-height:20px}.band .s{font-size:13px;line-height:18px;color:var(--subtle)}
+.band.ok .t{color:var(--success)}
+h2{margin:0;font-size:17px;line-height:24px;font-weight:600}
+.field{display:flex;flex-direction:column;gap:6px;flex:1}.field label{font-size:13px;font-weight:500}
+.input{height:36px;border:1px solid var(--line-strong);border-radius:6px;padding:0 12px;display:flex;align-items:center;font-size:14px;color:var(--foreground);background:var(--surface)}
+.input.ph{color:var(--faint)}
+.row{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
+.list{border-top:1px solid var(--line)}
+.li{display:flex;justify-content:space-between;align-items:baseline;padding:12px 0;border-bottom:1px solid var(--line)}
+.li .nm{font-size:15px;font-weight:500;display:flex;gap:8px;align-items:center}
+.li .sub{font-size:13px;color:var(--subtle);margin-top:2px}
+.scrim{position:absolute;inset:0;background:var(--scrim);display:flex;align-items:center;justify-content:center;z-index:5}
+.dialog{width:460px;background:var(--surface-raised);border:1px solid var(--line-strong);border-radius:10px;box-shadow:var(--shadow);padding:20px;display:flex;flex-direction:column;gap:14px}
+.kv{display:grid;grid-template-columns:110px 1fr;gap:6px 12px;font-size:13px;line-height:18px}.kv span:nth-child(odd){color:var(--subtle)}
+.hist{font-size:13px;line-height:20px;color:var(--muted)}.hist div{display:flex;gap:10px}.hist .w{color:var(--faint);width:120px;flex:none}
+</style></head><body><div id="root"></div>
+<script>
+function wave(p){let s='';const N=140;for(let i=0;i<N;i++){const x=i*(1000/N);const a=0.25+0.7*Math.abs(Math.sin(i/11)*Math.cos(i/37))+0.08*Math.sin(i*1.7);const h=Math.max(4,a*66);s+=`<rect x="${x+1}" y="${40-h/2}" width="${1000/N-2.5}" height="${h}" rx="1" fill="var(${i/N<p?'--waveform-played':'--waveform-rest'})"/>`}return `<div class="well"><svg viewBox="0 0 1000 80" preserveAspectRatio="none">${s}</svg><div class="ph-line" style="left:${p*100}%"></div></div>`}
+const chev=`<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="color:var(--subtle)"><path d="M4 6l4 4 4-4"/></svg>`;
+const check=`<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="color:var(--accent-text)"><path d="M3.5 8.5l3 3 6-7"/></svg>`;
+const CUR='<span class="tag cur">Current</span>',OK='<span class="tag ok">Approved</span>',REV='<span class="tag rev">In review</span>';
+const V=[{n:4,d:'Nov 22',f:'slow-dissolve-v4-vox-up.wav',t:CUR},{n:3,d:'Nov 20',f:'slow-dissolve-v3.wav',t:OK},{n:2,d:'Nov 18',f:'slow-dissolve-v2.wav',t:''},{n:1,d:'Nov 14',f:'slow-dissolve-v1.wav',t:''}];
+const trig=(n,tag)=>`<span class="trig"><span class="v">v${n}</span>${tag}<span class="d">· ${V.find(v=>v.n==n).d}</span>${chev}</span>`;
+const menu=(sel)=>`<div class="menu"><div class="mhead">4 versions · newest first</div>${V.map(v=>`<div class="opt ${v.n==sel?'sel':''}">${v.n==sel?check:'<span></span>'}<span class="n"><span>v${v.n}</span>${v.t}</span><span class="f">${v.f}</span><span class="dt">${v.d}</span></div>`).join('')}</div>`;
+const header=(title,meta,status,back=true)=>`<div>${back?'<div class="back">← Songs</div>':''}<h1 class="title">${title}</h1><p class="meta">${meta}</p>${status?`<div class="status">${status}</div>`:''}</div>`;
+const mix=({n=4,tag=CUR,open=false,right='',band=''})=>`<div class="card"><div><span class="rel">${trig(n,tag)}${open?menu(n):''}</span></div><div class="head"><span class="fname">${V.find(v=>v.n==n).f}</span><span style="display:flex;gap:12px;align-items:center"><span class="small mono">v${n} · 3:42 · 41.2 MB</span>${right}</span></div>${band}${wave(.31)}<div class="audio">▶ <span class="mono">0:00 / 3:42</span><span class="bar"></span>🔈</div><div class="composer">Comment at the playhead…</div></div>`;
+const frames=[
+ {id:'song-page-gap',name:'1 · Song page (engineer): v3 approved, v4 current',
+  body:()=>header('Slow dissolve','R.S. · Created Nov 14, 2026',`${OK}<span>v3 by R.S. · Nov 21</span><span style="color:var(--faint)">·</span>${REV}<span>v4</span>`)+mix({open:true})+`<p class="note">The status line sits under the meta in PageHeader. The picker shows Approved on v3 and Current on v4; when one version is both, its row shows only Approved. Opening v3 shows the Approved tag in the trigger and the "Make v3 current" button as today.</p>`},
+ {id:'approver-panel',name:'2 · Song page (engineer): approver card, below "Share with your client"',
+  body:()=>`<div class="card"><h2>Approver</h2><p class="small" style="margin:0">One person signs off on this song. They get an email to sign in, and only they can approve.</p><div class="row"><div class="field"><label>Name</label><div class="input">Rae S.</div></div><div class="field"><label>Email</label><div class="input ph">name@example.com</div></div><span class="btn">Invite approver</span></div></div>
+  <div class="card"><h2>Approver</h2><div class="head"><div><div style="font-size:15px">Rae S. <span class="small mono">rae@example.com</span></div><div class="small">Invited Nov 20 · signed in Nov 20</div></div><span class="link">Change approver</span></div>
+  <div class="hist"><div><span class="w mono">Nov 21 · 18:02</span><span>Rae S. approved v3 · sha256 <span class="mono">9f2c…41ab</span></span></div><div><span class="w mono">Nov 20 · 22:15</span><span>Rae S. withdrew approval of v2</span></div><div><span class="w mono">Nov 19 · 09:40</span><span>Rae S. approved v2</span></div></div></div>
+  <p class="note">Top: no approver yet (secondary button; the page's one primary stays "Create share link"). Bottom: approver set, with the approval history (the record). A pending invite reads "Invited Nov 20 · not signed in yet" with "Resend" and "Cancel invite".</p>`},
+ {id:'listen-approver',name:'3 · /listen as the approver (signed in): v4 waiting on them',
+  body:()=>header('Slow dissolve','Shared by R.G.',`${OK}<span>v3 by you · Nov 21</span><span style="color:var(--faint)">·</span>${REV}<span>v4</span>`,false)+mix({band:`<div class="band wait"><div><div class="t">v4 is ready for your approval</div><div class="s">You approved v3 on Nov 21. Approving v4 replaces it.</div></div><span class="btn primary">Approve v4</span></div>`})+`<p class="note">Approve is the view's one primary, so "Post comment" stays secondary here. The band shows only when the version on screen is current and not yet approved by them. On v3 (approved) they see the bar from frame 4.</p>`},
+ {id:'listen-approved',name:'4 · /listen as the approver: viewing the approved version',
+  body:()=>header('Slow dissolve','Shared by R.G.',`${OK}<span>v4 by you · Nov 22</span>`,false)+mix({tag:OK,band:`<div class="band ok"><div><div class="t">You approved v4 · Nov 22, 18:02</div><div class="s">R.G. has been told.</div></div><span class="link">Withdraw approval</span></div>`})+`<p class="note">Withdraw opens a small confirm ("Withdraw your approval of v4? The song goes back to In review."), no typed reason.</p>`},
+ {id:'listen-others',name:'5 · /listen for everyone else (band members, anonymous)',
+  body:()=>header('Slow dissolve','Shared by R.G.',`${OK}<span>v3 by Rae S. · Nov 21</span><span style="color:var(--faint)">·</span>${REV}<span>v4 · waiting on Rae S.</span>`,false)+mix({})+`<p class="small" style="margin:0">Rae S.? <span class="link">Sign in to approve</span></p><p class="note">No Approve control. The sign-in link sends a magic link only to the approver's address (we never show it); anyone else who types an email gets the same neutral "check your email" reply.</p>`},
+ {id:'approve-dialog',name:'6 · Approve confirm',
+  body:()=>header('Slow dissolve','Shared by R.G.','',false)+mix({})+`<div class="scrim"><div class="dialog"><h2>Approve v4 of Slow dissolve?</h2><p class="small" style="margin:0;color:var(--muted)">This tells R.G. the mix is final. You can withdraw it later.</p><div class="kv"><span>Version</span><span class="mono">v4 · slow-dissolve-v4-vox-up.wav</span><span>Approving as</span><span>Rae S.</span><span>Open comments</span><span>2 on v4</span></div><div style="display:flex;gap:8px;justify-content:flex-end"><span class="btn">Cancel</span><span class="btn primary">Approve v4</span></div></div></div>`},
+ {id:'song-list',name:'7 · Song list statuses',
+  body:()=>`<div><h1 class="title">Songs</h1></div><div class="list">${[
+   ['Slow dissolve',`${OK}<span class="tag rev">v4 in review</span>`,'<span class="mono">v4 current</span> of 4 · slow-dissolve-v4-vox-up.wav · 41.2 MB'],
+   ['Gold leaf',OK,'<span class="mono">v2 current</span> of 2 · gold-leaf-v2.wav · 38.0 MB'],
+   ['Undertow',REV,'undertow-v1.wav · 36.4 MB'],
+   ['Halfway house','','halfway-house.wav · 29.1 MB']].map(([n,t,s])=>`<div class="li"><div><div class="nm">${n} ${t}</div><div class="sub">${s}</div></div><span class="small">Nov 22, 2026</span></div>`).join('')}</div><p class="note">The Approved tag means "some version is approved"; the line under it names the current one. Songs with no approver show no tag (Halfway house). "Approved v3" text could replace the tag if you'd rather name the version in the title row.</p>`},
+];
+let h='';for(const t of ['dark','light'])for(const f of frames)h+=`<div class="frame t-${t}" id="${f.id}-${t}"><div class="label"><span><b>${f.name}</b></span><span>${t}</span></div>${f.body()}</div>`;
+document.getElementById('root').innerHTML=h;
+</script></body></html>

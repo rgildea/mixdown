@@ -761,3 +761,19 @@ lined up (#2 closed).
   replaces a version) is an ADR call for RG.
 - **Decided (RG):** keep the rule (any unmeasured version turns matching off for the song); backfill is `later` issue
   #166. ADR 0010 corrected: an upload never re-measures an old version.
+
+### 2026-11-22: #95 approval design spike (with Ryan)
+- **Asked (Ryan):** work through #95 together, interactively; output a design, mockups and a draft ADR, no code.
+- **Decided (Ryan):** an approval survives new uploads and current changes (shown as "Approved v3 · v4 in review");
+  only the current version can be approved; listeners aren't approvers: one approver per song, invited by email by
+  the engineer, signs in to approve (engineers inviting people is new scope); per-song approval, no project flag; no
+  "Request changes" yet; only the approver withdraws; green Approved tag beside Current. Data shaped so "many
+  approvers, any one may approve" is a lifted limit; consensus not planned and not designed for.
+- **AI got wrong:** first proposed "any named share-link client can approve" (Ryan: a band's point of contact is the
+  only approval that counts). Then proposed amending ADR 0004 to allow allowlist-only invites, which would reopen the
+  PR #50 pre-claim hole; the ADR draft instead refuses password signups in the guard trigger. Also proposed deriving
+  the approved status from a rule over the log; Ryan asked if it was overkill, and for single or any-one-of-many
+  approvers it was, so it was dropped.
+- **Output:** `docs/spikes/2026-11-22-approval/` (decisions, state diagram, 7 mockup frames in both themes),
+  ADR 0015 (Accepted; tightened after the Claude review: approve takes the version id, withdraw only by the approver
+  who approved, approver changes logged).
