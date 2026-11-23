@@ -46,7 +46,8 @@ client's behalf" would be a later idea with its own record). **Commenter** is th
   studio have a second person (#19)**, not now: until then there is nothing that tells `admin` and `member` apart.
 - **Exactly one owner per workspace.** A partial unique index on `(workspace_id) where role = 'owner'` stops a second
   owner, and a **deferred constraint trigger** on `workspace_members` (`deferrable initially deferred`) checks at commit
-  that every workspace that still exists has exactly one owner. So the owner can't leave or be demoted without a
+  that every workspace that still exists has exactly one owner (it fires `after insert or update or delete` and checks
+  both the old and the new `workspace_id`). So the owner can't leave or be demoted without a
   transfer, and deleting an owner's account (no feature does this today) is refused while their studio exists, but
   deleting the studio itself cascades fine. Transfer is one definer function that demotes the old owner, then
   promotes the new one (in that order, for the unique index), in one transaction; it needs no bypass flag.
@@ -100,7 +101,10 @@ grant, and a pending (unaccepted) approver invitee.
   specific SQLSTATE only for definer functions and inserts refused by `with check`, which do raise.
 - Owner: a second owner row is refused; transfer leaves exactly one owner; deleting the owner row, the owner leaving,
   a direct `update … set role = 'member'` on the owner row as the owner, or deleting the owner's account are refused;
-  the owner deleting the studio succeeds and removes its members.
+  the owner deleting the studio succeeds and removes its members; moving the owner row to another workspace is
+  refused. pgTAP files roll back and never commit, so these cases run `set constraints … immediate` first, assert
+  `throws_ok` with the trigger's SQLSTATE, and check the owner row is unchanged. The loosening check also drops the
+  trigger and records that these cases fail.
 - An admin can't remove the owner or another admin, demote another admin, promote a member, or demote the owner; a
   member can't change any role, including their own.
 - `has_studio_right` with an unknown right returns false; an anonymous grantee gets false for every right.
@@ -134,3 +138,4 @@ the API is refused.
 | 2026-11-23 | Drafted by AI for #85 from the brainstorm, ADR 0015 and the #86 analysis. | Approval, download and payment need a role model first. |
 | 2026-11-23 | Only the owner grants or revokes admin; the owner row changes only by transfer (none-left refused); write tests check state, not just "no error"; helper hardening; both read paths named. | Claude review on PR #175. |
 | 2026-11-23 | One-owner rule is a deferred commit-time check instead of a trigger with a transfer exception. | Second Claude review on PR #175: the trigger would have blocked deleting a studio (cascade) and needed a bypass flag. |
+| 2026-11-23 | Owner tests force the deferred check immediate; the check covers old and new workspace. | Third Claude review on PR #175. |
