@@ -27,11 +27,13 @@ song_approvers (song_id → songs, user_id → auth.users, display_name, invite_
 -- created only when the invitee signs in (accept_approver_invites below).
 -- unique (song_id) for now: one approver per song. Dropping it is the "many approvers" change.
 
-approvals (id, song_id → songs (on delete cascade), version_id null, user_id, approver_email, display_name,
-           action check (action in ('approve','withdraw','approver_invited','approver_joined','approver_removed')),
+approvals (id, song_id → songs (on delete cascade), version_id null, user_id null, approver_email, display_name,
+           action check (action in ('approve','withdraw','approver_invited','approver_invite_cancelled',
+                                    'approver_joined','approver_removed')),
            file_sha256 null, actor_id, created_at,
-           foreign key (song_id, version_id) references mix_versions (song_id, id) on delete restrict,
-           check ((action in ('approve','withdraw')) = (version_id is not null)))
+           foreign key (song_id, version_id) references mix_versions (song_id, id),  -- NO ACTION, see Deleting
+           check ((action in ('approve','withdraw')) = (version_id is not null)),
+           check ((action in ('approve','withdraw','approver_joined','approver_removed')) = (user_id is not null)))
 -- append-only and written ONLY by the definer functions below: no insert, update or delete grant
 -- for anon or authenticated. song_approvers has no direct write grant either.
 
@@ -56,13 +58,15 @@ mix_versions.sha256        -- hex, computed in the browser at upload (ADR 0010);
 - **Approver changes go through definer functions too**, each writing its log row in the same transaction;
   `actor_id` records who did it:
   - `invite_approver` (below) creates an `approver_invites` row and logs `approver_invited` with the email **as
-    typed** (unverified). It replaces any pending invite for the song.
-  - `public.accept_approver_invites()`, called by `/auth/callback` after every non-anonymous sign-in, binds each
-    pending, unexpired, uncancelled invite whose email matches the caller's `auth.users` email: it creates the
+    typed** (unverified). It replaces any pending invite for the song, logging `approver_invite_cancelled` for it.
+    Emails are stored `lower(btrim(...))`, like `private.invites`.
+  - `public.accept_approver_invites()`, called by `/auth/callback` after every non-anonymous sign-in, binds nothing for anonymous callers or users with `email_confirmed_at` null (checked in the function, since
+    any session can call it), otherwise each pending, unexpired, uncancelled invite whose email matches the caller's `auth.users` email: it creates the
     `song_approvers` row (replacing a previous approver, which logs `approver_removed`), sets `accepted_at`, and logs
     `approver_joined` with the **verified** email from `auth.users`. It's idempotent.
   - `public.remove_approver(song_id)` and `public.cancel_approver_invite(song_id)` (members of the song's studio)
-    log `approver_removed`.
+    log `approver_removed` / `approver_invite_cancelled`. Expiry has no job: `accept_approver_invites` filters on
+    `expires_at`, and `invite_approver` / `cancel_approver_invite` clean up lazily.
 - **Engineers can't approve.** A studio member who is also invited as approver is refused (no self-approval).
 - **Trust model.** The engineer chooses the approver, so an engineer could invite a second address they control. The
   control is the record, not a lock: every approver invite, join and removal is logged in `approvals`. Join,
@@ -124,11 +128,13 @@ Either way:
   loosened.
 - Option A changes `guard_auth_users`; anything relying on passwords (none today) would break. **Acceptance of A is
   conditional** on the first story verifying, on the local stack, what GoTrue writes to `encrypted_password` for
-  OTP- and admin-created users (expected empty), with raw-API E2E tests that password signup on an allowlisted
+  OTP- and admin-created users (expected empty), and whether `/otp` with `create_user` inserts the `auth.users` row at request time
+  (if so, cancel/expiry also deletes the unconfirmed approver-kind account and its allowlist row), with raw-API E2E tests that password signup on an allowlisted
   approver email and setting a password via `PUT /user` are refused. With `enable_confirmations = false`, this
   refusal is the only thing preventing the PR #50 pre-claim. If the check fails, this ADR changes before the story ships.
 - **Deleting:** the log follows its song (cascade); song delete is #25/#133, which decides retention. A version
-  referenced by the log can't be deleted (`restrict`); version delete (#134) must account for that.
+  referenced by the log can't be deleted directly (NO ACTION, not RESTRICT, so the song cascade still works; pgTAP:
+  deleting a song with an approval succeeds); version delete (#134) must account for that.
 - The SHA-256 is computed by the uploader's browser; it proves the approved file is the one uploaded, not who made it.
 - Emails (approved, withdrawn, "ready for your approval") wait for the email ADR (#120).
 
@@ -141,3 +147,4 @@ Either way:
 | 2026-11-22 | Approve takes the version id and locks the current pointer; withdraw only by the approver who approved; approver invites/removals logged and the trust model stated; approver read paths named; invite kind conflicts defined; option A's precondition made a story acceptance criterion. | Claude review on PR #162 (findings 1, 2, 4, 5). |
 | 2026-11-22 | Log written only by definer functions (`remove_approver` added); event rows have no version (FK on song, check); verified email stored, members-only; removed approvers can't withdraw. | Second Claude review on PR #162. |
 | 2026-11-22 | Pending approvers live in `approver_invites`; `accept_approver_invites` binds on sign-in and logs `approver_joined` with the verified email; delete behaviour of the log stated. | Third Claude review on PR #162: a first-time invitee has no `auth.users` row when invited. |
+| 2026-11-22 | Spec gaps closed: nullable `user_id` with check, `approver_invite_cancelled`, accept refuses anonymous/unconfirmed callers, normalized emails, lazy expiry, NO ACTION on the version FK, OTP account-creation timing added to story 1's check. | Fourth Claude review on PR #162 (lows). |
