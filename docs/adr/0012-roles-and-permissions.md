@@ -1,8 +1,8 @@
 # 0012. Roles: studio roles for members, per-song grants for everyone else
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-23
-- Decided by: (Ryan, pending; drafted by AI for #85)
+- Decided by: Ryan (2026-11-23, in the #85 thread, point by point; drafted by AI)
 
 ## Context
 Approval (#93), download (#92), payment gating (#94), member invites (#19) and the members screens (#88) all depend on
@@ -149,3 +149,4 @@ the API is refused.
 | 2026-11-23 | Approvers are guests with a personal link (ADR 0015 amended); no one outside the studio needs a login; approver email transactional-only, conversion opt-in. Transfer test stays deferred. | Ryan in the #85 thread; fourth Claude review (low). |
 | 2026-11-23 | Studio roles and the owner-only list confirmed; admins may invite and remove members. | Ryan in the #85 thread ("yes and yes"). |
 | 2026-11-23 | Download: `allow_download` off by default per share link and gives the file as uploaded; approval unlocking download stays #103; compressed-only is a possible #92 option. | Ryan in the #85 thread ("agreed"). |
+| 2026-11-23 | Accepted. Scope stays per song; album grants decided in #89. | Ryan in the #85 thread ("that's fine"). |
