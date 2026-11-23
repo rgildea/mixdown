@@ -119,6 +119,7 @@ One client comment, from the post to the engineer's inbox. Each lane is where th
 flowchart TD
   subgraph App["Next.js: comment Route Handler"]
     A1([Client posts a comment]) --> A2["Insert into comments with the client's session"]
+    A3(["Response returned; nothing is sent"])
   end
 
   subgraph DB1["Postgres: same transaction as the comment"]
@@ -127,7 +128,7 @@ flowchart TD
     T1 -- no --> T2["After-insert trigger adds one email_outbox row per workspace member"]
     T2 --> T3["Commit: comment and outbox rows together"]
   end
-  T3 --> A3(["Response returned; nothing is sent"])
+  T3 --> A3
 
   subgraph Cron["Postgres: pg_cron, every minute"]
     C1([Tick]) --> C2{"email_drain_url in Vault?"}
