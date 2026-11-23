@@ -54,7 +54,10 @@ test("the engineer deletes a song: it, its audio and the client's access are gon
 
   expect((await songObjects(songId)).length).toBeGreaterThan(0);
 
-  await page.reload();
+  // Reach the song in-app from Songs (client-side navigation), the usual path: the message must still show.
+  await page.goto("/songs");
+  await page.getByRole("list", { name: "Songs" }).getByRole("link", { name: title }).click();
+  await expect(page).toHaveURL(songUrl);
   await page.getByRole("button", { name: "Delete song…" }).click();
   const dialog = page.getByRole("dialog", { name: `Delete ${title}?` });
   await expect(dialog).toBeVisible();
@@ -79,8 +82,15 @@ test("the engineer deletes a song: it, its audio and the client's access are gon
   await expect(page).toHaveURL(/\/songs$/);
   await expect(page.getByText(`Deleted ${title}.`, { exact: true })).toBeVisible();
   await expect(page.getByRole("list", { name: "Songs" }).getByText(title)).toHaveCount(0);
+  // Shown once: not on a later in-app visit to Songs, nor after a reload.
+  await page.getByRole("link", { name: "New song" }).click();
+  await expect(page).toHaveURL(/\/songs\/new$/);
+  await page.getByRole("banner").getByRole("link", { name: "Mixdown" }).click();
+  await expect(page).toHaveURL(/\/songs$/);
+  await expect(page.getByRole("heading", { name: "Songs", level: 1 })).toBeVisible();
+  await expect(page.getByText(`Deleted ${title}.`)).toHaveCount(0);
   await page.reload();
-  await expect(page.getByText(`Deleted ${title}.`)).toHaveCount(0); // shown once
+  await expect(page.getByText(`Deleted ${title}.`)).toHaveCount(0);
   expect(await songObjects(songId)).toEqual([]);
 
   // The client: the link is no longer active, and /listen is not found.
