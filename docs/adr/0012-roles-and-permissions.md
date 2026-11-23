@@ -146,3 +146,4 @@ the API is refused.
 | 2026-11-23 | One-owner rule is a deferred commit-time check instead of a trigger with a transfer exception. | Second Claude review on PR #175: the trigger would have blocked deleting a studio (cascade) and needed a bypass flag. |
 | 2026-11-23 | Owner tests force the deferred check immediate; the check covers old and new workspace. | Third Claude review on PR #175. |
 | 2026-11-23 | Approvers are guests with a personal link (ADR 0015 amended); no one outside the studio needs a login; approver email transactional-only, conversion opt-in. Transfer test stays deferred. | Ryan in the #85 thread; fourth Claude review (low). |
+| 2026-11-23 | Studio roles and the owner-only list confirmed; admins may invite and remove members. | Ryan in the #85 thread ("yes and yes"). |
