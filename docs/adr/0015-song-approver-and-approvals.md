@@ -100,8 +100,11 @@ Either way:
   existing approver to a studio (`npm run invite`) upgrades the row to `studio` and creates the missing workspace;
   inviting an existing studio user as approver leaves the kind alone (and self-approval is still refused). The login form keeps `shouldCreateUser: false`.
 - After sign-in an approver lands on a list of the songs they approve, not `/songs`.
-- A pending invite expires after 14 days; cancelling or expiry removes the allowlist row if no account exists and
-  no other pending invite uses the email.
+- **One cleanup rule:** when an invite is cancelled, replaced or found expired, and no other pending, unexpired invite
+  (any studio) uses the email, delete its allowlist row and, if one exists, the unconfirmed approver-kind account
+  (`email_confirmed_at is null`, no `song_approvers` rows). Lazy cleanup only touches the song being changed, so an
+  expired invite on an untouched song leaves its rows behind; they grant nothing and that is accepted. pgTAP:
+  cancelling one of two pending invites for the same email keeps the allowlist row.
 
 ### Later (no work now)
 - **Many approvers, any one may approve:** drop `unique (song_id)` on `song_approvers`; the pointer and log are unchanged.
@@ -129,9 +132,11 @@ Either way:
 - Option A changes `guard_auth_users`; anything relying on passwords (none today) would break. **Acceptance of A is
   conditional** on the first story verifying, on the local stack, what GoTrue writes to `encrypted_password` for
   OTP- and admin-created users (expected empty), and whether `/otp` with `create_user` inserts the `auth.users` row at request time
-  (if so, cancel/expiry also deletes the unconfirmed approver-kind account and its allowlist row), with raw-API E2E tests that password signup on an allowlisted
+  (the cleanup rule above covers both cases), with raw-API E2E tests that password signup on an allowlisted
   approver email and setting a password via `PUT /user` are refused. With `enable_confirmations = false`, this
   refusal is the only thing preventing the PR #50 pre-claim. If the check fails, this ADR changes before the story ships.
+- **Deleting users:** `approvals.user_id` and `actor_id` reference `auth.users` with NO ACTION, so an account that
+  appears in the log can't be deleted; account deletion (none planned) must decide the log's retention first.
 - **Deleting:** the log follows its song (cascade); song delete is #25/#133, which decides retention. A version
   referenced by the log can't be deleted directly (NO ACTION, not RESTRICT, so the song cascade still works; pgTAP:
   deleting a song with an approval succeeds); version delete (#134) must account for that.
@@ -148,3 +153,4 @@ Either way:
 | 2026-11-22 | Log written only by definer functions (`remove_approver` added); event rows have no version (FK on song, check); verified email stored, members-only; removed approvers can't withdraw. | Second Claude review on PR #162. |
 | 2026-11-22 | Pending approvers live in `approver_invites`; `accept_approver_invites` binds on sign-in and logs `approver_joined` with the verified email; delete behaviour of the log stated. | Third Claude review on PR #162: a first-time invitee has no `auth.users` row when invited. |
 | 2026-11-22 | Spec gaps closed: nullable `user_id` with check, `approver_invite_cancelled`, accept refuses anonymous/unconfirmed callers, normalized emails, lazy expiry, NO ACTION on the version FK, OTP account-creation timing added to story 1's check. | Fourth Claude review on PR #162 (lows). |
+| 2026-11-22 | Single invite cleanup rule (respects other studios' pending invites); user FKs on the log are NO ACTION. | Fifth Claude review on PR #162 (lows). |
