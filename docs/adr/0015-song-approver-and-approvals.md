@@ -67,9 +67,11 @@ mix_versions.sha256        -- hex, computed in the browser at upload (ADR 0010);
     on another device or browser. Ask the engineer for a new one."). That keeps a forwarded link from approving
     once the approver has opened it;
   - a signed-in account (e.g. an engineer from another studio) claims with that account, like ADR 0005.
-- Before Open, the page reads only `public.approver_link_preview(token)` (definer, read-only): song title, the
-  engineer-typed `display_name`, and the link state (unclaimed, claimed by you, claimed elsewhere, revoked). Never
-  the email or token (pgTAP).
+- Before Open, a visitor with **no session** sees generic copy only ("A mix is waiting for your approval"), like
+  `/s/[token]`, so link-preview bots learn nothing about the song. Only with a session does the page call
+  `public.approver_link_preview(token)` (definer, read-only, `authenticated` only): song title, the engineer-typed
+  `display_name`, and the link state (unclaimed, claimed by you, claimed elsewhere, revoked). Never the email or
+  token. pgTAP: `anon` can't execute it; it never returns the email or token.
 - The approver gives a display name before approving (pre-filled from the engineer's `display_name`, saved like the
   comment name, ADR 0005), and then goes to `/listen/[songId]`, which also shows them Approve.
 - **Removing or changing the approver = revoking the link** (`public.revoke_approver_link(song_id)`, members only).
@@ -180,4 +182,5 @@ mix_versions.sha256        -- hex, computed in the browser at upload (ADR 0010);
 | 2026-11-23 | Cleanup never deletes the allowlist row of a confirmed account or a `studio` row; deleting unconfirmed accounts from a definer function must be verified on hosted. | Sixth Claude review on PR #162 (one studio could delete another studio's user's allowlist row). |
 | 2026-11-23 | Fallback keeps the allowlist row when the account can't be deleted; per-email advisory lock on invite/cancel/accept. | Seventh Claude review on PR #162 (lows). |
 | 2026-11-23 | **Approvers are guests with a personal approver link** (first opener claims it; revoking ends access), not email sign-in. Invites section, ADR 0004 exception, `approver_invites`, `invites.kind` and the password refusal removed; receipts to the typed email planned (#171); typed email is transactional-only, account conversion opt-in; ToS shrink-wrap, marketing by a separate unticked checkbox. | Ryan in #85: keep everyone outside the studio login-free ("click, listen, approve, move on"). The sign-in path was the riskiest part of this ADR. Nothing had been built (#169 not started). PR #175. |
+| 2026-11-23 | No-session visitors to `/a/[token]` get generic copy; the preview needs a session. | Second Claude review on PR #175: an `anon` preview would show unreleased song titles to link unfurlers. |
 | 2026-11-23 | Members refused in approve/withdraw too; atomic claim; preview function; definer hardening; trust model says plainly that a member can claim their own link anonymously and that #171 receipts should precede real clients. | Claude review on PR #175. |
