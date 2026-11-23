@@ -69,9 +69,11 @@ mix_versions.sha256        -- hex, computed in the browser at upload (ADR 0010);
   - a signed-in account (e.g. an engineer from another studio) claims with that account, like ADR 0005.
 - Before Open, a visitor with **no session** sees generic copy only ("A mix is waiting for your approval"), like
   `/s/[token]`, so link-preview bots learn nothing about the song. Only with a session does the page call
-  `public.approver_link_preview(token)` (definer, read-only, `authenticated` only): song title, the engineer-typed
-  `display_name`, and the link state (unclaimed, claimed by you, claimed elsewhere, revoked). Never the email or
-  token. pgTAP: `anon` can't execute it; it never returns the email or token.
+  `public.approver_link_preview(token)` (definer, read-only, `authenticated` only): the link state (unclaimed, claimed
+  by you, claimed elsewhere, revoked), plus the song title and engineer-typed `display_name` **only** when the link is
+  unclaimed and unrevoked or claimed by the caller (anyone with the token can get an anonymous session, so a revoked
+  or forwarded link must not reveal the song). Never the email or token. pgTAP: `anon` can't execute it; it never
+  returns the email or token; another session gets a null title for a revoked or claimed link.
 - The approver gives a display name before approving (pre-filled from the engineer's `display_name`, saved like the
   comment name, ADR 0005), and then goes to `/listen/[songId]`, which also shows them Approve.
 - **Removing or changing the approver = revoking the link** (`public.revoke_approver_link(song_id)`, members only).
@@ -188,3 +190,4 @@ mix_versions.sha256        -- hex, computed in the browser at upload (ADR 0010);
 | 2026-11-23 | Members refused in approve/withdraw too; atomic claim; preview function; definer hardening; trust model says plainly that a member can claim their own link anonymously and that #171 receipts should precede real clients. | Claude review on PR #175. |
 | 2026-11-23 | No-session visitors to `/a/[token]` get generic copy; the preview needs a session. | Second Claude review on PR #175: an `anon` preview would show unreleased song titles to link unfurlers. |
 | 2026-11-23 | Later: recording an approval on the client's behalf (#178). | Ryan: blocking members is right for now, but clients often approve outside Mixdown. |
+| 2026-11-23 | Preview returns the title only for an open link or its own claimer; revoked and claimed-elsewhere get the state alone. | Claude review on PR #175 (low): a revoked or forwarded link would still reveal the song. |
