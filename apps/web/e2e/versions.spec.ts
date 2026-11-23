@@ -274,7 +274,7 @@ test("switching versions keeps the playhead and shows that version's waveform an
 });
 
 test("the open version menu covers the waveform's playhead (#168)", async ({ page }) => {
-  // Seen with 7 versions: a long menu reaches down over the waveform. v2–v6 are rows only (no audio), so open v1.
+  // A long menu (6 versions here) reaches down over the waveform. v2–v6 are rows only (no audio), so open v1.
   const songId = await songWithV1(page, `Menu layer ${Date.now()}`, 20);
   for (let n = 2; n <= 6; n++) await adminAddVersion(DEV, songId, n);
   await page.goto(`/songs/${songId}?v=1`);
@@ -297,7 +297,8 @@ test("the open version menu covers the waveform's playhead (#168)", async ({ pag
       // elementFromPoint skips pointer-events: none, which the playhead has; let it be hit for this check.
       (document.querySelector('[data-testid="playhead"]') as HTMLElement).style.pointerEvents = "auto";
       const el = document.elementFromPoint(px, py);
-      return !!el?.closest('[role="listbox"]')?.parentElement?.contains(el);
+      const menu = document.querySelector('[role="listbox"]')?.parentElement; // the popover, header and padding too
+      return !!el && !!menu?.contains(el) && el.getAttribute("data-testid") !== "playhead";
     },
     [x, (top + bottom) / 2],
   );
