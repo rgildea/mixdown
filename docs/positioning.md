@@ -64,9 +64,8 @@ Shared features are fine; borrowed identity isn't. We don't copy:
   plain: "Match loudness", "Approve", "Current".
 - **Layouts and visual design.** Our UI comes from our own "Control room" design system (`docs/design-system.md`) and
   mockups Ryan approves.
-- **Soneam's model as a whole.** We use workspaces → projects → songs → versions (ADR 0004; projects from ADR 0017,
-  #89, Sprint 5). Projects group songs as a single or an album; it's a common pattern, and our rules and words come from
-  our own ADR and mockups.
+- **Soneam's rules, words and identity.** We use workspaces → songs → versions (ADR 0004); a projects layer (a single
+  or an album) is planned in ADR 0017 (#89, Sprint 5), with our own rules, words and mockups.
   Comment carry-forward (#192) is a common pattern (Soneam and Dropbox Replay both have it) and we'll design our own rule.
   Streaming-platform loudness previews and checksummed approval certificates stay out unless a real client needs
   them.
