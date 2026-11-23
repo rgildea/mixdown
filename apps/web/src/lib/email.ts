@@ -1,0 +1,108 @@
+import "server-only";
+import { timingSafeEqual, createHash } from "node:crypto";
+import { createClient as createSupabase } from "@supabase/supabase-js";
+import nodemailer, { type Transporter } from "nodemailer";
+import { env } from "@/lib/env";
+import { siteUrl } from "@/lib/site-url";
+import { mayStartSend, renderClientCommentEmail, type EmailGroup } from "@/lib/email-templates";
+import type { Database } from "@/lib/database.types";
+
+// Notification email (ADR 0014, #116). The database decides who gets what (outbox, claim functions gated by the
+// worker key); this module only sends. It's the ONLY module that reads EMAIL_WORKER_KEY and the SMTP settings.
+
+function required(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`Missing env var ${name}. See apps/web/.env.example.`);
+  return value;
+}
+
+/** Constant-time check of the drain route's key header against EMAIL_WORKER_KEY. False when either is missing. */
+export function workerKeyMatches(given: string | null): boolean {
+  const expected = process.env.EMAIL_WORKER_KEY;
+  if (!given || !expected) return false;
+  const a = createHash("sha256").update(given).digest();
+  const b = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(a, b);
+}
+
+let transport: Transporter | undefined;
+function smtp(): Transporter {
+  if (transport) return transport;
+  const port = Number(process.env.SMTP_PORT ?? 465);
+  const user = process.env.SMTP_USER;
+  transport = nodemailer.createTransport({
+    host: required("SMTP_HOST"),
+    port,
+    secure: port === 465,
+    auth: user ? { user, pass: required("SMTP_PASS") } : undefined,
+    // Inside the claim's 5-minute lease (ADR 0014).
+    connectionTimeout: 60_000,
+    greetingTimeout: 60_000,
+    socketTimeout: 60_000,
+  });
+  return transport;
+}
+
+/**
+ * Claims what's due and sends it: one email per recipient and song. Each group is marked sent or failed with the
+ * claim's id. Stops starting sends 4 minutes after the claim and gives the rest back (email_release).
+ * Never throws: it runs after the drain route has answered.
+ */
+export async function drainEmail(limit = 50): Promise<{ sent: number; failed: number; skipped: number }> {
+  const key = required("EMAIL_WORKER_KEY");
+  // No session: the worker functions are callable by anon, and the key is the gate. Never the service-role key.
+  const db = createSupabase<Database>(env.supabaseUrl(), env.supabaseAnonKey(), {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const claimedAt = Date.now();
+  const { data, error } = await db.rpc("email_claim_batch", { p_key: key, p_limit: limit });
+  if (error) {
+    console.error("email drain: claim failed:", error.code, error.message);
+    return { sent: 0, failed: 0, skipped: 0 };
+  }
+  const groups = (data ?? []) as unknown as EmailGroup[];
+  let sent = 0, failed = 0, skipped = 0;
+  // Gives a group back unsent: no attempt used, and nothing counted against the caps or the gap.
+  const release = async (g: EmailGroup) => {
+    const { error: releaseError } = await db.rpc("email_release", {
+      p_key: key,
+      p_claim_id: g.claim_id,
+      p_ids: g.outbox_ids,
+      p_send_id: g.send_id,
+    });
+    if (releaseError) console.error("email drain: release failed:", releaseError.code, releaseError.message);
+  };
+  for (const g of groups) {
+    if (!mayStartSend(claimedAt, Date.now())) {
+      skipped++;
+      await release(g);
+      continue;
+    }
+    try {
+      if (!g.to) throw new Error("recipient has no email address");
+      if (g.comments.length === 0) {
+        // Every comment in the group was deleted after the claim: nothing to say.
+        await release(g);
+        continue;
+      }
+      const mail = renderClientCommentEmail(g, `${siteUrl()}/songs/${g.song_id}`);
+      await smtp().sendMail({ from: required("EMAIL_FROM"), to: g.to, subject: mail.subject, text: mail.text, html: mail.html });
+      const { error: markError } = await db.rpc("email_mark_sent", { p_key: key, p_claim_id: g.claim_id, p_ids: g.outbox_ids });
+      if (markError) console.error("email drain: mark sent failed:", markError.code, markError.message);
+      sent++;
+    } catch (e) {
+      failed++;
+      const message = e instanceof Error ? e.message : String(e);
+      console.error("email drain: send failed:", message);
+      const { error: markError } = await db.rpc("email_mark_failed", {
+        p_key: key,
+        p_claim_id: g.claim_id,
+        p_ids: g.outbox_ids,
+        p_send_id: g.send_id,
+        p_error: message,
+      });
+      if (markError) console.error("email drain: mark failed failed:", markError.code, markError.message);
+    }
+  }
+  return { sent, failed, skipped };
+}

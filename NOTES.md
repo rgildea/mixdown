@@ -949,3 +949,24 @@ the same spot, each with its own waveform and comments. **Met on `main` and prod
   E2E leaves many songs); `npm run db:reset` first. Not caused by this change.
 - **Not yet testable:** ADR 0016's pgTAP cases for approvals (ADR 0015) and the email outbox (ADR 0014) wait for those
   tables; the outbox case lands with #116.
+
+### 2026-11-23: Email the studio when a client comments (#116)
+- **Asked (Ryan):** build #116 after the comment actions and song delete (ADR 0014, approved mockup).
+- **Done:** `private.email_outbox` and `email_sends`, the comment trigger, key-gated claim/mark functions (advisory
+  lock, 10-minute window and gap, 20/day per recipient and 50/day total as budgets, leases, backoff), the
+  pg_cron + pg_net drain job (gated on a production-only Vault URL), `POST /api/email/drain`, the nodemailer sender
+  and the template. Mailpit's SMTP port is exposed (config change: recreate the stack). 53 pgTAP tests; each rule
+  loosened once to see its tests fail. E2E against Mailpit as a serial test.
+- **AI got wrong:** ADR 0014 assumed a migration can revoke pg_net's grants from anon/authenticated; Supabase makes
+  them as `supabase_admin`, so `postgres` can't. Ryan chose to revoke them by hand on production (a
+  `docs/development.md` step; as `postgres` it may do nothing). The tested protections stay as a second layer. nodemailer 7 had open
+  advisories; pinned 10.4.0.
+- **Not done:** the cross-session dblink ordering test from ADR 0014's Tests list (the advisory lock is tested in one
+  session only); deferred to #203.
+- **Review on PR #202 (AI got wrong):** groups the sender skipped at its deadline, or whose comments were all
+  deleted, kept their `email_sends` entry and used an attempt, so emails that never went out spent the caps. Added
+  `email_release`. The pg_net check only grepped `public` for `net.http`; it now follows calls through other
+  functions in every schema, and checks `net` isn't exposed (pgTAP, a config.toml unit test, a production step).
+  Supabase's own trigger functions (webhooks, pg_net grant helper) reach pg_net and are executable by anon, but
+  can't be called directly, so the check skips trigger functions. Song delete review (PR #200): the "Deleted" alert
+  cached its read per module, so in-app navigation never showed it; now read once per mount.
