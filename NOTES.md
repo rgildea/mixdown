@@ -759,3 +759,5 @@ lined up (#2 closed).
   the song plays unrouted. The note no longer says "upload it again": an upload always adds a new version. Whether old
   unmeasured versions should block matching forever (ADR 0010 says "re-uploading a version measures it", but nothing
   replaces a version) is an ADR call for RG.
+- **Decided (RG):** keep the rule (any unmeasured version turns matching off for the song); backfill is `later` issue
+  #166. ADR 0010 corrected: an upload never re-measures an old version.

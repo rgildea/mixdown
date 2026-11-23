@@ -90,7 +90,8 @@ the rest was decided at the Week 3 kickoff.
     whole song rather than being left unmatched.
   - Matching **applies only** when a song has 2 or more versions and every version has both numbers.
     Otherwise every version plays at its real level, and the engineer sees a note naming the unmeasured
-    version. No backfill: re-uploading a version measures it.
+    version. No backfill for now, and an upload always adds a new version (it never re-measures an old one), so a
+    song with a pre-amendment version stays unmatched until a backfill exists (#166, `later`).
   - Where it applies, a toggle in the player, **on by default** for clients and engineers alike, shows the
     applied offset (e.g. "Matched −4.2 dB") and is remembered per browser (`localStorage`). Off = 0 dB gain.
     The engineer also sees each version's LUFS and peak. Songs where matching doesn't apply show no toggle.
@@ -130,7 +131,7 @@ the rest was decided at the Week 3 kickoff.
 - Ryan's preference was server-side peaks; this ADR is the Week 2 step. **#63** (later, needs an ADR)
   tracks an async server job that measures every format with no size or length limit.
 - Loudness adds ~24 bytes plus ~8 KB per version, and about 1 s to a 300 MB scan on a desktop CPU (spike #73).
-  Uploads from before the amendment draw from peaks and turn matching off for their song until re-uploaded.
+  Uploads from before the amendment draw from peaks and turn matching off for their song until backfilled (#166).
 - Values are supplied by the engineer's browser, like peaks: a wrong value only mis-levels or misdraws that
   studio's own song, within the CHECK bounds.
 - **All playback** now depends on R2 answering CORS for the page's origin (as uploads already do): a missing origin
@@ -148,3 +149,4 @@ the rest was decided at the Week 3 kickoff.
 | 2026-11-21 | MP3 cap changed from 20 MB file size to 300 MB estimated decoded size (~14 min), from the metadata duration. Later issue #63 for server-side peaks. | Bot re-review of PR #60: a size cap doesn't bound decoded memory (a 20 MB 128 kbps stereo MP3 decodes to ~460 MB). Ryan chose this fix for now. |
 | 2026-11-22 | Loudness amendment: per-slice K-weighted `loudness`, `integrated_lufs` and `sample_peak_dbfs` measured in the scanner (2 MB chunks); loudness-based bars; loudness-matched playback via Web Audio with a −1 dB ceiling, +12 dB cap built into the target, `crossorigin` on every song, toggle on by default, only for songs with 2+ measured versions. Decided by Ryan at the Week 3 kickoff (PR #112). | #65 (flat waveform on loud masters), #91 (fair A/B between versions); spike #73. Ryan decided no playback spike was needed. Bot review of PR #112: the cap broke matching, and the `crossorigin` scope was unclear. |
 | 2026-11-22 | #91 build: the `AudioContext` starts on a press in the player (not the `play` event), and the element is routed only once the context runs (PR #164). | Bot review of PR #164: Safari may not count `play` as a gesture, and routing into a suspended context plays silence. |
+| 2026-11-23 | Unmeasured versions: corrected "re-uploading measures it" (an upload adds a new version); the rule stays, backfill is #166 (PR #164). | Bot review of PR #164; RG kept the rule and asked for a backfill issue (2026-11-22). |
