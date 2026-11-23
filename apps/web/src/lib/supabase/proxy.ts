@@ -1,5 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
-import { isAuthApiError } from "@supabase/supabase-js";
+import { isAuthApiError, isAuthSessionMissingError } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { env } from "@/lib/env";
 import type { Database } from "@/lib/database.types";
@@ -50,10 +50,13 @@ export async function updateSession(request: NextRequest) {
   if (pathname === "/login" && signedIn) {
     // getClaims() only checks the JWT locally. Its session may have ended elsewhere (signed out on another device:
     // sign-out is global), and then pages' getUser() sends /songs back here: a redirect loop until the token
-    // expires (#167). Ask Auth before bouncing a /login visit, and clear cookies Auth no longer accepts.
+    // expires (#167). Ask Auth before bouncing a /login visit. For an ended session (`session_not_found`), getUser()
+    // itself removes the session (AuthSessionMissingError); other rejections (e.g. a deleted user) are cleared here.
     const { data: userData, error } = await supabase.auth.getUser();
     if (userData.user && !userData.user.is_anonymous) return redirectTo("/songs");
-    if (error && isAuthApiError(error) && [401, 403, 404].includes(error.status ?? 0)) {
+    const rejected =
+      isAuthSessionMissingError(error) || (isAuthApiError(error) && [401, 403, 404].includes(error.status ?? 0));
+    if (rejected) {
       await supabase.auth.signOut({ scope: "local" }); // removes this browser's cookies only (via setAll)
     }
     return response;
