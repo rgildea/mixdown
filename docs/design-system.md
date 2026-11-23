@@ -195,6 +195,16 @@ StatusBadge look), for engineers and clients alike. On the song page, a version 
 Clients get the tag only. The song list's file line reads `v{n} current of {m} · file · size` (`v{n} current` in mono
 `subtle`) once a song has 2+ versions. Approved mockup: variant A in #90.
 
+**Switch** (`switch.tsx`, #91). An on/off control: a `role="switch"` button with a 30×18 track and a 12 px knob, then
+its label in `text-sm`. Off: `surface-sunken` track, `line-strong` ring, `subtle` knob. On: `accent-surface` track,
+`accent-line` ring, `accent-text` knob (amber as a state, like the Current tag, never a primary action). The global
+focus ring applies. **Match loudness** (#91) is its first use: right-aligned on the version switcher's row (wrapping
+under it on a phone), only on songs where loudness matching applies (2+ versions, all measured). After the label, the
+version's offset in mono `text-xs font-medium` `accent-text` ("−4.2 dB"), or "real level" in `subtle` when off, or while the browser hasn't yet let the audio through the gain (no press in
+the player yet). Where
+an unmeasured (or silent) version keeps matching off, the studio sees a `text-sm` `subtle` note with a 2 px
+`line-strong` left rule naming it; clients see nothing. Approved mockup: variant A in #91 (`docs/specs/91-loudness-match/`).
+
 Don't restyle a component by passing a conflicting utility in `className` (e.g. a second text colour):
 `cx()` joins classes without merging them, so Tailwind's CSS order decides which wins. Add a variant or
 prop instead; `className` is for layout (`w-fit`, margins).
@@ -207,11 +217,11 @@ Components are plain Tailwind and React, with no component library (PROJECT.md).
 - **Login**: `text-title`, `Field` + `Input`, a primary `Button`; `Alert` for the sent link.
 - **Songs** (`/songs`): `PageHeader` with a primary "New song", then rows on `line` dividers.
 - **New song**: `Field`s, the dashed drop zone, the progress bar, one primary submit.
-- **Song** (`/songs/[id]`): `PageHeader`, the mix `Card` (version switcher with 2+ versions, waveform player + composer), the Comments `Card`, the "Upload a new
+- **Song** (`/songs/[id]`): `PageHeader`, the mix `Card` (version switcher with 2+ versions and Match loudness where it applies, waveform player + composer), the Comments `Card`, the "Upload a new
   version" `Card` (the dashed drop zone, the progress bar, a secondary "Upload v{n}"), then the share
   `Card` (link in a read-only mono `Input`, secondary Copy link, `danger-link` Revoke).
 - **Share redeem** (`/s/[token]`): centered `text-title`, one `muted` line, a `lg` primary "Listen".
-- **Listen** (`/listen/[songId]`): `Wordmark`, title, the mix `Card` (version switcher with 2+ versions, a primary "Post comment"), the Comments `Card`.
+- **Listen** (`/listen/[songId]`): `Wordmark`, title, the mix `Card` (version switcher with 2+ versions and Match loudness where it applies, a primary "Post comment"), the Comments `Card`.
 - **Profile** (`/profile`): `PageHeader` ("How you appear to clients."), a `Card` with the display name `Field` and a
   primary Save. The engineer header (`SiteHeader`: wordmark, Profile link, mono email, Sign out) is shared by
   `/songs` and `/profile`.

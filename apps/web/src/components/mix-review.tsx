@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useTransition } from "react";
-import { Button, ButtonLink, Card, cx, ErrorText, Input } from "@/components/ui";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { Button, ButtonLink, Card, cx, ErrorText, Input, Switch } from "@/components/ui";
 import { WaveformPlayer } from "@/components/waveform-player";
 import { useFreshAudioUrl } from "@/components/use-fresh-audio-url";
 import { VersionSwitcher } from "@/components/version-switcher";
 import { formatBytes } from "@/lib/upload-rules";
 import { formatDuration } from "@/lib/waveform-rules";
-import { formatLoudnessStats } from "@/lib/loudness-rules";
+import { formatGainDb, formatLoudnessStats, unmeasuredNote } from "@/lib/loudness-rules";
+import { useLoudnessMatch } from "@/components/use-loudness-match";
 import { byTimeline, formatTimecode, MAX_BODY, MAX_NAME, type Commenter, type CommentResult, type CommentRow } from "@/lib/comment-rules";
 
 export type Mix = {
@@ -23,7 +24,47 @@ export type Mix = {
   integrated_lufs?: number | null;
   sample_peak_dbfs?: number | null;
   created_at: string;
+  /** Loudness-matched playback gain (#91), from matchGains on the server. Null on every version when matching doesn't apply. */
+  gain_db?: number | null;
 };
+
+/** Per browser (#91): only "off" is stored; anything else, or no storage at all, means on. */
+const MATCH_KEY = "mixdown.matchLoudness";
+const matchListeners = new Set<() => void>();
+function readMatch() {
+  try {
+    return localStorage.getItem(MATCH_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
+function writeMatch(on: boolean) {
+  try {
+    localStorage.setItem(MATCH_KEY, on ? "on" : "off");
+  } catch {}
+  // Storage can be blocked: the in-memory value still flips for this page view.
+  memoryMatch = on;
+  matchListeners.forEach((l) => l());
+}
+let memoryMatch: boolean | null = null;
+function readMatchSnapshot() {
+  return memoryMatch ?? readMatch();
+}
+function subscribeMatch(onChange: () => void) {
+  matchListeners.add(onChange);
+  // Another tab flipping it (the "storage" event only fires in other tabs).
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === MATCH_KEY) {
+      memoryMatch = null;
+      onChange();
+    }
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    matchListeners.delete(onChange);
+    window.removeEventListener("storage", onStorage);
+  };
+}
 
 type Props = {
   songId: string;
@@ -43,6 +84,8 @@ type Props = {
   commenter: Commenter;
   /** "primary" where commenting is the view's main action (the client's listen page). */
   postVariant: "primary" | "secondary";
+  /** Studio only (#91): version numbers without a usable measurement, which keep loudness matching off. */
+  unmeasured?: { unmeasured: number[]; silent: number[] };
 };
 
 /**
@@ -68,6 +111,7 @@ export function MixReview({
   comments: initial,
   commenter,
   postVariant,
+  unmeasured,
 }: Props) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
@@ -78,7 +122,7 @@ export function MixReview({
   const [versionId, setVersionId] = useState(initialVersionId);
   const mix = versions.find((v) => v.id === versionId) ?? versions[0];
   const [switchError, setSwitchError] = useState<string | null>(null);
-  const { src, failed: audioFailed, restoring, loaded } = useFreshAudioUrl(audioRef, mix.id, audioUrl, {
+  const { src, failed: audioFailed, restoring, loaded, srcVersion } = useFreshAudioUrl(audioRef, mix.id, audioUrl, {
     onSwitchFailed(heldId) {
       const failedVersion = mix.version_number;
       showVersion(heldId);
@@ -93,6 +137,15 @@ export function MixReview({
   });
   // Between picking a version and its audio loading, the element still plays the previous one.
   const switching = loaded !== mix.id;
+  // Loudness matching (#91): on by default where it applies, remembered per browser. The gain follows the version
+  // whose URL is on the element, so a switch changes level only when the new audio starts.
+  const matchApplies = versions.length > 1 && versions.every((v) => typeof v.gain_db === "number");
+  const matchOn = useSyncExternalStore(subscribeMatch, readMatchSnapshot, () => true);
+  // The gain of what's actually on the element: during a switch the old version keeps playing (and the switch shows
+  // its gain) until the new one's URL is signed.
+  const playingGain = versions.find((v) => v.id === srcVersion)?.gain_db ?? 0;
+  const { unmatched } = useLoudnessMatch(audioRef, matchApplies ? (matchOn ? playingGain : 0) : null);
+  const note = unmeasured ? unmeasuredNote(unmeasured) : null;
   const [byVersion, setByVersion] = useState(() =>
     Object.fromEntries(Object.entries(initial).map(([id, cs]) => [id, cs.toSorted(byTimeline)])),
   );
@@ -232,7 +285,23 @@ export function MixReview({
   return (
     <>
       <Card aria-label="Mix" data-version-id={mix.id}>
-        {versions.length > 1 && <VersionSwitcher versions={versions} value={mix.id} currentId={currentId} onChange={switchTo} />}
+        {versions.length > 1 && (
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+            <VersionSwitcher versions={versions} value={mix.id} currentId={currentId} onChange={switchTo} />
+            {matchApplies && (
+              <Switch checked={matchOn} onCheckedChange={writeMatch} data-testid="match-loudness">
+                Match loudness
+                <span
+                  className={cx("font-mono text-xs font-medium", matchOn && !unmatched ? "text-accent-text" : "text-subtle")}
+                  // The browser hasn't let the audio through the gain yet (no tap on the player): say what's heard.
+                  title={matchOn && unmatched ? "Tap the player to match" : undefined}
+                >
+                  {matchOn && !unmatched ? formatGainDb(playingGain) : "real level"}
+                </span>
+              </Switch>
+            )}
+          </div>
+        )}
         <div className="flex items-center justify-between gap-4">
           <p className="truncate font-medium">{mix.original_filename}</p>
           <div className="flex shrink-0 items-center gap-4">
@@ -252,6 +321,11 @@ export function MixReview({
         {canSetCurrent && (
           <p className="-mt-2 font-mono text-xs text-subtle" data-testid="loudness-stats">
             {formatLoudnessStats(mix.integrated_lufs ?? null, mix.sample_peak_dbfs ?? null)}
+          </p>
+        )}
+        {note && (
+          <p className="border-l-2 border-line-strong pl-2.5 text-sm text-subtle" data-testid="match-unmeasured">
+            {note}
           </p>
         )}
         {currentError && <ErrorText>{currentError}</ErrorText>}

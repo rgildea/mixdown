@@ -1,10 +1,11 @@
 import { MixReview, type Mix } from "@/components/mix-review";
 import type { Commenter, CommentRow } from "@/lib/comment-rules";
 import { latestVersion } from "@/lib/version-rules";
+import { matchGains } from "@/lib/loudness-rules";
 
 /**
  * The mix on the engineer's song page and the client's listen page: the version picker (2+ versions, #87),
- * name, version, length, "Make current" for the studio (#90), the waveform player, and its timestamped comments (#46).
+ * name, version, length, "Make current" for the studio (#90), the Match loudness switch (#91), the waveform player, and its timestamped comments (#46).
  */
 export function MixCard({
   songId,
@@ -27,6 +28,16 @@ export function MixCard({
   commenter: Commenter;
   postVariant: "primary" | "secondary";
 }) {
+  // Loudness matching (#91): computed here on the server from every version's numbers, so the client's page gets
+  // each version's gain but not its LUFS and peak.
+  const { gains, unmeasured, silent } = matchGains(
+    versions.map((v) => ({
+      id: v.id,
+      version_number: v.version_number,
+      integrated_lufs: v.integrated_lufs ?? null,
+      sample_peak_dbfs: v.sample_peak_dbfs ?? null,
+    })),
+  );
   return (
     // Keyed by the latest version: a new upload starts a fresh player and composer on it. Switching between
     // existing versions keeps the player (#87).
@@ -45,7 +56,10 @@ export function MixCard({
         // Engineer-facing numbers (#114): left out of the client's page payload.
         ...(canSetCurrent && { integrated_lufs: v.integrated_lufs ?? null, sample_peak_dbfs: v.sample_peak_dbfs ?? null }),
         created_at: v.created_at,
+        gain_db: gains?.[v.id] ?? null,
       }))}
+      // Studio only: which versions keep matching off. Needs 2+ versions to matter.
+      unmeasured={canSetCurrent && versions.length > 1 ? { unmeasured, silent } : undefined}
       initialVersionId={initialVersionId}
       currentVersionId={currentVersionId}
       canSetCurrent={canSetCurrent}
