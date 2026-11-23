@@ -1,6 +1,6 @@
 # Spike: product design for approval (#95)
 
-Date: 2026-11-22 · Worked through with Ryan in a project thread · Blocks #93 · Data and security rules: ADR 0015 (draft)
+Date: 2026-11-22 · Worked through with Ryan in a project thread · Blocks #93 · Data and security rules: ADR 0015
 
 ## Question
 What does "approved" mean on a song that keeps getting new versions, who may approve, and how do the
@@ -27,9 +27,10 @@ What does "approved" mean on a song that keeps getting new versions, who may app
 
 Mockups below approved by Ryan (2026-11-22, project thread).
 
-### Still open (Ryan to decide)
-- **`success-line` token** for the Approved tag's border: dark `#2f5c42`, light `#a9d3b8` (new tokens need Ryan, `docs/design-system.md`).
-- **Changing the approver:** recommendation is to keep the existing approval (it's a fact), and the new approver can approve the current version from then on.
+### Also decided (Ryan, 2026-11-22)
+- **`success-line` token** for the Approved tag's border: dark `#2f5c42`, light `#a9d3b8`. Added to `globals.css` and
+  `docs/design-system.md` by the story that first shows the tag.
+- **Changing the approver keeps the existing approval**; the new approver approves from the current version on.
 
 ## States
 

@@ -1,8 +1,8 @@
 # 0015. One invited approver per song; approvals are a log plus one pointer
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-22
-- Decided by: Ryan (pending; product decisions from the #95 spike, `docs/spikes/2026-11-22-approval/`)
+- Decided by: Ryan (2026-11-22, in the #95 spike thread; product decisions from the #95 spike, `docs/spikes/2026-11-22-approval/`)
 
 ## Context
 #93 needs "approve a version". The #95 spike settled the product rules: listeners aren't approvers; each song has
@@ -91,3 +91,4 @@ Either way:
 |---|---|---|
 | 2026-11-22 | Drafted by AI from the #95 spike decisions. | #93 needs an approver model before it can be built. |
 | 2026-11-22 | Invites: option A (refuse password signups in the guard trigger) chosen over B (service-role admin module). | Ryan: keeps the app free of the service-role key; Mixdown only uses magic links. |
+| 2026-11-22 | Accepted. Changing the approver keeps the existing approval; the new approver approves from the current version on. | Ryan: an approval is a fact about a version. |
