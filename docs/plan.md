@@ -19,16 +19,16 @@ timestamps → I see those comments.** Everything else waits.
 ## Three weeks, then ~2-day sprints
 | Iteration | Milestone due | Goal | Done when |
 |---|---|---|---|
-| Week 1 | Sun Nov 29 | Foundation | A live site where I can log in, upload a mix, and play it |
-| Week 2 | Sun Dec 6 | Core loop | Shareable client link (no account), waveform, timestamped comments |
+| Week 1 | Done Fri Nov 20 | Foundation | A live site where I can log in, upload a mix, and play it |
+| Week 2 | Done Sat Nov 21 | Core loop | Shareable client link (no account), waveform, timestamped comments |
 | Week 3 | Mon Nov 23 | Real workflow | Multiple versions per song, switched at the same spot, loudness-matched (comment edit/delete/resolve and email alerts moved to Sprint 4, 2026-11-22) |
 | Sprint 4 | Wed Nov 25 | First real client | Prod environment + paid plans first; one real project runs through it. Fix only what hurts. Also: comment edit/delete/resolve and email alerts (from Week 3) |
 | Sprint 5 | Fri Nov 27 | AI feature | Client voice memos/notes → timestamped task list |
 | Sprint 6 | Sun Nov 29 | Make it hireable | README w/ architecture, tests + CI, write-up, resume/LinkedIn links |
 
 The iterations were planned as weeks (~8–10 h each) but took about a day, so from Sprint 4 on they are **sprints**,
-planned at ~2 days each (decided 2026-11-22). Weeks 1–3 keep their names and milestones; Week 3 was re-dated to
-Mon Nov 23. If you know in advance a day will be lost (Thanksgiving is Thu Nov 26, in Sprint 5), move the dates now, not later.
+planned at ~2 days each (decided 2026-11-22). Weeks 1–3 keep their names; Weeks 1–2 show the day they closed, and Week 3 was
+re-dated to Mon Nov 23. If you know in advance a day will be lost (Thanksgiving is Thu Nov 26, in Sprint 5), move the dates now, not later.
 
 ## How work is tracked
 - **Milestones** = sprints (Weeks 1–3 before that). **Issues** = one session-sized task (≈1–3 h) with a

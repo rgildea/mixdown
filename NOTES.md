@@ -816,4 +816,6 @@ lined up (#2 closed).
 - **Done:** milestones Week 4–6 renamed Sprint 4–6 and due Nov 25 / 27 / 29; Week 3 re-dated to Nov 23 (name kept); epics
   #12–#14 renamed. Docs say sprint review / kickoff; branches are `s<sprint>/<issue>-<slug>` from Sprint 4. ADR 0007
   changelog row. No labels mentioned weeks. Old issue text saying "Week 4" left as written.
+- **AI got wrong:** said no labels mentioned weeks; `epic` and `later` descriptions did (Claude review). Fixed live and in
+  `scripts/bootstrap-github.sh`, plus ADRs 0002/0006/0009 deadlines now say Sprint 4/6, and Weeks 1–2 show their close dates.
 - **Not decided:** the per-iteration hour budget (was 8–10 h/week); the plan no longer states one.

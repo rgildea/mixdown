@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Creates labels, weekly milestones and the initial backlog in GitHub Issues.
+# Creates labels, milestones (Weeks 1–3, then Sprints 4–6) and the initial backlog in GitHub Issues.
 # Safe to re-run: labels are upserted, existing milestones/issues (by title) are skipped.
 # Usage: REPO=owner/name scripts/bootstrap-github.sh
 set -euo pipefail
@@ -14,11 +14,11 @@ label "type:feature" 1f6feb "New capability"
 label "type:bug"     d73a4a "Something broken"
 label "type:chore"   8b949e "Setup, infra, upgrades"
 label "type:docs"    0e8a16 "Docs, ADRs, notes"
-label "later"        fbca04 "Parked idea. Not this week."
+label "later"        fbca04 "Parked idea. Not this sprint."
 label "needs-adr"    5319e7 "Architecture decision required first"
 label "needs-design" d4c5f9 "Changes the UI: needs a mockup Ryan approved before it can be ready"
 label "blocked"      b60205 "Waiting on something external"
-label "epic"         0052cc "Week-level goal; split into issues at week start"
+label "epic"         0052cc "Sprint-level goal; split into issues at sprint kickoff"
 label "ready"        0e8a16 "Passed the Definition of Ready at kickoff (Ryan adds it)"
 label "p1"           b60205 "Priority: next up; the next milestone or first real client depends on it"
 label "p2"           d93f0b "Priority: soon, within ~2-3 weeks"
@@ -34,10 +34,10 @@ milestone() { # title due description
 }
 milestone "Week 1" 2026-11-29 "Foundation: a live site where I can log in, upload a mix, and play it"
 milestone "Week 2" 2026-12-06 "Core loop: share link (no account), waveform, timestamped comments"
-milestone "Week 3" 2026-12-13 "Real workflow: versions, resolve comments, email alerts"
-milestone "Week 4" 2026-12-20 "First real client project runs through it"
-milestone "Week 5" 2027-01-03 "AI feature: voice memos / notes to a timestamped task list"
-milestone "Week 6" 2027-01-10 "Make it hireable: README, tests + CI, write-up"
+milestone "Week 3" 2026-11-23 "Real workflow: versions, resolve comments, email alerts"
+milestone "Sprint 4" 2026-11-25 "First real client project runs through it"
+milestone "Sprint 5" 2026-11-27 "AI feature: voice memos / notes to a timestamped task list"
+milestone "Sprint 6" 2026-11-29 "Make it hireable: README, tests + CI, write-up"
 
 existing_issues=$(gh api --paginate "repos/$REPO/issues?state=all&per_page=100" --jq '.[].title')
 milestones_json=$(gh api "repos/$REPO/milestones?state=all&per_page=100")
@@ -76,7 +76,7 @@ Login, tables, uploads.
 EOF
 )"
 
-issue "Line up the Week 4 client project now" "type:chore" "Week 1" "$(cat <<'EOF'
+issue "Line up the Sprint 4 client project now" "type:chore" "Week 1" "$(cat <<'EOF'
 ## What
 The real deadline is what keeps this moving. Pick one actual client project that will
 need mix revisions around **Dec 14–20**, and tell the client you'll send mixes through a
@@ -213,7 +213,7 @@ issue "Week 3 epic: Versions, resolve comments, email alerts" "epic" "Week 3" "$
 - [ ] Email me when a client comments; client approves a version
 EOF
 )"
-issue "Production environment + paid plans before first client" "type:chore" "Week 4" "$(cat <<'EOF'
+issue "Production environment + paid plans before first client" "type:chore" "Sprint 4" "$(cat <<'EOF'
 Before real client data (ADR 0002, 0006):
 - [ ] Vercel Pro (Hobby is non-commercial)
 - [ ] Supabase: create `mixdown-prod` (Pro, so it doesn't pause), `db push --remote` all migrations, disable signups, invite myself
@@ -222,18 +222,18 @@ Before real client data (ADR 0002, 0006):
 - [ ] Smoke test the full loop on production
 EOF
 )"
-issue "Week 4 epic: Run one real client project through it" "epic" "Week 4" "$(cat <<'EOF'
+issue "Sprint 4 epic: Run one real client project through it" "epic" "Sprint 4" "$(cat <<'EOF'
 - [ ] Real client reviews real mixes through the link
 - [ ] Fix only what hurts; everything else → `later`
 - [ ] Write down client feedback in NOTES.md
 EOF
 )"
-issue "Week 5 epic: AI revision notes" "epic,needs-adr" "Week 5" "$(cat <<'EOF'
+issue "Sprint 5 epic: AI revision notes" "epic,needs-adr" "Sprint 5" "$(cat <<'EOF'
 Client voice memos or messy notes ("make the vocal pop more in the chorus") become a clean,
 timestamped task list per song using an LLM. ADR first: model/provider, transcription, cost, privacy.
 EOF
 )"
-issue "Week 6 epic: Make it hireable" "epic" "Week 6" "$(cat <<'EOF'
+issue "Sprint 6 epic: Make it hireable" "epic" "Sprint 6" "$(cat <<'EOF'
 - [ ] README with architecture diagram + ADR summary
 - [ ] Automated tests (RLS tests against local Supabase, a Playwright happy path) + GitHub Actions CI
 - [ ] Short write-up (from NOTES.md): how I worked with AI tools
@@ -257,6 +257,6 @@ for t in \
   "Clean up orphaned R2 objects from unfinished uploads" \
   "Mastering presets / reference track compare" \
   "Visual design polish"; do
-  issue "Later: $t" "later,type:feature" "" "Parked from the plan. Triage at a weekly check-in."
+  issue "Later: $t" "later,type:feature" "" "Parked from the plan. Triage at a sprint review."
 done
 echo "Done: https://github.com/$REPO/issues"
