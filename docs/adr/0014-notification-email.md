@@ -90,9 +90,11 @@ and unsubscribe links (#79). Constraints:
    execute on `net.http_post` (for Database Webhooks, which we don't use). So the #116 migration revokes `usage` on schema `net`
    and `execute` on `net.http_get`, `net.http_post` and `net.http_delete` (whichever exist) from `anon` and
    `authenticated`, and from `public` too if the local stack shows execute granted to PUBLIC, and pgTAP asserts exactly that: `has_schema_privilege` on `net` for `usage`, and
-   `has_function_privilege` on `net.http_get`, `net.http_post` and `net.http_delete`, are false for both roles, and a positive check that the drain job's owner (`cron.job.username`, normally
-   `postgres`) still has `usage` on `net` and `execute` on `net.http_post`
-   (checked to fail with the revoke removed; table checks added only if the local stack shows table grants). The
+   `has_function_privilege` on `net.http_get`, `net.http_post` and `net.http_delete`, are false for both roles, and a positive check that the drain job's owner still has `usage` on `net` and `execute` on
+   `net.http_post`, reading the role from the drain job's row in `cron.job` (by the job name the migration creates)
+   and failing if that row is missing. The negative checks are shown to fail with the revoke removed; the positive
+   one is shown to fail by revoking the owner's execute inside the test transaction. Table checks are added only if
+   the local stack shows table grants. The
    grant comes from an event trigger that re-runs when pg_net is re-created, so the hosted setup step (next to the
    Vault paste) says to re-check these privileges, including the job owner's, on production after any change to the extension. A
    client's comment reaches the inbox 10 to 11 minutes after their first comment of the session. The same run
@@ -184,3 +186,4 @@ and unsubscribe links (#79). Constraints:
 | 2026-11-23 | pg_net revoke tests assert the schema usage and function privileges actually revoked; re-check step after extension changes. | Fourth review of the batching change on PR #182. |
 | 2026-11-23 | pg_net revoke list matches the tests (all net http functions, PUBLIC if granted). | Fifth review of the batching change on PR #182. |
 | 2026-11-23 | Positive check that the pg_cron job owner keeps `net.http_post`. | Sixth review of the batching change on PR #182. |
+| 2026-11-23 | Positive job-owner check reads `cron.job` by name and has its own failing case. | Seventh review of the batching change on PR #182. |
