@@ -32,8 +32,12 @@ What a song owns today, and how it goes when the song row goes:
   with `returning workspace_id, id`, then deletes every object under `{workspace_id}/{song_id}/`, the prefix built
   from the **returned row's own columns**, never from the request. `deleteSongObjects(prefix)` in `src/lib/r2.ts`
   lists and deletes in batches (S3 `ListObjectsV2` + `DeleteObjects`). If R2 fails, the song stays deleted, the
-  failure is logged and the engineer sees a plain message; the leftover objects can't be reached, because nothing
-  signs a URL for a key without a row, and the orphan sweep (#134) clears them.
+  failure is logged and the engineer sees a plain message. Nothing signs a new URL for a key without a row, so the
+  leftover objects stay unreachable except through URLs issued before the delete: a playback GET lasts up to 1 h
+  (ADR 0003), and a presigned PUT issued earlier can still land a new object under the prefix. Both leave orphans for
+  the sweep (#134), never a reachable song.
+- **CSRF:** the handler applies the same-origin check (`src/lib/same-origin.ts`) like every cookie-authenticated
+  Route Handler.
 - **Confirm:** a dialog shows the counts of versions, comments and active links, and needs the song's title typed.
   Destructive button style, not the amber primary (#25 mockup).
 - An upload in flight when its song is deleted fails at its finish step (the song row is gone); its object is an
@@ -48,24 +52,34 @@ What a song owns today, and how it goes when the song row goes:
 - `title` and `client_name` join the same column grant. The update policy already checks the row's own `workspace_id`.
 
 ### Delete one version (#138, later)
-- Refused for a version that has comments (comments are never deleted with their version, #87), the song's only
-  version, and a version in the approvals log (ADR 0015).
-- Deleting the current version makes the latest remaining one current.
+Each refusal is enforced by the database, not the handler, since a member can call PostgREST directly:
+- **Has comments:** the comments → version FK changes from `on delete cascade` to NO ACTION, like the approvals log
+  (ADR 0015). A song delete still removes comments through `comments.song_id`; a direct version delete with comments
+  fails. Comments are never deleted with their version (#87).
+- **In the approvals log:** already NO ACTION (ADR 0015).
+- **The song's only version:** a `before delete` trigger on `mix_versions` refuses it unless the song row itself is
+  being deleted (the song cascade must still work).
+- Deleting the current version makes the latest remaining one current (`current_version_id` is `on delete set null`
+  today; the same trigger repoints it).
 - **Numbers are never reused.** Today's "highest + 1" (ADR 0003) would give a deleted top number to the next upload,
-  so #138 adds a per-song counter (`songs.next_version_number`) taken in the same transaction as the insert.
-- Its R2 object is deleted after the row, by key, the same way as a song.
+  so #138 adds `songs.next_version_number`, advanced only by a trigger on `mix_versions` insert, with no column grant.
+- Its R2 object is deleted after the row, by the returned `object_key`, **only if that key starts with the returned
+  row's `{workspace_id}/{song_id}/`** (the database doesn't constrain `object_key` for rows inserted through the API,
+  so the handler checks it, with `versionFromKey`).
 
 ### R2 deletes (amends ADR 0003)
 The server may now delete R2 objects, only in `src/lib/r2.ts`, only for a prefix or key taken from a row the caller
 just deleted through RLS. The bucket token already has Object Read & Write, so no credential changes.
 
 ### Tests
-- pgTAP: a member deletes their song; a grantee, an approver, a non-member and anon can't (0 rows); deleting removes
+- pgTAP: a member deletes their song; a grantee, an approver, a non-member and anon can't: the song id is captured as
+  the owner first, and afterwards the song, its versions and comments still exist, checked as the owner (a 0-row
+  delete alone proves nothing); deleting removes
   versions, share links, grants and comments; deleting a song with an approval succeeds (ADR 0015). Each fails when
   the policy is loosened.
 - E2E against RustFS: every object under the prefix is gone; the share link shows "This link is no longer active";
-  `/listen/<id>` is not found; tamper test: a client or another workspace calling the handler gets an error and
-  nothing is deleted.
+  `/listen/<id>` is not found; tamper tests: a client or another workspace calling the handler, and a cross-origin
+  request, get an error and nothing is deleted.
 - Unit: the handler's result when R2 fails (song deleted, message shown).
 
 ## Alternatives considered
@@ -81,9 +95,11 @@ just deleted through RLS. The bucket token already has Object Read & Write, so n
 ## Consequences
 - Deleting is permanent: a mistaken delete can't be undone, so the typed-title confirm is the only guard.
 - Comments, approvals and share links go with the song; nothing outlives it except unreachable R2 bytes until #134.
-- One more R2 operation and one more grant on `songs` to keep in mind when roles arrive (#19).
+- One more R2 operation and one more grant on `songs` to keep in mind when roles arrive (#19). ADR 0012's matrix gains
+  a "Delete a song" row (amended in this PR).
 
 ## Changelog
 | Date | Change | Why |
 |---|---|---|
 | 2026-11-23 | Created (Proposed). Numbered 0016: #133 named 0015, which became the approver ADR. | Sprint 4 kickoff (#12): blocks #25; settles #136, #137, #138 too. |
+| 2026-11-23 | Version-delete refusals enforced in the database (comments FK to NO ACTION, only-version trigger, trigger-only counter, key prefix check); pre-issued URLs and CSRF stated; pgTAP checks rows survive; ADR 0012 and 0015 amended. | Claude review on PR #183. |
