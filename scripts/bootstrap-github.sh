@@ -34,7 +34,8 @@ label "agent:working"      c5def5 "Agent bug fixer is on it (set by the workflow
 label "agent:needs-review" 0e8a16 "Agent bug fixer opened a draft PR for Ryan to read"
 label "agent:blocked"      b60205 "Agent bug fixer stopped; the issue comment says why"
 
-# Milestones are only created when missing (an existing one is never changed). Descriptions match docs/plan.md.
+# Milestones are only created when missing (an existing one is never changed). Sprint 4–6 descriptions match
+# docs/plan.md; the Week 1–3 lines are the original seeds (those weeks are closed, see the plan for what shipped).
 existing_ms=$(gh api "repos/$REPO/milestones?state=all&per_page=100" --jq '.[].title')
 milestone() { # title due description
   grep -qxF "$1" <<<"$existing_ms" && return
