@@ -27,7 +27,8 @@ project.**
   (pushes before the PR is opened, which AGENTS.md asks for, and each PR's first build) use the project-wide Vercel
   **Preview** env vars, so those **point at no database** (`NEXT_PUBLIC_SUPABASE_URL=https://no-preview-database.invalid`):
   they fail closed instead of reading or writing production. Project-wide Preview also holds none of production's
-  secret keys or database URLs, which the integration may add (the setup removes them). Anonymous share-link sign-in needs no redirect
+  **Supabase** secret keys or database URLs, which the integration may add (the setup removes them). It does still
+  hold production's R2 read-write token (see Audio below). Anonymous share-link sign-in needs no redirect
   allowlist, so pointing them at production would let unmerged code write to production. Production never trusts
   a preview URL.
 - **Deploy to production** is on: merging to `main` applies new migrations to `mixdown-dev`. This replaces the manual
@@ -78,16 +79,20 @@ project.**
   only delivers to members of the Supabase org and allows a few emails an hour. Fine for Ryan; not for testing with a
   client.
 - The Vercel integration also writes server-side secret keys (`SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_SECRET_KEY`,
-  database URLs) into Vercel's env vars. The app still never reads them (ADR 0004/0005); a review should flag any
-  code that starts to.
+  database URLs) into Vercel's env vars. After the setup they exist only in the Production scope and per-branch
+  Preview overrides, never in project-wide Preview. The app still never reads them (ADR 0004/0005); a review should
+  flag any code that starts to.
 - `seed.sql` also runs on preview branches, so a branch gets the public local `email_worker_key` (ADR 0014). Accepted:
   a branch holds only test data, its URL and anon key are only in a preview behind Vercel Deployment Protection, and
   it has no `email_drain_url`, so nothing drains its outbox or sends email. Never put a real secret in `seed.sql`.
 - Migrations run in one transaction on branches, so `create index concurrently` can't be used in a migration.
 - Merging deploys migrations; a migration must still be backward-compatible with the code deployed while Vercel
   builds (ADR 0006's ordering rule). A failed production deploy shows on the PR and needs a fix-forward migration.
-- Audio: previews still use the `mixdown-dev` R2 bucket. Objects from songs created on a deleted branch stay in R2
-  (no database row points at them); clean them up with the orphan sweep in ADR 0016 if it becomes a cost.
+- Audio: previews still use the `mixdown-dev` R2 bucket, production's, with its **read-write** token in Vercel's
+  Preview env. Unmerged preview code could read, overwrite or delete production audio. This was already true before
+  this ADR and is not fixed by it: a separate preview bucket and token is #209 (likely free under R2's free tier).
+  Objects from songs created on a deleted branch stay in R2 (no database row points at them); clean them up with the
+  orphan sweep in ADR 0016 if it becomes a cost.
 - Production keeps the test songs made during development until they are deleted (#25).
 - Moving production changes the share links handed out (they use `NEXT_PUBLIC_SITE_URL`) and the email drain URL.
   Old `mixdown-three.vercel.app` links keep working while that domain stays on the project and in Supabase's

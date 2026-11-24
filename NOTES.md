@@ -1017,5 +1017,6 @@ the same spot, each with its own waveform and comments. **Met on `main` and prod
 - **Review on PR #208 (AI got wrong):** "every PR gets a branch, so no preview signs in against production" was false
   for previews built before the branch exists (story branches pushed before the PR, each PR's first build): they used
   production, and anonymous share-link sign-in needs no redirect allowlist. Now project-wide Vercel Preview env points
-  at no database (`https://no-preview-database.invalid`) and holds no production secrets, set right after installing
+  at no database (`https://no-preview-database.invalid`) and holds no production Supabase secrets, set right after installing
   the Supabase Vercel integration, which may sync production's keys to Preview.
+  Preview still holds production's R2 read-write token (pre-existing); separate preview bucket is later issue #209.
