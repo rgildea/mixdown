@@ -1,6 +1,6 @@
 # 0018. A preview database for every PR with Supabase Branching; `mixdown-dev` is production at mixdown.audio
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-24
 - Decided by: Ryan (Supabase Branching, keep `mixdown-dev` as production, 2026-11-23; own preview domain and
   production on `mixdown.audio`, 2026-11-24). Amends ADRs 0003, 0006 and 0009.
@@ -114,3 +114,4 @@ project.**
 | 2026-11-24 | Preview Deployment Suffix dropped: previews stay on `vercel.app`; branches allow `mixdown-git-*-ryan-gildeas-projects.vercel.app` (risk accepted for branches); production never allows a `*.vercel.app` glob; every PR gets a branch ("Supabase changes only" off) so no preview signs in against production; previews without a branch point at no database. | The suffix is a $100/month add-on, not worth it for a personal project (Ryan). The AI recommended it without its price. PR #208 |
 | 2026-11-24 | Consequence added: tables need explicit grants; new tables start with none everywhere. | The first branch (test PR #210) failed every table read with "permission denied": new projects and branches no longer get default table grants. PR #211 |
 | 2026-11-24 | Email on branches corrected: they copy production's SMTP settings without the password, so they sent nothing. `config.toml` turns custom SMTP off for branches so they use the built-in sender (Ryan); never give them our SMTP without re-accepting the redirect-glob risk. | The first branch (PR #210) failed `/otp` with SMTP 535; the ADR assumed Supabase's built-in sender. Claude review on PR #211 |
+| 2026-11-24 | Accepted. | Setup done by Ryan and verified end to end: test PR #212 got a fresh branch, invite and built-in-sender sign-in worked, songs page loaded; PR #211 was the first Deploy to production, and Ryan checked production's Redirect URLs (no `*.vercel.app` glob) and Resend SMTP were unchanged after it. PR #213 |

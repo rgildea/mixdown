@@ -59,10 +59,9 @@ Canonical rules for any AI coding tool (Claude Code, Cursor, Codex…). Read `PR
 - `npm run check`: lint + typecheck + unit tests (no stack needed; run it before every commit)
 - `npm run build` / `npm run lint` / `npm run typecheck`
 - `npx supabase migration new <name>`: new SQL migration
-- Production is `mixdown-dev` (there is no other hosted project). **Until the Branching setup in
-  `docs/development.md` is done** (ADR 0018 Proposed), migrations still need `db push --remote` before merging code
-  that depends on them. After it, they apply on merge via Supabase's GitHub integration, and every PR gets its own
-  preview database.
+- Production is `mixdown-dev` (there is no other hosted project). Migrations apply to it on merge via Supabase's
+  GitHub integration ("Deploy to production", ADR 0018), and every PR gets its own preview database. Don't
+  `db push` before merging; it's only the fallback below.
 - `npx supabase db push --remote --dry-run`, then without `--dry-run`: fallback to apply migrations to the linked
   hosted project by hand. Supabase CLI v3 targets the LOCAL stack by default; hosted needs `--remote`.
   `npx supabase migration list --remote` shows what's applied where. These use the Supabase CLI login

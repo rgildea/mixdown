@@ -47,6 +47,9 @@ re-dated to Mon Nov 23. If you know in advance a day will be lost (Thanksgiving 
   - **State:** `later` (parked: no milestone), `needs-adr`, `needs-design` (changes the UI: needs a mockup Ryan
     approved), `blocked`, `ready` (passed the Definition of Ready
     at kickoff; only Ryan adds it).
+  - **Agent bug fixer (ADR 0019):** `agent:go` (only Ryan adds it, on a triaged `type:bug` with a priority and a
+    Sprint milestone) starts the workflow; it sets `agent:working`, then `agent:needs-review` (a draft PR) or
+    `agent:blocked` (a comment says why). Re-add `agent:go` to retry.
 - **Later list:** [`label:later`](../../../issues?q=is%3Aopen+label%3Alater), with no milestone.
   Triaged at every sprint review (step 4 below), never at kickoff.
 - **Triage filters** (bookmark these):

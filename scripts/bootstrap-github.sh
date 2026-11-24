@@ -27,6 +27,10 @@ label "p3"           fbca04 "Priority: someday; fine to stay parked"
 label "sev:high"     5319e7 "Bug severity: security, data loss, or the v1 loop broken on production (always p1)"
 label "sev:medium"   8a63d2 "Bug severity: broken or wrong, with a workaround"
 label "sev:low"      d4c5f9 "Bug severity: cosmetic or rare"
+label "agent:go"           1d76db "Ryan: let the agent bug fixer try this bug (ADR 0019)"
+label "agent:working"      c5def5 "Agent bug fixer is on it (set by the workflow)"
+label "agent:needs-review" 0e8a16 "Agent bug fixer opened a draft PR for Ryan to read"
+label "agent:blocked"      b60205 "Agent bug fixer stopped; the issue comment says why"
 
 existing_ms=$(gh api "repos/$REPO/milestones?state=all&per_page=100" --jq '.[].title')
 milestone() { # title due description

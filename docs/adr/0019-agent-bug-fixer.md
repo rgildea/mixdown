@@ -1,9 +1,9 @@
 # 0019. Agent bug fixer: label-triggered GitHub workflow, model job without write access, draft PRs only
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-23
 - Issue: #214
-- Decided by: (Ryan, pending; drafted by AI from Ryan's direct ask)
+- Decided by: Ryan, 2026-11-24 (drafted by AI from Ryan's direct ask)
 
 ## Context
 Ryan asked how to have Claude pick up bugs that are filed, verified and prioritized, fix them and open a PR, and
@@ -128,3 +128,4 @@ ambiguous; `npm run check` or `npm run build` still fails; or a limit was hit.
 |---|---|---|
 | 2026-11-23 | Created (Proposed). | Ryan asked how to run semi-autonomous bug-fixing agents on this repo. |
 | 2026-11-24 | Renumbered 0017 → 0019; preview-branch and plan-usage costs added; limits and `sev:high` (no extra rule) confirmed by Ryan. | 0017 is Projects (#89), 0018 preview databases; ADR 0018 gave every PR a branch. |
+| 2026-11-24 | Accepted. | Ryan accepted it in the project thread (PR #215). |
