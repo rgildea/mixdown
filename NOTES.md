@@ -971,6 +971,12 @@ the same spot, each with its own waveform and comments. **Met on `main` and prod
   can't be called directly, so the check skips trigger functions. Song delete review (PR #200): the "Deleted" alert
   cached its read per module, so in-app navigation never showed it; now read once per mount.
 
+### 2026-11-24: pg_net grants accepted (#116 follow-up)
+- **Asked (Ryan):** record the current state as accepted after the production revoke did nothing (`anon` still has
+  usage on `net` and execute on `net.http_post`; no `pgrst.db_schemas` entry exposes `net`).
+- **Done:** ADR 0014 body and changelog say the grants stay, accepted; `docs/development.md` drops the revoke step and
+  keeps the exposed-schema checks plus a query that records the grants.
+
 ### 2026-11-23: Sprint 5 refocus (#198)
 - **Asked (Ryan):** "Amend the focus of Sprint 5 to be Projects and Approvals". Projects comes from Soneam's model
   (everything is a project: a single or an album, optional artist; uploading a file starts one).
@@ -980,5 +986,6 @@ the same spot, each with its own waveform and comments. **Met on `main` and prod
   link, and every song lives in a project. New epic #198; #89 is the ADR 0017 decision issue (Sprint 5, p1); new story
   #199 (every song belongs to a project, `needs-adr` + `needs-design`); #13 AI notes and #79 (folded into #186) to Later;
   #189, #187, #20 to Sprint 6, ahead of "Make it hireable".
-- **AI got wrong:** nothing caught yet. `docs/positioning.md` said we wouldn't use a projects model; now updated. The
+- **AI got wrong:** the first edit to `docs/positioning.md` (which said we wouldn't use a projects model) presented
+  ADR 0017's projects model as decided before the ADR existed; the PR review caught it, and it now says "planned". The
   GitHub tools can't remove a milestone, so Ryan clears Sprint 5 from #13 and #79 by hand.
