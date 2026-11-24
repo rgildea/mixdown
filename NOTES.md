@@ -989,3 +989,19 @@ the same spot, each with its own waveform and comments. **Met on `main` and prod
 - **AI got wrong:** the first edit to `docs/positioning.md` (which said we wouldn't use a projects model) presented
   ADR 0017's projects model as decided before the ADR existed; the PR review caught it, and it now says "planned". The
   GitHub tools can't remove a milestone, so Ryan clears Sprint 5 from #13 and #79 by hand.
+
+### 2026-11-24: Preview databases with Supabase Branching (#11)
+- **Asked (Ryan):** pull #11 back into Sprint 4: migrations (first PR #197) can't be tested on Vercel previews, because
+  the only hosted project, `mixdown-dev`, is production and every preview uses it. Ryan pointed at Supabase branches.
+- **Decided (Ryan):** Supabase Branching on `mixdown-dev`, which stays production (no `mixdown-prod`: $10/month more
+  and an hour of setup, and it wouldn't test a PR's migration). Proposed ADR 0018; ADRs 0006 and 0009 amended.
+- **Done:** ADR 0018; `config.toml` allows this Vercel team's preview URLs as auth redirects (branches take `[auth]`
+  from the repo); `apps/web/vercel.json` skips docs-only preview builds (Hobby hit 100 deployments in a day);
+  `docs/development.md` gains Environments, testing a migration on a preview, and the one-time setup.
+- **AI got wrong:** first numbered the ADR 0017, already reserved for Projects (#89).
+- **Not verified:** nothing here runs until Ryan turns on Pro, Branching and the Vercel integration. Unchecked until
+  then: whether a branch copies production's SMTP, and whether the integration's per-branch
+  `NEXT_PUBLIC_SUPABASE_ANON_KEY` overrides the project-wide Preview value (it should; PR #197 is the test).
+- **Review on PR #206 (AI got wrong):** the `mixdown-*-<team>.vercel.app` redirect glob was called team-scoped, but
+  anyone can name a Vercel project to match it. Ryan chose an own preview domain: Preview Deployment Suffix
+  `preview.mixdown.audio`, and production moves to `mixdown.audio` (#16's domain part). R2 CORS and ADR 0003 updated.

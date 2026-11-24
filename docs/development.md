@@ -27,7 +27,7 @@ How to set up a machine, the everyday loop, and every command. Rules for AI tool
    npm run dev
    ```
 
-For work against the hosted project you also need:
+For work against the hosted project (`mixdown-dev`, which is production: see [Environments](#environments)) you also need:
 - The Supabase CLI logged in and linked to `mixdown-dev` (both per machine):
   `npx supabase login`, then `npx supabase link --project-ref cvkiynxleqeacsfuoojh`.
 - The 1Password CLI (`op`) signed in, for hosted invites. `.env.invite` (gitignored) holds 1Password
@@ -79,8 +79,85 @@ Each piece of work starts from a GitHub issue.
    npm run test:e2e
    ```
 6. **Open a PR** that closes the issue (template in `.github/pull_request_template.md`). The Claude
-   review comments on every push. Check the change on the Vercel preview (login required).
-7. **After merge,** apply any new migrations to hosted (below).
+   review comments on every push. Check the change on the Vercel preview (login required). If the PR changes
+   `supabase/`, its preview runs on its own database with the PR's migrations ([below](#testing-a-migration-on-a-preview)).
+7. **After merge,** apply new migrations to production. Until the Branching setup below is done, that's `db push`
+   by hand ([below](#applying-migrations-to-production-by-hand-fallback)). After it, Supabase applies them on merge
+   ("Deploy to production", ADR 0018), and `db push` is the fallback.
+
+## Environments
+| Where | Supabase | Audio | Email |
+|---|---|---|---|
+| Local (Mac, cloud sessions, CI) | CLI stack in Docker | RustFS | Mailpit |
+| Preview of a PR that changes `supabase/` (`*.preview.mixdown.audio`) | Its own preview branch of `mixdown-dev`: the PR's migrations + `seed.sql`, deleted on merge/close | R2 `mixdown-dev` | Supabase's built-in sender (org members only, a few an hour), unless SMTP carries over |
+| Preview of any other PR (`*.preview.mixdown.audio`) | `mixdown-dev` (production) | R2 `mixdown-dev` | Production's sign-in email; no notifications |
+| Production (https://mixdown.audio; mixdown-three.vercel.app still works) | `mixdown-dev` (Pro) | R2 `mixdown-dev` | Custom SMTP (Resend) |
+
+The name is historical: `mixdown-dev` **is** production (ADR 0018). There is no separate prod project.
+
+## Testing a migration on a preview
+For a PR that changes anything under `supabase/` (ADR 0018):
+1. Push the branch and open the PR. Supabase creates a preview branch, runs the migrations and `seed.sql`, and
+   comments on the PR with its status. Each later push applies only the new migrations.
+2. Supabase's Vercel integration sets the preview's Supabase env vars to that branch and redeploys the preview.
+   Use the preview from that redeploy (Vercel → the PR's deployments, newest). An earlier build still points at
+   production.
+3. The branch has no users. Invite yourself once, with the branch's own URL and service-role key (Supabase
+   dashboard → switch to the branch → Project Settings → API keys):
+   ```bash
+   SUPABASE_URL=https://<branch-ref>.supabase.co SUPABASE_SERVICE_ROLE_KEY=<branch key> \
+     npm run invite -- --remote you@example.com
+   ```
+   Then sign in on the preview. Sign-in email from a branch may come through Supabase's built-in sender: it only
+   delivers to members of the Supabase org and allows a few emails an hour.
+4. Merging deletes the branch and applies the migrations to production. Closing the PR deletes the branch.
+
+Previews skip the build when every file changed since the last deployment is Markdown or under `docs/`
+(`apps/web/vercel.json` → `scripts/vercel-ignore-build.sh`, the same rule as CI's docs-only fast path).
+
+## Domains setup (once, #11, #16)
+Production is `https://mixdown.audio`; previews use Vercel's Preview Deployment Suffix `preview.mixdown.audio`
+(ADR 0018). Do this **before** the Branching setup: preview branches only allow sign-in redirects to
+`*.preview.mixdown.audio`. DNS stays at the current provider (Resend's records are there); don't move nameservers.
+1. Vercel → Settings → Billing: upgrade to **Pro**, then Add-Ons → **Preview Deployment Suffix** on.
+2. R2 CORS first, or uploads and playback fail on the new origins (ADR 0003):
+   `npx wrangler r2 bucket cors set mixdown-dev --file infra/r2-cors.json`
+3. Vercel → `mixdown` → Settings → Domains: add `mixdown.audio` and `www.mixdown.audio` (redirect `www` to the apex).
+   Add the DNS records Vercel shows at your DNS provider. Keep `mixdown-three.vercel.app`.
+4. Vercel → team Settings → General → Preview Deployment Suffix: `preview.mixdown.audio`. At the DNS provider, in the
+   `mixdown.audio` zone: NS `_acme-challenge.preview` → `ns1.vercel-dns.com.` and `ns2.vercel-dns.com.`, and CNAME
+   `*.preview` → the target Vercel shows (else `cname.vercel-dns-0.com.`).
+5. Supabase → `mixdown-dev` → Authentication → URL Configuration: Site URL `https://mixdown.audio/auth/callback`.
+   Redirect URLs: add `https://mixdown.audio/**` and `https://*.preview.mixdown.audio/**` (previews of PRs without a
+   Supabase branch sign in against production). **Remove any `*.vercel.app` glob**: anyone can name a Vercel project
+   to match one (ADR 0018). Keep only the exact `https://mixdown-three.vercel.app/**` for old links.
+6. Vercel env: `NEXT_PUBLIC_SITE_URL=https://mixdown.audio` for Production and Preview, then redeploy production
+   (it's inlined at build time). Share links now use the new domain.
+7. Email drain (SQL Editor, production), once the redeploy is live:
+   ```sql
+   select vault.update_secret((select id from vault.secrets where name = 'email_drain_url'),
+                              'https://mixdown.audio/api/email/drain');
+   ```
+   Then the outcome check from "Notification email on production", step 4.
+8. Smoke test on `https://mixdown.audio`: sign in, upload, play, share link in a private window, comment, email.
+   Open a PR preview that changes no `supabase/` files: its URL ends in `.preview.mixdown.audio`, and signing in
+   there ends signed in on that preview (not redirected to `mixdown.audio`).
+
+## Supabase Branching setup (once, #11)
+1. Supabase → Organization → Billing: upgrade to **Pro**. Do the domains setup above first.
+2. Supabase → `mixdown-dev` → Project Settings → Integrations → GitHub: connect `rgildea/mixdown`, working
+   directory `.`, production branch `main`, turn on **Automatic branching**, **Supabase changes only** and
+   **Deploy to production**.
+3. Before the first PR with a migration: `npx supabase migration list --remote` must show every migration on `main`
+   applied to production (a version applied on production with no file in the repo fails the branch).
+4. Vercel → Integrations → Supabase: install it and connect `mixdown-dev` to the `mixdown` Vercel project. It sets env vars per preview branch; leave the existing Production and Preview values
+   as they are.
+5. After the first merge with Deploy to production on, check production's Authentication settings in the dashboard
+   are unchanged (Site URL, redirect URLs, SMTP, rate limits). Supabase's docs say production deploys ignore
+   config.toml auth; if they didn't, the repo's localhost values would break sign-in. Turn Deploy to production off
+   and restore the settings if anything changed.
+6. Check on the first PR with a migration (PR #197): the PR gets Supabase's comment, the preview's redeploy uses the
+   branch (its songs list is empty), and sign-in works on the preview after inviting yourself.
 
 ## Notification email on production (ADR 0014, #116)
 Once, after `db push` applies `20261124010000_comment_email.sql`. Nothing here is in the repo: the key and URL are secrets.
@@ -120,7 +197,8 @@ Once, after `db push` applies `20261124010000_comment_email.sql`. Nothing here i
 
 To rotate the key: update Vercel and `vault.update_secret(...)` together.
 
-## Applying migrations to hosted
+## Applying migrations to production by hand (fallback)
+For when "Deploy to production" is off or failed (its status shows on the merged PR and in Supabase → Branches).
 ```bash
 npx supabase db push --remote --dry-run    # shows pending migrations; changes nothing
 npx supabase db push --remote              # applies them
