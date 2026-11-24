@@ -6,9 +6,9 @@ person the band chose approves the final mix. Positioning: [docs/positioning.md]
 
 > Status: **Sprint 4 of 6** (after three weekly iterations, the plan moved to ~2-day sprints). The Sprint 4 goal is
 > met on production: comments can be edited, deleted and resolved, the studio is emailed when a client comments, and
-> test songs can be deleted. Left in Sprint 4: separate preview databases ([#11](../../issues/11)) and the first real
-> client project ([#12](../../issues/12)). Next: projects and approvals in Sprint 5 ([#198](../../issues/198)), then
-> "make it hireable" in Sprint 6 ([#14](../../issues/14)). See [the plan](docs/plan.md) and
+> test songs can be deleted. Left in Sprint 4: finishing the preview databases and paid plans ([#11](../../issues/11)) and
+> the first real client project ([#12](../../issues/12)). Next: projects and approvals in Sprint 5
+> ([#198](../../issues/198)), then more on projects and "make it hireable" in Sprint 6 ([#14](../../issues/14)). See [the plan](docs/plan.md) and
 > [open issues](../../issues?q=is%3Aopen).
 
 ## What works today
@@ -40,7 +40,8 @@ person the band chose approves the final mix. Positioning: [docs/positioning.md]
 ## How it's built (and why)
 Every non-obvious decision has an [ADR](docs/adr/): stack, R2 vs Supabase Storage (egress),
 workspace ownership, the client share-link model, local-first development, loudness measured at upload, roles,
-comment changes through security-definer functions, the email outbox, song delete and the approval design. The
+comment changes through security-definer functions, the email outbox, song delete, the approval design and preview
+databases per PR. The
 AI-assisted process (what the AI got wrong, what I decided) is logged in [NOTES.md](NOTES.md).
 
 Testing: [pgTAP](supabase/tests/database/) tests for the security policies (each checked to fail when its policy
@@ -70,9 +71,10 @@ npm run dev               # http://localhost:3000
 
 Sign in as `dev@example.test`, then click the link in Mailpit at http://127.0.0.1:55324.
 
-Hosted: for now one Supabase project and R2 bucket (`mixdown-dev`) serve production and Vercel previews;
-giving previews their own databases is in progress ([#11](../../issues/11)). See [ADR 0009](docs/adr/0009-local-first-development.md)
-and [ADR 0006](docs/adr/0006-schema-as-migrations.md).
+Hosted: one Supabase project and R2 bucket (`mixdown-dev`) serve production. Each PR's Vercel preview gets its own
+Supabase preview branch, so its migrations are tested before merge; the repo side is done and the dashboard setup is
+finishing in [#11](../../issues/11). See [ADR 0018](docs/adr/0018-preview-databases-supabase-branching.md),
+[ADR 0009](docs/adr/0009-local-first-development.md) and [ADR 0006](docs/adr/0006-schema-as-migrations.md).
 
 ## Repo layout
 | Path | What |

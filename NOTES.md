@@ -977,6 +977,66 @@ the same spot, each with its own waveform and comments. **Met on `main` and prod
 - **Done:** ADR 0014 body and changelog say the grants stay, accepted; `docs/development.md` drops the revoke step and
   keeps the exposed-schema checks plus a query that records the grants.
 
+### 2026-11-23: Sprint 5 refocus (#198)
+- **Asked (Ryan):** "Amend the focus of Sprint 5 to be Projects and Approvals". Projects comes from Soneam's model
+  (everything is a project: a single or an album, optional artist; uploading a file starts one).
+- **Proposed:** both in full don't fit a ~2-day sprint with Thanksgiving in it: approvals are ready to build (ADR 0015),
+  but Projects needs an ADR and mockups first. Split: build approvals, decide and design Projects and build its first slice.
+- **Decided (Ryan, decision card):** that split. Goal: a song's point of contact can approve a version from a no-login
+  link, and every song lives in a project. New epic #198; #89 is the ADR 0017 decision issue (Sprint 5, p1); new story
+  #199 (every song belongs to a project, `needs-adr` + `needs-design`); #13 AI notes and #79 (folded into #186) to Later;
+  #189, #187, #20 to Sprint 6, ahead of "Make it hireable".
+- **AI got wrong:** the first edit to `docs/positioning.md` (which said we wouldn't use a projects model) presented
+  ADR 0017's projects model as decided before the ADR existed; the PR review caught it, and it now says "planned". The
+  GitHub tools can't remove a milestone, so Ryan clears Sprint 5 from #13 and #79 by hand.
+
+### 2026-11-24: Preview databases with Supabase Branching (#11)
+- **Asked (Ryan):** pull #11 back into Sprint 4: migrations (first PR #197) can't be tested on Vercel previews, because
+  the only hosted project, `mixdown-dev`, is production and every preview uses it. Ryan pointed at Supabase branches.
+- **Decided (Ryan):** Supabase Branching on `mixdown-dev`, which stays production (no `mixdown-prod`: $10/month more
+  and an hour of setup, and it wouldn't test a PR's migration). Proposed ADR 0018; ADRs 0006 and 0009 amended.
+- **Done:** ADR 0018; `config.toml` allows this Vercel team's preview URLs as auth redirects (branches take `[auth]`
+  from the repo); `apps/web/vercel.json` skips docs-only preview builds (Hobby hit 100 deployments in a day);
+  `docs/development.md` gains Environments, testing a migration on a preview, and the one-time setup.
+- **AI got wrong:** first numbered the ADR 0017, already reserved for Projects (#89).
+- **Not verified:** nothing here runs until Ryan turns on Pro, Branching and the Vercel integration. Unchecked until
+  then: whether a branch copies production's SMTP, and whether the integration's per-branch
+  `NEXT_PUBLIC_SUPABASE_ANON_KEY` overrides the project-wide Preview value (it should; PR #197 is the test).
+- **Review on PR #206 (AI got wrong):** the `mixdown-*-<team>.vercel.app` redirect glob was called team-scoped, but
+  anyone can name a Vercel project to match it. Ryan chose an own preview domain: Preview Deployment Suffix
+  `preview.mixdown.audio`, and production moves to `mixdown.audio` (#16's domain part). R2 CORS and ADR 0003 updated.
+
+### 2026-11-24: Preview sign-in without the Preview Deployment Suffix (#11 follow-up)
+- **Asked (Ryan):** the suffix costs $100/month, not worth it for a personal project, and I hadn't said so.
+- **AI got wrong:** recommended a paid add-on while its price was "unknown". Rule now: state the price before
+  recommending anything paid.
+- **Decided (Ryan):** previews stay on `vercel.app`; every PR gets a Supabase preview branch ("Supabase changes only"
+  off), so no preview signs in against production. Branches allow `mixdown-git-*-ryan-gildeas-projects.vercel.app`
+  (claimable glob, risk accepted for branches only); production's dashboard never gets a `*.vercel.app` glob.
+  Production still moves to `mixdown.audio` (free).
+- **Review on PR #208 (AI got wrong):** "every PR gets a branch, so no preview signs in against production" was false
+  for previews built before the branch exists (story branches pushed before the PR, each PR's first build): they used
+  production, and anonymous share-link sign-in needs no redirect allowlist. Now project-wide Vercel Preview env points
+  at no database (`https://no-preview-database.invalid`) and holds no production Supabase secrets, set right after installing
+  the Supabase Vercel integration, which may sync production's keys to Preview.
+  Preview still holds production's R2 read-write token (pre-existing); separate preview bucket is later issue #209.
+
+### 2026-11-24: First preview branch, and explicit table grants (#11 follow-up)
+- **Tried:** test PR #210 (closed unmerged). Supabase built the branch and ran migrations and seed; inviting worked.
+- **Found:** sign-in email failed with SMTP `535`: branches copy production's custom SMTP settings but not the password,
+  so ADR 0018's "branches use the built-in sender" was wrong (AI got wrong). Workaround: `generate_link` with the branch's
+  service-role key, then open `/auth/callback?token_hash=…&type=magiclink`. How branches should send email: Ryan to decide.
+- **Found:** every table read on the branch failed with "permission denied for table workspace_members". Production
+  and the local stack were created when Supabase granted every table to `anon`/`authenticated`/`service_role` by default;
+  new projects and branches don't, and our migrations relied on it (functions already had explicit grants).
+- **Decided (Ryan):** a migration with explicit grants matching what production allows today (no production change),
+  an AGENTS.md rule that new tables grant explicitly, and a pgTAP test of the grants.
+- **Review on PR #211:** ADR 0018 still said branches use the built-in sender (fixed), and the grant rule couldn't fail
+  in CI. **Decided (Ryan):** new tables in `public` start with no grants on production and locally too (`alter default
+  privileges for role postgres`), so a forgotten grant fails `db:test`/E2E like it would on a branch.
+- **Decided (Ryan):** branches send sign-in email through Supabase's built-in sender: `config.toml` sets
+  `[auth.email.smtp] enabled = false` (branches only; production's SMTP lives in its dashboard).
+
 ### 2026-11-24: README brought up to date (#205)
 - **Asked (Ryan):** update the README for current progress; it still said "Week 2 of 6" and didn't mention email alerts.
 - **Done:** status is now Sprint 4 of 6 with the goal met on production and what's next (#11, #12, #198, #14); "What
@@ -984,3 +1044,6 @@ the same spot, each with its own waveform and comments. **Met on `main` and prod
   alerts and song delete; positioning line, ADR summary, testing + CI, stack, hosted note and repo layout refreshed.
 - **AI got wrong:** the first draft said resolved comments are hidden by default; the "Show resolved" switch is on
   by default, so they're shown.
+- **Merged main (Ryan asked, 2026-11-24):** NOTES.md conflict (both sides appended entries; kept both, this one last).
+  The README now says preview databases per PR are built (ADR 0018) with the dashboard setup finishing in #11, and
+  Sprint 6 includes projects part 2.
