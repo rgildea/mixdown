@@ -1020,3 +1020,19 @@ the same spot, each with its own waveform and comments. **Met on `main` and prod
   at no database (`https://no-preview-database.invalid`) and holds no production Supabase secrets, set right after installing
   the Supabase Vercel integration, which may sync production's keys to Preview.
   Preview still holds production's R2 read-write token (pre-existing); separate preview bucket is later issue #209.
+
+### 2026-11-24: First preview branch, and explicit table grants (#11 follow-up)
+- **Tried:** test PR #210 (closed unmerged). Supabase built the branch and ran migrations and seed; inviting worked.
+- **Found:** sign-in email failed with SMTP `535`: branches copy production's custom SMTP settings but not the password,
+  so ADR 0018's "branches use the built-in sender" was wrong (AI got wrong). Workaround: `generate_link` with the branch's
+  service-role key, then open `/auth/callback?token_hash=…&type=magiclink`. How branches should send email: Ryan to decide.
+- **Found:** every table read on the branch failed with "permission denied for table workspace_members". Production
+  and the local stack were created when Supabase granted every table to `anon`/`authenticated`/`service_role` by default;
+  new projects and branches don't, and our migrations relied on it (functions already had explicit grants).
+- **Decided (Ryan):** a migration with explicit grants matching what production allows today (no production change),
+  an AGENTS.md rule that new tables grant explicitly, and a pgTAP test of the grants.
+- **Review on PR #211:** ADR 0018 still said branches use the built-in sender (fixed), and the grant rule couldn't fail
+  in CI. **Decided (Ryan):** new tables in `public` start with no grants on production and locally too (`alter default
+  privileges for role postgres`), so a forgotten grant fails `db:test`/E2E like it would on a branch.
+- **Decided (Ryan):** branches send sign-in email through Supabase's built-in sender: `config.toml` sets
+  `[auth.email.smtp] enabled = false` (branches only; production's SMTP lives in its dashboard).
