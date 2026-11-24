@@ -85,6 +85,8 @@ project.**
 - `seed.sql` also runs on preview branches, so a branch gets the public local `email_worker_key` (ADR 0014). Accepted:
   a branch holds only test data, its URL and anon key are only in a preview behind Vercel Deployment Protection, and
   it has no `email_drain_url`, so nothing drains its outbox or sends email. Never put a real secret in `seed.sql`.
+- Branches don't get the table grants Supabase used to add by default (production and the local stack still have
+  them), so every table needs explicit grants in its migration (`20261124180000_explicit_table_grants.sql`, AGENTS.md).
 - Migrations run in one transaction on branches, so `create index concurrently` can't be used in a migration.
 - Merging deploys migrations; a migration must still be backward-compatible with the code deployed while Vercel
   builds (ADR 0006's ordering rule). A failed production deploy shows on the PR and needs a fix-forward migration.
@@ -104,3 +106,4 @@ project.**
 | 2026-11-24 | Created (Proposed). | Migrations couldn't be tested on Vercel previews (PR #197); Ryan chose Supabase Branching and keeping `mixdown-dev` as production. #11 |
 | 2026-11-24 | Preview redirect glob `*.vercel.app` replaced with a Preview Deployment Suffix on `preview.mixdown.audio`; production moves to `mixdown.audio`. | Claude review on #206: the vercel.app glob is claimable by any Vercel user. Ryan chose an own preview domain and asked to set up the production domain too (#16). |
 | 2026-11-24 | Preview Deployment Suffix dropped: previews stay on `vercel.app`; branches allow `mixdown-git-*-ryan-gildeas-projects.vercel.app` (risk accepted for branches); production never allows a `*.vercel.app` glob; every PR gets a branch ("Supabase changes only" off) so no preview signs in against production; previews without a branch point at no database. | The suffix is a $100/month add-on, not worth it for a personal project (Ryan). The AI recommended it without its price. PR #208 |
+| 2026-11-24 | Consequence added: tables need explicit grants. | The first branch (test PR #210) failed every table read with "permission denied": new projects and branches no longer get default table grants. PR TBD |
