@@ -6,10 +6,9 @@ person the band chose approves the final mix. Positioning: [docs/positioning.md]
 
 > Status: **Sprint 4 of 6** (after three weekly iterations, the plan moved to ~2-day sprints). The Sprint 4 goal is
 > met on production: comments can be edited, deleted and resolved, the studio is emailed when a client comments, and
-> test songs can be deleted. Left in Sprint 4: finishing the preview databases and paid plans
-> ([#11](../../issues/11)) and the first real client project ([#12](../../issues/12)). Next: projects and approvals
-> in Sprint 5 ([#198](../../issues/198)), then more on projects and "make it hireable" in Sprint 6
-> ([#14](../../issues/14)). See [the plan](docs/plan.md) and
+> test songs can be deleted, and every PR now gets its own preview database. Left in Sprint 4: the first real client
+> project ([#12](../../issues/12)). Next: projects and approvals in Sprint 5 ([#198](../../issues/198)), then more on
+> projects and "make it hireable" in Sprint 6 ([#14](../../issues/14)). See [the plan](docs/plan.md) and
 > [open issues](../../issues?q=is%3Aopen).
 
 ## What works today
@@ -72,8 +71,7 @@ npm run dev               # http://localhost:3000
 Sign in as `dev@example.test`, then click the link in Mailpit at http://127.0.0.1:55324.
 
 Hosted: one Supabase project and R2 bucket (`mixdown-dev`) serve production. Each PR's Vercel preview gets its own
-Supabase preview branch, so its migrations are tested before merge; the repo side is done and the dashboard setup is
-finishing in [#11](../../issues/11). See [ADR 0018](docs/adr/0018-preview-databases-supabase-branching.md),
+Supabase preview branch, so its migrations are tested before merge ([#11](../../issues/11)). See [ADR 0018](docs/adr/0018-preview-databases-supabase-branching.md),
 [ADR 0009](docs/adr/0009-local-first-development.md) and [ADR 0006](docs/adr/0006-schema-as-migrations.md).
 
 ## Repo layout

@@ -1046,4 +1046,5 @@ the same spot, each with its own waveform and comments. **Met on `main` and prod
   by default, so they're shown.
 - **Merged main (Ryan asked, 2026-11-24):** NOTES.md conflict (both sides appended entries; kept both, this one last).
   The README now says preview databases per PR are built (ADR 0018) with the dashboard setup finishing in #11, and
-  Sprint 6 includes projects part 2.
+  Sprint 6 includes projects part 2. Later the same day: preview databases are set up and verified (#11), so the
+  README says so instead of "finishing".
