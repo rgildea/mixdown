@@ -52,8 +52,8 @@ defence against an injected instruction in a stranger's issue text (see Conseque
    `npm ci`, writes the issue **as Ryan saw it when he added `agent:go`** into the prompt as data (title and body
    from the event payload, and only comments created and last edited before the label; each body is
    stripped on its own, best effort, of what the rendered issue hides: HTML comments, default-ignorable characters
-   (zero-width, bidi, tags, variation selectors, blank letters) and any line that could be a link reference
-   definition, each leaving a visible marker. Markdown hides too much to sanitise completely (link URLs, alt text,
+   (zero-width, bidi, tags, variation selectors, blank letters) and the first line of anything that looks like a
+   link reference definition, each leaving a visible marker. Markdown hides too much to sanitise completely (link URLs, alt text,
    odd fence and definition forms), so **for any issue or comment Ryan didn't write, he reads the raw source (Edit
    view) before adding `agent:go`**; over 40,000 characters it stops with that reason rather than cut), and runs `claude-code-action@v1` with the instructions in
    `.github/agent-bugfix-prompt.md` and:
@@ -157,3 +157,4 @@ ambiguous; `npm run check` or `npm run build` still fails; or a limit was hit.
 | 2026-11-24 | Strip HTML comments, link reference definitions and Unicode Cf from issue text; no Vercel build for agent commits (`vercel-ignore-build.sh`); over-40k refusal explained on the issue; npm-cache claim softened to an accepted residual risk. | Second Claude review of PR #215 (1 high, 1 medium, 2 low): previews hold production's R2 read-write token (#209), and the raw markdown holds text the rendered issue hides. |
 | 2026-11-24 | Strip also variation selectors and blank letters; link definitions only outside code fences; link URLs and alt text named as a residual risk; the Vercel skip never applies to production. | Third Claude review of PR #215 (2 medium, 1 low). |
 | 2026-11-24 | Strip each body on its own (no state across comments), with visible markers; all possible link definitions (no fence tracking); Perl's Default_Ignorable_Code_Point class; sanitising called best effort, and Ryan reads the raw source of any text he didn't write before `agent:go`. | Fourth Claude review of PR #215 (2 medium, 1 low): fence tracking could be fooled, and an unclosed comment hid later comments. |
+| 2026-11-24 | A failed comments fetch fails the run; Cf added back next to Default_Ignorable; link-definition stripping described as first line only. | Fifth Claude review of PR #215 (1 medium, 2 low). |

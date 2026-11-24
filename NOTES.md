@@ -1087,3 +1087,5 @@ the same spot, each with its own waveform and comments. **Met on `main` and prod
   Fourth review: the fence tracking could be fooled (mismatched fences, state carried across comments) and an
   unclosed `<!--` hid every later comment. Now each body is stripped on its own, every possible link definition is
   replaced with a marker, and the ADR calls it best effort: Ryan reads a stranger's raw source before `agent:go`.
+  Fifth review: the per-comment loop read from a process substitution, whose failure bash ignores, so a failed
+  fetch would have run the model without the comments; now fetched first. Cf put back next to Default_Ignorable.

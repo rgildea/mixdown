@@ -128,24 +128,30 @@ jobs:
           # Ryan read the RENDERED issue, so drop what rendering hides, best effort (ADR 0019: for a stranger's issue
           # Ryan also checks the raw source). Each body is stripped on its own, as GitHub renders each on its own:
           # HTML comments (an unclosed one hides the rest of its body only); default-ignorable characters
-          # (zero-width, bidi, tags, variation selectors, blank letters) and U+2800; and every line that could be a
-          # link reference definition (`[//]: # (...)`, also in quotes and lists), code fences included. Removed
-          # text leaves a visible marker so the model knows something was there.
+          # and format characters (zero-width, bidi, tags, variation selectors, blank letters) and U+2800; and the
+          # first line of anything that looks like a link reference definition (`[//]: # (...)`, also in quotes and
+          # lists), code fences included; multi-line definitions are not fully covered. Removed text leaves a
+          # visible marker so the model knows something was there.
           strip() {
             perl -CSD -0777 -pe '
               s/<!--.*?-->//gs;
               s/<!--.*\z/[unterminated HTML comment removed]/s;
-              s/[\p{Default_Ignorable_Code_Point}\x{2800}]//g;
+              s/[\p{Cf}\p{Default_Ignorable_Code_Point}\x{2800}]//g;
               s/^[ \t]*(?:(?:>|[-*+]|\d+[.)])[ \t]*)*\[[^\]\n]+\]:.*$/[possible link definition removed]/mg;'
           }
           issue_text=$(printf '# #%s: %s\n\n%s' "$ISSUE" "$TITLE" "$BODY" | strip)
-          comments=""
-          while IFS=$'\t' read -r login body64; do
-            body=$(base64 -d <<<"$body64" | strip)
-            comments+="### Comment by ${login}"$'\n'"${body}"$'\n\n'
-          done < <(gh api "repos/${REPO}/issues/${ISSUE}/comments" --paginate | jq -rs --arg t "$LABELED_AT" \
+          # Fetch, then loop: a failed fetch must fail the step (a process substitution's exit status is ignored).
+          raw=$(gh api "repos/${REPO}/issues/${ISSUE}/comments" --paginate)
+          rows=$(jq -rs --arg t "$LABELED_AT" \
             'add // [] | .[] | select(.user.type != "Bot" and .created_at <= $t and .updated_at <= $t)
-              | [.user.login, (.body // "" | @base64)] | @tsv')
+              | [.user.login, (.body // "" | @base64)] | @tsv' <<<"$raw")
+          comments=""
+          if [[ -n "$rows" ]]; then
+            while IFS=$'\t' read -r login body64; do
+              body=$(base64 -d <<<"$body64" | strip)
+              comments+="### Comment by ${login}"$'\n'"${body}"$'\n\n'
+            done <<<"$rows"
+          fi
           # Too long to read in full: refuse rather than cut (cutting could drop Ryan's triage notes).
           if (( ${#issue_text} + ${#comments} > 40000 )); then
             echo "too_long=true" >> "$GITHUB_OUTPUT"
