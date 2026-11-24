@@ -27,7 +27,7 @@ How to set up a machine, the everyday loop, and every command. Rules for AI tool
    npm run dev
    ```
 
-For work against the hosted project you also need:
+For work against the hosted project (`mixdown-dev`, which is production: see [Environments](#environments)) you also need:
 - The Supabase CLI logged in and linked to `mixdown-dev` (both per machine):
   `npx supabase login`, then `npx supabase link --project-ref cvkiynxleqeacsfuoojh`.
 - The 1Password CLI (`op`) signed in, for hosted invites. `.env.invite` (gitignored) holds 1Password
@@ -79,8 +79,52 @@ Each piece of work starts from a GitHub issue.
    npm run test:e2e
    ```
 6. **Open a PR** that closes the issue (template in `.github/pull_request_template.md`). The Claude
-   review comments on every push. Check the change on the Vercel preview (login required).
-7. **After merge,** apply any new migrations to hosted (below).
+   review comments on every push. Check the change on the Vercel preview (login required). If the PR changes
+   `supabase/`, its preview runs on its own database with the PR's migrations ([below](#testing-a-migration-on-a-preview)).
+7. **After merge,** Supabase applies new migrations to production by itself ("Deploy to production", ADR 0018).
+   Check it worked (below); `db push` by hand is the fallback.
+
+## Environments
+| Where | Supabase | Audio | Email |
+|---|---|---|---|
+| Local (Mac, cloud sessions, CI) | CLI stack in Docker | RustFS | Mailpit |
+| Vercel preview of a PR that changes `supabase/` | Its own preview branch of `mixdown-dev`: the PR's migrations + `seed.sql`, deleted on merge/close | R2 `mixdown-dev` | Supabase's built-in sender (org members only, a few an hour), unless SMTP carries over |
+| Vercel preview of any other PR | `mixdown-dev` (production) | R2 `mixdown-dev` | Production's sign-in email; no notifications |
+| Production (mixdown-three.vercel.app) | `mixdown-dev` (Pro) | R2 `mixdown-dev` | Custom SMTP (Resend) |
+
+The name is historical: `mixdown-dev` **is** production (ADR 0018). There is no separate prod project.
+
+## Testing a migration on a preview
+For a PR that changes anything under `supabase/` (ADR 0018):
+1. Push the branch and open the PR. Supabase creates a preview branch, runs the migrations and `seed.sql`, and
+   comments on the PR with its status. Each later push applies only the new migrations.
+2. Supabase's Vercel integration sets the preview's Supabase env vars to that branch and redeploys the preview.
+   Use the preview from that redeploy (Vercel → the PR's deployments, newest). An earlier build still points at
+   production.
+3. The branch has no users. Invite yourself once, with the branch's own URL and service-role key (Supabase
+   dashboard → switch to the branch → Project Settings → API keys):
+   ```bash
+   SUPABASE_URL=https://<branch-ref>.supabase.co SUPABASE_SERVICE_ROLE_KEY=<branch key> \
+     npm run invite -- --remote you@example.com
+   ```
+   Then sign in on the preview. Sign-in email from a branch may come through Supabase's built-in sender: it only
+   delivers to members of the Supabase org and allows a few emails an hour.
+4. Merging deletes the branch and applies the migrations to production. Closing the PR deletes the branch.
+
+Previews skip the build when every file changed since the last deployment is Markdown or under `docs/`
+(`apps/web/vercel.json` → `scripts/vercel-ignore-build.sh`, the same rule as CI's docs-only fast path).
+
+## Supabase Branching setup (once, #11)
+1. Supabase → Organization → Billing: upgrade to **Pro**. Vercel → Settings → Billing: upgrade to **Pro**.
+2. Supabase → `mixdown-dev` → Project Settings → Integrations → GitHub: connect `rgildea/mixdown`, working
+   directory `.`, production branch `main`, turn on **Automatic branching**, **Supabase changes only** and
+   **Deploy to production**.
+3. Before the first PR with a migration: `npx supabase migration list --remote` must show every migration on `main`
+   applied to production (a version applied on production with no file in the repo fails the branch).
+4. Vercel → Integrations → Supabase: install it and connect `mixdown-dev` to the `mixdown` Vercel project. It sets env vars per preview branch; leave the existing Production and Preview values
+   as they are.
+5. Check on the first PR with a migration (PR #197): the PR gets Supabase's comment, the preview's redeploy uses the
+   branch (its songs list is empty), and sign-in works on the preview after inviting yourself.
 
 ## Notification email on production (ADR 0014, #116)
 Once, after `db push` applies `20261124010000_comment_email.sql`. Nothing here is in the repo: the key and URL are secrets.
@@ -120,7 +164,8 @@ Once, after `db push` applies `20261124010000_comment_email.sql`. Nothing here i
 
 To rotate the key: update Vercel and `vault.update_secret(...)` together.
 
-## Applying migrations to hosted
+## Applying migrations to production by hand (fallback)
+For when "Deploy to production" is off or failed (its status shows on the merged PR and in Supabase → Branches).
 ```bash
 npx supabase db push --remote --dry-run    # shows pending migrations; changes nothing
 npx supabase db push --remote              # applies them
