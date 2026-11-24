@@ -101,10 +101,9 @@ Canonical rules for any AI coding tool (Claude Code, Cursor, Codex…). Read `PR
   "## Claude review" comment. Its instructions are `.github/review-prompt.md`, read from the BASE branch, so
   a PR changing them is reviewed with the old ones; a PR changing the workflow itself isn't reviewed
   ("did not complete"). "Did not complete" never means "no findings". It doesn't replace an independent review.
-- Every new table in `public` needs explicit `grant`s to `authenticated` (and `service_role`) in its migration. Production
-  and the local stack still have Supabase's old grant-everything defaults, so a missing grant passes locally and only
-  fails on preview branches ("permission denied for table …"): `db:test`, E2E and CI can't catch it, so open the
-  PR's preview before merging a new table. See `20261124180000_explicit_table_grants.sql`.
+- Every new table in `public` needs explicit `grant`s to `authenticated` (and `service_role`) in its migration: new
+  tables start with no privileges (`20261124180000_explicit_table_grants.sql`), so a missing grant fails with
+  "permission denied for table …" in `db:test`/E2E, as it would on the preview branch.
 - RLS select policies must not look up the SAME table by id (e.g. a helper doing `select … from songs where
   id = …` in the songs policy): the lookup can't see a row inserted in the same statement, so
   `insert … returning` fails. Check the row's own columns instead. pgTAP covers this for `songs`.

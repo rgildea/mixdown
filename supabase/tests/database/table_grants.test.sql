@@ -1,10 +1,10 @@
 -- Table grants the app depends on (#11, migration 20261124180000_explicit_table_grants.sql).
--- Locally, Supabase's old default grants still exist, so the "has" checks here can't fail locally. Preview branches
--- don't have those defaults, so they are where a missing grant shows. The "lacks" checks guard against loosening.
+-- New tables start with no grants everywhere (the migration's alter default privileges), as on preview branches, so a
+-- missing grant fails here and in E2E. The "lacks" checks guard against loosening.
 -- Run: npm run db:test
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(46);
+select plan(49);
 
 -- Signed-in users (members and anonymous share-link clients) can read every app table.
 select ok(has_table_privilege('authenticated', 'public.' || t, 'select'), 'authenticated can select ' || t)
@@ -52,6 +52,12 @@ select ok(has_table_privilege('service_role', 'public.' || t, 'select')
   and has_table_privilege('service_role', 'public.' || t, 'delete'), 'service_role has full access to ' || t)
 from unnest(array['workspaces', 'workspace_members', 'songs', 'mix_versions', 'share_links', 'song_access',
   'comments', 'profiles']) as t;
+
+-- A new table gets nothing by default: its migration must grant explicitly (AGENTS.md).
+create table public.grants_probe (id int);
+select ok(not has_table_privilege(r, 'public.grants_probe', 'select, insert, update, delete'),
+  'a new table gives ' || r || ' nothing by default')
+from unnest(array['anon', 'authenticated', 'service_role']) as r;
 
 select * from finish();
 rollback;

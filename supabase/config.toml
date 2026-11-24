@@ -252,9 +252,12 @@ otp_length = 6
 # Number of seconds before the email OTP expires (defaults to 1 hour).
 otp_expiry = 3600
 
+# Preview branches copy production's custom SMTP settings without the password, so every send failed (SMTP 535).
+# Off here, branches use Supabase's built-in sender (delivers only to Supabase org members, a few emails an hour):
+# Ryan, 2026-11-24 (ADR 0018). Locally, email still goes to Mailpit. Production's SMTP is set in its dashboard.
+[auth.email.smtp]
+enabled = false
 # Use a production-ready SMTP server
-# [auth.email.smtp]
-# enabled = true
 # host = "smtp.sendgrid.net"
 # port = 587
 # user = "apikey"

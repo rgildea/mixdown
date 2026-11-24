@@ -108,8 +108,9 @@ Every PR gets its own database (ADR 0018), so this is how any PR is tested, with
    SUPABASE_URL=https://<branch-ref>.supabase.co SUPABASE_SERVICE_ROLE_KEY=<branch key> \
      npm run invite -- --remote you@example.com
    ```
-   Branches can't send sign-in email yet (they copy production's SMTP settings without the password; ADR 0018), so
-   sign in with a generated link instead:
+   Sign-in email on a branch comes from Supabase's built-in sender (`noreply@mail.app.supabase.io`): it only delivers
+   to members of the Supabase org and allows a few emails an hour (ADR 0018). If it doesn't arrive, sign in with a
+   generated link instead:
    ```bash
    curl -s -X POST "https://<branch-ref>.supabase.co/auth/v1/admin/generate_link" \
      -H "apikey: <branch key>" -H "Authorization: Bearer <branch key>" -H "Content-Type: application/json" \

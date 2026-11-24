@@ -1031,3 +1031,8 @@ the same spot, each with its own waveform and comments. **Met on `main` and prod
   new projects and branches don't, and our migrations relied on it (functions already had explicit grants).
 - **Decided (Ryan):** a migration with explicit grants matching what production allows today (no production change),
   an AGENTS.md rule that new tables grant explicitly, and a pgTAP test of the grants.
+- **Review on PR #211:** ADR 0018 still said branches use the built-in sender (fixed), and the grant rule couldn't fail
+  in CI. **Decided (Ryan):** new tables in `public` start with no grants on production and locally too (`alter default
+  privileges for role postgres`), so a forgotten grant fails `db:test`/E2E like it would on a branch.
+- **Decided (Ryan):** branches send sign-in email through Supabase's built-in sender: `config.toml` sets
+  `[auth.email.smtp] enabled = false` (branches only; production's SMTP lives in its dashboard).

@@ -47,10 +47,10 @@ project.**
 - **Preview branches accept that risk.** `config.toml` allows `https://mixdown-git-*-ryan-gildeas-projects.vercel.app/**`
   (the per-branch preview alias). `*` matches hyphens, so anyone can name a Vercel project to match it. Exploiting it
   also needs the branch's anon key, which exists only inside our preview (behind Vercel Deployment Protection); a
-  branch holds only test data; and a branch sends no sign-in email today (see Consequences: branches copy production's
-  SMTP host and user but not its password, so every send fails). Accepted by Ryan, 2026-11-24. **Before branches are
-  made to send email** (SMTP password as a branch secret, or the built-in sender), re-accept this risk: a working
-  sender would deliver a magic link whose redirect an attacker's matching Vercel project could receive.
+  branch holds only test data; and its sign-in email goes through Supabase's built-in sender (`config.toml` turns
+  custom SMTP off for branches), which only delivers to Supabase org members. Accepted by Ryan, 2026-11-24. **Never
+  give branches our SMTP** (e.g. its password as a branch secret) without re-accepting this risk: a real sender would
+  deliver a magic link whose redirect an attacker's matching Vercel project could receive.
   This glob lives in `config.toml`, so production stays safe only while nothing applies config.toml's `[auth]` to
   production: Deploy to production doesn't (Supabase docs), and **never run `supabase config push` against the
   linked production project**.
@@ -77,9 +77,11 @@ project.**
 - A preview branch starts with no users or songs (migrations + `seed.sql` only; `seed.sql` creates no users, and
   `guard_auth_users` keeps it invite-only). To test, invite yourself once per branch with that branch's URL and
   service-role key (`docs/development.md`).
-- Preview branches can't send sign-in email: they copy production's custom SMTP settings without the password, so
-  `/otp` fails with SMTP `535` (found on the first branch, test PR #210). Sign in on a branch with a generated link
-  instead (`docs/development.md`). How branches should send email is open (#11).
+- Preview branches copy production's custom SMTP settings without the password, so `/otp` failed with SMTP `535`
+  (first branch, test PR #210). `config.toml` now sets `[auth.email.smtp] enabled = false`, so branches use Supabase's
+  built-in sender (Ryan): it only delivers to Supabase org members and allows a few emails an hour. Fine for Ryan; not
+  for testing with a client. A generated link also works (`docs/development.md`). Like the redirect glob, this
+  setting must never reach production (no `supabase config push`).
 - The Vercel integration also writes server-side secret keys (`SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_SECRET_KEY`,
   database URLs) into Vercel's env vars. After the setup they exist only in the Production scope and per-branch
   Preview overrides, never in project-wide Preview. The app still never reads them (ADR 0004/0005); a review should
@@ -89,6 +91,8 @@ project.**
   it has no `email_drain_url`, so nothing drains its outbox or sends email. Never put a real secret in `seed.sql`.
 - Branches don't get the table grants Supabase used to add by default (production and the local stack still have
   them), so every table needs explicit grants in its migration (`20261124180000_explicit_table_grants.sql`, AGENTS.md).
+  That migration also turns the old defaults off on production and locally for future tables (Ryan), so a missing
+  grant fails in CI, not only on the preview.
 - Migrations run in one transaction on branches, so `create index concurrently` can't be used in a migration.
 - Merging deploys migrations; a migration must still be backward-compatible with the code deployed while Vercel
   builds (ADR 0006's ordering rule). A failed production deploy shows on the PR and needs a fix-forward migration.
@@ -108,5 +112,5 @@ project.**
 | 2026-11-24 | Created (Proposed). | Migrations couldn't be tested on Vercel previews (PR #197); Ryan chose Supabase Branching and keeping `mixdown-dev` as production. #11 |
 | 2026-11-24 | Preview redirect glob `*.vercel.app` replaced with a Preview Deployment Suffix on `preview.mixdown.audio`; production moves to `mixdown.audio`. | Claude review on #206: the vercel.app glob is claimable by any Vercel user. Ryan chose an own preview domain and asked to set up the production domain too (#16). |
 | 2026-11-24 | Preview Deployment Suffix dropped: previews stay on `vercel.app`; branches allow `mixdown-git-*-ryan-gildeas-projects.vercel.app` (risk accepted for branches); production never allows a `*.vercel.app` glob; every PR gets a branch ("Supabase changes only" off) so no preview signs in against production; previews without a branch point at no database. | The suffix is a $100/month add-on, not worth it for a personal project (Ryan). The AI recommended it without its price. PR #208 |
-| 2026-11-24 | Consequence added: tables need explicit grants. | The first branch (test PR #210) failed every table read with "permission denied": new projects and branches no longer get default table grants. PR #211 |
-| 2026-11-24 | Email on branches corrected: they copy production's SMTP settings without the password, so they send nothing; the redirect-glob risk must be re-accepted before branches send email. | The first branch (PR #210) failed `/otp` with SMTP 535; the ADR assumed Supabase's built-in sender. Claude review on PR #211 |
+| 2026-11-24 | Consequence added: tables need explicit grants; new tables start with none everywhere. | The first branch (test PR #210) failed every table read with "permission denied": new projects and branches no longer get default table grants. PR #211 |
+| 2026-11-24 | Email on branches corrected: they copy production's SMTP settings without the password, so they sent nothing. `config.toml` turns custom SMTP off for branches so they use the built-in sender (Ryan); never give them our SMTP without re-accepting the redirect-glob risk. | The first branch (PR #210) failed `/otp` with SMTP 535; the ADR assumed Supabase's built-in sender. Claude review on PR #211 |

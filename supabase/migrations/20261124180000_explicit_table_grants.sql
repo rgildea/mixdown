@@ -4,8 +4,9 @@
 -- Newer projects, including Supabase preview branches, no longer grant table privileges by default, so on a branch
 -- every table read failed with "permission denied". This writes down what production allows today.
 --
--- On production and locally this changes nothing: every privilege below is already held. It only GRANTS; it doesn't
--- revoke the truncate/references/trigger that production's old defaults also gave (the API can't use them).
+-- For existing tables this changes nothing on production or locally: every privilege below is already held. It only
+-- GRANTS; it doesn't revoke the truncate/references/trigger that production's old defaults also gave (the API can't
+-- use them). The last statements change the defaults for FUTURE tables (see below).
 -- RLS still decides which rows a role sees; a grant only opens the table.
 -- anon (no session) gets nothing on these tables, as before. Column-level grants from earlier migrations
 -- (songs.current_version_id, share_links.revoked_at, comments insert, profiles.display_name) already applied
@@ -31,3 +32,10 @@ grant insert (display_name), update (display_name) on public.profiles to authent
 -- The service role bypasses RLS; it's used by the invite script and admin tools, never by the app (ADR 0004).
 grant all on public.workspaces, public.workspace_members, public.songs, public.mix_versions, public.share_links,
   public.song_access, public.comments, public.profiles to service_role;
+
+-- New tables and sequences in public start with NO privileges for these roles (Ryan, 2026-11-24, PR #211), as on
+-- preview branches, so a migration that forgets its grants fails db:test, E2E and CI instead of only its preview.
+-- Existing objects keep the grants above. Functions are unchanged (our migrations already revoke and grant them).
+-- Only the postgres role's defaults change: it runs our migrations and owns our tables.
+alter default privileges for role postgres in schema public revoke all on tables from anon, authenticated, service_role;
+alter default privileges for role postgres in schema public revoke all on sequences from anon, authenticated, service_role;
