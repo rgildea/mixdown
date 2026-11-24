@@ -25,12 +25,19 @@ stays the production project.**
   `NEXT_PUBLIC_SUPABASE_ANON_KEY`, …) to the branch and redeploys the preview. PRs that don't touch `supabase/` get
   no branch; their previews keep using the project-wide Preview env vars (production's database, as today).
 - **Deploy to production** is on: merging to `main` applies new migrations to `mixdown-dev`. This replaces the manual
-  `db push --remote` after merge. Auth settings and seed files are not deployed to production (Supabase ignores them
-  there), so production's dashboard settings stay as they are.
+  `db push --remote` after merge. Auth settings and seed files are not deployed to production, so production's
+  dashboard settings stay as they are: "New migrations are applied … All other configurations, including API, Auth,
+  and seed files, are ignored by default" ([GitHub integration docs](https://supabase.com/docs/guides/deployment/branching/github-integration),
+  read 2026-11-23). Because a wrong answer here would break production sign-in, the setup steps include checking
+  production's auth settings after the first merge.
 - `supabase/config.toml` applies to preview branches, and where it differs from production, the repo wins. So the
   `[auth]` settings that previews need live in the repo: the Vercel preview URLs of this project are allowed redirect
-  targets (`https://mixdown-*-ryan-gildeas-projects.vercel.app/**`, scoped to our Vercel team so other people's
-  `mixdown-*` apps can't receive magic links).
+  targets (`https://mixdown-*-ryan-gildeas-projects.vercel.app/**`). **This glob does not limit links to our team:**
+  `*` matches hyphens, and anyone can name a Vercel project so that its `vercel.app` domain matches. Someone with a
+  branch's URL and anon key could then request a magic link for a branch user with their own domain as the redirect
+  and receive the `token_hash` if that user clicks it. Risk on preview branches only (test data, sign-in email only
+  reaches Supabase org members, branch key only inside a protected preview); production ignores config.toml auth.
+  Open: replace it with a preview suffix on a domain we own (Vercel Pro) or accept it for preview branches (#206).
 - Plans: Supabase **Pro** ($25/month; production no longer pauses after 7 idle days). A preview branch costs
   $0.01344/hour on Micro compute, about $0.65 for a PR open two days; Pro's compute credits don't cover branches.
   Vercel **Pro** (Hobby is non-commercial and capped at 100 deployments a day, which we hit on 2026-11-23).

@@ -69,4 +69,4 @@ The full suite and CI stay in Sprint 6.
 | 2026-11-19 | Local ports moved from 543xx to 553xx (PR #30). | CleanMyMac listens on 54321 on macOS. |
 | 2026-11-19 | Local audio storage decided: **RustFS** (PR #34). | MinIO no longer publishes free Docker images. Real R2 locally would need secrets on every machine and block cloud/CI tests. |
 | 2026-11-22 | Week 4–6 milestones renamed Sprint 4–6 (~2 days each, Sprint 4 due Nov 25); dates in the body now say Sprint. Decision unchanged. | Iterations took about a day, not a week (Ryan). #176, PR #177 |
-| 2026-11-24 | Environments table: no `mixdown-prod`; `mixdown-dev` is production, and PRs that change `supabase/` get a Supabase preview branch (**ADR 0018**, #11). | Migrations couldn't be tested on previews before merge (PR #197); Ryan chose Supabase Branching. PR TBD |
+| 2026-11-24 | Environments table: no `mixdown-prod`; `mixdown-dev` is production, and PRs that change `supabase/` get a Supabase preview branch (**ADR 0018**, #11). | Migrations couldn't be tested on previews before merge (PR #197); Ryan chose Supabase Branching. PR #206 |

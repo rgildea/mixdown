@@ -81,8 +81,9 @@ Each piece of work starts from a GitHub issue.
 6. **Open a PR** that closes the issue (template in `.github/pull_request_template.md`). The Claude
    review comments on every push. Check the change on the Vercel preview (login required). If the PR changes
    `supabase/`, its preview runs on its own database with the PR's migrations ([below](#testing-a-migration-on-a-preview)).
-7. **After merge,** Supabase applies new migrations to production by itself ("Deploy to production", ADR 0018).
-   Check it worked (below); `db push` by hand is the fallback.
+7. **After merge,** apply new migrations to production. Until the Branching setup below is done, that's `db push`
+   by hand ([below](#applying-migrations-to-production-by-hand-fallback)). After it, Supabase applies them on merge
+   ("Deploy to production", ADR 0018), and `db push` is the fallback.
 
 ## Environments
 | Where | Supabase | Audio | Email |
@@ -123,7 +124,11 @@ Previews skip the build when every file changed since the last deployment is Mar
    applied to production (a version applied on production with no file in the repo fails the branch).
 4. Vercel → Integrations → Supabase: install it and connect `mixdown-dev` to the `mixdown` Vercel project. It sets env vars per preview branch; leave the existing Production and Preview values
    as they are.
-5. Check on the first PR with a migration (PR #197): the PR gets Supabase's comment, the preview's redeploy uses the
+5. After the first merge with Deploy to production on, check production's Authentication settings in the dashboard
+   are unchanged (Site URL, redirect URLs, SMTP, rate limits). Supabase's docs say production deploys ignore
+   config.toml auth; if they didn't, the repo's localhost values would break sign-in. Turn Deploy to production off
+   and restore the settings if anything changed.
+6. Check on the first PR with a migration (PR #197): the PR gets Supabase's comment, the preview's redeploy uses the
    branch (its songs list is empty), and sign-in works on the preview after inviting yourself.
 
 ## Notification email on production (ADR 0014, #116)

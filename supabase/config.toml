@@ -167,8 +167,8 @@ site_url = "http://localhost:3000/auth/callback"
 # The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
 # external_url = ""
 # A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
-# Vercel previews of this project, for Supabase preview branches (ADR 0018: branches take [auth] from this file).
-# Scoped to our Vercel team's suffix so other people's `mixdown-*` apps can't receive magic links.
+# Vercel previews of this project, for Supabase preview branches (ADR 0018: branches take [auth] from this file;
+# production ignores it). NOT team-scoped: anyone can name a Vercel project to match this glob (risk in ADR 0018).
 additional_redirect_urls = [
   "http://localhost:3000/**",
   "http://127.0.0.1:3000/**",
