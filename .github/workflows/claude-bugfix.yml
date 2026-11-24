@@ -11,10 +11,8 @@ on:
   issues:
     types: [labeled]
 
-# One run per issue at a time; a second `agent:go` waits rather than racing the first.
-concurrency:
-  group: claude-bugfix-${{ github.event.issue.number }}
-  cancel-in-progress: false
+# Concurrency is per job, not per workflow: every label event starts a run, and at workflow level a later label
+# (e.g. `sev:low` right after `agent:go`) would replace the pending `agent:go` run. Skipped jobs never join a group.
 
 permissions: {}
 
@@ -23,6 +21,10 @@ jobs:
     if: github.event.label.name == 'agent:go'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # One claim per issue at a time; the gate reads labels live, so a second `agent:go` sees `agent:working`.
+    concurrency:
+      group: claude-bugfix-claim-${{ github.event.issue.number }}
+      cancel-in-progress: false
     permissions:
       issues: write
     outputs:
@@ -39,7 +41,9 @@ jobs:
             const { owner, repo } = context.repo;
             const issue = context.payload.issue;
             const issue_number = issue.number;
-            const labels = issue.labels.map((l) => l.name);
+            // Live labels, not the event payload's: a second `agent:go` queued behind a claim must see `agent:working`.
+            const labels = (await github.rest.issues.listLabelsOnIssue({ owner, repo, issue_number, per_page: 100 }))
+              .data.map((l) => l.name);
             const problems = [];
             if (context.payload.sender.login !== owner) problems.push(`\`agent:go\` can only be added by @${owner}.`);
             if (issue.pull_request) problems.push("This is a pull request, not an issue.");
@@ -72,41 +76,63 @@ jobs:
     if: needs.claim.outputs.proceed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    # This job runs the model on untrusted issue text: no write permissions, no secrets but the Claude token.
+    concurrency:
+      group: claude-bugfix-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    # This job runs the model on untrusted issue text, and the model can run code it wrote (npm scripts, tests).
+    # So: only the job's read-only GITHUB_TOKEN (passed to the action as github_token), NO `id-token: write`
+    # (that would let the action, or the model's code, mint the Claude GitHub App's write token), and no npm cache
+    # (setup-node would save a cache the model could poison for every later CI run on main). Secrets: the Claude token.
     permissions:
       contents: read
       issues: read
-      id-token: write # OIDC exchange for the Claude GitHub App token
     outputs:
       result: ${{ steps.claude.outputs.structured_output }}
       outcome: ${{ steps.save.outputs.outcome }}
+      sha: ${{ steps.base.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
           persist-credentials: false
 
+      # publish applies the patch on this exact commit, the one the model's checks ran against.
+      - name: Record the base commit
+        id: base
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
 
       - run: npm ci
 
       # NEXT_PUBLIC_* are inlined at build time; these are the fixed local demo values (no secrets).
       - run: cp apps/web/.env.example apps/web/.env.local
 
+      # The issue as Ryan saw it when he added `agent:go`: title and body from the event payload, and only comments
+      # created and last edited before then. Anything posted or edited after the label is left out (anyone can
+      # comment on a public repo, and the claim comment announces the run).
       - name: Build prompt
         id: prompt
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           ISSUE: ${{ github.event.issue.number }}
+          TITLE: ${{ github.event.issue.title }}
+          BODY: ${{ github.event.issue.body }}
+          LABELED_AT: ${{ github.event.issue.updated_at }}
         run: |
           set -euo pipefail
-          issue_text=$(gh api "repos/${REPO}/issues/${ISSUE}" --jq '"# #\(.number): \(.title)\n\n\(.body // "")"')
-          comments=$(gh api "repos/${REPO}/issues/${ISSUE}/comments" --paginate \
-            --jq '.[] | select(.user.type != "Bot") | "### Comment by \(.user.login)\n\(.body)\n"' | tail -c 30000)
+          issue_text=$(printf '# #%s: %s\n\n%s' "$ISSUE" "$TITLE" "$BODY")
+          comments=$(gh api "repos/${REPO}/issues/${ISSUE}/comments" --paginate | jq -rs --arg t "$LABELED_AT" \
+            'add // [] | .[] | select(.user.type != "Bot" and .created_at <= $t and .updated_at <= $t)
+              | "### Comment by \(.user.login)\n\(.body)\n"')
+          # Too long to read in full: refuse rather than cut (cutting could drop Ryan's triage notes).
+          if (( ${#issue_text} + ${#comments} > 40000 )); then
+            echo "::error::The issue and its comments are over 40,000 characters; summarise it in a new issue."
+            exit 1
+          fi
           delim="EOF_$(openssl rand -hex 16)"
           {
             echo "prompt<<${delim}"
@@ -126,6 +152,8 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # The job's own read-only token, so the action never exchanges OIDC for the Claude App's write token.
+          github_token: ${{ github.token }}
           prompt: ${{ steps.prompt.outputs.prompt }}
           # --permission-mode default: the tool list below is strict (the action's auto mode is not; see
           #   docs/research/2026-11-claude-code-review.md).
@@ -174,11 +202,12 @@ jobs:
       issues: write
     outputs:
       refused: ${{ steps.guard.outputs.refused }}
+      branch: ${{ steps.branch.outputs.name }}
       pr_url: ${{ steps.pr.outputs.url }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ needs.fix.outputs.sha }}
 
       - uses: actions/download-artifact@v4
         with:
@@ -195,13 +224,22 @@ jobs:
           if [[ ! -s "$patch" ]]; then
             refused="The model reported a fix but the diff is empty."
           else
-            stat=$(git apply --numstat "$patch")
-            files=$(awk '{print $3}' <<<"$stat")
-            nfiles=$(wc -l <<<"$files")
-            nlines=$(awk '$1 != "-" {s += $1 + $2} END {print s + 0}' <<<"$stat")
-            protected='^(supabase/|\.github/|docs/adr/|apps/web/src/lib/supabase/)|^(apps/web/src/proxy\.ts|apps/web/src/lib/r2\.ts|AGENTS\.md|CLAUDE\.md|PROJECT\.md|apps/web/AGENTS\.md)$|(^|/)package(-lock)?\.json$|(^|/)\.env'
+            # -z: NUL-separated and unquoted, so odd file names can't slip past the path checks.
+            export LC_ALL=C
+            nfiles=0; nlines=0; files=""; odd=""
+            while IFS=$'\t' read -r -d '' added deleted path; do
+              nfiles=$((nfiles + 1))
+              [[ "$added" == "-" ]] || nlines=$((nlines + added + deleted))
+              files+="${path}"$'\n'
+              [[ "$path" =~ ^[A-Za-z0-9._/@+-]+$ ]] || odd+="${path} "
+            done < <(git apply --numstat -z "$patch")
+            protected='^(supabase/|\.github/|\.claude/|docs/adr/|scripts/|apps/web/src/lib/supabase/)|^(apps/web/src/proxy\.ts|apps/web/src/lib/r2\.ts|AGENTS\.md|CLAUDE\.md|PROJECT\.md|apps/web/AGENTS\.md)$|(^|/)package(-lock)?\.json$|(^|/)\.env|(^|/)\.npmrc$|(^|/)next\.config\.|(^|/)playwright[^/]*\.config\.[cm]?[jt]s$|(^|/)vercel\.json$'
             hits=$(grep -E "$protected" <<<"$files" || true)
-            if [[ -n "$hits" ]]; then
+            if [[ -n "$odd" ]]; then
+              refused="The diff has file names outside [A-Za-z0-9._/@+-]: ${odd}"
+            elif grep -qE '^(new file mode|new mode|old mode) 120000' "$patch"; then
+              refused="The diff adds or changes a symlink."
+            elif [[ -n "$hits" ]]; then
               refused="The diff touches protected paths (an architecture call for Ryan): $(tr '\n' ' ' <<<"$hits")"
             elif (( nfiles > 15 || nlines > 400 )); then
               refused="The diff is too big for an unattended fix: ${nfiles} files, ${nlines} lines (limit 15 / 400)."
@@ -260,18 +298,19 @@ jobs:
             ].join("\n")).slice(0, 60000);
             const pr = await github.rest.pulls.create({ owner, repo, head: process.env.BRANCH, base: "main", draft: true,
               title: `Fix #${issue.number}: ${issue.title}`.slice(0, 250), body });
+            // Set first: if a label or comment call below fails, escalate must still know a draft PR exists.
+            core.setOutput("url", pr.data.html_url);
             await github.rest.issues.removeLabel({ owner, repo, issue_number: issue.number, name: "agent:working" }).catch(() => {});
             await github.rest.issues.addLabels({ owner, repo, issue_number: issue.number, labels: ["agent:needs-review"] });
             await github.rest.issues.createComment({ owner, repo, issue_number: issue.number,
               body: `Draft PR: ${pr.data.html_url}` });
-            core.setOutput("url", pr.data.html_url);
 
   escalate:
     needs: [claim, fix, publish]
     # Whenever the claim went through but no draft PR came out: blocked, guard refusal, or any failure.
+    # Keyed on the PR URL, not the job result: a label call failing after the PR was created is not "blocked".
     if: >-
-      always() && needs.claim.outputs.proceed == 'true' &&
-      (needs.publish.result != 'success' || needs.publish.outputs.pr_url == '')
+      always() && needs.claim.outputs.proceed == 'true' && needs.publish.outputs.pr_url == ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -283,6 +322,7 @@ jobs:
           FIX_JOB: ${{ needs.fix.result }}
           PUBLISH_JOB: ${{ needs.publish.result }}
           REFUSED: ${{ needs.publish.outputs.refused }}
+          BRANCH: ${{ needs.publish.outputs.branch }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         with:
           script: |
@@ -296,7 +336,8 @@ jobs:
             if (process.env.REFUSED) reason = `The model proposed a fix, but the guard refused it: ${process.env.REFUSED}`;
             else if (r?.outcome === "blocked") reason = r.escalation_reason || "(no reason given)";
             else if (!r) reason = `The run did not finish (fix job: ${process.env.FIX_JOB}; a turn or budget limit, or an error). No result is not the same as "no bug".`;
-            else reason = `Publishing failed (publish job: ${process.env.PUBLISH_JOB}).`;
+            else reason = `Publishing failed (publish job: ${process.env.PUBLISH_JOB}).` +
+              (process.env.BRANCH ? ` Branch \`${process.env.BRANCH}\` was pushed but has no PR; delete it or open one.` : "");
             const lines = ["**Agent bug fixer stopped and needs a human.**", "", reason, ""];
             if (r?.summary) lines.push("**What it found:** " + r.summary, "");
             if (r?.verification) lines.push("**What it ran:** " + r.verification, "");

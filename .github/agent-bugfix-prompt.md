@@ -23,10 +23,11 @@ return the structured result. A later job checks your diff and opens a draft PR,
 
 ## Return `blocked` (with a clear `escalation_reason`) instead of guessing when
 - you can't reproduce the bug or can't tell what the intended behaviour is;
-- the fix needs any of: a migration, RLS policy, grant or other change under `supabase/`; `.github/`;
-  `apps/web/src/proxy.ts`; `apps/web/src/lib/r2.ts`; `apps/web/src/lib/supabase/`; a `package.json` or lockfile
-  change; an env var; `docs/adr/`, `AGENTS.md`, `CLAUDE.md`, `PROJECT.md` (these are architecture calls for Ryan:
-  say what change you would propose);
+- the fix needs any of: a migration, RLS policy, grant or other change under `supabase/`; `.github/`; `.claude/`;
+  `scripts/`; `apps/web/src/proxy.ts`; `apps/web/src/lib/r2.ts`; `apps/web/src/lib/supabase/`; a `package.json` or
+  lockfile change; `.npmrc`, `next.config.*`, `playwright*.config.*` or `vercel.json`; an env var; a symlink or a
+  file name with spaces or non-ASCII characters; `docs/adr/`, `AGENTS.md`, `CLAUDE.md`, `PROJECT.md` (these are
+  architecture calls for Ryan: say what change you would propose);
 - the fix changes what a user sees beyond restoring the intended behaviour (that needs an approved mockup);
 - it would touch more than ~15 files or ~400 lines;
 - `npm run check` or `npm run build` still fails after a reasonable attempt.

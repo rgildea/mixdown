@@ -1071,3 +1071,9 @@ the same spot, each with its own waveform and comments. **Met on `main` and prod
   for `sev:high` bugs (Ryan's `agent:go` decides).
 - **Accepted (Ryan, 2026-11-24):** ADR 0019 accepted in the thread; merged main into the branch (NOTES.md and ADR
   index conflicts, both sides kept).
+- **Review on PR #215 (AI got wrong):** the design said the model job held no GitHub write token, but it kept
+  `id-token: write`, so the action (or code the model wrote and ran through `npm run`) could mint the Claude App's
+  write token and skip the guard. Fixed: read-only `github_token`, no OIDC, no npm cache in that job. Also: the
+  prompt read comments posted after `agent:go` (now a snapshot at label time); the guard parsed quoted paths and
+  missed `.claude/` and config files that run code; workflow-level concurrency could drop an `agent:go`; publish
+  used a newer `main`. The review workflow has the same `id-token` pattern (its model runs no npm), not changed here.
