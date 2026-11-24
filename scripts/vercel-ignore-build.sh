@@ -20,3 +20,4 @@ if printf '%s\n' "$changed" | grep -Ev '(\.md$|^docs/)' >/dev/null; then
 fi
 echo "Skip: only docs changed since $base."
 exit 0
+
