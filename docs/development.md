@@ -81,9 +81,9 @@ Each piece of work starts from a GitHub issue.
 6. **Open a PR** that closes the issue (template in `.github/pull_request_template.md`). The Claude
    review comments on every push. Check the change on the Vercel preview (login required). If the PR changes
    `supabase/`, its preview runs on its own database with the PR's migrations ([below](#testing-a-migration-on-a-preview)).
-7. **After merge,** apply new migrations to production. Until the Branching setup below is done, that's `db push`
-   by hand ([below](#applying-migrations-to-production-by-hand-fallback)). After it, Supabase applies them on merge
-   ("Deploy to production", ADR 0018), and `db push` is the fallback.
+7. **After merge,** Supabase applies new migrations to production ("Deploy to production", ADR 0018): check the
+   Supabase check on `main` is green. `db push` by hand is only the fallback
+   ([below](#applying-migrations-to-production-by-hand-fallback)).
 
 ## Environments
 | Where | Supabase | Audio | Email |
@@ -144,7 +144,7 @@ $100/month). DNS stays at the current provider (Resend's records are there); don
    Then the outcome check from "Notification email on production", step 4.
 7. Smoke test on `https://mixdown.audio`: sign in, upload, play, share link in a private window, comment, email.
 
-## Supabase Branching setup (once, #11)
+## Supabase Branching setup (once, #11; done 2026-11-24)
 1. Supabase → Organization → Billing: upgrade to **Pro** ($25/month; each preview branch about $0.32 a day).
 2. Supabase → `mixdown-dev` → Project Settings → Integrations → GitHub: connect `rgildea/mixdown`, working
    directory `.`, production branch `main`, turn on **Automatic branching** and **Deploy to production**, and leave

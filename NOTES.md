@@ -1036,3 +1036,8 @@ the same spot, each with its own waveform and comments. **Met on `main` and prod
   privileges for role postgres`), so a forgotten grant fails `db:test`/E2E like it would on a branch.
 - **Decided (Ryan):** branches send sign-in email through Supabase's built-in sender: `config.toml` sets
   `[auth.email.smtp] enabled = false` (branches only; production's SMTP lives in its dashboard).
+- **Verified (Ryan, 2026-11-24):** test PR #212 from `main` got a fresh branch; invite, built-in-sender magic link and
+  the songs page all worked. #210 and #212 closed unmerged. **AI got wrong:** closed out after the grants fix without
+  testing sign-in email on a branch that had it; Ryan caught it.
+- **Closing PR:** ADR 0018 Accepted (Ryan's call, by merging); AGENTS.md, development.md and ADR 0006 no longer say to
+  `db push` before merging: Deploy to production applies migrations, `db push` is the fallback.

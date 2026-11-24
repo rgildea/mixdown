@@ -12,13 +12,12 @@ not run against it.
 ## Decision
 - **Postgres:** every table, policy, function and trigger goes through
   `npx supabase migration new <name>` → SQL in `supabase/migrations/` → reviewed in the PR.
-  Once the Branching setup is done (ADR 0018), merging to `main` applies them to production through Supabase's GitHub
-  integration ("Deploy to production"). Until then, and as the fallback after, apply with
-  `npx supabase db push --remote` (preview first with `--dry-run`).
+  Merging to `main` applies them to production through Supabase's GitHub integration ("Deploy to production",
+  ADR 0018). The fallback is `npx supabase db push --remote` (preview first with `--dry-run`).
   CLI v3 defaults to local.
 - **Ordering rule:** keep migrations backward-compatible with the currently deployed code (add, then use, then
-  remove). With `db push` by hand, push a migration *before* merging code that depends on it; with Deploy to
-  production, merging applies it while Vercel is still building the code that uses it.
+  remove). Merging applies a migration while Vercel is still building the code that uses it (and with the
+  `db push` fallback, push it *before* merging code that depends on it).
 - **R2:** bucket CORS rules live in `infra/r2-cors.json`, applied with `wrangler r2 bucket cors set`.
   Bucket creation and API tokens are documented steps in the README (one-time).
 - **Types:** `npm run db:types` (generated from the local stack) after each migration, committed.
@@ -54,3 +53,4 @@ not run against it.
 | 2026-11-22 | Week 4–6 milestones renamed Sprint 4–6 (~2 days each, Sprint 4 due Nov 25); dates in the body now say Sprint. Decision unchanged. | Iterations took about a day, not a week (Ryan). #176, PR #177 |
 | 2026-11-24 | Environments amended by **ADR 0018** (#11): no `mixdown-prod`; `mixdown-dev` is production, each PR that changes `supabase/` gets a Supabase preview branch, and merging applies migrations ("Deploy to production"), replacing the manual `db push` after merge. | Migrations couldn't be tested on Vercel previews before merge (PR #197); Ryan chose Supabase Branching and keeping one project. PR #206 |
 | 2026-11-24 | Every PR gets a preview branch, not only those changing `supabase/` (ADR 0018). | Previews must not sign in against production without a preview-URL glob there. PR #208 |
+| 2026-11-24 | Deploy to production is live: merging applies migrations; `db push` is only the fallback. | Branching setup done and verified on test PRs #210 and #212; first deploy was PR #211. PR TBD |
