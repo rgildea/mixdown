@@ -108,8 +108,14 @@ Every PR gets its own database (ADR 0018), so this is how any PR is tested, with
    SUPABASE_URL=https://<branch-ref>.supabase.co SUPABASE_SERVICE_ROLE_KEY=<branch key> \
      npm run invite -- --remote you@example.com
    ```
-   Then sign in on the preview. Sign-in email from a branch may come through Supabase's built-in sender: it only
-   delivers to members of the Supabase org and allows a few emails an hour.
+   Branches can't send sign-in email yet (they copy production's SMTP settings without the password; ADR 0018), so
+   sign in with a generated link instead:
+   ```bash
+   curl -s -X POST "https://<branch-ref>.supabase.co/auth/v1/admin/generate_link" \
+     -H "apikey: <branch key>" -H "Authorization: Bearer <branch key>" -H "Content-Type: application/json" \
+     -d '{"type":"magiclink","email":"you@example.com"}' | grep -o '"hashed_token":"[^"]*"'
+   ```
+   and open `<preview URL>/auth/callback?token_hash=<hashed_token>&type=magiclink`.
 4. Merging deletes the branch and applies the migrations to production. Closing the PR deletes the branch.
 
 Previews skip the build when every file changed since the last deployment is Markdown or under `docs/`

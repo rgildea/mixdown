@@ -47,8 +47,10 @@ project.**
 - **Preview branches accept that risk.** `config.toml` allows `https://mixdown-git-*-ryan-gildeas-projects.vercel.app/**`
   (the per-branch preview alias). `*` matches hyphens, so anyone can name a Vercel project to match it. Exploiting it
   also needs the branch's anon key, which exists only inside our preview (behind Vercel Deployment Protection); a
-  branch holds only test data; and its sign-in email only reaches Supabase org members (if branches send through our
-  SMTP instead, this mitigation is gone; checked on the first branch). Accepted by Ryan, 2026-11-24.
+  branch holds only test data; and a branch sends no sign-in email today (see Consequences: branches copy production's
+  SMTP host and user but not its password, so every send fails). Accepted by Ryan, 2026-11-24. **Before branches are
+  made to send email** (SMTP password as a branch secret, or the built-in sender), re-accept this risk: a working
+  sender would deliver a magic link whose redirect an attacker's matching Vercel project could receive.
   This glob lives in `config.toml`, so production stays safe only while nothing applies config.toml's `[auth]` to
   production: Deploy to production doesn't (Supabase docs), and **never run `supabase config push` against the
   linked production project**.
@@ -75,9 +77,9 @@ project.**
 - A preview branch starts with no users or songs (migrations + `seed.sql` only; `seed.sql` creates no users, and
   `guard_auth_users` keeps it invite-only). To test, invite yourself once per branch with that branch's URL and
   service-role key (`docs/development.md`).
-- Preview branches send sign-in email through Supabase's built-in sender unless SMTP is copied from production: it
-  only delivers to members of the Supabase org and allows a few emails an hour. Fine for Ryan; not for testing with a
-  client.
+- Preview branches can't send sign-in email: they copy production's custom SMTP settings without the password, so
+  `/otp` fails with SMTP `535` (found on the first branch, test PR #210). Sign in on a branch with a generated link
+  instead (`docs/development.md`). How branches should send email is open (#11).
 - The Vercel integration also writes server-side secret keys (`SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_SECRET_KEY`,
   database URLs) into Vercel's env vars. After the setup they exist only in the Production scope and per-branch
   Preview overrides, never in project-wide Preview. The app still never reads them (ADR 0004/0005); a review should
@@ -107,3 +109,4 @@ project.**
 | 2026-11-24 | Preview redirect glob `*.vercel.app` replaced with a Preview Deployment Suffix on `preview.mixdown.audio`; production moves to `mixdown.audio`. | Claude review on #206: the vercel.app glob is claimable by any Vercel user. Ryan chose an own preview domain and asked to set up the production domain too (#16). |
 | 2026-11-24 | Preview Deployment Suffix dropped: previews stay on `vercel.app`; branches allow `mixdown-git-*-ryan-gildeas-projects.vercel.app` (risk accepted for branches); production never allows a `*.vercel.app` glob; every PR gets a branch ("Supabase changes only" off) so no preview signs in against production; previews without a branch point at no database. | The suffix is a $100/month add-on, not worth it for a personal project (Ryan). The AI recommended it without its price. PR #208 |
 | 2026-11-24 | Consequence added: tables need explicit grants. | The first branch (test PR #210) failed every table read with "permission denied": new projects and branches no longer get default table grants. PR #211 |
+| 2026-11-24 | Email on branches corrected: they copy production's SMTP settings without the password, so they send nothing; the redirect-glob risk must be re-accepted before branches send email. | The first branch (PR #210) failed `/otp` with SMTP 535; the ADR assumed Supabase's built-in sender. Claude review on PR #211 |
