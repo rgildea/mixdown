@@ -1084,3 +1084,6 @@ the same spot, each with its own waveform and comments. **Met on `main` and prod
   Third review: the Vercel skip would also have skipped production (a squash merge may keep the bot as author), so it
   now applies to previews only; the strip now covers variation selectors and blank letters, keeps visible
   `[x]: …` log lines inside code fences, and the ADR names link URLs and alt text as a residual risk.
+  Fourth review: the fence tracking could be fooled (mismatched fences, state carried across comments) and an
+  unclosed `<!--` hid every later comment. Now each body is stripped on its own, every possible link definition is
+  replaced with a marker, and the ADR calls it best effort: Ryan reads a stranger's raw source before `agent:go`.

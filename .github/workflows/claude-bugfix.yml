@@ -125,27 +125,27 @@ jobs:
           LABELED_AT: ${{ github.event.issue.updated_at }}
         run: |
           set -euo pipefail
-          issue_text=$(printf '# #%s: %s\n\n%s' "$ISSUE" "$TITLE" "$BODY")
-          comments=$(gh api "repos/${REPO}/issues/${ISSUE}/comments" --paginate | jq -rs --arg t "$LABELED_AT" \
-            'add // [] | .[] | select(.user.type != "Bot" and .created_at <= $t and .updated_at <= $t)
-              | "### Comment by \(.user.login)\n\(.body)\n"')
-          # Ryan read the RENDERED issue, so drop what rendering hides: HTML comments; invisible characters (category
-          # Cf: zero-width, bidi, Unicode tags; variation selectors, used to smuggle bytes after an emoji; blank
-          # letters); and link reference definitions (`[//]: # (...)`) outside code fences, where a line like
-          # `[vite]: error` is a visible log line. Link URLs and image alt text stay: ADR 0019 residual risk.
+          # Ryan read the RENDERED issue, so drop what rendering hides, best effort (ADR 0019: for a stranger's issue
+          # Ryan also checks the raw source). Each body is stripped on its own, as GitHub renders each on its own:
+          # HTML comments (an unclosed one hides the rest of its body only); default-ignorable characters
+          # (zero-width, bidi, tags, variation selectors, blank letters) and U+2800; and every line that could be a
+          # link reference definition (`[//]: # (...)`, also in quotes and lists), code fences included. Removed
+          # text leaves a visible marker so the model knows something was there.
           strip() {
             perl -CSD -0777 -pe '
-              s/<!--.*?(-->|\z)//gs;
-              s/[\p{Cf}\x{FE00}-\x{FE0F}\x{E0100}-\x{E01EF}\x{115F}\x{1160}\x{3164}\x{FFA0}\x{2800}]//g;
-              my $fence = 0;
-              $_ = join "", map {
-                if (/^ {0,3}(```|~~~)/) { $fence = !$fence; $_ }
-                elsif (!$fence && /^ {0,3}\[[^\]\n]+\]:[ \t]+\S/) { "[link definition removed]\n" }
-                else { $_ }
-              } split /^/m;'
+              s/<!--.*?-->//gs;
+              s/<!--.*\z/[unterminated HTML comment removed]/s;
+              s/[\p{Default_Ignorable_Code_Point}\x{2800}]//g;
+              s/^[ \t]*(?:(?:>|[-*+]|\d+[.)])[ \t]*)*\[[^\]\n]+\]:.*$/[possible link definition removed]/mg;'
           }
-          issue_text=$(strip <<<"$issue_text")
-          comments=$(strip <<<"$comments")
+          issue_text=$(printf '# #%s: %s\n\n%s' "$ISSUE" "$TITLE" "$BODY" | strip)
+          comments=""
+          while IFS=$'\t' read -r login body64; do
+            body=$(base64 -d <<<"$body64" | strip)
+            comments+="### Comment by ${login}"$'\n'"${body}"$'\n\n'
+          done < <(gh api "repos/${REPO}/issues/${ISSUE}/comments" --paginate | jq -rs --arg t "$LABELED_AT" \
+            'add // [] | .[] | select(.user.type != "Bot" and .created_at <= $t and .updated_at <= $t)
+              | [.user.login, (.body // "" | @base64)] | @tsv')
           # Too long to read in full: refuse rather than cut (cutting could drop Ryan's triage notes).
           if (( ${#issue_text} + ${#comments} > 40000 )); then
             echo "too_long=true" >> "$GITHUB_OUTPUT"

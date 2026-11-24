@@ -49,7 +49,8 @@ re-dated to Mon Nov 23. If you know in advance a day will be lost (Thanksgiving 
     at kickoff; only Ryan adds it).
   - **Agent bug fixer (ADR 0019):** `agent:go` (only Ryan adds it, on a triaged `type:bug` with a priority and a
     Sprint milestone) starts the workflow; it sets `agent:working`, then `agent:needs-review` (a draft PR) or
-    `agent:blocked` (a comment says why). Re-add `agent:go` to retry.
+    `agent:blocked` (a comment says why). Re-add `agent:go` to retry. Before adding it to an issue with text from
+    anyone else, read that text's raw source (Edit view): hidden markdown is stripped only on a best-effort basis.
 - **Later list:** [`label:later`](../../../issues?q=is%3Aopen+label%3Alater), with no milestone.
   Triaged at every sprint review (step 4 below), never at kickoff.
 - **Triage filters** (bookmark these):

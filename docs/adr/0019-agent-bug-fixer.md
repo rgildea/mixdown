@@ -50,10 +50,12 @@ defence against an injected instruction in a stranger's issue text (see Conseque
    this job; no npm cache, so the job's own steps save no cache; runner-level cache writes by code it runs are an accepted
    residual risk, see Consequences): checks out `main` and records the commit,
    `npm ci`, writes the issue **as Ryan saw it when he added `agent:go`** into the prompt as data (title and body
-   from the event payload, and only comments created and last edited before the label; HTML comments, invisible
-   characters (Unicode Cf, variation selectors, blank letters) and link reference definitions outside code fences
-   are stripped, since the rendered issue Ryan read hides them; link URLs and image alt text are not, so Ryan checks
-   the raw source (Edit) of a stranger's issue with links before adding `agent:go`; over 40,000 characters it stops with that reason rather than cut), and runs `claude-code-action@v1` with the instructions in
+   from the event payload, and only comments created and last edited before the label; each body is
+   stripped on its own, best effort, of what the rendered issue hides: HTML comments, default-ignorable characters
+   (zero-width, bidi, tags, variation selectors, blank letters) and any line that could be a link reference
+   definition, each leaving a visible marker. Markdown hides too much to sanitise completely (link URLs, alt text,
+   odd fence and definition forms), so **for any issue or comment Ryan didn't write, he reads the raw source (Edit
+   view) before adding `agent:go`**; over 40,000 characters it stops with that reason rather than cut), and runs `claude-code-action@v1` with the instructions in
    `.github/agent-bugfix-prompt.md` and:
    - `--permission-mode default`, `--model claude-opus-5-5 --effort high`, `--max-turns 120`,
      `--max-budget-usd 10` (runaway guards; hitting one is "blocked: did not finish", never a silent pass);
@@ -124,8 +126,8 @@ ambiguous; `npm run check` or `npm run build` still fails; or a limit was hit.
   (CI has none; Vercel's preview env does, which is why agent commits never get a Vercel build). It does hold
   `CLAUDE_CODE_OAUTH_TOKEN` (abuse = our Claude quota; revoke and rotate) and the
   runner has open egress. Mitigations: only Ryan's `agent:go` starts a run, after reading the issue, and the model
-  sees only the issue text from before the label; issue text is passed as data, with most of what the rendered issue hides stripped out (not link URLs or alt
-  text); everything it produces is
+  sees only the issue text from before the label; issue text is passed as data, with what the rendered issue hides stripped out on a best-effort basis, and
+  Ryan reads a stranger's raw source before `agent:go`; everything it produces is
   a draft PR a human reads before CI or a Vercel build runs; protected paths are refused outside the model. Revisit before the repo gets outside contributors at scale.
 - Ryan's work per bug shrinks to: triage, add `agent:go`, read a draft, click Ready, merge. Blocked runs leave a
   comment that says why, which is the point.
@@ -154,3 +156,4 @@ ambiguous; `npm run check` or `npm run build` still fails; or a limit was hit.
 | 2026-11-24 | Model job: no `id-token: write`, read-only `github_token`, no npm cache; issue snapshot at label time; guard reads paths with `-z`, refuses odd names, symlinks and more config paths; per-job concurrency, live label check; publish uses the tested commit; escalate keyed on the PR URL. | Claude review of PR #215 (1 high, 3 medium, 2 low): the model job could reach the App's write token, which broke this ADR's main safety claim. |
 | 2026-11-24 | Strip HTML comments, link reference definitions and Unicode Cf from issue text; no Vercel build for agent commits (`vercel-ignore-build.sh`); over-40k refusal explained on the issue; npm-cache claim softened to an accepted residual risk. | Second Claude review of PR #215 (1 high, 1 medium, 2 low): previews hold production's R2 read-write token (#209), and the raw markdown holds text the rendered issue hides. |
 | 2026-11-24 | Strip also variation selectors and blank letters; link definitions only outside code fences; link URLs and alt text named as a residual risk; the Vercel skip never applies to production. | Third Claude review of PR #215 (2 medium, 1 low). |
+| 2026-11-24 | Strip each body on its own (no state across comments), with visible markers; all possible link definitions (no fence tracking); Perl's Default_Ignorable_Code_Point class; sanitising called best effort, and Ryan reads the raw source of any text he didn't write before `agent:go`. | Fourth Claude review of PR #215 (2 medium, 1 low): fence tracking could be fooled, and an unclosed comment hid later comments. |
