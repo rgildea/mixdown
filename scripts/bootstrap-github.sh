@@ -34,6 +34,7 @@ label "agent:working"      c5def5 "Agent bug fixer is on it (set by the workflow
 label "agent:needs-review" 0e8a16 "Agent bug fixer opened a draft PR for Ryan to read"
 label "agent:blocked"      b60205 "Agent bug fixer stopped; the issue comment says why"
 
+# Milestones are only created when missing (an existing one is never changed). Descriptions match docs/plan.md.
 existing_ms=$(gh api "repos/$REPO/milestones?state=all&per_page=100" --jq '.[].title')
 milestone() { # title due description
   grep -qxF "$1" <<<"$existing_ms" && return
@@ -42,8 +43,8 @@ milestone() { # title due description
 milestone "Week 1" 2026-11-29 "Foundation: a live site where I can log in, upload a mix, and play it"
 milestone "Week 2" 2026-12-06 "Core loop: share link (no account), waveform, timestamped comments"
 milestone "Week 3" 2026-11-23 "Real workflow: versions, resolve comments, email alerts"
-milestone "Sprint 4" 2026-11-25 "First real client project runs through it"
-milestone "Sprint 5" 2026-11-27 "AI feature: voice memos / notes to a timestamped task list"
-milestone "Sprint 6" 2026-11-29 "Make it hireable: README, tests + CI, write-up"
+milestone "Sprint 4" 2026-11-25 "Comments work fully on production, so a real client can be invited"
+milestone "Sprint 5" 2026-11-27 "Projects and approvals: approve from a no-login link; every song in a project"
+milestone "Sprint 6" 2026-11-29 "Projects part 2, make it hireable"
 
 echo "Done: https://github.com/$REPO/issues"
