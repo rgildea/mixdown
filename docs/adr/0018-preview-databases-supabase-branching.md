@@ -1,8 +1,9 @@
-# 0018. Preview databases with Supabase Branching; `mixdown-dev` is production
+# 0018. Preview databases with Supabase Branching; `mixdown-dev` is production at mixdown.audio
 
 - Status: Proposed
 - Date: 2026-11-24
-- Decided by: Ryan (Supabase Branching, keep `mixdown-dev` as production, 2026-11-23). Amends ADR 0006 and ADR 0009.
+- Decided by: Ryan (Supabase Branching, keep `mixdown-dev` as production, 2026-11-23; own preview domain and
+  production on `mixdown.audio`, 2026-11-24). Amends ADRs 0003, 0006 and 0009.
 
 ## Context
 There is one hosted Supabase project, `mixdown-dev`. Production (mixdown-three.vercel.app) and every Vercel preview
@@ -31,13 +32,15 @@ stays the production project.**
   read 2026-11-23). Because a wrong answer here would break production sign-in, the setup steps include checking
   production's auth settings after the first merge.
 - `supabase/config.toml` applies to preview branches, and where it differs from production, the repo wins. So the
-  `[auth]` settings that previews need live in the repo: the Vercel preview URLs of this project are allowed redirect
-  targets (`https://mixdown-*-ryan-gildeas-projects.vercel.app/**`). **This glob does not limit links to our team:**
-  `*` matches hyphens, and anyone can name a Vercel project so that its `vercel.app` domain matches. Someone with a
-  branch's URL and anon key could then request a magic link for a branch user with their own domain as the redirect
-  and receive the `token_hash` if that user clicks it. Risk on preview branches only (test data, sign-in email only
-  reaches Supabase org members, branch key only inside a protected preview); production ignores config.toml auth.
-  Open: replace it with a preview suffix on a domain we own (Vercel Pro) or accept it for preview branches (#206).
+  `[auth]` settings that previews need live in the repo: previews are allowed redirect targets.
+- **Domains.** Production moves to `https://mixdown.audio` (`www.` redirects to it), the domain Resend already sends
+  from. Previews move to Vercel's **Preview Deployment Suffix** `preview.mixdown.audio` (a Vercel Pro add-on), so a
+  preview is `mixdown-git-<branch>-<team>.preview.mixdown.audio`, and the branch redirect allowlist is
+  `https://*.preview.mixdown.audio/**`. Only we can serve a host under that suffix. A `*.vercel.app` glob was rejected
+  (review on #206): `*` matches hyphens, and anyone can name a Vercel project so its domain matches, then request a
+  magic link with their domain as the redirect and receive the `token_hash`. DNS stays where it is (Resend's records
+  live there): the suffix needs two records there (`_acme-challenge.preview` NS to Vercel, `*.preview` CNAME), not a
+  nameserver move. R2 CORS lists the new origins (ADR 0003).
 - Plans: Supabase **Pro** ($25/month; production no longer pauses after 7 idle days). A preview branch costs
   $0.01344/hour on Micro compute, about $0.65 for a PR open two days; Pro's compute credits don't cover branches.
   Vercel **Pro** (Hobby is non-commercial and capped at 100 deployments a day, which we hit on 2026-11-23).
@@ -75,8 +78,14 @@ stays the production project.**
 - Audio: previews still use the `mixdown-dev` R2 bucket. Objects from songs created on a deleted branch stay in R2
   (no database row points at them); clean them up with the orphan sweep in ADR 0016 if it becomes a cost.
 - Production keeps the test songs made during development until they are deleted (#25).
+- Until the suffix is on, previews still live on `*.vercel.app` and sign-in on a preview branch fails (not allowed).
+  So the setup order is: domains and suffix first, then Branching.
+- Moving production changes the share links handed out (they use `NEXT_PUBLIC_SITE_URL`) and the email drain URL.
+  Old `mixdown-three.vercel.app` links keep working while that domain stays on the project and in Supabase's
+  redirect URLs.
 
 ## Changelog
 | Date | Change | Why |
 |---|---|---|
 | 2026-11-24 | Created (Proposed). | Migrations couldn't be tested on Vercel previews (PR #197); Ryan chose Supabase Branching and keeping `mixdown-dev` as production. #11 |
+| 2026-11-24 | Preview redirect glob `*.vercel.app` replaced with a Preview Deployment Suffix on `preview.mixdown.audio`; production moves to `mixdown.audio`. | Claude review on #206: the vercel.app glob is claimable by any Vercel user. Ryan chose an own preview domain and asked to set up the production domain too (#16). |

@@ -89,9 +89,9 @@ Each piece of work starts from a GitHub issue.
 | Where | Supabase | Audio | Email |
 |---|---|---|---|
 | Local (Mac, cloud sessions, CI) | CLI stack in Docker | RustFS | Mailpit |
-| Vercel preview of a PR that changes `supabase/` | Its own preview branch of `mixdown-dev`: the PR's migrations + `seed.sql`, deleted on merge/close | R2 `mixdown-dev` | Supabase's built-in sender (org members only, a few an hour), unless SMTP carries over |
-| Vercel preview of any other PR | `mixdown-dev` (production) | R2 `mixdown-dev` | Production's sign-in email; no notifications |
-| Production (mixdown-three.vercel.app) | `mixdown-dev` (Pro) | R2 `mixdown-dev` | Custom SMTP (Resend) |
+| Preview of a PR that changes `supabase/` (`*.preview.mixdown.audio`) | Its own preview branch of `mixdown-dev`: the PR's migrations + `seed.sql`, deleted on merge/close | R2 `mixdown-dev` | Supabase's built-in sender (org members only, a few an hour), unless SMTP carries over |
+| Preview of any other PR (`*.preview.mixdown.audio`) | `mixdown-dev` (production) | R2 `mixdown-dev` | Production's sign-in email; no notifications |
+| Production (https://mixdown.audio; mixdown-three.vercel.app still works) | `mixdown-dev` (Pro) | R2 `mixdown-dev` | Custom SMTP (Resend) |
 
 The name is historical: `mixdown-dev` **is** production (ADR 0018). There is no separate prod project.
 
@@ -115,8 +115,33 @@ For a PR that changes anything under `supabase/` (ADR 0018):
 Previews skip the build when every file changed since the last deployment is Markdown or under `docs/`
 (`apps/web/vercel.json` → `scripts/vercel-ignore-build.sh`, the same rule as CI's docs-only fast path).
 
+## Domains setup (once, #11, #16)
+Production is `https://mixdown.audio`; previews use Vercel's Preview Deployment Suffix `preview.mixdown.audio`
+(ADR 0018). Do this **before** the Branching setup: preview branches only allow sign-in redirects to
+`*.preview.mixdown.audio`. DNS stays at the current provider (Resend's records are there); don't move nameservers.
+1. Vercel → Settings → Billing: upgrade to **Pro**, then Add-Ons → **Preview Deployment Suffix** on.
+2. R2 CORS first, or uploads and playback fail on the new origins (ADR 0003):
+   `npx wrangler r2 bucket cors set mixdown-dev --file infra/r2-cors.json`
+3. Vercel → `mixdown` → Settings → Domains: add `mixdown.audio` and `www.mixdown.audio` (redirect `www` to the apex).
+   Add the DNS records Vercel shows at your DNS provider. Keep `mixdown-three.vercel.app`.
+4. Vercel → team Settings → General → Preview Deployment Suffix: `preview.mixdown.audio`. At the DNS provider, in the
+   `mixdown.audio` zone: NS `_acme-challenge.preview` → `ns1.vercel-dns.com.` and `ns2.vercel-dns.com.`, and CNAME
+   `*.preview` → the target Vercel shows (else `cname.vercel-dns-0.com.`).
+5. Supabase → `mixdown-dev` → Authentication → URL Configuration: Site URL `https://mixdown.audio/auth/callback`;
+   add `https://mixdown.audio/**` to Redirect URLs (keep the `mixdown-three.vercel.app` entry for old links).
+6. Vercel env: `NEXT_PUBLIC_SITE_URL=https://mixdown.audio` for Production and Preview, then redeploy production
+   (it's inlined at build time). Share links now use the new domain.
+7. Email drain (SQL Editor, production), once the redeploy is live:
+   ```sql
+   select vault.update_secret((select id from vault.secrets where name = 'email_drain_url'),
+                              'https://mixdown.audio/api/email/drain');
+   ```
+   Then the outcome check from "Notification email on production", step 4.
+8. Smoke test on `https://mixdown.audio`: sign in, upload, play, share link in a private window, comment, email.
+   Open a PR preview and check its URL ends in `.preview.mixdown.audio`.
+
 ## Supabase Branching setup (once, #11)
-1. Supabase → Organization → Billing: upgrade to **Pro**. Vercel → Settings → Billing: upgrade to **Pro**.
+1. Supabase → Organization → Billing: upgrade to **Pro**. Do the domains setup above first.
 2. Supabase → `mixdown-dev` → Project Settings → Integrations → GitHub: connect `rgildea/mixdown`, working
    directory `.`, production branch `main`, turn on **Automatic branching**, **Supabase changes only** and
    **Deploy to production**.

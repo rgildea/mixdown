@@ -2,7 +2,13 @@
   "rules": [
     {
       "allowed": {
-        "origins": ["http://localhost:3000", "https://*.vercel.app"],
+        "origins": [
+          "http://localhost:3000",
+          "https://mixdown.audio",
+          "https://www.mixdown.audio",
+          "https://*.preview.mixdown.audio",
+          "https://*.vercel.app"
+        ],
         "methods": ["GET", "PUT", "HEAD"],
         "headers": ["content-type", "range"]
       },

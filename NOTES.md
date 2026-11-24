@@ -1002,3 +1002,6 @@ the same spot, each with its own waveform and comments. **Met on `main` and prod
 - **Not verified:** nothing here runs until Ryan turns on Pro, Branching and the Vercel integration. Unchecked until
   then: whether a branch copies production's SMTP, and whether the integration's per-branch
   `NEXT_PUBLIC_SUPABASE_ANON_KEY` overrides the project-wide Preview value (it should; PR #197 is the test).
+- **Review on PR #206 (AI got wrong):** the `mixdown-*-<team>.vercel.app` redirect glob was called team-scoped, but
+  anyone can name a Vercel project to match it. Ryan chose an own preview domain: Preview Deployment Suffix
+  `preview.mixdown.audio`, and production moves to `mixdown.audio` (#16's domain part). R2 CORS and ADR 0003 updated.
