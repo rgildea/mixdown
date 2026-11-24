@@ -120,7 +120,9 @@ Every PR gets its own database (ADR 0018), so this is how any PR is tested, with
 4. Merging deletes the branch and applies the migrations to production. Closing the PR deletes the branch.
 
 Previews skip the build when every file changed since the last deployment is Markdown or under `docs/`
-(`apps/web/vercel.json` → `scripts/vercel-ignore-build.sh`, the same rule as CI's docs-only fast path).
+(`apps/web/vercel.json` → `scripts/vercel-ignore-build.sh`, the same rule as CI's docs-only fast path). They also
+skip any branch whose latest commit is the agent bug fixer's (ADR 0019): previews hold production's R2 token, so an
+agent fix gets a preview only after a human pushes a commit to its branch.
 
 ## Domains setup (once, #11, #16)
 Production is `https://mixdown.audio`; previews stay on `vercel.app` (ADR 0018; no Preview Deployment Suffix, it's

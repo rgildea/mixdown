@@ -90,6 +90,7 @@ jobs:
       result: ${{ steps.claude.outputs.structured_output }}
       outcome: ${{ steps.save.outputs.outcome }}
       sha: ${{ steps.base.outputs.sha }}
+      too_long: ${{ steps.prompt.outputs.too_long }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -128,10 +129,16 @@ jobs:
           comments=$(gh api "repos/${REPO}/issues/${ISSUE}/comments" --paginate | jq -rs --arg t "$LABELED_AT" \
             'add // [] | .[] | select(.user.type != "Bot" and .created_at <= $t and .updated_at <= $t)
               | "### Comment by \(.user.login)\n\(.body)\n"')
+          # Ryan read the RENDERED issue, so drop what rendering hides: HTML comments, link reference definitions
+          # (`[//]: # (...)`) and invisible format characters (zero-width, bidi controls, Unicode tags: category Cf).
+          strip() { perl -CSD -0777 -pe 's/<!--.*?(-->|\z)//gs; s/^ {0,3}\[[^\]\n]+\]:[ \t]+\S.*$//mg; s/\p{Cf}//g'; }
+          issue_text=$(strip <<<"$issue_text")
+          comments=$(strip <<<"$comments")
           # Too long to read in full: refuse rather than cut (cutting could drop Ryan's triage notes).
           if (( ${#issue_text} + ${#comments} > 40000 )); then
-            echo "::error::The issue and its comments are over 40,000 characters; summarise it in a new issue."
-            exit 1
+            echo "too_long=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::The issue and its comments are over 40,000 characters."
+            exit 0
           fi
           delim="EOF_$(openssl rand -hex 16)"
           {
@@ -149,6 +156,7 @@ jobs:
 
       - name: Run Claude
         id: claude
+        if: steps.prompt.outputs.too_long != 'true'
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -323,6 +331,7 @@ jobs:
           PUBLISH_JOB: ${{ needs.publish.result }}
           REFUSED: ${{ needs.publish.outputs.refused }}
           BRANCH: ${{ needs.publish.outputs.branch }}
+          TOO_LONG: ${{ needs.fix.outputs.too_long }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         with:
           script: |
@@ -333,7 +342,8 @@ jobs:
             const redact = (s) => String(s ?? "")
               .replace(/\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-ant-[A-Za-z0-9_-]{20,})/g, "[redacted]");
             let reason;
-            if (process.env.REFUSED) reason = `The model proposed a fix, but the guard refused it: ${process.env.REFUSED}`;
+            if (process.env.TOO_LONG === "true") reason = "The issue and its comments are over 40,000 characters, too long to read in full. Summarise it in a new issue and add `agent:go` there.";
+            else if (process.env.REFUSED) reason = `The model proposed a fix, but the guard refused it: ${process.env.REFUSED}`;
             else if (r?.outcome === "blocked") reason = r.escalation_reason || "(no reason given)";
             else if (!r) reason = `The run did not finish (fix job: ${process.env.FIX_JOB}; a turn or budget limit, or an error). No result is not the same as "no bug".`;
             else reason = `Publishing failed (publish job: ${process.env.PUBLISH_JOB}).` +
