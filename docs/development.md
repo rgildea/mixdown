@@ -100,7 +100,8 @@ Every PR gets its own database (ADR 0018), so this is how any PR is tested, with
    comments on the PR with its status. Each later push applies only the new migrations.
 2. Supabase's Vercel integration sets the preview's Supabase env vars to that branch and redeploys the preview.
    Use the branch alias `mixdown-git-<branch>-ryan-gildeas-projects.vercel.app` from that redeploy (Vercel → the
-   PR's deployments, newest). The first build still points at production and can't complete sign-in.
+   PR's deployments, newest). Builds before the branch exists (pushes before the PR, the PR's first build) point at
+   no database and show errors: that's expected (ADR 0018).
 3. The branch has no users. Invite yourself once, with the branch's own URL and service-role key (Supabase
    dashboard → switch to the branch → Project Settings → API keys):
    ```bash
@@ -127,7 +128,9 @@ $100/month). DNS stays at the current provider (Resend's records are there); don
    Redirect URLs: add `https://mixdown.audio/**`. **Remove any `*.vercel.app` glob**: anyone can name a Vercel
    project to match one (ADR 0018). Keep only the exact `https://mixdown-three.vercel.app/**` for old links.
 5. Vercel env: `NEXT_PUBLIC_SITE_URL=https://mixdown.audio` for Production and Preview, then redeploy production
-   (it's inlined at build time). Share links now use the new domain.
+   (it's inlined at build time). Share links now use the new domain. For **Preview** only, set
+   `NEXT_PUBLIC_SUPABASE_URL=https://no-preview-database.invalid` and `NEXT_PUBLIC_SUPABASE_ANON_KEY=none`, so a
+   preview without its own Supabase branch can't reach production (ADR 0018). Production keeps its real values.
 6. Email drain (SQL Editor, production), once the redeploy is live:
    ```sql
    select vault.update_secret((select id from vault.secrets where name = 'email_drain_url'),
@@ -146,8 +149,10 @@ $100/month). DNS stays at the current provider (Resend's records are there); don
 4. Vercel → Integrations → Supabase: install it and connect `mixdown-dev` to the `mixdown` Vercel project. It sets env vars per preview branch; leave the existing Production and Preview values
    as they are.
 5. After the first merge with Deploy to production on, check production's Authentication settings in the dashboard
-   are unchanged (Site URL, redirect URLs, SMTP, rate limits). Supabase's docs say production deploys ignore
-   config.toml auth; if they didn't, the repo's localhost values would break sign-in. Turn Deploy to production off
+   are unchanged (Site URL, redirect URLs, SMTP, rate limits); in particular, Redirect URLs must not contain
+   `mixdown-git-*-ryan-gildeas-projects.vercel.app` or any other `*.vercel.app` glob. Supabase's docs say production
+   deploys ignore config.toml auth; if they didn't, the repo's localhost values would break sign-in and its preview
+   glob would expose production. Never run `supabase config push` against production. Turn Deploy to production off
    and restore the settings if anything changed.
 6. Check on the next PR: the PR gets Supabase's comment, the preview's redeploy uses the branch (its songs list is
    empty), and sign-in on the `mixdown-git-…` alias works after inviting yourself.

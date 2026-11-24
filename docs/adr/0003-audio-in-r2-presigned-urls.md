@@ -90,4 +90,4 @@ Details:
 | 2026-11-23 | From #138, version numbers come from a per-song counter (`songs.next_version_number`) advanced by an insert trigger that refuses a reused number with 23505, so the finish's retry and race handling is unchanged (ADR 0016). | Deleting one version (#138) must never give its number to a new upload. |
 | 2026-11-23 | Server may delete R2 objects (song delete, later version delete): DB row first, prefix from the deleted row (proposed with ADR 0016). | #133 / #25: engineers need to delete songs. |
 | 2026-11-24 | CORS origins add production `mixdown.audio` (apex and `www.`) and previews on `*.preview.mixdown.audio` (ADR 0018); `*.vercel.app` stays until production and previews have moved (PR #206). | Production moves to its own domain and previews to a Preview Deployment Suffix on it (Ryan, #11, #16). |
-| 2026-11-24 | `*.preview.mixdown.audio` removed from CORS: previews stay on `*.vercel.app` (ADR 0018). | The Preview Deployment Suffix was dropped ($100/month). |
+| 2026-11-24 | `*.preview.mixdown.audio` removed from CORS: previews stay on `*.vercel.app` (ADR 0018). | The Preview Deployment Suffix was dropped ($100/month). PR #208 |

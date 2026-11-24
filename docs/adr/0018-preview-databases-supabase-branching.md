@@ -23,9 +23,12 @@ project.**
   branching on, "Supabase changes only" **off**, so every PR gets one). A preview branch is built from the PR's `supabase/migrations/` and `supabase/seed.sql`, re-run on every push
   (only migrations not yet applied), and deleted when the PR merges or closes.
 - **Supabase's Vercel integration** sets that PR's preview env vars (`NEXT_PUBLIC_SUPABASE_URL`,
-  `NEXT_PUBLIC_SUPABASE_ANON_KEY`, …) to the branch and redeploys the preview. So no preview signs in against
-  production, and production never has to trust a preview URL. Previews built before the branch is ready (the first
-  build of a PR) still use the project-wide Preview env vars, which point at production; use the redeploy.
+  `NEXT_PUBLIC_SUPABASE_ANON_KEY`, …) to the branch and redeploys the preview. Previews built before a branch exists
+  (pushes before the PR is opened, which AGENTS.md asks for, and each PR's first build) use the project-wide Vercel
+  **Preview** env vars, so those **point at no database** (`NEXT_PUBLIC_SUPABASE_URL=https://no-preview-database.invalid`):
+  they fail closed instead of reading or writing production. Anonymous share-link sign-in needs no redirect
+  allowlist, so pointing them at production would let unmerged code write to production. Production never trusts
+  a preview URL.
 - **Deploy to production** is on: merging to `main` applies new migrations to `mixdown-dev`. This replaces the manual
   `db push --remote` after merge. Auth settings and seed files are not deployed to production, so production's
   dashboard settings stay as they are: "New migrations are applied … All other configurations, including API, Auth,
@@ -43,6 +46,9 @@ project.**
   (the per-branch preview alias). `*` matches hyphens, so anyone can name a Vercel project to match it. Exploiting it
   also needs the branch's anon key, which exists only inside our preview (behind Vercel Deployment Protection); a
   branch holds only test data; and its sign-in email only reaches Supabase org members. Accepted by Ryan, 2026-11-24.
+  This glob lives in `config.toml`, so production stays safe only while nothing applies config.toml's `[auth]` to
+  production: Deploy to production doesn't (Supabase docs), and **never run `supabase config push` against the
+  linked production project**.
   A Preview Deployment Suffix on our own domain would close it but costs $100/month (Vercel Pro add-on); rejected.
 - Plans: Supabase **Pro** ($25/month; production no longer pauses after 7 idle days). A preview branch costs
   $0.01344/hour on Micro compute, about $0.65 for a PR open two days; Pro's compute credits don't cover branches.
@@ -90,4 +96,4 @@ project.**
 |---|---|---|
 | 2026-11-24 | Created (Proposed). | Migrations couldn't be tested on Vercel previews (PR #197); Ryan chose Supabase Branching and keeping `mixdown-dev` as production. #11 |
 | 2026-11-24 | Preview redirect glob `*.vercel.app` replaced with a Preview Deployment Suffix on `preview.mixdown.audio`; production moves to `mixdown.audio`. | Claude review on #206: the vercel.app glob is claimable by any Vercel user. Ryan chose an own preview domain and asked to set up the production domain too (#16). |
-| 2026-11-24 | Preview Deployment Suffix dropped: previews stay on `vercel.app`; branches allow `mixdown-git-*-ryan-gildeas-projects.vercel.app` (risk accepted for branches); production never allows a `*.vercel.app` glob; every PR gets a branch ("Supabase changes only" off) so no preview signs in against production. | The suffix is a $100/month add-on, not worth it for a personal project (Ryan). The AI recommended it without its price. |
+| 2026-11-24 | Preview Deployment Suffix dropped: previews stay on `vercel.app`; branches allow `mixdown-git-*-ryan-gildeas-projects.vercel.app` (risk accepted for branches); production never allows a `*.vercel.app` glob; every PR gets a branch ("Supabase changes only" off) so no preview signs in against production; previews without a branch point at no database. | The suffix is a $100/month add-on, not worth it for a personal project (Ryan). The AI recommended it without its price. PR #208 |
