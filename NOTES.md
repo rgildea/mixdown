@@ -970,3 +970,9 @@ the same spot, each with its own waveform and comments. **Met on `main` and prod
   Supabase's own trigger functions (webhooks, pg_net grant helper) reach pg_net and are executable by anon, but
   can't be called directly, so the check skips trigger functions. Song delete review (PR #200): the "Deleted" alert
   cached its read per module, so in-app navigation never showed it; now read once per mount.
+
+### 2026-11-24: pg_net grants accepted (#116 follow-up)
+- **Asked (Ryan):** record the current state as accepted after the production revoke did nothing (`anon` still has
+  usage on `net` and execute on `net.http_post`; no `pgrst.db_schemas` entry exposes `net`).
+- **Done:** ADR 0014 body and changelog say the grants stay, accepted; `docs/development.md` drops the revoke step and
+  keeps the exposed-schema checks plus a query that records the grants.
