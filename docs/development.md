@@ -89,7 +89,7 @@ Each piece of work starts from a GitHub issue.
 | Where | Supabase | Audio | Email |
 |---|---|---|---|
 | Local (Mac, cloud sessions, CI) | CLI stack in Docker | RustFS | Mailpit |
-| Preview of a PR (`mixdown-git-<branch>-ryan-gildeas-projects.vercel.app`) | Its own preview branch of `mixdown-dev`: migrations + `seed.sql`, deleted on merge/close | R2 `mixdown-dev` | Supabase's built-in sender (org members only, a few an hour), unless SMTP carries over |
+| Preview of a PR (`mixdown-git-<branch>-ryan-gildeas-projects.vercel.app`) | Its own preview branch of `mixdown-dev`: migrations + `seed.sql`, deleted on merge/close | R2 `mixdown-dev` | Supabase's built-in sender (org members only, a few an hour; `config.toml` turns custom SMTP off for branches) |
 | Production (https://mixdown.audio; mixdown-three.vercel.app still works) | `mixdown-dev` (Pro) | R2 `mixdown-dev` | Custom SMTP (Resend) |
 
 The name is historical: `mixdown-dev` **is** production (ADR 0018). There is no separate prod project.
@@ -174,7 +174,7 @@ $100/month). DNS stays at the current provider (Resend's records are there); don
    update the Environments table (ADR 0018's accepted risk assumes the built-in sender).
 
 ## Notification email on production (ADR 0014, #116)
-Once, after `db push` applies `20261124010000_comment_email.sql`. Nothing here is in the repo: the key and URL are secrets.
+Once, after `20261124010000_comment_email.sql` is applied to production (Deploy to production, or the `db push` fallback). Nothing here is in the repo: the key and URL are secrets.
 1. Generate a key: `openssl rand -hex 32`.
 2. **Vercel** (Production): `EMAIL_WORKER_KEY` (the key), `SMTP_HOST=smtp.resend.com`, `SMTP_PORT=465`,
    `SMTP_USER=resend`, `SMTP_PASS` (a new Resend API key used only for notifications, so it can be revoked without
