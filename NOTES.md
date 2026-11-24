@@ -1077,3 +1077,7 @@ the same spot, each with its own waveform and comments. **Met on `main` and prod
   prompt read comments posted after `agent:go` (now a snapshot at label time); the guard parsed quoted paths and
   missed `.claude/` and config files that run code; workflow-level concurrency could drop an `agent:go`; publish
   used a newer `main`. The review workflow has the same `id-token` pattern (its model runs no npm), not changed here.
+  Second review: the bot's pushed branch got a Vercel preview build, and previews hold production's R2 read-write
+  token (#209), so `vercel-ignore-build.sh` now skips agent commits; the prompt kept HTML comments and invisible
+  Unicode that Ryan never sees rendered (now stripped). AI got wrong: pushed this fix's first commit without the ADR
+  0019 and NOTES edits (a failed script); added in the next commit.

@@ -47,10 +47,12 @@ defence against an injected instruction in a stranger's issue text (see Conseque
    `agent:working`. Removing `agent:go` means re-adding it retries.
 2. **fix** (the model; `contents: read`, `issues: read`; `persist-credentials: false`; **no `id-token: write`**,
    and the action gets the job's own read-only `github_token`, so no Claude GitHub App write token can be minted in
-   this job; no npm cache, so it can't poison CI's cache on `main`): checks out `main` and records the commit,
+   this job; no npm cache, so the job's own steps save no cache; runner-level cache writes by code it runs are an accepted
+   residual risk, see Consequences): checks out `main` and records the commit,
    `npm ci`, writes the issue **as Ryan saw it when he added `agent:go`** into the prompt as data (title and body
-   from the event payload, and only comments created and last edited before the label; over 40,000 characters it
-   stops rather than cut), and runs `claude-code-action@v1` with the instructions in
+   from the event payload, and only comments created and last edited before the label; HTML comments, link
+   reference definitions and invisible format characters (Unicode Cf) are stripped, since the rendered issue Ryan
+   read hides them; over 40,000 characters it stops with that reason rather than cut), and runs `claude-code-action@v1` with the instructions in
    `.github/agent-bugfix-prompt.md` and:
    - `--permission-mode default`, `--model claude-opus-5-5 --effort high`, `--max-turns 120`,
      `--max-budget-usd 10` (runaway guards; hitting one is "blocked: did not finish", never a silent pass);
@@ -73,7 +75,9 @@ defence against an injected instruction in a stranger's issue text (see Conseque
 4. **publish** (deterministic; `contents: write`, `pull-requests: write`, `issues: write`): applies the patch on
    `s<N>/<issue>-<slug>` from the commit the fix job tested (not a newer `main`), commits as `github-actions[bot]`, pushes, and opens a **draft** PR in the
    template's shape (`Closes #N`, what changed, root cause, how verified, not verified). Label `agent:working` →
-   `agent:needs-review`.
+   `agent:needs-review`. **Vercel doesn't build it:** `scripts/vercel-ignore-build.sh` (a protected path) skips any
+   branch whose HEAD commit is the bot's, because previews hold production's R2 read-write token (ADR 0018, #209).
+   A preview appears once a human pushes a commit to the branch.
 5. **escalate** (deterministic; runs whenever no draft PR came out: "blocked", a guard refusal, or any job
    failing; a PR that exists is never reported as blocked): comments the reason and
    what was tried, label `agent:working` → `agent:blocked`. The agent never guesses past a blocker.
@@ -115,10 +119,11 @@ ambiguous; `npm run check` or `npm run build` still fails; or a limit was hit.
 - **Prompt injection is the main risk.** The model reads a stranger's issue text and runs `npm` scripts it can
   edit, so it can run code on the runner. Its job has only a read-only `GITHUB_TOKEN`, no `id-token: write` (so
   neither the action nor the model's code can mint the Claude App's write token) and no deploy or database secrets
-  (CI has none). It does hold `CLAUDE_CODE_OAUTH_TOKEN` (abuse = our Claude quota; revoke and rotate) and the
+  (CI has none; Vercel's preview env does, which is why agent commits never get a Vercel build). It does hold
+  `CLAUDE_CODE_OAUTH_TOKEN` (abuse = our Claude quota; revoke and rotate) and the
   runner has open egress. Mitigations: only Ryan's `agent:go` starts a run, after reading the issue, and the model
-  sees only the issue text from before the label; issue text is passed as data; everything it produces is a draft PR a human reads before CI runs; protected paths are refused outside the
-  model. Revisit before the repo gets outside contributors at scale.
+  sees only the issue text from before the label; issue text is passed as data, with what the rendered issue hides stripped out; everything it produces is
+  a draft PR a human reads before CI or a Vercel build runs; protected paths are refused outside the model. Revisit before the repo gets outside contributors at scale.
 - Ryan's work per bug shrinks to: triage, add `agent:go`, read a draft, click Ready, merge. Blocked runs leave a
   comment that says why, which is the point.
 - New labels (`agent:go`, `agent:working`, `agent:needs-review`, `agent:blocked`) go into
@@ -128,7 +133,10 @@ ambiguous; `npm run check` or `npm run build` still fails; or a limit was hit.
   after merge, on a small `p3` bug. If `claude-code-action` refuses to run with only a read-only `github_token`,
   the run is reported as blocked and the fix is a workflow change, not `id-token: write` in the model job.
 - Cost: each run is bounded by `--max-budget-usd` and `--max-turns`; quota is shared with the PR review.
-- Each draft PR also gets a Supabase preview branch and a Vercel preview (ADR 0018, every PR), so an open agent PR
+- Residual risk: code the model runs is on a GitHub-hosted runner (passwordless sudo), and could write Actions cache
+  entries in `main`'s scope directly with the runner's token ("Cacheract"). CI holds no secrets and a read-only
+  token, so the worst case is CI integrity (e.g. a faked green run); accepted for now, revisit with outside contributors.
+- Each draft PR also gets a Supabase preview branch (ADR 0018, every PR; no Vercel build until a human commit), so an open agent PR
   costs about $0.013/hour of branch compute (~$0.32/day) until it's merged or closed. Close a bad draft quickly.
 - Actions minutes are free (public repo). Runs use `CLAUDE_CODE_OAUTH_TOKEN`, so they count against the Claude plan's
   usage like the PR review, not an API bill; `--max-budget-usd 10` caps one run's share.
@@ -141,3 +149,4 @@ ambiguous; `npm run check` or `npm run build` still fails; or a limit was hit.
 | 2026-11-24 | Renumbered 0017 → 0019; preview-branch and plan-usage costs added; limits and `sev:high` (no extra rule) confirmed by Ryan. | 0017 is Projects (#89), 0018 preview databases; ADR 0018 gave every PR a branch. |
 | 2026-11-24 | Accepted. | Ryan accepted it in the project thread (PR #215). |
 | 2026-11-24 | Model job: no `id-token: write`, read-only `github_token`, no npm cache; issue snapshot at label time; guard reads paths with `-z`, refuses odd names, symlinks and more config paths; per-job concurrency, live label check; publish uses the tested commit; escalate keyed on the PR URL. | Claude review of PR #215 (1 high, 3 medium, 2 low): the model job could reach the App's write token, which broke this ADR's main safety claim. |
+| 2026-11-24 | Strip HTML comments, link reference definitions and Unicode Cf from issue text; no Vercel build for agent commits (`vercel-ignore-build.sh`); over-40k refusal explained on the issue; npm-cache claim softened to an accepted residual risk. | Second Claude review of PR #215 (1 high, 1 medium, 2 low): previews hold production's R2 read-write token (#209), and the raw markdown holds text the rendered issue hides. |
