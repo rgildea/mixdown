@@ -25,7 +25,7 @@ not run against it.
 - **Environments:**
   - Weeks 1–3: one hosted Supabase project (`mixdown-dev`) for local dev, previews and production.
   - ~~Before Sprint 4: create `mixdown-prod` (Supabase) and a prod R2 bucket~~ **Replaced by ADR 0018:**
-    `mixdown-dev` (Pro) is production; each PR that changes `supabase/` gets its own Supabase preview branch, which
+    `mixdown-dev` (Pro) is production; each PR gets its own Supabase preview branch, which
     its Vercel preview uses.
   - ~~Week 6: add the local Docker stack~~ **Brought forward by ADR 0009:** local Supabase is the
     default dev environment now. ~~Sprint 6 still moves migration deploys into GitHub Actions.~~ Migration
@@ -53,3 +53,4 @@ not run against it.
 | 2026-11-21 | `migration repair` documented as a recovery-only step, gated on `db diff --remote` showing no differences plus a hand check of `auth` triggers and data, which `db diff` doesn't cover (PR #84). | A migration was run by hand in the SQL Editor; repair marks it applied without running anything, so it must not hide a hand-edited or partial run. |
 | 2026-11-22 | Week 4–6 milestones renamed Sprint 4–6 (~2 days each, Sprint 4 due Nov 25); dates in the body now say Sprint. Decision unchanged. | Iterations took about a day, not a week (Ryan). #176, PR #177 |
 | 2026-11-24 | Environments amended by **ADR 0018** (#11): no `mixdown-prod`; `mixdown-dev` is production, each PR that changes `supabase/` gets a Supabase preview branch, and merging applies migrations ("Deploy to production"), replacing the manual `db push` after merge. | Migrations couldn't be tested on Vercel previews before merge (PR #197); Ryan chose Supabase Branching and keeping one project. PR #206 |
+| 2026-11-24 | Every PR gets a preview branch, not only those changing `supabase/` (ADR 0018). | Previews must not sign in against production without a preview-URL glob there (PR follow-up to #206). |

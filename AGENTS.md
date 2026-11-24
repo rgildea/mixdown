@@ -61,8 +61,8 @@ Canonical rules for any AI coding tool (Claude Code, Cursor, Codex…). Read `PR
 - `npx supabase migration new <name>`: new SQL migration
 - Production is `mixdown-dev` (there is no other hosted project). **Until the Branching setup in
   `docs/development.md` is done** (ADR 0018 Proposed), migrations still need `db push --remote` before merging code
-  that depends on them. After it, they apply on merge via Supabase's GitHub integration, and a PR that changes
-  `supabase/` gets its own preview database.
+  that depends on them. After it, they apply on merge via Supabase's GitHub integration, and every PR gets its own
+  preview database.
 - `npx supabase db push --remote --dry-run`, then without `--dry-run`: fallback to apply migrations to the linked
   hosted project by hand. Supabase CLI v3 targets the LOCAL stack by default; hosted needs `--remote`.
   `npx supabase migration list --remote` shows what's applied where. These use the Supabase CLI login
