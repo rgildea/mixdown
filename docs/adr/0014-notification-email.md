@@ -107,9 +107,9 @@ and unsubscribe links (#79). Constraints:
    `status_code = 202` row from after the Vault URL was stored (pg_net keeps responses only a few hours, so check soon), within a few minutes of
    storing the Vault URL and after any change to the extension. Table checks are added only if
    the local stack shows table grants. The
-   grant comes from an event trigger that re-runs when pg_net is re-created, so the hosted setup step (next to the
-   Vault paste) says to re-run the `anon`/`authenticated` privilege checks and repeat the drain outcome check on production after
-   any change to the extension. A
+   grants stay (accepted), so the hosted setup step (next to the Vault paste) says to re-check that `net` isn't an
+   exposed schema (dashboard and the role-setting query) and repeat the drain outcome check on production after any
+   change to the extension or the API settings. A
    client's comment reaches the inbox 10 to 11 minutes after their first comment of the session. The same run
    retries failures and sends rows held by the daily cap once it allows. The comment Route Handler doesn't send at
    all, so posting is exactly as fast as today and can't fail on email. Rows give up after 5 attempts. Previews sit
