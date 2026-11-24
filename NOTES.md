@@ -1036,3 +1036,15 @@ the same spot, each with its own waveform and comments. **Met on `main` and prod
   privileges for role postgres`), so a forgotten grant fails `db:test`/E2E like it would on a branch.
 - **Decided (Ryan):** branches send sign-in email through Supabase's built-in sender: `config.toml` sets
   `[auth.email.smtp] enabled = false` (branches only; production's SMTP lives in its dashboard).
+
+### 2026-11-24: README brought up to date (#205)
+- **Asked (Ryan):** update the README for current progress; it still said "Week 2 of 6" and didn't mention email alerts.
+- **Done:** status is now Sprint 4 of 6 with the goal met on production and what's next (#11, #12, #198, #14); "What
+  works today" adds versions, the loudness waveform, loudness-matched playback, comment edit/delete/resolve, email
+  alerts and song delete; positioning line, ADR summary, testing + CI, stack, hosted note and repo layout refreshed.
+- **AI got wrong:** the first draft said resolved comments are hidden by default; the "Show resolved" switch is on
+  by default, so they're shown.
+- **Merged main (Ryan asked, 2026-11-24):** NOTES.md conflict (both sides appended entries; kept both, this one last).
+  The README now says preview databases per PR are built (ADR 0018) with the dashboard setup finishing in #11, and
+  Sprint 6 includes projects part 2. Later the same day: preview databases are set up and verified (#11), so the
+  README says so instead of "finishing".
