@@ -6,7 +6,7 @@ person the band chose approves the final mix. Positioning: [docs/positioning.md]
 
 > Status: **Sprint 4 of 6** (after three weekly iterations, the plan moved to ~2-day sprints). The Sprint 4 goal is
 > met on production: comments can be edited, deleted and resolved, the studio is emailed when a client comments, and
-> test songs can be deleted, and every PR now gets its own preview database. Left in Sprint 4: the first real client
+> test songs can be deleted. Every PR also gets its own preview database now. Left in Sprint 4: the first real client
 > project ([#12](../../issues/12)). Next: projects and approvals in Sprint 5 ([#198](../../issues/198)), then more on
 > projects and "make it hireable" in Sprint 6 ([#14](../../issues/14)). See [the plan](docs/plan.md) and
 > [open issues](../../issues?q=is%3Aopen).
