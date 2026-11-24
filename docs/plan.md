@@ -23,8 +23,8 @@ timestamps → I see those comments.** Everything else waits.
 | Week 2 | Done Sat Nov 21 | Core loop | Shareable client link (no account), waveform, timestamped comments |
 | Week 3 | Mon Nov 23 | Real workflow | Multiple versions per song, switched at the same spot, loudness-matched (comment edit/delete/resolve and email alerts moved to Sprint 4, 2026-11-22) |
 | Sprint 4 | Wed Nov 25 | Comments, then first real client | Comments work fully on production (edit, delete, resolve, email when a client comments) and test songs can be deleted, so a real client can be invited; prod environment + paid plans (#11). Approval moved to Sprint 5 (kickoff 2026-11-23) |
-| Sprint 5 | Fri Nov 27 | AI feature | Client voice memos/notes → timestamped task list. Also: approval (approver link, approve/withdraw, approval emails) and notification settings, from Sprint 4 |
-| Sprint 6 | Sun Nov 29 | Make it hireable | README w/ architecture, tests + CI, write-up, resume/LinkedIn links |
+| Sprint 5 | Fri Nov 27 | Projects and approvals | A song's point of contact can approve a version from a no-login link (#169, #93; #170 if not done in Sprint 4; #171 stretch), and every song lives in a project, a single or an album with an optional artist (ADR 0017 #89, then #199). Refocused 2026-11-23 (epic #198): AI revision notes (#13) and notification settings (#79) moved to Later |
+| Sprint 6 | Sun Nov 29 | Projects part 2, make it hireable | File-first creation (#189), project covers (#187), one share link per project (#20); then README w/ architecture, tests + CI, write-up, resume/LinkedIn links (may move to a later sprint) |
 
 The iterations were planned as weeks (~8–10 h each) but took about a day, so from Sprint 4 on they are **sprints**,
 planned at ~2 days each (decided 2026-11-22). Weeks 1–3 keep their names; Weeks 1–2 show the day they closed, and Week 3 was

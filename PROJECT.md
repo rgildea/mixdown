@@ -12,6 +12,8 @@ Sprint 4: comments work fully, then one real client project (epic #12). **Goal (
 fully on production: clients and I can edit, delete and resolve them, I'm emailed when a client comments, and I can
 delete test songs, so a real client can be invited.** Needs ADRs 0013 (comments, #119), 0014 (email, #120) and 0016
 (songs, #133). Approval (#169, #93, #171) moved to Sprint 5.
+**Next: Sprint 5 (due Nov 27), Projects and approvals (epic #198, refocused 2026-11-23):** approver links and
+approve/withdraw, plus every song in a project (ADR 0017 from #89, then #199). Projects part 2 (#189, #187, #20) is Sprint 6.
 Plan and sprint rhythm: `docs/plan.md`. From Sprint 4 on, iterations are ~2-day **sprints** (Weeks 1–3 kept
 their names). Work items: GitHub Issues, milestone "Sprint 4"; AI sessions take the first
 `ready` story in the epic's checklist order. Weeks 1–3 are done (check-ins in `NOTES.md`).
