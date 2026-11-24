@@ -6,9 +6,10 @@ person the band chose approves the final mix. Positioning: [docs/positioning.md]
 
 > Status: **Sprint 4 of 6** (after three weekly iterations, the plan moved to ~2-day sprints). The Sprint 4 goal is
 > met on production: comments can be edited, deleted and resolved, the studio is emailed when a client comments, and
-> test songs can be deleted. Left in Sprint 4: finishing the preview databases and paid plans ([#11](../../issues/11)) and
-> the first real client project ([#12](../../issues/12)). Next: projects and approvals in Sprint 5
-> ([#198](../../issues/198)), then more on projects and "make it hireable" in Sprint 6 ([#14](../../issues/14)). See [the plan](docs/plan.md) and
+> test songs can be deleted. Left in Sprint 4: finishing the preview databases and paid plans
+> ([#11](../../issues/11)) and the first real client project ([#12](../../issues/12)). Next: projects and approvals
+> in Sprint 5 ([#198](../../issues/198)), then more on projects and "make it hireable" in Sprint 6
+> ([#14](../../issues/14)). See [the plan](docs/plan.md) and
 > [open issues](../../issues?q=is%3Aopen).
 
 ## What works today
@@ -41,8 +42,7 @@ person the band chose approves the final mix. Positioning: [docs/positioning.md]
 Every non-obvious decision has an [ADR](docs/adr/): stack, R2 vs Supabase Storage (egress),
 workspace ownership, the client share-link model, local-first development, loudness measured at upload, roles,
 comment changes through security-definer functions, the email outbox, song delete, the approval design and preview
-databases per PR. The
-AI-assisted process (what the AI got wrong, what I decided) is logged in [NOTES.md](NOTES.md).
+databases per PR. The AI-assisted process (what the AI got wrong, what I decided) is logged in [NOTES.md](NOTES.md).
 
 Testing: [pgTAP](supabase/tests/database/) tests for the security policies (each checked to fail when its policy
 is loosened); unit tests for the pure rules in `src/lib`; Playwright end-to-end tests that drive the real magic-link
