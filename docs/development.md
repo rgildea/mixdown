@@ -128,9 +128,7 @@ $100/month). DNS stays at the current provider (Resend's records are there); don
    Redirect URLs: add `https://mixdown.audio/**`. **Remove any `*.vercel.app` glob**: anyone can name a Vercel
    project to match one (ADR 0018). Keep only the exact `https://mixdown-three.vercel.app/**` for old links.
 5. Vercel env: `NEXT_PUBLIC_SITE_URL=https://mixdown.audio` for Production and Preview, then redeploy production
-   (it's inlined at build time). Share links now use the new domain. For **Preview** only, set
-   `NEXT_PUBLIC_SUPABASE_URL=https://no-preview-database.invalid` and `NEXT_PUBLIC_SUPABASE_ANON_KEY=none`, so a
-   preview without its own Supabase branch can't reach production (ADR 0018). Production keeps its real values.
+   (it's inlined at build time). Share links now use the new domain.
 6. Email drain (SQL Editor, production), once the redeploy is live:
    ```sql
    select vault.update_secret((select id from vault.secrets where name = 'email_drain_url'),
@@ -146,16 +144,25 @@ $100/month). DNS stays at the current provider (Resend's records are there); don
    **Supabase changes only off** (every PR gets a branch, ADR 0018).
 3. Before the first PR with a migration: `npx supabase migration list --remote` must show every migration on `main`
    applied to production (a version applied on production with no file in the repo fails the branch).
-4. Vercel → Integrations → Supabase: install it and connect `mixdown-dev` to the `mixdown` Vercel project. It sets env vars per preview branch; leave the existing Production and Preview values
-   as they are.
-5. After the first merge with Deploy to production on, check production's Authentication settings in the dashboard
+4. Vercel → Integrations → Supabase: install it and connect `mixdown-dev` to the `mixdown` Vercel project. It sets
+   env vars per preview branch. If it offers a choice of environments to sync production's keys to, pick Production
+   only.
+5. **Right after step 4**, make previews without a branch fail closed (ADR 0018). Vercel → Settings → Environment
+   Variables, **Preview** scope (project-wide, not a branch override):
+   - set `NEXT_PUBLIC_SUPABASE_URL=https://no-preview-database.invalid` and `NEXT_PUBLIC_SUPABASE_ANON_KEY=none`;
+   - delete any `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_SECRET_KEY`, `SUPABASE_JWT_SECRET`, `SUPABASE_URL`,
+     `SUPABASE_*_KEY` and `POSTGRES_*` there: those are production secrets, and unmerged code could read them.
+   Production keeps its real values. Re-check this list after any change to the integration.
+6. After the first merge with Deploy to production on, check production's Authentication settings in the dashboard
    are unchanged (Site URL, redirect URLs, SMTP, rate limits); in particular, Redirect URLs must not contain
    `mixdown-git-*-ryan-gildeas-projects.vercel.app` or any other `*.vercel.app` glob. Supabase's docs say production
    deploys ignore config.toml auth; if they didn't, the repo's localhost values would break sign-in and its preview
    glob would expose production. Never run `supabase config push` against production. Turn Deploy to production off
    and restore the settings if anything changed.
-6. Check on the next PR: the PR gets Supabase's comment, the preview's redeploy uses the branch (its songs list is
-   empty), and sign-in on the `mixdown-git-…` alias works after inviting yourself.
+7. Check on the next PR: a build pushed before the PR shows the no-database error; the PR gets Supabase's comment;
+   the preview's redeploy uses the branch (its songs list is empty); sign-in on the `mixdown-git-…` alias works after
+   inviting yourself. Note whether the branch's sign-in email came from Resend or Supabase's built-in sender, and
+   update the Environments table (ADR 0018's accepted risk assumes the built-in sender).
 
 ## Notification email on production (ADR 0014, #116)
 Once, after `db push` applies `20261124010000_comment_email.sql`. Nothing here is in the repo: the key and URL are secrets.

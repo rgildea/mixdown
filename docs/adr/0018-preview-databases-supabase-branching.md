@@ -26,7 +26,8 @@ project.**
   `NEXT_PUBLIC_SUPABASE_ANON_KEY`, …) to the branch and redeploys the preview. Previews built before a branch exists
   (pushes before the PR is opened, which AGENTS.md asks for, and each PR's first build) use the project-wide Vercel
   **Preview** env vars, so those **point at no database** (`NEXT_PUBLIC_SUPABASE_URL=https://no-preview-database.invalid`):
-  they fail closed instead of reading or writing production. Anonymous share-link sign-in needs no redirect
+  they fail closed instead of reading or writing production. Project-wide Preview also holds none of production's
+  secret keys or database URLs, which the integration may add (the setup removes them). Anonymous share-link sign-in needs no redirect
   allowlist, so pointing them at production would let unmerged code write to production. Production never trusts
   a preview URL.
 - **Deploy to production** is on: merging to `main` applies new migrations to `mixdown-dev`. This replaces the manual
@@ -45,7 +46,8 @@ project.**
 - **Preview branches accept that risk.** `config.toml` allows `https://mixdown-git-*-ryan-gildeas-projects.vercel.app/**`
   (the per-branch preview alias). `*` matches hyphens, so anyone can name a Vercel project to match it. Exploiting it
   also needs the branch's anon key, which exists only inside our preview (behind Vercel Deployment Protection); a
-  branch holds only test data; and its sign-in email only reaches Supabase org members. Accepted by Ryan, 2026-11-24.
+  branch holds only test data; and its sign-in email only reaches Supabase org members (if branches send through our
+  SMTP instead, this mitigation is gone; checked on the first branch). Accepted by Ryan, 2026-11-24.
   This glob lives in `config.toml`, so production stays safe only while nothing applies config.toml's `[auth]` to
   production: Deploy to production doesn't (Supabase docs), and **never run `supabase config push` against the
   linked production project**.

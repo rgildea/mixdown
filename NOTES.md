@@ -1014,3 +1014,8 @@ the same spot, each with its own waveform and comments. **Met on `main` and prod
   off), so no preview signs in against production. Branches allow `mixdown-git-*-ryan-gildeas-projects.vercel.app`
   (claimable glob, risk accepted for branches only); production's dashboard never gets a `*.vercel.app` glob.
   Production still moves to `mixdown.audio` (free).
+- **Review on PR #208 (AI got wrong):** "every PR gets a branch, so no preview signs in against production" was false
+  for previews built before the branch exists (story branches pushed before the PR, each PR's first build): they used
+  production, and anonymous share-link sign-in needs no redirect allowlist. Now project-wide Vercel Preview env points
+  at no database (`https://no-preview-database.invalid`) and holds no production secrets, set right after installing
+  the Supabase Vercel integration, which may sync production's keys to Preview.

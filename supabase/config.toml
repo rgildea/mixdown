@@ -169,7 +169,8 @@ site_url = "http://localhost:3000/auth/callback"
 # A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
 # Vercel preview aliases, for Supabase preview branches only (ADR 0018: branches take [auth] from this file;
 # production ignores it). Anyone can name a Vercel project to match this glob; accepted for preview branches (test
-# data, key only inside our protected preview). NEVER add a *.vercel.app glob to production's dashboard.
+# data, key only inside our protected preview, branch email only reaches Supabase org members: enabling SMTP for
+# branches below removes that last mitigation). NEVER add a *.vercel.app glob to production's dashboard.
 additional_redirect_urls = [
   "http://localhost:3000/**",
   "http://127.0.0.1:3000/**",
