@@ -162,7 +162,9 @@ $100/month). DNS stays at the current provider (Resend's records are there); don
    Production keeps its real values. Re-check this list after any change to the integration.
 6. After the first merge with Deploy to production on, check production's Authentication settings in the dashboard
    are unchanged (Site URL, redirect URLs, SMTP, rate limits); in particular, Redirect URLs must not contain
-   `mixdown-git-*-ryan-gildeas-projects.vercel.app` or any other `*.vercel.app` glob. Supabase's docs say production
+   `mixdown-git-*-ryan-gildeas-projects.vercel.app` or any other `*.vercel.app` glob, and custom SMTP (Resend) must
+   still be enabled: `config.toml` turns it off for branches, and on production that would stop clients getting
+   sign-in links. Supabase's docs say production
    deploys ignore config.toml auth; if they didn't, the repo's localhost values would break sign-in and its preview
    glob would expose production. Never run `supabase config push` against production. Turn Deploy to production off
    and restore the settings if anything changed.

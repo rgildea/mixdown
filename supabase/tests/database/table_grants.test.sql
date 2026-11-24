@@ -1,6 +1,8 @@
 -- Table grants the app depends on (#11, migration 20261124180000_explicit_table_grants.sql).
--- New tables start with no grants everywhere (the migration's alter default privileges), as on preview branches, so a
--- missing grant fails here and in E2E. The "lacks" checks guard against loosening.
+-- The 8 existing tables were created under Supabase's old grant-everything defaults, so locally and on production
+-- their "has" checks can't fail: only a preview branch proves those grants. Tables created after the migration start
+-- with nothing (its alter default privileges; the grants_probe check), so a forgotten grant on a NEW table fails here
+-- and in E2E. The "lacks" checks guard against loosening.
 -- Run: npm run db:test
 begin;
 create extension if not exists pgtap with schema extensions;
