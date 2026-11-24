@@ -1081,3 +1081,6 @@ the same spot, each with its own waveform and comments. **Met on `main` and prod
   token (#209), so `vercel-ignore-build.sh` now skips agent commits; the prompt kept HTML comments and invisible
   Unicode that Ryan never sees rendered (now stripped). AI got wrong: pushed this fix's first commit without the ADR
   0019 and NOTES edits (a failed script); added in the next commit.
+  Third review: the Vercel skip would also have skipped production (a squash merge may keep the bot as author), so it
+  now applies to previews only; the strip now covers variation selectors and blank letters, keeps visible
+  `[x]: …` log lines inside code fences, and the ADR names link URLs and alt text as a residual risk.

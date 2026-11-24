@@ -6,8 +6,10 @@ set -u
 base="${VERCEL_GIT_PREVIOUS_SHA:-}"
 cd "$(git rev-parse --show-toplevel)" || exit 1
 # The agent bug fixer's commits (ADR 0019) are untrusted until Ryan reads them, and previews hold production's R2
-# read-write token (ADR 0018, #209). Never build them; a human commit on the branch builds it again.
-if [ "$(git log -1 --format=%ae HEAD 2>/dev/null)" = "41898282+github-actions[bot]@users.noreply.github.com" ]; then
+# read-write token (ADR 0018, #209). Never build them as a preview; a human commit on the branch builds it again.
+# Production always builds: Ryan's merge is the review, and a squash merge may keep the bot as author.
+if [ "${VERCEL_ENV:-}" != "production" ] &&
+  [ "$(git log -1 --format=%ae HEAD 2>/dev/null)" = "41898282+github-actions[bot]@users.noreply.github.com" ]; then
   echo "Skip: HEAD is an agent bug fixer commit (ADR 0019); push a commit after reading the diff to get a preview."
   exit 0
 fi

@@ -129,9 +129,21 @@ jobs:
           comments=$(gh api "repos/${REPO}/issues/${ISSUE}/comments" --paginate | jq -rs --arg t "$LABELED_AT" \
             'add // [] | .[] | select(.user.type != "Bot" and .created_at <= $t and .updated_at <= $t)
               | "### Comment by \(.user.login)\n\(.body)\n"')
-          # Ryan read the RENDERED issue, so drop what rendering hides: HTML comments, link reference definitions
-          # (`[//]: # (...)`) and invisible format characters (zero-width, bidi controls, Unicode tags: category Cf).
-          strip() { perl -CSD -0777 -pe 's/<!--.*?(-->|\z)//gs; s/^ {0,3}\[[^\]\n]+\]:[ \t]+\S.*$//mg; s/\p{Cf}//g'; }
+          # Ryan read the RENDERED issue, so drop what rendering hides: HTML comments; invisible characters (category
+          # Cf: zero-width, bidi, Unicode tags; variation selectors, used to smuggle bytes after an emoji; blank
+          # letters); and link reference definitions (`[//]: # (...)`) outside code fences, where a line like
+          # `[vite]: error` is a visible log line. Link URLs and image alt text stay: ADR 0019 residual risk.
+          strip() {
+            perl -CSD -0777 -pe '
+              s/<!--.*?(-->|\z)//gs;
+              s/[\p{Cf}\x{FE00}-\x{FE0F}\x{E0100}-\x{E01EF}\x{115F}\x{1160}\x{3164}\x{FFA0}\x{2800}]//g;
+              my $fence = 0;
+              $_ = join "", map {
+                if (/^ {0,3}(```|~~~)/) { $fence = !$fence; $_ }
+                elsif (!$fence && /^ {0,3}\[[^\]\n]+\]:[ \t]+\S/) { "[link definition removed]\n" }
+                else { $_ }
+              } split /^/m;'
+          }
           issue_text=$(strip <<<"$issue_text")
           comments=$(strip <<<"$comments")
           # Too long to read in full: refuse rather than cut (cutting could drop Ryan's triage notes).
