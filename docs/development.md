@@ -127,8 +127,10 @@ Production is `https://mixdown.audio`; previews use Vercel's Preview Deployment 
 4. Vercel → team Settings → General → Preview Deployment Suffix: `preview.mixdown.audio`. At the DNS provider, in the
    `mixdown.audio` zone: NS `_acme-challenge.preview` → `ns1.vercel-dns.com.` and `ns2.vercel-dns.com.`, and CNAME
    `*.preview` → the target Vercel shows (else `cname.vercel-dns-0.com.`).
-5. Supabase → `mixdown-dev` → Authentication → URL Configuration: Site URL `https://mixdown.audio/auth/callback`;
-   add `https://mixdown.audio/**` to Redirect URLs (keep the `mixdown-three.vercel.app` entry for old links).
+5. Supabase → `mixdown-dev` → Authentication → URL Configuration: Site URL `https://mixdown.audio/auth/callback`.
+   Redirect URLs: add `https://mixdown.audio/**` and `https://*.preview.mixdown.audio/**` (previews of PRs without a
+   Supabase branch sign in against production). **Remove any `*.vercel.app` glob**: anyone can name a Vercel project
+   to match one (ADR 0018). Keep only the exact `https://mixdown-three.vercel.app/**` for old links.
 6. Vercel env: `NEXT_PUBLIC_SITE_URL=https://mixdown.audio` for Production and Preview, then redeploy production
    (it's inlined at build time). Share links now use the new domain.
 7. Email drain (SQL Editor, production), once the redeploy is live:
@@ -138,7 +140,8 @@ Production is `https://mixdown.audio`; previews use Vercel's Preview Deployment 
    ```
    Then the outcome check from "Notification email on production", step 4.
 8. Smoke test on `https://mixdown.audio`: sign in, upload, play, share link in a private window, comment, email.
-   Open a PR preview and check its URL ends in `.preview.mixdown.audio`.
+   Open a PR preview that changes no `supabase/` files: its URL ends in `.preview.mixdown.audio`, and signing in
+   there ends signed in on that preview (not redirected to `mixdown.audio`).
 
 ## Supabase Branching setup (once, #11)
 1. Supabase → Organization → Billing: upgrade to **Pro**. Do the domains setup above first.

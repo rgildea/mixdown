@@ -12,11 +12,13 @@ not run against it.
 ## Decision
 - **Postgres:** every table, policy, function and trigger goes through
   `npx supabase migration new <name>` → SQL in `supabase/migrations/` → reviewed in the PR.
-  Merging to `main` applies them to production through Supabase's GitHub integration ("Deploy to production",
-  ADR 0018); `npx supabase db push --remote` (preview first with `--dry-run`) is the manual fallback.
+  Once the Branching setup is done (ADR 0018), merging to `main` applies them to production through Supabase's GitHub
+  integration ("Deploy to production"). Until then, and as the fallback after, apply with
+  `npx supabase db push --remote` (preview first with `--dry-run`).
   CLI v3 defaults to local.
 - **Ordering rule:** keep migrations backward-compatible with the currently deployed code (add, then use, then
-  remove): merging applies the migration while Vercel is still building the code that uses it.
+  remove). With `db push` by hand, push a migration *before* merging code that depends on it; with Deploy to
+  production, merging applies it while Vercel is still building the code that uses it.
 - **R2:** bucket CORS rules live in `infra/r2-cors.json`, applied with `wrangler r2 bucket cors set`.
   Bucket creation and API tokens are documented steps in the README (one-time).
 - **Types:** `npm run db:types` (generated from the local stack) after each migration, committed.

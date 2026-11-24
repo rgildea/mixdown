@@ -40,7 +40,9 @@ stays the production project.**
   (review on #206): `*` matches hyphens, and anyone can name a Vercel project so its domain matches, then request a
   magic link with their domain as the redirect and receive the `token_hash`. DNS stays where it is (Resend's records
   live there): the suffix needs two records there (`_acme-challenge.preview` NS to Vercel, `*.preview` CNAME), not a
-  nameserver move. R2 CORS lists the new origins (ADR 0003).
+  nameserver move. R2 CORS lists the new origins (ADR 0003). Production's own Redirect URLs (dashboard) allow
+  `https://mixdown.audio/**`, `https://*.preview.mixdown.audio/**` (previews without a branch use production) and
+  the exact `https://mixdown-three.vercel.app/**`, and no `*.vercel.app` glob.
 - Plans: Supabase **Pro** ($25/month; production no longer pauses after 7 idle days). A preview branch costs
   $0.01344/hour on Micro compute, about $0.65 for a PR open two days; Pro's compute credits don't cover branches.
   Vercel **Pro** (Hobby is non-commercial and capped at 100 deployments a day, which we hit on 2026-11-23).
