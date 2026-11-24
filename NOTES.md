@@ -1005,3 +1005,18 @@ the same spot, each with its own waveform and comments. **Met on `main` and prod
 - **Review on PR #206 (AI got wrong):** the `mixdown-*-<team>.vercel.app` redirect glob was called team-scoped, but
   anyone can name a Vercel project to match it. Ryan chose an own preview domain: Preview Deployment Suffix
   `preview.mixdown.audio`, and production moves to `mixdown.audio` (#16's domain part). R2 CORS and ADR 0003 updated.
+
+### 2026-11-24: Preview sign-in without the Preview Deployment Suffix (#11 follow-up)
+- **Asked (Ryan):** the suffix costs $100/month, not worth it for a personal project, and I hadn't said so.
+- **AI got wrong:** recommended a paid add-on while its price was "unknown". Rule now: state the price before
+  recommending anything paid.
+- **Decided (Ryan):** previews stay on `vercel.app`; every PR gets a Supabase preview branch ("Supabase changes only"
+  off), so no preview signs in against production. Branches allow `mixdown-git-*-ryan-gildeas-projects.vercel.app`
+  (claimable glob, risk accepted for branches only); production's dashboard never gets a `*.vercel.app` glob.
+  Production still moves to `mixdown.audio` (free).
+- **Review on PR #208 (AI got wrong):** "every PR gets a branch, so no preview signs in against production" was false
+  for previews built before the branch exists (story branches pushed before the PR, each PR's first build): they used
+  production, and anonymous share-link sign-in needs no redirect allowlist. Now project-wide Vercel Preview env points
+  at no database (`https://no-preview-database.invalid`) and holds no production Supabase secrets, set right after installing
+  the Supabase Vercel integration, which may sync production's keys to Preview.
+  Preview still holds production's R2 read-write token (pre-existing); separate preview bucket is later issue #209.

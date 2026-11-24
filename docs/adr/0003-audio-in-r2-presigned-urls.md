@@ -46,8 +46,8 @@ ADR 0005 already lets clients read versions, and Week 3 adds version history).
 
 Details:
 - Bucket: private, no public dev URL. CORS allows `PUT`/`GET`/`HEAD` from our origins
-  (localhost, production `mixdown.audio` and `www.`, Vercel previews on `*.preview.mixdown.audio`, and `*.vercel.app`
-  until nothing is served there). CORS is not the security layer; signatures are.
+  (localhost, production `mixdown.audio` and `www.`, and `*.vercel.app` for Vercel previews and the old production
+  URL). CORS is not the security layer; signatures are.
   Every origin the app is served from must be listed exactly (apex and `www.` separately); a new production
   domain (#16) means updating `infra/` and the bucket, or uploads and playback fail.
 - The audio element sets `crossorigin="anonymous"` on every song, so GETs are CORS requests. That's required
@@ -90,3 +90,4 @@ Details:
 | 2026-11-23 | From #138, version numbers come from a per-song counter (`songs.next_version_number`) advanced by an insert trigger that refuses a reused number with 23505, so the finish's retry and race handling is unchanged (ADR 0016). | Deleting one version (#138) must never give its number to a new upload. |
 | 2026-11-23 | Server may delete R2 objects (song delete, later version delete): DB row first, prefix from the deleted row (proposed with ADR 0016). | #133 / #25: engineers need to delete songs. |
 | 2026-11-24 | CORS origins add production `mixdown.audio` (apex and `www.`) and previews on `*.preview.mixdown.audio` (ADR 0018); `*.vercel.app` stays until production and previews have moved (PR #206). | Production moves to its own domain and previews to a Preview Deployment Suffix on it (Ryan, #11, #16). |
+| 2026-11-24 | `*.preview.mixdown.audio` removed from CORS: previews stay on `*.vercel.app` (ADR 0018). | The Preview Deployment Suffix was dropped ($100/month). PR #208 |

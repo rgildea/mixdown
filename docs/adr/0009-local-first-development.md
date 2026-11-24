@@ -19,8 +19,8 @@ because the default registry rejects the shared proxy IP).
 | Env | Supabase | Email | Used for |
 |---|---|---|---|
 | Local (Mac *and* cloud sessions) | CLI stack in Docker (`npm run db:start`) + RustFS for audio | Mailpit, http://127.0.0.1:55324 | Daily dev, migrations, E2E tests |
-| Preview branch (ADR 0018) | A Supabase preview branch of `mixdown-dev`, per PR that changes `supabase/` | Built-in sender unless SMTP carries over | Vercel preview of that PR |
-| Production | `mixdown-dev` (Pro; the name is historical) | Custom SMTP | Me, real clients, previews of PRs that don't change `supabase/` |
+| Preview branch (ADR 0018) | A Supabase preview branch of `mixdown-dev`, per PR | Built-in sender unless SMTP carries over | Vercel preview of that PR |
+| Production | `mixdown-dev` (Pro; the name is historical) | Custom SMTP | Me and real clients |
 
 "Local" means local to wherever the code runs. A cloud session's stack lives in its own
 container and never touches the Mac. Databases are disposable; migrations + seed make them equivalent.
@@ -70,3 +70,4 @@ The full suite and CI stay in Sprint 6.
 | 2026-11-19 | Local audio storage decided: **RustFS** (PR #34). | MinIO no longer publishes free Docker images. Real R2 locally would need secrets on every machine and block cloud/CI tests. |
 | 2026-11-22 | Week 4–6 milestones renamed Sprint 4–6 (~2 days each, Sprint 4 due Nov 25); dates in the body now say Sprint. Decision unchanged. | Iterations took about a day, not a week (Ryan). #176, PR #177 |
 | 2026-11-24 | Environments table: no `mixdown-prod`; `mixdown-dev` is production, and PRs that change `supabase/` get a Supabase preview branch (**ADR 0018**, #11). | Migrations couldn't be tested on previews before merge (PR #197); Ryan chose Supabase Branching. PR #206 |
+| 2026-11-24 | Every PR gets a preview branch; production no longer serves previews (ADR 0018). | No `*.vercel.app` glob on production's redirect URLs. PR #208 |

@@ -1,4 +1,4 @@
-# 0018. Preview databases with Supabase Branching; `mixdown-dev` is production at mixdown.audio
+# 0018. A preview database for every PR with Supabase Branching; `mixdown-dev` is production at mixdown.audio
 
 - Status: Proposed
 - Date: 2026-11-24
@@ -16,15 +16,21 @@ safe from experiments, but previews would still share one database with each oth
 couldn't be tested before merge.
 
 ## Decision
-**Each PR that changes `supabase/` gets its own temporary database (a Supabase preview branch), and `mixdown-dev`
-stays the production project.**
+**Each PR gets its own temporary database (a Supabase preview branch), and `mixdown-dev` stays the production
+project.**
 
-- **Supabase Branching** on `mixdown-dev`, through its GitHub integration (working directory `.`, "Supabase changes
-  only"). A preview branch is built from the PR's `supabase/migrations/` and `supabase/seed.sql`, re-run on every push
+- **Supabase Branching** on `mixdown-dev`, through its GitHub integration (working directory `.`, Automatic
+  branching on, "Supabase changes only" **off**, so every PR gets one). A preview branch is built from the PR's `supabase/migrations/` and `supabase/seed.sql`, re-run on every push
   (only migrations not yet applied), and deleted when the PR merges or closes.
 - **Supabase's Vercel integration** sets that PR's preview env vars (`NEXT_PUBLIC_SUPABASE_URL`,
-  `NEXT_PUBLIC_SUPABASE_ANON_KEY`, …) to the branch and redeploys the preview. PRs that don't touch `supabase/` get
-  no branch; their previews keep using the project-wide Preview env vars (production's database, as today).
+  `NEXT_PUBLIC_SUPABASE_ANON_KEY`, …) to the branch and redeploys the preview. Previews built before a branch exists
+  (pushes before the PR is opened, which AGENTS.md asks for, and each PR's first build) use the project-wide Vercel
+  **Preview** env vars, so those **point at no database** (`NEXT_PUBLIC_SUPABASE_URL=https://no-preview-database.invalid`):
+  they fail closed instead of reading or writing production. Project-wide Preview also holds none of production's
+  **Supabase** secret keys or database URLs, which the integration may add (the setup removes them). It does still
+  hold production's R2 read-write token (see Audio below). Anonymous share-link sign-in needs no redirect
+  allowlist, so pointing them at production would let unmerged code write to production. Production never trusts
+  a preview URL.
 - **Deploy to production** is on: merging to `main` applies new migrations to `mixdown-dev`. This replaces the manual
   `db push --remote` after merge. Auth settings and seed files are not deployed to production, so production's
   dashboard settings stay as they are: "New migrations are applied … All other configurations, including API, Auth,
@@ -34,15 +40,19 @@ stays the production project.**
 - `supabase/config.toml` applies to preview branches, and where it differs from production, the repo wins. So the
   `[auth]` settings that previews need live in the repo: previews are allowed redirect targets.
 - **Domains.** Production moves to `https://mixdown.audio` (`www.` redirects to it), the domain Resend already sends
-  from. Previews move to Vercel's **Preview Deployment Suffix** `preview.mixdown.audio` (a Vercel Pro add-on), so a
-  preview is `mixdown-git-<branch>-<team>.preview.mixdown.audio`, and the branch redirect allowlist is
-  `https://*.preview.mixdown.audio/**`. Only we can serve a host under that suffix. A `*.vercel.app` glob was rejected
-  (review on #206): `*` matches hyphens, and anyone can name a Vercel project so its domain matches, then request a
-  magic link with their domain as the redirect and receive the `token_hash`. DNS stays where it is (Resend's records
-  live there): the suffix needs two records there (`_acme-challenge.preview` NS to Vercel, `*.preview` CNAME), not a
-  nameserver move. R2 CORS lists the new origins (ADR 0003). Production's own Redirect URLs (dashboard) allow
-  `https://mixdown.audio/**`, `https://*.preview.mixdown.audio/**` (previews without a branch use production) and
-  the exact `https://mixdown-three.vercel.app/**`, and no `*.vercel.app` glob.
+  from; a custom domain costs nothing extra on Vercel. Previews stay on `vercel.app`. Production's Redirect URLs
+  (dashboard) allow `https://mixdown.audio/**` and the exact `https://mixdown-three.vercel.app/**`, and **never a
+  `*.vercel.app` glob**: production's anon key is public, so anyone could request a magic link for a real account with
+  a matching domain of their own as the redirect and receive the `token_hash`.
+- **Preview branches accept that risk.** `config.toml` allows `https://mixdown-git-*-ryan-gildeas-projects.vercel.app/**`
+  (the per-branch preview alias). `*` matches hyphens, so anyone can name a Vercel project to match it. Exploiting it
+  also needs the branch's anon key, which exists only inside our preview (behind Vercel Deployment Protection); a
+  branch holds only test data; and its sign-in email only reaches Supabase org members (if branches send through our
+  SMTP instead, this mitigation is gone; checked on the first branch). Accepted by Ryan, 2026-11-24.
+  This glob lives in `config.toml`, so production stays safe only while nothing applies config.toml's `[auth]` to
+  production: Deploy to production doesn't (Supabase docs), and **never run `supabase config push` against the
+  linked production project**.
+  A Preview Deployment Suffix on our own domain would close it but costs $100/month (Vercel Pro add-on); rejected.
 - Plans: Supabase **Pro** ($25/month; production no longer pauses after 7 idle days). A preview branch costs
   $0.01344/hour on Micro compute, about $0.65 for a PR open two days; Pro's compute credits don't cover branches.
   Vercel **Pro** (Hobby is non-commercial and capped at 100 deployments a day, which we hit on 2026-11-23).
@@ -69,19 +79,21 @@ stays the production project.**
   only delivers to members of the Supabase org and allows a few emails an hour. Fine for Ryan; not for testing with a
   client.
 - The Vercel integration also writes server-side secret keys (`SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_SECRET_KEY`,
-  database URLs) into Vercel's env vars. The app still never reads them (ADR 0004/0005); a review should flag any
-  code that starts to.
+  database URLs) into Vercel's env vars. After the setup they exist only in the Production scope and per-branch
+  Preview overrides, never in project-wide Preview. The app still never reads them (ADR 0004/0005); a review should
+  flag any code that starts to.
 - `seed.sql` also runs on preview branches, so a branch gets the public local `email_worker_key` (ADR 0014). Accepted:
   a branch holds only test data, its URL and anon key are only in a preview behind Vercel Deployment Protection, and
   it has no `email_drain_url`, so nothing drains its outbox or sends email. Never put a real secret in `seed.sql`.
 - Migrations run in one transaction on branches, so `create index concurrently` can't be used in a migration.
 - Merging deploys migrations; a migration must still be backward-compatible with the code deployed while Vercel
   builds (ADR 0006's ordering rule). A failed production deploy shows on the PR and needs a fix-forward migration.
-- Audio: previews still use the `mixdown-dev` R2 bucket. Objects from songs created on a deleted branch stay in R2
-  (no database row points at them); clean them up with the orphan sweep in ADR 0016 if it becomes a cost.
+- Audio: previews still use the `mixdown-dev` R2 bucket, production's, with its **read-write** token in Vercel's
+  Preview env. Unmerged preview code could read, overwrite or delete production audio. This was already true before
+  this ADR and is not fixed by it: a separate preview bucket and token is #209 (likely free under R2's free tier).
+  Objects from songs created on a deleted branch stay in R2 (no database row points at them); clean them up with the
+  orphan sweep in ADR 0016 if it becomes a cost.
 - Production keeps the test songs made during development until they are deleted (#25).
-- Until the suffix is on, previews still live on `*.vercel.app` and sign-in on a preview branch fails (not allowed).
-  So the setup order is: domains and suffix first, then Branching.
 - Moving production changes the share links handed out (they use `NEXT_PUBLIC_SITE_URL`) and the email drain URL.
   Old `mixdown-three.vercel.app` links keep working while that domain stays on the project and in Supabase's
   redirect URLs.
@@ -91,3 +103,4 @@ stays the production project.**
 |---|---|---|
 | 2026-11-24 | Created (Proposed). | Migrations couldn't be tested on Vercel previews (PR #197); Ryan chose Supabase Branching and keeping `mixdown-dev` as production. #11 |
 | 2026-11-24 | Preview redirect glob `*.vercel.app` replaced with a Preview Deployment Suffix on `preview.mixdown.audio`; production moves to `mixdown.audio`. | Claude review on #206: the vercel.app glob is claimable by any Vercel user. Ryan chose an own preview domain and asked to set up the production domain too (#16). |
+| 2026-11-24 | Preview Deployment Suffix dropped: previews stay on `vercel.app`; branches allow `mixdown-git-*-ryan-gildeas-projects.vercel.app` (risk accepted for branches); production never allows a `*.vercel.app` glob; every PR gets a branch ("Supabase changes only" off) so no preview signs in against production; previews without a branch point at no database. | The suffix is a $100/month add-on, not worth it for a personal project (Ryan). The AI recommended it without its price. PR #208 |
