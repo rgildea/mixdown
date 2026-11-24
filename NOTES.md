@@ -976,3 +976,11 @@ the same spot, each with its own waveform and comments. **Met on `main` and prod
   usage on `net` and execute on `net.http_post`; no `pgrst.db_schemas` entry exposes `net`).
 - **Done:** ADR 0014 body and changelog say the grants stay, accepted; `docs/development.md` drops the revoke step and
   keeps the exposed-schema checks plus a query that records the grants.
+
+### 2026-11-24: README brought up to date (#205)
+- **Asked (Ryan):** update the README for current progress; it still said "Week 2 of 6" and didn't mention email alerts.
+- **Done:** status is now Sprint 4 of 6 with the goal met on production and what's next (#11, #12, #198, #14); "What
+  works today" adds versions, the loudness waveform, loudness-matched playback, comment edit/delete/resolve, email
+  alerts and song delete; positioning line, ADR summary, testing + CI, stack, hosted note and repo layout refreshed.
+- **AI got wrong:** the first draft said resolved comments are hidden by default; the "Show resolved" switch is on
+  by default, so they're shown.
