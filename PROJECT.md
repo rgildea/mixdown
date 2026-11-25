@@ -9,7 +9,7 @@ timestamped comments → I see those comments. Anything beyond that loop waits.
 
 ## Current phase
 **ON HOLD (RG, 2026-11-24): don't start Sprint 5 stories, including `ready` ones, until the approvals product review
-is resolved** (track-level vs project-level approval; #169, #93 and #171 are likely to change).
+is resolved** (track-level vs project-level approval; status in epic #198; #169, #93 and #171 are likely to change).
 **Sprint 5 (due Fri Nov 27), Projects and approvals (epic #198, kickoff 2026-11-24).** Goal: **a song's point of contact
 can approve a version from a no-login link, and every song lives in a project (a single or an album, with an optional
 artist).** Order: #170 SHA-256, #169 approver link, #222 Terms page, #93 approve; ADR 0017 (#89), then #199 projects;

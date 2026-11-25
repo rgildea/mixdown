@@ -1150,4 +1150,5 @@ covers approval emails). #169 and #93 note that new tables need explicit grants 
 - **Done:** check-in above; triage; #170 to Sprint 5; #12 closed; #169, #93, #171, #198 updated; `bootstrap-github.sh`
   stops creating issues (ADR 0007 changelog row).
 - **AI got wrong:** the script's "safe to re-run" claim (title matching) let a re-run open a duplicate of a shipped story.
-- **Still open:** Ryan's OK on #169's copy changes, then `ready` on #169 and #93.
+- **Then (Ryan, 2026-11-24 evening):** Sprint 5 is on hold until the approvals product review settles track-level vs
+  project-level approval (Soneam approves per project). #169, #93 and #171 are likely to change, so they stay unready.
