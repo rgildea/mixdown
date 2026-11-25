@@ -131,8 +131,9 @@ mix_versions.sha256         -- hex, computed in the browser at upload (#170, unc
   approvers, withdrawing one keeps the song approved, and withdrawing the newer of two versions' approvals moves the
   pointer back; a member who also holds a `song_access` grant can't use the guest functions;
   direct writes to `review_actions` and `songs.approved_version_id` are refused; guests can't read other people's
-  `actor_id`; `song_review_status` returns nothing to a guest of another song, a revoked guest or `anon`, and never
-  returns `actor_id` or `recorded_by` (fails when its access check is removed); deleting a song with actions succeeds. Each fails when its check is loosened. E2E keeps one tamper test:
+  `actor_id`; `song_review_status` returns nothing to a guest of another song or a revoked guest (fails when its access check
+  is removed), raises permission denied (42501) for `anon` (proves execute is revoked), and never returns `actor_id`
+  or `recorded_by`; deleting a song with actions succeeds. Each fails when its check is loosened. E2E keeps one tamper test:
   a guest calling `approve_versions` for a song they have no grant on is refused.
 - **Deleting users:** `actor_id` and `recorded_by` are NO ACTION, as in ADR 0015, so an anonymous-user cleanup must
   skip accounts that appear in the log.
@@ -143,3 +144,4 @@ mix_versions.sha256         -- hex, computed in the browser at upload (#170, unc
 | 2026-11-25 | Created (Proposed), superseding ADR 0015. | Approvals product review (Ryan, 2026-11-24/25): the designated-approver design was too narrow and heavy for how mixes are approved; approve with a track checklist chosen; supersede rather than amend 0015. |
 | 2026-11-25 | Withdraw targets one approval (`withdraw_approval(action_id)`, `withdraws_action_id`); pointer = latest approval that still counts, recomputed by every write; guests read through a definer function only (members-only RLS on the table); guest functions refuse studio members holding a grant; until #171 the record and withdraw are the only controls, and #223 should wait for it; members approving anonymously is caught, not prevented. | Claude review on PR #225 (3 medium, 2 low). |
 | 2026-11-25 | `song_review_status` access check, hardening and pgTAP cases; every log writer locks the song row before recomputing the pointer; #178 is a Sprint 5 stretch, not part of #93. | Second Claude review on PR #225 (1 medium, 2 low). |
+| 2026-11-25 | pgTAP: `anon` calling `song_review_status` expects permission denied, not an empty result. | Third Claude review on PR #225 (1 low). |
