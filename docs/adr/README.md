@@ -31,4 +31,4 @@ supersedes the old one, which keeps its changelog.
 | [0016](0016-archive-and-delete-songs.md) | Songs: hard delete (database first, then R2), archive flag, rename by column grant | Accepted |
 | [0018](0018-preview-databases-supabase-branching.md) | A preview database for every PR with Supabase Branching; `mixdown-dev` is production at mixdown.audio | Accepted |
 | [0019](0019-agent-bug-fixer.md) | Agent bug fixer: `agent:go` label → read-only model job → guarded draft PR or `agent:blocked` | Accepted |
-| [0020](0020-review-link-approvals.md) | Anyone with the review link approves (track checklist) or requests changes; per-song-version log; studio can record for the client | Proposed |
+| [0020](0020-review-link-approvals.md) | Anyone with the review link submits a review (approve or request changes per track); per-song-version log; studio can record for the client | Proposed |

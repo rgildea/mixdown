@@ -1167,3 +1167,11 @@ covers approval emails). #169 and #93 note that new tables need explicit grants 
   turned out true, but the docs gave no location); guessed a zero amount was the free-delivery path (it's an empty
   line item). Competitor help docs read as AI-assisted SEO content, so they're a design reference, not evidence.
 - Product direction doc (Claude Doc, not in the repo) holds the bets and the whose-turn model.
+- **Then (Ryan, 2026-11-25, after reading ADR 0020):** several approvers per track leak band politics, so one approval
+  counts per track version and later ones are kept as "also approved". A track is approved only when its current version
+  is. Ryan proposed review sessions and revision rounds; a competitor already sells rounds as its core feature (per song,
+  counted against the contract), so we compared three models in a Claude Doc and Ryan chose **Submit review**: one review
+  per person over the whole project, a verdict per track (with Approve all), one note, comments still live, one email per
+  review, no rounds now. Project approval record filed as #235 (guests can see it).
+- **AI got wrong:** the first draft let "latest approval counts" decide status, which made "is the project approved?" a
+  puzzle with several approvers.

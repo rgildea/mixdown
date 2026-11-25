@@ -47,8 +47,10 @@ not a moat: a competitor could close it in weeks.
   comments, partly approved (3 of 5), approved and ready to send files, awaiting payment, released.
 - The engineer's project list sorts "your turn" first. When the last track is approved, that is impossible to miss
   (a distinct email and state).
-- Approval is plain and fast for the client: one review link, one Approve over a checklist of the tracks, or one
-  Request changes note (ADR 0020). Engineers can record an approval that arrived by text or email, labelled as theirs.
+- Feedback arrives as one batch: the client goes through the project on one review link, marks each track Approve or
+  Request changes, adds one note and submits (ADR 0020). The engineer gets one email per review, not one per tap.
+  Engineers can record a review that arrived by text or email, labelled as theirs.
+- We don't sell revision rounds: another tool's core feature, done better there (2026-11-25).
 - Free versus paid delivery is one explicit choice per project, free by default; payment details appear only after
   choosing "Require payment" (#94, #103).
 
