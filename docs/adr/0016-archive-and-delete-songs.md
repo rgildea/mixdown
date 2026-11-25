@@ -59,7 +59,8 @@ What a song owns today, and how it goes when the song row goes:
   edits). That would be an amendment to this ADR, with the freeze enforced by the database, not the UI.
 
 ### Rename (#137, later)
-- `title` and `client_name` join the same column grant. The update policy already checks the row's own `workspace_id`.
+- `title` joins the same column grant. The update policy already checks the row's own `workspace_id`. (`client_name`
+  moved to `project_studio_notes`, ADR 0017.)
 
 ### Delete one version (#138, later)
 Each refusal is enforced by the database, not the handler, since a member can call PostgREST directly:
@@ -152,3 +153,4 @@ just deleted through RLS. The bucket token already has Object Read & Write, so n
 | 2026-11-23 | Accepted. Ryan confirmed: (1) permanent delete with a typed-title confirm is enough, since archive is the reversible option; (2) who may delete follows ADR 0012; (3) archive hides the song from the engineer only, for now; archive freezing edits is recorded as a possible future change. | Ryan's review in the project chat; PR #195. |
 | 2026-11-25 | Delete table and approval notes point at ADR 0020's `review_actions` instead of ADR 0015's tables; behaviour unchanged (cascade with the song, version FK NO ACTION). | ADR 0020 superseded ADR 0015. |
 | 2026-11-25 | Project delete added: cascades to its songs, same confirm and database-then-R2 order; the last song's delete keeps the empty project. | ADR 0017 (#89, Ryan). |
+| 2026-11-25 | Rename grant is `title` only: `client_name` moved to the project's studio notes (ADR 0017). | Claude review on PR #236 (low). |

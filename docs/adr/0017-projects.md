@@ -37,9 +37,12 @@ songs.position    int not null                   -- track order within the proje
 - **`client_name` moves to the project's studio notes** (`project_studio_notes`, one row per project) and is dropped
   from `songs`. It lives in its own table because RLS hides rows, not columns: on `projects` every guest with the link
   could read it through the raw API, and once the form calls it engineer-side, engineers will type things they don't
-  mean to show (who pays, a manager's name). The table's only policy is `is_member(workspace_id)` for select, insert
-  and update, with explicit grants; its policy reads its own `workspace_id`, never `projects`. Other engineer-only
-  project fields join it later.
+  mean to show (who pays, a manager's name). The table's policies are `is_member(workspace_id)` for select, insert
+  and update, reading the row's own `workspace_id`, never `projects`. Grants: `select, insert` and `update (client_name)`
+  only, to `authenticated` and `service_role`; no delete (the row goes by cascade). **The row is created with its
+  project** by an `after insert` trigger on `projects` (`security definer`, `set search_path = ''`), since supabase-js
+  has no transactions and two inserts could leave a project without notes; readers still left-join, so a missing row
+  reads as no client name. Other engineer-only project fields join it later.
   It moves off the song because the client reviews the project, and one project with four client names makes no sense.
 - **Artist** is optional free text on the project, shown to clients. No artist table.
 - **Splitting today's field:** the new-song form labels `client_name` "Client / artist" and the guest listen page shows
@@ -140,8 +143,10 @@ project_access (project_id, user_id, role, share_link_id, created_at)   -- repla
 - pgTAP proves (each fails when its rule is loosened): members read and write only their workspace's projects; another
   workspace and `anon` see none; guests and `anon` can't insert, update or delete a project, and no one can insert
   `project_access` directly (ids captured as the owner, so the test proves the refusal, not an empty match); a member
-  can't change `workspace_id` or `created_by`; a project guest selecting `project_studio_notes` gets 0 rows (fails if a
-  guest policy is added); a song can't point at another workspace's project;
+  can't change `workspace_id` or `created_by`; for `project_studio_notes`: a project guest and a member of another
+  workspace each get 0 rows, `anon` gets permission denied, another workspace's member can't insert or update A's notes
+  (ids captured as A's owner), a member can't change `project_id` or `workspace_id`, creating a project creates its
+  notes row, and `insert … returning` on projects still works with the trigger; a song can't point at another workspace's project;
   until #20, a song guest reads its own song's project and no other; `insert … returning` on projects and
   songs still works; a guest of project A reads A's title, artist and tracks and none of project B; a track added to A
   after redeem is readable by A's guest; revoking A's link cuts off every track; a member gets no grant on their own
@@ -156,3 +161,4 @@ project_access (project_id, user_id, role, share_link_id, created_at)   -- repla
 | 2026-11-25 | Created (Proposed). | Ryan agreed all nine recommendations in the #89 thread: one project per song, derived kind, artist and `client_name` on the project, `position`, live project grants, links repointed to projects with tokens kept, empty projects allowed and project delete cascades, moving songs later, guests see only their project. |
 | 2026-11-25 | `client_name` is shown to clients today: the backfill copies it into both `artist` and `client_name`, and the client view shows `artist`; guest read path for projects during #199 (through a granted song); project delete uses the song-delete check and moves to `'delete_songs'` with it at #19; projects write rules (insert policy, column update grant, no guest writes) and their pgTAP cases. | Claude review on PR #236 (2 medium, 1 low). |
 | 2026-11-25 | `client_name` moves to a members-only `project_studio_notes` table instead of a `projects` column. | Claude review on PR #236 (medium): RLS can't hide a column, so a field labelled engineer-side would be readable by every guest through the raw API. |
+| 2026-11-25 | `project_studio_notes`: row created by a trigger on project insert, column grants (`update (client_name)` only, no delete), pgTAP cases for other workspaces, `anon` and writes. | Claude review on PR #236 (1 medium, 1 low). |
