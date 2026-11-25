@@ -134,7 +134,8 @@ mix_versions.sha256         -- hex, computed in the browser at upload (#170, unc
   `private.can_access_song(song_id)` holds for `auth.uid()` (a member, or a guest with an active grant), so a revoked
   guest sees nothing, as ADR 0005 requires. pgTAP proves a guest
   selecting the table directly gets zero rows, and that this fails if a guest select policy is added.
-- Song status (In review, Changes requested, Approved, Approved vN · vM in review) and the project's stage and
+- Song status (In review, Changes requested, Approved, Approved · changes requested, Approved vN · vM in review; the read
+  function returns the open requests next to the status) and the project's stage and
   "whose turn" are **derived** from the log, the current pointer and comments by a read function or view, not stored.
   The dashboard that shows them is its own story.
 
@@ -179,7 +180,8 @@ mix_versions.sha256         -- hex, computed in the browser at upload (#170, unc
   stale or non-current version is refused whole; a note-only review on a project the caller can't access, a verdict for a
   song of another project, and a granted song passed with a foreign `project_id` are refused; approve v3, approve v4,
   make v3 current → the track is approved and the pointer is v4; approve v3, request changes on v4, make v3 current → approved,
-  with no open request; a request_changes verdict without a note, and an empty review, are refused;
+  with no open request; with v4 current, A approves v4 and B requests changes on v4 (and in the other order) →
+  Approved, with B's request still reported open; a request_changes verdict without a note, and an empty review, are refused;
   a guest of another song, a revoked guest and `anon` can't act; a member can't submit a review without the record path, and
   the record path stores `recorded_by`; withdraw of a named approval works for the guest who made it and for a member, and for no one else; with two
   approvals of one version, the earlier counts and withdrawing it promotes the later one, and withdrawing the newer of two versions' approvals moves the
@@ -204,3 +206,4 @@ mix_versions.sha256         -- hex, computed in the browser at upload (#170, unc
 | 2026-11-25 | Approve and request changes become one **submitted review** over the project (a verdict per track, Approve all shortcut, one note, live comments), replacing the checklist; `review_submissions`, `submit_review` and `record_review_for_client` replace `batch_id`, `approve_versions`, `request_changes` and `record_approval_for_client`; a track is approved only when its current version is; one email per review; no rounds now. | Ryan chose "Submit review" (2026-11-25) after comparing actions, rounds and a middle path: batched feedback without racing a competitor on rounds (PR #225). |
 | 2026-11-25 | `submit_review` authorization: access to the project, a grant on every song in the verdicts, and every verdict's song belongs to the project, else refused (covers note-only reviews); status reads the current version's counting approval, and `songs.approved_version_id` is only a display cache of the newest approved version; pgTAP cases added; ADR 0014 amended for one email per review. | Claude review on PR #225 (2 medium, 1 low). |
 | 2026-11-25 | A change request is open while the version it named is current (as approval); when the current version has both, Approved wins and the request shows beside it. | Claude review on PR #225 (2 low). |
+| 2026-11-25 | Status list adds "Approved · changes requested"; pgTAP case for an approval and a request on the same current version. | Claude review on PR #225 (1 low). |
