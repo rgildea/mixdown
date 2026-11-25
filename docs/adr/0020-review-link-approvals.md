@@ -58,7 +58,7 @@ recorded per song version.** Comments still post live (ADR 0013); only the verdi
 - Submit writes one `review_submissions` row and one `review_actions` row per track with a verdict, in one transaction.
   A review with no verdicts and no note is refused. A person can submit again later; each submission is its own row.
 - **Who may submit to a project:** the caller must have access to `project_id` itself (as ADR 0017 and #20 define it for
-  a project link; until then, an active grant on at least one of the project's songs), an active grant on **every**
+  a project link: a project grant, `has_project_grant(project_id)`; members are refused, as above, and use `record_review_for_client`; until #20, an active grant on at least one of the project's songs), an active grant on **every**
   song in the verdicts, and every `song_id` must belong to `project_id`; otherwise the whole submission is refused.
   This covers a note-only review, which names no song. The member check (`private.is_member`) is on the project's
   workspace. `record_review_for_client` requires membership of that same workspace.
@@ -207,3 +207,4 @@ mix_versions.sha256         -- hex, computed in the browser at upload (#170, unc
 | 2026-11-25 | `submit_review` authorization: access to the project, a grant on every song in the verdicts, and every verdict's song belongs to the project, else refused (covers note-only reviews); status reads the current version's counting approval, and `songs.approved_version_id` is only a display cache of the newest approved version; pgTAP cases added; ADR 0014 amended for one email per review. | Claude review on PR #225 (2 medium, 1 low). |
 | 2026-11-25 | A change request is open while the version it named is current (as approval); when the current version has both, Approved wins and the request shows beside it. | Claude review on PR #225 (2 low). |
 | 2026-11-25 | Status list adds "Approved · changes requested"; pgTAP case for an approval and a request on the same current version. | Claude review on PR #225 (1 low). |
+| 2026-11-25 | "Access to the project" is a project grant (ADR 0017); Ryan confirmed Approved wins when the current version has both an approval and a change request. | ADR 0017 (#89); Ryan in the approvals thread. |

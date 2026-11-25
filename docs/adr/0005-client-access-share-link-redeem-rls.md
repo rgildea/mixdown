@@ -66,7 +66,9 @@ permission system that grows into that, not two.
   helpers if tables grow (Later issue).
 - Anonymous sign-ins require Supabase's global signups **on**; invite-only is enforced in the database
   instead (ADR 0004, amended in #42). Anonymous users cannot upgrade to permanent accounts unless invited.
-- Project/album-level links (one link for an EP) are on the Later list; additive (`projects` table).
+- **Amended by ADR 0017 (takes effect with #20):** links and grants move from songs to projects (`share_links.project_id`,
+  `project_access`), checked live through the song's project; existing links are repointed at each song's single project
+  with their tokens unchanged. Everything else here stands.
 
 ## Changelog
 | Date | Change | Why |
@@ -82,3 +84,4 @@ permission system that grows into that, not two.
 | 2026-11-21 | Comments built (#46): engineers can comment too; whole-mix comments (`at_ms` null); column-limited inserts; composite FK version↔song; display name for everyone (in user metadata, not a cookie); no Realtime yet. | Ryan's UX calls (a cleared timestamp makes a whole-mix comment); a name prompt for engineers keeps their email away from clients; Realtime was first on the cut list. |
 | 2026-11-21 | Fixed after the bot review of PR #68: deleting a user keeps their comments (`on delete set null`, was cascade); the composer always shows the name it posts as, with Change name. | A cleanup job for anonymous users (anticipated in the E2E helpers) would have silently erased client feedback. |
 | 2026-11-22 | Preview builds build share URLs from `VERCEL_URL` (the deployment's own URL) instead of `NEXT_PUBLIC_SITE_URL`; production and local unchanged; still nothing from request headers (#108). | A tester following a share link on a preview was sent to production. Ryan chose `VERCEL_URL` over a Host-header allowlist to keep this ADR's no-headers rule. Trade-off accepted: a link copied on a preview needs a Vercel login (Deployment Protection) and dies with that deployment, so client links are copied on production (as #108 already noted, clients can't open previews). |
+| 2026-11-25 | Amended by ADR 0017: a link covers a project and grants the project (`project_access` replaces `song_access`), checked live through `songs.project_id`; existing links and grants repointed with tokens unchanged. The body is rewritten to the project model when #20 ships the migration. | Projects (#89, Ryan): ADR 0020 reviews a whole project, so one link per project, one kind of link. |

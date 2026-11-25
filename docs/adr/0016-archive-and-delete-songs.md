@@ -45,6 +45,12 @@ What a song owns today, and how it goes when the song row goes:
 - An upload in flight when its song is deleted fails at its finish step (the song row is gone); its object is an
   orphan like any abandoned upload.
 
+### Delete a project (ADR 0017, #199)
+- Deleting a project deletes all its songs through the same path: a delete policy on `projects` with the same check as
+  deleting a song (moves to `'delete_songs'` with it at #19, since the cascade skips the songs policy), a typed
+  title confirm with the counts of tracks, versions, comments and active links, database first, then each song's R2
+  prefix (song ids read through RLS before the delete). Deleting a project's last song leaves the empty project.
+
 ### Archive (#136, later)
 - `songs.archived_at timestamptz`, set and cleared by members through the existing update policy plus a column grant.
 - Engineer-side only: archived songs leave the song list (with a "Show archived" filter); clients' links, comments
@@ -53,7 +59,8 @@ What a song owns today, and how it goes when the song row goes:
   edits). That would be an amendment to this ADR, with the freeze enforced by the database, not the UI.
 
 ### Rename (#137, later)
-- `title` and `client_name` join the same column grant. The update policy already checks the row's own `workspace_id`.
+- `title` joins the same column grant. The update policy already checks the row's own `workspace_id`. (`client_name`
+  moved to `project_studio_notes`, ADR 0017.)
 
 ### Delete one version (#138, later)
 Each refusal is enforced by the database, not the handler, since a member can call PostgREST directly:
@@ -145,3 +152,5 @@ just deleted through RLS. The bucket token already has Object Read & Write, so n
 | 2026-11-23 | ADR 0014's email tables added to what a song owns (outbox cascades, send log kept) with a pgTAP case; ADR 0014 amended. | Claude review on PR #183 after ADR 0014 merged. |
 | 2026-11-23 | Accepted. Ryan confirmed: (1) permanent delete with a typed-title confirm is enough, since archive is the reversible option; (2) who may delete follows ADR 0012; (3) archive hides the song from the engineer only, for now; archive freezing edits is recorded as a possible future change. | Ryan's review in the project chat; PR #195. |
 | 2026-11-25 | Delete table and approval notes point at ADR 0020's `review_actions` instead of ADR 0015's tables; behaviour unchanged (cascade with the song, version FK NO ACTION). | ADR 0020 superseded ADR 0015. |
+| 2026-11-25 | Project delete added: cascades to its songs, same confirm and database-then-R2 order; the last song's delete keeps the empty project. | ADR 0017 (#89, Ryan). |
+| 2026-11-25 | Rename grant is `title` only: `client_name` moved to the project's studio notes (ADR 0017). | Claude review on PR #236 (low). |
