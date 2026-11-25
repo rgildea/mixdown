@@ -8,13 +8,13 @@ comments pinned to exact timestamps on the waveform and approve versions.
 timestamped comments → I see those comments. Anything beyond that loop waits.
 
 ## Current phase
-**ON HOLD (RG, 2026-11-24): don't start Sprint 5 stories, including `ready` ones, until the approvals product review
-is resolved** (track-level vs project-level approval; status in epic #198; #169, #93 and #171 are likely to change).
-**Sprint 5 (due Fri Nov 27), Projects and approvals (epic #198, kickoff 2026-11-24).** Goal: **a song's point of contact
-can approve a version from a no-login link, and every song lives in a project (a single or an album, with an optional
-artist).** Order: #170 SHA-256, #169 approver link, #222 Terms page, #93 approve; ADR 0017 (#89), then #199 projects;
-stretch #171 approval emails. Cut line: #199 moves to Sprint 6 if not started by Thursday (Thanksgiving). RG runs the
-first real client through it (#223). Projects part 2 (#189, #187, #20) is Sprint 6.
+**Sprint 5 (due Fri Nov 27), Projects and approvals (epic #198, kickoff 2026-11-24, re-cut 2026-11-25 after the approvals
+product review).** Goal: **a client approves (with a track checklist) or requests changes from one no-login review link,
+and every song lives in a project (a single or an album, with an optional artist).** ADR 0020 supersedes ADR 0015: no
+designated approver, anyone with the link can approve, studio emailed. Order: #170 SHA-256; ADR 0017 (#89), then #199
+projects; #20 project review link; #93 approve or request changes (committed); #222 Terms page; stretch #171 studio
+emails. Hold on Sprint 5 stories lifts when the ADR 0020 PR merges. RG runs the first real client through it (#223).
+Projects part 2 (#189, #187) is Sprint 6.
 Sprint 4 (comments work fully on production, preview databases) closed 2026-11-24; Weeks 1–3 are done. Check-ins in
 `NOTES.md`. Plan and sprint rhythm: `docs/plan.md`. From Sprint 4 on, iterations are ~2-day **sprints**. Work items:
 GitHub Issues, milestone per sprint; AI sessions take the first `ready` story in the epic's checklist order.

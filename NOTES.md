@@ -1152,3 +1152,18 @@ covers approval emails). #169 and #93 note that new tables need explicit grants 
 - **AI got wrong:** the script's "safe to re-run" claim (title matching) let a re-run open a duplicate of a shipped story.
 - **Then (Ryan, 2026-11-24 evening):** Sprint 5 is on hold until the approvals product review settles track-level vs
   project-level approval (Soneam approves per project). #169, #93 and #171 are likely to change, so they stay unready.
+
+### 2026-11-25: approvals product review (#198, ADR 0020)
+- **Asked (Ryan, 2026-11-24):** step back with a product lens before Sprint 5; worried the narrow approver design (ADR 0015)
+  was the wrong thing. After trying a competing tool hands-on: one link type (listen, comment, approve, request
+  changes, no sign-in), project-level links, a note on approval, and an engineer view that makes "all approved" and the
+  next step obvious. Mixdown is a portfolio piece: it should make sense and show product judgement, not beat anyone.
+- **Decided (Ryan, 2026-11-25):** supersede ADR 0015 with ADR 0020 (Proposed): anyone with the review link approves
+  over a track checklist or requests changes; recorded per song version; studio records approvals for the client
+  (was #178). #93 is committed for Sprint 5, not stretch, even if hours run over. Positioning rewritten ("send a mix,
+  get a clear answer, and always know what's next"). Open: whether to test bet 2 (messy notes into one revision list).
+- **AI got wrong:** called the loudness waveform "ours" (Ryan: competitors render it better and show more stats);
+  repeated a competitor help-page claim (engineer-recorded approval) as fact before checking it in the product (it
+  turned out true, but the docs gave no location); guessed a zero amount was the free-delivery path (it's an empty
+  line item). Competitor help docs read as AI-assisted SEO content, so they're a design reference, not evidence.
+- Product direction doc (Claude Doc, not in the repo) holds the bets and the whose-turn model.

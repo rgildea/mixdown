@@ -6,7 +6,7 @@
 
 ## Context
 Sprint 4 needs one notification: **email the studio when a client comments** (#116). Sprint 5 adds approval
-emails, including receipts to the approver link's typed address (#171, ADR 0015), and settings with a daily digest
+emails to the studio (#171, ADR 0020; ADR 0015's receipts to a typed address were dropped with it), and settings with a daily digest
 and unsubscribe links (#79). Constraints:
 
 - **No service-role key in the app** (PROJECT.md; Ryan kept it out again in ADR 0015). The commenter is often an
@@ -21,8 +21,8 @@ and unsubscribe links (#79). Constraints:
 **The database decides who gets what; the Next.js server only sends.**
 
 1. **Outbox.** `private.email_outbox` (no grants to `anon` or `authenticated`): `id`, `kind` (`client_commented`
-   now; `approval_*` in #171), `recipient_user_id` *or* `recipient_email` (one of the two, by check; the email form is
-   for the approver receipts), `song_id` (FK, `on delete cascade`), `comment_id` (FK, `on delete cascade`: a deleted
+   now; `approval_*` in #171), `recipient_user_id` *or* `recipient_email` (one of the two, by check; the email form was
+   for ADR 0015's approver receipts and is unused since ADR 0020), `song_id` (FK, `on delete cascade`), `comment_id` (FK, `on delete cascade`: a deleted
    comment takes its pending mail with it; this relies on hard delete, ADR 0013), `created_at`, `sent_at`, `attempts`, `next_attempt_at`,
    `claimed_until` and `claim_id` (a lease, point 3), `last_error`. No comment text. Emails are also logged in
    `private.email_sends` (no grants to `anon` or `authenticated`): **one entry per email**, not per comment
@@ -278,3 +278,4 @@ flowchart TD
 | 2026-11-23 | pg_net checks tightened: triggers on API-schema tables may not reach pg_net; the role-setting check skips where the setting doesn't exist; the hand revoke also covers `public`, and the drain outcome check is re-run after it. | Claude review on PR #202 (three low findings). |
 | 2026-11-23 | The trigger check covers triggers on every table, not only API-schema ones (a client's comment cascades into `private`; anonymous signups fire `auth.users` triggers). | Claude review on PR #202. |
 | 2026-11-24 | pg_net's grants to `anon`/`authenticated` stay, accepted: the hand revoke on production did nothing (the SQL Editor runs as `postgres`; `supabase_admin` made the grants). Protection is `net` not being an exposed schema (checked on production: no `pgrst.db_schemas` entry, dashboard) and no function or trigger clients can reach calling pg_net (pgTAP). The revoke step is removed from `docs/development.md`; the check queries stay. | Ryan ran the revoke on production: `anon` still has usage and execute. He accepted the current state (#116, PR #204). |
+| 2026-11-25 | Approval emails go to the studio only (approved, changes requested, all tracks approved); no receipts to a typed address. `recipient_email` stays in the schema, unused. | ADR 0020 superseded ADR 0015 (approvals product review). |
