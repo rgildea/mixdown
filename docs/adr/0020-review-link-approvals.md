@@ -27,16 +27,18 @@ The positioning was rewritten with this ADR (`docs/positioning.md`).
 one action over a checklist of the project's tracks, recorded per song version.**
 
 ### Who can act
-- Any session with an active grant on the song (a share-link guest, `song_access`, ADR 0005) can approve, withdraw
-  their own approval, or request changes. They give a display name first (the comment name, ADR 0005); it is
+- Any session with an active grant on the song (a share-link guest, `song_access`, ADR 0005) **that is not a member
+  of the song's studio** can approve, withdraw their own approval, or request changes. The guest functions refuse a
+  caller for whom `private.is_member(workspace)` is true even if they hold a grant (for example someone who redeemed a
+  link and later joined the studio, #19). They give a display name first (the comment name, ADR 0005); it is
   **unverified**, and the record and UI say so.
 - **No designated approver, no approver links, no roles for outside people.** The engineer says who should sign off
   in the link's message to the client (a later story); the record shows who did.
 - **Studio members don't approve in their own session**, except by **recording an approval on the client's behalf**:
   an explicit confirm step where the member types the client's name and, optionally, how it arrived ("by email").
   The row stores the member as `recorded_by`, and the UI always shows "recorded by … for …" (was #178).
-- A member can **withdraw** an approval at the client's request (logged as theirs), so a mistaken approval doesn't
-  stick. The guest who approved can withdraw it too.
+- A member can **withdraw** any approval on their studio's songs at the client's request (logged as theirs), so a
+  mistaken approval doesn't stick. A guest can withdraw only approvals they made.
 - Revoking the link ends the guests' access (ADR 0005); approvals already given stay in the record.
 
 ### Approving and requesting changes
@@ -46,7 +48,13 @@ one action over a checklist of the project's tracks, recorded per song version.*
 - Only the version the client saw can be approved: the function takes `(song_id, version_id)` pairs and refuses any
   pair whose version is no longer current, reading the current pointer `for update` (as in ADR 0015).
 - An approval is a fact about a version: later uploads keep it and show the gap ("Approved v3 · v4 in review").
-  Approving a newer version moves `songs.approved_version_id`; the log keeps both.
+  Several people may approve; each approval is its own row.
+- **Withdraw names its target:** `withdraw_approval(action_id)` takes the id of one `approve` row and writes a
+  `withdraw` row pointing at it (`withdraws_action_id`). An approval counts while it has no withdraw row.
+- **Pointer rule:** `songs.approved_version_id` is the version of the **latest approval that still counts**, or null if
+  none does. Every function that writes the log recomputes it in the same transaction, so it is a cache of the log,
+  never set any other way. Examples: A approves v3, B approves v4, B withdraws → back to v3. A and B both approve v4,
+  A withdraws → still v4.
 - **Request changes** is one overall note to the studio about the selected tracks (default: all), instead of
   approving. A track's request is **open** until a newer version of that track becomes current. Requesting changes
   doesn't remove an existing approval of an older version.
@@ -57,6 +65,7 @@ one action over a checklist of the project's tracks, recorded per song version.*
 review_actions (id, batch_id, song_id → songs (on delete cascade), version_id,
                 action check (action in ('approve','withdraw','request_changes')),
                 note null,                  -- the optional approval note, or the change request (required for it)
+                withdraws_action_id null → review_actions,  -- set on withdraw rows only (check), unique
                 actor_id → auth.users,      -- the session that acted (guest or member)
                 display_name,               -- typed by the guest, or the client's name typed by the member
                 recorded_by null → auth.users,  -- set only when a member records or withdraws for the client
@@ -67,12 +76,15 @@ songs.approved_version_id   -- nullable, composite FK to mix_versions (song_id, 
 mix_versions.sha256         -- hex, computed in the browser at upload (#170, unchanged from ADR 0015)
 ```
 - `review_actions` is **append-only** and written only by `security definer` functions
-  (`public.approve_versions(pairs, note)`, `public.request_changes(pairs, note)`, `public.withdraw_approval(song_id)`,
+  (`public.approve_versions(pairs, note)`, `public.request_changes(pairs, note)`, `public.withdraw_approval(action_id)`,
   `public.record_approval_for_client(pairs, client_name, note)`), each with `set search_path = ''`, execute revoked from
   `public`/`anon` and granted to `authenticated`, acting only for `auth.uid()`. No insert, update or delete grant for
   anyone; explicit `select` grants per ADR 0018's grant rule.
-- Reads: members read every row of their songs. Guests read status and display names for songs they can access, and
-  never `actor_id` or `recorded_by` of other people.
+- Reads: `select` is granted to `authenticated`, but the only RLS policy on `review_actions` is **members of the song's
+  studio**, so guests get no rows from the table (RLS filters rows, not columns, so a guest policy would expose
+  `actor_id` and `recorded_by`). Guests read status, display names, notes and their own action ids through a definer
+  function (`public.song_review_status(song_id)`) that never returns `actor_id` or `recorded_by`. pgTAP proves a guest
+  selecting the table directly gets zero rows, and that this fails if a guest select policy is added.
 - Song status (In review, Changes requested, Approved, Approved vN · vM in review) and the project's stage and
   "whose turn" are **derived** from the log, the current pointer and comments by a read function or view, not stored.
   The dashboard that shows them is its own story.
@@ -99,14 +111,21 @@ mix_versions.sha256         -- hex, computed in the browser at upload (#170, unc
   preview function or receipts. #169 is closed; #93 is rewritten to this ADR and absorbs #172 (request changes);
   #171 shrinks to studio emails; recording on the client's behalf (#178) moves into scope.
 - **Anyone holding the link can approve.** A forwarded link can approve as "J." The controls are the record (name,
-  time, version, hash, session), the studio email on every approval, and withdraw. Accepted: this matches how mixes
-  are approved today (a text saying "sounds great").
+  time, version, hash, session), withdraw, and, once #171 ships, the studio email on every approval. **Until #171
+  ships, the record and withdraw are the only controls**, and the engineer sees approvals only by opening Mixdown;
+  the first real client run-through (#223) should wait for #171. Accepted: this matches how mixes are approved today
+  (a text saying "sounds great").
+- **Members aren't prevented from approving anonymously.** A member can open their own link in a private window, get
+  an anonymous session and approve as "Client" with no `recorded_by`. Nothing stops that short of verifying guests;
+  the record (session, time) and the studio email are the only signals. The record path is for honest use, not a lock.
 - ADR 0012's Approver grant goes away: approve becomes a right of the share-link grant, and studio roles get "record
   for the client". ADR 0016's delete table names `review_actions` instead of the ADR 0015 tables.
 - Project-level links depend on ADR 0017 (#89) and change ADR 0005's one-link-per-song rule there, not here.
 - pgTAP proves: a guest with an active grant approves the current version; a stale or non-current version is refused;
   a guest of another song, a revoked guest and `anon` can't act; a member can't approve without the record path, and
-  the record path stores `recorded_by`; withdraw works for the approving guest and for a member, and for no one else;
+  the record path stores `recorded_by`; withdraw of a named approval works for the guest who made it and for a member, and for no one else; with two
+  approvers, withdrawing one keeps the song approved, and withdrawing the newer of two versions' approvals moves the
+  pointer back; a member who also holds a `song_access` grant can't use the guest functions;
   direct writes to `review_actions` and `songs.approved_version_id` are refused; guests can't read other people's
   `actor_id`; deleting a song with actions succeeds. Each fails when its check is loosened. E2E keeps one tamper test:
   a guest calling `approve_versions` for a song they have no grant on is refused.
@@ -117,3 +136,4 @@ mix_versions.sha256         -- hex, computed in the browser at upload (#170, unc
 | Date | Change | Why |
 |---|---|---|
 | 2026-11-25 | Created (Proposed), superseding ADR 0015. | Approvals product review (Ryan, 2026-11-24/25): the designated-approver design was too narrow and heavy for how mixes are approved; approve with a track checklist chosen; supersede rather than amend 0015. |
+| 2026-11-25 | Withdraw targets one approval (`withdraw_approval(action_id)`, `withdraws_action_id`); pointer = latest approval that still counts, recomputed by every write; guests read through a definer function only (members-only RLS on the table); guest functions refuse studio members holding a grant; until #171 the record and withdraw are the only controls, and #223 should wait for it; members approving anonymously is caught, not prevented. | Claude review on PR #225 (3 medium, 2 low). |

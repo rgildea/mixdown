@@ -42,7 +42,8 @@ and outside people never get a studio role.
 
 Changes from the brainstorm: **Approve is ✗ for studio roles in their own name**; members record an approval on the
 client's behalf instead, always shown as "recorded by … for …" (ADR 0020, was #178). **Commenter** and **Approver** are
-both the share-link listener, not roles (ADR 0020).
+both the share-link listener, not roles (ADR 0020). A member opening their own link in a private window can still approve anonymously as a guest; the log and the
+studio email catch that, they don't prevent it (ADR 0020).
 
 ### Studio roles
 - `workspace_members.role` values: `owner`, `admin`, `member`. **`admin` is added by the first story that lets a
@@ -152,3 +153,4 @@ the API is refused.
 | 2026-11-23 | Approve ✗ note says plainly that a member's own session is refused but an anonymous self-claim is caught by the log and receipt, not prevented; #19 tests an approver who becomes a member losing approve. | Claude review on PR #175 (ADR 0015 amendment). |
 | 2026-11-23 | "Delete a song" row added (all studio roles, a `'delete_songs'` right from #19). | ADR 0016 (#133), PR #183. |
 | 2026-11-25 | Approver column removed: approve and request changes are rights of the share-link listener, and studio roles may record an approval for the client (ADR 0020 supersedes 0015). Personas and #19/#92 notes updated. | Approvals product review (Ryan, 2026-11-24/25). |
+| 2026-11-25 | Matrix note says plainly that a member can still approve anonymously through their own link (caught, not prevented). | Claude review on PR #225 (low). |
