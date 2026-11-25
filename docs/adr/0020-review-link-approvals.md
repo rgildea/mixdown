@@ -52,7 +52,8 @@ one action over a checklist of the project's tracks, recorded per song version.*
 - **Withdraw names its target:** `withdraw_approval(action_id)` takes the id of one `approve` row and writes a
   `withdraw` row pointing at it (`withdraws_action_id`). An approval counts while it has no withdraw row.
 - **Pointer rule:** `songs.approved_version_id` is the version of the **latest approval that still counts**, or null if
-  none does. Every function that writes the log recomputes it in the same transaction, so it is a cache of the log,
+  none does. Every function that writes the log first locks the song row (`select … from songs where id = … for
+  update`), then reads the log and recomputes the pointer in the same transaction, so it is a cache of the log,
   never set any other way. Examples: A approves v3, B approves v4, B withdraws → back to v3. A and B both approve v4,
   A withdraws → still v4.
 - **Request changes** is one overall note to the studio about the selected tracks (default: all), instead of
@@ -83,7 +84,10 @@ mix_versions.sha256         -- hex, computed in the browser at upload (#170, unc
 - Reads: `select` is granted to `authenticated`, but the only RLS policy on `review_actions` is **members of the song's
   studio**, so guests get no rows from the table (RLS filters rows, not columns, so a guest policy would expose
   `actor_id` and `recorded_by`). Guests read status, display names, notes and their own action ids through a definer
-  function (`public.song_review_status(song_id)`) that never returns `actor_id` or `recorded_by`. pgTAP proves a guest
+  function (`public.song_review_status(song_id)`) that never returns `actor_id` or `recorded_by`. Like the write
+  functions it sets `search_path = ''`, has execute revoked from `public`/`anon`, and returns nothing unless
+  `private.can_access_song(song_id)` holds for `auth.uid()` (a member, or a guest with an active grant), so a revoked
+  guest sees nothing, as ADR 0005 requires. pgTAP proves a guest
   selecting the table directly gets zero rows, and that this fails if a guest select policy is added.
 - Song status (In review, Changes requested, Approved, Approved vN · vM in review) and the project's stage and
   "whose turn" are **derived** from the log, the current pointer and comments by a read function or view, not stored.
@@ -109,7 +113,7 @@ mix_versions.sha256         -- hex, computed in the browser at upload (#170, unc
 ## Consequences
 - Much less to build than ADR 0015: no `approver_links`, `song_approvers`, `/a/[token]`, first-claim logic, approver
   preview function or receipts. #169 is closed; #93 is rewritten to this ADR and absorbs #172 (request changes);
-  #171 shrinks to studio emails; recording on the client's behalf (#178) moves into scope.
+  #171 shrinks to studio emails; recording on the client's behalf (#178) moves into Sprint 5 as a stretch; #93 doesn't build it.
 - **Anyone holding the link can approve.** A forwarded link can approve as "J." The controls are the record (name,
   time, version, hash, session), withdraw, and, once #171 ships, the studio email on every approval. **Until #171
   ships, the record and withdraw are the only controls**, and the engineer sees approvals only by opening Mixdown;
@@ -127,7 +131,8 @@ mix_versions.sha256         -- hex, computed in the browser at upload (#170, unc
   approvers, withdrawing one keeps the song approved, and withdrawing the newer of two versions' approvals moves the
   pointer back; a member who also holds a `song_access` grant can't use the guest functions;
   direct writes to `review_actions` and `songs.approved_version_id` are refused; guests can't read other people's
-  `actor_id`; deleting a song with actions succeeds. Each fails when its check is loosened. E2E keeps one tamper test:
+  `actor_id`; `song_review_status` returns nothing to a guest of another song, a revoked guest or `anon`, and never
+  returns `actor_id` or `recorded_by` (fails when its access check is removed); deleting a song with actions succeeds. Each fails when its check is loosened. E2E keeps one tamper test:
   a guest calling `approve_versions` for a song they have no grant on is refused.
 - **Deleting users:** `actor_id` and `recorded_by` are NO ACTION, as in ADR 0015, so an anonymous-user cleanup must
   skip accounts that appear in the log.
@@ -137,3 +142,4 @@ mix_versions.sha256         -- hex, computed in the browser at upload (#170, unc
 |---|---|---|
 | 2026-11-25 | Created (Proposed), superseding ADR 0015. | Approvals product review (Ryan, 2026-11-24/25): the designated-approver design was too narrow and heavy for how mixes are approved; approve with a track checklist chosen; supersede rather than amend 0015. |
 | 2026-11-25 | Withdraw targets one approval (`withdraw_approval(action_id)`, `withdraws_action_id`); pointer = latest approval that still counts, recomputed by every write; guests read through a definer function only (members-only RLS on the table); guest functions refuse studio members holding a grant; until #171 the record and withdraw are the only controls, and #223 should wait for it; members approving anonymously is caught, not prevented. | Claude review on PR #225 (3 medium, 2 low). |
+| 2026-11-25 | `song_review_status` access check, hardening and pgTAP cases; every log writer locks the song row before recomputing the pointer; #178 is a Sprint 5 stretch, not part of #93. | Second Claude review on PR #225 (1 medium, 2 low). |
