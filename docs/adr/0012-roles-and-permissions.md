@@ -35,6 +35,7 @@ and outside people never get a studio role.
 | Download | ✓ | ✓ | ✓ | if the link allows (#92) |
 | Upload, set current, rename | ✓ | ✓ | ✓ | ✗ |
 | Delete a song (ADR 0016; becomes `'delete_songs'` at #19) | ✓ | ✓ | ✓ | ✗ |
+| Delete a project and its songs (ADR 0017; same check as deleting a song, `'delete_songs'` at #19) | ✓ | ✓ | ✓ | ✗ |
 | Share links | ✓ | ✓ | ✓ | ✗ |
 | Invite/remove members, studio settings | ✓ | ✓ | ✗ | ✗ |
 | Make someone admin, or demote an admin | ✓ | ✗ | ✗ | ✗ |
@@ -155,3 +156,4 @@ the API is refused.
 | 2026-11-25 | Approver column removed: approve and request changes are rights of the share-link listener, and studio roles may record an approval for the client (ADR 0020 supersedes 0015). Personas and #19/#92 notes updated. | Approvals product review (Ryan, 2026-11-24/25). |
 | 2026-11-25 | Matrix note says plainly that a member can still approve anonymously through their own link (caught, not prevented). | Claude review on PR #225 (low). |
 | 2026-11-25 | Listener scope is the project, not the song (ADR 0017). | Projects decided in #89 (Ryan). |
+| 2026-11-25 | "Delete a project" row: same right as deleting a song, since the cascade deletes its songs. | Claude review on PR #236. |

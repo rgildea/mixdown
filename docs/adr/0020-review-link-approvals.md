@@ -58,7 +58,7 @@ recorded per song version.** Comments still post live (ADR 0013); only the verdi
 - Submit writes one `review_submissions` row and one `review_actions` row per track with a verdict, in one transaction.
   A review with no verdicts and no note is refused. A person can submit again later; each submission is its own row.
 - **Who may submit to a project:** the caller must have access to `project_id` itself (as ADR 0017 and #20 define it for
-  a project link: a project grant, `has_project_grant(project_id)`, or membership; until #20, an active grant on at least one of the project's songs), an active grant on **every**
+  a project link: a project grant, `has_project_grant(project_id)`; members are refused, as above, and use `record_review_for_client`; until #20, an active grant on at least one of the project's songs), an active grant on **every**
   song in the verdicts, and every `song_id` must belong to `project_id`; otherwise the whole submission is refused.
   This covers a note-only review, which names no song. The member check (`private.is_member`) is on the project's
   workspace. `record_review_for_client` requires membership of that same workspace.

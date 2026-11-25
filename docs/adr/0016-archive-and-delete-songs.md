@@ -46,7 +46,8 @@ What a song owns today, and how it goes when the song row goes:
   orphan like any abandoned upload.
 
 ### Delete a project (ADR 0017, #199)
-- Deleting a project deletes all its songs through the same path: members-only delete policy on `projects`, a typed
+- Deleting a project deletes all its songs through the same path: a delete policy on `projects` with the same check as
+  deleting a song (moves to `'delete_songs'` with it at #19, since the cascade skips the songs policy), a typed
   title confirm with the counts of tracks, versions, comments and active links, database first, then each song's R2
   prefix (song ids read through RLS before the delete). Deleting a project's last song leaves the empty project.
 

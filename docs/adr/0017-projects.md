@@ -23,7 +23,7 @@ from songs to projects, and access is checked live through the song's project.**
 projects (id, workspace_id → workspaces (on delete cascade),
           title       text not null (1..200 chars),
           artist      text null (≤ 200),         -- optional, shown to clients
-          client_name text null (≤ 200),         -- moved here from songs (engineer-side label)
+          client_name text null (≤ 200),         -- moved here from songs; engineer-side from now on
           created_by  → auth.users, created_at,
           unique (id, workspace_id))             -- target of the composite FK below
 songs.project_id  not null,
@@ -32,25 +32,39 @@ songs.position    int not null                   -- track order within the proje
 ```
 - **Single or album is derived, not stored:** 1 track = single, 2 or more = album, 0 = empty. A stored kind (EP,
   score) can be added later if the label matters.
-- **`client_name` moves to the project** (backfilled from each song, then dropped from `songs`): the client reviews
-  the project, and one project with four client names makes no sense.
-- **Artist** is optional free text on the project. No artist table.
+- **`client_name` moves to the project** and is dropped from `songs`: the client reviews the project, and one project
+  with four client names makes no sense.
+- **Artist** is optional free text on the project, shown to clients. No artist table.
+- **Splitting today's field:** the new-song form labels `client_name` "Client / artist" and the guest listen page shows
+  it under the title, so existing values are what clients already see. The backfill copies each song's `client_name`
+  into **both** the project's `artist` and `client_name`, so the client page keeps its line and the engineer keeps the
+  label; the engineer can clear either. From #199 the form has two fields, Artist (shown to clients) and Client
+  (engineer-side), and the client view shows `artist` only.
 - **Track order:** `position`, new tracks go to the end (max + 1); ties sort by `created_at`. Reordering is a later
   story. Not unique, so two uploads at once can't fail on it.
 - **The composite FK keeps a song in its own workspace's project** at the database level: a song can't point at
   another workspace's project even through the raw API, because the FK requires the same `workspace_id`, and the
   songs insert policy already requires membership of that workspace.
-- **Backfill:** one project per existing song: title = song title, `client_name` copied, artist null, `position` 1,
-  `created_by` and `created_at` from the song.
+- **Backfill:** one project per existing song: title = song title, `artist` and `client_name` both copied from the
+  song's `client_name`, `position` 1, `created_by` and `created_at` from the song.
 
 ### Who can see and change a project
 - **Members** of the workspace read, create, rename and delete its projects (`private.is_member(workspace_id)`, the
   row's own column, ADR 0004). Every studio role, like songs (ADR 0012).
+- **Writes:** insert policy `is_member(workspace_id) and created_by = auth.uid()`; `grant update (title, artist,
+  client_name)` only, so `workspace_id` and `created_by` can't change (an empty project can't be moved to another
+  workspace through the raw API); delete policy as below. No writes for guests or `anon`, and no direct writes to
+  `project_access` for anyone (grants come only from redeeming a link, as in ADR 0005).
 - **Guests** with an active grant on a project (below) read that project's title, artist and track list, and nothing
-  from any other project. `client_name` is engineer-side, as today, so the client view doesn't show it (column-level
-  hiding isn't possible with RLS; it's a label, not a secret).
+  from any other project. The client view shows `artist`, not `client_name`; RLS can't hide a column, so
+  `client_name` is readable by a guest through the raw API. Accepted: it's a label the client view showed until now.
 - Projects RLS: `is_member(workspace_id) or private.has_project_grant(id)`. The helper reads `project_access` and
   `share_links`, never `projects`, so `insert … returning` works (AGENTS.md gotcha).
+- **Until #20 (links still per song):** guests read a project through a song they can access:
+  `exists (select 1 from songs s where s.project_id = projects.id and private.has_active_grant(s.id))`, which reads
+  `songs`, not `projects`. So in #199 the listen page reads the artist from the song's project, and a song guest sees
+  its project's title and artist (not the other tracks, which their song grant doesn't reach). #20 replaces this
+  path with `has_project_grant`.
 
 ### Links and grants (amends ADR 0005)
 ```sql
@@ -74,7 +88,9 @@ project_access (project_id, user_id, role, share_link_id, created_at)   -- repla
 ### Deleting (amends ADR 0016)
 - **Empty projects are allowed** (create the project first, then add files, #189). Deleting a project's last song
   leaves the empty project.
-- **Deleting a project deletes all its songs**, through the same path as a song: a members-only delete policy, the
+- **Deleting a project deletes all its songs**, through the same path as a song: a delete policy with **the same
+  check as deleting a song** (`is_member(workspace_id)` today; it moves to `'delete_songs'` together with the songs
+  policy at #19, ADR 0012), because the cascade to songs bypasses the songs delete policy; the
   typed-title confirm (with the counts of tracks, versions, comments and active links), database first, then R2. The
   handler reads the project's song ids through RLS, deletes the project `returning workspace_id, id`, then deletes
   `{workspace_id}/{song_id}/` for each song. A song added between the read and the delete leaves orphans for the
@@ -110,12 +126,15 @@ project_access (project_id, user_id, role, share_link_id, created_at)   -- repla
   uploading it to the project.
 - Anyone holding a project link sees every track in the project, including ones uploaded later. An engineer who
   wants a client to hear only some tracks makes a separate project. Hiding a draft track is a later option.
-- `client_name` disappears from `songs`: the song list, song page, new-song form and listen page read it from the
-  project (#199).
+- `client_name` disappears from `songs`: the song list, song page and new-song form read it from the project, and the
+  listen page shows the project's `artist` instead (#199).
 - ADR 0012's listener grant becomes a grant on a project (its "Scope" bullet is amended here). ADR 0016 gains the
   project delete. ADR 0020's access rule is now concrete.
 - pgTAP proves (each fails when its rule is loosened): members read and write only their workspace's projects; another
-  workspace and `anon` see none; a song can't point at another workspace's project; `insert … returning` on projects and
+  workspace and `anon` see none; guests and `anon` can't insert, update or delete a project, and no one can insert
+  `project_access` directly (ids captured as the owner, so the test proves the refusal, not an empty match); a member
+  can't change `workspace_id` or `created_by`; a song can't point at another workspace's project;
+  until #20, a song guest reads its own song's project and no other; `insert … returning` on projects and
   songs still works; a guest of project A reads A's title, artist and tracks and none of project B; a track added to A
   after redeem is readable by A's guest; revoking A's link cuts off every track; a member gets no grant on their own
   link; existing links and grants survive the #20 migration (a pre-migration grant still reads its song).
@@ -127,3 +146,4 @@ project_access (project_id, user_id, role, share_link_id, created_at)   -- repla
 | Date | Change | Why |
 |---|---|---|
 | 2026-11-25 | Created (Proposed). | Ryan agreed all nine recommendations in the #89 thread: one project per song, derived kind, artist and `client_name` on the project, `position`, live project grants, links repointed to projects with tokens kept, empty projects allowed and project delete cascades, moving songs later, guests see only their project. |
+| 2026-11-25 | `client_name` is shown to clients today: the backfill copies it into both `artist` and `client_name`, and the client view shows `artist`; guest read path for projects during #199 (through a granted song); project delete uses the song-delete check and moves to `'delete_songs'` with it at #19; projects write rules (insert policy, column update grant, no guest writes) and their pgTAP cases. | Claude review on PR #236 (2 medium, 1 low). |
