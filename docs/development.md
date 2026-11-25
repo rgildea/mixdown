@@ -265,7 +265,7 @@ Run from the repo root.
 | `npm run invite -- a@b.com` | Invite and create a user locally |
 | `op run --env-file=.env.invite -- npm run invite -- --remote a@b.com` | Invite and create a user on hosted |
 | `npx supabase migration new <name>` | New SQL migration |
-| `REPO=owner/name scripts/bootstrap-github.sh` | Create labels, milestones and initial issues (re-runnable) |
+| `REPO=owner/name scripts/bootstrap-github.sh` | Create or update labels; create missing milestones (re-runnable; creates no issues) |
 
 ## CI
 `.github/workflows/ci.yml` runs on every pull request and every push to `main`, in one job: `npm ci`,

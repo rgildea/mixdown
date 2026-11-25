@@ -8,15 +8,16 @@ comments pinned to exact timestamps on the waveform and approve versions.
 timestamped comments → I see those comments. Anything beyond that loop waits.
 
 ## Current phase
-Sprint 4: comments work fully, then one real client project (epic #12). **Goal (kickoff 2026-11-23): comments work
-fully on production: clients and I can edit, delete and resolve them, I'm emailed when a client comments, and I can
-delete test songs, so a real client can be invited.** Needs ADRs 0013 (comments, #119), 0014 (email, #120) and 0016
-(songs, #133). Approval (#169, #93, #171) moved to Sprint 5.
-**Next: Sprint 5 (due Nov 27), Projects and approvals (epic #198, refocused 2026-11-23):** approver links and
-approve/withdraw, plus every song in a project (ADR 0017 from #89, then #199). Projects part 2 (#189, #187, #20) is Sprint 6.
-Plan and sprint rhythm: `docs/plan.md`. From Sprint 4 on, iterations are ~2-day **sprints** (Weeks 1–3 kept
-their names). Work items: GitHub Issues, milestone "Sprint 4"; AI sessions take the first
-`ready` story in the epic's checklist order. Weeks 1–3 are done (check-ins in `NOTES.md`).
+**ON HOLD (RG, 2026-11-24): don't start Sprint 5 stories, including `ready` ones, until the approvals product review
+is resolved** (track-level vs project-level approval; status in epic #198; #169, #93 and #171 are likely to change).
+**Sprint 5 (due Fri Nov 27), Projects and approvals (epic #198, kickoff 2026-11-24).** Goal: **a song's point of contact
+can approve a version from a no-login link, and every song lives in a project (a single or an album, with an optional
+artist).** Order: #170 SHA-256, #169 approver link, #222 Terms page, #93 approve; ADR 0017 (#89), then #199 projects;
+stretch #171 approval emails. Cut line: #199 moves to Sprint 6 if not started by Thursday (Thanksgiving). RG runs the
+first real client through it (#223). Projects part 2 (#189, #187, #20) is Sprint 6.
+Sprint 4 (comments work fully on production, preview databases) closed 2026-11-24; Weeks 1–3 are done. Check-ins in
+`NOTES.md`. Plan and sprint rhythm: `docs/plan.md`. From Sprint 4 on, iterations are ~2-day **sprints**. Work items:
+GitHub Issues, milestone per sprint; AI sessions take the first `ready` story in the epic's checklist order.
 
 ## Stack (see docs/adr/)
 Next.js 16 App Router + TypeScript, Tailwind v4, Supabase (Auth + Postgres with RLS),
