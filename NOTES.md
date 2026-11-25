@@ -1153,6 +1153,22 @@ covers approval emails). #169 and #93 note that new tables need explicit grants 
 - **Then (Ryan, 2026-11-24 evening):** Sprint 5 is on hold until the approvals product review settles track-level vs
   project-level approval (Soneam approves per project). #169, #93 and #171 are likely to change, so they stay unready.
 
+### 2026-11-25: CI port clash (#233)
+- **Seen:** PR #232's CI failed twice in Start local stack: `failed to bind host port 0.0.0.0:55322: address already in use`;
+  checks and build passed, and `main` had started the stack fine minutes earlier.
+- **Decided (Ryan):** fix it in CI. The job now reserves 55320–55349 before anything opens connections (the stack's
+  ports sit in Linux's ephemeral range) and logs any socket already there, so a repeat shows the culprit.
+- **Not proved:** that an ephemeral connection was the cause; the logging step is there to confirm it if it recurs.
+
+### 2026-11-25: Favicon (#231)
+- **Asked (Ryan):** "we need a favicon".
+- **Proposed:** three options in the Control room system (A meter tile, B bare meter that follows the OS theme, C amber
+  tile), previewed dark and light at tab size, 16 px zoomed, 32 px and home-screen size.
+- **Decided (Ryan):** A, the meter tile.
+- **Done:** `scripts/favicon.mjs` draws `favicon.ico` (16/32/48, bars snapped to whole pixels per size) and
+  `apple-icon.png` (180); no SVG icon, because browsers prefer it and it blurs at 16 px.
+- **AI got wrong:** the first previews scaled one 32 px drawing down, so the 16 px bars fell on half pixels.
+
 ### 2026-11-25: approvals product review (#198, ADR 0020)
 - **Asked (Ryan, 2026-11-24):** step back with a product lens before Sprint 5; worried the narrow approver design (ADR 0015)
   was the wrong thing. After trying a competing tool hands-on: one link type (listen, comment, approve, request
