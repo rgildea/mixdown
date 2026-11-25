@@ -44,22 +44,32 @@ one action over a checklist of the project's tracks, recorded per song version.*
 ### Approving and requesting changes
 - **Approve** opens a checklist of the tracks on the link, all ticked, each at its **current** version (#90). The
   client can untick tracks and add one note. Confirming writes one log row per ticked song, sharing a `batch_id`.
+  A track whose current version is already approved shows "Approved by J." in the list, and the confirm step says
+  so before the client confirms ("Tracks 1 and 2 are already approved by J.; your approval counts for 3 and 4").
   Approvals are built **after** projects and project review links (ADR 0017, #199, #20): the UI is project-first
   (one link, the project's tracks), and only the data is per song. No song-level approval UI is built first.
 - Only the version the client saw can be approved: the function takes `(song_id, version_id)` pairs and refuses any
   pair whose version is no longer current, reading the current pointer `for update` (as in ADR 0015).
 - An approval is a fact about a version: later uploads keep it and show the gap ("Approved v3 · v4 in review").
-  Several people may approve; each approval is its own row.
+  **One approval counts per track version** (Ryan, 2026-11-25): the status is authoritative, so several approvals
+  never add up to a vote. The **counting approval** of a song is the earliest approval, with no withdraw row, of the
+  newest version that has one. Any later approval of that same version is kept as its own row and shown in the
+  record as **"also approved"**; nothing is dropped. If the counting approval is withdrawn, the earliest remaining
+  one takes its place.
 - **Withdraw names its target:** `withdraw_approval(action_id)` takes the id of one `approve` row and writes a
   `withdraw` row pointing at it (`withdraws_action_id`). An approval counts while it has no withdraw row.
-- **Pointer rule:** `songs.approved_version_id` is the version of the **latest approval that still counts**, or null if
+- **Pointer rule:** `songs.approved_version_id` is the version of the song's **counting approval**, or null if
   none does. Every function that writes the log first locks the song row (`select … from songs where id = … for
   update`), then reads the log and recomputes the pointer in the same transaction, so it is a cache of the log,
-  never set any other way. Examples: A approves v3, B approves v4, B withdraws → back to v3. A and B both approve v4,
-  A withdraws → still v4.
+  never set any other way. Examples: A approves v3, B approves v4, B withdraws → back to v3 (A counts). A then B
+  approve v4 → A counts, B is "also approved"; A withdraws → B counts, still v4.
 - **Request changes** is one overall note to the studio about the selected tracks (default: all), instead of
   approving. A track's request is **open** until a newer version of that track becomes current. Requesting changes
-  doesn't remove an existing approval of an older version.
+  doesn't remove an existing approval of an older version. **Every request is its own row**: reviewers never
+  overwrite each other's requests, and all of them stay in the record (#235).
+- A project is **approved** when every track's current version has a counting approval. The status is the same
+  however that happened; the record (#235) shows who approved each track and which approvals were made together
+  (`batch_id`), so "K. approved all 4" and "J. approved 2, K. approved 2" are told apart there, not in the status.
 - Unresolved comments never block approval.
 
 ### Data
@@ -129,7 +139,7 @@ mix_versions.sha256         -- hex, computed in the browser at upload (#170, unc
 - pgTAP proves: a guest with an active grant approves the current version; a stale or non-current version is refused;
   a guest of another song, a revoked guest and `anon` can't act; a member can't approve without the record path, and
   the record path stores `recorded_by`; withdraw of a named approval works for the guest who made it and for a member, and for no one else; with two
-  approvers, withdrawing one keeps the song approved, and withdrawing the newer of two versions' approvals moves the
+  approvals of one version, the earlier counts and withdrawing it promotes the later one, and withdrawing the newer of two versions' approvals moves the
   pointer back; a member who also holds a `song_access` grant can't use the guest functions;
   direct writes to `review_actions` and `songs.approved_version_id` are refused; guests can't read other people's
   `actor_id`; `song_review_status` returns nothing to a guest of another song or a revoked guest (fails when its access check
@@ -147,3 +157,4 @@ mix_versions.sha256         -- hex, computed in the browser at upload (#170, unc
 | 2026-11-25 | `song_review_status` access check, hardening and pgTAP cases; every log writer locks the song row before recomputing the pointer; #178 is a Sprint 5 stretch, not part of #93. | Second Claude review on PR #225 (1 medium, 2 low). |
 | 2026-11-25 | pgTAP: `anon` calling `song_review_status` expects permission denied, not an empty result. | Third Claude review on PR #225 (1 low). |
 | 2026-11-25 | Approvals are built after projects and project review links; no song-level approval UI first. | Ryan: approvals are per project by default, so the UI shouldn't centre on songs (PR #225). |
+| 2026-11-25 | One approval counts per track version (the earliest, not withdrawn); later approvals are kept as "also approved" and step in on withdraw; already-approved tracks are named in the checklist; every change request is its own row; project approved = every track has a counting approval. | Ryan: several approvals per track leak band politics and blur what approval means; dropping later approvals loses the truth (PR #225). |
