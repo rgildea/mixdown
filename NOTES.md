@@ -1152,3 +1152,12 @@ covers approval emails). #169 and #93 note that new tables need explicit grants 
 - **AI got wrong:** the script's "safe to re-run" claim (title matching) let a re-run open a duplicate of a shipped story.
 - **Then (Ryan, 2026-11-24 evening):** Sprint 5 is on hold until the approvals product review settles track-level vs
   project-level approval (Soneam approves per project). #169, #93 and #171 are likely to change, so they stay unready.
+
+### 2026-11-25: Favicon (#231)
+- **Asked (Ryan):** "we need a favicon".
+- **Proposed:** three options in the Control room system (A meter tile, B bare meter that follows the OS theme, C amber
+  tile), previewed dark and light at tab size, 16 px zoomed, 32 px and home-screen size.
+- **Decided (Ryan):** A, the meter tile.
+- **Done:** `scripts/favicon.mjs` draws `favicon.ico` (16/32/48, bars snapped to whole pixels per size) and
+  `apple-icon.png` (180); no SVG icon, because browsers prefer it and it blurs at 16 px.
+- **AI got wrong:** the first previews scaled one 32 px drawing down, so the 16 px bars fell on half pixels.
