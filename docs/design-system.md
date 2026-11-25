@@ -148,6 +148,11 @@ replacing it.
 | `Wordmark` | `href` | Four meter bars (the third amber) + "Mixdown" |
 | `cx()` | class names | Joins truthy class names |
 
+**Favicon** (#231): the wordmark's four meter bars on a `surface` tile with a 1px `line-strong` edge, the third bar
+`primary`; the same in both themes. `scripts/favicon.mjs` draws `src/app/favicon.ico` (16, 32, 48 px, each on its
+own pixel grid so the bars stay sharp) and `src/app/apple-icon.png` (180 px, full bleed). Change the icon there and
+re-run `node scripts/favicon.mjs`; never hand-edit the image files.
+
 **Buttons:** pick the variant by role, not looks. `primary` is the one action the view exists for
 (Create song and upload, Create share link, Listen, New song; Try again when recovering is the view's
 main action). `secondary` is every other button (Copy link). `danger` (`danger-surface`, `danger-line` ring,
