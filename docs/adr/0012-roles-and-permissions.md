@@ -70,8 +70,8 @@ studio email catch that, they don't prevent it (ADR 0020).
   it doesn't replace it.
 - **No per-link roles on the share link** (no "listen-only" link). Anyone holding it can approve; the record shows
   who (ADR 0020).
-- **Scope:** per song today. When albums land (#89), an album link is a grant on the album that
-  reaches its songs; `private.can_access_song` gains that path. Album scope is decided in #89, not here.
+- **Scope:** per project (ADR 0017): a link is a grant on a project that reaches all its songs, checked live, so
+  tracks added later are included; `private.can_access_song` checks the song's project. Per song until #20 ships.
 
 ### Enforcement
 - **One function holds the studio matrix:** `private.has_studio_right(ws uuid, studio_right text)`, `security definer`,
@@ -154,3 +154,4 @@ the API is refused.
 | 2026-11-23 | "Delete a song" row added (all studio roles, a `'delete_songs'` right from #19). | ADR 0016 (#133), PR #183. |
 | 2026-11-25 | Approver column removed: approve and request changes are rights of the share-link listener, and studio roles may record an approval for the client (ADR 0020 supersedes 0015). Personas and #19/#92 notes updated. | Approvals product review (Ryan, 2026-11-24/25). |
 | 2026-11-25 | Matrix note says plainly that a member can still approve anonymously through their own link (caught, not prevented). | Claude review on PR #225 (low). |
+| 2026-11-25 | Listener scope is the project, not the song (ADR 0017). | Projects decided in #89 (Ryan). |

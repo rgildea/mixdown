@@ -1,0 +1,129 @@
+# 0017. Projects: every song belongs to one project; review links and grants are per project
+
+- Status: Proposed
+- Date: 2026-11-25
+- Decided by: Ryan, 2026-11-25 (all nine recommendations in the #89 thread; drafted by AI)
+
+## Context
+Songs are loose today: each song is shared with its own link (ADR 0005), and a band sending an EP gets one link per
+track. ADR 0020 moved reviews to the **project**: a client reviews the whole release in one submission, and a single
+is a project with one track. That needs a project to exist, an access path for it, and an answer to what happens to
+the per-song links already sent.
+
+#89 started as "albums and playlists". A competitor's model (every upload lives in a project, a single or an album,
+with an optional artist; Ryan, 2026-11-23) answers most of its questions with one concept. Playlists (a song in many
+groups) have no job yet that projects don't do, and would make "who can see this song" depend on several groupings.
+
+## Decision
+**Every song belongs to exactly one project. A single is a one-track project. Share links and listener grants move
+from songs to projects, and access is checked live through the song's project.** No playlists.
+
+### Projects
+```sql
+projects (id, workspace_id → workspaces (on delete cascade),
+          title       text not null (1..200 chars),
+          artist      text null (≤ 200),         -- optional, shown to clients
+          client_name text null (≤ 200),         -- moved here from songs (engineer-side label)
+          created_by  → auth.users, created_at,
+          unique (id, workspace_id))             -- target of the composite FK below
+songs.project_id  not null,
+  foreign key (project_id, workspace_id) references projects (id, workspace_id) on delete cascade
+songs.position    int not null                   -- track order within the project
+```
+- **Single or album is derived, not stored:** 1 track = single, 2 or more = album, 0 = empty. A stored kind (EP,
+  score) can be added later if the label matters.
+- **`client_name` moves to the project** (backfilled from each song, then dropped from `songs`): the client reviews
+  the project, and one project with four client names makes no sense.
+- **Artist** is optional free text on the project. No artist table.
+- **Track order:** `position`, new tracks go to the end (max + 1); ties sort by `created_at`. Reordering is a later
+  story. Not unique, so two uploads at once can't fail on it.
+- **The composite FK keeps a song in its own workspace's project** at the database level: a song can't point at
+  another workspace's project even through the raw API, because the FK requires the same `workspace_id`, and the
+  songs insert policy already requires membership of that workspace.
+- **Backfill:** one project per existing song: title = song title, `client_name` copied, artist null, `position` 1,
+  `created_by` and `created_at` from the song.
+
+### Who can see and change a project
+- **Members** of the workspace read, create, rename and delete its projects (`private.is_member(workspace_id)`, the
+  row's own column, ADR 0004). Every studio role, like songs (ADR 0012).
+- **Guests** with an active grant on a project (below) read that project's title, artist and track list, and nothing
+  from any other project. `client_name` is engineer-side, as today, so the client view doesn't show it (column-level
+  hiding isn't possible with RLS; it's a label, not a secret).
+- Projects RLS: `is_member(workspace_id) or private.has_project_grant(id)`. The helper reads `project_access` and
+  `share_links`, never `projects`, so `insert … returning` works (AGENTS.md gotcha).
+
+### Links and grants (amends ADR 0005)
+```sql
+share_links.project_id   -- replaces song_id; one active link per project (partial unique index)
+project_access (project_id, user_id, role, share_link_id, created_at)   -- replaces song_access
+```
+- A link covers **a project**, and redeeming it grants the **project**. `private.has_active_grant` becomes
+  `has_project_grant(project_id)`, and `private.can_access_song(song_id)` = member, or a grant on the song's project.
+  The songs read policy checks the row's own `project_id` (`is_member(workspace_id) or has_project_grant(project_id)`).
+- **Checked live, not copied at redeem:** a track added to a project is visible at once to everyone holding its link
+  ("the new track is up" needs no new link), and a track moved out (later) disappears for them. Revoking the link
+  cuts off every track, as ADR 0005 already does for one.
+- **One kind of link** (ADR 0020): song links are not kept beside project links. The migration (#20) repoints each
+  existing link and grant at its song's new single project. **Tokens don't change, so every link already sent keeps
+  working**, and one active link per project holds because each song gets its own project.
+- Everything else in ADR 0005 stands: no side effects on load, the Listen click, browser-side anonymous sign-in,
+  stored tokens, final revoke, members get no grant on their own link, `role = 'client'`.
+- **ADR 0020's "access to the project"** is `has_project_grant(project_id)`, and "an active grant on every song in the
+  verdicts" is satisfied by that grant once every song belongs to the project, which `submit_review` already checks.
+
+### Deleting (amends ADR 0016)
+- **Empty projects are allowed** (create the project first, then add files, #189). Deleting a project's last song
+  leaves the empty project.
+- **Deleting a project deletes all its songs**, through the same path as a song: a members-only delete policy, the
+  typed-title confirm (with the counts of tracks, versions, comments and active links), database first, then R2. The
+  handler reads the project's song ids through RLS, deletes the project `returning workspace_id, id`, then deletes
+  `{workspace_id}/{song_id}/` for each song. A song added between the read and the delete leaves orphans for the
+  sweep (#134), never a reachable song. Links, grants and review submissions cascade with the project.
+- R2 keys stay per song (`{workspace_id}/{song_id}/…`, ADR 0003); nothing moves in storage.
+
+### Moving a song (later)
+- Not in #199. When built, it's an update of `songs.project_id` by a member (column grant), within the workspace (the
+  composite FK). Access follows the project: guests of the old project lose the track, guests of the new one gain it.
+
+### Order of work
+- **#199** adds `projects`, `songs.project_id` and `position`, moves `client_name`, and builds the grouped list,
+  project page and project choice on the new-song form. Links stay per song in #199, untouched.
+- **#20** repoints links and grants at projects (the migration above) and builds the client's project view; the
+  share page's redirect goes to the project view. ADR 0005's body is rewritten to the project model in that PR.
+- **#93** (Submit review) builds on both.
+
+## Alternatives considered
+- **Albums plus playlists (#89's sketch):** a playlist puts a song in many groups, so access and approval would depend
+  on which grouping a link came from, and nothing needs it yet. Stays an open idea.
+- **Songs optional in a project (loose songs allowed):** two shapes everywhere (song list, links, reviews), and ADR 0020
+  reviews projects. A one-track project costs one row.
+- **A stored kind (single, EP, album):** the engineer has to keep it in step with the track count. Derived until a
+  label needs it.
+- **Per-song grants copied at redeem time:** keeps `can_access_song` as is, but a new track needs a new link, and
+  removing a track from a project leaves old grants on it.
+- **Keep song links next to project links:** existing links keep their exact shape, but two kinds of link and two
+  access paths, against ADR 0020's one kind of link.
+- **`client_name` stays on the song:** no migration, but a project could show several client names.
+
+## Consequences
+- One access path for guests: link → project grant → RLS through the song's project. Sending a new track is
+  uploading it to the project.
+- Anyone holding a project link sees every track in the project, including ones uploaded later. An engineer who
+  wants a client to hear only some tracks makes a separate project. Hiding a draft track is a later option.
+- `client_name` disappears from `songs`: the song list, song page, new-song form and listen page read it from the
+  project (#199).
+- ADR 0012's listener grant becomes a grant on a project (its "Scope" bullet is amended here). ADR 0016 gains the
+  project delete. ADR 0020's access rule is now concrete.
+- pgTAP proves (each fails when its rule is loosened): members read and write only their workspace's projects; another
+  workspace and `anon` see none; a song can't point at another workspace's project; `insert … returning` on projects and
+  songs still works; a guest of project A reads A's title, artist and tracks and none of project B; a track added to A
+  after redeem is readable by A's guest; revoking A's link cuts off every track; a member gets no grant on their own
+  link; existing links and grants survive the #20 migration (a pre-migration grant still reads its song).
+- E2E keeps one tamper test per story: #199 adds a song to another workspace's project through the raw API; #20 reads a
+  song outside the guest's project.
+- Every new table needs explicit grants (`20261124180000_explicit_table_grants.sql`).
+
+## Changelog
+| Date | Change | Why |
+|---|---|---|
+| 2026-11-25 | Created (Proposed). | Ryan agreed all nine recommendations in the #89 thread: one project per song, derived kind, artist and `client_name` on the project, `position`, live project grants, links repointed to projects with tokens kept, empty projects allowed and project delete cascades, moving songs later, guests see only their project. |

@@ -1191,3 +1191,11 @@ covers approval emails). #169 and #93 note that new tables need explicit grants 
   review, no rounds now. Project approval record filed as #235 (guests can see it).
 - **AI got wrong:** the first draft let "latest approval counts" decide status, which made "is the project approved?" a
   puzzle with several approvers.
+
+### 2026-11-25: projects (#89, ADR 0017)
+- **Asked (Ryan):** work through #89 together, after ADR 0020 made reviews project-wide.
+- **Proposed:** nine calls with a recommendation each (shape, derived kind, artist and client name, order, live
+  project grants, repointing existing links, deleting, moving songs, guest visibility).
+- **Decided (Ryan):** all nine recommendations. Every song is in one project, links and grants move to projects with
+  tokens kept, `client_name` moves to the project, empty projects allowed, project delete cascades. ADR 0017 (Proposed);
+  ADR 0005, 0012, 0016 and 0020 amended.
