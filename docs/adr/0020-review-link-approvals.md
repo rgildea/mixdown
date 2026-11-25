@@ -44,7 +44,8 @@ one action over a checklist of the project's tracks, recorded per song version.*
 ### Approving and requesting changes
 - **Approve** opens a checklist of the tracks on the link, all ticked, each at its **current** version (#90). The
   client can untick tracks and add one note. Confirming writes one log row per ticked song, sharing a `batch_id`.
-  Until projects exist (ADR 0017), a link covers one song, so the checklist has one row.
+  Approvals are built **after** projects and project review links (ADR 0017, #199, #20): the UI is project-first
+  (one link, the project's tracks), and only the data is per song. No song-level approval UI is built first.
 - Only the version the client saw can be approved: the function takes `(song_id, version_id)` pairs and refuses any
   pair whose version is no longer current, reading the current pointer `for update` (as in ADR 0015).
 - An approval is a fact about a version: later uploads keep it and show the gap ("Approved v3 · v4 in review").
@@ -145,3 +146,4 @@ mix_versions.sha256         -- hex, computed in the browser at upload (#170, unc
 | 2026-11-25 | Withdraw targets one approval (`withdraw_approval(action_id)`, `withdraws_action_id`); pointer = latest approval that still counts, recomputed by every write; guests read through a definer function only (members-only RLS on the table); guest functions refuse studio members holding a grant; until #171 the record and withdraw are the only controls, and #223 should wait for it; members approving anonymously is caught, not prevented. | Claude review on PR #225 (3 medium, 2 low). |
 | 2026-11-25 | `song_review_status` access check, hardening and pgTAP cases; every log writer locks the song row before recomputing the pointer; #178 is a Sprint 5 stretch, not part of #93. | Second Claude review on PR #225 (1 medium, 2 low). |
 | 2026-11-25 | pgTAP: `anon` calling `song_review_status` expects permission denied, not an empty result. | Third Claude review on PR #225 (1 low). |
+| 2026-11-25 | Approvals are built after projects and project review links; no song-level approval UI first. | Ryan: approvals are per project by default, so the UI shouldn't centre on songs (PR #225). |

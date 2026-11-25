@@ -12,7 +12,7 @@ timestamped comments → I see those comments. Anything beyond that loop waits.
 product review).** Goal: **a client approves (with a track checklist) or requests changes from one no-login review link,
 and every song lives in a project (a single or an album, with an optional artist).** ADR 0020 supersedes ADR 0015: no
 designated approver, anyone with the link can approve, studio emailed. Order: #170 SHA-256; ADR 0017 (#89), then #199
-projects; #20 project review link; #93 approve or request changes (committed); #222 Terms page; stretch #171 studio
+projects; #20 project review link; #93 approve or request changes (committed; built on #199 and #20, project-first UI); #222 Terms page; stretch #171 studio
 emails and #178 record for the client. "Whose turn" dashboard (#229) is Sprint 6. Hold on Sprint 5 stories lifts when the ADR 0020 PR merges. RG runs the first real client through it (#223), after #171 ships (ADR 0020).
 Projects part 2 (#189, #187) is Sprint 6.
 Sprint 4 (comments work fully on production, preview databases) closed 2026-11-24; Weeks 1–3 are done. Check-ins in
