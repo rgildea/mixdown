@@ -1,0 +1,209 @@
+# 0020. Approvals on the review link: anyone with the link submits a review (approve or request changes per track)
+
+- Status: Proposed
+- Date: 2026-11-25
+- Decided by: Ryan (direction, 2026-11-24/25, in the approvals product review; drafted by AI). Supersedes ADR 0015.
+
+## Context
+ADR 0015 gave each song one designated approver through a personal link that bound to the first browser that opened
+it, with its own tables, six definer functions, receipts to a typed email and a trust model to explain. None of it
+was built (#169 never started). In a product review before Sprint 5, Ryan found it too narrow, too heavy and aimed at
+the wrong problem:
+
+- In practice an engineer asks for **one point of contact**, but a band decides by **consensus with its own politics**
+  (often the singer or songwriter has the final say). Software that encodes either rule gets in the way; the
+  engineer's message to the client and the record of who approved are enough.
+- What clients do is listen, comment, and then either **approve** or send **one overall note** ("the mix is there,
+  but the vocals are buried in three places, see comments"). Approval can carry a note too.
+- Bands approve **a release**, not five separate links: approval and review links belong at the **project** level
+  (ADR 0017, #89), with the client flipping through the tracks.
+- The part that matters to the engineer is knowing when everything is approved and what to do next (the direction
+  doc's "whose turn" model), not stopping a forwarded link from approving.
+
+- Feedback that trickles in one action at a time (an email per tap, notes over several days) is hard to act on.
+  Ryan wants a client's feedback to arrive as **one batch** the engineer can work through (2026-11-25).
+
+The positioning was rewritten with this ADR (`docs/positioning.md`). The comparison of models is the Claude Doc
+"Approvals: checklist vs review rounds" (2026-11-25).
+
+## Decision
+**One kind of link. Anyone who opens it can listen, comment, and submit a review, with no sign-in. A review covers the
+whole project: a verdict per track (Approve, Request changes, or none) and one overall note, submitted together and
+recorded per song version.** Comments still post live (ADR 0013); only the verdicts and the note wait for Submit.
+
+### Who can act
+- Any session with an active grant on the song (a share-link guest, `song_access`, ADR 0005) **that is not a member
+  of the song's studio** can submit a review and withdraw their own approvals. The guest functions refuse a
+  caller for whom `private.is_member(workspace)` is true even if they hold a grant (for example someone who redeemed a
+  link and later joined the studio, #19). They give a display name first (the comment name, ADR 0005); it is
+  **unverified**, and the record and UI say so.
+- **No designated approver, no approver links, no roles for outside people.** The engineer says who should sign off
+  in the link's message to the client (a later story); the record shows who did.
+- **Studio members don't approve in their own session**, except by **recording a review on the client's behalf**:
+  an explicit confirm step where the member types the client's name and, optionally, how it arrived ("by email").
+  The row stores the member as `recorded_by`, and the UI always shows "recorded by … for …" (was #178).
+- A member can **withdraw** any approval on their studio's songs at the client's request (logged as theirs), so a
+  mistaken approval doesn't stick. A guest can withdraw only approvals they made.
+- Revoking the link ends the guests' access (ADR 0005); approvals already given stay in the record.
+
+### Submitting a review
+- The project review page lists the project's tracks, each at its **current** version (#90). For each, the reviewer
+  picks **Approve**, **Request changes**, or nothing (the default); any number of tracks can get a verdict in one
+  review. **Approve all** is a shortcut that sets every track without a verdict to Approve, changeable before
+  submitting. One **overall note** goes with the review; it is optional, and required when any track is marked Request
+  changes. Verdicts and note stay in the page (kept in the browser so a reload doesn't lose them) until the reviewer
+  presses **Submit review**; nothing is sent before. Layout is decided in #93's mockups.
+- The confirm step summarises the review ("Approve 3, request changes on 1") and names tracks already approved by
+  someone else ("Track 2 is already approved by J.; your approval is recorded as also approved").
+- Submit writes one `review_submissions` row and one `review_actions` row per track with a verdict, in one transaction.
+  A review with no verdicts and no note is refused. A person can submit again later; each submission is its own row.
+- **Who may submit to a project:** the caller must have access to `project_id` itself (as ADR 0017 and #20 define it for
+  a project link; until then, an active grant on at least one of the project's songs), an active grant on **every**
+  song in the verdicts, and every `song_id` must belong to `project_id`; otherwise the whole submission is refused.
+  This covers a note-only review, which names no song. The member check (`private.is_member`) is on the project's
+  workspace. `record_review_for_client` requires membership of that same workspace.
+- Built **after** projects and project review links (ADR 0017, #199, #20): the UI is project-first, and only the data is
+  per song. No song-level approval UI is built first. A single is a project with one track.
+- Only the version the reviewer saw can be approved: the function takes `(song_id, version_id, verdict)` triples and
+  refuses the whole submission if any version is no longer current, reading the current pointer `for update` (as in
+  ADR 0015), so the reviewer reloads and sees the new version.
+
+### What counts
+- An approval is a fact about a version. **A track is approved only when its current version is approved**
+  (Ryan, 2026-11-25): uploading v4 after v3 was approved puts the track back **in review**, shown as
+  "Approved v3 · v4 in review". Delivery sends current versions; to deliver v3, the engineer makes v3 current again.
+- **One approval counts per track version** (Ryan, 2026-11-25): the status is authoritative, so several approvals
+  never add up to a vote. A version's **counting approval** is its earliest approval with no withdraw row. Any later
+  approval of that same version is kept as its own row and shown in the record as **"also approved"**; nothing is
+  dropped. If the counting approval is withdrawn, the earliest remaining one takes its place.
+- **Status reads the current version, not the pointer:** a track is approved exactly when its **current** version
+  (`songs.current_version_id`) has a counting approval, computed from the log by the read function. Changing the
+  current version writes no log row and needs no recompute: approve v3, approve v4, make v3 current → approved (v3).
+- **Withdraw names its target:** `withdraw_approval(action_id)` takes the id of one `approve` row and writes a
+  `withdraw` row pointing at it (`withdraws_action_id`). An approval counts while it has no withdraw row.
+- **Pointer rule:** `songs.approved_version_id` is a display cache: the **newest** version (highest version number,
+  #113) that has a counting approval, or null if none does. It feeds labels like "Approved v3 · v4 in review" and is
+  never used to decide status. Every function that writes the log first locks the song row (`select … from songs where id = … for
+  update`), then reads the log and recomputes the pointer in the same transaction, so it is a cache of the log,
+  never set any other way. Examples: A approves v3, B approves v4, B withdraws → back to v3 (A's). A then B
+  approve v4 → A counts, B is "also approved"; A withdraws → B counts, pointer still v4.
+- **Request changes** on a track is open while the version it named is the track's **current** version (the same rule
+  as approval, so a version switch never leaves a stale request open); the reason is the review's note and the
+  comments. If the current version has both a counting approval and an open request (two reviewers disagree), the
+  status is **Approved**, because the approval is authoritative, with the request shown beside it ("Approved · changes
+  requested by K.") so the engineer sees the disagreement. Requesting changes
+  doesn't remove an existing approval of an older version. **Every request is its own row**: reviewers never
+  overwrite each other's requests, and all of them stay in the record (#235).
+- A project is **approved** when every track's current version has a counting approval. The status is the same
+  however that happened; the record (#235) shows each submission, so "K. approved all 4" and "J. approved 2, K.
+  approved 2" are told apart there, not in the status.
+- **No rounds now.** Submissions are not numbered against an agreed count and nothing is tied to money; a "Round 3
+  of 3" counter is a later story if a real client run shows the need.
+- Unresolved comments never block approval.
+
+### Data
+```sql
+review_submissions (id, project_id → projects (on delete cascade),
+                    note null,              -- the overall note (required when any verdict is request_changes)
+                    actor_id → auth.users, display_name,
+                    recorded_by null → auth.users,   -- set when a member records the review for the client
+                    created_at)
+review_actions (id, submission_id null → review_submissions (on delete cascade),  -- null on withdraw rows only (check)
+                song_id → songs (on delete cascade), version_id,
+                action check (action in ('approve','withdraw','request_changes')),
+                withdraws_action_id null → review_actions,  -- set on withdraw rows only (check), unique
+                actor_id → auth.users,      -- the session that acted (guest or member)
+                display_name,               -- typed by the guest, or the client's name typed by the member
+                recorded_by null → auth.users,  -- set only when a member records or withdraws for the client
+                file_sha256 null,           -- the version's hash at the time (#170)
+                created_at,
+                foreign key (song_id, version_id) references mix_versions (song_id, id))  -- NO ACTION, as ADR 0015
+songs.approved_version_id   -- nullable, composite FK to mix_versions (song_id, id); written only by the functions
+mix_versions.sha256         -- hex, computed in the browser at upload (#170, unchanged from ADR 0015)
+```
+- `review_submissions` and `review_actions` are **append-only** and written only by `security definer` functions
+  (`public.submit_review(project_id, verdicts, note)`, `public.withdraw_approval(action_id)`,
+  `public.record_review_for_client(project_id, verdicts, client_name, note)`), each with `set search_path = ''`, execute revoked from
+  `public`/`anon` and granted to `authenticated`, acting only for `auth.uid()`. No insert, update or delete grant for
+  anyone; explicit `select` grants per ADR 0018's grant rule.
+- Reads: `select` is granted to `authenticated`, but the only RLS policy on both tables is **members of the
+  studio**, so guests get no rows from the table (RLS filters rows, not columns, so a guest policy would expose
+  `actor_id` and `recorded_by`). Guests read status, display names, notes and their own action ids through a definer
+  function (`public.song_review_status(song_id)`) that never returns `actor_id` or `recorded_by`. Like the write
+  functions it sets `search_path = ''`, has execute revoked from `public`/`anon`, and returns nothing unless
+  `private.can_access_song(song_id)` holds for `auth.uid()` (a member, or a guest with an active grant), so a revoked
+  guest sees nothing, as ADR 0005 requires. pgTAP proves a guest
+  selecting the table directly gets zero rows, and that this fails if a guest select policy is added.
+- Song status (In review, Changes requested, Approved, Approved · changes requested, Approved vN · vM in review; the read
+  function returns the open requests next to the status) and the project's stage and
+  "whose turn" are **derived** from the log, the current pointer and comments by a read function or view, not stored.
+  The dashboard that shows them is its own story.
+
+### Emails (ADR 0014)
+- The studio gets **one email per submitted review** ("J.: 3 approved, 1 needs changes", with the note), and a
+  distinct one when **every track on the project is approved** ("All 5 tracks approved"). There are no receipts to a typed address, because guests give no email.
+- "A new version is ready" emails to clients and per-link options (password, close on a date, comments off, no
+  version emails, the message to the client) are later stories.
+
+## Alternatives considered
+- **ADR 0015, one designated approver per song through a personal first-claim link:** protects against a forwarded
+  link but encodes one decision rule, needs a second access path next to `song_access`, receipts to an unverified
+  address and a long trust model, and gives an EP five approver links. Superseded.
+- **Actions as they happen (an Approve or Request changes button, one email each):** simplest, but feedback trickles in
+  and the engineer can't tell when a client is done. Was this ADR's first draft.
+- **A checklist of tracks to approve at once:** replaced by per-track verdicts inside the review, which also carry
+  change requests. Ryan chose the checklist on 2026-11-25, then the review.
+- **"Approve this track" or "Approve all", as one competitor does:** two buttons, but approving 3 of 4 tracks takes
+  three separate actions, and it doesn't batch feedback.
+- **Review rounds with draft comments and a counted limit ("Round 3 of 3"):** the strongest forcing function, but it
+  changes how comments work (drafts until submit, ADR 0013), is a bigger build, and is another tool's core feature,
+  where a half-done version loses. Submitted reviews keep the door open: rounds can be added on top later.
+- **Consensus or decision-maker rules (#157):** a band's politics differ from band to band; recording who approved
+  is enough for now. #157 stays a `later` design question.
+
+## Consequences
+- Much less to build than ADR 0015: no `approver_links`, `song_approvers`, `/a/[token]`, first-claim logic, approver
+  preview function or receipts. #169 is closed; #93 is rewritten to this ADR (submit a review) and absorbs #172 (request changes);
+  #171 shrinks to studio emails; recording on the client's behalf (#178) moves into Sprint 5 as a stretch; #93 doesn't build it.
+- **Anyone holding the link can approve.** A forwarded link can approve as "J." The controls are the record (name,
+  time, version, hash, session), withdraw, and, once #171 ships, the studio email on every approval. **Until #171
+  ships, the record and withdraw are the only controls**, and the engineer sees approvals only by opening Mixdown;
+  the first real client run-through (#223) should wait for #171. Accepted: this matches how mixes are approved today
+  (a text saying "sounds great").
+- **Members aren't prevented from approving anonymously.** A member can open their own link in a private window, get
+  an anonymous session and approve as "Client" with no `recorded_by`. Nothing stops that short of verifying guests;
+  the record (session, time) and the studio email are the only signals. The record path is for honest use, not a lock.
+- ADR 0012's Approver grant goes away: approve becomes a right of the share-link grant, and studio roles get "record
+  for the client". ADR 0016's delete table names `review_actions` instead of the ADR 0015 tables.
+- Project-level links depend on ADR 0017 (#89) and change ADR 0005's one-link-per-song rule there, not here.
+- pgTAP proves: a guest with an active grant submits a review approving the current version; a submission with any
+  stale or non-current version is refused whole; a note-only review on a project the caller can't access, a verdict for a
+  song of another project, and a granted song passed with a foreign `project_id` are refused; approve v3, approve v4,
+  make v3 current → the track is approved and the pointer is v4; approve v3, request changes on v4, make v3 current → approved,
+  with no open request; with v4 current, A approves v4 and B requests changes on v4 (and in the other order) →
+  Approved, with B's request still reported open; a request_changes verdict without a note, and an empty review, are refused;
+  a guest of another song, a revoked guest and `anon` can't act; a member can't submit a review without the record path, and
+  the record path stores `recorded_by`; withdraw of a named approval works for the guest who made it and for a member, and for no one else; with two
+  approvals of one version, the earlier counts and withdrawing it promotes the later one, and withdrawing the newer of two versions' approvals moves the
+  pointer back; a member who also holds a `song_access` grant can't use the guest functions;
+  direct writes to `review_submissions`, `review_actions` and `songs.approved_version_id` are refused; guests can't read other people's
+  `actor_id`; `song_review_status` returns nothing to a guest of another song or a revoked guest (fails when its access check
+  is removed), raises permission denied (42501) for `anon` (proves execute is revoked), and never returns `actor_id`
+  or `recorded_by`; deleting a song with actions succeeds. Each fails when its check is loosened. E2E keeps one tamper test:
+  a guest calling `submit_review` with a song they have no grant on is refused.
+- **Deleting users:** `actor_id` and `recorded_by` are NO ACTION, as in ADR 0015, so an anonymous-user cleanup must
+  skip accounts that appear in the log.
+
+## Changelog
+| Date | Change | Why |
+|---|---|---|
+| 2026-11-25 | Created (Proposed), superseding ADR 0015. | Approvals product review (Ryan, 2026-11-24/25): the designated-approver design was too narrow and heavy for how mixes are approved; approve with a track checklist chosen; supersede rather than amend 0015. |
+| 2026-11-25 | Withdraw targets one approval (`withdraw_approval(action_id)`, `withdraws_action_id`); pointer = latest approval that still counts, recomputed by every write; guests read through a definer function only (members-only RLS on the table); guest functions refuse studio members holding a grant; until #171 the record and withdraw are the only controls, and #223 should wait for it; members approving anonymously is caught, not prevented. | Claude review on PR #225 (3 medium, 2 low). |
+| 2026-11-25 | `song_review_status` access check, hardening and pgTAP cases; every log writer locks the song row before recomputing the pointer; #178 is a Sprint 5 stretch, not part of #93. | Second Claude review on PR #225 (1 medium, 2 low). |
+| 2026-11-25 | pgTAP: `anon` calling `song_review_status` expects permission denied, not an empty result. | Third Claude review on PR #225 (1 low). |
+| 2026-11-25 | Approvals are built after projects and project review links; no song-level approval UI first. | Ryan: approvals are per project by default, so the UI shouldn't centre on songs (PR #225). |
+| 2026-11-25 | One approval counts per track version (the earliest, not withdrawn); later approvals are kept as "also approved" and step in on withdraw; already-approved tracks are named in the checklist; every change request is its own row; project approved = every track has a counting approval. | Ryan: several approvals per track leak band politics and blur what approval means; dropping later approvals loses the truth (PR #225). |
+| 2026-11-25 | Approve and request changes become one **submitted review** over the project (a verdict per track, Approve all shortcut, one note, live comments), replacing the checklist; `review_submissions`, `submit_review` and `record_review_for_client` replace `batch_id`, `approve_versions`, `request_changes` and `record_approval_for_client`; a track is approved only when its current version is; one email per review; no rounds now. | Ryan chose "Submit review" (2026-11-25) after comparing actions, rounds and a middle path: batched feedback without racing a competitor on rounds (PR #225). |
+| 2026-11-25 | `submit_review` authorization: access to the project, a grant on every song in the verdicts, and every verdict's song belongs to the project, else refused (covers note-only reviews); status reads the current version's counting approval, and `songs.approved_version_id` is only a display cache of the newest approved version; pgTAP cases added; ADR 0014 amended for one email per review. | Claude review on PR #225 (2 medium, 1 low). |
+| 2026-11-25 | A change request is open while the version it named is current (as approval); when the current version has both, Approved wins and the request shows beside it. | Claude review on PR #225 (2 low). |
+| 2026-11-25 | Status list adds "Approved · changes requested"; pgTAP case for an approval and a request on the same current version. | Claude review on PR #225 (1 low). |

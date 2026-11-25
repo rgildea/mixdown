@@ -1,6 +1,6 @@
 # 0012. Roles: studio roles for members, per-song grants for everyone else
 
-- Status: Accepted
+- Status: Accepted (amended 2026-11-25: approve moves to the share-link listener, ADR 0020)
 - Date: 2026-11-23
 - Decided by: Ryan (2026-11-23, in the #85 thread, point by point; drafted by AI)
 
@@ -12,9 +12,9 @@ who may do what. Today:
   right is `private.is_member(workspace_id)`. Every studio has exactly one person, its `owner`; no `member` rows exist.
 - Share-link clients are anonymous users with a `song_access` grant, `role = 'client'` (only value), which lives and
   dies with the link (ADR 0005). They listen and comment, and give a name before commenting.
-- ADR 0015 (accepted) already decided approval: one **approver per song**, a `song_approvers` grant, not a
-  share-link role and not a workspace role. **Engineers can't approve their own mixes.** Amended in this PR: the
-  approver is a guest with a personal approver link, not an email sign-in.
+- Approval: ADR 0015 (one approver per song through a personal link) was **superseded by ADR 0020** on 2026-11-25:
+  anyone with the share link can approve or request changes, and studio members can only record an approval on the
+  client's behalf.
 
 Ryan's brainstorm in #85 listed five roles (Owner, Full access, Collaborator, Approver, Commenter) in one table. The
 competitive analysis (#86, agreed 2026-11-21) found that review tools give clients rights through the link, not
@@ -26,23 +26,24 @@ the studio works *for* (artists, labels, band members) hold a **grant on a song*
 and outside people never get a studio role.
 
 ### The matrix
-| Right | Owner | Admin ("Full access") | Member ("Collaborator") | Approver (grant) | Listener (share link) |
-|---|---|---|---|---|---|
-| Listen, see versions | ✓ | ✓ | ✓ | ✓ (their songs) | ✓ (that song) |
-| Comment | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Approve / withdraw | ✗ | ✗ | ✗ | ✓ (ADR 0015) | ✗ |
-| Download | ✓ | ✓ | ✓ | if the link/song allows (#92) | if the link allows (#92) |
-| Upload, set current, rename | ✓ | ✓ | ✓ | ✗ | ✗ |
-| Delete a song (ADR 0016; becomes `'delete_songs'` at #19) | ✓ | ✓ | ✓ | ✗ | ✗ |
-| Share links, approver links | ✓ | ✓ | ✓ | ✗ | ✗ |
-| Invite/remove members, studio settings | ✓ | ✓ | ✗ | ✗ | ✗ |
-| Make someone admin, or demote an admin | ✓ | ✗ | ✗ | ✗ | ✗ |
-| Remove an admin, transfer ownership, billing/payouts, delete studio | ✓ | ✗ | ✗ | ✗ | ✗ |
+| Right | Owner | Admin ("Full access") | Member ("Collaborator") | Listener (share link) |
+|---|---|---|---|---|
+| Listen, see versions | ✓ | ✓ | ✓ | ✓ (that song) |
+| Comment | ✓ | ✓ | ✓ | ✓ |
+| Approve, request changes, withdraw own approval (ADR 0020) | ✗ | ✗ | ✗ | ✓ |
+| Record an approval for the client, withdraw at their request (ADR 0020) | ✓ | ✓ | ✓ | ✗ |
+| Download | ✓ | ✓ | ✓ | if the link allows (#92) |
+| Upload, set current, rename | ✓ | ✓ | ✓ | ✗ |
+| Delete a song (ADR 0016; becomes `'delete_songs'` at #19) | ✓ | ✓ | ✓ | ✗ |
+| Share links | ✓ | ✓ | ✓ | ✗ |
+| Invite/remove members, studio settings | ✓ | ✓ | ✗ | ✗ |
+| Make someone admin, or demote an admin | ✓ | ✗ | ✗ | ✗ |
+| Remove an admin, transfer ownership, billing/payouts, delete studio | ✓ | ✗ | ✗ | ✗ |
 
-Changes from the brainstorm: **Approve is ✗ for studio roles** (ADR 0015: refused in a member's own session; a member
-claiming their own approver link anonymously is caught by the log and receipt, not prevented; "record an approval on the
-client's behalf" is later issue #178, with its own record). **Commenter** is the share-link listener, not a role.
-**Approver** is the ADR 0015 grant, not a workspace role.
+Changes from the brainstorm: **Approve is ✗ for studio roles in their own name**; members record an approval on the
+client's behalf instead, always shown as "recorded by … for …" (ADR 0020, was #178). **Commenter** and **Approver** are
+both the share-link listener, not roles (ADR 0020). A member opening their own link in a private window can still approve anonymously as a guest; the log and the
+studio email catch that, they don't prevent it (ADR 0020).
 
 ### Studio roles
 - `workspace_members.role` values: `owner`, `admin`, `member`. **`admin` is added by the first story that lets a
@@ -60,18 +61,16 @@ client's behalf" is later issue #178, with its own record). **Commenter** is the
   shouldn't be in that studio.
 
 ### Outside people (per-song grants)
-- **Listener** = a share-link grant (`song_access`, ADR 0005): listen + comment. Unchanged.
-- **Approver** = a `song_approvers` grant (ADR 0015): listen + comment + approve, through a personal approver
-  link that binds to the first browser that opens it. **No one outside the studio needs a login** (Ryan, 2026-11-23:
-  "no login required" stays true for listeners and approvers). Their typed email is for transactional messages
-  only; turning a guest into an account is opt-in and needs a "client accounts" ADR.
-- **Download** is a per-link switch (`share_links.allow_download`, default off) that gives the file as uploaded; the
-  approver downloads when their song's share link allows it. Approval unlocking download is #103.
+- **Listener** = a share-link grant (`song_access`, ADR 0005): listen, comment, approve or request changes (ADR 0020).
+  **No one outside the studio needs a login** (Ryan, 2026-11-23). Turning a guest into an account is opt-in and needs
+  a "client accounts" ADR.
+- **Download** is a per-link switch (`share_links.allow_download`, default off) that gives the file as uploaded; it applies
+  to everyone on that link. Approval unlocking download is #103.
   Being allowed to download and having paid are **separate checks**: #94 adds a payment gate on top of the right,
   it doesn't replace it.
-- **No per-link roles on the share link** (no "listen-only" link). Approval goes through the separate, personal
-  approver link, so forwarding the band's share link never lets someone approve.
-- **Scope:** per song today. When albums land (#89), an album link or album approver is a grant on the album that
+- **No per-link roles on the share link** (no "listen-only" link). Anyone holding it can approve; the record shows
+  who (ADR 0020).
+- **Scope:** per song today. When albums land (#89), an album link is a grant on the album that
   reaches its songs; `private.can_access_song` gains that path. Album scope is decided in #89, not here.
 
 ### Enforcement
@@ -82,8 +81,8 @@ client's behalf" is later issue #178, with its own record). **Commenter** is the
   `'share'`, `'manage_members'`, `'owner_only'`). The matrix lives in SQL, not in a table, so it can only change by
   migration. Unknown rights return false (fail closed).
 - **Song-level access stays as it is:** the `songs` select policy (its own `workspace_id` check or
-  `has_active_grant`, plus `is_song_approver` from ADR 0015) and `private.can_access_song(song_id)` (versions, comments)
-  for reading and commenting; ADR 0015's definer functions for approving. Download (#92) gets
+  `has_active_grant`) and `private.can_access_song(song_id)` (versions, comments) for reading and commenting; ADR 0020's
+  definer functions for approving. Download (#92) gets
   `private.can_download(song_id)`.
 - **No refactor now.** Today every studio right equals `is_member`, so swapping helpers changes nothing and risks
   regressions. The story that adds `admin` (#19) introduces `has_studio_right` and moves the existing member policies
@@ -93,13 +92,12 @@ client's behalf" is later issue #178, with its own record). **Commenter** is the
 ### Migration
 - Existing rows: every `owner` stays `owner`; there are no `member` rows. If any appear before #19, they keep today's
   rights (all studio rights except the owner/admin rows of the matrix). `song_access.role = 'client'` stays as is
-  and isn't widened: download is a link switch, and approvers have their own table.
+  and isn't widened: download is a link switch, and approving goes through ADR 0020's functions.
 
 ## pgTAP test plan
 One file, `supabase/tests/database/roles_matrix.test.sql`, added with #19 (and extended by #92/#94). Personas, each
-a real `auth.users` row set via `request.jwt.claims`: owner, admin, member, a member of another studio, an approver,
-a revoked approver, a listener with an active grant, a listener whose link was revoked, an anonymous user with no
-grant, and a second browser that opened an already-claimed approver link.
+a real `auth.users` row set via `request.jwt.claims`: owner, admin, member, a member of another studio, a listener with
+an active grant, a listener whose link was revoked, and an anonymous user with no grant.
 
 - Rows of the matrix above, one check per cell, driven from a `values (persona, right, expected)` list so the file
   reads like the table. **Every write cell checks the resulting state**, read back as `postgres` with target ids
@@ -132,9 +130,9 @@ the API is refused.
 - **Build `admin` and the helper now:** no feature distinguishes the roles yet, so it's untestable in the product.
 
 ## Consequences
-- #19 (invite members) owns (and its tests include an approver who becomes a member losing approve): `admin` in the check, the one-owner index, `has_studio_right`, moving member policies
+- #19 (invite members) owns (and its tests include a listener who becomes a member losing approve in their own name): `admin` in the check, the one-owner index, `has_studio_right`, moving member policies
   onto it, transfer ownership, and `roles_matrix.test.sql`. Its UI needs a mockup (`needs-design`).
-- #92 owns `share_links.allow_download`, `can_download`, and whether approvers can always download.
+- #92 owns `share_links.allow_download`, `can_download`, and whether approval unlocks download (#103).
 - #94 adds payment on top of the download right; per-album gating waits for #89.
 - #89 decides album scope and adds the album path to `can_access_song`.
 - Nothing ships from this ADR alone: no migration, no code.
@@ -154,3 +152,5 @@ the API is refused.
 | 2026-11-23 | Accepted. Scope stays per song; album grants decided in #89. | Ryan in the #85 thread ("that's fine"). |
 | 2026-11-23 | Approve ✗ note says plainly that a member's own session is refused but an anonymous self-claim is caught by the log and receipt, not prevented; #19 tests an approver who becomes a member losing approve. | Claude review on PR #175 (ADR 0015 amendment). |
 | 2026-11-23 | "Delete a song" row added (all studio roles, a `'delete_songs'` right from #19). | ADR 0016 (#133), PR #183. |
+| 2026-11-25 | Approver column removed: approve and request changes are rights of the share-link listener, and studio roles may record an approval for the client (ADR 0020 supersedes 0015). Personas and #19/#92 notes updated. | Approvals product review (Ryan, 2026-11-24/25). |
+| 2026-11-25 | Matrix note says plainly that a member can still approve anonymously through their own link (caught, not prevented). | Claude review on PR #225 (low). |

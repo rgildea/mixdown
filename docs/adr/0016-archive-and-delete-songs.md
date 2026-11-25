@@ -17,7 +17,7 @@ What a song owns today, and how it goes when the song row goes:
 | `mix_versions` | cascade |
 | `share_links`, `song_access` grants | cascade (the link then says "no longer active") |
 | `comments` | cascade (through the song and the version) |
-| `approver_links`, `song_approvers`, `approvals` log (ADR 0015, Sprint 5) | cascade; the log's version FK is NO ACTION, which a song cascade still satisfies |
+| `review_actions` log and `songs.approved_version_id` (ADR 0020, Sprint 5) | cascade; the log's version FK is NO ACTION, which a song cascade still satisfies |
 | `email_outbox` (ADR 0014) | cascade (pending notifications for the song are dropped) |
 | `email_sends` log (ADR 0014) | kept: no foreign key to songs, so the email caps aren't reset; cleared after 30 days |
 | R2 objects `{workspace_id}/{song_id}/v{n}-{uuid}.{ext}` (ADR 0003) | nothing today |
@@ -60,7 +60,7 @@ Each refusal is enforced by the database, not the handler, since a member can ca
 - **Has comments:** the comments → version FK changes from `on delete cascade` to NO ACTION, like the approvals log
   (ADR 0015). A song delete still removes comments through `comments.song_id`; a direct version delete with comments
   fails. Comments are never deleted with their version (#87).
-- **In the approvals log:** already NO ACTION (ADR 0015).
+- **In the approvals log:** already NO ACTION (ADR 0020, as in 0015).
 - **The song's only version:** an `after delete` statement trigger on `mix_versions` (definer, `search_path = ''`,
   with a transition table) checks every song it touched: if the song row still exists and has no versions left, it
   raises. A song cascade passes because the song row is already gone (the definer reads `songs` past RLS, so "gone"
@@ -107,7 +107,7 @@ just deleted through RLS. The bucket token already has Object Read & Write, so n
 - pgTAP: a member deletes their song; a grantee, an approver, a non-member and anon can't: the song id is captured as
   the owner first, and afterwards the song, its versions and comments still exist, checked as the owner (a 0-row
   delete alone proves nothing); deleting removes
-  versions, share links, grants and comments; deleting a song with an approval succeeds (ADR 0015); deleting a song with a pending
+  versions, share links, grants and comments; deleting a song with an approval succeeds (ADR 0020); deleting a song with a pending
   outbox row and a sent `email_sends` entry succeeds, the outbox row is gone and the `email_sends` entry remains (ADR 0014). Each fails when
   the policy is loosened.
 - E2E against RustFS: every object under the prefix is gone; the share link shows "This link is no longer active";
@@ -144,3 +144,4 @@ just deleted through RLS. The bucket token already has Object Read & Write, so n
 | 2026-11-23 | `share_links.test.sql` fixture and `adminAddVersion` named under the no-bypass counter; R2-failure outcome tested through a pure function. | Claude review on PR #183 after merging main. |
 | 2026-11-23 | ADR 0014's email tables added to what a song owns (outbox cascades, send log kept) with a pgTAP case; ADR 0014 amended. | Claude review on PR #183 after ADR 0014 merged. |
 | 2026-11-23 | Accepted. Ryan confirmed: (1) permanent delete with a typed-title confirm is enough, since archive is the reversible option; (2) who may delete follows ADR 0012; (3) archive hides the song from the engineer only, for now; archive freezing edits is recorded as a possible future change. | Ryan's review in the project chat; PR #195. |
+| 2026-11-25 | Delete table and approval notes point at ADR 0020's `review_actions` instead of ADR 0015's tables; behaviour unchanged (cascade with the song, version FK NO ACTION). | ADR 0020 superseded ADR 0015. |

@@ -1,6 +1,6 @@
 # 0015. One approver per song, through a personal approver link; approvals are a log plus one pointer
 
-- Status: Accepted (amended 2026-11-23: approvers are guests with a personal link, not email sign-in; see Changelog)
+- Status: Superseded by [0020](0020-review-link-approvals.md) (2026-11-25; never built). Was: Accepted, amended 2026-11-23
 - Date: 2026-11-22
 - Decided by: Ryan (2026-11-22, in the #95 spike thread; amended 2026-11-23 in the #85 roles thread)
 
@@ -193,3 +193,4 @@ mix_versions.sha256        -- hex, computed in the browser at upload (ADR 0010);
 | 2026-11-23 | Later: recording an approval on the client's behalf (#178). | Ryan: blocking members is right for now, but clients often approve outside Mixdown. |
 | 2026-11-23 | Preview returns the title only for an open link or its own claimer; revoked and claimed-elsewhere get the state alone. | Claude review on PR #175 (low): a revoked or forwarded link would still reveal the song. |
 | 2026-11-23 | Deleting bullet points at ADR 0016 (song delete keeps the cascade) and #138 for version delete (was #134, the orphan sweep). | ADR 0016 (#133), PR #183 review. |
+| 2026-11-25 | **Superseded by ADR 0020** (anyone with the review link approves or requests changes, track checklist, recorded per song version). Body kept as it was for the record; nothing here was built. | Approvals product review (Ryan, 2026-11-24/25): one designated approver per song was too narrow and heavy for how mixes are approved. |
