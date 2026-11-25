@@ -1152,3 +1152,10 @@ covers approval emails). #169 and #93 note that new tables need explicit grants 
 - **AI got wrong:** the script's "safe to re-run" claim (title matching) let a re-run open a duplicate of a shipped story.
 - **Then (Ryan, 2026-11-24 evening):** Sprint 5 is on hold until the approvals product review settles track-level vs
   project-level approval (Soneam approves per project). #169, #93 and #171 are likely to change, so they stay unready.
+
+### 2026-11-25: CI port clash (#233)
+- **Seen:** PR #232's CI failed twice in Start local stack: `failed to bind host port 0.0.0.0:55322: address already in use`;
+  checks and build passed, and `main` had started the stack fine minutes earlier.
+- **Decided (Ryan):** fix it in CI. The job now reserves 55320–55349 before anything opens connections (the stack's
+  ports sit in Linux's ephemeral range) and logs any socket already there, so a repeat shows the culprit.
+- **Not proved:** that an ephemeral connection was the cause; the logging step is there to confirm it if it recurs.
