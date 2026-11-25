@@ -271,6 +271,8 @@ Run from the repo root.
 `.github/workflows/ci.yml` runs on every pull request and every push to `main`, in one job: `npm ci`,
 `npm run check`, `npm run build`, then `npm run db:start` (the same local stack, in Docker on the runner),
 `npm run db:test` and `npm run test:e2e` (Chromium). The stack-free steps come first so they fail fast.
+- Right after the docs-only check, the job reserves ports 55320–55349 (`net.ipv4.ip_local_reserved_ports`) so the runner's outgoing
+  connections can't take a port the stack needs (#233).
 - Docs-only PRs (every changed file is Markdown or under `docs/`) skip everything after checkout and go
   green in seconds. Pushes to `main` always run in full.
 - It uses `apps/web/.env.example` as the app's env and needs no secrets. It never reaches the hosted

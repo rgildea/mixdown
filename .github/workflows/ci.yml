@@ -59,6 +59,16 @@ jobs:
           fi
           echo "full=$full" >> "$GITHUB_OUTPUT"
 
+      # The local stack's ports (553xx, supabase/config.toml and RustFS) are inside Linux's ephemeral range
+      # (32768-60999), so an outgoing connection could hold one when Docker binds it ("address already in
+      # use", #233). Reserve them before anything else opens connections, and log anything already on them.
+      - name: Reserve local stack ports
+        if: steps.changes.outputs.full == 'true'
+        run: |
+          sudo sysctl -w net.ipv4.ip_local_reserved_ports=55320-55349
+          echo "Sockets already on 55320-55349:"
+          sudo ss -tanp '( sport >= :55320 and sport <= :55349 )' || true
+
       - uses: actions/setup-node@v4
         if: steps.changes.outputs.full == 'true'
         with:
