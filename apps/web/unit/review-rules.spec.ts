@@ -112,6 +112,8 @@ test("trackStatus: Approved wins, then changes requested, then in review", () =>
     currentVersion: 2,
   });
   expect(trackStatus(row({ also_approved: null, requested_by: null, approved_by: "J." }))).toMatchObject({ also: [], requestedBy: [] });
+  // A name never shows as also approving next to itself ("J.M. · also J.M.").
+  expect(trackStatus(row({ approved_by: "J.", also_approved: ["J.", "K."] }))).toMatchObject({ also: ["K."] });
 });
 
 test("projectStatus and approvedCount ignore tracks with no mix", () => {

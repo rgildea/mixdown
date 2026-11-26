@@ -140,7 +140,10 @@ export type TrackStatus =
 export function trackStatus(row: ReviewStatusRow | undefined): TrackStatus {
   if (!row || !row.current_version_id) return { kind: "none" };
   const requestedBy = unique(row.requested_by ?? []);
-  if (row.approved_by) return { kind: "approved", by: row.approved_by, also: unique(row.also_approved ?? []), requestedBy };
+  if (row.approved_by) {
+    const by = row.approved_by;
+    return { kind: "approved", by, also: unique(row.also_approved ?? []).filter((n) => n !== by), requestedBy };
+  }
   if (requestedBy.length) return { kind: "changes", requestedBy };
   const older =
     row.approved_version_number !== null &&

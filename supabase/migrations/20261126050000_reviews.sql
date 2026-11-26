@@ -123,11 +123,11 @@ begin
   if exists (select 1 from jsonb_array_elements(vs) e
              where jsonb_typeof(e) <> 'object'
                 or coalesce(e ->> 'verdict', '') not in ('approve', 'request_changes')
-                or coalesce(e ->> 'song_id', '') !~* '^[0-9a-f-]{36}$'
-                or coalesce(e ->> 'version_id', '') !~* '^[0-9a-f-]{36}$') then
+                or coalesce(e ->> 'song_id', '') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                or coalesce(e ->> 'version_id', '') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') then
     raise exception 'Unknown verdict' using errcode = '22023';
   end if;
-  if (select count(*) from jsonb_array_elements(vs)) <> (select count(distinct e ->> 'song_id') from jsonb_array_elements(vs) e) then
+  if (select count(*) from jsonb_array_elements(vs)) <> (select count(distinct (e ->> 'song_id')::uuid) from jsonb_array_elements(vs) e) then
     raise exception 'One verdict per track' using errcode = '22023';
   end if;
   if jsonb_array_length(vs) = 0 and nt is null then
@@ -155,9 +155,16 @@ begin
   values (p_project_id, nt, uid, nm)
   returning id into sub;
 
+  -- An approval the caller already holds on that version (live, their own) isn't added again: "also approved" is
+  -- for other reviewers.
   insert into public.review_actions (submission_id, song_id, version_id, action, actor_id, display_name)
   select sub, (e ->> 'song_id')::uuid, (e ->> 'version_id')::uuid, e ->> 'verdict', uid, nm
-  from jsonb_array_elements(vs) e;
+  from jsonb_array_elements(vs) e
+  where not (e ->> 'verdict' = 'approve' and exists (
+    select 1 from public.review_actions a
+    where a.song_id = (e ->> 'song_id')::uuid and a.version_id = (e ->> 'version_id')::uuid
+      and a.action = 'approve' and a.actor_id = uid and a.recorded_by is null
+      and not exists (select 1 from public.review_actions w where w.withdraws_action_id = a.id)));
 
   for v in select distinct (e ->> 'song_id')::uuid as song_id from jsonb_array_elements(vs) e where e ->> 'verdict' = 'approve'
   loop
