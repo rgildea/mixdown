@@ -129,7 +129,7 @@ mix_versions.sha256         -- hex, computed in the browser at upload (#170, unc
 - Reads: `select` is granted to `authenticated`, but the only RLS policy on both tables is **members of the
   studio**, so guests get no rows from the table (RLS filters rows, not columns, so a guest policy would expose
   `actor_id` and `recorded_by`). Guests read status, display names, notes and their own action ids through a definer
-  function (`public.song_review_status(song_id)`) that never returns `actor_id` or `recorded_by`. Like the write
+  function (`public.project_review_status(project_id)`, one row per track; was `song_review_status(song_id)`) that never returns `actor_id` or `recorded_by`. Like the write
   functions it sets `search_path = ''`, has execute revoked from `public`/`anon`, and returns nothing unless
   `private.can_access_song(song_id)` holds for `auth.uid()` (a member, or a guest with an active grant), so a revoked
   guest sees nothing, as ADR 0005 requires. pgTAP proves a guest
@@ -187,7 +187,7 @@ mix_versions.sha256         -- hex, computed in the browser at upload (#170, unc
   approvals of one version, the earlier counts and withdrawing it promotes the later one, and withdrawing the newer of two versions' approvals moves the
   pointer back; a member who also holds a `song_access` grant can't use the guest functions;
   direct writes to `review_submissions`, `review_actions` and `songs.approved_version_id` are refused; guests can't read other people's
-  `actor_id`; `song_review_status` returns nothing to a guest of another song or a revoked guest (fails when its access check
+  `actor_id`; `project_review_status` returns nothing to a guest of another song or a revoked guest (fails when its access check
   is removed), raises permission denied (42501) for `anon` (proves execute is revoked), and never returns `actor_id`
   or `recorded_by`; deleting a song with actions succeeds. Each fails when its check is loosened. E2E keeps one tamper test:
   a guest calling `submit_review` with a song they have no grant on is refused.
@@ -208,3 +208,4 @@ mix_versions.sha256         -- hex, computed in the browser at upload (#170, unc
 | 2026-11-25 | A change request is open while the version it named is current (as approval); when the current version has both, Approved wins and the request shows beside it. | Claude review on PR #225 (2 low). |
 | 2026-11-25 | Status list adds "Approved · changes requested"; pgTAP case for an approval and a request on the same current version. | Claude review on PR #225 (1 low). |
 | 2026-11-25 | "Access to the project" is a project grant (ADR 0017); Ryan confirmed Approved wins when the current version has both an approval and a change request. | ADR 0017 (#89); Ryan in the approvals thread. |
+| 2026-11-26 | Built (#93): the read function is `project_review_status(project_id)`, one row per track, so a review page makes one call; `submit_review` takes the display name as an argument; `file_sha256` stays null until #170; stale versions raise SQLSTATE `MX409`; `record_review_for_client` and studio emails stay in #178 and #171. | Building #93 (PR for #93). |

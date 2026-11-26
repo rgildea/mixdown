@@ -1226,3 +1226,19 @@ covers approval emails). #169 and #93 note that new tables need explicit grants 
   let a client's newest grant win, so a client could lose the album through a grant on a revoked link. Caught by
   running the migration on hand-made pre-migration data; now their grants move onto the kept link.
 - Production: the migration repoints every existing link and grant on merge (ADR 0018).
+
+### 2026-11-26: submit a review (#93, ADR 0020)
+- **Asked (Ryan):** start #93. Mockups first: A (a verdict column in the client's track sheet), B (the verdict in the
+  player card) and C (a separate review panel), plus shared states (confirm, note required, sent, stale mix, single,
+  studio status). Ryan picked A and approved it on #93.
+- **Built:** `review_submissions` / `review_actions` (append-only, definer functions only, members-only reads),
+  `submit_review`, `withdraw_approval`, `project_review_status` (one call per page; ADR changelog), the
+  `songs.approved_version_id` cache. Client: Approve / Request changes per track, Approve all, a review card with the
+  note, a confirm step, picks kept in the browser until sent, the status column after sending, Withdraw mine. Studio:
+  a status column, "n of m approved" and the latest review on the project page, a status on the projects list. New
+  `Tag` component and `success-line` token. The comment Post button drops to secondary (Submit review is the primary).
+- **AI got wrong:** "Already approved by J.M.." (a name ending in a full stop doubled it; E2E caught it, now
+  `endSentence`); the confirm dialog's "Your name" clashed with the composer's in tests while closed (now rendered
+  only when open). In pgTAP every row shared one `now()`, so "earliest approval" was decided by random ids:
+  `created_at` defaults to `clock_timestamp()`.
+- Production: the migration adds tables and a column only; it applies on merge (ADR 0018). Studio emails are #171.

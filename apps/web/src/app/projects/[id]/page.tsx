@@ -13,6 +13,10 @@ import { EditDetails } from "./edit-details";
 import { DeleteProject } from "./delete-project";
 import { SharePanel } from "./share-panel";
 import { siteUrl } from "@/lib/site-url";
+import { getReviewStatus } from "@/lib/reviews";
+import { approvedCount, nameList, trackStatus } from "@/lib/review-rules";
+import { StatusCell } from "@/components/review-status";
+import { LocalDate } from "@/components/local-date";
 
 // A project and its tracks (#199, approved mockup): the track sheet, Add track (the page's one primary action), Edit
 // details and Delete. Studio members only: scoped to the user's own workspace, not just RLS, because a song guest can
@@ -50,6 +54,25 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[id]"
   const shareUrl = link ? `${siteUrl()}/s/${link.token}` : null;
   const comments = (t: (typeof tracks)[number]) => t.comments[0]?.count ?? 0;
 
+  // Review status per track (ADR 0020, #93) and the latest submitted review (the full record is #235).
+  const [statusRows, latest] = await Promise.all([
+    getReviewStatus(project.id),
+    supabase
+      .from("review_submissions")
+      .select("id, note, display_name, created_at, review_actions (song_id, action)")
+      .eq("project_id", project.id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
+  if (latest.error) throw latest.error;
+  const statusOf = new Map(statusRows.map((r) => [r.song_id, trackStatus(r)]));
+  const approved = approvedCount(tracks.map((t) => statusOf.get(t.id) ?? trackStatus(undefined)));
+  const review = latest.data;
+  const titleOf = new Map(tracks.map((t) => [t.id, t.title]));
+  const reviewed = (action: string) =>
+    (review?.review_actions ?? []).filter((a) => a.action === action).map((a) => titleOf.get(a.song_id) ?? "a deleted track");
+
   return (
     <main className="flex flex-col gap-6">
       <DeletedAlert />
@@ -60,7 +83,10 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[id]"
             ← Projects
           </Link>
           <h1 className="text-title font-semibold">{project.title}</h1>
-          <p className="text-sm text-subtle">{[project.artist, trackCount(tracks.length)].filter(Boolean).join(" · ")}</p>
+          <p className="text-sm text-subtle">
+            <span>{[project.artist, trackCount(tracks.length)].filter(Boolean).join(" · ")}</span>
+            {approved && <span className="text-foreground"> · {approved}</span>}
+          </p>
           <div className="flex flex-wrap items-baseline gap-x-3 text-sm text-subtle">
             {clientName && (
               <span>
@@ -88,15 +114,17 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[id]"
               <tr className="border-b border-line">
                 <th scope="col" className="w-14 px-4 py-2 font-normal">TRK</th>
                 <th scope="col" className="px-4 py-2 font-normal">TITLE</th>
-                <th scope="col" className="w-28 px-4 py-2 font-normal">VERSION</th>
+                <th scope="col" className="w-24 px-4 py-2 font-normal">VERSION</th>
+                <th scope="col" className="w-[270px] px-4 py-2 font-normal max-sm:hidden">STATUS</th>
                 <th scope="col" className="w-28 px-4 py-2 font-normal max-sm:hidden">COMMENTS</th>
               </tr>
             </thead>
             <tbody>
               {tracks.map((t, i) => {
                 const current = currentVersion(t.mix_versions, t.current_version_id);
+                const status = statusOf.get(t.id) ?? trackStatus(undefined);
                 return (
-                  <tr key={t.id} className="border-t border-line first:border-t-0 align-baseline">
+                  <tr key={t.id} aria-label={t.title} className="border-t border-line first:border-t-0 align-baseline">
                     <td className="px-4 py-2.5 font-mono text-sm text-subtle">{trackNumber(i)}</td>
                     <td className="min-w-0 px-4 py-2.5">
                       <Link
@@ -108,6 +136,11 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[id]"
                       <p className="truncate text-xs text-faint">
                         {current ? `${current.original_filename} · ${formatBytes(current.size_bytes)}` : "No mix yet"}
                       </p>
+                      {status.kind !== "none" && (
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 sm:hidden">
+                          <StatusCell status={status} />
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-2.5 font-mono text-sm text-subtle">
                       {current ? (
@@ -119,6 +152,11 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[id]"
                         <span className="text-faint">—</span>
                       )}
                     </td>
+                    <td className="px-4 py-2.5 max-sm:hidden" data-testid="track-status">
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        <StatusCell status={status} />
+                      </span>
+                    </td>
                     <td className="px-4 py-2.5 font-mono text-sm text-subtle max-sm:hidden">{comments(t)}</td>
                   </tr>
                 );
@@ -126,6 +164,27 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[id]"
             </tbody>
           </table>
         </div>
+      )}
+
+      {review && (
+        <section aria-label="Latest review" className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <h2 className="text-heading font-semibold">Latest review</h2>
+            <span className="text-sm text-subtle">
+              {review.display_name} · <LocalDate iso={review.created_at} />
+            </span>
+          </div>
+          {(reviewed("approve").length > 0 || reviewed("request_changes").length > 0) && (
+            <p className="flex flex-wrap gap-x-3 text-sm">
+              {reviewed("approve").length > 0 && <span className="text-success">Approved {nameList(reviewed("approve"))}</span>}
+              {reviewed("request_changes").length > 0 && (
+                <span className="text-danger">Changes requested on {nameList(reviewed("request_changes"))}</span>
+              )}
+            </p>
+          )}
+          {review.note && <p className="whitespace-pre-wrap border-l-2 border-line-strong pl-2.5">{review.note}</p>}
+          <p className="text-xs text-subtle">Names are typed by your client and aren&apos;t verified.</p>
+        </section>
       )}
 
       <SharePanel projectId={project.id} projectTitle={project.title} url={shareUrl} />
