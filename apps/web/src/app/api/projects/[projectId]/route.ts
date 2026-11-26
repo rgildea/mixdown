@@ -53,7 +53,12 @@ export async function DELETE(request: NextRequest, ctx: RouteContext<"/api/proje
   if (!user) return json<DeleteProjectResult>({ ok: false, error: "Your session ended. Sign in again." }, 401);
 
   const supabase = await createClient();
-  const { data: songs } = await supabase.from("songs").select("id").eq("project_id", projectId);
+  // Without the song ids the audio couldn't be cleaned up after the cascade, so stop before deleting anything.
+  const { data: songs, error: readError } = await supabase.from("songs").select("id").eq("project_id", projectId);
+  if (readError) {
+    console.error("DELETE /api/projects/:id: song read failed:", readError.code, readError.message);
+    return json(deleteProjectOutcome({ row: null, error: true }, null).body, 500);
+  }
   const { data, error } = await supabase.from("projects").delete().eq("id", projectId).select("id, workspace_id, title");
   if (error) console.error("DELETE /api/projects/:id:", error.code, error.message);
   const row = data?.[0] ?? null;

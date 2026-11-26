@@ -2,7 +2,7 @@
 -- Ids are captured as the owner (postgres) so a refused write proves the refusal, not an empty match.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(40);
+select plan(42);
 
 -- Fixtures: engineers Alice and Bob (separate studios), anonymous client Carol (a guest of Alice's song A1).
 select public.invite_user('alice@example.test'), public.invite_user('bob@example.test');
@@ -113,6 +113,16 @@ select is((select client_name from public.project_studio_notes where project_id 
 select is((select count(*)::int from public.projects where id = 'ab000000-0000-0000-0000-0000000000ab'), 1,
   'another workspace''s member cannot delete the project');
 
+-- The update rule on notes, on its own: today Bob can't even read the row, so the select policy alone would refuse the
+-- update above. Let him read it for this check only, so a loosened update policy fails here.
+create policy "test only: everyone reads notes" on public.project_studio_notes for select to authenticated using (true);
+select pg_temp.login_as('b2222222-2222-2222-2222-222222222222');
+update public.project_studio_notes set client_name = 'Hijacked' where project_id = 'aa000000-0000-0000-0000-0000000000aa';
+reset role;
+drop policy "test only: everyone reads notes" on public.project_studio_notes;
+select is((select client_name from public.project_studio_notes where project_id = 'aa000000-0000-0000-0000-0000000000aa'), null,
+  'another workspace''s member cannot update notes even where they could read them');
+
 -- ---------- Carol (guest of song A1, until #20) ----------
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select is((select count(*)::int from public.projects), 0, 'before redeeming, a client sees no project');
@@ -128,6 +138,10 @@ delete from public.projects where id = 'aa000000-0000-0000-0000-0000000000aa';
 reset role;
 select is((select title from public.projects where id = 'aa000000-0000-0000-0000-0000000000aa'), 'Night drive (EP)',
   'a guest cannot edit or delete the project');
+update public.share_links set revoked_at = now() where token = 'tok-projects-a1-xxxxxxxxxxxxxxxxxxxxxx';
+select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
+select is((select count(*)::int from public.projects), 0, 'revoking the song''s link cuts off the guest''s project too');
+reset role;
 
 -- ---------- anon ----------
 set local role anon;
