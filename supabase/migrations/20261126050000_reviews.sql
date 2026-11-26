@@ -232,7 +232,9 @@ begin
 
   insert into public.review_actions (song_id, version_id, action, withdraws_action_id, actor_id, display_name, recorded_by)
   values (a.song_id, a.version_id, 'withdraw', a.id, uid,
-          case when member then coalesce((select p.display_name from public.profiles p where p.user_id = uid), 'Studio')
+          -- profiles.display_name only trims spaces (its own check); trim it here so this table's check holds.
+          case when member then coalesce(nullif(private.trim_ws((select p.display_name from public.profiles p
+                                                                 where p.user_id = uid)), ''), 'Studio')
                else a.display_name end,
           case when member then uid end)
   returning id into wid;

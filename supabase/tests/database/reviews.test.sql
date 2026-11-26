@@ -3,7 +3,7 @@
 -- counts per version; Approved wins over an open request; withdraw; members-only table reads; definer-only writes.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(72);
+select plan(76);
 
 -- Fixtures: engineers Alice and Bob (separate studios); anonymous guests Carol, Dave (Night drive) and Erin (Bob's).
 select public.invite_user('alice@example.test'), public.invite_user('bob@example.test');
@@ -202,6 +202,15 @@ select throws_ok($$ update public.review_actions set note = null where action = 
   'a change request row can''t lose its track note (check)');
 select throws_ok($$ update public.review_actions set note = 'x' where action = 'approve' $$, '23514', null,
   'an approval row can''t carry a track note (check)');
+-- The columns themselves refuse edge whitespace of any kind (the backstop for every write path, not just submit_review).
+select throws_ok($$ update public.review_actions set note = E'Fix it\n' where action = 'request_changes' $$, '23514', null,
+  'a track note can''t end in a line break (check)');
+select throws_ok($$ update public.review_actions set display_name = E'\tCarol' $$, '23514', null,
+  'an action''s name can''t start with a tab (check)');
+select throws_ok($$ update public.review_submissions set note = E'Hi\r\n' $$, '23514', null,
+  'an overall note can''t end in a line break (check)');
+select throws_ok($$ update public.review_submissions set display_name = E'Carol\n' $$, '23514', null,
+  'a submission''s name can''t end in a line break (check)');
 select ok(pg_get_function_result('public.project_review_status(uuid)'::regprocedure) !~ '(actor_id|recorded_by)',
   'project_review_status never returns actor_id or recorded_by');
 
@@ -268,14 +277,19 @@ select pg_temp.login_as('d4444444-4444-4444-4444-444444444444');
 select lives_ok(format('select public.withdraw_approval(%L)', pg_temp.action_id('71000000-0000-0000-0000-00000000000c',
   '72000000-0000-0000-0000-0000000000c1', 'd4444444-4444-4444-4444-444444444444')), 'the guest who approved withdraws it');
 select is(pg_temp.approved_by('71000000-0000-0000-0000-00000000000c'), 'Carol', '…and the later approval now counts');
+-- The member's profile name ends in a line break (profiles' own check only trims spaces): the withdraw still logs.
+reset role;
+insert into public.profiles (user_id, display_name) values ('a1111111-1111-1111-1111-111111111111', E'Ann\n')
+  on conflict (user_id) do update set display_name = excluded.display_name;
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 select lives_ok(format('select public.withdraw_approval(%L)', pg_temp.action_id('71000000-0000-0000-0000-00000000000c',
   '72000000-0000-0000-0000-0000000000c1', 'c3333333-3333-3333-3333-333333333333')), 'a member withdraws a client''s approval');
 select is(pg_temp.pointer('71000000-0000-0000-0000-00000000000c'), null, '…C has no approval left');
 reset role;
 select ok(exists (select 1 from public.review_actions where action = 'withdraw'
-  and actor_id = 'a1111111-1111-1111-1111-111111111111' and recorded_by = 'a1111111-1111-1111-1111-111111111111'),
-  '…logged as the member''s');
+  and actor_id = 'a1111111-1111-1111-1111-111111111111' and recorded_by = 'a1111111-1111-1111-1111-111111111111'
+  and display_name = 'Ann'),
+  '…logged as the member''s, under their profile name trimmed of the line break');
 
 -- Withdrawing the newer of two versions' approvals moves the pointer back (A: v1 and v2 approved by Carol).
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
