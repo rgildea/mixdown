@@ -1,7 +1,7 @@
--- SHA-256 of each uploaded mix (#170), computed in the engineer's browser at upload, next to the peaks and loudness
--- (ADR 0010). The approval record quotes it (ADR 0020: review_actions.file_sha256): it proves the approved file is
--- the uploaded one, not who made it. Nullable: versions uploaded before this change stay null (no backfill), and
--- so does any upload whose browser couldn't hash the file. Written once at insert by a member, like the peaks:
+-- SHA-256 of each uploaded mix (#170). The browser hashes the file before the upload, the hash is signed into the
+-- presigned PUT, and storage refuses bytes that don't match; finishUpload saves storage's own checksum (ADR 0020
+-- changelog, 2026-11-26). The approval record quotes it (review_actions.file_sha256): it proves the approved file is
+-- the stored one, not who made it. Nullable: versions uploaded before this change stay null (no backfill). Written once at insert by a member, like the peaks:
 -- mix_versions still has no UPDATE policy. Reads use the existing mix_versions policy.
 
 alter table public.mix_versions

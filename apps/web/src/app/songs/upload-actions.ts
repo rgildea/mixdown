@@ -55,9 +55,12 @@ export async function createUploadUrl(input: {
   songId: string;
   filename: string;
   size: number;
-}): Promise<Result<{ url: string; key: string; contentType: string; versionNumber: number }>> {
+  /** The file's SHA-256, hashed by the browser before the upload (#170). Signed into the URL: storage checks it. */
+  sha256: string;
+}): Promise<Result<{ url: string; key: string; contentType: string; checksum: string; versionNumber: number }>> {
   const check = checkUpload({ name: input?.filename, size: input?.size });
   if (!check.ok) return fail(check.error);
+  if (!isSha256Hex(input.sha256)) return fail("Invalid upload.");
 
   const song = await uploadableSong(input.songId);
   if (!song) return fail("Song not found.");
@@ -69,8 +72,8 @@ export async function createUploadUrl(input: {
 
   const key = `${versionKeyPrefix(song, n)}${randomUUID()}.${check.ext}`;
   try {
-    const url = await presignUpload(key, check.contentType, input.size);
-    return { ok: true, url, key, contentType: check.contentType, versionNumber: n };
+    const { url, checksum } = await presignUpload(key, check.contentType, input.size, input.sha256);
+    return { ok: true, url, key, contentType: check.contentType, checksum, versionNumber: n };
   } catch (e) {
     console.error("createUploadUrl:", e);
     return fail("Couldn't start the upload. Try again.", true);
@@ -84,8 +87,8 @@ export async function finishUpload(input: {
   size: number;
   /** Measured by the browser from the local file (ADR 0010). Optional: absent if it couldn't scan. */
   waveform?: unknown;
-  /** SHA-256 of the file, hashed by the browser (#170). Optional: absent if it couldn't read the file in time. */
-  sha256?: unknown;
+  /** The SHA-256 the upload URL was signed with (#170). Compared with storage's own; storage's is what's saved. */
+  sha256: string;
 }): Promise<Result<object>> {
   const check = checkUpload({ name: input?.filename, size: input?.size });
   if (!check.ok) return fail(check.error);
@@ -110,7 +113,10 @@ export async function finishUpload(input: {
     return fail("Couldn't confirm the upload. Try again.", true);
   }
   if (!stored) return failRestart("The upload didn't reach storage. Try again.");
-  if (stored.size !== input.size || stored.contentType !== check.contentType) {
+  // Storage computed this hash from the bytes it received and refused a PUT whose bytes didn't match the signed one,
+  // so it, not the browser, is what the approval record quotes (#170). No checksum means the object didn't come
+  // through a checksummed URL.
+  if (stored.size !== input.size || stored.contentType !== check.contentType || !stored.sha256 || stored.sha256 !== input.sha256) {
     console.error("finishUpload: mismatch", { key: input.key, stored, expectedSize: input.size });
     return failRestart("The uploaded file doesn't match. Choose the file again.");
   }
@@ -118,10 +124,6 @@ export async function finishUpload(input: {
   // Cosmetic and engineer-supplied: invalid values are dropped (no waveform), not a failed upload.
   const waveform = input.waveform == null ? null : checkWaveform(input.waveform);
   if (input.waveform != null && !waveform) console.warn("finishUpload: ignoring an invalid waveform", { key: input.key });
-  // Format only (#170): the server never sees the bytes (ADR 0003), so it can't recompute it. A malformed value
-  // (only a tampered request sends one) is dropped like a bad waveform; a retry couldn't fix it.
-  const sha256 = isSha256Hex(input.sha256) ? input.sha256 : null;
-  if (input.sha256 != null && !sha256) console.warn("finishUpload: ignoring an invalid sha256", { key: input.key });
 
   const supabase = await createClient();
   const { error } = await supabase.from("mix_versions").insert({
@@ -136,7 +138,7 @@ export async function finishUpload(input: {
     loudness: waveform?.loudness ?? null,
     integrated_lufs: waveform?.integratedLufs ?? null,
     sample_peak_dbfs: waveform?.samplePeakDbfs ?? null,
-    sha256,
+    sha256: stored.sha256,
   });
 
   if (error?.code === "23505") {

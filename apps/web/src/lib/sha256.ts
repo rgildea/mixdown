@@ -1,5 +1,6 @@
 // SHA-256 of an uploaded mix, computed in the engineer's browser (#170, next to the peaks and loudness, ADR 0010).
-// Shared by the browser (hashing) and the server (format check in finishUpload). Pure: no DOM, no Node APIs.
+// Shared by the browser (hashing) and the server (format checks, and converting to and from storage's base64 checksum).
+// Pure: no DOM, no Node APIs.
 //
 // Why not Web Crypto: `crypto.subtle.digest` takes the whole input at once, so a 500 MB WAV would need a 500 MB
 // ArrayBuffer in the tab on top of the upload. This incremental hasher takes the file in 2 MB slices instead (the
@@ -11,6 +12,23 @@ export const SHA256_HEX = /^[0-9a-f]{64}$/;
 
 export function isSha256Hex(value: unknown): value is string {
   return typeof value === "string" && SHA256_HEX.test(value);
+}
+
+/** The base64 form S3-compatible storage uses (`x-amz-checksum-sha256`) for a hex SHA-256. */
+export function sha256HexToBase64(hex: string): string {
+  if (!isSha256Hex(hex)) throw new Error("not a SHA-256 hex string");
+  let bin = "";
+  for (let i = 0; i < 64; i += 2) bin += String.fromCharCode(parseInt(hex.slice(i, i + 2), 16));
+  return btoa(bin);
+}
+
+/** Storage's base64 SHA-256 checksum as lowercase hex, or null if it isn't one (wrong length, not base64). */
+export function sha256Base64ToHex(b64: unknown): string | null {
+  if (typeof b64 !== "string" || !/^[A-Za-z0-9+/]{43}=$/.test(b64)) return null;
+  const bin = atob(b64);
+  let hex = "";
+  for (let i = 0; i < bin.length; i++) hex += bin.charCodeAt(i).toString(16).padStart(2, "0");
+  return isSha256Hex(hex) ? hex : null;
 }
 
 const K = new Uint32Array([

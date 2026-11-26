@@ -1,8 +1,8 @@
 // SHA-256 of an upload (#170): the incremental hasher the browser runs in 2 MB slices, checked against Node's own
-// SHA-256, and the hex format rule the server and the database enforce.
+// SHA-256, the hex format rule the server and the database enforce, and the base64 form storage uses.
 import { expect, test } from "@playwright/test";
 import { createHash, randomBytes } from "node:crypto";
-import { isSha256Hex, Sha256 } from "../src/lib/sha256";
+import { isSha256Hex, Sha256, sha256Base64ToHex, sha256HexToBase64 } from "../src/lib/sha256";
 
 const node = (d: Uint8Array) => createHash("sha256").update(d).digest("hex");
 const ascii = (s: string) => new TextEncoder().encode(s);
@@ -66,4 +66,25 @@ test("isSha256Hex accepts only 64 lowercase hex characters", () => {
   expect(isSha256Hex(undefined)).toBe(false);
   expect(isSha256Hex(123)).toBe(false);
   expect(isSha256Hex(["0".repeat(64)])).toBe(false);
+});
+
+test("hex and storage's base64 checksum convert both ways, matching Node", () => {
+  for (const d of [new Uint8Array(), ascii("abc"), randomBytes(1000)]) {
+    const hex = node(d);
+    const b64 = createHash("sha256").update(d).digest("base64");
+    expect(sha256HexToBase64(hex)).toBe(b64);
+    expect(sha256Base64ToHex(b64)).toBe(hex);
+  }
+});
+
+test("sha256HexToBase64 refuses anything but a lowercase hex SHA-256", () => {
+  expect(() => sha256HexToBase64("A".repeat(64))).toThrow();
+  expect(() => sha256HexToBase64("0".repeat(63))).toThrow();
+});
+
+test("sha256Base64ToHex returns null for anything that isn't a base64 SHA-256", () => {
+  const sha1 = createHash("sha1").update("abc").digest("base64"); // 20 bytes: another algorithm's checksum
+  for (const bad of [undefined, null, "", sha1, "A".repeat(44), "A".repeat(43) + "!", `${"A".repeat(43)}=\n`, 42]) {
+    expect(sha256Base64ToHex(bad), String(bad)).toBeNull();
+  }
 });

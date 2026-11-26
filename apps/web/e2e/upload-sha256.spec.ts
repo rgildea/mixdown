@@ -3,12 +3,13 @@ import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { signIn } from "./mailpit";
-import { adminMixSha256, isFinishUpload, tamperAction } from "./tamper";
+import { adminMixSha256, isCreateUploadUrl, isFinishUpload, tamperAction } from "./tamper";
 import { wavHeader } from "./share";
 import { DEV } from "./users";
 import { openAddTrack } from "./projects";
 
-// SHA-256 of each upload, hashed in the browser (#170). The stored hash must equal the file's own SHA-256, computed
+// SHA-256 of each upload (#170). The browser hashes the file before the upload, the hash is signed into the upload URL,
+// storage checks the bytes against it, and the saved hash is storage's. It must equal the file's own SHA-256, computed
 // here by Node from the same bytes, for a new song (v1) and a new version (v2).
 const SONG_URL = /\/songs\/([0-9a-f-]{36})$/;
 const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");
@@ -19,12 +20,16 @@ function noiseWav(seconds: number): Buffer {
   return Buffer.concat([wavHeader(data.length, 2, 44100, 16), data]);
 }
 
-async function newSong(page: Page, file: { name: string; mimeType: string; buffer: Buffer }) {
+async function submit(page: Page, file: { name: string; mimeType: string; buffer: Buffer }) {
   await signIn(page, DEV);
   await openAddTrack(page);
   await page.getByLabel("Title").fill(`Hash ${Date.now()}`);
   await page.getByLabel("Mix").setInputFiles(file);
   await page.getByRole("button", { name: "Add track and upload" }).click();
+}
+
+async function newSong(page: Page, file: { name: string; mimeType: string; buffer: Buffer }) {
+  await submit(page, file);
   await expect(page).toHaveURL(SONG_URL, { timeout: 30_000 });
   return SONG_URL.exec(page.url())![1];
 }
@@ -51,9 +56,30 @@ test("an MP3 (hashed as bytes, not decoded audio) stores its file's SHA-256", as
   expect(await adminMixSha256(songId)).toEqual([{ version_number: 1, sha256: sha256(mp3) }]);
 });
 
-test("the server drops a malformed SHA-256 instead of storing it, and the upload still succeeds", async ({ page }) => {
-  // Uppercase: a real hash in the wrong form. The database CHECK would reject it too; the server must not send it.
-  await tamperAction(page, isFinishUpload, (a) => ({ ...a, sha256: (a.sha256 as string).toUpperCase() }));
-  const songId = await newSong(page, { name: "tampered.wav", mimeType: "audio/wav", buffer: noiseWav(2) });
-  expect(await adminMixSha256(songId)).toEqual([{ version_number: 1, sha256: null }]);
+const wav = () => ({ name: "tampered.wav", mimeType: "audio/wav", buffer: noiseWav(2) });
+
+test("createUploadUrl refuses a malformed SHA-256", async ({ page }) => {
+  // Uppercase: a real hash in the wrong form.
+  await tamperAction(page, isCreateUploadUrl, (a) => ({ ...a, sha256: (a.sha256 as string).toUpperCase() }));
+  await submit(page, wav());
+  await expect(page.getByText("Invalid upload.")).toBeVisible();
+});
+
+test("storage refuses bytes that don't match the signed SHA-256", async ({ page }) => {
+  // Same size and type, one byte changed: only the checksum can catch it. Also what a re-used URL would hit.
+  await page.route("http://127.0.0.1:55340/**", (route) => {
+    const body = route.request().postDataBuffer();
+    if (route.request().method() !== "PUT" || !body) return route.fallback();
+    const changed = Buffer.from(body);
+    changed[changed.length - 1] ^= 0xff;
+    return route.continue({ postData: changed });
+  });
+  await submit(page, wav());
+  await expect(page.getByText("The upload failed. Check your connection.")).toBeVisible();
+});
+
+test("finishUpload refuses a SHA-256 other than the one storage computed", async ({ page }) => {
+  await tamperAction(page, isFinishUpload, (a) => ({ ...a, sha256: "0".repeat(64) }));
+  await submit(page, wav());
+  await expect(page.getByText("The uploaded file doesn't match. Choose the file again.")).toBeVisible();
 });

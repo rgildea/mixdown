@@ -119,7 +119,7 @@ review_actions (id, submission_id null → review_submissions (on delete cascade
                 created_at,
                 foreign key (song_id, version_id) references mix_versions (song_id, id))  -- NO ACTION, as ADR 0015
 songs.approved_version_id   -- nullable, composite FK to mix_versions (song_id, id); written only by the functions
-mix_versions.sha256         -- hex, computed in the browser at upload (#170, unchanged from ADR 0015)
+mix_versions.sha256         -- hex; hashed in the browser before upload, signed into the upload URL and checked by storage (#170)
 ```
 - `review_submissions` and `review_actions` are **append-only** and written only by `security definer` functions
   (`public.submit_review(project_id, verdicts, note)`, `public.withdraw_approval(action_id)`,
@@ -208,3 +208,4 @@ mix_versions.sha256         -- hex, computed in the browser at upload (#170, unc
 | 2026-11-25 | A change request is open while the version it named is current (as approval); when the current version has both, Approved wins and the request shows beside it. | Claude review on PR #225 (2 low). |
 | 2026-11-25 | Status list adds "Approved · changes requested"; pgTAP case for an approval and a request on the same current version. | Claude review on PR #225 (1 low). |
 | 2026-11-25 | "Access to the project" is a project grant (ADR 0017); Ryan confirmed Approved wins when the current version has both an approval and a change request. | ADR 0017 (#89); Ryan in the approvals thread. |
+| 2026-11-26 | `mix_versions.sha256` is storage-verified: the browser hashes the file before the upload, the hash is signed into the presigned PUT (`x-amz-checksum-sha256`), storage refuses bytes that don't match, and `finishUpload` saves storage's checksum (HeadObject) only if it equals the signed one. A reused upload URL can only rewrite the same bytes. | Claude review on PR #245 (1 medium): a browser-supplied hash, or a file swapped through the still-valid URL, would let the record quote a hash of a different file. Ryan chose storage verification (2026-11-26, PR #245). |
