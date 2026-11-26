@@ -4,6 +4,13 @@ import {
   endSentence,
   approveAll,
   approvedCount,
+  canApproveAll,
+  EMPTY_REVIEW,
+  insertTime,
+  missingTrackNotes,
+  noteParts,
+  startAt,
+  TRACK_NOTE_MISSING,
   hasDraft,
   nameList,
   parseReview,
@@ -44,18 +51,56 @@ test("parseReview: refuses bad input", () => {
   expect(parseReview({ verdicts: [ok], name: "x".repeat(80) }).ok).toBe(true);
   expect(parseReview({ verdicts: [ok], note: "x".repeat(5001), name: "J" }).ok).toBe(false);
   expect(parseReview({ verdicts: [], note: "", name: "J" }).ok).toBe(false);
-  expect(parseReview({ verdicts: [{ ...ok, verdict: "request_changes" }], note: " ", name: "J" })).toEqual({
+  // A change request needs its own track note; the overall note doesn't stand in for it.
+  expect(parseReview({ verdicts: [{ ...ok, verdict: "request_changes" }], note: "overall", name: "J" })).toEqual({
     ok: false,
-    error: "Add a note: you asked for changes.",
+    error: TRACK_NOTE_MISSING,
+  });
+  expect(parseReview({ verdicts: [{ ...ok, verdict: "request_changes", note: "  " }], name: "J" }).ok).toBe(false);
+  expect(parseReview({ verdicts: [{ ...ok, verdict: "request_changes", note: 7 }], name: "J" }).ok).toBe(false);
+  expect(parseReview({ verdicts: [{ ...ok, verdict: "request_changes", note: "x".repeat(2001) }], name: "J" }).ok).toBe(false);
+  expect(parseReview({ verdicts: [{ ...ok, verdict: "request_changes", note: "x".repeat(2000) }], name: "J" }).ok).toBe(true);
+});
+
+test("parseReview: a change request keeps its trimmed track note; an approval's note is dropped", () => {
+  expect(
+    parseReview({
+      verdicts: [
+        { songId: S1, versionId: V1, verdict: "request_changes", note: " Vocal at 1:21 " },
+        { songId: S2, versionId: V2, verdict: "approve", note: "ignored" },
+      ],
+      name: "J",
+    }),
+  ).toEqual({
+    ok: true,
+    value: {
+      verdicts: [
+        { songId: S1, versionId: V1, verdict: "request_changes", note: "Vocal at 1:21" },
+        { songId: S2, versionId: V2, verdict: "approve" },
+      ],
+      note: null,
+      name: "J",
+    },
   });
 });
 
-test("reviewNoteError: empty review, and a note required for changes", () => {
-  expect(reviewNoteError([], "")).toMatch(/at least one track/);
+test("reviewNoteError: only an empty review; the overall note is optional", () => {
+  expect(reviewNoteError([], "")).toBe(EMPTY_REVIEW);
+  expect(reviewNoteError([], "  ")).toBe(EMPTY_REVIEW);
   expect(reviewNoteError([], "hi")).toBeNull();
-  expect(reviewNoteError([{ verdict: "approve" }], "")).toBeNull();
-  expect(reviewNoteError([{ verdict: "approve" }, { verdict: "request_changes" }], "")).toMatch(/note/);
-  expect(reviewNoteError([{ verdict: "request_changes" }], "fix it")).toBeNull();
+  expect(reviewNoteError([{ verdict: "request_changes" }], "")).toBeNull();
+});
+
+test("missingTrackNotes: change requests without a track note, in order", () => {
+  expect(
+    missingTrackNotes([
+      { songId: "a", verdict: "request_changes" },
+      { songId: "b", verdict: "request_changes", note: " fix " },
+      { songId: "c", verdict: "approve" },
+      { songId: "d", verdict: "request_changes", note: "   " },
+    ]),
+  ).toEqual(["a", "d"]);
+  expect(missingTrackNotes([])).toEqual([]);
 });
 
 test("reviewCounts, reviewSummary and approveAll", () => {
@@ -63,8 +108,25 @@ test("reviewCounts, reviewSummary and approveAll", () => {
   expect(c).toEqual({ approve: 1, requestChanges: 1, none: 1 });
   expect(reviewSummary(c)).toBe("Approve 1, request changes on 1.");
   expect(reviewSummary({ approve: 0, requestChanges: 2, none: 0 })).toBe("Request changes on 2.");
-  expect(reviewSummary({ approve: 0, requestChanges: 0, none: 3 })).toBe("No verdicts, just your note.");
-  expect(approveAll([S1, S2, "x"], { [S2]: "request_changes" })).toEqual({ [S1]: "approve", [S2]: "request_changes", x: "approve" });
+  expect(reviewSummary({ approve: 0, requestChanges: 0, none: 3 })).toBe("Just your note, no tracks reviewed.");
+});
+
+test("approveAll sets every reviewable track to Approve, Request changes included", () => {
+  expect(approveAll([S1, S2, "x"], { [S2]: "request_changes", other: "request_changes" })).toEqual({
+    [S1]: "approve",
+    [S2]: "approve",
+    x: "approve",
+    other: "request_changes",
+  });
+  expect(approveAll([], { [S1]: "request_changes" })).toEqual({ [S1]: "request_changes" });
+});
+
+test("canApproveAll: while any reviewable track isn't Approve", () => {
+  expect(canApproveAll([S1, S2], { [S1]: "approve" })).toBe(true);
+  expect(canApproveAll([S1, S2], { [S1]: "approve", [S2]: "request_changes" })).toBe(true);
+  expect(canApproveAll([S1, S2], { [S1]: "approve", [S2]: "approve" })).toBe(false);
+  expect(canApproveAll([S1], { [S1]: "approve", other: "request_changes" })).toBe(false);
+  expect(canApproveAll([], {})).toBe(false);
 });
 
 test("readDraft keeps only picks on a track's current version", () => {
@@ -76,6 +138,13 @@ test("readDraft keeps only picks on a track's current version", () => {
   expect(readDraft(null, {})).toEqual({ picks: {}, note: "" });
   expect(readDraft("{not json", {})).toEqual({ picks: {}, note: "" });
   expect(readDraft(JSON.stringify({ picks: { [S1]: { versionId: V1, verdict: "meh" } } }), { [S1]: V1 }).picks).toEqual({});
+  // A track note comes back with its pick (also on Approve, for Undo), cut to the limit; a non-text note is dropped.
+  const withNote = (note: unknown) =>
+    readDraft(JSON.stringify({ picks: { [S1]: { versionId: V1, verdict: "request_changes", note } } }), { [S1]: V1 }).picks[S1];
+  expect(withNote("Vocal")).toEqual({ versionId: V1, verdict: "request_changes", note: "Vocal" });
+  expect(withNote("x".repeat(2100))?.note).toHaveLength(2000);
+  expect(withNote(7)).toEqual({ versionId: V1, verdict: "request_changes" });
+  expect(withNote("")).toEqual({ versionId: V1, verdict: "request_changes" });
   expect(hasDraft({ picks: {}, note: " " })).toBe(false);
   expect(hasDraft({ picks: {}, note: "x" })).toBe(true);
   expect(hasDraft({ picks: { [S1]: { versionId: V1, verdict: "approve" } }, note: "" })).toBe(true);
@@ -142,4 +211,42 @@ test("endSentence never doubles a full stop", () => {
   expect(endSentence("Already approved by J.M.")).toBe("Already approved by J.M.");
   expect(endSentence("Already approved by Jo")).toBe("Already approved by Jo.");
   expect(endSentence("Hi!")).toBe("Hi!");
+});
+
+test("noteParts: times in a note, and what isn't one", () => {
+  expect(noteParts("Vocal buried at 1:21 and (3:02).")).toEqual([
+    { text: "Vocal buried at " },
+    { text: "1:21", ms: 81_000 },
+    { text: " and (" },
+    { text: "3:02", ms: 182_000 },
+    { text: ")." },
+  ]);
+  expect(noteParts("1:02:03")).toEqual([{ text: "1:02:03", ms: 3_723_000 }]);
+  expect(noteParts("0:00")).toEqual([{ text: "0:00", ms: 0 }]);
+  expect(noteParts("12:30")).toEqual([{ text: "12:30", ms: 750_000 }]);
+  // Not times: a seconds field past 59, one digit of seconds, glued to letters, a ratio, a clock with am/pm.
+  for (const t of ["1:60", "2:1", "v1:21", "1:21am", "3:2:1", "1:21:", "16:9x"]) expect(noteParts(t)).toEqual([{ text: t }]);
+  expect(noteParts("1:61:00")).toEqual([{ text: "1:61:00" }]);
+  // Past the track's end stays text.
+  expect(noteParts("at 4:13", 252_000)).toEqual([{ text: "at 4:13" }]);
+  expect(noteParts("at 4:12", 252_000)).toEqual([{ text: "at " }, { text: "4:12", ms: 252_000 }]);
+  expect(noteParts("")).toEqual([]);
+  expect(noteParts("no times")).toEqual([{ text: "no times" }]);
+});
+
+test("insertTime: at the cursor, spaced from the words around it", () => {
+  expect(insertTime("", 0, "1:21")).toEqual({ note: "1:21", cursor: 4 });
+  expect(insertTime("Vocal at", 8, "1:21")).toEqual({ note: "Vocal at 1:21", cursor: 13 });
+  expect(insertTime("Vocal at ", 9, "1:21")).toEqual({ note: "Vocal at 1:21", cursor: 13 });
+  expect(insertTime("buried", 0, "1:21")).toEqual({ note: "1:21 buried", cursor: 4 });
+  expect(insertTime("ab", 1, "0:05")).toEqual({ note: "a 0:05 b", cursor: 6 });
+  expect(insertTime("a  b", 2, "0:05")).toEqual({ note: "a 0:05 b", cursor: 6 });
+});
+
+test("startAt: ?t= in whole seconds", () => {
+  expect(startAt("81")).toBe(81_000);
+  expect(startAt(undefined)).toBeNull();
+  expect(startAt("0")).toBeNull();
+  for (const t of ["", "-5", "1.5", "1e3", "123456", "abc"]) expect(startAt(t)).toBeNull();
+  expect(startAt(["81", "90"])).toBeNull();
 });

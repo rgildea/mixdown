@@ -5,13 +5,13 @@ import { newProject } from "./projects";
 import { adminAddVersion, adminCreateSong, decodeSession, publicAuth } from "./tamper";
 import { DEV } from "./users";
 
-// Submit a review (#93, ADR 0020, mockup A): a verdict per track in the client's track sheet, one note, sent once.
+// Submit a review (#93, ADR 0020, mockup A): a verdict per track in the client's track sheet, a track note for each change request, sent once.
 // One approval counts per track version; a new mix puts a track back in review; withdraw promotes the next approval.
 
 const sheet = (page: Page) => page.getByRole("table", { name: "Tracks" });
-const row = (page: Page, title: string) => sheet(page).getByRole("row", { name: title });
+const row = (page: Page, title: string) => sheet(page).getByRole("row", { name: title, exact: true });
 const pick = (page: Page, title: string, verdict: "Approve" | "Request changes") =>
-  row(page, title).getByRole("group", { name: `Your verdict on ${title}` }).getByRole("button", { name: verdict, exact: true });
+  row(page, title).getByRole("group", { name: `Your review of ${title}` }).getByRole("button", { name: verdict, exact: true });
 const reviewCard = (page: Page) => page.getByRole("region", { name: "Your review" });
 
 async function addTrack(page: Page, projectPath: string, title: string) {
@@ -34,6 +34,7 @@ async function submitAs(page: Page, name: string) {
 }
 
 test("two guests review a 2-track project; a new mix, also approved, and withdraw", async ({ page, browser }) => {
+  test.slow(); // three browsers and two uploads in one story: past the default 30 s when workers share the machine
   const stamp = Date.now();
   const title = `Review ${stamp}`;
   const a = `Headlights ${stamp}`;
@@ -47,7 +48,7 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await panel.getByRole("button", { name: "Create share link" }).click();
   const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
 
-  // Guest 1: approve A, request changes on B. The note is required; picks survive a reload until submitted.
+  // Guest 1: approve A, request changes on B. B's track note is required; picks and notes survive a reload.
   const g1 = await clientPage(browser);
   await g1.page.goto(sharePath);
   await g1.page.getByRole("button", { name: "Listen" }).click();
@@ -55,14 +56,16 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await pick(g1.page, a, "Approve").click();
   await pick(g1.page, b, "Request changes").click();
   await expect(pick(g1.page, a, "Approve")).toHaveAttribute("aria-pressed", "true");
-  await expect(reviewCard(g1.page).getByTestId("review-counts")).toHaveText("1 approve1 request changes0 no verdict");
+  await expect(reviewCard(g1.page).getByTestId("review-counts")).toHaveText("1 approve1 request changes0 not reviewed");
   await reviewCard(g1.page).getByRole("button", { name: "Submit review" }).click();
-  await expect(reviewCard(g1.page).getByText("Add a note: you asked for changes.")).toBeVisible();
+  await expect(sheet(g1.page).getByText(`Say what should change on ${b}.`)).toBeVisible();
   await expect(g1.page.getByRole("dialog")).toHaveCount(0);
-  await reviewCard(g1.page).getByLabel(/Note to the studio/).fill("Vocal buried in the B chorus.");
+  const noteB = sheet(g1.page).getByLabel(`What should change on ${b}?`);
+  await expect(noteB).toBeFocused();
+  await noteB.fill("Vocal buried in the chorus at 0:01.");
   await g1.page.reload();
   await expect(pick(g1.page, b, "Request changes")).toHaveAttribute("aria-pressed", "true");
-  await expect(reviewCard(g1.page).getByLabel(/Note to the studio/)).toHaveValue("Vocal buried in the B chorus.");
+  await expect(sheet(g1.page).getByLabel(`What should change on ${b}?`)).toHaveValue("Vocal buried in the chorus at 0:01.");
   const d1 = await submitAs(g1.page, "J.M.");
   await expect(d1).toBeHidden();
   await expect(row(g1.page, a)).toContainText("Approved");
@@ -71,16 +74,22 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   // The studio sees status, the count and the note.
   await page.goto(projectPath);
   await expect(page.getByText("1 of 2 approved")).toBeVisible();
-  await expect(sheet(page).getByRole("row", { name: a }).getByTestId("track-status")).toContainText("Approved");
-  await expect(sheet(page).getByRole("row", { name: b }).getByTestId("track-status")).toContainText("Changes requested");
-  const latest = page.getByRole("region", { name: "Latest review" });
-  await expect(latest).toContainText("J.M.");
-  await expect(latest).toContainText("Vocal buried in the B chorus.");
+  await expect(sheet(page).getByRole("row", { name: a, exact: true }).getByTestId("track-status")).toContainText("Approved");
+  await expect(sheet(page).getByRole("row", { name: b, exact: true }).getByTestId("track-status")).toContainText("Changes requested");
+  await expect(page.getByRole("region", { name: "Latest review" })).toContainText("J.M.");
+  // B's track note sits under its row, and its time opens the track there.
+  const requestsB = sheet(page).getByRole("row", { name: `Change requests on ${b}` });
+  await expect(requestsB).toContainText("J.M.Vocal buried in the chorus at 0:01.");
+  await expect(requestsB.getByRole("link", { name: "0:01" })).toHaveAttribute("href", `/songs/${songB}?t=1`);
+  await requestsB.getByRole("link", { name: "0:01" }).click();
+  await expect.poll(() => page.evaluate(() => document.querySelector("audio")?.currentTime)).toBe(1);
+  await expect.poll(() => page.evaluate(() => document.querySelector("audio")?.paused)).toBe(true);
+  await page.goto(projectPath);
 
   // A new mix of B puts it back in review.
   await adminAddVersion(DEV, songB, 2);
   await page.reload();
-  await expect(sheet(page).getByRole("row", { name: b }).getByTestId("track-status")).toHaveText("In review");
+  await expect(sheet(page).getByRole("row", { name: b, exact: true }).getByTestId("track-status")).toHaveText("In review");
 
   // Guest 2: Approve all. A is already approved, so theirs is "also approved".
   const g2 = await clientPage(browser);
@@ -104,11 +113,24 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   // Guest 1 withdraws their approval of A: K.'s takes over, so A stays approved.
   await g1.page.reload();
   await expect(row(g1.page, a)).toContainText("Approved by J.M. · also K.");
-  // Back on the sheet, A (their own approval stands) has no toggle and Approve all skips it: only B, now v2, is filled.
+  // Back on the sheet, A (their own approval stands) has no toggle and Approve all skips it. Approve all turns B's
+  // Request changes into Approve; Undo puts it back, track note and all.
   await expect(row(g1.page, a)).toContainText("You approved this mix");
   await expect(pick(g1.page, a, "Approve")).toHaveCount(0);
+  await pick(g1.page, b, "Request changes").click();
+  await sheet(g1.page).getByLabel(`What should change on ${b}?`).fill("Still loud.");
   await sheet(g1.page).getByRole("button", { name: "Approve all" }).click();
-  await expect(reviewCard(g1.page).getByTestId("review-counts")).toHaveText("1 approve0 no verdict");
+  await expect(reviewCard(g1.page).getByTestId("review-counts")).toHaveText("1 approve0 not reviewed");
+  await expect(sheet(g1.page).getByText("All approved")).toBeVisible();
+  await sheet(g1.page).getByRole("button", { name: "Undo" }).click();
+  await expect(pick(g1.page, b, "Request changes")).toHaveAttribute("aria-pressed", "true");
+  await expect(sheet(g1.page).getByLabel(`What should change on ${b}?`)).toHaveValue("Still loud.");
+  await expect(sheet(g1.page).getByRole("button", { name: "Approve all" })).toBeEnabled();
+  // "Add the playhead time" is offered on the track that's playing: open B, and it puts the time into B's note.
+  await expect(sheet(g1.page).getByRole("button", { name: "Add the playhead time" })).toHaveCount(0);
+  await row(g1.page, b).getByRole("link", { name: b }).click();
+  await sheet(g1.page).getByRole("button", { name: "Add the playhead time" }).click();
+  await expect(sheet(g1.page).getByLabel(`What should change on ${b}?`)).toHaveValue("Still loud. 0:00");
   await row(g1.page, a).getByRole("button", { name: "Withdraw mine" }).click();
   await expect(row(g1.page, a)).toContainText("Approved by K.");
   await expect(row(g1.page, a).getByRole("button", { name: "Withdraw mine" })).toHaveCount(0);

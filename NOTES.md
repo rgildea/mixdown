@@ -1242,3 +1242,12 @@ covers approval emails). #169 and #93 note that new tables need explicit grants 
   only when open). In pgTAP every row shared one `now()`, so "earliest approval" was decided by random ids:
   `created_at` defaults to `clock_timestamp()`.
 - Production: the migration adds tables and a column only; it applies on merge (ADR 0018). Studio emails are #171.
+- **Asked (Ryan, review of the built sheet):** Approve all should also override Request changes, with an Undo; no
+  "verdict" in client copy; explore change requests per track. Mockups: X (comments), Y (a note per track), Z (tags);
+  Ryan picked Y, then A for the studio view (notes under the track's row, times link to the track at that point).
+  Built in the same PR (the migration hadn't merged): `review_actions.note` (required on change requests only), the
+  overall note optional, `project_review_status.requests`, `?t=` on the song page, "Add the playhead time". An
+  engineer-only list of open change requests across projects went to #229.
+- **AI got wrong:** "Add the playhead time" inserted at the start of the note (the button takes focus, and a remounted
+  textarea's cursor is 0); it now remembers the reviewer's last cursor, else the end. The long two-guest E2E story
+  passed alone but timed out at 30 s with 3 workers: marked `test.slow()`.

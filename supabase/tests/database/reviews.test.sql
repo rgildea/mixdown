@@ -3,7 +3,7 @@
 -- counts per version; Approved wins over an open request; withdraw; members-only table reads; definer-only writes.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(63);
+select plan(69);
 
 -- Fixtures: engineers Alice and Bob (separate studios); anonymous guests Carol, Dave (Night drive) and Erin (Bob's).
 select public.invite_user('alice@example.test'), public.invite_user('bob@example.test');
@@ -55,7 +55,8 @@ create function pg_temp.login_as(uid uuid) returns void language sql as $$
 $$;
 -- A one-verdict list.
 create function pg_temp.v1(song text, ver text, verdict text) returns jsonb language sql as $$
-  select jsonb_build_array(jsonb_build_object('song_id', song, 'version_id', ver, 'verdict', verdict));
+  select jsonb_build_array(jsonb_build_object('song_id', song, 'version_id', ver, 'verdict', verdict)
+    || case when verdict = 'request_changes' then jsonb_build_object('note', 'Fix it') else '{}'::jsonb end);
 $$;
 -- Status row of a song, as the logged-in user.
 create function pg_temp.approved_by(song uuid) returns text language sql as $$
@@ -88,17 +89,27 @@ select public.redeem_share_link('tok-rev-r-xxxxxxxxxxxxxxxxxxxxxxxxxxxx');
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select lives_ok($$ select public.submit_review('70000000-0000-0000-0000-000000000001',
   '[{"song_id":"71000000-0000-0000-0000-00000000000a","version_id":"72000000-0000-0000-0000-0000000000a1","verdict":"approve"},
-    {"song_id":"71000000-0000-0000-0000-00000000000b","version_id":"72000000-0000-0000-0000-0000000000b1","verdict":"request_changes"}]',
-  'Vocals buried on B', 'Carol') $$, 'a guest with a live grant submits a review approving the current version');
+    {"song_id":"71000000-0000-0000-0000-00000000000b","version_id":"72000000-0000-0000-0000-0000000000b1","verdict":"request_changes",
+     "note":"  Vocals buried on B  "}]',
+  null, 'Carol') $$, 'a guest with a live grant submits a review approving the current version');
 select is(pg_temp.approved_by('71000000-0000-0000-0000-00000000000a'), 'Carol', 'A is approved by Carol');
 select is(pg_temp.pointer('71000000-0000-0000-0000-00000000000a'), 1, 'the pointer cache is v1');
 select is(pg_temp.requested('71000000-0000-0000-0000-00000000000b'), array['Carol'], 'B has Carol''s open request');
+select is((select requests from public.project_review_status('70000000-0000-0000-0000-000000000001')
+           where song_id = '71000000-0000-0000-0000-00000000000b'),
+  '[{"name":"Carol","note":"Vocals buried on B"}]'::jsonb, 'the guest reads the request''s track note, trimmed');
 select is((select note from public.review_submissions), null, 'a guest reads no submission rows from the table');
 select is((select count(*)::int from public.review_actions), 0, 'a guest reads no action rows from the table');
 
 select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-000000000001',
-  pg_temp.v1('71000000-0000-0000-0000-00000000000c', '72000000-0000-0000-0000-0000000000c1', 'request_changes'), '  ', 'Carol') $$,
-  '22023', 'Add a note when you request changes', 'a change request without a note is refused');
+  '[{"song_id":"71000000-0000-0000-0000-00000000000c","version_id":"72000000-0000-0000-0000-0000000000c1","verdict":"request_changes","note":"  "}]',
+  'An overall note', 'Carol') $$,
+  '22023', 'Say what should change on each track you request changes on',
+  'a change request without its track note is refused, even with an overall note');
+select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-000000000001',
+  '[{"song_id":"71000000-0000-0000-0000-00000000000c","version_id":"72000000-0000-0000-0000-0000000000c1","verdict":"request_changes","note":7}]',
+  null, 'Carol') $$,
+  '22023', 'Say what should change on each track you request changes on', 'a track note that isn''t text is refused');
 select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-000000000001', '[]', null, 'Carol') $$,
   '22023', 'The review is empty', 'an empty review is refused');
 select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-000000000001',
@@ -146,6 +157,9 @@ select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-0000000
   '42501', 'Studio members record reviews for the client', 'a member (even one holding a grant) can''t use the guest function');
 select is((select count(*)::int from public.review_submissions), 2, 'members read their project''s submissions');
 select is((select count(*)::int from public.review_actions), 2, 'members read their songs'' actions');
+select is((select note from public.review_actions where action = 'request_changes'), 'Vocals buried on B',
+  'members read the change request''s track note');
+select is((select note from public.review_actions where action = 'approve'), null, 'an approval stores no track note');
 select is((select count(*)::int from public.project_review_status('70000000-0000-0000-0000-000000000001')), 3,
   'members read status for every track');
 select pg_temp.login_as('b2222222-2222-2222-2222-222222222222');
@@ -175,6 +189,10 @@ select throws_ok($$ update public.songs set approved_version_id = '72000000-0000
 select throws_ok($$ delete from public.review_actions $$, '42501', null, 'members can''t delete actions');
 select throws_ok($$ update public.review_submissions set note = 'x' $$, '42501', null, 'members can''t edit submissions');
 reset role;
+select throws_ok($$ update public.review_actions set note = null where action = 'request_changes' $$, '23514', null,
+  'a change request row can''t lose its track note (check)');
+select throws_ok($$ update public.review_actions set note = 'x' where action = 'approve' $$, '23514', null,
+  'an approval row can''t carry a track note (check)');
 select ok(pg_get_function_result('public.project_review_status(uuid)'::regprocedure) !~ '(actor_id|recorded_by)',
   'project_review_status never returns actor_id or recorded_by');
 

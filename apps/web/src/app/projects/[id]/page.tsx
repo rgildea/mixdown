@@ -14,8 +14,9 @@ import { DeleteProject } from "./delete-project";
 import { SharePanel } from "./share-panel";
 import { siteUrl } from "@/lib/site-url";
 import { getReviewStatus } from "@/lib/reviews";
+import { Fragment } from "react";
 import { approvedCount, nameList, trackStatus } from "@/lib/review-rules";
-import { StatusCell } from "@/components/review-status";
+import { ChangeRequests, StatusCell } from "@/components/review-status";
 import { LocalDate } from "@/components/local-date";
 
 // A project and its tracks (#199, approved mockup): the track sheet, Add track (the page's one primary action), Edit
@@ -30,7 +31,7 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[id]"
   const { data: project, error } = await supabase
     .from("projects")
     .select(
-      "id, title, artist, project_studio_notes (client_name), songs!songs_project_fkey (id, title, position, created_at, current_version_id, mix_versions!mix_versions_song_id_fkey (id, version_number, original_filename, size_bytes), comments!comments_song_id_fkey (count))",
+      "id, title, artist, project_studio_notes (client_name), songs!songs_project_fkey (id, title, position, created_at, current_version_id, mix_versions!mix_versions_song_id_fkey (id, version_number, original_filename, size_bytes, duration_ms), comments!comments_song_id_fkey (count))",
     )
     .eq("id", id)
     .eq("workspace_id", workspace.id)
@@ -67,6 +68,7 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[id]"
   ]);
   if (latest.error) throw latest.error;
   const statusOf = new Map(statusRows.map((r) => [r.song_id, trackStatus(r)]));
+  const requestsOf = new Map(statusRows.map((r) => [r.song_id, r.requests ?? []]));
   const approved = approvedCount(tracks.map((t) => statusOf.get(t.id) ?? trackStatus(undefined)));
   const review = latest.data;
   const titleOf = new Map(tracks.map((t) => [t.id, t.title]));
@@ -123,8 +125,10 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[id]"
               {tracks.map((t, i) => {
                 const current = currentVersion(t.mix_versions, t.current_version_id);
                 const status = statusOf.get(t.id) ?? trackStatus(undefined);
+                const requests = requestsOf.get(t.id) ?? [];
                 return (
-                  <tr key={t.id} aria-label={t.title} className="border-t border-line first:border-t-0 align-baseline">
+                  <Fragment key={t.id}>
+                  <tr aria-label={t.title} className="border-t border-line first:border-t-0 align-baseline">
                     <td className="px-4 py-2.5 font-mono text-sm text-subtle">{trackNumber(i)}</td>
                     <td className="min-w-0 px-4 py-2.5">
                       <Link
@@ -159,6 +163,16 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[id]"
                     </td>
                     <td className="px-4 py-2.5 font-mono text-sm text-subtle max-sm:hidden">{comments(t)}</td>
                   </tr>
+                  {requests.length > 0 && (
+                    // What the client asked to change on this version (option A, 2026-11-26): a to-do list per track.
+                    <tr aria-label={`Change requests on ${t.title}`}>
+                      <td className="max-sm:hidden" />
+                      <td colSpan={4} className="px-4 pb-3 max-sm:pl-4">
+                        <ChangeRequests songId={t.id} requests={requests} durationMs={current?.duration_ms ?? null} />
+                      </td>
+                    </tr>
+                  )}
+                  </Fragment>
                 );
               })}
             </tbody>

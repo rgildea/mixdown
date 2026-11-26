@@ -26,7 +26,7 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/project
   const supabase = await createClient();
   const { error } = await supabase.rpc("submit_review", {
     p_project_id: projectId,
-    p_verdicts: verdicts.map((v) => ({ song_id: v.songId, version_id: v.versionId, verdict: v.verdict })),
+    p_verdicts: verdicts.map((v) => ({ song_id: v.songId, version_id: v.versionId, verdict: v.verdict, note: v.note })),
     p_note: note ?? "",
     p_display_name: name,
   });

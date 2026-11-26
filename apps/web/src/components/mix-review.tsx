@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { createContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { Button, ButtonLink, Card, cx, ErrorText, Input, Switch } from "@/components/ui";
 import { WaveformPlayer } from "@/components/waveform-player";
 import { useFreshAudioUrl } from "@/components/use-fresh-audio-url";
@@ -101,7 +101,12 @@ type Props = {
   between?: React.ReactNode;
   /** Studio only (#91): version numbers without a usable measurement, which keep loudness matching off. */
   unmeasured?: { unmeasured: number[]; silent: number[] };
+  /** Where the playhead starts (`?t=` seconds, from a time in a change request), once the audio can seek. */
+  startMs?: number | null;
 };
+
+/** The playhead, for what's rendered `between` (the review sheet's "Add 1:21" in a track note). */
+export const PlayheadContext = createContext<{ now: () => number } | null>(null);
 
 /**
  * The player plus timestamped comments (#46), for one version of the song at a time (#87).
@@ -128,6 +133,7 @@ export function MixReview({
   postVariant,
   between,
   unmeasured,
+  startMs,
 }: Props) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
@@ -187,6 +193,21 @@ export function MixReview({
   const ids = { text: useId(), name: useId(), hint: useId() };
 
   const playheadMs = () => Math.floor((audioRef.current?.currentTime ?? 0) * 1000);
+  const playhead = useMemo(() => ({ now: () => Math.floor((audioRef.current?.currentTime ?? 0) * 1000) }), []);
+
+  // `?t=`: move the playhead there once, as soon as the audio knows its length. It never starts playback.
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio || !startMs) return;
+    const go = () => {
+      audio.currentTime = startMs / 1000;
+    };
+    if (audio.readyState >= 1) go();
+    else {
+      audio.addEventListener("loadedmetadata", go, { once: true });
+      return () => audio.removeEventListener("loadedmetadata", go);
+    }
+  }, [startMs]);
 
   // Any seek while a draft is open moves the draft to the new time. Playback alone fires no "seeking".
   const draftingRef = useRef(drafting);
@@ -499,7 +520,7 @@ export function MixReview({
         </form>
       </Card>
 
-      {between}
+      {between && <PlayheadContext value={playhead}>{between}</PlayheadContext>}
 
       <Card aria-label="Comments">
         <div className="flex items-center justify-between gap-3">

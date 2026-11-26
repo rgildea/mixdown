@@ -28,8 +28,8 @@ The positioning was rewritten with this ADR (`docs/positioning.md`). The compari
 
 ## Decision
 **One kind of link. Anyone who opens it can listen, comment, and submit a review, with no sign-in. A review covers the
-whole project: a verdict per track (Approve, Request changes, or none) and one overall note, submitted together and
-recorded per song version.** Comments still post live (ADR 0013); only the verdicts and the note wait for Submit.
+whole project: a verdict per track (Approve, Request changes, or none), a note on each track marked Request changes,
+and an optional overall note, submitted together and recorded per song version.** Comments still post live (ADR 0013); only the verdicts and the note wait for Submit.
 
 ### Who can act
 - Any session with an active grant on the song (a share-link guest, `song_access`, ADR 0005) **that is not a member
@@ -49,9 +49,9 @@ recorded per song version.** Comments still post live (ADR 0013); only the verdi
 ### Submitting a review
 - The project review page lists the project's tracks, each at its **current** version (#90). For each, the reviewer
   picks **Approve**, **Request changes**, or nothing (the default); any number of tracks can get a verdict in one
-  review. **Approve all** is a shortcut that sets every track without a verdict to Approve, changeable before
-  submitting. One **overall note** goes with the review; it is optional, and required when any track is marked Request
-  changes. Verdicts and note stay in the page (kept in the browser so a reload doesn't lose them) until the reviewer
+  review. **Approve all** is a shortcut that sets every track to Approve (Request changes included), with an Undo that
+  restores the picks it replaced, changeable before submitting. A track marked Request changes needs a **track note**
+  (what should change on it, up to 2,000 characters). One **overall note** on the project as a whole is optional. Verdicts and note stay in the page (kept in the browser so a reload doesn't lose them) until the reviewer
   presses **Submit review**; nothing is sent before. Layout is decided in #93's mockups.
 - The confirm step summarises the review ("Approve 3, request changes on 1") and names tracks already approved by
   someone else ("Track 2 is already approved by J.; your approval is recorded as also approved").
@@ -104,7 +104,7 @@ recorded per song version.** Comments still post live (ADR 0013); only the verdi
 ### Data
 ```sql
 review_submissions (id, project_id → projects (on delete cascade),
-                    note null,              -- the overall note (required when any verdict is request_changes)
+                    note null,              -- the optional overall note, on the project as a whole
                     actor_id → auth.users, display_name,
                     recorded_by null → auth.users,   -- set when a member records the review for the client
                     created_at)
@@ -115,6 +115,7 @@ review_actions (id, submission_id null → review_submissions (on delete cascade
                 actor_id → auth.users,      -- the session that acted (guest or member)
                 display_name,               -- typed by the guest, or the client's name typed by the member
                 recorded_by null → auth.users,  -- set only when a member records or withdraws for the client
+                note null,                  -- the track note: required on request_changes rows, null otherwise
                 file_sha256 null,           -- the version's hash at the time (#170)
                 created_at,
                 foreign key (song_id, version_id) references mix_versions (song_id, id))  -- NO ACTION, as ADR 0015
@@ -181,7 +182,7 @@ mix_versions.sha256         -- hex, computed in the browser at upload (#170, unc
   song of another project, and a granted song passed with a foreign `project_id` are refused; approve v3, approve v4,
   make v3 current → the track is approved and the pointer is v4; approve v3, request changes on v4, make v3 current → approved,
   with no open request; with v4 current, A approves v4 and B requests changes on v4 (and in the other order) →
-  Approved, with B's request still reported open; a request_changes verdict without a note, and an empty review, are refused;
+  Approved, with B's request still reported open; a request_changes verdict without its track note, and an empty review, are refused;
   a guest of another song, a revoked guest and `anon` can't act; a member can't submit a review without the record path, and
   the record path stores `recorded_by`; withdraw of a named approval works for the guest who made it and for a member, and for no one else; with two
   approvals of one version, the earlier counts and withdrawing it promotes the later one, and withdrawing the newer of two versions' approvals moves the
@@ -209,3 +210,4 @@ mix_versions.sha256         -- hex, computed in the browser at upload (#170, unc
 | 2026-11-25 | Status list adds "Approved · changes requested"; pgTAP case for an approval and a request on the same current version. | Claude review on PR #225 (1 low). |
 | 2026-11-25 | "Access to the project" is a project grant (ADR 0017); Ryan confirmed Approved wins when the current version has both an approval and a change request. | ADR 0017 (#89); Ryan in the approvals thread. |
 | 2026-11-26 | Built (#93): the read function is `project_review_status(project_id)`, one row per track, so a review page makes one call; `submit_review` takes the display name as an argument; `file_sha256` stays null until #170; stale versions raise SQLSTATE `MX409`; `record_review_for_client` and studio emails stay in #178 and #171. | Building #93 (PR for #93). |
+| 2026-11-26 | A change request carries its own **track note** (`review_actions.note`, required on `request_changes` rows only) and the overall note becomes optional; Approve all also overrides Request changes, with Undo; `project_review_status` returns each open request's note. How the studio sees track notes is decided in #93's mockups. | Ryan's review of the built sheet (option Y, 2026-11-26): a note per track reads as a to-do list for the studio. |

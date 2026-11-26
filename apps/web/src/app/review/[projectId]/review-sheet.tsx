@@ -1,13 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { Fragment, use, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { Alert, Button, ErrorText, Input, Tag, cx } from "@/components/ui";
 import { formatDuration } from "@/lib/waveform-rules";
 import { trackNumber } from "@/lib/project-rules";
 import {
   approveAll,
+  canApproveAll,
   draftKey,
+  insertTime,
+  missingTrackNotes,
   endSentence,
   hasDraft,
   nameList,
@@ -18,6 +21,7 @@ import {
   reviewNoteError,
   reviewSummary,
   trackStatus,
+  TRACK_NOTE_MAX,
   type Draft,
   type ReviewStatusRow,
   type TrackStatus,
@@ -25,6 +29,8 @@ import {
 } from "@/lib/review-rules";
 import type { ReviewResult } from "@/lib/reviews";
 import { StatusCell } from "@/components/review-status";
+import { PlayheadContext } from "@/components/mix-review";
+import { formatTimecode } from "@/lib/comment-rules";
 
 export type ReviewTrack = {
   id: string;
@@ -102,10 +108,92 @@ function VerdictToggle({ title, value, onChange }: { title: string; value: Verdi
     </button>
   );
   return (
-    <span role="group" aria-label={`Your verdict on ${title}`} className="inline-flex gap-0.5 rounded-control bg-surface-sunken p-0.5 ring-1 ring-line-strong ring-inset">
+    <span role="group" aria-label={`Your review of ${title}`} className="inline-flex gap-0.5 rounded-control bg-surface-sunken p-0.5 ring-1 ring-line-strong ring-inset">
       {opt("approve", "Approve", "bg-success-surface text-success ring-success-line")}
       {opt("request_changes", "Request changes", "bg-danger-surface text-danger-strong ring-danger-line")}
     </span>
+  );
+}
+
+/**
+ * What should change on a track marked Request changes (option Y, 2026-11-26). Required for that track. On the track
+ * that's playing, "Add 1:21" puts the playhead time into the note at the cursor.
+ */
+function TrackNote({
+  id,
+  title,
+  value,
+  onChange,
+  canAddTime,
+  missing,
+}: {
+  id: string;
+  title: string;
+  value: string;
+  onChange: (note: string) => void;
+  canAddTime: boolean;
+  missing: boolean;
+}) {
+  const playhead = use(PlayheadContext);
+  const ref = useRef<HTMLTextAreaElement>(null);
+  // Where the reviewer last left the cursor in this note (the button takes focus); at the end until they place it.
+  const caret = useRef<number | null>(null);
+  const errId = useId();
+  // The label shows the time as of the last render; the click reads the playhead fresh.
+  function addTime() {
+    const el = ref.current;
+    if (!el || !playhead) return;
+    const at = Math.min(caret.current ?? value.length, value.length);
+    const next = insertTime(value, at, formatTimecode(playhead.now()));
+    onChange(next.note.slice(0, TRACK_NOTE_MAX));
+    caret.current = next.cursor;
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(next.cursor, next.cursor);
+    });
+  }
+  return (
+    <div className="flex flex-col gap-1.5">
+      <textarea
+        ref={ref}
+        id={id}
+        rows={2}
+        maxLength={TRACK_NOTE_MAX}
+        value={value}
+        aria-label={`What should change on ${title}?`}
+        placeholder={`What should change on ${title}?`}
+        aria-invalid={missing ? true : undefined}
+        aria-describedby={missing ? errId : undefined}
+        onChange={(e) => {
+          caret.current = e.target.selectionStart;
+          onChange(e.target.value);
+        }}
+        onSelect={(e) => {
+          caret.current = e.currentTarget.selectionStart;
+        }}
+        className={cx(
+          "min-h-11 w-full rounded-control border bg-surface px-2.5 py-2 text-sm text-foreground placeholder:text-faint hover:border-line-active focus-visible:border-focus-ring focus-visible:outline-offset-0",
+          missing ? "border-danger" : "border-line-strong",
+        )}
+      />
+      {canAddTime && playhead && (
+        <span className="flex flex-wrap items-center gap-x-3 text-xs text-subtle">
+          <button
+            type="button"
+            onClick={addTime}
+            className="cursor-pointer text-accent-text underline decoration-accent-line underline-offset-4"
+          >
+            Add the playhead time
+          </button>
+          puts the time you&apos;re listening at into your note
+        </span>
+      )}
+      {missing && (
+        <span id={errId}>
+          <ErrorText>Say what should change on {title}.</ErrorText>
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -131,7 +219,8 @@ function statusLine(s: TrackStatus): { text: string; tone: "success" | "danger" 
 
 /**
  * The client's track sheet with their review (#93, mockup A; the sheet is #20's). Each track with a mix gets an
- * Approve / Request changes toggle; "Approve all" fills the rest. The review card below holds the note and Submit
+ * Approve / Request changes toggle; "Approve all" sets every track to Approve, with Undo. A track marked Request changes
+ * opens its track note under the row (option Y). The review card below holds the optional overall note and Submit
  * review. Nothing is sent until the reviewer confirms; then the sheet shows each track's status. A one-track project
  * shows no sheet: the toggle sits in the review card.
  */
@@ -172,14 +261,31 @@ export function ReviewSheet({
     [draft, mine],
   );
   const save = (next: Draft) => writeRaw(key, hasDraft(next) ? JSON.stringify(next) : null);
+  // Track notes stay with the pick even when it flips to Approve, so Undo (or flipping back) brings them back.
   const setPicks = (next: Record<string, Verdict | undefined>) => {
     const out: Draft["picks"] = {};
     for (const t of tracks) {
       const v = next[t.id];
-      if (v && t.currentVersionId && !mine.has(t.id)) out[t.id] = { versionId: t.currentVersionId, verdict: v };
+      const note = draft.picks[t.id]?.note;
+      if (v && t.currentVersionId && !mine.has(t.id)) out[t.id] = { versionId: t.currentVersionId, verdict: v, ...(note ? { note } : {}) };
     }
     save({ picks: out, note: draft.note });
   };
+  const trackNote = (id: string) => draft.picks[id]?.note ?? "";
+  const setTrackNote = (id: string, note: string) => {
+    const p = draft.picks[id];
+    if (!p) return;
+    setMissing((m) => (m.has(id) ? new Set([...m].filter((x) => x !== id)) : m));
+    save({ picks: { ...draft.picks, [id]: { ...p, note } }, note: draft.note });
+  };
+  // Undo for Approve all: the picks it replaced, until the reviewer changes a track themselves.
+  const [undo, setUndo] = useState<Draft["picks"] | null>(null);
+  const pick = (id: string, v: Verdict | undefined) => {
+    setUndo(null);
+    setPicks({ ...picks, [id]: v });
+  };
+  // Tracks marked Request changes whose note was empty on Submit.
+  const [missing, setMissing] = useState<Set<string>>(new Set());
 
   const [sent, setSent] = useState<string | null>(null); // the name it went out under, once submitted
   const [error, setError] = useState<string | null>(null);
@@ -191,7 +297,8 @@ export function ReviewSheet({
   const [confirming, setConfirming] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
-  const ids = { note: useId(), noteHint: useId(), title: useId(), name: useId() };
+  const ids = { note: useId(), noteHint: useId(), title: useId(), name: useId(), trackNote: useId() };
+  const noteId = (songId: string) => `${ids.trackNote}-${songId}`;
 
   const counts = reviewCounts(reviewable, picks);
   const chosen = tracks.filter((t) => picks[t.id]);
@@ -207,9 +314,15 @@ export function ReviewSheet({
   }, [dirty]);
 
   function submit() {
-    const problem = reviewNoteError(chosen.map((t) => ({ verdict: picks[t.id]! })), draft.note);
-    setNoteError(problem);
     setError(null);
+    const gaps = missingTrackNotes(chosen.map((t) => ({ songId: t.id, verdict: picks[t.id]!, note: trackNote(t.id) })));
+    setMissing(new Set(gaps));
+    if (gaps.length) {
+      document.getElementById(noteId(gaps[0]))?.focus();
+      return;
+    }
+    const problem = reviewNoteError(chosen, draft.note);
+    setNoteError(problem);
     if (problem) {
       noteRef.current?.focus();
       return;
@@ -226,7 +339,12 @@ export function ReviewSheet({
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
-            verdicts: chosen.map((t) => ({ songId: t.id, versionId: draft.picks[t.id].versionId, verdict: picks[t.id] })),
+            verdicts: chosen.map((t) => ({
+              songId: t.id,
+              versionId: draft.picks[t.id].versionId,
+              verdict: picks[t.id],
+              ...(picks[t.id] === "request_changes" ? { note: trackNote(t.id).trim() } : {}),
+            })),
             note: draft.note,
             name: name.trim(),
           }),
@@ -236,6 +354,7 @@ export function ReviewSheet({
         if (body.ok) {
           setRows(body.status);
           setSent(name.trim());
+          setUndo(null);
           writeRaw(key, null);
           return;
         }
@@ -271,20 +390,38 @@ export function ReviewSheet({
   }
 
   const reviewing = canReview && sent === null;
-  const canApproveAll = reviewable.some((id) => !picks[id]);
-  const approveAllButton = (className?: string) => (
-    <button
-      type="button"
-      onClick={() => setPicks(approveAll(reviewable, picks))}
-      disabled={!canApproveAll}
-      className={cx(
-        "cursor-pointer font-sans text-xs text-accent-text underline decoration-accent-line underline-offset-4 disabled:cursor-default disabled:opacity-50",
-        className,
-      )}
-    >
-      Approve all
-    </button>
-  );
+  const approveAllButton = (className?: string) =>
+    undo ? (
+      <span className={cx("inline-flex items-center gap-2.5 font-sans text-xs", className)}>
+        <span className="text-success">All approved</span>
+        <button
+          type="button"
+          onClick={() => {
+            save({ picks: undo, note: draft.note });
+            setUndo(null);
+          }}
+          className="cursor-pointer text-muted underline decoration-line-active underline-offset-4"
+        >
+          Undo
+        </button>
+      </span>
+    ) : (
+      <button
+        type="button"
+        onClick={() => {
+          setUndo(draft.picks);
+          setMissing(new Set());
+          setPicks(approveAll(reviewable, picks));
+        }}
+        disabled={!canApproveAll(reviewable, picks)}
+        className={cx(
+          "cursor-pointer font-sans text-xs text-accent-text underline decoration-accent-line underline-offset-4 disabled:cursor-default disabled:opacity-50",
+          className,
+        )}
+      >
+        Approve all
+      </button>
+    );
   const withdrawLink = (row: ReviewStatusRow | undefined) =>
     row?.my_approval_id ? (
       <Button variant="danger-link" className="text-xs" disabled={pending} onClick={() => withdraw(row.my_approval_id!)}>
@@ -320,7 +457,7 @@ export function ReviewSheet({
               (mine.has(t.id) ? (
                 <YouApproved />
               ) : (
-                <VerdictToggle title={t.title} value={picks[t.id]} onChange={(v) => setPicks({ ...picks, [t.id]: v })} />
+                <VerdictToggle title={t.title} value={picks[t.id]} onChange={(v) => pick(t.id, v)} />
               ));
             const statusCell = (
               <span className="flex flex-wrap items-center gap-1.5">
@@ -328,9 +465,10 @@ export function ReviewSheet({
                 {withdrawLink(row)}
               </span>
             );
+            const asking = reviewing && playable && picks[t.id] === "request_changes";
             return (
+              <Fragment key={t.id}>
               <tr
-                key={t.id}
                 aria-current={isOpen ? "true" : undefined}
                 aria-label={t.title}
                 className={cx(
@@ -382,6 +520,22 @@ export function ReviewSheet({
                   {!playable ? (reviewing && <span className="text-xs text-faint">Nothing to review</span>) : reviewing ? verdict : statusCell}
                 </td>
               </tr>
+              {asking && (
+                <tr className={cx(isOpen && "bg-accent-surface shadow-[inset_3px_0_0_var(--primary)]")}>
+                  <td />
+                  <td colSpan={3} className="px-4 pb-3 max-sm:pl-0">
+                    <TrackNote
+                      id={noteId(t.id)}
+                      title={t.title}
+                      value={trackNote(t.id)}
+                      onChange={(n) => setTrackNote(t.id, n)}
+                      canAddTime={isOpen}
+                      missing={missing.has(t.id)}
+                    />
+                  </td>
+                </tr>
+              )}
+              </Fragment>
             );
           })}
         </tbody>
@@ -417,14 +571,14 @@ export function ReviewSheet({
               <span className="flex flex-wrap gap-x-2.5 text-sm text-subtle" data-testid="review-counts">
                 {counts.approve > 0 && <span className="font-medium text-success">{counts.approve} approve</span>}
                 {counts.requestChanges > 0 && <span className="font-medium text-danger">{counts.requestChanges} request changes</span>}
-                <span>{counts.none} no verdict</span>
+                <span>{counts.none} not reviewed</span>
               </span>
             )}
           </div>
           {singleTrack?.currentVersionId && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-control bg-surface-sunken px-3 py-2.5">
               <span className="text-sm font-medium">
-                Your verdict{" "}
+                This mix{" "}
                 <span className="font-mono font-normal text-subtle">v{singleTrack.currentVersionNumber}</span>
                 {(() => {
                   const line = statusLine(trackStatus(status.get(singleTrack.id)));
@@ -437,13 +591,23 @@ export function ReviewSheet({
                   {withdrawLink(status.get(singleTrack.id))}
                 </span>
               ) : (
-                <VerdictToggle title={singleTrack.title} value={picks[singleTrack.id]} onChange={(v) => setPicks({ ...picks, [singleTrack.id]: v })} />
+                <VerdictToggle title={singleTrack.title} value={picks[singleTrack.id]} onChange={(v) => pick(singleTrack.id, v)} />
               )}
             </div>
           )}
+          {singleTrack?.currentVersionId && picks[singleTrack.id] === "request_changes" && (
+            <TrackNote
+              id={noteId(singleTrack.id)}
+              title={singleTrack.title}
+              value={trackNote(singleTrack.id)}
+              onChange={(n) => setTrackNote(singleTrack.id, n)}
+              canAddTime
+              missing={missing.has(singleTrack.id)}
+            />
+          )}
           <div className="flex flex-col gap-1">
             <label htmlFor={ids.note} className="text-sm font-medium">
-              Note to the studio <span className="font-normal text-subtle">(required when you request changes)</span>
+              Note to the studio <span className="font-normal text-subtle">(optional)</span>
             </label>
             <textarea
               ref={noteRef}
@@ -451,7 +615,7 @@ export function ReviewSheet({
               rows={3}
               maxLength={NOTE_MAX}
               value={draft.note}
-              placeholder="What should change? Point to comments if it helps."
+              placeholder="Anything about the project as a whole?"
               aria-invalid={noteError ? true : undefined}
               onChange={(e) => {
                 setNoteError(null);
@@ -514,7 +678,7 @@ export function ReviewSheet({
           </h2>
           <p className="text-sm text-muted">
             {reviewSummary(counts)}
-            {counts.none > 0 && counts.none < reviewable.length && !single && ` ${nameList(tracks.filter((t) => reviewable.includes(t.id) && !picks[t.id]).map((t) => t.title))} ${counts.none === 1 ? "gets" : "get"} no verdict.`}
+            {counts.none > 0 && counts.none < reviewable.length && !single && ` ${nameList(tracks.filter((t) => reviewable.includes(t.id) && !picks[t.id]).map((t) => t.title))} ${counts.none === 1 ? "isn't" : "aren't"} reviewed.`}
           </p>
           {chosen.length > 0 && (
             <ul className="flex flex-col rounded-control border border-line text-sm" aria-label="Verdicts">
@@ -532,6 +696,9 @@ export function ReviewSheet({
                       )}
                     </span>
                     {picks[t.id] === "approve" ? <Tag tone="success">Approve</Tag> : <Tag tone="danger">Request changes</Tag>}
+                    {picks[t.id] === "request_changes" && (
+                      <span className="col-start-2 col-end-4 line-clamp-3 text-xs text-muted">{trackNote(t.id).trim()}</span>
+                    )}
                   </li>
                 );
               })}

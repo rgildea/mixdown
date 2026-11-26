@@ -133,14 +133,14 @@ isOneToOne: false
                   ]
                 },"review_actions": {
                   Row: {
-                    "action": string,"actor_id": string,"created_at": string,"display_name": string,"file_sha256": string | null,"id": string,"recorded_by": string | null,"song_id": string,"submission_id": string | null,"version_id": string,"withdraws_action_id": string | null
+                    "action": string,"actor_id": string,"created_at": string,"display_name": string,"file_sha256": string | null,"id": string,"note": string | null,"recorded_by": string | null,"song_id": string,"submission_id": string | null,"version_id": string,"withdraws_action_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "action": string,"actor_id": string,"created_at"?: string,"display_name": string,"file_sha256"?: string | null,"id"?: string,"recorded_by"?: string | null,"song_id": string,"submission_id"?: string | null,"version_id": string,"withdraws_action_id"?: string | null
+                    "action": string,"actor_id": string,"created_at"?: string,"display_name": string,"file_sha256"?: string | null,"id"?: string,"note"?: string | null,"recorded_by"?: string | null,"song_id": string,"submission_id"?: string | null,"version_id": string,"withdraws_action_id"?: string | null
                   }
                   Update: {
-                    "action"?: string,"actor_id"?: string,"created_at"?: string,"display_name"?: string,"file_sha256"?: string | null,"id"?: string,"recorded_by"?: string | null,"song_id"?: string,"submission_id"?: string | null,"version_id"?: string,"withdraws_action_id"?: string | null
+                    "action"?: string,"actor_id"?: string,"created_at"?: string,"display_name"?: string,"file_sha256"?: string | null,"id"?: string,"note"?: string | null,"recorded_by"?: string | null,"song_id"?: string,"submission_id"?: string | null,"version_id"?: string,"withdraws_action_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -348,7 +348,7 @@ isOneToOne: false
                            },
 "project_review_status":
 { Args: { "p_project_id": string }; Returns: {
-              "also_approved": (string)[],"approved_by": string,"approved_version_number": number,"current_version_id": string,"current_version_number": number,"my_approval_id": string,"requested_by": (string)[],"song_id": string
+              "also_approved": (string)[],"approved_by": string,"approved_version_number": number,"current_version_id": string,"current_version_number": number,"my_approval_id": string,"requested_by": (string)[],"requests": Json,"song_id": string
             }[]
                            },
 "redeem_share_link":

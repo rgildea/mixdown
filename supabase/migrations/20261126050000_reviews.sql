@@ -1,5 +1,6 @@
 -- Submitted reviews (ADR 0020, #93). Anyone with the project's link submits a review: a verdict per track (approve,
--- request changes, or none) and one overall note, recorded per song version.
+-- request changes, or none), a note for each track they request changes on (what should change), and an optional note
+-- on the project as a whole, recorded per song version.
 --
 -- * review_submissions (one row per submitted review) and review_actions (one row per verdict, plus withdraw rows) are
 --   append-only and written ONLY by the security definer functions below. No insert, update or delete grant for anyone.
@@ -33,11 +34,13 @@ create table public.review_actions (
   actor_id            uuid not null references auth.users (id),
   display_name        text not null check (display_name = btrim(display_name) and char_length(display_name) between 1 and 80),
   recorded_by         uuid references auth.users (id),
+  note                text check (note is null or (note = btrim(note) and char_length(note) between 1 and 2000)),
   file_sha256         text,                                         -- the version's hash at the time, once #170 lands
   created_at          timestamptz not null default clock_timestamp(),  -- orders approvals within one transaction too
   foreign key (song_id, version_id) references public.mix_versions (song_id, id),  -- NO ACTION, as ADR 0015
   check ((action = 'withdraw') = (submission_id is null)),
-  check ((action = 'withdraw') = (withdraws_action_id is not null))
+  check ((action = 'withdraw') = (withdraws_action_id is not null)),
+  check ((action = 'request_changes') = (note is not null))         -- a change request says what should change
 );
 create index review_actions_song_idx on public.review_actions (song_id, version_id, created_at);
 create index review_actions_submission_idx on public.review_actions (submission_id);
@@ -84,10 +87,12 @@ $$;
 revoke all on function private.recompute_approved_version(uuid) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- Submit a review. verdicts: [{"song_id": uuid, "version_id": uuid, "verdict": "approve" | "request_changes"}, ...]
+-- Submit a review. verdicts: [{"song_id": uuid, "version_id": uuid, "verdict": "approve" | "request_changes",
+-- "note": text (required for request_changes, what should change on that track; ignored for approve)}, ...]
 -- Refused whole (nothing written) when: no session (42501); the caller is a studio member of the project (42501, they
 -- use the record path, #178); no live grant on the project (42501); a verdict names a song outside the project (42501);
--- an unknown verdict, a repeated song, a bad name (22023); an empty review or a change request without a note (22023);
+-- an unknown verdict, a repeated song, a bad name (22023); an empty review or a change request without its track note
+-- (22023); the overall note is optional;
 -- any version that is no longer the song's current one ('MX409', the reviewer reloads).
 create function public.submit_review(p_project_id uuid, p_verdicts jsonb, p_note text, p_display_name text)
 returns uuid
@@ -133,8 +138,11 @@ begin
   if jsonb_array_length(vs) = 0 and nt is null then
     raise exception 'The review is empty' using errcode = '22023';
   end if;
-  if nt is null and exists (select 1 from jsonb_array_elements(vs) e where e ->> 'verdict' = 'request_changes') then
-    raise exception 'Add a note when you request changes' using errcode = '22023';
+  if exists (select 1 from jsonb_array_elements(vs) e
+             where e ->> 'verdict' = 'request_changes'
+               and (jsonb_typeof(e -> 'note') is distinct from 'string'
+                    or char_length(btrim(e ->> 'note')) not between 1 and 2000)) then
+    raise exception 'Say what should change on each track you request changes on' using errcode = '22023';
   end if;
 
   -- Lock every named song (in id order, so two reviews never deadlock), then check it's the project's and current.
@@ -168,8 +176,9 @@ begin
   values (p_project_id, nt, uid, nm)
   returning id into sub;
 
-  insert into public.review_actions (submission_id, song_id, version_id, action, actor_id, display_name)
-  select sub, (e ->> 'song_id')::uuid, (e ->> 'version_id')::uuid, e ->> 'verdict', uid, nm
+  insert into public.review_actions (submission_id, song_id, version_id, action, actor_id, display_name, note)
+  select sub, (e ->> 'song_id')::uuid, (e ->> 'version_id')::uuid, e ->> 'verdict', uid, nm,
+    case when e ->> 'verdict' = 'request_changes' then btrim(e ->> 'note') end
   from jsonb_array_elements(vs) e;
 
   for v in select distinct (e ->> 'song_id')::uuid as song_id from jsonb_array_elements(vs) e where e ->> 'verdict' = 'approve'
@@ -242,6 +251,7 @@ returns table (
   approved_by            text,    -- the counting approval of the CURRENT version, if any
   also_approved          text[],  -- later live approvals of the current version
   requested_by           text[],  -- open change requests: on the current version
+  requests               jsonb,   -- the same requests with what should change: [{"name", "note"}], oldest first
   my_approval_id         uuid     -- the caller's own live approval of the current version (to withdraw)
 )
 language sql
@@ -268,6 +278,9 @@ as $$
       order by l.created_at, l.id offset 1) l), '{}'),
     coalesce((select array_agg(r.display_name order by r.created_at, r.id) from public.review_actions r
       where r.song_id = s.id and r.version_id = s.current_version_id and r.action = 'request_changes'), '{}'),
+    coalesce((select jsonb_agg(jsonb_build_object('name', r.display_name, 'note', r.note) order by r.created_at, r.id)
+      from public.review_actions r
+      where r.song_id = s.id and r.version_id = s.current_version_id and r.action = 'request_changes'), '[]'::jsonb),
     (select l.id from live l, uid where l.song_id = s.id and l.version_id = s.current_version_id
        and l.actor_id = uid.id and l.recorded_by is null order by l.created_at limit 1)
   from public.songs s
