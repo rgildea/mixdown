@@ -11,12 +11,20 @@ insert into auth.users (id, email, aud, role, is_anonymous) values
   ('a1111111-1111-1111-1111-111111111111', 'alice@example.test', 'authenticated', 'authenticated', false),
   ('b2222222-2222-2222-2222-222222222222', 'bob@example.test',   'authenticated', 'authenticated', false),
   ('c3333333-3333-3333-3333-333333333333', null,                 'authenticated', 'authenticated', true);
-insert into public.songs (id, workspace_id, created_by, title)
+-- Each fixture song is a single: its project shares its id (ADR 0017).
+insert into public.projects (id, workspace_id, created_by, title)
   select '5a000000-0000-0000-0000-00000000000a', workspace_id, user_id, 'Alice Song'
   from public.workspace_members where user_id = 'a1111111-1111-1111-1111-111111111111';
-insert into public.songs (id, workspace_id, created_by, title)
+insert into public.songs (id, workspace_id, created_by, title, project_id)
+  select id, workspace_id, created_by, title, id from public.projects p
+  where p.created_at = now() and not exists (select 1 from public.songs s where s.id = p.id);
+-- Each fixture song is a single: its project shares its id (ADR 0017).
+insert into public.projects (id, workspace_id, created_by, title)
   select '5b000000-0000-0000-0000-00000000000b', workspace_id, user_id, 'Alice Other Song'
   from public.workspace_members where user_id = 'a1111111-1111-1111-1111-111111111111';
+insert into public.songs (id, workspace_id, created_by, title, project_id)
+  select id, workspace_id, created_by, title, id from public.projects p
+  where p.created_at = now() and not exists (select 1 from public.songs s where s.id = p.id);
 insert into public.share_links (song_id, token, created_by) values
   ('5a000000-0000-0000-0000-00000000000a', 'tok-curr-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx', 'a1111111-1111-1111-1111-111111111111');
 

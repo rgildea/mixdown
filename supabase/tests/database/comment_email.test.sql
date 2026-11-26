@@ -17,11 +17,15 @@ insert into auth.users (id, email, aud, role, is_anonymous) values
 insert into public.workspace_members (workspace_id, user_id, role)
 select workspace_id, 'a7777777-7777-7777-7777-777777777777', 'member'
 from public.workspace_members where user_id = 'a1111111-1111-1111-1111-111111111111';
-insert into public.songs (id, workspace_id, created_by, title)
+-- Each fixture song is a single: its project shares its id (ADR 0017).
+insert into public.projects (id, workspace_id, created_by, title)
 select s.id, m.workspace_id, m.user_id, s.title
 from public.workspace_members m,
      (values ('5a000000-0000-0000-0000-00000000000a'::uuid, 'Song A'), ('5a000000-0000-0000-0000-0000000000a2'::uuid, 'Song A2')) s(id, title)
 where m.user_id = 'a1111111-1111-1111-1111-111111111111';
+insert into public.songs (id, workspace_id, created_by, title, project_id)
+  select id, workspace_id, created_by, title, id from public.projects p
+  where p.created_at = now() and not exists (select 1 from public.songs s where s.id = p.id);
 insert into public.mix_versions (id, song_id, object_key, original_filename, mime_type, size_bytes, created_by) values
   ('7a000000-0000-0000-0000-00000000000a', '5a000000-0000-0000-0000-00000000000a', 'k/a.wav', 'a.wav', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111'),
   ('7a000000-0000-0000-0000-0000000000a2', '5a000000-0000-0000-0000-0000000000a2', 'k/a2.wav', 'a.wav', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');

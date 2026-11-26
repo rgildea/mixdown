@@ -15,9 +15,13 @@ create temp table fx (k text primary key, v uuid);
 grant select on fx to authenticated;
 insert into fx select 'alice_ws', workspace_id from public.workspace_members where user_id = 'a1111111-1111-1111-1111-111111111111';
 insert into fx select 'bob_ws',   workspace_id from public.workspace_members where user_id = 'b2222222-2222-2222-2222-222222222222';
-insert into public.songs (id, workspace_id, created_by, title) values
+-- Each fixture song is a single: its project shares its id (ADR 0017).
+insert into public.projects (id, workspace_id, created_by, title) values
   ('5a000000-0000-0000-0000-00000000000a', (select v from fx where k = 'alice_ws'), 'a1111111-1111-1111-1111-111111111111', 'Alice Song'),
   ('5b000000-0000-0000-0000-00000000000b', (select v from fx where k = 'bob_ws'),   'b2222222-2222-2222-2222-222222222222', 'Bob Song');
+insert into public.songs (id, workspace_id, created_by, title, project_id)
+  select id, workspace_id, created_by, title, id from public.projects p
+  where p.created_at = now() and not exists (select 1 from public.songs s where s.id = p.id);
 insert into public.mix_versions (song_id, object_key, original_filename, mime_type, size_bytes, created_by) values
   ('5a000000-0000-0000-0000-00000000000a', 'k/a.wav', 'a.wav', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');
 
@@ -32,7 +36,8 @@ $$;
 -- ---------- Engineers manage links for their own songs only ----------
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 -- Regression: the app creates songs with `insert ... returning`, which needs the read policy to see the new row.
-select lives_ok($$ insert into public.songs (workspace_id, title) select v, 'Returning test' from fx where k = 'alice_ws' returning id $$,
+select lives_ok($$ with p as (insert into public.projects (workspace_id, title) select v, 'Returning test' from fx where k = 'alice_ws' returning id, workspace_id)
+                   insert into public.songs (workspace_id, title, project_id) select workspace_id, 'Returning test', id from p returning id $$,
   'a member can create a song and read it back in the same statement (insert ... returning)');
 select lives_ok($$ insert into public.share_links (song_id, token) values ('5a000000-0000-0000-0000-00000000000a', 'tok-alice-1-xxxxxxxxxxxxxxxxxxxxxxxxxx') $$,
   'a member can create a link for their song');
@@ -68,7 +73,7 @@ select is(public.redeem_share_link('tok-alice-1-xxxxxxxxxxxxxxxxxxxxxxxxxx'), '5
 select is(pg_temp.carol_sees_alice_song(), 1, 'after redeeming, the client can read the song');
 select is((select count(*)::int from public.mix_versions), 1, '…and its mix versions');
 select is((select count(*)::int from public.songs where id = '5b000000-0000-0000-0000-00000000000b'), 0, '…but no other song');
-select throws_ok($$ insert into public.songs (workspace_id, title) select v, 'x' from fx where k = 'alice_ws' $$,
+select throws_ok($$ insert into public.songs (workspace_id, title, project_id) select v, 'x', gen_random_uuid() from fx where k = 'alice_ws' $$,
   '42501', null, 'a client cannot create songs');
 select throws_ok($$ insert into public.mix_versions (song_id, object_key, original_filename, mime_type, size_bytes)
                    values ('5a000000-0000-0000-0000-00000000000a', 'k/evil.wav', 'e.wav', 'audio/wav', 1) $$,
