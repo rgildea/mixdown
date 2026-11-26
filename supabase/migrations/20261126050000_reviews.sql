@@ -151,20 +151,26 @@ begin
     end if;
   end loop;
 
-  insert into public.review_submissions (project_id, note, actor_id, display_name)
-  values (p_project_id, nt, uid, nm)
-  returning id into sub;
-
   -- An approval the caller already holds on that version (live, their own) isn't added again: "also approved" is
-  -- for other reviewers.
-  insert into public.review_actions (submission_id, song_id, version_id, action, actor_id, display_name)
-  select sub, (e ->> 'song_id')::uuid, (e ->> 'version_id')::uuid, e ->> 'verdict', uid, nm
+  -- for other reviewers. If that leaves nothing (no new verdict, no note), nothing is written.
+  select coalesce(jsonb_agg(e), '[]'::jsonb) into vs
   from jsonb_array_elements(vs) e
   where not (e ->> 'verdict' = 'approve' and exists (
     select 1 from public.review_actions a
     where a.song_id = (e ->> 'song_id')::uuid and a.version_id = (e ->> 'version_id')::uuid
       and a.action = 'approve' and a.actor_id = uid and a.recorded_by is null
       and not exists (select 1 from public.review_actions w where w.withdraws_action_id = a.id)));
+  if jsonb_array_length(vs) = 0 and nt is null then
+    raise exception 'You already approved those tracks' using errcode = '22023';
+  end if;
+
+  insert into public.review_submissions (project_id, note, actor_id, display_name)
+  values (p_project_id, nt, uid, nm)
+  returning id into sub;
+
+  insert into public.review_actions (submission_id, song_id, version_id, action, actor_id, display_name)
+  select sub, (e ->> 'song_id')::uuid, (e ->> 'version_id')::uuid, e ->> 'verdict', uid, nm
+  from jsonb_array_elements(vs) e;
 
   for v in select distinct (e ->> 'song_id')::uuid as song_id from jsonb_array_elements(vs) e where e ->> 'verdict' = 'approve'
   loop
