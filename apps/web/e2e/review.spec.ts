@@ -104,6 +104,11 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   // Guest 1 withdraws their approval of A: K.'s takes over, so A stays approved.
   await g1.page.reload();
   await expect(row(g1.page, a)).toContainText("Approved by J.M. · also K.");
+  // Back on the sheet, A (their own approval stands) has no toggle and Approve all skips it: only B, now v2, is filled.
+  await expect(row(g1.page, a)).toContainText("You approved this mix");
+  await expect(pick(g1.page, a, "Approve")).toHaveCount(0);
+  await sheet(g1.page).getByRole("button", { name: "Approve all" }).click();
+  await expect(reviewCard(g1.page).getByTestId("review-counts")).toHaveText("1 approve0 no verdict");
   await row(g1.page, a).getByRole("button", { name: "Withdraw mine" }).click();
   await expect(row(g1.page, a)).toContainText("Approved by K.");
   await expect(row(g1.page, a).getByRole("button", { name: "Withdraw mine" })).toHaveCount(0);

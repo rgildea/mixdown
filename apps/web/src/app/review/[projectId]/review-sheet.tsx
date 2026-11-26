@@ -110,6 +110,11 @@ function VerdictToggle({ title, value, onChange }: { title: string; value: Verdi
 }
 
 /** The line under a track's title while reviewing: what others have said about its current version. */
+/** In place of the toggle on a track whose current mix the reviewer already approved. */
+function YouApproved() {
+  return <span className="text-xs text-success">You approved this mix</span>;
+}
+
 function statusLine(s: TrackStatus): { text: string; tone: "success" | "danger" | "subtle" } | null {
   if (s.kind === "approved") {
     const parts = [`Approved by ${s.by}`];
@@ -151,23 +156,31 @@ export function ReviewSheet({
   const raw = useSyncExternalStore(subscribe, () => readRaw(key), () => null);
   const current = useMemo(() => Object.fromEntries(tracks.map((t) => [t.id, t.currentVersionId])), [tracks]);
   const draft = useMemo(() => readDraft(raw, current), [raw, current]);
+  const [rows, setRows] = useState(initialStatus);
+  const status = useMemo(() => new Map(rows.map((r) => [r.song_id, r])), [rows]);
+  // Tracks whose current mix this reviewer already approved: nothing more to say there but Withdraw, so they get no
+  // toggle and Approve all skips them (submit_review would refuse a repeat-only review).
+  const mine = useMemo(() => new Set(rows.filter((r) => r.my_approval_id).map((r) => r.song_id)), [rows]);
+  const reviewable = tracks.filter((t) => t.currentVersionId && !mine.has(t.id)).map((t) => t.id);
   const picks = useMemo(
-    () => Object.fromEntries(Object.entries(draft.picks).map(([id, p]) => [id, p.verdict])) as Record<string, Verdict | undefined>,
-    [draft],
+    () =>
+      Object.fromEntries(
+        Object.entries(draft.picks)
+          .filter(([id]) => !mine.has(id))
+          .map(([id, p]) => [id, p.verdict]),
+      ) as Record<string, Verdict | undefined>,
+    [draft, mine],
   );
-  const reviewable = tracks.filter((t) => t.currentVersionId).map((t) => t.id);
   const save = (next: Draft) => writeRaw(key, hasDraft(next) ? JSON.stringify(next) : null);
   const setPicks = (next: Record<string, Verdict | undefined>) => {
     const out: Draft["picks"] = {};
     for (const t of tracks) {
       const v = next[t.id];
-      if (v && t.currentVersionId) out[t.id] = { versionId: t.currentVersionId, verdict: v };
+      if (v && t.currentVersionId && !mine.has(t.id)) out[t.id] = { versionId: t.currentVersionId, verdict: v };
     }
     save({ picks: out, note: draft.note });
   };
 
-  const [rows, setRows] = useState(initialStatus);
-  const status = useMemo(() => new Map(rows.map((r) => [r.song_id, r])), [rows]);
   const [sent, setSent] = useState<string | null>(null); // the name it went out under, once submitted
   const [error, setError] = useState<string | null>(null);
   const [noteError, setNoteError] = useState<string | null>(null);
@@ -302,7 +315,13 @@ export function ReviewSheet({
             const row = status.get(t.id);
             const st = trackStatus(row);
             const line = statusLine(st);
-            const verdict = playable && <VerdictToggle title={t.title} value={picks[t.id]} onChange={(v) => setPicks({ ...picks, [t.id]: v })} />;
+            const verdict =
+              playable &&
+              (mine.has(t.id) ? (
+                <YouApproved />
+              ) : (
+                <VerdictToggle title={t.title} value={picks[t.id]} onChange={(v) => setPicks({ ...picks, [t.id]: v })} />
+              ));
             const statusCell = (
               <span className="flex flex-wrap items-center gap-1.5">
                 <StatusCell status={st} />
@@ -412,7 +431,14 @@ export function ReviewSheet({
                   return line && <span className={cx("block text-xs font-normal", line.tone === "success" ? "text-success" : line.tone === "danger" ? "text-danger" : "text-subtle")}>{line.text}</span>;
                 })()}
               </span>
-              <VerdictToggle title={singleTrack.title} value={picks[singleTrack.id]} onChange={(v) => setPicks({ ...picks, [singleTrack.id]: v })} />
+              {mine.has(singleTrack.id) ? (
+                <span className="flex items-center gap-1.5">
+                  <YouApproved />
+                  {withdrawLink(status.get(singleTrack.id))}
+                </span>
+              ) : (
+                <VerdictToggle title={singleTrack.title} value={picks[singleTrack.id]} onChange={(v) => setPicks({ ...picks, [singleTrack.id]: v })} />
+              )}
             </div>
           )}
           <div className="flex flex-col gap-1">
@@ -488,7 +514,7 @@ export function ReviewSheet({
           </h2>
           <p className="text-sm text-muted">
             {reviewSummary(counts)}
-            {counts.none > 0 && counts.none < reviewable.length && !single && ` ${nameList(tracks.filter((t) => t.currentVersionId && !picks[t.id]).map((t) => t.title))} ${counts.none === 1 ? "gets" : "get"} no verdict.`}
+            {counts.none > 0 && counts.none < reviewable.length && !single && ` ${nameList(tracks.filter((t) => reviewable.includes(t.id) && !picks[t.id]).map((t) => t.title))} ${counts.none === 1 ? "gets" : "get"} no verdict.`}
           </p>
           {chosen.length > 0 && (
             <ul className="flex flex-col rounded-control border border-line text-sm" aria-label="Verdicts">
