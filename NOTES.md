@@ -1264,4 +1264,5 @@ covers approval emails). #169 and #93 note that new tables need explicit grants 
   out that nothing tied it to the stored file (and the 15-minute upload URL could swap the file after finish). **Decided
   (Ryan):** storage verifies it: hash first, sign it into the upload URL, store storage's checksum (ADR 0020 changelog).
   Uploads now show "Preparing the upload…" while hashing. R2's CORS must allow `x-amz-checksum-sha256`.
-- Follow-up once #93 is merged: `submit_review` should copy `mix_versions.sha256` into `review_actions.file_sha256`.
+- Follow-up #250 (after this merges): `submit_review` copies `mix_versions.sha256` into `review_actions.file_sha256`;
+  until then review rows keep a null hash.

@@ -1,6 +1,6 @@
 -- SHA-256 of each uploaded mix (#170). The browser hashes the file before the upload, the hash is signed into the
 -- presigned PUT, and storage refuses bytes that don't match; finishUpload saves storage's own checksum (ADR 0020
--- changelog, 2026-11-26). The approval record quotes it (review_actions.file_sha256): it proves the approved file is
+-- changelog, 2026-11-26). The approval record will quote it (review_actions.file_sha256, #250): it proves the approved file is
 -- the stored one, not who made it. Scope: that holds for rows written by finishUpload. A member calling the API
 -- directly can still insert a row with any well-formed hash (as with object_key and size_bytes): the database can't
 -- check R2, and a definer function wouldn't help, since without a service-role key (PROJECT.md) members could call
