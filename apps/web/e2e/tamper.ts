@@ -41,7 +41,7 @@ function localAdmin() {
   return (admin = { url: status.API_URL, key: status.SERVICE_ROLE_KEY, anon: status.ANON_KEY });
 }
 
-/** Creates a song in `email`'s workspace with admin rights (test setup only). Returns ids. */
+/** Creates a single (a project and its one song) in `email`'s workspace with admin rights (test setup only). Returns ids. */
 export async function adminCreateSong(email: string, title: string) {
   const { url, key } = localAdmin();
   const h = { apikey: key, Authorization: `Bearer ${key}`, "content-type": "application/json" };
@@ -53,14 +53,30 @@ export async function adminCreateSong(email: string, title: string) {
   const [member] = (await (
     await fetch(`${url}/rest/v1/workspace_members?select=workspace_id&user_id=eq.${user.id}`, { headers: h })
   ).json()) as { workspace_id: string }[];
-  const [song] = (await (
-    await fetch(`${url}/rest/v1/songs?select=id,workspace_id`, {
+  const [project] = (await (
+    await fetch(`${url}/rest/v1/projects?select=id`, {
       method: "POST",
       headers: { ...h, Prefer: "return=representation" },
       body: JSON.stringify({ workspace_id: member.workspace_id, created_by: user.id, title }),
     })
-  ).json()) as { id: string; workspace_id: string }[];
+  ).json()) as { id: string }[];
+  const [song] = (await (
+    await fetch(`${url}/rest/v1/songs?select=id,workspace_id,project_id`, {
+      method: "POST",
+      headers: { ...h, Prefer: "return=representation" },
+      body: JSON.stringify({ workspace_id: member.workspace_id, created_by: user.id, title, project_id: project.id }),
+    })
+  ).json()) as { id: string; workspace_id: string; project_id: string }[];
   return song;
+}
+
+/** Every song of a project with its position, in track order (admin view; test assertions only). */
+export async function adminProjectSongs(projectId: string) {
+  const { url, key } = localAdmin();
+  const res = await fetch(`${url}/rest/v1/songs?select=id,title,position&project_id=eq.${projectId}&order=position,created_at`, {
+    headers: { apikey: key, Authorization: `Bearer ${key}` },
+  });
+  return (await res.json()) as { id: string; title: string; position: number }[];
 }
 
 /** Number of songs with this exact title (admin view). */

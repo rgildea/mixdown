@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ACCEPT_ATTR, checkUpload, formatBytes } from "@/lib/upload-rules";
 import { scanAudio } from "@/lib/scan-audio";
 import type { Waveform } from "@/lib/waveform-rules";
@@ -151,12 +151,14 @@ export function useMixUpload({ onRestart }: { onRestart?: () => void } = {}) {
 export function MixFileField({
   id = "file",
   label = "Mix",
+  required = true,
   error,
   picked,
   onPick,
 }: {
   id?: string;
-  label?: string;
+  label?: ReactNode;
+  required?: boolean;
   error: string | null;
   picked: { name: string; size: number } | null;
   onPick: (file: File | null, error: string | null) => void;
@@ -173,7 +175,7 @@ export function MixFileField({
           id={id}
           name="file"
           type="file"
-          required
+          required={required}
           accept={ACCEPT_ATTR}
           aria-describedby={`${id}-hint`}
           onChange={(e) => {

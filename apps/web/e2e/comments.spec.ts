@@ -1,6 +1,7 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { DEV, DEV2 } from "./users";
+import { openAddTrack } from "./projects";
 
 // Timestamped comments (issue #46): a client comments at a moment, the engineer sees it there.
 
@@ -19,10 +20,10 @@ function wav(seconds: number): Buffer {
 /** Engineer uploads a 100 s mix and creates a share link. 100 s makes waveform x% = x seconds. */
 async function engineerShares(page: Page, title: string) {
   await signIn(page, DEV);
-  await page.goto("/songs/new");
+  await openAddTrack(page);
   await page.getByLabel("Title").fill(title);
   await page.getByLabel("Mix").setInputFiles({ name: "comment mix.wav", mimeType: "audio/wav", buffer: wav(100) });
-  await page.getByRole("button", { name: "Create song and upload" }).click();
+  await page.getByRole("button", { name: "Add track and upload" }).click();
   await expect(page).toHaveURL(/\/songs\/[0-9a-f-]{36}$/, { timeout: 60_000 });
   const panel = page.getByRole("region", { name: "Share with client" });
   await panel.getByRole("button", { name: "Create share link" }).click();

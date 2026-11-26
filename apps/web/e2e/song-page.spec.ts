@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { requestMagicLink, signIn } from "./mailpit";
 import { adminCreateSong } from "./tamper";
 import { DEV, DEV2 } from "./users";
+import { openAddTrack } from "./projects";
 
 const SONG_URL = /\/songs\/([0-9a-f-]{36})$/;
 
@@ -17,11 +18,10 @@ function wav(seconds: number): Buffer {
 }
 
 async function uploadSong(page: Page, title: string) {
-  await page.goto("/songs/new");
+  await openAddTrack(page, { artist: "P.B." });
   await page.getByLabel("Title").fill(title);
-  await page.getByLabel(/Client/).fill("P.B.");
   await page.getByLabel("Mix").setInputFiles({ name: "playback test.wav", mimeType: "audio/wav", buffer: wav(8) });
-  await page.getByRole("button", { name: "Create song and upload" }).click();
+  await page.getByRole("button", { name: "Add track and upload" }).click();
   await expect(page).toHaveURL(SONG_URL, { timeout: 30_000 });
   return page.url();
 }
@@ -103,11 +103,11 @@ test("signed-out visitors are sent to login and come back to the song", async ({
   await expect(page.locator("audio")).toBeVisible();
 });
 
-test("the song list links to each song's page", async ({ page }) => {
+test("the project page links to each track's song page", async ({ page }) => {
   const title = `Linked ${Date.now()}`;
   await signIn(page, DEV);
   const url = await uploadSong(page, title);
-  await page.goto("/songs");
-  await page.getByRole("link", { name: title }).click();
+  await page.getByRole("link", { name: /^← / }).click();
+  await page.getByRole("table", { name: "Tracks" }).getByRole("link", { name: title }).click();
   await expect(page).toHaveURL(new URL(url).pathname);
 });

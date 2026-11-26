@@ -2,11 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { Alert } from "@/components/ui";
-import { deletedMessage } from "@/lib/song-delete-rules";
-import { DELETED_KEY } from "./[id]/delete-song";
+import { DELETED_KEY, deletedMessage } from "@/lib/song-delete-rules";
 
-// The song delete dialog (#25) leaves its outcome in sessionStorage and comes here. Read once per mount and removed,
-// so a reload, Back or a later in-app visit doesn't show it again. Nothing about the song goes in the URL.
+// The song and project delete dialogs (#25, #199) leave their outcome in sessionStorage and come here. Read once per mount and removed,
+// so a reload, Back or a later in-app visit doesn't show it again. Nothing about what was deleted goes in the URL.
 function take(): string | null {
   try {
     const raw = sessionStorage.getItem(DELETED_KEY);
@@ -19,7 +18,7 @@ function take(): string | null {
   }
 }
 
-/** "Deleted {title}." on the Songs page after a song delete. */
+/** "Deleted {title}." on the page a delete lands on: the project page after a song, Projects after a project. */
 export function DeletedAlert() {
   const [message, setMessage] = useState<string | null>(null);
   useEffect(() => {

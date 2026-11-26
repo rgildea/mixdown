@@ -12,6 +12,7 @@ import { DeleteSong } from "./delete-song";
 import { currentVersion, latestVersion, nextVersionNumber, pickVersion } from "@/lib/version-rules";
 import { siteUrl } from "@/lib/site-url";
 import { EmptyState, PageHeader } from "@/components/ui";
+import { sortTracks, trackNumber } from "@/lib/project-rules";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -28,12 +29,23 @@ export default async function SongPage({ params, searchParams }: PageProps<"/son
   const supabase = await createClient();
   const { data: song, error } = await supabase
     .from("songs")
-    .select("id, title, client_name, created_at, current_version_id, mix_versions!mix_versions_song_id_fkey (id, version_number, object_key, original_filename, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, created_at)")
+    .select("id, title, created_at, current_version_id, project_id, projects!songs_project_fkey (id, title, artist, project_studio_notes (client_name)), mix_versions!mix_versions_song_id_fkey (id, version_number, object_key, original_filename, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, created_at)")
     .eq("id", id)
     .eq("workspace_id", workspace.id)
     .maybeSingle();
   if (error) throw error;
   if (!song) notFound();
+
+  // Its place in the project (#199): "Track 02 of 4" on an album; a single just names its artist.
+  const { data: siblings, error: siblingsError } = await supabase
+    .from("songs")
+    .select("id, position, created_at")
+    .eq("project_id", song.project_id);
+  if (siblingsError) throw siblingsError;
+  const tracks = sortTracks(siblings);
+  const index = tracks.findIndex((t) => t.id === song.id);
+  const project = song.projects;
+  const clientName = project.project_studio_notes[0]?.client_name ?? null;
 
   // `?v=N` opens that version (#87), else the song's current version (#90).
   const mix = pickVersion(song.mix_versions, v, song.current_version_id);
@@ -59,10 +71,15 @@ export default async function SongPage({ params, searchParams }: PageProps<"/son
     <main className="flex flex-col gap-6">
       <PageHeader
         title={song.title}
-        back={{ href: "/songs", label: "Songs" }}
+        back={{ href: `/projects/${project.id}`, label: project.title }}
         meta={
           <>
-            {song.client_name ? `${song.client_name} · ` : ""}
+            {tracks.length > 1 && (
+              <>
+                Track <span className="font-mono">{trackNumber(index)}</span> of {tracks.length} ·{" "}
+              </>
+            )}
+            {project.artist ? `${project.artist} · ` : ""}
             Created <LocalDate iso={song.created_at} />
           </>
         }
@@ -94,8 +111,9 @@ export default async function SongPage({ params, searchParams }: PageProps<"/son
 
       <DeleteSong
         songId={song.id}
+        projectId={project.id}
         title={song.title}
-        clientName={song.client_name}
+        clientName={clientName}
         versionCount={song.mix_versions.length}
         commentCount={Object.values(comments).reduce((n, cs) => n + cs.length, 0)}
         hasActiveLink={link !== null}

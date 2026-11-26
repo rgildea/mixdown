@@ -40,20 +40,22 @@ select is(
 select pg_temp.login_as('11111111-1111-1111-1111-111111111111');
 
 select lives_ok(
-  $$ insert into public.songs (workspace_id, title, client_name)
-     select workspace_id, 'Alice Song', 'A.B.' from ws where user_id = '11111111-1111-1111-1111-111111111111' $$,
+  $$ with p as (insert into public.projects (workspace_id, title)
+                select workspace_id, 'Alice Song' from ws where user_id = '11111111-1111-1111-1111-111111111111'
+                returning id, workspace_id)
+     insert into public.songs (workspace_id, title, project_id) select workspace_id, 'Alice Song', id from p $$,
   'a member can create a song in their workspace');
 select is((select created_by from public.songs where title = 'Alice Song'),
   '11111111-1111-1111-1111-111111111111'::uuid, 'created_by defaults to the current user');
 select is((select count(*)::int from public.workspaces), 1, 'a member sees only their own workspace');
 
 select throws_ok(
-  $$ insert into public.songs (workspace_id, title)
-     select workspace_id, 'Sneaky' from ws where user_id = '22222222-2222-2222-2222-222222222222' $$,
+  $$ insert into public.songs (workspace_id, title, project_id)
+     select workspace_id, 'Sneaky', gen_random_uuid() from ws where user_id = '22222222-2222-2222-2222-222222222222' $$,
   '42501', null, 'a user cannot create a song in someone else''s workspace');
 select throws_ok(
-  $$ insert into public.songs (workspace_id, title, created_by)
-     select workspace_id, 'Spoofed', '22222222-2222-2222-2222-222222222222'
+  $$ insert into public.songs (workspace_id, title, created_by, project_id)
+     select workspace_id, 'Spoofed', '22222222-2222-2222-2222-222222222222', gen_random_uuid()
      from ws where user_id = '11111111-1111-1111-1111-111111111111' $$,
   '42501', null, 'a user cannot create a song as someone else');
 

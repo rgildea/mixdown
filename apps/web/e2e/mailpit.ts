@@ -66,12 +66,12 @@ export async function signIn(page: Page, email: string) {
   if (saved && (await sessionIsLive(saved))) {
     await ctx.clearCookies({ name: SESSION }); // drop any other session (e.g. an anonymous client's) first
     await ctx.addCookies(saved);
-    await page.goto("/songs");
-    await expect(page).toHaveURL("/songs");
+    await page.goto("/projects");
+    await expect(page).toHaveURL("/projects");
     return;
   }
   savedSessions.delete(email);
   await page.goto(await requestMagicLink(page, email));
-  await expect(page).toHaveURL("/songs");
+  await expect(page).toHaveURL("/projects");
   savedSessions.set(email, (await ctx.cookies()).filter((c) => SESSION.test(c.name)));
 }

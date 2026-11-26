@@ -1,6 +1,7 @@
 import { expect, type Browser, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { DEV } from "./users";
+import { openAddTrack } from "./projects";
 
 // Shared by the share-link specs (client-share.spec.ts and client-share.serial.spec.ts).
 
@@ -21,11 +22,10 @@ export function wav(seconds: number): Buffer {
 /** Engineer uploads a song and creates a share link; returns the song page URL and the share path. */
 export async function engineerShares(page: Page, title: string) {
   await signIn(page, DEV);
-  await page.goto("/songs/new");
+  await openAddTrack(page, { artist: "The Testers", client: "C.S." });
   await page.getByLabel("Title").fill(title);
-  await page.getByLabel(/Client/).fill("C.S.");
   await page.getByLabel("Mix").setInputFiles({ name: "client mix.wav", mimeType: "audio/wav", buffer: wav(6) });
-  await page.getByRole("button", { name: "Create song and upload" }).click();
+  await page.getByRole("button", { name: "Add track and upload" }).click();
   await expect(page).toHaveURL(/\/songs\/[0-9a-f-]{36}$/, { timeout: 30_000 });
   const panel = page.getByRole("region", { name: "Share with client" });
   await panel.getByRole("button", { name: "Create share link" }).click();

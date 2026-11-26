@@ -5,14 +5,15 @@ import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { adminCountSongs, adminCreateSong, isCreateUploadUrl, isFinishUpload, tamperAction } from "./tamper";
 import { DEV, DEV2 } from "./users";
+import { openAddTrack } from "./projects";
 
 const mp3 = { name: "mix.mp3", mimeType: "audio/mpeg", buffer: Buffer.alloc(2000, 1) };
 
 async function submitNewSong(page: Page, title = `Server check ${Date.now()}`) {
-  await page.goto("/songs/new");
+  await openAddTrack(page);
   await page.getByLabel("Title").fill(title);
   await page.getByLabel("Mix").setInputFiles(mp3);
-  await page.getByRole("button", { name: "Create song and upload" }).click();
+  await page.getByRole("button", { name: "Add track and upload" }).click();
   return title;
 }
 

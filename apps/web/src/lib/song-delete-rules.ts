@@ -1,5 +1,8 @@
 // Song delete (ADR 0016, #25): the rules shared by the confirm dialog, DELETE /api/songs/:id and the Songs page.
 
+/** Where a delete dialog leaves its outcome for the next page's alert (read once, then removed). */
+export const DELETED_KEY = "mixdown.deleted";
+
 /** The R2 folder holding every version of a song (ADR 0003 keys: `{workspace_id}/{song_id}/v{n}-{uuid}.{ext}`). */
 export function songPrefix(row: { workspace_id: string; id: string }): string {
   return `${row.workspace_id}/${row.id}/`;
@@ -28,7 +31,7 @@ export function deleteSongOutcome(
   return { status: 200, body: { ok: true, title: db.row.title, storageFailed: !r2?.ok } };
 }
 
-/** The Songs page's message after a delete. */
+/** The message after a delete (a song or a project). */
 export function deletedMessage(title: string, storageFailed: boolean): string {
   return storageFailed
     ? `Deleted ${title}. Some of its audio files couldn't be removed from storage yet. Nobody can reach them, and they'll be cleaned up later.`

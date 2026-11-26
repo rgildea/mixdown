@@ -154,7 +154,7 @@ own pixel grid so the bars stay sharp) and `src/app/apple-icon.png` (180 px, ful
 re-run `node scripts/favicon.mjs`; never hand-edit the image files.
 
 **Buttons:** pick the variant by role, not looks. `primary` is the one action the view exists for
-(Create song and upload, Create share link, Listen, New song; Try again when recovering is the view's
+(Create project, Add track, Create share link, Listen, New project; Try again when recovering is the view's
 main action). `secondary` is every other button (Copy link). `danger` (`danger-surface`, `danger-line` ring,
 `danger-strong` text; never a solid red block) confirms a destructive action after the user asked for it (Delete in a
 comment's confirm strip, #122; Delete song… and the delete dialog's Delete song, #25). `ghost` is for toolbars. `link` and `danger-link` are inline actions (Sign out, Back to
@@ -246,16 +246,29 @@ Components are plain Tailwind and React, with no component library (PROJECT.md).
 
 - **Landing** (`/`): `text-display` title, one `muted` line, a `lg` primary `ButtonLink`.
 - **Login**: `text-title`, `Field` + `Input`, a primary `Button`; `Alert` for the sent link.
-- **Songs** (`/songs`): `PageHeader` with a primary "New song", then rows on `line` dividers.
-- **New song**: `Field`s, the dashed drop zone, the progress bar, one primary submit.
-- **Song** (`/songs/[id]`): `PageHeader`, the mix `Card` (version switcher with 2+ versions and Match loudness where it applies, waveform player + composer), the Comments `Card`, the "Upload a new
+- **Projects** (`/projects`, the engineer's home since #199; `/songs` redirects here): `PageHeader` with a primary
+  "New project", then one **track sheet** table with a row per project: a `TrackMeter` (one bar per track, up to 10),
+  the title (link to the project page, singles too), artist, track count and last updated. Headers are mono caps
+  `text-xs` `subtle` on a `line` rule; numbers and dates in mono. Empty: "No projects yet".
+- **Project** (`/projects/[id]`): back "← Projects", the title, a meta line `artist · N tracks`, then `Client: …` with
+  the `StudioOnly` mark (lock + "Studio only", `text-xs subtle`) and an **Edit details** `link` button; a primary
+  "Add track". The tracks table (TRK / TITLE / VERSION / COMMENTS, `TRK` as two-digit mono) or a dashed empty state
+  "No tracks yet", then the delete row (the confirm dialog, with track, version, comment and link counts).
+  **Edit details** is a modal `<dialog>` like the confirm dialog (bottom sheet under 640px): Title, Artist (shown
+  to clients), Client (studio only), primary Save, Esc cancels.
+- **New project**: `Field`s for Title, Artist and Client (studio only), an optional "First track" drop zone (with a file,
+  it's a single: the track takes the project's title and the form goes on to its song page), one primary
+  "Create project".
+- **Add a track** (`/projects/[id]/tracks/new`): Track title, Mix file (says which track number it goes in as), one
+  primary "Add track and upload".
+- **Song** (`/songs/[id]`): `PageHeader` (back to its project, the artist, "Track NN of M" in an album), the mix `Card` (version switcher with 2+ versions and Match loudness where it applies, waveform player + composer), the Comments `Card`, the "Upload a new
   version" `Card` (the dashed drop zone, the progress bar, a secondary "Upload v{n}"), then the share
   `Card` (link in a read-only mono `Input`, secondary Copy link, `danger-link` Revoke).
 - **Share redeem** (`/s/[token]`): centered `text-title`, one `muted` line, a `lg` primary "Listen".
-- **Listen** (`/listen/[songId]`): `Wordmark`, title, the mix `Card` (version switcher with 2+ versions and Match loudness where it applies, a primary "Post comment"), the Comments `Card`.
+- **Listen** (`/listen/[songId]`): `Wordmark`, title, the project's artist (never the client), the mix `Card` (version switcher with 2+ versions and Match loudness where it applies, a primary "Post comment"), the Comments `Card`.
 - **Profile** (`/profile`): `PageHeader` ("How you appear to clients."), a `Card` with the display name `Field` and a
   primary Save. The engineer header (`SiteHeader`: wordmark, Profile link, mono email, Sign out) is shared by
-  `/songs` and `/profile`.
+  `/projects`, `/songs` and `/profile`.
 
 ## Changing the system
 

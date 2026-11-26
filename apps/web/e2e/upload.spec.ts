@@ -3,6 +3,7 @@ import { closeSync, openSync, ftruncateSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { signIn } from "./mailpit";
 import { DEV } from "./users";
+import { openAddTrack } from "./projects";
 
 const SONG_URL = /\/songs\/[0-9a-f-]{36}$/;
 
@@ -18,20 +19,20 @@ function wav(seconds: number): Buffer {
 }
 
 async function startNewSong(page: import("@playwright/test").Page, title: string) {
-  await page.goto("/songs/new");
+  await openAddTrack(page);
   await page.getByLabel("Title").fill(title);
 }
 
-test("upload a WAV, then the song lists its mix", async ({ page }) => {
+test("upload a WAV, then the project page lists its mix", async ({ page }) => {
   const title = `Upload ${Date.now()}`;
   await signIn(page, DEV);
   await startNewSong(page, title);
   await page.getByLabel("Mix").setInputFiles({ name: "final mix.wav", mimeType: "audio/wav", buffer: wav(10) });
-  await page.getByRole("button", { name: "Create song and upload" }).click();
+  await page.getByRole("button", { name: "Add track and upload" }).click();
 
   await expect(page).toHaveURL(SONG_URL, { timeout: 30_000 });
-  await page.goto("/songs");
-  const row = page.getByRole("listitem").filter({ hasText: title });
+  await page.getByRole("link", { name: /^← / }).click(); // its project page lists the track
+  const row = page.getByRole("row").filter({ hasText: title });
   await expect(row).toContainText("final mix.wav");
   await expect(row).toContainText("1.7 MB");
   await expect(row).not.toContainText("No mix yet");
@@ -52,7 +53,7 @@ test("the progress bar advances during a slow upload", async ({ page }, testInfo
   await cdp.send("Network.emulateNetworkConditions", {
     offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: 20 * 1024 * 1024,
   });
-  await page.getByRole("button", { name: "Create song and upload" }).click();
+  await page.getByRole("button", { name: "Add track and upload" }).click();
 
   const bar = page.getByLabel("Upload progress");
   await expect(bar).toBeVisible({ timeout: 30_000 });
@@ -68,7 +69,7 @@ test("an MP3 uploads too", async ({ page }) => {
   await signIn(page, DEV);
   await startNewSong(page, title);
   await page.getByLabel("Mix").setInputFiles({ name: "rough.mp3", mimeType: "audio/mpeg", buffer: Buffer.alloc(300_000, 1) });
-  await page.getByRole("button", { name: "Create song and upload" }).click();
+  await page.getByRole("button", { name: "Add track and upload" }).click();
   await expect(page).toHaveURL(SONG_URL, { timeout: 30_000 });
   await expect(page.getByRole("region", { name: "Mix" })).toContainText("rough.mp3");
 });
@@ -76,8 +77,8 @@ test("an MP3 uploads too", async ({ page }) => {
 test("a mix is required, and the picked file is confirmed", async ({ page }) => {
   await signIn(page, DEV);
   await startNewSong(page, `Needs file ${Date.now()}`);
-  await page.getByRole("button", { name: "Create song and upload" }).click();
-  await expect(page).toHaveURL("/songs/new"); // browser blocks submit: file input is required
+  await page.getByRole("button", { name: "Add track and upload" }).click();
+  await expect(page).toHaveURL(/\/tracks\/new$/); // browser blocks submit: file input is required
   expect(await page.getByLabel("Mix").evaluate((el: HTMLInputElement) => el.validity.valueMissing)).toBe(true);
 
   await page.getByLabel("Mix").setInputFiles({ name: "take 3.wav", mimeType: "audio/wav", buffer: wav(1) });
@@ -96,7 +97,7 @@ test("files over 500 MB are rejected before uploading", async ({ page }, testInf
   await startNewSong(page, `Too big ${Date.now()}`);
   await page.getByLabel("Mix").setInputFiles(big);
   await expect(page.getByText("That file is 600 MB. The limit is 500 MB.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Create song and upload" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Add track and upload" })).toBeDisabled();
 });
 
 test("non-audio files are rejected before uploading", async ({ page }) => {
@@ -105,6 +106,6 @@ test("non-audio files are rejected before uploading", async ({ page }) => {
   for (const name of ["notes.txt", "mix.aiff"]) {
     await page.getByLabel("Mix").setInputFiles({ name, mimeType: "application/octet-stream", buffer: Buffer.from("x") });
     await expect(page.getByText("Only WAV or MP3 files can be uploaded.")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Create song and upload" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Add track and upload" })).toBeDisabled();
   }
 });

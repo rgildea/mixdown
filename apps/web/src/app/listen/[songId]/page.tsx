@@ -24,7 +24,7 @@ export default async function ListenPage({ params, searchParams }: PageProps<"/l
   const supabase = await createClient();
   const { data: song, error } = await supabase
     .from("songs")
-    .select("id, title, client_name, current_version_id, mix_versions!mix_versions_song_id_fkey (id, version_number, object_key, original_filename, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, created_at)")
+    .select("id, title, current_version_id, projects!songs_project_fkey (artist), mix_versions!mix_versions_song_id_fkey (id, version_number, object_key, original_filename, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, created_at)")
     .eq("id", songId)
     .maybeSingle();
   if (error) throw error;
@@ -44,7 +44,8 @@ export default async function ListenPage({ params, searchParams }: PageProps<"/l
       <Wordmark />
       <div className="flex flex-col gap-1">
         <h1 className="text-title font-semibold">{song.title}</h1>
-        {song.client_name && <p className="text-sm text-subtle">{song.client_name}</p>}
+        {/* The project's artist (ADR 0017): readable by a guest of one of its songs. Never the studio's client name. */}
+        {song.projects?.artist && <p className="text-sm text-subtle">{song.projects.artist}</p>}
       </div>
       {mix && audioUrl ? (
         <MixCard

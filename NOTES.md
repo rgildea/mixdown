@@ -1199,3 +1199,18 @@ covers approval emails). #169 and #93 note that new tables need explicit grants 
 - **Decided (Ryan):** all nine recommendations. Every song is in one project, links and grants move to projects with
   tokens kept, `client_name` moves to the project, empty projects allowed, project delete cascades. ADR 0017 (Proposed);
   ADR 0005, 0012, 0016 and 0020 amended.
+
+### 2026-11-26: projects build (#199, ADR 0017)
+- **Asked (Ryan):** mockups for #199, then build it. First round showed three ways to group songs under projects on
+  the song list; Ryan stopped it: the Songs page goes away, the engineer's home is a list of projects, and a project
+  opens its own page of tracks. Edit details as a modal over the project page, not a panel above the tracks.
+- **Decided (Ryan):** Projects home as one track sheet, a row per project, no tracks expanded; every row opens the
+  project page, singles too. New project form with an optional first track (a single in one form); Add track from the
+  project page. A project's state (approved, changes requested) matters more than its track count: #229 replaces the
+  Tracks column with a Stage column. Filed later #237 (drop a file on Projects) and #238 (drop several tracks).
+- **AI got wrong:** the first mockups kept the song list and grouped it, when the ask was a project-first app; a
+  mistaken tap on a decision card was taken as a pick. While building: `songs.position` was left for the caller to
+  set, so the raw API could put a track first (now an insert trigger always appends, with a pgTAP test); a `<dialog>`
+  inside `PageHeader`'s meta `<p>` broke hydration.
+- Production: the migration backfills one project per existing song (title, artist and client name copied) and applies
+  on merge (ADR 0018).

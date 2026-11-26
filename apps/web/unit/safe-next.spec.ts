@@ -9,15 +9,15 @@ test("same-site paths pass through unchanged, query and hash included", () => {
 });
 
 test("missing or empty destinations use the fallback", () => {
-  expect(safeNext(null)).toBe("/songs");
-  expect(safeNext(undefined)).toBe("/songs");
-  expect(safeNext("")).toBe("/songs");
+  expect(safeNext(null)).toBe("/projects");
+  expect(safeNext(undefined)).toBe("/projects");
+  expect(safeNext("")).toBe("/projects");
   expect(safeNext(null, "/profile")).toBe("/profile");
 });
 
 test("absolute URLs and bare paths are refused", () => {
   for (const next of ["https://evil.example", "http://evil.example/songs", "javascript:alert(1)", "songs", "evil.example"]) {
-    expect(safeNext(next), next).toBe("/songs");
+    expect(safeNext(next), next).toBe("/projects");
   }
 });
 
@@ -30,7 +30,7 @@ test("protocol-relative URLs are refused, however they're spelled", () => {
     "/\r\n/evil.example",
     "\t//evil.example",
   ];
-  for (const next of tricks) expect(safeNext(next), JSON.stringify(next)).toBe("/songs");
+  for (const next of tricks) expect(safeNext(next), JSON.stringify(next)).toBe("/projects");
 });
 
 test("lookalikes that stay on this site are allowed", () => {

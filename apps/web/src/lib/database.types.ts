@@ -65,6 +65,46 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"project_studio_notes": {
+                  Row: {
+                    "client_name": string | null,"project_id": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "client_name"?: string | null,"project_id": string,"workspace_id": string
+                  }
+                  Update: {
+                    "client_name"?: string | null,"project_id"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "project_studio_notes_project_id_workspace_id_fkey"
+      columns: ["project_id","workspace_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id","workspace_id"]
+    }
+                  ]
+                },"projects": {
+                  Row: {
+                    "artist": string | null,"created_at": string,"created_by": string,"id": string,"title": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "artist"?: string | null,"created_at"?: string,"created_by"?: string,"id"?: string,"title": string,"workspace_id": string
+                  }
+                  Update: {
+                    "artist"?: string | null,"created_at"?: string,"created_by"?: string,"id"?: string,"title"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "projects_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"share_links": {
                   Row: {
                     "created_at": string,"created_by": string,"expires_at": string | null,"id": string,"revoked_at": string | null,"song_id": string,"token": string
@@ -113,14 +153,14 @@ isOneToOne: false
                   ]
                 },"songs": {
                   Row: {
-                    "client_name": string | null,"created_at": string,"created_by": string,"current_version_id": string | null,"id": string,"title": string,"workspace_id": string
+                    "created_at": string,"created_by": string,"current_version_id": string | null,"id": string,"position": number,"project_id": string,"title": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "client_name"?: string | null,"created_at"?: string,"created_by"?: string,"current_version_id"?: string | null,"id"?: string,"title": string,"workspace_id": string
+                    "created_at"?: string,"created_by"?: string,"current_version_id"?: string | null,"id"?: string,"position"?: number,"project_id": string,"title": string,"workspace_id": string
                   }
                   Update: {
-                    "client_name"?: string | null,"created_at"?: string,"created_by"?: string,"current_version_id"?: string | null,"id"?: string,"title"?: string,"workspace_id"?: string
+                    "created_at"?: string,"created_by"?: string,"current_version_id"?: string | null,"id"?: string,"position"?: number,"project_id"?: string,"title"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -129,6 +169,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "mix_versions"
       referencedColumns: ["song_id","id"]
+    },{
+      foreignKeyName: "songs_project_fkey"
+      columns: ["project_id","workspace_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id","workspace_id"]
     },{
       foreignKeyName: "songs_workspace_id_fkey"
       columns: ["workspace_id"]
