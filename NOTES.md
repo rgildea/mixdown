@@ -1226,3 +1226,14 @@ covers approval emails). #169 and #93 note that new tables need explicit grants 
   let a client's newest grant win, so a client could lose the album through a grant on a revoked link. Caught by
   running the migration on hand-made pre-migration data; now their grants move onto the kept link.
 - Production: the migration repoints every existing link and grant on merge (ADR 0018).
+
+### 2026-11-26: SHA-256 of each upload (#170)
+- **Asked (Ryan):** pick up the next Sprint 5 story while PR #241 (#93) is in review. #170 was the first `ready` story
+  left, with no UI and no overlap with #93's code.
+- **Built:** nullable `mix_versions.sha256` (64 lowercase hex, CHECK, written once at insert); the browser hashes the
+  file in 2 MB slices next to the waveform scan and sends it with the finish step; the server checks the format only and
+  drops a malformed value, like a bad waveform. Old versions stay null (no backfill).
+- **Decided (AI, common default):** an incremental SHA-256 in `src/lib/sha256.ts` instead of Web Crypto, because
+  `crypto.subtle.digest` takes the whole file at once (a 500 MB buffer in the tab). It is checked against Node's
+  SHA-256 in unit tests; 300 MB hashes in ~4 s in Chromium with no main-thread task over ~40 ms.
+- Follow-up once #93 is merged: `submit_review` should copy `mix_versions.sha256` into `review_actions.file_sha256`.

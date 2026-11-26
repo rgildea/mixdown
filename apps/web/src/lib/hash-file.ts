@@ -1,0 +1,20 @@
+// Browser-only: the SHA-256 of a mix file, read in 2 MB slices with a yield between them so a 500 MB WAV never
+// freezes the tab (#170). Never throws: a file the browser can't read returns null, and the version is stored
+// without a hash (like an unscannable waveform, ADR 0010).
+import { Sha256 } from "./sha256";
+
+const CHUNK_BYTES = 2 * 1024 * 1024;
+
+export async function hashFile(file: Blob): Promise<string | null> {
+  try {
+    const hash = new Sha256();
+    for (let at = 0; at < file.size; at += CHUNK_BYTES) {
+      hash.update(new Uint8Array(await file.slice(at, at + CHUNK_BYTES).arrayBuffer()));
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    return hash.digestHex();
+  } catch (e) {
+    console.warn("couldn't hash the mix", e);
+    return null;
+  }
+}

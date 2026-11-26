@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ACCEPT_ATTR, checkUpload, formatBytes } from "@/lib/upload-rules";
 import { scanAudio } from "@/lib/scan-audio";
+import { hashFile } from "@/lib/hash-file";
 import type { Waveform } from "@/lib/waveform-rules";
 import { Field, cx } from "@/components/ui";
 import { createUploadUrl, finishUpload } from "@/app/songs/upload-actions";
 
 // Uploading a mix to a song, shared by the new-song form (v1) and the song page (v2, v3…, #113).
-// Flow: ADR 0003 (create URL → PUT straight to storage → finish). Waveform scan: ADR 0010.
+// Flow: ADR 0003 (create URL → PUT straight to storage → finish). Waveform scan: ADR 0010. SHA-256: #170.
 
 export type UploadPhase =
   | { name: "idle" }
@@ -21,6 +22,14 @@ export type Failure = { ok: false; error: string; retryable: boolean; restart?: 
 
 /** How long "Finishing…" waits for the waveform scan after the upload itself is done. */
 const SCAN_GRACE_MS = 10_000;
+/**
+ * The same for the SHA-256 (#170), longer because the approval record quotes it. Hashing 300 MB took ~4 s in Chromium
+ * (no main-thread task over ~40 ms), so it is almost always done long before the upload. Past this, no hash is saved.
+ */
+const HASH_GRACE_MS = 60_000;
+
+const within = <T,>(p: Promise<T | null>, ms: number) =>
+  Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), ms))]);
 
 /** Server Actions can throw (network drop, server error) as well as return errors. */
 export async function callAction<T extends { ok: boolean }>(action: () => Promise<T>): Promise<T | Failure> {
@@ -63,7 +72,7 @@ export function useMixUpload({ onRestart }: { onRestart?: () => void } = {}) {
   const [phase, setPhase] = useState<UploadPhase>({ name: "idle" });
   const xhrRef = useRef<XMLHttpRequest | null>(null);
   // The waveform scan runs alongside the upload, once per file (a retry reuses it). ADR 0010.
-  const scanRef = useRef<{ file: File; result: Promise<Waveform | null> } | null>(null);
+  const scanRef = useRef<{ file: File; result: Promise<Waveform | null>; sha256: Promise<string | null> } | null>(null);
   // A file that reached storage but whose finish failed: a retry finishes the same key instead of
   // uploading again (a lost finish response must not save the mix twice, as v2 and v3).
   const putDone = useRef<{ file: File; songId: string; key: string } | null>(null);
@@ -94,8 +103,8 @@ export function useMixUpload({ onRestart }: { onRestart?: () => void } = {}) {
   };
 
   async function upload(songId: string, f: File): Promise<boolean> {
-    if (scanRef.current?.file !== f) scanRef.current = { file: f, result: scanAudio(f) };
-    const scan = scanRef.current.result;
+    if (scanRef.current?.file !== f) scanRef.current = { file: f, result: scanAudio(f), sha256: hashFile(f) };
+    const { result: scan, sha256: hash } = scanRef.current;
     let key: string;
     const prior = putDone.current;
     if (prior && prior.file === f && prior.songId === songId) key = prior.key;
@@ -125,12 +134,12 @@ export function useMixUpload({ onRestart }: { onRestart?: () => void } = {}) {
     }
 
     setPhase({ name: "finishing" });
-    // Never rejects, and is usually done long before the upload. If it isn't within SCAN_GRACE_MS (a
-    // slow machine, or a decoder that never settles), finish without a waveform rather than hang.
-    const waveform = await Promise.race([scan, new Promise<null>((r) => setTimeout(() => r(null), SCAN_GRACE_MS))]);
+    // Neither rejects, and both are usually done long before the upload. If one isn't within its grace (a
+    // slow machine, or a decoder that never settles), finish without it rather than hang.
+    const [waveform, sha256] = await Promise.all([within(scan, SCAN_GRACE_MS), within(hash, HASH_GRACE_MS)]);
     if (!mounted.current) return false;
     const done = await callAction(() =>
-      finishUpload({ songId, key, filename: f.name, size: f.size, waveform: waveform ?? undefined }),
+      finishUpload({ songId, key, filename: f.name, size: f.size, waveform: waveform ?? undefined, sha256: sha256 ?? undefined }),
     );
     if (!done.ok) {
       if (done.restart || !done.retryable) putDone.current = null;

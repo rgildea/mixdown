@@ -6,6 +6,7 @@ import { getCurrentWorkspace } from "@/lib/workspace";
 import { checkUpload } from "@/lib/upload-rules";
 import { presignUpload, statObject } from "@/lib/r2";
 import { checkWaveform } from "@/lib/waveform-rules";
+import { isSha256Hex } from "@/lib/sha256";
 import { nextVersionNumber, versionFromKey, versionKeyPrefix } from "@/lib/version-rules";
 
 // Uploading a mix to a song: its first version (new-song form) or v2, v3… (song page, #113).
@@ -83,6 +84,8 @@ export async function finishUpload(input: {
   size: number;
   /** Measured by the browser from the local file (ADR 0010). Optional: absent if it couldn't scan. */
   waveform?: unknown;
+  /** SHA-256 of the file, hashed by the browser (#170). Optional: absent if it couldn't read the file in time. */
+  sha256?: unknown;
 }): Promise<Result<object>> {
   const check = checkUpload({ name: input?.filename, size: input?.size });
   if (!check.ok) return fail(check.error);
@@ -115,6 +118,10 @@ export async function finishUpload(input: {
   // Cosmetic and engineer-supplied: invalid values are dropped (no waveform), not a failed upload.
   const waveform = input.waveform == null ? null : checkWaveform(input.waveform);
   if (input.waveform != null && !waveform) console.warn("finishUpload: ignoring an invalid waveform", { key: input.key });
+  // Format only (#170): the server never sees the bytes (ADR 0003), so it can't recompute it. A malformed value
+  // (only a tampered request sends one) is dropped like a bad waveform; a retry couldn't fix it.
+  const sha256 = isSha256Hex(input.sha256) ? input.sha256 : null;
+  if (input.sha256 != null && !sha256) console.warn("finishUpload: ignoring an invalid sha256", { key: input.key });
 
   const supabase = await createClient();
   const { error } = await supabase.from("mix_versions").insert({
@@ -129,6 +136,7 @@ export async function finishUpload(input: {
     loudness: waveform?.loudness ?? null,
     integrated_lufs: waveform?.integratedLufs ?? null,
     sample_peak_dbfs: waveform?.samplePeakDbfs ?? null,
+    sha256,
   });
 
   if (error?.code === "23505") {

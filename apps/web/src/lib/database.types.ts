@@ -33,14 +33,14 @@ isOneToOne: false
                   ]
                 },"mix_versions": {
                   Row: {
-                    "created_at": string,"created_by": string,"duration_ms": number | null,"id": string,"integrated_lufs": number | null,"loudness": (number)[] | null,"mime_type": string,"object_key": string,"original_filename": string,"peaks": (number)[] | null,"sample_peak_dbfs": number | null,"size_bytes": number,"song_id": string,"version_number": number
+                    "created_at": string,"created_by": string,"duration_ms": number | null,"id": string,"integrated_lufs": number | null,"loudness": (number)[] | null,"mime_type": string,"object_key": string,"original_filename": string,"peaks": (number)[] | null,"sample_peak_dbfs": number | null,"sha256": string | null,"size_bytes": number,"song_id": string,"version_number": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string,"duration_ms"?: number | null,"id"?: string,"integrated_lufs"?: number | null,"loudness"?: (number)[] | null,"mime_type": string,"object_key": string,"original_filename": string,"peaks"?: (number)[] | null,"sample_peak_dbfs"?: number | null,"size_bytes": number,"song_id": string,"version_number"?: number
+                    "created_at"?: string,"created_by"?: string,"duration_ms"?: number | null,"id"?: string,"integrated_lufs"?: number | null,"loudness"?: (number)[] | null,"mime_type": string,"object_key": string,"original_filename": string,"peaks"?: (number)[] | null,"sample_peak_dbfs"?: number | null,"sha256"?: string | null,"size_bytes": number,"song_id": string,"version_number"?: number
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string,"duration_ms"?: number | null,"id"?: string,"integrated_lufs"?: number | null,"loudness"?: (number)[] | null,"mime_type"?: string,"object_key"?: string,"original_filename"?: string,"peaks"?: (number)[] | null,"sample_peak_dbfs"?: number | null,"size_bytes"?: number,"song_id"?: string,"version_number"?: number
+                    "created_at"?: string,"created_by"?: string,"duration_ms"?: number | null,"id"?: string,"integrated_lufs"?: number | null,"loudness"?: (number)[] | null,"mime_type"?: string,"object_key"?: string,"original_filename"?: string,"peaks"?: (number)[] | null,"sample_peak_dbfs"?: number | null,"sha256"?: string | null,"size_bytes"?: number,"song_id"?: string,"version_number"?: number
                   }
                   Relationships: [
                     {
