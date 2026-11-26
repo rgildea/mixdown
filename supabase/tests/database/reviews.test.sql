@@ -3,7 +3,7 @@
 -- counts per version; Approved wins over an open request; withdraw; members-only table reads; definer-only writes.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(69);
+select plan(72);
 
 -- Fixtures: engineers Alice and Bob (separate studios); anonymous guests Carol, Dave (Night drive) and Erin (Bob's).
 select public.invite_user('alice@example.test'), public.invite_user('bob@example.test');
@@ -110,6 +110,15 @@ select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-0000000
   '[{"song_id":"71000000-0000-0000-0000-00000000000c","version_id":"72000000-0000-0000-0000-0000000000c1","verdict":"request_changes","note":7}]',
   null, 'Carol') $$,
   '22023', 'Say what should change on each track you request changes on', 'a track note that isn''t text is refused');
+select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-000000000001',
+  '[{"song_id":"71000000-0000-0000-0000-00000000000c","version_id":"72000000-0000-0000-0000-0000000000c1","verdict":"request_changes","note":"\n\t "}]',
+  'overall', 'Carol') $$,
+  '22023', 'Say what should change on each track you request changes on',
+  'a track note of only newlines and tabs is refused (whitespace, not just spaces)');
+select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-000000000001', '[]', E'\r\n', 'Carol') $$,
+  '22023', 'The review is empty', 'an overall note of only line breaks counts as no note');
+select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-000000000001', '[]', 'hi', E'\t\n') $$,
+  '22023', 'Enter your name', 'a name of only tabs and line breaks is refused');
 select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-000000000001', '[]', null, 'Carol') $$,
   '22023', 'The review is empty', 'an empty review is refused');
 select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-000000000001',

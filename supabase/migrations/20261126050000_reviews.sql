@@ -12,13 +12,19 @@
 -- * Recording a review for the client (record_review_for_client, #178) and studio emails (#171) are later stories.
 
 -- ---------------------------------------------------------------------------------------------------------------------
+-- Trim every kind of whitespace (newlines, tabs), not only spaces as btrim(text) does, so "\n" isn't a note or a name.
+create function private.trim_ws(t text)
+returns text language sql immutable set search_path = ''
+as $$ select regexp_replace(t, '^\s+|\s+$', '', 'g') $$;
+revoke all on function private.trim_ws(text) from public, anon, authenticated;
+
 -- Tables
 create table public.review_submissions (
   id           uuid primary key default gen_random_uuid(),
   project_id   uuid not null references public.projects (id) on delete cascade,
-  note         text check (note is null or (note = btrim(note) and char_length(note) between 1 and 5000)),
+  note         text check (note is null or (note = private.trim_ws(note) and char_length(note) between 1 and 5000)),
   actor_id     uuid not null references auth.users (id),            -- NO ACTION: user cleanup must skip reviewers
-  display_name text not null check (display_name = btrim(display_name) and char_length(display_name) between 1 and 80),
+  display_name text not null check (display_name = private.trim_ws(display_name) and char_length(display_name) between 1 and 80),
   recorded_by  uuid references auth.users (id),                     -- set when a member records for the client (#178)
   created_at   timestamptz not null default clock_timestamp()
 );
@@ -32,9 +38,9 @@ create table public.review_actions (
   action              text not null check (action in ('approve', 'withdraw', 'request_changes')),
   withdraws_action_id uuid unique references public.review_actions (id) on delete cascade,
   actor_id            uuid not null references auth.users (id),
-  display_name        text not null check (display_name = btrim(display_name) and char_length(display_name) between 1 and 80),
+  display_name        text not null check (display_name = private.trim_ws(display_name) and char_length(display_name) between 1 and 80),
   recorded_by         uuid references auth.users (id),
-  note                text check (note is null or (note = btrim(note) and char_length(note) between 1 and 2000)),
+  note                text check (note is null or (note = private.trim_ws(note) and char_length(note) between 1 and 2000)),
   file_sha256         text,                                         -- the version's hash at the time, once #170 lands
   created_at          timestamptz not null default clock_timestamp(),  -- orders approvals within one transaction too
   foreign key (song_id, version_id) references public.mix_versions (song_id, id),  -- NO ACTION, as ADR 0015
@@ -102,8 +108,8 @@ set search_path = ''
 as $$
 declare
   uid  uuid := (select auth.uid());
-  nm   text := btrim(coalesce(p_display_name, ''));
-  nt   text := nullif(btrim(coalesce(p_note, '')), '');
+  nm   text := private.trim_ws(coalesce(p_display_name, ''));
+  nt   text := nullif(private.trim_ws(coalesce(p_note, '')), '');
   vs   jsonb := coalesce(p_verdicts, '[]'::jsonb);
   sub  uuid;
   v    record;
@@ -141,7 +147,7 @@ begin
   if exists (select 1 from jsonb_array_elements(vs) e
              where e ->> 'verdict' = 'request_changes'
                and (jsonb_typeof(e -> 'note') is distinct from 'string'
-                    or char_length(btrim(e ->> 'note')) not between 1 and 2000)) then
+                    or char_length(private.trim_ws(e ->> 'note')) not between 1 and 2000)) then
     raise exception 'Say what should change on each track you request changes on' using errcode = '22023';
   end if;
 
@@ -178,7 +184,7 @@ begin
 
   insert into public.review_actions (submission_id, song_id, version_id, action, actor_id, display_name, note)
   select sub, (e ->> 'song_id')::uuid, (e ->> 'version_id')::uuid, e ->> 'verdict', uid, nm,
-    case when e ->> 'verdict' = 'request_changes' then btrim(e ->> 'note') end
+    case when e ->> 'verdict' = 'request_changes' then private.trim_ws(e ->> 'note') end
   from jsonb_array_elements(vs) e;
 
   for v in select distinct (e ->> 'song_id')::uuid as song_id from jsonb_array_elements(vs) e where e ->> 'verdict' = 'approve'
