@@ -109,12 +109,12 @@ function VerdictToggle({ title, value, onChange }: { title: string; value: Verdi
   );
 }
 
-/** The line under a track's title while reviewing: what others have said about its current version. */
 /** In place of the toggle on a track whose current mix the reviewer already approved. */
 function YouApproved() {
   return <span className="text-xs text-success">You approved this mix</span>;
 }
 
+/** The line under a track's title while reviewing: what others have said about its current version. */
 function statusLine(s: TrackStatus): { text: string; tone: "success" | "danger" | "subtle" } | null {
   if (s.kind === "approved") {
     const parts = [`Approved by ${s.by}`];
