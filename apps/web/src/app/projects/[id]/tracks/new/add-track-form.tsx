@@ -2,16 +2,16 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { checkUpload } from "@/lib/upload-rules";
-import { Button, Field, Input, ErrorText } from "@/components/ui";
+import { Button, ErrorText, Field, Input } from "@/components/ui";
 import { MixFileField, UploadStatus, callAction, useMixUpload } from "@/components/mix-upload";
-import { createSong } from "./actions";
+import { createTrack } from "../../../actions";
 
-export function NewSongForm() {
+/** Add a track (#199, approved mockup): a title and its mix, appended to the project; opens the new song page. */
+export function AddTrackForm({ projectId }: { projectId: string }) {
   const router = useRouter();
   const { phase, setPhase, busy, fail, upload } = useMixUpload();
   const [fileError, setFileError] = useState<string | null>(null);
-  // Kept after the song is created so "Try again" re-uploads instead of creating a second song.
+  // Kept once created, so "Try again" re-uploads instead of adding a second track.
   const [songId, setSongId] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [picked, setPicked] = useState<{ name: string; size: number } | null>(null);
@@ -22,43 +22,32 @@ export function NewSongForm() {
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (songId && file) return uploadAndOpen(songId, file); // song exists: just (re)upload
+    if (songId && file) return uploadAndOpen(songId, file);
+    if (!file) return setFileError("Choose a WAV or MP3 to upload.");
     const form = new FormData(e.currentTarget);
-    const input = form.get("file");
-    const f = input instanceof File && input.size > 0 ? input : null;
-    if (!f) return setFileError("Choose a WAV or MP3 to upload.");
-    const check = checkUpload(f);
-    if (!check.ok) return setFileError(check.error);
-    setFile(f);
-
     setPhase({ name: "saving" });
-    const created = await callAction(() =>
-      createSong({ title: String(form.get("title") ?? ""), clientName: String(form.get("client_name") ?? "") }),
-    );
+    const created = await callAction(() => createTrack({ projectId, title: String(form.get("title") ?? "") }));
     if (!created.ok) return fail(created);
     setSongId(created.songId);
-
-    await uploadAndOpen(created.songId, f);
+    await uploadAndOpen(created.songId, file);
   }
 
   return (
     <form onSubmit={onSubmit} className="flex max-w-md flex-col gap-4">
       <fieldset disabled={busy || songId !== null} className="flex flex-col gap-4">
-        <Field label="Title" htmlFor="title">
+        <Field label="Track title" htmlFor="title">
           <Input id="title" name="title" required maxLength={200} />
-        </Field>
-        <Field label="Client / artist" htmlFor="client_name" optional>
-          <Input id="client_name" name="client_name" maxLength={200} />
         </Field>
       </fieldset>
       <fieldset disabled={busy} className="flex flex-col gap-4">
         <MixFileField
+          label="Mix file"
           error={fileError}
           picked={picked}
           onPick={(f, error) => {
             setFileError(error);
             setPicked(f && { name: f.name, size: f.size });
-            if (f) setFile(f); // after an error, a newly picked file is what "Try again" uploads
+            if (f) setFile(f);
           }}
         />
       </fieldset>
@@ -75,8 +64,8 @@ export function NewSongForm() {
                   Try again
                 </Button>
               )}
-              <Button variant="link" onClick={() => router.push("/songs")}>
-                {phase.retryable ? "Skip for now" : "Back to songs"}
+              <Button variant="link" onClick={() => router.push(`/projects/${projectId}`)}>
+                {phase.retryable ? "Skip for now" : "Back to the project"}
               </Button>
             </div>
           )}
@@ -85,7 +74,7 @@ export function NewSongForm() {
 
       {songId === null && (
         <Button type="submit" variant="primary" size="md" disabled={busy || fileError !== null} className="w-fit">
-          {phase.name === "saving" ? "Creating…" : "Create song and upload"}
+          {phase.name === "saving" ? "Adding…" : "Add track and upload"}
         </Button>
       )}
     </form>

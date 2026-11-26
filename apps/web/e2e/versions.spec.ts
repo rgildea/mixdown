@@ -2,6 +2,7 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { adminAddVersion, tamperAction, isFinishUpload } from "./tamper";
 import { DEV } from "./users";
+import { openAddTrack } from "./projects";
 
 // Uploading v2, v3… of a song (#113). The latest version plays on the song page and the share link, and
 // the version picker switches between them (#87).
@@ -20,10 +21,10 @@ function wav(seconds: number): Buffer {
 /** Signs in, creates a song with a v1 (4 seconds unless given), and returns its id. */
 async function songWithV1(page: Page, title = `Versions ${Date.now()}`, seconds = 4) {
   await signIn(page, DEV);
-  await page.goto("/songs/new");
+  await openAddTrack(page);
   await page.getByLabel("Title").fill(title);
   await page.getByLabel("Mix").setInputFiles({ name: "first mix.wav", mimeType: "audio/wav", buffer: wav(seconds) });
-  await page.getByRole("button", { name: "Create song and upload" }).click();
+  await page.getByRole("button", { name: "Add track and upload" }).click();
   await expect(page).toHaveURL(SONG_URL, { timeout: 30_000 });
   return SONG_URL.exec(page.url())![1];
 }
@@ -426,9 +427,9 @@ test("uploading v2 makes it current; making v1 current makes the song list, song
   await page.goto(`/songs/${songId}`);
   await expect(picker(page)).toHaveAccessibleName(/^Mix version: v1\b/);
   await expect(mixRegion(page)).toContainText("first mix.wav");
-  await page.goto("/songs");
-  const row = page.getByRole("listitem").filter({ hasText: title });
-  await expect(row).toContainText("v1 current of 2");
+  await page.getByRole("link", { name: /^← / }).click(); // the project page's track sheet
+  const row = page.getByRole("row").filter({ hasText: title });
+  await expect(row).toContainText("v1 of 2");
   await expect(row).toContainText("first mix.wav");
 
   // The client's link opens v1, tagged Current, with no way to change it.

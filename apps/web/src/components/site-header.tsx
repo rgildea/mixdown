@@ -7,7 +7,7 @@ import type { CurrentUser } from "@/lib/auth";
 export function SiteHeader({ user }: { user: CurrentUser }) {
   return (
     <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-line pb-4">
-      <Wordmark href="/songs" />
+      <Wordmark href="/projects" />
       <nav aria-label="Account" className="flex items-center gap-4 text-sm text-muted">
         <Link href="/profile" className="hover:text-foreground">
           Profile

@@ -3,6 +3,7 @@ import { ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
 import { signIn } from "./mailpit";
 import { clientPage, engineerShares } from "./share";
 import { DEV2 } from "./users";
+import { PROJECT_URL } from "./projects";
 
 // Delete a song (ADR 0016, #25): database first, then every object under the song's prefix in storage (RustFS
 // locally, the fixed dev values from .env.example). The "refused" tests call the Route Handler directly.
@@ -54,9 +55,11 @@ test("the engineer deletes a song: it, its audio and the client's access are gon
 
   expect((await songObjects(songId)).length).toBeGreaterThan(0);
 
-  // Reach the song in-app from Songs (client-side navigation), the usual path: the message must still show.
-  await page.goto("/songs");
-  await page.getByRole("list", { name: "Songs" }).getByRole("link", { name: title }).click();
+  // Reach the song in-app from its project page (client-side navigation), the usual path: the message must still show.
+  await page.getByRole("link", { name: /^← / }).click();
+  await expect(page).toHaveURL(PROJECT_URL);
+  const projectUrl = page.url();
+  await page.getByRole("table", { name: "Tracks" }).getByRole("link", { name: title }).click();
   await expect(page).toHaveURL(songUrl);
   await page.getByRole("button", { name: "Delete song…" }).click();
   const dialog = page.getByRole("dialog", { name: `Delete ${title}?` });
@@ -79,15 +82,16 @@ test("the engineer deletes a song: it, its audio and the client's access are gon
   await expect(confirm).toBeEnabled();
   await field.press("Enter");
 
-  await expect(page).toHaveURL(/\/songs$/);
+  // Back on its project, now empty: deleting the last song keeps the project (ADR 0017).
+  await expect(page).toHaveURL(projectUrl);
   await expect(page.getByText(`Deleted ${title}.`, { exact: true })).toBeVisible();
-  await expect(page.getByRole("list", { name: "Songs" }).getByText(title)).toHaveCount(0);
-  // Shown once: not on a later in-app visit to Songs, nor after a reload.
-  await page.getByRole("link", { name: "New song" }).click();
-  await expect(page).toHaveURL(/\/songs\/new$/);
-  await page.getByRole("banner").getByRole("link", { name: "Mixdown" }).click();
-  await expect(page).toHaveURL(/\/songs$/);
-  await expect(page.getByRole("heading", { name: "Songs", level: 1 })).toBeVisible();
+  await expect(page.getByText("No tracks yet")).toBeVisible();
+  // Shown once: not on a later in-app visit, nor after a reload.
+  await page.getByRole("link", { name: "Add track" }).click();
+  await expect(page).toHaveURL(/\/tracks\/new$/);
+  await page.getByRole("link", { name: /^← / }).click();
+  await expect(page).toHaveURL(projectUrl);
+  await expect(page.getByText("No tracks yet")).toBeVisible();
   await expect(page.getByText(`Deleted ${title}.`)).toHaveCount(0);
   await page.reload();
   await expect(page.getByText(`Deleted ${title}.`)).toHaveCount(0);

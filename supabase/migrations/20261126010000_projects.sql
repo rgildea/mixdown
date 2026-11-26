@@ -53,6 +53,7 @@ update public.songs s set project_id = b.project_id, position = 1
 alter table public.songs
   alter column project_id set not null,
   alter column position set not null,
+  alter column position set default 0, -- placeholder: the insert trigger below always sets it
   add constraint songs_project_fkey foreign key (project_id, workspace_id)
     references public.projects (id, workspace_id) on delete cascade,
   drop column client_name;
@@ -76,15 +77,14 @@ create trigger projects_create_studio_notes
   after insert on public.projects
   for each row execute function private.create_project_studio_notes();
 
--- A new track goes to the end of its project (max + 1; ties sort by created_at). Not unique on purpose: two uploads at
--- once can't fail on it. SECURITY INVOKER: it reads the project's songs as the inserting member.
+-- A new track always goes to the end of its project (max + 1; ties sort by created_at), whatever position the insert
+-- names (reordering is a later story, as an update). Not unique on purpose: two uploads at once can't fail on it.
+-- SECURITY INVOKER: it reads the project's songs as the inserting member.
 create function private.append_song_position()
 returns trigger language plpgsql set search_path = ''
 as $$
 begin
-  if new.position is null then
-    select coalesce(max(s.position), 0) + 1 into new.position from public.songs s where s.project_id = new.project_id;
-  end if;
+  select coalesce(max(s.position), 0) + 1 into new.position from public.songs s where s.project_id = new.project_id;
   return new;
 end;
 $$;

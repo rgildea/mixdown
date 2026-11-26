@@ -3,6 +3,7 @@ import { expect, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { DEV } from "./users";
 import type { MatchedAudio } from "../src/components/use-loudness-match";
+import { openAddTrack } from "./projects";
 
 export { DEV }; // per-worker user (#163)
 export const SONG_URL = /\/songs\/([0-9a-f-]{36})$/;
@@ -29,10 +30,10 @@ export const versionPanel = (page: Page) => page.getByRole("region", { name: "Up
 
 export async function songWith(page: Page, files: { name: string; dbfs: number }[]) {
   await signIn(page, DEV);
-  await page.goto("/songs/new");
+  await openAddTrack(page);
   await page.getByLabel("Title").fill(`Match ${Date.now()}`);
   await page.getByLabel("Mix").setInputFiles({ name: files[0].name, mimeType: "audio/wav", buffer: sineWav(6, files[0].dbfs) });
-  await page.getByRole("button", { name: "Create song and upload" }).click();
+  await page.getByRole("button", { name: "Add track and upload" }).click();
   await expect(page).toHaveURL(SONG_URL, { timeout: 30_000 });
   for (const [i, f] of files.slice(1).entries()) {
     const n = i + 2;

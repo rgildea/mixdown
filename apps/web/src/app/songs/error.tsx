@@ -16,8 +16,8 @@ export default function SongsError({ error, retry }: { error: unknown; retry: ()
       <p className="text-muted">This page couldn&apos;t load. It&apos;s probably temporary.</p>
       <div className="flex items-center gap-4">
         <Button variant="primary" onClick={() => retry()}>Try again</Button>
-        <ButtonLink href="/songs" variant="link">
-          Back to songs
+        <ButtonLink href="/projects" variant="link">
+          Back to projects
         </ButtonLink>
       </div>
       {digest && <p className="text-xs text-faint">Error ID: {digest}</p>}

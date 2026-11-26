@@ -5,6 +5,7 @@ import { signIn } from "./mailpit";
 import { wavHeader } from "./share";
 import { adminMixWaveform } from "./tamper";
 import { DEV } from "./users";
+import { openAddTrack } from "./projects";
 
 // The main-thread budget below is a timing measurement, so it runs alone in the "serial" project
 // (playwright.config.ts), away from other workers' browsers (#163). Runner noise remains; see the budget (#173).
@@ -22,7 +23,7 @@ test("a 300 MB WAV is scanned without freezing the tab", async ({ page }, testIn
   closeSync(fd);
 
   await signIn(page, DEV);
-  await page.goto("/songs/new");
+  await openAddTrack(page);
   // Heartbeat: the longest gap between timer ticks while the scan and upload run.
   await page.evaluate(() => {
     const w = window as unknown as { maxGap: number };
@@ -36,7 +37,7 @@ test("a 300 MB WAV is scanned without freezing the tab", async ({ page }, testIn
   });
   await page.getByLabel("Title").fill(`Long ${Date.now()}`);
   await page.getByLabel("Mix").setInputFiles(big);
-  await page.getByRole("button", { name: "Create song and upload" }).click();
+  await page.getByRole("button", { name: "Add track and upload" }).click();
   await expect(page.getByText("Finishing…").or(page.getByLabel("Upload progress"))).toBeVisible({ timeout: 30_000 });
   // Sample just before the app navigates away (the heartbeat dies with the page).
   let maxGap = 0;

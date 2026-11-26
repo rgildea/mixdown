@@ -157,7 +157,7 @@ isOneToOne: false
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string,"current_version_id"?: string | null,"id"?: string,"position": number,"project_id": string,"title": string,"workspace_id": string
+                    "created_at"?: string,"created_by"?: string,"current_version_id"?: string | null,"id"?: string,"position"?: number,"project_id": string,"title": string,"workspace_id": string
                   }
                   Update: {
                     "created_at"?: string,"created_by"?: string,"current_version_id"?: string | null,"id"?: string,"position"?: number,"project_id"?: string,"title"?: string,"workspace_id"?: string

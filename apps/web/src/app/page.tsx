@@ -12,8 +12,8 @@ export default function Home() {
         Week 2: the core loop. Send a client a link; they listen and comment on the waveform; you see
         their comments.
       </p>
-      <ButtonLink href="/songs" variant="primary" size="lg" className="w-fit">
-        Go to my songs
+      <ButtonLink href="/projects" variant="primary" size="lg" className="w-fit">
+        Go to my projects
       </ButtonLink>
     </main>
   );

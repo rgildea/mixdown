@@ -3,10 +3,7 @@
 import { useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, ErrorText, Input } from "@/components/ui";
-import { plural, titleConfirmed, type DeleteSongResult } from "@/lib/song-delete-rules";
-
-/** Where the dialog leaves the outcome for the Songs page's alert (read once, then removed). */
-export const DELETED_KEY = "mixdown.deletedSong";
+import { DELETED_KEY, plural, titleConfirmed, type DeleteSongResult } from "@/lib/song-delete-rules";
 
 /**
  * "Delete this song" (ADR 0016, #25, mockup A): a row at the bottom of the song page, and a confirm dialog that
@@ -15,6 +12,7 @@ export const DELETED_KEY = "mixdown.deletedSong";
  */
 export function DeleteSong({
   songId,
+  projectId,
   title,
   clientName,
   versionCount,
@@ -22,6 +20,7 @@ export function DeleteSong({
   hasActiveLink,
 }: {
   songId: string;
+  projectId: string;
   title: string;
   clientName: string | null;
   versionCount: number;
@@ -60,7 +59,7 @@ export function DeleteSong({
         try {
           sessionStorage.setItem(DELETED_KEY, JSON.stringify({ title: r.title, storageFailed: r.storageFailed }));
         } catch {}
-        router.replace("/songs");
+        router.replace(`/projects/${projectId}`);
       } catch {
         setError("Couldn't reach the server. Try again.");
       }

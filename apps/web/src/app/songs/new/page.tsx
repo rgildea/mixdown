@@ -1,13 +1,6 @@
-import { PageHeader } from "@/components/ui";
-import { getCurrentUser } from "@/lib/auth";
-import { NewSongForm } from "./new-song-form";
+import { redirect } from "next/navigation";
 
-export default async function NewSongPage() {
-  await getCurrentUser();
-  return (
-    <main className="flex flex-col gap-6">
-      <PageHeader title="New song" back={{ href: "/songs", label: "Songs" }} />
-      <NewSongForm />
-    </main>
-  );
+// New project replaced New song (#199): a single is a project with one track.
+export default function NewSongPage() {
+  redirect("/projects/new");
 }

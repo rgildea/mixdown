@@ -4,6 +4,7 @@ import { adminMixLoudness, isFinishUpload, tamperAction } from "./tamper";
 import { formatGainDb, matchGains } from "../src/lib/loudness-rules";
 import type { MatchedAudio } from "../src/components/use-loudness-match";
 import { choose, DEV, matchSwitch, mixRegion, nodeGainDb, outputRms, play, sineWav, songWith, SONG_URL, versionPanel } from "./loudness-helpers";
+import { openAddTrack } from "./projects";
 
 // Loudness-matched playback when switching versions (#91, ADR 0010): gains from matchGains, applied with a Web
 // Audio GainNode, which needs crossorigin + storage CORS (here RustFS) or it plays silence.
@@ -79,7 +80,7 @@ test("one version: no switch, no Web Audio graph, and it still plays with crosso
 
 test("an unmeasured version turns matching off for the song, and the studio is told which", async ({ page }) => {
   await signIn(page, DEV);
-  await page.goto("/songs/new");
+  await openAddTrack(page);
   await page.getByLabel("Title").fill(`Unmeasured ${Date.now()}`);
   // v1 uploaded as before the measurement existed: no loudness numbers.
   await tamperAction(page, isFinishUpload, (a) => {
@@ -87,7 +88,7 @@ test("an unmeasured version turns matching off for the song, and the studio is t
     return w ? { ...a, waveform: { ...w, integratedLufs: undefined, samplePeakDbfs: undefined } } : a;
   });
   await page.getByLabel("Mix").setInputFiles({ name: "old.wav", mimeType: "audio/wav", buffer: sineWav(4, -12) });
-  await page.getByRole("button", { name: "Create song and upload" }).click();
+  await page.getByRole("button", { name: "Add track and upload" }).click();
   await expect(page).toHaveURL(SONG_URL, { timeout: 30_000 });
   await page.unrouteAll({ behavior: "wait" });
   await versionPanel(page).getByLabel("Mix for v2").setInputFiles({ name: "new.wav", mimeType: "audio/wav", buffer: sineWav(4, -6) });

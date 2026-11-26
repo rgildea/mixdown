@@ -4,6 +4,7 @@ import { signIn } from "./mailpit";
 import { adminMixWaveform, isFinishUpload, tamperAction } from "./tamper";
 import { wavHeader } from "./share";
 import { DEV } from "./users";
+import { openAddTrack } from "./projects";
 
 // Waveform peaks + duration measured in the browser at upload (ADR 0010, issue #45).
 const SONG_URL = /\/songs\/([0-9a-f-]{36})$/;
@@ -27,10 +28,10 @@ function quietThenLoudWav(): Buffer {
 }
 
 async function upload(page: Page, title: string, file: Parameters<Page["setInputFiles"]>[1]) {
-  await page.goto("/songs/new");
+  await openAddTrack(page);
   await page.getByLabel("Title").fill(title);
   await page.getByLabel("Mix").setInputFiles(file);
-  await page.getByRole("button", { name: "Create song and upload" }).click();
+  await page.getByRole("button", { name: "Add track and upload" }).click();
   await expect(page).toHaveURL(SONG_URL, { timeout: 120_000 });
   return SONG_URL.exec(page.url())![1];
 }

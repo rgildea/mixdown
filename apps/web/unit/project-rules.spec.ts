@@ -1,0 +1,89 @@
+// Project rules (ADR 0017, #199).
+import { expect, test } from "@playwright/test";
+import { lastUpdated, parseProjectDetails, parseTitle, sortTracks, trackCount, trackNumber } from "../src/lib/project-rules";
+
+test("parseTitle: 1–200 characters once trimmed", () => {
+  expect(parseTitle("  Night drive ")).toEqual({ ok: true, value: "Night drive" });
+  expect(parseTitle("x".repeat(200))).toEqual({ ok: true, value: "x".repeat(200) });
+  expect(parseTitle("x".repeat(201)).ok).toBe(false);
+  expect(parseTitle("   ").ok).toBe(false);
+  expect(parseTitle("").ok).toBe(false);
+  expect(parseTitle(undefined).ok).toBe(false);
+  expect(parseTitle(42).ok).toBe(false);
+  expect(parseTitle("", "Track title")).toEqual({ ok: false, error: "Track title must be 1–200 characters." });
+});
+
+test("parseProjectDetails: trims, empty optional fields become null", () => {
+  expect(parseProjectDetails({ title: " A ", artist: " The Vales ", clientName: " J.M. " })).toEqual({
+    ok: true,
+    value: { title: "A", artist: "The Vales", clientName: "J.M." },
+  });
+  expect(parseProjectDetails({ title: "A", artist: "   ", clientName: "" })).toEqual({
+    ok: true,
+    value: { title: "A", artist: null, clientName: null },
+  });
+  expect(parseProjectDetails({ title: "A" })).toEqual({ ok: true, value: { title: "A", artist: null, clientName: null } });
+  expect(parseProjectDetails({ title: "A", artist: 7, clientName: null })).toEqual({
+    ok: true,
+    value: { title: "A", artist: null, clientName: null },
+  });
+});
+
+test("parseProjectDetails: rejects a bad title and over-long artist or client", () => {
+  expect(parseProjectDetails({ title: "" })).toEqual({ ok: false, error: "Title must be 1–200 characters." });
+  expect(parseProjectDetails(null).ok).toBe(false);
+  expect(parseProjectDetails("Night drive").ok).toBe(false);
+  expect(parseProjectDetails({ title: "A", artist: "x".repeat(200) }).ok).toBe(true);
+  expect(parseProjectDetails({ title: "A", artist: "x".repeat(201) })).toEqual({ ok: false, error: "Artist must be 200 characters or fewer." });
+  expect(parseProjectDetails({ title: "A", clientName: "x".repeat(201) })).toEqual({ ok: false, error: "Client must be 200 characters or fewer." });
+});
+
+test("sortTracks: by position, ties by created_at, without changing the input", () => {
+  const input = [
+    { id: "c", position: 2, created_at: "2026-11-20T10:00:00Z" },
+    { id: "b", position: 1, created_at: "2026-11-20T12:00:00Z" },
+    { id: "a", position: 1, created_at: "2026-11-20T11:00:00Z" },
+  ];
+  expect(sortTracks(input).map((t) => t.id)).toEqual(["a", "b", "c"]);
+  expect(input.map((t) => t.id)).toEqual(["c", "b", "a"]);
+  expect(sortTracks([])).toEqual([]);
+});
+
+test("trackNumber: 1-based, two digits at least", () => {
+  expect(trackNumber(0)).toBe("01");
+  expect(trackNumber(8)).toBe("09");
+  expect(trackNumber(9)).toBe("10");
+  expect(trackNumber(99)).toBe("100");
+});
+
+test("trackCount", () => {
+  expect(trackCount(0)).toBe("Empty");
+  expect(trackCount(1)).toBe("1 track");
+  expect(trackCount(4)).toBe("4 tracks");
+});
+
+test("lastUpdated: the newest of the project and its tracks", () => {
+  const p = { created_at: "2026-11-20T10:00:00Z" };
+  expect(lastUpdated(p, [])).toBe(p.created_at);
+  expect(lastUpdated(p, [{ created_at: "2026-11-19T10:00:00Z" }])).toBe(p.created_at);
+  expect(lastUpdated(p, [{ created_at: "2026-11-21T10:00:00Z" }, { created_at: "2026-11-22T10:00:00Z" }])).toBe("2026-11-22T10:00:00Z");
+});
+
+test("deleteProjectOutcome: database error, no row, deleted with and without storage trouble", async () => {
+  const { deleteProjectOutcome, PROJECT_NOT_ALLOWED } = await import("../src/lib/project-rules");
+  expect(deleteProjectOutcome({ row: null, error: true }, null)).toEqual({
+    status: 500,
+    body: { ok: false, error: "Couldn't delete the project. Try again." },
+  });
+  expect(deleteProjectOutcome({ row: null, error: false }, null)).toEqual({ status: 403, body: { ok: false, error: PROJECT_NOT_ALLOWED } });
+  expect(deleteProjectOutcome({ row: { title: "A" }, error: false }, { ok: true })).toEqual({
+    status: 200,
+    body: { ok: true, title: "A", storageFailed: false },
+  });
+  expect(deleteProjectOutcome({ row: { title: "A" }, error: false }, { ok: false })).toEqual({
+    status: 200,
+    body: { ok: true, title: "A", storageFailed: true },
+  });
+  // An empty project deletes no audio: nothing failed.
+  expect(deleteProjectOutcome({ row: { title: "A" }, error: false }, { ok: true }).body).toMatchObject({ storageFailed: false });
+});

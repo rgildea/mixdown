@@ -2,7 +2,7 @@
 -- Ids are captured as the owner (postgres) so a refused write proves the refusal, not an empty match.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(39);
+select plan(40);
 
 -- Fixtures: engineers Alice and Bob (separate studios), anonymous client Carol (a guest of Alice's song A1).
 select public.invite_user('alice@example.test'), public.invite_user('bob@example.test');
@@ -42,6 +42,9 @@ select is((select count(*)::int from public.project_studio_notes
 select is((select array_agg(position order by title) from public.songs where project_id = 'aa000000-0000-0000-0000-0000000000aa'),
   array[1, 2], 'new tracks append to the end of their project');
 select is((select count(*)::int from public.songs where project_id is null), 0, 'every song belongs to a project');
+insert into public.songs (workspace_id, created_by, title, project_id, position) values
+  ((select v from fx where k = 'bob_ws'), 'b2222222-2222-2222-2222-222222222222', 'X1', 'bb000000-0000-0000-0000-0000000000bb', 99);
+select is((select position from public.songs where title = 'X1'), 1, 'an insert cannot choose its position: a new track always appends');
 select hasnt_column('public', 'songs', 'client_name', 'songs.client_name moved to project_studio_notes');
 select throws_ok(
   $$ insert into public.songs (workspace_id, created_by, title, project_id)
