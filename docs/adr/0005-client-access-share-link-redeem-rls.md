@@ -11,27 +11,31 @@ lets them listen and comment with no signup. Later, clients will likely get more
 permission system that grows into that, not two.
 
 ## Decision
-1. **`share_links`**: `(id, song_id, token, created_by, expires_at null, revoked_at null, created_at)`.
+1. **`share_links`**: `(id, project_id, token, created_by, expires_at null, revoked_at null, created_at)`.
    The token is 192 bits of randomness, **stored as-is** so the engineer can re-copy the link later, and
-   readable only by members of the song's studio (RLS); only `revoked_at` is updatable. One **active**
-   link per song (partial unique index); one link covers one song in v1.
+   readable only by members of the project's studio (RLS); only `revoked_at` is updatable. One **active**
+   link per project (partial unique index); one link covers **every track of a project**, including tracks added
+   after it was sent (ADR 0017, #20). It lives on the project page; a song page points to it.
 2. The share page `/s/[token]` has **no side effects on load, for anyone**. Every visitor clicks
    **Listen**. If they have no session, the **browser** signs them in anonymously (a real `auth.uid()`, no
    email), so Supabase's per-IP anonymous limit counts each visitor's own IP. A Server Action then
-   redeems the link for that session and goes to `/listen/[songId]`. The server never creates users. The click
+   redeems the link for that session and goes to the client's project view `/review/[projectId]` (the old
+   `/listen/[songId]` redirects there, to that track). The server never creates users. The click
    means link previews and cross-site requests can't sign anyone in or create grants. The page only
    **reads** the session to pick its copy: a studio member sees "This is your share link" (with a client
-   preview and a link back to the song); any other signed-in account is told the mix will be added to
+   preview and a link back to the project); any other signed-in account is told the mixes will be added to
    that account (its grant goes on the real user, which works across devices); anonymous visitors and
    previews (no cookies) see "No account needed".
-3. One `security definer` function **`redeem_share_link(token)`** validates the token and upserts
-   **`song_access (song_id, user_id, role, share_link_id, created_at)`** with `role = 'client'`.
+3. One `security definer` function **`redeem_share_link(token)`** validates the token, upserts
+   **`project_access (project_id, user_id, role, share_link_id, created_at)`** with `role = 'client'`, and returns
+   the project id. It is the only way a grant is created: no one can write `project_access` directly.
 4. Everything else (reading the song and versions, reading and adding comments) goes through
    **normal RLS**. `private.can_access_song(song_id)` = studio member (ADR 0004) **or**
-   `private.has_active_grant(song_id)` (a `song_access` grant whose link isn't revoked or expired), so
-   revoking a link cuts off everyone who used it. The `songs` read policy checks the row's own
-   `workspace_id` instead of re-querying `songs` (a re-query can't see a row inserted in the same
-   statement, which broke `insert … returning`). Writes stay members-only.
+   `private.has_project_grant(project_id)` on the song's project (a `project_access` grant whose link isn't revoked
+   or expired), **checked live**: a track added to the project is readable at once, and revoking the link cuts off
+   everyone who used it from every track. The `songs` and `projects` read policies check the row's own columns
+   (`workspace_id`, `project_id`, `id`) instead of re-querying their own table (a re-query can't see a row inserted in
+   the same statement, which broke `insert … returning`). Writes stay members-only.
 5. **Comments** (#46): `comments (song_id, version_id, at_ms, body, author_user_id, author_name, created_at)`.
    Anyone who passes `can_access_song(song_id)` reads all comments on the song and adds their own (engineers too);
    no edits or deletes yet. Inserts may set only `song_id, version_id, at_ms, body, author_name` (column grants), so
@@ -52,7 +56,7 @@ permission system that grows into that, not two.
 
 ## Consequences
 - **Upgrade path:** an anonymous client can later add an email and become a permanent user with
-  the same `auth.uid()`, keeping their grants and comments. Client roles extend `song_access.role`.
+  the same `auth.uid()`, keeping their grants and comments. Client roles extend `project_access.role`.
 - Anonymous users accumulate in Auth and count as MAUs (fine at this scale). Add a captcha or rate
   limiting on anonymous sign-in before any public launch.
 - Opening the link on a second device creates a second anonymous user. Acceptable; name is re-entered.
@@ -66,9 +70,9 @@ permission system that grows into that, not two.
   helpers if tables grow (Later issue).
 - Anonymous sign-ins require Supabase's global signups **on**; invite-only is enforced in the database
   instead (ADR 0004, amended in #42). Anonymous users cannot upgrade to permanent accounts unless invited.
-- **Amended by ADR 0017 (takes effect with #20):** links and grants move from songs to projects (`share_links.project_id`,
-  `project_access`), checked live through the song's project; existing links are repointed at each song's single project
-  with their tokens unchanged. Everything else here stands.
+- **Per project since #20 (ADR 0017):** anyone holding a project's link hears every track in it, including later ones.
+  An engineer who wants a client to hear only some tracks makes a separate project. Deleting a track leaves the link;
+  deleting the project deletes it. Links sent before #20 kept their tokens: each moved to its song's single project.
 
 ## Changelog
 | Date | Change | Why |
@@ -85,3 +89,4 @@ permission system that grows into that, not two.
 | 2026-11-21 | Fixed after the bot review of PR #68: deleting a user keeps their comments (`on delete set null`, was cascade); the composer always shows the name it posts as, with Change name. | A cleanup job for anonymous users (anticipated in the E2E helpers) would have silently erased client feedback. |
 | 2026-11-22 | Preview builds build share URLs from `VERCEL_URL` (the deployment's own URL) instead of `NEXT_PUBLIC_SITE_URL`; production and local unchanged; still nothing from request headers (#108). | A tester following a share link on a preview was sent to production. Ryan chose `VERCEL_URL` over a Host-header allowlist to keep this ADR's no-headers rule. Trade-off accepted: a link copied on a preview needs a Vercel login (Deployment Protection) and dies with that deployment, so client links are copied on production (as #108 already noted, clients can't open previews). |
 | 2026-11-25 | Amended by ADR 0017: a link covers a project and grants the project (`project_access` replaces `song_access`), checked live through `songs.project_id`; existing links and grants repointed with tokens unchanged. The body is rewritten to the project model when #20 ships the migration. | Projects (#89, Ryan): ADR 0020 reviews a whole project, so one link per project, one kind of link. |
+| 2026-11-26 | Body rewritten to the project model (#20): `share_links.project_id`, `project_access`, `has_project_grant`, `redeem_share_link` returns the project; client view `/review/[projectId]` (`/listen/[songId]` redirects); share panel on the project page. Migration: every link and grant moved with its token; where #199 had left several active links in one project, the oldest stays and the others are revoked, with their clients' grants moved onto it. | ADR 0017 took effect with the #20 migration. Keeping the oldest link keeps the first one sent working; moving the grants means nobody who already opened a link loses the project. |

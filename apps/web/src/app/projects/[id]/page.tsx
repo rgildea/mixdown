@@ -11,6 +11,8 @@ import { StudioOnly } from "@/components/studio-only";
 import { ButtonLink } from "@/components/ui";
 import { EditDetails } from "./edit-details";
 import { DeleteProject } from "./delete-project";
+import { SharePanel } from "./share-panel";
+import { siteUrl } from "@/lib/site-url";
 
 // A project and its tracks (#199, approved mockup): the track sheet, Add track (the page's one primary action), Edit
 // details and Delete. Studio members only: scoped to the user's own workspace, not just RLS, because a song guest can
@@ -34,13 +36,18 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[id]"
 
   const tracks = sortTracks(project.songs);
   const clientName = project.project_studio_notes[0]?.client_name ?? null;
-  const { count: activeLinks } = tracks.length
-    ? await supabase
-        .from("share_links")
-        .select("id", { count: "exact", head: true })
-        .in("song_id", tracks.map((t) => t.id))
-        .is("revoked_at", null)
-    : { count: 0 };
+  // The project's active share link, if any (readable only by studio members, via RLS). #20: one link per project.
+  const { data: link, error: linkError } = await supabase
+    .from("share_links")
+    .select("token")
+    .eq("project_id", project.id)
+    .is("revoked_at", null)
+    .maybeSingle();
+  if (linkError) throw linkError;
+  // Built from the environment, not request headers, so no proxy header can change the domain (ADR 0005).
+  // On a Vercel preview it points at that deployment (#108), which is behind Deployment Protection:
+  // send clients links copied on production.
+  const shareUrl = link ? `${siteUrl()}/s/${link.token}` : null;
   const comments = (t: (typeof tracks)[number]) => t.comments[0]?.count ?? 0;
 
   return (
@@ -121,13 +128,15 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[id]"
         </div>
       )}
 
+      <SharePanel projectId={project.id} projectTitle={project.title} url={shareUrl} />
+
       <DeleteProject
         projectId={project.id}
         title={project.title}
         trackTitles={tracks.map((t) => t.title)}
         versionCount={tracks.reduce((n, t) => n + t.mix_versions.length, 0)}
         commentCount={tracks.reduce((n, t) => n + comments(t), 0)}
-        activeLinkCount={activeLinks ?? 0}
+        activeLinkCount={link ? 1 : 0}
       />
     </main>
   );

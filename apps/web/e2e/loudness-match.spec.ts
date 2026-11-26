@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { signIn } from "./mailpit";
+import { createProjectLink } from "./share";
 import { adminMixLoudness, isFinishUpload, tamperAction } from "./tamper";
 import { formatGainDb, matchGains } from "../src/lib/loudness-rules";
 import type { MatchedAudio } from "../src/components/use-loudness-match";
@@ -47,14 +48,12 @@ test("two measured versions: matched by default, gains follow matchGains, audio 
   await expect(matchSwitch(page)).toHaveAttribute("aria-checked", "false");
 
   // The client sees the switch and gets the gains, but not the LUFS and peak numbers.
-  const panel = page.getByRole("region", { name: "Share with client" });
-  await panel.getByRole("button", { name: "Create share link" }).click();
-  const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
+  const { sharePath } = await createProjectLink(page);
   const ctx = await browser.newContext();
   const client = await ctx.newPage();
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
-  await expect(client).toHaveURL(/\/listen\//);
+  await expect(client).toHaveURL(/\/review\//);
   await expect(matchSwitch(client)).toContainText(formatGainDb(gains![v2.id]));
   await expect(client.getByTestId("loudness-stats")).toHaveCount(0);
   await client.reload(); // a full load, so the HTML carries the page's serialized props

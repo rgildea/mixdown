@@ -5,8 +5,9 @@ import { createClient } from "@/lib/supabase/server";
 import { SHARE_TOKEN } from "@/lib/share-token";
 import { OpenButton } from "./open-button";
 
-// Link previews should say nothing about the song (the page doesn't know it until redeemed anyway).
-export const metadata: Metadata = { title: "A mix has been shared with you · Mixdown", robots: { index: false } };
+// Link previews should say nothing about the project (the page doesn't know it until redeemed anyway). "Mixes" fits a
+// single and an album without naming either (#20).
+export const metadata: Metadata = { title: "Mixes have been shared with you · Mixdown", robots: { index: false } };
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
@@ -29,16 +30,16 @@ export default async function SharePage({ params }: PageProps<"/s/[token]">) {
   }
 
   // No side effects on load, for anyone: link previews and cross-site requests can't sign anyone in
-  // or redeem anything. Visitors click Listen (returning clients can bookmark /listen/... instead).
+  // or redeem anything. Visitors click Listen (returning clients can bookmark /review/... instead).
   // The page only READS who is visiting, to pick the copy. Previews carry no cookies: generic copy.
   const user = await getSessionUser();
 
   if (user && !user.is_anonymous) {
-    // RLS lets studio members (and only them) read their songs' links, so a row means "your own link".
+    // RLS lets studio members (and only them) read their projects' links, so a row means "your own link".
     const supabase = await createClient();
     const { data: own, error } = await supabase
       .from("share_links")
-      .select("song_id, revoked_at")
+      .select("project_id, revoked_at")
       .eq("token", token)
       .maybeSingle();
     if (error) console.error("share page own-link check:", error.code, error.message);
@@ -53,8 +54,8 @@ export default async function SharePage({ params }: PageProps<"/s/[token]">) {
               : "This is the page your client sees."}
           </p>
           {!own.revoked_at && <OpenButton token={token} label="Preview as client" />}
-          <ButtonLink href={`/songs/${own.song_id}`} variant="link">
-            Back to song
+          <ButtonLink href={`/projects/${own.project_id}`} variant="link">
+            Back to project
           </ButtonLink>
         </Shell>
       );
@@ -62,9 +63,9 @@ export default async function SharePage({ params }: PageProps<"/s/[token]">) {
 
     return (
       <Shell>
-        <h1 className="text-title font-semibold">A mix has been shared with you</h1>
+        <h1 className="text-title font-semibold">Mixes have been shared with you</h1>
         <p className="text-muted">
-          Signed in as <span className="font-medium text-foreground">{user.email ?? "your account"}</span>. The mix will be added to
+          Signed in as <span className="font-medium text-foreground">{user.email ?? "your account"}</span>. The mixes will be added to
           this account.
         </p>
         <OpenButton token={token} />
@@ -74,7 +75,7 @@ export default async function SharePage({ params }: PageProps<"/s/[token]">) {
 
   return (
     <Shell>
-      <h1 className="text-title font-semibold">A mix has been shared with you</h1>
+      <h1 className="text-title font-semibold">Mixes have been shared with you</h1>
       <p className="text-muted">No account needed. Listen in your browser.</p>
       <OpenButton token={token} />
     </Shell>

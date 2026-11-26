@@ -61,3 +61,20 @@ export function deleteProjectOutcome(
   if (!db.row) return { status: 403, body: { ok: false, error: PROJECT_NOT_ALLOWED } };
   return { status: 200, body: { ok: true, title: db.row.title, storageFailed: !r2?.ok } };
 }
+
+/**
+ * Which track the client's project view opens (#20). `playable[i]`: track i (in track order) has a mix. `?track=N`
+ * (1-based, a plain `N`: not `02`, `2.0` or `-1`; a repeated param uses the first) opens track N if it exists and is
+ * playable, else the first playable track. When nothing is playable it opens track 1 (its empty state); -1 only when
+ * the project has no tracks.
+ */
+export function pickTrack(playable: readonly boolean[], param: string | string[] | undefined): number {
+  if (playable.length === 0) return -1;
+  const raw = Array.isArray(param) ? param[0] : param;
+  if (typeof raw === "string" && /^[1-9][0-9]{0,3}$/.test(raw)) {
+    const i = Number(raw) - 1;
+    if (playable[i]) return i;
+  }
+  const first = playable.indexOf(true);
+  return first === -1 ? 0 : first;
+}

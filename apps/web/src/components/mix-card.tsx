@@ -4,7 +4,7 @@ import { latestVersion } from "@/lib/version-rules";
 import { matchGains } from "@/lib/loudness-rules";
 
 /**
- * The mix on the engineer's song page and the client's listen page: the version picker (2+ versions, #87),
+ * The mix on the engineer's song page and the client's project view (#20): the version picker (2+ versions, #87),
  * name, version, length, "Make current" for the studio (#90), the Match loudness switch (#91), the waveform player, and its timestamped comments (#46).
  */
 export function MixCard({
@@ -17,6 +17,7 @@ export function MixCard({
   comments,
   commenter,
   postVariant,
+  between,
 }: {
   songId: string;
   versions: Mix[];
@@ -27,6 +28,8 @@ export function MixCard({
   comments: Record<string, CommentRow[]>;
   commenter: Commenter;
   postVariant: "primary" | "secondary";
+  /** Rendered between the player and the comments (the client's track sheet, #20). */
+  between?: React.ReactNode;
 }) {
   // Loudness matching (#91): computed here on the server from every version's numbers, so the client's page gets
   // each version's gain but not its LUFS and peak.
@@ -67,6 +70,7 @@ export function MixCard({
       comments={comments}
       commenter={commenter}
       postVariant={postVariant}
+      between={between}
     />
   );
 }

@@ -1,6 +1,6 @@
 // Project rules (ADR 0017, #199).
 import { expect, test } from "@playwright/test";
-import { lastUpdated, parseProjectDetails, parseTitle, sortTracks, trackCount, trackNumber } from "../src/lib/project-rules";
+import { lastUpdated, parseProjectDetails, parseTitle, pickTrack, sortTracks, trackCount, trackNumber } from "../src/lib/project-rules";
 
 test("parseTitle: 1–200 characters once trimmed", () => {
   expect(parseTitle("  Night drive ")).toEqual({ ok: true, value: "Night drive" });
@@ -86,4 +86,19 @@ test("deleteProjectOutcome: database error, no row, deleted with and without sto
   });
   // An empty project deletes no audio: nothing failed.
   expect(deleteProjectOutcome({ row: { title: "A" }, error: false }, { ok: true }).body).toMatchObject({ storageFailed: false });
+});
+
+test("pickTrack: ?track=N opens a playable track N, else the first playable one", () => {
+  const p = [false, true, true, false];
+  expect(pickTrack(p, "2")).toBe(1);
+  expect(pickTrack(p, "3")).toBe(2);
+  expect(pickTrack(p, undefined)).toBe(1);
+  expect(pickTrack(p, "1")).toBe(1); // no mix yet: first playable instead
+  expect(pickTrack(p, "4")).toBe(1);
+  expect(pickTrack(p, "5")).toBe(1); // past the end
+  expect(pickTrack(p, ["3", "2"])).toBe(2); // first of a repeated param
+  for (const bad of ["0", "02", "2.0", "-1", "two", "", " 2", "10000"]) expect(pickTrack(p, bad)).toBe(1);
+  expect(pickTrack([false, false], "2")).toBe(0); // nothing playable: track 1's empty state
+  expect(pickTrack([], "1")).toBe(-1);
+  expect(pickTrack([true], undefined)).toBe(0);
 });

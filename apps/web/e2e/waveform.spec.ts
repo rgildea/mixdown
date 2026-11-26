@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import path from "node:path";
 import { signIn } from "./mailpit";
 import { adminMixWaveform, isFinishUpload, tamperAction } from "./tamper";
-import { wavHeader } from "./share";
+import { createProjectLink, wavHeader } from "./share";
 import { DEV } from "./users";
 import { openAddTrack } from "./projects";
 
@@ -184,17 +184,13 @@ test("a scan that never finishes doesn't hold up the upload", async ({ page }) =
 test("the client's listen page draws the waveform too", async ({ page, browser }) => {
   await signIn(page, DEV);
   await upload(page, `Client wave ${Date.now()}`, { name: "c.wav", mimeType: "audio/wav", buffer: quietThenLoudWav() });
-  const panel = page.getByRole("region", { name: "Share with client" });
-  await panel.getByRole("button", { name: "Create share link" }).click();
-  const field = panel.getByLabel("Share link");
-  await expect(field).toHaveValue(/\/s\//);
-  const sharePath = new URL(await field.inputValue()).pathname;
+  const { sharePath } = await createProjectLink(page);
 
   const ctx = await browser.newContext();
   const client = await ctx.newPage();
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
-  await expect(client).toHaveURL(/\/listen\//);
+  await expect(client).toHaveURL(/\/review\//);
   await expect(client.getByRole("region", { name: "Mix" })).toContainText("0:10");
   await expect(client.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
   await ctx.close();

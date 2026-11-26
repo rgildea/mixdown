@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
+import { createProjectLink, revokeProjectLink } from "./share";
 import { DEV, DEV2 } from "./users";
 import { openAddTrack } from "./projects";
 
@@ -25,11 +26,8 @@ async function engineerShares(page: Page, title: string) {
   await page.getByLabel("Mix").setInputFiles({ name: "comment mix.wav", mimeType: "audio/wav", buffer: wav(100) });
   await page.getByRole("button", { name: "Add track and upload" }).click();
   await expect(page).toHaveURL(/\/songs\/[0-9a-f-]{36}$/, { timeout: 60_000 });
-  const panel = page.getByRole("region", { name: "Share with client" });
-  await panel.getByRole("button", { name: "Create share link" }).click();
-  const field = panel.getByLabel("Share link");
-  await expect(field).toHaveValue(/\/s\//);
-  return { songUrl: page.url(), sharePath: new URL(await field.inputValue()).pathname };
+  const songUrl = page.url();
+  return { songUrl, ...(await createProjectLink(page)) };
 }
 
 const audioTime = (page: Page) => page.locator("audio").evaluate((a: HTMLAudioElement) => a.currentTime);
@@ -54,7 +52,7 @@ test("a client comments at 1:23; the engineer sees it at 1:23 and clicking it se
   const client = await ctx.newPage();
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
-  await expect(client).toHaveURL(/\/listen\//);
+  await expect(client).toHaveURL(/\/review\//);
   await expect(client.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
   await expect.poll(() => client.locator("audio").evaluate((a: HTMLAudioElement) => a.duration)).toBeCloseTo(100, 0);
 
@@ -153,7 +151,7 @@ test("posting a comment doesn't reload the page: playback keeps going (#72)", as
   const client = await ctx.newPage();
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
-  await expect(client).toHaveURL(/\/listen\//);
+  await expect(client).toHaveURL(/\/review\//);
   await expect(client.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
   await expect.poll(() => client.locator("audio").evaluate((a: HTMLAudioElement) => a.duration)).toBeCloseTo(100, 0);
 
@@ -236,7 +234,7 @@ async function clientListens(browser: Browser, sharePath: string, before?: (p: P
   if (before) await before(client);
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
-  await expect(client).toHaveURL(/\/listen\//);
+  await expect(client).toHaveURL(/\/review\//);
   await expect(client.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
   return { ctx, client };
 }
@@ -308,7 +306,7 @@ test("if a fresh audio URL fails too, the player says to reload instead of retry
 
 test("GET /api/mixes/:id/playback signs only for people who can see the mix (#72)", async ({ page, browser }) => {
   const playback = (p: Page, id: string) => p.request.get(`/api/mixes/${id}/playback`);
-  const { songUrl, sharePath } = await engineerShares(page, `Signing ${Date.now()}`);
+  const { projectUrl, sharePath } = await engineerShares(page, `Signing ${Date.now()}`);
   const versionId = (await page.getByRole("region", { name: "Mix" }).getAttribute("data-version-id"))!;
   expect(versionId).toMatch(/^[0-9a-f-]{36}$/);
 
@@ -327,11 +325,7 @@ test("GET /api/mixes/:id/playback signs only for people who can see the mix (#72
   await otherCtx.close();
 
   // Once the link is revoked, the client can't get a new URL.
-  await page.goto(songUrl);
-  page.once("dialog", (d) => d.accept());
-  const panel = page.getByRole("region", { name: "Share with client" });
-  await panel.getByRole("button", { name: "Revoke" }).click();
-  await expect(panel.getByRole("button", { name: "Create share link" })).toBeVisible();
+  await revokeProjectLink(page, projectUrl);
   expect((await playback(client, versionId)).status()).toBe(404);
   await ctx.close();
 

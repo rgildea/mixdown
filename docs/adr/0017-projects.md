@@ -72,11 +72,8 @@ songs.position    int not null                   -- track order within the proje
   no rows to them.
 - Projects RLS: `is_member(workspace_id) or private.has_project_grant(id)`. The helper reads `project_access` and
   `share_links`, never `projects`, so `insert … returning` works (AGENTS.md gotcha).
-- **Until #20 (links still per song):** guests read a project through a song they can access:
-  `exists (select 1 from songs s where s.project_id = projects.id and private.has_active_grant(s.id))`, which reads
-  `songs`, not `projects`. So in #199 the listen page reads the artist from the song's project, and a song guest sees
-  its project's title and artist (not the other tracks, which their song grant doesn't reach). #20 replaces this
-  path with `has_project_grant`.
+- **Between #199 and #20 (links still per song):** guests read a project through a song they could access
+  (`private.has_song_grant_in_project`, reading `songs`, not `projects`). #20 dropped that path for `has_project_grant`.
 
 ### Links and grants (amends ADR 0005)
 ```sql
@@ -91,7 +88,10 @@ project_access (project_id, user_id, role, share_link_id, created_at)   -- repla
   cuts off every track, as ADR 0005 already does for one.
 - **One kind of link** (ADR 0020): song links are not kept beside project links. The migration (#20) repoints each
   existing link and grant at its song's new single project. **Tokens don't change, so every link already sent keeps
-  working**, and one active link per project holds because each song gets its own project.
+  working**. One active link per project holds for every song's own single; a project #199 left with several active
+  song links (an album built before #20) keeps the oldest, and the others are revoked with their clients' grants moved
+  onto it, so nobody who already opened a link loses access.
+- Deleting a track leaves the project's link; deleting the project deletes it (cascade).
 - Everything else in ADR 0005 stands: no side effects on load, the Listen click, browser-side anonymous sign-in,
   stored tokens, final revoke, members get no grant on their own link, `role = 'client'`.
 - **ADR 0020's "access to the project"** is `has_project_grant(project_id)`, and "an active grant on every song in the
@@ -167,3 +167,4 @@ project_access (project_id, user_id, role, share_link_id, created_at)   -- repla
 | 2026-11-25 | `client_name` moves to a members-only `project_studio_notes` table instead of a `projects` column. | Claude review on PR #236 (medium): RLS can't hide a column, so a field labelled engineer-side would be readable by every guest through the raw API. |
 | 2026-11-25 | `project_studio_notes`: row created by a trigger on project insert, column grants (`update (client_name)` only, no delete), pgTAP cases for other workspaces, `anon` and writes. | Claude review on PR #236 (1 medium, 1 low). |
 | 2026-11-26 | Accepted. #199 replaces the song list with a Projects home and adds tracks from the project page (no project choice on a new-song form); `position` is set by an insert trigger, never by the caller. | Ryan approved the #199 mockups ("Songs page goes away", 2026-11-26); building #199 showed an insert could name its own position. PR for #199. |
+| 2026-11-26 | #20 built: links and grants moved to projects; the client's project view is `/review/[projectId]` (mockup A2: player on top, track sheet beneath, then comments). A project left by #199 with several active song links keeps the oldest and revokes the others, moving their clients' grants onto it. Deleting a track no longer revokes a link. | Building #20: one active link per project needed a rule for albums made between #199 and #20; the link now belongs to the project. |

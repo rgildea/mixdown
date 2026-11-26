@@ -45,7 +45,7 @@ export function OpenButton({ token, label = "Listen" }: { token: string; label?:
         }
         const r = await redeemSharedMix(token);
         if ("error" in r) setError(r.error);
-        else router.push(`/listen/${r.songId}`);
+        else router.push(`/review/${r.projectId}`);
       } catch {
         setError("Couldn't reach the server. Try again.");
       }

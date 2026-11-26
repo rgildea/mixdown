@@ -8,7 +8,7 @@ test("create, copy, re-copy after reload, revoke, and recreate a share link", as
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await signIn(page, DEV);
   const song = await adminCreateSong(DEV, `Shared ${Date.now()}`);
-  await page.goto(`/songs/${song.id}`);
+  await page.goto(`/projects/${song.project_id}`); // the link lives on the project page (#20)
 
   const panel = page.getByRole("region", { name: "Share with client" });
   await panel.getByRole("button", { name: "Create share link" }).click();
@@ -35,7 +35,7 @@ test("create, copy, re-copy after reload, revoke, and recreate a share link", as
 test("cancelling the revoke confirmation keeps the link", async ({ page }) => {
   await signIn(page, DEV);
   const song = await adminCreateSong(DEV, `Keep ${Date.now()}`);
-  await page.goto(`/songs/${song.id}`);
+  await page.goto(`/projects/${song.project_id}`); // the link lives on the project page (#20)
   const panel = page.getByRole("region", { name: "Share with client" });
   await panel.getByRole("button", { name: "Create share link" }).click();
   const url = await panel.getByLabel("Share link").inputValue();
