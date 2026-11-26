@@ -1,6 +1,6 @@
 # 0017. Projects: every song belongs to one project; review links and grants are per project
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-25
 - Decided by: Ryan, 2026-11-25 (all nine recommendations in the #89 thread; drafted by AI)
 
@@ -50,8 +50,10 @@ songs.position    int not null                   -- track order within the proje
   into **both** the project's `artist` and its studio notes' `client_name`, so the client page keeps its line and the engineer keeps the
   label; the engineer can clear either. From #199 the form has two fields, Artist (shown to clients) and Client
   (engineer-side), and the client view shows `artist` only.
-- **Track order:** `position`, new tracks go to the end (max + 1); ties sort by `created_at`. Reordering is a later
-  story. Not unique, so two uploads at once can't fail on it.
+- **Track order:** `position`, new tracks go to the end (max + 1); ties sort by `created_at`. A `before insert` trigger
+  on `songs` (`security invoker`) always sets it, whatever the insert names, so the raw API can't put a track first;
+  the column's default (0) is only a placeholder for the generated types. Reordering is a later story, as an update.
+  Not unique, so two uploads at once can't fail on it.
 - **The composite FK keeps a song in its own workspace's project** at the database level: a song can't point at
   another workspace's project even through the raw API, because the FK requires the same `workspace_id`, and the
   songs insert policy already requires membership of that workspace.
@@ -112,8 +114,10 @@ project_access (project_id, user_id, role, share_link_id, created_at)   -- repla
   composite FK). Access follows the project: guests of the old project lose the track, guests of the new one gain it.
 
 ### Order of work
-- **#199** adds `projects`, `songs.project_id` and `position`, moves `client_name` into `project_studio_notes`, and builds the grouped list,
-  project page and project choice on the new-song form. Links stay per song in #199, untouched.
+- **#199** adds `projects`, `songs.project_id` and `position`, moves `client_name` into `project_studio_notes`, and
+  replaces the song list with **Projects** (one row per project, the engineer's home; `/songs` redirects there), a
+  project page (tracks, Edit details, Delete project), a **New project** form (title, artist, client, an optional first
+  track that makes a single in one form) and **Add a track** from the project page. Links stay per song in #199, untouched.
 - **#20** repoints links and grants at projects (the migration above) and builds the client's project view; the
   share page's redirect goes to the project view. ADR 0005's body is rewritten to the project model in that PR.
 - **#93** (Submit review) builds on both.
@@ -162,3 +166,4 @@ project_access (project_id, user_id, role, share_link_id, created_at)   -- repla
 | 2026-11-25 | `client_name` is shown to clients today: the backfill copies it into both `artist` and `client_name`, and the client view shows `artist`; guest read path for projects during #199 (through a granted song); project delete uses the song-delete check and moves to `'delete_songs'` with it at #19; projects write rules (insert policy, column update grant, no guest writes) and their pgTAP cases. | Claude review on PR #236 (2 medium, 1 low). |
 | 2026-11-25 | `client_name` moves to a members-only `project_studio_notes` table instead of a `projects` column. | Claude review on PR #236 (medium): RLS can't hide a column, so a field labelled engineer-side would be readable by every guest through the raw API. |
 | 2026-11-25 | `project_studio_notes`: row created by a trigger on project insert, column grants (`update (client_name)` only, no delete), pgTAP cases for other workspaces, `anon` and writes. | Claude review on PR #236 (1 medium, 1 low). |
+| 2026-11-26 | Accepted. #199 replaces the song list with a Projects home and adds tracks from the project page (no project choice on a new-song form); `position` is set by an insert trigger, never by the caller. | Ryan approved the #199 mockups ("Songs page goes away", 2026-11-26); building #199 showed an insert could name its own position. PR for #199. |
