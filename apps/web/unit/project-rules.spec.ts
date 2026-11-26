@@ -88,17 +88,23 @@ test("deleteProjectOutcome: database error, no row, deleted with and without sto
   expect(deleteProjectOutcome({ row: { title: "A" }, error: false }, { ok: true }).body).toMatchObject({ storageFailed: false });
 });
 
-test("pickTrack: ?track=N opens a playable track N, else the first playable one", () => {
-  const p = [false, true, true, false];
-  expect(pickTrack(p, "2")).toBe(1);
-  expect(pickTrack(p, "3")).toBe(2);
-  expect(pickTrack(p, undefined)).toBe(1);
-  expect(pickTrack(p, "1")).toBe(1); // no mix yet: first playable instead
-  expect(pickTrack(p, "4")).toBe(1);
-  expect(pickTrack(p, "5")).toBe(1); // past the end
-  expect(pickTrack(p, ["3", "2"])).toBe(2); // first of a repeated param
-  for (const bad of ["0", "02", "2.0", "-1", "two", "", " 2", "10000"]) expect(pickTrack(p, bad)).toBe(1);
-  expect(pickTrack([false, false], "2")).toBe(0); // nothing playable: track 1's empty state
-  expect(pickTrack([], "1")).toBe(-1);
-  expect(pickTrack([true], undefined)).toBe(0);
+test("pickTrack: ?song=<id> opens that playable track, else the first playable one", () => {
+  const t = [
+    { id: "a", playable: false },
+    { id: "b", playable: true },
+    { id: "c", playable: true },
+    { id: "d", playable: false },
+  ];
+  expect(pickTrack(t, "b")).toBe(1);
+  expect(pickTrack(t, "c")).toBe(2);
+  expect(pickTrack(t, undefined)).toBe(1);
+  expect(pickTrack(t, "a")).toBe(1); // no mix yet: first playable instead
+  expect(pickTrack(t, "d")).toBe(1);
+  expect(pickTrack(t, "x")).toBe(1); // not in this project
+  expect(pickTrack(t, "")).toBe(1);
+  expect(pickTrack(t, ["c", "b"])).toBe(2); // first of a repeated param
+  expect(pickTrack(t, " c")).toBe(1); // exact id only
+  expect(pickTrack([{ id: "a", playable: false }, { id: "b", playable: false }], "b")).toBe(0); // nothing playable: track 1
+  expect(pickTrack([], "a")).toBe(-1);
+  expect(pickTrack([{ id: "a", playable: true }], undefined)).toBe(0);
 });

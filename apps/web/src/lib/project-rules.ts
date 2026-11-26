@@ -63,18 +63,18 @@ export function deleteProjectOutcome(
 }
 
 /**
- * Which track the client's project view opens (#20). `playable[i]`: track i (in track order) has a mix. `?track=N`
- * (1-based, a plain `N`: not `02`, `2.0` or `-1`; a repeated param uses the first) opens track N if it exists and is
- * playable, else the first playable track. When nothing is playable it opens track 1 (its empty state); -1 only when
- * the project has no tracks.
+ * Which track the client's project view opens (#20), as an index into `tracks` (in track order). `?song=<id>` names the
+ * song (stable when tracks are added, deleted or reordered; a repeated param uses the first) and opens it if it's in the
+ * project and playable (has a mix), else the first playable track. When nothing is playable it opens track 1 (its empty
+ * state); -1 only when the project has no tracks.
  */
-export function pickTrack(playable: readonly boolean[], param: string | string[] | undefined): number {
-  if (playable.length === 0) return -1;
+export function pickTrack(tracks: readonly { id: string; playable: boolean }[], param: string | string[] | undefined): number {
+  if (tracks.length === 0) return -1;
   const raw = Array.isArray(param) ? param[0] : param;
-  if (typeof raw === "string" && /^[1-9][0-9]{0,3}$/.test(raw)) {
-    const i = Number(raw) - 1;
-    if (playable[i]) return i;
+  if (typeof raw === "string") {
+    const i = tracks.findIndex((t) => t.id === raw);
+    if (i !== -1 && tracks[i].playable) return i;
   }
-  const first = playable.indexOf(true);
+  const first = tracks.findIndex((t) => t.playable);
   return first === -1 ? 0 : first;
 }

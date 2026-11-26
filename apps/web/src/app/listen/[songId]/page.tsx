@@ -2,7 +2,6 @@ import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
-import { sortTracks } from "@/lib/project-rules";
 import { isUuid } from "@/lib/comment-rules";
 
 export const metadata: Metadata = { robots: { index: false } };
@@ -21,13 +20,7 @@ export default async function ListenPage({ params, searchParams }: PageProps<"/l
   const { data: song, error } = await supabase.from("songs").select("id, project_id").eq("id", songId).maybeSingle();
   if (error) throw error;
   if (!song) notFound();
-  const { data: siblings, error: siblingsError } = await supabase
-    .from("songs")
-    .select("id, position, created_at")
-    .eq("project_id", song.project_id);
-  if (siblingsError) throw siblingsError;
-
-  const query = new URLSearchParams({ track: String(sortTracks(siblings).findIndex((t) => t.id === song.id) + 1) });
+  const query = new URLSearchParams({ song: song.id });
   const version = Array.isArray(v) ? v[0] : v;
   if (typeof version === "string") query.set("v", version);
   redirect(`/review/${song.project_id}?${query}`);

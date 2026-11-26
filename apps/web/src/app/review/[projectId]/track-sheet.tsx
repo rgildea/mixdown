@@ -18,7 +18,7 @@ function Playing() {
 
 /**
  * The client's track sheet (#20, mockup A2): every track of the project in order, the open one highlighted. Any other
- * track with a mix opens it (`?track=N`, a page load); a track with no mix yet is listed but not a link. #93 adds a
+ * track with a mix opens it (`?song=<id>`, a page load); a track with no mix yet is listed but not a link. #93 adds a
  * verdict column here.
  */
 export function TrackSheet({ projectId, tracks, open }: { projectId: string; tracks: SheetTrack[]; open: number }) {
@@ -60,7 +60,7 @@ export function TrackSheet({ projectId, tracks, open }: { projectId: string; tra
                     <span className="block truncate font-medium">{t.title}</span>
                   ) : t.playable ? (
                     <Link
-                      href={`/review/${projectId}?track=${i + 1}`}
+                      href={`/review/${projectId}?song=${t.id}`}
                       className="block truncate font-medium underline decoration-line-strong underline-offset-4 hover:decoration-line-active"
                     >
                       {t.title}

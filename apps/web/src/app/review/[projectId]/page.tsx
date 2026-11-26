@@ -19,7 +19,7 @@ export const metadata: Metadata = { robots: { index: false } };
 // never-granted all look the same (404).
 export default async function ReviewPage({ params, searchParams }: PageProps<"/review/[projectId]">) {
   const { projectId } = await params;
-  const { track, v } = await searchParams;
+  const { song: songParam, v } = await searchParams;
   if (!isUuid(projectId)) notFound();
   const user = await getSessionUser();
   if (!user) notFound();
@@ -38,8 +38,8 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
 
   const tracks = sortTracks(project.songs);
   const open = pickTrack(
-    tracks.map((t) => t.mix_versions.length > 0),
-    track,
+    tracks.map((t) => ({ id: t.id, playable: t.mix_versions.length > 0 })),
+    songParam,
   );
   const song = open === -1 ? null : tracks[open];
   const album = tracks.length > 1;

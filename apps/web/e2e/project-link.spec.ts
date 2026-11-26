@@ -30,9 +30,10 @@ test("a client opens a project link, switches tracks and comments on track 2", a
   const one = `Headlights ${stamp}`;
   const two = `Overpass ${stamp}`;
   const three = `Static bloom ${stamp}`;
-  await addTrack(page, projectPath, one, 6);
+  const oneUrl = await addTrack(page, projectPath, one, 6);
   const twoUrl = await addTrack(page, projectPath, two, 8);
   await adminAddTrack(DEV, projectId, three); // no mix yet
+  const idOf = (url: string) => url.split("/").pop()!;
 
   // The link lives on the project page; the song page points there.
   await page.goto(twoUrl);
@@ -71,7 +72,7 @@ test("a client opens a project link, switches tracks and comments on track 2", a
 
   // Switch to track 2 and comment on it.
   await row(client, two).getByRole("link", { name: two }).click();
-  await expect(client).toHaveURL(new RegExp(`/review/${projectId}\\?track=2$`));
+  await expect(client).toHaveURL(new RegExp(`/review/${projectId}\\?song=${idOf(twoUrl)}$`));
   await expect(client.getByRole("heading", { level: 2, name: two })).toBeVisible();
   await expect(row(client, two)).toHaveAttribute("aria-current", "true");
   const audio = client.locator("audio");
@@ -85,20 +86,20 @@ test("a client opens a project link, switches tracks and comments on track 2", a
   // It's on track 2 for the engineer, not on track 1.
   await page.goto(twoUrl);
   await expect(page.getByRole("region", { name: "Comments" })).toContainText("Snare on track two");
-  await client.goto(`/review/${projectId}?track=1`);
+  await client.goto(`/review/${projectId}?song=${idOf(oneUrl)}`);
   await expect(client.getByRole("region", { name: "Comments" })).not.toContainText("Snare on track two");
 
   // An old per-song bookmark lands on that track in the project view, keeping ?v=.
-  await client.goto(`/listen/${twoUrl.split("/").pop()}?v=1`);
-  await expect(client).toHaveURL(new RegExp(`/review/${projectId}\\?track=2&v=1$`));
+  await client.goto(`/listen/${idOf(twoUrl)}?v=1`);
+  await expect(client).toHaveURL(new RegExp(`/review/${projectId}\\?song=${idOf(twoUrl)}&v=1$`));
 
   // Revoking the project's link cuts off every track.
   await page.goto(projectPath);
   page.once("dialog", (d) => d.accept());
   await panel.getByRole("button", { name: "Revoke" }).click();
   await expect(panel.getByRole("button", { name: "Create share link" })).toBeVisible();
-  for (const n of [1, 2]) {
-    const res = await client.goto(`/review/${projectId}?track=${n}`);
+  for (const url of [oneUrl, twoUrl]) {
+    const res = await client.goto(`/review/${projectId}?song=${idOf(url)}`);
     expect(res?.status()).toBe(404);
   }
   await ctx.close();
