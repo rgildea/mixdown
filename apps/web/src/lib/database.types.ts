@@ -131,6 +131,64 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"review_actions": {
+                  Row: {
+                    "action": string,"actor_id": string,"created_at": string,"display_name": string,"file_sha256": string | null,"id": string,"note": string | null,"recorded_by": string | null,"song_id": string,"submission_id": string | null,"version_id": string,"withdraws_action_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "action": string,"actor_id": string,"created_at"?: string,"display_name": string,"file_sha256"?: string | null,"id"?: string,"note"?: string | null,"recorded_by"?: string | null,"song_id": string,"submission_id"?: string | null,"version_id": string,"withdraws_action_id"?: string | null
+                  }
+                  Update: {
+                    "action"?: string,"actor_id"?: string,"created_at"?: string,"display_name"?: string,"file_sha256"?: string | null,"id"?: string,"note"?: string | null,"recorded_by"?: string | null,"song_id"?: string,"submission_id"?: string | null,"version_id"?: string,"withdraws_action_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "review_actions_song_id_fkey"
+      columns: ["song_id"]
+isOneToOne: false
+      referencedRelation: "songs"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "review_actions_song_id_version_id_fkey"
+      columns: ["song_id","version_id"]
+isOneToOne: false
+      referencedRelation: "mix_versions"
+      referencedColumns: ["song_id","id"]
+    },{
+      foreignKeyName: "review_actions_submission_id_fkey"
+      columns: ["submission_id"]
+isOneToOne: false
+      referencedRelation: "review_submissions"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "review_actions_withdraws_action_id_fkey"
+      columns: ["withdraws_action_id"]
+isOneToOne: true
+      referencedRelation: "review_actions"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"review_submissions": {
+                  Row: {
+                    "actor_id": string,"created_at": string,"display_name": string,"id": string,"note": string | null,"project_id": string,"recorded_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actor_id": string,"created_at"?: string,"display_name": string,"id"?: string,"note"?: string | null,"project_id": string,"recorded_by"?: string | null
+                  }
+                  Update: {
+                    "actor_id"?: string,"created_at"?: string,"display_name"?: string,"id"?: string,"note"?: string | null,"project_id"?: string,"recorded_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "review_submissions_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"share_links": {
                   Row: {
                     "created_at": string,"created_by": string,"expires_at": string | null,"id": string,"project_id": string,"revoked_at": string | null,"token": string
@@ -153,17 +211,23 @@ isOneToOne: false
                   ]
                 },"songs": {
                   Row: {
-                    "created_at": string,"created_by": string,"current_version_id": string | null,"id": string,"position": number,"project_id": string,"title": string,"workspace_id": string
+                    "approved_version_id": string | null,"created_at": string,"created_by": string,"current_version_id": string | null,"id": string,"position": number,"project_id": string,"title": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string,"current_version_id"?: string | null,"id"?: string,"position"?: number,"project_id": string,"title": string,"workspace_id": string
+                    "approved_version_id"?: string | null,"created_at"?: string,"created_by"?: string,"current_version_id"?: string | null,"id"?: string,"position"?: number,"project_id": string,"title": string,"workspace_id": string
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string,"current_version_id"?: string | null,"id"?: string,"position"?: number,"project_id"?: string,"title"?: string,"workspace_id"?: string
+                    "approved_version_id"?: string | null,"created_at"?: string,"created_by"?: string,"current_version_id"?: string | null,"id"?: string,"position"?: number,"project_id"?: string,"title"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "songs_approved_version_fkey"
+      columns: ["id","approved_version_id"]
+isOneToOne: false
+      referencedRelation: "mix_versions"
+      referencedColumns: ["song_id","id"]
+    },{
       foreignKeyName: "songs_current_version_fkey"
       columns: ["id","current_version_id"]
 isOneToOne: false
@@ -282,6 +346,11 @@ isOneToOne: false
 "invite_user":
 { Args: { "email": string }; Returns: undefined
                            },
+"project_review_status":
+{ Args: { "p_project_id": string }; Returns: {
+              "also_approved": (string)[],"approved_by": string,"approved_version_number": number,"current_version_id": string,"current_version_number": number,"my_approval_id": string,"requested_by": (string)[],"requests": Json,"song_id": string
+            }[]
+                           },
 "redeem_share_link":
 { Args: { "link_token": string }; Returns: string
                            },
@@ -328,7 +397,13 @@ isOneToOne: false
         to: "comments"
         isOneToOne: true
         isSetofReturn: false
-      } }
+      } },
+"submit_review":
+{ Args: { "p_display_name": string,"p_note": string,"p_project_id": string,"p_verdicts": Json }; Returns: string
+                           },
+"withdraw_approval":
+{ Args: { "p_action_id": string }; Returns: string
+                           }
           }
           Enums: {
             [_ in never]: never

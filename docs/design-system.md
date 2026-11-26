@@ -71,6 +71,7 @@ check the theme.
 | `danger-line` | `#6b2e26` | `#eba79d` | Drop zone with a bad file |
 | `success` | `#9fd4b3` | `#245a3c` | Text on `success-surface` |
 | `success-surface` | `#15241b` | `#e6f2ea` | Success alerts (link sent, link copied) |
+| `success-line` | `#2f5c42` | `#a9d3b8` | Border of success tags and the Approve verdict (#93) |
 | `scrim` | black 60% | `#1a1815` 35% | Behind a modal dialog (#25) |
 
 The design system also defines tokens for features that don't exist yet (
@@ -142,6 +143,7 @@ replacing it.
 | `Field` | `label`, `htmlFor`, `optional`, `hint`, `hintId`, `error` | Label + control + hint + inline error |
 | `ErrorText` | children | Inline error, `role="alert"` |
 | `Alert` | `tone`: `danger` or `success` | Boxed page-level message (`alert` or `status` role) |
+| `Tag` | `tone`: `neutral` (default), `success`, `danger`, `accent` | Small status label: In review, Approved, Changes requested (#93) |
 | `Card` | `<section>` props | `surface` with a `line` border. Give it an `aria-label`. |
 | `EmptyState` | `title`, `description`, `<section>` props | Dashed placeholder |
 | `PageHeader` | `title`, `back`, `meta`, `actions` | Page title block; actions align to the title's baseline row |

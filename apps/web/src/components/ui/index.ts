@@ -9,3 +9,4 @@ export { Input } from "./input";
 export { PageHeader } from "./page-header";
 export { Wordmark } from "./wordmark";
 export { Switch } from "./switch";
+export { Tag, type TagTone } from "./tag";

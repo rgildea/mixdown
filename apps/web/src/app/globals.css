@@ -46,6 +46,7 @@
   --danger-line: #6b2e26;
   --success: #9fd4b3; /* text on success-surface */
   --success-surface: #15241b;
+  --success-line: #2f5c42; /* border of the Approved tag and verdict (#93) */
 
   --shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.5);
   --scrim: rgba(0, 0, 0, 0.6); /* behind a modal dialog (#25) */
@@ -88,6 +89,7 @@
     --danger-line: #eba79d;
     --success: #245a3c;
     --success-surface: #e6f2ea;
+    --success-line: #a9d3b8;
 
     --shadow-popover: 0 8px 24px rgba(26, 24, 21, 0.12);
     --scrim: rgba(26, 24, 21, 0.35);
@@ -124,6 +126,7 @@
   --color-danger-line: var(--danger-line);
   --color-success: var(--success);
   --color-success-surface: var(--success-surface);
+  --color-success-line: var(--success-line);
   --color-scrim: var(--scrim);
 
   --shadow-popover: var(--shadow-popover);

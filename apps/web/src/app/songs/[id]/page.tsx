@@ -1,3 +1,4 @@
+import { startAt } from "@/lib/review-rules";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentWorkspace } from "@/lib/workspace";
@@ -17,7 +18,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async function SongPage({ params, searchParams }: PageProps<"/songs/[id]">) {
   const { id } = await params;
-  const { v } = await searchParams;
+  const { v, t } = await searchParams;
   if (!UUID.test(id)) notFound();
 
   // Pages authorize themselves. Scoped to the user's own workspace explicitly, not just via RLS:
@@ -91,6 +92,7 @@ export default async function SongPage({ params, searchParams }: PageProps<"/son
           comments={comments}
           commenter={await getCommenter(user)}
           postVariant="secondary"
+          startMs={startAt(t)} // `?t=81` opens at 1:21: times in a change request link here (#93)
         />
       ) : (
         <EmptyState

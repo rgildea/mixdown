@@ -9,7 +9,8 @@ import { EmptyState, Wordmark } from "@/components/ui";
 import { currentVersion, pickVersion } from "@/lib/version-rules";
 import { pickTrack, sortTracks, trackCount, trackNumber } from "@/lib/project-rules";
 import { isUuid } from "@/lib/comment-rules";
-import { TrackSheet } from "./track-sheet";
+import { ReviewSheet } from "./review-sheet";
+import { getReviewStatus } from "@/lib/reviews";
 
 export const metadata: Metadata = { robots: { index: false } };
 
@@ -29,7 +30,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   const { data: project, error } = await supabase
     .from("projects")
     .select(
-      "id, title, artist, songs!songs_project_fkey (id, title, position, created_at, current_version_id, mix_versions!mix_versions_song_id_fkey (id, version_number, object_key, original_filename, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, created_at), comments!comments_song_id_fkey (count))",
+      "id, title, artist, workspace_id, songs!songs_project_fkey (id, title, position, created_at, current_version_id, mix_versions!mix_versions_song_id_fkey (id, version_number, object_key, original_filename, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, created_at), comments!comments_song_id_fkey (count))",
     )
     .eq("id", projectId)
     .maybeSingle();
@@ -50,19 +51,34 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   const audioUrl = mix ? await presignPlayback(mix.object_key) : null;
   const comments = song && mix ? await getSongComments(song.id) : {};
 
-  const sheet = album ? (
-    <TrackSheet
+  const [reviewStatus, membership, commenter] = await Promise.all([
+    getReviewStatus(project.id),
+    supabase.from("workspace_members").select("user_id").eq("workspace_id", project.workspace_id).eq("user_id", user.id).maybeSingle(),
+    getCommenter(user),
+  ]);
+  if (membership.error) throw membership.error;
+
+  // The track sheet with the client's review (#93, mockup A), between the player and the comments. On a single there's
+  // no sheet, only the review card.
+  const sheet = (
+    <ReviewSheet
       projectId={project.id}
       open={open}
-      tracks={tracks.map((t) => ({
-        id: t.id,
-        title: t.title,
-        durationMs: currentVersion(t.mix_versions, t.current_version_id)?.duration_ms ?? null,
-        comments: t.comments[0]?.count ?? 0,
-        playable: t.mix_versions.length > 0,
-      }))}
+      canReview={!membership.data}
+      initialStatus={reviewStatus}
+      initialName={commenter.name}
+      tracks={tracks.map((t) => {
+        const cur = currentVersion(t.mix_versions, t.current_version_id);
+        return {
+          id: t.id,
+          title: t.title,
+          durationMs: cur?.duration_ms ?? null,
+          currentVersionId: cur?.id ?? null,
+          currentVersionNumber: cur?.version_number ?? null,
+        };
+      })}
     />
-  ) : null;
+  );
 
   return (
     <main className="mx-auto flex w-full max-w-shell flex-col gap-6 px-6 py-10">
@@ -101,8 +117,8 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
           canSetCurrent={false}
           audioUrl={audioUrl}
           comments={comments}
-          commenter={await getCommenter(user)}
-          postVariant="primary"
+          commenter={commenter}
+          postVariant="secondary"
           between={sheet}
         />
       ) : (
