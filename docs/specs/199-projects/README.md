@@ -7,7 +7,7 @@ Decided in review:
 - **Projects replaces Songs** as the engineer's home (`home1-*`): one track sheet, one row per project (meter bars, title,
   artist, track count, updated). Tracks are not listed on this page. Every row opens its project page, singles too.
 - **Project page** (`project-*`): track sheet (TRK, title, version, comments), **Add track** as the one primary action,
-  Client shown with "Studio only", **Edit details** (title, artist, client; `project-edit-*`), delete with typed-title
+  Client shown with "Studio only", **Edit details** as a modal dialog over the page (title, artist, client; bottom sheet on a phone; `project-edit-*`), delete with typed-title
   confirm (`project-delete-*`), empty state (`project-empty-*`).
 - **New project** replaces New song (`new-project-*`): title, artist (client-visible), client (studio only), optional first
   track (a single in one form; the track takes the project title). **Add a track** from a project page (`add-track-*`).
