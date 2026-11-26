@@ -14,18 +14,14 @@ export function DeleteSong({
   songId,
   projectId,
   title,
-  clientName,
   versionCount,
   commentCount,
-  hasActiveLink,
 }: {
   songId: string;
   projectId: string;
   title: string;
-  clientName: string | null;
   versionCount: number;
   commentCount: number;
-  hasActiveLink: boolean;
 }) {
   const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -71,7 +67,7 @@ export function DeleteSong({
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <div className="flex flex-col gap-0.5">
           <h2 className="font-medium">Delete this song</h2>
-          <p className="text-sm text-subtle">Removes every version, comment and share link. This can&apos;t be undone.</p>
+          <p className="text-sm text-subtle">Removes every version and comment. The project&apos;s share link stays. This can&apos;t be undone.</p>
         </div>
         <Button variant="danger" onClick={open}>
           Delete song…
@@ -106,14 +102,6 @@ export function DeleteSong({
             <li className="flex justify-between gap-4 border-t border-line px-3 py-2.5">
               <span>{plural(commentCount, "comment")}</span>
               <span className="text-subtle">on all versions</span>
-            </li>
-            <li className="flex justify-between gap-4 border-t border-line px-3 py-2.5">
-              <span>{plural(hasActiveLink ? 1 : 0, "active share link")}</span>
-              {hasActiveLink && (
-                <span className="text-right text-subtle">
-                  {clientName ?? "Your client"} will see &quot;no longer active&quot;
-                </span>
-              )}
             </li>
           </ul>
           <div className="flex flex-col gap-1.5">

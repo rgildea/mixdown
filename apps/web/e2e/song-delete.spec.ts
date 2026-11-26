@@ -36,7 +36,7 @@ const callDelete = (page: Page, songId: string) =>
     return res.status;
   }, songId);
 
-test("the engineer deletes a song: it, its audio and the client's access are gone", async ({ page, browser }) => {
+test("the engineer deletes a song: it and its audio are gone, for the client too", async ({ page, browser }) => {
   const title = `Delete me ${Date.now()}`;
   const { songUrl, sharePath } = await engineerShares(page, title);
   const songId = songIdOf(songUrl);
@@ -45,7 +45,7 @@ test("the engineer deletes a song: it, its audio and the client's access are gon
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
-  await expect(client).toHaveURL(/\/listen\//);
+  await expect(client).toHaveURL(/\/review\//);
   const listenUrl = client.url();
   await client.getByLabel("Comment", { exact: true }).focus();
   await client.getByLabel("Your name").fill("C.S.");
@@ -66,7 +66,8 @@ test("the engineer deletes a song: it, its audio and the client's access are gon
   await expect(dialog).toBeVisible();
   await expect(dialog.getByTestId("delete-counts")).toContainText("1 version");
   await expect(dialog.getByTestId("delete-counts")).toContainText("1 comment");
-  await expect(dialog.getByTestId("delete-counts")).toContainText('C.S. will see "no longer active"');
+  // The share link belongs to the project (#20): deleting a track doesn't revoke it.
+  await expect(dialog.getByTestId("delete-counts")).not.toContainText("share link");
 
   // Only the exact title (case-sensitive, spaces around ignored) enables it.
   const confirm = dialog.getByRole("button", { name: "Delete song" });
@@ -97,12 +98,11 @@ test("the engineer deletes a song: it, its audio and the client's access are gon
   await expect(page.getByText(`Deleted ${title}.`)).toHaveCount(0);
   expect(await songObjects(songId)).toEqual([]);
 
-  // The client: the link is no longer active, and /listen is not found.
+  // The client: the project's link still works, but the track is gone from their view.
   await client.goto(listenUrl);
-  await expect(client.getByRole("heading", { name: "This mix isn't available" })).toBeVisible();
-  await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
-  await expect(client.getByText("This link is no longer active. Ask for a new one.")).toBeVisible();
+  await expect(client.getByText("No tracks have been shared yet.")).toBeVisible();
+  await expect(client.getByText("Bass is muddy")).toHaveCount(0);
+  await expect(client.locator("audio")).toHaveCount(0);
   await ctx.close();
 });
 
@@ -116,7 +116,7 @@ test("a client, another workspace and a cross-origin request can't delete a song
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
-  await expect(client).toHaveURL(/\/listen\//);
+  await expect(client).toHaveURL(/\/review\//);
   expect(await callDelete(client, songId)).toBe(403);
 
   // Another workspace's engineer.

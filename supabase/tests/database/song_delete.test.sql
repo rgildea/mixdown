@@ -27,7 +27,7 @@ insert into public.songs (id, workspace_id, created_by, title, project_id)
 insert into public.mix_versions (id, song_id, object_key, original_filename, mime_type, size_bytes, created_by) values
   ('7a000000-0000-0000-0000-00000000000a', '5a000000-0000-0000-0000-00000000000a', 'k/a1.wav', 'a.wav', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111'),
   ('7a000000-0000-0000-0000-0000000000a2', '5a000000-0000-0000-0000-0000000000a2', 'k/a2.wav', 'a.wav', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');
-insert into public.share_links (song_id, token, created_by) values
+insert into public.share_links (project_id, token, created_by) values
   ('5a000000-0000-0000-0000-00000000000a', 'tok-del-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx', 'a1111111-1111-1111-1111-111111111111');
 
 create function pg_temp.login_as(uid uuid) returns void language sql as $$
@@ -38,7 +38,10 @@ $$;
 create function pg_temp.n(tbl text) returns int language plpgsql security definer as $$
 declare r int;
 begin
-  execute format('select count(*)::int from public.%I where song_id = %L', tbl, '5a000000-0000-0000-0000-00000000000a') into r;
+  -- Links and grants belong to the project (ADR 0017); the fixture's project shares the song's id.
+  execute format('select count(*)::int from public.%I where %I = %L', tbl,
+    case when tbl in ('share_links', 'project_access') then 'project_id' else 'song_id' end,
+    '5a000000-0000-0000-0000-00000000000a') into r;
   return r;
 end $$;
 create function pg_temp.song_exists() returns boolean language sql security definer as $$
@@ -72,7 +75,7 @@ select ok(pg_temp.song_exists(), '…the song is still there');
 -- ---------- The owner's member deletes it, and everything it owns goes ----------
 select is(pg_temp.n('mix_versions'), 1, 'before: one version');
 select is(pg_temp.n('share_links'), 1, 'before: one share link');
-select is(pg_temp.n('song_access'), 1, 'before: one grant');
+select is(pg_temp.n('project_access'), 1, 'before: one grant');
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 create temp table deleted as
   with d as (delete from public.songs where id = '5a000000-0000-0000-0000-00000000000a' returning workspace_id, id)
@@ -86,8 +89,8 @@ select results_eq(
 select ok(not pg_temp.song_exists(), 'the song is gone');
 select is(pg_temp.n('mix_versions'), 0, 'its versions are gone');
 select is(pg_temp.n('comments'), 0, 'its comments are gone');
-select is(pg_temp.n('share_links'), 0, 'its share links are gone');
-select is(pg_temp.n('song_access'), 0, 'its grants are gone');
+select is(pg_temp.n('share_links'), 1, 'the project''s share link stays (links belong to projects, ADR 0017)');
+select is(pg_temp.n('project_access'), 1, 'the project''s grants stay');
 select is((select count(*)::int from public.songs where id = '5a000000-0000-0000-0000-0000000000a2'), 1,
   'the workspace''s other song is untouched');
 

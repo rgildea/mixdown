@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { clientPage, engineerShares } from "./share";
+import { clientPage, engineerShares, revokeProjectLink } from "./share";
 
 // Comment edit, delete and resolve (ADR 0013; #121, #122, #115). The UI shows links only where the rules allow;
 // the "server refuses" tests call the Route Handler directly, as a tampering browser could.
@@ -8,7 +8,7 @@ import { clientPage, engineerShares } from "./share";
 async function openAsClient(page: Page, sharePath: string) {
   await page.goto(sharePath);
   await page.getByRole("button", { name: "Listen" }).click();
-  await expect(page).toHaveURL(/\/listen\//);
+  await expect(page).toHaveURL(/\/review\//);
 }
 
 /** Posts a comment at the playhead through the composer, giving a name if asked for one. Returns its row. */
@@ -152,7 +152,7 @@ test("a client deletes their comment and the engineer deletes a client's; both g
 });
 
 test("the server refuses changes the rules don't allow (another client, the studio editing)", async ({ page, browser }) => {
-  const { songUrl, sharePath } = await engineerShares(page, `Refuse ${Date.now()}`);
+  const { songUrl, projectUrl, sharePath } = await engineerShares(page, `Refuse ${Date.now()}`);
   const { ctx, page: carol } = await clientPage(browser);
   await openAsClient(carol, sharePath);
   const mine = await post(carol, "Carol's note", "C.S.");
@@ -177,13 +177,11 @@ test("the server refuses changes the rules don't allow (another client, the stud
   await expect(after.getByTestId("resolved-flag")).toHaveCount(0);
 
   // Once the link is revoked, Carol can't change her own comment either.
-  page.once("dialog", (d) => d.accept());
-  await page.getByRole("region", { name: "Share with client" }).getByRole("button", { name: "Revoke" }).click();
-  await expect(page.getByRole("region", { name: "Share with client" }).getByRole("button", { name: "Create share link" })).toBeVisible();
+  await revokeProjectLink(page, projectUrl);
   expect(await call(carol, id, "PATCH", { action: "edit", body: "after revoke" })).toBe(403);
   expect(await call(carol, id, "PATCH", { action: "resolve" })).toBe(403);
   expect(await call(carol, id, "DELETE")).toBe(403);
-  await page.reload();
+  await page.goto(songUrl);
   const kept = row(page, "Carol's note");
   await expect(kept).toHaveCount(1);
   await expect(kept).not.toContainText("· edited");

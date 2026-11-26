@@ -41,13 +41,13 @@ $$;
 
 -- Grants: Frank on link one, which is then revoked (a song has one active link at a time); Carol and Erin on link
 -- two. The orphan's author (999…) is deleted below.
-insert into public.share_links (id, song_id, token, created_by) values
+insert into public.share_links (id, project_id, token, created_by) values
   ('11000000-0000-0000-0000-000000000001', '5a000000-0000-0000-0000-00000000000a', 'tok-one-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx', 'a1111111-1111-1111-1111-111111111111');
 select pg_temp.login_as('f6666666-6666-6666-6666-666666666666');
 select public.redeem_share_link('tok-one-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
 reset role;
 update public.share_links set revoked_at = now() where id = '11000000-0000-0000-0000-000000000001';
-insert into public.share_links (id, song_id, token, created_by) values
+insert into public.share_links (id, project_id, token, created_by) values
   ('11000000-0000-0000-0000-000000000002', '5a000000-0000-0000-0000-00000000000a', 'tok-two-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx', 'a1111111-1111-1111-1111-111111111111');
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select public.redeem_share_link('tok-two-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');

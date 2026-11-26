@@ -1,0 +1,119 @@
+import { notFound } from "next/navigation";
+import type { Metadata } from "next";
+import { createClient } from "@/lib/supabase/server";
+import { getSessionUser } from "@/lib/auth";
+import { presignPlayback } from "@/lib/r2";
+import { MixCard } from "@/components/mix-card";
+import { getCommenter, getSongComments } from "@/lib/comments";
+import { EmptyState, Wordmark } from "@/components/ui";
+import { currentVersion, pickVersion } from "@/lib/version-rules";
+import { pickTrack, sortTracks, trackCount, trackNumber } from "@/lib/project-rules";
+import { isUuid } from "@/lib/comment-rules";
+import { TrackSheet } from "./track-sheet";
+
+export const metadata: Metadata = { robots: { index: false } };
+
+// The client's view of a shared project (#20, ADR 0017, mockup A2): the open track's player, the project's track sheet
+// beneath it, then that track's comments. Access comes only from RLS: a studio member, or a guest whose grant's link is
+// still active, checked live (a track added later shows up; revoking cuts off every track). Revoked, expired and
+// never-granted all look the same (404).
+export default async function ReviewPage({ params, searchParams }: PageProps<"/review/[projectId]">) {
+  const { projectId } = await params;
+  const { song: songParam, v } = await searchParams;
+  if (!isUuid(projectId)) notFound();
+  const user = await getSessionUser();
+  if (!user) notFound();
+
+  const supabase = await createClient();
+  // Never project_studio_notes: the studio's client name isn't for clients (RLS returns no rows to them anyway).
+  const { data: project, error } = await supabase
+    .from("projects")
+    .select(
+      "id, title, artist, songs!songs_project_fkey (id, title, position, created_at, current_version_id, mix_versions!mix_versions_song_id_fkey (id, version_number, object_key, original_filename, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, created_at), comments!comments_song_id_fkey (count))",
+    )
+    .eq("id", projectId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!project) notFound();
+
+  const tracks = sortTracks(project.songs);
+  const open = pickTrack(
+    tracks.map((t) => ({ id: t.id, playable: t.mix_versions.length > 0 })),
+    songParam,
+  );
+  const song = open === -1 ? null : tracks[open];
+  const album = tracks.length > 1;
+
+  // Clients see every version (ADR 0003). `?v=N` opens that one (#87), else the current version the studio picked (#90).
+  const mix = song ? pickVersion(song.mix_versions, v, song.current_version_id) : null;
+  const current = song ? currentVersion(song.mix_versions, song.current_version_id) : null;
+  const audioUrl = mix ? await presignPlayback(mix.object_key) : null;
+  const comments = song && mix ? await getSongComments(song.id) : {};
+
+  const sheet = album ? (
+    <TrackSheet
+      projectId={project.id}
+      open={open}
+      tracks={tracks.map((t) => ({
+        id: t.id,
+        title: t.title,
+        durationMs: currentVersion(t.mix_versions, t.current_version_id)?.duration_ms ?? null,
+        comments: t.comments[0]?.count ?? 0,
+        playable: t.mix_versions.length > 0,
+      }))}
+    />
+  ) : null;
+
+  return (
+    <main className="mx-auto flex w-full max-w-shell flex-col gap-6 px-6 py-10">
+      <Wordmark />
+      <div className="flex flex-col gap-1">
+        <h1 className="text-title font-semibold">{project.title}</h1>
+        {/* The project's artist (ADR 0017). Never the studio's client name. */}
+        {(project.artist || album) && (
+          <p className="text-sm text-subtle">{[project.artist, album && trackCount(tracks.length)].filter(Boolean).join(" · ")}</p>
+        )}
+      </div>
+
+      {/* The track's own heading on an album, or on a one-track project whose track has another name. */}
+      {song && (album || song.title !== project.title) && (
+        <div className="flex items-baseline justify-between gap-4">
+          <h2 className="text-heading font-semibold">
+            {album && <span className="mr-2.5 font-mono font-medium text-subtle">{trackNumber(open)}</span>}
+            {song.title}
+          </h2>
+          {album && (
+            <span className="shrink-0 text-sm text-subtle">
+              Track {open + 1} of {tracks.length}
+            </span>
+          )}
+        </div>
+      )}
+
+      {song && mix && audioUrl ? (
+        <MixCard
+          // A new track starts a fresh player and composer.
+          key={song.id}
+          songId={song.id}
+          versions={song.mix_versions}
+          initialVersionId={mix.id}
+          currentVersionId={current?.id ?? mix.id}
+          canSetCurrent={false}
+          audioUrl={audioUrl}
+          comments={comments}
+          commenter={await getCommenter(user)}
+          postVariant="primary"
+          between={sheet}
+        />
+      ) : (
+        <>
+          <EmptyState
+            aria-label="Mix"
+            title={song ? "No mix has been uploaded for this track yet." : "No tracks have been shared yet."}
+          />
+          {sheet}
+        </>
+      )}
+    </main>
+  );
+}

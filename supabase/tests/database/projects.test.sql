@@ -27,8 +27,8 @@ insert into public.songs (id, workspace_id, created_by, title, project_id) value
   ('b1000000-0000-0000-0000-0000000000b1', (select v from fx where k = 'alice_ws'), 'a1111111-1111-1111-1111-111111111111', 'B1', 'ab000000-0000-0000-0000-0000000000ab');
 insert into public.songs (id, workspace_id, created_by, title, project_id) values
   ('a2000000-0000-0000-0000-0000000000a2', (select v from fx where k = 'alice_ws'), 'a1111111-1111-1111-1111-111111111111', 'A2', 'aa000000-0000-0000-0000-0000000000aa');
-insert into public.share_links (song_id, token, created_by) values
-  ('a1000000-0000-0000-0000-0000000000a1', 'tok-projects-a1-xxxxxxxxxxxxxxxxxxxxxx', 'a1111111-1111-1111-1111-111111111111');
+insert into public.share_links (project_id, token, created_by) values
+  ('aa000000-0000-0000-0000-0000000000aa', 'tok-projects-a1-xxxxxxxxxxxxxxxxxxxxxx', 'a1111111-1111-1111-1111-111111111111');
 
 create function pg_temp.login_as(uid uuid) returns void language sql as $$
   select set_config('role', 'authenticated', true),
@@ -123,14 +123,14 @@ drop policy "test only: everyone reads notes" on public.project_studio_notes;
 select is((select client_name from public.project_studio_notes where project_id = 'aa000000-0000-0000-0000-0000000000aa'), null,
   'another workspace''s member cannot update notes even where they could read them');
 
--- ---------- Carol (guest of song A1, until #20) ----------
+-- ---------- Carol (guest of project aa, #20) ----------
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select is((select count(*)::int from public.projects), 0, 'before redeeming, a client sees no project');
-select is(public.redeem_share_link('tok-projects-a1-xxxxxxxxxxxxxxxxxxxxxx'), 'a1000000-0000-0000-0000-0000000000a1'::uuid, 'the client redeems the A1 link');
-select is((select array_agg(title) from public.projects), array['Night drive (EP)'], 'a song guest reads their song''s project and no other');
+select is(public.redeem_share_link('tok-projects-a1-xxxxxxxxxxxxxxxxxxxxxx'), 'aa000000-0000-0000-0000-0000000000aa'::uuid, 'the client redeems the project link');
+select is((select array_agg(title) from public.projects), array['Night drive (EP)'], 'a project guest reads their project and no other');
 select is((select count(*)::int from public.project_studio_notes), 0, 'a project guest reads no studio notes');
-select is((select count(*)::int from public.songs where project_id = 'aa000000-0000-0000-0000-0000000000aa'), 1,
-  'a song guest still reads only their own song, not the other tracks (until #20)');
+select is((select count(*)::int from public.songs where project_id = 'aa000000-0000-0000-0000-0000000000aa'), 2,
+  'a project guest reads every track of the project');
 select throws_ok($$ insert into public.projects (workspace_id, title) select v, 'Guest' from fx where k = 'alice_ws' $$,
   '42501', null, 'a guest cannot create a project');
 update public.projects set title = 'Guest edit' where id = 'aa000000-0000-0000-0000-0000000000aa';
@@ -140,7 +140,7 @@ select is((select title from public.projects where id = 'aa000000-0000-0000-0000
   'a guest cannot edit or delete the project');
 update public.share_links set revoked_at = now() where token = 'tok-projects-a1-xxxxxxxxxxxxxxxxxxxxxx';
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
-select is((select count(*)::int from public.projects), 0, 'revoking the song''s link cuts off the guest''s project too');
+select is((select count(*)::int from public.projects), 0, 'revoking the project''s link cuts off the guest''s project');
 reset role;
 
 -- ---------- anon ----------
@@ -157,9 +157,9 @@ select is((select count(*)::int from public.projects where id = 'ab000000-0000-0
 select lives_ok($$ delete from public.projects where id = 'aa000000-0000-0000-0000-0000000000aa' $$, 'a member deletes their project');
 reset role;
 select is((select count(*)::int from public.songs where project_id = 'aa000000-0000-0000-0000-0000000000aa')
-  + (select count(*)::int from public.share_links where song_id = 'a1000000-0000-0000-0000-0000000000a1')
+  + (select count(*)::int from public.share_links where project_id = 'aa000000-0000-0000-0000-0000000000aa')
   + (select count(*)::int from public.project_studio_notes where project_id = 'aa000000-0000-0000-0000-0000000000aa'),
-  0, 'deleting a project deletes its songs, their links and its notes');
+  0, 'deleting a project deletes its songs, its links and its notes');
 
 select * from finish();
 rollback;

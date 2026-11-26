@@ -65,6 +65,32 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"project_access": {
+                  Row: {
+                    "created_at": string,"project_id": string,"role": string,"share_link_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"project_id": string,"role"?: string,"share_link_id": string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"project_id"?: string,"role"?: string,"share_link_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "project_access_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "project_access_share_link_id_fkey"
+      columns: ["share_link_id"]
+isOneToOne: false
+      referencedRelation: "share_links"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"project_studio_notes": {
                   Row: {
                     "client_name": string | null,"project_id": string,"workspace_id": string
@@ -107,47 +133,21 @@ isOneToOne: false
                   ]
                 },"share_links": {
                   Row: {
-                    "created_at": string,"created_by": string,"expires_at": string | null,"id": string,"revoked_at": string | null,"song_id": string,"token": string
+                    "created_at": string,"created_by": string,"expires_at": string | null,"id": string,"project_id": string,"revoked_at": string | null,"token": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string,"expires_at"?: string | null,"id"?: string,"revoked_at"?: string | null,"song_id": string,"token": string
+                    "created_at"?: string,"created_by"?: string,"expires_at"?: string | null,"id"?: string,"project_id": string,"revoked_at"?: string | null,"token": string
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string,"expires_at"?: string | null,"id"?: string,"revoked_at"?: string | null,"song_id"?: string,"token"?: string
+                    "created_at"?: string,"created_by"?: string,"expires_at"?: string | null,"id"?: string,"project_id"?: string,"revoked_at"?: string | null,"token"?: string
                   }
                   Relationships: [
                     {
-      foreignKeyName: "share_links_song_id_fkey"
-      columns: ["song_id"]
+      foreignKeyName: "share_links_project_id_fkey"
+      columns: ["project_id"]
 isOneToOne: false
-      referencedRelation: "songs"
-      referencedColumns: ["id"]
-    }
-                  ]
-                },"song_access": {
-                  Row: {
-                    "created_at": string,"role": string,"share_link_id": string,"song_id": string,"user_id": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "created_at"?: string,"role"?: string,"share_link_id": string,"song_id": string,"user_id": string
-                  }
-                  Update: {
-                    "created_at"?: string,"role"?: string,"share_link_id"?: string,"song_id"?: string,"user_id"?: string
-                  }
-                  Relationships: [
-                    {
-      foreignKeyName: "song_access_share_link_id_fkey"
-      columns: ["share_link_id"]
-isOneToOne: false
-      referencedRelation: "share_links"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "song_access_song_id_fkey"
-      columns: ["song_id"]
-isOneToOne: false
-      referencedRelation: "songs"
+      referencedRelation: "projects"
       referencedColumns: ["id"]
     }
                   ]

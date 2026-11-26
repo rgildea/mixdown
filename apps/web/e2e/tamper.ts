@@ -70,6 +70,28 @@ export async function adminCreateSong(email: string, title: string) {
   return song;
 }
 
+/** Adds a track with no mix yet to an existing project of `email`'s workspace (test setup only). Returns its id. */
+export async function adminAddTrack(email: string, projectId: string, title: string) {
+  const { url, key } = localAdmin();
+  const h = { apikey: key, Authorization: `Bearer ${key}`, "content-type": "application/json" };
+  const users = (await (await fetch(`${url}/auth/v1/admin/users?per_page=1000`, { headers: h })).json()) as {
+    users: { id: string; email: string }[];
+  };
+  const user = users.users.find((u) => u.email === email);
+  if (!user) throw new Error(`no local user ${email}`);
+  const [project] = (await (await fetch(`${url}/rest/v1/projects?select=workspace_id&id=eq.${projectId}`, { headers: h })).json()) as {
+    workspace_id: string;
+  }[];
+  const [song] = (await (
+    await fetch(`${url}/rest/v1/songs?select=id`, {
+      method: "POST",
+      headers: { ...h, Prefer: "return=representation" },
+      body: JSON.stringify({ workspace_id: project.workspace_id, created_by: user.id, title, project_id: projectId }),
+    })
+  ).json()) as { id: string }[];
+  return song.id;
+}
+
 /** Every song of a project with its position, in track order (admin view; test assertions only). */
 export async function adminProjectSongs(projectId: string) {
   const { url, key } = localAdmin();
@@ -144,19 +166,19 @@ export async function adminAnonymousUserCount() {
   return users.filter((u) => u.is_anonymous).length;
 }
 
-/** Number of client grants on a song (admin view; test assertions only). */
-export async function adminGrantCount(songId: string) {
+/** Number of client grants on a project (admin view; test assertions only). */
+export async function adminGrantCount(projectId: string) {
   const { url, key } = localAdmin();
-  const res = await fetch(`${url}/rest/v1/song_access?select=user_id&song_id=eq.${songId}`, {
+  const res = await fetch(`${url}/rest/v1/project_access?select=user_id&project_id=eq.${projectId}`, {
     headers: { apikey: key, Authorization: `Bearer ${key}` },
   });
   return ((await res.json()) as unknown[]).length;
 }
 
-/** Number of ACTIVE share links on a song (admin view; test assertions only). */
-export async function adminActiveLinkCount(songId: string) {
+/** Number of ACTIVE share links on a project (admin view; test assertions only). */
+export async function adminActiveLinkCount(projectId: string) {
   const { url, key } = localAdmin();
-  const res = await fetch(`${url}/rest/v1/share_links?select=id&song_id=eq.${songId}&revoked_at=is.null`, {
+  const res = await fetch(`${url}/rest/v1/share_links?select=id&project_id=eq.${projectId}&revoked_at=is.null`, {
     headers: { apikey: key, Authorization: `Bearer ${key}` },
   });
   return ((await res.json()) as unknown[]).length;
@@ -228,11 +250,11 @@ export async function sessionIsLive(cookies: { name: string; value: string }[]) 
   return res.ok;
 }
 
-/** The users holding a client grant on a song, with whether each is anonymous (admin view; assertions only). */
-export async function adminSongGrants(songId: string) {
+/** The users holding a client grant on a project, with whether each is anonymous (admin view; assertions only). */
+export async function adminProjectGrants(projectId: string) {
   const { url, key } = localAdmin();
   const h = { apikey: key, Authorization: `Bearer ${key}` };
-  const rows = (await (await fetch(`${url}/rest/v1/song_access?select=user_id&song_id=eq.${songId}`, { headers: h })).json()) as {
+  const rows = (await (await fetch(`${url}/rest/v1/project_access?select=user_id&project_id=eq.${projectId}`, { headers: h })).json()) as {
     user_id: string;
   }[];
   return Promise.all(

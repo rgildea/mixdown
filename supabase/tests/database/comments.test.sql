@@ -28,7 +28,7 @@ insert into public.songs (id, workspace_id, created_by, title, project_id)
 insert into public.mix_versions (id, song_id, object_key, original_filename, mime_type, size_bytes, created_by) values
   ('7a000000-0000-0000-0000-00000000000a', '5a000000-0000-0000-0000-00000000000a', 'k/a.wav', 'a.wav', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111'),
   ('7b000000-0000-0000-0000-00000000000b', '5b000000-0000-0000-0000-00000000000b', 'k/b.wav', 'b.wav', 'audio/wav', 10, 'b2222222-2222-2222-2222-222222222222');
-insert into public.share_links (song_id, token, created_by) values
+insert into public.share_links (project_id, token, created_by) values
   ('5a000000-0000-0000-0000-00000000000a', 'tok-alice-xxxxxxxxxxxxxxxxxxxxxxxxxxxx', 'a1111111-1111-1111-1111-111111111111');
 -- Bob's own comment on his song, to check it never leaks.
 insert into public.comments (song_id, version_id, at_ms, body, author_user_id, author_name) values
@@ -103,7 +103,7 @@ select is(pg_temp.visible(), 0, 'a client without a grant sees no comments');
 
 -- ---------- Revoking the link cuts the client off from comments ----------
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
-update public.share_links set revoked_at = now() where song_id = '5a000000-0000-0000-0000-00000000000a';
+update public.share_links set revoked_at = now() where project_id = '5a000000-0000-0000-0000-00000000000a';
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select is(pg_temp.visible(), 0, 'after revoking, the client sees no comments');
 select throws_ok($$ insert into public.comments (song_id, version_id, at_ms, body, author_name)

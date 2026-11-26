@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { signIn } from "./mailpit";
+import { createProjectLink } from "./share";
 import { adminAddVersion, tamperAction, isFinishUpload } from "./tamper";
 import { DEV } from "./users";
 import { openAddTrack } from "./projects";
@@ -56,14 +57,12 @@ test("upload v1, then v2: the song page and the share link play v2", async ({ pa
   await expect(mixRegion(page)).toContainText("second mix.wav");
 
   // The client, on the share link, hears v2 and sees no upload controls.
-  const panel = page.getByRole("region", { name: "Share with client" });
-  await panel.getByRole("button", { name: "Create share link" }).click();
-  const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
+  const { sharePath } = await createProjectLink(page);
   const ctx = await browser.newContext();
   const client = await ctx.newPage();
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
-  await expect(client).toHaveURL(/\/listen\//);
+  await expect(client).toHaveURL(/\/review\//);
   await expect(mixRegion(client)).toContainText("second mix.wav");
   await expect(mixRegion(client)).toContainText("v2");
   await expect.poll(() => duration(client), { timeout: 15_000 }).toBeCloseTo(7, 0);
@@ -257,14 +256,12 @@ test("switching versions keeps the playhead and shows that version's waveform an
   }
 
   // The client, on the share link, can switch too.
-  const panel = page.getByRole("region", { name: "Share with client" });
-  await panel.getByRole("button", { name: "Create share link" }).click();
-  const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
+  const { sharePath } = await createProjectLink(page);
   const ctx = await browser.newContext();
   const client = await ctx.newPage();
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
-  await expect(client).toHaveURL(/\/listen\//);
+  await expect(client).toHaveURL(/\/review\//);
   await expect(picker(client)).toHaveAccessibleName(/^Mix version: v2\b/);
   await choose(client, 1);
   await expect(client).toHaveURL(/\?v=1$/);
@@ -434,14 +431,12 @@ test("uploading v2 makes it current; making v1 current makes the song list, song
 
   // The client's link opens v1, tagged Current, with no way to change it.
   await page.goto(`/songs/${songId}`);
-  const panel = page.getByRole("region", { name: "Share with client" });
-  await panel.getByRole("button", { name: "Create share link" }).click();
-  const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
+  const { sharePath } = await createProjectLink(page);
   const ctx = await browser.newContext();
   const client = await ctx.newPage();
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
-  await expect(client).toHaveURL(/\/listen\//);
+  await expect(client).toHaveURL(/\/review\//);
   await expect(mixRegion(client)).toContainText("first mix.wav");
   await expectCurrent(client, 1);
   await choose(client, 2);

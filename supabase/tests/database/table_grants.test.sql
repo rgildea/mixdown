@@ -10,7 +10,7 @@ select plan(49);
 
 -- Signed-in users (members and anonymous share-link clients) can read every app table.
 select ok(has_table_privilege('authenticated', 'public.' || t, 'select'), 'authenticated can select ' || t)
-from unnest(array['workspaces', 'workspace_members', 'songs', 'mix_versions', 'share_links', 'song_access',
+from unnest(array['workspaces', 'workspace_members', 'songs', 'mix_versions', 'share_links', 'project_access',
   'comments', 'profiles']) as t;
 
 -- Writes the app makes directly (RLS narrows them to rows the user may touch).
@@ -21,7 +21,7 @@ select ok(has_column_privilege('authenticated', 'public.songs', 'current_version
 select ok(has_table_privilege('authenticated', 'public.' || t, 'insert')
   and has_table_privilege('authenticated', 'public.' || t, 'update')
   and has_table_privilege('authenticated', 'public.' || t, 'delete'), 'authenticated can insert, update, delete ' || t)
-from unnest(array['workspaces', 'workspace_members', 'mix_versions', 'song_access']) as t;
+from unnest(array['workspaces', 'workspace_members', 'mix_versions']) as t;
 select ok(has_table_privilege('authenticated', 'public.share_links', 'insert'), 'authenticated can insert share_links');
 select ok(has_column_privilege('authenticated', 'public.share_links', 'revoked_at', 'update'),
   'authenticated can update share_links.revoked_at');
@@ -37,13 +37,15 @@ select ok(not has_table_privilege('authenticated', 'public.songs', 'update'), 'a
 select ok(not has_column_privilege('authenticated', 'public.songs', 'title', 'update'), 'authenticated cannot update songs.title');
 select ok(not has_column_privilege('authenticated', 'public.share_links', 'token', 'update'),
   'authenticated cannot update share_links.token');
+select ok(not has_table_privilege('authenticated', 'public.project_access', 'insert, update, delete'),
+  'authenticated cannot write project_access (grants come only from redeem_share_link)');
 select ok(not has_table_privilege('authenticated', 'public.comments', 'update'), 'authenticated cannot update comments');
 select ok(not has_table_privilege('authenticated', 'public.comments', 'delete'), 'authenticated cannot delete comments');
 select ok(not has_column_privilege('authenticated', 'public.comments', 'author_user_id', 'insert'),
   'authenticated cannot set comments.author_user_id');
 -- A privilege list is true if ANY is held, so `not` means anon holds none of them.
 select ok(not has_table_privilege('anon', 'public.' || t, 'select, insert, update, delete'), 'anon has no access to ' || t)
-from unnest(array['workspaces', 'workspace_members', 'songs', 'mix_versions', 'share_links', 'song_access',
+from unnest(array['workspaces', 'workspace_members', 'songs', 'mix_versions', 'share_links', 'project_access',
   'comments', 'profiles']) as t;
 
 -- The service role (invite script, admin tools) has full access.
@@ -52,7 +54,7 @@ select ok(has_table_privilege('service_role', 'public.' || t, 'select')
   and has_table_privilege('service_role', 'public.' || t, 'insert')
   and has_table_privilege('service_role', 'public.' || t, 'update')
   and has_table_privilege('service_role', 'public.' || t, 'delete'), 'service_role has full access to ' || t)
-from unnest(array['workspaces', 'workspace_members', 'songs', 'mix_versions', 'share_links', 'song_access',
+from unnest(array['workspaces', 'workspace_members', 'songs', 'mix_versions', 'share_links', 'project_access',
   'comments', 'profiles']) as t;
 
 -- A new table gets nothing by default: its migration must grant explicitly (AGENTS.md).

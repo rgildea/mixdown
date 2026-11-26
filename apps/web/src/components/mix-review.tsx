@@ -97,6 +97,8 @@ type Props = {
   commenter: Commenter;
   /** "primary" where commenting is the view's main action (the client's listen page). */
   postVariant: "primary" | "secondary";
+  /** Shown between the player and the comments: the client's track sheet on a project view (#20). */
+  between?: React.ReactNode;
   /** Studio only (#91): version numbers without a usable measurement, which keep loudness matching off. */
   unmeasured?: { unmeasured: number[]; silent: number[] };
 };
@@ -124,6 +126,7 @@ export function MixReview({
   comments: initial,
   commenter,
   postVariant,
+  between,
   unmeasured,
 }: Props) {
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -495,6 +498,8 @@ export function MixReview({
           {error && <ErrorText>{error}</ErrorText>}
         </form>
       </Card>
+
+      {between}
 
       <Card aria-label="Comments">
         <div className="flex items-center justify-between gap-3">

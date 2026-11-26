@@ -61,3 +61,20 @@ export function deleteProjectOutcome(
   if (!db.row) return { status: 403, body: { ok: false, error: PROJECT_NOT_ALLOWED } };
   return { status: 200, body: { ok: true, title: db.row.title, storageFailed: !r2?.ok } };
 }
+
+/**
+ * Which track the client's project view opens (#20), as an index into `tracks` (in track order). `?song=<id>` names the
+ * song (stable when tracks are added, deleted or reordered; a repeated param uses the first) and opens it if it's in the
+ * project and playable (has a mix), else the first playable track. When nothing is playable it opens track 1 (its empty
+ * state); -1 only when the project has no tracks.
+ */
+export function pickTrack(tracks: readonly { id: string; playable: boolean }[], param: string | string[] | undefined): number {
+  if (tracks.length === 0) return -1;
+  const raw = Array.isArray(param) ? param[0] : param;
+  if (typeof raw === "string") {
+    const i = tracks.findIndex((t) => t.id === raw);
+    if (i !== -1 && tracks[i].playable) return i;
+  }
+  const first = tracks.findIndex((t) => t.playable);
+  return first === -1 ? 0 : first;
+}

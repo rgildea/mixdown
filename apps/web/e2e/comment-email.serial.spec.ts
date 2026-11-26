@@ -84,7 +84,7 @@ test("a client's comments reach the engineer as one email after the window", asy
   expect(mail.HTML).not.toContain("<b>this</b>");
   // No share link, no audio URL: a forwarded email can't open the song without signing in.
   for (const body of [mail.Text, mail.HTML]) {
-    expect(body).not.toMatch(/\/s\/|\/listen\/|X-Amz-|127\.0\.0\.1:55340|r2\.cloudflarestorage/);
+    expect(body).not.toMatch(/\/s\/|\/listen\/|\/review\/|X-Amz-|127\.0\.0\.1:55340|r2\.cloudflarestorage/);
   }
   expect(adminSql(`select count(*) from private.email_outbox where song_id = '${songId}' and sent_at is null`)).toBe("0");
   await ctx.close();

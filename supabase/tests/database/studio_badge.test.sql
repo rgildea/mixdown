@@ -20,7 +20,7 @@ insert into public.songs (id, workspace_id, created_by, title, project_id)
   where p.created_at = now() and not exists (select 1 from public.songs s where s.id = p.id);
 insert into public.mix_versions (id, song_id, object_key, original_filename, mime_type, size_bytes, created_by) values
   ('7a000000-0000-0000-0000-00000000000a', '5a000000-0000-0000-0000-00000000000a', 'k/a.wav', 'a.wav', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');
-insert into public.share_links (song_id, token, created_by) values
+insert into public.share_links (project_id, token, created_by) values
   ('5a000000-0000-0000-0000-00000000000a', 'tok-alice-xxxxxxxxxxxxxxxxxxxxxxxxxxxx', 'a1111111-1111-1111-1111-111111111111');
 
 create function pg_temp.login_as(uid uuid) returns void language sql as $$
