@@ -1,0 +1,186 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Projects mockups (199)</title>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>.t-dark{--background:#141311;--surface:#1b1a17;--surface-raised:#24221e;--surface-sunken:#0f0e0c;--foreground:#ece7de;--muted:#b5aea3;--subtle:#9a9388;--faint:#77716a;--line:#2b2925;--line-strong:#3d3a34;--line-active:#6b655c;--primary:#e8a54b;--on-primary:#1a1206;--accent-text:#e8a54b;--accent-surface:#2a2114;--accent-line:#5c4321;--focus-ring:#f2b867;--waveform-played:#ece7de;--waveform-rest:#4a463f;--playhead:#e8a54b;--marker:#e8a54b;--marker-resolved:#5f5a52;--success:#9fd4b3;--success-surface:#15241b;--success-line:#2f5c42;--danger:#f08473;--danger-strong:#f7a99c;--danger-surface:#2c1714;--danger-line:#6b2e26;--shadow:0 8px 24px rgba(0,0,0,.5);--scrim:rgba(0,0,0,.6)}
+.t-light{--background:#f6f3ee;--surface:#fff;--surface-raised:#fff;--surface-sunken:#ede9e2;--foreground:#1a1815;--muted:#4f4a43;--subtle:#655f56;--faint:#8a8378;--line:#e3ded5;--line-strong:#cbc4b8;--line-active:#8f887d;--primary:#e39a3b;--on-primary:#1a1206;--accent-text:#985910;--accent-surface:#fbefdc;--accent-line:#ecc78f;--focus-ring:#b86e16;--waveform-played:#1a1815;--waveform-rest:#b3ab9e;--playhead:#b86e16;--marker:#b86e16;--marker-resolved:#a39b8e;--success:#245a3c;--success-surface:#e6f2ea;--success-line:#a9d3b8;--danger:#b3261e;--danger-strong:#8c1d17;--danger-surface:#fbeae7;--danger-line:#eba79d;--shadow:0 8px 24px rgba(26,24,21,.12);--scrim:rgba(26,24,21,.35)}
+*{box-sizing:border-box}body{margin:0;background:#888;font-family:"Hanken Grotesk",system-ui,sans-serif;font-size:15px;line-height:22px;-webkit-font-smoothing:antialiased}
+p{margin:0}
+.mono{font-family:"JetBrains Mono",monospace;font-variant-numeric:tabular-nums}
+.frame{width:820px;background:var(--background);color:var(--foreground);padding:28px 32px 36px;display:flex;flex-direction:column;gap:20px;position:relative}
+.frame.phone{width:390px;padding:20px 16px 28px}
+.label{font-size:12px;line-height:16px;font-weight:500;color:var(--subtle);border-bottom:1px solid var(--line);padding-bottom:12px;display:flex;justify-content:space-between;gap:12px}
+.label b{color:var(--foreground);font-weight:600;font-size:13px}
+.back{font-size:13px;color:var(--subtle)}
+.title{margin:4px 0 0;font-size:28px;line-height:34px;font-weight:600;letter-spacing:-.015em}
+.meta{margin:4px 0 0;font-size:13px;line-height:18px;color:var(--subtle)}
+.card{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.fname{font-family:"JetBrains Mono",monospace;font-size:13px}
+.small{font-size:13px;line-height:18px;color:var(--subtle)}
+.xs{font-size:12px;line-height:16px;color:var(--subtle)}
+.rail{position:relative;height:14px;margin-bottom:-6px}
+.pin{position:absolute;top:0;margin-left:-5px}
+.well{height:96px;background:var(--surface-sunken);border-radius:6px;position:relative;overflow:hidden}
+.well svg{display:block;width:100%;height:100%}
+.ph-line{position:absolute;top:0;bottom:0;width:2px;background:var(--playhead)}
+.audio{height:44px;border-radius:999px;background:var(--surface-raised);border:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:0 16px;font-size:13px;color:var(--muted)}
+.audio .bar{flex:1;height:3px;background:var(--line-strong);border-radius:2px}
+.composer{border:1px solid var(--line-strong);border-radius:6px;padding:10px 12px;color:var(--faint);font-size:14px;background:var(--surface)}
+.trig{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 10px 0 12px;border-radius:6px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line-strong);font-size:13px;white-space:nowrap}
+.trig .v{font-family:"JetBrains Mono",monospace;font-weight:500;color:var(--accent-text)}
+.trig .d{color:var(--subtle)}
+.tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:6px;font-size:12px;line-height:16px;font-weight:500}
+.tag.cur{background:var(--accent-surface);color:var(--accent-text);box-shadow:inset 0 0 0 1px var(--accent-line)}
+.tag.neu{background:var(--surface-raised);color:var(--subtle);box-shadow:inset 0 0 0 1px var(--line)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 14px;border-radius:6px;font-size:13px;font-weight:500;white-space:nowrap;background:var(--surface);color:var(--foreground);box-shadow:inset 0 0 0 1px var(--line-strong)}
+.btn.primary{background:var(--primary);color:var(--on-primary);box-shadow:none}
+.btn.danger{background:var(--danger-surface);color:var(--danger-strong);box-shadow:inset 0 0 0 1px var(--danger-line)}
+.btn.danger.solid{background:var(--danger);color:var(--background);box-shadow:none}
+.btn.dis{opacity:.5}
+.btn.ghost{background:none;box-shadow:none;color:var(--muted)}
+.btn.icon{width:32px;height:32px;padding:0}
+.link{color:var(--muted);font-size:13px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--line-active);white-space:nowrap}
+.dlink{color:var(--danger);font-size:13px;text-decoration:underline;text-underline-offset:4px;white-space:nowrap}
+.note{font-size:12px;line-height:16px;color:var(--subtle);border-left:2px solid var(--line-strong);padding-left:10px}
+h2{margin:0;font-size:18px;line-height:26px;font-weight:600;letter-spacing:-.01em}
+.input{height:36px;border:1px solid var(--line-strong);border-radius:6px;padding:0 12px;display:flex;align-items:center;font-size:15px;color:var(--foreground);background:var(--surface)}
+.input.focus{border-color:var(--focus-ring)}
+.input.ph{color:var(--faint)}
+.scrim{position:absolute;inset:0;background:var(--scrim);display:flex;align-items:center;justify-content:center;z-index:5;padding:16px}
+.dialog{width:480px;max-width:100%;background:var(--surface-raised);border:1px solid var(--line-strong);border-radius:10px;box-shadow:var(--shadow);padding:20px;display:flex;flex-direction:column;gap:14px}
+.alert{padding:12px 16px;border-radius:6px;font-size:13px;line-height:18px}
+.alert.ok{background:var(--success-surface);color:var(--success)}
+.alert.err{background:var(--danger-surface);color:var(--danger-strong)}
+.sw{display:inline-flex;align-items:center;gap:8px;font-size:13px;white-space:nowrap;color:var(--foreground)}
+.sw .tr{position:relative;width:30px;height:18px;border-radius:999px;box-shadow:inset 0 0 0 1px var(--line-strong);background:var(--surface-sunken)}
+.sw .tr i{position:absolute;top:3px;left:3px;width:12px;height:12px;border-radius:999px;background:var(--subtle)}
+.sw.on .tr{background:var(--accent-surface);box-shadow:inset 0 0 0 1px var(--accent-line)}
+.sw.on .tr i{left:15px;background:var(--accent-text)}
+.menu{position:absolute;z-index:3;background:var(--surface-raised);border:1px solid var(--line-strong);border-radius:10px;box-shadow:var(--shadow);padding:4px;min-width:170px}
+.mi{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:6px;font-size:13px;line-height:18px}
+.mi.hl{background:var(--accent-surface);box-shadow:inset 0 0 0 1px var(--accent-line)}
+.mi.dg{color:var(--danger)}
+.msep{height:1px;background:var(--line);margin:4px 0}
+.wordmark{display:inline-flex;align-items:center;gap:8px;font-size:18px;line-height:26px;font-weight:600;letter-spacing:-.01em}
+.wordmark .b{display:inline-flex;align-items:center;gap:2px;height:16px}.wordmark .b i{display:block;width:3px;border-radius:2px;background:var(--foreground)}
+.ph{display:flex;justify-content:space-between;align-items:flex-end;gap:16px}
+.rel{position:relative}
+.list{border-top:1px solid var(--line)}
+.li{display:flex;justify-content:space-between;align-items:baseline;padding:12px 0;border-bottom:1px solid var(--line)}
+.li .nm{font-size:15px;font-weight:500}
+.li .sub{font-size:13px;color:var(--subtle);margin-top:2px}
+.what{margin:0;padding:0;list-style:none;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+.what li{display:flex;justify-content:space-between;gap:12px;padding:8px 12px;font-size:13px;line-height:18px}
+.what li+li{border-top:1px solid var(--line)}
+.what .n{font-family:"JetBrains Mono",monospace;font-weight:500}
+.what .s{color:var(--subtle)}
+.fl{display:flex;flex-direction:column;gap:4px}.fl label{font-size:13px;line-height:18px;font-weight:500}
+.dz{border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;justify-content:space-between;align-items:center;gap:16px;background:var(--surface)}
+.input.phd{color:var(--faint)}
+.shell{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:16px;font-size:13px;color:var(--muted)}
+.shell .nav{display:flex;gap:16px;align-items:center}
+.trk{font-family:"JetBrains Mono",monospace;font-size:13px;color:var(--subtle);font-variant-numeric:tabular-nums;width:24px;flex:none}
+.meter{display:inline-flex;align-items:flex-end;gap:2px;height:14px}.meter i{display:block;width:3px;border-radius:1px;background:var(--line-active)}
+.grp{border-bottom:1px solid var(--line)}
+.ghead{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:14px 0 8px}
+.ghead .nm{font-size:15px;font-weight:600}
+.trow{display:flex;align-items:baseline;gap:12px;padding:7px 0 7px 0}
+.trow .t{font-weight:500}
+.trow .f{font-size:12px;line-height:16px;color:var(--faint)}
+.dim{color:var(--faint)}
+.seg{display:inline-flex;align-self:flex-start;border-radius:6px;box-shadow:inset 0 0 0 1px var(--line-strong);background:var(--surface-sunken);padding:3px;gap:2px}
+.seg span{padding:5px 12px;border-radius:4px;font-size:13px;line-height:18px;color:var(--subtle);font-weight:500}
+.seg span.on{background:var(--surface-raised);color:var(--foreground);box-shadow:inset 0 0 0 1px var(--line-active)}
+.hint{font-size:12px;line-height:16px;color:var(--subtle)}
+.sheet{border:1px solid var(--line);border-radius:10px;background:var(--surface);overflow:hidden}
+.sheet .sh{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.sheet .cols,.sheet .r{display:grid;grid-template-columns:36px 1fr 110px 96px;gap:12px;padding:8px 16px;align-items:baseline}
+.sheet .cols{font-family:"JetBrains Mono",monospace;font-size:11px;line-height:14px;color:var(--faint);background:var(--surface-sunken);border-bottom:1px solid var(--line)}
+.sheet .r+.r{border-top:1px solid var(--line)}
+.sheet .r .t{font-weight:500}
+.sheet.narrow .cols,.sheet.narrow .r{grid-template-columns:28px 1fr 64px}
+.sel{height:36px;border:1px solid var(--line-strong);border-radius:6px;padding:0 10px 0 12px;display:flex;align-items:center;justify-content:space-between;font-size:15px;background:var(--surface)}
+.studio{display:inline-flex;align-items:center;gap:4px;font-size:12px;line-height:16px;font-weight:500;color:var(--subtle)}
+.crumb{font-size:13px;color:var(--subtle)}.crumb a{color:var(--muted)}
+.rowlink{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:12px 0;border-bottom:1px solid var(--line)}
+</style></head><body><div id="root"></div>
+<script>function wave(p,pins=[]){let s='';const N=150;for(let i=0;i<N;i++){const x=i*(1000/N);const a=0.25+0.7*Math.abs(Math.sin(i/11)*Math.cos(i/37))+0.08*Math.sin(i*1.7);const h=Math.max(4,a*82);s+=`<rect x="${x+1}" y="${48-h/2}" width="${1000/N-2.5}" height="${h}" rx="1" fill="var(${i/N<p?'--waveform-played':'--waveform-rest'})"/>`}
+ const rail=`<div class="rail">${pins.map(([at,kind])=>`<span class="pin" style="left:${at*100}%">${pinSvg(kind)}</span>`).join('')}</div>`;
+ return `<div>${rail}</div><div class="well"><svg viewBox="0 0 1000 96" preserveAspectRatio="none">${s}</svg><div class="ph-line" style="left:${p*100}%"></div></div>`}
+function pinSvg(kind){const fill=kind==='active'?'var(--foreground)':kind==='resolved'?'var(--marker-resolved)':'var(--marker)';return `<svg width="10" height="14" viewBox="0 0 10 14" style="display:block;${kind==='active'?'transform:translateY(-2px)':''}"><path d="M2 0h6a2 2 0 0 1 2 2v8l-5 4-5-4V2a2 2 0 0 1 2-2Z" fill="${fill}"/></svg>`}
+const chev=`<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="color:var(--subtle)"><path d="M4 6l4 4 4-4"/></svg>`;
+const dots=`<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><circle cx="3.5" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="12.5" cy="8" r="1.4"/></svg>`;
+const checkIc=(c='currentColor')=>`<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="${c}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5l3 3 6-7"/></svg>`;
+const wm=`<span class="wordmark"><span class="b"><i style="height:7px"></i><i style="height:16px"></i><i style="height:11px;background:var(--primary)"></i><i style="height:5px"></i></span>Mixdown</span>`;
+const sw=(on,label)=>`<span class="sw ${on?'on':''}"><span class="tr"><i></i></span>${label}</span>`;
+function render(frames,themes=['dark','light']){let h='';for(const t of themes)for(const f of frames)h+=`<div class="frame t-${t} ${f.phone?'phone':''}" id="${f.id}-${t}"><div class="label"><span><b>${f.name}</b></span><span>${t}</span></div>${f.body()}</div>`;document.getElementById('root').innerHTML=h}
+const stub=(h)=>`<div class="card" style="height:${h}px;justify-content:center;align-items:center;color:var(--faint);font-size:13px;border-style:dashed">mix, comments, upload and share cards as today</div>`;
+const lock=`<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>`;
+const chevR=`<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="color:var(--faint)"><path d="M6 4l4 4-4 4"/></svg>`;
+const H=[7,13,10,5,12,8,14,6,11,9];
+const meter=n=>`<span class="meter" aria-hidden="true">${Array.from({length:Math.max(n,1)},(_,i)=>`<i style="height:${n?H[i%10]:3}px"></i>`).join('')}</span>`;
+const shell=(phone)=>`<div class="shell">${wm}${phone?'<span class="link">Profile</span>':'<span class="nav"><span>Profile</span><span class="mono" style="font-size:12px">rg@studio.test</span><span class="link">Sign out</span></span>'}</div>`;
+const P=[
+ {title:'Night drive',artist:'The Vales',client:'J.M.',date:'Nov 25',tracks:[
+  ['Headlights','v3','of 3','headlights-v3.wav · 41.2 MB'],['Overpass','v2','of 2','overpass-v2.wav · 37.9 MB'],['Long way round','v1','','long-way-round.wav · 44.0 MB'],['Static bloom',null,'','No mix yet']]},
+ {title:'Gold leaf',artist:'Mira Sol',client:'Mira Sol',date:'Nov 24',tracks:[['Gold leaf','v2','of 2','gold-leaf-v2.wav · 38.0 MB']]},
+ {title:'Harbour lights',artist:'Low Tide Club',client:'K.A.',date:'Nov 22',tracks:[['Harbour lights','v1','','harbour-lights.wav · 33.5 MB'],['Breakwater','v1','','breakwater-mix1.wav · 35.1 MB']]},
+ {title:'Undertow',artist:'',client:'D.P.',date:'Nov 20',tracks:[['Undertow','v1','','undertow-v1.wav · 36.4 MB']]},
+ {title:'Winter sessions',artist:'The Vales',client:'J.M.',date:'Nov 18',tracks:[]},
+];
+const kind=n=>n===0?'Empty':n===1?'Single':'Album';
+const kindTag=n=>`<span class="tag neu">${kind(n)}</span>`;
+const verLine=t=>t[1]?`<span class="mono" style="color:var(--subtle)">${t[1]}${t[2]?' current':''}</span>${t[2]?' '+t[2]:''} · ${t[3]}`:t[3];
+const listHead=`<div class="ph"><h1 class="title" style="margin:0">Songs</h1><span class="btn primary">New song</span></div>`;
+
+
+const HD=(phone,label='New project')=>`<div class="ph"><h1 class="title" style="margin:0">Projects</h1><span class="btn primary">${label}</span></div>`;
+const pver=p=>{const n=p.tracks.length;return n?`${n} ${n===1?'track':'tracks'}`:'Empty'};
+/* H1: one sheet, a row per project */
+function home1(phone,stage){
+ const cols=phone?'grid-template-columns:1fr 56px':(stage?'grid-template-columns:1fr 64px 190px 72px':'grid-template-columns:1fr 64px 72px');
+ const ST=[['Changes requested','eng'],['Approved: send files','eng'],['Partly approved · 1 of 2','cl'],['Awaiting client','cl'],['Not sent','eng']];
+ const order=stage?[0,1,4,2,3]:[0,1,2,3,4];
+ return HD(phone)+`<div class="sheet"><div class="cols" style="${cols}"><span>PROJECT</span><span>TRACKS</span>${stage?'<span>STAGE</span>':''}${phone?'':'<span>UPDATED</span>'}</div>`+
+ order.map(i=>{const p=P[i],n=p.tracks.length;const st=stage?ST[i]:null;
+  return `<div class="r" style="${cols};align-items:center"><span style="display:flex;gap:12px;align-items:center;min-width:0"><span style="width:28px;flex:none">${meter(n)}</span><span style="min-width:0"><span class="t" style="text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:4px">${p.title}</span><div class="xs" style="color:var(--subtle)">${p.artist||'&nbsp;'}</div></span></span><span class="mono" style="font-size:13px;color:${n?'var(--subtle)':'var(--faint)'}">${n||'—'}</span>${stage?`<span><span class="tag ${st[1]==='eng'?'cur':'neu'}">${st[0]}</span></span>`:''}${phone?'':`<span class="small">${p.date}</span>`}</div>`}).join('')+`</div>`;
+}
+/* H2: a card per project with its tracks */
+const card2=(p,phone)=>{const n=p.tracks.length;const show=p.tracks.slice(0,3);return `<div class="sheet ${phone?'narrow':''}"><div class="sh"><div style="display:flex;gap:12px;align-items:center;min-width:0"><span style="width:28px;flex:none">${meter(n)}</span><div><div style="font-weight:600;text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:4px">${p.title}</div><div class="small">${[p.artist,pver(p)].filter(Boolean).join(' · ')}</div></div></div><span class="small" style="display:flex;gap:6px;align-items:center">${p.date}${chevR}</span></div>${n?show.map((t,i)=>`<div class="r" style="grid-template-columns:28px 1fr 64px;padding:6px 16px"><span class="trk">${String(i+1).padStart(2,'0')}</span><span class="t" style="font-weight:400">${t[0]}</span><span class="mono" style="font-size:13px;color:${t[1]?'var(--subtle)':'var(--faint)'}">${t[1]||'—'}</span></div>`).join('')+(n>3?`<div class="r" style="grid-template-columns:28px 1fr;padding:6px 16px"><span></span><span class="xs" style="color:var(--subtle)">+${n-3} more</span></div>`:''):`<div class="r" style="grid-template-columns:1fr"><span class="small">No tracks yet</span></div>`}</div>`};
+function home2(phone){return HD(phone)+P.map(p=>card2(p,phone)).join('')}
+/* ---------- project page ---------- */
+const projHeader=(p,phone)=>`<div class="ph" style="${phone?'flex-direction:column;align-items:flex-start':''}"><div><div class="back">← Projects</div><h1 class="title">${p.title}</h1><p class="meta">${p.artist} · ${p.tracks.length} tracks</p><p class="meta" style="display:flex;gap:6px;align-items:center">Client: ${p.client} <span class="studio" style="margin-left:4px">${lock} Studio only</span> <span class="link" style="margin-left:8px">Edit details</span></p></div><span class="btn primary">Add track</span></div>`;
+const projTracks=(p,phone)=>`<div class="sheet ${phone?'narrow':''}"><div class="cols"><span>TRK</span><span>TITLE</span><span>VERSION</span>${phone?'':'<span>COMMENTS</span>'}</div>${p.tracks.map((t,i)=>`<div class="r"><span class="trk">${String(i+1).padStart(2,'0')}</span><span style="min-width:0"><span class="t" style="text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:4px">${t[0]}</span><div class="f xs dim" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t[3]}</div></span><span class="mono" style="font-size:13px;color:${t[1]?'var(--subtle)':'var(--faint)'}">${t[1]?t[1]+(t[2]?' <span class="dim">'+t[2]+'</span>':''):'—'}</span>${phone?'':`<span class="small mono">${[5,2,0,0][i]}</span>`}</div>`).join('')}</div>`;
+const projShare=`<p class="note">Share links stay per song in this story: each track's song page keeps its own link. One link for the whole project arrives with #20.</p>`;
+const projDanger=(phone)=>`<div class="dz" style="${phone?'flex-direction:column;align-items:flex-start':''}"><div><div style="font-weight:500">Delete this project</div><div class="small">Deletes all 4 songs, with every version, comment and share link. This can't be undone.</div></div><span class="btn danger">Delete project…</span></div>`;
+const projDialog=({typed='',phone=false})=>{const ok=typed==='Night drive';return `<div class="scrim" style="${phone?'align-items:flex-end;padding:0':''}"><div class="dialog" style="${phone?'border-radius:10px 10px 0 0;width:100%':''}"><h2>Delete Night drive?</h2><p class="small" style="color:var(--muted)">This deletes the project and every song in it, for you and your client. It can't be undone.</p>
+<ul class="what"><li><span><span class="n">4</span> tracks</span><span class="s">Headlights, Overpass, +2</span></li><li><span><span class="n">6</span> versions</span><span class="s">audio files deleted</span></li><li><span><span class="n">7</span> comments</span><span class="s">on all versions</span></li><li><span><span class="n">2</span> active share links</span><span class="s">clients will see "no longer active"</span></li></ul>
+<div class="fl"><label>Type <span style="font-weight:600">Night drive</span> to confirm</label><div class="input focus ${typed?'':'phd'}">${typed}<span style="display:inline-block;width:1px;height:18px;background:var(--foreground);margin-left:1px"></span></div></div>
+<div style="display:flex;gap:8px;justify-content:flex-end;${phone?'flex-direction:column-reverse':''}"><span class="btn">Cancel</span><span class="btn danger ${ok?'':'dis'}">Delete project</span></div></div></div>`};
+
+
+const field=(label,val,{opt,hint,ph,focus,studio}={})=>`<div class="fl"><label>${label}${opt?' <span style="color:var(--subtle);font-weight:400">(optional)</span>':''}${studio?` <span class="studio" style="margin-left:4px">${lock} Studio only</span>`:''}</label><div class="input ${focus?'focus':''} ${val?'':'phd'}">${val||ph||''}</div>${hint?`<div class="hint">${hint}</div>`:''}</div>`;
+const drop=(label,hint)=>`<div class="fl"><label>${label}</label><div style="border:1px dashed var(--line-strong);border-radius:10px;padding:18px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="btn" style="background:var(--surface-raised)">Choose file</span><span class="small">WAV or MP3, up to 500 MB</span></div>${hint?`<div class="hint">${hint}</div>`:''}</div>`;
+const newProject=()=>`<div><div class="back">← Projects</div><h1 class="title">New project</h1></div><div style="display:flex;flex-direction:column;gap:16px;max-width:448px">${field('Title','Night drive',{focus:true,hint:'The single or album name your client sees.'})}${field('Artist','The Vales',{opt:true,hint:'Shown to your client.'})}${field('Client','J.M.',{opt:true,studio:true,hint:'For your studio only. Clients never see it.'})}${drop('First track <span style="color:var(--subtle);font-weight:400">(optional)</span>','For a single, add the mix here: the track takes the project\'s title. Skip it to add tracks from the project page.')}<span class="btn primary" style="width:fit-content;height:40px;font-size:15px">Create project</span></div>`;
+const addTrack=()=>`<div><div class="back">← Night drive</div><h1 class="title">Add a track</h1><p class="meta">Night drive · The Vales · goes in as track <span class="mono">05</span></p></div><div style="display:flex;flex-direction:column;gap:16px;max-width:448px">${field('Track title','Midnight exit',{focus:true})}${drop('Mix file')}<span class="btn primary" style="width:fit-content;height:40px;font-size:15px">Add track and upload</span></div>`;
+const songHeader=`<div class="ph"><div><div class="crumb"><span>← Night drive</span></div><h1 class="title">Overpass</h1><p class="meta">Track <span class="mono">02</span> of 4 · The Vales · Created Nov 21, 2026</p></div></div>`;
+const listen=`<div style="display:flex;flex-direction:column;gap:4px"><div class="xs" style="color:var(--subtle)">Shared by R.G.</div><h1 class="title" style="margin:0">Overpass</h1><p class="small">The Vales</p></div>`+wave(.32,[[.18,'saved'],[.61,'saved']]);
+
+const projEdit=(phone)=>`<div><div class="back">← Projects</div><h1 class="title">Night drive</h1></div><div class="card" style="max-width:${phone?'none':'480px'}" aria-label="Edit details"><h2>Edit details</h2>${field('Title','Night drive')}${field('Artist','',{opt:true,ph:'',hint:'Shown to your client. Empty: no artist line.',focus:true})}${field('Client','J.M.',{opt:true,studio:true,hint:'For your studio only.'})}<div style="display:flex;gap:8px"><span class="btn">Save</span><span class="btn ghost">Cancel</span></div></div>`;
+const N=(t)=>`<p class="note">${t}</p>`;
+render([
+ {id:'r2-home1',name:'Home 1 · Projects as one track sheet',body:()=>shell()+home1()+N('Projects replaces Songs as the engineer\'s home (/projects; /songs redirects there). One sheet, one row per project: meter bars (one per track), title and artist, track count, last updated. Every row opens its project page, singles too. Newest activity first in #199.')},
+ {id:'r2-home2',name:'Home 2 · A track-sheet card per project',body:()=>shell()+home2()+N('Each project is a C-style card showing its first three tracks, so you can see what\'s in it without opening it. The card header opens the project page. Longer page; more like C as you saw it.')},
+ {id:'r2-home1-229',name:'Home 1 later, with #229 stages (not in #199)',body:()=>shell()+home1(0,1)+N('How #229 grows Home 1: a Stage column, "your turn" projects first (amber tag = your turn, neutral = the client\'s). #199 ships the sheet without it; the column and the sort come with #229 once #93 and #20 give stages something to read. Home 2 would put the same tag in each card header.')},
+ {id:'r2-home1-phone',name:'Home 1 · Phone',phone:true,body:()=>shell(1)+home1(1)},
+ {id:'r2-home2-phone',name:'Home 2 · Phone',phone:true,body:()=>shell(1)+home2(1)},
+ {id:'r2-project',name:'Project page',body:()=>shell()+projHeader(P[0])+projTracks(P[0])+projShare+projDanger()+N('Same track sheet as before. Add track is the one amber action. Each title opens its song page (mix, comments, versions as today). Edit details (title, artist, client) is the open question from round 1.')},
+ {id:'r2-project-edit',name:'Project page · Edit details (open)',body:()=>shell()+projEdit()+projTracks(P[0])+N('Edit details (a link in the header meta) swaps the header for this card: Title, Artist, Client. Save is secondary (Add track stays the page\'s one amber action); Esc or Cancel closes it. This is how an engineer clears the Artist or Client the backfill copied from the old Client / artist field.')},
+ {id:'r2-project-phone',name:'Project page · Phone',phone:true,body:()=>shell(1)+projHeader(P[0],1)+projTracks(P[0],1)+projDanger(1)},
+ {id:'r2-project-delete',name:'Delete project · title typed',body:()=>shell()+projHeader(P[0])+projTracks(P[0])+projDanger()+projDialog({typed:'Night drive'})},
+ {id:'r2-project-empty',name:'Empty project',body:()=>shell()+`<div class="ph"><div><div class="back">← Projects</div><h1 class="title">Winter sessions</h1><p class="meta">The Vales · Empty</p><p class="meta" style="display:flex;gap:6px;align-items:center">Client: J.M. <span class="studio" style="margin-left:4px">${lock} Studio only</span></p></div><span class="btn primary">Add track</span></div><div class="card" style="border-style:dashed;border-color:var(--line-strong);background:none;align-items:flex-start"><div style="font-weight:500">No tracks yet</div><div class="small">Add the first track, or delete the project.</div></div>`+projDanger().replace('Deletes all 4 songs, with every version, comment and share link.','Deletes the project. It has no tracks.')},
+ {id:'r2-new-project',name:'New project (from the home page)',body:()=>shell()+newProject()+N('Replaces New song. A project is named first; the first track is optional, so a single is one form (the track takes the project title) and an album starts empty or with track 01. Artist (client-visible) and Client (studio only) live on the project.')},
+ {id:'r2-add-track',name:'Add a track (from a project page)',body:()=>shell()+addTrack()+N('The project page\'s Add track. It always appends; reordering is a later story.')},
+ {id:'r2-new-project-phone',name:'New project · Phone',phone:true,body:()=>shell(1)+newProject()},
+ {id:'r2-song-listen',name:'Song page and client listen page',body:()=>shell()+songHeader+stub(80)+`<div style="border-top:1px solid var(--line);padding-top:16px;display:flex;flex-direction:column;gap:12px"><div class="xs">Client listen page (no shell, unchanged until #20)</div>${listen}</div>`+N('Every song page goes back to its project (singles too) and says which track it is. The client still gets one link per song until #20; their page shows the project\'s Artist, never Client.')},
+]);
+</script></body></html>
