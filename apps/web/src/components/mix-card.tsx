@@ -18,6 +18,7 @@ export function MixCard({
   commenter,
   postVariant,
   between,
+  startMs,
 }: {
   songId: string;
   versions: Mix[];
@@ -30,6 +31,8 @@ export function MixCard({
   postVariant: "primary" | "secondary";
   /** Rendered between the player and the comments (the client's track sheet, #20). */
   between?: React.ReactNode;
+  /** Start the playhead here (`?t=`). */
+  startMs?: number | null;
 }) {
   // Loudness matching (#91): computed here on the server from every version's numbers, so the client's page gets
   // each version's gain but not its LUFS and peak.
@@ -71,6 +74,7 @@ export function MixCard({
       commenter={commenter}
       postVariant={postVariant}
       between={between}
+      startMs={startMs}
     />
   );
 }
