@@ -4,7 +4,7 @@
 //
 // Why not Web Crypto: `crypto.subtle.digest` takes the whole input at once, so a 500 MB WAV would need a 500 MB
 // ArrayBuffer in the tab on top of the upload. This incremental hasher takes the file in 2 MB slices instead (the
-// scan's chunk size), with the caller yielding between them, so the page never freezes. The unit tests check it
+// scan's chunk size), each read asynchronously, so the page never freezes. The unit tests check it
 // against Node's own SHA-256.
 
 /** 64 lowercase hex characters: the only form stored (`mix_versions.sha256` CHECK). */

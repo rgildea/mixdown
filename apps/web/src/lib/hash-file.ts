@@ -1,7 +1,7 @@
 // Browser-only: the SHA-256 of a mix file, read in 2 MB slices so a 500 MB WAV never freezes the tab (#170). Each
 // slice's read is async, so the tab runs between slices; no setTimeout yield, which a background tab would clamp to
-// 1 s per slice (minutes for a big file). Never throws: a file the browser can't read returns null, and the version is stored
-// without a hash (like an unscannable waveform, ADR 0010).
+// 1 s per slice (minutes for a big file). Never throws: a file the browser can't read returns null, and the upload stops
+// there ("Couldn't read the file"), since the upload URL needs the hash.
 import { Sha256 } from "./sha256";
 
 const CHUNK_BYTES = 2 * 1024 * 1024;
