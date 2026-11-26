@@ -31,6 +31,7 @@ insert into public.song_access (song_id, user_id, share_link_id, created_at) val
   ('52000000-0000-0000-0000-00000000000b','c3333333-3333-3333-3333-333333333333','12000000-0000-0000-0000-00000000000b', now()-interval '30 minute'),
   ('52000000-0000-0000-0000-00000000000b','d4444444-4444-4444-4444-444444444444','12000000-0000-0000-0000-00000000000b', now()-interval '30 minute');
 
--- After migrating up (expected results depend on the option chosen for multi-link albums; see the PR):
+-- After migrating up, expected: L3 and L2b revoked, L1 and L2a active; project_access has c3333333 on the single via L1,
+-- and c3333333 and d4444444 on the album via L2a (d's grant moved from the revoked L2b), so both read S2a and S2b.
 -- select substr(token,1,11) tok, project_id, revoked_at is not null revoked from share_links order by created_at;
 -- select project_id, user_id, share_link_id from project_access order by 1, 2;
