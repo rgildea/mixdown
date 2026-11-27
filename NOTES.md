@@ -1266,3 +1266,11 @@ covers approval emails). #169 and #93 note that new tables need explicit grants 
   Uploads now show "Preparing the upload…" while hashing. R2's CORS must allow `x-amz-checksum-sha256`.
 - Follow-up #250 (after this merges): `submit_review` copies `mix_versions.sha256` into `review_actions.file_sha256`;
   until then review rows keep a null hash.
+
+### 2026-11-27: file hash on each review action (#250)
+- **Asked (Ryan):** go on #250 (labelled `ready`), the follow-up from #170: approvals stored a null hash.
+- **Built:** a BEFORE INSERT trigger on `review_actions` copies the version's `mix_versions.sha256` into `file_sha256`,
+  so `submit_review`, `withdraw_approval` and #178's future writer all get it, and a passed value is overwritten.
+  No backfill (append-only); older versions keep null.
+- **Decided (AI):** a trigger instead of redefining `submit_review` (the issue's suggestion): one small function covers
+  every writer and leaves #93's function bodies alone. ADR 0020 changelog row.
