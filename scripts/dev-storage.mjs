@@ -39,7 +39,7 @@ await s3.send(
         {
           AllowedOrigins: ["http://localhost:3000", "http://127.0.0.1:3000"],
           AllowedMethods: ["GET", "PUT", "HEAD"],
-          AllowedHeaders: ["content-type", "range"],
+          AllowedHeaders: ["content-type", "range", "x-amz-checksum-sha256"],
           ExposeHeaders: ["ETag", "Content-Length", "Content-Range", "Accept-Ranges"],
           MaxAgeSeconds: 3600,
         },

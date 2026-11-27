@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { closeSync, ftruncateSync, mkdirSync, openSync, writeSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { closeSync, createReadStream, ftruncateSync, mkdirSync, openSync, writeSync } from "node:fs";
 import path from "node:path";
 import { signIn } from "./mailpit";
 import { wavHeader } from "./share";
-import { adminMixWaveform } from "./tamper";
+import { adminMixSha256, adminMixWaveform } from "./tamper";
 import { DEV } from "./users";
 import { openAddTrack } from "./projects";
 
@@ -11,7 +12,7 @@ import { openAddTrack } from "./projects";
 // (playwright.config.ts), away from other workers' browsers (#163). Runner noise remains; see the budget (#173).
 const SONG_URL = /\/songs\/([0-9a-f-]{36})$/;
 
-test("a 300 MB WAV is scanned without freezing the tab", async ({ page }, testInfo) => {
+test("a 300 MB WAV is scanned and hashed (#170) without freezing the tab", async ({ page }, testInfo) => {
   test.setTimeout(240_000);
   mkdirSync(testInfo.outputDir, { recursive: true });
   // 24-bit stereo 48 kHz, ~18 min. Sparse file: header, then zeros (the scan still reads every byte).
@@ -61,5 +62,8 @@ test("a 300 MB WAV is scanned without freezing the tab", async ({ page }, testIn
   const stored = await adminMixWaveform(songId);
   expect(stored.duration_ms).toBe(Math.round((dataBytes / 6 / 48000) * 1000));
   expect(stored.peaks).toHaveLength(2000);
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(big)) hash.update(chunk as Buffer);
+  expect(await adminMixSha256(songId)).toEqual([{ version_number: 1, sha256: hash.digest("hex") }]);
   await expect(page.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
 });

@@ -8,6 +8,7 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { sha256Base64ToHex, sha256HexToBase64 } from "./sha256";
 
 // Object storage for audio (ADR 0003). Cloudflare R2 in hosted environments; a local
 // S3-compatible server (RustFS, started by `npm run db:start`) when R2_ENDPOINT is set.
@@ -42,22 +43,36 @@ function s3(): S3Client {
 const bucket = () => required("R2_BUCKET");
 
 /**
- * Presigned PUT valid for 15 minutes. Content-Type and Content-Length are part of the signature,
- * so storage rejects any other type or size. (The SDK signs only content-length by default.)
+ * Presigned PUT valid for 15 minutes. Content-Type, Content-Length and the file's SHA-256 are part of the
+ * signature, so storage rejects any other type, size or bytes (#170): the browser must send
+ * `x-amz-checksum-sha256: <checksum>`, and storage recomputes the hash of what arrives (BadDigest if it differs).
+ * So a reused URL can only ever write this exact file to this key. (The SDK signs only content-length by
+ * default, and would move the checksum into the query string unless told not to.)
  */
-export async function presignUpload(key: string, contentType: string, size: number): Promise<string> {
-  return getSignedUrl(
+export async function presignUpload(key: string, contentType: string, size: number, sha256Hex: string) {
+  const checksum = sha256HexToBase64(sha256Hex);
+  const url = await getSignedUrl(
     s3(),
-    new PutObjectCommand({ Bucket: bucket(), Key: key, ContentType: contentType, ContentLength: size }),
-    { expiresIn: 15 * 60, signableHeaders: new Set(["content-type", "content-length"]) },
+    new PutObjectCommand({ Bucket: bucket(), Key: key, ContentType: contentType, ContentLength: size, ChecksumSHA256: checksum }),
+    {
+      expiresIn: 15 * 60,
+      signableHeaders: new Set(["content-type", "content-length", "x-amz-checksum-sha256"]),
+      unhoistableHeaders: new Set(["x-amz-checksum-sha256"]),
+    },
   );
+  return { url, checksum };
 }
 
-/** Size and type of a stored object, or null if it doesn't exist. */
-export async function statObject(key: string): Promise<{ size: number; contentType?: string } | null> {
+/**
+ * Size, type and storage's own SHA-256 (hex, #170) of a stored object, or null if it doesn't exist. `sha256` is
+ * null when storage has no SHA-256 checksum for it (an object not uploaded through a checksummed URL).
+ */
+export async function statObject(
+  key: string,
+): Promise<{ size: number; contentType?: string; sha256: string | null } | null> {
   try {
-    const head = await s3().send(new HeadObjectCommand({ Bucket: bucket(), Key: key }));
-    return { size: head.ContentLength ?? 0, contentType: head.ContentType };
+    const head = await s3().send(new HeadObjectCommand({ Bucket: bucket(), Key: key, ChecksumMode: "ENABLED" }));
+    return { size: head.ContentLength ?? 0, contentType: head.ContentType, sha256: sha256Base64ToHex(head.ChecksumSHA256) };
   } catch (e) {
     if ((e as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode === 404) return null;
     throw e;

@@ -3,16 +3,20 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ACCEPT_ATTR, checkUpload, formatBytes } from "@/lib/upload-rules";
 import { scanAudio } from "@/lib/scan-audio";
+import { hashFile } from "@/lib/hash-file";
 import type { Waveform } from "@/lib/waveform-rules";
 import { Field, cx } from "@/components/ui";
 import { createUploadUrl, finishUpload } from "@/app/songs/upload-actions";
 
 // Uploading a mix to a song, shared by the new-song form (v1) and the song page (v2, v3…, #113).
-// Flow: ADR 0003 (create URL → PUT straight to storage → finish). Waveform scan: ADR 0010.
+// Flow: ADR 0003 (hash → create URL → PUT straight to storage → finish). Waveform scan: ADR 0010.
+// SHA-256 (#170): hashed BEFORE the upload, because it is signed into the upload URL and storage checks the bytes
+// against it, so the hash the approval record quotes is storage's, not just the browser's word (ADR 0020).
 
 export type UploadPhase =
   | { name: "idle" }
   | { name: "saving" }
+  | { name: "preparing" }
   | { name: "uploading"; loaded: number; total: number }
   | { name: "finishing" }
   | { name: "error"; message: string; retryable: boolean };
@@ -37,6 +41,8 @@ function putWithProgress(
   url: string,
   file: File,
   contentType: string,
+  /** Storage's base64 SHA-256 from createUploadUrl: a signed header, so it must be sent exactly (#170). */
+  checksum: string,
   onProgress: (loaded: number) => void,
   onXhr: (xhr: XMLHttpRequest) => void,
 ) {
@@ -45,6 +51,7 @@ function putWithProgress(
     onXhr(xhr);
     xhr.open("PUT", url);
     xhr.setRequestHeader("Content-Type", contentType);
+    xhr.setRequestHeader("x-amz-checksum-sha256", checksum);
     xhr.upload.onprogress = (e) => onProgress(e.loaded);
     xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`HTTP ${xhr.status}`)));
     xhr.onerror = () => reject(new Error("network error"));
@@ -62,14 +69,15 @@ function putWithProgress(
 export function useMixUpload({ onRestart }: { onRestart?: () => void } = {}) {
   const [phase, setPhase] = useState<UploadPhase>({ name: "idle" });
   const xhrRef = useRef<XMLHttpRequest | null>(null);
-  // The waveform scan runs alongside the upload, once per file (a retry reuses it). ADR 0010.
-  const scanRef = useRef<{ file: File; result: Promise<Waveform | null> } | null>(null);
+  // The waveform scan runs alongside the upload, once per file (a retry reuses it). ADR 0010. The hash starts with
+  // it but the upload waits for it (#170): hashing 300 MB took ~4 s in Chromium.
+  const scanRef = useRef<{ file: File; result: Promise<Waveform | null>; sha256: Promise<string | null> } | null>(null);
   // A file that reached storage but whose finish failed: a retry finishes the same key instead of
   // uploading again (a lost finish response must not save the mix twice, as v2 and v3).
   const putDone = useRef<{ file: File; songId: string; key: string } | null>(null);
   const mounted = useRef(true);
 
-  const busy = phase.name === "saving" || phase.name === "uploading" || phase.name === "finishing";
+  const busy = phase.name === "saving" || phase.name === "preparing" || phase.name === "uploading" || phase.name === "finishing";
 
   // Warn before closing/reloading mid-upload.
   useEffect(() => {
@@ -94,14 +102,21 @@ export function useMixUpload({ onRestart }: { onRestart?: () => void } = {}) {
   };
 
   async function upload(songId: string, f: File): Promise<boolean> {
-    if (scanRef.current?.file !== f) scanRef.current = { file: f, result: scanAudio(f) };
-    const scan = scanRef.current.result;
+    if (scanRef.current?.file !== f) scanRef.current = { file: f, result: scanAudio(f), sha256: hashFile(f) };
+    const { result: scan, sha256: hash } = scanRef.current;
+    if (mounted.current) setPhase({ name: "preparing" });
+    const sha256 = await hash;
+    if (!mounted.current) return false;
+    if (!sha256) {
+      scanRef.current = null; // a retry reads the file again
+      return fail({ ok: false, error: "Couldn't read the file. Choose it again, or try again.", retryable: true });
+    }
     let key: string;
     const prior = putDone.current;
     if (prior && prior.file === f && prior.songId === songId) key = prior.key;
     else {
       putDone.current = null;
-      const target = await callAction(() => createUploadUrl({ songId, filename: f.name, size: f.size }));
+      const target = await callAction(() => createUploadUrl({ songId, filename: f.name, size: f.size, sha256 }));
       if (!target.ok) return fail(target);
 
       setPhase({ name: "uploading", loaded: 0, total: f.size });
@@ -110,6 +125,7 @@ export function useMixUpload({ onRestart }: { onRestart?: () => void } = {}) {
           target.url,
           f,
           target.contentType,
+          target.checksum,
           (loaded) => mounted.current && setPhase({ name: "uploading", loaded, total: f.size }),
           (xhr) => (xhrRef.current = xhr),
         );
@@ -130,7 +146,7 @@ export function useMixUpload({ onRestart }: { onRestart?: () => void } = {}) {
     const waveform = await Promise.race([scan, new Promise<null>((r) => setTimeout(() => r(null), SCAN_GRACE_MS))]);
     if (!mounted.current) return false;
     const done = await callAction(() =>
-      finishUpload({ songId, key, filename: f.name, size: f.size, waveform: waveform ?? undefined }),
+      finishUpload({ songId, key, filename: f.name, size: f.size, waveform: waveform ?? undefined, sha256 }),
     );
     if (!done.ok) {
       if (done.restart || !done.retryable) putDone.current = null;
@@ -193,8 +209,9 @@ export function MixFileField({
   );
 }
 
-/** The progress bar while uploading, and "Finishing…" while the server confirms it. */
+/** "Preparing…" while the file is hashed, the progress bar while uploading, and "Finishing…" while the server confirms it. */
 export function UploadStatus({ phase }: { phase: UploadPhase }) {
+  if (phase.name === "preparing") return <p className="text-sm text-muted">Preparing the upload…</p>;
   if (phase.name === "finishing") return <p className="text-sm text-muted">Finishing…</p>;
   if (phase.name !== "uploading") return null;
   return (

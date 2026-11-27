@@ -9,7 +9,7 @@
           "https://*.vercel.app"
         ],
         "methods": ["GET", "PUT", "HEAD"],
-        "headers": ["content-type", "range"]
+        "headers": ["content-type", "range", "x-amz-checksum-sha256"]
       },
       "exposeHeaders": ["ETag", "Content-Length", "Content-Range", "Accept-Ranges"],
       "maxAgeSeconds": 3600

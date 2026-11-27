@@ -200,6 +200,15 @@ export async function adminMixWaveform(songId: string) {
   return row;
 }
 
+/** The stored SHA-256 of each of a song's versions, oldest first (admin view; test assertions only, #170). */
+export async function adminMixSha256(songId: string) {
+  const { url, key } = localAdmin();
+  const res = await fetch(`${url}/rest/v1/mix_versions?select=version_number,sha256&song_id=eq.${songId}&order=version_number`, {
+    headers: { apikey: key, Authorization: `Bearer ${key}` },
+  });
+  return (await res.json()) as { version_number: number; sha256: string | null }[];
+}
+
 /** Adds version `n` of a song as `email` with admin rights, as a concurrent upload would (test setup only). */
 export async function adminAddVersion(email: string, songId: string, n: number) {
   const { url, key } = localAdmin();
