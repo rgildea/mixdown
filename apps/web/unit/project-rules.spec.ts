@@ -1,6 +1,6 @@
 // Project rules (ADR 0017, #199).
 import { expect, test } from "@playwright/test";
-import { lastUpdated, parseProjectDetails, parseTitle, pickTrack, sortTracks, trackCount, trackNumber } from "../src/lib/project-rules";
+import { lastUpdated, parseProjectDetails, parseTitle, pickStudioTrack, pickTrack, sortTracks, trackHref, trackCount, trackNumber } from "../src/lib/project-rules";
 
 test("parseTitle: 1–200 characters once trimmed", () => {
   expect(parseTitle("  Night drive ")).toEqual({ ok: true, value: "Night drive" });
@@ -107,4 +107,31 @@ test("pickTrack: ?song=<id> opens that playable track, else the first playable o
   expect(pickTrack([{ id: "a", playable: false }, { id: "b", playable: false }], "b")).toBe(0); // nothing playable: track 1
   expect(pickTrack([], "a")).toBe(-1);
   expect(pickTrack([{ id: "a", playable: true }], undefined)).toBe(0);
+});
+
+test("pickStudioTrack: ?song=<id> selects any track of the project, even one with no mix yet", () => {
+  const t = [
+    { id: "a", playable: false },
+    { id: "b", playable: true },
+    { id: "c", playable: false },
+  ];
+  expect(pickStudioTrack(t, "a")).toBe(0); // no mix yet: still selectable, to upload its first
+  expect(pickStudioTrack(t, "c")).toBe(2);
+  expect(pickStudioTrack(t, "b")).toBe(1);
+  expect(pickStudioTrack(t, undefined)).toBe(1); // default: the first playable track
+  expect(pickStudioTrack(t, "x")).toBe(1); // not in this project
+  expect(pickStudioTrack(t, "")).toBe(1);
+  expect(pickStudioTrack(t, ["c", "b"])).toBe(2); // first of a repeated param
+  expect(pickStudioTrack(t, " a")).toBe(1); // exact id only
+  expect(pickStudioTrack([{ id: "a", playable: false }, { id: "b", playable: false }], undefined)).toBe(0); // nothing playable: track 1
+  expect(pickStudioTrack([], "a")).toBe(-1);
+});
+
+test("trackHref: the project page with a track selected, keeping ?v and ?t", () => {
+  expect(trackHref("p", "s")).toBe("/projects/p?song=s");
+  expect(trackHref("p", "s", { v: 2 })).toBe("/projects/p?song=s&v=2");
+  expect(trackHref("p", "s", { t: "81" })).toBe("/projects/p?song=s&t=81");
+  expect(trackHref("p", "s", { v: "1", t: 5 })).toBe("/projects/p?song=s&v=1&t=5");
+  expect(trackHref("p", "s", { v: "", t: "" })).toBe("/projects/p?song=s"); // empty params dropped
+  expect(trackHref("p", "s", { v: "1&x=2" })).toBe("/projects/p?song=s&v=1%26x%3D2"); // encoded, never a new param
 });

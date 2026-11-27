@@ -4,10 +4,9 @@ import { signIn } from "./mailpit";
 import { adminMixWaveform, isFinishUpload, tamperAction } from "./tamper";
 import { createProjectLink, wavHeader } from "./share";
 import { DEV } from "./users";
-import { openAddTrack } from "./projects";
+import { openAddTrack, TRACK_URL, songIdOf } from "./projects";
 
 // Waveform peaks + duration measured in the browser at upload (ADR 0010, issue #45).
-const SONG_URL = /\/songs\/([0-9a-f-]{36})$/;
 const FIXTURES = path.join(__dirname, "fixtures");
 
 /**
@@ -32,8 +31,8 @@ async function upload(page: Page, title: string, file: Parameters<Page["setInput
   await page.getByLabel("Title").fill(title);
   await page.getByLabel("Mix").setInputFiles(file);
   await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(SONG_URL, { timeout: 120_000 });
-  return SONG_URL.exec(page.url())![1];
+  await expect(page).toHaveURL(TRACK_URL, { timeout: 120_000 });
+  return songIdOf(page.url());
 }
 
 test("upload measures the duration and peaks, and the song page draws the waveform", async ({ page }) => {

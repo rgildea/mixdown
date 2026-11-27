@@ -8,7 +8,7 @@ import type { Waveform } from "@/lib/waveform-rules";
 import { Field, cx } from "@/components/ui";
 import { createUploadUrl, finishUpload } from "@/app/songs/upload-actions";
 
-// Uploading a mix to a song, shared by the new-song form (v1) and the song page (v2, v3…, #113).
+// Uploading a mix to a song, shared by the new-project and Add track forms (v1) and the project page's track actions (v2, v3…, #113, #246).
 // Flow: ADR 0003 (hash → create URL → PUT straight to storage → finish). Waveform scan: ADR 0010.
 // SHA-256 (#170): hashed BEFORE the upload, because it is signed into the upload URL and storage checks the bytes
 // against it, so the hash the approval record quotes is storage's, not just the browser's word (ADR 0020).
@@ -60,39 +60,128 @@ function putWithProgress(
   });
 }
 
+export const isBusy = (phase: UploadPhase) =>
+  phase.name === "saving" || phase.name === "preparing" || phase.name === "uploading" || phase.name === "finishing";
+
+export type MixUploader = { upload: (songId: string, f: File) => Promise<boolean>; abort: () => void };
+
 /**
- * Upload state for one form. `upload(songId, file)` resolves true once the mix is saved; on failure the
- * phase says why and whether "Try again" (calling `upload` again) can help. `onRestart` runs when the
- * next try must be a fresh upload (e.g. another upload took this version number), so a caller showing
- * the number can refresh it.
+ * One upload slot's logic, without React state: `setPhase` reports progress, `alive` says whether its owner is still
+ * there (false stops it quietly), `onRestart` runs when the next try must be a fresh upload (e.g. another upload took
+ * this version number). `upload(songId, file)` resolves true once the mix is saved; on failure the phase says why and
+ * whether "Try again" (calling `upload` again) can help. Used by `useMixUpload` and by the project page's per-track
+ * uploads, which outlive the rows that show them (#246).
  */
-export function useMixUpload({ onRestart }: { onRestart?: () => void } = {}) {
-  const [phase, setPhase] = useState<UploadPhase>({ name: "idle" });
-  const xhrRef = useRef<XMLHttpRequest | null>(null);
+export function createMixUploader({
+  setPhase,
+  alive,
+  onRestart,
+}: {
+  setPhase: (p: UploadPhase) => void;
+  alive: () => boolean;
+  onRestart?: () => void;
+}): MixUploader {
+  let xhr: XMLHttpRequest | null = null;
   // The waveform scan runs alongside the upload, once per file (a retry reuses it). ADR 0010. The hash starts with
   // it but the upload waits for it (#170): hashing 300 MB took ~4 s in Chromium.
-  const scanRef = useRef<{ file: File; result: Promise<Waveform | null>; sha256: Promise<string | null> } | null>(null);
+  let scanned: { file: File; result: Promise<Waveform | null>; sha256: Promise<string | null> } | null = null;
   // A file that reached storage but whose finish failed: a retry finishes the same key instead of
   // uploading again (a lost finish response must not save the mix twice, as v2 and v3).
-  const putDone = useRef<{ file: File; songId: string; key: string } | null>(null);
-  const mounted = useRef(true);
+  let putDone: { file: File; songId: string; key: string } | null = null;
+  const report = (p: UploadPhase) => alive() && setPhase(p);
+  const fail = (f: Failure) => {
+    report({ name: "error", message: f.error, retryable: f.retryable });
+    return false;
+  };
 
-  const busy = phase.name === "saving" || phase.name === "preparing" || phase.name === "uploading" || phase.name === "finishing";
+  async function upload(songId: string, f: File): Promise<boolean> {
+    if (scanned?.file !== f) scanned = { file: f, result: scanAudio(f), sha256: hashFile(f) };
+    const { result: scan, sha256: hash } = scanned;
+    report({ name: "preparing" });
+    const sha256 = await hash;
+    if (!alive()) return false;
+    if (!sha256) {
+      scanned = null; // a retry reads the file again
+      return fail({ ok: false, error: "Couldn't read the file. Choose it again, or try again.", retryable: true });
+    }
+    let key: string;
+    const prior = putDone;
+    if (prior && prior.file === f && prior.songId === songId) key = prior.key;
+    else {
+      putDone = null;
+      const target = await callAction(() => createUploadUrl({ songId, filename: f.name, size: f.size, sha256 }));
+      if (!target.ok) return fail(target);
 
-  // Warn before closing/reloading mid-upload.
+      report({ name: "uploading", loaded: 0, total: f.size });
+      try {
+        await putWithProgress(
+          target.url,
+          f,
+          target.contentType,
+          target.checksum,
+          (loaded) => report({ name: "uploading", loaded, total: f.size }),
+          (x) => (xhr = x),
+        );
+      } catch (e) {
+        if (!alive()) return false; // navigated away: aborted on purpose
+        console.warn("upload failed", e);
+        return fail({ ok: false, error: "The upload failed. Check your connection.", retryable: true });
+      } finally {
+        xhr = null;
+      }
+      key = target.key;
+      putDone = { file: f, songId, key };
+    }
+
+    report({ name: "finishing" });
+    // Never rejects, and is usually done long before the upload. If it isn't within SCAN_GRACE_MS (a
+    // slow machine, or a decoder that never settles), finish without a waveform rather than hang.
+    const waveform = await Promise.race([scan, new Promise<null>((r) => setTimeout(() => r(null), SCAN_GRACE_MS))]);
+    if (!alive()) return false;
+    const done = await callAction(() =>
+      finishUpload({ songId, key, filename: f.name, size: f.size, waveform: waveform ?? undefined, sha256 }),
+    );
+    if (!done.ok) {
+      if (done.restart || !done.retryable) putDone = null;
+      if (done.restart && alive()) onRestart?.();
+      return fail(done);
+    }
+    putDone = null;
+    return alive();
+  }
+
+  return { upload, abort: () => xhr?.abort() };
+}
+
+/** Warn before closing or reloading the tab while `busy`. */
+export function useUnloadWarning(busy: boolean) {
   useEffect(() => {
     if (!busy) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [busy]);
+}
 
-  // In-app navigation away (e.g. the "Songs" link) cancels the upload.
+/** Upload state for one form (see `createMixUploader`). Leaving the form (in-app navigation) cancels its upload. */
+export function useMixUpload({ onRestart }: { onRestart?: () => void } = {}) {
+  const [phase, setPhase] = useState<UploadPhase>({ name: "idle" });
+  const mounted = useRef(true);
+  const restart = useRef(onRestart);
+  const uploader = useRef<MixUploader | null>(null);
+  useEffect(() => {
+    restart.current = onRestart;
+  });
+  const busy = isBusy(phase);
+  useUnloadWarning(busy);
+
   useEffect(() => {
     mounted.current = true;
+    const u = createMixUploader({ setPhase, alive: () => mounted.current, onRestart: () => restart.current?.() });
+    uploader.current = u;
     return () => {
       mounted.current = false;
-      xhrRef.current?.abort();
+      u.abort();
     };
   }, []);
 
@@ -101,62 +190,7 @@ export function useMixUpload({ onRestart }: { onRestart?: () => void } = {}) {
     return false;
   };
 
-  async function upload(songId: string, f: File): Promise<boolean> {
-    if (scanRef.current?.file !== f) scanRef.current = { file: f, result: scanAudio(f), sha256: hashFile(f) };
-    const { result: scan, sha256: hash } = scanRef.current;
-    if (mounted.current) setPhase({ name: "preparing" });
-    const sha256 = await hash;
-    if (!mounted.current) return false;
-    if (!sha256) {
-      scanRef.current = null; // a retry reads the file again
-      return fail({ ok: false, error: "Couldn't read the file. Choose it again, or try again.", retryable: true });
-    }
-    let key: string;
-    const prior = putDone.current;
-    if (prior && prior.file === f && prior.songId === songId) key = prior.key;
-    else {
-      putDone.current = null;
-      const target = await callAction(() => createUploadUrl({ songId, filename: f.name, size: f.size, sha256 }));
-      if (!target.ok) return fail(target);
-
-      setPhase({ name: "uploading", loaded: 0, total: f.size });
-      try {
-        await putWithProgress(
-          target.url,
-          f,
-          target.contentType,
-          target.checksum,
-          (loaded) => mounted.current && setPhase({ name: "uploading", loaded, total: f.size }),
-          (xhr) => (xhrRef.current = xhr),
-        );
-      } catch (e) {
-        if (!mounted.current) return false; // navigated away: aborted on purpose
-        console.warn("upload failed", e);
-        return fail({ ok: false, error: "The upload failed. Check your connection.", retryable: true });
-      } finally {
-        xhrRef.current = null;
-      }
-      key = target.key;
-      putDone.current = { file: f, songId, key };
-    }
-
-    setPhase({ name: "finishing" });
-    // Never rejects, and is usually done long before the upload. If it isn't within SCAN_GRACE_MS (a
-    // slow machine, or a decoder that never settles), finish without a waveform rather than hang.
-    const waveform = await Promise.race([scan, new Promise<null>((r) => setTimeout(() => r(null), SCAN_GRACE_MS))]);
-    if (!mounted.current) return false;
-    const done = await callAction(() =>
-      finishUpload({ songId, key, filename: f.name, size: f.size, waveform: waveform ?? undefined, sha256 }),
-    );
-    if (!done.ok) {
-      if (done.restart || !done.retryable) putDone.current = null;
-      if (done.restart && mounted.current) onRestart?.();
-      return fail(done);
-    }
-    putDone.current = null;
-    return mounted.current;
-  }
-
+  const upload = (songId: string, f: File) => uploader.current?.upload(songId, f) ?? Promise.resolve(false);
   return { phase, setPhase, busy, fail, upload };
 }
 

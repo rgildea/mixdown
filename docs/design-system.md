@@ -144,6 +144,7 @@ replacing it.
 | `ErrorText` | children | Inline error, `role="alert"` |
 | `Alert` | `tone`: `danger` or `success` | Boxed page-level message (`alert` or `status` role) |
 | `Tag` | `tone`: `neutral` (default), `success`, `danger`, `accent` | Small status label: In review, Approved, Changes requested (#93) |
+| `Menu` | `label`, `items` (`label`, `onSelect`, `danger`, `disabled`) | A ⋯ actions menu (#246): icon button, list right-aligned below it, WAI-ARIA menu button keys. Destructive items last, in danger text, after a divider. |
 | `Card` | `<section>` props | `surface` with a `line` border. Give it an `aria-label`. |
 | `EmptyState` | `title`, `description`, `<section>` props | Dashed placeholder |
 | `PageHeader` | `title`, `back`, `meta`, `actions` | Page title block; actions align to the title's baseline row |

@@ -3,11 +3,10 @@ import { expect, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { DEV } from "./users";
 import type { MatchedAudio } from "../src/components/use-loudness-match";
-import { openAddTrack } from "./projects";
+import { openAddTrack, TRACK_URL, songIdOf, uploadNextVersion } from "./projects";
 
 export { DEV }; // per-worker user (#163)
-export const SONG_URL = /\/songs\/([0-9a-f-]{36})$/;
-
+export const SONG_URL = TRACK_URL;
 /** 16-bit stereo 44.1 kHz, a 1 kHz sine at `dbfs`. */
 export function sineWav(seconds: number, dbfs: number): Buffer {
   const rate = 44100, frames = rate * seconds, amp = Math.round(32767 * Math.pow(10, dbfs / 20));
@@ -26,7 +25,8 @@ export function sineWav(seconds: number, dbfs: number): Buffer {
 
 export const mixRegion = (page: Page) => page.getByRole("region", { name: "Mix" });
 export const matchSwitch = (page: Page) => page.getByRole("switch", { name: /Match loudness/ });
-export const versionPanel = (page: Page) => page.getByRole("region", { name: "Upload new version" });
+/** A single's Upload button and its upload's status sit in its player (#246). */
+export const versionPanel = mixRegion;
 
 export async function songWith(page: Page, files: { name: string; dbfs: number }[]) {
   await signIn(page, DEV);
@@ -34,14 +34,13 @@ export async function songWith(page: Page, files: { name: string; dbfs: number }
   await page.getByLabel("Title").fill(`Match ${Date.now()}`);
   await page.getByLabel("Mix").setInputFiles({ name: files[0].name, mimeType: "audio/wav", buffer: sineWav(6, files[0].dbfs) });
   await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(SONG_URL, { timeout: 30_000 });
+  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
   for (const [i, f] of files.slice(1).entries()) {
     const n = i + 2;
-    await versionPanel(page).getByLabel(`Mix for v${n}`).setInputFiles({ name: f.name, mimeType: "audio/wav", buffer: sineWav(6, f.dbfs) });
-    await versionPanel(page).getByRole("button", { name: `Upload v${n}` }).click();
-    await expect(versionPanel(page).getByText(`Uploaded ${f.name}.`)).toBeVisible({ timeout: 30_000 });
+    await uploadNextVersion(page, n, { name: f.name, mimeType: "audio/wav", buffer: sineWav(6, f.dbfs) });
+    await expect(versionPanel(page).getByRole("button", { name: new RegExp(`^Upload v${n + 1} of `) })).toBeVisible({ timeout: 30_000 });
   }
-  return SONG_URL.exec(page.url())![1];
+  return songIdOf(page.url());
 }
 
 /** The GainNode's value in dB, or null when no Web Audio graph was built. */

@@ -85,7 +85,7 @@ const bar = (h: number, c: string) =>
   `<span class="${c === L.primary ? "" : "wm"}" style="display:inline-block;width:3px;height:${h}px;margin-right:2px;border-radius:2px;background:${c};vertical-align:middle"></span>`;
 const WORDMARK = `${bar(7, L.fg)}${bar(16, L.fg)}${bar(11, L.primary)}${bar(5, L.fg)}&nbsp;`;
 
-/** Renders the "client commented" email for one group. `songUrl` is the song page (sign-in needed). */
+/** Renders the "client commented" email for one group. `songUrl` is the old song page, which redirects to the track on its project page (sign-in needed, #246). */
 export function renderClientCommentEmail(group: Pick<EmailGroup, "song_title" | "studio" | "comments">, songUrl: string): RenderedEmail {
   const song = group.song_title ?? "Your song";
   const studio = group.studio ?? "your studio";

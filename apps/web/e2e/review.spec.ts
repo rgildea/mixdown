@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { clientPage, wav } from "./share";
-import { newProject } from "./projects";
+import { newProject, TRACK_URL, songIdOf } from "./projects";
 import { adminAddVersion, adminCreateSong, decodeSession, publicAuth } from "./tamper";
 import { DEV } from "./users";
 
@@ -19,8 +19,8 @@ async function addTrack(page: Page, projectPath: string, title: string) {
   await page.getByLabel("Title").fill(title);
   await page.getByLabel("Mix").setInputFiles({ name: `${title}.wav`, mimeType: "audio/wav", buffer: wav(4) });
   await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(/\/songs\/[0-9a-f-]{36}$/, { timeout: 30_000 });
-  return page.url().split("/").pop()!;
+  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+  return songIdOf(page.url());
 }
 
 async function submitAs(page: Page, name: string) {
@@ -80,7 +80,7 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   // B's track note sits under its row, and its time opens the track there.
   const requestsB = sheet(page).getByRole("row", { name: `Change requests on ${b}` });
   await expect(requestsB).toContainText("J.M.Vocal buried in the chorus at 0:01.");
-  await expect(requestsB.getByRole("link", { name: "0:01" })).toHaveAttribute("href", `/songs/${songB}?t=1`);
+  await expect(requestsB.getByRole("link", { name: "0:01" })).toHaveAttribute("href", new RegExp(`^/projects/[0-9a-f-]{36}\\?song=${songB}&t=1$`));
   await requestsB.getByRole("link", { name: "0:01" }).click();
   await expect.poll(() => page.evaluate(() => document.querySelector("audio")?.currentTime)).toBe(1);
   await expect.poll(() => page.evaluate(() => document.querySelector("audio")?.paused)).toBe(true);

@@ -1274,3 +1274,24 @@ covers approval emails). #169 and #93 note that new tables need explicit grants 
   No backfill (append-only); older versions keep null.
 - **Decided (AI):** a trigger instead of redefining `submit_review` (the issue's suggestion): one small function covers
   every writer and leaves #93's function bodies alone. ADR 0020 changelog row.
+
+### 2026-11-26: Project page around one player (#246)
+- **Asked (Ryan):** make the engineer's project page work like the client's review page, with the song page's tools
+  moved onto it; keep a song page only if a design that does everything there turns out too crowded. Mockups A/B; Ryan
+  picked A (player, track sheet, comments), then "build it now".
+- **Built:** the project page selects a track with `?song=` (any track, even one with no mix yet), plays it in the one
+  player (picker, Make current, Match loudness as before) with the sheet between the player and the comments. Each row
+  has Upload vN and a ⋯ menu (Upload, Delete track); a single has them in its player. `/songs/{id}` redirects there,
+  keeping `?v` and `?t`; Add track, New project and change-request times link straight to the track. New `Menu`
+  component. Hiding and reordering versions (#247, #248) will go in a Versions… menu item.
+- **Decided (AI, common default):** the comment email still links `/songs/{id}`, which now redirects; linking the
+  project directly needs the project id in the email outbox's SQL (a migration) for no visible gain.
+- **AI got wrong:** the first row upload refreshed the page when another upload took its version number. The player is
+  keyed by its latest version, so the refresh remounted the single's actions and lost the error and its Try again.
+  The button now counts the skipped number itself.
+
+- **AI got wrong (Claude review):** that fix only covered singles. On an album the sheet sits inside the player, which
+  remounts on every track switch and new version, so a row's upload lost its progress, error and Try again. Uploads
+  now live in the project's layout (`track-uploads.tsx`, which survives `?song` changes); a finished upload only
+  reselects its track if the engineer hasn't moved on. Make current also didn't update the sheet's VERSION column (no
+  page refresh, to keep playback): the player now tells the sheet with a window event.

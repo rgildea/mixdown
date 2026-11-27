@@ -179,7 +179,7 @@ export function toPeakDbfs(peak: number): number {
   return Math.round(clamped * 10) / 10;
 }
 
-/** "−9.4 LUFS · −0.3 dBFS" (song page, members only, #114). Real minus signs, like the design's timecodes. */
+/** "−9.4 LUFS · −0.3 dBFS" (project page, members only, #114). Real minus signs, like the design's timecodes. */
 export function formatLoudnessStats(integratedLufs: number | null, samplePeakDbfs: number | null): string {
   if (samplePeakDbfs === null) return "Not measured";
   const n = (v: number) => v.toFixed(1).replace("-", "−");

@@ -6,11 +6,12 @@ import { Button, ErrorText, Field, Input } from "@/components/ui";
 import { MixFileField, UploadStatus, callAction, useMixUpload } from "@/components/mix-upload";
 import { StudioOnly } from "@/components/studio-only";
 import { createProject, createTrack } from "../actions";
+import { trackHref } from "@/lib/project-rules";
 
 /**
  * New project (#199, approved mockup), replacing New song: title, Artist (shown to clients), Client (studio only) and an
  * optional first track. With a file it's a single in one form: the track takes the project's title and the form opens
- * its song page. Without one it opens the empty project page, to add tracks there.
+ * its project page. Without one it opens the empty project page, to add tracks there.
  */
 export function NewProjectForm() {
   const router = useRouter();
@@ -21,13 +22,14 @@ export function NewProjectForm() {
   const [file, setFile] = useState<File | null>(null);
   const [picked, setPicked] = useState<{ name: string; size: number } | null>(null);
 
-  async function uploadAndOpen(songId: string, f: File) {
-    if (await upload(songId, f)) router.push(`/songs/${songId}`);
+  // A single opens its project page on its one track (#246).
+  async function uploadAndOpen(projectId: string, songId: string, f: File) {
+    if (await upload(songId, f)) router.push(trackHref(projectId, songId));
   }
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (created?.songId && file) return uploadAndOpen(created.songId, file);
+    if (created?.songId && file) return uploadAndOpen(created.projectId, created.songId, file);
     const form = new FormData(e.currentTarget);
     // Once created, the fields are disabled (and left out of FormData): a retry reuses the title it was created with.
     const title = created?.title ?? String(form.get("title") ?? "");
@@ -47,7 +49,7 @@ export function NewProjectForm() {
     const t = await callAction(() => createTrack({ projectId, title }));
     if (!t.ok) return fail(t);
     setCreated({ projectId, songId: t.songId, title });
-    await uploadAndOpen(t.songId, file);
+    await uploadAndOpen(projectId, t.songId, file);
   }
 
   return (

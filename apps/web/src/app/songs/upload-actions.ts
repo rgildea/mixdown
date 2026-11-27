@@ -9,7 +9,7 @@ import { checkWaveform } from "@/lib/waveform-rules";
 import { isSha256Hex } from "@/lib/sha256";
 import { nextVersionNumber, versionFromKey, versionKeyPrefix } from "@/lib/version-rules";
 
-// Uploading a mix to a song: its first version (new-song form) or v2, v3… (song page, #113).
+// Uploading a mix to a song: its first version (new-project and Add track forms) or v2, v3… (project page, #113, #246).
 // Server Actions are public endpoints and their arguments are untrusted (anyone can POST them).
 // Each one authorizes itself and validates everything it is given. Upload flow: ADR 0003.
 

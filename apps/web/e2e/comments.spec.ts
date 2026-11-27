@@ -2,7 +2,7 @@ import { expect, test, type Browser, type Locator, type Page } from "@playwright
 import { signIn } from "./mailpit";
 import { createProjectLink, revokeProjectLink } from "./share";
 import { DEV, DEV2 } from "./users";
-import { openAddTrack } from "./projects";
+import { openAddTrack, TRACK_URL, songIdOf } from "./projects";
 
 // Timestamped comments (issue #46): a client comments at a moment, the engineer sees it there.
 
@@ -25,7 +25,7 @@ async function engineerShares(page: Page, title: string) {
   await page.getByLabel("Title").fill(title);
   await page.getByLabel("Mix").setInputFiles({ name: "comment mix.wav", mimeType: "audio/wav", buffer: wav(100) });
   await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(/\/songs\/[0-9a-f-]{36}$/, { timeout: 60_000 });
+  await expect(page).toHaveURL(TRACK_URL, { timeout: 60_000 });
   const songUrl = page.url();
   return { songUrl, ...(await createProjectLink(page)) };
 }
@@ -373,7 +373,7 @@ test("only the studio's comments get the Studio tag, whatever name a client type
 
   // Sending author_is_studio to the API changes nothing.
   const versionId = (await client.getByRole("region", { name: "Mix" }).getAttribute("data-version-id"))!;
-  const songId = new URL(songUrl).pathname.split("/").pop()!;
+  const songId = songIdOf(songUrl);
   const res = await client.request.post("/api/comments", {
     headers: { origin: new URL(client.url()).origin },
     data: { songId, versionId, atMs: null, body: "Sneaky", authorName: "R.G.", author_is_studio: true },

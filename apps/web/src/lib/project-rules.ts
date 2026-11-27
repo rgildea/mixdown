@@ -78,3 +78,22 @@ export function pickTrack(tracks: readonly { id: string; playable: boolean }[], 
   const first = tracks.findIndex((t) => t.playable);
   return first === -1 ? 0 : first;
 }
+
+/**
+ * Which track the studio's project page selects (#246): like the client's view, `?song=<id>` names the track, but the
+ * studio may select one with no mix yet (to upload its first). Unknown or missing: the first playable track, else track 1.
+ * -1 only when the project has no tracks.
+ */
+export function pickStudioTrack(tracks: readonly { id: string; playable: boolean }[], param: string | string[] | undefined): number {
+  const raw = Array.isArray(param) ? param[0] : param;
+  const i = typeof raw === "string" ? tracks.findIndex((t) => t.id === raw) : -1;
+  return i !== -1 ? i : pickTrack(tracks, undefined);
+}
+
+/** The project page with a track selected (#246), the studio's place for one track since the song page went away. */
+export function trackHref(projectId: string, songId: string, opts: { v?: string | number; t?: string | number } = {}): string {
+  const q = new URLSearchParams({ song: songId });
+  if (opts.v !== undefined && opts.v !== "") q.set("v", String(opts.v));
+  if (opts.t !== undefined && opts.t !== "") q.set("t", String(opts.t));
+  return `/projects/${projectId}?${q}`;
+}
