@@ -148,15 +148,19 @@ export type ReviewStatusRow = {
   approved_by: string | null;
   also_approved: string[] | null;
   requested_by: string[] | null;
-  /** Open change requests on the current version with their track notes, oldest first. */
-  requests?: { name: string; note: string }[] | null;
+  /** Who recorded the counting approval for the client (#178): a member's name for the studio, "the studio" for guests. */
+  approved_recorder?: string | null;
+  /** Open change requests on the current version with their track notes, oldest first; `recorder` as above. */
+  requests?: { name: string; note: string; recorder?: string | null }[] | null;
   my_approval_id: string | null;
+  /** Members only (#178): the current version's live approvals, to withdraw one at the client's request. */
+  live_approvals?: { id: string; name: string }[] | null;
 };
 
 export type TrackStatus =
   | { kind: "none" } // no mix yet: nothing to review
-  | { kind: "approved"; by: string; also: string[]; requestedBy: string[] }
-  | { kind: "changes"; requestedBy: string[] }
+  | { kind: "approved"; by: string; recordedBy: string | null; also: string[]; requestedBy: string[] }
+  | { kind: "changes"; requestedBy: string[]; recordedBy: string | null }
   | { kind: "review"; approvedVersion: number | null; currentVersion: number | null };
 
 /**
@@ -169,9 +173,15 @@ export function trackStatus(row: ReviewStatusRow | undefined): TrackStatus {
   const requestedBy = unique(row.requested_by ?? []);
   if (row.approved_by) {
     const by = row.approved_by;
-    return { kind: "approved", by, also: unique(row.also_approved ?? []).filter((n) => n !== by), requestedBy };
+    return {
+      kind: "approved",
+      by,
+      recordedBy: row.approved_recorder ?? null,
+      also: unique(row.also_approved ?? []).filter((n) => n !== by),
+      requestedBy,
+    };
   }
-  if (requestedBy.length) return { kind: "changes", requestedBy };
+  if (requestedBy.length) return { kind: "changes", requestedBy, recordedBy: sharedRecorder(row.requests ?? []) };
   const older =
     row.approved_version_number !== null &&
     row.current_version_number !== null &&
@@ -179,6 +189,12 @@ export function trackStatus(row: ReviewStatusRow | undefined): TrackStatus {
       ? row.approved_version_number
       : null;
   return { kind: "review", approvedVersion: older, currentVersion: row.current_version_number };
+}
+
+/** The one recorder of every request, when they were all recorded by the same person (#178); else null. */
+function sharedRecorder(requests: readonly { recorder?: string | null }[]): string | null {
+  const who = unique(requests.map((r) => r.recorder ?? ""));
+  return who.length === 1 && who[0] ? who[0] : null;
 }
 
 function unique(names: readonly string[]): string[] {
@@ -218,6 +234,37 @@ export function approvedCount(statuses: readonly TrackStatus[]): string | null {
   const live = statuses.filter((s) => s.kind !== "none");
   if (!live.length) return null;
   return `${live.filter((s) => s.kind === "approved").length} of ${live.length} approved`;
+}
+
+// --- Recording a review for the client (#178) ----------------------------------------------------------------------
+
+export const ARRIVED_VIA = [
+  { value: "email", label: "Email", phrase: "by email" },
+  { value: "text", label: "Text message", phrase: "by text" },
+  { value: "call", label: "Call", phrase: "on a call" },
+  { value: "in_person", label: "In person", phrase: "in person" },
+] as const;
+export type ArrivedVia = (typeof ARRIVED_VIA)[number]["value"];
+
+/** "by email" for the studio's Latest review card; null for an unknown or missing value. */
+export function arrivedPhrase(v: string | null | undefined): string | null {
+  return ARRIVED_VIA.find((a) => a.value === v)?.phrase ?? null;
+}
+
+/**
+ * A review the studio records for its client, as posted by the record dialog: the client's review (parseReview, with
+ * the client's name as the name) plus how it arrived, optional.
+ */
+export function parseRecordedReview(input: unknown): Parsed<ReviewInput & { arrivedVia: ArrivedVia | null }> {
+  const o = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  const via = o.arrivedVia ?? null;
+  if (via !== null && !ARRIVED_VIA.some((a) => a.value === via)) return { ok: false, error: "Invalid review." };
+  const name = typeof o.clientName === "string" ? o.clientName : "";
+  if (!name.trim()) return { ok: false, error: "Enter your client's name." };
+  if (name.trim().length > NAME_MAX) return { ok: false, error: `The name must be ${NAME_MAX} characters or fewer.` };
+  const review = parseReview({ ...o, name });
+  if (!review.ok) return review;
+  return { ok: true, value: { ...review.value, arrivedVia: via as ArrivedVia | null } };
 }
 
 /** The error code submit_review raises when a version is no longer current; its detail is the song id. */

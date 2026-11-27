@@ -97,7 +97,7 @@ select is(pg_temp.pointer('71000000-0000-0000-0000-00000000000a'), 1, 'the point
 select is(pg_temp.requested('71000000-0000-0000-0000-00000000000b'), array['Carol'], 'B has Carol''s open request');
 select is((select requests from public.project_review_status('70000000-0000-0000-0000-000000000001')
            where song_id = '71000000-0000-0000-0000-00000000000b'),
-  '[{"name":"Carol","note":"Vocals buried on B"}]'::jsonb, 'the guest reads the request''s track note, trimmed');
+  '[{"name":"Carol","note":"Vocals buried on B","recorder":null}]'::jsonb, 'the guest reads the request''s track note, trimmed');
 select is((select note from public.review_submissions), null, 'a guest reads no submission rows from the table');
 select is((select count(*)::int from public.review_actions), 0, 'a guest reads no action rows from the table');
 

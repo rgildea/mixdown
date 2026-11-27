@@ -14,6 +14,7 @@ export function StatusCell({ status }: { status: TrackStatus }) {
         {status.requestedBy.length > 0 && <Tag tone="danger">Changes requested by {nameList(status.requestedBy)}</Tag>}
         <span className="text-xs text-subtle">
           {status.by}
+          {status.recordedBy && ` · recorded by ${status.recordedBy}`}
           {status.also.length > 0 && ` · also ${nameList(status.also)}`}
         </span>
       </>
@@ -23,7 +24,10 @@ export function StatusCell({ status }: { status: TrackStatus }) {
     return (
       <>
         <Tag tone="danger">Changes requested</Tag>
-        <span className="text-xs text-subtle">{nameList(status.requestedBy)}</span>
+        <span className="text-xs text-subtle">
+          {nameList(status.requestedBy)}
+          {status.recordedBy && ` · recorded by ${status.recordedBy}`}
+        </span>
       </>
     );
   }
@@ -58,14 +62,17 @@ export function ChangeRequests({
 }: {
   projectId: string;
   songId: string;
-  requests: readonly { name: string; note: string }[];
+  requests: readonly { name: string; note: string; recorder?: string | null }[];
   durationMs: number | null;
 }) {
   return (
     <ul aria-label="Change requests" className="flex flex-col gap-1.5 border-l-2 border-danger-line pl-3 text-sm">
       {requests.map((r, i) => (
         <li key={i} className="grid grid-cols-[auto_1fr] gap-x-3">
-          <span className="font-medium">{r.name}</span>
+          <span className="font-medium">
+            {r.name}
+            {r.recorder && <span className="block text-xs font-normal text-subtle">recorded by {r.recorder}</span>}
+          </span>
           <span className="whitespace-pre-wrap break-words">
             {noteParts(r.note, durationMs).map((p, j) =>
               "ms" in p ? (
