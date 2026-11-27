@@ -218,12 +218,16 @@ flowchart TD
 ### Review emails (#171, ADR 0020)
 8. **One email per review.** A deferred constraint trigger on `review_submissions` runs at commit, after
    `submit_review` / `record_review_for_client` have written every action, and adds one `review_submitted` row per
-   member of the project's studio, **except the member who recorded it** (#178). If that review left every track of
-   the project approved on its current version, it adds one **`project_approved`** row per member instead (the
-   recorder included), carrying that review's note: one email, not two. "Every track approved" is sent **once per
-   transition**: `private.project_approval_mail` holds the current versions it was last sent for (an atomic upsert,
-   so two reviews committing together send it once); a new mix changes them, and a withdrawn approval deletes the
-   entry, so it goes again only after a change. Claim groups review rows by submission (one row, one email) with
+   member of the project's studio, **except the member who recorded it** (#178). If that review **has an approval**
+   and left every track with a mix approved on its current version (as `projectStatus`: tracks with no mix don't
+   count), it adds one **`project_approved`** row per member instead (the recorder included), carrying that review's
+   note and any change requests it also made ("approved wins"): one email, not two. "Every track approved" is sent
+   **once per transition**: `private.project_approval_mail` holds the current versions it was last sent for (an
+   atomic upsert); a new mix changes them, and a withdrawal that leaves a track unapproved deletes the entry, so it
+   goes again only after a change. The trigger takes a per-project advisory lock before reading approval, so of two
+   reviews committing at once the second sees the first's approvals: two reviews that approve the last tracks
+   between them send it once, not zero or two times. Approval reached without a review (a member deletes the last
+   unapproved track) sends nothing until a later review with an approval. Claim groups review rows by submission (one row, one email) with
    **no batching window and no 10-minute gap**, since a review is already one batch; the per-member and total caps
    still apply, and a member who left the studio is dropped. The email links to the project page (sign-in needed).
 
@@ -294,3 +298,4 @@ flowchart TD
 | 2026-11-25 | Approval emails go to the studio only (approved, changes requested, all tracks approved); no receipts to a typed address. `recipient_email` stays in the schema, unused. | ADR 0020 superseded ADR 0015 (approvals product review). |
 | 2026-11-25 | Approval emails become one per submitted review (`review_submitted`) plus one `project_approved`, not one per song action; #171 adds the outbox columns they need in an amendment. | ADR 0020 moved to submitted reviews (Ryan); Claude review on PR #225. |
 | 2026-11-27 | Built (#171): `review_submitted` and `project_approved` rows with `project_id` / `submission_id` (comment rows keep `song_id`), a deferred trigger on `review_submissions`, `project_approval_mail` for once per transition (a withdrawal resets it), no window or gap for review rows, no review email to the member who recorded it; point 8. | Approved #171 mockups (Ryan, 2026-11-27). |
+| 2026-11-27 | Only a review with an approval can send "all approved"; tracks with no mix don't count (as `projectStatus`); a withdrawal resets the sent state only if it leaves a track unapproved; per-project lock in the trigger; the completing review's change requests go in the "all approved" email. | Claude review on PR #256 (3 medium, 1 low). |

@@ -128,3 +128,19 @@ test("a single's all-approved email reads plainly", () => {
   expect(mail.html).toContain(">Approved</div>");
   expect(mail.text).toContain("member of your studio");
 });
+
+test("the all-approved email keeps the completing review's change requests (approved wins)", () => {
+  const tracks = [
+    { n: 1, title: "Headlights", version_number: 2, approved_by: "K.L.", recorder: null },
+    { n: 2, title: "Overpass", version_number: 3, approved_by: "J.M.", recorder: null },
+  ];
+  const verdicts = [v(2, "approve"), v(1, "request_changes", "Hats a bit harsh.")];
+  const mail = renderProjectApprovedEmail(group(review({ tracks, verdicts, track_count: 2 })), URL);
+  expect(mail.text).toContain("J.M. also requested changes:");
+  expect(mail.text).toContain("01 Headlights v2 · Changes requested");
+  expect(mail.text).toContain("Hats a bit harsh.");
+  expect(mail.html).toContain("J.M. also requested changes");
+  // Without change requests there's no such section.
+  expect(renderProjectApprovedEmail(group(review({ tracks, verdicts: [v(2, "approve")] })), URL).text).not.toContain("also requested");
+});
+

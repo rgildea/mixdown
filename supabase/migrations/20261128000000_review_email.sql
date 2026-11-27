@@ -41,35 +41,43 @@ create table private.project_approval_mail (
 revoke all on private.project_approval_mail from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------------------------
--- Is every track approved? The current version ids (in song id order) when every track of the project has a current
--- version with a live approval, else null. A project with no tracks is not approved.
+-- Is every track approved? The current version ids (in song id order) when every track of the project that has a mix
+-- has a live approval on its current version, else null. As projectStatus (review-rules.ts): tracks with no mix don't
+-- count, and a project with no mix at all is not approved.
 -- ---------------------------------------------------------------------------------------------
 create function private.project_approved_versions(p_project_id uuid)
 returns uuid[] language sql stable security definer set search_path = ''
 as $$
-  select case when count(*) > 0 and bool_and(s.current_version_id is not null and exists (
+  select case when count(*) > 0 and bool_and(exists (
       select 1 from public.review_actions a
       where a.song_id = s.id and a.version_id = s.current_version_id and a.action = 'approve'
         and not exists (select 1 from public.review_actions w where w.withdraws_action_id = a.id)))
     then array_agg(s.current_version_id order by s.id) end
   from public.songs s
-  where s.project_id = p_project_id;
+  where s.project_id = p_project_id and s.current_version_id is not null;
 $$;
 revoke all on function private.project_approved_versions(uuid) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------------------------
--- Enqueue at commit: the "all approved" email if this review completed approval, else the review email.
+-- Enqueue at commit: the "all approved" email if this review completed approval, else the review email. Only a review
+-- with an approval can complete it. A per-project lock, then a fresh read: of two reviews committing at once that
+-- approve the last tracks between them, the second sees the first's approvals.
 -- ---------------------------------------------------------------------------------------------
 create function private.enqueue_review_email()
 returns trigger language plpgsql security definer set search_path = ''
 as $$
 declare
-  ws uuid := (select p.workspace_id from public.projects p where p.id = new.project_id);
-  v  uuid[] := private.project_approved_versions(new.project_id);
+  ws uuid;
+  v  uuid[];
   completed boolean := false;
 begin
+  ws := (select p.workspace_id from public.projects p where p.id = new.project_id);
   if ws is null then
     return null;
+  end if;
+  perform pg_advisory_xact_lock(hashtext('mixdown.review_email:' || new.project_id::text));
+  if exists (select 1 from public.review_actions a where a.submission_id = new.id and a.action = 'approve') then
+    v := private.project_approved_versions(new.project_id);
   end if;
   if v is not null then
     -- Atomic: of two reviews committing at once, only one sees the versions change.
@@ -101,13 +109,17 @@ create constraint trigger review_submissions_enqueue_email
   deferrable initially deferred
   for each row execute function private.enqueue_review_email();
 
--- A withdrawn approval ends the approved state: the next time every track is approved, the email goes again.
+-- A withdrawal that leaves a track unapproved ends the approved state: the next time every track is approved, the
+-- email goes again. One that leaves another approval standing changes nothing.
 create function private.forget_project_approval()
 returns trigger language plpgsql security definer set search_path = ''
 as $$
+declare
+  pid uuid := (select s.project_id from public.songs s where s.id = new.song_id);
 begin
-  delete from private.project_approval_mail m
-  using public.songs s where s.id = new.song_id and m.project_id = s.project_id;
+  if private.project_approved_versions(pid) is null then
+    delete from private.project_approval_mail m where m.project_id = pid;
+  end if;
   return null;
 end;
 $$;
@@ -135,7 +147,7 @@ as $$
     'created_at', r.created_at,
     'recorder', private.recorder_label(r.recorded_by, true),
     'arrived_via', r.arrived_via,
-    'track_count', (select count(*) from t),
+    'track_count', (select count(*) from t where t.current_version_id is not null),  -- tracks with a mix
     -- This review's verdicts.
     'verdicts', coalesce((
       select jsonb_agg(jsonb_build_object('n', t.n, 'title', t.title, 'version_number', v.version_number,

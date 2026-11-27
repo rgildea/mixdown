@@ -1335,3 +1335,8 @@ covers approval emails). #169 and #93 note that new tables need explicit grants 
   email's own date shows it).
 - **Note for tests:** pgTAP never commits, so `set constraints all immediate` runs the deferred trigger. The comment
   email E2E's cleanup used `song_id <> …`, which skips review rows (null `song_id`); now `is distinct from`.
+- **AI got wrong (Claude review):** "approved wins" lets a review that requests changes complete approval, and the
+  "all approved" email dropped those requests (now shown); any withdrawal reset the sent state, so a later note could
+  be mailed as "approved" (now only a withdrawal that unapproves a track, and only a review with an approval can
+  complete it); tracks with no mix blocked "all approved" though the page ignores them; two reviews committing at once
+  could both miss completion (per-project lock).

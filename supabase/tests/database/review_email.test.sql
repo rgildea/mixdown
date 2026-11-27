@@ -3,7 +3,7 @@
 -- pgTAP file never commits.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(27);
+select plan(32);
 
 delete from vault.secrets where name in ('email_worker_key', 'email_drain_url');
 select vault.create_secret('test-key', 'email_worker_key');
@@ -22,10 +22,12 @@ insert into public.workspace_members (workspace_id, user_id, role)
 insert into public.projects (id, workspace_id, created_by, title)
   select '70000000-0000-0000-0000-000000000001', workspace_id, user_id, 'Night drive'
   from public.workspace_members where user_id = 'a1111111-1111-1111-1111-111111111111' and role <> 'member';
--- Position is assigned on insert (new tracks append): Headlights is 01, Overpass 02.
+-- Position is assigned on insert (new tracks append): Headlights is 01, Overpass 02, Interlude 03. Interlude has no
+-- mix, so it doesn't count toward "every track approved" (as projectStatus).
 insert into public.songs (id, workspace_id, created_by, title, project_id)
   select s.id::uuid, p.workspace_id, p.created_by, s.t, p.id
-  from (values ('71000000-0000-0000-0000-00000000000a', 'Headlights'), ('71000000-0000-0000-0000-00000000000b', 'Overpass')) s(id, t)
+  from (values ('71000000-0000-0000-0000-00000000000a', 'Headlights'), ('71000000-0000-0000-0000-00000000000b', 'Overpass'),
+               ('71000000-0000-0000-0000-00000000000c', 'Interlude')) s(id, t)
   cross join public.projects p order by s.id;
 insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, mime_type, size_bytes, created_by) values
   ('72000000-0000-0000-0000-0000000000a1', '71000000-0000-0000-0000-00000000000a', 1, 'k/a1.wav', 'a.wav', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111'),
@@ -120,22 +122,40 @@ select is(pg_temp.rows('project_approved'), '{}'::text[], '"all approved" is sen
 select is(pg_temp.rows('review_submitted'), array['A.L.', 'gina@example.test'], '…later reviews are ordinary review emails');
 select pg_temp.done();
 
+-- 5b. Withdrawing one of two approvals leaves the project approved: a later note isn't "all approved".
+select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
+select public.withdraw_approval((select a.id from public.review_actions a where a.display_name = 'K.L.' and a.action = 'approve'));
+reset role;
+select is((select count(*)::int from private.project_approval_mail), 1, 'a withdrawal that leaves the track approved keeps the sent state');
+select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
+select public.submit_review('70000000-0000-0000-0000-000000000001', '[]', 'Just a thought', 'K.L.');
+reset role;
+set constraints all immediate;
+set constraints all deferred;
+select is(pg_temp.rows('project_approved'), '{}'::text[], 'a review without an approval never sends "all approved"');
+select is(pg_temp.rows('review_submitted'), array['A.L.', 'gina@example.test'], '…it is a review email');
+select pg_temp.done();
+
 -- 6. A new mix ends it; approving that mix sends "all approved" again.
 insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, mime_type, size_bytes, created_by) values
   ('72000000-0000-0000-0000-0000000000b2', '71000000-0000-0000-0000-00000000000b', 2, 'k/b2.wav', 'b.wav', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select public.submit_review('70000000-0000-0000-0000-000000000001',
-  '[{"song_id": "71000000-0000-0000-0000-00000000000b", "version_id": "72000000-0000-0000-0000-0000000000b2", "verdict": "approve"}]', null, 'J.M.');
+  '[{"song_id": "71000000-0000-0000-0000-00000000000b", "version_id": "72000000-0000-0000-0000-0000000000b2", "verdict": "approve"},
+    {"song_id": "71000000-0000-0000-0000-00000000000a", "version_id": "72000000-0000-0000-0000-0000000000a1", "verdict": "request_changes", "note": "Hats harsh"}]',
+  null, 'J.M.');
 reset role;
 set constraints all immediate;
 set constraints all deferred;
-select is(pg_temp.rows('project_approved'), array['A.L.', 'gina@example.test'], 'after a new mix, approving it sends "all approved" again');
+select is(pg_temp.rows('project_approved'), array['A.L.', 'gina@example.test'], 'after a new mix, approving it sends "all approved" again (approved wins over a change request)');
+select is((select g -> 'review' -> 'verdicts' -> 0 ->> 'note' from jsonb_array_elements(pg_temp.claim()) g limit 1), 'Hats harsh',
+  '…and that email carries the review''s change requests');
 select pg_temp.done();
 
 -- 7. A withdrawal ends it too: re-approving the same versions sends it again.
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 select public.withdraw_approval((select a.id from public.review_actions a
-  where a.song_id = '71000000-0000-0000-0000-00000000000a' and a.action = 'approve'));
+  where a.song_id = '71000000-0000-0000-0000-00000000000a' and a.action = 'approve'));  -- J.M.'s, the only one
 reset role;
 select is((select count(*)::int from private.project_approval_mail), 0, 'a withdrawal forgets the approved state');
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
@@ -147,12 +167,15 @@ set constraints all deferred;
 select is(pg_temp.rows('project_approved'), array['A.L.', 'gina@example.test'], 're-approving after a withdrawal sends "all approved" again');
 select pg_temp.done();
 
--- 8. A member who left is dropped at claim.
+-- 8. Approval reached without a review (as when the last unapproved track is deleted): a later note-only review is
+-- still a review email, not "all approved" credited to its author. Then a member who left is dropped at claim.
+delete from private.project_approval_mail;
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select public.submit_review('70000000-0000-0000-0000-000000000001', '[]', 'One more thing', 'J.M.');
 reset role;
 set constraints all immediate;
 set constraints all deferred;
+select is(pg_temp.rows('project_approved'), '{}'::text[], 'only a review with an approval can complete approval');
 delete from public.workspace_members where user_id = 'a7777777-7777-7777-7777-777777777777';
 select is((select jsonb_agg(g ->> 'to') from jsonb_array_elements(pg_temp.claim()) g), '["alice@example.test"]'::jsonb,
   'a member who left the studio isn''t emailed');

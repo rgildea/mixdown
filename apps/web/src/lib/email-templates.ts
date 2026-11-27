@@ -305,6 +305,9 @@ export function renderProjectApprovedEmail(group: Pick<EmailGroup, "project_titl
   const heading = `${project} is approved`;
   const sub = `The last approval came from ${r.display_name}${r.recorder ? `, recorded by ${r.recorder}` : ""}`;
   const who = (t: EmailTrack) => [t.approved_by, t.recorder && `recorded by ${t.recorder}`].filter(Boolean).join(" · ") || null;
+  // "Approved wins": the review that completed approval may also have asked for changes on an approved track.
+  const changes = r.verdicts.filter((v) => v.verdict === "request_changes").toSorted((a, b) => a.n - b.n);
+  const changesHeading = `${r.display_name} also requested changes`;
   const footer = [memberLine(group.studio), "Sent once each time every track is approved. A new mix on any track starts it again."];
   const text = [
     subject,
@@ -315,6 +318,7 @@ export function renderProjectApprovedEmail(group: Pick<EmailGroup, "project_titl
     "",
     ...tracks.map((t) => `${trackNumber(t.n - 1)} ${t.title} v${t.version_number} · Approved${who(t) ? ` by ${who(t)}` : ""}`),
     "",
+    ...(changes.length ? [`${changesHeading}:`, ...changes.flatMap((v) => [...verdictText(v), ""])] : []),
     `Open ${project} (sign-in needed):`,
     projectUrl,
     "",
@@ -328,7 +332,12 @@ export function renderProjectApprovedEmail(group: Pick<EmailGroup, "project_titl
     sub,
     noteLabel: noteLabelOf(r),
     note: r.note,
-    rows: tracks.map((t) => trackRow(t, "approve", null, who(t))).join(""),
+    rows:
+      tracks.map((t) => trackRow(t, "approve", null, who(t))).join("") +
+      (changes.length
+        ? `<tr><td class="fg" style="padding:16px 0 4px;font-size:14px;font-weight:600;color:${L.fg}">${e(changesHeading)}</td></tr>` +
+          changes.map((v) => trackRow(v, v.verdict, v.note, null)).join("")
+        : ""),
     cta: `Open ${project}`,
     url: projectUrl,
     footer,
