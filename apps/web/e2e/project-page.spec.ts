@@ -164,6 +164,12 @@ test("an album: select a track in the sheet to hear it and see its comments; upl
   await expect(sheet(page).getByRole("row", { name: a, exact: true })).toContainText("v2");
   await expect(sheet(page).getByRole("button", { name: `Upload v3 of ${a}` })).toBeVisible();
 
+  // The sheet's VERSION column shows the current version, not the latest: make v1 current again.
+  await page.getByRole("button", { name: /^Mix version/ }).click();
+  await page.getByRole("listbox", { name: "Mix version" }).getByRole("option", { name: /^v1\b/ }).click();
+  await mixRegion(page).getByRole("button", { name: "Make v1 current" }).click();
+  await expect(sheet(page).getByRole("row", { name: a, exact: true }).getByRole("cell").nth(2)).toHaveText("v1");
+
   // The ⋯ menu works from the keyboard: it opens on its first item, Escape closes it.
   const menuB = sheet(page).getByRole("button", { name: `Actions for ${b}` });
   await menuB.focus();
@@ -184,7 +190,42 @@ test("an album: select a track in the sheet to hear it and see its comments; upl
   await expect(page).toHaveURL(path);
   await expect(page.getByText(`Deleted ${b}.`, { exact: true })).toBeVisible();
   await expect(sheet(page)).toHaveCount(0);
-  await expect(mixRegion(page)).toContainText("alpha v2.wav");
+  await expect(mixRegion(page)).toContainText(`${a}.wav`); // v1, current again
+});
+
+test("a row's upload keeps its progress, error and Try again while the engineer switches tracks", async ({ page }) => {
+  const stamp = Date.now();
+  await signIn(page, DEV);
+  const path = await newProject(page, `Switch ${stamp}`);
+  const a = `Alpha ${stamp}`, b = `Bravo ${stamp}`;
+  await addTrack(page, path, a, 2);
+  const songB = await addTrack(page, path, b, 2);
+  await page.goto(path); // A selected
+
+  // Storage stalls, then drops the connection: long enough to switch tracks mid-upload.
+  let release!: () => void;
+  const stalled = new Promise<void>((r) => (release = r));
+  await page.route("http://127.0.0.1:55340/**", async (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    await stalled;
+    await route.abort();
+  });
+  const rowB = sheet(page).getByRole("row", { name: b, exact: true });
+  await uploadNextVersion(page, 2, { name: "bravo v2.wav", mimeType: "audio/wav", buffer: wav(2) }, b);
+  await expect(rowB).toContainText("Uploading…", { timeout: 15_000 });
+
+  // Selecting B remounts the player and the sheet inside it: the upload carries on, its progress still shows.
+  await rowB.getByRole("link", { name: b }).click();
+  await expect(page).toHaveURL(`${path}?song=${songB}`);
+  await expect(rowB).toHaveAttribute("aria-current", "true");
+  await expect(rowB).toContainText("Uploading…");
+
+  release();
+  await expect(rowB).toContainText("The upload failed. Check your connection.");
+  await page.unroute("http://127.0.0.1:55340/**");
+  await rowB.getByRole("button", { name: "Try again" }).click();
+  await expect(mixRegion(page)).toContainText("bravo v2.wav", { timeout: 30_000 });
+  await expect(rowB.getByRole("button", { name: `Upload v3 of ${b}` })).toBeVisible();
 });
 
 test("the old song page keeps ?v and ?t, and change-request times select the track there", async ({ page }) => {

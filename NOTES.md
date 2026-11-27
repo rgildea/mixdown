@@ -1290,3 +1290,8 @@ covers approval emails). #169 and #93 note that new tables need explicit grants 
   keyed by its latest version, so the refresh remounted the single's actions and lost the error and its Try again.
   The button now counts the skipped number itself.
 
+- **AI got wrong (Claude review):** that fix only covered singles. On an album the sheet sits inside the player, which
+  remounts on every track switch and new version, so a row's upload lost its progress, error and Try again. Uploads
+  now live in the project's layout (`track-uploads.tsx`, which survives `?song` changes); a finished upload only
+  reselects its track if the engineer hasn't moved on. Make current also didn't update the sheet's VERSION column (no
+  page refresh, to keep playback): the player now tells the sheet with a window event.

@@ -397,7 +397,7 @@ async function expectCurrent(page: Page, current: number, count = 2) {
   await expect(versionList(page)).toHaveCount(0);
 }
 
-test("uploading v2 makes it current; making v1 current makes the song list, song page and share link open v1", async ({
+test("uploading v2 makes it current; making v1 current makes the project page and share link open v1", async ({
   page,
   browser,
 }) => {
@@ -417,7 +417,7 @@ test("uploading v2 makes it current; making v1 current makes the song list, song
   await expectCurrent(page, 1);
   await expect(mixRegion(page).getByRole("button", { name: "Make v1 current" })).toHaveCount(0);
 
-  // A fresh load with no ?v opens v1, and the song list shows it.
+  // A fresh load with no ?v (here through the old song link) opens v1. The track sheet's VERSION column: project-page.spec.
   await page.goto(`/songs/${songId}`);
   await expect(picker(page)).toHaveAccessibleName(/^Mix version: v1\b/);
   await expect(mixRegion(page)).toContainText("first mix.wav");

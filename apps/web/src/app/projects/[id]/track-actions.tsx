@@ -1,12 +1,11 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
 import { Button, ErrorText, Menu } from "@/components/ui";
-import { UploadStatus, useMixUpload } from "@/components/mix-upload";
+import { UploadStatus, isBusy } from "@/components/mix-upload";
 import { ACCEPT_ATTR, checkUpload } from "@/lib/upload-rules";
-import { trackHref } from "@/lib/project-rules";
 import { DeleteTrackDialog, type DeleteTrackHandle } from "./delete-track";
+import { useTrackUpload } from "./track-uploads";
 
 export type TrackActionsProps = {
   projectId: string;
@@ -31,27 +30,19 @@ const UploadIcon = () => (
  * Returns the pieces so the track sheet's row and a single's player header can place them.
  */
 export function useTrackActions({ projectId, songId, title, nextVersion, versionCount, commentCount }: TrackActionsProps) {
-  const router = useRouter();
-  // After losing a race for v{n}, the button shows the number "Try again" will get. Counted here, not by refreshing the
-  // page: a refresh would remount the player (keyed by its latest version) and this error with it.
-  const [skipped, setSkipped] = useState(0);
-  const { phase, setPhase, busy, upload } = useMixUpload({ onRestart: () => setSkipped((n) => n + 1) });
-  const [file, setFile] = useState<File | null>(null);
+  // The upload itself lives in the project layout (track-uploads.tsx): this row remounts with the player.
+  const { phase, file, floor, send, reset } = useTrackUpload(songId);
+  const busy = isBusy(phase);
   const [pickError, setPickError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const deleteRef = useRef<DeleteTrackHandle>(null);
-  const next = nextVersion + skipped;
+  // After losing a race for v{n}, the button shows the number "Try again" will get; fresh data catches up with it.
+  const next = Math.max(nextVersion, floor);
   const label = next === 1 ? "Upload mix" : `Upload v${next}`;
 
-  async function send(f: File) {
+  function start(f: File) {
     setPickError(null);
-    if (!(await upload(songId, f))) return;
-    setFile(null);
-    setSkipped(0);
-    setPhase({ name: "idle" });
-    // Open the track on its new current version: drop any ?v=N (#87), then re-render with fresh data.
-    router.replace(trackHref(projectId, songId));
-    router.refresh();
+    send(projectId, f, next);
   }
 
   const pick = () => inputRef.current?.click();
@@ -83,7 +74,7 @@ export function useTrackActions({ projectId, songId, title, nextVersion, version
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <ErrorText>{phase.message}</ErrorText>
             {retry && (
-              <Button variant="link" size="sm" onClick={() => void send(file)}>
+              <Button variant="link" size="sm" onClick={() => start(file)}>
                 Try again
               </Button>
             )}
@@ -108,12 +99,11 @@ export function useTrackActions({ projectId, songId, title, nextVersion, version
           if (!f) return;
           const check = checkUpload(f);
           if (!check.ok) {
-            setPhase({ name: "idle" });
+            reset();
             setPickError(check.error);
             return;
           }
-          setFile(f);
-          void send(f);
+          start(f);
         }}
       />
       <DeleteTrackDialog

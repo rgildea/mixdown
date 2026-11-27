@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { cx } from "@/components/ui";
+import { CURRENT_VERSION_EVENT, type CurrentVersionChange } from "@/components/mix-review";
 import { useTrackActions, type TrackActionsProps } from "./track-actions";
 
 export type StudioSheetTrack = {
@@ -66,6 +67,7 @@ export function StudioSheet({ projectId, tracks, selected }: { projectId: string
 
 function TrackRow({ projectId, track: t, selected }: { projectId: string; track: StudioSheetTrack; selected: boolean }) {
   const { uploadButton, menu, status, hidden } = useTrackActions({ projectId, songId: t.id, title: t.title, ...t.actions });
+  const version = useCurrentVersion(t.id, t.version);
   return (
     <>
       <tr
@@ -107,8 +109,8 @@ function TrackRow({ projectId, track: t, selected }: { projectId: string; track:
           {t.status && <div className="mt-1 flex flex-wrap items-center gap-1.5 sm:hidden">{t.status}</div>}
           {status && <div className="mt-2">{status}</div>}
         </td>
-        <td className={cx("px-4 py-2.5 font-mono text-sm max-sm:hidden", t.version ? "text-subtle" : "text-faint")}>
-          {t.version ?? "—"}
+        <td className={cx("px-4 py-2.5 font-mono text-sm max-sm:hidden", version ? "text-subtle" : "text-faint")}>
+          {version ?? "—"}
         </td>
         <td className="px-4 py-2.5 max-sm:hidden" data-testid="track-status">
           <span className="flex flex-wrap items-center gap-1.5">{t.status}</span>
@@ -133,4 +135,21 @@ function TrackRow({ projectId, track: t, selected }: { projectId: string; track:
       )}
     </>
   );
+}
+
+/**
+ * The track's current version label: the server's, until Make current (#90) changes it in the player, which doesn't
+ * re-render the page. Fresh server data (a different `server` label) wins again.
+ */
+function useCurrentVersion(songId: string, server: string | null) {
+  const [made, setMade] = useState<{ over: string | null; label: string } | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<CurrentVersionChange>).detail;
+      if (d.songId === songId) setMade({ over: server, label: `v${d.versionNumber}` });
+    };
+    window.addEventListener(CURRENT_VERSION_EVENT, on);
+    return () => window.removeEventListener(CURRENT_VERSION_EVENT, on);
+  }, [songId, server]);
+  return made && made.over === server ? made.label : server;
 }

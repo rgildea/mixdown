@@ -21,6 +21,10 @@ import {
   type CommentRow,
 } from "@/lib/comment-rules";
 
+/** Fired on `window` when the studio makes a version current (#90), for the parts of the page outside the player. */
+export const CURRENT_VERSION_EVENT = "mixdown:current-version";
+export type CurrentVersionChange = { songId: string; versionNumber: number };
+
 export type Mix = {
   id: string;
   version_number: number;
@@ -281,7 +285,14 @@ export function MixReview({
           body: JSON.stringify({ versionId }),
         });
         const r = (await res.json()) as { ok: true } | { ok: false; error: string };
-        if (r.ok) setCurrentId(versionId);
+        if (r.ok) {
+          setCurrentId(versionId);
+          // Nothing re-renders the page (a refresh would re-sign the audio URL and restart playback), so the project
+          // page's track sheet hears about the new current version this way (#246).
+          window.dispatchEvent(
+            new CustomEvent<CurrentVersionChange>(CURRENT_VERSION_EVENT, { detail: { songId, versionNumber: mix.version_number } }),
+          );
+        }
         else setCurrentError(r.error);
       } catch {
         setCurrentError("Couldn't reach the server. Try again.");
