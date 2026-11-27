@@ -1295,3 +1295,14 @@ covers approval emails). #169 and #93 note that new tables need explicit grants 
   now live in the project's layout (`track-uploads.tsx`, which survives `?song` changes); a finished upload only
   reselects its track if the engineer hasn't moved on. Make current also didn't update the sheet's VERSION column (no
   page refresh, to keep playback): the player now tells the sheet with a window event.
+
+### 2026-11-27: beta Terms and privacy page (#222)
+- **Asked (Ryan):** the next story. The epic's checklist put #222 first; Ryan's own order on the milestone page is #178,
+  #171, #222 (that manual order isn't readable through GitHub's API), but since #222 was started he said finish it first.
+- **Mockups and text:** one `/terms` page (Terms, Privacy, Contact), a faint "By listening/signing in you agree…" line
+  under the share page's Listen and the login button, and a footer on the client's review page. Ryan approved with:
+  operator Ryan Gildea Productions, LLC; contact `privacy@mixdown.audio`; no commitments in private beta (no notice
+  period, no deletion deadline, no email on changes); also link from `/login`. The issue's `/a/[token]` line went to
+  `/s/` and `/review/` (the approver link was dropped with #169).
+- **Built:** `src/app/terms/page.tsx` (static), version and date in `src/lib/terms.ts` for #146's acceptance records,
+  `TermsNote` and `BetaFooter` in `src/components/terms-note.tsx`. Nothing is recorded on acceptance (out of scope).

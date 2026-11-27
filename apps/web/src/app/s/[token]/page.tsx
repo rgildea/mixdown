@@ -3,6 +3,7 @@ import { ButtonLink, Wordmark } from "@/components/ui";
 import { getSessionUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { SHARE_TOKEN } from "@/lib/share-token";
+import { TermsNote } from "@/components/terms-note";
 import { OpenButton } from "./open-button";
 
 // Link previews should say nothing about the project (the page doesn't know it until redeemed anyway). "Mixes" fits a
@@ -69,6 +70,7 @@ export default async function SharePage({ params }: PageProps<"/s/[token]">) {
           this account.
         </p>
         <OpenButton token={token} />
+        <TermsNote action="listening" />
       </Shell>
     );
   }
@@ -78,6 +80,7 @@ export default async function SharePage({ params }: PageProps<"/s/[token]">) {
       <h1 className="text-title font-semibold">Mixes have been shared with you</h1>
       <p className="text-muted">No account needed. Listen in your browser.</p>
       <OpenButton token={token} />
+      <TermsNote action="listening" />
     </Shell>
   );
 }
