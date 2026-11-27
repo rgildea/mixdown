@@ -1,7 +1,7 @@
 import { expect, type Browser, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { DEV } from "./users";
-import { openAddTrack, PROJECT_URL } from "./projects";
+import { openAddTrack, PROJECT_URL, TRACK_URL } from "./projects";
 
 // Shared by the share-link specs (client-share.spec.ts and client-share.serial.spec.ts).
 
@@ -20,20 +20,18 @@ export function wav(seconds: number): Buffer {
 }
 
 /**
- * From a song page: open its project page, create the project's share link (#20: links belong to projects), and come
- * back to the song page. Returns the project page's URL and id (its share panel) and the share path.
+ * On a project page (a track selected or not): create the project's share link (#20: links belong to projects), and
+ * stay on that page. Returns the project page's URL (no track selected) and id, and the share path.
  */
 export async function createProjectLink(page: Page) {
-  const songUrl = page.url();
-  await page.getByRole("link", { name: /^← / }).click();
-  await expect(page).toHaveURL(PROJECT_URL);
+  const here = page.url();
+  const projectUrl = new URL(here).origin + new URL(here).pathname;
+  expect(projectUrl).toMatch(PROJECT_URL);
   const panel = page.getByRole("region", { name: "Share with client" });
   await panel.getByRole("button", { name: "Create share link" }).click();
   const field = panel.getByLabel("Share link");
   await expect(field).toHaveValue(/\/s\//);
-  const projectUrl = page.url();
   const sharePath = new URL(await field.inputValue()).pathname;
-  await page.goto(songUrl);
   return { projectUrl, projectId: projectUrl.split("/").pop()!, sharePath };
 }
 
@@ -47,8 +45,8 @@ export async function revokeProjectLink(page: Page, projectUrl: string) {
 }
 
 /**
- * Engineer adds a track (in a new project) and creates the project's share link. Returns the song page URL, the
- * project page URL and id, and the share path. Leaves the engineer on the song page.
+ * Engineer adds a track (in a new project) and creates the project's share link. Returns the track's URL (its project
+ * page with it selected, #246), the project page URL and id, and the share path. Leaves the engineer on the track.
  */
 export async function engineerShares(page: Page, title: string) {
   await signIn(page, DEV);
@@ -56,7 +54,7 @@ export async function engineerShares(page: Page, title: string) {
   await page.getByLabel("Title").fill(title);
   await page.getByLabel("Mix").setInputFiles({ name: "client mix.wav", mimeType: "audio/wav", buffer: wav(6) });
   await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(/\/songs\/[0-9a-f-]{36}$/, { timeout: 30_000 });
+  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
   const songUrl = page.url();
   return { songUrl, ...(await createProjectLink(page)) };
 }

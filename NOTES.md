@@ -1266,3 +1266,19 @@ covers approval emails). #169 and #93 note that new tables need explicit grants 
   Uploads now show "Preparing the upload…" while hashing. R2's CORS must allow `x-amz-checksum-sha256`.
 - Follow-up #250 (after this merges): `submit_review` copies `mix_versions.sha256` into `review_actions.file_sha256`;
   until then review rows keep a null hash.
+
+### 2026-11-26: Project page around one player (#246)
+- **Asked (Ryan):** make the engineer's project page work like the client's review page, with the song page's tools
+  moved onto it; keep a song page only if a design that does everything there turns out too crowded. Mockups A/B; Ryan
+  picked A (player, track sheet, comments), then "build it now".
+- **Built:** the project page selects a track with `?song=` (any track, even one with no mix yet), plays it in the one
+  player (picker, Make current, Match loudness as before) with the sheet between the player and the comments. Each row
+  has Upload vN and a ⋯ menu (Upload, Delete track); a single has them in its player. `/songs/{id}` redirects there,
+  keeping `?v` and `?t`; Add track, New project and change-request times link straight to the track. New `Menu`
+  component. Hiding and reordering versions (#247, #248) will go in a Versions… menu item.
+- **Decided (AI, common default):** the comment email still links `/songs/{id}`, which now redirects; linking the
+  project directly needs the project id in the email outbox's SQL (a migration) for no visible gain.
+- **AI got wrong:** the first row upload refreshed the page when another upload took its version number. The player is
+  keyed by its latest version, so the refresh remounted the single's actions and lost the error and its Try again.
+  The button now counts the skipped number itself.
+

@@ -3,9 +3,8 @@ import { closeSync, openSync, ftruncateSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { signIn } from "./mailpit";
 import { DEV } from "./users";
-import { openAddTrack } from "./projects";
+import { openAddTrack, TRACK_URL } from "./projects";
 
-const SONG_URL = /\/songs\/[0-9a-f-]{36}$/;
 
 /** A valid PCM WAV: 44-byte header + `seconds` of silence (16-bit, 44.1 kHz, stereo). */
 function wav(seconds: number): Buffer {
@@ -23,19 +22,19 @@ async function startNewSong(page: import("@playwright/test").Page, title: string
   await page.getByLabel("Title").fill(title);
 }
 
-test("upload a WAV, then the project page lists its mix", async ({ page }) => {
+test("upload a WAV, then the project page plays its mix", async ({ page }) => {
   const title = `Upload ${Date.now()}`;
   await signIn(page, DEV);
   await startNewSong(page, title);
   await page.getByLabel("Mix").setInputFiles({ name: "final mix.wav", mimeType: "audio/wav", buffer: wav(10) });
   await page.getByRole("button", { name: "Add track and upload" }).click();
 
-  await expect(page).toHaveURL(SONG_URL, { timeout: 30_000 });
-  await page.getByRole("link", { name: /^← / }).click(); // its project page lists the track
-  const row = page.getByRole("row").filter({ hasText: title });
-  await expect(row).toContainText("final mix.wav");
-  await expect(row).toContainText("1.7 MB");
-  await expect(row).not.toContainText("No mix yet");
+  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+  // Its project page, with the track selected in the player (#246).
+  const mix = page.getByRole("region", { name: "Mix" });
+  await expect(mix).toContainText("final mix.wav");
+  await expect(mix).toContainText("1.7 MB");
+  await expect(page.getByText("No mix uploaded yet")).toHaveCount(0);
 });
 
 test("the progress bar advances during a slow upload", async ({ page }, testInfo) => {
@@ -61,7 +60,7 @@ test("the progress bar advances during a slow upload", async ({ page }, testInfo
   await expect.poll(value).toBeGreaterThan(0);
   const first = await value();
   await expect.poll(value).toBeGreaterThan(first); // it moves, not just appears
-  await expect(page).toHaveURL(SONG_URL, { timeout: 90_000 });
+  await expect(page).toHaveURL(TRACK_URL, { timeout: 90_000 });
 });
 
 test("an MP3 uploads too", async ({ page }) => {
@@ -70,7 +69,7 @@ test("an MP3 uploads too", async ({ page }) => {
   await startNewSong(page, title);
   await page.getByLabel("Mix").setInputFiles({ name: "rough.mp3", mimeType: "audio/mpeg", buffer: Buffer.alloc(300_000, 1) });
   await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(SONG_URL, { timeout: 30_000 });
+  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
   await expect(page.getByRole("region", { name: "Mix" })).toContainText("rough.mp3");
 });
 

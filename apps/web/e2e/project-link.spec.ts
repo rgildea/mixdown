@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { clientPage, wav } from "./share";
-import { newProject } from "./projects";
+import { newProject, TRACK_URL, songIdOf } from "./projects";
 import { adminAddTrack, adminCreateSong, decodeSession, publicAuth } from "./tamper";
 import { DEV } from "./users";
 
@@ -17,7 +17,7 @@ async function addTrack(page: Page, projectPath: string, title: string, seconds:
   await page.getByLabel("Title").fill(title);
   await page.getByLabel("Mix").setInputFiles({ name: `${title}.wav`, mimeType: "audio/wav", buffer: wav(seconds) });
   await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(/\/songs\/[0-9a-f-]{36}$/, { timeout: 30_000 });
+  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
   return page.url();
 }
 
@@ -33,12 +33,9 @@ test("a client opens a project link, switches tracks and comments on track 2", a
   const oneUrl = await addTrack(page, projectPath, one, 6);
   const twoUrl = await addTrack(page, projectPath, two, 8);
   await adminAddTrack(DEV, projectId, three); // no mix yet
-  const idOf = (url: string) => url.split("/").pop()!;
+  const idOf = songIdOf;
 
-  // The link lives on the project page; the song page points there.
-  await page.goto(twoUrl);
-  const songCard = page.getByRole("region", { name: "Share with client" });
-  await expect(songCard).toContainText("Not shared yet");
+  // The link lives on the project page.
   await page.goto(projectPath);
   const panel = page.getByRole("region", { name: "Share with client" });
   await expect(panel).toContainText(`One link for every track in ${title}`);
@@ -46,8 +43,6 @@ test("a client opens a project link, switches tracks and comments on track 2", a
   const field = panel.getByLabel("Share link");
   await expect(field).toHaveValue(/\/s\//);
   const sharePath = new URL(await field.inputValue()).pathname;
-  await page.goto(twoUrl);
-  await expect(songCard).toContainText(`Shared with ${title}'s link`);
 
   // A fresh browser: Listen opens the project view on track 1.
   const { ctx, page: client } = await clientPage(browser);

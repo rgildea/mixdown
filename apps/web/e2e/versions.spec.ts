@@ -3,11 +3,10 @@ import { signIn } from "./mailpit";
 import { createProjectLink } from "./share";
 import { adminAddVersion, tamperAction, isFinishUpload } from "./tamper";
 import { DEV } from "./users";
-import { openAddTrack } from "./projects";
+import { openAddTrack, TRACK_URL, songIdOf, uploadNextVersion } from "./projects";
 
 // Uploading v2, v3… of a song (#113). The latest version plays on the song page and the share link, and
 // the version picker switches between them (#87).
-const SONG_URL = /\/songs\/([0-9a-f-]{36})$/;
 
 function wav(seconds: number): Buffer {
   const data = 44100 * 4 * seconds;
@@ -26,28 +25,27 @@ async function songWithV1(page: Page, title = `Versions ${Date.now()}`, seconds 
   await page.getByLabel("Title").fill(title);
   await page.getByLabel("Mix").setInputFiles({ name: "first mix.wav", mimeType: "audio/wav", buffer: wav(seconds) });
   await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(SONG_URL, { timeout: 30_000 });
-  return SONG_URL.exec(page.url())![1];
+  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+  return songIdOf(page.url());
 }
 
 const mixRegion = (page: Page) => page.getByRole("region", { name: "Mix" });
-const versionPanel = (page: Page) => page.getByRole("region", { name: "Upload new version" });
+// A single's Upload button, its progress and errors sit in its player (#246).
+const versionPanel = mixRegion;
 
 async function uploadVersion(page: Page, n: number, name: string, seconds: number) {
-  await versionPanel(page).getByLabel(`Mix for v${n}`).setInputFiles({ name, mimeType: "audio/wav", buffer: wav(seconds) });
-  await versionPanel(page).getByRole("button", { name: `Upload v${n}` }).click();
+  await uploadNextVersion(page, n, { name, mimeType: "audio/wav", buffer: wav(seconds) });
 }
 
 const duration = (page: Page) => page.locator("audio").evaluate((a: HTMLAudioElement) => a.duration);
 
-test("upload v1, then v2: the song page and the share link play v2", async ({ page, browser }) => {
+test("upload v1, then v2 from the project page: it and the share link play v2", async ({ page, browser }) => {
   await songWithV1(page);
   await expect(mixRegion(page)).toContainText("first mix.wav");
   await expect(mixRegion(page)).toContainText("v1");
 
   await uploadVersion(page, 2, "second mix.wav", 7);
-  await expect(versionPanel(page).getByText("Uploaded second mix.wav.")).toBeVisible({ timeout: 30_000 });
-  await expect(mixRegion(page)).toContainText("second mix.wav");
+  await expect(mixRegion(page)).toContainText("second mix.wav", { timeout: 30_000 });
   await expect(mixRegion(page)).toContainText("v2");
   await expect.poll(() => duration(page), { timeout: 15_000 }).toBeCloseTo(7, 0); // the player has the new file
   await expect(versionPanel(page).getByRole("button", { name: "Upload v3" })).toBeVisible();
@@ -97,7 +95,7 @@ test("two uploads that claim the same number: the second is told, and Try again 
   });
   await uploadVersion(page, 2, "mine.wav", 3);
   await expect(page.getByText("Another version of this song was saved as v2 at the same time.")).toBeVisible({ timeout: 30_000 });
-  await expect(versionPanel(page).getByLabel("Mix for v3")).toBeVisible(); // the card shows the number it will get
+  await expect(versionPanel(page).getByRole("button", { name: /^Upload v3 of / })).toBeVisible(); // the number it will get
   await versionPanel(page).getByRole("button", { name: "Try again" }).click();
   await expect(mixRegion(page)).toContainText("mine.wav", { timeout: 30_000 });
   await expect(mixRegion(page)).toContainText("v3");
@@ -128,8 +126,7 @@ test("a lost finish response for v2 can be retried without a v3", async ({ page 
   await uploadVersion(page, 2, "retried.wav", 1);
   await expect(page.getByText("Couldn't reach the server.")).toBeVisible({ timeout: 30_000 });
   await versionPanel(page).getByRole("button", { name: "Try again" }).click(); // re-sends the finish, same key
-  await expect(versionPanel(page).getByText("Uploaded retried.wav.")).toBeVisible({ timeout: 30_000 });
-  await expect(mixRegion(page)).toContainText("retried.wav");
+  await expect(mixRegion(page)).toContainText("retried.wav", { timeout: 30_000 });
   await expect(mixRegion(page)).toContainText("v2");
   await expect(versionPanel(page).getByRole("button", { name: "Upload v3" })).toBeVisible(); // no v3 was saved
 });
@@ -189,7 +186,7 @@ test("switching versions keeps the playhead and shows that version's waveform an
   await page.evaluate(() => ((window as unknown as { marker: number }).marker = 1)); // gone if the page reloads
   await seekTo(page, 30);
   await choose(page, 1);
-  await expect(page).toHaveURL(new RegExp(`/songs/${songId}\\?v=1$`));
+  await expect(page).toHaveURL(new RegExp(`\\?song=${songId}&v=1$`));
   await expect(mixRegion(page)).toContainText("first mix.wav");
   await expect(mixRegion(page)).not.toHaveAttribute("data-version-id", v2Id!);
   await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(40, 0);
@@ -243,7 +240,7 @@ test("switching versions keeps the playhead and shows that version's waveform an
   await expect(versionList(page)).toHaveCount(0);
   await expect(picker(page)).toBeFocused();
   await expect(picker(page)).toHaveAccessibleName(/^Mix version: v1\b/);
-  await expect(page).toHaveURL(new RegExp(`/songs/${songId}\\?v=1$`));
+  await expect(page).toHaveURL(new RegExp(`\\?song=${songId}&v=1$`));
   await expect(mixRegion(page)).toContainText("first mix.wav");
 
   // ?v=N opens that version; an invalid N opens the latest.
@@ -264,7 +261,7 @@ test("switching versions keeps the playhead and shows that version's waveform an
   await expect(client).toHaveURL(/\/review\//);
   await expect(picker(client)).toHaveAccessibleName(/^Mix version: v2\b/);
   await choose(client, 1);
-  await expect(client).toHaveURL(/\?v=1$/);
+  await expect(client).toHaveURL(/[?&]v=1$/);
   await expect(mixRegion(client)).toContainText("first mix.wav");
   await expect.poll(async () => (await audioState(client)).duration, { timeout: 15_000 }).toBeCloseTo(40, 0);
   await expect(client.getByRole("region", { name: "Comments" }).getByText("Note on v1", { exact: true })).toBeVisible();
@@ -308,11 +305,11 @@ test("uploading a new version while an older one is open switches to the new one
   await uploadVersion(page, 2, "second mix.wav", 3);
   await expect(mixRegion(page)).toContainText("second mix.wav", { timeout: 30_000 });
   await choose(page, 1);
-  await expect(page).toHaveURL(/\?v=1$/);
+  await expect(page).toHaveURL(/[?&]v=1$/);
   await uploadVersion(page, 3, "third mix.wav", 2);
   await expect(mixRegion(page)).toContainText("third mix.wav", { timeout: 30_000 });
   await expect(picker(page)).toHaveAccessibleName(/^Mix version: v3\b/);
-  await expect(page).toHaveURL(new RegExp(`/songs/${songId}$`));
+  await expect(page).toHaveURL(new RegExp(`/projects/[0-9a-f-]{36}\\?song=${songId}$`));
 });
 
 test("a version that can't be loaded leaves the one that's playing on screen", async ({ page }) => {
@@ -330,7 +327,7 @@ test("a version that can't be loaded leaves the one that's playing on screen", a
   await page.getByLabel("Comment", { exact: true }).press("Escape");
   await expect(picker(page)).toHaveAccessibleName(/^Mix version: v2\b/);
   await expect(mixRegion(page)).toContainText("second mix.wav");
-  await expect(page).toHaveURL(/\?v=2$/);
+  await expect(page).toHaveURL(/[?&]v=2$/);
 
   await page.unroute("**/api/mixes/*/playback");
   await choose(page, 1);
@@ -407,7 +404,7 @@ test("uploading v2 makes it current; making v1 current makes the song list, song
   const title = `Current ${Date.now()}`;
   const songId = await songWithV1(page, title);
   await uploadVersion(page, 2, "second mix.wav", 7);
-  await expect(versionPanel(page).getByText("Uploaded second mix.wav.")).toBeVisible({ timeout: 30_000 });
+  await expect(mixRegion(page)).toContainText("second mix.wav", { timeout: 30_000 });
   await expectCurrent(page, 2);
   await expect(picker(page)).toHaveAccessibleName(/^Mix version: v2\b.*\d{4}.*Current/); // date and tag are read out
   await expect(mixRegion(page).getByRole("button", { name: /^Make v\d current$/ })).toHaveCount(0);
@@ -424,10 +421,6 @@ test("uploading v2 makes it current; making v1 current makes the song list, song
   await page.goto(`/songs/${songId}`);
   await expect(picker(page)).toHaveAccessibleName(/^Mix version: v1\b/);
   await expect(mixRegion(page)).toContainText("first mix.wav");
-  await page.getByRole("link", { name: /^← / }).click(); // the project page's track sheet
-  const row = page.getByRole("row").filter({ hasText: title });
-  await expect(row).toContainText("v1 of 2");
-  await expect(row).toContainText("first mix.wav");
 
   // The client's link opens v1, tagged Current, with no way to change it.
   await page.goto(`/songs/${songId}`);

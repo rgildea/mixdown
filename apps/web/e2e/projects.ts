@@ -3,6 +3,13 @@ import { expect, type Page } from "@playwright/test";
 // Shared by the specs that need a project or a track (#199). Every song lives in a project (ADR 0017).
 
 export const PROJECT_URL = /\/projects\/[0-9a-f-]{36}$/;
+/** A track selected on its project page (#246): where Add track, a new upload and the old song page land. */
+export const TRACK_URL = /\/projects\/([0-9a-f-]{36})\?song=([0-9a-f-]{36})$/;
+
+/** The song id in a TRACK_URL. */
+export const songIdOf = (url: string) => new URL(url).searchParams.get("song")!;
+/** The project page's path (no track selected) for a TRACK_URL. */
+export const projectPathOf = (url: string) => new URL(url).pathname;
 
 /** New project from the form, without a first track; returns the project page's path. */
 export async function newProject(page: Page, title: string, opts: { artist?: string; client?: string } = {}) {
@@ -20,4 +27,20 @@ export async function openAddTrack(page: Page, opts: { artist?: string; client?:
   const path = await newProject(page, `Project ${Date.now()}`, opts);
   await page.goto(`${path}/tracks/new`);
   return path;
+}
+
+/**
+ * Uploads a new version from the project page (#246) the way the engineer does: the track's "Upload vN" button opens
+ * the file chooser and the upload starts. With several tracks, `title` picks the track's row.
+ */
+export async function uploadNextVersion(
+  page: Page,
+  n: number,
+  file: { name: string; mimeType: string; buffer: Buffer },
+  title?: string,
+) {
+  const chooser = page.waitForEvent("filechooser");
+  const label = n === 1 ? "Upload mix" : `Upload v${n}`; // a track with no mix yet uploads its first
+  await page.getByRole("button", { name: title ? `${label} of ${title}` : new RegExp(`^${label} of `) }).click();
+  await (await chooser).setFiles(file);
 }

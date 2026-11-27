@@ -5,8 +5,9 @@ import { useRouter } from "next/navigation";
 import { Button, ErrorText, Field, Input } from "@/components/ui";
 import { MixFileField, UploadStatus, callAction, useMixUpload } from "@/components/mix-upload";
 import { createTrack } from "../../../actions";
+import { trackHref } from "@/lib/project-rules";
 
-/** Add a track (#199, approved mockup): a title and its mix, appended to the project; opens the new song page. */
+/** Add a track (#199, approved mockup): a title and its mix, appended to the project; opens the project page on it (#246). */
 export function AddTrackForm({ projectId }: { projectId: string }) {
   const router = useRouter();
   const { phase, setPhase, busy, fail, upload } = useMixUpload();
@@ -17,7 +18,7 @@ export function AddTrackForm({ projectId }: { projectId: string }) {
   const [picked, setPicked] = useState<{ name: string; size: number } | null>(null);
 
   async function uploadAndOpen(id: string, f: File) {
-    if (await upload(id, f)) router.push(`/songs/${id}`);
+    if (await upload(id, f)) router.push(trackHref(projectId, id));
   }
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {

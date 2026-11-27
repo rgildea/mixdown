@@ -5,7 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { adminCountSongs, adminCreateSong, isCreateUploadUrl, isFinishUpload, tamperAction } from "./tamper";
 import { DEV, DEV2 } from "./users";
-import { openAddTrack } from "./projects";
+import { openAddTrack, TRACK_URL } from "./projects";
 
 const mp3 = { name: "mix.mp3", mimeType: "audio/mpeg", buffer: Buffer.alloc(2000, 1) };
 
@@ -85,7 +85,7 @@ test("a failed upload can be retried without creating a second song", async ({ p
   const title = await submitNewSong(page);
   await expect(page.getByText("The upload failed. Check your connection.")).toBeVisible();
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(page).toHaveURL(/\/songs\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(TRACK_URL);
   await expect(page.getByRole("region", { name: "Mix" })).toContainText("mix.mp3");
   expect(await adminCountSongs(title)).toBe(1);
 });
@@ -105,7 +105,7 @@ test("a lost finishUpload response can be retried (idempotent)", async ({ page }
   const title = await submitNewSong(page);
   await expect(page.getByText("Couldn't reach the server.")).toBeVisible();
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(page).toHaveURL(/\/songs\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(TRACK_URL);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
   await expect(page.getByRole("region", { name: "Mix" })).toContainText("mix.mp3");
 });

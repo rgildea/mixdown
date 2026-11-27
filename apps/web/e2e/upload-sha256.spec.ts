@@ -6,12 +6,11 @@ import { signIn } from "./mailpit";
 import { adminMixSha256, isCreateUploadUrl, isFinishUpload, tamperAction } from "./tamper";
 import { wavHeader } from "./share";
 import { DEV } from "./users";
-import { openAddTrack } from "./projects";
+import { openAddTrack, TRACK_URL, songIdOf, uploadNextVersion } from "./projects";
 
 // SHA-256 of each upload (#170). The browser hashes the file before the upload, the hash is signed into the upload URL,
 // storage checks the bytes against it, and the saved hash is storage's. It must equal the file's own SHA-256, computed
 // here by Node from the same bytes, for a new song (v1) and a new version (v2).
-const SONG_URL = /\/songs\/([0-9a-f-]{36})$/;
 const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 
 /** 16-bit stereo 44.1 kHz noise: random bytes, so every file (and so every hash) differs. */
@@ -30,8 +29,8 @@ async function submit(page: Page, file: { name: string; mimeType: string; buffer
 
 async function newSong(page: Page, file: { name: string; mimeType: string; buffer: Buffer }) {
   await submit(page, file);
-  await expect(page).toHaveURL(SONG_URL, { timeout: 30_000 });
-  return SONG_URL.exec(page.url())![1];
+  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+  return songIdOf(page.url());
 }
 
 test("a new song's v1 and its v2 store the SHA-256 of their own files", async ({ page }) => {
@@ -39,10 +38,8 @@ test("a new song's v1 and its v2 store the SHA-256 of their own files", async ({
   const songId = await newSong(page, { name: "v1.wav", mimeType: "audio/wav", buffer: v1 });
 
   const v2 = noiseWav(4);
-  const panel = page.getByRole("region", { name: "Upload new version" });
-  await panel.getByLabel("Mix for v2").setInputFiles({ name: "v2.wav", mimeType: "audio/wav", buffer: v2 });
-  await panel.getByRole("button", { name: "Upload v2" }).click();
-  await expect(panel.getByRole("button", { name: "Upload v3" })).toBeVisible({ timeout: 30_000 });
+  await uploadNextVersion(page, 2, { name: "v2.wav", mimeType: "audio/wav", buffer: v2 });
+  await expect(page.getByRole("button", { name: /^Upload v3 of / })).toBeVisible({ timeout: 30_000 });
 
   expect(await adminMixSha256(songId)).toEqual([
     { version_number: 1, sha256: sha256(v1) },

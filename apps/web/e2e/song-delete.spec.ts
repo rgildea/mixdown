@@ -3,7 +3,7 @@ import { ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
 import { signIn } from "./mailpit";
 import { clientPage, engineerShares } from "./share";
 import { DEV2 } from "./users";
-import { PROJECT_URL } from "./projects";
+import { projectPathOf, songIdOf } from "./projects";
 
 // Delete a song (ADR 0016, #25): database first, then every object under the song's prefix in storage (RustFS
 // locally, the fixed dev values from .env.example). The "refused" tests call the Route Handler directly.
@@ -27,7 +27,6 @@ async function songObjects(songId: string): Promise<string[]> {
   return keys;
 }
 
-const songIdOf = (url: string) => new URL(url).pathname.split("/").pop()!;
 
 /** DELETE /api/songs/:id from the page, with its session, as the dialog does. */
 const callDelete = (page: Page, songId: string) =>
@@ -36,7 +35,7 @@ const callDelete = (page: Page, songId: string) =>
     return res.status;
   }, songId);
 
-test("the engineer deletes a song: it and its audio are gone, for the client too", async ({ page, browser }) => {
+test("the engineer deletes a track from its ⋯ menu: it and its audio are gone, for the client too", async ({ page, browser }) => {
   const title = `Delete me ${Date.now()}`;
   const { songUrl, sharePath } = await engineerShares(page, title);
   const songId = songIdOf(songUrl);
@@ -55,13 +54,12 @@ test("the engineer deletes a song: it and its audio are gone, for the client too
 
   expect((await songObjects(songId)).length).toBeGreaterThan(0);
 
-  // Reach the song in-app from its project page (client-side navigation), the usual path: the message must still show.
-  await page.getByRole("link", { name: /^← / }).click();
-  await expect(page).toHaveURL(PROJECT_URL);
-  const projectUrl = page.url();
-  await page.getByRole("table", { name: "Tracks" }).getByRole("link", { name: title }).click();
-  await expect(page).toHaveURL(songUrl);
-  await page.getByRole("button", { name: "Delete song…" }).click();
+  // From the track's ⋯ menu on its project page (#246); the page re-renders in place, and the message must still show.
+  await page.goto(songUrl);
+  const projectUrl = projectPathOf(songUrl);
+  const menu = page.getByRole("button", { name: `Actions for ${title}` });
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Delete track…" }).click();
   const dialog = page.getByRole("dialog", { name: `Delete ${title}?` });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByTestId("delete-counts")).toContainText("1 version");
@@ -70,7 +68,7 @@ test("the engineer deletes a song: it and its audio are gone, for the client too
   await expect(dialog.getByTestId("delete-counts")).not.toContainText("share link");
 
   // Only the exact title (case-sensitive, spaces around ignored) enables it.
-  const confirm = dialog.getByRole("button", { name: "Delete song" });
+  const confirm = dialog.getByRole("button", { name: "Delete track" });
   const field = dialog.getByLabel(/^Type .* to confirm$/);
   await expect(confirm).toBeDisabled();
   await field.fill(title.toLowerCase());
@@ -78,20 +76,21 @@ test("the engineer deletes a song: it and its audio are gone, for the client too
   // Esc closes without deleting.
   await field.press("Escape");
   await expect(dialog).toBeHidden();
-  await page.getByRole("button", { name: "Delete song…" }).click();
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Delete track…" }).click();
   await field.fill(`  ${title} `);
   await expect(confirm).toBeEnabled();
   await field.press("Enter");
 
   // Back on its project, now empty: deleting the last song keeps the project (ADR 0017).
-  await expect(page).toHaveURL(projectUrl);
+  await expect(page).toHaveURL(new RegExp(`${projectUrl}$`));
   await expect(page.getByText(`Deleted ${title}.`, { exact: true })).toBeVisible();
   await expect(page.getByText("No tracks yet")).toBeVisible();
   // Shown once: not on a later in-app visit, nor after a reload.
   await page.getByRole("link", { name: "Add track" }).click();
   await expect(page).toHaveURL(/\/tracks\/new$/);
   await page.getByRole("link", { name: /^← / }).click();
-  await expect(page).toHaveURL(projectUrl);
+  await expect(page).toHaveURL(new RegExp(`${projectUrl}$`));
   await expect(page.getByText("No tracks yet")).toBeVisible();
   await expect(page.getByText(`Deleted ${title}.`)).toHaveCount(0);
   await page.reload();
@@ -132,7 +131,8 @@ test("a client, another workspace and a cross-origin request can't delete a song
 
   // Still there, with its audio.
   await page.goto(songUrl);
-  await expect(page.getByRole("button", { name: "Delete song…" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Actions for Keep me / })).toBeVisible();
+  await expect(page.locator("audio")).toHaveCount(1);
   expect(await songObjects(songId)).toEqual(objects);
   await ctx.close();
   await ctx2.close();

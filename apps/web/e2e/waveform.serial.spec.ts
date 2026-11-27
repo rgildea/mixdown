@@ -6,11 +6,10 @@ import { signIn } from "./mailpit";
 import { wavHeader } from "./share";
 import { adminMixSha256, adminMixWaveform } from "./tamper";
 import { DEV } from "./users";
-import { openAddTrack } from "./projects";
+import { openAddTrack, TRACK_URL, songIdOf } from "./projects";
 
 // The main-thread budget below is a timing measurement, so it runs alone in the "serial" project
 // (playwright.config.ts), away from other workers' browsers (#163). Runner noise remains; see the budget (#173).
-const SONG_URL = /\/songs\/([0-9a-f-]{36})$/;
 
 test("a 300 MB WAV is scanned and hashed (#170) without freezing the tab", async ({ page }, testInfo) => {
   test.setTimeout(240_000);
@@ -46,7 +45,7 @@ test("a 300 MB WAV is scanned and hashed (#170) without freezing the tab", async
     .poll(
       async () => {
         maxGap = (await page.evaluate(() => (window as unknown as { maxGap?: number }).maxGap).catch(() => undefined)) ?? maxGap;
-        return SONG_URL.test(page.url());
+        return TRACK_URL.test(page.url());
       },
       { timeout: 200_000, intervals: [250] },
     )
@@ -58,7 +57,7 @@ test("a 300 MB WAV is scanned and hashed (#170) without freezing the tab", async
   // The slice size itself (a mid-sized regression this budget would miss) is pinned in unit/scan-audio.spec.ts.
   expect(maxGap).toBeLessThan(750);
 
-  const songId = SONG_URL.exec(page.url())![1];
+  const songId = songIdOf(page.url());
   const stored = await adminMixWaveform(songId);
   expect(stored.duration_ms).toBe(Math.round((dataBytes / 6 / 48000) * 1000));
   expect(stored.peaks).toHaveLength(2000);

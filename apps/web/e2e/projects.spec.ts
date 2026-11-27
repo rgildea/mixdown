@@ -2,13 +2,12 @@ import { expect, test, type Page } from "@playwright/test";
 import { ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
 import { signIn } from "./mailpit";
 import { wav } from "./share";
-import { newProject, PROJECT_URL } from "./projects";
+import { newProject, TRACK_URL } from "./projects";
 import { adminCountSongs, adminCreateSong, adminProjectSongs, decodeSession, publicAuth } from "./tamper";
 import { DEV, DEV2 } from "./users";
 
 // Projects (ADR 0017, #199): Projects replaces the song list, and every song is a track of a project.
 
-const SONG_URL = /\/songs\/[0-9a-f-]{36}$/;
 const tracks = (page: Page) => page.getByRole("table", { name: "Tracks" });
 const back = (page: Page) => page.getByRole("link", { name: /^← / });
 
@@ -17,7 +16,7 @@ async function addTrack(page: Page, title: string) {
   await page.getByLabel("Track title").fill(title);
   await page.getByLabel("Mix file").setInputFiles({ name: `${title}.wav`, mimeType: "audio/wav", buffer: wav(1) });
   await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(SONG_URL, { timeout: 30_000 });
+  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
 }
 
 test("create a project, add two tracks in order, and edit its details", async ({ page }) => {
@@ -35,12 +34,12 @@ test("create a project, add two tracks in order, and edit its details", async ({
   await expect(page.getByText(/goes in as track 01/)).toBeVisible();
   await back(page).click();
   await addTrack(page, "Headlights");
-  await expect(page.getByText(/Track 01 of/)).toHaveCount(0); // a single doesn't number its track
-  await back(page).click();
-  await expect(page).toHaveURL(path);
+  // Back on the project page with the track selected (#246); a single doesn't number its track or list a sheet.
+  await expect(page).toHaveURL(new RegExp(`${path}\\?song=`));
+  await expect(page.getByText(/Track 1 of/)).toHaveCount(0);
+  await expect(tracks(page)).toHaveCount(0);
   await addTrack(page, "Overpass");
-  await expect(page.getByText("Track 02 of 2")).toBeVisible();
-  await back(page).click();
+  await expect(page.getByText("Track 2 of 2")).toBeVisible();
 
   const rows = tracks(page).getByRole("row");
   await expect(rows.nth(1)).toContainText("01");
@@ -90,13 +89,10 @@ test("a single in one form: New project with a first track opens its song page",
   await page.getByLabel("Artist").fill("Mira Sol");
   await page.getByLabel("First track").setInputFiles({ name: "gold leaf.wav", mimeType: "audio/wav", buffer: wav(1) });
   await page.getByRole("button", { name: "Create project" }).click();
-  await expect(page).toHaveURL(SONG_URL, { timeout: 30_000 });
+  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
   await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible(); // the track takes the project title
-  await expect(page.getByText(/Mira Sol · Created/)).toBeVisible();
-  await back(page).click();
-  await expect(page).toHaveURL(PROJECT_URL);
   await expect(page.getByText("Mira Sol · 1 track")).toBeVisible();
-  await expect(tracks(page)).toContainText("gold leaf.wav");
+  await expect(page.getByRole("region", { name: "Mix" })).toContainText("gold leaf.wav");
 });
 
 test("a whitespace-only project title is rejected by the server", async ({ page }) => {
@@ -156,9 +152,7 @@ test("delete a project: its tracks and their audio go too", async ({ page }) => 
   await signIn(page, DEV);
   const path = await newProject(page, title);
   await addTrack(page, "One");
-  await back(page).click();
-  await addTrack(page, "Two");
-  await back(page).click();
+  await addTrack(page, "Two"); // each lands back on the project page (#246)
   const songIds = (await adminProjectSongs(path.split("/").pop()!)).map((s) => s.id);
   expect(songIds).toHaveLength(2);
   for (const id of songIds) expect((await songObjects(id)).length).toBeGreaterThan(0);

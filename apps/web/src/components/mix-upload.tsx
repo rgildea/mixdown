@@ -8,7 +8,7 @@ import type { Waveform } from "@/lib/waveform-rules";
 import { Field, cx } from "@/components/ui";
 import { createUploadUrl, finishUpload } from "@/app/songs/upload-actions";
 
-// Uploading a mix to a song, shared by the new-song form (v1) and the song page (v2, v3…, #113).
+// Uploading a mix to a song, shared by the new-project and Add track forms (v1) and the project page's track actions (v2, v3…, #113, #246).
 // Flow: ADR 0003 (hash → create URL → PUT straight to storage → finish). Waveform scan: ADR 0010.
 // SHA-256 (#170): hashed BEFORE the upload, because it is signed into the upload URL and storage checks the bytes
 // against it, so the hash the approval record quotes is storage's, not just the browser's word (ADR 0020).

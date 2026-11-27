@@ -30,7 +30,7 @@ export type Mix = {
   peaks: number[] | null;
   /** Per-slice loudness (LUFS), drawn instead of peaks when present (#65). */
   loudness: number[] | null;
-  /** The version's loudness and sample peak (#114): only sent for the studio's own song page. */
+  /** The version's loudness and sample peak (#114): only sent for the studio's own project page. */
   integrated_lufs?: number | null;
   sample_peak_dbfs?: number | null;
   created_at: string;
@@ -85,7 +85,7 @@ type Props = {
   /** The song's current version (#90): tagged in the picker, and what the client's link opens on. */
   currentVersionId: string;
   /**
-   * The studio's own song page: "Make vN current" (#90), and Resolve and Delete on every comment (ADR 0013).
+   * The studio's project page (#246): "Make vN current" (#90), and Resolve and Delete on every comment (ADR 0013).
    * Clients only see the tag, and actions on their own comments. The database enforces both.
    */
   canSetCurrent: boolean;
@@ -97,8 +97,10 @@ type Props = {
   commenter: Commenter;
   /** "primary" where commenting is the view's main action (the client's listen page). */
   postVariant: "primary" | "secondary";
-  /** Shown between the player and the comments: the client's track sheet on a project view (#20). */
+  /** Shown between the player and the comments: the track sheet on a project page (#20, #246). */
   between?: React.ReactNode;
+  /** Studio only (#246): a single's Upload and ⋯ menu, at the end of the player's top row. */
+  actions?: React.ReactNode;
   /** Studio only (#91): version numbers without a usable measurement, which keep loudness matching off. */
   unmeasured?: { unmeasured: number[]; silent: number[] };
   /** Where the playhead starts (`?t=` seconds, from a time in a change request), once the audio can seek. */
@@ -132,6 +134,7 @@ export function MixReview({
   commenter,
   postVariant,
   between,
+  actions,
   unmeasured,
   startMs,
 }: Props) {
@@ -340,11 +343,11 @@ export function MixReview({
   return (
     <>
       <Card aria-label="Mix" data-version-id={mix.id}>
-        {versions.length > 1 && (
+        {(versions.length > 1 || actions) && (
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-            <VersionSwitcher versions={versions} value={mix.id} currentId={currentId} onChange={switchTo} />
+            {versions.length > 1 && <VersionSwitcher versions={versions} value={mix.id} currentId={currentId} onChange={switchTo} />}
             {matchApplies && (
-              <Switch checked={matchOn} onCheckedChange={writeMatch} data-testid="match-loudness">
+              <Switch checked={matchOn} onCheckedChange={writeMatch} data-testid="match-loudness" className={actions ? "ml-auto" : undefined}>
                 Match loudness
                 <span
                   className={cx("font-mono text-xs font-medium", matchOn && !unmatched ? "text-accent-text" : "text-subtle")}
@@ -355,6 +358,7 @@ export function MixReview({
                 </span>
               </Switch>
             )}
+            {actions}
           </div>
         )}
         <div className="flex items-center justify-between gap-4">

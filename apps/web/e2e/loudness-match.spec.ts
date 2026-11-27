@@ -4,6 +4,7 @@ import { createProjectLink } from "./share";
 import { adminMixLoudness, isFinishUpload, tamperAction } from "./tamper";
 import { formatGainDb, matchGains } from "../src/lib/loudness-rules";
 import type { MatchedAudio } from "../src/components/use-loudness-match";
+import { uploadNextVersion } from "./projects";
 import { choose, DEV, matchSwitch, mixRegion, nodeGainDb, outputRms, play, sineWav, songWith, SONG_URL, versionPanel } from "./loudness-helpers";
 import { openAddTrack } from "./projects";
 
@@ -90,9 +91,8 @@ test("an unmeasured version turns matching off for the song, and the studio is t
   await page.getByRole("button", { name: "Add track and upload" }).click();
   await expect(page).toHaveURL(SONG_URL, { timeout: 30_000 });
   await page.unrouteAll({ behavior: "wait" });
-  await versionPanel(page).getByLabel("Mix for v2").setInputFiles({ name: "new.wav", mimeType: "audio/wav", buffer: sineWav(4, -6) });
-  await versionPanel(page).getByRole("button", { name: "Upload v2" }).click();
-  await expect(versionPanel(page).getByText("Uploaded new.wav.")).toBeVisible({ timeout: 30_000 });
+  await uploadNextVersion(page, 2, { name: "new.wav", mimeType: "audio/wav", buffer: sineWav(4, -6) });
+  await expect(versionPanel(page).getByRole("button", { name: /^Upload v3 of / })).toBeVisible({ timeout: 30_000 });
 
   await expect(matchSwitch(page)).toHaveCount(0);
   await expect(mixRegion(page).getByTestId("match-unmeasured")).toContainText("v1 was uploaded before loudness was measured");

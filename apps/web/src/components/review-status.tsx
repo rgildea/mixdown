@@ -1,6 +1,7 @@
 import { Fragment } from "react";
 import Link from "next/link";
 import { Tag } from "@/components/ui";
+import { trackHref } from "@/lib/project-rules";
 import { nameList, noteParts, type ProjectStatus, type TrackStatus } from "@/lib/review-rules";
 
 /** A track's review status (ADR 0020, #93): a tag plus who. The client's sheet after submitting, and the studio's pages. */
@@ -47,13 +48,15 @@ export function ProjectStatusTag({ status }: { status: ProjectStatus }) {
 
 /**
  * Open change requests on a track's current version, each with its track note (#93, option Y; studio view A): who
- * asked and what should change. Times in a note link to the track at that point.
+ * asked and what should change. Times in a note select the track on the project page at that point (#246).
  */
 export function ChangeRequests({
+  projectId,
   songId,
   requests,
   durationMs,
 }: {
+  projectId: string;
   songId: string;
   requests: readonly { name: string; note: string }[];
   durationMs: number | null;
@@ -68,7 +71,7 @@ export function ChangeRequests({
               "ms" in p ? (
                 <Link
                   key={j}
-                  href={`/songs/${songId}?t=${Math.floor(p.ms / 1000)}`}
+                  href={trackHref(projectId, songId, { t: Math.floor(p.ms / 1000) })}
                   className="font-mono text-accent-text underline decoration-accent-line underline-offset-4"
                 >
                   {p.text}

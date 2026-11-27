@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { clientPage, engineerShares } from "./share";
 import { adminSql } from "./tamper";
 import { DEV } from "./users";
+import { songIdOf } from "./projects";
 
 // Email the studio when a client comments (ADR 0014, #116), end to end against Mailpit. Serial: it drains the whole
 // outbox and clears the send log, so no other test may be posting comments meanwhile. The 10-minute window is
@@ -21,7 +22,7 @@ async function mailTo(email: string, subjectHas: string): Promise<Message[]> {
 test("a client's comments reach the engineer as one email after the window", async ({ page, browser }) => {
   const title = `Mail ${Date.now()}`;
   const { songUrl, sharePath } = await engineerShares(page, title);
-  const songId = new URL(songUrl).pathname.split("/").pop()!;
+  const songId = songIdOf(songUrl);
 
   // Nothing else in the outbox may go out in this test (other songs' rows from earlier runs).
   adminSql(`update private.email_outbox set sent_at = now(), last_error = 'e2e' where sent_at is null and song_id <> '${songId}';

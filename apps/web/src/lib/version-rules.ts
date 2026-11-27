@@ -33,7 +33,7 @@ export function versionFromKey(key: unknown, song: SongRef, ext: string): number
 }
 
 /**
- * The version a song page opens on (#87): `?v=N` when it names one of the song's versions, else the song's
+ * The version a track opens on (#87): `?v=N` when it names one of the song's versions, else the song's
  * current version (#90). Only a plain `N` counts (`3`, not `03`, `3.0` or `v3`); a repeated `?v=` uses the
  * first. Null only when the song has no versions.
  */

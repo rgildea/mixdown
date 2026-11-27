@@ -2,10 +2,16 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentWorkspace } from "@/lib/workspace";
-import { formatBytes } from "@/lib/upload-rules";
-import { currentVersion } from "@/lib/version-rules";
+import { formatDuration } from "@/lib/waveform-rules";
+import { currentVersion, latestVersion, nextVersionNumber, pickVersion } from "@/lib/version-rules";
 import { isUuid } from "@/lib/comment-rules";
-import { sortTracks, trackCount, trackNumber } from "@/lib/project-rules";
+import { pickStudioTrack, sortTracks, trackCount, trackHref, trackNumber } from "@/lib/project-rules";
+import { getSessionUser } from "@/lib/auth";
+import { presignPlayback } from "@/lib/r2";
+import { MixCard } from "@/components/mix-card";
+import { getCommenter, getSongComments } from "@/lib/comments";
+import { StudioSheet } from "./studio-sheet";
+import { TrackActionsBar, type TrackActionsProps } from "./track-actions";
 import { DeletedAlert } from "@/components/deleted-alert";
 import { StudioOnly } from "@/components/studio-only";
 import { ButtonLink } from "@/components/ui";
@@ -14,16 +20,18 @@ import { DeleteProject } from "./delete-project";
 import { SharePanel } from "./share-panel";
 import { siteUrl } from "@/lib/site-url";
 import { getReviewStatus } from "@/lib/reviews";
-import { Fragment } from "react";
-import { approvedCount, nameList, trackStatus } from "@/lib/review-rules";
+import { approvedCount, nameList, startAt, trackStatus } from "@/lib/review-rules";
 import { ChangeRequests, StatusCell } from "@/components/review-status";
 import { LocalDate } from "@/components/local-date";
 
-// A project and its tracks (#199, approved mockup): the track sheet, Add track (the page's one primary action), Edit
-// details and Delete. Studio members only: scoped to the user's own workspace, not just RLS, because a song guest can
-// read a project too (ADR 0017); a foreign project is simply not found.
-export default async function ProjectPage({ params }: PageProps<"/projects/[id]">) {
+// A project and its tracks (#199), reworked around one player (#246, mockup A): the selected track's player, the track
+// sheet beneath it (Upload vN and ⋯ on every row), then that track's comments, the latest review, sharing and Delete.
+// `?song=<id>` selects a track, `?v=N` a version of it (#87) and `?t=` a start time (#93); the old song page redirects
+// here. Add track stays the page's one primary action. Studio members only: scoped to the user's own workspace, not
+// just RLS, because a song guest can read a project too (ADR 0017); a foreign project is simply not found.
+export default async function ProjectPage({ params, searchParams }: PageProps<"/projects/[id]">) {
   const { id } = await params;
+  const { song: songParam, v, t: at } = await searchParams;
   if (!isUuid(id)) notFound();
 
   const workspace = await getCurrentWorkspace();
@@ -31,7 +39,7 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[id]"
   const { data: project, error } = await supabase
     .from("projects")
     .select(
-      "id, title, artist, project_studio_notes (client_name), songs!songs_project_fkey (id, title, position, created_at, current_version_id, mix_versions!mix_versions_song_id_fkey (id, version_number, original_filename, size_bytes, duration_ms), comments!comments_song_id_fkey (count))",
+      "id, title, artist, project_studio_notes (client_name), songs!songs_project_fkey (id, title, position, created_at, current_version_id, mix_versions!mix_versions_song_id_fkey (id, version_number, object_key, original_filename, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, created_at), comments!comments_song_id_fkey (count))",
     )
     .eq("id", id)
     .eq("workspace_id", workspace.id)
@@ -75,9 +83,67 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[id]"
   const reviewed = (action: string) =>
     (review?.review_actions ?? []).filter((a) => a.action === action).map((a) => titleOf.get(a.song_id) ?? "a deleted track");
 
+  // The selected track (#246): `?song=<id>`, any track of this project, even one with no mix yet; else the first with one.
+  const open = pickStudioTrack(
+    tracks.map((t) => ({ id: t.id, playable: t.mix_versions.length > 0 })),
+    songParam,
+  );
+  const song = open === -1 ? null : tracks[open];
+  const album = tracks.length > 1;
+  // `?v=N` opens that version (#87), else the track's current version (#90).
+  const mix = song ? pickVersion(song.mix_versions, v, song.current_version_id) : null;
+  const current = song ? currentVersion(song.mix_versions, song.current_version_id) : null;
+  // A fresh 1-hour signed URL on every request (ADR 0003): reloading restores playback.
+  const [audioUrl, songComments, user] = await Promise.all([
+    mix ? presignPlayback(mix.object_key) : null,
+    song && mix ? getSongComments(song.id) : {},
+    getSessionUser(),
+  ]);
+  const actionsFor = (t: (typeof tracks)[number]): Omit<TrackActionsProps, "projectId" | "songId" | "title"> => ({
+    nextVersion: nextVersionNumber(latestVersion(t.mix_versions)?.version_number),
+    versionCount: t.mix_versions.length,
+    commentCount: comments(t),
+  });
+
+  const sheet = album ? (
+    <StudioSheet
+      projectId={project.id}
+      selected={open}
+      tracks={tracks.map((t, i) => {
+        const cur = currentVersion(t.mix_versions, t.current_version_id);
+        const status = statusOf.get(t.id) ?? trackStatus(undefined);
+        const requests = requestsOf.get(t.id) ?? [];
+        const n = t.mix_versions.length;
+        return {
+          id: t.id,
+          title: t.title,
+          href: trackHref(project.id, t.id),
+          number: trackNumber(i),
+          sub: cur
+            ? [cur.duration_ms !== null && formatDuration(cur.duration_ms), n > 1 && `${n} versions`].filter(Boolean).join(" · ") ||
+              cur.original_filename
+            : "No mix yet",
+          playable: n > 0,
+          version: cur ? `v${cur.version_number}` : null,
+          comments: comments(t),
+          status: status.kind === "none" ? null : <StatusCell status={status} />,
+          requests:
+            requests.length > 0 ? (
+              <ChangeRequests projectId={project.id} songId={t.id} requests={requests} durationMs={cur?.duration_ms ?? null} />
+            ) : null,
+          actions: actionsFor(t),
+        };
+      })}
+    />
+  ) : null;
+  // A single has no sheet: its status and change requests go above the player, its actions into the player (mockup A).
+  const singleStatus = !album && song ? (statusOf.get(song.id) ?? trackStatus(undefined)) : null;
+  const singleRequests = !album && song ? (requestsOf.get(song.id) ?? []) : [];
+
   return (
     <main className="flex flex-col gap-6">
-      <DeletedAlert />
+      {/* Keyed by the track count: deleting a track from its ⋯ menu re-renders this page, and the alert reads on mount. */}
+      <DeletedAlert key={tracks.length} />
       {/* PageHeader's layout, written out: Edit details opens a <dialog>, which can't sit inside its meta <p>. */}
       <div className="flex items-end justify-between gap-4 max-sm:flex-col max-sm:items-start">
         <div className="flex flex-col gap-1">
@@ -104,80 +170,75 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[id]"
         </ButtonLink>
       </div>
 
-      {tracks.length === 0 ? (
+      {song && (album || song.title !== project.title || (singleStatus && singleStatus.kind !== "none")) && (
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2 className="text-heading font-semibold">
+            {album && <span className="mr-2.5 font-mono font-medium text-subtle">{trackNumber(open)}</span>}
+            {song.title}
+          </h2>
+          {album ? (
+            <span className="shrink-0 text-sm text-subtle">
+              Track {open + 1} of {tracks.length}
+            </span>
+          ) : (
+            singleStatus &&
+            singleStatus.kind !== "none" && (
+              <span className="flex flex-wrap items-center gap-1.5" data-testid="track-status">
+                <StatusCell status={singleStatus} />
+              </span>
+            )
+          )}
+        </div>
+      )}
+      {singleRequests.length > 0 && song && (
+        <ChangeRequests
+          projectId={project.id}
+          songId={song.id}
+          requests={singleRequests}
+          durationMs={current?.duration_ms ?? null}
+        />
+      )}
+
+      {!song ? (
         <section aria-label="Tracks" className="flex flex-col gap-1 rounded-card border border-dashed border-line-strong p-4">
           <h2 className="font-medium">No tracks yet</h2>
           <p className="text-sm text-subtle">Add the first track, or delete the project.</p>
         </section>
+      ) : mix && audioUrl ? (
+        <MixCard
+          // Another track starts a fresh player and composer.
+          key={song.id}
+          songId={song.id}
+          versions={song.mix_versions}
+          initialVersionId={mix.id}
+          currentVersionId={current?.id ?? mix.id}
+          canSetCurrent={true}
+          audioUrl={audioUrl}
+          comments={songComments}
+          commenter={await getCommenter(user)}
+          postVariant="secondary"
+          between={sheet}
+          actions={album ? undefined : <TrackActionsBar projectId={project.id} songId={song.id} title={song.title} {...actionsFor(song)} />}
+          startMs={startAt(at)} // `?t=81` opens at 1:21: times in a change request link here (#93)
+        />
       ) : (
-        <div className="overflow-hidden rounded-card border border-line bg-surface">
-          <table className="w-full table-fixed border-collapse text-left" aria-label="Tracks">
-            <thead className="bg-surface-sunken font-mono text-xs text-faint">
-              <tr className="border-b border-line">
-                <th scope="col" className="w-14 px-4 py-2 font-normal">TRK</th>
-                <th scope="col" className="px-4 py-2 font-normal">TITLE</th>
-                <th scope="col" className="w-24 px-4 py-2 font-normal">VERSION</th>
-                <th scope="col" className="w-[270px] px-4 py-2 font-normal max-sm:hidden">STATUS</th>
-                <th scope="col" className="w-28 px-4 py-2 font-normal max-sm:hidden">COMMENTS</th>
-              </tr>
-            </thead>
-            <tbody>
-              {tracks.map((t, i) => {
-                const current = currentVersion(t.mix_versions, t.current_version_id);
-                const status = statusOf.get(t.id) ?? trackStatus(undefined);
-                const requests = requestsOf.get(t.id) ?? [];
-                return (
-                  <Fragment key={t.id}>
-                  <tr aria-label={t.title} className="border-t border-line first:border-t-0 align-baseline">
-                    <td className="px-4 py-2.5 font-mono text-sm text-subtle">{trackNumber(i)}</td>
-                    <td className="min-w-0 px-4 py-2.5">
-                      <Link
-                        href={`/songs/${t.id}`}
-                        className="block truncate font-medium underline decoration-line-strong underline-offset-4 hover:decoration-line-active"
-                      >
-                        {t.title}
-                      </Link>
-                      <p className="truncate text-xs text-faint">
-                        {current ? `${current.original_filename} · ${formatBytes(current.size_bytes)}` : "No mix yet"}
-                      </p>
-                      {status.kind !== "none" && (
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5 sm:hidden">
-                          <StatusCell status={status} />
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-4 py-2.5 font-mono text-sm text-subtle">
-                      {current ? (
-                        <>
-                          v{current.version_number}
-                          {t.mix_versions.length > 1 && <span className="text-faint"> of {t.mix_versions.length}</span>}
-                        </>
-                      ) : (
-                        <span className="text-faint">—</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-2.5 max-sm:hidden" data-testid="track-status">
-                      <span className="flex flex-wrap items-center gap-1.5">
-                        <StatusCell status={status} />
-                      </span>
-                    </td>
-                    <td className="px-4 py-2.5 font-mono text-sm text-subtle max-sm:hidden">{comments(t)}</td>
-                  </tr>
-                  {requests.length > 0 && (
-                    // What the client asked to change on this version (option A, 2026-11-26): a to-do list per track.
-                    <tr aria-label={`Change requests on ${t.title}`}>
-                      <td className="max-sm:hidden" />
-                      <td colSpan={4} className="px-4 pb-3 max-sm:pl-4">
-                        <ChangeRequests songId={t.id} requests={requests} durationMs={current?.duration_ms ?? null} />
-                      </td>
-                    </tr>
-                  )}
-                  </Fragment>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <section
+            aria-label="Mix"
+            className="flex flex-col items-start gap-3 rounded-card border border-dashed border-line-strong p-4"
+          >
+            <div className="flex w-full flex-wrap items-start justify-between gap-3">
+              <div className="flex flex-col gap-1">
+                <h2 className="font-medium">No mix uploaded yet</h2>
+                <p className="text-sm text-subtle">
+                  Upload the first mix for {song.title}. Your client hears it as soon as it finishes.
+                </p>
+              </div>
+              <TrackActionsBar projectId={project.id} songId={song.id} title={song.title} {...actionsFor(song)} />
+            </div>
+          </section>
+          {sheet}
+        </>
       )}
 
       {review && (
