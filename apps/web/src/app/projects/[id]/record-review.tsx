@@ -199,8 +199,8 @@ export function RecordReview({
               Record this review for your client?
             </h2>
             <p className="text-sm text-muted">
-              {reviewSummary(counts).replace("Just your note", "Just their note")} It shows as recorded by you everywhere it
-              appears, including to your client.
+              {reviewSummary(counts).replace("Just your note", "Just their note")} Your studio sees it as recorded by you; your
+              client sees it as recorded by the studio.
             </p>
             {chosen.length > 0 && (
               <ul className="flex flex-col rounded-control border border-line text-sm" aria-label="Verdicts">

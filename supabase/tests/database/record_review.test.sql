@@ -1,7 +1,7 @@
 -- Recording a review on the client's behalf (ADR 0020, #178). Run: npm run db:test
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(20);
+select plan(22);
 
 select public.invite_user('alice@example.test');
 select public.invite_user('bob@example.test');
@@ -24,6 +24,21 @@ insert into public.share_links (project_id, token, created_by) values
   ('70000000-0000-0000-0000-000000000001', 'tok-record-xxxxxxxxxxxxxxxxxxxxxxxxxxxx', 'a1111111-1111-1111-1111-111111111111');
 insert into public.project_access (project_id, user_id, share_link_id)
   select project_id, 'c3333333-3333-3333-3333-333333333333', id from public.share_links;
+-- A track in Bob's studio, and one in another of Alice's projects: neither may ride on Night drive's review.
+insert into public.projects (id, workspace_id, created_by, title)
+  select '70000000-0000-0000-0000-0000000000b0'::uuid, workspace_id, user_id, 'Bob''s record'
+  from public.workspace_members where user_id = 'b2222222-2222-2222-2222-222222222222'
+  union all
+  select '70000000-0000-0000-0000-0000000000a2'::uuid, workspace_id, user_id, 'Day drive'
+  from public.workspace_members where user_id = 'a1111111-1111-1111-1111-111111111111';
+insert into public.songs (id, workspace_id, created_by, title, project_id)
+  select s.id::uuid, p.workspace_id, p.created_by, s.t, p.id
+  from (values ('71000000-0000-0000-0000-0000000000c0', 'C', '70000000-0000-0000-0000-0000000000b0'),
+               ('71000000-0000-0000-0000-0000000000d0', 'D', '70000000-0000-0000-0000-0000000000a2')) s(id, t, pid)
+  join public.projects p on p.id = s.pid::uuid;
+insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, mime_type, size_bytes, created_by) values
+  ('72000000-0000-0000-0000-0000000000c1', '71000000-0000-0000-0000-0000000000c0', 1, 'k/c1.wav', 'c.wav', 'audio/wav', 10, 'b2222222-2222-2222-2222-222222222222'),
+  ('72000000-0000-0000-0000-0000000000d1', '71000000-0000-0000-0000-0000000000d0', 1, 'k/d1.wav', 'd.wav', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');
 
 create function pg_temp.login_as(uid uuid) returns void language sql as $$
   select set_config('role', 'authenticated', true),
@@ -63,6 +78,12 @@ select throws_ok($$ select public.record_review_for_client('70000000-0000-0000-0
 select throws_ok($$ select public.record_review_for_client('70000000-0000-0000-0000-000000000001',
   '[{"song_id": "71000000-0000-0000-0000-00000000000a", "version_id": "72000000-0000-0000-0000-0000000000b1", "verdict": "approve"}]',
   null, 'J.M.', null) $$, 'MX409', null, 'only the current version can be recorded');
+select throws_ok($$ select public.record_review_for_client('70000000-0000-0000-0000-000000000001',
+  '[{"song_id": "71000000-0000-0000-0000-0000000000c0", "version_id": "72000000-0000-0000-0000-0000000000c1", "verdict": "approve"}]',
+  null, 'J.M.', null) $$, '42501', null, 'a track from another studio can''t be recorded under your project');
+select throws_ok($$ select public.record_review_for_client('70000000-0000-0000-0000-000000000001',
+  '[{"song_id": "71000000-0000-0000-0000-0000000000d0", "version_id": "72000000-0000-0000-0000-0000000000d1", "verdict": "approve"}]',
+  null, 'J.M.', null) $$, '42501', null, 'a track from another of your projects can''t be recorded under this one');
 reset role;
 select is((select count(*)::int from public.review_submissions), 0, 'refused recordings write nothing');
 

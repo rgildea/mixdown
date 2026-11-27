@@ -106,11 +106,17 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     const cur = currentVersion(t.mix_versions, t.current_version_id);
     return cur ? [{ id: t.id, number: trackNumber(i), title: t.title, versionId: cur.id, versionNumber: cur.version_number }] : [];
   });
-  // Who recorded the latest review: one engineer per studio today, so it's this user or, failing that, "the studio".
+  // Who recorded the latest review: this user's own name, else the label project_review_status gives members for the
+  // same client's verdicts (recorder_label), so the card and the track statuses agree.
+  const statusLabel = (name: string) =>
+    statusRows.flatMap((r) => [
+      ...(r.approved_by === name && r.approved_recorder ? [r.approved_recorder] : []),
+      ...(r.requests ?? []).filter((q) => q.name === name && q.recorder).map((q) => q.recorder!),
+    ])[0];
   const recorder = review?.recorded_by
     ? review.recorded_by === user?.id
       ? ((await supabase.from("profiles").select("display_name").eq("user_id", user.id).maybeSingle()).data?.display_name ?? "you")
-      : "the studio"
+      : (statusLabel(review.display_name) ?? "the studio")
     : null;
   const actionsFor = (t: (typeof tracks)[number]): Omit<TrackActionsProps, "projectId" | "songId" | "title"> => ({
     nextVersion: nextVersionNumber(latestVersion(t.mix_versions)?.version_number),
