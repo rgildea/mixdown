@@ -228,6 +228,41 @@ test("a row's upload keeps its progress, error and Try again while the engineer 
   await expect(rowB.getByRole("button", { name: `Upload v3 of ${b}` })).toBeVisible();
 });
 
+test("a row's upload that finishes while the engineer is on Add track leaves them there", async ({ page }) => {
+  const stamp = Date.now();
+  await signIn(page, DEV);
+  const path = await newProject(page, `Away ${stamp}`);
+  const a = `Alpha ${stamp}`, b = `Bravo ${stamp}`;
+  await addTrack(page, path, a, 2);
+  await addTrack(page, path, b, 2);
+  await page.goto(path);
+
+  let release!: () => void;
+  const stalled = new Promise<void>((r) => (release = r));
+  await page.route("http://127.0.0.1:55340/**", async (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    await stalled;
+    await route.continue();
+  });
+  await uploadNextVersion(page, 2, { name: "bravo v2.wav", mimeType: "audio/wav", buffer: wav(2) }, b);
+  await expect(sheet(page).getByRole("row", { name: b, exact: true })).toContainText("Uploading…", { timeout: 15_000 });
+
+  // Add track is in the same layout, so the upload carries on; when it's saved, the form stays put.
+  await page.getByRole("link", { name: "Add track" }).click();
+  await expect(page).toHaveURL(`${path}/tracks/new`);
+  await page.getByLabel("Title").fill(`Charlie ${stamp}`);
+  const saved = page.waitForResponse((r) => r.request().method() === "POST" && r.url().includes(path), { timeout: 30_000 });
+  release();
+  await saved;
+  await page.waitForTimeout(1_000); // a navigation would start right after the save
+  await expect(page).toHaveURL(`${path}/tracks/new`);
+  await expect(page.getByLabel("Title")).toHaveValue(`Charlie ${stamp}`);
+  await page.unroute("http://127.0.0.1:55340/**");
+
+  await page.goto(path);
+  await expect(sheet(page).getByRole("row", { name: b, exact: true })).toContainText("v2");
+});
+
 test("the old song page keeps ?v and ?t, and change-request times select the track there", async ({ page }) => {
   await signIn(page, DEV);
   const url = await uploadSong(page, `Old link ${Date.now()}`);

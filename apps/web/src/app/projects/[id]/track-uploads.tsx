@@ -23,12 +23,16 @@ type Uploads = {
   reset: (songId: string) => void;
 };
 
+/** The page and its selected track. */
+const here = () => `${window.location.pathname}?song=${new URLSearchParams(window.location.search).get("song") ?? ""}`;
+
 const UploadsContext = createContext<Uploads | null>(null);
 
 /**
  * The project page's per-track uploads (#246), held in its layout so they outlive the page's rows. The track sheet sits
  * inside the player, which remounts on every track switch and every new version, so an upload's progress, error and
- * "Try again" kept in a row would vanish mid-upload. Leaving the project (e.g. for Projects) cancels them.
+ * "Try again" kept in a row would vanish mid-upload. They carry on through Add track (also in this layout); leaving the
+ * project (e.g. for Projects) cancels them.
  */
 export function TrackUploads({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -69,12 +73,13 @@ export function TrackUploads({ children }: { children: ReactNode }) {
   async function send(projectId: string, songId: string, file: File, next: number) {
     attempted.current.set(songId, next);
     patch(songId, { file });
-    // Where the engineer was when it started: if they've since moved on, a finished upload doesn't pull them back.
-    const from = window.location.search;
+    // Where the engineer was when it started (page and selected track; not ?v or ?t): if they've since moved on, to
+    // another track or to Add track (also in this layout), a finished upload doesn't pull them back.
+    const from = here();
     if (!(await uploaderFor(songId).upload(songId, file))) return;
     patch(songId, IDLE);
     // Open the track on its new current version: drop any ?v=N (#87), then re-render with fresh data.
-    if (window.location.search === from) router.replace(trackHref(projectId, songId));
+    if (here() === from && window.location.pathname === `/projects/${projectId}`) router.replace(trackHref(projectId, songId));
     router.refresh();
   }
 
