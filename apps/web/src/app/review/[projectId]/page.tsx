@@ -6,6 +6,7 @@ import { presignPlayback } from "@/lib/r2";
 import { MixCard } from "@/components/mix-card";
 import { getCommenter, getSongComments } from "@/lib/comments";
 import { EmptyState, Wordmark } from "@/components/ui";
+import { BetaFooter } from "@/components/terms-note";
 import { currentVersion, pickVersion } from "@/lib/version-rules";
 import { pickTrack, sortTracks, trackCount, trackNumber } from "@/lib/project-rules";
 import { isUuid } from "@/lib/comment-rules";
@@ -130,6 +131,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
           {sheet}
         </>
       )}
+      <BetaFooter />
     </main>
   );
 }

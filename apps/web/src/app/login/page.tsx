@@ -1,4 +1,5 @@
 import { Alert } from "@/components/ui";
+import { TermsNote } from "@/components/terms-note";
 import { LoginForm } from "./login-form";
 
 const LINK_ERROR = "That sign-in link is invalid or has expired. Request a new one.";
@@ -11,6 +12,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
       <h1 className="text-title font-semibold">Sign in to Mixdown</h1>
       {error && <Alert tone="danger">{LINK_ERROR}</Alert>}
       <LoginForm next={typeof next === "string" ? next : undefined} />
+      <TermsNote action="signing in" />
     </main>
   );
 }
