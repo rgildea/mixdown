@@ -4,6 +4,8 @@ import {
   endSentence,
   approveAll,
   approvedCount,
+  arrivedPhrase,
+  parseRecordedReview,
   canApproveAll,
   EMPTY_REVIEW,
   insertTime,
@@ -166,10 +168,11 @@ test("trackStatus: Approved wins, then changes requested, then in review", () =>
   expect(trackStatus(undefined)).toEqual({ kind: "none" });
   expect(trackStatus(row({ current_version_id: null }))).toEqual({ kind: "none" });
   expect(trackStatus(row({}))).toEqual({ kind: "review", approvedVersion: null, currentVersion: 2 });
-  expect(trackStatus(row({ requested_by: ["K.", "K.", "J."] }))).toEqual({ kind: "changes", requestedBy: ["K.", "J."] });
+  expect(trackStatus(row({ requested_by: ["K.", "K.", "J."] }))).toEqual({ kind: "changes", requestedBy: ["K.", "J."], recordedBy: null });
   expect(trackStatus(row({ approved_by: "J.", also_approved: ["K."], requested_by: ["L."], approved_version_number: 2 }))).toEqual({
     kind: "approved",
     by: "J.",
+    recordedBy: null,
     also: ["K."],
     requestedBy: ["L."],
   });
@@ -249,4 +252,47 @@ test("startAt: ?t= in whole seconds", () => {
   expect(startAt("0")).toBeNull();
   for (const t of ["", "-5", "1.5", "1e3", "123456", "abc"]) expect(startAt(t)).toBeNull();
   expect(startAt(["81", "90"])).toBeNull();
+});
+
+test("trackStatus: who recorded it for the client (#178)", () => {
+  expect(trackStatus(row({ approved_by: "J.M.", approved_recorder: "R.G." }))).toMatchObject({ kind: "approved", by: "J.M.", recordedBy: "R.G." });
+  expect(trackStatus(row({ approved_by: "J.M.", approved_recorder: null }))).toMatchObject({ recordedBy: null });
+  // Change requests: a recorder only when every request was recorded by the same one.
+  const req = (recorder: string | null) => ({ name: "J.M.", note: "Louder", recorder });
+  expect(trackStatus(row({ requested_by: ["J.M."], requests: [req("R.G.")] }))).toMatchObject({ kind: "changes", recordedBy: "R.G." });
+  expect(trackStatus(row({ requested_by: ["J.M.", "K."], requests: [req("R.G."), req("R.G.")] }))).toMatchObject({ recordedBy: "R.G." });
+  expect(trackStatus(row({ requested_by: ["J.M.", "K."], requests: [req("R.G."), req(null)] }))).toMatchObject({ recordedBy: null });
+  expect(trackStatus(row({ requested_by: ["J.M.", "K."], requests: [req("R.G."), req("the studio")] }))).toMatchObject({ recordedBy: null });
+  expect(trackStatus(row({ requested_by: ["J.M."], requests: null }))).toMatchObject({ recordedBy: null });
+});
+
+test("parseRecordedReview: the client's review plus how it arrived (#178)", () => {
+  const verdicts = [{ songId: S1, versionId: V1, verdict: "approve" }];
+  expect(parseRecordedReview({ verdicts, note: " Great ", clientName: " J.M. ", arrivedVia: "email" })).toEqual({
+    ok: true,
+    value: { verdicts: [{ songId: S1, versionId: V1, verdict: "approve" }], note: "Great", name: "J.M.", arrivedVia: "email" },
+  });
+  expect(parseRecordedReview({ verdicts, clientName: "J.M." })).toMatchObject({ ok: true, value: { arrivedVia: null, note: null } });
+  expect(parseRecordedReview({ verdicts, clientName: "J.M.", arrivedVia: null })).toMatchObject({ ok: true });
+  expect(parseRecordedReview({ verdicts, clientName: "J.M.", arrivedVia: "fax" })).toEqual({ ok: false, error: "Invalid review." });
+  expect(parseRecordedReview({ verdicts, clientName: "   " })).toEqual({ ok: false, error: "Enter your client's name." });
+  expect(parseRecordedReview({ verdicts })).toEqual({ ok: false, error: "Enter your client's name." });
+  expect(parseRecordedReview({ verdicts, clientName: "x".repeat(81) })).toEqual({ ok: false, error: "The name must be 80 characters or fewer." });
+  // A `name` field can't stand in for the client's name.
+  expect(parseRecordedReview({ verdicts, name: "J.M." })).toEqual({ ok: false, error: "Enter your client's name." });
+  // The client's review rules still hold.
+  expect(parseRecordedReview({ verdicts: [{ songId: S2, versionId: V2, verdict: "request_changes" }], clientName: "J.M." })).toEqual({
+    ok: false,
+    error: TRACK_NOTE_MISSING,
+  });
+  expect(parseRecordedReview({ verdicts: [], clientName: "J.M." })).toEqual({ ok: false, error: EMPTY_REVIEW });
+  expect(parseRecordedReview(null)).toEqual({ ok: false, error: "Enter your client's name." });
+});
+
+test("arrivedPhrase", () => {
+  expect(arrivedPhrase("email")).toBe("by email");
+  expect(arrivedPhrase("in_person")).toBe("in person");
+  expect(arrivedPhrase("call")).toBe("on a call");
+  expect(arrivedPhrase(null)).toBe(null);
+  expect(arrivedPhrase("fax")).toBe(null);
 });

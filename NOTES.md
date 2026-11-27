@@ -1306,3 +1306,16 @@ covers approval emails). #169 and #93 note that new tables need explicit grants 
   `/s/` and `/review/` (the approver link was dropped with #169).
 - **Built:** `src/app/terms/page.tsx` (static), version and date in `src/lib/terms.ts` for #146's acceptance records,
   `TermsNote` and `BetaFooter` in `src/components/terms-note.tsx`. Nothing is recorded on acceptance (out of scope).
+
+### 2026-11-27: record a review for the client (#178)
+- **Asked (Ryan):** after #222, his milestone order is #178 then #171. Mockups A (full review, the client's own
+  controls, then a confirm step with the client's name, how it arrived and a tick) and B (approvals only); Ryan picked A.
+- **Built:** `record_review_for_client` (member of the project's studio only, `recorded_by` on every row, a live recorded
+  approval for the same client name isn't added twice), `review_submissions.arrived_via`, and `project_review_status`
+  now says who recorded an approval or change request ("the studio" to guests) and gives members the live approvals to
+  withdraw. UI: "Record client review…" next to Add track, "J.M. · recorded by R.G." in the sheet and Latest review card,
+  "Withdraw J.M.'s approval…" in a track's ⋯ menu. `VerdictToggle` moved to `src/components/` to share it.
+- **AI got wrong:** the first status column was named `approved_recorded_by`, which tripped #93's pgTAP check that the
+  guest read never returns `recorded_by` (a regex on the result). Renamed to `approved_recorder` rather than weaken it.
+- **Decided (AI, common default):** the Latest review card names the recorder from the signed-in user's own profile
+  (profiles are readable only by their owner; one engineer per studio today), else "the studio".

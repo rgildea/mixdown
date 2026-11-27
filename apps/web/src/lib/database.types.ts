@@ -171,14 +171,14 @@ isOneToOne: true
                   ]
                 },"review_submissions": {
                   Row: {
-                    "actor_id": string,"created_at": string,"display_name": string,"id": string,"note": string | null,"project_id": string,"recorded_by": string | null
+                    "actor_id": string,"arrived_via": string | null,"created_at": string,"display_name": string,"id": string,"note": string | null,"project_id": string,"recorded_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "actor_id": string,"created_at"?: string,"display_name": string,"id"?: string,"note"?: string | null,"project_id": string,"recorded_by"?: string | null
+                    "actor_id": string,"arrived_via"?: string | null,"created_at"?: string,"display_name": string,"id"?: string,"note"?: string | null,"project_id": string,"recorded_by"?: string | null
                   }
                   Update: {
-                    "actor_id"?: string,"created_at"?: string,"display_name"?: string,"id"?: string,"note"?: string | null,"project_id"?: string,"recorded_by"?: string | null
+                    "actor_id"?: string,"arrived_via"?: string | null,"created_at"?: string,"display_name"?: string,"id"?: string,"note"?: string | null,"project_id"?: string,"recorded_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -348,8 +348,11 @@ isOneToOne: false
                            },
 "project_review_status":
 { Args: { "p_project_id": string }; Returns: {
-              "also_approved": (string)[],"approved_by": string,"approved_version_number": number,"current_version_id": string,"current_version_number": number,"my_approval_id": string,"requested_by": (string)[],"requests": Json,"song_id": string
+              "also_approved": (string)[],"approved_by": string,"approved_recorder": string,"approved_version_number": number,"current_version_id": string,"current_version_number": number,"live_approvals": Json,"my_approval_id": string,"requested_by": (string)[],"requests": Json,"song_id": string
             }[]
+                           },
+"record_review_for_client":
+{ Args: { "p_arrived_via": string,"p_client_name": string,"p_note": string,"p_project_id": string,"p_verdicts": Json }; Returns: string
                            },
 "redeem_share_link":
 { Args: { "link_token": string }; Returns: string

@@ -1,0 +1,121 @@
+import { expect, test, type Page } from "@playwright/test";
+import { signIn } from "./mailpit";
+import { clientPage, wav } from "./share";
+import { newProject, TRACK_URL } from "./projects";
+import { adminAddVersion, adminCreateSong, decodeSession, publicAuth } from "./tamper";
+import { DEV } from "./users";
+
+// Record a review on the client's behalf (#178, ADR 0020, mockup A): the studio records what the client said outside
+// Mixdown, it shows as "recorded by …" to the studio and "recorded by the studio" to the client, and the studio can
+// withdraw an approval at the client's request. The tamper test proves the server refuses a guest.
+
+const sheet = (page: Page) => page.getByRole("table", { name: "Tracks" });
+const studioRow = (page: Page, title: string) => sheet(page).getByRole("row", { name: title, exact: true });
+
+async function addTrack(page: Page, projectPath: string, title: string) {
+  await page.goto(`${projectPath}/tracks/new`);
+  await page.getByLabel("Title").fill(title);
+  await page.getByLabel("Mix").setInputFiles({ name: `${title}.wav`, mimeType: "audio/wav", buffer: wav(4) });
+  await page.getByRole("button", { name: "Add track and upload" }).click();
+  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+}
+
+test("the studio records a client's review, the client sees it, and the studio withdraws an approval", async ({ page, browser }) => {
+  test.slow(); // two uploads and two browsers
+  const stamp = Date.now();
+  const a = `Headlights ${stamp}`;
+  const b = `Overpass ${stamp}`;
+  await signIn(page, DEV);
+  const projectPath = await newProject(page, `Recorded ${stamp}`, { client: "J.M." });
+  await addTrack(page, projectPath, a);
+  await addTrack(page, projectPath, b);
+  await page.goto(projectPath);
+
+  // Step 1: the client's verdicts. A change request needs its note before Next.
+  await page.getByRole("button", { name: "Record client review…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Record a review for your client" });
+  await dialog.getByRole("group", { name: `Client's review of ${a}` }).getByRole("button", { name: "Approve", exact: true }).click();
+  await dialog.getByRole("group", { name: `Client's review of ${b}` }).getByRole("button", { name: "Request changes" }).click();
+  await dialog.getByRole("button", { name: "Next" }).click();
+  await expect(dialog.getByText("Say what should change on each track marked Request changes.")).toBeVisible();
+  await dialog.getByLabel(`What should change on ${b}?`).fill("Vocal a touch louder in the last chorus.");
+  await dialog.getByLabel(/Their note/).fill("Sounds great, just the vocal.");
+  await dialog.getByRole("button", { name: "Next" }).click();
+
+  // Step 2: the client's name comes from the project; Record needs the tick.
+  const confirm = page.getByRole("dialog", { name: "Record this review for your client?" });
+  await expect(confirm.getByText("Approve 1, request changes on 1.")).toBeVisible();
+  await expect(confirm.getByLabel("Client's name")).toHaveValue("J.M.");
+  await confirm.getByRole("button", { name: "Email" }).click();
+  await expect(confirm.getByRole("button", { name: "Record review" })).toBeDisabled();
+  await confirm.getByLabel(/gave this review outside Mixdown/).check();
+  await confirm.getByRole("button", { name: "Record review" }).click();
+  await expect(confirm).toBeHidden();
+
+  // The studio sees who recorded it, and how it arrived.
+  await expect(studioRow(page, a).getByTestId("track-status")).toContainText("Approved");
+  await expect(studioRow(page, a).getByTestId("track-status")).toContainText(/J\.M\. · recorded by \S/);
+  await expect(studioRow(page, b).getByTestId("track-status")).toContainText("Changes requested");
+  const latest = page.getByRole("region", { name: "Latest review" });
+  await expect(latest).toContainText("recorded by");
+  await expect(latest).toContainText("by email");
+  await expect(latest).toContainText("Sounds great, just the vocal.");
+  await expect(latest).toContainText("who reviewed outside Mixdown");
+
+  // The client sees it was recorded by the studio, never by whom.
+  const panel = page.getByRole("region", { name: "Share with client" });
+  await panel.getByRole("button", { name: "Create share link" }).click();
+  const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
+  const guest = await clientPage(browser);
+  await guest.page.goto(sharePath);
+  await guest.page.getByRole("button", { name: "Listen" }).click();
+  await expect(sheet(guest.page).getByRole("row", { name: a, exact: true })).toContainText("Approved by J.M., recorded by the studio");
+  await expect(sheet(guest.page).getByRole("row", { name: b, exact: true })).toContainText("recorded by the studio");
+
+  // The studio withdraws A's approval at the client's request: A goes back to In review.
+  await page.reload();
+  await studioRow(page, a).getByRole("button", { name: `Actions for ${a}` }).click();
+  await page.getByRole("menuitem", { name: "Withdraw J.M.'s approval…" }).click();
+  const withdraw = page.getByRole("dialog", { name: `Withdraw J.M.'s approval of ${a}?` });
+  await withdraw.getByRole("button", { name: "Withdraw approval" }).click();
+  await expect(withdraw).toBeHidden();
+  await expect(studioRow(page, a).getByTestId("track-status")).toContainText("In review");
+  await guest.ctx.close();
+});
+
+test("tamper: a guest with the link can't record a review for the client (raw API)", async ({ page, browser }) => {
+  const shared = await adminCreateSong(DEV, `Tamper record ${Date.now()}`);
+  await adminAddVersion(DEV, shared.id, 1);
+  await signIn(page, DEV);
+  await page.goto(`/projects/${shared.project_id}`);
+  const panel = page.getByRole("region", { name: "Share with client" });
+  await panel.getByRole("button", { name: "Create share link" }).click();
+  const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
+
+  const { ctx, page: client } = await clientPage(browser);
+  await client.goto(sharePath);
+  await client.getByRole("button", { name: "Listen" }).click();
+  await expect(client).toHaveURL(/\/review\//);
+  const { auth, anon } = publicAuth();
+  const rest = auth.replace(/\/auth\/v1$/, "/rest/v1");
+  const record = (token: string | undefined) =>
+    fetch(`${rest}/rpc/record_review_for_client`, {
+      method: "POST",
+      headers: { apikey: anon, Authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        p_project_id: shared.project_id,
+        p_verdicts: [{ song_id: shared.id, version_id: crypto.randomUUID(), verdict: "approve" }],
+        p_note: "",
+        p_client_name: "J.M.",
+        p_arrived_via: "",
+      }),
+    });
+  // The guest's own session is refused before any version check.
+  const asGuest = await record(decodeSession(await ctx.cookies())?.access_token);
+  expect(asGuest.status).toBe(403);
+  expect(((await asGuest.json()) as { code: string }).code).toBe("42501");
+  // Positive control: the engineer's session reaches it (a made-up version is stale, not denied).
+  const asStudio = await record(decodeSession(await page.context().cookies())?.access_token);
+  expect(((await asStudio.json()) as { code: string }).code).toBe("MX409");
+  await ctx.close();
+});

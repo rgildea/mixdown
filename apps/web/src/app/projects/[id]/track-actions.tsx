@@ -5,6 +5,7 @@ import { Button, ErrorText, Menu } from "@/components/ui";
 import { UploadStatus, isBusy } from "@/components/mix-upload";
 import { ACCEPT_ATTR, checkUpload } from "@/lib/upload-rules";
 import { DeleteTrackDialog, type DeleteTrackHandle } from "./delete-track";
+import { WithdrawApprovalDialog, type WithdrawApprovalHandle } from "./withdraw-approval";
 import { useTrackUpload } from "./track-uploads";
 
 export type TrackActionsProps = {
@@ -15,6 +16,8 @@ export type TrackActionsProps = {
   nextVersion: number;
   versionCount: number;
   commentCount: number;
+  /** Live approvals of the current version, to withdraw one at the client's request (#178). */
+  approvals?: { id: string; name: string }[];
 };
 
 const UploadIcon = () => (
@@ -25,17 +28,18 @@ const UploadIcon = () => (
 
 /**
  * A track's actions on the studio's project page (#246, mockup A): "Upload vN" (or "Upload mix" for a track with none
- * yet), a ⋯ menu (Upload, Delete track), and the upload's progress. Picking a file starts the upload straight away
+ * yet), a ⋯ menu (Upload, Withdraw an approval (#178), Delete track), and the upload's progress. Picking a file starts the upload straight away
  * (#113's flow: the number is claimed by the server); when it's saved, the page opens that track on its new version.
  * Returns the pieces so the track sheet's row and a single's player header can place them.
  */
-export function useTrackActions({ projectId, songId, title, nextVersion, versionCount, commentCount }: TrackActionsProps) {
+export function useTrackActions({ projectId, songId, title, nextVersion, versionCount, commentCount, approvals = [] }: TrackActionsProps) {
   // The upload itself lives in the project layout (track-uploads.tsx): this row remounts with the player.
   const { phase, file, floor, send, reset } = useTrackUpload(songId);
   const busy = isBusy(phase);
   const [pickError, setPickError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const deleteRef = useRef<DeleteTrackHandle>(null);
+  const withdrawRef = useRef<WithdrawApprovalHandle>(null);
   // After losing a race for v{n}, the button shows the number "Try again" will get; fresh data catches up with it.
   const next = Math.max(nextVersion, floor);
   const label = next === 1 ? "Upload mix" : `Upload v${next}`;
@@ -60,6 +64,7 @@ export function useTrackActions({ projectId, songId, title, nextVersion, version
       label={`Actions for ${title}`}
       items={[
         { label: `${label}…`, onSelect: pick, disabled: busy },
+        ...approvals.map((a) => ({ label: `Withdraw ${a.name}'s approval…`, onSelect: () => withdrawRef.current?.open(a) })),
         { label: "Delete track…", onSelect: () => deleteRef.current?.open(), danger: true, disabled: busy },
       ]}
     />
@@ -106,6 +111,7 @@ export function useTrackActions({ projectId, songId, title, nextVersion, version
           start(f);
         }}
       />
+      <WithdrawApprovalDialog ref={withdrawRef} projectId={projectId} title={title} />
       <DeleteTrackDialog
         ref={deleteRef}
         songId={songId}

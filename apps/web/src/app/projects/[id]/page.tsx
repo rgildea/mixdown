@@ -20,7 +20,8 @@ import { DeleteProject } from "./delete-project";
 import { SharePanel } from "./share-panel";
 import { siteUrl } from "@/lib/site-url";
 import { getReviewStatus } from "@/lib/reviews";
-import { approvedCount, nameList, startAt, trackStatus } from "@/lib/review-rules";
+import { approvedCount, arrivedPhrase, nameList, startAt, trackStatus } from "@/lib/review-rules";
+import { RecordReview } from "./record-review";
 import { ChangeRequests, StatusCell } from "@/components/review-status";
 import { LocalDate } from "@/components/local-date";
 
@@ -68,7 +69,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     getReviewStatus(project.id),
     supabase
       .from("review_submissions")
-      .select("id, note, display_name, created_at, review_actions (song_id, action)")
+      .select("id, note, display_name, created_at, recorded_by, arrived_via, review_actions (song_id, action)")
       .eq("project_id", project.id)
       .order("created_at", { ascending: false })
       .limit(1)
@@ -77,6 +78,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   if (latest.error) throw latest.error;
   const statusOf = new Map(statusRows.map((r) => [r.song_id, trackStatus(r)]));
   const requestsOf = new Map(statusRows.map((r) => [r.song_id, r.requests ?? []]));
+  const approvalsOf = new Map(statusRows.map((r) => [r.song_id, r.live_approvals ?? []]));
   const approved = approvedCount(tracks.map((t) => statusOf.get(t.id) ?? trackStatus(undefined)));
   const review = latest.data;
   const titleOf = new Map(tracks.map((t) => [t.id, t.title]));
@@ -99,10 +101,22 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     song && mix ? getSongComments(song.id) : {},
     getSessionUser(),
   ]);
+  // Tracks a recorded review can cover (#178): those with a current version.
+  const recordable = tracks.flatMap((t, i) => {
+    const cur = currentVersion(t.mix_versions, t.current_version_id);
+    return cur ? [{ id: t.id, number: trackNumber(i), title: t.title, versionId: cur.id, versionNumber: cur.version_number }] : [];
+  });
+  // Who recorded the latest review: one engineer per studio today, so it's this user or, failing that, "the studio".
+  const recorder = review?.recorded_by
+    ? review.recorded_by === user?.id
+      ? ((await supabase.from("profiles").select("display_name").eq("user_id", user.id).maybeSingle()).data?.display_name ?? "you")
+      : "the studio"
+    : null;
   const actionsFor = (t: (typeof tracks)[number]): Omit<TrackActionsProps, "projectId" | "songId" | "title"> => ({
     nextVersion: nextVersionNumber(latestVersion(t.mix_versions)?.version_number),
     versionCount: t.mix_versions.length,
     commentCount: comments(t),
+    approvals: approvalsOf.get(t.id) ?? [],
   });
 
   const sheet = album ? (
@@ -165,9 +179,12 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             <EditDetails projectId={project.id} title={project.title} artist={project.artist} clientName={clientName} />
           </div>
         </div>
-        <ButtonLink href={`/projects/${project.id}/tracks/new`} variant="primary">
-          Add track
-        </ButtonLink>
+        <div className="flex flex-wrap gap-2">
+          {recordable.length > 0 && <RecordReview projectId={project.id} tracks={recordable} clientName={clientName} />}
+          <ButtonLink href={`/projects/${project.id}/tracks/new`} variant="primary">
+            Add track
+          </ButtonLink>
+        </div>
       </div>
 
       {song && (album || song.title !== project.title || (singleStatus && singleStatus.kind !== "none")) && (
@@ -246,7 +263,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
             <h2 className="text-heading font-semibold">Latest review</h2>
             <span className="text-sm text-subtle">
-              {review.display_name} · <LocalDate iso={review.created_at} />
+              {[review.display_name, recorder && `recorded by ${recorder}`, arrivedPhrase(review.arrived_via)].filter(Boolean).join(" · ")} ·{" "}
+              <LocalDate iso={review.created_at} />
             </span>
           </div>
           {(reviewed("approve").length > 0 || reviewed("request_changes").length > 0) && (
@@ -258,7 +276,11 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             </p>
           )}
           {review.note && <p className="whitespace-pre-wrap border-l-2 border-line-strong pl-2.5">{review.note}</p>}
-          <p className="text-xs text-subtle">Names are typed by your client and aren&apos;t verified.</p>
+          <p className="text-xs text-subtle">
+            {recorder
+              ? `${recorder === "you" ? "You" : recorder} recorded this for ${review.display_name}, who reviewed outside Mixdown.`
+              : "Names are typed by your client and aren't verified."}
+          </p>
         </section>
       )}
 
