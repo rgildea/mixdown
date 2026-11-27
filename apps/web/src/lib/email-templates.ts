@@ -3,6 +3,8 @@
 // HTML-escaped, and the only link is built from the song id. No audio or share links (#116).
 
 import { formatTimecode } from "./comment-rules";
+import { trackNumber } from "./project-rules";
+import { arrivedPhrase } from "./review-rules";
 
 export const MAX_EMAIL_BODY = 500;
 
@@ -14,18 +16,40 @@ export type EmailComment = {
   created_at: string;
 };
 
-/** One claimed group from email_claim_batch: one email to one recipient about one song. */
+/** One verdict of a review email (#171), numbered as on the project page. */
+export type EmailVerdict = { n: number; title: string; version_number: number; verdict: "approve" | "request_changes"; note: string | null };
+/** One track of an "all approved" email: its current version and its counting approval. */
+export type EmailTrack = { n: number; title: string; version_number: number; approved_by: string | null; recorder: string | null };
+/** The review an email is about (email_review_payload). `recorder` is set when a member recorded it for the client. */
+export type EmailReview = {
+  display_name: string;
+  note: string | null;
+  created_at: string;
+  recorder: string | null;
+  arrived_via: string | null;
+  track_count: number;
+  verdicts: EmailVerdict[];
+  tracks: EmailTrack[] | null;
+};
+
+/**
+ * One claimed group from email_claim_batch: one email to one recipient, about one song (client_commented) or one
+ * review of a project (review_submitted, project_approved).
+ */
 export type EmailGroup = {
   send_id: string;
   claim_id: string;
   kind: string;
   recipient_user_id: string | null;
   to: string | null;
-  song_id: string;
+  song_id: string | null;
   song_title: string | null;
+  project_id: string | null;
+  project_title: string | null;
   studio: string | null;
   outbox_ids: string[];
   comments: EmailComment[];
+  review: EmailReview | null;
 };
 
 export type RenderedEmail = { subject: string; text: string; html: string };
@@ -73,12 +97,18 @@ export function emailSubject(song: string, comments: EmailComment[]): string {
 
 // Control room colours (docs/design-system.md), light by default with a dark variant. Inline styles carry the light
 // values for clients that drop <style>.
-const L = { bg: "#f6f3ee", surface: "#ffffff", fg: "#1a1815", muted: "#4f4a43", subtle: "#655f56", line: "#e3ded5", accentText: "#985910", accentSurface: "#fbefdc", raised: "#ffffff", primary: "#e39a3b", onPrimary: "#1a1206" };
+const L = {
+  bg: "#f6f3ee", surface: "#ffffff", fg: "#1a1815", muted: "#4f4a43", subtle: "#655f56", line: "#e3ded5", accentText: "#985910",
+  accentSurface: "#fbefdc", raised: "#ffffff", primary: "#e39a3b", onPrimary: "#1a1206",
+  okText: "#245a3c", okSurface: "#e6f2ea", okLine: "#a9d3b8", badText: "#8c1d17", badSurface: "#fbeae7",
+};
 const DARK_CSS = `@media (prefers-color-scheme: dark){
 .bg{background:#141311!important}.card{background:#1b1a17!important;border-color:#2b2925!important}
 .fg{color:#ece7de!important}.muted{color:#b5aea3!important}.subtle{color:#9a9388!important}
 .row{border-color:#2b2925!important}.tc{background:#2a2114!important;color:#e8a54b!important}
-.whole{background:#24221e!important;color:#9a9388!important}.wm{background:#ece7de!important}.cta{background:#e8a54b!important;color:#1a1206!important}}`;
+.whole{background:#24221e!important;color:#9a9388!important}.wm{background:#ece7de!important}.cta{background:#e8a54b!important;color:#1a1206!important}
+.ok{background:#15241b!important;color:#9fd4b3!important;border-color:#2f5c42!important}.bad{background:#2c1714!important;color:#f7a99c!important}
+.quote{border-color:#3a3732!important}}`;
 
 // The wordmark's four meter bars (the third amber), as inline blocks most clients render.
 const bar = (h: number, c: string) =>
@@ -144,6 +174,165 @@ ${from ? `<div class="subtle" style="font-size:13px;color:${L.subtle};margin-top
 <tr><td class="subtle" style="padding:16px 4px 0;font-size:12px;line-height:18px;color:${L.subtle}">${footer.map(e).join("<br>")}</td></tr>
 </table></td></tr></table></body></html>`;
 
+  return { subject, text, html };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Review emails (ADR 0020, #171, approved mockups): one per submitted review, or "all approved" when a review leaves
+// every track of the project approved. Studio members only; the link is the project page (sign-in needed).
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** "approved 2, requested changes on 1", "approved 1", "requested changes on 2", or "left a note". */
+export function reviewShort(verdicts: Pick<EmailVerdict, "verdict">[]): string {
+  const a = verdicts.filter((v) => v.verdict === "approve").length;
+  const c = verdicts.length - a;
+  const parts = [a ? `approved ${a}` : null, c ? `requested changes on ${c}` : null].filter(Boolean);
+  return parts.length ? parts.join(", ") : "left a note";
+}
+
+/** "Approved 2 of 4 tracks, requested changes on 1"; a single says "Approved" / "Requested changes"; else "Left a note". */
+export function reviewCountsLine(verdicts: Pick<EmailVerdict, "verdict">[], trackCount: number): string {
+  const a = verdicts.filter((v) => v.verdict === "approve").length;
+  const c = verdicts.length - a;
+  if (!a && !c) return "Left a note";
+  if (trackCount === 1) return a ? "Approved" : "Requested changes";
+  const first = a ? `Approved ${a} of ${plural(trackCount, "track")}` : `Requested changes on ${c} of ${plural(trackCount, "track")}`;
+  return a && c ? `${first}, requested changes on ${c}` : first;
+}
+
+/** The subject of a review email: "{project}: J.M. approved 2, requested changes on 1", or for a recorded review
+ * "{project}: review recorded for J.M. (approved 2)". */
+export function reviewSubject(project: string, r: Pick<EmailReview, "display_name" | "recorder" | "verdicts">): string {
+  const short = reviewShort(r.verdicts);
+  return r.recorder ? `${project}: review recorded for ${r.display_name} (${short})` : `${project}: ${r.display_name} ${short}`;
+}
+
+/** The subject of the "all approved" email: "{project}: all 4 tracks approved", or "{project} is approved" for a single. */
+export function approvedSubject(project: string, trackCount: number): string {
+  return trackCount > 1 ? `${project}: all ${trackCount} tracks approved` : `${project} is approved`;
+}
+
+const e = escapeHtml;
+const verdictTag = (v: EmailVerdict["verdict"]) =>
+  v === "approve"
+    ? `<span class="ok" style="background:${L.okSurface};color:${L.okText};padding:1px 7px;border-radius:2px;font-size:12px;font-weight:500;white-space:nowrap">Approved</span>`
+    : `<span class="bad" style="background:${L.badSurface};color:${L.badText};padding:1px 7px;border-radius:2px;font-size:12px;font-weight:500;white-space:nowrap">Changes requested</span>`;
+const trackRow = (t: { n: number; title: string; version_number: number }, v: EmailVerdict["verdict"], note: string | null, who: string | null) =>
+  `<tr><td class="row" style="padding:10px 0;border-top:1px solid ${L.line}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td style="font-size:14px;line-height:20px"><span class="subtle" style="font-family:ui-monospace,Menlo,monospace;color:${L.subtle};margin-right:8px">${trackNumber(t.n - 1)}</span><span class="fg" style="color:${L.fg};font-weight:500">${e(t.title)}</span>&nbsp;<span class="subtle" style="font-family:ui-monospace,Menlo,monospace;font-size:12px;color:${L.subtle}">v${t.version_number}</span></td>
+<td align="right">${who ? `<span class="subtle" style="font-size:12px;color:${L.subtle};margin-right:6px">${e(who)}</span>` : ""}${verdictTag(v)}</td></tr></table>
+${note ? `<div class="fg" style="color:${L.fg};font-size:14px;line-height:21px;margin-top:4px;white-space:pre-wrap">${e(cutBody(note))}</div>` : ""}</td></tr>`;
+
+type Shell = { subject: string; preview: string; banner?: string; heading: string; sub: string; noteLabel: string; note: string | null; rows: string; cta: string; url: string; footer: string[] };
+function shell(x: Shell): string {
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">
+<title>${e(x.subject)}</title><style>${DARK_CSS}</style></head>
+<body class="bg" style="margin:0;padding:0;background:${L.bg};font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif">
+<div style="display:none;max-height:0;overflow:hidden">${e(x.preview)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="bg" style="background:${L.bg}"><tr><td align="center" style="padding:24px 16px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">
+<tr><td class="fg" style="padding:0 0 16px;font-size:18px;font-weight:600;color:${L.fg}">${WORDMARK}Mixdown</td></tr>
+<tr><td class="card" style="background:${L.surface};border:1px solid ${L.line};border-radius:10px;padding:20px">
+${x.banner ? `<div class="ok" style="background:${L.okSurface};color:${L.okText};border:1px solid ${L.okLine};border-radius:6px;padding:8px 12px;font-size:14px;font-weight:500;margin-bottom:14px">${e(x.banner)}</div>` : ""}
+<div class="fg" style="font-size:18px;line-height:26px;font-weight:600;color:${L.fg}">${e(x.heading)}</div>
+<div class="subtle" style="font-size:13px;color:${L.subtle};margin-top:2px">${e(x.sub)}</div>
+${x.note ? `<div class="quote" style="border-left:3px solid ${L.line};padding:2px 0 2px 12px;margin-top:14px"><div class="subtle" style="font-size:12px;color:${L.subtle};margin-bottom:2px">${e(x.noteLabel)}</div><div class="fg" style="font-size:15px;line-height:22px;color:${L.fg};white-space:pre-wrap">${e(cutBody(x.note))}</div></div>` : ""}
+${x.rows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px">${x.rows}</table>` : ""}
+<div style="margin-top:16px"><a class="cta" href="${e(x.url)}" style="display:inline-block;background:${L.primary};color:${L.onPrimary};text-decoration:none;font-weight:500;font-size:14px;padding:10px 16px;border-radius:6px">${e(x.cta)}</a></div>
+<div class="subtle" style="font-size:12px;line-height:16px;color:${L.subtle};margin-top:8px">You'll be asked to sign in. Reply in Mixdown; replies to this email aren't read.</div>
+</td></tr>
+<tr><td class="subtle" style="padding:16px 4px 0;font-size:12px;line-height:18px;color:${L.subtle}">${x.footer.map(e).join("<br>")}</td></tr>
+</table></td></tr></table></body></html>`;
+}
+
+const memberLine = (studio: string | null) => `You're getting this because you're a member of ${studio ?? "your studio"} on Mixdown.`;
+const noteLabelOf = (r: EmailReview) => (r.recorder ? `${r.display_name}'s note (recorded by ${r.recorder})` : `${r.display_name}'s note`);
+const verdictText = (v: EmailVerdict) =>
+  [`${trackNumber(v.n - 1)} ${v.title} v${v.version_number} · ${v.verdict === "approve" ? "Approved" : "Changes requested"}`, ...(v.note ? [cutBody(v.note)] : [])];
+
+/** One submitted (or recorded) review, to a studio member. `projectUrl` is the project page (sign-in needed). */
+export function renderReviewEmail(group: Pick<EmailGroup, "project_title" | "studio"> & { review: EmailReview }, projectUrl: string): RenderedEmail {
+  const project = group.project_title ?? "Your project";
+  const r = group.review;
+  const verdicts = r.verdicts.toSorted((a, b) => a.n - b.n);
+  const subject = reviewSubject(project, r);
+  const heading = r.recorder ? `${r.recorder} recorded a review from ${r.display_name}` : `${r.display_name} reviewed ${project}`;
+  const via = r.recorder ? arrivedPhrase(r.arrived_via) : null;
+  const sub = [reviewCountsLine(verdicts, r.track_count), via].filter(Boolean).join(" · ");
+  const footer = [
+    memberLine(group.studio),
+    `Email settings are coming. Until then, every client review is emailed as it's submitted.${r.recorder ? " Reviews you record yourself aren't emailed to you." : ""}`,
+  ];
+  const text = [
+    subject,
+    "",
+    heading,
+    sub,
+    ...(r.note ? ["", `${noteLabelOf(r)}:`, cutBody(r.note)] : []),
+    "",
+    ...verdicts.flatMap((v) => [...verdictText(v), ""]),
+    `Open ${project} (sign-in needed):`,
+    projectUrl,
+    "",
+    ...footer,
+  ].join("\n");
+  const html = shell({
+    subject,
+    preview: r.note ? cutBody(r.note).slice(0, 120) : sub,
+    heading,
+    sub,
+    noteLabel: noteLabelOf(r),
+    note: r.note,
+    rows: verdicts.map((v) => trackRow(v, v.verdict, v.note, null)).join(""),
+    cta: `Open ${project}`,
+    url: projectUrl,
+    footer,
+  });
+  return { subject, text, html };
+}
+
+/** "Every track approved", sent once per transition (#171), to every member. Carries the completing review's note. */
+export function renderProjectApprovedEmail(group: Pick<EmailGroup, "project_title" | "studio"> & { review: EmailReview }, projectUrl: string): RenderedEmail {
+  const project = group.project_title ?? "Your project";
+  const r = group.review;
+  const tracks = (r.tracks ?? []).toSorted((a, b) => a.n - b.n);
+  const count = tracks.length || r.track_count;
+  const subject = approvedSubject(project, count);
+  const banner = count > 1 ? `All ${count} tracks approved` : "Approved";
+  const heading = `${project} is approved`;
+  const sub = `The last approval came from ${r.display_name}${r.recorder ? `, recorded by ${r.recorder}` : ""}`;
+  const who = (t: EmailTrack) => [t.approved_by, t.recorder && `recorded by ${t.recorder}`].filter(Boolean).join(" · ") || null;
+  const footer = [memberLine(group.studio), "Sent once each time every track is approved. A new mix on any track starts it again."];
+  const text = [
+    subject,
+    "",
+    heading,
+    sub,
+    ...(r.note ? ["", `${noteLabelOf(r)}:`, cutBody(r.note)] : []),
+    "",
+    ...tracks.map((t) => `${trackNumber(t.n - 1)} ${t.title} v${t.version_number} · Approved${who(t) ? ` by ${who(t)}` : ""}`),
+    "",
+    `Open ${project} (sign-in needed):`,
+    projectUrl,
+    "",
+    ...footer,
+  ].join("\n");
+  const html = shell({
+    subject,
+    preview: banner,
+    banner,
+    heading,
+    sub,
+    noteLabel: noteLabelOf(r),
+    note: r.note,
+    rows: tracks.map((t) => trackRow(t, "approve", null, who(t))).join(""),
+    cta: `Open ${project}`,
+    url: projectUrl,
+    footer,
+  });
   return { subject, text, html };
 }
 

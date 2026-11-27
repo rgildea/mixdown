@@ -21,10 +21,9 @@ and unsubscribe links (#79). Constraints:
 **The database decides who gets what; the Next.js server only sends.**
 
 1. **Outbox.** `private.email_outbox` (no grants to `anon` or `authenticated`): `id`, `kind` (`client_commented`
-   now; in #171 `review_submitted`, one per `review_submissions` row, and `project_approved`, once when every track is
-   approved, ADR 0020; #171 adds the nullable `submission_id` / `project_id` columns they need, `on delete cascade`,
-   in an amendment here), `recipient_user_id` *or* `recipient_email` (one of the two, by check; the email form was
-   for ADR 0015's approver receipts and is unused since ADR 0020), `song_id` (FK, `on delete cascade`), `comment_id` (FK, `on delete cascade`: a deleted
+   and, since #171, `review_submitted` and `project_approved`: point 8), `project_id` and `submission_id` (FKs, `on
+   delete cascade`, set on review rows only, by check), `recipient_user_id` *or* `recipient_email` (one of the two, by check; the email form was
+   for ADR 0015's approver receipts and is unused since ADR 0020), `song_id` (FK, `on delete cascade`; comment rows only), `comment_id` (FK, `on delete cascade`: a deleted
    comment takes its pending mail with it; this relies on hard delete, ADR 0013), `created_at`, `sent_at`, `attempts`, `next_attempt_at`,
    `claimed_until` and `claim_id` (a lease, point 3), `last_error`. No comment text. Emails are also logged in
    `private.email_sends` (no grants to `anon` or `authenticated`): **one entry per email**, not per comment
@@ -216,6 +215,18 @@ flowchart TD
   R2 URL. Nothing arrives before the window closes.
 - Unit: template rendering and the 500-character cut in `apps/web/unit/`.
 
+### Review emails (#171, ADR 0020)
+8. **One email per review.** A deferred constraint trigger on `review_submissions` runs at commit, after
+   `submit_review` / `record_review_for_client` have written every action, and adds one `review_submitted` row per
+   member of the project's studio, **except the member who recorded it** (#178). If that review left every track of
+   the project approved on its current version, it adds one **`project_approved`** row per member instead (the
+   recorder included), carrying that review's note: one email, not two. "Every track approved" is sent **once per
+   transition**: `private.project_approval_mail` holds the current versions it was last sent for (an atomic upsert,
+   so two reviews committing together send it once); a new mix changes them, and a withdrawn approval deletes the
+   entry, so it goes again only after a change. Claim groups review rows by submission (one row, one email) with
+   **no batching window and no 10-minute gap**, since a review is already one batch; the per-member and total caps
+   still apply, and a member who left the studio is dropped. The email links to the project page (sign-in needed).
+
 ## Alternatives considered
 - **Send directly in the Route Handler's `after()`** without an outbox: simplest, but the anonymous client's session
   can't read members' emails, so it would need the service-role key; a lost send is lost for good; and it can't
@@ -282,3 +293,4 @@ flowchart TD
 | 2026-11-24 | pg_net's grants to `anon`/`authenticated` stay, accepted: the hand revoke on production did nothing (the SQL Editor runs as `postgres`; `supabase_admin` made the grants). Protection is `net` not being an exposed schema (checked on production: no `pgrst.db_schemas` entry, dashboard) and no function or trigger clients can reach calling pg_net (pgTAP). The revoke step is removed from `docs/development.md`; the check queries stay. | Ryan ran the revoke on production: `anon` still has usage and execute. He accepted the current state (#116, PR #204). |
 | 2026-11-25 | Approval emails go to the studio only (approved, changes requested, all tracks approved); no receipts to a typed address. `recipient_email` stays in the schema, unused. | ADR 0020 superseded ADR 0015 (approvals product review). |
 | 2026-11-25 | Approval emails become one per submitted review (`review_submitted`) plus one `project_approved`, not one per song action; #171 adds the outbox columns they need in an amendment. | ADR 0020 moved to submitted reviews (Ryan); Claude review on PR #225. |
+| 2026-11-27 | Built (#171): `review_submitted` and `project_approved` rows with `project_id` / `submission_id` (comment rows keep `song_id`), a deferred trigger on `review_submissions`, `project_approval_mail` for once per transition (a withdrawal resets it), no window or gap for review rows, no review email to the member who recorded it; point 8. | Approved #171 mockups (Ryan, 2026-11-27). |
