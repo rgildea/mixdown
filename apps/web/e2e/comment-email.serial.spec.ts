@@ -25,7 +25,7 @@ test("a client's comments reach the engineer as one email after the window", asy
   const songId = songIdOf(songUrl);
 
   // Nothing else in the outbox may go out in this test (other songs' rows from earlier runs).
-  adminSql(`update private.email_outbox set sent_at = now(), last_error = 'e2e' where sent_at is null and song_id <> '${songId}';
+  adminSql(`update private.email_outbox set sent_at = now(), last_error = 'e2e' where sent_at is null and song_id is distinct from '${songId}';
             delete from private.email_sends;`);
 
   // A studio comment adds nothing.

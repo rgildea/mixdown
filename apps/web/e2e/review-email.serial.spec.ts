@@ -1,0 +1,104 @@
+import { expect, test, type Page } from "@playwright/test";
+import { signIn } from "./mailpit";
+import { clientPage, wav } from "./share";
+import { newProject, TRACK_URL } from "./projects";
+import { adminSql } from "./tamper";
+import { DEV } from "./users";
+
+// Review emails to the studio (ADR 0020, #171, approved mockups), end to end against Mailpit. Serial: it drains the
+// whole outbox and clears the send log, so no other test may be submitting reviews meanwhile. Locally pg_cron never
+// calls the drain (no email_drain_url), so the test calls it itself with the local key from .env.example.
+
+const MAILPIT = process.env.MAILPIT_URL ?? "http://127.0.0.1:55324";
+const KEY = "local-dev-email-worker-key";
+type Message = { ID: string; Subject: string; Text: string; HTML: string };
+
+async function mailTo(email: string, subjectHas: string): Promise<Message[]> {
+  const res = await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${email}" subject:"${subjectHas}"`)}`);
+  const list = ((await res.json()) as { messages?: { ID: string }[] }).messages ?? [];
+  return Promise.all(list.map(async (m) => (await (await fetch(`${MAILPIT}/api/v1/message/${m.ID}`)).json()) as Message));
+}
+
+const sheet = (page: Page) => page.getByRole("table", { name: "Tracks" });
+
+async function addTrack(page: Page, projectPath: string, title: string) {
+  await page.goto(`${projectPath}/tracks/new`);
+  await page.getByLabel("Title").fill(title);
+  await page.getByLabel("Mix").setInputFiles({ name: `${title}.wav`, mimeType: "audio/wav", buffer: wav(4) });
+  await page.getByRole("button", { name: "Add track and upload" }).click();
+  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+}
+
+test("a client's review emails the studio; the review that approves the last track sends one 'all approved' email", async ({ page, browser }) => {
+  test.slow(); // two uploads, two browsers and two drains
+  const stamp = Date.now();
+  const title = `Mail review ${stamp}`;
+  const a = `Headlights ${stamp}`;
+  const b = `Overpass ${stamp}`;
+  await signIn(page, DEV);
+  const projectPath = await newProject(page, title, { client: "J.M." });
+  const projectId = projectPath.split("/").pop()!;
+  await addTrack(page, projectPath, a);
+  await addTrack(page, projectPath, b);
+  await page.goto(projectPath);
+  const panel = page.getByRole("region", { name: "Share with client" });
+  await panel.getByRole("button", { name: "Create share link" }).click();
+  const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
+
+  // Nothing else in the outbox may go out in this test (rows from earlier tests and runs).
+  adminSql(`update private.email_outbox set sent_at = now(), last_error = 'e2e' where sent_at is null;
+            delete from private.email_sends;`);
+  const drain = () => page.request.post("/api/email/drain", { headers: { "x-email-worker-key": KEY }, data: {} });
+
+  // The client approves A and requests changes on B.
+  const { ctx, page: client } = await clientPage(browser);
+  await client.goto(sharePath);
+  await client.getByRole("button", { name: "Listen" }).click();
+  await sheet(client).getByRole("row", { name: a, exact: true }).getByRole("group", { name: `Your review of ${a}` }).getByRole("button", { name: "Approve", exact: true }).click();
+  await sheet(client).getByRole("row", { name: b, exact: true }).getByRole("group", { name: `Your review of ${b}` }).getByRole("button", { name: "Request changes" }).click();
+  await sheet(client).getByLabel(`What should change on ${b}?`).fill(`Vocal <up> & "louder"`);
+  await client.getByRole("region", { name: "Your review" }).getByRole("button", { name: "Submit review" }).click();
+  const dialog = client.getByRole("dialog", { name: "Submit your review?" });
+  await dialog.getByLabel("Your name").fill("J.M.");
+  await dialog.getByRole("button", { name: "Submit review" }).click();
+  await expect(dialog).toBeHidden();
+  expect(adminSql(`select kind from private.email_outbox where project_id = '${projectId}' and sent_at is null`)).toBe("review_submitted");
+
+  // No window: the next drain sends it.
+  expect((await drain()).status()).toBe(202);
+  await expect.poll(async () => (await mailTo(DEV, title)).length, { timeout: 20_000 }).toBe(1);
+  const [mail] = await mailTo(DEV, title);
+  expect(mail.Subject).toBe(`${title}: J.M. approved 1, requested changes on 1`);
+  expect(mail.Text).toContain("Approved 1 of 2 tracks, requested changes on 1");
+  expect(mail.Text).toContain(`01 ${a} v1 · Approved`);
+  expect(mail.Text).toContain(`02 ${b} v1 · Changes requested`);
+  expect(mail.Text).toContain(`/projects/${projectId}`);
+  expect(mail.HTML).toContain("Vocal &lt;up&gt; &amp; &quot;louder&quot;");
+  for (const body of [mail.Text, mail.HTML]) {
+    expect(body).not.toMatch(/\/s\/|\/review\/|X-Amz-|127\.0\.0\.1:55340|r2\.cloudflarestorage/);
+  }
+
+  // The studio records J.M.'s approval of B, which approves every track: one "all approved" email, even to the member
+  // who recorded it, and no review email.
+  await page.goto(projectPath);
+  await page.getByRole("button", { name: "Record client review…" }).click();
+  const record = page.getByRole("dialog", { name: "Record a review for your client" });
+  await record.getByRole("group", { name: `Client's review of ${b}` }).getByRole("button", { name: "Approve", exact: true }).click();
+  await record.getByRole("button", { name: "Next" }).click();
+  const confirm = page.getByRole("dialog", { name: "Record this review for your client?" });
+  await confirm.getByLabel(/gave this review outside Mixdown/).check();
+  await confirm.getByRole("button", { name: "Record review" }).click();
+  await expect(confirm).toBeHidden();
+  expect(adminSql(`select kind from private.email_outbox where project_id = '${projectId}' and sent_at is null`)).toBe("project_approved");
+
+  expect((await drain()).status()).toBe(202);
+  await expect.poll(async () => (await mailTo(DEV, `${title}: all 2 tracks approved`)).length, { timeout: 20_000 }).toBe(1);
+  const [done] = await mailTo(DEV, `${title}: all 2 tracks approved`);
+  expect(done.Text).toContain(`${title} is approved`);
+  expect(done.Text).toMatch(/The last approval came from J\.M\., recorded by \S/);
+  expect(done.Text).toContain(`01 ${a} v1 · Approved by J.M.`);
+  expect(done.Text).toMatch(new RegExp(`02 ${b} v1 · Approved by J\\.M\\. · recorded by \\S`));
+  expect(await mailTo(DEV, `${title}: review recorded`)).toHaveLength(0);
+  expect(adminSql(`select count(*) from private.email_outbox where project_id = '${projectId}' and sent_at is null`)).toBe("0");
+  await ctx.close();
+});

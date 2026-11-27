@@ -1318,4 +1318,25 @@ covers approval emails). #169 and #93 note that new tables need explicit grants 
 - **AI got wrong:** the first status column was named `approved_recorded_by`, which tripped #93's pgTAP check that the
   guest read never returns `recorded_by` (a regex on the result). Renamed to `approved_recorder` rather than weaken it.
 - **Decided (AI, common default):** the Latest review card names the recorder from the signed-in user's own profile
-  (profiles are readable only by their owner; one engineer per studio today), else "the studio".
+  (profiles are readable only by their owner), else the label the track statuses show for that client, else "the
+  studio". The Claude review notes that's a guess when a studio has several members (left as is; one per studio today).
+- **AI got wrong (Claude review):** no pgTAP case for a verdict on another project's track (added, confirmed failing
+  without the check); the confirm step told the engineer the client sees "recorded by you" (they see "the studio").
+
+### 2026-11-27: review emails to the studio (#171)
+- **Asked (Ryan):** #171 after #178. Mockups of three emails (a client's review, a recorded review, all tracks
+  approved), approved as drawn with three AI calls: no 10-minute window for reviews (a review is already one batch);
+  the review that approves the last track sends only "all approved"; a member isn't emailed a review they recorded.
+- **Built:** ADR 0014 point 8. A deferred constraint trigger on `review_submissions` (it must see the review's actions,
+  which are written after the submission row) adds `review_submitted` or `project_approved` rows; `project_approval_mail`
+  makes "all approved" once per transition; `email_claim_batch` now groups review rows by submission, with no window or
+  gap for them. Templates `renderReviewEmail` / `renderProjectApprovedEmail`; the link is the project page.
+- **Departed from the mockup:** no time of day under the heading (the server doesn't know the reader's time zone; the
+  email's own date shows it).
+- **Note for tests:** pgTAP never commits, so `set constraints all immediate` runs the deferred trigger. The comment
+  email E2E's cleanup used `song_id <> …`, which skips review rows (null `song_id`); now `is distinct from`.
+- **AI got wrong (Claude review):** "approved wins" lets a review that requests changes complete approval, and the
+  "all approved" email dropped those requests (now shown); any withdrawal reset the sent state, so a later note could
+  be mailed as "approved" (now only a withdrawal that unapproves a track, and only a review with an approval can
+  complete it); tracks with no mix blocked "all approved" though the page ignores them; two reviews committing at once
+  could both miss completion (per-project lock).

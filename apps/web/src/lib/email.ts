@@ -4,7 +4,14 @@ import { createClient as createSupabase } from "@supabase/supabase-js";
 import nodemailer, { type Transporter } from "nodemailer";
 import { env } from "@/lib/env";
 import { siteUrl } from "@/lib/site-url";
-import { mayStartSend, renderClientCommentEmail, type EmailGroup } from "@/lib/email-templates";
+import {
+  mayStartSend,
+  renderClientCommentEmail,
+  renderProjectApprovedEmail,
+  renderReviewEmail,
+  type EmailGroup,
+  type RenderedEmail,
+} from "@/lib/email-templates";
 import type { Database } from "@/lib/database.types";
 
 // Notification email (ADR 0014, #116). The database decides who gets what (outbox, claim functions gated by the
@@ -43,8 +50,20 @@ function smtp(): Transporter {
   return transport;
 }
 
+/** The email for a claimed group, or null when there's nothing left to say. Links go to pages that need sign-in. */
+function render(g: EmailGroup): RenderedEmail | null {
+  if (g.kind === "client_commented") {
+    return g.comments.length ? renderClientCommentEmail(g, `${siteUrl()}/songs/${g.song_id}`) : null;
+  }
+  if (!g.review || !g.project_id) return null;
+  const url = `${siteUrl()}/projects/${g.project_id}`;
+  if (g.kind === "review_submitted") return renderReviewEmail({ ...g, review: g.review }, url);
+  if (g.kind === "project_approved") return renderProjectApprovedEmail({ ...g, review: g.review }, url);
+  return null;
+}
+
 /**
- * Claims what's due and sends it: one email per recipient and song. Each group is marked sent or failed with the
+ * Claims what's due and sends it: one email per recipient and song, or per recipient and review. Each group is marked sent or failed with the
  * claim's id. Stops starting sends 4 minutes after the claim and gives the rest back (email_release).
  * Never throws: it runs after the drain route has answered.
  */
@@ -80,12 +99,12 @@ export async function drainEmail(limit = 50): Promise<{ sent: number; failed: nu
     }
     try {
       if (!g.to) throw new Error("recipient has no email address");
-      if (g.comments.length === 0) {
-        // Every comment in the group was deleted after the claim: nothing to say.
+      const mail = render(g);
+      if (!mail) {
+        // Nothing to say: every comment in the group was deleted after the claim, or its review is gone.
         await release(g);
         continue;
       }
-      const mail = renderClientCommentEmail(g, `${siteUrl()}/songs/${g.song_id}`);
       await smtp().sendMail({ from: required("EMAIL_FROM"), to: g.to, subject: mail.subject, text: mail.text, html: mail.html });
       const { error: markError } = await db.rpc("email_mark_sent", { p_key: key, p_claim_id: g.claim_id, p_ids: g.outbox_ids });
       if (markError) console.error("email drain: mark sent failed:", markError.code, markError.message);
