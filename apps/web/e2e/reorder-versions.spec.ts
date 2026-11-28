@@ -1,0 +1,190 @@
+import { expect, test, type Page } from "@playwright/test";
+import { signIn } from "./mailpit";
+import { clientPage, engineerShares, wav } from "./share";
+import { adminSql } from "./tamper";
+import { DEV2 } from "./users";
+import { songIdOf, uploadNextVersion } from "./projects";
+
+// Reorder versions and make one current from Manage versions (#248, ADR 0016, approved mockup): drag a handle (or
+// Space / arrows / Space), press a star; nothing changes until Save, Cancel drops it. The picker lists the saved order
+// top first, for the client too; a new upload lands on top. The tamper test calls the Route Handler directly.
+
+const mixRegion = (page: Page) => page.getByRole("region", { name: "Mix" });
+const picker = (page: Page) => page.getByRole("button", { name: /^Mix version/ });
+const dialog = (page: Page) => page.getByRole("dialog");
+const row = (page: Page, n: number) => dialog(page).getByRole("listitem", { name: `v${n}`, exact: true });
+const rows = async (page: Page) =>
+  (await dialog(page).getByRole("listitem").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")))) as string[];
+/** The picker's options, top first, as version labels. */
+async function pickerList(page: Page) {
+  await picker(page).click();
+  const names = await page.getByRole("option").allTextContents();
+  await page.keyboard.press("Escape");
+  return names.map((n) => /^v\d+/.exec(n)?.[0]);
+}
+/** The track's versions top first, read as admin. */
+const dbOrder = (songId: string) =>
+  adminSql(`select 'v' || version_number from public.mix_versions where song_id = '${songId}' order by position desc`)
+    .split("\n")
+    .filter(Boolean);
+const currentOf = (songId: string) =>
+  adminSql(`select 'v' || v.version_number from public.songs s join public.mix_versions v on v.id = s.current_version_id where s.id = '${songId}'`).trim();
+
+async function uploadVersion(page: Page, n: number) {
+  await uploadNextVersion(page, n, { name: `mix v${n}.wav`, mimeType: "audio/wav", buffer: wav(3 + n) });
+  await expect(mixRegion(page)).toContainText(`mix v${n}.wav`, { timeout: 30_000 });
+}
+
+async function threeVersions(page: Page, title: string) {
+  const { songUrl, sharePath } = await engineerShares(page, title);
+  await uploadVersion(page, 2);
+  await uploadVersion(page, 3);
+  return { songId: songIdOf(songUrl), sharePath };
+}
+
+async function openManage(page: Page, title: string) {
+  await mixRegion(page).getByRole("button", { name: `Actions for ${title}` }).click();
+  await page.getByRole("menuitem", { name: "Manage versions…" }).click();
+  await expect(dialog(page).getByRole("heading", { name: `Versions of ${title}` })).toBeVisible();
+}
+
+async function dragAbove(page: Page, n: number, target: number) {
+  const from = (await row(page, n).getByRole("button", { name: `Move v${n}` }).boundingBox())!;
+  const to = (await row(page, target).boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2, to.y + 6, { steps: 8 });
+  await page.mouse.up();
+}
+
+test("the engineer reorders versions and stars one current; Cancel drops it, Save keeps it, for the client too", async ({ page, browser }) => {
+  const title = `Reorder versions ${Date.now()}`;
+  const { songId, sharePath } = await threeVersions(page, title);
+  expect(await pickerList(page)).toEqual(["v3", "v2", "v1"]);
+
+  // Cancel drops a drag and a star.
+  await openManage(page, title);
+  expect(await rows(page)).toEqual(["v3", "v2", "v1"]);
+  await expect(row(page, 3).getByRole("button", { name: "v3 is current" })).toHaveAttribute("aria-pressed", "true");
+  await dragAbove(page, 1, 3);
+  expect(await rows(page)).toEqual(["v1", "v3", "v2"]);
+  await row(page, 2).getByRole("button", { name: "Make v2 current" }).click();
+  await expect(row(page, 2)).toContainText("Current");
+  await expect(row(page, 2)).toContainText("Was v3");
+  await expect(dialog(page)).toContainText("On Save, v2 becomes current: your client's link opens it, and approvals count for it.");
+  await dialog(page).getByRole("button", { name: "Cancel" }).click();
+  expect(dbOrder(songId)).toEqual(["v3", "v2", "v1"]);
+  await openManage(page, title);
+  expect(await rows(page)).toEqual(["v3", "v2", "v1"]);
+  await expect(row(page, 3)).toContainText("Current");
+
+  // Drag v1 to the top, move v2 above v3 from the keyboard (Escape on another first cancels only that move), star v2.
+  await dragAbove(page, 1, 3);
+  await row(page, 3).getByRole("button", { name: "Move v3" }).focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toBeVisible();
+  expect(await rows(page)).toEqual(["v1", "v3", "v2"]);
+  await row(page, 2).getByRole("button", { name: "Move v2" }).focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Space");
+  expect(await rows(page)).toEqual(["v1", "v2", "v3"]);
+  await expect(row(page, 2).getByRole("button", { name: "Move v2" })).toBeFocused();
+  expect(dbOrder(songId)).toEqual(["v3", "v2", "v1"]); // nothing saved yet
+  await row(page, 2).getByRole("button", { name: "Make v2 current" }).click();
+  await dialog(page).getByRole("button", { name: "Save" }).click();
+  await expect(dialog(page)).toBeHidden();
+
+  await expect.poll(() => dbOrder(songId)).toEqual(["v1", "v2", "v3"]);
+  expect(currentOf(songId)).toBe("v2");
+  // The player hears about it without a reload (v3, still playing, loses its Current tag); after one, the picker
+  // opens on v2 and lists the saved order.
+  await expect(picker(page)).toHaveAccessibleName(/^Mix version: v3\b/);
+  await expect(picker(page)).not.toHaveAccessibleName(/Current/);
+  await page.reload();
+  await expect(picker(page)).toHaveAccessibleName(/^Mix version: v2\b.*Current/);
+  expect(await pickerList(page)).toEqual(["v1", "v2", "v3"]);
+
+  // The client sees the same order and opens v2.
+  const { ctx, page: client } = await clientPage(browser);
+  await client.goto(sharePath);
+  await client.getByRole("button", { name: "Listen" }).click();
+  await expect(client).toHaveURL(/\/review\//);
+  await expect(picker(client)).toHaveAccessibleName(/^Mix version: v2\b/);
+  expect(await pickerList(client)).toEqual(["v1", "v2", "v3"]);
+  await ctx.close();
+
+  // A new upload lands on top and becomes current; the numbers stay as uploaded.
+  await uploadVersion(page, 4);
+  await expect.poll(() => dbOrder(songId)).toEqual(["v4", "v1", "v2", "v3"]);
+  expect(currentOf(songId)).toBe("v4");
+});
+
+test("a client, another studio, a cross-origin request and a stale list can't reorder versions", async ({ page, browser }) => {
+  const title = `Keep my order ${Date.now()}`;
+  const { songId, sharePath } = await threeVersions(page, title);
+  const ids = adminSql(`select id from public.mix_versions where song_id = '${songId}' order by position desc`)
+    .split("\n")
+    .filter(Boolean);
+  const reversed = [...ids].reverse();
+  const put = (p: Page, versionIds: string[]) =>
+    p.evaluate(
+      async ({ id, versionIds }) =>
+        (
+          await fetch(`/api/songs/${id}/order`, {
+            method: "PUT",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ versionIds }),
+          })
+        ).status,
+      { id: songId, versionIds },
+    );
+
+  const { ctx, page: client } = await clientPage(browser);
+  await client.goto(sharePath);
+  await client.getByRole("button", { name: "Listen" }).click();
+  await expect(client).toHaveURL(/\/review\//);
+  expect(await put(client, reversed)).toBe(403);
+
+  const { ctx: ctx2, page: other } = await clientPage(browser);
+  await signIn(other, DEV2);
+  expect(await put(other, reversed)).toBe(403);
+
+  const res = await page.request.put(`/api/songs/${songId}/order`, {
+    headers: { origin: "https://evil.example", "content-type": "application/json" },
+    data: { versionIds: reversed },
+  });
+  expect(res.status()).toBe(403);
+  // A list missing a version (a dialog opened before an upload) is refused.
+  expect(await put(page, reversed.slice(1))).toBe(409);
+  expect(dbOrder(songId)).toEqual(["v3", "v2", "v1"]);
+
+  // The owner's same call works (so the refusals above weren't the request's fault).
+  expect(await put(page, reversed)).toBe(200);
+  expect(dbOrder(songId)).toEqual(["v1", "v2", "v3"]);
+  await ctx.close();
+  await ctx2.close();
+});
+
+test("the player's Current tag follows Manage versions, even back to the version the page loaded with", async ({ page }) => {
+  const title = `Current back ${Date.now()}`;
+  const { songId } = await threeVersions(page, title);
+  await page.reload(); // the page loads with v3 current
+  // Make v2 current in the player (no reload), then star v3 again in the dialog.
+  await picker(page).click();
+  await page.getByRole("option", { name: /^v2/ }).click();
+  await mixRegion(page).getByRole("button", { name: "Make v2 current" }).click();
+  await expect(picker(page)).toHaveAccessibleName(/^Mix version: v2\b.*Current/);
+  await openManage(page, title);
+  await expect(row(page, 2)).toContainText("Current");
+  await row(page, 3).getByRole("button", { name: "Make v3 current" }).click();
+  await dialog(page).getByRole("button", { name: "Save" }).click();
+  await expect(dialog(page)).toBeHidden();
+  await expect.poll(() => currentOf(songId)).toBe("v3");
+  // v2 is still on screen, no longer current, and the player offers to make it current again.
+  await expect(picker(page)).toHaveAccessibleName(/^Mix version: v2\b/);
+  await expect(picker(page)).not.toHaveAccessibleName(/Current/);
+  await expect(mixRegion(page).getByRole("button", { name: "Make v2 current" })).toBeVisible();
+});

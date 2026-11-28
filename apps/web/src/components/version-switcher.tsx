@@ -3,9 +3,9 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { cx } from "@/components/ui";
 import { LocalDate, localDate } from "@/components/local-date";
-import { newestFirst } from "@/lib/version-rules";
+import { pickerOrder } from "@/lib/version-rules";
 
-export type VersionOption = { id: string; version_number: number; created_at: string; original_filename: string };
+export type VersionOption = { id: string; version_number: number; position: number; created_at: string; original_filename: string };
 
 /**
  * The design system's VersionSwitcher, a dropdown (#142, variant B): a trigger showing the selected version
@@ -31,7 +31,7 @@ export function VersionSwitcher({
   /** The studio's "Manage versions…" at the bottom of the menu (#138); clients don't get it. */
   onManage?: () => void;
 }) {
-  const ordered = newestFirst(versions);
+  const ordered = pickerOrder(versions);
   const selected = ordered.find((v) => v.id === value) ?? ordered[0];
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(value);

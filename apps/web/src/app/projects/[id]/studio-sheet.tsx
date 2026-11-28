@@ -13,6 +13,7 @@ import {
 import { useRouter } from "next/navigation";
 import { Button, ErrorText, cx } from "@/components/ui";
 import { gapAt, gapToIndex, moveItem, trackNumber } from "@/lib/project-rules";
+import { GripIcon } from "@/components/grip-icon";
 import { CURRENT_VERSION_EVENT, type CurrentVersionChange } from "@/components/mix-review";
 import { useTrackActions, type TrackActionsProps } from "./track-actions";
 import { TrackTitle } from "./track-title";
@@ -43,12 +44,6 @@ function Playing() {
     </span>
   );
 }
-
-const GripIcon = () => (
-  <svg width="12" height="16" viewBox="0 0 12 16" fill="currentColor" aria-hidden="true">
-    {[3, 8, 13].flatMap((y) => [3, 9].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.4" />))}
-  </svg>
-);
 
 type Drag = { id: string; from: number; to: number; keyboard: boolean };
 type Moved = { id: string; title: string; fromNumber: string; toNumber: string; previous: string[] };

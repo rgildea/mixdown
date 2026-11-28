@@ -86,7 +86,7 @@ test("the engineer deletes the wrong upload: its audio goes, the latest is curre
   await expect(dialog(page).getByRole("status")).toHaveText("Deleted v3.");
   await expect(row(page, 3)).toHaveCount(0);
   await expect(row(page, 2)).toContainText("Current");
-  await dialog(page).getByRole("button", { name: "Done" }).click();
+  await dialog(page).getByRole("button", { name: "Cancel" }).click();
 
   // Its object is gone from storage; the others stay.
   await expect.poll(async () => (await songObjects(songId)).filter((k) => k.includes("/v3-"))).toHaveLength(0);
@@ -100,7 +100,7 @@ test("the engineer deletes the wrong upload: its audio goes, the latest is curre
   // The picker's own "Manage versions…" opens the same dialog.
   await page.getByRole("button", { name: "Manage versions…" }).click();
   await expect(dialog(page).getByRole("heading", { name: `Versions of ${title}` })).toBeVisible();
-  await dialog(page).getByRole("button", { name: "Done" }).click();
+  await dialog(page).getByRole("button", { name: "Cancel" }).click();
 
   // The next upload is v4, not v3 again.
   await expect(mixRegion(page).getByRole("button", { name: `Upload v4 of ${title}` })).toBeVisible();

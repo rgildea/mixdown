@@ -3,7 +3,10 @@
 import { expect, test } from "@playwright/test";
 import {
   currentVersion,
-  newestFirst,
+  parseVersionOrder,
+  pickerOrder,
+  reorderVersionsOutcome,
+  VERSIONS_STALE,
   latestVersion,
   MAX_VERSION_NUMBER,
   pickVersion,
@@ -71,17 +74,54 @@ test("a song with no versions opens none", () => {
   expect(latestVersion([])).toBeNull();
 });
 
-test("the latest is the highest number, whatever the order; the picker lists newest first", () => {
+test("the latest is the highest number, whatever the order", () => {
   expect(latestVersion([v(1)])).toEqual(v(1));
   expect(latestVersion([v(10), v(9), v(2)])).toEqual(v(10)); // numbers, not strings
-  expect(newestFirst([v(10), v(9), v(2)]).map((x) => x.version_number)).toEqual([10, 9, 2]);
-  expect(newestFirst([v(1), v(2), v(10)]).map((x) => x.version_number)).toEqual([10, 2, 1]); // oldest first in
-  expect(newestFirst([v(3), v(2)])).toEqual([v(3), v(2)]); // already newest first
-  expect(newestFirst([v(4)])).toEqual([v(4)]);
-  expect(newestFirst([])).toEqual([]);
-  const input = [v(2), v(1)];
-  newestFirst(input);
-  expect(input).toEqual([v(2), v(1)]); // unchanged
+});
+
+// The picker's order (#248): highest position first; positions start as the version numbers, so newest first.
+const p = (n: number, position = n) => ({ id: `id-${n}`, version_number: n, position });
+test("the picker lists the highest position first, newest first until someone reorders", () => {
+  const nums = (vs: { version_number: number }[]) => vs.map((x) => x.version_number);
+  expect(nums(pickerOrder([p(10), p(9), p(2)]))).toEqual([10, 9, 2]); // numbers, not strings
+  expect(nums(pickerOrder([p(1), p(2), p(10)]))).toEqual([10, 2, 1]); // oldest first in
+  expect(nums(pickerOrder([p(1, 3), p(2, 1), p(3, 2)]))).toEqual([1, 3, 2]); // reordered: v1 on top
+  expect(nums(pickerOrder([p(1, 2), p(2, 2), p(3, 1)]))).toEqual([2, 1, 3]); // a tie: the higher number first
+  expect(pickerOrder([p(4)])).toEqual([p(4)]);
+  expect(pickerOrder([])).toEqual([]);
+  const input = [p(1), p(2)];
+  pickerOrder(input);
+  expect(input).toEqual([p(1), p(2)]); // unchanged
+  // "Latest" stays the highest number, wherever it sits.
+  expect(latestVersion([p(1, 3), p(3, 1), p(2, 2)])).toEqual(p(3, 1));
+});
+
+const U1 = "11111111-1111-4111-8111-111111111111";
+const U2 = "22222222-2222-4222-8222-222222222222";
+test("parseVersionOrder takes the whole list as unique uuids, lowercased", () => {
+  expect(parseVersionOrder({ versionIds: [U1, U2] })).toEqual({ ok: true, value: [U1, U2] });
+  expect(parseVersionOrder({ versionIds: [U1.toUpperCase()] })).toEqual({ ok: true, value: [U1] });
+  expect(parseVersionOrder({ versionIds: [U1, U1.toUpperCase()] }).ok).toBe(false); // a duplicate, any case
+  expect(parseVersionOrder({ versionIds: [] }).ok).toBe(false); // a track always has a version
+  expect(parseVersionOrder({ versionIds: [U1, "nope"] }).ok).toBe(false);
+  expect(parseVersionOrder({ versionIds: [U1, 7] }).ok).toBe(false);
+  expect(parseVersionOrder({ versionIds: U1 }).ok).toBe(false);
+  expect(parseVersionOrder({ versionIds: Array.from({ length: 501 }, () => U1) }).ok).toBe(false);
+  expect(parseVersionOrder({}).ok).toBe(false);
+  expect(parseVersionOrder([U1]).ok).toBe(false);
+  expect(parseVersionOrder(null).ok).toBe(false);
+  expect(parseVersionOrder("x").ok).toBe(false);
+});
+
+test("reorderVersionsOutcome maps the database's answer to a status and a message", () => {
+  expect(reorderVersionsOutcome(null)).toEqual({ status: 200, body: { ok: true } });
+  expect(reorderVersionsOutcome({ code: "42501" })).toEqual({
+    status: 403,
+    body: { ok: false, error: "You can't reorder this track's versions." },
+  });
+  expect(reorderVersionsOutcome({ code: "22023" })).toEqual({ status: 409, body: { ok: false, error: VERSIONS_STALE } });
+  expect(reorderVersionsOutcome({ code: "XX000" }).status).toBe(500);
+  expect(reorderVersionsOutcome({}).status).toBe(500);
 });
 
 // The current version (#90). E2E (versions.spec.ts) proves the pages and song list use it.

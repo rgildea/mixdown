@@ -128,9 +128,10 @@ A version is shown by its name instead of its file name (`final_FINAL_v3.wav` sa
 ### Reorder versions (#248)
 Names (#131) say what a version is; the order says where it sits (an alternate mix next to the mix it's compared
 with). Version numbers stay as uploaded.
-- `mix_versions.position int not null`, backfilled with `version_number`. A `before insert` trigger (`security
-  invoker`) locks the song row, then sets it to the song's highest + 1, whatever the insert names, so a new upload
-  lands on top and can't slip past a reorder in progress. The picker
+- `mix_versions.position int not null`, backfilled with `version_number`. The `before insert` trigger that already
+  claims the version number (`private.claim_version_number`, definer, members only, song row `for no key update`) also
+  sets it to the song's highest + 1, whatever the insert names, so a new upload lands on top and can't slip past a
+  reorder in progress. The picker
   lists **highest position first**, which is today's newest-first until someone reorders.
 - `public.reorder_versions(song_id uuid, version_ids uuid[])`: the same shape as `reorder_tracks` (definer, song row
   `for no key update`, 42501 unless a member of the song's workspace, 22023 unless exactly the song's versions), writing
@@ -272,3 +273,4 @@ just deleted through RLS. The bucket token already has Object Read & Write, so n
 | 2026-11-28 | A new song's `next_version_number` is forced to 1 by a `songs` insert trigger (the table-wide insert grant let a member set it); the only-version trigger locks each song before counting, so two direct deletes can't remove its last two versions. | Claude review on PR #272 (2 low). |
 | 2026-11-28 | `reorder_tracks` checks membership before taking the project lock, so a non-member can't hold a stranger's project row. | Built in #261 (PR #274). |
 | 2026-11-28 | The insert trigger is now definer and takes the project lock itself (members, or no user), so it holds even if #19 narrows who may update a project. | Claude review on PR #274 (low). |
+| 2026-11-28 | The version position is set by the existing number-claiming insert trigger (definer, members only, song row locked) instead of a new invoker trigger; Manage versions holds reorder and make-current until Save, which calls `reorder_versions`, then the existing current-version route. | Built in #248: one trigger and one lock instead of two, and no dependence on the member's update rights (the #261 review). |
