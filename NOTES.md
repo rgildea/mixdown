@@ -1493,6 +1493,7 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   also any trigger on a public/private table, proved with a trigger on an `extensions` function); the
   `append_song_position` comment said it always locks the project (it locks only for a member or no user). AGENTS.md
   now says a behaviour-changing `create or replace` re-runs `comment on`, since the test can't spot a stale comment.
+  
 ### 2026-11-28: #131 version names
 - **Asked (Ryan):** next story after #248 merged (epic order: #131, then #249).
 - **Built per ADR 0016 and the approved mockup:** `mix_versions.name` (not null, 1 to 200 characters after trimming),
@@ -1531,3 +1532,16 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
 - **Fix:** the button keeps focus in the list on press (`mousedown` preventDefault). New `manage-versions-touch.spec.ts`
   at iPhone size taps both ways in; a small init script makes Chromium move focus like Safari. It fails without the fix.
   Not verified on a real iPhone (no WebKit in the cloud session).
+  
+### 2026-11-28: #249 hide Resolve where nothing can be resolved yet
+- **Asked (Ryan):** next story after #131 (epic order). Ryan's answers on the issue: both open questions yes, and an
+  engineer can resolve any comment (theirs, another engineer's or a listener's).
+- **Built:** `commentActions` takes whether the comment is on the current version. The studio gets Resolve on every
+  comment; a client gets it on their own comment only on an older version ("fixed in a later version"); Reopen
+  stays wherever the author or studio may act. Display only: `resolve_comment`'s rights are unchanged (ADR 0013
+  body note and changelog row). Unit tests cover author/studio/other, current/older, open/resolved. The E2E resolve
+  test now posts on v1, checks no Resolve on the current version, uploads v2 and resolves on v1; confirmed it fails
+  with the old rule.
+- **Review on PR #279 (1 low, fixed):** the ADR note said Reopen shows on every resolved comment (it shows to the author
+  or the studio), and the tests called the non-current case "older". Since #248 a non-current version can be newer
+  than the current one; the rule is "not the current version" and the tests now say so.
