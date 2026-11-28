@@ -43,7 +43,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const { data: project, error } = await supabase
     .from("projects")
     .select(
-      "id, title, artist, archived_at, project_studio_notes (client_name), songs!songs_project_fkey (id, title, position, created_at, current_version_id, next_version_number, mix_versions!mix_versions_song_id_fkey (id, version_number, position, object_key, original_filename, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, created_at, comments!comments_song_id_version_id_fkey (count), review_actions!review_actions_song_id_version_id_fkey (count)), comments!comments_song_id_fkey (count))",
+      "id, title, artist, archived_at, project_studio_notes (client_name), songs!songs_project_fkey (id, title, position, created_at, current_version_id, next_version_number, mix_versions!mix_versions_song_id_fkey (id, version_number, position, name, object_key, original_filename, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, created_at, comments!comments_song_id_version_id_fkey (count), review_actions!review_actions_song_id_version_id_fkey (count)), comments!comments_song_id_fkey (count))",
     )
     .eq("id", id)
     .eq("workspace_id", workspace.id)
@@ -133,6 +133,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       id: m.id,
       version_number: m.version_number,
       position: m.position,
+      name: m.name,
       original_filename: m.original_filename,
       created_at: m.created_at,
       comments: m.comments[0]?.count ?? 0,
@@ -156,7 +157,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           href: trackHref(project.id, t.id),
           sub: cur
             ? [cur.duration_ms !== null && formatDuration(cur.duration_ms), n > 1 && `${n} versions`].filter(Boolean).join(" · ") ||
-              cur.original_filename
+              cur.name
             : "No mix yet",
           playable: n > 0,
           version: cur ? `v${cur.version_number}` : null,

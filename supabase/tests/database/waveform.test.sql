@@ -1,7 +1,7 @@
 -- Waveform peaks + duration on mix_versions (ADR 0010, issue #45). Run: npm run db:test
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(41);
+select plan(44);
 
 -- Fixtures: engineers Alice and Bob (separate studios), anonymous client Carol.
 select public.invite_user('alice@example.test'), public.invite_user('bob@example.test');
@@ -89,10 +89,12 @@ select throws_ok($$ select pg_temp.add_stats(34, -9, 24.1) $$, '23514', null, 'a
 select throws_ok($$ select pg_temp.add_stats(35, -9, null) $$, '23514', null, 'integrated loudness without a sample peak is rejected');
 
 -- ---------- Written once: no one can change them afterwards ----------
-update public.mix_versions set peaks = array[1]::real[], duration_ms = 1 where version_number = 1;
-update public.mix_versions set loudness = array[0, 0, 0]::real[] where version_number = 4;
+select throws_ok($$ update public.mix_versions set peaks = array[1]::real[], duration_ms = 1 where version_number = 1 $$,
+  '42501', null, 'a member has no update grant on duration or peaks (only the name, #131)');
+select throws_ok($$ update public.mix_versions set loudness = array[0, 0, 0]::real[] where version_number = 4 $$,
+  '42501', null, '…nor on loudness');
 select is((select duration_ms from public.mix_versions where version_number = 1), 215000,
-  'a member cannot change a version''s duration or peaks after upload (no UPDATE policy)');
+  'a member cannot change a version''s duration or peaks after upload');
 select is((select loudness from public.mix_versions where version_number = 4), array[-70, -14.3, 6]::real[],
   'a member cannot change a version''s loudness after upload');
 
@@ -112,7 +114,8 @@ select is((select duration_ms from public.mix_versions where version_number = 1)
 select is((select loudness from public.mix_versions where version_number = 4), array[-70, -14.3, 6]::real[],
   'a client with a grant reads the loudness');
 
-update public.mix_versions set peaks = array[0]::real[] where version_number = 1;
+select throws_ok($$ update public.mix_versions set peaks = array[0]::real[] where version_number = 1 $$,
+  '42501', null, 'a client has no update grant on the peaks');
 reset role;
 select is((select peaks from public.mix_versions where version_number = 1), array[0, 0.5, 1]::real[],
   'a client cannot change the peaks');

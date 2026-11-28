@@ -70,9 +70,9 @@ select throws_ok($$ select public.reorder_versions('7a000000-0000-0000-0000-0000
   '22023', null, 'no list is refused');
 select is(pg_temp.picker(), 'v3 v1 v2', '…and the order is unchanged');
 
--- ---------- The raw API can't write position (no update policy on mix_versions) ----------
-update public.mix_versions set position = 99 where id = '7a000000-0000-0000-0000-0000000000b2';
-select is(pg_temp.picker(), 'v3 v1 v2', 'a member''s direct update of position changes nothing');
+-- ---------- The raw API can't write position (only the name has an update grant, #131) ----------
+select throws_ok($$ update public.mix_versions set position = 99 where id = '7a000000-0000-0000-0000-0000000000b2' $$,
+  '42501', null, 'a member cannot write position directly');
 
 -- ---------- Nobody else can reorder ----------
 select pg_temp.login_as('b2222222-2222-2222-2222-222222222222');

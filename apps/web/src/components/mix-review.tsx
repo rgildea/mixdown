@@ -31,7 +31,10 @@ export type Mix = {
   id: string;
   version_number: number;
   position: number;
-  original_filename: string;
+  /** What everyone sees (#131). */
+  name: string;
+  /** The studio only (#131): left out of the client's page. */
+  original_filename?: string;
   size_bytes: number;
   duration_ms: number | null;
   peaks: number[] | null;
@@ -398,7 +401,10 @@ export function MixReview({
           </div>
         )}
         <div className="flex items-center justify-between gap-4">
-          <p className="truncate font-medium">{mix.original_filename}</p>
+          <p className="min-w-0 truncate">
+            <span className="font-medium">{mix.name}</span>
+            {mix.original_filename && <span className="ml-2 font-mono text-xs text-faint">{mix.original_filename}</span>}
+          </p>
           <div className="flex shrink-0 items-center gap-4">
             <p className="text-sm text-subtle">
               v{mix.version_number}
@@ -426,7 +432,7 @@ export function MixReview({
         {currentError && <ErrorText>{currentError}</ErrorText>}
         <WaveformPlayer
           src={src}
-          label={`Play ${mix.original_filename}`}
+          label={`Play v${mix.version_number}, ${mix.name}`}
           peaks={mix.peaks}
           loudness={mix.loudness}
           durationMs={mix.duration_ms}

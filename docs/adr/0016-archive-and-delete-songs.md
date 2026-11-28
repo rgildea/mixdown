@@ -83,13 +83,15 @@ a client gets a link to.
 
 ### Version names (#131)
 A version is shown by its name instead of its file name (`final_FINAL_v3.wav` says nothing to a client).
-- `mix_versions.name text not null check (char_length(btrim(name)) between 1 and 200)`, backfilled from
+- `mix_versions.name text not null`, 1 to 200 characters with no whitespace at either end (the CHECK lists
+  JavaScript's `trim()` whitespace, so the database and the app agree), backfilled from
   `original_filename`: the last extension stripped, trimmed, cut to 200 characters, and `v{n}` if nothing is left.
   `original_filename` stays as uploaded.
 - **At upload** the name is pre-filled by the same rule (a pure function in `src/lib/version-rules.ts`, every edge in
   `apps/web/unit/`), and the engineer renames it afterwards (Manage versions). Until then, existing and new versions
   show their file-derived name to the client too: a name is only as private as the engineer makes it. Asking for a
-  name at upload can come later (#189's upload-first flow).
+  name at upload can come later (#189's upload-first flow). A `before insert` trigger fills a blank name by the same
+  rule, so an insert that names no version still passes the CHECK.
 - **Rename:** `mix_versions` gets its first update policy, for members of the song's workspace
   (`exists (select 1 from songs s where s.id = song_id and private.is_member(s.workspace_id))`, as the insert policy;
   a lookup of `songs`, not of `mix_versions` itself), and the update privilege narrowed to the name:
@@ -274,3 +276,5 @@ just deleted through RLS. The bucket token already has Object Read & Write, so n
 | 2026-11-28 | `reorder_tracks` checks membership before taking the project lock, so a non-member can't hold a stranger's project row. | Built in #261 (PR #274). |
 | 2026-11-28 | The insert trigger is now definer and takes the project lock itself (members, or no user), so it holds even if #19 narrows who may update a project. | Claude review on PR #274 (low). |
 | 2026-11-28 | The version position is set by the existing number-claiming insert trigger (definer, members only, song row locked) instead of a new invoker trigger; Manage versions holds reorder and make-current until Save, which calls `reorder_versions`, then the existing current-version route. | Built in #248: one trigger and one lock instead of two, and no dependence on the member's update rights (the #261 review). |
+| 2026-11-28 | Version names: a `before insert` trigger fills a blank name from the file name (same rule as the upload), so inserts that name no version still pass the CHECK; the client page stops selecting `original_filename`. | Built in #131: admin test setups and any insert from an older deploy name no version. |
+| 2026-11-28 | The name CHECK refuses a name with whitespace at either end (JavaScript's `trim()` set, Unicode spaces included) instead of limiting `btrim(name)`; the backfill and insert trigger trim with the same set. | Claude review on PR #278 (low): the raw API could store a blank-looking or padded name. |

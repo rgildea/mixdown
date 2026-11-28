@@ -38,6 +38,7 @@ In the order they fire on each table. "Definer" = `security definer`; "invoker" 
 | `songs_append_position` | `songs` · before insert, each row | `private.append_song_position()` (definer) | Sets `position` to the project's highest + 1, whatever the insert sent. Locks the project row first (for a member, or a caller with no user) so it can't interleave with `reorder_tracks`. | ADR 0017, #199; lock and definer from #261, `20261128050000_reorder_tracks` |
 | `songs_start_version_counter` | `songs` · before insert, each row | `private.start_version_counter()` (invoker) | Sets `next_version_number = 1`, whatever the insert sent. | ADR 0016, #138, `20261128030000_delete_version` |
 | `mix_versions_claim_number` | `mix_versions` · before insert, each row | `private.claim_version_number()` (definer) | Refuses a non-member (42501) before anything else; locks the song; refuses any `version_number` but the song's counter (23505); bumps `songs.next_version_number`; sets `position` to the song's highest + 1 (new uploads go on top of the picker). | ADR 0016, #138; position from #248, `20261128060000_reorder_versions` |
+| `mix_versions_default_name` | `mix_versions` · before insert, each row | `private.default_version_name()` (invoker) | If the insert sent a blank name, names the version from its file: last extension stripped, trimmed (JavaScript's `trim()` whitespace), cut to 200 characters, `v{n}` if nothing is left. The upload already sends a name by the same rule (`versionNameFromFile`). Runs after `mix_versions_claim_number` (alphabetical), so `version_number` is set. | ADR 0016, #131, `20261128080000_version_names` |
 | `mix_versions_make_current` | `mix_versions` · after insert, each row | `private.make_new_version_current()` (invoker) | Sets `songs.current_version_id` to the new version. | #90, `20261122190000_current_version`; simplified by #138 |
 | `mix_versions_after_delete` | `mix_versions` · after delete, each **statement** (transition table `old_versions`) | `private.after_versions_deleted()` (definer) | Refuses (MX422) deleting a track's last version, unless the song itself is gone (a cascade). If the current version was deleted, makes the highest-numbered remaining version current. | ADR 0016, #138, `20261128030000_delete_version` |
 | `review_actions_file_sha256` | `review_actions` · before insert, each row | `private.review_action_file_sha256()` (invoker) | Copies the version's `mix_versions.sha256` into `file_sha256`, overwriting anything the writer sent. | ADR 0020, #250, `20261127010000_review_file_hash` |
@@ -76,7 +77,8 @@ what refuses deleting a version that has comments or reviews (#138).
 
 Plain table writes the app makes (no function), each governed by RLS, column grants and the triggers above: create a
 project and its first song (`app/projects/actions.ts`), insert a version (`finishUpload`), post a comment
-(`api/comments`), set the current version (`api/songs/[songId]/current-version`), rename a track or project, archive
+(`api/comments`), set the current version (`api/songs/[songId]/current-version`), rename a track or project, rename a
+version (`api/mixes/[versionId]` PATCH; the `name` column only, #131), archive
 a project, create or revoke a share link, delete a song or project, save a profile.
 
 ## Helpers (private schema)
@@ -132,6 +134,7 @@ sequenceDiagram
     A->>R2: HEAD object: size, type, checksum must match
     A->>DB: insert mix_versions (as the engineer)
     Note over DB: BEFORE mix_versions_claim_number: member? lock song,<br/>number = counter (else 23505), bump counter, position = top
+    Note over DB: BEFORE mix_versions_default_name: blank name → from the file name (else v{n})
     Note over DB: RLS insert policy: member, created_by = caller
     Note over DB: AFTER mix_versions_make_current: songs.current_version_id = new
     DB-->>A: ok, or 23505 (retry already saved, or lost the race)
@@ -206,6 +209,7 @@ message; the database still enforces the rule where one is listed.
 | The stored file is the one that was hashed | R2 checksum on the signed PUT | `finishUpload` compares storage's hash and saves it |
 | Version numbers are never reused, and a new upload is v(next) | `songs.next_version_number` + `mix_versions_claim_number` | `nextVersion()` reads the counter for the key |
 | A new upload becomes current and goes on top of the picker | `mix_versions_make_current`, `mix_versions_claim_number` | |
+| A version has a name: 1 to 200 characters, no whitespace at either end; members rename only the name | `mix_versions_name_length` CHECK, `mix_versions_default_name`, update policy + `update (name)` grant | `version-rules.ts` (`versionNameFromFile`, `parseVersionName`) |
 | A track keeps at least one version; deleting the current one falls back | `mix_versions_after_delete` | `delete_version` route deletes the R2 object |
 | A version with comments or reviews can't be deleted | NO ACTION foreign keys | Route maps the error to a message |
 | A new track goes to the end; reordering is all-or-nothing | `songs_append_position`, `reorder_tracks` | `project-rules.ts` parses the order |
