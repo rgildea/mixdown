@@ -1442,3 +1442,10 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   non-member can't hold a stranger's project row even briefly; the error is the same.
 - **AI got wrong:** the handle was `disabled` while saving, which dropped keyboard focus after a drop; it uses
   `aria-disabled` now. `project-page.spec.ts` indexed sheet cells and needed the new handle column counted.
+- **Review on PR #274 (3 lows, all fixed):** a second drop before the refreshed page landed briefly showed the wrong
+  order (the handles now stay busy until `router.refresh()` finishes, in a transition); the insert trigger locked the
+  project through the member's own update rights (it is now definer and locks for a member, or a caller with no user);
+  the ADR changelog named no PR.
+- **AI got wrong (again):** the first fix for the lock was a definer helper in `private`, called from the invoker
+  trigger. The service role has no usage on `private`, so every admin-made test song failed ("permission denied for
+  schema private"); 11 E2E setups broke, found only in the full run. Making the trigger itself definer avoids it.

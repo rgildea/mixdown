@@ -7,14 +7,18 @@
 --   songs insert trigger below, so a reorder and a new track run one after the other instead of the new track landing
 --   on a position the reorder is rewriting.
 
--- New tracks still append (max + 1), now after locking the project row. SECURITY INVOKER, as before: the inserting
--- member reads the project's songs. A caller who can't lock the project (not a member) finds no row and locks
--- nothing; the songs insert policy refuses them anyway.
+-- New tracks still append (max + 1), now after locking the project row. SECURITY DEFINER so the lock doesn't depend on
+-- the inserting member's update rights on projects (a row filtered out by RLS would lock nothing, silently, if #19
+-- narrows who may edit a project). It locks only for a member, or a caller with no user (service role, migrations):
+-- anyone else's insert is refused by the songs policy anyway, and must not hold a stranger's row meanwhile.
 create or replace function private.append_song_position()
-returns trigger language plpgsql set search_path = ''
+returns trigger language plpgsql security definer set search_path = ''
 as $$
 begin
-  perform 1 from public.projects p where p.id = new.project_id for no key update;
+  if (select auth.uid()) is null
+     or private.is_member((select p.workspace_id from public.projects p where p.id = new.project_id)) then
+    perform 1 from public.projects p where p.id = new.project_id for no key update;
+  end if;
   select coalesce(max(s.position), 0) + 1 into new.position from public.songs s where s.project_id = new.project_id;
   return new;
 end;

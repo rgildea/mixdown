@@ -54,6 +54,9 @@ test("the engineer drags a track to a new place, undoes it, and moves one with t
   await expect.poll(() => dbOrder(projectId)).toEqual(["Opener", "Middle", "Closer"]);
   await expect.poll(() => order(page)).toEqual(["Opener", "Middle", "Closer"]);
 
+  // The handles ignore input until the refreshed page lands, so the next move starts from the saved order.
+  await expect(page.getByRole("button", { name: "Move Middle" })).not.toHaveAttribute("aria-disabled", "true");
+
   // Keyboard: Space picks Opener up, two arrows down, Space drops it last; Escape on another cancels.
   await page.getByRole("button", { name: "Move Middle" }).focus();
   await page.keyboard.press("Space");

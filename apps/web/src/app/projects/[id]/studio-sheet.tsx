@@ -5,6 +5,7 @@ import {
   useId,
   useRef,
   useState,
+  useTransition,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -78,6 +79,9 @@ export function StudioSheet({ projectId, tracks, selected }: { projectId: string
   const [error, setError] = useState<string | null>(null);
   const [announce, setAnnounce] = useState("");
   const [saving, setSaving] = useState(false);
+  // Busy until the refreshed page lands too, so a second drop starts from the server's new order (`local.over`).
+  const [refreshing, startRefresh] = useTransition();
+  const busy = saving || refreshing;
   const bodyRef = useRef<HTMLTableSectionElement>(null);
   const handles = useRef(new Map<string, HTMLButtonElement>());
   const helpId = useId();
@@ -113,7 +117,7 @@ export function StudioSheet({ projectId, tracks, selected }: { projectId: string
       return;
     }
     onSaved();
-    router.refresh();
+    startRefresh(() => router.refresh());
   }
 
   function commit(d: Drag) {
@@ -134,7 +138,7 @@ export function StudioSheet({ projectId, tracks, selected }: { projectId: string
   }
 
   function undo() {
-    if (!moved || saving) return;
+    if (!moved || busy) return;
     const { previous, title } = moved;
     void save(previous, () => {
       setMoved(null);
@@ -160,7 +164,7 @@ export function StudioSheet({ projectId, tracks, selected }: { projectId: string
       else handles.current.delete(id);
     },
     onPointerDown: (e: ReactPointerEvent<HTMLButtonElement>) => {
-      if (e.button !== 0 || saving || ids.length < 2) return;
+      if (e.button !== 0 || busy || ids.length < 2) return;
       e.preventDefault();
       e.currentTarget.setPointerCapture(e.pointerId);
       setMoved(null);
@@ -184,7 +188,7 @@ export function StudioSheet({ projectId, tracks, selected }: { projectId: string
       if (e.key === " " || e.key === "Enter") {
         e.preventDefault();
         if (picked) commit(picked);
-        else if (!saving && ids.length > 1) {
+        else if (!busy && ids.length > 1) {
           setMoved(null);
           setError(null);
           setDrag({ id, from: index, to: index, keyboard: true });
@@ -249,7 +253,7 @@ export function StudioSheet({ projectId, tracks, selected }: { projectId: string
                       aria-describedby={helpId}
                       aria-pressed={drag?.keyboard && drag.id === id ? true : undefined}
                       // Not `disabled` while saving: that would drop the keyboard's focus. The handlers ignore input meanwhile.
-                      aria-disabled={saving || undefined}
+                      aria-disabled={busy || undefined}
                       className={cx(
                         "inline-flex h-8 w-6 touch-none items-center justify-center rounded-control text-faint hover:text-foreground focus-visible:text-foreground aria-disabled:opacity-60",
                         drag?.id === id ? "cursor-grabbing text-foreground" : "cursor-grab",
@@ -280,7 +284,7 @@ export function StudioSheet({ projectId, tracks, selected }: { projectId: string
           <span>
             Moved <strong className="font-medium">{moved.title}</strong> to {moved.toNumber}. Your client sees the new order.
           </span>
-          <Button variant="link" onClick={undo} disabled={saving}>
+          <Button variant="link" onClick={undo} disabled={busy}>
             Undo
           </Button>
         </div>

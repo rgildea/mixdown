@@ -108,7 +108,9 @@ A version is shown by its name instead of its file name (`final_FINAL_v3.wav` sa
   1. raises 42501 unless the project exists and `private.is_member(workspace_id)`, the same error either way, so a
      non-member learns nothing; only then reads the project `for no key update` (so a non-member never holds the
      lock), so reorders and inserts run one after the other (the songs position trigger,
-     `private.append_song_position`, now also locks the project row before computing max + 1);
+     `private.append_song_position`, now also locks the project row before computing max + 1; it is now
+     definer so the lock doesn't depend on the member's update rights on `projects`, and locks only for a member or a
+     caller with no user, such as the service role);
   2. refuses (22023) unless `song_ids` is exactly the project's tracks, each once: a page loaded before a track was
      added or deleted gets "The track list changed. Reload and try again." instead of silently dropping a track;
   3. sets `position` to 1…n in the given order in one statement.
@@ -268,4 +270,5 @@ just deleted through RLS. The bucket token already has Object Read & Write, so n
 | 2026-11-28 | Version delete goes through a `security invoker` `delete_version` function (song lock and delete in one transaction); the lock-mode note moved out of `reorder_tracks` step 1, and the reorder functions use `for no key update` too. | Claude review on PR #267 (1 medium, 2 low). |
 | 2026-11-28 | `delete_version` granted to `authenticated`; raises 42501 when the song lock or the delete matches no row (no R2 call); its pgTAP cases named; lock's dependence on the songs update grant noted for #19. | Claude review on PR #267 (2 low). |
 | 2026-11-28 | A new song's `next_version_number` is forced to 1 by a `songs` insert trigger (the table-wide insert grant let a member set it); the only-version trigger locks each song before counting, so two direct deletes can't remove its last two versions. | Claude review on PR #272 (2 low). |
-| 2026-11-28 | `reorder_tracks` checks membership before taking the project lock, so a non-member can't hold a stranger's project row. | Built in #261 (PR to come). |
+| 2026-11-28 | `reorder_tracks` checks membership before taking the project lock, so a non-member can't hold a stranger's project row. | Built in #261 (PR #274). |
+| 2026-11-28 | The insert trigger is now definer and takes the project lock itself (members, or no user), so it holds even if #19 narrows who may update a project. | Claude review on PR #274 (low). |
