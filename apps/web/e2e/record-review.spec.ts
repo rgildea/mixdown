@@ -57,7 +57,10 @@ test("the studio records a client's review, the client sees it, and the studio w
   await expect(studioRow(page, a).getByTestId("track-status")).toContainText(/J\.M\. · recorded by \S/);
   await expect(studioRow(page, b).getByTestId("track-status")).toContainText("Changes requested");
   const latest = page.getByRole("region", { name: "Review notes" });
-  await expect(latest).toContainText("recorded by");
+  // The notes name the recorder exactly as the STATUS column does (#290).
+  const recorder = /recorded by (.+?)(?: ·|$)/.exec(await studioRow(page, a).getByTestId("track-status").innerText())![1].trim();
+  await expect(latest).toContainText(`J.M. · recorded by ${recorder} · by email`);
+  await expect(latest).toContainText(`${recorder} recorded this for J.M., who reviewed outside Mixdown.`);
   await expect(latest).toContainText("by email");
   await expect(latest).toContainText("Sounds great, just the vocal.");
   await expect(latest).toContainText("who reviewed outside Mixdown");

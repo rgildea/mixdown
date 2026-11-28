@@ -34,6 +34,9 @@ import { ChangeRequests, StatusCell } from "@/components/review-status";
 // `?song=<id>` selects a track, `?v=N` a version of it (#87) and `?t=` a start time (#93); the old song page redirects
 // here. Add track stays the page's one primary action. Studio members only: scoped to the user's own workspace, not
 // just RLS, because a song guest can read a project too (ADR 0017); a foreign project is simply not found.
+/** How many reviews the page lists (#290); the full record is #235. */
+const REVIEWS_SHOWN = 50;
+
 export default async function ProjectPage({ params, searchParams }: PageProps<"/projects/[id]">) {
   const { id } = await params;
   const { song: songParam, v, t: at } = await searchParams;
@@ -73,11 +76,11 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     getReviewStatus(project.id),
     supabase
       .from("review_submissions")
-      .select("id, note, display_name, created_at, recorded_by, arrived_via, review_actions (song_id, action)")
+      .select("id, note, display_name, created_at, recorded_by, arrived_via, review_actions (song_id, action)", { count: "exact" })
       .eq("project_id", project.id)
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
-      .limit(50),
+      .limit(REVIEWS_SHOWN),
   ]);
   if (submitted.error) throw submitted.error;
   const statusOf = new Map(statusRows.map((r) => [r.song_id, trackStatus(r)]));
@@ -107,13 +110,13 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     const cur = currentVersion(t.mix_versions, t.current_version_id);
     return cur ? [{ id: t.id, number: trackNumber(i), title: t.title, versionId: cur.id, versionNumber: cur.version_number }] : [];
   });
-  // Who recorded each review (#178): "you" for this user, else the label project_review_status gives members for the
-  // same client's verdicts (recorder_label), so the notes and the track statuses agree.
-  const statusLabel = (name: string) =>
-    statusRows.flatMap((r) => [
-      ...(r.approved_by === name && r.approved_recorder ? [r.approved_recorder] : []),
-      ...(r.requests ?? []).filter((q) => q.name === name && q.recorder).map((q) => q.recorder!),
-    ])[0];
+  // Who recorded each review (#178), named as project_review_status names recorders to members (recorder_label), so the
+  // notes and the STATUS column agree: this user's own profile name ("Studio" if blank). Another member's name isn't
+  // readable here (profiles RLS: own row only), so their recordings say "another member" rather than guess by client name.
+  const ownLabel = submitted.data.some((r) => r.recorded_by && r.recorded_by === user?.id)
+    ? (await supabase.from("profiles").select("display_name").eq("user_id", user!.id).maybeSingle()).data?.display_name?.trim() ||
+      "Studio"
+    : null;
   const reviews: ReviewNote[] = submitted.data.map((r) => {
     const titles = (action: string) =>
       r.review_actions.filter((a) => a.action === action).map((a) => titleOf.get(a.song_id) ?? "a deleted track");
@@ -122,7 +125,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       note: r.note,
       displayName: r.display_name,
       createdAt: r.created_at,
-      recorder: r.recorded_by ? (r.recorded_by === user?.id ? "you" : (statusLabel(r.display_name) ?? "the studio")) : null,
+      recorder: r.recorded_by ? (r.recorded_by === user?.id ? ownLabel : "another member") : null,
       arrivedVia: r.arrived_via,
       approved: titles("approve"),
       changes: titles("request_changes"),
@@ -153,7 +156,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     <StudioSheet
       projectId={project.id}
       selected={open}
-      footer={reviews.length > 0 ? <ReviewNotes reviews={reviews} /> : null}
+      footer={reviews.length > 0 ? <ReviewNotes reviews={reviews} total={submitted.count ?? reviews.length} /> : null}
       tracks={tracks.map((t) => {
         const cur = currentVersion(t.mix_versions, t.current_version_id);
         const status = statusOf.get(t.id) ?? trackStatus(undefined);
@@ -255,7 +258,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             />
           )}
           {singleRequests.length > 0 && reviews.length > 0 && <hr className="border-line" />}
-          <ReviewNotes reviews={reviews} />
+          <ReviewNotes reviews={reviews} total={submitted.count ?? reviews.length} />
         </div>
       )}
 

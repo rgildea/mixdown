@@ -7,7 +7,7 @@ export type ReviewNote = {
   note: string | null;
   displayName: string;
   createdAt: string;
-  /** Who recorded it for the client (#178): "you", a member's label, or null when the client submitted it. */
+  /** Who recorded it for the client (#178): the viewer's own name, "another member", or null when the client submitted it. */
   recorder: string | null;
   arrivedVia: string | null;
   approved: string[];
@@ -36,9 +36,10 @@ function Note({ note }: { note: string | null }) {
  * Sits in the track sheet's last row (an album) or in the status block above the player (a single), next to the
  * statuses and track notes, so the latest review's verdicts aren't repeated: the STATUS column says them.
  */
-export function ReviewNotes({ reviews }: { reviews: readonly ReviewNote[] }) {
+export function ReviewNotes({ reviews, total }: { reviews: readonly ReviewNote[]; /** All submissions, shown or not. */ total: number }) {
   const [latest, ...earlier] = reviews;
   if (!latest) return null;
+  const hidden = Math.max(0, total - reviews.length);
   return (
     <section aria-label="Review notes" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -48,10 +49,10 @@ export function ReviewNotes({ reviews }: { reviews: readonly ReviewNote[] }) {
       <Note note={latest.note} />
       <p className="text-xs text-subtle">
         {latest.recorder
-          ? `${latest.recorder === "you" ? "You" : latest.recorder} recorded this for ${latest.displayName}, who reviewed outside Mixdown.`
+          ? `${latest.recorder === "another member" ? "Another member" : latest.recorder} recorded this for ${latest.displayName}, who reviewed outside Mixdown.`
           : "Names are typed by your client and aren't verified."}
       </p>
-      {earlier.length > 0 && (
+      {earlier.length + hidden > 0 && (
         <details className="group">
           <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-muted hover:text-foreground [&::-webkit-details-marker]:hidden">
             <svg
@@ -68,7 +69,7 @@ export function ReviewNotes({ reviews }: { reviews: readonly ReviewNote[] }) {
             >
               <path d="M6 4l4 4-4 4" />
             </svg>
-            Earlier reviews <span className="font-mono font-normal text-subtle">{earlier.length}</span>
+            Earlier reviews <span className="font-mono font-normal text-subtle">{earlier.length + hidden}</span>
           </summary>
           <ul aria-label="Earlier reviews" className="mt-1 flex flex-col">
             {earlier.map((r) => (
@@ -83,6 +84,11 @@ export function ReviewNotes({ reviews }: { reviews: readonly ReviewNote[] }) {
               </li>
             ))}
           </ul>
+          {hidden > 0 && (
+            <p className="border-t border-line pt-3 text-xs text-subtle">
+              Showing the {earlier.length} most recent. {hidden === 1 ? "1 older review isn't" : `${hidden} older reviews aren't`} listed here.
+            </p>
+          )}
         </details>
       )}
     </section>

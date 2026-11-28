@@ -1568,3 +1568,8 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   bottom card is gone (its verdict line repeated the STATUS column). Reads the last 50 submissions; no database change.
   E2E: the overall note shows, and a second review with no note moves it to Earlier reviews instead of hiding it.
 - **Idea raised (not built):** a view of reviews from the Projects list (Ryan has an idea; separate story).
+- **Review on PR #291 (2 medium, 2 low, all fixed):** the earlier reviews named recorders by matching the client's
+  typed name against live verdicts (wrong for history), and said "you" where the STATUS column says the member's name.
+  Now: your own recordings show your profile name (as `recorder_label` does), another member's say "another member"
+  (members can't read each other's profiles; a member-only label lookup would need a new function). A single-track
+  E2E checks the note above the player; "Earlier reviews N" counts every review and says when only the latest 50 show.

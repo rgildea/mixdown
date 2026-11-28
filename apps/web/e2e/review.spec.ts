@@ -156,6 +156,40 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await g2.ctx.close();
 });
 
+test("a single shows the overall note above its player, without change requests (#290)", async ({ page, browser }) => {
+  const stamp = Date.now();
+  const title = `Single ${stamp}`;
+  await signIn(page, DEV);
+  const projectPath = await newProject(page, title);
+  await addTrack(page, projectPath, title);
+  await page.goto(projectPath);
+  const panel = page.getByRole("region", { name: "Share with client" });
+  await panel.getByRole("button", { name: "Create share link" }).click();
+  const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
+
+  const g = await clientPage(browser);
+  await g.page.goto(sharePath);
+  await g.page.getByRole("button", { name: "Listen" }).click();
+  await g.page.getByRole("group", { name: `Your review of ${title}` }).getByRole("button", { name: "Approve", exact: true }).click();
+  await reviewCard(g.page).getByLabel(/Note to the studio/).fill("Perfect, send the master.");
+  await submitAs(g.page, "J.M.");
+  await g.ctx.close();
+
+  await page.goto(projectPath);
+  await expect(page.getByRole("table", { name: "Tracks" })).toHaveCount(0);
+  const notes = page.getByRole("region", { name: "Review notes" });
+  await expect(notes).toContainText("J.M.");
+  await expect(notes).toContainText("Perfect, send the master.");
+  await expect(page.getByRole("list", { name: "Change requests" })).toHaveCount(0);
+  // Above the player: the notes come before the audio element.
+  const above = await page.evaluate(() => {
+    const n = document.querySelector('[aria-label="Review notes"]');
+    const a = document.querySelector("audio");
+    return !!n && !!a && !!(n.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  expect(above).toBe(true);
+});
+
 test("tamper: a guest can't submit a review for a song they have no grant on", async ({ page, browser }) => {
   const shared = await adminCreateSong(DEV, `Shared review ${Date.now()}`);
   const outside = await adminCreateSong(DEV, `Outside review ${Date.now()}`);
