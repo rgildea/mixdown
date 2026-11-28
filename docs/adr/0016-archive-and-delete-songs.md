@@ -171,7 +171,8 @@ Each refusal is enforced by the database, not the handler, since a member can ca
 - Deleting the current version makes the latest remaining one current (`current_version_id` is `on delete set null`
   today; the same trigger repoints it).
 - **Numbers are never reused.** Today's "highest + 1" (ADR 0003) would give a deleted top number to the next upload,
-  so #138 adds `songs.next_version_number` (backfilled with highest + 1), with no column grant. A `before insert`
+  so #138 adds `songs.next_version_number` (backfilled with highest + 1), with no update grant; a `before insert` trigger on `songs` forces it to 1, since
+  songs has a table-wide insert grant. A `before insert`
   trigger on `mix_versions` (definer, `search_path = ''`, execute revoked from `public`) **first checks authorization**:
   it loads the song's `workspace_id` and raises 42501 unless the song exists and `private.is_member(workspace_id)`
   (Postgres runs BEFORE ROW triggers ahead of the RLS `with check`, so without this a non-member or share-link client
@@ -266,3 +267,4 @@ just deleted through RLS. The bucket token already has Object Read & Write, so n
 | 2026-11-28 | Sprint 6 amendment Accepted (Ryan: "Decisions: all yes", PR #265). Parent-row locks are `for no key update`; the version delete locks the song first, like `reorder_versions`. | Claude review on PR #265 (2 low), carried into the next docs PR. |
 | 2026-11-28 | Version delete goes through a `security invoker` `delete_version` function (song lock and delete in one transaction); the lock-mode note moved out of `reorder_tracks` step 1, and the reorder functions use `for no key update` too. | Claude review on PR #267 (1 medium, 2 low). |
 | 2026-11-28 | `delete_version` granted to `authenticated`; raises 42501 when the song lock or the delete matches no row (no R2 call); its pgTAP cases named; lock's dependence on the songs update grant noted for #19. | Claude review on PR #267 (2 low). |
+| 2026-11-28 | A new song's `next_version_number` is forced to 1 by a `songs` insert trigger (the table-wide insert grant let a member set it); the only-version trigger locks each song before counting, so two direct deletes can't remove its last two versions. | Claude review on PR #272 (2 low). |

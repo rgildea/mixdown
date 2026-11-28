@@ -32,9 +32,12 @@ as $$
 declare
   sid uuid;
 begin
-  for sid in select distinct o.song_id from old_versions o loop
-    -- Read past RLS (definer): a song the caller can't see still counts as existing.
-    continue when not exists (select 1 from public.songs s where s.id = sid);
+  for sid in select distinct o.song_id from old_versions o order by 1 loop
+    -- Lock the song first (delete_version already holds it; re-locking is a no-op), so two direct deletes racing on
+    -- the last two versions serialize: the second counts after the first commits. Read past RLS (definer): a song
+    -- the caller can't see still counts as existing.
+    perform 1 from public.songs s where s.id = sid for no key update;
+    continue when not found;
     if not exists (select 1 from public.mix_versions v where v.song_id = sid) then
       raise exception 'a track keeps at least one version; delete the track instead'
         using errcode = 'MX422', detail = sid::text;
@@ -95,6 +98,22 @@ update public.songs s set next_version_number = coalesce(
   (select max(v.version_number) + 1 from public.mix_versions v where v.song_id = s.id), 1);
 comment on column public.songs.next_version_number is
   'The number the next upload gets (#138). Claimed by the mix_versions insert trigger; never reused after a delete.';
+
+-- The counter is the database's: a new song always starts at 1, whatever an insert sends (songs has a table-wide
+-- insert grant, and no update grant on this column).
+create function private.start_version_counter()
+returns trigger language plpgsql set search_path = ''
+as $$
+begin
+  new.next_version_number := 1;
+  return new;
+end;
+$$;
+revoke all on function private.start_version_counter() from public, anon, authenticated;
+
+create trigger songs_start_version_counter
+  before insert on public.songs
+  for each row execute function private.start_version_counter();
 
 create function private.claim_version_number()
 returns trigger language plpgsql security definer set search_path = ''

@@ -110,7 +110,7 @@ export async function deleteSongObjects(prefix: string): Promise<number> {
 
 /**
  * Deletes one version's object (#138, ADR 0016). Only call it with the key of a row the caller just deleted through
- * `delete_version`, after `versionKeyOf` confirmed it sits in that row's own song folder.
+ * `delete_version`, after `keyInSongFolder` (`version-delete-rules.ts`) confirmed it sits in that row's own song folder.
  */
 export async function deleteVersionObject(key: string): Promise<void> {
   if (!/^[0-9a-f-]{36}\/[0-9a-f-]{36}\/v[1-9][0-9]*-[^/]+$/i.test(key)) throw new Error(`Refusing to delete ${key}`);

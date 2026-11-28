@@ -4,7 +4,7 @@
 -- version makes the latest remaining one current; numbers are never reused; the number trigger checks membership first.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(28);
+select plan(29);
 
 -- Alice (engineer, owns the track), Bob (engineer, another studio), Carol (anonymous guest with the project's link).
 select public.invite_user('alice@example.test'), public.invite_user('bob@example.test');
@@ -35,6 +35,9 @@ $$;
 -- Read past RLS (as the test runner): a refused call alone proves nothing, so check the rows are still there.
 create function pg_temp.exists_version(vid uuid) returns boolean language sql security definer as $$
   select exists (select 1 from public.mix_versions where id = vid);
+$$;
+create function pg_temp.next_number(song uuid) returns int language sql security definer as $$
+  select s.next_version_number from public.songs s where s.id = song;
 $$;
 create function pg_temp.current_number(song uuid) returns int language sql security definer as $$
   select v.version_number from public.songs s join public.mix_versions v on v.id = s.current_version_id where s.id = song;
@@ -120,6 +123,11 @@ select throws_ok($$ select pg_temp.add_version(gen_random_uuid(), '5a000000-0000
   'the deleted top number (v5) is not given out again');
 select lives_ok($$ select pg_temp.add_version('7a000000-0000-0000-0000-000000000006', '5a000000-0000-0000-0000-0000000000a1', 6) $$,
   'the next upload is v6');
+-- A member can't set the counter when creating a track (songs has a table-wide insert grant).
+insert into public.songs (id, workspace_id, created_by, title, project_id, next_version_number)
+  select '5a000000-0000-0000-0000-0000000000a3', workspace_id, 'a1111111-1111-1111-1111-111111111111', 'U', id, 10000
+  from public.projects where id = '5a000000-0000-0000-0000-00000000000a';
+select is(pg_temp.next_number('5a000000-0000-0000-0000-0000000000a3'), 1, 'a new track''s counter starts at 1, whatever the insert sends');
 
 -- ---------- The number trigger checks membership before anything else ----------
 select pg_temp.login_as('b2222222-2222-2222-2222-222222222222');
