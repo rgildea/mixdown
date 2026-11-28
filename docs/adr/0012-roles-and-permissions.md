@@ -33,7 +33,8 @@ and outside people never get a studio role.
 | Approve, request changes, withdraw own approval (ADR 0020) | ✗ | ✗ | ✗ | ✓ |
 | Record an approval for the client, withdraw at their request (ADR 0020) | ✓ | ✓ | ✓ | ✗ |
 | Download | ✓ | ✓ | ✓ | if the link allows (#92) |
-| Upload, set current, rename | ✓ | ✓ | ✓ | ✗ |
+| Upload, set current, rename, name versions, reorder tracks and versions, archive a project (ADR 0016) | ✓ | ✓ | ✓ | ✗ |
+| Delete a version (ADR 0016; same check as deleting a song, `'delete_songs'` at #19) | ✓ | ✓ | ✓ | ✗ |
 | Delete a song (ADR 0016; becomes `'delete_songs'` at #19) | ✓ | ✓ | ✓ | ✗ |
 | Delete a project and its songs (ADR 0017; same check as deleting a song, `'delete_songs'` at #19) | ✓ | ✓ | ✓ | ✗ |
 | Share links | ✓ | ✓ | ✓ | ✗ |
@@ -157,3 +158,4 @@ the API is refused.
 | 2026-11-25 | Matrix note says plainly that a member can still approve anonymously through their own link (caught, not prevented). | Claude review on PR #225 (low). |
 | 2026-11-25 | Listener scope is the project, not the song (ADR 0017). | Projects decided in #89 (Ryan). |
 | 2026-11-25 | "Delete a project" row: same right as deleting a song, since the cascade deletes its songs. | Claude review on PR #236. |
+| 2026-11-28 | Organising rows: naming versions, reordering and archiving join upload's row; "Delete a version" row with the song-delete right. | ADR 0016 Sprint 6 amendment (epic #263). |
