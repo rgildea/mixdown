@@ -1468,3 +1468,7 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   `components/grip-icon.tsx` for both lists. delete-version.spec's "Done" is now "Cancel".
 - **Deviation from the ADR:** no new invoker trigger; the position rides on the existing definer number trigger (ADR
   changelog row). pgTAP: 20 tests, 9 fail with the membership check, the duplicate check and the on-top rule removed.
+- **Review on PR #275 (2 lows, both fixed):** the player kept a stale Current tag when the dialog set the current
+  version back to the one the page loaded with (the prop never changed); it now also listens to the current-version
+  event, with an E2E test that fails without it. A version uploaded in another tab while the dialog held a draft was
+  hidden; it now shows on top.

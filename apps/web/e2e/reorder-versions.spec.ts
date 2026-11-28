@@ -167,3 +167,24 @@ test("a client, another studio, a cross-origin request and a stale list can't re
   await ctx.close();
   await ctx2.close();
 });
+
+test("the player's Current tag follows Manage versions, even back to the version the page loaded with", async ({ page }) => {
+  const title = `Current back ${Date.now()}`;
+  const { songId } = await threeVersions(page, title);
+  await page.reload(); // the page loads with v3 current
+  // Make v2 current in the player (no reload), then star v3 again in the dialog.
+  await picker(page).click();
+  await page.getByRole("option", { name: /^v2/ }).click();
+  await mixRegion(page).getByRole("button", { name: "Make v2 current" }).click();
+  await expect(picker(page)).toHaveAccessibleName(/^Mix version: v2\b.*Current/);
+  await openManage(page, title);
+  await expect(row(page, 2)).toContainText("Current");
+  await row(page, 3).getByRole("button", { name: "Make v3 current" }).click();
+  await dialog(page).getByRole("button", { name: "Save" }).click();
+  await expect(dialog(page)).toBeHidden();
+  await expect.poll(() => currentOf(songId)).toBe("v3");
+  // v2 is still on screen, no longer current, and the player offers to make it current again.
+  await expect(picker(page)).toHaveAccessibleName(/^Mix version: v2\b/);
+  await expect(picker(page)).not.toHaveAccessibleName(/Current/);
+  await expect(mixRegion(page).getByRole("button", { name: "Make v2 current" })).toBeVisible();
+});

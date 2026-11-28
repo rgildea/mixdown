@@ -200,6 +200,16 @@ export function MixReview({
   // Ours after Make current, until the server's (a refresh, e.g. after Manage versions' Save, #248) changes.
   const [madeCurrent, setMadeCurrent] = useState<{ over: string; id: string } | null>(null);
   const currentId = madeCurrent && madeCurrent.over === currentVersionId ? madeCurrent.id : currentVersionId;
+  // Manage versions' Save (#248) changes it too, and may set it back to the server's value, which no refresh shows.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<CurrentVersionChange>).detail;
+      const v = d.songId === songId ? versions.find((x) => x.version_number === d.versionNumber) : undefined;
+      if (v) setMadeCurrent({ over: currentVersionId, id: v.id });
+    };
+    window.addEventListener(CURRENT_VERSION_EVENT, on);
+    return () => window.removeEventListener(CURRENT_VERSION_EVENT, on);
+  }, [songId, versions, currentVersionId]);
   const [currentError, setCurrentError] = useState<string | null>(null);
   const [settingCurrent, startSettingCurrent] = useTransition();
   const ids = { text: useId(), name: useId(), hint: useId() };

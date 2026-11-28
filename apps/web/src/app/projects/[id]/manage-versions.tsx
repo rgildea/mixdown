@@ -109,8 +109,9 @@ export function ManageVersionsDialog({
   // The saved order, and the edits made since the dialog opened (kept until Save or Cancel).
   const savedIds = pickerOrder(versions).map((v) => v.id);
   const [draft, setDraft] = useState<{ ids: string[]; currentId: string | null } | null>(null);
-  // A version deleted meanwhile leaves the draft; one uploaded meanwhile shows up, and Save then gets "changed".
-  const ids = draft ? draft.ids.filter((id) => byId.has(id)) : savedIds;
+  // A version deleted meanwhile leaves the draft; one uploaded meanwhile (another tab, then a refresh) shows up on top,
+  // where uploads land. A list that is still stale on Save is refused by the server ("The version list changed").
+  const ids = draft ? [...savedIds.filter((id) => !draft.ids.includes(id)), ...draft.ids.filter((id) => byId.has(id))] : savedIds;
   const draftCurrent = draft?.currentId && byId.has(draft.currentId) ? draft.currentId : savedCurrentId;
   const orderChanged = draft !== null && ids.join(",") !== savedIds.join(",");
   const currentChanged = draftCurrent !== savedCurrentId && draftCurrent !== null;
