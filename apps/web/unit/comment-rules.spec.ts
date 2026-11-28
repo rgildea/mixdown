@@ -135,29 +135,49 @@ const OTHER = "22222222-2222-4222-8222-222222222222";
 const open = { author_user_id: ME, resolved_at: null };
 const resolved = { author_user_id: ME, resolved_at: "2026-11-23T10:00:00Z" };
 
-test("commentActions: a client gets every action on their own comment, none on others'", () => {
-  const client = { id: ME, moderator: false };
-  expect(commentActions(open, client)).toEqual({ edit: true, resolve: true, delete: true });
-  expect(commentActions({ ...open, author_user_id: OTHER }, client)).toEqual({ edit: false, resolve: false, delete: false });
-  expect(commentActions({ ...open, author_user_id: null }, client)).toEqual({ edit: false, resolve: false, delete: false });
+const CURRENT = true;
+const OLDER = false;
+const client = { id: ME, moderator: false };
+const studio = { id: ME, moderator: true };
+
+test("commentActions: on the current version a client's own open comment offers Edit and Delete, not Resolve (#249)", () => {
+  expect(commentActions(open, client, CURRENT)).toEqual({ edit: true, resolve: false, delete: true });
 });
 
-test("commentActions: the studio resolves and deletes anything, but edits only its own words", () => {
-  const studio = { id: ME, moderator: true };
-  expect(commentActions({ ...open, author_user_id: OTHER }, studio)).toEqual({ edit: false, resolve: true, delete: true });
-  expect(commentActions({ ...open, author_user_id: null }, studio)).toEqual({ edit: false, resolve: true, delete: true });
-  expect(commentActions(open, studio)).toEqual({ edit: true, resolve: true, delete: true });
+test("commentActions: on an older version a client may resolve their own comment (fixed in a later version)", () => {
+  expect(commentActions(open, client, OLDER)).toEqual({ edit: true, resolve: true, delete: true });
 });
 
-test("commentActions: a resolved comment can't be edited until it is reopened", () => {
-  expect(commentActions(resolved, { id: ME, moderator: false })).toEqual({ edit: false, resolve: true, delete: true });
-  expect(commentActions(resolved, { id: ME, moderator: true })).toEqual({ edit: false, resolve: true, delete: true });
+test("commentActions: a client's own resolved comment can be reopened on any version", () => {
+  expect(commentActions(resolved, client, CURRENT)).toEqual({ edit: false, resolve: true, delete: true });
+  expect(commentActions(resolved, client, OLDER)).toEqual({ edit: false, resolve: true, delete: true });
+});
+
+test("commentActions: a client gets nothing on someone else's comment, on any version, open or resolved", () => {
+  for (const onCurrent of [CURRENT, OLDER]) {
+    for (const c of [open, resolved]) {
+      expect(commentActions({ ...c, author_user_id: OTHER }, client, onCurrent)).toEqual({ edit: false, resolve: false, delete: false });
+      expect(commentActions({ ...c, author_user_id: null }, client, onCurrent)).toEqual({ edit: false, resolve: false, delete: false });
+    }
+  }
+});
+
+test("commentActions: the studio resolves and deletes any comment on any version, its own included (#249)", () => {
+  for (const onCurrent of [CURRENT, OLDER]) {
+    expect(commentActions(open, studio, onCurrent)).toEqual({ edit: true, resolve: true, delete: true });
+    expect(commentActions({ ...open, author_user_id: OTHER }, studio, onCurrent)).toEqual({ edit: false, resolve: true, delete: true });
+    expect(commentActions({ ...open, author_user_id: null }, studio, onCurrent)).toEqual({ edit: false, resolve: true, delete: true });
+    expect(commentActions(resolved, studio, onCurrent)).toEqual({ edit: false, resolve: true, delete: true });
+    expect(commentActions({ ...resolved, author_user_id: OTHER }, studio, onCurrent)).toEqual({ edit: false, resolve: true, delete: true });
+  }
 });
 
 test("commentActions: no session (null id) never matches an orphaned comment's null author", () => {
-  expect(commentActions({ ...open, author_user_id: null }, { id: null, moderator: false })).toEqual({
-    edit: false,
-    resolve: false,
-    delete: false,
-  });
+  for (const onCurrent of [CURRENT, OLDER]) {
+    expect(commentActions({ ...open, author_user_id: null }, { id: null, moderator: false }, onCurrent)).toEqual({
+      edit: false,
+      resolve: false,
+      delete: false,
+    });
+  }
 });
