@@ -382,6 +382,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"reorder_tracks":
+{ Args: { "project_id": string,"song_ids": (string)[] }; Returns: undefined
+                           },
 "resolve_comment":
 { Args: { "comment_id": string }; Returns: {
               "at_ms": number | null,

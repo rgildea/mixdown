@@ -1,5 +1,7 @@
 // Projects (ADR 0017, #199): the rules shared by the forms, the Server Actions and the project Route Handler.
 
+import { isUuid } from "./comment-rules";
+
 export const TEXT_MAX = 200;
 
 export type ProjectDetails = { title: string; artist: string | null; clientName: string | null };
@@ -108,4 +110,55 @@ export function parseArchive(input: unknown): Parsed<boolean> {
 /** Whose link the archived banner says still works (#136 mockup): "J.M.'s link", or "Your client's link". */
 export function clientLinkPhrase(clientName: string | null): string {
   return clientName ? `${clientName}’s link` : "Your client’s link";
+}
+
+// ---------- Reorder tracks (#261, ADR 0016) ----------
+
+/** `list` with the item at `from` moved to `to` (both clamped into range). A new array; the input is untouched. */
+export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
+  const out = [...list];
+  if (out.length === 0) return out;
+  const f = Math.min(Math.max(Math.trunc(from), 0), out.length - 1);
+  const t = Math.min(Math.max(Math.trunc(to), 0), out.length - 1);
+  const [item] = out.splice(f, 1);
+  out.splice(t, 0, item);
+  return out;
+}
+
+/**
+ * Where a dragged row lands, as an index in the new list, given the gap it's dropped into: gap g sits above row g
+ * (0 above the first row, n below the last). Dropping into the gap just above or below the row itself keeps its place.
+ */
+export function gapToIndex(from: number, gap: number, length: number): number {
+  const g = Math.min(Math.max(Math.trunc(gap), 0), length);
+  return g > from ? g - 1 : g;
+}
+
+/** The gap under a pointer at `y`, from the rows' vertical midpoints (top to bottom): the first row whose middle is below `y`. */
+export function gapAt(y: number, midpoints: readonly number[]): number {
+  const i = midpoints.findIndex((m) => y < m);
+  return i === -1 ? midpoints.length : i;
+}
+
+/** The body of PUT /api/projects/:id/order: `{ songIds: [uuid, …] }`, at most 500, each once. */
+export function parseTrackOrder(input: unknown): Parsed<string[]> {
+  const bad = { ok: false as const, error: "Invalid request." };
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return bad;
+  const { songIds } = input as Record<string, unknown>;
+  if (!Array.isArray(songIds) || songIds.length > 500) return bad;
+  if (!songIds.every((id): id is string => typeof id === "string" && isUuid(id))) return bad;
+  const lower = songIds.map((id) => id.toLowerCase());
+  if (new Set(lower).size !== lower.length) return bad;
+  return { ok: true, value: lower };
+}
+
+export type ReorderResult = { ok: true } | { ok: false; error: string };
+export const REORDER_STALE = "The track list changed. Reload and try again.";
+
+/** The reorder_tracks RPC's outcome as the route's status and body: 42501 → 403, 22023 (stale list) → 409. */
+export function reorderTracksOutcome(error: { code?: string } | null): { status: number; body: ReorderResult } {
+  if (!error) return { status: 200, body: { ok: true } };
+  if (error.code === "42501") return { status: 403, body: { ok: false, error: "You can't reorder this project's tracks." } };
+  if (error.code === "22023") return { status: 409, body: { ok: false, error: REORDER_STALE } };
+  return { status: 500, body: { ok: false, error: "Couldn't save the new order. Try again." } };
 }

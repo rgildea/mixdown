@@ -168,7 +168,8 @@ test("an album: select a track in the sheet to hear it and see its comments; upl
   await page.getByRole("button", { name: /^Mix version/ }).click();
   await page.getByRole("listbox", { name: "Mix version" }).getByRole("option", { name: /^v1\b/ }).click();
   await mixRegion(page).getByRole("button", { name: "Make v1 current" }).click();
-  await expect(sheet(page).getByRole("row", { name: a, exact: true }).getByRole("cell").nth(2)).toHaveText("v1");
+  // Cells: Move handle, number, title, version (#261 added the handle).
+  await expect(sheet(page).getByRole("row", { name: a, exact: true }).getByRole("cell").nth(3)).toHaveText("v1");
 
   // The ⋯ menu works from the keyboard: it opens on its first item, Escape closes it.
   const menuB = sheet(page).getByRole("button", { name: `Actions for ${b}` });

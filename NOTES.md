@@ -1429,3 +1429,27 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   now and the action column shrinks to its button.
 - **Note:** the loosened pgTAP run showed another studio is also stopped by the projects select policy (an update
   needs the row to be visible), so the guest cases are the ones that prove the update policy.
+
+### 2026-11-28: #261 reorder tracks
+- **Asked (Ryan):** next story after #136 merged.
+- **Built per ADR 0016 and the approved mockup (no mode):** `public.reorder_tracks(project_id, song_ids)` (definer;
+  membership checked before the project lock, then the lock, then "exactly the project's tracks, each once", 22023
+  otherwise); `private.append_song_position` now locks the project row first; `PUT /api/projects/:id/order`; a drag
+  handle on every sheet row (pointer events, so mouse and touch; keyboard Space / arrows / Space / Escape), save on
+  drop, "Moved from 03" on the row and a notice with Undo. Moving rules (`moveItem`, `gapToIndex`, `gapAt`) and the
+  body parser are pure functions in `project-rules.ts`.
+- **Deviation from the ADR's step 1:** membership is checked with a plain read before taking the lock, so a
+  non-member can't hold a stranger's project row even briefly; the error is the same.
+- **AI got wrong:** the handle was `disabled` while saving, which dropped keyboard focus after a drop; it uses
+  `aria-disabled` now. `project-page.spec.ts` indexed sheet cells and needed the new handle column counted.
+- **Review on PR #274 (3 lows, all fixed):** a second drop before the refreshed page landed briefly showed the wrong
+  order (the handles now stay busy until `router.refresh()` finishes, in a transition); the insert trigger locked the
+  project through the member's own update rights (it is now definer and locks for a member, or a caller with no user);
+  the ADR changelog named no PR.
+- **AI got wrong (again):** the first fix for the lock was a definer helper in `private`, called from the invoker
+  trigger. The service role has no usage on `private`, so every admin-made test song failed ("permission denied for
+  schema private"); 11 E2E setups broke, found only in the full run. Making the trigger itself definer avoids it.
+- **Re-review low (fixed):** the E2E check for "busy until the refresh lands" passed without the fix. It now holds
+  the refreshed page back 1.5 s with `page.route`, asserts the handles are busy and ignore a keyboard move meanwhile;
+  confirmed it fails with `refreshing` removed from `busy`. Second pass: it waits for the PUT response first, so
+  only the refresh (not the save) can be holding the handles.
