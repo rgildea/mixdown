@@ -105,16 +105,17 @@ A version is shown by its name instead of its file name (`final_FINAL_v3.wav` sa
 ### Reorder tracks (#261)
 - One function, not a column grant: `public.reorder_tracks(project_id uuid, song_ids uuid[])`, `security definer`,
   `set search_path = ''`, execute revoked from `public` and `anon`, granted to `authenticated`. It
-  1. reads the project `for update`, so reorders and inserts run one after the other (the songs position trigger,
-     `private.append_song_position`, now also locks the project row before computing max + 1). Every one of these
-     parent-row locks (both position triggers, the #138 counter trigger) is `for no key update`, as in
-     `private.make_new_version_current` (PR #158): it conflicts with itself and `for update`, so inserts and reorders
-     still queue, but not with the `key share` lock every foreign-key check takes, so comments, grants and other
-     child inserts aren't blocked and raises 42501 unless it exists
-     and `private.is_member(workspace_id)`, the same error either way, so a non-member learns nothing;
+  1. reads the project `for no key update`, so reorders and inserts run one after the other (the songs position
+     trigger, `private.append_song_position`, now also locks the project row before computing max + 1), and raises
+     42501 unless it exists and `private.is_member(workspace_id)`, the same error either way, so a non-member learns
+     nothing;
   2. refuses (22023) unless `song_ids` is exactly the project's tracks, each once: a page loaded before a track was
      added or deleted gets "The track list changed. Reload and try again." instead of silently dropping a track;
   3. sets `position` to 1…n in the given order in one statement.
+- **Lock mode.** Every parent-row lock here (both reorder functions, both position triggers, the #138 counter trigger
+  and the version delete) is `for no key update`, as in `private.make_new_version_current` (PR #158): it conflicts with
+  itself and with `for update`, so inserts and reorders still queue, but not with the `key share` lock every foreign-key
+  check takes, so comments, grants and other child inserts aren't blocked.
 - Why a function: supabase-js has no transactions, so n row updates could stop halfway; a column grant would let the
   raw API write any position; and only a function can refuse a stale list.
 - `position` gets no column grant. New tracks still append (max + 1, ADR 0017), and deletes leave gaps, which sort fine.
@@ -130,7 +131,7 @@ with). Version numbers stay as uploaded.
   lands on top and can't slip past a reorder in progress. The picker
   lists **highest position first**, which is today's newest-first until someone reorders.
 - `public.reorder_versions(song_id uuid, version_ids uuid[])`: the same shape as `reorder_tracks` (definer, song row
-  `for update`, 42501 unless a member of the song's workspace, 22023 unless exactly the song's versions), writing
+  `for no key update`, 42501 unless a member of the song's workspace, 22023 unless exactly the song's versions), writing
   positions n…1 in the given order, top first. No column grant on `position`.
 - "Latest" still means the highest `version_number`, not the top of the list: a new upload becomes current (#90), and
   deleting the current version falls back to the latest (below). The client sees the same order as the studio.
@@ -140,8 +141,12 @@ A typical mistake: the wrong file uploaded as v3. The rules below refuse every c
 of the record, and point to deleting the track instead.
 - **Who and how:** a `delete` policy on `mix_versions` for members of the song's workspace (the same `exists … songs`
   check as the insert policy; `grant delete` is already in place), the same studio right as deleting a song
-  (`'delete_songs'` at #19). `DELETE /api/mixes/[versionId]` (Route Handler, same-origin check) deletes through RLS
-  `returning`, then R2 (below). The confirm is a plain dialog naming the version; no typed title, since the refusals
+  (`'delete_songs'` at #19). `DELETE /api/mixes/[versionId]` (Route Handler, same-origin check) calls
+  `public.delete_version(version_id)` by RPC, then deletes from R2 (below). The function is `security invoker` (so RLS
+  and the delete policy still decide), `set search_path = ''`, execute revoked from `public` and `anon`: in one
+  transaction it locks the version's song row `for no key update`, then deletes the version `returning` its
+  `workspace_id`, `song_id` and `object_key`. A Route Handler can't hold a lock across two supabase-js calls, and a
+  row trigger runs only after the version row is already locked, so the lock order needs the function. The confirm is a plain dialog naming the version; no typed title, since the refusals
   below keep anything a client has touched. Track and project deletes (above) are unchanged.
 
 Each refusal is enforced by the database, not the handler, since a member can call PostgREST directly:
@@ -155,8 +160,8 @@ Each refusal is enforced by the database, not the handler, since a member can ca
   raises. A song cascade passes because the song row is already gone (the definer reads `songs` past RLS, so "gone"
   can't be faked by a song the caller can't see). A bulk `delete … where song_id = X` of all versions is refused the
   same way. pgTAP covers both.
-- **Lock order:** the delete route locks the song row (`for no key update`) before deleting the version, the same order
-  as `reorder_versions` (song, then versions), so a reorder and a delete of the current version queue instead of
+- **Lock order:** `delete_version` locks the song row before deleting the version, the same order as
+  `reorder_versions` (song, then versions), so a reorder and a delete of the current version queue instead of
   deadlocking (40P01).
 - Deleting the current version makes the latest remaining one current (`current_version_id` is `on delete set null`
   today; the same trigger repoints it).
@@ -254,3 +259,4 @@ just deleted through RLS. The bucket token already has Object Read & Write, so n
 | 2026-11-28 | Sprint 6 amendment (Proposed): archive moves to projects (no track archive); rename covers tracks; new sections for version names (#131), reorder tracks (#261) and reorder versions (#248) via definer functions; delete a version gets its policy, route and confirm, and any review action blocks it. ADR 0012 matrix amended. | Sprint 6 kickoff (epic #263): ADR 0016 predates projects (ADR 0017). |
 | 2026-11-28 | Version rename revokes the table-wide update on `mix_versions` before granting `name`; both position triggers lock the parent row so a reorder can't miss a concurrent insert; version names stated as file-derived until renamed. | Claude review on PR #265 (1 medium, 2 low). |
 | 2026-11-28 | Sprint 6 amendment Accepted (Ryan: "Decisions: all yes", PR #265). Parent-row locks are `for no key update`; the version delete locks the song first, like `reorder_versions`. | Claude review on PR #265 (2 low), carried into the next docs PR. |
+| 2026-11-28 | Version delete goes through a `security invoker` `delete_version` function (song lock and delete in one transaction); the lock-mode note moved out of `reorder_tracks` step 1, and the reorder functions use `for no key update` too. | Claude review on PR #267 (1 medium, 2 low). |
