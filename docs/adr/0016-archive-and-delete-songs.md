@@ -143,9 +143,14 @@ of the record, and point to deleting the track instead.
   check as the insert policy; `grant delete` is already in place), the same studio right as deleting a song
   (`'delete_songs'` at #19). `DELETE /api/mixes/[versionId]` (Route Handler, same-origin check) calls
   `public.delete_version(version_id)` by RPC, then deletes from R2 (below). The function is `security invoker` (so RLS
-  and the delete policy still decide), `set search_path = ''`, execute revoked from `public` and `anon`: in one
-  transaction it locks the version's song row `for no key update`, then deletes the version `returning` its
-  `workspace_id`, `song_id` and `object_key`. A Route Handler can't hold a lock across two supabase-js calls, and a
+  and the delete policy still decide), `set search_path = ''`, execute revoked from `public` and `anon` and granted to
+  `authenticated`: in one transaction it locks the version's song row `for no key update`, raising 42501 if that finds
+  no row (a guest, a non-member, a version already gone, or a member whose songs update grant or policy was narrowed,
+  so the delete never runs without the lock), then deletes the version `returning` its `workspace_id`, `song_id` and
+  `object_key`, raising 42501 if the delete matched no row. The route answers an error and never calls R2 without a
+  returned key. The lock relies on the songs update grant (`current_version_id`) and policy; #19 must keep them for
+  anyone who may delete versions. pgTAP: a grantee, a non-member and `anon` calling it with a version id captured as
+  the owner get 42501, and the version still exists afterwards, checked as the owner. A Route Handler can't hold a lock across two supabase-js calls, and a
   row trigger runs only after the version row is already locked, so the lock order needs the function. The confirm is a plain dialog naming the version; no typed title, since the refusals
   below keep anything a client has touched. Track and project deletes (above) are unchanged.
 
@@ -260,3 +265,4 @@ just deleted through RLS. The bucket token already has Object Read & Write, so n
 | 2026-11-28 | Version rename revokes the table-wide update on `mix_versions` before granting `name`; both position triggers lock the parent row so a reorder can't miss a concurrent insert; version names stated as file-derived until renamed. | Claude review on PR #265 (1 medium, 2 low). |
 | 2026-11-28 | Sprint 6 amendment Accepted (Ryan: "Decisions: all yes", PR #265). Parent-row locks are `for no key update`; the version delete locks the song first, like `reorder_versions`. | Claude review on PR #265 (2 low), carried into the next docs PR. |
 | 2026-11-28 | Version delete goes through a `security invoker` `delete_version` function (song lock and delete in one transaction); the lock-mode note moved out of `reorder_tracks` step 1, and the reorder functions use `for no key update` too. | Claude review on PR #267 (1 medium, 2 low). |
+| 2026-11-28 | `delete_version` granted to `authenticated`; raises 42501 when the song lock or the delete matches no row (no R2 call); its pgTAP cases named; lock's dependence on the songs update grant noted for #19. | Claude review on PR #267 (2 low). |
