@@ -49,13 +49,27 @@ test("the engineer drags a track to a new place, undoes it, and moves one with t
   await expect(sheet(page).getByRole("row", { name: "Middle" })).toContainText("03");
   await expect.poll(() => dbOrder(projectId)).toEqual(["Closer", "Opener", "Middle"]);
 
-  // Undo puts it back.
+  // Undo puts it back. The refreshed page is held back for a moment: until it lands the handles stay busy and ignore
+  // a move, so the next one always starts from the saved order.
+  await page.route(
+    (url) => url.pathname.startsWith("/projects/"),
+    async (route) => {
+      if (route.request().headers()["rsc"] === "1") await new Promise((r) => setTimeout(r, 1500));
+      await route.fallback();
+    },
+  );
   await notice.getByRole("button", { name: "Undo" }).click();
   await expect.poll(() => dbOrder(projectId)).toEqual(["Opener", "Middle", "Closer"]);
+  const middle = page.getByRole("button", { name: "Move Middle" });
+  await expect(middle).toHaveAttribute("aria-disabled", "true");
+  await middle.focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Space");
+  await expect(middle).not.toHaveAttribute("aria-disabled", "true");
+  await page.unrouteAll();
   await expect.poll(() => order(page)).toEqual(["Opener", "Middle", "Closer"]);
-
-  // The handles ignore input until the refreshed page lands, so the next move starts from the saved order.
-  await expect(page.getByRole("button", { name: "Move Middle" })).not.toHaveAttribute("aria-disabled", "true");
+  expect(await dbOrder(projectId)).toEqual(["Opener", "Middle", "Closer"]);
 
   // Keyboard: Space picks Opener up, two arrows down, Space drops it last; Escape on another cancels.
   await page.getByRole("button", { name: "Move Middle" }).focus();

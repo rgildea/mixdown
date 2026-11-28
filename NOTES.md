@@ -1449,3 +1449,6 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
 - **AI got wrong (again):** the first fix for the lock was a definer helper in `private`, called from the invoker
   trigger. The service role has no usage on `private`, so every admin-made test song failed ("permission denied for
   schema private"); 11 E2E setups broke, found only in the full run. Making the trigger itself definer avoids it.
+- **Re-review low (fixed):** the E2E check for "busy until the refresh lands" passed without the fix. It now holds
+  the refreshed page back 1.5 s with `page.route`, asserts the handles are busy and ignore a keyboard move meanwhile;
+  confirmed it fails with `refreshing` removed from `busy`.
