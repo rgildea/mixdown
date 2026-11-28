@@ -1,0 +1,227 @@
+# The database's own logic: triggers and functions
+
+Mixdown keeps many of its rules in Postgres, not in Next.js: who may exist (invite-only), how versions are numbered,
+when a track counts as approved, who gets an email. They run as **triggers** and **functions** defined in
+`supabase/migrations/`. This page lists every one, shows where the app hands off to the database, and says where each
+rule lives, so nobody has to read 25 migrations to find out what happens on an insert.
+
+Why so much is in the database: RLS is the security boundary (ADR 0004), anyone can call the API with the public anon
+key (AGENTS.md), and supabase-js has no transactions. A rule that must hold against the raw API, or that writes more
+than one row at once, lives in the database. Shapes and messages that only the UI needs live in `src/lib/*-rules.ts`.
+
+**Keep this page current.** A migration that adds, changes or drops a trigger or function also updates this page, its
+`comment on function` / `comment on trigger` (as in `20261128070000_document_triggers_functions.sql`), and the lists in
+`supabase/tests/database/database_rules.test.sql`. That test fails when the catalog and the lists disagree, or when a
+trigger or function has no comment (AGENTS.md).
+
+Contents: [Triggers](#triggers) · [Functions the app calls](#functions-the-app-calls) ·
+[Helpers](#helpers-private-schema) · [Scheduled job](#scheduled-job) · [Data flows](#data-flows) ·
+[Where does this rule live?](#where-does-this-rule-live)
+
+Conventions used by every function below: `set search_path = ''` and fully qualified names (no search_path
+hijacking); `security definer` only where the function must read or write past RLS, and then it checks the caller
+itself. Error codes the app relies on: `42501` not allowed (also "not found", so ids can't be probed), `22023` bad
+input, `23505` lost a race or a taken number, `MX409` a stale version, `MX422` the last version of a track.
+
+## Triggers
+
+In the order they fire on each table. "Definer" = `security definer`; "invoker" runs with the caller's rights and RLS.
+
+| Trigger | Table · when | Function | What it changes | Added by |
+|---|---|---|---|---|
+| `guard_auth_users` | `auth.users` · before insert or update, each row | `private.guard_auth_users()` (definer) | Changes nothing. Refuses (42501) a new non-anonymous user whose email isn't in `private.invites`, an anonymous user becoming permanent or getting an email, and a permanent user moving to an uninvited email. | ADR 0004 (amended), `20261120193748_invite_allowlist` |
+| `on_auth_user_created` | `auth.users` · after insert, each row | `private.handle_new_user()` (definer) | A new non-anonymous user gets a workspace ("<name>'s studio") and an `owner` row in `workspace_members`. Anonymous users get nothing. | ADR 0004, `20261120002507_init_schema` |
+| `profiles_touch_updated_at` | `profiles` · before update, each row | `private.touch_updated_at()` (invoker) | Sets `updated_at = now()`. | ADR 0011, #70, `20261121202000_profiles` |
+| `comments_stamp_author` | `comments` · before insert, each row | `private.stamp_comment_author()` (definer) | Sets `author_is_studio` (is the author a member of the song's workspace?) and, for a studio author with a profile, replaces `author_name` with the profile name. Nobody can write either value themselves. | ADR 0011, #69, `20261121202100_studio_badge` |
+| `comments_enqueue_email` | `comments` · after insert, each row | `private.enqueue_comment_email()` (definer) | A client's comment adds one `client_commented` row per studio member to `private.email_outbox`. Studio comments add none. Runs after `comments_stamp_author`, so `author_is_studio` is set. | ADR 0014, #116, `20261124010000_comment_email` |
+| `projects_create_studio_notes` | `projects` · after insert, each row | `private.create_project_studio_notes()` (definer) | Inserts the project's empty `project_studio_notes` row (client name), in the same statement. | ADR 0017, #199, `20261126010000_projects` |
+| `songs_append_position` | `songs` · before insert, each row | `private.append_song_position()` (definer) | Sets `position` to the project's highest + 1, whatever the insert sent. Locks the project row first (for a member, or a caller with no user) so it can't interleave with `reorder_tracks`. | ADR 0017, #199; lock and definer from #261, `20261128050000_reorder_tracks` |
+| `songs_start_version_counter` | `songs` · before insert, each row | `private.start_version_counter()` (invoker) | Sets `next_version_number = 1`, whatever the insert sent. | ADR 0016, #138, `20261128030000_delete_version` |
+| `mix_versions_claim_number` | `mix_versions` · before insert, each row | `private.claim_version_number()` (definer) | Refuses a non-member (42501) before anything else; locks the song; refuses any `version_number` but the song's counter (23505); bumps `songs.next_version_number`; sets `position` to the song's highest + 1 (new uploads go on top of the picker). | ADR 0016, #138; position from #248, `20261128060000_reorder_versions` |
+| `mix_versions_default_name` | `mix_versions` · before insert, each row | `private.default_version_name()` (invoker) | If the insert sent a blank name, names the version from its file: last extension stripped, trimmed (JavaScript's `trim()` whitespace), cut to 200 characters, `v{n}` if nothing is left. The upload already sends a name by the same rule (`versionNameFromFile`). Runs after `mix_versions_claim_number` (alphabetical), so `version_number` is set. | ADR 0016, #131, `20261128080000_version_names` |
+| `mix_versions_make_current` | `mix_versions` · after insert, each row | `private.make_new_version_current()` (invoker) | Sets `songs.current_version_id` to the new version. | #90, `20261122190000_current_version`; simplified by #138 |
+| `mix_versions_after_delete` | `mix_versions` · after delete, each **statement** (transition table `old_versions`) | `private.after_versions_deleted()` (definer) | Refuses (MX422) deleting a track's last version, unless the song itself is gone (a cascade). If the current version was deleted, makes the highest-numbered remaining version current. | ADR 0016, #138, `20261128030000_delete_version` |
+| `review_actions_file_sha256` | `review_actions` · before insert, each row | `private.review_action_file_sha256()` (invoker) | Copies the version's `mix_versions.sha256` into `file_sha256`, overwriting anything the writer sent. | ADR 0020, #250, `20261127010000_review_file_hash` |
+| `review_actions_forget_approval` | `review_actions` · after insert, each row, `when (new.action = 'withdraw')` | `private.forget_project_approval()` (definer) | If the withdrawal leaves the project not fully approved, deletes its `private.project_approval_mail` row, so the next "all approved" sends a new email. | ADR 0014/0020, #171, `20261128000000_review_email` |
+| `review_submissions_enqueue_email` | `review_submissions` · after insert, each row, **constraint trigger, deferred to commit** | `private.enqueue_review_email()` (definer) | At commit (after every action of the review is written): if this review left every track approved on its current version for the first time since the last change, one `project_approved` outbox row per member; otherwise one `review_submitted` row per member except the one who recorded it. | ADR 0014/0020, #171, `20261128000000_review_email` |
+
+Cascades and foreign keys also do work that looks like a trigger but isn't one: deleting a song or project cascades
+to its versions, links, grants, comments and reviews; `songs.current_version_id` and `approved_version_id` are set to
+null when their version goes; `comments → mix_versions` and `review_actions → mix_versions` are NO ACTION, which is
+what refuses deleting a version that has comments or reviews (#138).
+
+## Functions the app calls
+
+`public` functions are reachable through the Data API (`supabase.rpc(...)`). Each one revokes `execute` from
+`public` and `anon` and grants it back only to the roles listed.
+
+| Function | Who may call · rights | What it does | Called from | Added by |
+|---|---|---|---|---|
+| `invite_user(email)` | `service_role` only · definer | Adds the email to `private.invites`. The invite script then creates the account in the same step, so no invited email is ever unclaimed. | `scripts/invite.mjs` | ADR 0004, `20261120193748_invite_allowlist` |
+| `redeem_share_link(link_token)` | `authenticated` (incl. anonymous) · definer | The only way a client grant is created. For a live link, inserts or moves the caller's `project_access` row (not for studio members) and returns the project id; null for an unknown, revoked or expired link. | `app/s/[token]/actions.ts` | ADR 0005, `20261120212234_share_links`; per project since #20, `20261126030000_project_links` |
+| `edit_comment(comment_id, new_body)` | `authenticated` · definer | The author (while they can access the song) changes the body; sets `edited_at`. Same text is a no-op. | `api/comments/[id]` | ADR 0013, #121, `20261123230000_comment_changes` |
+| `delete_comment(comment_id)` | `authenticated` · definer | The author (with access) or a studio member hard-deletes a comment. Its pending email goes with it (FK cascade). | `api/comments/[id]` | ADR 0013, #122 |
+| `resolve_comment(comment_id)` | `authenticated` · definer | Author or studio member sets `resolved_at/by/by_name`; keeps the first resolver. | `api/comments/[id]` | ADR 0013, #115 |
+| `reopen_comment(comment_id)` | `authenticated` · definer | Author or studio member clears the resolution. | `api/comments/[id]` | ADR 0013, #115 |
+| `submit_review(p_project_id, p_verdicts, p_note, p_display_name)` | `authenticated` · definer | A guest with a live grant (never a studio member) submits verdicts. Validates everything, locks the named songs in id order, refuses a stale version (MX409), skips approvals the caller already holds, writes one `review_submissions` row and its `review_actions`, and recomputes `songs.approved_version_id`. | `api/projects/[projectId]/review` | ADR 0020, #93, `20261126050000_reviews` |
+| `record_review_for_client(p_project_id, p_verdicts, p_note, p_client_name, p_arrived_via)` | `authenticated` · definer | The same as `submit_review`, for a studio member recording what a client said elsewhere: rows carry `recorded_by` and `arrived_via`. | `api/projects/[projectId]/review/record` | ADR 0020, #178, `20261127210000_record_review` |
+| `withdraw_approval(p_action_id)` | `authenticated` · definer | The guest who approved (with a live grant) or a studio member appends a `withdraw` row for a live approval and recomputes the approval cache. | `api/projects/[projectId]/review/withdraw` | ADR 0020, #93 |
+| `project_review_status(p_project_id)` | `authenticated` · definer, stable | One row per track the caller can access: current and approved version numbers, who approved, who requested changes and what, the caller's own approval, and (members only) every live approval. Display names only, never user ids. | `lib/reviews.ts` | ADR 0020, #93; recorder columns from #178 |
+| `delete_version(version_id)` | `authenticated` · **invoker** | Locks the song (needs the songs update right, so non-members find nothing: 42501), deletes the version (through the delete policy and the after-delete trigger) and returns `{workspace_id, song_id, object_key}` so the route can delete the audio from R2. | `api/mixes/[versionId]` | ADR 0016, #138, `20261128030000_delete_version` |
+| `reorder_tracks(project_id, song_ids)` | `authenticated` · definer | A member sends the project's full track order. Checks membership before locking the project; refuses a list that isn't exactly the project's tracks (22023); writes `songs.position` 1…n. | `api/projects/[projectId]/order` | ADR 0016, #261, `20261128050000_reorder_tracks` |
+| `reorder_versions(song_id, version_ids)` | `authenticated` · definer | The same for a track's versions, top first: writes `mix_versions.position`. | `api/songs/[songId]/order` | ADR 0016, #248, `20261128060000_reorder_versions` |
+| `email_claim_batch(p_key, p_limit)` | `anon`, `authenticated` · definer; does nothing without the Vault `email_worker_key` | One claim at a time (advisory lock): drops rows whose recipient left the studio, then hands out due emails as JSON groups (comments: one per recipient and song after a 10-minute window and gap; reviews: one per row, at once), within 20 a day per recipient and 50 a day in total, each with a 5-minute lease. | `lib/email.ts` (drain route) | ADR 0014, #116; review kinds from #171, `20261128000000_review_email` |
+| `email_mark_sent(p_key, p_claim_id, p_ids)` | as above | Marks the claim's rows sent. | `lib/email.ts` | ADR 0014, #116 |
+| `email_mark_failed(p_key, p_claim_id, p_ids, p_send_id, p_error)` | as above | Frees the rows for a retry after 2^attempts minutes and un-counts the send. | `lib/email.ts` | ADR 0014, #116 |
+| `email_release(p_key, p_claim_id, p_ids, p_send_id)` | as above | Gives a claimed group back unsent and uncounted (deadline reached, or nothing left to say). | `lib/email.ts` | ADR 0014, #116 |
+
+Plain table writes the app makes (no function), each governed by RLS, column grants and the triggers above: create a
+project and its first song (`app/projects/actions.ts`), insert a version (`finishUpload`), post a comment
+(`api/comments`), set the current version (`api/songs/[songId]/current-version`), rename a track or project, rename a
+version (`api/mixes/[versionId]` PATCH; the `name` column only, #131), archive
+a project, create or revoke a share link, delete a song or project, save a profile.
+
+## Helpers (private schema)
+
+`private` isn't exposed through the Data API, so clients can't call these directly; policies and the functions above
+do. Policy helpers are definer so they can read across RLS without recursion.
+
+| Function | Used by | What it answers or does | Added by |
+|---|---|---|---|
+| `is_member(ws)` | almost every policy | Is the caller a member of workspace `ws`? | ADR 0004, `init_schema` |
+| `is_invited(addr)` | `guard_auth_users` | Is this email in `private.invites`? | ADR 0004, `invite_allowlist` |
+| `is_song_member(sid)` | comment functions, policies | Is the caller a member of the song's workspace? | ADR 0005, `share_links` |
+| `can_access_song(sid)` | `mix_versions` and `comments` policies, comment functions, `project_review_status` | Member of the song's workspace, or a live grant on its project. | ADR 0005; per project since #20 |
+| `is_project_member(pid)` | `share_links`, `project_access`, `review_submissions` policies; review functions | Is the caller a member of the project's workspace? | ADR 0017, #20, `project_links` |
+| `has_project_grant(pid)` | `songs`, `projects` policies; review functions | Does the caller hold a grant on the project whose link is still live? | ADR 0017, #20 |
+| `is_engineer()` | `profiles` policies | Is the caller a real (non-anonymous) account, read from `auth.users`, not the token? | ADR 0011, #70, `profiles` |
+| `may_moderate_comment(c_song_id, c_author)` | `delete_comment`, `resolve_comment`, `reopen_comment` | The comment's author with access, or a studio member. Never null. | ADR 0013, `comment_changes` |
+| `trim_ws(t)` | check constraints, review functions | Trims every kind of whitespace (newlines, tabs), not only spaces. | ADR 0020, #93, `reviews` |
+| `recompute_approved_version(sid)` | `submit_review`, `record_review_for_client`, `withdraw_approval` | Rewrites `songs.approved_version_id` (display cache: newest version with a live approval). The caller holds the song's lock. | ADR 0020, #93 |
+| `recorder_label(p_recorded_by, p_member)` | `project_review_status`, `email_review_payload` | Who recorded an action, as the caller may see it: the member's name for members, "the studio" for guests, null when the client acted. | ADR 0020, #178, `record_review` |
+| `project_approved_versions(p_project_id)` | `enqueue_review_email`, `forget_project_approval` | The current version ids when every track with a mix has a live approval, else null. | #171, `review_email` |
+| `email_review_payload(p_submission_id, p_all)` | `email_claim_batch` | The review as the email renders it: verdicts, and for "all approved" every track's approver. | #171, `review_email` |
+| `email_key_ok(p_key)` | every `email_*` worker function | Does the key match the Vault secret `email_worker_key`? | ADR 0014, #116, `comment_email` |
+| `email_drain_tick()` | pg_cron | See [Scheduled job](#scheduled-job). | ADR 0014, #116 |
+| Trigger functions | the triggers above | See [Triggers](#triggers). | |
+
+## Scheduled job
+
+| Job | Schedule | What it does | Added by |
+|---|---|---|---|
+| `email-drain` (pg_cron) | every minute | Runs `private.email_drain_tick()`: if Vault holds `email_drain_url` and `email_worker_key` (production only), POSTs to `/api/email/drain` through pg_net with the key in a header. Local stacks and preview branches have no URL, so nothing goes out. | ADR 0014, #116, `20261124010000_comment_email` |
+
+## Data flows
+
+Where app code hands off to the database. Solid arrows are calls; notes on the database side are triggers.
+
+### Uploading a version
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as Browser (engineer)
+    participant A as Next.js (upload-actions.ts)
+    participant DB as Postgres (RLS + triggers)
+    participant R2 as R2 / RustFS
+    B->>B: checkUpload, hash SHA-256, measure peaks and loudness
+    B->>A: createUploadUrl(songId, filename, size, sha256)
+    A->>DB: select song (RLS) and next_version_number
+    A->>A: key = {workspace}/{song}/v{n}-{uuid}.ext, sign PUT with size, type, checksum
+    A-->>B: presigned URL, version number
+    B->>R2: PUT file (storage refuses bytes that don't match the signed checksum)
+    B->>A: finishUpload(songId, key, waveform, sha256)
+    A->>R2: HEAD object: size, type, checksum must match
+    A->>DB: insert mix_versions (as the engineer)
+    Note over DB: BEFORE mix_versions_claim_number: member? lock song,<br/>number = counter (else 23505), bump counter, position = top
+    Note over DB: RLS insert policy: member, created_by = caller
+    Note over DB: AFTER mix_versions_make_current: songs.current_version_id = new
+    DB-->>A: ok, or 23505 (retry already saved, or lost the race)
+    A-->>B: ok / try again
+```
+
+### Submitting a review
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as Browser (client on the review link)
+    participant A as Next.js (review route)
+    participant DB as Postgres
+    B->>A: POST verdicts, note, name
+    A->>A: same-origin, session, parseReview (review-rules.ts)
+    A->>DB: rpc submit_review(...)
+    Note over DB: definer: not a member, live grant, validate,<br/>lock songs in id order, current version (else MX409)
+    DB->>DB: insert review_submissions
+    Note over DB: review_submissions_enqueue_email queued for COMMIT
+    DB->>DB: insert review_actions
+    Note over DB: BEFORE review_actions_file_sha256: copy the version's hash
+    DB->>DB: recompute_approved_version (songs.approved_version_id)
+    Note over DB: COMMIT: enqueue_review_email adds outbox rows
+    DB-->>A: submission id, or 42501 / 22023 / MX409
+    A->>DB: rpc project_review_status
+    A-->>B: 201 with fresh status
+```
+
+Recording a review for the client (`record_review_for_client`) follows the same path, from the studio's project page.
+Withdrawing an approval (`withdraw_approval`) inserts a `withdraw` action: `review_actions_file_sha256` and
+`review_actions_forget_approval` fire, then the approval cache is recomputed. It sends no email.
+
+### Review (and comment) emails
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant DB as Postgres
+    participant Cron as pg_cron + pg_net
+    participant A as Next.js (drain route, lib/email.ts)
+    participant M as SMTP (Resend)
+    Note over DB: comment insert → comments_enqueue_email<br/>review commit → review_submissions_enqueue_email<br/>(rows in private.email_outbox)
+    Cron->>Cron: every minute: email_drain_tick()
+    Cron->>A: POST /api/email/drain + x-email-worker-key (production only)
+    A->>A: key matches EMAIL_WORKER_KEY? else 401
+    A-->>Cron: 202 at once, work continues in after()
+    A->>DB: rpc email_claim_batch(key) as anon
+    Note over DB: lock, drop ex-members, window, gap,<br/>caps 20/recipient and 50 total per day, 5-min lease
+    DB-->>A: groups with recipient, project, review payload
+    loop each group (until 4 minutes after the claim)
+        A->>A: render (email-templates.ts)
+        A->>M: send
+        A->>DB: email_mark_sent, or email_mark_failed (retry later), or email_release
+    end
+```
+
+The database decides who gets what and when; the app only renders and sends (ADR 0014).
+
+## Where does this rule live?
+
+"DB" means a rule that holds against the raw API. "App" means a check that only shapes the UI or gives a better
+message; the database still enforces the rule where one is listed.
+
+| Rule | Database | App |
+|---|---|---|
+| Only invited emails get an account; anonymous clients never become accounts | `guard_auth_users` trigger, `private.invites` | `scripts/invite.mjs` (allowlist + create) |
+| A new engineer gets a personal studio | `on_auth_user_created` trigger | |
+| Who can see a project, track, version or comment | RLS + `can_access_song`, `has_project_grant`, `is_member` | Pages call `getCurrentUser()` / `getCurrentWorkspace()` |
+| Only links the studio made let clients in; revoking cuts everyone off | `redeem_share_link`, `has_project_grant` (checked live) | `app/s/[token]` |
+| Upload type and size | `mix_versions` check constraints | `upload-rules.ts` (browser and server), presigned PUT signs type and length |
+| The stored file is the one that was hashed | R2 checksum on the signed PUT | `finishUpload` compares storage's hash and saves it |
+| Version numbers are never reused, and a new upload is v(next) | `songs.next_version_number` + `mix_versions_claim_number` | `nextVersion()` reads the counter for the key |
+| A new upload becomes current and goes on top of the picker | `mix_versions_make_current`, `mix_versions_claim_number` | |
+| A track keeps at least one version; deleting the current one falls back | `mix_versions_after_delete` | `delete_version` route deletes the R2 object |
+| A version with comments or reviews can't be deleted | NO ACTION foreign keys | Route maps the error to a message |
+| A new track goes to the end; reordering is all-or-nothing | `songs_append_position`, `reorder_tracks` | `project-rules.ts` parses the order |
+| Every project has its studio notes row | `projects_create_studio_notes` | |
+| The "Studio" badge can't be faked | `comments_stamp_author` | UI reads only `author_is_studio` |
+| Who may edit, delete, resolve or reopen a comment | `edit_comment` and friends, `may_moderate_comment` | `comment-rules.ts` (shape, length) |
+| Who may submit, record or withdraw a review; one verdict per track; change requests need a note; stale versions refused | `submit_review`, `record_review_for_client`, `withdraw_approval` | `review-rules.ts` (`parseReview`) gives early messages |
+| A track is approved when its current version has a live approval; "approved wins" | `project_review_status` data, `recompute_approved_version` (cache) | `review-rules.ts` derives the status shown |
+| An approval quotes the file's hash | `review_actions_file_sha256` | |
+| Who is emailed, when, and how often (window, gap, caps) | `enqueue_*` triggers, `email_claim_batch` | `lib/email.ts` sends; `email-templates.ts` renders |
+| "All approved" is emailed once per transition | `project_approval_mail`, `enqueue_review_email`, `forget_project_approval` | |
+| Display names and lengths | check constraints, `trim_ws` | `*-rules.ts` trim and validate first |
+| Archive hides a project from the studio's list only | `projects.archived_at` (column grant) | The Projects list filters it |
+
+Tests: `supabase/tests/database/` has a pgTAP file per feature (`npm run db:test`), named after the migration it
+covers; each assertion is named after the rule it checks. `database_rules.test.sql` checks the lists on this page
+against the catalog.

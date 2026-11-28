@@ -41,7 +41,8 @@ person the band chose approves the final mix. Positioning: [docs/positioning.md]
 Every non-obvious decision has an [ADR](docs/adr/): stack, R2 vs Supabase Storage (egress),
 workspace ownership, the client share-link model, local-first development, loudness measured at upload, roles,
 comment changes through security-definer functions, the email outbox, song delete, the approval design and preview
-databases per PR. The AI-assisted process (what the AI got wrong, what I decided) is logged in [NOTES.md](NOTES.md).
+databases per PR. The rules that live in Postgres (triggers, security-definer functions, the email job) are listed,
+with data-flow diagrams and a "where does this rule live?" table, in [docs/database.md](docs/database.md). The AI-assisted process (what the AI got wrong, what I decided) is logged in [NOTES.md](NOTES.md).
 
 Testing: [pgTAP](supabase/tests/database/) tests for the security policies (each checked to fail when its policy
 is loosened); unit tests for the pure rules in `src/lib`; Playwright end-to-end tests that drive the real magic-link
@@ -82,6 +83,7 @@ Supabase preview branch, so its migrations are tested before merge ([#11](../../
 | `scripts/` | Local stack start, dev users and storage, invites, pgTAP runner, GitHub bootstrap |
 | `infra/` | R2 bucket CORS config |
 | `docs/development.md` | Developer guide: setup, workflow, all commands |
+| `docs/database.md` | Every trigger and database function, data flows, where each rule lives |
 | `docs/plan.md` | Plan (three weeks, then ~2-day sprints), ground rules, sprint review and kickoff |
 | `docs/positioning.md` | Who it's for and why it wins (mix approval for bands) |
 | `docs/design-system.md` | "Control room" design system: rules, tokens, components |
