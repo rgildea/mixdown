@@ -35,8 +35,8 @@ Canonical rules for any AI coding tool (Claude Code, Cursor, Codex…). Read `PR
 - A migration that adds, changes or drops a trigger or function (in `public` or `private`) also, in the same PR:
   updates its row in `docs/database.md` (and the data flows or "Where does this rule live?" if they change), gives it a
   `comment on function` / `comment on trigger`, and updates the lists in `supabase/tests/database/database_rules.test.sql`.
-  That test fails on any trigger or function that is missing from the lists or has no comment. `create or replace`
-  keeps a comment; drop and create loses it.
+  That test fails on any trigger or function that is missing from the lists or has no comment, but not on a stale one:
+  a `create or replace` that changes behaviour re-runs `comment on` (it keeps the old comment; drop and create loses it).
 - Every edge case of a pure function in `src/lib` (the `*-rules.ts` modules, `safe-next.ts`, …) gets a
   unit test in `apps/web/unit/`. E2E keeps one test per rule proving the server enforces it (the tamper
   tests), not every edge case.

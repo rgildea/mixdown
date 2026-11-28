@@ -1489,3 +1489,7 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   three triggers fails their rule tests.
 - **Depends on #275:** the docs and lists include `reorder_versions` (#248), so this branch carries #275's commits
   until it merges.
+- **Review on PR #277 (2 lows, both fixed):** the trigger guard only saw triggers firing a public/private function (now
+  also any trigger on a public/private table, proved with a trigger on an `extensions` function); the
+  `append_song_position` comment said it always locks the project (it locks only for a member or no user). AGENTS.md
+  now says a behaviour-changing `create or replace` re-runs `comment on`, since the test can't spot a stale comment.

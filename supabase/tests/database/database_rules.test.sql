@@ -2,7 +2,7 @@
 -- * The documented lists below must match the catalog: a migration that adds, renames or drops a trigger or function
 --   fails here until docs/database.md and these lists are updated with it (AGENTS.md).
 -- * Every trigger and function carries a comment (20261128070000_document_triggers_functions.sql); create or replace
---   keeps it, drop and create loses it.
+--   keeps it, drop and create loses it. This checks that a comment exists, not that it is still true.
 -- * Rules of triggers that no feature file checks yet, each named after its rule.
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -14,11 +14,14 @@ create temp table our_functions as
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname in ('public', 'private')
     and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e');
--- Our triggers: user-defined (not FK internals), firing one of our functions, on any table (auth.users has two).
+-- Our triggers: user-defined (not FK internals), on a public or private table whatever schema its function is in (an
+-- extension's moddatetime counts), or on any table firing one of our functions (auth.users has two).
 create temp table our_triggers as
   select t.oid, c.relnamespace::regnamespace::text || '.' || c.relname as tbl, t.tgname::text as name
   from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_proc p on p.oid = t.tgfoid
-  where not t.tgisinternal and p.pronamespace::regnamespace::text in ('public', 'private');
+  where not t.tgisinternal
+    and (c.relnamespace::regnamespace::text in ('public', 'private')
+         or p.pronamespace::regnamespace::text in ('public', 'private'));
 
 -- ---------- The documentation matches the database ----------
 create temp table documented_functions (sig text);
@@ -87,11 +90,11 @@ insert into documented_triggers values
   ('public.songs', 'songs_start_version_counter');
 
 select set_eq('select sig from our_functions', 'select sig from documented_functions',
-  'every function is listed in docs/database.md (and in this file), and every listed function exists');
+  'every function in public and private is listed in docs/database.md (and in this file), and every listed function exists');
 select set_eq('select tbl, name from our_triggers', 'select tbl, name from documented_triggers',
-  'every trigger is listed in docs/database.md (and in this file), and every listed trigger exists');
+  'every trigger on our tables or firing our functions is listed in docs/database.md (and in this file), and every listed trigger exists');
 select is((select coalesce(array_agg(sig order by sig), '{}') from our_functions where obj_description(oid, 'pg_proc') is null),
-  '{}'::text[], 'every function has a comment saying what it does');
+  '{}'::text[], 'every function in public and private has a comment saying what it does');
 -- auth.users belongs to supabase_auth_admin, so its triggers can't take a comment from a migration (their functions do).
 select is((select coalesce(array_agg(tbl || '.' || name order by 1), '{}') from our_triggers
            where tbl <> 'auth.users' and obj_description(oid, 'pg_trigger') is null),

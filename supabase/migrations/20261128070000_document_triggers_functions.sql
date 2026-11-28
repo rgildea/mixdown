@@ -8,7 +8,7 @@
 comment on function private.after_versions_deleted() is
   'Trigger function for mix_versions_after_delete: refuses deleting a track''s last version (MX422) unless the song is gone, and makes the latest remaining version current if the current one was deleted. ADR 0016, #138. See docs/database.md.';
 comment on function private.append_song_position() is
-  'Trigger function for songs_append_position: locks the project row, then puts a new track at the end (max position + 1), whatever the insert sent. ADR 0017, #199, #261. See docs/database.md.';
+  'Trigger function for songs_append_position: for a member (or a caller with no user) locks the project row, then puts a new track at the end (max position + 1), whatever the insert sent. ADR 0017, #199, #261. See docs/database.md.';
 comment on function private.can_access_song(uuid) is
   'Policy helper: the caller is a member of the song''s workspace or holds a live grant on its project. ADR 0005, #20. See docs/database.md.';
 comment on function private.claim_version_number() is
