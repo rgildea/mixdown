@@ -1,0 +1,103 @@
+# 0021. Playback: lossless originals by default, a FLAC copy only for AIFF, one progressive file, no HLS
+
+- Status: Proposed
+- Date: 2026-11-28
+- Spike: [#156](https://github.com/rgildea/mixdown/issues/156), write-up and measurements in `docs/spikes/2026-11-28-playback/`
+- Amends, once built: ADR 0003 (a second object for AIFF versions) and ADR 0010 (the scanner hashes AIFF PCM)
+
+## Context
+Today every version plays its original upload (WAV or MP3, up to 500 MB) through one `<audio crossorigin>` element
+from a presigned R2 GET with HTTP range requests, routed through a Web Audio `GainNode` for loudness matching
+(ADR 0003, ADR 0010). WAV playback is already lossless.
+
+- #24 adds AIFF, FLAC, AAC and M4A uploads. **AIFF doesn't play in Chrome or Firefox.**
+- #227 wants every listener to hear the lossless audio, and the player to say what is playing.
+- RG's direction to test (2026-11-27, not yet decided): every lossless upload plays back as FLAC (WAV/AIFF get a FLAC
+  copy), MP3/AAC play as uploaded, the original is always kept, 32-bit float becomes a 24-bit FLAC preview
+  (round to nearest, no dither) with Soneam's clipping note. ALAC is out.
+
+The spike measured start, seek, stalls and version switching for WAV, FLAC (with seek tables of different density and
+without one), AAC, Opus and MP3, through the same `crossorigin` + `GainNode` path, in Chromium on four simulated
+networks (40, 12, 4 and 1.6 Mbit/s), and built a browser FLAC encoder with libflac.js (WASM). Findings that drive this
+ADR (numbers in the spike write-up):
+- **A FLAC copy of a WAV doesn't play better than the WAV in Chromium.** Start time was the same (0.57 s at 4 Mbit/s
+  for both). Seeking was about twice as slow (0.69–0.75 s vs 0.35 s at 4 Mbit/s, with the densest seek table; 2.9 s with
+  a 10 s table), and so was switching versions at the same spot. Both stalled at 1.6 Mbit/s. The copy is 20–30% smaller.
+- **Only a lossy file is robust on a weak connection:** at 1.6 Mbit/s AAC 256k started in 0.33 s, seeked in 0.05 s and
+  never stalled; WAV and FLAC stalled 3–4 times in 12 s.
+- **The browser encodes FLAC fast and exactly:** ~50 MB of WAV per second in a Worker (a 300 MB WAV in ~6 s), decoding
+  to the same PCM MD5 as the source.
+
+## Decision
+**Listeners hear the lossless file by default: the original for WAV and FLAC (and MP3/AAC/M4A as uploaded). Only
+AIFF, which Chrome and Firefox can't play, gets a FLAC playback copy, encoded in the engineer's browser during the
+upload. Delivery stays one file per version over presigned range GETs: no HLS. A lossy copy for weak networks is a
+separate later story.**
+
+Details:
+- **WAV:** plays as uploaded, as today. Integer and 32-bit float WAV both played in Chromium; float in Firefox and
+  Safari is checked with the probe before #24 ships. If a browser can't play float WAV, float WAV gets the same 24-bit
+  FLAC preview as float AIFF (below).
+- **AIFF copy encoder:** libflac.js 5.6 (MIT; libFLAC is BSD), WASM build, in a Web Worker loaded only on the upload
+  form (~84 KB gzipped). It reads the file in the scanner's 2 MB slices at compression level 5. libFLAC's stream encoder
+  leaves the MD5 empty and writes no seek table, so our wrapper (`flac-writer.js` in the spike) writes the header:
+  STREAMINFO with the MD5, and a SEEKTABLE with a point every 0.25 s (~22 KB for 5 minutes; Chromium downloads forward
+  from the point before the target, so sparse points made seeks slower than no table at all).
+- **Proof the copy is lossless:** the scanner computes the MD5 of the AIFF's PCM; libFLAC reports the MD5 of what it
+  encoded. If they differ, the copy is dropped and the upload is refused with "This AIFF couldn't be prepared for
+  playback. Export it as WAV or FLAC." (an AIFF without a copy plays nowhere but Safari). Like peaks (ADR 0010), the MD5s
+  come from the engineer's browser; a server-side check would need a decode job (#63).
+- **Float AIFF (32/64-bit):** quantized to 24-bit, round to nearest, no dither (RG). The encoder counts the samples it
+  had to clip. If any clipped, the engineer sees Soneam's wording ("32-bit float sources are quantized to 24-bit for
+  FLAC preview. Values above full scale can clip in this conversion. Check the preview or provide a suitable
+  fixed-point review file when that matters."); if none did, a plain "24-bit preview" note. The player calls it a 24-bit
+  preview, not lossless.
+- **Upload flow:** for AIFF, the original and the copy upload in parallel, each with its own presigned PUT (copy key
+  `{workspace}/{song}/v{n}-{uuid}.play.flac`, SHA-256 signed in as #170), and one `finishUpload` saves both, so a
+  version row never changes after insert.
+- **Schema:** nullable `mix_versions` columns `playback_object_key`, `playback_size_bytes`, `playback_sha256`,
+  `pcm_md5`, `playback_kind` (`lossless` | `preview_24bit`) and `playback_clipped_samples`, with CHECKs like the existing
+  ones (same key prefix, all-or-none). Same RLS as the row. Playback (page render and `GET /api/mixes/:id/playback`)
+  signs the copy's key when there is one, else the original's. `crossorigin`, the `GainNode` and version switching
+  don't change.
+- **What the player says (#227, needs a mockup):** "Lossless" for WAV, FLAC and an AIFF's copy; "24-bit preview" for
+  a float AIFF; the codec for MP3 and AAC. Nothing a listener hears is a lossy copy of a lossless upload.
+- **FLAC uploads (#24)** play as uploaded, with or without a seek table (slower seeks, never broken).
+- **Later, not in this ADR:** a lossy "data saver" copy (AAC or Opus ~256 kbit/s) that the player switches to, labelled,
+  when the lossless file stalls; it also makes download gating meaningful (#92, #94). Who encodes it is that story's
+  choice: lossy encoding in the browser isn't uniform yet (WebCodecs Opus is in Chrome, Firefox desktop and Safari 26+;
+  AAC encoding is missing in Chromium on Linux and in Firefox), and a server job (#63) costs a monthly host.
+
+## Alternatives considered
+- **A FLAC copy for every lossless upload (RG's direction):** one lossless format for playback, 20–30% less data for
+  clients, and the same MD5 proof for every version. But in Chromium it started no faster than the WAV, seeked and
+  switched about twice as slowly, and stalled at the same speeds, while every WAV upload sends ~75% more bytes and
+  stores ~75% more (cost below). It doesn't buy robustness; only a lossy file does. Revisit if Safari or a real-music
+  test (probe) shows FLAC beating WAV there.
+- **HLS or DASH segments (with or without adaptive bitrate):** built for long video and live. Progressive files started
+  in under 0.6 s at 4 Mbit/s. HLS needs hls.js + Media Source Extensions in Chrome and Firefox, a signed URL per segment
+  (or a token proxy, which puts a server in the audio path), and complicates the `GainNode` and the same-spot version
+  switch. Revisit only for long-form audio or adaptive bitrate.
+- **Server-side transcoding job (#63):** handles every format and could verify copies itself, but it's a new always-on
+  service (roughly $5/month for a small host; not priced for this ADR, so not recommended), a queue, and a write path
+  that bypasses the no-update policy without a service-role key. The browser does AIFF→FLAC in seconds.
+- **Reject AIFF instead of copying it:** no encoder at all, but #24 asked for AIFF, and mastering engineers export it.
+
+## Consequences
+- Lossless playback stays the default and stays exact for WAV and FLAC: the client hears the file whose SHA-256 is on
+  record (#170). AIFF plays everywhere through a copy whose PCM MD5 matches the original's.
+- WAV uploads, the common case, gain no extra upload time or storage.
+- AIFF uploads take longer (the copy is ~70–80% of the AIFF again, uploaded in parallel) and store ~1.75× the AIFF.
+- **Recurring cost:** R2 storage $0.015/GB-month after the free 10 GB, no egress fee, only for AIFF copies (100
+  five-minute AIFF versions add ~6 GB, about $0.09/month past the free tier). One extra Class A PUT per AIFF upload
+  (1M free per month). Encoding compute $0. Playback stays 1–2 range GETs to start and about 1 per seek (Class B,
+  10M free per month).
+- **Weak connections (under ~2.5 Mbit/s for a 24/48 WAV) still stall**, as today, until the data-saver story.
+- iPhone Safari and Firefox weren't measured (no devices in a cloud session). Before #227 and #24 are built, RG runs the
+  probe on his iPhone, Safari and Firefox (5 minutes, steps in the spike) to check FLAC through the `GainNode`, float
+  WAV, and seeking.
+
+## Changelog
+| Date | Change | Why |
+|---|---|---|
+| 2026-11-28 | Created (Proposed) from spike #156. | RG's FLAC-for-all direction (#227, #24) tested in Chromium: no playback gain for WAV, needed for AIFF. |
