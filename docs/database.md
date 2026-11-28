@@ -134,6 +134,7 @@ sequenceDiagram
     A->>R2: HEAD object: size, type, checksum must match
     A->>DB: insert mix_versions (as the engineer)
     Note over DB: BEFORE mix_versions_claim_number: member? lock song,<br/>number = counter (else 23505), bump counter, position = top
+    Note over DB: BEFORE mix_versions_default_name: blank name → from the file name (else v{n})
     Note over DB: RLS insert policy: member, created_by = caller
     Note over DB: AFTER mix_versions_make_current: songs.current_version_id = new
     DB-->>A: ok, or 23505 (retry already saved, or lost the race)
@@ -208,6 +209,7 @@ message; the database still enforces the rule where one is listed.
 | The stored file is the one that was hashed | R2 checksum on the signed PUT | `finishUpload` compares storage's hash and saves it |
 | Version numbers are never reused, and a new upload is v(next) | `songs.next_version_number` + `mix_versions_claim_number` | `nextVersion()` reads the counter for the key |
 | A new upload becomes current and goes on top of the picker | `mix_versions_make_current`, `mix_versions_claim_number` | |
+| A version has a name: 1 to 200 characters, no whitespace at either end; members rename only the name | `mix_versions_name_length` CHECK, `mix_versions_default_name`, update policy + `update (name)` grant | `version-rules.ts` (`versionNameFromFile`, `parseVersionName`) |
 | A track keeps at least one version; deleting the current one falls back | `mix_versions_after_delete` | `delete_version` route deletes the R2 object |
 | A version with comments or reviews can't be deleted | NO ACTION foreign keys | Route maps the error to a message |
 | A new track goes to the end; reordering is all-or-nothing | `songs_append_position`, `reorder_tracks` | `project-rules.ts` parses the order |

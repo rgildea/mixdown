@@ -1517,3 +1517,7 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   `20261128080000_version_names.sql`, made re-runnable (the preview database already ran it under the old number).
   The new trigger and function got their `comment on`, a row in `docs/database.md` and entries in
   `database_rules.test.sql`; renaming a version joins the "plain table writes" list.
+- **Re-review after the merge (2 lows):** the upload diagram and "Where does this rule live?" in `docs/database.md`
+  didn't show the name trigger and rule (added). The preview database had recorded version `20261128070000` for the
+  first copy of this file, so it likely skips main's comments migration with that number, and re-running the backfill
+  there resets renames: preview data only, accepted. Production has main's `070000` already and gets `080000` fresh.
