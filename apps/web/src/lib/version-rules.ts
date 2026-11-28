@@ -1,3 +1,4 @@
+import { isUuid } from "./comment-rules";
 // Version numbering and object keys for mixes (ADR 0003, #113). Shared by the upload Server Actions;
 // pure so every edge case has a unit test.
 
@@ -62,7 +63,33 @@ export function latestVersion<V extends { version_number: number }>(versions: re
   return versions.reduce<V | null>((best, v) => (best === null || v.version_number > best.version_number ? v : best), null);
 }
 
-/** A song's versions newest first, for the version picker (#142). Returns a copy; the input is unchanged. */
-export function newestFirst<V extends { version_number: number }>(versions: readonly V[]): V[] {
-  return versions.toSorted((a, b) => b.version_number - a.version_number);
+/**
+ * A song's versions in the picker's order (#142, #248): the highest position first, which is newest first until the
+ * engineer reorders. Ties (never stored, but harmless) fall back to the higher version number. Returns a copy.
+ */
+export function pickerOrder<V extends { version_number: number; position: number }>(versions: readonly V[]): V[] {
+  return versions.toSorted((a, b) => b.position - a.position || b.version_number - a.version_number);
+}
+
+/** `PUT /api/songs/:id/order`'s body (#248): `{ versionIds }`, the whole list top first, unique uuids, lowercased. */
+export function parseVersionOrder(input: unknown): { ok: true; value: string[] } | { ok: false; error: string } {
+  const bad = { ok: false as const, error: "Invalid request." };
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return bad;
+  const { versionIds } = input as Record<string, unknown>;
+  if (!Array.isArray(versionIds) || versionIds.length === 0 || versionIds.length > 500) return bad;
+  if (!versionIds.every((id): id is string => typeof id === "string" && isUuid(id))) return bad;
+  const lower = versionIds.map((id) => id.toLowerCase());
+  if (new Set(lower).size !== lower.length) return bad;
+  return { ok: true, value: lower };
+}
+
+export type ReorderVersionsResult = { ok: true } | { ok: false; error: string };
+export const VERSIONS_STALE = "The version list changed. Reload and try again.";
+
+/** The reorder_versions RPC's outcome as the route's status and body: 42501 → 403, 22023 (stale list) → 409. */
+export function reorderVersionsOutcome(error: { code?: string } | null): { status: number; body: ReorderVersionsResult } {
+  if (!error) return { status: 200, body: { ok: true } };
+  if (error.code === "42501") return { status: 403, body: { ok: false, error: "You can't reorder this track's versions." } };
+  if (error.code === "22023") return { status: 409, body: { ok: false, error: VERSIONS_STALE } };
+  return { status: 500, body: { ok: false, error: "Couldn't save the new order. Try again." } };
 }

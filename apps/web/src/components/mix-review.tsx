@@ -30,6 +30,7 @@ export const MANAGE_VERSIONS_EVENT = "mixdown:manage-versions";
 export type Mix = {
   id: string;
   version_number: number;
+  position: number;
   original_filename: string;
   size_bytes: number;
   duration_ms: number | null;
@@ -196,7 +197,9 @@ export function MixReview({
   const [activeId, setActiveId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const [currentId, setCurrentId] = useState(currentVersionId);
+  // Ours after Make current, until the server's (a refresh, e.g. after Manage versions' Save, #248) changes.
+  const [madeCurrent, setMadeCurrent] = useState<{ over: string; id: string } | null>(null);
+  const currentId = madeCurrent && madeCurrent.over === currentVersionId ? madeCurrent.id : currentVersionId;
   const [currentError, setCurrentError] = useState<string | null>(null);
   const [settingCurrent, startSettingCurrent] = useTransition();
   const ids = { text: useId(), name: useId(), hint: useId() };
@@ -288,7 +291,7 @@ export function MixReview({
         });
         const r = (await res.json()) as { ok: true } | { ok: false; error: string };
         if (r.ok) {
-          setCurrentId(versionId);
+          setMadeCurrent({ over: currentVersionId, id: versionId });
           // Nothing re-renders the page (a refresh would re-sign the audio URL and restart playback), so the project
           // page's track sheet hears about the new current version this way (#246).
           window.dispatchEvent(

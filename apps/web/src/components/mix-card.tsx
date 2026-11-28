@@ -57,6 +57,7 @@ export function MixCard({
       versions={versions.map((v) => ({
         id: v.id,
         version_number: v.version_number,
+        position: v.position,
         original_filename: v.original_filename,
         size_bytes: v.size_bytes,
         duration_ms: v.duration_ms,

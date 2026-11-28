@@ -1,17 +1,29 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useTransition,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { useRouter } from "next/navigation";
 import { Button, ErrorText, cx } from "@/components/ui";
 import { CurrentTag } from "@/components/version-switcher";
+import { GripIcon } from "@/components/grip-icon";
 import { LocalDate } from "@/components/local-date";
-import { MANAGE_VERSIONS_EVENT } from "@/components/mix-review";
-import { newestFirst } from "@/lib/version-rules";
+import { CURRENT_VERSION_EVENT, MANAGE_VERSIONS_EVENT, type CurrentVersionChange } from "@/components/mix-review";
+import { gapAt, gapToIndex, moveItem } from "@/lib/project-rules";
+import { pickerOrder } from "@/lib/version-rules";
 import { currentAfterDelete, deleteBlocker, type DeleteVersionResult } from "@/lib/version-delete-rules";
 
 export type ManagedVersion = {
   id: string;
   version_number: number;
+  position: number;
   original_filename: string;
   created_at: string;
   comments: number;
@@ -24,19 +36,44 @@ const TrashIcon = () => (
   </svg>
 );
 
+const StarIcon = ({ filled }: { filled: boolean }) => (
+  <svg width="17" height="17" viewBox="0 0 16 16" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" aria-hidden="true">
+    <path d="M8 1.8l1.85 3.85 4.2.55-3.07 2.9.78 4.15L8 11.2l-3.76 2.05.78-4.15-3.07-2.9 4.2-.55z" />
+  </svg>
+);
+
+type Drag = { id: string; from: number; to: number; keyboard: boolean };
+type Result = { ok: true } | { ok: false; error: string };
+
+async function send(url: string, method: "PUT" | "POST", body: unknown): Promise<Result> {
+  try {
+    const res = await fetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    return (await res.json()) as Result;
+  } catch {
+    return { ok: false, error: "Couldn't reach the server. Try again." };
+  }
+}
+
 /**
- * Manage versions (#138, approved mockup): a track's versions, newest first, each with its file name and date, a
- * Current tag, and a trash icon. The icon is disabled with the reason beside it when the database would refuse the
- * delete (comments, a review, the only version). Deleting asks for a plain confirm naming the version and what becomes
- * current, then calls DELETE /api/mixes/:id (#72); the server decides who may. Names, reordering and the make-current
- * star join this dialog with #131 and #248. Opened from the track's ⋯ menu or the version picker through a window
- * event, and rendered by the page outside the player: deleting the newest version remounts the player, not this.
+ * Manage versions (#138, #248, approved mockup): a track's versions in the picker's order, top first, each with its file
+ * name and date, a Current tag, and a trash icon.
+ *
+ * Reorder and make current (#248) are edits the dialog holds until Save, like names will (#131): drag a row's handle
+ * (pointer events, so mouse and touch; from the keyboard Space picks it up, the arrows move it, Space drops, Escape
+ * cancels), or press an outlined star to make that version current. Save sends the whole order (PUT /api/songs/:id/order)
+ * and then the new current version (POST /api/songs/:id/current-version); Cancel or Escape drops the edits. The
+ * database decides who may and refuses a stale list.
+ *
+ * Delete stays immediate (#138): the icon is disabled with the reason beside it when the database would refuse the
+ * delete (comments, a review, the only version), and a plain confirm names the version and what becomes current.
+ * Opened from the track's ⋯ menu or the version picker through a window event, and rendered by the page outside the
+ * player.
  */
 export function ManageVersionsDialog({
   songId,
   title,
   versions,
-  currentId,
+  currentId: serverCurrentId,
 }: {
   songId: string;
   title: string;
@@ -45,17 +82,49 @@ export function ManageVersionsDialog({
 }) {
   const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const handles = useRef(new Map<string, HTMLButtonElement>());
   const [confirming, setConfirming] = useState<ManagedVersion | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [announce, setAnnounce] = useState("");
   const [pending, start] = useTransition();
   const headingId = useId();
-  const ordered = newestFirst(versions);
+  const helpId = useId();
+  const byId = new Map(versions.map((v) => [v.id, v]));
+
+  // Make current in the player (#90) doesn't re-render the page: hear about it, as the track sheet does.
+  const [made, setMade] = useState<{ over: string | null; number: number } | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<CurrentVersionChange>).detail;
+      if (d.songId === songId) setMade({ over: serverCurrentId, number: d.versionNumber });
+    };
+    window.addEventListener(CURRENT_VERSION_EVENT, on);
+    return () => window.removeEventListener(CURRENT_VERSION_EVENT, on);
+  }, [songId, serverCurrentId]);
+  const madeId = made && made.over === serverCurrentId ? versions.find((v) => v.version_number === made.number)?.id : undefined;
+  const savedCurrentId = madeId ?? serverCurrentId;
+
+  // The saved order, and the edits made since the dialog opened (kept until Save or Cancel).
+  const savedIds = pickerOrder(versions).map((v) => v.id);
+  const [draft, setDraft] = useState<{ ids: string[]; currentId: string | null } | null>(null);
+  // A version deleted meanwhile leaves the draft; one uploaded meanwhile shows up, and Save then gets "changed".
+  const ids = draft ? draft.ids.filter((id) => byId.has(id)) : savedIds;
+  const draftCurrent = draft?.currentId && byId.has(draft.currentId) ? draft.currentId : savedCurrentId;
+  const orderChanged = draft !== null && ids.join(",") !== savedIds.join(",");
+  const currentChanged = draftCurrent !== savedCurrentId && draftCurrent !== null;
+  const [drag, setDrag] = useState<Drag | null>(null);
+
+  const edit = (patch: Partial<{ ids: string[]; currentId: string | null }>) =>
+    setDraft({ ids, currentId: draftCurrent, ...patch });
 
   const open = useCallback(() => {
     setConfirming(null);
     setError(null);
     setNotice(null);
+    setDraft(null);
+    setDrag(null);
     dialogRef.current?.showModal();
   }, []);
 
@@ -69,7 +138,37 @@ export function ManageVersionsDialog({
   }, [songId, open]);
 
   function close() {
-    if (!pending) dialogRef.current?.close();
+    if (pending) return;
+    setDraft(null);
+    setDrag(null);
+    dialogRef.current?.close();
+  }
+
+  function save() {
+    if (pending) return;
+    if (!orderChanged && !currentChanged) return close();
+    const order = ids;
+    const current = draftCurrent;
+    start(async () => {
+      setError(null);
+      if (orderChanged) {
+        const r = await send(`/api/songs/${songId}/order`, "PUT", { versionIds: order });
+        if (!r.ok) return setError(r.error);
+      }
+      if (currentChanged && current) {
+        const r = await send(`/api/songs/${songId}/current-version`, "POST", { versionId: current });
+        if (!r.ok) return setError(orderChanged ? `The new order is saved, but: ${r.error}` : r.error);
+        const v = byId.get(current);
+        if (v) {
+          window.dispatchEvent(
+            new CustomEvent<CurrentVersionChange>(CURRENT_VERSION_EVENT, { detail: { songId, versionNumber: v.version_number } }),
+          );
+        }
+      }
+      setDraft(null);
+      dialogRef.current?.close();
+      router.refresh();
+    });
   }
 
   function remove(v: ManagedVersion) {
@@ -94,23 +193,101 @@ export function ManageVersionsDialog({
     });
   }
 
-  const next = confirming ? currentAfterDelete(versions, confirming.id, currentId) : null;
+  // ---------- Reorder: the same handle as the track sheet (#261), but a drop only edits the draft ----------
+  const label = (id: string) => `v${byId.get(id)?.version_number ?? ""}`;
+
+  function drop(d: Drag) {
+    setDrag(null);
+    if (d.to === d.from) {
+      if (d.keyboard) setAnnounce(`${label(d.id)} stays at ${d.from + 1} of ${ids.length}.`);
+      return;
+    }
+    edit({ ids: moveItem(ids, d.from, d.to) });
+    setAnnounce(`Moved ${label(d.id)} to ${d.to + 1} of ${ids.length}. Save to keep it.`);
+    if (d.keyboard) requestAnimationFrame(() => handles.current.get(d.id)?.focus());
+  }
+
+  function gapUnder(y: number) {
+    const rows = Array.from(listRef.current?.querySelectorAll<HTMLElement>("li[data-version-row]") ?? []);
+    return gapAt(
+      y,
+      rows.map((r) => {
+        const b = r.getBoundingClientRect();
+        return b.top + b.height / 2;
+      }),
+    );
+  }
+
+  const handleProps = (id: string, index: number) => ({
+    ref: (el: HTMLButtonElement | null) => {
+      if (el) handles.current.set(id, el);
+      else handles.current.delete(id);
+    },
+    onPointerDown: (e: ReactPointerEvent<HTMLButtonElement>) => {
+      if (e.button !== 0 || pending || ids.length < 2) return;
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setDrag({ id, from: index, to: index, keyboard: false });
+    },
+    onPointerMove: (e: ReactPointerEvent<HTMLButtonElement>) => {
+      if (!drag || drag.keyboard || drag.id !== id) return;
+      const to = gapToIndex(drag.from, gapUnder(e.clientY), ids.length);
+      if (to !== drag.to) setDrag({ ...drag, to });
+    },
+    onPointerUp: () => {
+      if (drag && !drag.keyboard && drag.id === id) drop(drag);
+    },
+    onPointerCancel: () => {
+      if (drag && !drag.keyboard) setDrag(null);
+    },
+    onKeyDown: (e: ReactKeyboardEvent<HTMLButtonElement>) => {
+      const picked = drag?.keyboard && drag.id === id ? drag : null;
+      if (e.key === " " || e.key === "Enter") {
+        e.preventDefault();
+        if (picked) drop(picked);
+        else if (!pending && ids.length > 1) {
+          setDrag({ id, from: index, to: index, keyboard: true });
+          setAnnounce(`Picked up ${label(id)}, ${index + 1} of ${ids.length}. Arrow keys move it, Space drops it, Escape cancels.`);
+        }
+      } else if (picked && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+        e.preventDefault();
+        const to = Math.min(Math.max(picked.to + (e.key === "ArrowUp" ? -1 : 1), 0), ids.length - 1);
+        setDrag({ ...picked, to });
+        setAnnounce(`${label(id)}: ${to + 1} of ${ids.length}.`);
+      } else if (picked && e.key === "Escape") {
+        // Escape cancels the move, not the dialog.
+        e.preventDefault();
+        e.stopPropagation();
+        setDrag(null);
+        setAnnounce(`${label(id)} stays at ${picked.from + 1} of ${ids.length}.`);
+      }
+    },
+    onBlur: () => {
+      if (drag?.keyboard && drag.id === id) setDrag(null);
+    },
+  });
+
+  const lineAt = drag && drag.to !== drag.from ? { index: drag.to, below: drag.to > drag.from } : null;
+  const next = confirming ? currentAfterDelete(versions, confirming.id, savedCurrentId) : null;
+  const was = currentChanged && savedCurrentId ? byId.get(savedCurrentId) : undefined;
+  const becoming = currentChanged && draftCurrent ? byId.get(draftCurrent) : undefined;
 
   return (
     <dialog
       ref={dialogRef}
       aria-labelledby={headingId}
       onCancel={(e) => {
-        if (pending) e.preventDefault();
+        e.preventDefault();
+        if (pending) return;
+        if (drag) setDrag(null);
         else if (confirming) {
-          e.preventDefault();
           setConfirming(null);
           setError(null);
-        }
+        } else close();
       }}
       className={cx(
         "m-auto max-w-[calc(100%-2rem)] rounded-card border border-line-strong bg-surface-raised p-5 text-foreground shadow-popover backdrop:bg-scrim max-sm:mb-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none",
-        confirming ? "w-[460px]" : "w-[640px]",
+        confirming ? "w-[460px]" : "w-[680px]",
       )}
     >
       {confirming ? (
@@ -120,7 +297,7 @@ export function ManageVersionsDialog({
           </h2>
           <p className="text-muted">
             Its audio is removed from Mixdown and it leaves the version list for you and your client.{" "}
-            {next && (confirming.id === currentId || !versions.some((v) => v.id === currentId)
+            {next && (confirming.id === savedCurrentId || !versions.some((v) => v.id === savedCurrentId)
               ? `v${next.version_number} becomes current.`
               : `v${next.version_number} stays current.`)}{" "}
             This can&apos;t be undone.
@@ -147,38 +324,85 @@ export function ManageVersionsDialog({
         </div>
       ) : (
         <div className="flex flex-col gap-3.5">
-          <h2 id={headingId} className="text-heading font-semibold">
-            Versions of {title}
-          </h2>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <h2 id={headingId} className="text-heading font-semibold">
+              Versions of {title}
+            </h2>
+            <p className="text-sm text-subtle">
+              <span aria-hidden="true">☆</span> makes a version current · drag <span aria-hidden="true">⠿</span> to reorder
+            </p>
+          </div>
           {notice && (
             <p role="status" className="text-sm text-muted">
               {notice}
             </p>
           )}
-          <ul aria-label={`Versions of ${title}`} className="overflow-hidden rounded-card border border-line">
-            {ordered.map((v) => {
+          <ul ref={listRef} aria-label={`Versions of ${title}`} className="overflow-hidden rounded-card border border-line">
+            {ids.map((id, i) => {
+              const v = byId.get(id);
+              if (!v) return null;
               const why = deleteBlocker(v, versions.length);
+              const isCurrent = id === draftCurrent;
+              const status = (
+                <>
+                  {isCurrent && <CurrentTag />}
+                  {isCurrent && was && <span className="text-xs text-accent-text">Was v{was.version_number}</span>}
+                  {why && <span className="text-xs text-subtle">{why}</span>}
+                </>
+              );
+              const line = lineAt?.index === i ? (lineAt.below ? "inset 0 -2px 0 var(--primary)" : "inset 0 2px 0 var(--primary)") : undefined;
               return (
                 <li
-                  key={v.id}
+                  key={id}
+                  data-version-row
                   aria-label={`v${v.version_number}`}
-                  className="grid grid-cols-[2.5rem_1fr_auto_2.25rem] items-center gap-x-3 border-t border-line px-3 py-2.5 first:border-t-0 max-sm:grid-cols-[2.5rem_1fr_2.25rem]"
+                  style={{ boxShadow: line }}
+                  className={cx(
+                    "grid grid-cols-[1.5rem_2rem_2.5rem_1fr_auto_2.25rem] items-center gap-x-2.5 border-t border-line px-3 py-2.5 first:border-t-0 max-sm:grid-cols-[1.5rem_2rem_auto_1fr_2.25rem]",
+                    drag?.id === id && "bg-surface",
+                  )}
                 >
+                  <button
+                    type="button"
+                    aria-label={`Move v${v.version_number}`}
+                    aria-describedby={helpId}
+                    aria-pressed={drag?.keyboard && drag.id === id ? true : undefined}
+                    // Not `disabled` while saving: that would drop the keyboard's focus. The handlers ignore input meanwhile.
+                    aria-disabled={pending || undefined}
+                    className={cx(
+                      "inline-flex h-8 w-6 touch-none items-center justify-center rounded-control text-faint hover:text-foreground focus-visible:text-foreground aria-disabled:opacity-60",
+                      drag?.id === id ? "cursor-grabbing text-foreground" : "cursor-grab",
+                    )}
+                    {...handleProps(id, i)}
+                  >
+                    <GripIcon />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={isCurrent ? `v${v.version_number} is current` : `Make v${v.version_number} current`}
+                    aria-pressed={isCurrent}
+                    disabled={pending}
+                    onClick={() => {
+                      if (isCurrent) return;
+                      edit({ currentId: id });
+                      setAnnounce(`v${v.version_number} becomes current on Save.`);
+                    }}
+                    className={cx(
+                      "inline-flex size-8 items-center justify-center rounded-control",
+                      isCurrent ? "cursor-default text-primary" : "cursor-pointer text-faint hover:bg-surface hover:text-foreground",
+                    )}
+                  >
+                    <StarIcon filled={isCurrent} />
+                  </button>
                   <span className="font-mono font-medium text-accent-text">v{v.version_number}</span>
-                  <span className="min-w-0">
-                    <span className="block truncate font-mono text-xs text-subtle">{v.original_filename}</span>
-                    <span className="block text-xs text-faint">
+                  <span className="min-w-0 max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-1.5">
+                    <span className="block truncate font-mono text-xs text-subtle max-sm:hidden">{v.original_filename}</span>
+                    <span className="block text-xs text-faint max-sm:hidden">
                       <LocalDate iso={v.created_at} />
                     </span>
-                    <span className="mt-1 flex flex-wrap items-center gap-1.5 sm:hidden">
-                      {v.id === currentId && <CurrentTag />}
-                      {why && <span className="text-xs text-subtle">{why}</span>}
-                    </span>
+                    <span className="contents sm:hidden">{status}</span>
                   </span>
-                  <span className="flex flex-col items-start gap-1 max-sm:hidden">
-                    {v.id === currentId && <CurrentTag />}
-                    {why && <span className="text-xs text-subtle">{why}</span>}
-                  </span>
+                  <span className="flex flex-col items-start gap-1 max-sm:hidden">{status}</span>
                   <button
                     type="button"
                     disabled={why !== null || pending}
@@ -193,16 +417,35 @@ export function ManageVersionsDialog({
                   >
                     <TrashIcon />
                   </button>
+                  {/* On a phone the file name and date go on their own line under the row's controls. */}
+                  <span className="col-span-full min-w-0 truncate pl-[4.75rem] font-mono text-xs text-subtle sm:hidden">
+                    {v.original_filename} · <LocalDate iso={v.created_at} />
+                  </span>
                 </li>
               );
             })}
           </ul>
+          <p id={helpId} className="sr-only">
+            Drag to change the order, or press Space, then the arrow keys, then Space again. Save keeps it.
+          </p>
+          <p aria-live="assertive" className="sr-only">
+            {announce}
+          </p>
+          {becoming && (
+            <p className="border-l-2 border-primary pl-2.5 text-sm text-muted">
+              On Save, v{becoming.version_number} becomes current: your client&apos;s link opens it, and approvals count for it.
+            </p>
+          )}
           <p className="border-l-2 border-line-strong pl-2.5 text-sm text-subtle">
             A version can be deleted until someone comments on it or reviews it. To remove one that has, delete the track.
           </p>
-          <div className="flex justify-end">
-            <Button onClick={close} className="max-sm:w-full">
-              Done
+          {error && <ErrorText>{error}</ErrorText>}
+          <div className="flex justify-end gap-3 max-sm:flex-col-reverse">
+            <Button onClick={close} disabled={pending} className="max-sm:w-full">
+              Cancel
+            </Button>
+            <Button variant="primary" onClick={save} disabled={pending} className="max-sm:w-full">
+              {pending && (orderChanged || currentChanged) ? "Saving…" : "Save"}
             </Button>
           </div>
         </div>
