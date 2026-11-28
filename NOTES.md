@@ -1521,3 +1521,13 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   didn't show the name trigger and rule (added). The preview database had recorded version `20261128070000` for the
   first copy of this file, so it likely skips main's comments migration with that number, and re-running the backfill
   there resets renames: preview data only, accepted. Production has main's `070000` already and gets `080000` fresh.
+
+### Bug #280: "Manage versions…" did nothing on a phone (2026-11-28)
+- **Asked:** RG, reviewing Sprint 6 on production on his phone: tapping "Manage versions…" in the version picker closed
+  the picker and the dialog never appeared.
+- **Cause:** Safari (every iPhone browser) doesn't focus a tapped button, so focus went to the body, the picker's list
+  closed itself on blur, and the button was unmounted before its click. Chromium focuses a tapped button, so desktop
+  Chrome and E2E never saw it. **Got wrong:** the picker's blur-to-close (#142) was only ever tested in Chromium.
+- **Fix:** the button keeps focus in the list on press (`mousedown` preventDefault). New `manage-versions-touch.spec.ts`
+  at iPhone size taps both ways in; a small init script makes Chromium move focus like Safari. It fails without the fix.
+  Not verified on a real iPhone (no WebKit in the cloud session).
