@@ -1546,6 +1546,17 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   or the studio), and the tests called the non-current case "older". Since #248 a non-current version can be newer
   than the current one; the rule is "not the current version" and the tests now say so.
 
+### Bug #282: a track's ⋯ menu was cut off in a short track list (2026-11-28)
+- **Asked:** RG, reviewing Sprint 6 on production: the ⋯ menu on a track row gets cut off when the project has few tracks.
+- **Cause:** the track list's rounded box has `overflow-hidden`, and the menu was `absolute` under its button, so on
+  the last rows it was clipped. **Got wrong:** #246/#261 tests only opened menus on the first row or the player.
+- **Fix:** `Menu` places its list `position: fixed` from the trigger (opens upward when there's no room below, follows
+  scroll/resize). New `track-menu-clipped.spec.ts` checks every item of the last row's menu can be hit, at desktop and
+  phone widths; it fails without the fix.
+- **Review on PR #283 (3 low, fixed):** the menu is raised to `z-50`, above the reorder notice (`z-40`), which could
+  cover its last items; the test now checks a press outside closes it, and a new 390×500 test proves it opens upward
+  when there's no room below (confirmed failing with the flip disabled).
+
 ### 2026-11-28: #290 review notes in the track sheet
 - **Asked (Ryan):** where does the client's overall review note ("Note to the studio") show to the engineer? Answer: only
   on the "Latest review" card at the very bottom of the project page (newest review only, so a later review hid an
