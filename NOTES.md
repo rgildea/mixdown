@@ -1542,3 +1542,6 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
 - **Fix:** `Menu` places its list `position: fixed` from the trigger (opens upward when there's no room below, follows
   scroll/resize). New `track-menu-clipped.spec.ts` checks every item of the last row's menu can be hit, at desktop and
   phone widths; it fails without the fix.
+- **Review on PR #283 (3 low, fixed):** the menu is raised to `z-50`, above the reorder notice (`z-40`), which could
+  cover its last items; the test now checks a press outside closes it, and a new 390×500 test proves it opens upward
+  when there's no room below (confirmed failing with the flip disabled).
