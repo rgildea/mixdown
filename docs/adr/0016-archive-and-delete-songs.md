@@ -1,6 +1,6 @@
 # 0016. Projects and tracks: hard delete (database first, then R2), archive, rename, version names, reorder
 
-- Status: Accepted; Sprint 6 amendment (projects and tracks) Proposed
+- Status: Accepted (Sprint 6 amendment accepted 2026-11-28)
 - Date: 2026-11-23
 - Decided by: Ryan, 2026-11-23 (in the project chat; drafted by AI for #133)
 
@@ -106,7 +106,11 @@ A version is shown by its name instead of its file name (`final_FINAL_v3.wav` sa
 - One function, not a column grant: `public.reorder_tracks(project_id uuid, song_ids uuid[])`, `security definer`,
   `set search_path = ''`, execute revoked from `public` and `anon`, granted to `authenticated`. It
   1. reads the project `for update`, so reorders and inserts run one after the other (the songs position trigger,
-     `private.append_song_position`, now also locks the project row before computing max + 1) and raises 42501 unless it exists
+     `private.append_song_position`, now also locks the project row before computing max + 1). Every one of these
+     parent-row locks (both position triggers, the #138 counter trigger) is `for no key update`, as in
+     `private.make_new_version_current` (PR #158): it conflicts with itself and `for update`, so inserts and reorders
+     still queue, but not with the `key share` lock every foreign-key check takes, so comments, grants and other
+     child inserts aren't blocked and raises 42501 unless it exists
      and `private.is_member(workspace_id)`, the same error either way, so a non-member learns nothing;
   2. refuses (22023) unless `song_ids` is exactly the project's tracks, each once: a page loaded before a track was
      added or deleted gets "The track list changed. Reload and try again." instead of silently dropping a track;
@@ -151,6 +155,9 @@ Each refusal is enforced by the database, not the handler, since a member can ca
   raises. A song cascade passes because the song row is already gone (the definer reads `songs` past RLS, so "gone"
   can't be faked by a song the caller can't see). A bulk `delete … where song_id = X` of all versions is refused the
   same way. pgTAP covers both.
+- **Lock order:** the delete route locks the song row (`for no key update`) before deleting the version, the same order
+  as `reorder_versions` (song, then versions), so a reorder and a delete of the current version queue instead of
+  deadlocking (40P01).
 - Deleting the current version makes the latest remaining one current (`current_version_id` is `on delete set null`
   today; the same trigger repoints it).
 - **Numbers are never reused.** Today's "highest + 1" (ADR 0003) would give a deleted top number to the next upload,
@@ -246,3 +253,4 @@ just deleted through RLS. The bucket token already has Object Read & Write, so n
 | 2026-11-25 | Rename grant is `title` only: `client_name` moved to the project's studio notes (ADR 0017). | Claude review on PR #236 (low). |
 | 2026-11-28 | Sprint 6 amendment (Proposed): archive moves to projects (no track archive); rename covers tracks; new sections for version names (#131), reorder tracks (#261) and reorder versions (#248) via definer functions; delete a version gets its policy, route and confirm, and any review action blocks it. ADR 0012 matrix amended. | Sprint 6 kickoff (epic #263): ADR 0016 predates projects (ADR 0017). |
 | 2026-11-28 | Version rename revokes the table-wide update on `mix_versions` before granting `name`; both position triggers lock the parent row so a reorder can't miss a concurrent insert; version names stated as file-derived until renamed. | Claude review on PR #265 (1 medium, 2 low). |
+| 2026-11-28 | Sprint 6 amendment Accepted (Ryan: "Decisions: all yes", PR #265). Parent-row locks are `for no key update`; the version delete locks the song first, like `reorder_versions`. | Claude review on PR #265 (2 low), carried into the next docs PR. |
