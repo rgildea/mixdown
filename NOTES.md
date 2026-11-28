@@ -1545,3 +1545,15 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
 - **Review on PR #279 (1 low, fixed):** the ADR note said Reopen shows on every resolved comment (it shows to the author
   or the studio), and the tests called the non-current case "older". Since #248 a non-current version can be newer
   than the current one; the rule is "not the current version" and the tests now say so.
+
+### 2026-11-28: #290 review notes in the track sheet
+- **Asked (Ryan):** where does the client's overall review note ("Note to the studio") show to the engineer? Answer: only
+  on the "Latest review" card at the very bottom of the project page (newest review only, so a later review hid an
+  earlier note) and in the review email. No test checked the note on the card.
+- **Got wrong:** the first mockup (A) put the card above the player. Ryan: the page is already dense, and that buys
+  attention by pushing the player down on every visit. Mockup C (approved): the note is the track sheet's last row,
+  next to the statuses and track notes it belongs with, plus a collapsed "Earlier reviews" list.
+- **Built:** `ReviewNotes` (sheet footer for an album; with the change requests above the player for a single). The
+  bottom card is gone (its verdict line repeated the STATUS column). Reads the last 50 submissions; no database change.
+  E2E: the overall note shows, and a second review with no note moves it to Earlier reviews instead of hiding it.
+- **Idea raised (not built):** a view of reviews from the Projects list (Ryan has an idea; separate story).

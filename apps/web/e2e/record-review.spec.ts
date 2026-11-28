@@ -56,7 +56,7 @@ test("the studio records a client's review, the client sees it, and the studio w
   await expect(studioRow(page, a).getByTestId("track-status")).toContainText("Approved");
   await expect(studioRow(page, a).getByTestId("track-status")).toContainText(/J\.M\. · recorded by \S/);
   await expect(studioRow(page, b).getByTestId("track-status")).toContainText("Changes requested");
-  const latest = page.getByRole("region", { name: "Latest review" });
+  const latest = page.getByRole("region", { name: "Review notes" });
   await expect(latest).toContainText("recorded by");
   await expect(latest).toContainText("by email");
   await expect(latest).toContainText("Sounds great, just the vocal.");

@@ -23,13 +23,14 @@ import { ArchiveProject, ArchivedBanner } from "./archive-project";
 import { SharePanel } from "./share-panel";
 import { siteUrl } from "@/lib/site-url";
 import { getReviewStatus } from "@/lib/reviews";
-import { approvedCount, arrivedPhrase, nameList, startAt, trackStatus } from "@/lib/review-rules";
+import { approvedCount, startAt, trackStatus } from "@/lib/review-rules";
+import { ReviewNotes, type ReviewNote } from "./review-notes";
 import { RecordReview } from "./record-review";
 import { ChangeRequests, StatusCell } from "@/components/review-status";
-import { LocalDate } from "@/components/local-date";
 
 // A project and its tracks (#199), reworked around one player (#246, mockup A): the selected track's player, the track
-// sheet beneath it (Upload vN and ⋯ on every row), then that track's comments, the latest review, sharing and Delete.
+// sheet beneath it (Upload vN and ⋯ on every row; its last row the review notes, #290), then that track's comments,
+// sharing and Delete.
 // `?song=<id>` selects a track, `?v=N` a version of it (#87) and `?t=` a start time (#93); the old song page redirects
 // here. Add track stays the page's one primary action. Studio members only: scoped to the user's own workspace, not
 // just RLS, because a song guest can read a project too (ADR 0017); a foreign project is simply not found.
@@ -67,26 +68,23 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const shareUrl = link ? `${siteUrl()}/s/${link.token}` : null;
   const comments = (t: (typeof tracks)[number]) => t.comments[0]?.count ?? 0;
 
-  // Review status per track (ADR 0020, #93) and the latest submitted review (the full record is #235).
-  const [statusRows, latest] = await Promise.all([
+  // Review status per track (ADR 0020, #93) and the submitted reviews, newest first (#290; the full record is #235).
+  const [statusRows, submitted] = await Promise.all([
     getReviewStatus(project.id),
     supabase
       .from("review_submissions")
       .select("id, note, display_name, created_at, recorded_by, arrived_via, review_actions (song_id, action)")
       .eq("project_id", project.id)
       .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
+      .order("id", { ascending: false })
+      .limit(50),
   ]);
-  if (latest.error) throw latest.error;
+  if (submitted.error) throw submitted.error;
   const statusOf = new Map(statusRows.map((r) => [r.song_id, trackStatus(r)]));
   const requestsOf = new Map(statusRows.map((r) => [r.song_id, r.requests ?? []]));
   const approvalsOf = new Map(statusRows.map((r) => [r.song_id, r.live_approvals ?? []]));
   const approved = approvedCount(tracks.map((t) => statusOf.get(t.id) ?? trackStatus(undefined)));
-  const review = latest.data;
   const titleOf = new Map(tracks.map((t) => [t.id, t.title]));
-  const reviewed = (action: string) =>
-    (review?.review_actions ?? []).filter((a) => a.action === action).map((a) => titleOf.get(a.song_id) ?? "a deleted track");
 
   // The selected track (#246): `?song=<id>`, any track of this project, even one with no mix yet; else the first with one.
   const open = pickStudioTrack(
@@ -109,18 +107,27 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     const cur = currentVersion(t.mix_versions, t.current_version_id);
     return cur ? [{ id: t.id, number: trackNumber(i), title: t.title, versionId: cur.id, versionNumber: cur.version_number }] : [];
   });
-  // Who recorded the latest review: this user's own name, else the label project_review_status gives members for the
-  // same client's verdicts (recorder_label), so the card and the track statuses agree.
+  // Who recorded each review (#178): "you" for this user, else the label project_review_status gives members for the
+  // same client's verdicts (recorder_label), so the notes and the track statuses agree.
   const statusLabel = (name: string) =>
     statusRows.flatMap((r) => [
       ...(r.approved_by === name && r.approved_recorder ? [r.approved_recorder] : []),
       ...(r.requests ?? []).filter((q) => q.name === name && q.recorder).map((q) => q.recorder!),
     ])[0];
-  const recorder = review?.recorded_by
-    ? review.recorded_by === user?.id
-      ? ((await supabase.from("profiles").select("display_name").eq("user_id", user.id).maybeSingle()).data?.display_name ?? "you")
-      : (statusLabel(review.display_name) ?? "the studio")
-    : null;
+  const reviews: ReviewNote[] = submitted.data.map((r) => {
+    const titles = (action: string) =>
+      r.review_actions.filter((a) => a.action === action).map((a) => titleOf.get(a.song_id) ?? "a deleted track");
+    return {
+      id: r.id,
+      note: r.note,
+      displayName: r.display_name,
+      createdAt: r.created_at,
+      recorder: r.recorded_by ? (r.recorded_by === user?.id ? "you" : (statusLabel(r.display_name) ?? "the studio")) : null,
+      arrivedVia: r.arrived_via,
+      approved: titles("approve"),
+      changes: titles("request_changes"),
+    };
+  });
   const actionsFor = (t: (typeof tracks)[number]): Omit<TrackActionsProps, "projectId" | "songId" | "title"> => ({
     nextVersion: t.next_version_number,
     versionCount: t.mix_versions.length,
@@ -146,6 +153,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     <StudioSheet
       projectId={project.id}
       selected={open}
+      footer={reviews.length > 0 ? <ReviewNotes reviews={reviews} /> : null}
       tracks={tracks.map((t) => {
         const cur = currentVersion(t.mix_versions, t.current_version_id);
         const status = statusOf.get(t.id) ?? trackStatus(undefined);
@@ -235,13 +243,20 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           )}
         </div>
       )}
-      {singleRequests.length > 0 && song && (
-        <ChangeRequests
-          projectId={project.id}
-          songId={song.id}
-          requests={singleRequests}
-          durationMs={current?.duration_ms ?? null}
-        />
+      {/* A single has no sheet: its change requests and the review notes share one block above the player (#290, mockup C). */}
+      {song && !album && (singleRequests.length > 0 || reviews.length > 0) && (
+        <div className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4">
+          {singleRequests.length > 0 && (
+            <ChangeRequests
+              projectId={project.id}
+              songId={song.id}
+              requests={singleRequests}
+              durationMs={current?.duration_ms ?? null}
+            />
+          )}
+          {singleRequests.length > 0 && reviews.length > 0 && <hr className="border-line" />}
+          <ReviewNotes reviews={reviews} />
+        </div>
       )}
 
       {!song ? (
@@ -289,32 +304,6 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       {/* Outside the player and the sheet, which remount when the newest version is deleted (#138). */}
       {tracks.map((t) =>
         t.mix_versions.length > 0 ? <ManageVersionsDialog key={t.id} songId={t.id} title={t.title} {...managedVersions(t)} /> : null,
-      )}
-
-      {review && (
-        <section aria-label="Latest review" className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <h2 className="text-heading font-semibold">Latest review</h2>
-            <span className="text-sm text-subtle">
-              {[review.display_name, recorder && `recorded by ${recorder}`, arrivedPhrase(review.arrived_via)].filter(Boolean).join(" · ")} ·{" "}
-              <LocalDate iso={review.created_at} />
-            </span>
-          </div>
-          {(reviewed("approve").length > 0 || reviewed("request_changes").length > 0) && (
-            <p className="flex flex-wrap gap-x-3 text-sm">
-              {reviewed("approve").length > 0 && <span className="text-success">Approved {nameList(reviewed("approve"))}</span>}
-              {reviewed("request_changes").length > 0 && (
-                <span className="text-danger">Changes requested on {nameList(reviewed("request_changes"))}</span>
-              )}
-            </p>
-          )}
-          {review.note && <p className="whitespace-pre-wrap border-l-2 border-line-strong pl-2.5">{review.note}</p>}
-          <p className="text-xs text-subtle">
-            {recorder
-              ? `${recorder === "you" ? "You" : recorder} recorded this for ${review.display_name}, who reviewed outside Mixdown.`
-              : "Names are typed by your client and aren't verified."}
-          </p>
-        </section>
       )}
 
       <SharePanel projectId={project.id} projectTitle={project.title} url={shareUrl} />

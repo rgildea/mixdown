@@ -66,6 +66,7 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await g1.page.reload();
   await expect(pick(g1.page, b, "Request changes")).toHaveAttribute("aria-pressed", "true");
   await expect(sheet(g1.page).getByLabel(`What should change on ${b}?`)).toHaveValue("Vocal buried in the chorus at 0:01.");
+  await reviewCard(g1.page).getByLabel(/Note to the studio/).fill("Nearly there. Finals by Friday?");
   const d1 = await submitAs(g1.page, "J.M.");
   await expect(d1).toBeHidden();
   await expect(row(g1.page, a)).toContainText("Approved");
@@ -76,7 +77,11 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await expect(page.getByText("1 of 2 approved")).toBeVisible();
   await expect(sheet(page).getByRole("row", { name: a, exact: true }).getByTestId("track-status")).toContainText("Approved");
   await expect(sheet(page).getByRole("row", { name: b, exact: true }).getByTestId("track-status")).toContainText("Changes requested");
-  await expect(page.getByRole("region", { name: "Latest review" })).toContainText("J.M.");
+  // The overall note is the sheet's last row (#290).
+  const notes = page.getByRole("region", { name: "Review notes" });
+  await expect(notes).toContainText("J.M.");
+  await expect(notes).toContainText("Nearly there. Finals by Friday?");
+  await expect(notes.getByText("Earlier reviews")).toHaveCount(0);
   // B's track note sits under its row, and its time opens the track there.
   const requestsB = sheet(page).getByRole("row", { name: `Change requests on ${b}` });
   await expect(requestsB).toContainText("J.M.Vocal buried in the chorus at 0:01.");
@@ -106,6 +111,17 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await submitAs(g2.page, "K.");
   await expect(row(g2.page, a)).toContainText("J.M. · also K.");
   await expect(row(g2.page, b)).toContainText("Approved");
+
+  // K. left no note: the latest row says so, and J.M.'s note moves to Earlier reviews instead of disappearing (#290).
+  await page.goto(projectPath);
+  await expect(notes).toContainText("K.");
+  await expect(notes).toContainText("No note");
+  const earlier = notes.getByRole("list", { name: "Earlier reviews" });
+  await expect(earlier).toBeHidden();
+  await notes.getByText("Earlier reviews").click();
+  await expect(earlier).toContainText("J.M.");
+  await expect(earlier).toContainText("Nearly there. Finals by Friday?");
+  await expect(earlier).toContainText(`Changes requested on ${b}`);
 
   await page.goto("/projects");
   await expect(page.getByRole("row", { name: title })).toContainText("Approved");
