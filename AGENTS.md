@@ -32,6 +32,11 @@ Canonical rules for any AI coding tool (Claude Code, Cursor, Codex…). Read `PR
   (from repo root), plus `db:test` / `test:e2e` when the change touches what they cover. Say plainly what
   you did not verify. CI (`.github/workflows/ci.yml`) runs all of these on every PR and push to `main`;
   a red CI check means not done.
+- A migration that adds, changes or drops a trigger or function (in `public` or `private`) also, in the same PR:
+  updates its row in `docs/database.md` (and the data flows or "Where does this rule live?" if they change), gives it a
+  `comment on function` / `comment on trigger`, and updates the lists in `supabase/tests/database/database_rules.test.sql`.
+  That test fails on any trigger or function that is missing from the lists or has no comment. `create or replace`
+  keeps a comment; drop and create loses it.
 - Every edge case of a pure function in `src/lib` (the `*-rules.ts` modules, `safe-next.ts`, …) gets a
   unit test in `apps/web/unit/`. E2E keeps one test per rule proving the server enforces it (the tamper
   tests), not every edge case.

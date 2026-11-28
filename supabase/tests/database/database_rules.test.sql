@@ -1,0 +1,134 @@
+-- The database's own logic, checked against its documentation (#276, docs/database.md). Run: npm run db:test
+-- * The documented lists below must match the catalog: a migration that adds, renames or drops a trigger or function
+--   fails here until docs/database.md and these lists are updated with it (AGENTS.md).
+-- * Every trigger and function carries a comment (20261128070000_document_triggers_functions.sql); create or replace
+--   keeps it, drop and create loses it.
+-- * Rules of triggers that no feature file checks yet, each named after its rule.
+begin;
+create extension if not exists pgtap with schema extensions;
+select plan(10);
+
+-- Our functions: public and private, not owned by an extension.
+create temp table our_functions as
+  select p.oid, n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as sig
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname in ('public', 'private')
+    and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e');
+-- Our triggers: user-defined (not FK internals), firing one of our functions, on any table (auth.users has two).
+create temp table our_triggers as
+  select t.oid, c.relnamespace::regnamespace::text || '.' || c.relname as tbl, t.tgname::text as name
+  from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_proc p on p.oid = t.tgfoid
+  where not t.tgisinternal and p.pronamespace::regnamespace::text in ('public', 'private');
+
+-- ---------- The documentation matches the database ----------
+create temp table documented_functions (sig text);
+insert into documented_functions values
+  ('private.after_versions_deleted()'),
+  ('private.append_song_position()'),
+  ('private.can_access_song(sid uuid)'),
+  ('private.claim_version_number()'),
+  ('private.create_project_studio_notes()'),
+  ('private.email_drain_tick()'),
+  ('private.email_key_ok(p_key text)'),
+  ('private.email_review_payload(p_submission_id uuid, p_all boolean)'),
+  ('private.enqueue_comment_email()'),
+  ('private.enqueue_review_email()'),
+  ('private.forget_project_approval()'),
+  ('private.guard_auth_users()'),
+  ('private.handle_new_user()'),
+  ('private.has_project_grant(pid uuid)'),
+  ('private.is_engineer()'),
+  ('private.is_invited(addr text)'),
+  ('private.is_member(ws uuid)'),
+  ('private.is_project_member(pid uuid)'),
+  ('private.is_song_member(sid uuid)'),
+  ('private.make_new_version_current()'),
+  ('private.may_moderate_comment(c_song_id uuid, c_author uuid)'),
+  ('private.project_approved_versions(p_project_id uuid)'),
+  ('private.recompute_approved_version(sid uuid)'),
+  ('private.recorder_label(p_recorded_by uuid, p_member boolean)'),
+  ('private.review_action_file_sha256()'),
+  ('private.stamp_comment_author()'),
+  ('private.start_version_counter()'),
+  ('private.touch_updated_at()'),
+  ('private.trim_ws(t text)'),
+  ('public.delete_comment(comment_id uuid)'),
+  ('public.delete_version(version_id uuid)'),
+  ('public.edit_comment(comment_id uuid, new_body text)'),
+  ('public.email_claim_batch(p_key text, p_limit integer)'),
+  ('public.email_mark_failed(p_key text, p_claim_id uuid, p_ids uuid[], p_send_id uuid, p_error text)'),
+  ('public.email_mark_sent(p_key text, p_claim_id uuid, p_ids uuid[])'),
+  ('public.email_release(p_key text, p_claim_id uuid, p_ids uuid[], p_send_id uuid)'),
+  ('public.invite_user(email text)'),
+  ('public.project_review_status(p_project_id uuid)'),
+  ('public.record_review_for_client(p_project_id uuid, p_verdicts jsonb, p_note text, p_client_name text, p_arrived_via text)'),
+  ('public.redeem_share_link(link_token text)'),
+  ('public.reopen_comment(comment_id uuid)'),
+  ('public.reorder_tracks(project_id uuid, song_ids uuid[])'),
+  ('public.reorder_versions(song_id uuid, version_ids uuid[])'),
+  ('public.resolve_comment(comment_id uuid)'),
+  ('public.submit_review(p_project_id uuid, p_verdicts jsonb, p_note text, p_display_name text)'),
+  ('public.withdraw_approval(p_action_id uuid)');
+create temp table documented_triggers (tbl text, name text);
+insert into documented_triggers values
+  ('auth.users', 'guard_auth_users'),
+  ('auth.users', 'on_auth_user_created'),
+  ('public.comments', 'comments_enqueue_email'),
+  ('public.comments', 'comments_stamp_author'),
+  ('public.mix_versions', 'mix_versions_after_delete'),
+  ('public.mix_versions', 'mix_versions_claim_number'),
+  ('public.mix_versions', 'mix_versions_make_current'),
+  ('public.profiles', 'profiles_touch_updated_at'),
+  ('public.projects', 'projects_create_studio_notes'),
+  ('public.review_actions', 'review_actions_file_sha256'),
+  ('public.review_actions', 'review_actions_forget_approval'),
+  ('public.review_submissions', 'review_submissions_enqueue_email'),
+  ('public.songs', 'songs_append_position'),
+  ('public.songs', 'songs_start_version_counter');
+
+select set_eq('select sig from our_functions', 'select sig from documented_functions',
+  'every function is listed in docs/database.md (and in this file), and every listed function exists');
+select set_eq('select tbl, name from our_triggers', 'select tbl, name from documented_triggers',
+  'every trigger is listed in docs/database.md (and in this file), and every listed trigger exists');
+select is((select coalesce(array_agg(sig order by sig), '{}') from our_functions where obj_description(oid, 'pg_proc') is null),
+  '{}'::text[], 'every function has a comment saying what it does');
+-- auth.users belongs to supabase_auth_admin, so its triggers can't take a comment from a migration (their functions do).
+select is((select coalesce(array_agg(tbl || '.' || name order by 1), '{}') from our_triggers
+           where tbl <> 'auth.users' and obj_description(oid, 'pg_trigger') is null),
+  '{}'::text[], 'every trigger outside auth has a comment saying what it does');
+
+-- ---------- Rules no feature file checks yet ----------
+select public.invite_user('alice@example.test');
+insert into auth.users (id, email, aud, role, is_anonymous) values
+  ('a1111111-1111-1111-1111-111111111111', 'alice@example.test', 'authenticated', 'authenticated', false),
+  ('c3333333-3333-3333-3333-333333333333', null,                 'authenticated', 'authenticated', true);
+
+-- on_auth_user_created (ADR 0004)
+select is((select role from public.workspace_members where user_id = 'a1111111-1111-1111-1111-111111111111'), 'owner',
+  'a new engineer gets a personal studio and owns it');
+select is((select w.name from public.workspaces w join public.workspace_members m on m.workspace_id = w.id
+           where m.user_id = 'a1111111-1111-1111-1111-111111111111'), 'alice''s studio',
+  'the personal studio is named after the email''s local part');
+select is((select count(*)::int from public.workspace_members where user_id = 'c3333333-3333-3333-3333-333333333333'), 0,
+  'an anonymous share-link client gets no studio');
+
+-- projects_create_studio_notes (ADR 0017)
+insert into public.projects (id, workspace_id, created_by, title)
+  select '70000000-0000-0000-0000-000000000001', workspace_id, user_id, 'Night drive'
+  from public.workspace_members where user_id = 'a1111111-1111-1111-1111-111111111111';
+select is((select n.workspace_id from public.project_studio_notes n where n.project_id = '70000000-0000-0000-0000-000000000001'),
+  (select workspace_id from public.projects where id = '70000000-0000-0000-0000-000000000001'),
+  'every new project gets its studio notes row, in its own workspace');
+
+-- profiles_touch_updated_at (#70): updated_at is the database's clock. Postgres here, since nobody else may write it.
+insert into public.profiles (user_id, display_name) values ('a1111111-1111-1111-1111-111111111111', 'A.L.');
+update public.profiles set display_name = 'A.R.', updated_at = '2000-01-01'
+  where user_id = 'a1111111-1111-1111-1111-111111111111';
+select is((select updated_at from public.profiles where user_id = 'a1111111-1111-1111-1111-111111111111'), now(),
+  'editing a profile sets updated_at to the database clock, whatever the update sends');
+update public.profiles set updated_at = '2000-01-01' where user_id = 'a1111111-1111-1111-1111-111111111111';
+select isnt((select updated_at from public.profiles where user_id = 'a1111111-1111-1111-1111-111111111111'),
+  '2000-01-01'::timestamptz, 'updated_at cannot be backdated');
+
+select * from finish();
+rollback;

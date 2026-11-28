@@ -68,6 +68,8 @@ Each piece of work starts from a GitHub issue.
    npm run db:reset                    # rebuild local DB from migrations and re-seed (proves the migration rebuilds it)
    npm run db:types                    # regenerate DB types; commit the result
    ```
+   A new or changed trigger or function also gets its row in [database.md](database.md), a `comment on`, and an entry
+   in `supabase/tests/database/database_rules.test.sql` (AGENTS.md).
    Every new table or policy gets a pgTAP test in `supabase/tests/database/`. Check it fails when the
    policy is loosened.
 4. **Write code and tests.** Unit tests for pure functions in `src/lib` live in `apps/web/unit/` (every
