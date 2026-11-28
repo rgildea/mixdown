@@ -1,6 +1,6 @@
-# 0016. Songs: hard delete (database first, then R2), archive as a flag, rename by column grant
+# 0016. Projects and tracks: hard delete (database first, then R2), archive, rename, version names, reorder
 
-- Status: Accepted
+- Status: Accepted; Sprint 6 amendment (projects and tracks) Proposed
 - Date: 2026-11-23
 - Decided by: Ryan, 2026-11-23 (in the project chat; drafted by AI for #133)
 
@@ -9,6 +9,12 @@ Engineers can't remove anything today: `songs` has no delete policy, and the onl
 `current_version_id` (#90). Ryan asked for a way to manage the song list (2026-11-22, [proposal doc](https://claude.ai/artifact/CG8gQrWWezwq14JoFcVBxD)).
 Sprint 4 builds **delete** (#25); archive (#136), rename (#137) and deleting one version (#138) are `later`, but
 this ADR settles all four so they share one model.
+
+**Sprint 6 amendment (2026-11-28, epic #263).** ADR 0017 then put every song (now a *track*) in a project. Sprint 6's
+goal is an engineer keeping a project tidy before a client sees it, so this ADR now covers projects and tracks:
+archive moves to the project, rename covers tracks (projects already rename, #199), and three new decisions join:
+version names (#131), reordering tracks (#261) and reordering versions (#248). Delete a version (#138) keeps its rules,
+with who may do it and how stated.
 
 What a song owns today, and how it goes when the song row goes:
 
@@ -51,23 +57,88 @@ What a song owns today, and how it goes when the song row goes:
   title confirm with the counts of tracks, versions, comments and active links, database first, then each song's R2
   prefix (song ids read through RLS before the delete). Deleting a project's last song leaves the empty project.
 
-### Archive (#136, later)
-- `songs.archived_at timestamptz`, set and cleared by members through the existing update policy plus a column grant.
-- Engineer-side only: archived songs leave the song list (with a "Show archived" filter); clients' links, comments
-  and uploads keep working.
-- **Possible future change:** Ryan may later want archive to also freeze a song (no new comments, uploads or
-  edits). That would be an amendment to this ADR, with the freeze enforced by the database, not the UI.
+### Archive a project (#136)
+Archive is on the **project**, not the track: the Projects page is the list an engineer tidies, and a project is what
+a client gets a link to.
+- `projects.archived_at timestamptz null`, set and cleared by members through the existing projects update policy
+  (`is_member(workspace_id)`, the row's own column) and a column grant: `grant update (title, artist, archived_at)`.
+  Guests and `anon` can't write it (no update policy for them, as today).
+- **Engineer-side only:** archived projects leave the Projects page, which links to "Archived (n)", where they can
+  be opened and unarchived. An archived project's page still works in full (upload, rename, share, record a review),
+  and its review link, comments, reviews and studio emails keep working for the client. Guests can read the column
+  through the raw API (RLS hides rows, not columns); it says only that the studio filed the project away.
+- **No track archive.** A track archived for the engineer but still shown to the client would mean nothing on the
+  project page, where both see the same track list. Hiding a track from the client is a different feature (an access
+  change, ADR 0017's "hiding a draft track"), and deleting covers mistakes.
+- `songs.archived_at`, planned here before ADR 0017, is not added.
+- **Possible future change:** Ryan may later want archive to also freeze a project (no new comments, uploads or
+  reviews). That would be an amendment to this ADR, with the freeze enforced by the database, not the UI.
 
-### Rename (#137, later)
-- `title` joins the same column grant. The update policy already checks the row's own `workspace_id`. (`client_name`
-  moved to `project_studio_notes`, ADR 0017.)
+### Rename (#137)
+- **Projects:** title and artist are already renamed by Edit details (ADR 0017, #199); the engineer-side client name
+  through `project_studio_notes`. Nothing changes.
+- **Tracks:** `grant update (title) on songs` joins `current_version_id` under the existing songs update policy, which
+  checks the row's own `workspace_id`. The title keeps its check (1–200 characters after trimming); the rule is a pure
+  function shared by the form and the handler.
 
-### Delete one version (#138, later)
+### Version names (#131)
+A version is shown by its name instead of its file name (`final_FINAL_v3.wav` says nothing to a client, and sometimes
+says too much).
+- `mix_versions.name text not null check (char_length(btrim(name)) between 1 and 200)`, backfilled from
+  `original_filename`: the last extension stripped, trimmed, cut to 200 characters, and `v{n}` if nothing is left.
+  `original_filename` stays as uploaded.
+- **At upload** the name is pre-filled by the same rule (a pure function in `src/lib/version-rules.ts`, every edge in
+  `apps/web/unit/`), and the engineer can change it before or after.
+- **Rename:** `mix_versions` gets its first update policy, for members of the song's workspace
+  (`exists (select 1 from songs s where s.id = song_id and private.is_member(s.workspace_id))`, as the insert policy;
+  a lookup of `songs`, not of `mix_versions` itself), and `grant update (name)` only, so no other column of a version
+  can change through the API.
+- **Who sees what:** everyone sees the name, with `v{n}` beside it as today. The studio also sees the file name, small
+  and in mono; the client view shows the name only. Guests can still read `original_filename` through the raw API, as
+  they always could (the listen page showed it until now); download (#92, #103) gives the file under its own name anyway.
+
+### Reorder tracks (#261)
+- One function, not a column grant: `public.reorder_tracks(project_id uuid, song_ids uuid[])`, `security definer`,
+  `set search_path = ''`, execute revoked from `public` and `anon`, granted to `authenticated`. It
+  1. reads the project `for update` (two reorders at once run one after the other) and raises 42501 unless it exists
+     and `private.is_member(workspace_id)`, the same error either way, so a non-member learns nothing;
+  2. refuses (22023) unless `song_ids` is exactly the project's tracks, each once: a page loaded before a track was
+     added or deleted gets "The track list changed. Reload and try again." instead of silently dropping a track;
+  3. sets `position` to 1…n in the given order in one statement.
+- Why a function: supabase-js has no transactions, so n row updates could stop halfway; a column grant would let the
+  raw API write any position; and only a function can refuse a stale list.
+- `position` gets no column grant. New tracks still append (max + 1, ADR 0017), and deletes leave gaps, which sort fine.
+- Called from a Route Handler (#72) with the user's session and the same-origin check. The moving rules (up, down,
+  first, last, to an index) are pure functions in `src/lib/project-rules.ts`.
+- Clients see the same order on the review link; track numbers are the order (1…n), never stored.
+
+### Reorder versions (#248)
+Names (#131) say what a version is; the order says where it sits (an alternate mix next to the mix it's compared
+with). Version numbers stay as uploaded.
+- `mix_versions.position int not null`, backfilled with `version_number`. A `before insert` trigger (`security
+  invoker`) sets it to the song's highest + 1, whatever the insert names, so a new upload lands on top. The picker
+  lists **highest position first**, which is today's newest-first until someone reorders.
+- `public.reorder_versions(song_id uuid, version_ids uuid[])`: the same shape as `reorder_tracks` (definer, song row
+  `for update`, 42501 unless a member of the song's workspace, 22023 unless exactly the song's versions), writing
+  positions n…1 in the given order, top first. No column grant on `position`.
+- "Latest" still means the highest `version_number`, not the top of the list: a new upload becomes current (#90), and
+  deleting the current version falls back to the latest (below). The client sees the same order as the studio.
+
+### Delete one version (#138)
+A typical mistake: the wrong file uploaded as v3. The rules below refuse every case where the version is already part
+of the record, and point to deleting the track instead.
+- **Who and how:** a `delete` policy on `mix_versions` for members of the song's workspace (the same `exists … songs`
+  check as the insert policy; `grant delete` is already in place), the same studio right as deleting a song
+  (`'delete_songs'` at #19). `DELETE /api/mixes/[versionId]` (Route Handler, same-origin check) deletes through RLS
+  `returning`, then R2 (below). The confirm is a plain dialog naming the version; no typed title, since the refusals
+  below keep anything a client has touched. Track and project deletes (above) are unchanged.
+
 Each refusal is enforced by the database, not the handler, since a member can call PostgREST directly:
 - **Has comments:** the comments → version FK changes from `on delete cascade` to NO ACTION, like the approvals log
   (ADR 0015). A song delete still removes comments through `comments.song_id`; a direct version delete with comments
   fails. Comments are never deleted with their version (#87).
-- **In the approvals log:** already NO ACTION (ADR 0020, as in 0015).
+- **In the review log:** already NO ACTION (ADR 0020, as in 0015). Any review action on the version blocks it,
+  request changes as well as approve: the record of what the client reviewed must keep its file.
 - **The song's only version:** an `after delete` statement trigger on `mix_versions` (definer, `search_path = ''`,
   with a transition table) checks every song it touched: if the song row still exists and has no versions left, it
   raises. A song cascade passes because the song row is already gone (the definer reads `songs` past RLS, so "gone"
@@ -130,12 +201,22 @@ just deleted through RLS. The bucket token already has Object Read & Write, so n
   leaves unreachable bytes.
 - **Delete R2 objects from the database** (trigger + pg_net): moves R2 credentials into Supabase; rejected, ADR 0003
   keeps them in one server-only module.
+- **Archive a track too:** see Archive above; a hidden-from-the-client track is a separate, later access change.
+- **Column grants on `position`** instead of the reorder functions: n updates without a transaction can stop halfway,
+  and nothing would refuse a stale list or a made-up position.
+- **Version order by names only (#248's open point):** names say what a version is but not where it sits; a manual
+  order is one column and the same function as tracks.
 - **Owner/admin only:** today every studio has one person, so it changes nothing yet; the `'delete_songs'` right
   (above) allows it later.
 
 ## Consequences
 - Deleting is permanent: a mistaken delete can't be undone, so the typed-title confirm is the only guard.
 - Comments, approvals and share links go with the song; nothing outlives it except unreachable R2 bytes until #134.
+- Organising never changes what a client can reach: archive is engineer-side, and names and order are display. Only
+  deleting a version removes something a client could see, and only while no comment or review points at it.
+- Two definer functions (`reorder_tracks`, `reorder_versions`) join ADR 0013's comment functions as the places that
+  write past a column grant; each checks membership itself and is covered by pgTAP (a non-member, a guest and `anon`
+  get 42501, and a stale list is refused), each test failing when its check is removed.
 - One more R2 operation and one more grant on `songs` to keep in mind when roles arrive (#19). ADR 0012's matrix gains
   a "Delete a song" row (amended in this PR).
 
@@ -154,3 +235,4 @@ just deleted through RLS. The bucket token already has Object Read & Write, so n
 | 2026-11-25 | Delete table and approval notes point at ADR 0020's `review_actions` instead of ADR 0015's tables; behaviour unchanged (cascade with the song, version FK NO ACTION). | ADR 0020 superseded ADR 0015. |
 | 2026-11-25 | Project delete added: cascades to its songs, same confirm and database-then-R2 order; the last song's delete keeps the empty project. | ADR 0017 (#89, Ryan). |
 | 2026-11-25 | Rename grant is `title` only: `client_name` moved to the project's studio notes (ADR 0017). | Claude review on PR #236 (low). |
+| 2026-11-28 | Sprint 6 amendment (Proposed): archive moves to projects (no track archive); rename covers tracks; new sections for version names (#131), reorder tracks (#261) and reorder versions (#248) via definer functions; delete a version gets its policy, route and confirm, and any review action blocks it. ADR 0012 matrix amended. | Sprint 6 kickoff (epic #263): ADR 0016 predates projects (ADR 0017). |

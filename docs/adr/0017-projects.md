@@ -52,7 +52,7 @@ songs.position    int not null                   -- track order within the proje
   (engineer-side), and the client view shows `artist` only.
 - **Track order:** `position`, new tracks go to the end (max + 1); ties sort by `created_at`. A `before insert` trigger
   on `songs` (`security invoker`) always sets it, whatever the insert names, so the raw API can't put a track first;
-  the column's default (0) is only a placeholder for the generated types. Reordering is a later story, as an update.
+  the column's default (0) is only a placeholder for the generated types. Reordering (#261) goes through `reorder_tracks` (ADR 0016), not a column grant.
   Not unique, so two uploads at once can't fail on it.
 - **The composite FK keeps a song in its own workspace's project** at the database level: a song can't point at
   another workspace's project even through the raw API, because the FK requires the same `workspace_id`, and the
@@ -168,3 +168,4 @@ project_access (project_id, user_id, role, share_link_id, created_at)   -- repla
 | 2026-11-25 | `project_studio_notes`: row created by a trigger on project insert, column grants (`update (client_name)` only, no delete), pgTAP cases for other workspaces, `anon` and writes. | Claude review on PR #236 (1 medium, 1 low). |
 | 2026-11-26 | Accepted. #199 replaces the song list with a Projects home and adds tracks from the project page (no project choice on a new-song form); `position` is set by an insert trigger, never by the caller. | Ryan approved the #199 mockups ("Songs page goes away", 2026-11-26); building #199 showed an insert could name its own position. PR for #199. |
 | 2026-11-26 | #20 built: links and grants moved to projects; the client's project view is `/review/[projectId]` (mockup A2: player on top, track sheet beneath, then comments). A project left by #199 with several active song links keeps the oldest and revokes the others, moving their clients' grants onto it (which widens those clients to every track of the album; accepted by RG, production holds only test data). Deleting a track no longer revokes a link. | Building #20: one active link per project needed a rule for albums made between #199 and #20; the link now belongs to the project. |
+| 2026-11-28 | Track reorder is `reorder_tracks` (ADR 0016), not an update grant. | ADR 0016 Sprint 6 amendment (epic #263). |
