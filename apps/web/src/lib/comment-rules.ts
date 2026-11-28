@@ -90,16 +90,27 @@ export function isUuid(s: string): boolean {
 
 /**
  * Which actions to show on a comment (ADR 0013; mockup A, #121/#122/#115). The database functions are the
- * boundary; this only hides links that would fail. The author edits (not once resolved, as in the mockup), and
- * the author or the studio (`moderator`) resolves, reopens and deletes. Never on someone else's comment for a client.
+ * boundary; this only hides links that would fail or make no sense. The author edits (not once resolved, as in the
+ * mockup), and the author or the studio (`moderator`) deletes. Never on someone else's comment for a client.
+ *
+ * Resolve (#249, Ryan's rule): the studio resolves any comment on any version. A client resolves their own comment
+ * only on a version other than the current one, where it means "fixed in a later version"; on the current version
+ * nobody has had a chance to act on it yet. Reopen (`resolve` on a resolved comment) stays wherever the author or the
+ * studio may resolve. Display only: the database still lets the author resolve anywhere (ADR 0013).
  */
 export function commentActions(
   c: Pick<CommentRow, "author_user_id" | "resolved_at">,
   viewer: { id: string | null; moderator: boolean },
+  onCurrentVersion: boolean,
 ): { edit: boolean; resolve: boolean; delete: boolean } {
   const mine = viewer.id !== null && c.author_user_id === viewer.id;
   const may = mine || viewer.moderator;
-  return { edit: mine && c.resolved_at === null, resolve: may, delete: may };
+  const resolved = c.resolved_at !== null;
+  return {
+    edit: mine && !resolved,
+    resolve: viewer.moderator || (mine && (resolved || !onCurrentVersion)),
+    delete: may,
+  };
 }
 
 /** A position in the mix: 1:23, 1:02:09. Floors, so a comment made at 1:23.9 reads 1:23 (where it is). */

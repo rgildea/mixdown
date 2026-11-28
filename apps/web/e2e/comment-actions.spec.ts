@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { clientPage, engineerShares, revokeProjectLink } from "./share";
+import { clientPage, engineerShares, revokeProjectLink, wav } from "./share";
+import { uploadNextVersion } from "./projects";
 
 // Comment edit, delete and resolve (ADR 0013; #121, #122, #115). The UI shows links only where the rules allow;
 // the "server refuses" tests call the Route Handler directly, as a tampering browser could.
@@ -85,7 +86,7 @@ test("a client edits their comment; the engineer sees the new text marked edited
   await ctx.close();
 });
 
-test("a client resolves their comment; the engineer sees it resolved, hides it, and reopens it", async ({ page, browser }) => {
+test("a client resolves their comment once a newer version is up; the engineer sees it resolved, hides it, and reopens it", async ({ page, browser }) => {
   const { songUrl, sharePath } = await engineerShares(page, `Resolve ${Date.now()}`);
   const { ctx, page: client } = await clientPage(browser);
   await openAsClient(client, sharePath);
@@ -95,12 +96,29 @@ test("a client resolves their comment; the engineer sees it resolved, hides it, 
   const mine = await post(client, "Snare reverb too long", "C.S.");
   await post(client, "Love the chorus");
 
+  // #249: a fresh comment on the current version offers Edit and Delete, not Resolve (nobody has acted on it yet).
+  await expect(mine.getByRole("button", { name: "Edit" })).toBeVisible();
+  await expect(mine.getByRole("button", { name: "Delete" })).toBeVisible();
+  await expect(mine.getByRole("button", { name: "Resolve" })).toHaveCount(0);
+  // The engineer can resolve it right away.
+  await page.reload();
+  await expect(row(page, "Snare reverb too long").getByRole("button", { name: "Resolve" })).toBeVisible();
+
+  // Once v2 is up, v1 is an older version: there the client can say "fixed".
+  await uploadNextVersion(page, 2, { name: "fixed reverb.wav", mimeType: "audio/wav", buffer: wav(6) });
+  await expect(page.getByRole("region", { name: "Mix" })).toContainText("fixed reverb.wav", { timeout: 30_000 });
+  await client.reload();
+  await expect(client.getByRole("button", { name: /^Mix version: v2\b/ })).toBeVisible();
+  await client.getByRole("button", { name: /^Mix version/ }).click();
+  await client.getByRole("option", { name: /^v1\b/ }).click();
+  await expect(client).toHaveURL(/[?&]v=1$/);
+
   await mine.getByRole("button", { name: "Resolve" }).click();
   await expect(mine.getByTestId("resolved-flag")).toHaveText("Resolved by C.S.");
   await expect(mine.getByRole("button", { name: "Reopen" })).toBeVisible();
   await expect(mine.getByRole("button", { name: "Edit" })).toHaveCount(0); // reopen to edit
 
-  await page.goto(songUrl);
+  await page.goto(`${songUrl}&v=1`);
   const seen = row(page, "Snare reverb too long");
   await expect(seen.getByTestId("resolved-flag")).toHaveText("Resolved by C.S.");
   await expect(page.locator("[data-testid=comment-pin][data-resolved]")).toHaveCount(1);

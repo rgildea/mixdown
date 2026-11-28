@@ -1521,3 +1521,16 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   didn't show the name trigger and rule (added). The preview database had recorded version `20261128070000` for the
   first copy of this file, so it likely skips main's comments migration with that number, and re-running the backfill
   there resets renames: preview data only, accepted. Production has main's `070000` already and gets `080000` fresh.
+
+### 2026-11-28: #249 hide Resolve where nothing can be resolved yet
+- **Asked (Ryan):** next story after #131 (epic order). Ryan's answers on the issue: both open questions yes, and an
+  engineer can resolve any comment (theirs, another engineer's or a listener's).
+- **Built:** `commentActions` takes whether the comment is on the current version. The studio gets Resolve on every
+  comment; a client gets it on their own comment only on an older version ("fixed in a later version"); Reopen
+  stays wherever the author or studio may act. Display only: `resolve_comment`'s rights are unchanged (ADR 0013
+  body note and changelog row). Unit tests cover author/studio/other, current/older, open/resolved. The E2E resolve
+  test now posts on v1, checks no Resolve on the current version, uploads v2 and resolves on v1; confirmed it fails
+  with the old rule.
+- **Review on PR #279 (1 low, fixed):** the ADR note said Reopen shows on every resolved comment (it shows to the author
+  or the studio), and the tests called the non-current case "older". Since #248 a non-current version can be newer
+  than the current one; the rule is "not the current version" and the tests now say so.

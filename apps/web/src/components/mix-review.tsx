@@ -587,7 +587,7 @@ export function MixReview({
                 key={c.id}
                 c={c}
                 active={c.id === activeId}
-                actions={commentActions(c, viewer)}
+                actions={commentActions(c, viewer, mix.id === currentId)}
                 onSelect={() => select(c)}
                 onChanged={(row) => replaceComment(mix.id, row)}
                 onDeleted={() => removeComment(mix.id, c.id)}
