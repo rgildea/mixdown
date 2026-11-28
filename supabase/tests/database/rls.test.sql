@@ -68,10 +68,10 @@ select throws_ok(
      select id, 'k/alice-v2.aiff', 'mix.aiff', 'audio/aiff', 1000 from public.songs where title = 'Alice Song' $$,
   '23514', null, 'unsupported audio types are rejected');
 
--- Members may update only songs.current_version_id (#90, current_version.test.sql): any other column is a
--- privilege error. Deleting a song is tested in song_delete.test.sql (#25).
-select throws_ok($$ update public.songs set title = 'Renamed' where title = 'Alice Song' $$, '42501', null,
-  'songs cannot be renamed yet (only the current version can change)');
+-- Members may update only songs.current_version_id (#90, current_version.test.sql) and title (#137,
+-- rename_track.test.sql): any other column is a privilege error. Deleting a song is in song_delete.test.sql (#25).
+select throws_ok($$ update public.songs set project_id = gen_random_uuid() where title = 'Alice Song' $$, '42501', null,
+  'songs cannot move to another project (only the title and current version can change)');
 update public.workspace_members set role = 'member';
 select is((select role from public.workspace_members), 'owner', 'members cannot change roles');
 

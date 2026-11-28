@@ -13,6 +13,17 @@ test("parseTitle: 1–200 characters once trimmed", () => {
   expect(parseTitle("", "Track title")).toEqual({ ok: false, error: "Track title must be 1–200 characters." });
 });
 
+test("parseTitle: the edges a track rename hits (#137)", () => {
+  expect(parseTitle("x")).toEqual({ ok: true, value: "x" });
+  // Padding doesn't count toward the 200: the database checks the trimmed length too.
+  expect(parseTitle(`  ${"x".repeat(200)}  `)).toEqual({ ok: true, value: "x".repeat(200) });
+  // Inner spacing is the engineer's own and is kept.
+  expect(parseTitle(" Long  way round (radio edit) ")).toEqual({ ok: true, value: "Long  way round (radio edit)" });
+  expect(parseTitle("\t\n ").ok).toBe(false);
+  expect(parseTitle(null).ok).toBe(false);
+  expect(parseTitle(["Night drive"]).ok).toBe(false);
+});
+
 test("parseProjectDetails: trims, empty optional fields become null", () => {
   expect(parseProjectDetails({ title: " A ", artist: " The Vales ", clientName: " J.M. " })).toEqual({
     ok: true,

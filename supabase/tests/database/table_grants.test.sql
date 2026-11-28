@@ -6,7 +6,7 @@
 -- Run: npm run db:test
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(49);
+select plan(50);
 
 -- Signed-in users (members and anonymous share-link clients) can read every app table.
 select ok(has_table_privilege('authenticated', 'public.' || t, 'select'), 'authenticated can select ' || t)
@@ -34,7 +34,10 @@ select ok(has_column_privilege('authenticated', 'public.profiles', 'display_name
 
 -- What must stay closed.
 select ok(not has_table_privilege('authenticated', 'public.songs', 'update'), 'authenticated cannot update all song columns');
-select ok(not has_column_privilege('authenticated', 'public.songs', 'title', 'update'), 'authenticated cannot update songs.title');
+select ok(has_column_privilege('authenticated', 'public.songs', 'title', 'update'),
+  'authenticated can update songs.title (rename a track, #137)');
+select ok(not has_column_privilege('authenticated', 'public.songs', 'project_id', 'update'),
+  'authenticated cannot update songs.project_id');
 select ok(not has_column_privilege('authenticated', 'public.share_links', 'token', 'update'),
   'authenticated cannot update share_links.token');
 select ok(not has_table_privilege('authenticated', 'public.project_access', 'insert, update, delete'),
