@@ -8,13 +8,14 @@ comments pinned to exact timestamps on the waveform and approve versions.
 timestamped comments → I see those comments. Anything beyond that loop waits.
 
 ## Current phase
-**Sprint 5 (due Fri Nov 27), Projects and approvals (epic #198, kickoff 2026-11-24, re-cut 2026-11-25 after the approvals
-product review).** Goal: **a client submits one review (approve or request changes per track) from one no-login review link,
-and every song lives in a project (a single or an album, with an optional artist).** ADR 0020 supersedes ADR 0015: no
-designated approver, anyone with the link can approve, studio emailed. Order: #170 SHA-256; ADR 0017 (#89), then #199
-projects; #20 project review link; #93 submit a review (committed; built on #199 and #20, project-first UI); #222 Terms page; stretch #171 studio
-emails and #178 record for the client. "Whose turn" dashboard (#229) is Sprint 6. Hold on Sprint 5 stories lifts when the ADR 0020 PR merges. RG runs the first real client through it (#223), after #171 ships (ADR 0020).
-Projects part 2 (#189, #187) is Sprint 6.
+**Sprint 6 (due Sun Nov 29), Engineers can organise their projects (epic #263, set at the Sprint 5 review
+2026-11-27).** Goal: **an engineer can keep a project tidy before a client sees it: rename, archive, reorder and remove
+mistakes, with real version names.** First: an ADR 0016 amendment for projects and tracks, and one mockup pass. Stories:
+#137 rename, #138 delete a version, #136 archive, #261 reorder tracks, #248 reorder versions, #131 version names, #249;
+in parallel the playback spike #156 (decision doc, gates Sprint 7). RG isn't bringing a real client in (#223) until the
+table stakes are in: Sprint 7 lossless, seamless listening; Sprint 8 upload first; Sprint 9 what clients expect from a
+review tool (road in `docs/plan.md`). "Whose turn" (#229) and make it hireable (#14) are `later`.
+Sprint 5 (projects and approvals, epic #198) closed 2026-11-27: every story shipped, both stretches too.
 Sprint 4 (comments work fully on production, preview databases) closed 2026-11-24; Weeks 1–3 are done. Check-ins in
 `NOTES.md`. Plan and sprint rhythm: `docs/plan.md`. From Sprint 4 on, iterations are ~2-day **sprints**. Work items:
 GitHub Issues, milestone per sprint; AI sessions take the first `ready` story in the epic's checklist order.
