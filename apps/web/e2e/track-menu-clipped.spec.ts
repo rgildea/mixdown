@@ -35,5 +35,32 @@ for (const size of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) 
     // It still closes on Escape and on a press outside.
     await page.keyboard.press("Escape");
     await expect(items).toHaveCount(0);
+    await page.getByRole("table", { name: "Tracks" }).getByRole("button", { name: "Actions for Second" }).click();
+    await expect(items.first()).toBeVisible();
+    await page.mouse.click(5, 5);
+    await expect(items).toHaveCount(0);
   });
 }
+
+test("with no room below its button, the menu opens upward and every item can still be reached", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 500 });
+  const title = `Up ${Date.now()}`;
+  const { projectId } = await engineerShares(page, title);
+  adminSql(
+    `insert into public.songs (workspace_id, created_by, title, project_id)
+     select workspace_id, created_by, 'Second', id from public.projects where id = '${projectId}'`,
+  );
+  await page.reload();
+  const trigger = page.getByRole("table", { name: "Tracks" }).getByRole("button", { name: "Actions for Second" });
+  // Its button at the very bottom of the window.
+  await trigger.evaluate((el) => el.scrollIntoView({ block: "end" }));
+  await trigger.click();
+  const menu = page.getByRole("menu", { name: "Actions for Second" });
+  const items = menu.getByRole("menuitem");
+  await expect(items.first()).toBeVisible();
+  const m = (await menu.boundingBox())!;
+  const t = (await trigger.boundingBox())!;
+  expect(m.y + m.height).toBeLessThanOrEqual(t.y);
+  const n = await items.count();
+  for (let i = 0; i < n; i++) expect(await reachable(items.nth(i)), `item ${i + 1} of ${n}`).toBe(true);
+});

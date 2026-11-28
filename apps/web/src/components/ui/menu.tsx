@@ -11,7 +11,8 @@ export type MenuItem = { label: string; onSelect: () => void; danger?: boolean; 
  * closes it, and a click outside closes it. Destructive items go last, in danger text.
  *
  * The list is `position: fixed`, placed from the trigger, so a container that clips its overflow (the track sheet's
- * rounded table) can't cut it off. It opens below, or above when there's no room below, and follows on scroll.
+ * rounded table) can't cut it off, and above the reorder notice (z-40). It opens below, or above when there's no room
+ * below, and follows on scroll.
  */
 export function Menu({ label, items, className }: { label: string; items: MenuItem[]; className?: string }) {
   const [open, setOpen] = useState(false);
@@ -120,7 +121,7 @@ export function Menu({ label, items, className }: { label: string; items: MenuIt
           style={place}
           aria-label={label}
           onKeyDown={onListKeyDown}
-          className="fixed z-30 flex min-w-52 flex-col rounded-card bg-surface-raised p-1 shadow-popover ring-1 ring-line-strong"
+          className="fixed z-50 flex min-w-52 flex-col rounded-card bg-surface-raised p-1 shadow-popover ring-1 ring-line-strong"
         >
           {items.map((it, i) => (
             <button
