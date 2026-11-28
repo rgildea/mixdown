@@ -196,10 +196,15 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
 
       {song && (album || song.title !== project.title || (singleStatus && singleStatus.kind !== "none")) && (
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2 className="flex min-w-0 items-baseline text-heading font-semibold">
-            {album && <span className="mr-2.5 shrink-0 font-mono font-medium text-subtle">{trackNumber(open)}</span>}
-            <TrackTitle songId={song.id} title={song.title} inputClassName="h-9 text-base font-normal" />
-          </h2>
+          <div className="min-w-0 text-heading font-semibold">
+            <TrackTitle
+              songId={song.id}
+              title={song.title}
+              heading
+              prefix={album && <span className="mr-2.5 shrink-0 font-mono font-medium text-subtle">{trackNumber(open)}</span>}
+              inputClassName="h-9 text-base font-normal"
+            />
+          </div>
           {album ? (
             <span className="shrink-0 text-sm text-subtle">
               Track {open + 1} of {tracks.length}

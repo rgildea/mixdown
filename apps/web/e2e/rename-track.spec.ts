@@ -58,23 +58,27 @@ test("the engineer renames tracks inline, and the client's link shows the new na
   await expect(sheet(page).getByRole("link", { name: `Night drive (alt) ${stamp}` })).toBeVisible();
 
   // Esc cancels.
-  const heading = page.getByRole("heading", { level: 2, name: new RegExp(second) });
-  await heading.getByRole("button", { name: `Rename ${second}` }).click();
+  // The heading reads as the number and name only; its pencil sits beside it.
+  const heading = page.getByRole("heading", { level: 2, name: second });
+  const headPencil = heading.locator("xpath=following-sibling::button");
+  await expect(heading).not.toHaveAccessibleName(/Rename/);
+  await expect(headPencil).toHaveAccessibleName(`Rename ${second}`);
+  await headPencil.click();
   await nameInput(page).fill("Never saved");
   await nameInput(page).press("Escape");
   await expect(nameInput(page)).toHaveCount(0);
   await expect(heading).toContainText(second);
   // An empty name reverts.
-  await heading.getByRole("button", { name: `Rename ${second}` }).click();
+  await headPencil.click();
   await nameInput(page).fill("   ");
   await nameInput(page).press("Enter");
   await expect(heading).toContainText(second);
 
   // The player's heading: clicking away saves.
-  await heading.getByRole("button", { name: `Rename ${second}` }).click();
+  await headPencil.click();
   await nameInput(page).fill(`Long way round ${stamp}`);
   await saved(page, () => page.getByRole("heading", { level: 1 }).click());
-  await expect(page.getByRole("heading", { level: 2, name: new RegExp(`Long way round ${stamp}`) })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: `Long way round ${stamp}` })).toBeVisible();
 
   // Saved, not just shown: a reload and the database agree (and the stored names are trimmed).
   await page.reload();
