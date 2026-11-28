@@ -4,8 +4,8 @@ import { clientPage, engineerShares } from "./share";
 import { adminProjectSongs, adminSql } from "./tamper";
 import { DEV2 } from "./users";
 
-// Reorder the tracks of a project (#261, ADR 0016): a drag handle on every row (no mode), a drop saves the whole order
-// at once, the numbers follow, and Undo puts it back. The keyboard picks up with Space, moves with the arrows and drops
+// Reorder the tracks of a project (#261, ADR 0016): a drag handle on every row (no mode) lifts the row and leaves an
+// empty slot; a drop saves the whole order at once, the numbers follow, and Undo puts it back. The keyboard picks up with Space, moves with the arrows and drops
 // with Space. Clients see the new order. The refused test calls the Route Handler directly.
 
 const sheet = (page: Page) => page.getByRole("table", { name: "Tracks" });
@@ -33,35 +33,32 @@ async function threeTracks(page: Page) {
 test("the engineer drags a track to a new place, undoes it, and moves one with the keyboard; the client sees the order", async ({ page, browser }) => {
   const { projectId, sharePath } = await threeTracks(page);
 
-  // Drag Closer by its handle to above Opener.
+  // Drag Closer by its handle to above Opener. While it's held, the row is lifted and an empty slot keeps its place.
   const handle = page.getByRole("button", { name: "Move Closer" });
   const from = (await handle.boundingBox())!;
   const firstRow = (await sheet(page).getByRole("row", { name: "Opener" }).boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
   await page.mouse.move(from.x + from.width / 2, firstRow.y + 6, { steps: 8 });
+  await expect(sheet(page).getByRole("row", { name: "Closer" })).toHaveClass(/reorder-slot/);
   await page.mouse.up();
 
   const notice = page.getByRole("status").filter({ hasText: "Your client sees the new order." });
   await expect(notice).toHaveText(/Moved Closer to 01\. Your client sees the new order\./);
   await expect.poll(() => order(page)).toEqual(["Closer", "Opener", "Middle"]);
-  await expect(sheet(page).getByRole("row", { name: "Closer" })).toContainText("Moved from 03");
+  await expect(sheet(page).getByRole("row", { name: "Closer" })).not.toHaveClass(/reorder-slot/);
+  // No "Moved from" line in the row any more (it changed the row's height); the numbers follow.
+  await expect(sheet(page).getByRole("row", { name: "Closer" })).not.toContainText("Moved from");
   await expect(sheet(page).getByRole("row", { name: "Middle" })).toContainText("03");
   await expect.poll(() => dbOrder(projectId)).toEqual(["Closer", "Opener", "Middle"]);
 
-  // Undo puts it back. The refreshed page is held back for a moment: until it lands the handles stay busy and ignore
-  // a move, so the next one always starts from the saved order.
-  await page.route(
-    (url) => url.pathname.startsWith("/projects/"),
-    async (route) => {
-      if (route.request().headers()["rsc"] === "1") await new Promise((r) => setTimeout(r, 1500));
-      await route.fallback();
-    },
-  );
-  // Wait for the save's own response, so only the held-back refresh can be keeping the handles busy.
-  const put = page.waitForResponse((r) => r.url().includes(`/api/projects/${projectId}/order`) && r.request().method() === "PUT");
+  // Undo puts it back. While a save is on its way the handles are busy and ignore a move, so the next one always
+  // starts from the saved order: the save is held back for a moment here.
+  await page.route(`**/api/projects/${projectId}/order`, async (route) => {
+    await new Promise((r) => setTimeout(r, 1500));
+    await route.fallback();
+  });
   await notice.getByRole("button", { name: "Undo" }).click();
-  await put;
   const middle = page.getByRole("button", { name: "Move Middle" });
   await expect(middle).toHaveAttribute("aria-disabled", "true");
   await middle.focus();
@@ -77,11 +74,18 @@ test("the engineer drags a track to a new place, undoes it, and moves one with t
   await page.getByRole("button", { name: "Move Middle" }).focus();
   await page.keyboard.press("Space");
   await page.keyboard.press("ArrowUp");
+  // Each step is read out (and waited for: the next key acts on the moved row).
+  const said = (text: string) => expect(page.getByText(text, { exact: true })).toBeAttached();
+  await said("Middle: 01 of 03.");
   await page.keyboard.press("Escape");
+  await said("Middle stays where it was.");
   await page.getByRole("button", { name: "Move Opener" }).focus();
   await page.keyboard.press("Space");
+  await said("Opener: 01 of 03.");
   await page.keyboard.press("ArrowDown");
+  await said("Opener: 02 of 03.");
   await page.keyboard.press("ArrowDown");
+  await said("Opener: 03 of 03.");
   await page.keyboard.press("Space");
   await expect.poll(() => dbOrder(projectId)).toEqual(["Middle", "Closer", "Opener"]);
   await expect(page.getByRole("button", { name: "Move Opener" })).toBeFocused();
@@ -96,6 +100,59 @@ test("the engineer drags a track to a new place, undoes it, and moves one with t
   await expect.poll(() => order(client)).toEqual(["Middle", "Closer", "Opener"]);
   await expect(client.getByRole("button", { name: /^Move / })).toHaveCount(0);
   await ctx.close();
+});
+
+test("reordering tracks saves in the background: no page refresh, and the mix keeps playing", async ({ page }) => {
+  const { projectId } = await threeTracks(page);
+  const audio = page.locator("audio");
+  const state = () => audio.evaluate((a: HTMLAudioElement) => ({ at: a.currentTime, paused: a.paused, src: a.currentSrc }));
+  await audio.evaluate((a: HTMLAudioElement) => a.play());
+  await expect.poll(async () => (await state()).paused).toBe(false);
+  const before = await state();
+  // Anything that re-renders the page from the server (a refresh) would show up as an RSC request.
+  const refreshes: string[] = [];
+  page.on("request", (r) => {
+    if (r.headers()["rsc"] === "1") refreshes.push(r.url());
+  });
+  const put = page.waitForResponse((r) => r.url().includes(`/api/projects/${projectId}/order`) && r.request().method() === "PUT");
+  await page.getByRole("button", { name: "Move Closer" }).focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("ArrowUp");
+  await expect(page.getByText("Closer: 02 of 03.", { exact: true })).toBeAttached();
+  await page.keyboard.press("Space");
+  await put;
+  await expect.poll(() => dbOrder(projectId)).toEqual(["Opener", "Closer", "Middle"]);
+  await page.waitForTimeout(1000);
+  const after = await state();
+  expect(after.paused).toBe(false);
+  expect(after.src).toBe(before.src);
+  expect(after.at).toBeGreaterThan(before.at);
+  expect(refreshes).toEqual([]);
+  await audio.evaluate((a: HTMLAudioElement) => a.pause());
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("a finger on the handle lifts the track and drags it; the list doesn't scroll away under it", async ({ page }) => {
+    const { projectId } = await threeTracks(page);
+    const handle = (await page.getByRole("button", { name: "Move Closer" }).boundingBox())!;
+    const top = (await sheet(page).getByRole("row", { name: "Opener" }).boundingBox())!;
+    const scrollBefore = await page.evaluate(() => window.scrollY);
+    const cdp = await page.context().newCDPSession(page);
+    const x = handle.x + handle.width / 2;
+    const y0 = handle.y + handle.height / 2;
+    const y1 = top.y + 6;
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: y0 }] });
+    for (let i = 1; i <= 12; i++) {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y0 + ((y1 - y0) * i) / 12 }] });
+    }
+    await expect(sheet(page).getByRole("row", { name: "Closer" })).toHaveClass(/reorder-slot/);
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect.poll(() => order(page)).toEqual(["Closer", "Opener", "Middle"]);
+    await expect.poll(() => dbOrder(projectId)).toEqual(["Closer", "Opener", "Middle"]);
+  });
 });
 
 test("a client, another studio, a cross-origin request and a stale list can't reorder", async ({ page, browser }) => {

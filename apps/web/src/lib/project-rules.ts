@@ -125,21 +125,6 @@ export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
   return out;
 }
 
-/**
- * Where a dragged row lands, as an index in the new list, given the gap it's dropped into: gap g sits above row g
- * (0 above the first row, n below the last). Dropping into the gap just above or below the row itself keeps its place.
- */
-export function gapToIndex(from: number, gap: number, length: number): number {
-  const g = Math.min(Math.max(Math.trunc(gap), 0), length);
-  return g > from ? g - 1 : g;
-}
-
-/** The gap under a pointer at `y`, from the rows' vertical midpoints (top to bottom): the first row whose middle is below `y`. */
-export function gapAt(y: number, midpoints: readonly number[]): number {
-  const i = midpoints.findIndex((m) => y < m);
-  return i === -1 ? midpoints.length : i;
-}
-
 /** The body of PUT /api/projects/:id/order: `{ songIds: [uuid, …] }`, at most 500, each once. */
 export function parseTrackOrder(input: unknown): Parsed<string[]> {
   const bad = { ok: false as const, error: "Invalid request." };

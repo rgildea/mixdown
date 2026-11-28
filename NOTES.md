@@ -1534,3 +1534,19 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
 - **Review on PR #279 (1 low, fixed):** the ADR note said Reopen shows on every resolved comment (it shows to the author
   or the studio), and the tests called the non-current case "older". Since #248 a non-current version can be newer
   than the current one; the rule is "not the current version" and the tests now say so.
+
+### #288 Reorder rework: lift and placeholder with dnd-kit (2026-11-28)
+- **Asked (RG, Sprint 6 run-through on his phone):** drag to reorder tracks and versions was hard to use on mobile and
+  didn't look the way he expected. He wanted the row to lift and leave a blank slot, with the other rows animating around
+  it, and an off-the-shelf library was fine. Also: the yellow "Moved from 03" line made rows grow and shrink (and
+  sometimes stuck until a reload), and reordering tracks must never interrupt playback.
+- **Decided:** RG approved a clickable prototype (dnd-kit, MIT, $0). Built in `src/components/sortable.tsx`, shared by
+  the track sheet and Manage versions. Each track is its own `<tbody>` (row plus change requests), and its cells carry
+  the slide. The "Moved from" line is gone: the moved row glows instead, and the Undo notice stays the fixed toast, so
+  nothing shifts. A track drop saves in the background with no `router.refresh()`. I couldn't reproduce playback
+  stopping in Chromium; the refresh re-rendered the whole page from the server, so it's the likely cause on Safari. The
+  new test asserts no refresh request and that the audio keeps playing. `gapAt`/`gapToIndex` (the old drop-line maths)
+  and their unit tests were removed.
+- **Got wrong:** dnd-kit's keyboard moves need a moment between key presses (the next key acts on the moved row), and
+  "Picked up" is replaced at once by the first "is at" announcement. The tests now wait on each announcement.
+- **Not verified:** real iPhone/Safari (no WebKit in the cloud session). Touch is tested in Chromium with touch events.

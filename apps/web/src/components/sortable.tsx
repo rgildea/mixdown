@@ -1,0 +1,88 @@
+"use client";
+
+import { KeyboardSensor, PointerSensor, useSensor, useSensors, type Announcements, type DropAnimation, type Modifier } from "@dnd-kit/core";
+import { sortableKeyboardCoordinates, type useSortable } from "@dnd-kit/sortable";
+import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
+import { GripIcon } from "./grip-icon";
+import { cx } from "./ui";
+
+/**
+ * Shared pieces of drag to reorder (tracks #261, versions #248), built on dnd-kit (MIT, the approved lift-and-placeholder
+ * prototype): pressing a handle lifts the row (a `DragOverlay` that follows the pointer), its place stays as an empty
+ * slot that moves through the list, and the other rows slide around it. Only the handle drags (`touch-action: none`),
+ * so a swipe anywhere else still scrolls. From the keyboard: Space picks up, the arrows move, Space drops, Escape cancels.
+ */
+export function useReorderSensors() {
+  return useSensors(
+    // A few pixels of movement first, so a tap on the handle doesn't start a drag.
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+}
+
+export const reorderModifiers: Modifier[] = [restrictToVerticalAxis];
+
+export const reorderDropAnimation: DropAnimation = { duration: 200, easing: "cubic-bezier(.2,.8,.2,1)" };
+
+/** Screen-reader announcements in our words: `name` labels an item, `place` gives its 1-based place ("01" for tracks). */
+export function reorderAnnouncements(name: (id: string) => string, place: (id: string) => string, total: string): Announcements {
+  return {
+    onDragStart: ({ active }) => `Picked up ${name(String(active.id))}, ${place(String(active.id))} of ${total}.`,
+    onDragOver: ({ active, over }) => (over ? `${name(String(active.id))}: ${place(String(over.id))} of ${total}.` : ""),
+    onDragEnd: ({ active, over }) => (over ? `Dropped ${name(String(active.id))} at ${place(String(over.id))}.` : ""),
+    onDragCancel: ({ active }) => `${name(String(active.id))} stays where it was.`,
+  };
+}
+
+type Sortable = ReturnType<typeof useSortable>;
+
+/** The ⠿ handle: the only part of a row that drags. Not `disabled` while saving (that would drop focus): `busy` dims it. */
+export function DragHandle({
+  label,
+  sortable,
+  busy,
+  lifted,
+  describedBy,
+  className,
+}: {
+  label: string;
+  sortable: Pick<Sortable, "attributes" | "listeners" | "setActivatorNodeRef">;
+  busy?: boolean;
+  lifted?: boolean;
+  describedBy?: string;
+  className?: string;
+}) {
+  const { attributes, listeners, setActivatorNodeRef } = sortable;
+  return (
+    <button
+      ref={setActivatorNodeRef}
+      type="button"
+      {...attributes}
+      {...(busy ? {} : listeners)}
+      aria-label={label}
+      aria-describedby={describedBy}
+      aria-roledescription="drag handle"
+      aria-disabled={busy || undefined}
+      className={cx(
+        "inline-flex h-8 w-6 touch-none items-center justify-center rounded-control text-faint hover:text-foreground focus-visible:text-foreground aria-disabled:opacity-60",
+        lifted ? "cursor-grabbing text-accent-text" : "cursor-grab",
+        className,
+      )}
+    >
+      <GripIcon />
+    </button>
+  );
+}
+
+/** A lifted row's look: raised, outlined, with a shadow, a touch larger. */
+export const liftedClass = "cursor-grabbing rounded-control bg-surface-raised shadow-popover ring-1 ring-line-active scale-[1.02]";
+
+/** The empty slot left where the lifted row was: same height, contents hidden, a sunken hatch. */
+export const slotClass = "reorder-slot";
+
+/** A dropped row glows amber for a moment (instead of a "Moved from" line, which changed the row's height). */
+export function glowRow(el: HTMLElement | null) {
+  if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const tint = getComputedStyle(el).getPropertyValue("--accent-surface").trim();
+  if (tint) el.animate([{ backgroundColor: tint }, {}], { duration: 1200, easing: "ease-out" });
+}
