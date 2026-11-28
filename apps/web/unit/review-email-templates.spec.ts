@@ -116,7 +116,7 @@ test("the all-approved email lists every track with who approved it", () => {
   expect(mail.text).toContain("The last approval came from J.M.");
   expect(mail.text.indexOf("01 Headlights v3 · Approved by K.L.")).toBeLessThan(mail.text.indexOf("02 Overpass v3 · Approved by J.M. · recorded by A.L."));
   expect(mail.text).toContain("Send the masters.");
-  expect(mail.text).toContain("Sent once each time every track is approved.");
+  expect(mail.text).toContain("If a track gets a new mix, it needs approving again. We'll email you again once every track is approved.");
   const recorded = renderProjectApprovedEmail(group(review({ tracks, recorder: "A.L." })), URL);
   expect(recorded.text).toContain("The last approval came from J.M., recorded by A.L.");
 });

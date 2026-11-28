@@ -308,7 +308,7 @@ export function renderProjectApprovedEmail(group: Pick<EmailGroup, "project_titl
   // "Approved wins": the review that completed approval may also have asked for changes on an approved track.
   const changes = r.verdicts.filter((v) => v.verdict === "request_changes").toSorted((a, b) => a.n - b.n);
   const changesHeading = `${r.display_name} also requested changes`;
-  const footer = [memberLine(group.studio), "Sent once each time every track is approved. A new mix on any track starts it again."];
+  const footer = [memberLine(group.studio), "If a track gets a new mix, it needs approving again. We'll email you again once every track is approved."];
   const text = [
     subject,
     "",
