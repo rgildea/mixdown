@@ -1472,3 +1472,24 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   version back to the one the page loaded with (the prop never changed); it now also listens to the current-version
   event, with an E2E test that fails without it. A version uploaded in another tab while the dialog held a draft was
   hidden; it now shows on top.
+
+### 2026-11-28: #276 document the database's triggers and functions
+- **Asked (Ryan):** document the logic that lives in Postgres, with no change to behaviour: every trigger and function
+  (what fires it, what it changes, which story/ADR), data-flow diagrams for upload, submitting a review and review
+  emails, `comment on` statements, a "where does this rule live?" table, rule-named tests, and a rule that keeps them
+  current.
+- **Built:** `docs/database.md` (14 triggers, 17 API functions, the private helpers, the pg_cron job, three Mermaid
+  sequence diagrams, the rule table); migration `20261128070000_document_triggers_functions.sql` (comments only);
+  `database_rules.test.sql`, which checks the documented lists against the catalog and that every trigger and function
+  has a comment, plus rule tests for three triggers no feature file covered (personal studio, studio notes row,
+  profile `updated_at`). Rule in AGENTS.md and the development guide.
+- **AI got wrong:** the first migration also commented the two `auth.users` triggers; that fails ("must be owner of
+  relation users") because `auth.users` belongs to `supabase_auth_admin`. They are documented through their functions.
+- **Proved the guards:** an undocumented function and trigger plus a dropped comment fail tests 1–4; disabling the
+  three triggers fails their rule tests.
+- **Depends on #275:** the docs and lists include `reorder_versions` (#248), so this branch carries #275's commits
+  until it merges.
+- **Review on PR #277 (2 lows, both fixed):** the trigger guard only saw triggers firing a public/private function (now
+  also any trigger on a public/private table, proved with a trigger on an `extensions` function); the
+  `append_song_position` comment said it always locks the project (it locks only for a member or no user). AGENTS.md
+  now says a behaviour-changing `create or replace` re-runs `comment on`, since the test can't spot a stale comment.
