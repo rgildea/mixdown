@@ -1493,6 +1493,7 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   also any trigger on a public/private table, proved with a trigger on an `extensions` function); the
   `append_song_position` comment said it always locks the project (it locks only for a member or no user). AGENTS.md
   now says a behaviour-changing `create or replace` re-runs `comment on`, since the test can't spot a stale comment.
+  
 ### 2026-11-28: #131 version names
 - **Asked (Ryan):** next story after #248 merged (epic order: #131, then #249).
 - **Built per ADR 0016 and the approved mockup:** `mix_versions.name` (not null, 1 to 200 characters after trimming),
@@ -1522,6 +1523,16 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   first copy of this file, so it likely skips main's comments migration with that number, and re-running the backfill
   there resets renames: preview data only, accepted. Production has main's `070000` already and gets `080000` fresh.
 
+### Bug #280: "Manage versions…" did nothing on a phone (2026-11-28)
+- **Asked:** RG, reviewing Sprint 6 on production on his phone: tapping "Manage versions…" in the version picker closed
+  the picker and the dialog never appeared.
+- **Cause:** Safari (every iPhone browser) doesn't focus a tapped button, so focus went to the body, the picker's list
+  closed itself on blur, and the button was unmounted before its click. Chromium focuses a tapped button, so desktop
+  Chrome and E2E never saw it. **Got wrong:** the picker's blur-to-close (#142) was only ever tested in Chromium.
+- **Fix:** the button keeps focus in the list on press (`mousedown` preventDefault). New `manage-versions-touch.spec.ts`
+  at iPhone size taps both ways in; a small init script makes Chromium move focus like Safari. It fails without the fix.
+  Not verified on a real iPhone (no WebKit in the cloud session).
+  
 ### 2026-11-28: #249 hide Resolve where nothing can be resolved yet
 - **Asked (Ryan):** next story after #131 (epic order). Ryan's answers on the issue: both open questions yes, and an
   engineer can resolve any comment (theirs, another engineer's or a listener's).
@@ -1534,6 +1545,17 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
 - **Review on PR #279 (1 low, fixed):** the ADR note said Reopen shows on every resolved comment (it shows to the author
   or the studio), and the tests called the non-current case "older". Since #248 a non-current version can be newer
   than the current one; the rule is "not the current version" and the tests now say so.
+
+### Bug #282: a track's ⋯ menu was cut off in a short track list (2026-11-28)
+- **Asked:** RG, reviewing Sprint 6 on production: the ⋯ menu on a track row gets cut off when the project has few tracks.
+- **Cause:** the track list's rounded box has `overflow-hidden`, and the menu was `absolute` under its button, so on
+  the last rows it was clipped. **Got wrong:** #246/#261 tests only opened menus on the first row or the player.
+- **Fix:** `Menu` places its list `position: fixed` from the trigger (opens upward when there's no room below, follows
+  scroll/resize). New `track-menu-clipped.spec.ts` checks every item of the last row's menu can be hit, at desktop and
+  phone widths; it fails without the fix.
+- **Review on PR #283 (3 low, fixed):** the menu is raised to `z-50`, above the reorder notice (`z-40`), which could
+  cover its last items; the test now checks a press outside closes it, and a new 390×500 test proves it opens upward
+  when there's no room below (confirmed failing with the flip disabled).
 
 ### #288 Reorder rework: lift and placeholder with dnd-kit (2026-11-28)
 - **Asked (RG, Sprint 6 run-through on his phone):** drag to reorder tracks and versions was hard to use on mobile and
