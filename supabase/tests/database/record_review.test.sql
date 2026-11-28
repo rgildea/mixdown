@@ -17,9 +17,12 @@ insert into public.songs (id, workspace_id, created_by, title, project_id)
   select s.id::uuid, p.workspace_id, p.created_by, s.t, p.id
   from (values ('71000000-0000-0000-0000-00000000000a', 'A'), ('71000000-0000-0000-0000-00000000000b', 'B')) s(id, t)
   cross join public.projects p;
+-- #138: the version-number trigger checks membership with no bypass, so fixtures insert versions as their owner.
+select set_config('request.jwt.claims', json_build_object('sub', 'a1111111-1111-1111-1111-111111111111', 'role', 'authenticated')::text, true);
 insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, mime_type, size_bytes, created_by) values
   ('72000000-0000-0000-0000-0000000000a1', '71000000-0000-0000-0000-00000000000a', 1, 'k/a1.wav', 'a.wav', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111'),
   ('72000000-0000-0000-0000-0000000000b1', '71000000-0000-0000-0000-00000000000b', 1, 'k/b1.wav', 'b.wav', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');
+select set_config('request.jwt.claims', '', true);
 insert into public.share_links (project_id, token, created_by) values
   ('70000000-0000-0000-0000-000000000001', 'tok-record-xxxxxxxxxxxxxxxxxxxxxxxxxxxx', 'a1111111-1111-1111-1111-111111111111');
 insert into public.project_access (project_id, user_id, share_link_id)
@@ -36,9 +39,13 @@ insert into public.songs (id, workspace_id, created_by, title, project_id)
   from (values ('71000000-0000-0000-0000-0000000000c0', 'C', '70000000-0000-0000-0000-0000000000b0'),
                ('71000000-0000-0000-0000-0000000000d0', 'D', '70000000-0000-0000-0000-0000000000a2')) s(id, t, pid)
   join public.projects p on p.id = s.pid::uuid;
+select set_config('request.jwt.claims', json_build_object('sub', 'b2222222-2222-2222-2222-222222222222', 'role', 'authenticated')::text, true);
 insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, mime_type, size_bytes, created_by) values
-  ('72000000-0000-0000-0000-0000000000c1', '71000000-0000-0000-0000-0000000000c0', 1, 'k/c1.wav', 'c.wav', 'audio/wav', 10, 'b2222222-2222-2222-2222-222222222222'),
+  ('72000000-0000-0000-0000-0000000000c1', '71000000-0000-0000-0000-0000000000c0', 1, 'k/c1.wav', 'c.wav', 'audio/wav', 10, 'b2222222-2222-2222-2222-222222222222');
+select set_config('request.jwt.claims', json_build_object('sub', 'a1111111-1111-1111-1111-111111111111', 'role', 'authenticated')::text, true);
+insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, mime_type, size_bytes, created_by) values
   ('72000000-0000-0000-0000-0000000000d1', '71000000-0000-0000-0000-0000000000d0', 1, 'k/d1.wav', 'd.wav', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');
+select set_config('request.jwt.claims', '', true);
 
 create function pg_temp.login_as(uid uuid) returns void language sql as $$
   select set_config('role', 'authenticated', true),

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentWorkspace } from "@/lib/workspace";
 import { formatDuration } from "@/lib/waveform-rules";
-import { currentVersion, latestVersion, nextVersionNumber, pickVersion } from "@/lib/version-rules";
+import { currentVersion, pickVersion } from "@/lib/version-rules";
 import { isUuid } from "@/lib/comment-rules";
 import { pickStudioTrack, sortTracks, trackCount, trackHref, trackNumber } from "@/lib/project-rules";
 import { getSessionUser } from "@/lib/auth";
@@ -12,6 +12,7 @@ import { MixCard } from "@/components/mix-card";
 import { getCommenter, getSongComments } from "@/lib/comments";
 import { StudioSheet } from "./studio-sheet";
 import { TrackTitle } from "./track-title";
+import { ManageVersionsDialog } from "./manage-versions";
 import { TrackActionsBar, type TrackActionsProps } from "./track-actions";
 import { DeletedAlert } from "@/components/deleted-alert";
 import { StudioOnly } from "@/components/studio-only";
@@ -41,7 +42,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const { data: project, error } = await supabase
     .from("projects")
     .select(
-      "id, title, artist, project_studio_notes (client_name), songs!songs_project_fkey (id, title, position, created_at, current_version_id, mix_versions!mix_versions_song_id_fkey (id, version_number, object_key, original_filename, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, created_at), comments!comments_song_id_fkey (count))",
+      "id, title, artist, project_studio_notes (client_name), songs!songs_project_fkey (id, title, position, created_at, current_version_id, next_version_number, mix_versions!mix_versions_song_id_fkey (id, version_number, object_key, original_filename, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, created_at, comments!comments_song_id_version_id_fkey (count), review_actions!review_actions_song_id_version_id_fkey (count)), comments!comments_song_id_fkey (count))",
     )
     .eq("id", id)
     .eq("workspace_id", workspace.id)
@@ -120,10 +121,22 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       : (statusLabel(review.display_name) ?? "the studio")
     : null;
   const actionsFor = (t: (typeof tracks)[number]): Omit<TrackActionsProps, "projectId" | "songId" | "title"> => ({
-    nextVersion: nextVersionNumber(latestVersion(t.mix_versions)?.version_number),
+    nextVersion: t.next_version_number,
     versionCount: t.mix_versions.length,
     commentCount: comments(t),
     approvals: approvalsOf.get(t.id) ?? [],
+  });
+  // Manage versions (#138): what would block deleting each version (the database refuses it either way).
+  const managedVersions = (t: (typeof tracks)[number]) => ({
+    versions: t.mix_versions.map((m) => ({
+      id: m.id,
+      version_number: m.version_number,
+      original_filename: m.original_filename,
+      created_at: m.created_at,
+      comments: m.comments[0]?.count ?? 0,
+      reviewed: (m.review_actions[0]?.count ?? 0) > 0,
+    })),
+    currentId: currentVersion(t.mix_versions, t.current_version_id)?.id ?? null,
   });
 
   const sheet = album ? (
@@ -268,6 +281,11 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           </section>
           {sheet}
         </>
+      )}
+
+      {/* Outside the player and the sheet, which remount when the newest version is deleted (#138). */}
+      {tracks.map((t) =>
+        t.mix_versions.length > 0 ? <ManageVersionsDialog key={t.id} songId={t.id} title={t.title} {...managedVersions(t)} /> : null,
       )}
 
       {review && (

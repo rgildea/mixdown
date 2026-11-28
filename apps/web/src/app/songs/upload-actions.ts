@@ -7,7 +7,7 @@ import { checkUpload } from "@/lib/upload-rules";
 import { presignUpload, statObject } from "@/lib/r2";
 import { checkWaveform } from "@/lib/waveform-rules";
 import { isSha256Hex } from "@/lib/sha256";
-import { nextVersionNumber, versionFromKey, versionKeyPrefix } from "@/lib/version-rules";
+import { versionFromKey, versionKeyPrefix } from "@/lib/version-rules";
 
 // Uploading a mix to a song: its first version (new-project and Add track forms) or v2, v3… (project page, #113, #246).
 // Server Actions are public endpoints and their arguments are untrusted (anyone can POST them).
@@ -34,21 +34,18 @@ async function uploadableSong(songId: unknown) {
   return data && data.workspace_id === workspace.id ? data : null;
 }
 
-/** The number this song's next version gets, read from the database (per song, never a global sequence). */
+/**
+ * The number this song's next version gets: its counter (#138), read from the database. Numbers are never reused, so a
+ * deleted top version's number isn't handed out again; the insert trigger refuses any other number (23505).
+ */
 async function nextVersion(songId: string): Promise<number | null> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("mix_versions")
-    .select("version_number")
-    .eq("song_id", songId)
-    .order("version_number", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (error) {
-    console.error("nextVersion:", error.code, error.message);
+  const { data, error } = await supabase.from("songs").select("next_version_number").eq("id", songId).maybeSingle();
+  if (error || !data) {
+    if (error) console.error("nextVersion:", error.code, error.message);
     return null;
   }
-  return nextVersionNumber(data?.version_number);
+  return data.next_version_number;
 }
 
 export async function createUploadUrl(input: {
@@ -65,8 +62,8 @@ export async function createUploadUrl(input: {
   const song = await uploadableSong(input.songId);
   if (!song) return fail("Song not found.");
 
-  // The number is claimed here, in the key, and confirmed when the upload finishes (the unique
-  // (song_id, version_number) constraint decides between two uploads that claimed the same one).
+  // The number is claimed here, in the key, and confirmed when the upload finishes (the insert trigger takes the
+  // song's counter and refuses any other number, deciding between two uploads that claimed the same one).
   const n = await nextVersion(song.id);
   if (n === null) return fail("Couldn't start the upload. Try again.", true);
 
@@ -143,7 +140,7 @@ export async function finishUpload(input: {
 
   if (error?.code === "23505") {
     // Either this exact upload is already saved (the first finish succeeded but its response was lost
-    // and the user retried: the goal is met), or another upload took this number first.
+    // and the user retried: the goal is met), or another upload took this number first (or it was deleted since).
     const { data: saved, error: lookupError } = await supabase
       .from("mix_versions")
       .select("id")

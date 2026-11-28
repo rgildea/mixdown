@@ -4,11 +4,6 @@
 /** A sanity cap, far above any real song, so a tampered key can't claim an absurd number. */
 export const MAX_VERSION_NUMBER = 9999;
 
-/** The number the next upload of a song gets: one more than its highest version, or 1 for none. */
-export function nextVersionNumber(highest: number | null | undefined): number {
-  return typeof highest === "number" && Number.isSafeInteger(highest) && highest > 0 ? highest + 1 : 1;
-}
-
 type SongRef = { id: string; workspace_id: string };
 
 /** `{workspace_id}/{song_id}/v{n}-`: the key prefix for version n of a song. The upload adds `{uuid}.{ext}`. */

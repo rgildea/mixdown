@@ -24,6 +24,8 @@ import {
 /** Fired on `window` when the studio makes a version current (#90), for the parts of the page outside the player. */
 export const CURRENT_VERSION_EVENT = "mixdown:current-version";
 export type CurrentVersionChange = { songId: string; versionNumber: number };
+/** Opens a track's Manage versions dialog (#138) from the version picker, which sits in the player, not with the dialog. */
+export const MANAGE_VERSIONS_EVENT = "mixdown:manage-versions";
 
 export type Mix = {
   id: string;
@@ -356,7 +358,17 @@ export function MixReview({
       <Card aria-label="Mix" data-version-id={mix.id}>
         {(versions.length > 1 || actions) && (
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-            {versions.length > 1 && <VersionSwitcher versions={versions} value={mix.id} currentId={currentId} onChange={switchTo} />}
+            {versions.length > 1 && <VersionSwitcher
+                versions={versions}
+                value={mix.id}
+                currentId={currentId}
+                onChange={switchTo}
+                onManage={
+                  canSetCurrent
+                    ? () => window.dispatchEvent(new CustomEvent<{ songId: string }>(MANAGE_VERSIONS_EVENT, { detail: { songId } }))
+                    : undefined
+                }
+              />}
             {matchApplies && (
               <Switch checked={matchOn} onCheckedChange={writeMatch} data-testid="match-loudness" className={actions ? "ml-auto" : undefined}>
                 Match loudness

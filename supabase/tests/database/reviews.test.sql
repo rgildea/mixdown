@@ -31,10 +31,18 @@ insert into public.songs (id, workspace_id, created_by, title, project_id)
                ('71000000-0000-0000-0000-00000000000d', 'Q1', '70000000-0000-0000-0000-000000000002'),
                ('71000000-0000-0000-0000-00000000000e', 'R1', '70000000-0000-0000-0000-000000000003')) s(id, t, pid)
   join public.projects p on p.id = s.pid::uuid;
--- Version n of a song with a fixed id; inserting makes it current (#90).
-create function pg_temp.add_version(id uuid, song uuid, n int) returns void language sql as $$
+-- Version n of a song with a fixed id; inserting makes it current (#90). Inserted as the song's owner (#138: the
+-- version-number trigger checks membership), then the caller's claims come back.
+create function pg_temp.add_version(id uuid, song uuid, n int) returns void language plpgsql as $$
+declare
+  prev text := current_setting('request.jwt.claims', true);
+  owner uuid := (select s.created_by from public.songs s where s.id = song);
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', owner, 'role', 'authenticated')::text, true);
   insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, mime_type, size_bytes, created_by)
-  values (id, song, n, song || '/v' || n || '-' || gen_random_uuid() || '.wav', 'a.wav', 'audio/wav', 10, (select created_by from public.songs where songs.id = song));
+  values (id, song, n, song || '/v' || n || '-' || gen_random_uuid() || '.wav', 'a.wav', 'audio/wav', 10, owner);
+  perform set_config('request.jwt.claims', coalesce(prev, ''), true);
+end;
 $$;
 select pg_temp.add_version('72000000-0000-0000-0000-0000000000a1', '71000000-0000-0000-0000-00000000000a', 1);
 select pg_temp.add_version('72000000-0000-0000-0000-0000000000b1', '71000000-0000-0000-0000-00000000000b', 1);
