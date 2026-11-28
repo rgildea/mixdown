@@ -11,6 +11,7 @@ import { presignPlayback } from "@/lib/r2";
 import { MixCard } from "@/components/mix-card";
 import { getCommenter, getSongComments } from "@/lib/comments";
 import { StudioSheet } from "./studio-sheet";
+import { TrackTitle } from "./track-title";
 import { TrackActionsBar, type TrackActionsProps } from "./track-actions";
 import { DeletedAlert } from "@/components/deleted-alert";
 import { StudioOnly } from "@/components/studio-only";
@@ -195,9 +196,9 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
 
       {song && (album || song.title !== project.title || (singleStatus && singleStatus.kind !== "none")) && (
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2 className="text-heading font-semibold">
-            {album && <span className="mr-2.5 font-mono font-medium text-subtle">{trackNumber(open)}</span>}
-            {song.title}
+          <h2 className="flex min-w-0 items-baseline text-heading font-semibold">
+            {album && <span className="mr-2.5 shrink-0 font-mono font-medium text-subtle">{trackNumber(open)}</span>}
+            <TrackTitle songId={song.id} title={song.title} inputClassName="h-9 text-base font-normal" />
           </h2>
           {album ? (
             <span className="shrink-0 text-sm text-subtle">

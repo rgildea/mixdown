@@ -62,8 +62,8 @@ select is(pg_temp.current_of('5a000000-0000-0000-0000-00000000000a'), 1, 'v1 is 
 select throws_ok($$ update public.songs set current_version_id = '0b000000-0000-0000-0000-000000000004'
                     where id = '5a000000-0000-0000-0000-00000000000a' $$, '23503', null,
   'the pointer cannot name another song''s version');
-select throws_ok($$ update public.songs set title = 'Renamed' where id = '5a000000-0000-0000-0000-00000000000a' $$,
-  '42501', null, 'members can update only current_version_id (no other column)');
+select throws_ok($$ update public.songs set created_by = 'b2222222-2222-2222-2222-222222222222' where id = '5a000000-0000-0000-0000-00000000000a' $$,
+  '42501', null, 'members can update only current_version_id and title (no other column)');
 select throws_ok($$ update public.songs set workspace_id = gen_random_uuid() where id = '5a000000-0000-0000-0000-00000000000a' $$,
   '42501', null, 'members cannot move a song to another workspace');
 

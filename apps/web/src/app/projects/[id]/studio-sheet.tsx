@@ -1,10 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { cx } from "@/components/ui";
 import { CURRENT_VERSION_EVENT, type CurrentVersionChange } from "@/components/mix-review";
 import { useTrackActions, type TrackActionsProps } from "./track-actions";
+import { TrackTitle } from "./track-title";
 
 export type StudioSheetTrack = {
   id: string;
@@ -37,7 +37,7 @@ function Playing() {
 /**
  * The studio's track sheet on the project page (#246, mockup A), between the player and the comments: every track in
  * order, the selected one highlighted. Another track's title selects it (`?song=<id>`, a page load, as on the client's
- * view). Each row has Upload vN and a ⋯ menu; on a phone, Upload lives in the menu and the status moves under the title.
+ * view), and the pencil beside every title renames it (#137). Each row has Upload vN and a ⋯ menu; on a phone, Upload lives in the menu and the status moves under the title.
  */
 export function StudioSheet({ projectId, tracks, selected }: { projectId: string; tracks: StudioSheetTrack[]; selected: number }) {
   return (
@@ -89,23 +89,26 @@ function TrackRow({ projectId, track: t, selected }: { projectId: string; track:
           )}
         </td>
         <td className="min-w-0 px-4 py-2.5">
-          {selected ? (
-            <span className={cx("block truncate font-medium", !t.playable && "text-faint")}>{t.title}</span>
-          ) : (
-            <Link
-              href={t.href}
-              className={cx(
-                "block truncate underline underline-offset-4 hover:decoration-line-active",
-                t.playable ? "font-medium decoration-line-strong" : "text-faint decoration-line",
-              )}
-            >
-              {t.title}
-            </Link>
-          )}
-          <p className={cx("truncate text-xs", t.playable ? "text-subtle" : "text-faint")}>
-            <span className="sm:hidden">{t.version && `${t.version} · `}</span>
-            {t.sub}
-          </p>
+          {/* The name and its rename pencil (#137); another track's name still selects it. */}
+          <TrackTitle
+            songId={t.id}
+            title={t.title}
+            href={selected ? undefined : t.href}
+            className={cx(
+              selected
+                ? cx("font-medium", !t.playable && "text-faint")
+                : cx(
+                    "underline underline-offset-4 hover:decoration-line-active",
+                    t.playable ? "font-medium decoration-line-strong" : "text-faint decoration-line",
+                  ),
+            )}
+            below={
+              <p className={cx("truncate text-xs", t.playable ? "text-subtle" : "text-faint")}>
+                <span className="sm:hidden">{t.version && `${t.version} · `}</span>
+                {t.sub}
+              </p>
+            }
+          />
           {t.status && <div className="mt-1 flex flex-wrap items-center gap-1.5 sm:hidden">{t.status}</div>}
           {status && <div className="mt-2">{status}</div>}
         </td>
