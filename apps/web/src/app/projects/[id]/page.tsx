@@ -144,7 +144,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     <StudioSheet
       projectId={project.id}
       selected={open}
-      tracks={tracks.map((t, i) => {
+      tracks={tracks.map((t) => {
         const cur = currentVersion(t.mix_versions, t.current_version_id);
         const status = statusOf.get(t.id) ?? trackStatus(undefined);
         const requests = requestsOf.get(t.id) ?? [];
@@ -153,7 +153,6 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           id: t.id,
           title: t.title,
           href: trackHref(project.id, t.id),
-          number: trackNumber(i),
           sub: cur
             ? [cur.duration_ms !== null && formatDuration(cur.duration_ms), n > 1 && `${n} versions`].filter(Boolean).join(" · ") ||
               cur.original_filename
