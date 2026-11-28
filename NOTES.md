@@ -1390,3 +1390,14 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   hearing the original, approval record, link options). The first issue count in the doc was off by one epic.
 - **Decided:** the four-sprint road above. GitHub MCP can't create or clear milestones: Ryan creates Sprint 7 to 9 and
   clears Sprint 6 from #14, #187, #189, #229, #235.
+
+### 2026-11-28: Sprint 6 mockups, then #137 rename a track
+- **Asked (Ryan):** a pencil to the right of the track name that turns it into an input and saves on blur; reorder by
+  dragging with no mode; a star in Manage versions to make any version current. Approved the mockups, then marked the
+  seven stories `ready`. #137 first (the API can't read the milestone's manual order).
+- **Built:** `grant update (title) on songs` under the songs update policy (renamed "members can update a song"),
+  PATCH /api/songs/:id, `TrackTitle` in the sheet rows and the player heading.
+- **AI got wrong:** the first E2E reloaded before the PATCH answered (the route compiles on first use in `next dev`),
+  so the rename looked lost; the test now waits for the response. Three older pgTAP tests used a title update as
+  "members can't update other columns" and needed another column.
+- **Note:** a single whose track title equals the project title shows no player heading, so no pencil there (as before).
