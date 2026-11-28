@@ -82,17 +82,22 @@ a client gets a link to.
   function shared by the form and the handler.
 
 ### Version names (#131)
-A version is shown by its name instead of its file name (`final_FINAL_v3.wav` says nothing to a client, and sometimes
-says too much).
+A version is shown by its name instead of its file name (`final_FINAL_v3.wav` says nothing to a client).
 - `mix_versions.name text not null check (char_length(btrim(name)) between 1 and 200)`, backfilled from
   `original_filename`: the last extension stripped, trimmed, cut to 200 characters, and `v{n}` if nothing is left.
   `original_filename` stays as uploaded.
 - **At upload** the name is pre-filled by the same rule (a pure function in `src/lib/version-rules.ts`, every edge in
-  `apps/web/unit/`), and the engineer can change it before or after.
+  `apps/web/unit/`), and the engineer renames it afterwards (Manage versions). Until then, existing and new versions
+  show their file-derived name to the client too: a name is only as private as the engineer makes it. Asking for a
+  name at upload can come later (#189's upload-first flow).
 - **Rename:** `mix_versions` gets its first update policy, for members of the song's workspace
   (`exists (select 1 from songs s where s.id = song_id and private.is_member(s.workspace_id))`, as the insert policy;
-  a lookup of `songs`, not of `mix_versions` itself), and `grant update (name)` only, so no other column of a version
-  can change through the API.
+  a lookup of `songs`, not of `mix_versions` itself), and the update privilege narrowed to the name:
+  `revoke update on public.mix_versions from authenticated; grant update (name) on public.mix_versions to authenticated;`.
+  The revoke is required: the explicit-grants migration (`20261124180000`) gave `authenticated` a table-wide update on
+  `mix_versions`, and a column grant doesn't narrow a table grant, so with only the new policy a member could PATCH
+  `sha256` (the file hash the review record relies on, #170), `object_key`, `song_id`, `version_number`, `position` and
+  the rest. pgTAP: a member updating each of those gets 42501, and the test fails without the revoke.
 - **Who sees what:** everyone sees the name, with `v{n}` beside it as today. The studio also sees the file name, small
   and in mono; the client view shows the name only. Guests can still read `original_filename` through the raw API, as
   they always could (the listen page showed it until now); download (#92, #103) gives the file under its own name anyway.
@@ -100,7 +105,8 @@ says too much).
 ### Reorder tracks (#261)
 - One function, not a column grant: `public.reorder_tracks(project_id uuid, song_ids uuid[])`, `security definer`,
   `set search_path = ''`, execute revoked from `public` and `anon`, granted to `authenticated`. It
-  1. reads the project `for update` (two reorders at once run one after the other) and raises 42501 unless it exists
+  1. reads the project `for update`, so reorders and inserts run one after the other (the songs position trigger,
+     `private.append_song_position`, now also locks the project row before computing max + 1) and raises 42501 unless it exists
      and `private.is_member(workspace_id)`, the same error either way, so a non-member learns nothing;
   2. refuses (22023) unless `song_ids` is exactly the project's tracks, each once: a page loaded before a track was
      added or deleted gets "The track list changed. Reload and try again." instead of silently dropping a track;
@@ -116,7 +122,8 @@ says too much).
 Names (#131) say what a version is; the order says where it sits (an alternate mix next to the mix it's compared
 with). Version numbers stay as uploaded.
 - `mix_versions.position int not null`, backfilled with `version_number`. A `before insert` trigger (`security
-  invoker`) sets it to the song's highest + 1, whatever the insert names, so a new upload lands on top. The picker
+  invoker`) locks the song row, then sets it to the song's highest + 1, whatever the insert names, so a new upload
+  lands on top and can't slip past a reorder in progress. The picker
   lists **highest position first**, which is today's newest-first until someone reorders.
 - `public.reorder_versions(song_id uuid, version_ids uuid[])`: the same shape as `reorder_tracks` (definer, song row
   `for update`, 42501 unless a member of the song's workspace, 22023 unless exactly the song's versions), writing
@@ -212,6 +219,8 @@ just deleted through RLS. The bucket token already has Object Read & Write, so n
 ## Consequences
 - Deleting is permanent: a mistaken delete can't be undone, so the typed-title confirm is the only guard.
 - Comments, approvals and share links go with the song; nothing outlives it except unreachable R2 bytes until #134.
+- `mix_versions` loses its table-wide update grant (kept only for `name`), which the explicit-grants migration had
+  given it; any later column that members may edit needs its own column grant.
 - Organising never changes what a client can reach: archive is engineer-side, and names and order are display. Only
   deleting a version removes something a client could see, and only while no comment or review points at it.
 - Two definer functions (`reorder_tracks`, `reorder_versions`) join ADR 0013's comment functions as the places that
@@ -236,3 +245,4 @@ just deleted through RLS. The bucket token already has Object Read & Write, so n
 | 2026-11-25 | Project delete added: cascades to its songs, same confirm and database-then-R2 order; the last song's delete keeps the empty project. | ADR 0017 (#89, Ryan). |
 | 2026-11-25 | Rename grant is `title` only: `client_name` moved to the project's studio notes (ADR 0017). | Claude review on PR #236 (low). |
 | 2026-11-28 | Sprint 6 amendment (Proposed): archive moves to projects (no track archive); rename covers tracks; new sections for version names (#131), reorder tracks (#261) and reorder versions (#248) via definer functions; delete a version gets its policy, route and confirm, and any review action blocks it. ADR 0012 matrix amended. | Sprint 6 kickoff (epic #263): ADR 0016 predates projects (ADR 0017). |
+| 2026-11-28 | Version rename revokes the table-wide update on `mix_versions` before granting `name`; both position triggers lock the parent row so a reorder can't miss a concurrent insert; version names stated as file-derived until renamed. | Claude review on PR #265 (1 medium, 2 low). |
