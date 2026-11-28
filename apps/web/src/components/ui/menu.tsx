@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { cx } from "./cx";
 
 export type MenuItem = { label: string; onSelect: () => void; danger?: boolean; disabled?: boolean };
@@ -9,13 +9,42 @@ export type MenuItem = { label: string; onSelect: () => void; danger?: boolean; 
  * A ⋯ actions menu (#246): an icon button that opens a short list of actions below it, right-aligned. WAI-ARIA menu
  * button pattern: Enter, Space or ArrowDown opens it on the first item; arrows move, Home/End jump, Escape or Tab
  * closes it, and a click outside closes it. Destructive items go last, in danger text.
+ *
+ * The list is `position: fixed`, placed from the trigger, so a container that clips its overflow (the track sheet's
+ * rounded table) can't cut it off. It opens below, or above when there's no room below, and follows on scroll.
  */
 export function Menu({ label, items, className }: { label: string; items: MenuItem[]; className?: string }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const listRef = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState<CSSProperties>({ visibility: "hidden" });
   const id = useId();
+
+  // Place the list against the trigger before it paints, and again on scroll or resize.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const put = () => {
+      const t = triggerRef.current?.getBoundingClientRect();
+      const h = listRef.current?.offsetHeight ?? 0;
+      if (!t) return;
+      const gap = 4;
+      const below = t.bottom + gap + h <= window.innerHeight - 8 || t.top - gap - h < 8;
+      setPlace({
+        top: below ? t.bottom + gap : t.top - gap - h,
+        right: Math.max(8, document.documentElement.clientWidth - t.right),
+      });
+    };
+    put();
+    window.addEventListener("scroll", put, true);
+    window.addEventListener("resize", put);
+    return () => {
+      window.removeEventListener("scroll", put, true);
+      window.removeEventListener("resize", put);
+      setPlace({ visibility: "hidden" });
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -85,11 +114,13 @@ export function Menu({ label, items, className }: { label: string; items: MenuIt
       </button>
       {open && (
         <div
+          ref={listRef}
           id={id}
           role="menu"
+          style={place}
           aria-label={label}
           onKeyDown={onListKeyDown}
-          className="absolute top-[calc(100%+4px)] right-0 z-20 flex min-w-52 flex-col rounded-card bg-surface-raised p-1 shadow-popover ring-1 ring-line-strong"
+          className="fixed z-30 flex min-w-52 flex-col rounded-card bg-surface-raised p-1 shadow-popover ring-1 ring-line-strong"
         >
           {items.map((it, i) => (
             <button
