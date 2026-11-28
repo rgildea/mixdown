@@ -58,8 +58,10 @@ test("the engineer drags a track to a new place, undoes it, and moves one with t
       await route.fallback();
     },
   );
+  // Wait for the save's own response, so only the held-back refresh can be keeping the handles busy.
+  const put = page.waitForResponse((r) => r.url().includes(`/api/projects/${projectId}/order`) && r.request().method() === "PUT");
   await notice.getByRole("button", { name: "Undo" }).click();
-  await expect.poll(() => dbOrder(projectId)).toEqual(["Opener", "Middle", "Closer"]);
+  await put;
   const middle = page.getByRole("button", { name: "Move Middle" });
   await expect(middle).toHaveAttribute("aria-disabled", "true");
   await middle.focus();

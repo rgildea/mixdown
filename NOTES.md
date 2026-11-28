@@ -1451,4 +1451,5 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   schema private"); 11 E2E setups broke, found only in the full run. Making the trigger itself definer avoids it.
 - **Re-review low (fixed):** the E2E check for "busy until the refresh lands" passed without the fix. It now holds
   the refreshed page back 1.5 s with `page.route`, asserts the handles are busy and ignore a keyboard move meanwhile;
-  confirmed it fails with `refreshing` removed from `busy`.
+  confirmed it fails with `refreshing` removed from `busy`. Second pass: it waits for the PUT response first, so
+  only the refresh (not the save) can be holding the handles.
