@@ -211,14 +211,14 @@ isOneToOne: false
                   ]
                 },"songs": {
                   Row: {
-                    "approved_version_id": string | null,"created_at": string,"created_by": string,"current_version_id": string | null,"id": string,"position": number,"project_id": string,"title": string,"workspace_id": string
+                    "approved_version_id": string | null,"created_at": string,"created_by": string,"current_version_id": string | null,"id": string,"next_version_number": number,"position": number,"project_id": string,"title": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "approved_version_id"?: string | null,"created_at"?: string,"created_by"?: string,"current_version_id"?: string | null,"id"?: string,"position"?: number,"project_id": string,"title": string,"workspace_id": string
+                    "approved_version_id"?: string | null,"created_at"?: string,"created_by"?: string,"current_version_id"?: string | null,"id"?: string,"next_version_number"?: number,"position"?: number,"project_id": string,"title": string,"workspace_id": string
                   }
                   Update: {
-                    "approved_version_id"?: string | null,"created_at"?: string,"created_by"?: string,"current_version_id"?: string | null,"id"?: string,"position"?: number,"project_id"?: string,"title"?: string,"workspace_id"?: string
+                    "approved_version_id"?: string | null,"created_at"?: string,"created_by"?: string,"current_version_id"?: string | null,"id"?: string,"next_version_number"?: number,"position"?: number,"project_id"?: string,"title"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -309,6 +309,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"delete_version":
+{ Args: { "version_id": string }; Returns: Json
+                           },
 "edit_comment":
 { Args: { "comment_id": string,"new_body": string }; Returns: {
               "at_ms": number | null,

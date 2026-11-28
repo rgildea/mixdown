@@ -209,24 +209,42 @@ export async function adminMixSha256(songId: string) {
   return (await res.json()) as { version_number: number; sha256: string | null }[];
 }
 
-/** Adds version `n` of a song as `email` with admin rights, as a concurrent upload would (test setup only). */
-export async function adminAddVersion(email: string, songId: string, n: number) {
-  const { url, key } = localAdmin();
+/**
+ * Adds the next version of a song as `email`, as a concurrent upload would (test setup only). It goes through the
+ * member's own session (a magic link minted and verified here), not the service role: the version-number trigger
+ * checks membership with no bypass (#138). `n`, when given, must be the song's next number (a guard on the test).
+ */
+export async function adminAddVersion(email: string, songId: string, n?: number) {
+  const { url, key, anon } = localAdmin();
   const h = { apikey: key, Authorization: `Bearer ${key}`, "content-type": "application/json" };
-  const users = (await (await fetch(`${url}/auth/v1/admin/users?per_page=1000`, { headers: h })).json()) as {
-    users: { id: string; email: string }[];
-  };
-  const user = users.users.find((u) => u.email === email);
-  if (!user) throw new Error(`no local user ${email}`);
+  const [song] = (await (await fetch(`${url}/rest/v1/songs?select=next_version_number&id=eq.${songId}`, { headers: h })).json()) as {
+    next_version_number: number;
+  }[];
+  if (!song) throw new Error(`no song ${songId}`);
+  const next = song.next_version_number;
+  if (n !== undefined && n !== next) throw new Error(`adminAddVersion: v${n} asked, but the song's next is v${next}`);
+  const link = (await (
+    await fetch(`${url}/auth/v1/admin/generate_link`, { method: "POST", headers: h, body: JSON.stringify({ type: "magiclink", email }) })
+  ).json()) as { hashed_token?: string };
+  if (!link.hashed_token) throw new Error(`no magic link for ${email}`);
+  const session = (await (
+    await fetch(`${url}/auth/v1/verify`, {
+      method: "POST",
+      headers: { apikey: anon, "content-type": "application/json" },
+      body: JSON.stringify({ type: "magiclink", token_hash: link.hashed_token }),
+    })
+  ).json()) as { access_token?: string };
+  if (!session.access_token) throw new Error(`couldn't sign in ${email}`);
   const res = await fetch(`${url}/rest/v1/mix_versions`, {
     method: "POST",
-    headers: h,
+    headers: { apikey: anon, Authorization: `Bearer ${session.access_token}`, "content-type": "application/json" },
     body: JSON.stringify({
-      song_id: songId, version_number: n, object_key: `race/${songId}/v${n}-${crypto.randomUUID()}.wav`,
-      original_filename: "concurrent.wav", mime_type: "audio/wav", size_bytes: 10, created_by: user.id,
+      song_id: songId, version_number: next, object_key: `race/${songId}/v${next}-${crypto.randomUUID()}.wav`,
+      original_filename: "concurrent.wav", mime_type: "audio/wav", size_bytes: 10,
     }),
   });
   if (!res.ok) throw new Error(`add version failed: ${res.status} ${await res.text()}`);
+  return next;
 }
 
 /**

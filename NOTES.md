@@ -1401,3 +1401,15 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   so the rename looked lost; the test now waits for the response. Three older pgTAP tests used a title update as
   "members can't update other columns" and needed another column.
 - **Note:** a single whose track title equals the project title shows no player heading, so no pencil there (as before).
+
+### 2026-11-28: #138 delete a version
+- **Asked (Ryan):** build the stories in order after #137 merged.
+- **Built per ADR 0016:** delete policy, `delete_version` (song lock first), the comments FK as NO ACTION, an
+  after-delete trigger (only version refused, current falls back to the latest), `songs.next_version_number` with a
+  membership-first insert trigger (numbers never reused), `DELETE /api/mixes/:id`, and the Manage versions dialog
+  with delete only (names, reorder and the star come with #131 and #248).
+- **AI got wrong:** the dialog first lived in the track's actions, inside the player; deleting the newest version
+  remounts the player (keyed by the latest version), which closed the dialog. It now sits on the page, opened by a
+  window event from the ⋯ menu and the version picker.
+- **Note for tests:** the number trigger has no bypass, so 14 pgTAP files insert their fixture versions with the
+  owner's claims, and `adminAddVersion` signs the member in with a minted magic link instead of the service role.

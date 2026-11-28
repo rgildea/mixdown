@@ -1,0 +1,72 @@
+// Delete one version (#138, ADR 0016).
+import { expect, test } from "@playwright/test";
+import { currentAfterDelete, deleteBlocker, deleteVersionOutcome, keyInSongFolder, VERSION_NOT_ALLOWED } from "../src/lib/version-delete-rules";
+
+const WS = "11111111-1111-1111-1111-111111111111";
+const SONG = "22222222-2222-2222-2222-222222222222";
+const UUID = "33333333-3333-3333-3333-333333333333";
+
+test("deleteBlocker: comments first, then reviews, then the only version", () => {
+  expect(deleteBlocker({ comments: 0, reviewed: false }, 3)).toBeNull();
+  expect(deleteBlocker({ comments: 1, reviewed: false }, 3)).toBe("Has 1 comment");
+  expect(deleteBlocker({ comments: 2, reviewed: true }, 3)).toBe("Has 2 comments");
+  expect(deleteBlocker({ comments: 0, reviewed: true }, 3)).toBe("In a review");
+  expect(deleteBlocker({ comments: 0, reviewed: false }, 1)).toBe("Only version");
+  expect(deleteBlocker({ comments: 0, reviewed: true }, 1)).toBe("In a review");
+  expect(deleteBlocker({ comments: 0, reviewed: false }, 0)).toBe("Only version");
+});
+
+test("currentAfterDelete: the current one stays, else the latest remaining", () => {
+  const vs = [
+    { id: "a", version_number: 1 },
+    { id: "b", version_number: 2 },
+    { id: "c", version_number: 4 },
+  ];
+  expect(currentAfterDelete(vs, "a", "b")?.id).toBe("b");
+  expect(currentAfterDelete(vs, "b", "b")?.id).toBe("c");
+  expect(currentAfterDelete(vs, "c", "c")?.id).toBe("b");
+  // No pointer (or a stale one): the latest remaining.
+  expect(currentAfterDelete(vs, "a", null)?.id).toBe("c");
+  expect(currentAfterDelete(vs, "a", "gone")?.id).toBe("c");
+  expect(currentAfterDelete([{ id: "a", version_number: 1 }], "a", "a")).toBeNull();
+  expect(currentAfterDelete([], "a", null)).toBeNull();
+});
+
+test("keyInSongFolder: only a key this song's upload could have had", () => {
+  const row = { workspace_id: WS, song_id: SONG };
+  expect(keyInSongFolder(`${WS}/${SONG}/v3-${UUID}.wav`, row)).toBe(true);
+  expect(keyInSongFolder(`${WS}/${SONG}/v12-${UUID}.mp3`, row)).toBe(true);
+  expect(keyInSongFolder(`${WS}/${UUID}/v3-${UUID}.wav`, row)).toBe(false); // another song
+  expect(keyInSongFolder(`${UUID}/${SONG}/v3-${UUID}.wav`, row)).toBe(false); // another workspace
+  expect(keyInSongFolder(`${WS}/${SONG}/`, row)).toBe(false); // the whole folder
+  expect(keyInSongFolder(`${WS}/${SONG}/v3-${UUID}.aiff`, row)).toBe(false);
+  expect(keyInSongFolder(`${WS}/${SONG}/../x/v3-${UUID}.wav`, row)).toBe(false);
+  expect(keyInSongFolder(`k/a.wav`, row)).toBe(false);
+  expect(keyInSongFolder(null, row)).toBe(false);
+  expect(keyInSongFolder(42, row)).toBe(false);
+});
+
+test("deleteVersionOutcome: maps each refusal, success and an R2 failure", () => {
+  const row = { object_key: "k" };
+  expect(deleteVersionOutcome({ error: null, row }, { ok: true })).toEqual({ status: 200, body: { ok: true, storageFailed: false } });
+  expect(deleteVersionOutcome({ error: null, row }, { ok: false })).toEqual({ status: 200, body: { ok: true, storageFailed: true } });
+  // A row whose key was outside its folder: deleted, R2 never called.
+  expect(deleteVersionOutcome({ error: null, row }, null).body).toEqual({ ok: true, storageFailed: true });
+  expect(deleteVersionOutcome({ error: { code: "42501" }, row: null }, null)).toEqual({ status: 403, body: { ok: false, error: VERSION_NOT_ALLOWED } });
+  expect(deleteVersionOutcome({ error: null, row: null }, null).status).toBe(403);
+  expect(deleteVersionOutcome({ error: { code: "MX422" }, row: null }, null).body).toEqual({
+    ok: false,
+    error: "This is the track's only version. Delete the track instead.",
+  });
+  const fk = (table: string) =>
+    deleteVersionOutcome(
+      { error: { code: "23503", message: `update or delete on table "mix_versions" violates foreign key constraint on table "${table}"` }, row: null },
+      null,
+    );
+  expect(fk("comments")).toEqual({ status: 409, body: { ok: false, error: "Someone commented on this version, so it can't be deleted. Delete the track instead." } });
+  expect(fk("review_actions").body).toEqual({ ok: false, error: "This version is in a review, so it can't be deleted. Delete the track instead." });
+  expect(deleteVersionOutcome({ error: { code: "XX000" }, row: null }, null)).toEqual({
+    status: 500,
+    body: { ok: false, error: "Couldn't delete the version. Try again." },
+  });
+});

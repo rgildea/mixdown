@@ -3,7 +3,7 @@
 -- clients and other studios can't; members still can't change any other column of a song.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(13);
+select plan(14);
 
 -- Fixtures: engineers Alice and Bob (separate studios), anonymous client Carol with a grant on Alice's song.
 select public.invite_user('alice@example.test'), public.invite_user('bob@example.test');
@@ -49,17 +49,18 @@ select pg_temp.add_version('0a000000-0000-0000-0000-000000000001', '5a000000-000
 select is(pg_temp.current_of('5a000000-0000-0000-0000-00000000000a'), 1, 'the first upload is current');
 select pg_temp.add_version('0a000000-0000-0000-0000-000000000002', '5a000000-0000-0000-0000-00000000000a', 2);
 select is(pg_temp.current_of('5a000000-0000-0000-0000-00000000000a'), 2, 'uploading v2 makes it current');
--- Two uploads finishing out of order: v4 lands before v3. The newest number stays current.
-select pg_temp.add_version('0b000000-0000-0000-0000-000000000004', '5b000000-0000-0000-0000-00000000000b', 4);
-select pg_temp.add_version('0b000000-0000-0000-0000-000000000003', '5b000000-0000-0000-0000-00000000000b', 3);
-select is(pg_temp.current_of('5b000000-0000-0000-0000-00000000000b'), 4,
-  'a lower-numbered version that finishes later does not take over');
+-- Two uploads claiming the same number (#138): the second is refused with 23505 (the uploader restarts under the
+-- next number), so a lower number can never land after a higher one and the newest stays current.
+select pg_temp.add_version('0b000000-0000-0000-0000-000000000001', '5b000000-0000-0000-0000-00000000000b', 1);
+select throws_ok($$ select pg_temp.add_version('0b000000-0000-0000-0000-000000000009', '5b000000-0000-0000-0000-00000000000b', 1) $$,
+  '23505', null, 'a second insert at the same number is refused');
+select is(pg_temp.current_of('5b000000-0000-0000-0000-00000000000b'), 1, 'the first upload stays current');
 
 -- ---------- A member changes it ----------
 select lives_ok($$ update public.songs set current_version_id = '0a000000-0000-0000-0000-000000000001'
                    where id = '5a000000-0000-0000-0000-00000000000a' $$, 'a member makes v1 current');
 select is(pg_temp.current_of('5a000000-0000-0000-0000-00000000000a'), 1, 'v1 is now current');
-select throws_ok($$ update public.songs set current_version_id = '0b000000-0000-0000-0000-000000000004'
+select throws_ok($$ update public.songs set current_version_id = '0b000000-0000-0000-0000-000000000001'
                     where id = '5a000000-0000-0000-0000-00000000000a' $$, '23503', null,
   'the pointer cannot name another song''s version');
 select throws_ok($$ update public.songs set created_by = 'b2222222-2222-2222-2222-222222222222' where id = '5a000000-0000-0000-0000-00000000000a' $$,
@@ -83,11 +84,11 @@ update public.songs set current_version_id = '0a000000-0000-0000-0000-0000000000
   where id = '5a000000-0000-0000-0000-00000000000a';
 select is(pg_temp.current_of('5a000000-0000-0000-0000-00000000000a'), 1, 'a client with a grant cannot change it');
 
--- ---------- Deleting the current version clears the pointer (only the pointer) ----------
+-- ---------- Deleting the current version makes the latest remaining one current (#138) ----------
 reset role;
 delete from public.mix_versions where id = '0a000000-0000-0000-0000-000000000001';
-select is((select current_version_id from public.songs where id = '5a000000-0000-0000-0000-00000000000a'), null,
-  'deleting the current version sets the pointer to null, not the song id');
+select is((select current_version_id from public.songs where id = '5a000000-0000-0000-0000-00000000000a'),
+  '0a000000-0000-0000-0000-000000000002'::uuid, 'deleting the current version makes the latest remaining one current');
 
 select * from finish();
 rollback;

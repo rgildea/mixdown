@@ -6,7 +6,6 @@ import {
   newestFirst,
   latestVersion,
   MAX_VERSION_NUMBER,
-  nextVersionNumber,
   pickVersion,
   versionFromKey,
   versionKeyPrefix,
@@ -15,14 +14,6 @@ import {
 const song = { id: "5a000000-0000-0000-0000-00000000000a", workspace_id: "a0000000-0000-0000-0000-000000000001" };
 const uuid = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const key = (n: string | number, ext = "wav", s = song) => `${s.workspace_id}/${s.id}/v${n}-${uuid}.${ext}`;
-
-test("the next version is one more than the highest, or 1 for a song with none", () => {
-  expect(nextVersionNumber(null)).toBe(1);
-  expect(nextVersionNumber(undefined)).toBe(1);
-  expect(nextVersionNumber(1)).toBe(2);
-  expect(nextVersionNumber(41)).toBe(42);
-  for (const bad of [0, -3, 1.5, Number.NaN]) expect(nextVersionNumber(bad), String(bad)).toBe(1);
-});
 
 test("the key prefix carries the workspace, the song and the real version number", () => {
   expect(versionKeyPrefix(song, 3)).toBe(`${song.workspace_id}/${song.id}/v3-`);

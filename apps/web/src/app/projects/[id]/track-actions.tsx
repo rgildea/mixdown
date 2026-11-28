@@ -6,6 +6,7 @@ import { UploadStatus, isBusy } from "@/components/mix-upload";
 import { ACCEPT_ATTR, checkUpload } from "@/lib/upload-rules";
 import { DeleteTrackDialog, type DeleteTrackHandle } from "./delete-track";
 import { WithdrawApprovalDialog, type WithdrawApprovalHandle } from "./withdraw-approval";
+import { MANAGE_VERSIONS_EVENT } from "@/components/mix-review";
 import { useTrackUpload } from "./track-uploads";
 
 export type TrackActionsProps = {
@@ -28,11 +29,19 @@ const UploadIcon = () => (
 
 /**
  * A track's actions on the studio's project page (#246, mockup A): "Upload vN" (or "Upload mix" for a track with none
- * yet), a ⋯ menu (Upload, Withdraw an approval (#178), Delete track), and the upload's progress. Picking a file starts the upload straight away
+ * yet), a ⋯ menu (Upload, Manage versions (#138), Withdraw an approval (#178), Delete track), and the upload's progress. Picking a file starts the upload straight away
  * (#113's flow: the number is claimed by the server); when it's saved, the page opens that track on its new version.
  * Returns the pieces so the track sheet's row and a single's player header can place them.
  */
-export function useTrackActions({ projectId, songId, title, nextVersion, versionCount, commentCount, approvals = [] }: TrackActionsProps) {
+export function useTrackActions({
+  projectId,
+  songId,
+  title,
+  nextVersion,
+  versionCount,
+  commentCount,
+  approvals = [],
+}: TrackActionsProps) {
   // The upload itself lives in the project layout (track-uploads.tsx): this row remounts with the player.
   const { phase, file, floor, send, reset } = useTrackUpload(songId);
   const busy = isBusy(phase);
@@ -64,6 +73,10 @@ export function useTrackActions({ projectId, songId, title, nextVersion, version
       label={`Actions for ${title}`}
       items={[
         { label: `${label}…`, onSelect: pick, disabled: busy },
+        // The dialog sits on the page, outside the player, so a delete that remounts the player keeps it open (#138).
+        ...(versionCount > 1
+          ? [{ label: "Manage versions…", onSelect: () => window.dispatchEvent(new CustomEvent(MANAGE_VERSIONS_EVENT, { detail: { songId } })) }]
+          : []),
         ...approvals.map((a) => ({ label: `Withdraw ${a.name}'s approval…`, onSelect: () => withdrawRef.current?.open(a) })),
         { label: "Delete track…", onSelect: () => deleteRef.current?.open(), danger: true, disabled: busy },
       ]}

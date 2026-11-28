@@ -13,19 +13,23 @@ export type VersionOption = { id: string; version_number: number; created_at: st
  * first, each with its number, file name and upload date. The selected one carries a check; the keyboard
  * highlight is the `accent-surface` tint. Keyboard: ↓/↑ (or Enter/Space, as a button) open it, ↑↓/Home/End move,
  * Enter/Space pick, Esc closes; focus goes back to the trigger. Many versions scroll inside the menu. The song's
- * current version (#90) carries a "Current" tag, in the trigger and in the list.
+ * current version (#90) carries a "Current" tag, in the trigger and in the list. The studio gets "Manage versions…"
+ * under the list (#138).
  */
 export function VersionSwitcher({
   versions,
   value,
   currentId,
   onChange,
+  onManage,
 }: {
   versions: readonly VersionOption[];
   value: string;
   /** The song's current version (#90), tagged "Current". */
   currentId: string;
   onChange: (id: string) => void;
+  /** The studio's "Manage versions…" at the bottom of the menu (#138); clients don't get it. */
+  onManage?: () => void;
 }) {
   const ordered = newestFirst(versions);
   const selected = ordered.find((v) => v.id === value) ?? ordered[0];
@@ -175,6 +179,20 @@ export function VersionSwitcher({
               );
             })}
           </ul>
+          {onManage && (
+            <div className="mt-1 border-t border-line pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  close(false);
+                  onManage();
+                }}
+                className="w-full cursor-pointer rounded-control px-2.5 py-[7px] text-left text-sm text-muted hover:bg-surface hover:text-foreground"
+              >
+                Manage versions…
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
