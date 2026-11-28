@@ -3,13 +3,16 @@
 --
 -- The rule (also `versionNameFromFile` in src/lib/version-rules.ts, unit-tested; keep the two in step): the last
 -- extension stripped, trimmed, cut to 200 characters, and `v{n}` if nothing is left.
+-- "Trimmed" means JavaScript's `trim()` whitespace everywhere: the class below lists exactly those characters, and the
+-- CHECK refuses a name that isn't trimmed by it, so the database, the route and the dialog agree on what a name is.
 
 alter table public.mix_versions add column name text not null default '';
 update public.mix_versions set name = coalesce(
-  nullif(btrim(left(btrim(regexp_replace(original_filename, '\.[^.]*$', ''), E' \t\r\n'), 200), E' \t\r\n'), ''),
+  nullif(regexp_replace(left(regexp_replace(regexp_replace(original_filename, '\.[^.]*$', ''), '^[ \t\n\v\f\r\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+|[ \t\n\v\f\r\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+$', '', 'g'), 200), '^[ \t\n\v\f\r\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+|[ \t\n\v\f\r\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+$', '', 'g'), ''),
   'v' || version_number);
+-- 1 to 200 characters, with no whitespace at either end (so at least one character that isn't whitespace).
 alter table public.mix_versions add constraint mix_versions_name_length
-  check (char_length(btrim(name)) between 1 and 200);
+  check (char_length(name) between 1 and 200 and name !~ '^[ \t\n\v\f\r\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]' and name !~ '[ \t\n\v\f\r\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]$');
 comment on column public.mix_versions.name is
   'What everyone sees for the version (#131). Pre-filled from the file name at upload; members rename it.';
 
@@ -19,9 +22,9 @@ create function private.default_version_name()
 returns trigger language plpgsql set search_path = ''
 as $$
 begin
-  if btrim(coalesce(new.name, '')) = '' then
+  if regexp_replace(coalesce(new.name, ''), '^[ \t\n\v\f\r\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+|[ \t\n\v\f\r\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+$', '', 'g') = '' then
     new.name := coalesce(
-      nullif(btrim(left(btrim(regexp_replace(new.original_filename, '\.[^.]*$', ''), E' \t\r\n'), 200), E' \t\r\n'), ''),
+      nullif(regexp_replace(left(regexp_replace(regexp_replace(new.original_filename, '\.[^.]*$', ''), '^[ \t\n\v\f\r\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+|[ \t\n\v\f\r\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+$', '', 'g'), 200), '^[ \t\n\v\f\r\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+|[ \t\n\v\f\r\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+$', '', 'g'), ''),
       'v' || new.version_number);
   end if;
   return new;

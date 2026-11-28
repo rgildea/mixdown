@@ -102,7 +102,8 @@ const cut = (s: string, max: number) => Array.from(s).slice(0, max).join("").tri
 
 /**
  * A new version's name from its file name: the last extension stripped, trimmed, cut to 200 characters, and `v{n}`
- * if nothing is left. The migration's backfill and insert trigger apply the same rule; keep them in step.
+ * if nothing is left. The migration's backfill and insert trigger apply the same rule, and its CHECK trims with the
+ * same whitespace as `trim()` (listed there); keep them in step.
  */
 export function versionNameFromFile(filename: string, versionNumber: number): string {
   return cut(filename.replace(/\.[^.]*$/, "").trim(), VERSION_NAME_MAX) || `v${versionNumber}`;

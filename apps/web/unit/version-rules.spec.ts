@@ -156,6 +156,9 @@ test("versionNameFromFile strips the last extension, trims, cuts to 200, and fal
   expect(versionNameFromFile("no extension", 4)).toBe("no extension");
   expect(versionNameFromFile(".wav", 3)).toBe("v3"); // only an extension
   expect(versionNameFromFile("   .wav", 3)).toBe("v3");
+  // The same whitespace as the database's rule (JavaScript's trim() set): Unicode spaces at the ends go, inside stay.
+  expect(versionNameFromFile("\u00a0Night\u3000drive\u00a0\t.wav", 7)).toBe("Night\u3000drive");
+  expect(versionNameFromFile("\ufeff\u2003.wav", 8)).toBe("v8");
   expect(versionNameFromFile("  spaced name  .mp3", 1)).toBe("spaced name"); // whitespace
   expect(versionNameFromFile("trailing dot.", 1)).toBe("trailing dot");
   expect(versionNameFromFile("", 7)).toBe("v7");

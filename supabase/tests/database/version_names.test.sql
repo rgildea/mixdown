@@ -4,7 +4,7 @@
 -- update grant is revoked); a project guest, another studio and anon rename nothing.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(19);
+select plan(24);
 
 select public.invite_user('alice@example.test'), public.invite_user('bob@example.test');
 insert into auth.users (id, email, aud, role, is_anonymous) values
@@ -44,6 +44,7 @@ select pg_temp.add_version('8a000000-0000-0000-0000-0000000000b5', 5, repeat('x'
 insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, mime_type, size_bytes, name)
   values ('8a000000-0000-0000-0000-0000000000b6', '8a000000-0000-0000-0000-0000000000a1', 6,
           'k/8a/v6-' || gen_random_uuid() || '.wav', 'take6.wav', 'audio/wav', 10, 'Named at upload');
+select pg_temp.add_version('8a000000-0000-0000-0000-0000000000b7', 7, E'\u00a0Night\u3000drive\u00a0\t.wav');
 reset role;
 
 -- ---------- The name from the file name ----------
@@ -53,6 +54,8 @@ select is(pg_temp.name_of('8a000000-0000-0000-0000-0000000000b3'), 'v3', 'only a
 select is(pg_temp.name_of('8a000000-0000-0000-0000-0000000000b4'), 'no extension', 'no extension: the file name');
 select is(char_length(pg_temp.name_of('8a000000-0000-0000-0000-0000000000b5')), 200, 'cut to 200 characters');
 select is(pg_temp.name_of('8a000000-0000-0000-0000-0000000000b6'), 'Named at upload', 'a name sent at insert is kept');
+select is(pg_temp.name_of('8a000000-0000-0000-0000-0000000000b7'), E'Night\u3000drive',
+  'Unicode whitespace is trimmed from the ends as JavaScript''s trim() does, and kept inside');
 
 -- ---------- A member renames ----------
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
@@ -63,6 +66,14 @@ select throws_ok($$ update public.mix_versions set name = '   ' where id = '8a00
   '23514', null, 'an empty name is refused');
 select throws_ok($$ update public.mix_versions set name = repeat('y', 201) where id = '8a000000-0000-0000-0000-0000000000b1' $$,
   '23514', null, 'a name over 200 characters is refused');
+select throws_ok($$ update public.mix_versions set name = E'\t\n' where id = '8a000000-0000-0000-0000-0000000000b1' $$,
+  '23514', null, 'a name of tabs and newlines is refused');
+select throws_ok($$ update public.mix_versions set name = E'\u00a0\u2003\ufeff' where id = '8a000000-0000-0000-0000-0000000000b1' $$,
+  '23514', null, 'a name of Unicode spaces is refused');
+select throws_ok($$ update public.mix_versions set name = 'Mix' || repeat(' ', 500) where id = '8a000000-0000-0000-0000-0000000000b1' $$,
+  '23514', null, 'a padded name is refused (only trimmed names are stored)');
+select throws_ok($$ update public.mix_versions set name = E'\u00a0Mix' where id = '8a000000-0000-0000-0000-0000000000b1' $$,
+  '23514', null, 'leading Unicode whitespace is refused');
 
 -- ---------- …and nothing else (the table-wide update grant is gone) ----------
 select throws_ok($$ update public.mix_versions set sha256 = repeat('a', 64) where id = '8a000000-0000-0000-0000-0000000000b1' $$,

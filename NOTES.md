@@ -1488,3 +1488,8 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
 - **AI got wrong:** the revoke turned four older pgTAP files' "an update changes nothing" checks into permission
   errors; they now expect 42501, which is the stronger statement. A first E2E check for "no file name on the client
   page" matched `.wav` in the audio URL's storage key; it checks the actual file names instead.
+- **Review on PR #278 (1 low, fixed):** the CHECK limited `btrim(name)`, which strips only spaces, while the app
+  trims with JavaScript's `trim()`; the raw API could store a name of tabs or Unicode spaces, or one padded with
+  hundreds of spaces. The CHECK now refuses whitespace at either end, listing `trim()`'s exact set, and the backfill
+  and trigger trim with it. pgTAP: 5 new cases, confirmed failing with the old CHECK. The preview database keeps the
+  first version of the migration (only new files are pushed to it); production gets the fixed one on merge.
