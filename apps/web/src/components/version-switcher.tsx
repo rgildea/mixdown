@@ -203,6 +203,9 @@ export function VersionSwitcher({
             <div className="mt-1 border-t border-line pt-1">
               <button
                 type="button"
+                // Keep focus in the list. Safari doesn't focus a pressed button, so focus would go to the body, the
+                // list's blur would close the menu, and this button would be gone before its click (phones, #280).
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
                   close(false);
                   onManage();

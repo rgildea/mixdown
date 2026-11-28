@@ -1493,6 +1493,7 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   also any trigger on a public/private table, proved with a trigger on an `extensions` function); the
   `append_song_position` comment said it always locks the project (it locks only for a member or no user). AGENTS.md
   now says a behaviour-changing `create or replace` re-runs `comment on`, since the test can't spot a stale comment.
+  
 ### 2026-11-28: #131 version names
 - **Asked (Ryan):** next story after #248 merged (epic order: #131, then #249).
 - **Built per ADR 0016 and the approved mockup:** `mix_versions.name` (not null, 1 to 200 characters after trimming),
@@ -1522,6 +1523,16 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   first copy of this file, so it likely skips main's comments migration with that number, and re-running the backfill
   there resets renames: preview data only, accepted. Production has main's `070000` already and gets `080000` fresh.
 
+### Bug #280: "Manage versions…" did nothing on a phone (2026-11-28)
+- **Asked:** RG, reviewing Sprint 6 on production on his phone: tapping "Manage versions…" in the version picker closed
+  the picker and the dialog never appeared.
+- **Cause:** Safari (every iPhone browser) doesn't focus a tapped button, so focus went to the body, the picker's list
+  closed itself on blur, and the button was unmounted before its click. Chromium focuses a tapped button, so desktop
+  Chrome and E2E never saw it. **Got wrong:** the picker's blur-to-close (#142) was only ever tested in Chromium.
+- **Fix:** the button keeps focus in the list on press (`mousedown` preventDefault). New `manage-versions-touch.spec.ts`
+  at iPhone size taps both ways in; a small init script makes Chromium move focus like Safari. It fails without the fix.
+  Not verified on a real iPhone (no WebKit in the cloud session).
+  
 ### 2026-11-28: #249 hide Resolve where nothing can be resolved yet
 - **Asked (Ryan):** next story after #131 (epic order). Ryan's answers on the issue: both open questions yes, and an
   engineer can resolve any comment (theirs, another engineer's or a listener's).
