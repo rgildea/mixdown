@@ -1,6 +1,6 @@
 -- Archive a project (#136, ADR 0016). Run: npm run db:test
 -- Studio members archive and unarchive; a project guest (share-link grantee), another studio and anon can't; the guest
--- still reads the archived project, its track and its versions (archive is engineer-side only).
+-- still reads the archived project and its track (archive is engineer-side only).
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(12);
