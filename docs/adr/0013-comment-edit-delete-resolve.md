@@ -22,8 +22,8 @@ it); today that is `private.is_song_member(song_id)`.
 
 Where the app **shows** Resolve is narrower than these rights (#249, a display rule only): a client sees it on their
 own comment only on a version other than the current one, where it means "fixed in a later version"; on the current
-version nobody has acted on the note yet. The studio sees it on every comment, and Reopen shows wherever a comment is
-resolved. The functions still let the author resolve anywhere.
+version nobody has acted on the note yet. The studio sees it on every comment, and Reopen shows wherever the author or
+the studio may act. The functions still let the author resolve anywhere.
 
 Postgres can't express this table with grants plus policies alone. Column grants apply to every `authenticated`
 user, so "the author may change `body`, members may change `resolved_at`" would need one update grant covering

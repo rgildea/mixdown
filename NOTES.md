@@ -1531,3 +1531,6 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   body note and changelog row). Unit tests cover author/studio/other, current/older, open/resolved. The E2E resolve
   test now posts on v1, checks no Resolve on the current version, uploads v2 and resolves on v1; confirmed it fails
   with the old rule.
+- **Review on PR #279 (1 low, fixed):** the ADR note said Reopen shows on every resolved comment (it shows to the author
+  or the studio), and the tests called the non-current case "older". Since #248 a non-current version can be newer
+  than the current one; the rule is "not the current version" and the tests now say so.
