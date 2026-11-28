@@ -113,14 +113,14 @@ isOneToOne: false
                   ]
                 },"projects": {
                   Row: {
-                    "artist": string | null,"created_at": string,"created_by": string,"id": string,"title": string,"workspace_id": string
+                    "archived_at": string | null,"artist": string | null,"created_at": string,"created_by": string,"id": string,"title": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "artist"?: string | null,"created_at"?: string,"created_by"?: string,"id"?: string,"title": string,"workspace_id": string
+                    "archived_at"?: string | null,"artist"?: string | null,"created_at"?: string,"created_by"?: string,"id"?: string,"title": string,"workspace_id": string
                   }
                   Update: {
-                    "artist"?: string | null,"created_at"?: string,"created_by"?: string,"id"?: string,"title"?: string,"workspace_id"?: string
+                    "archived_at"?: string | null,"artist"?: string | null,"created_at"?: string,"created_by"?: string,"id"?: string,"title"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {

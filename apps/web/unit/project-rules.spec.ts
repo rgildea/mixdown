@@ -1,6 +1,6 @@
 // Project rules (ADR 0017, #199).
 import { expect, test } from "@playwright/test";
-import { lastUpdated, parseProjectDetails, parseTitle, pickStudioTrack, pickTrack, sortTracks, trackHref, trackCount, trackNumber } from "../src/lib/project-rules";
+import { clientLinkPhrase, lastUpdated, parseArchive, parseProjectDetails, parseTitle, pickStudioTrack, pickTrack, sortTracks, trackHref, trackCount, trackNumber } from "../src/lib/project-rules";
 
 test("parseTitle: 1–200 characters once trimmed", () => {
   expect(parseTitle("  Night drive ")).toEqual({ ok: true, value: "Night drive" });
@@ -145,4 +145,21 @@ test("trackHref: the project page with a track selected, keeping ?v and ?t", () 
   expect(trackHref("p", "s", { v: "1", t: 5 })).toBe("/projects/p?song=s&v=1&t=5");
   expect(trackHref("p", "s", { v: "", t: "" })).toBe("/projects/p?song=s"); // empty params dropped
   expect(trackHref("p", "s", { v: "1&x=2" })).toBe("/projects/p?song=s&v=1%26x%3D2"); // encoded, never a new param
+});
+
+test("parseArchive: only a boolean archived (#136)", () => {
+  expect(parseArchive({ archived: true })).toEqual({ ok: true, value: true });
+  expect(parseArchive({ archived: false })).toEqual({ ok: true, value: false });
+  expect(parseArchive({ archived: "true" }).ok).toBe(false);
+  expect(parseArchive({ archived: 1 }).ok).toBe(false);
+  expect(parseArchive({ archived: null }).ok).toBe(false);
+  expect(parseArchive({}).ok).toBe(false);
+  expect(parseArchive([true]).ok).toBe(false);
+  expect(parseArchive(null).ok).toBe(false);
+  expect(parseArchive("archived").ok).toBe(false);
+});
+
+test("clientLinkPhrase: the client's name when the studio typed one (#136)", () => {
+  expect(clientLinkPhrase("J.M.")).toBe("J.M.’s link");
+  expect(clientLinkPhrase(null)).toBe("Your client’s link");
 });

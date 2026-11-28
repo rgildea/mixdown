@@ -97,3 +97,15 @@ export function trackHref(projectId: string, songId: string, opts: { v?: string 
   if (opts.t !== undefined && opts.t !== "") q.set("t", String(opts.t));
   return `/projects/${projectId}?${q}`;
 }
+
+/** The body of PUT /api/projects/:id/archive (#136): `{ archived: true | false }`, nothing else. */
+export function parseArchive(input: unknown): Parsed<boolean> {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return { ok: false, error: "Invalid request." };
+  const { archived } = input as Record<string, unknown>;
+  return typeof archived === "boolean" ? { ok: true, value: archived } : { ok: false, error: "Invalid request." };
+}
+
+/** Whose link the archived banner says still works (#136 mockup): "J.M.'s link", or "Your client's link". */
+export function clientLinkPhrase(clientName: string | null): string {
+  return clientName ? `${clientName}’s link` : "Your client’s link";
+}

@@ -1413,3 +1413,19 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   window event from the ⋯ menu and the version picker.
 - **Note for tests:** the number trigger has no bypass, so 14 pgTAP files insert their fixture versions with the
   owner's claims, and `adminAddVersion` signs the member in with a minted magic link instead of the service role.
+- **Review (PR #272):** 3 lows fixed before merge: the only-version trigger now locks the song (two racing direct
+  deletes), a `songs` insert trigger starts the counter at 1 (the table-wide insert grant let a member set it), and a
+  stale function name in a comment. Preview branches only apply NEW migration files, so the edited one wasn't re-run
+  there.
+
+### 2026-11-28: #136 archive a project
+- **Asked (Ryan):** next story after #138 merged.
+- **Built per ADR 0016 and the approved mockup:** `projects.archived_at` with `grant update (archived_at)` under the
+  existing update policy; `PUT /api/projects/:id/archive` `{archived}`; the Archive row above Delete, a banner on an
+  archived project's page ("J.M.'s link still works", or "Your client's link"), the Projects list without archived
+  projects plus "Archived (n)", and `/projects/archived` with Unarchive. The list's table moved into
+  `projects-table.tsx`, shared by both pages.
+- **AI got wrong:** the archived list's Unarchive button was clipped at phone width; the Tracks column hides there
+  now and the action column shrinks to its button.
+- **Note:** the loosened pgTAP run showed another studio is also stopped by the projects select policy (an update
+  needs the row to be visible), so the guest cases are the ones that prove the update policy.

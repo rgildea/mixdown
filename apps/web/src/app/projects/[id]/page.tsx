@@ -19,6 +19,7 @@ import { StudioOnly } from "@/components/studio-only";
 import { ButtonLink } from "@/components/ui";
 import { EditDetails } from "./edit-details";
 import { DeleteProject } from "./delete-project";
+import { ArchiveProject, ArchivedBanner } from "./archive-project";
 import { SharePanel } from "./share-panel";
 import { siteUrl } from "@/lib/site-url";
 import { getReviewStatus } from "@/lib/reviews";
@@ -42,7 +43,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const { data: project, error } = await supabase
     .from("projects")
     .select(
-      "id, title, artist, project_studio_notes (client_name), songs!songs_project_fkey (id, title, position, created_at, current_version_id, next_version_number, mix_versions!mix_versions_song_id_fkey (id, version_number, object_key, original_filename, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, created_at, comments!comments_song_id_version_id_fkey (count), review_actions!review_actions_song_id_version_id_fkey (count)), comments!comments_song_id_fkey (count))",
+      "id, title, artist, archived_at, project_studio_notes (client_name), songs!songs_project_fkey (id, title, position, created_at, current_version_id, next_version_number, mix_versions!mix_versions_song_id_fkey (id, version_number, object_key, original_filename, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, created_at, comments!comments_song_id_version_id_fkey (count), review_actions!review_actions_song_id_version_id_fkey (count)), comments!comments_song_id_fkey (count))",
     )
     .eq("id", id)
     .eq("workspace_id", workspace.id)
@@ -176,6 +177,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
 
   return (
     <main className="flex flex-col gap-6">
+      {project.archived_at && <ArchivedBanner projectId={project.id} archivedAt={project.archived_at} clientName={clientName} />}
       {/* Keyed by the track count: deleting a track from its ⋯ menu re-renders this page, and the alert reads on mount. */}
       <DeletedAlert key={tracks.length} />
       {/* PageHeader's layout, written out: Edit details opens a <dialog>, which can't sit inside its meta <p>. */}
@@ -316,6 +318,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
 
       <SharePanel projectId={project.id} projectTitle={project.title} url={shareUrl} />
 
+      <ArchiveProject projectId={project.id} archived={project.archived_at !== null} />
       <DeleteProject
         projectId={project.id}
         title={project.title}
