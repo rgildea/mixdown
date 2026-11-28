@@ -58,7 +58,9 @@ export function MixCard({
         id: v.id,
         version_number: v.version_number,
         position: v.position,
-        original_filename: v.original_filename,
+        name: v.name,
+        // The file name is the studio's (#131); the client's page doesn't get it.
+        ...(canSetCurrent && { original_filename: v.original_filename }),
         size_bytes: v.size_bytes,
         duration_ms: v.duration_ms,
         peaks: v.peaks,

@@ -5,12 +5,22 @@ import { cx } from "@/components/ui";
 import { LocalDate, localDate } from "@/components/local-date";
 import { pickerOrder } from "@/lib/version-rules";
 
-export type VersionOption = { id: string; version_number: number; position: number; created_at: string; original_filename: string };
+export type VersionOption = {
+  id: string;
+  version_number: number;
+  position: number;
+  created_at: string;
+  /** What everyone sees (#131). */
+  name: string;
+  /** The studio only: the file as uploaded, small and in mono. Left out of the client's page. */
+  original_filename?: string;
+};
 
 /**
  * The design system's VersionSwitcher, a dropdown (#142, variant B): a trigger showing the selected version
- * (`v3 · Nov 20, 2026`, the number in mono `accent-text`) that opens a custom listbox of every version, newest
- * first, each with its number, file name and upload date. The selected one carries a check; the keyboard
+ * (`v3 Vocal up 1 dB`, the number in mono `accent-text`, then the version's name, #131) that opens a custom listbox of
+ * every version in the saved order (#248), each with its number, name and upload date; the studio also sees the file
+ * name, small in mono. The selected one carries a check; the keyboard
  * highlight is the `accent-surface` tint. Keyboard: ↓/↑ (or Enter/Space, as a button) open it, ↑↓/Home/End move,
  * Enter/Space pick, Esc closes; focus goes back to the trigger. Many versions scroll inside the menu. The song's
  * current version (#90) carries a "Current" tag, in the trigger and in the list. The studio gets "Manage versions…"
@@ -125,16 +135,14 @@ export function VersionSwitcher({
         )}
       >
         <span className="font-mono font-medium text-accent-text">v{selected.version_number}</span>
-        <span className="text-subtle">
-          · <LocalDate iso={selected.created_at} />
-        </span>
+        <span className="max-w-[16rem] truncate max-sm:max-w-[9rem]">{selected.name}</span>
         {selected.id === currentId && <CurrentTag />}
         <Chevron />
       </button>
       {open && (
         <div className="absolute top-[calc(100%+6px)] left-0 z-20 w-[min(26rem,calc(100vw-3rem))] rounded-card bg-surface-raised p-1 shadow-popover ring-1 ring-line-strong">
           <p id={`${id}-head`} className="px-2.5 pt-1.5 pb-1 text-xs font-medium text-subtle">
-            {ordered.length} versions · newest first
+            {ordered.length} versions
           </p>
           <ul
             ref={listRef}
@@ -158,21 +166,33 @@ export function VersionSwitcher({
                   id={optionId(v.id)}
                   role="option"
                   aria-selected={on}
-                  aria-label={`v${v.version_number}${v.id === currentId ? " (current)" : ""}, ${v.original_filename}, ${localDate(v.created_at)}`}
+                  aria-label={[
+                    `v${v.version_number}${v.id === currentId ? " (current)" : ""}`,
+                    v.name,
+                    v.original_filename,
+                    localDate(v.created_at),
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
                   onPointerEnter={() => setActive(v.id)}
                   onClick={() => pick(v.id)}
                   className={cx(
-                    "flex cursor-pointer items-center gap-2 rounded-control px-2.5 py-[7px] text-sm",
+                    "flex cursor-pointer items-start gap-2 rounded-control px-2.5 py-[7px] text-sm",
                     v.id === active && "bg-accent-surface ring-1 ring-accent-line ring-inset",
                   )}
                 >
-                  <span className="flex w-4 shrink-0 text-accent-text">{on && <Check />}</span>
-                  <span className="flex w-24 shrink-0 items-center gap-1.5">
-                    <span className={cx("font-mono font-medium", on && "text-accent-text")}>v{v.version_number}</span>
-                    {v.id === currentId && <CurrentTag />}
+                  <span className="flex h-5 w-4 shrink-0 items-center text-accent-text">{on && <Check />}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-baseline gap-1.5">
+                      <span className={cx("shrink-0 font-mono font-medium", on && "text-accent-text")}>v{v.version_number}</span>
+                      <span className="min-w-0 truncate">{v.name}</span>
+                    </span>
+                    {v.original_filename && (
+                      <span className="block truncate pl-[calc(2ch+0.375rem)] font-mono text-xs text-faint">{v.original_filename}</span>
+                    )}
                   </span>
-                  <span className="min-w-0 flex-1 truncate pr-2 font-mono text-xs text-faint">{v.original_filename}</span>
-                  <span className="shrink-0 text-subtle">
+                  <span className="flex shrink-0 items-center gap-2 text-subtle">
+                    {v.id === currentId && <CurrentTag />}
                     <LocalDate iso={v.created_at} />
                   </span>
                 </li>

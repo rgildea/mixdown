@@ -93,3 +93,33 @@ export function reorderVersionsOutcome(error: { code?: string } | null): { statu
   if (error.code === "22023") return { status: 409, body: { ok: false, error: VERSIONS_STALE } };
   return { status: 500, body: { ok: false, error: "Couldn't save the new order. Try again." } };
 }
+
+// ---------- Version names (#131, ADR 0016) ----------
+export const VERSION_NAME_MAX = 200;
+
+/** The characters of `s` (code points, as Postgres counts them), cut to `max` and trimmed. */
+const cut = (s: string, max: number) => Array.from(s).slice(0, max).join("").trim();
+
+/**
+ * A new version's name from its file name: the last extension stripped, trimmed, cut to 200 characters, and `v{n}`
+ * if nothing is left. The migration's backfill and insert trigger apply the same rule; keep them in step.
+ */
+export function versionNameFromFile(filename: string, versionNumber: number): string {
+  return cut(filename.replace(/\.[^.]*$/, "").trim(), VERSION_NAME_MAX) || `v${versionNumber}`;
+}
+
+/** A rename's name (#131): trimmed, 1 to 200 characters. The database checks the same. */
+export function parseVersionName(input: unknown): { ok: true; value: string } | { ok: false; error: string } {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return { ok: false, error: "Invalid request." };
+  const { name } = input as Record<string, unknown>;
+  if (typeof name !== "string") return { ok: false, error: "Invalid request." };
+  return versionNameError(name) ?? { ok: true, value: name.trim() };
+}
+
+/** Why a typed name can't be saved, or null if it can (shared by the dialog and the route). */
+export function versionNameError(name: string): { ok: false; error: string } | null {
+  const n = Array.from(name.trim()).length;
+  if (n === 0) return { ok: false, error: "A version needs a name." };
+  if (n > VERSION_NAME_MAX) return { ok: false, error: `Keep the name to ${VERSION_NAME_MAX} characters.` };
+  return null;
+}

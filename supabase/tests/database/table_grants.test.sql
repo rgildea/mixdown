@@ -6,7 +6,7 @@
 -- Run: npm run db:test
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(50);
+select plan(52);
 
 -- Signed-in users (members and anonymous share-link clients) can read every app table.
 select ok(has_table_privilege('authenticated', 'public.' || t, 'select'), 'authenticated can select ' || t)
@@ -21,7 +21,14 @@ select ok(has_column_privilege('authenticated', 'public.songs', 'current_version
 select ok(has_table_privilege('authenticated', 'public.' || t, 'insert')
   and has_table_privilege('authenticated', 'public.' || t, 'update')
   and has_table_privilege('authenticated', 'public.' || t, 'delete'), 'authenticated can insert, update, delete ' || t)
-from unnest(array['workspaces', 'workspace_members', 'mix_versions']) as t;
+from unnest(array['workspaces', 'workspace_members']) as t;
+select ok(has_table_privilege('authenticated', 'public.mix_versions', 'insert')
+  and has_table_privilege('authenticated', 'public.mix_versions', 'delete'), 'authenticated can insert, delete mix_versions');
+select ok(has_column_privilege('authenticated', 'public.mix_versions', 'name', 'update'),
+  'authenticated can update mix_versions.name (#131)');
+select ok(not has_table_privilege('authenticated', 'public.mix_versions', 'update')
+  and not has_column_privilege('authenticated', 'public.mix_versions', 'sha256', 'update'),
+  'authenticated cannot update the rest of mix_versions (#131)');
 select ok(has_table_privilege('authenticated', 'public.share_links', 'insert'), 'authenticated can insert share_links');
 select ok(has_column_privilege('authenticated', 'public.share_links', 'revoked_at', 'update'),
   'authenticated can update share_links.revoked_at');

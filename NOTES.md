@@ -1472,3 +1472,19 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   version back to the one the page loaded with (the prop never changed); it now also listens to the current-version
   event, with an E2E test that fails without it. A version uploaded in another tab while the dialog held a draft was
   hidden; it now shows on top.
+
+### 2026-11-28: #131 version names
+- **Asked (Ryan):** next story after #248 merged (epic order: #131, then #249).
+- **Built per ADR 0016 and the approved mockup:** `mix_versions.name` (not null, 1 to 200 characters after trimming),
+  backfilled from the file name (last extension stripped, trimmed, cut to 200, `v{n}` if nothing is left); the upload
+  pre-fills it by the same rule (`versionNameFromFile`, unit-tested). The first update policy on `mix_versions`
+  (members of the song's workspace) with the table-wide update revoked and `update (name)` granted;
+  `PATCH /api/mixes/:id`. Manage versions has a name field per row, held until Save with the order and the star
+  (names first, then order, then current; a later failure says the earlier ones are saved). The picker, the player
+  title and the play label show the name; the studio also sees the file name small in mono; the client page no
+  longer selects `original_filename` at all (the raw API still returns it, as the ADR records).
+- **Deviation from the ADR:** a `before insert` trigger also fills a blank name by the same rule, so inserts that
+  don't name a version (admin E2E setups, older clients during a deploy) still pass the CHECK. ADR changelog row.
+- **AI got wrong:** the revoke turned four older pgTAP files' "an update changes nothing" checks into permission
+  errors; they now expect 42501, which is the stronger statement. A first E2E check for "no file name on the client
+  page" matched `.wav` in the audio URL's storage key; it checks the actual file names instead.

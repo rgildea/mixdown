@@ -5,6 +5,7 @@ import { isSameOriginJson } from "@/lib/same-origin";
 import { deleteVersionObject } from "@/lib/r2";
 import { isUuid } from "@/lib/comment-rules";
 import { deleteVersionOutcome, keyInSongFolder, type DeleteVersionResult } from "@/lib/version-delete-rules";
+import { parseVersionName } from "@/lib/version-rules";
 
 // DELETE /api/mixes/:versionId (#138, ADR 0016): delete one version of a track. A Route Handler, not a Server Action
 // (#72), and a public endpoint: it checks the origin and the session, then calls delete_version through RLS, which
@@ -44,4 +45,31 @@ export async function DELETE(request: NextRequest, ctx: RouteContext<"/api/mixes
   }
   const { status, body } = deleteVersionOutcome({ error: error ?? null, row }, r2);
   return json(body, status);
+}
+
+// PATCH /api/mixes/:versionId (#131, ADR 0016): rename a version. The name is what everyone sees; the file name stays as
+// uploaded. A plain update through RLS: the members-only update policy and the column grant (name only) decide who may
+// and what, and the CHECK refuses an empty or over-long name, whatever the request says.
+type RenameResult = { ok: true } | { ok: false; error: string };
+
+export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/mixes/[versionId]">) {
+  const out = (body: RenameResult, status = 200) => Response.json(body, { status });
+  if (!isSameOriginJson(request)) return out({ ok: false, error: "Invalid request." }, 403);
+  const { versionId } = await ctx.params;
+  if (!isUuid(versionId)) return out({ ok: false, error: "Invalid request." }, 400);
+  const parsed = parseVersionName(await request.json().catch(() => null));
+  if (!parsed.ok) return out(parsed, 400);
+  const user = await getSessionUser();
+  if (!user) return out({ ok: false, error: "Your session ended. Sign in again." }, 401);
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("mix_versions").update({ name: parsed.value }).eq("id", versionId).select("id");
+  if (error?.code === "23514") return out({ ok: false, error: "A version needs a name of 1 to 200 characters." }, 400);
+  if (error) {
+    if (error.code !== "42501") console.error("PATCH /api/mixes/:id:", error.code, error.message);
+    return out({ ok: false, error: "Couldn't rename this version. Reload and try again." }, error.code === "42501" ? 403 : 500);
+  }
+  // RLS hides a version the user can't change: no row back means not theirs (or gone).
+  if (!data?.length) return out({ ok: false, error: "This version isn't yours to rename, or it was deleted." }, 403);
+  return out({ ok: true });
 }

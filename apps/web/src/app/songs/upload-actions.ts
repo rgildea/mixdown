@@ -7,7 +7,7 @@ import { checkUpload } from "@/lib/upload-rules";
 import { presignUpload, statObject } from "@/lib/r2";
 import { checkWaveform } from "@/lib/waveform-rules";
 import { isSha256Hex } from "@/lib/sha256";
-import { versionFromKey, versionKeyPrefix } from "@/lib/version-rules";
+import { versionFromKey, versionKeyPrefix, versionNameFromFile } from "@/lib/version-rules";
 
 // Uploading a mix to a song: its first version (new-project and Add track forms) or v2, v3… (project page, #113, #246).
 // Server Actions are public endpoints and their arguments are untrusted (anyone can POST them).
@@ -128,6 +128,7 @@ export async function finishUpload(input: {
     version_number: n,
     object_key: input.key,
     original_filename: input.filename.slice(0, 255),
+    name: versionNameFromFile(input.filename, n),
     mime_type: check.contentType,
     size_bytes: input.size,
     duration_ms: waveform?.durationMs ?? null,

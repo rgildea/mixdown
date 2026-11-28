@@ -61,7 +61,9 @@ test("upload v1, then v2 from the project page: it and the share link play v2", 
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(/\/review\//);
-  await expect(mixRegion(client)).toContainText("second mix.wav");
+  // The client sees the version's name (#131), never its file name.
+  await expect(mixRegion(client)).toContainText("second mix");
+  await expect(mixRegion(client)).not.toContainText(".wav");
   await expect(mixRegion(client)).toContainText("v2");
   await expect.poll(() => duration(client), { timeout: 15_000 }).toBeCloseTo(7, 0);
   await expect(client.getByText(/Upload/)).toHaveCount(0);
@@ -262,7 +264,7 @@ test("switching versions keeps the playhead and shows that version's waveform an
   await expect(picker(client)).toHaveAccessibleName(/^Mix version: v2\b/);
   await choose(client, 1);
   await expect(client).toHaveURL(/[?&]v=1$/);
-  await expect(mixRegion(client)).toContainText("first mix.wav");
+  await expect(mixRegion(client)).toContainText("first mix");
   await expect.poll(async () => (await audioState(client)).duration, { timeout: 15_000 }).toBeCloseTo(40, 0);
   await expect(client.getByRole("region", { name: "Comments" }).getByText("Note on v1", { exact: true })).toBeVisible();
   await ctx.close();
@@ -406,7 +408,7 @@ test("uploading v2 makes it current; making v1 current makes the project page an
   await uploadVersion(page, 2, "second mix.wav", 7);
   await expect(mixRegion(page)).toContainText("second mix.wav", { timeout: 30_000 });
   await expectCurrent(page, 2);
-  await expect(picker(page)).toHaveAccessibleName(/^Mix version: v2\b.*\d{4}.*Current/); // date and tag are read out
+  await expect(picker(page)).toHaveAccessibleName(/^Mix version: v2 second mix Current/); // name and tag are read out (#131)
   await expect(mixRegion(page).getByRole("button", { name: /^Make v\d current$/ })).toHaveCount(0);
   const v2Id = (await mixRegion(page).getAttribute("data-version-id"))!;
 
@@ -430,10 +432,10 @@ test("uploading v2 makes it current; making v1 current makes the project page an
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(/\/review\//);
-  await expect(mixRegion(client)).toContainText("first mix.wav");
+  await expect(mixRegion(client)).toContainText("first mix");
   await expectCurrent(client, 1);
   await choose(client, 2);
-  await expect(mixRegion(client)).toContainText("second mix.wav");
+  await expect(mixRegion(client)).toContainText("second mix");
   await expect(client.getByRole("button", { name: /^Make v\d current$/ })).toHaveCount(0);
 
   // The server enforces it: the client's own request to make v2 current changes nothing.
@@ -443,7 +445,7 @@ test("uploading v2 makes it current; making v1 current makes the project page an
   });
   expect(res.status()).toBe(403);
   await client.goto(new URL(client.url()).pathname); // no ?v
-  await expect(mixRegion(client)).toContainText("first mix.wav");
+  await expect(mixRegion(client)).toContainText("first mix");
   await ctx.close();
 });
 

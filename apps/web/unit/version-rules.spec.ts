@@ -3,7 +3,10 @@
 import { expect, test } from "@playwright/test";
 import {
   currentVersion,
+  parseVersionName,
   parseVersionOrder,
+  versionNameError,
+  versionNameFromFile,
   pickerOrder,
   reorderVersionsOutcome,
   VERSIONS_STALE,
@@ -144,4 +147,33 @@ test("no ?v, or one that names no version, opens the current version", () => {
 test("?v=N wins over the current version", () => {
   expect(pickVersion(three, "3", "id-1")).toEqual(v(3));
   expect(pickVersion(three, ["1", "2"], "id-2")).toEqual(v(1));
+});
+
+// Version names (#131). pgTAP (version_names.test.sql) proves the database's backfill and insert rule agree.
+test("versionNameFromFile strips the last extension, trims, cuts to 200, and falls back to v{n}", () => {
+  expect(versionNameFromFile("Song A mix 3.wav", 1)).toBe("Song A mix 3");
+  expect(versionNameFromFile("OVERPASS alt DRY (final).v2.wav", 2)).toBe("OVERPASS alt DRY (final).v2"); // several dots
+  expect(versionNameFromFile("no extension", 4)).toBe("no extension");
+  expect(versionNameFromFile(".wav", 3)).toBe("v3"); // only an extension
+  expect(versionNameFromFile("   .wav", 3)).toBe("v3");
+  expect(versionNameFromFile("  spaced name  .mp3", 1)).toBe("spaced name"); // whitespace
+  expect(versionNameFromFile("trailing dot.", 1)).toBe("trailing dot");
+  expect(versionNameFromFile("", 7)).toBe("v7");
+  expect(versionNameFromFile(`${"x".repeat(250)}.wav`, 1)).toBe("x".repeat(200)); // the 255-character file name limit
+  expect(versionNameFromFile(`${"x".repeat(199)} y.wav`, 1)).toBe("x".repeat(199)); // cut, then trimmed
+  expect(Array.from(versionNameFromFile(`${"🎛".repeat(201)}.wav`, 1))).toHaveLength(200); // characters, not UTF-16 units
+});
+
+test("a rename's name is 1 to 200 characters after trimming", () => {
+  expect(parseVersionName({ name: "  Vocal up 1 dB " })).toEqual({ ok: true, value: "Vocal up 1 dB" });
+  expect(parseVersionName({ name: "x".repeat(200) })).toEqual({ ok: true, value: "x".repeat(200) });
+  expect(parseVersionName({ name: "🎛".repeat(200) }).ok).toBe(true);
+  expect(parseVersionName({ name: "x".repeat(201) })).toEqual({ ok: false, error: "Keep the name to 200 characters." });
+  expect(parseVersionName({ name: "   " })).toEqual({ ok: false, error: "A version needs a name." });
+  expect(parseVersionName({ name: "" }).ok).toBe(false);
+  expect(parseVersionName({ name: 7 }).ok).toBe(false);
+  expect(parseVersionName({}).ok).toBe(false);
+  expect(parseVersionName(null).ok).toBe(false);
+  expect(parseVersionName(["x"]).ok).toBe(false);
+  expect(versionNameError("ok")).toBeNull();
 });

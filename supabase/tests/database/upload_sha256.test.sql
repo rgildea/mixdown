@@ -3,7 +3,7 @@
 -- changed after upload (written once at insert, like the peaks: mix_versions has no UPDATE policy).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(12);
+select plan(14);
 
 select public.invite_user('alice@example.test');
 insert into auth.users (id, email, aud, role, is_anonymous) values
@@ -43,12 +43,14 @@ select throws_ok($$ select pg_temp.add_version(14, repeat('0', 64) || E'\n') $$,
 select throws_ok($$ select pg_temp.add_version(15, ' ' || repeat('0', 63)) $$, '23514', null, 'a leading space is rejected');
 select throws_ok($$ select pg_temp.add_version(16, '') $$, '23514', null, 'an empty string is rejected');
 
--- Written once: an update by the member changes no row (no UPDATE policy), so a hash can't be swapped after approval.
-update public.mix_versions set sha256 = repeat('0', 64) where version_number = 1;
+-- Written once: a member has no update grant on sha256 (only the name, #131), so a hash can't be swapped after approval.
+select throws_ok($$ update public.mix_versions set sha256 = repeat('0', 64) where version_number = 1 $$,
+  '42501', null, 'a member cannot change a stored hash');
 select is((select sha256 from public.mix_versions where version_number = 1),
-  'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad', 'a member cannot change a stored hash');
-update public.mix_versions set sha256 = repeat('0', 64) where version_number = 2;
-select is((select sha256 from public.mix_versions where version_number = 2), null, 'nor fill in a missing one later');
+  'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad', '…and it is unchanged');
+select throws_ok($$ update public.mix_versions set sha256 = repeat('0', 64) where version_number = 2 $$,
+  '42501', null, 'nor fill in a missing one later');
+select is((select sha256 from public.mix_versions where version_number = 2), null, '…and it is still empty');
 
 select * from finish();
 rollback;
