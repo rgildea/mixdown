@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Playback probe</title>
+<style>
+  :root { color-scheme: dark light; --bg: #111; --fg: #eee; --muted: #999; --line: #333; --ok: #6c6; --bad: #e66; }
+  @media (prefers-color-scheme: light) { :root { --bg: #fff; --fg: #111; --muted: #666; --line: #ddd; --ok: #070; --bad: #b00; } }
+  body { background: var(--bg); color: var(--fg); font: 15px/1.4 system-ui, sans-serif; margin: 0 auto; max-width: 900px; padding: 16px; }
+  table { border-collapse: collapse; width: 100%; font: 13px ui-monospace, monospace; }
+  td, th { border-bottom: 1px solid var(--line); padding: 4px 6px; text-align: left; }
+  .wrap { overflow-x: auto; } button, input { font: inherit; margin: 4px 8px 4px 0; } .muted { color: var(--muted); }
+  .ok { color: var(--ok); } .bad { color: var(--bad); } pre { white-space: pre-wrap; font-size: 12px; }
+</style>
+<h1>Playback probe (spike #156)</h1>
+<p class="muted">Plays synthetic test files (not music) through <code>&lt;audio crossorigin&gt;</code> → Web Audio GainNode, like the
+app's loudness-matched player, and measures start, seek and version switching. Turn the volume down: it plays short bursts.</p>
+<div class="wrap"><table id="info"></table></div>
+<p><button id="run">Run playback tests</button> <button id="copy">Copy results</button> <span id="status" class="muted"></span></p>
+<div class="wrap"><table id="results"><tr><th>file</th><th>plays</th><th>start ms</th><th>4 s played</th><th>stalls</th><th>seek ms</th><th>GETs (seek)</th><th>sound via GainNode</th><th>error</th></tr></table></div>
+<h2>Encode a WAV to FLAC in this browser</h2>
+<p class="muted">Pick a real WAV (stays on this device; nothing is uploaded). Shows encode time, FLAC size, and plays the result.</p>
+<input type="file" id="wav" accept=".wav,audio/wav"> <span id="encstatus" class="muted"></span>
+<pre id="encout"></pre><audio id="encplay" controls hidden></audio>
+<audio id="player" preload="metadata" crossorigin="anonymous"></audio>
+<script>
+const AUDIO_BASE = `${location.protocol}//${location.hostname}:${Number(location.port || 80) + 1}/audio/`;
+const FILES = ["test-24.wav", "test-24.flac", "test-24-noseek.flac", "test-24.aiff", "test-f32.wav", "test-aac256.m4a", "test-opus160.webm"];
+const TYPES = { wav: "audio/wav", flac: "audio/flac", aiff: "audio/aiff", m4a: 'audio/mp4; codecs="mp4a.40.2"', webm: 'audio/webm; codecs="opus"' };
+const $ = (id) => document.getElementById(id), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const el = $("player"); let ctx, gain, analyser; const results = [];
+function graph() {
+  if (ctx) return;
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  if (navigator.audioSession) navigator.audioSession.type = "playback"; // as the app does: silent switch must not mute Web Audio
+  gain = ctx.createGain(); gain.gain.value = 10 ** (-4 / 20); analyser = ctx.createAnalyser(); analyser.fftSize = 2048;
+  ctx.createMediaElementSource(el).connect(gain).connect(analyser).connect(ctx.destination);
+}
+function level() { const b = new Float32Array(analyser.fftSize); analyser.getFloatTimeDomainData(b); let s = 0; for (const v of b) s += v * v; return Math.sqrt(s / b.length); }
+function until(test, limit = 30000) { const t0 = performance.now(); return new Promise((r) => { const tick = () => { if (test()) return r(Math.round(performance.now() - t0)); if (performance.now() - t0 > limit) return r(null); setTimeout(tick, 5); }; tick(); }); }
+async function serverLog() { try { return await (await fetch(AUDIO_BASE.replace(/audio\/$/, "__log"))).json(); } catch { return []; } }
+async function trial(file, seekTo = 45, playMs = 4000) {
+  graph(); await ctx.resume();
+  const ext = file.split(".").pop(), r = { file, canPlayType: el.canPlayType(TYPES[ext] || "") || "no" };
+  let err = null; const onErr = () => (err = (el.error && (el.error.message || "code " + el.error.code)) || "error"); el.addEventListener("error", onErr);
+  await serverLog(); await until(() => level() < 1e-6, 2000); // the analyser still holds the last file's samples
+  const t0 = performance.now(); el.src = AUDIO_BASE + file + "?r=" + Math.random();
+  el.play().catch((e) => (err = String(e.message || e)));
+  const audible = await until(() => !el.paused && level() > 1e-4 || err, 20000);
+  r.startMs = err || audible == null ? null : Math.round(performance.now() - t0);
+  if (r.startMs != null) {
+    let stalls = 0; const w = () => stalls++; el.addEventListener("waiting", w);
+    const c0 = el.currentTime; await sleep(playMs); r.played4s = +(el.currentTime - c0).toFixed(2); r.stalls = stalls;
+    const before = (await serverLog()).length;
+    const t1 = performance.now(); el.currentTime = seekTo;
+    r.seekMs = await until(() => !el.seeking && el.currentTime > seekTo + 0.05 && level() > 1e-4, 20000);
+    r.seekGets = (await serverLog()).length; r.startGets = before;
+    r.soundViaGain = level() > 1e-4;
+    el.removeEventListener("waiting", w);
+  }
+  el.pause(); el.removeEventListener("error", onErr); r.error = err; return r;
+}
+// Today's version switch (#159): swap the one element's src and seek back to the same time.
+async function abSwitch(from = "test-24.flac", to = "test-24.wav", at = 30) {
+  graph(); await ctx.resume();
+  el.src = AUDIO_BASE + from + "?r=" + Math.random(); el.currentTime = 0; await el.play();
+  el.currentTime = at; await until(() => el.currentTime > at + 1 && level() > 1e-4);
+  el.pause(); await until(() => level() < 1e-6, 2000);
+  const t = el.currentTime, t0 = performance.now(); el.src = AUDIO_BASE + to + "?r=" + Math.random(); el.currentTime = t; el.play();
+  const gapMs = await until(() => !el.seeking && el.currentTime >= t && level() > 1e-4, 20000);
+  const r = { file: `switch ${from} → ${to}`, gapMs, landedAt: +el.currentTime.toFixed(2), wanted: +t.toFixed(2) }; el.pause(); return r;
+}
+function info() {
+  const rows = { "user agent": navigator.userAgent };
+  for (const [ext, t] of Object.entries(TYPES)) rows[`canPlayType ${ext}`] = document.createElement("audio").canPlayType(t) || "no";
+  rows["AudioEncoder (WebCodecs)"] = typeof AudioEncoder === "function" ? "yes" : "no";
+  rows["MediaSource / ManagedMediaSource"] = `${typeof MediaSource === "function"} / ${typeof ManagedMediaSource === "function"}`;
+  return rows;
+}
+async function encoderSupport() {
+  if (typeof AudioEncoder !== "function") return {};
+  const out = {};
+  for (const codec of ["opus", "mp4a.40.2", "flac"]) try { out[`AudioEncoder ${codec}`] = (await AudioEncoder.isConfigSupported({ codec, sampleRate: 48000, numberOfChannels: 2, bitrate: 256000 })).supported ? "yes" : "no"; } catch (e) { out[`AudioEncoder ${codec}`] = "no (" + e.name + ")"; }
+  return out;
+}
+function encode(blob, level = 5) {
+  return new Promise((res, rej) => { const w = new Worker("encode-worker.js"); w.onmessage = (e) => { w.terminate(); e.data.error ? rej(new Error(e.data.error)) : res(e.data); }; w.onerror = (e) => rej(new Error(e.message)); w.postMessage({ blob, level }); });
+}
+function row(r) {
+  const tr = document.createElement("tr"), cls = (ok) => (ok ? "ok" : "bad");
+  if (r.gapMs !== undefined) tr.innerHTML = `<td>${r.file}</td><td colspan="8">gap ${r.gapMs ?? "never"} ms, landed at ${r.landedAt} s (wanted ${r.wanted} s)</td>`;
+  else tr.innerHTML = `<td>${r.file}</td><td>${r.canPlayType}</td><td>${r.startMs ?? "–"}</td><td>${r.played4s ?? "–"}</td><td>${r.stalls ?? "–"}</td><td>${r.seekMs ?? "–"}</td><td>${r.seekGets != null ? r.seekGets : "–"}</td><td class="${cls(r.soundViaGain)}">${r.soundViaGain ? "yes" : "NO"}</td><td class="bad">${r.error || ""}</td>`;
+  $("results").append(tr);
+}
+(async () => { const rows = { ...info(), ...(await encoderSupport()) }; $("info").innerHTML = Object.entries(rows).map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join(""); })();
+$("run").onclick = async () => {
+  graph(); ctx.resume(); el.src = AUDIO_BASE + FILES[0]; el.play().catch(() => {}); el.pause(); // unlock inside the tap (iOS)
+  $("run").disabled = true;
+  for (const f of FILES) { $("status").textContent = "testing " + f + "…"; const r = await trial(f); results.push(r); row(r); }
+  $("status").textContent = "switching versions…"; for (const [a, b] of [["test-24.flac", "test-24.wav"], ["test-24.wav", "test-24.flac"]]) { const r = await abSwitch(a, b); results.push(r); row(r); }
+  $("status").textContent = "done"; $("run").disabled = false;
+};
+$("copy").onclick = () => navigator.clipboard.writeText(JSON.stringify({ info: info(), results }, null, 1)).then(() => ($("status").textContent = "copied"));
+$("wav").onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return; $("encstatus").textContent = "encoding…"; $("encout").textContent = "";
+  try {
+    const r = await encode(f); const url = URL.createObjectURL(r.blob); delete r.blob;
+    $("encout").textContent = JSON.stringify({ file: f.name, ...r, mbPerSec: +((r.inBytes / 1e6) / (r.ms / 1000)).toFixed(1) }, null, 1);
+    $("encplay").src = url; $("encplay").hidden = false; $("encstatus").textContent = "done";
+  } catch (err) { $("encstatus").textContent = "failed: " + err.message; }
+};
+async function encodeServed(name, level) { const r = await encode(await (await fetch(AUDIO_BASE + name)).blob(), level); delete r.blob; return r; }
+window.probe = { trial, abSwitch, encode, encodeServed, info, encoderSupport };
+</script>

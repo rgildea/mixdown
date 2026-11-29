@@ -1,0 +1,12 @@
+weak4g test-24-st025.flac start 571 seek 741 gets 1
+weak4g test-24-stframe.flac start 645 seek 681 gets 1
+weak4g test-24.wav start 574 seek 353 gets 1
+weak4g test-24-st025.flac start 575 seek 748 gets 1
+weak4g test-24-stframe.flac start 640 seek 686 gets 1
+weak4g test-24.wav start 572 seek 348 gets 1
+slow test-24-st025.flac start 1310 seek 1692 gets 1
+slow test-24-stframe.flac start 1472 seek 1521 gets 1
+slow test-24.wav start 1317 seek 698 gets 1
+slow test-24-st025.flac start 1311 seek 1683 gets 1
+slow test-24-stframe.flac start 1475 seek 1521 gets 1
+slow test-24.wav start 1313 seek 699 gets 1
