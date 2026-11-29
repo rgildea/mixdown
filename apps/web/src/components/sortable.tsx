@@ -29,7 +29,8 @@ export function reorderAnnouncements(name: (id: string) => string, place: (id: s
   return {
     onDragStart: ({ active }) => `Picked up ${name(String(active.id))}, ${place(String(active.id))} of ${total}.`,
     onDragOver: ({ active, over }) => (over ? `${name(String(active.id))}: ${place(String(over.id))} of ${total}.` : ""),
-    onDragEnd: ({ active, over }) => (over ? `Dropped ${name(String(active.id))} at ${place(String(over.id))}.` : ""),
+    // A real move is announced by the list itself once it's saved ("Moved … to …"), so only a drop in place speaks here.
+    onDragEnd: ({ active, over }) => (!over || over.id === active.id ? `${name(String(active.id))} stays where it was.` : ""),
     onDragCancel: ({ active }) => `${name(String(active.id))} stays where it was.`,
   };
 }

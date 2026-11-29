@@ -55,6 +55,8 @@ async function dragAbove(page: Page, n: number, target: number) {
   await page.mouse.down();
   await page.mouse.move(from.x + from.width / 2, to.y + 6, { steps: 8 });
   await page.mouse.up();
+  // The lifted row settles into place for 200ms; until it's gone it covers the rows under it (and their buttons).
+  await expect(page.locator("[data-lifted]")).toHaveCount(0);
 }
 
 test("the engineer reorders versions and stars one current; Cancel drops it, Save keeps it, for the client too", async ({ page, browser }) => {
@@ -82,9 +84,15 @@ test("the engineer reorders versions and stars one current; Cancel drops it, Sav
   await dragAbove(page, 1, 3);
   // Each step is read out (and waited for: the next key acts on the moved row).
   const said = (text: string) => expect(dialog(page).getByText(text, { exact: true })).toBeAttached();
+  // An arrow pressed before the lifted row has been measured is ignored, so wait for it (and a frame) after Space.
+  const lifted = async (text: string) => {
+    await said(text);
+    await expect(page.locator("[data-lifted]")).toHaveCount(1);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  };
   await row(page, 3).getByRole("button", { name: "Move v3" }).focus();
   await page.keyboard.press("Space");
-  await said("v3: 2 of 3.");
+  await lifted("v3: 2 of 3.");
   await page.keyboard.press("ArrowUp");
   await said("v3: 1 of 3.");
   await page.keyboard.press("Escape");
@@ -93,7 +101,7 @@ test("the engineer reorders versions and stars one current; Cancel drops it, Sav
   expect(await rows(page)).toEqual(["v1", "v3", "v2"]);
   await row(page, 2).getByRole("button", { name: "Move v2" }).focus();
   await page.keyboard.press("Space");
-  await said("v2: 3 of 3.");
+  await lifted("v2: 3 of 3.");
   await page.keyboard.press("ArrowUp");
   await said("v2: 2 of 3.");
   await page.keyboard.press("Space");

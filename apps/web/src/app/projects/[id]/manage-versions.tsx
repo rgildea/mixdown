@@ -500,7 +500,7 @@ function SortableRow({
 /** The lifted version while it's dragged: its handle, number, name and Current tag, on a raised card. */
 function LiftedVersion({ v, name, current }: { v: ManagedVersion; name: string; current: boolean }) {
   return (
-    <div className={cx("flex items-center gap-2.5 px-3 py-2.5", liftedClass)}>
+    <div data-lifted className={cx("flex items-center gap-2.5 px-3 py-2.5", liftedClass)}>
       <span className="inline-flex h-8 w-6 items-center justify-center text-accent-text">
         <GripIcon />
       </span>

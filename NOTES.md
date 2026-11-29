@@ -1572,3 +1572,9 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
 - **Got wrong:** dnd-kit's keyboard moves need a moment between key presses (the next key acts on the moved row), and
   "Picked up" is replaced at once by the first "is at" announcement. The tests now wait on each announcement.
 - **Not verified:** real iPhone/Safari (no WebKit in the cloud session). Touch is tested in Chromium with touch events.
+- **Review (PR #289):** with no refresh, the open track's heading number, "Track N of M" and Record client review's
+  numbers went stale after a reorder (medium). They now follow a `mixdown:track-order` window event that the sheet fires
+  after each saved order (`track-order.tsx`); the E2E checks all three. A drop was announced twice (dnd-kit's "Dropped…"
+  plus ours); now dnd-kit only speaks for a drop in place ("stays where it was"). Two flaky test steps fixed: a click
+  landed on the lifted row while it settled (200ms), and an arrow pressed before the lifted row was measured was
+  ignored; the tests wait for `[data-lifted]` first.

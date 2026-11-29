@@ -20,6 +20,7 @@ import {
 import { CURRENT_VERSION_EVENT, type CurrentVersionChange } from "@/components/mix-review";
 import { useTrackActions, type TrackActionsProps } from "./track-actions";
 import { TrackTitle } from "./track-title";
+import { announceTrackOrder } from "./track-order";
 
 export type StudioSheetTrack = {
   id: string;
@@ -112,6 +113,7 @@ export function StudioSheet({ projectId, tracks, selected }: { projectId: string
       setAnnounce(r.error);
       return;
     }
+    announceTrackOrder({ projectId, ids: next });
     onSaved();
   }
 
@@ -230,7 +232,7 @@ export function StudioSheet({ projectId, tracks, selected }: { projectId: string
 /** The lifted track while it's dragged: its handle, number, title and status, on a raised card. */
 function LiftedTrack({ track: t, number }: { track: StudioSheetTrack; number: string }) {
   return (
-    <div className={cx("flex items-center gap-3 px-3 py-2.5 max-sm:px-2", liftedClass)}>
+    <div data-lifted className={cx("flex items-center gap-3 px-3 py-2.5 max-sm:px-2", liftedClass)}>
       <span className="inline-flex h-8 w-6 items-center justify-center text-accent-text">
         <GripIcon />
       </span>

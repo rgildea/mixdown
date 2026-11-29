@@ -14,6 +14,12 @@ const order = (page: Page) =>
   sheet(page)
     .locator("tbody > tr")
     .evaluateAll((rows) => rows.map((r) => r.getAttribute("aria-label")).filter((l) => l && !l.startsWith("Change requests on ")));
+/** Space has picked a row up: wait until it's lifted and measured (an arrow pressed before that is ignored). */
+async function lifted(page: Page, text: string) {
+  await expect(page.getByText(text, { exact: true })).toBeAttached();
+  await expect(page.locator("[data-lifted]")).toHaveCount(1);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+}
 const dbOrder = async (projectId: string) => (await adminProjectSongs(projectId)).map((s) => s.title);
 
 /** A project with tracks Opener (with a mix and a share link), Middle and Closer (no mix yet). */
@@ -51,6 +57,12 @@ test("the engineer drags a track to a new place, undoes it, and moves one with t
   await expect(sheet(page).getByRole("row", { name: "Closer" })).not.toContainText("Moved from");
   await expect(sheet(page).getByRole("row", { name: "Middle" })).toContainText("03");
   await expect.poll(() => dbOrder(projectId)).toEqual(["Closer", "Opener", "Middle"]);
+  // Without a refresh, the open track's heading and Record client review follow too: Opener is now 02.
+  await expect(page.getByText("Track 2 of 3", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^02\s*Opener/ })).toBeVisible();
+  await page.getByRole("button", { name: "Record client review…" }).click();
+  await expect(page.getByRole("dialog").getByRole("list", { name: "Tracks" })).toContainText(/02\s*Opener/);
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
 
   // Undo puts it back. While a save is on its way the handles are busy and ignore a move, so the next one always
   // starts from the saved order: the save is held back for a moment here.
@@ -73,6 +85,7 @@ test("the engineer drags a track to a new place, undoes it, and moves one with t
   // Keyboard: Space picks Opener up, two arrows down, Space drops it last; Escape on another cancels.
   await page.getByRole("button", { name: "Move Middle" }).focus();
   await page.keyboard.press("Space");
+  await lifted(page, "Middle: 02 of 03.");
   await page.keyboard.press("ArrowUp");
   // Each step is read out (and waited for: the next key acts on the moved row).
   const said = (text: string) => expect(page.getByText(text, { exact: true })).toBeAttached();
@@ -81,7 +94,7 @@ test("the engineer drags a track to a new place, undoes it, and moves one with t
   await said("Middle stays where it was.");
   await page.getByRole("button", { name: "Move Opener" }).focus();
   await page.keyboard.press("Space");
-  await said("Opener: 01 of 03.");
+  await lifted(page, "Opener: 01 of 03.");
   await page.keyboard.press("ArrowDown");
   await said("Opener: 02 of 03.");
   await page.keyboard.press("ArrowDown");
@@ -117,6 +130,7 @@ test("reordering tracks saves in the background: no page refresh, and the mix ke
   const put = page.waitForResponse((r) => r.url().includes(`/api/projects/${projectId}/order`) && r.request().method() === "PUT");
   await page.getByRole("button", { name: "Move Closer" }).focus();
   await page.keyboard.press("Space");
+  await lifted(page, "Closer: 03 of 03.");
   await page.keyboard.press("ArrowUp");
   await expect(page.getByText("Closer: 02 of 03.", { exact: true })).toBeAttached();
   await page.keyboard.press("Space");

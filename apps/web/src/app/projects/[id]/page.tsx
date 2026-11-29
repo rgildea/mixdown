@@ -5,7 +5,7 @@ import { getCurrentWorkspace } from "@/lib/workspace";
 import { formatDuration } from "@/lib/waveform-rules";
 import { currentVersion, pickVersion } from "@/lib/version-rules";
 import { isUuid } from "@/lib/comment-rules";
-import { pickStudioTrack, sortTracks, trackCount, trackHref, trackNumber } from "@/lib/project-rules";
+import { pickStudioTrack, sortTracks, trackCount, trackHref } from "@/lib/project-rules";
 import { getSessionUser } from "@/lib/auth";
 import { presignPlayback } from "@/lib/r2";
 import { MixCard } from "@/components/mix-card";
@@ -25,6 +25,7 @@ import { siteUrl } from "@/lib/site-url";
 import { getReviewStatus } from "@/lib/reviews";
 import { approvedCount, arrivedPhrase, nameList, startAt, trackStatus } from "@/lib/review-rules";
 import { RecordReview } from "./record-review";
+import { TrackPlace } from "./track-order";
 import { ChangeRequests, StatusCell } from "@/components/review-status";
 import { LocalDate } from "@/components/local-date";
 
@@ -105,10 +106,11 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     getSessionUser(),
   ]);
   // Tracks a recorded review can cover (#178): those with a current version.
-  const recordable = tracks.flatMap((t, i) => {
+  const recordable = tracks.flatMap((t) => {
     const cur = currentVersion(t.mix_versions, t.current_version_id);
-    return cur ? [{ id: t.id, number: trackNumber(i), title: t.title, versionId: cur.id, versionNumber: cur.version_number }] : [];
+    return cur ? [{ id: t.id, title: t.title, versionId: cur.id, versionNumber: cur.version_number }] : [];
   });
+  const trackIds = tracks.map((t) => t.id);
   // Who recorded the latest review: this user's own name, else the label project_review_status gives members for the
   // same client's verdicts (recorder_label), so the card and the track statuses agree.
   const statusLabel = (name: string) =>
@@ -203,7 +205,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          {recordable.length > 0 && <RecordReview projectId={project.id} tracks={recordable} clientName={clientName} />}
+          {recordable.length > 0 && <RecordReview projectId={project.id} tracks={recordable} trackIds={trackIds} clientName={clientName} />}
           <ButtonLink href={`/projects/${project.id}/tracks/new`} variant="primary">
             Add track
           </ButtonLink>
@@ -217,14 +219,22 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
               songId={song.id}
               title={song.title}
               heading
-              prefix={album && <span className="mr-2.5 shrink-0 font-mono font-medium text-subtle">{trackNumber(open)}</span>}
+              prefix={
+                album && (
+                  <TrackPlace
+                    projectId={project.id}
+                    trackIds={trackIds}
+                    songId={song.id}
+                    format="number"
+                    className="mr-2.5 shrink-0 font-mono font-medium text-subtle"
+                  />
+                )
+              }
               inputClassName="h-9 text-base font-normal"
             />
           </div>
           {album ? (
-            <span className="shrink-0 text-sm text-subtle">
-              Track {open + 1} of {tracks.length}
-            </span>
+            <TrackPlace projectId={project.id} trackIds={trackIds} songId={song.id} format="of" className="shrink-0 text-sm text-subtle" />
           ) : (
             singleStatus &&
             singleStatus.kind !== "none" && (
