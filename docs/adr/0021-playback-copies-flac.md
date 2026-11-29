@@ -15,7 +15,7 @@ from a presigned R2 GET with HTTP range requests, routed through a Web Audio `Ga
 - #227 wants every listener to hear the lossless audio, and the player to say what is playing.
 - RG's direction to test (2026-11-27; not adopted on 2026-11-29, see Alternatives): every lossless upload plays back as FLAC (WAV/AIFF get a FLAC
   copy), MP3/AAC play as uploaded, the original is always kept, 32-bit float becomes a 24-bit FLAC preview
-  (round to nearest, no dither) with Soneam's clipping note. ALAC is out.
+  (round to nearest, no dither) with a clipping note in our own words. ALAC is out.
 
 The spike measured start, seek, stalls and version switching for WAV, FLAC (with seek tables of different density and
 without one), AAC, Opus and MP3, through the same `crossorigin` + `GainNode` path, in Chromium on four simulated
@@ -113,3 +113,4 @@ Details:
 | 2026-11-28 | Created (Proposed) from spike #156. | RG's FLAC-for-all direction (#227, #24) tested in Chromium: no playback gain for WAV, needed for AIFF. |
 | 2026-11-29 | 32-bit integer AIFF also becomes a 24-bit preview; the PCM MD5 uses FLAC's canonical layout; the finished copy is decoded and checked too; our own warning wording, not Soneam's; previews skip check 1 and store the quantized PCM's MD5 (PR #287). | Claude review of PR #287 (4 lows). |
 | 2026-11-29 | Accepted by Ryan as drafted: originals + FLAC copy for AIFF only, over a FLAC copy for every lossless upload (option A in the spike's options table). | Spike #156 numbers (PR #287). PR #296 |
+| 2026-11-29 | Wording only: the summary says "a clipping note in our own words", not "Soneam's clipping note" (no decision changes). | Public repo: no copied competitor wording (#301). PR #302 |
