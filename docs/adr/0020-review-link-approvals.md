@@ -36,12 +36,19 @@ post live (ADR 0013); only the verdicts and the note wait for Submit.
 - **Comments are the only place to say what should change** (#292). They are timed (or untimed, for the whole mix),
   tied to a version, and resolvable, so open comments on a track's current version are the engineer's fix list. A
   review adds no second kind of note per track.
-- **Request changes must say why:** a `request_changes` verdict needs either at least one comment by the caller
-  (`comments.author_user_id = auth.uid()`) on that track's current version, or the review's overall note. Otherwise the
-  whole submission is refused (22023). The same rule applies to `record_review_for_client`, where the caller is the
-  member recording it (their comments on that version, or the client's note).
-- The review sheet shows how many comments the reviewer has left on each track's current version and points to the
-  waveform; the studio sees, per track, its open comments on the current version (#292's mockups).
+- **Request changes must say why, when it is submitted:** a `request_changes` verdict needs either at least one
+  comment by the caller (`comments.author_user_id = auth.uid()`, resolved or not) on that track's current version, or
+  the review's overall note. Otherwise the whole submission is refused (22023). The same rule applies to
+  `record_review_for_client`, where the caller is the member recording it (their comments on that version, or the
+  client's note).
+- **The rule is checked at submit only.** Comments stay editable and deletable (ADR 0013), so a reason can later
+  disappear (the author or a member deletes the comment, or a cleanup nulls an anonymous author). That is accepted:
+  the request stays open, and the studio sees the track with "Changes requested" and no open comments, which reads as
+  "ask the client". Locking comments behind an open request, or copying them onto the review row, would bring back a
+  second copy of the feedback, which this change removes.
+- **Counts:** the review sheet shows how many comments the reviewer has left on each track's current version; the
+  studio's sheet and the review email show each track's **open comments**: unresolved comments by anyone on the
+  track's current version (#292's mockups).
 
 ### Who can act
 - Any session with an active grant on the song (a share-link guest, `song_access`, ADR 0005) **that is not a member
@@ -141,7 +148,7 @@ mix_versions.sha256         -- hex; hashed in the browser before upload, signed 
 - Reads: `select` is granted to `authenticated`, but the only RLS policy on both tables is **members of the
   studio**, so guests get no rows from the table (RLS filters rows, not columns, so a guest policy would expose
   `actor_id` and `recorded_by`). Guests read status, display names, notes and their own action ids through a definer
-  function (`public.project_review_status(project_id)`, one row per track; was `song_review_status(song_id)`) that never returns `actor_id` or `recorded_by`: who recorded a review shows to guests only as "the studio" (members see the recorder's display name, and the live approvals' ids to withdraw one, #178). Like the write
+  function (`public.project_review_status(project_id)`, one row per track; was `song_review_status(song_id)`; since #292 each open change request comes back as its name and recorder, with no note) that never returns `actor_id` or `recorded_by`: who recorded a review shows to guests only as "the studio" (members see the recorder's display name, and the live approvals' ids to withdraw one, #178). Like the write
   functions it sets `search_path = ''`, has execute revoked from `public`/`anon`, and returns nothing unless
   `private.can_access_song(song_id)` holds for `auth.uid()` (a member, or a guest with an active grant), so a revoked
   guest sees nothing, as ADR 0005 requires. pgTAP proves a guest
@@ -197,7 +204,8 @@ mix_versions.sha256         -- hex; hashed in the browser before upload, signed 
   make v3 current → the track is approved and the pointer is v4; approve v3, request changes on v4, make v3 current → approved,
   with no open request; with v4 current, A approves v4 and B requests changes on v4 (and in the other order) →
   Approved, with B's request still reported open; a request_changes verdict with no comment by the caller on that version and no overall note, and an empty review, are
-  refused (a comment by someone else, or on another version, doesn't count);
+  refused (a comment by someone else, or on another version, doesn't count; the caller's resolved comment does);
+  deleting that comment after submit leaves the request open (checked at submit only);
   a guest of another song, a revoked guest and `anon` can't act; a member can't submit a review without the record path, and
   the record path stores `recorded_by`; withdraw of a named approval works for the guest who made it and for a member, and for no one else; with two
   approvals of one version, the earlier counts and withdrawing it promotes the later one, and withdrawing the newer of two versions' approvals moves the
