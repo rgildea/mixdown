@@ -1602,6 +1602,10 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   list cut at 1000. It now reads in pages of 1000 (ordered by time, then id, so pages never overlap). New E2E: 1000
   studio comments plus the guest's own, which loads as row 1001 and still counts for Request changes; it fails
   without the paging.
+- **CI flake, then the next review low:** the Make current E2E step posted a studio comment through the player on a v2
+  that has no audio file (`adminAddVersion`), and Post comment waits for the audio to load; it passed locally, timed out
+  in CI. The comment now goes straight to the database. Paging now reads until the first page's exact count (a
+  `max_rows` below 1000 can't end it early) and drops repeated ids (a comment posted between two pages).
 
 ### #288 Reorder rework: lift and placeholder with dnd-kit (2026-11-28)
 - **Asked (RG, Sprint 6 run-through on his phone):** drag to reorder tracks and versions was hard to use on mobile and

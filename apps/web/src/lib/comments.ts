@@ -4,32 +4,42 @@ import { createClient } from "@/lib/supabase/server";
 import { COMMENT_COLUMNS, type Commenter, type CommentRow } from "@/lib/comment-rules";
 import { getProfileName } from "@/lib/profile";
 
-/** Rows per request: PostgREST cuts every response at `max_rows` (1000, supabase/config.toml and hosted). */
+/** Rows asked for per request. PostgREST cuts every response at `max_rows` (1000 locally and on hosted), maybe fewer. */
 const PAGE = 1000;
 
 /**
- * Every version's comments for a song, by version id (#87), so switching versions needs no round trip. Read in pages
- * of `PAGE`, so a song with more comments than PostgREST's row limit isn't silently cut short: the player's counts
- * (OPEN CMTS, the reviewer's own comments, #292) come from this list. RLS decides what the current user sees (members
- * and active grantees), as for the song.
+ * Every version's comments for a song, by version id (#87), so switching versions needs no round trip. Read in pages,
+ * so a song with more comments than PostgREST's row limit isn't silently cut short: the player's counts (OPEN CMTS, the
+ * reviewer's own comments, #292) come from this list. It reads until it has the first page's exact count, so a row
+ * limit below `PAGE` can't end it early, and drops repeats by id, which a comment posted between two pages causes.
+ * RLS decides what the current user sees (members and active grantees), as for the song.
  */
 export async function getSongComments(songId: string): Promise<Record<string, CommentRow[]>> {
   const supabase = await createClient();
   const byVersion: Record<string, CommentRow[]> = {};
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await supabase
+  const seen = new Set<string>();
+  let total: number | null = null;
+  for (let from = 0; total === null || from < total; ) {
+    const { data, error, count } = await supabase
       .from("comments")
-      .select(`version_id, ${COMMENT_COLUMNS}`)
+      .select(`version_id, ${COMMENT_COLUMNS}`, from === 0 ? { count: "exact" } : undefined)
       .eq("song_id", songId)
       .order("at_ms", { ascending: true, nullsFirst: true })
       .order("created_at", { ascending: true })
-      // A unique last key, so pages never overlap or skip a row that ties on time.
+      // A unique last key, so the order is stable from page to page.
       .order("id", { ascending: true })
       .range(from, from + PAGE - 1);
     if (error) throw error;
-    for (const { version_id, ...c } of data) (byVersion[version_id] ??= []).push(c);
-    if (data.length < PAGE) return byVersion;
+    total ??= count ?? 0;
+    if (!data.length) break; // fewer rows than counted: some were deleted meanwhile
+    from += data.length;
+    for (const { version_id, ...c } of data) {
+      if (seen.has(c.id)) continue;
+      seen.add(c.id);
+      (byVersion[version_id] ??= []).push(c);
+    }
   }
+  return byVersion;
 }
 
 export async function getCommenter(user: User | null): Promise<Commenter> {

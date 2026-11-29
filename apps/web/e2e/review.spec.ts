@@ -132,11 +132,15 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await adminAddVersion(DEV, songB, 2);
   await page.reload();
   await expect(sheet(page).getByRole("row", { name: b, exact: true }).getByTestId("track-status")).toHaveText("In review");
-  // OPEN CMTS follows Make current, which doesn't refresh the page: the studio comments on v2, makes v1 current (its
+  // OPEN CMTS follows Make current, which doesn't refresh the page: a studio comment on v2, then v1 made current (its
   // one comment is resolved), then v2 again. J.M.'s request was on v1, so it shows only after a refresh with v1 current.
+  // (Posted straight to the database: v2 here has no audio file, so the player never finishes loading it.)
+  adminSql(
+    `insert into public.comments (song_id, version_id, at_ms, body, author_user_id, author_name)
+     select id, current_version_id, 0, 'Check the bass on v2.', created_by, 'R.G.' from public.songs where id = '${songB}'`,
+  );
   await rowB.getByRole("link", { name: b }).click();
   await expect(rowB).toHaveAttribute("aria-current", "true");
-  await comment(page, "Check the bass on v2.", "");
   await expect(rowB).toContainText("1 open");
   await page.getByRole("button", { name: /^Mix version/ }).click();
   await page.getByRole("listbox", { name: "Mix version" }).getByRole("option", { name: /^v1\b/ }).click();
