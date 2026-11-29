@@ -67,6 +67,16 @@ test("the studio records a client's review, the client sees it, and the studio w
   await expect(latest).toContainText("Sounds great, just the vocal.");
   await expect(latest).toContainText("who reviewed outside Mixdown");
 
+  // On a phone, B's change requests row doesn't squeeze the titles (#297): TITLE keeps the width the other columns
+  // leave (216 px at 390 px wide; it was 72 px when the row added empty columns).
+  const desktop = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const title of [a, b]) {
+    const cell = studioRow(page, title).locator("td").nth(2);
+    await expect.poll(async () => (await cell.boundingBox())?.width ?? 0).toBeGreaterThan(180);
+  }
+  await page.setViewportSize(desktop);
+
   // The client sees it was recorded by the studio, never by whom.
   const panel = page.getByRole("region", { name: "Share with client" });
   await panel.getByRole("button", { name: "Create share link" }).click();
