@@ -1557,6 +1557,23 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   cover its last items; the test now checks a press outside closes it, and a new 390×500 test proves it opens upward
   when there's no room below (confirmed failing with the flip disabled).
 
+### 2026-11-28: #290 review notes in the track sheet
+- **Asked (Ryan):** where does the client's overall review note ("Note to the studio") show to the engineer? Answer: only
+  on the "Latest review" card at the very bottom of the project page (newest review only, so a later review hid an
+  earlier note) and in the review email. No test checked the note on the card.
+- **Got wrong:** the first mockup (A) put the card above the player. Ryan: the page is already dense, and that buys
+  attention by pushing the player down on every visit. Mockup C (approved): the note is the track sheet's last row,
+  next to the statuses and track notes it belongs with, plus a collapsed "Earlier reviews" list.
+- **Built:** `ReviewNotes` (sheet footer for an album; with the change requests above the player for a single). The
+  bottom card is gone (its verdict line repeated the STATUS column). Reads the last 50 submissions; no database change.
+  E2E: the overall note shows, and a second review with no note moves it to Earlier reviews instead of hiding it.
+- **Idea raised (not built):** a view of reviews from the Projects list (Ryan has an idea; separate story).
+- **Review on PR #291 (2 medium, 2 low, all fixed):** the earlier reviews named recorders by matching the client's
+  typed name against live verdicts (wrong for history), and said "you" where the STATUS column says the member's name.
+  Now: your own recordings show your profile name (as `recorder_label` does), another member's say "another member"
+  (members can't read each other's profiles; a member-only label lookup would need a new function). A single-track
+  E2E checks the note above the player; "Earlier reviews N" counts every review and says when only the latest 50 show.
+
 ### #288 Reorder rework: lift and placeholder with dnd-kit (2026-11-28)
 - **Asked (RG, Sprint 6 run-through on his phone):** drag to reorder tracks and versions was hard to use on mobile and
   didn't look the way he expected. He wanted the row to lift and leave a blank slot, with the other rows animating around

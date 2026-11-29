@@ -62,7 +62,18 @@ type Moved = { id: string; title: string; toNumber: string; previous: string[] }
  * player keeps playing; the numbers follow, the moved row glows, and a short notice offers Undo. The database decides
  * who may and refuses a stale list. Each track is its own `<tbody>` (its row and its change requests move together).
  */
-export function StudioSheet({ projectId, tracks, selected }: { projectId: string; tracks: StudioSheetTrack[]; selected: number }) {
+export function StudioSheet({
+  projectId,
+  tracks,
+  selected,
+  footer,
+}: {
+  projectId: string;
+  tracks: StudioSheetTrack[];
+  selected: number;
+  /** The sheet's last row: the client's overall review notes (#290), rendered on the server. */
+  footer?: ReactNode;
+}) {
   const serverIds = tracks.map((t) => t.id);
   const serverKey = serverIds.join(",");
   // The order shown: ours from a drop until the server sends a different one (the next page load).
@@ -200,6 +211,7 @@ export function StudioSheet({ projectId, tracks, selected }: { projectId: string
               })}
             </SortableContext>
           </table>
+          {footer && <div className="border-t border-line-strong px-4 py-3">{footer}</div>}
         </div>
         <DragOverlay dropAnimation={reorderDropAnimation}>
           {active ? <LiftedTrack track={active} number={numberOf(active.id)} /> : null}
