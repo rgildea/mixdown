@@ -1,64 +1,79 @@
-"use client";
-
-import { useEffect, useRef, useState, type RefObject } from "react";
+import "client-only";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { dbToGain } from "@/lib/loudness-rules";
+import type { PlaybackDeck } from "@/components/playback-deck";
 
 /** Long enough that a gain change can't click, short enough to sound instant (#91). */
 const RAMP_S = 0.03;
 
-type Graph = { ctx: AudioContext; gain: GainNode };
+/** Per element: its fade (the deck's crossfade at a switch, #159), then its matched gain. */
+type Graph = { fade: GainNode; match: GainNode };
 
 /** Test hook: the e2e suite reads the GainNode from the element to check its value and tap it for signal. */
 export type MatchedAudio = HTMLAudioElement & { __mixdownGain?: GainNode };
 
+const noDeck = () => () => {};
+
+function rampTo(p: AudioParam, ctx: BaseAudioContext, to: number) {
+  const now = ctx.currentTime;
+  p.cancelScheduledValues(now);
+  p.setValueAtTime(p.value, now);
+  p.linearRampToValueAtTime(to, now + RAMP_S);
+}
+
 /**
- * Loudness-matched playback (#91, ADR 0010). With `gainDb` a number, the audio element plays through
- * MediaElementAudioSourceNode → GainNode → speakers at that gain; with null (one version, or an unmeasured one)
- * the element plays as it is, and no Web Audio graph is ever built.
+ * Loudness-matched playback (#91, ADR 0010). With `gains` (dB by version id), each of the deck's audio elements plays
+ * through MediaElementAudioSourceNode → fade GainNode → matched GainNode → speakers, at its own version's gain; with
+ * null (one version, or an unmeasured one) the elements play as they are, and no Web Audio graph is ever built.
+ *
+ * The deck (#159) keeps one element per version heard, so each has its own source node (an element can only be
+ * connected once) and the gain of the version it holds: a switch needs no gain change at all, only the deck's
+ * crossfade on the fade nodes, which this hands it (`deck.fadeNode`).
  *
  * Browsers only let an AudioContext run after a user gesture, and the media "play" event may come too late to count
  * (WebKit). So the context is created and resumed inside the gesture itself: a press in the player (the waveform and
  * the native controls, `[data-player]`), on every event the HTML spec counts as activation (mouse pointerdown,
  * touch pointerup/touchend, click, keydown). Only the player, so typing a comment doesn't start iOS's audio session.
- * and the element is routed into it only once the context is running: until then it plays at its real level rather
+ * Elements are routed into it only once the context is running: until then they play at their real level rather
  * than through a suspended context, which would be silence. Every Play resumes it again (iOS suspends it on calls
  * and Siri). An element can't be unplugged from Web Audio once routed, so turning matching off sets 0 dB rather
- * than removing the graph. Gain changes ramp over ~30 ms, including the step from real level when the element is
- * routed mid-playback: switching versions doesn't click. The context is closed on unmount (browsers cap how many a
- * page may hold).
+ * than removing the graph. Gain changes ramp over ~30 ms, including the step from real level when an element is
+ * routed mid-playback. The context is closed on unmount (browsers cap how many a page may hold).
  *
- * Returns `unmatched`: true while the element is playing at its real level because it couldn't be routed yet, so
- * the switch can say so instead of showing a gain that isn't applied.
+ * Returns `unmatched`: true while the audible element is playing at its real level because it couldn't be routed yet,
+ * so the switch can say so instead of showing a gain that isn't applied.
  *
- * Needs `crossorigin="anonymous"` on the element and R2 CORS for this origin: without them the graph plays
+ * Needs `crossorigin="anonymous"` on the elements and R2 CORS for this origin: without them the graph plays
  * silence, with no error (ADR 0003).
  */
-export function useLoudnessMatch(audioRef: RefObject<HTMLAudioElement | null>, gainDb: number | null) {
+export function useLoudnessMatch(deck: PlaybackDeck | null, gains: Record<string, number> | null) {
   const ctxRef = useRef<AudioContext | null>(null);
-  const graph = useRef<Graph | null>(null);
-  const target = useRef(gainDb);
+  const graphs = useRef(new Map<HTMLAudioElement, Graph>());
+  const target = useRef(gains);
   // A resume already tried while the page was hidden (reset when it's visible again). A ref: the statechange
   // listener outlives effect runs.
   const triedHidden = useRef(false);
-  const applies = gainDb !== null;
-  const [routed, setRouted] = useState(false);
+  const applies = gains !== null;
+  const snap = useSyncExternalStore(deck?.subscribe ?? noDeck, () => deck?.getSnapshot() ?? null, () => null);
+  const [routed, setRouted] = useState<ReadonlySet<HTMLAudioElement>>(() => new Set());
   const [playing, setPlaying] = useState(false);
 
-  // Follow the gain: ramp the live node (to 0 dB if matching stops applying), or remember it for the graph.
+  const gainOf = (el: HTMLAudioElement) => {
+    const id = deck?.versionOf(el);
+    return dbToGain((id !== undefined ? target.current?.[id] : undefined) ?? 0);
+  };
+
+  // Follow the gains (and the deck: an element's version can change in the iOS fallback). Ramp each live node, to
+  // 0 dB if matching stops applying.
   useEffect(() => {
-    target.current = gainDb;
-    const g = graph.current;
-    if (!g) return;
-    const now = g.ctx.currentTime;
-    g.gain.gain.cancelScheduledValues(now);
-    g.gain.gain.setValueAtTime(g.gain.gain.value, now);
-    g.gain.gain.linearRampToValueAtTime(dbToGain(gainDb ?? 0), now + RAMP_S);
-  }, [gainDb]);
+    target.current = gains;
+    for (const [el, g] of graphs.current) rampTo(g.match.gain, g.match.context, gainOf(el));
+  });
 
   useEffect(() => {
-    const audio = audioRef.current as MatchedAudio | null;
-    if (!audio || !applies) return;
+    if (!deck || !applies) return;
     let cancelled = false;
+    const known = new Set<HTMLAudioElement>();
 
     /** The context, created on first need and resumed; call from a gesture where possible. */
     function context(): AudioContext | null {
@@ -78,6 +93,7 @@ export function useLoudnessMatch(audioRef: RefObject<HTMLAudioElement | null>, g
         // element is only audible through it.
         ctxRef.current.addEventListener("statechange", () => {
           const c = ctxRef.current;
+          const audio = deck?.getSnapshot().audio;
           // While hidden, only once: if the browser keeps suspending it, don't flip it back and forth while locked.
           const hidden = document.visibilityState === "hidden";
           if (c && c.state !== "running" && c.state !== "closed" && audio && !audio.paused && !(hidden && triedHidden.current)) {
@@ -92,22 +108,31 @@ export function useLoudnessMatch(audioRef: RefObject<HTMLAudioElement | null>, g
       return ctx;
     }
 
-    /** Routes the element through the gain, once the context is actually running. */
+    /** Routes every element through its gains, once the context is actually running. */
     function route() {
       const ctx = ctxRef.current;
-      if (cancelled || !audio || !ctx || graph.current || ctx.state !== "running") return;
-      const gain = ctx.createGain();
-      const to = dbToGain(target.current ?? 0);
-      if (audio.paused) gain.gain.value = to;
-      else {
-        // Already audible at real level: ramp from there, not a step.
-        gain.gain.setValueAtTime(1, ctx.currentTime);
-        gain.gain.linearRampToValueAtTime(to, ctx.currentTime + RAMP_S);
+      if (cancelled || !deck || !ctx || ctx.state !== "running") return;
+      let added = 0;
+      for (const audio of deck.getSnapshot().elements as MatchedAudio[]) {
+        if (graphs.current.has(audio)) continue;
+        const fade = ctx.createGain();
+        const match = ctx.createGain();
+        const to = gainOf(audio);
+        if (audio.paused) match.gain.value = to;
+        else {
+          // Already audible at real level: ramp from there, not a step.
+          match.gain.setValueAtTime(1, ctx.currentTime);
+          match.gain.linearRampToValueAtTime(to, ctx.currentTime + RAMP_S);
+        }
+        // The fade takes over from `volume` (a fade the deck made before routing may have left it lower).
+        fade.gain.value = audio.paused ? audio.volume : 1;
+        audio.volume = 1;
+        ctx.createMediaElementSource(audio).connect(fade).connect(match).connect(ctx.destination);
+        graphs.current.set(audio, { fade, match });
+        audio.__mixdownGain = match;
+        added++;
       }
-      ctx.createMediaElementSource(audio).connect(gain).connect(ctx.destination);
-      graph.current = { ctx, gain };
-      audio.__mixdownGain = gain;
-      setRouted(true);
+      if (added) setRouted(new Set(graphs.current.keys()));
     }
 
     const onGesture = () => {
@@ -116,19 +141,45 @@ export function useLoudnessMatch(audioRef: RefObject<HTMLAudioElement | null>, g
     };
     const onPointerDown = (e: PointerEvent) => e.pointerType === "mouse" && onGesture();
     const onPointerUp = (e: PointerEvent) => e.pointerType !== "mouse" && onGesture();
+    const sync = () => setPlaying(!deck.getSnapshot().audio.paused);
     const onPlay = () => {
-      setPlaying(true);
+      sync();
       onGesture();
     };
-    const onPause = () => setPlaying(false);
     // Back in the foreground mid-song: resume a context the browser suspended while hidden.
     const onVisible = () => {
       if (document.visibilityState === "visible") triedHidden.current = false;
       const c = ctxRef.current;
-      if (document.visibilityState === "visible" && c && c.state !== "running" && c.state !== "closed" && !audio.paused)
+      if (document.visibilityState === "visible" && c && c.state !== "running" && c.state !== "closed" && !deck.getSnapshot().audio.paused)
         c.resume().catch(() => {});
     };
-    const scope = audio.closest("[data-player]") ?? audio;
+    /** Listens to elements the deck added, routes them, and forgets the ones it released. */
+    const onDeck = () => {
+      const { elements } = deck.getSnapshot();
+      for (const el of elements)
+        if (!known.has(el)) {
+          known.add(el);
+          el.addEventListener("play", onPlay);
+          el.addEventListener("pause", sync);
+          if (!el.paused) onPlay(); // already playing when matching started to apply (a second version just uploaded)
+        }
+      for (const el of [...known])
+        if (!elements.includes(el)) {
+          known.delete(el);
+          el.removeEventListener("play", onPlay);
+          el.removeEventListener("pause", sync);
+          const g = graphs.current.get(el);
+          if (g) {
+            g.match.disconnect();
+            graphs.current.delete(el);
+            delete (el as MatchedAudio).__mixdownGain;
+            setRouted(new Set(graphs.current.keys()));
+          }
+        }
+      sync();
+      route();
+    };
+    const scope = deck.scope;
     const gestures = [
       ["pointerdown", onPointerDown],
       ["pointerup", onPointerUp],
@@ -138,30 +189,37 @@ export function useLoudnessMatch(audioRef: RefObject<HTMLAudioElement | null>, g
     ] as const;
     // Capture: the native controls' own handlers can't stop it reaching us.
     for (const [type, fn] of gestures) scope.addEventListener(type, fn as EventListener, true);
-    audio.addEventListener("play", onPlay);
-    audio.addEventListener("pause", onPause);
     document.addEventListener("visibilitychange", onVisible);
-    // Already playing when matching started to apply (a second version just uploaded): try now.
-    if (!audio.paused) onPlay();
+    const unsubscribe = deck.subscribe(onDeck);
+    deck.setFadeNode((el) => graphs.current.get(el)?.fade);
+    onDeck();
     return () => {
       cancelled = true;
+      unsubscribe();
+      deck.setFadeNode(null);
       for (const [type, fn] of gestures) scope.removeEventListener(type, fn as EventListener, true);
-      audio.removeEventListener("play", onPlay);
-      audio.removeEventListener("pause", onPause);
+      for (const el of known) {
+        el.removeEventListener("play", onPlay);
+        el.removeEventListener("pause", sync);
+      }
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [audioRef, applies]);
+    // gainOf reads refs only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deck, applies]);
 
-  // Close the context with the player; the element goes with it.
+  // Close the context with the player; the elements go with it.
   useEffect(() => {
-    const audio = audioRef.current as MatchedAudio | null;
+    const all = graphs.current;
     return () => {
       ctxRef.current?.close().catch(() => {});
       ctxRef.current = null;
-      graph.current = null;
-      if (audio) delete audio.__mixdownGain;
+      for (const el of all.keys()) delete (el as MatchedAudio).__mixdownGain;
+      all.clear();
+      setRouted(new Set());
     };
-  }, [audioRef]);
+  }, [deck]);
 
-  return { unmatched: applies && playing && !routed };
+  const audio = snap?.audio;
+  return { unmatched: applies && playing && !(audio && routed.has(audio)) };
 }
