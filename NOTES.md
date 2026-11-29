@@ -1573,3 +1573,12 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   Now: your own recordings show your profile name (as `recorder_label` does), another member's say "another member"
   (members can't read each other's profiles; a member-only label lookup would need a new function). A single-track
   E2E checks the note above the player; "Earlier reviews N" counts every review and says when only the latest 50 show.
+
+### 2026-11-29: #292 comments are the only feedback channel (ADR 0020 amendment, docs only)
+- **Asked (Ryan):** after #290, it's still unclear where an engineer works through a review, and track notes (with
+  times) duplicate comments; as a reviewer he couldn't tell when to use which.
+- **Decided (Ryan, 2026-11-28):** comments carry what should change; a review is the verdict per track plus the optional
+  overall note. Track notes go: drop `review_actions.note`, no data migration (production is test data). Request
+  changes needs a comment by the reviewer on that version, or the overall note. Studio sees open comments per track.
+- **Got wrong earlier:** option Y (#93, 2026-11-26) added track notes as a to-do list, which made two to-do lists.
+- Mockups: project files `comments-feedback-292/` (client sheet, missing-comment error, studio page, phone, email).

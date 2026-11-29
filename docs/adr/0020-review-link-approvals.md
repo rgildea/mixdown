@@ -28,8 +28,20 @@ The positioning was rewritten with this ADR (`docs/positioning.md`). The compari
 
 ## Decision
 **One kind of link. Anyone who opens it can listen, comment, and submit a review, with no sign-in. A review covers the
-whole project: a verdict per track (Approve, Request changes, or none), a note on each track marked Request changes,
-and an optional overall note, submitted together and recorded per song version.** Comments still post live (ADR 0013); only the verdicts and the note wait for Submit.
+whole project: a verdict per track (Approve, Request changes, or none) and an optional overall note, submitted together
+and recorded per song version. What should change is said in comments, the one channel for feedback.** Comments still
+post live (ADR 0013); only the verdicts and the note wait for Submit.
+
+### Comments carry the feedback; the review is the decision
+- **Comments are the only place to say what should change** (#292). They are timed (or untimed, for the whole mix),
+  tied to a version, and resolvable, so open comments on a track's current version are the engineer's fix list. A
+  review adds no second kind of note per track.
+- **Request changes must say why:** a `request_changes` verdict needs either at least one comment by the caller
+  (`comments.author_user_id = auth.uid()`) on that track's current version, or the review's overall note. Otherwise the
+  whole submission is refused (22023). The same rule applies to `record_review_for_client`, where the caller is the
+  member recording it (their comments on that version, or the client's note).
+- The review sheet shows how many comments the reviewer has left on each track's current version and points to the
+  waveform; the studio sees, per track, its open comments on the current version (#292's mockups).
 
 ### Who can act
 - Any session with an active grant on the song (a share-link guest, `song_access`, ADR 0005) **that is not a member
@@ -50,8 +62,8 @@ and an optional overall note, submitted together and recorded per song version.*
 - The project review page lists the project's tracks, each at its **current** version (#90). For each, the reviewer
   picks **Approve**, **Request changes**, or nothing (the default); any number of tracks can get a verdict in one
   review. **Approve all** is a shortcut that sets every track to Approve (Request changes included), with an Undo that
-  restores the picks it replaced, changeable before submitting. A track marked Request changes needs a **track note**
-  (what should change on it, up to 2,000 characters). One **overall note** on the project as a whole is optional. Verdicts and note stay in the page (kept in the browser so a reload doesn't lose them) until the reviewer
+  restores the picks it replaced, changeable before submitting. One **overall note** on the project as a whole is
+  optional, except that a track marked Request changes needs a comment from the reviewer on it or this note (above). Verdicts and note stay in the page (kept in the browser so a reload doesn't lose them) until the reviewer
   presses **Submit review**; nothing is sent before. Layout is decided in #93's mockups.
 - The confirm step summarises the review ("Approve 3, request changes on 1") and names tracks already approved by
   someone else ("Track 2 is already approved by J.; your approval is recorded as also approved").
@@ -88,8 +100,8 @@ and an optional overall note, submitted together and recorded per song version.*
   never set any other way. Examples: A approves v3, B approves v4, B withdraws → back to v3 (A's). A then B
   approve v4 → A counts, B is "also approved"; A withdraws → B counts, pointer still v4.
 - **Request changes** on a track is open while the version it named is the track's **current** version (the same rule
-  as approval, so a version switch never leaves a stale request open); the reason is the review's note and the
-  comments. If the current version has both a counting approval and an open request (two reviewers disagree), the
+  as approval, so a version switch never leaves a stale request open); the reason is in the comments and the review's
+  note. If the current version has both a counting approval and an open request (two reviewers disagree), the
   status is **Approved**, because the approval is authoritative, with the request shown beside it ("Approved · changes
   requested by K.") so the engineer sees the disagreement. Requesting changes
   doesn't remove an existing approval of an older version. **Every request is its own row**: reviewers never
@@ -115,7 +127,6 @@ review_actions (id, submission_id null → review_submissions (on delete cascade
                 actor_id → auth.users,      -- the session that acted (guest or member)
                 display_name,               -- typed by the guest, or the client's name typed by the member
                 recorded_by null → auth.users,  -- set only when a member records or withdraws for the client
-                note null,                  -- the track note: required on request_changes rows, null otherwise
                 file_sha256 null,           -- the version's hash at the time, copied by a trigger (#250)
                 created_at,
                 foreign key (song_id, version_id) references mix_versions (song_id, id))  -- NO ACTION, as ADR 0015
@@ -141,7 +152,8 @@ mix_versions.sha256         -- hex; hashed in the browser before upload, signed 
   The dashboard that shows them is its own story.
 
 ### Emails (ADR 0014)
-- The studio gets **one email per submitted review** ("J.: 3 approved, 1 needs changes", with the note), and a
+- The studio gets **one email per submitted review** ("J.: 3 approved, 1 needs changes", with the note and, per
+  change request, the track's open comment count and a link), and a
   distinct one when **every track on the project is approved** ("All 5 tracks approved"). Built in #171 (ADR 0014 point 8): the review that
   approves the last track sends only the "all approved" email; it goes once per transition (again after a new mix or a
   withdrawal); a review a member records isn't emailed to that member. There are no receipts to a typed address, because guests give no email.
@@ -184,7 +196,8 @@ mix_versions.sha256         -- hex; hashed in the browser before upload, signed 
   song of another project, and a granted song passed with a foreign `project_id` are refused; approve v3, approve v4,
   make v3 current → the track is approved and the pointer is v4; approve v3, request changes on v4, make v3 current → approved,
   with no open request; with v4 current, A approves v4 and B requests changes on v4 (and in the other order) →
-  Approved, with B's request still reported open; a request_changes verdict without its track note, and an empty review, are refused;
+  Approved, with B's request still reported open; a request_changes verdict with no comment by the caller on that version and no overall note, and an empty review, are
+  refused (a comment by someone else, or on another version, doesn't count);
   a guest of another song, a revoked guest and `anon` can't act; a member can't submit a review without the record path, and
   the record path stores `recorded_by`; withdraw of a named approval works for the guest who made it and for a member, and for no one else; with two
   approvals of one version, the earlier counts and withdrawing it promotes the later one, and withdrawing the newer of two versions' approvals moves the
@@ -217,3 +230,4 @@ mix_versions.sha256         -- hex; hashed in the browser before upload, signed 
 | 2026-11-27 | `review_actions.file_sha256` is filled by a BEFORE INSERT trigger from `mix_versions.sha256`, for every writer (`submit_review`, `withdraw_approval`, later `record_review_for_client`); a value a writer passes is overwritten. Rows written before it, and versions uploaded before #170, keep null. | #250: the record must quote the hash the upload stored (#170, PR #245); a trigger covers every writer without copying function bodies (PR for #250). |
 | 2026-11-27 | Built (#178, mockup A): `record_review_for_client(project_id, verdicts, note, client_name, arrived_via)` takes the same verdicts as `submit_review`, needs membership of the project's studio (no grant), stores `recorded_by` on the submission and every action, and doesn't re-add the same client's live recorded approval. New `review_submissions.arrived_via` (`email`, `text`, `call`, `in_person`; only on recorded reviews). `project_review_status` adds `approved_recorder` and a `recorder` per change request (the recorder's display name for members, "the studio" for guests, never `recorded_by`) and, for members only, `live_approvals` (ids and names) for the studio's Withdraw. | #178: RG picked the full review (A) over approvals only (B) on 2026-11-27; guests must see that a review was recorded, not by whom (PR for #178). |
 | 2026-11-27 | Built (#171): one email per review, or one "all approved" email when the review approves the last track (once per transition, again after a new mix or a withdrawal); no review email to the member who recorded it. | Approved #171 mockups (Ryan, 2026-11-27). |
+| 2026-11-29 | Track notes removed: comments are the one channel for what should change, and a review is the verdict per track plus the optional overall note. `review_actions.note` is dropped (no data migration: production holds test data). A Request changes verdict needs a comment by the caller on that track's current version, or the overall note. Emails show each change request's open comment count instead of its note. | Ryan (2026-11-28): track notes with times duplicated comments; reviewers couldn't tell which to use, and the engineer's fix list was split, only half of it resolvable. Reverses the 2026-11-26 track-note row (option Y). #292. |
