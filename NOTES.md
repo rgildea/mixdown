@@ -1655,3 +1655,16 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   7 columns; the change requests cell spans TRK to the end on every screen (`sm:pl-18` keeps it under the title on wider
   ones). Desktop is pixel-identical. The record-review E2E checks the title width at 390 px (fails without the fix: 72).
 - **Not verified:** real iPhone/Safari (Chromium only in the cloud session).
+
+### 2026-11-29: #299 catch Next.js plugin warnings in our checks
+- **Asked (Ryan):** the editor shows warnings `npm run check` misses (e.g. `mix-upload.tsx` "setPhase is a function
+  that's not a Server Action").
+- **Found:** they come from Next's TypeScript plugin in `tsconfig.json`, which only the editor's TS server loads. Run over
+  the whole app: 12 warnings, all rule 71007, in 5 `"use client"` files imported only by other client files, so all
+  false positives (two flagged exports aren't even components). Renaming to `*Action` would mislabel callbacks.
+- **Did:** removed `"use client"` from those 5 files; `npm run lint:next` (`apps/web/scripts/next-ts-check.mjs`) runs
+  the plugin from the CLI and is part of `check`, so CI runs it (~8 s, $0). Confirmed it fails when a directive is put back.
+- **Risk:** it uses Next's internal `next/dist/server/typescript`; a Next upgrade that moves it fails the script loudly.
+- **Review (PR #300, low):** `verdict-toggle.tsx` has no hooks, so without the directive nothing stopped a Server
+  Component importing it until render time. The 5 files now `import "client-only"` (a direct dependency now), which
+  fails the build on a server import and doesn't count as a client entry for the plugin.

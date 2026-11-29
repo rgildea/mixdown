@@ -28,7 +28,7 @@ Canonical rules for any AI coding tool (Claude Code, Cursor, Codex…). Read `PR
 - Never commit secrets. Env vars are documented in `apps/web/.env.example`.
 - The repo is public: no client names, emails, or details of unreleased music in code,
   issues, commits, or `NOTES.md`. Use initials.
-- Verify before saying it's done: `npm run check` (lint, typecheck, unit tests) and `npm run build`
+- Verify before saying it's done: `npm run check` (lint, Next plugin check, typecheck, unit tests) and `npm run build`
   (from repo root), plus `db:test` / `test:e2e` when the change touches what they cover. Say plainly what
   you did not verify. CI (`.github/workflows/ci.yml`) runs all of these on every PR and push to `main`;
   a red CI check means not done.
@@ -61,7 +61,8 @@ Canonical rules for any AI coding tool (Claude Code, Cursor, Codex…). Read `PR
 - `npm run db:reset`: rebuild local DB from migrations + re-seed
 - Studio (local dashboard): http://127.0.0.1:55323 on the Mac. Off in cloud sessions unless
   `MIXDOWN_STUDIO=1`. It bypasses RLS, so never use it as evidence of what a user can see.
-- `npm run check`: lint + typecheck + unit tests (no stack needed; run it before every commit)
+- `npm run check`: lint + Next plugin check + typecheck + unit tests (no stack needed; run it before every commit)
+- `npm run lint:next`: runs Next's TypeScript plugin (the warnings the editor shows, which `tsc` and ESLint miss, #299)
 - `npm run build` / `npm run lint` / `npm run typecheck`
 - `npx supabase migration new <name>`: new SQL migration
 - Production is `mixdown-dev` (there is no other hosted project). Migrations apply to it on merge via Supabase's
@@ -117,6 +118,10 @@ Canonical rules for any AI coding tool (Claude Code, Cursor, Codex…). Read `PR
 - UI changes follow `docs/design-system.md` (rules, tokens, components). Check new UI in both themes:
   dark is the default and light follows the OS (`colorScheme: "light"` in Playwright). `Button` defaults
   to `secondary`; pass `variant="primary"` for the one main action in a view.
+- `"use client"` goes only on files a Server Component imports (the server→client entry). A file imported only by
+  client files is already client code: leave the directive off, or Next's plugin flags every callback prop as
+  "not a Server Action" (`npm run lint:next`). Never rename a callback to `*Action` to silence it. Such a file starts
+  with `import "client-only";` instead, so a Server Component importing it fails the build.
 - Pages must authorize themselves (`getCurrentUser()` / `getCurrentWorkspace()`); the `/songs`
   layout's check does not protect child pages. Server Actions too: they're public endpoints.
 - R2 credentials are server-only: only `src/lib/r2.ts` (which imports `server-only`) may read them.

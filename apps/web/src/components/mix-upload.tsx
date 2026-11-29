@@ -1,5 +1,4 @@
-"use client";
-
+import "client-only";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ACCEPT_ATTR, checkUpload, formatBytes } from "@/lib/upload-rules";
 import { scanAudio } from "@/lib/scan-audio";

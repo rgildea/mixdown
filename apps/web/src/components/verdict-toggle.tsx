@@ -1,5 +1,4 @@
-"use client";
-
+import "client-only";
 import { cx } from "@/components/ui";
 import type { Verdict } from "@/lib/review-rules";
 
