@@ -65,7 +65,7 @@ practice and as a portfolio piece, then as a niche product.
 - Distribution: SEO via free tools (loudness meter, A/B tool, "Spotify check") and guides.
 
 ### Mixrounds (mixrounds.com)
-- "Client studio and back-office for freelance mix & master engineers." Invite-only private beta.
+- Pitches itself as a client portal plus business back office for freelance mix and mastering engineers. Invite-only private beta.
 - Timestamped and range notes; no-account portal; A/B at same playhead; "latest mix only" control.
 - Revision rounds counted against a click-to-agree contract, extra rounds billable; Stripe invoicing,
   intake/CRM, stem and master delivery; notes export as .mid markers, CSV, text.
@@ -79,7 +79,7 @@ practice and as a portfolio piece, then as a niche product.
   Pricing not captured.
 
 ### Filepass (filepass.com)
-- Founder Brian Hood, career mixer. Lossless WAV streaming, comments become a to-do checklist, per-member
+- Built by a working mixer. Lossless WAV streaming, comments become a to-do checklist, per-member
   names, daily digests. Stripe/PayPal paywall unlocks downloads.
 - Deleting a version deletes its comments (Tape Op #140).
 - Part-Time $19/mo yearly ($24 monthly, third-party); Pro $39 yearly ($49 monthly, third-party). No free
