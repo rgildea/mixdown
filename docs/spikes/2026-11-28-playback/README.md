@@ -24,9 +24,13 @@ FLAC** (WAV/AIFF get a FLAC copy), MP3/AAC as uploaded, float sources as a 24-bi
   copy when the lossless one stalls), which also makes download gating real (#92, #94). Not needed to ship #227 or #24.
 - **Cost:** $0 new recurring cost for WAV/FLAC/MP3/AAC. AIFF copies add R2 storage at $0.015/GB-month after the free
   10 GB (100 five-minute AIFF versions ≈ 6 GB ≈ $0.09/month past the free tier). No compute bill: browsers encode.
-- **Not measured:** iPhone Safari, desktop Safari and Firefox (no devices in a cloud session), and real music (the
-  network blocks music downloads; test audio is synthetic). The probe in this folder answers both on RG's Mac and iPhone
-  in about 5 minutes (see "Run the probe").
+- **Real devices (RG, 2026-11-29, see "Real devices"):** iPhone Safari and Chrome, and Firefox on the Mac, confirm
+  option A. Every lossless format plays through the `GainNode` everywhere except AIFF in Firefox (hence the copy). Float
+  WAV plays in all three. On the iPhone a FLAC started ~0.55 s faster than the WAV, the one place FLAC beat WAV. A real
+  4-minute mix encoded in 0.8 s in Firefox (63% of the WAV) and in 17.5 s on the iPhone. AAC plays on the iPhone;
+  Opus in WebM gave no sound.
+- **Not measured:** desktop Safari (same WebKit engine as the iPhone), any throttled phone network, and playback of real music (only its encode was measured; the
+  playback rows used the synthetic files).
 
 ## What was measured
 Headless Chromium 158 (Playwright), Linux. Throttling via the DevTools protocol: **fast** 40 Mbit/s 20 ms RTT,
@@ -103,6 +107,43 @@ smaller files don't change that design.
 - The float source here came from 24-bit, so nothing clipped (`clipped: 0`); the encoder counts clipped samples
   exactly, which is a better trigger for the clipping warning than "sample peak above 0 dBFS".
 - WebCodecs can't do this: Chromium reports `AudioEncoder` support for Opus only (no FLAC, no AAC on Linux).
+
+### Real devices (RG, 2026-11-29)
+Raw files: `results/device-ios-safari-*.json`, `device-ios-chrome-*.json`, `device-firefox-*.json`. The iPhone was on home
+Wi-Fi to the Mac, unthrottled; Firefox ran on the Mac against localhost, so its times aren't comparable with the iPhone's.
+One run each (two on the iPhone; the table shows the first unless a row says 2nd run).
+
+| | iPhone Safari | iPhone Chrome | Firefox (Mac) |
+|---|---|---|---|
+| WAV 24-bit: start / seek | 1.17 s / 0.12 s (5 GETs to start) | 1.19 s / 0.11 s | 0.04 s / 0.10 s |
+| FLAC 24-bit (0.25 s table): start / seek | 0.63 s / 0.12 s (2 GETs) | 0.65 s / 0.12 s | 0.11 s / 0.10 s |
+| FLAC without a seek table | plays, 0.65 s / 0.12 s | plays, 0.60 s / 0.12 s | plays |
+| AIFF | plays (1.35 s start) | plays (1.22 s) | **doesn't play** ("Failed to open media") |
+| 32-bit float WAV | plays | plays | plays |
+| AAC 256k M4A (2nd run) | plays, 0.74 s / 0.11 s | plays, 0.69 s / 0.12 s | plays |
+| Opus WebM (2nd run) | **no sound through the GainNode in 20 s** (no error) | **no sound in 20 s** | plays |
+| Switch FLAC→WAV / WAV→FLAC at 31 s | 1.09 s / 0.78 s | 1.12 s / 0.80 s | 0.03 s / 0.04 s |
+| Sound through the `GainNode` | yes, every file that played | yes | yes |
+| No stalls in 4 s of play | yes | yes | yes |
+| WebCodecs `AudioEncoder` | yes | yes | no |
+
+- **AIFF:** WebKit plays it and Firefox doesn't, as the ADR assumed. The FLAC copy is still needed.
+- **Float WAV:** plays everywhere tested, so float WAV needs no 24-bit preview (ADR 0021's "if a browser can't" case
+  didn't happen).
+- **FLAC vs WAV on the iPhone:** the FLAC started ~0.55 s sooner and the switch into it was ~0.3 s quicker. WebKit opens a
+  WAV with 5 range requests, a FLAC with 2. Seeks were equal. This is a start-time gain on fast Wi-Fi, one run each, and the
+  first evidence for option B; not enough on its own to copy every WAV (see ADR 0021, Alternatives).
+- **Second iPhone run (both browsers):** same playback numbers within ~0.15 s (AIFF and float WAV starts varied 0.7–1.5 s
+  between runs), and now with the test files present: AAC plays; Opus in WebM gave no sound through the `GainNode` within 20 s and
+  no error (the probe can't tell whether it never started or played silently). A lossy copy for iPhones (#295) should be
+  AAC, the only lossy format that played; Opus in MP4 wasn't tested.
+- **Real music encode on the iPhone (Safari and Chrome):** a 65 MB, ~3.8-minute 24-bit WAV took **17.5 s (3.7 MB/s)**,
+  ~23× slower than the Mac, longest slice 0.59 s (in the Worker, so the page stays responsive). Both browsers produced
+  the same MD5, ratio 55.7%, nothing clipped. A 300 MB AIFF uploaded from a phone would take ~80 s to encode, on top of
+  the upload.
+- **Real music encode (Firefox, Mac):** a 68.5 MB, ~3.9-minute 24-bit WAV mix encoded at level 5 in **0.81 s
+  (84 MB/s)** to **63%** of the WAV, longest slice 33 ms, 946 seek points, nothing clipped. Faster than the Chromium
+  container (~50 MB/s), and real music compresses better than the synthetic file (81%).
 
 ## Options compared
 | | A. Originals, FLAC copy for AIFF only (recommended) | B. FLAC copy for every lossless upload (RG's direction) | C. Lossy stream (AAC/Opus) by default, lossless on request | D. HLS (segments, maybe adaptive) |
@@ -185,9 +226,8 @@ smaller files don't change that design.
 3. **#295, `later` p2:** "Data saver: switch to a lossy copy when lossless playback stalls" (AAC/Opus ~256k, labelled,
    who-encodes decided there; ties to #92/#94/#143).
 4. **#159:** unchanged in scope; the spike's switching numbers were added as a comment (FLAC seeks cost ~2× WAV's).
-5. **Still a precondition, though nothing is blocked on another story:** before #24 or #227 is built, RG runs the probe
-   on iPhone Safari, desktop Safari and Firefox (below) and on one real WAV, and pastes the results into #156. #24's
-   Done when lists it.
+5. **Probe run: done 2026-11-29** (iPhone Safari and Chrome, Firefox on the Mac, one real WAV; "Real devices" above).
+   #24 and #227 are no longer waiting on it.
 
 ## Run the probe (5 minutes, on RG's Mac)
 ```
