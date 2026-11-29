@@ -8,11 +8,12 @@ import {
   parseRecordedReview,
   canApproveAll,
   EMPTY_REVIEW,
-  insertTime,
-  missingTrackNotes,
-  noteParts,
+  commentsFromYou,
+  openComments,
+  reasonMissing,
+  requestsWithoutReason,
+  songIds,
   startAt,
-  TRACK_NOTE_MISSING,
   hasDraft,
   nameList,
   parseReview,
@@ -53,18 +54,11 @@ test("parseReview: refuses bad input", () => {
   expect(parseReview({ verdicts: [ok], name: "x".repeat(80) }).ok).toBe(true);
   expect(parseReview({ verdicts: [ok], note: "x".repeat(5001), name: "J" }).ok).toBe(false);
   expect(parseReview({ verdicts: [], note: "", name: "J" }).ok).toBe(false);
-  // A change request needs its own track note; the overall note doesn't stand in for it.
-  expect(parseReview({ verdicts: [{ ...ok, verdict: "request_changes" }], note: "overall", name: "J" })).toEqual({
-    ok: false,
-    error: TRACK_NOTE_MISSING,
-  });
-  expect(parseReview({ verdicts: [{ ...ok, verdict: "request_changes", note: "  " }], name: "J" }).ok).toBe(false);
-  expect(parseReview({ verdicts: [{ ...ok, verdict: "request_changes", note: 7 }], name: "J" }).ok).toBe(false);
-  expect(parseReview({ verdicts: [{ ...ok, verdict: "request_changes", note: "x".repeat(2001) }], name: "J" }).ok).toBe(false);
-  expect(parseReview({ verdicts: [{ ...ok, verdict: "request_changes", note: "x".repeat(2000) }], name: "J" }).ok).toBe(true);
+  // A change request with no note parses: whether it has a reason (a comment) is the database's check (#292).
+  expect(parseReview({ verdicts: [{ ...ok, verdict: "request_changes" }], name: "J" }).ok).toBe(true);
 });
 
-test("parseReview: a change request keeps its trimmed track note; an approval's note is dropped", () => {
+test("parseReview: a note on a verdict is dropped; track notes are gone (#292)", () => {
   expect(
     parseReview({
       verdicts: [
@@ -77,7 +71,7 @@ test("parseReview: a change request keeps its trimmed track note; an approval's 
     ok: true,
     value: {
       verdicts: [
-        { songId: S1, versionId: V1, verdict: "request_changes", note: "Vocal at 1:21" },
+        { songId: S1, versionId: V1, verdict: "request_changes" },
         { songId: S2, versionId: V2, verdict: "approve" },
       ],
       note: null,
@@ -93,16 +87,39 @@ test("reviewNoteError: only an empty review; the overall note is optional", () =
   expect(reviewNoteError([{ verdict: "request_changes" }], "")).toBeNull();
 });
 
-test("missingTrackNotes: change requests without a track note, in order", () => {
-  expect(
-    missingTrackNotes([
-      { songId: "a", verdict: "request_changes" },
-      { songId: "b", verdict: "request_changes", note: " fix " },
-      { songId: "c", verdict: "approve" },
-      { songId: "d", verdict: "request_changes", note: "   " },
-    ]),
-  ).toEqual(["a", "d"]);
-  expect(missingTrackNotes([])).toEqual([]);
+test("requestsWithoutReason: change requests with no comment from the reviewer, unless the note says why (#292)", () => {
+  const verdicts = [
+    { songId: "a", verdict: "request_changes" as const },
+    { songId: "b", verdict: "request_changes" as const },
+    { songId: "c", verdict: "approve" as const },
+    { songId: "d", verdict: "request_changes" as const },
+  ];
+  expect(requestsWithoutReason(verdicts, { b: 2, c: 0, d: 0 }, "")).toEqual(["a", "d"]);
+  // Any text in the overall note is the reason for all of them; whitespace isn't.
+  expect(requestsWithoutReason(verdicts, {}, " Bass too loud ")).toEqual([]);
+  expect(requestsWithoutReason(verdicts, {}, " \n ")).toEqual(["a", "b", "d"]);
+  // An approval never needs one.
+  expect(requestsWithoutReason([{ songId: "c", verdict: "approve" }], {}, "")).toEqual([]);
+  expect(requestsWithoutReason([], {}, "")).toEqual([]);
+});
+
+test("comment count phrases", () => {
+  expect(commentsFromYou(1)).toBe("1 comment from you");
+  expect(commentsFromYou(2)).toBe("2 comments from you");
+  expect(openComments(1)).toBe("1 open comment");
+  expect(openComments(3)).toBe("3 open comments");
+  expect(reasonMissing("Overpass")).toBe(
+    "Say what should change: leave a comment on Overpass (it can be for the whole mix), or write it in your note to the studio.",
+  );
+});
+
+test("songIds: the song ids in a refusal's detail, else undefined", () => {
+  expect(songIds(`${S1},${S2}`)).toEqual([S1, S2]);
+  expect(songIds(S1)).toEqual([S1]);
+  expect(songIds("")).toBeUndefined();
+  expect(songIds(null)).toBeUndefined();
+  expect(songIds(undefined)).toBeUndefined();
+  expect(songIds(`${S1},nope`)).toBeUndefined();
 });
 
 test("reviewCounts, reviewSummary and approveAll", () => {
@@ -140,13 +157,10 @@ test("readDraft keeps only picks on a track's current version", () => {
   expect(readDraft(null, {})).toEqual({ picks: {}, note: "" });
   expect(readDraft("{not json", {})).toEqual({ picks: {}, note: "" });
   expect(readDraft(JSON.stringify({ picks: { [S1]: { versionId: V1, verdict: "meh" } } }), { [S1]: V1 }).picks).toEqual({});
-  // A track note comes back with its pick (also on Approve, for Undo), cut to the limit; a non-text note is dropped.
+  // A track note saved before #292 is dropped; the pick stays.
   const withNote = (note: unknown) =>
     readDraft(JSON.stringify({ picks: { [S1]: { versionId: V1, verdict: "request_changes", note } } }), { [S1]: V1 }).picks[S1];
-  expect(withNote("Vocal")).toEqual({ versionId: V1, verdict: "request_changes", note: "Vocal" });
-  expect(withNote("x".repeat(2100))?.note).toHaveLength(2000);
-  expect(withNote(7)).toEqual({ versionId: V1, verdict: "request_changes" });
-  expect(withNote("")).toEqual({ versionId: V1, verdict: "request_changes" });
+  expect(withNote("Vocal")).toEqual({ versionId: V1, verdict: "request_changes" });
   expect(hasDraft({ picks: {}, note: " " })).toBe(false);
   expect(hasDraft({ picks: {}, note: "x" })).toBe(true);
   expect(hasDraft({ picks: { [S1]: { versionId: V1, verdict: "approve" } }, note: "" })).toBe(true);
@@ -216,36 +230,6 @@ test("endSentence never doubles a full stop", () => {
   expect(endSentence("Hi!")).toBe("Hi!");
 });
 
-test("noteParts: times in a note, and what isn't one", () => {
-  expect(noteParts("Vocal buried at 1:21 and (3:02).")).toEqual([
-    { text: "Vocal buried at " },
-    { text: "1:21", ms: 81_000 },
-    { text: " and (" },
-    { text: "3:02", ms: 182_000 },
-    { text: ")." },
-  ]);
-  expect(noteParts("1:02:03")).toEqual([{ text: "1:02:03", ms: 3_723_000 }]);
-  expect(noteParts("0:00")).toEqual([{ text: "0:00", ms: 0 }]);
-  expect(noteParts("12:30")).toEqual([{ text: "12:30", ms: 750_000 }]);
-  // Not times: a seconds field past 59, one digit of seconds, glued to letters, a ratio, a clock with am/pm.
-  for (const t of ["1:60", "2:1", "v1:21", "1:21am", "3:2:1", "1:21:", "16:9x"]) expect(noteParts(t)).toEqual([{ text: t }]);
-  expect(noteParts("1:61:00")).toEqual([{ text: "1:61:00" }]);
-  // Past the track's end stays text.
-  expect(noteParts("at 4:13", 252_000)).toEqual([{ text: "at 4:13" }]);
-  expect(noteParts("at 4:12", 252_000)).toEqual([{ text: "at " }, { text: "4:12", ms: 252_000 }]);
-  expect(noteParts("")).toEqual([]);
-  expect(noteParts("no times")).toEqual([{ text: "no times" }]);
-});
-
-test("insertTime: at the cursor, spaced from the words around it", () => {
-  expect(insertTime("", 0, "1:21")).toEqual({ note: "1:21", cursor: 4 });
-  expect(insertTime("Vocal at", 8, "1:21")).toEqual({ note: "Vocal at 1:21", cursor: 13 });
-  expect(insertTime("Vocal at ", 9, "1:21")).toEqual({ note: "Vocal at 1:21", cursor: 13 });
-  expect(insertTime("buried", 0, "1:21")).toEqual({ note: "1:21 buried", cursor: 4 });
-  expect(insertTime("ab", 1, "0:05")).toEqual({ note: "a 0:05 b", cursor: 6 });
-  expect(insertTime("a  b", 2, "0:05")).toEqual({ note: "a 0:05 b", cursor: 6 });
-});
-
 test("startAt: ?t= in whole seconds", () => {
   expect(startAt("81")).toBe(81_000);
   expect(startAt(undefined)).toBeNull();
@@ -281,10 +265,6 @@ test("parseRecordedReview: the client's review plus how it arrived (#178)", () =
   // A `name` field can't stand in for the client's name.
   expect(parseRecordedReview({ verdicts, name: "J.M." })).toEqual({ ok: false, error: "Enter your client's name." });
   // The client's review rules still hold.
-  expect(parseRecordedReview({ verdicts: [{ songId: S2, versionId: V2, verdict: "request_changes" }], clientName: "J.M." })).toEqual({
-    ok: false,
-    error: TRACK_NOTE_MISSING,
-  });
   expect(parseRecordedReview({ verdicts: [], clientName: "J.M." })).toEqual({ ok: false, error: EMPTY_REVIEW });
   expect(parseRecordedReview(null)).toEqual({ ok: false, error: "Enter your client's name." });
 });

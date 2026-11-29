@@ -24,6 +24,15 @@ import {
 /** Fired on `window` when the studio makes a version current (#90), for the parts of the page outside the player. */
 export const CURRENT_VERSION_EVENT = "mixdown:current-version";
 export type CurrentVersionChange = { songId: string; versionNumber: number };
+/**
+ * Fired on `window` whenever this song's comments change here (posted, deleted, resolved, reopened), with counts per
+ * version: the viewer's own (`mine`, for Request changes on the review sheet, #292) and the open ones (`open`, the
+ * studio's fix list). Posting doesn't re-render the page (#72), so the sheets outside the player hear it this way.
+ */
+export const COMMENT_COUNTS_EVENT = "mixdown:comment-counts";
+export type CommentCounts = { songId: string; mine: Record<string, number>; open: Record<string, number> };
+/** Marks the comment box, so the review sheet can send the reviewer there to say what should change (#292). */
+export const COMPOSER_ATTR = "data-comment-composer";
 /** Opens a track's Manage versions dialog (#138) from the version picker, which sits in the player, not with the dialog. */
 export const MANAGE_VERSIONS_EVENT = "mixdown:manage-versions";
 
@@ -185,6 +194,17 @@ export function MixReview({
     Object.fromEntries(Object.entries(initial).map(([id, cs]) => [id, cs.toSorted(byTimeline)])),
   );
   const allComments = byVersion[mix.id] ?? [];
+  // Comment counts per version for the sheets outside the player (#292). Sent on every change, including the first render.
+  useEffect(() => {
+    const count = (keep: (c: CommentRow) => boolean) =>
+      Object.fromEntries(Object.entries(byVersion).map(([id, cs]) => [id, cs.filter(keep).length]));
+    const detail: CommentCounts = {
+      songId,
+      mine: count((c) => commenter.id !== null && c.author_user_id === commenter.id),
+      open: count((c) => c.resolved_at === null),
+    };
+    window.dispatchEvent(new CustomEvent<CommentCounts>(COMMENT_COUNTS_EVENT, { detail }));
+  }, [byVersion, commenter.id, songId]);
   // "Show resolved" (#115): on by default; off hides resolved comments and their pins for this page view.
   const [showResolved, setShowResolved] = useState(true);
   const comments = showResolved ? allComments : allComments.filter((c) => c.resolved_at === null);
@@ -528,6 +548,7 @@ export function MixReview({
             <textarea
               ref={textRef}
               id={ids.text}
+              {...{ [COMPOSER_ATTR]: "" }}
               aria-label="Comment"
               aria-describedby={drafting ? ids.hint : undefined}
               rows={drafting ? 3 : 1}
@@ -568,7 +589,7 @@ export function MixReview({
 
       {between && <PlayheadContext value={playhead}>{between}</PlayheadContext>}
 
-      <Card aria-label="Comments">
+      <Card aria-label="Comments" id="comments" className="scroll-mt-4">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-heading font-semibold">
             Comments {comments.length > 0 && <span className="font-normal text-subtle">{comments.length}</span>}

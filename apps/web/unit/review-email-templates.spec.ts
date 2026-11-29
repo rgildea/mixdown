@@ -2,6 +2,7 @@
 import { expect, test } from "@playwright/test";
 import {
   approvedSubject,
+  trackUrl,
   renderProjectApprovedEmail,
   renderReviewEmail,
   reviewCountsLine,
@@ -11,12 +12,13 @@ import {
   type EmailVerdict,
 } from "../src/lib/email-templates";
 
-const v = (n: number, verdict: EmailVerdict["verdict"], note: string | null = null): EmailVerdict => ({
+const v = (n: number, verdict: EmailVerdict["verdict"], open = 0): EmailVerdict => ({
   n,
+  song_id: `71000000-0000-4000-8000-00000000000${n}`,
   title: ["Headlights", "Overpass", "Low tide", "Last exit"][n - 1],
   version_number: n + 1,
   verdict,
-  note,
+  open_comments: open,
 });
 const review = (over: Partial<EmailReview> = {}): EmailReview => ({
   display_name: "J.M.",
@@ -25,7 +27,7 @@ const review = (over: Partial<EmailReview> = {}): EmailReview => ({
   recorder: null,
   arrived_via: null,
   track_count: 4,
-  verdicts: [v(2, "request_changes", "Vocal up in the last chorus."), v(1, "approve")],
+  verdicts: [v(2, "request_changes", 2), v(1, "approve")],
   tracks: null,
   ...over,
 });
@@ -50,14 +52,14 @@ test("reviewCountsLine counts against the project's tracks, and a single reads p
 
 test("subjects: a client's review, a recorded one, and all approved", () => {
   expect(reviewSubject("Night drive", review())).toBe("Night drive: J.M. approved 1, requested changes on 1");
-  expect(reviewSubject("Night drive", review({ recorder: "A.L.", verdicts: [v(2, "request_changes", "x")] }))).toBe(
+  expect(reviewSubject("Night drive", review({ recorder: "A.L.", verdicts: [v(2, "request_changes")] }))).toBe(
     "Night drive: review recorded for J.M. (requested changes on 1)",
   );
   expect(approvedSubject("Night drive", 4)).toBe("Night drive: all 4 tracks approved");
   expect(approvedSubject("Single", 1)).toBe("Single is approved");
 });
 
-test("a review email lists the verdicts in track order with their notes, and the review's note", () => {
+test("a review email lists the verdicts in track order, each change request with its open comments and a link, and the review's note", () => {
   const mail = renderReviewEmail(group(review()), URL);
   expect(mail.subject).toBe("Night drive: J.M. approved 1, requested changes on 1");
   const lines = mail.text.split("\n");
@@ -65,7 +67,12 @@ test("a review email lists the verdicts in track order with their notes, and the
   expect(lines).toContain("Approved 1 of 4 tracks, requested changes on 1");
   expect(lines).toContain("J.M.'s note:");
   expect(mail.text.indexOf("01 Headlights v2 · Approved")).toBeLessThan(mail.text.indexOf("02 Overpass v3 · Changes requested"));
-  expect(lines).toContain("Vocal up in the last chorus.");
+  expect(lines).toContain(`2 open comments: ${URL}?song=71000000-0000-4000-8000-000000000002#comments`);
+  expect(mail.html).toContain("2 open comments · ");
+  expect(mail.html).toContain(`href="${URL}?song=71000000-0000-4000-8000-000000000002#comments"`);
+  expect(mail.html).toContain(">Open Overpass</a>");
+  // An approval has no comment line.
+  expect(mail.text).not.toContain("?song=71000000-0000-4000-8000-000000000001");
   expect(mail.text).toContain(URL);
   expect(mail.html).toContain(`href="${URL}"`);
   expect(mail.text).toContain("member of R.G. Productions");
@@ -93,13 +100,12 @@ test("every client-written value is escaped, and long notes are cut", () => {
     {
       project_title: `<b>Night</b> & "drive"`,
       studio: "<i>S</i>",
-      review: review({ display_name: "<J>", note: "x".repeat(900), verdicts: [v(1, "request_changes", "<script>")] }),
+      review: review({ display_name: "<J>", note: "x".repeat(900), verdicts: [v(1, "request_changes")] }),
     },
     URL,
   );
-  expect(mail.html).not.toMatch(/<b>Night|<i>S|<J>|<script>/);
+  expect(mail.html).not.toMatch(/<b>Night|<i>S|<J>/);
   expect(mail.html).toContain("&lt;b&gt;Night&lt;/b&gt; &amp; &quot;drive&quot;");
-  expect(mail.html).toContain("&lt;script&gt;");
   expect(mail.text).toContain(`${"x".repeat(499)}…`);
   expect(mail.text).not.toContain("x".repeat(501));
 });
@@ -134,13 +140,25 @@ test("the all-approved email keeps the completing review's change requests (appr
     { n: 1, title: "Headlights", version_number: 2, approved_by: "K.L.", recorder: null },
     { n: 2, title: "Overpass", version_number: 3, approved_by: "J.M.", recorder: null },
   ];
-  const verdicts = [v(2, "approve"), v(1, "request_changes", "Hats a bit harsh.")];
+  const verdicts = [v(2, "approve"), v(1, "request_changes", 1)];
   const mail = renderProjectApprovedEmail(group(review({ tracks, verdicts, track_count: 2 })), URL);
   expect(mail.text).toContain("J.M. also requested changes:");
   expect(mail.text).toContain("01 Headlights v2 · Changes requested");
-  expect(mail.text).toContain("Hats a bit harsh.");
+  expect(mail.text).toContain(`1 open comment: ${URL}?song=71000000-0000-4000-8000-000000000001#comments`);
   expect(mail.html).toContain("J.M. also requested changes");
   // Without change requests there's no such section.
   expect(renderProjectApprovedEmail(group(review({ tracks, verdicts: [v(2, "approve")] })), URL).text).not.toContain("also requested");
 });
 
+
+test("change request lines: none, one and many open comments (#292)", () => {
+  const text = (open: number) => renderReviewEmail(group(review({ verdicts: [v(1, "request_changes", open)] })), URL).text;
+  expect(text(0)).toContain("No open comments: ");
+  expect(text(1)).toContain("1 open comment: ");
+  expect(text(5)).toContain("5 open comments: ");
+});
+
+test("trackUrl selects the track on the project page and opens its comments", () => {
+  expect(trackUrl("https://x.test/projects/p", "s1")).toBe("https://x.test/projects/p?song=s1#comments");
+  expect(trackUrl("https://x.test/projects/p?a=1", "s 1")).toBe("https://x.test/projects/p?a=1&song=s%201#comments");
+});

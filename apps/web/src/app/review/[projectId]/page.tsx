@@ -52,12 +52,18 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   const audioUrl = mix ? await presignPlayback(mix.object_key) : null;
   const comments = song && mix ? await getSongComments(song.id) : {};
 
-  const [reviewStatus, membership, commenter] = await Promise.all([
+  const currentIds = tracks.flatMap((t) => (t.current_version_id ? [t.current_version_id] : []));
+  const [reviewStatus, membership, commenter, own] = await Promise.all([
     getReviewStatus(project.id),
     supabase.from("workspace_members").select("user_id").eq("workspace_id", project.workspace_id).eq("user_id", user.id).maybeSingle(),
     getCommenter(user),
+    // The reviewer's own comments on each track's current version (#292): Request changes needs one, or the note.
+    supabase.from("comments").select("song_id").eq("author_user_id", user.id).in("version_id", currentIds),
   ]);
   if (membership.error) throw membership.error;
+  if (own.error) throw own.error;
+  const myComments: Record<string, number> = {};
+  for (const c of own.data) myComments[c.song_id] = (myComments[c.song_id] ?? 0) + 1;
 
   // The track sheet with the client's review (#93, mockup A), between the player and the comments. On a single there's
   // no sheet, only the review card.
@@ -68,6 +74,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
       canReview={!membership.data}
       initialStatus={reviewStatus}
       initialName={commenter.name}
+      myComments={myComments}
       tracks={tracks.map((t) => {
         const cur = currentVersion(t.mix_versions, t.current_version_id);
         return {
