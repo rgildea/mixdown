@@ -494,6 +494,7 @@ test("switching while playing has no gap and the playhead stays put; a version h
     expect(samples.every((s) => s.audible >= 1)).toBe(true);
     expect(Math.min(...samples.map((s) => s.at))).toBeGreaterThan(before - 0.2);
     expect(await audibleNow(page)).toBe(1);
+    await expect(page.locator("audio")).toHaveCount(1); // one player on screen, never two
   }
   expect(signs).toBe(1);
   expect(await heldElements(page)).toBe(2);

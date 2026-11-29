@@ -392,11 +392,11 @@ export class PlaybackDeck {
     this.recent = pushRecent(this.recent, entry.versionId);
     this.failed = false;
     const cut = !fade || !this.canFade(from.el) || !this.canFade(entry.el);
-    if (cut) this.finishSwap(entry, from);
+    if (cut) this.finishSwap(from);
     else {
       this.level(from.el, 0, FADE_S);
       this.level(entry.el, 1, FADE_S);
-      setTimeout(() => this.finishSwap(entry, from), FADE_S * 1000 + 15);
+      setTimeout(() => this.finishSwap(from), FADE_S * 1000 + 15);
     }
     if (from.versionId === entry.versionId) this.lastRefresh = Date.now();
     this.evict();
@@ -405,16 +405,22 @@ export class PlaybackDeck {
   }
 
   /** Puts the new element on screen and stops the old one (taking it out of the page would pause it anyway). */
-  private finishSwap(entry: Entry, from: Entry) {
-    if (this.active !== entry) return; // switched back during the fade: leave both where they are
-    if (from !== this.active) from.el.pause();
+  private finishSwap(from: Entry) {
+    // Whatever is audible now goes on screen: `entry`, or a later swap's element if one committed during the fade
+    // (then that swap's own finishSwap may find its `from` already gone, and only appends if nothing is shown).
+    const shown = this.active;
+    if (from !== shown) from.el.pause();
     const focused = document.activeElement === from.el;
-    entry.el.setAttribute("aria-label", from.el.getAttribute("aria-label") ?? "");
-    if (from.el.isConnected) from.el.replaceWith(entry.el);
-    else if (!entry.el.isConnected) this.slot.append(entry.el);
-    if (focused) entry.el.focus();
-    // The old element of the same version (a re-sign): nothing else will use it.
-    if (from.versionId === entry.versionId && this.entries.get(from.versionId) !== from) this.release(from);
+    if (from.el.isConnected && from !== shown) {
+      if (shown.el.isConnected) from.el.remove();
+      else {
+        shown.el.setAttribute("aria-label", from.el.getAttribute("aria-label") ?? "");
+        from.el.replaceWith(shown.el);
+      }
+    } else if (!shown.el.isConnected) this.slot.append(shown.el);
+    if (focused && from !== shown) shown.el.focus();
+    // An element no longer held for its version (the old one after a re-sign): nothing else will use it.
+    if (from !== shown && this.entries.get(from.versionId) !== from) this.release(from);
     this.emit();
   }
 
