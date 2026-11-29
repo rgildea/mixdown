@@ -20,6 +20,17 @@ function sendFile(req, res, f, record) {
 const safe = (base, p) => { let d; try { d = decodeURIComponent(p); } catch { return null; } const f = path.join(base, path.normalize(d).replace(/^([/\\]|\.\.)+/, "")); return f.startsWith(base) ? f : null; };
 http.createServer((req, res) => {
   const p = new URL(req.url, "http://x").pathname;
+  if (p === "/results" && req.method === "POST") { // "Save results to the Mac" on the probe page
+    let body = ""; req.setEncoding("utf8"); req.on("data", (c) => { body += c; if (body.length > 1e6) req.destroy(); });
+    req.on("end", () => {
+      try { JSON.parse(body); } catch { res.writeHead(400); res.end("not JSON"); return; }
+      const ua = req.headers["user-agent"] || "", who = /iPhone|iPad/.test(ua) ? "ios" : /Firefox/.test(ua) ? "firefox" : /Chrome/.test(ua) ? "chrome" : /Safari/.test(ua) ? "safari" : "browser";
+      fs.mkdirSync(path.join(here, "results"), { recursive: true });
+      const f = path.join("results", `device-${who}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
+      fs.writeFileSync(path.join(here, f), body); console.log("saved " + f); res.end(f);
+    });
+    return;
+  }
   if (p === "/") return sendFile(req, res, path.join(here, "probe.html"));
   if (p.startsWith("/vendor/")) return sendFile(req, res, safe(path.join(here, "node_modules/libflacjs/dist"), p.slice(8)));
   if (/^\/[\w-]+\.(js|html)$/.test(p)) return sendFile(req, res, path.join(here, p.slice(1)));
