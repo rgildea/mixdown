@@ -76,6 +76,12 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   // A is the open track, so focus goes to the note to the studio (the other place to say it).
   await expect(reviewCard(g1.page).getByLabel(/Note to the studio/)).toBeFocused();
   await expect(reviewCard(g1.page).getByLabel(/Note to the studio/)).toHaveAttribute("aria-invalid", "true");
+  // Switching B to Approve takes the red away; back on Request changes, its hint starts grey again.
+  await pick(g1.page, b, "Approve").click();
+  await expect(reviewCard(g1.page).getByLabel(/Note to the studio/)).not.toHaveAttribute("aria-invalid", "true");
+  await pick(g1.page, b, "Request changes").click();
+  await expect(reviewCard(g1.page).getByLabel(/Note to the studio/)).not.toHaveAttribute("aria-invalid", "true");
+  await expect(why.locator("p")).not.toHaveClass(/text-danger/);
   // On B itself, Submit sends the reviewer to the comment box.
   await row(g1.page, b).getByRole("link", { name: b }).click();
   await expect(row(g1.page, b)).toHaveAttribute("aria-current", "true");
@@ -126,6 +132,23 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await adminAddVersion(DEV, songB, 2);
   await page.reload();
   await expect(sheet(page).getByRole("row", { name: b, exact: true }).getByTestId("track-status")).toHaveText("In review");
+  // OPEN CMTS follows Make current, which doesn't refresh the page: the studio comments on v2, makes v1 current (its
+  // one comment is resolved), then v2 again. J.M.'s request was on v1, so it shows only after a refresh with v1 current.
+  await rowB.getByRole("link", { name: b }).click();
+  await expect(rowB).toHaveAttribute("aria-current", "true");
+  await comment(page, "Check the bass on v2.", "");
+  await expect(rowB).toContainText("1 open");
+  await page.getByRole("button", { name: /^Mix version/ }).click();
+  await page.getByRole("listbox", { name: "Mix version" }).getByRole("option", { name: /^v1\b/ }).click();
+  await page.getByRole("button", { name: "Make v1 current" }).click();
+  await expect(rowB.getByRole("cell").nth(3)).toHaveText("v1");
+  await expect(rowB).not.toContainText("1 open");
+  await expect(requestsB).toHaveCount(0);
+  await page.getByRole("button", { name: /^Mix version/ }).click();
+  await page.getByRole("listbox", { name: "Mix version" }).getByRole("option", { name: /^v2\b/ }).click();
+  await page.getByRole("button", { name: "Make v2 current" }).click();
+  await expect(rowB.getByRole("cell").nth(3)).toHaveText("v2");
+  await expect(rowB).toContainText("1 open");
 
   // Guest 2: Approve all. A is already approved, so theirs is "also approved".
   const g2 = await clientPage(browser);

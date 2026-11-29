@@ -286,7 +286,10 @@ function TrackRow({
 }) {
   const { uploadButton, menu, status, hidden } = useTrackActions({ projectId, songId: t.id, title: t.title, ...t.actions });
   const version = useCurrentVersion(t.id, t.version);
-  const open = useOpenComments(t.id, t.currentVersionId, t.openComments);
+  // OPEN CMTS and the change requests follow Make current (#90), which doesn't re-render the page: requests are on the
+  // server's current version, so they hide while another version is current here, until fresh data says otherwise.
+  const { versionId: liveVersion, open } = useOpenComments(t.id, t.currentVersionId, t.openComments);
+  const requestsShown = t.requests.length > 0 && liveVersion === t.currentVersionId;
   const sortable = useSortable({ id: t.id });
   const { setNodeRef, transform, transition, isDragging } = sortable;
   // Cells carry the slide (not the <tbody>: every browser transforms table cells).
@@ -353,8 +356,8 @@ function TrackRow({
         <td className="px-4 py-2.5 max-sm:hidden" data-testid="track-status">
           <span className="flex flex-wrap items-center gap-1.5">{t.status}</span>
         </td>
-        <td className={cx("px-4 py-2.5 font-mono text-sm max-sm:hidden", open > 0 ? "font-medium text-accent-text" : "text-subtle")}>
-          {t.currentVersionId ? (open > 0 ? `${open} open` : 0) : ""}
+        <td className={cx("px-4 py-2.5 font-mono text-sm max-sm:hidden", open ? "font-medium text-accent-text" : "text-subtle")}>
+          {liveVersion ? (open === null ? "—" : open > 0 ? `${open} open` : 0) : ""}
         </td>
         <td className="py-2.5 pr-3">
           <div className="flex items-center justify-end gap-1">
@@ -364,7 +367,7 @@ function TrackRow({
           {hidden}
         </td>
       </tr>
-      {t.requests.length > 0 && (
+      {requestsShown && (
         // Who asked for changes on this version, and a link to the open comments that say what (#292).
         <tr
           aria-label={`Change requests on ${t.title}`}

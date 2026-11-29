@@ -194,11 +194,16 @@ export function ReviewSheet({
   const [undo, setUndo] = useState<Draft["picks"] | null>(null);
   const pick = (id: string, v: Verdict | undefined) => {
     setUndo(null);
+    if (v !== "request_changes") forget([id]);
     setPicks({ ...picks, [id]: v });
   };
-  // Tracks marked Request changes that had no reason on Submit; red until they get one (a comment or the note).
+  // Tracks marked Request changes that had no reason on Submit; red until they get one (a comment or the note), or
+  // stop being Request changes (Approve, Approve all, cleared). Switched back later, the hint starts grey again.
   const [missing, setMissing] = useState<Set<string>>(new Set());
-  const unexplained = (id: string) => missing.has(id) && !(commented[id] > 0) && !draft.note.trim();
+  const forget = (ids: string[]) =>
+    setMissing((m) => (ids.some((id) => m.has(id)) ? new Set([...m].filter((id) => !ids.includes(id))) : m));
+  const unexplained = (id: string) =>
+    missing.has(id) && picks[id] === "request_changes" && !(commented[id] > 0) && !draft.note.trim();
 
   const [sent, setSent] = useState<string | null>(null); // the name it went out under, once submitted
   const [error, setError] = useState<string | null>(null);
@@ -325,6 +330,7 @@ export function ReviewSheet({
         type="button"
         onClick={() => {
           setUndo(draft.picks);
+          setMissing(new Set());
           setPicks(approveAll(reviewable, picks));
         }}
         disabled={!canApproveAll(reviewable, picks)}

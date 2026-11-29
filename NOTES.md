@@ -1591,6 +1591,13 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
 - **Chose without asking:** the record dialog (no mockup) drops its track note box for one line ("Write what they asked
   for in their note below, or comment on … first"). The `?t=` link from times in a track note has nothing left to link
   from; `startAt` stays for now (harmless) and could go in a cleanup.
+- **Review (PR #294), lows 1–3 fixed at RG's ask:** (1) the note box stayed red after a track with no reason was
+  switched to Approve: a reason now counts as missing only while the track is still Request changes. (2) OPEN CMTS and
+  the change-request line kept counting the old version after Make current (no refresh): the event now carries the
+  version id, the player re-sends its counts on Make current, and the request line hides while another version is
+  current here (it's about the server's current version). (3) Counts came from comment rows, which PostgREST caps at
+  `max_rows` (1000): now counted by the database (`mix_versions` with two filtered `comments(count)` embeds). Low 4
+  (the old build meets the new functions for the minutes between migration and deploy) is accepted: test data.
 
 ### #288 Reorder rework: lift and placeholder with dnd-kit (2026-11-28)
 - **Asked (RG, Sprint 6 run-through on his phone):** drag to reorder tracks and versions was hard to use on mobile and

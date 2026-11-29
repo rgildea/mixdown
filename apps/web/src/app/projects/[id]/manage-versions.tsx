@@ -191,7 +191,7 @@ export function ManageVersionsDialog({
         const v = byId.get(current);
         if (v) {
           window.dispatchEvent(
-            new CustomEvent<CurrentVersionChange>(CURRENT_VERSION_EVENT, { detail: { songId, versionNumber: v.version_number } }),
+            new CustomEvent<CurrentVersionChange>(CURRENT_VERSION_EVENT, { detail: { songId, versionId: v.id, versionNumber: v.version_number } }),
           );
         }
       }

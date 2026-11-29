@@ -9,7 +9,7 @@ import { pickStudioTrack, sortTracks, trackCount, trackHref } from "@/lib/projec
 import { getSessionUser } from "@/lib/auth";
 import { presignPlayback } from "@/lib/r2";
 import { MixCard } from "@/components/mix-card";
-import { getCommenter, getSongComments } from "@/lib/comments";
+import { getCommenter, getCurrentVersionCommentCounts, getSongComments } from "@/lib/comments";
 import { StudioSheet } from "./studio-sheet";
 import { TrackTitle } from "./track-title";
 import { ManageVersionsDialog } from "./manage-versions";
@@ -77,7 +77,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   // And the comments on each track's current version (#292): open ones are the studio's fix list; the viewer's own are
   // what a recorded Request changes can point to.
   const currentIds = tracks.flatMap((t) => (t.current_version_id ? [t.current_version_id] : []));
-  const [statusRows, submitted, onCurrent] = await Promise.all([
+  const [statusRows, submitted, counts] = await Promise.all([
     getReviewStatus(project.id),
     supabase
       .from("review_submissions")
@@ -86,12 +86,10 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
       .limit(REVIEWS_SHOWN),
-    supabase.from("comments").select("song_id, author_user_id, resolved_at").in("version_id", currentIds),
+    getSessionUser().then((u) => getCurrentVersionCommentCounts(currentIds, u?.id ?? null)),
   ]);
   if (submitted.error) throw submitted.error;
-  if (onCurrent.error) throw onCurrent.error;
-  const openOf = new Map<string, number>();
-  for (const c of onCurrent.data) if (c.resolved_at === null) openOf.set(c.song_id, (openOf.get(c.song_id) ?? 0) + 1);
+  const openOf = new Map(Object.entries(counts.open));
   const statusOf = new Map(statusRows.map((r) => [r.song_id, trackStatus(r)]));
   const requestsOf = new Map(statusRows.map((r) => [r.song_id, r.requests ?? []]));
   const approvalsOf = new Map(statusRows.map((r) => [r.song_id, r.live_approvals ?? []]));
@@ -119,8 +117,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     const cur = currentVersion(t.mix_versions, t.current_version_id);
     return cur ? [{ id: t.id, title: t.title, versionId: cur.id, versionNumber: cur.version_number }] : [];
   });
-  const myComments: Record<string, number> = {};
-  for (const c of onCurrent.data) if (user && c.author_user_id === user.id) myComments[c.song_id] = (myComments[c.song_id] ?? 0) + 1;
+  const myComments = counts.mine;
   const trackIds = tracks.map((t) => t.id);
   // Who recorded each review (#178), named as project_review_status names recorders to members (recorder_label), so the
   // notes and the STATUS column agree: this user's own profile name ("Studio" if blank). Another member's name isn't
