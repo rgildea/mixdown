@@ -1750,3 +1750,14 @@ story template. Left out: #295 data saver, #226 facelift, #190, #191.
   it never needed a URL; the test now reloads on v1 first. That's the new behaviour, not a bug.
 - **Not verified:** iOS Safari and Android Chrome (no devices here). iOS may refuse to start an element the listener never
   pressed play on; the deck then falls back to the old one-element swap (gap, but it plays). Needs RG's phone check.
+
+### 2026-11-29: #125 WAV header parser unit tests
+- **Asked (Ryan):** pick up the next Sprint 7 story (#310 last). #125 is next in the kickoff order; a chore, no UI.
+- **Built:** `readWavFormat` (and its `WavFormat` type) exported from `src/lib/scan-audio.ts`, no behaviour change.
+  `unit/read-wav-format.spec.ts` builds WAVs chunk by chunk and covers fmt after bext/LIST/JUNK, odd-sized chunks and their
+  pad byte, long fmt chunks, chunks after data, 8/16/24/32-bit int, 32/64-bit float, WAVE_FORMAT_EXTENSIBLE (PCM, float,
+  compressed, cut short), streamed/oversized data sizes, partial last frames, and 21 headers it must refuse (non-RIFF,
+  RIFX, AVI, truncated, data before fmt, ADPCM, bad block align, 0 channels/rate…).
+- **Checked the tests can fail:** removing the pad byte, the EXTENSIBLE lookup, the data-before-fmt check, the streamed
+  size-0 rule, the frame trim, the block-align check or the rate check each fails at least one test.
+- **AI got wrong:** nothing found.
