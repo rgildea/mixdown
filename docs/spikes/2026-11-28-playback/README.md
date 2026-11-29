@@ -176,17 +176,18 @@ smaller files don't change that design.
   and that conflicts with lossless-by-default; gating downloads would mean the data saver is what clients stream until
   the engineer unlocks lossless. Leave to #92/#94.
 
-## Stories this implies (proposed; nothing filed or changed yet)
-1. **#227 rewritten:** "Show what's playing: Lossless / 24-bit preview / codec" (label in the player, uses `mime_type`
-   and the new `playback_kind`). Drops `blocked`. Still `needs-design`.
-2. **#24 updated:** AIFF gets the browser FLAC copy (encoder from this spike, dense seek table, MD5 check, float preview
-   with clip count); WAV, FLAC, MP3, AAC, M4A play as uploaded; ADR 0003/0010 amended. Its "Blocked by #227" can go: the
-   copy is part of #24, the label is #227.
-3. **New, `later` p2:** "Data saver: switch to a lossy copy when lossless playback stalls" (AAC/Opus ~256k, labelled,
+## Stories this implies (filed 2026-11-29, after RG chose option A)
+1. **#227 rewritten:** "Show what's playing: Lossless, 24-bit preview, or the codec" (label in the player, uses
+   `mime_type` and the new `playback_kind`). `blocked` removed. Still `needs-design`.
+2. **#24 updated:** AIFF gets the browser FLAC copy (encoder from this spike, dense seek table, MD5 checks, 24-bit
+   preview above 24 bits with clip count); WAV, FLAC, MP3, AAC, M4A play as uploaded; ADR 0003/0010 amended when built.
+   No longer blocked by #227.
+3. **#295, `later` p2:** "Data saver: switch to a lossy copy when lossless playback stalls" (AAC/Opus ~256k, labelled,
    who-encodes decided there; ties to #92/#94/#143).
-4. **#159** unchanged (gapless switching); note that FLAC seeks cost ~2× WAV's.
-5. **Before 2 and 1 are built:** RG runs the probe on iPhone Safari, desktop Safari and Firefox (below) and on one real
-   WAV, and pastes the results into #156.
+4. **#159:** unchanged in scope; the spike's switching numbers were added as a comment (FLAC seeks cost ~2× WAV's).
+5. **Still a precondition, though nothing is blocked on another story:** before #24 or #227 is built, RG runs the probe
+   on iPhone Safari, desktop Safari and Firefox (below) and on one real WAV, and pastes the results into #156. #24's
+   Done when lists it.
 
 ## Run the probe (5 minutes, on RG's Mac)
 ```
