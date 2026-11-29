@@ -346,6 +346,7 @@ async function quickSwitchThatFails(page: Page, hold: (route: Route) => Promise<
   await uploadVersion(page, 3, "third mix.wav", 5);
   await expect(mixRegion(page)).toContainText("third mix.wav", { timeout: 30_000 });
   await choose(page, 1);
+  await page.reload(); // ?v=1: a fresh page holds only v1's audio, so v3 needs a URL (#159 keeps the last one heard)
   await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(4, 0);
   await seekTo(page, 3);
   await page.route(/127\.0\.0\.1:55340\/.*\/v2-/, hold);
@@ -384,6 +385,205 @@ test("a quick second switch that fails goes back to the first, which still finis
   const name = page.getByLabel("Your name");
   if (await name.isVisible()) await name.fill("R.G.");
   await expect(page.getByRole("button", { name: "Post comment" })).toBeEnabled();
+});
+
+// --- Seamless switching (#159) ---
+
+/** From now on, only the page's current audio elements count (a player re-mounted by an upload leaves its old one). */
+const resetRecorded = (page: Page) =>
+  page.evaluate(() => ((window as unknown as { __audios: Set<HTMLAudioElement> }).__audios = new Set(document.querySelectorAll("audio"))));
+
+/** Records every audio element the page plays or creates, so a test can see the ones that aren't on screen. */
+async function recordAudioElements(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __audios: Set<HTMLAudioElement> };
+    w.__audios = new Set();
+    // The server-rendered ones too (parsed from HTML, not created), as they reach the page.
+    new MutationObserver(() => document.querySelectorAll("audio").forEach((a) => w.__audios.add(a))).observe(document, {
+      childList: true,
+      subtree: true,
+    });
+    const create = Document.prototype.createElement;
+    Document.prototype.createElement = function (this: Document, tag: string, opts?: ElementCreationOptions) {
+      const el = create.call(this, tag, opts);
+      if (el instanceof HTMLAudioElement) w.__audios.add(el);
+      return el;
+    } as typeof Document.prototype.createElement;
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+      if (this instanceof HTMLAudioElement) w.__audios.add(this);
+      return play.call(this);
+    };
+  });
+}
+
+type Sample = { at: number; left: number; audible: number };
+/** Every 10 ms: the on-screen element's time, the playhead's left (%), and how many elements are making sound. */
+async function startSampling(page: Page) {
+  await page.evaluate(() => {
+    const w = window as unknown as { __audios: Set<HTMLAudioElement>; __samples: Sample[]; __sampler: number };
+    w.__samples = [];
+    w.__sampler = window.setInterval(() => {
+      const a = document.querySelector("audio");
+      const playhead = document.querySelector<HTMLElement>('[data-testid="playhead"]');
+      if (!a || !playhead) return;
+      const audible = [...w.__audios].filter((e) => !e.paused && e.readyState >= 3 && e.volume > 0).length;
+      w.__samples.push({ at: a.currentTime, left: parseFloat(playhead.style.left), audible });
+    }, 10);
+  });
+}
+async function stopSampling(page: Page): Promise<Sample[]> {
+  return page.evaluate(() => {
+    const w = window as unknown as { __samples: Sample[]; __sampler: number };
+    clearInterval(w.__sampler);
+    return w.__samples;
+  });
+}
+/** The elements holding audio: a released one has no src. */
+const heldElements = (page: Page) =>
+  page.evaluate(() => [...(window as unknown as { __audios: Set<HTMLAudioElement> }).__audios].filter((a) => a.getAttribute("src")).length);
+const audibleNow = (page: Page) =>
+  page.evaluate(() => [...(window as unknown as { __audios: Set<HTMLAudioElement> }).__audios].filter((a) => !a.paused && a.volume > 0).length);
+
+test("switching while playing has no gap and the playhead stays put; a version heard before is reused (#159)", async ({ page }) => {
+  await recordAudioElements(page);
+  await songWithV1(page, `Seamless ${Date.now()}`, 40);
+  await uploadVersion(page, 2, "second mix.wav", 45);
+  await expect(mixRegion(page)).toContainText("second mix.wav", { timeout: 30_000 });
+  await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(45, 0);
+  await expect(page.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
+  // Silent test files: no loudness matching, so fades are on `volume`, which the samples below can see.
+  await expect(page.getByTestId("match-loudness")).toHaveCount(0);
+  await resetRecorded(page);
+  await page.evaluate(() => ((window as unknown as { marker: number }).marker = 1)); // gone if the page reloads
+  await seekTo(page, 20);
+  await page.locator("audio").evaluate((a: HTMLAudioElement) => a.play());
+  await expect.poll(async () => (await audioState(page)).at).toBeGreaterThan(20.3);
+  const v2El = await page.locator("audio").elementHandle();
+
+  let signs = 0;
+  page.on("request", (r) => /\/api\/mixes\/[0-9a-f-]{36}\/playback$/.test(r.url()) && signs++);
+  // Switch to v1, a version the page hasn't loaded: v2 plays on until v1 is ready at the same time.
+  await startSampling(page);
+  await choose(page, 1);
+  await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(40, 0);
+  await page.waitForTimeout(300);
+  let samples = await stopSampling(page);
+  expect(signs).toBe(1);
+  expect(samples.length).toBeGreaterThan(10);
+  expect(samples.every((s) => s.audible >= 1)).toBe(true); // never silent
+  expect(samples.filter((s) => s.audible > 1).length).toBeLessThanOrEqual(5); // two at once only for the crossfade
+  expect(Math.min(...samples.map((s) => s.at))).toBeGreaterThan(20); // never back at 0:00
+  expect(Math.min(...samples.map((s) => s.left))).toBeGreaterThan(40); // the playhead neither (0:20 of 45 s is 44 %)
+  expect((await audioState(page)).paused).toBe(false);
+  expect(await audibleNow(page)).toBe(1); // v2 is stopped, not just quiet
+  const v1El = await page.locator("audio").elementHandle();
+  expect(await page.evaluate(([a, b]) => a !== b, [v1El, v2El])).toBe(true);
+
+  // Back to v2: its element (and its buffered audio) is reused, no new URL. Then v1 again, the same way.
+  for (const [n, el] of [
+    [2, v2El],
+    [1, v1El],
+  ] as const) {
+    const before = (await audioState(page)).at;
+    await startSampling(page);
+    await choose(page, n);
+    await expect.poll(() => page.evaluate((e) => document.querySelector("audio") === e, el)).toBe(true);
+    await page.waitForTimeout(300);
+    samples = await stopSampling(page);
+    expect(samples.every((s) => s.audible >= 1)).toBe(true);
+    expect(Math.min(...samples.map((s) => s.at))).toBeGreaterThan(before - 0.2);
+    expect(await audibleNow(page)).toBe(1);
+  }
+  expect(signs).toBe(1);
+  expect(await heldElements(page)).toBe(2);
+
+  // A switch the moment a re-sign starts fading in: v1's audio fails (as an expired URL would), a fresh v1 element
+  // loads and fades in, and v2 is picked as soon as it does. Checks the end state: one player on screen, one version
+  // audible, the old v1 released. The pick lands inside the re-sign's fade, so the switch has to wait for the deck's
+  // lock (a swap holds it through its fade) instead of committing on top of it.
+  const overlapMs = await page.evaluate(
+    async ([v1, v2]) => {
+      const w = window as unknown as { __audios: Set<HTMLAudioElement> };
+      v1.dispatchEvent(new Event("error"));
+      // Fading in (volume above 0): the deck has just made the fresh element the audible one.
+      const until = performance.now() + 10_000;
+      while (![...w.__audios].some((a) => a !== v1 && a !== v2 && !a.isConnected && !a.paused && a.volume > 0) && performance.now() < until)
+        await new Promise((r) => setTimeout(r, 1));
+      const started = performance.now();
+      document.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!.click();
+      await new Promise((r) => setTimeout(r, 0));
+      const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+      options.find((o) => /^v2\b/.test(o.getAttribute("aria-label") ?? ""))!.click();
+      return performance.now() - started;
+    },
+    [v1El, v2El] as const,
+  );
+  expect(overlapMs).toBeLessThan(35); // picked while the re-sign was still fading in
+  await expect.poll(() => page.evaluate((e) => document.querySelector("audio") === e, v2El)).toBe(true);
+  await page.waitForTimeout(300);
+  await expect(page.locator("audio")).toHaveCount(1);
+  expect(await audibleNow(page)).toBe(1);
+  expect((await audioState(page)).paused).toBe(false);
+  expect(await heldElements(page)).toBe(2); // v2 and the fresh v1; the old v1 was released
+  expect(signs).toBe(2); // the re-sign
+
+  // Paused stays paused, at the same time.
+  await page.locator("audio").evaluate((a: HTMLAudioElement) => a.pause());
+  const pausedAt = (await audioState(page)).at;
+  await startSampling(page);
+  await choose(page, 1); // the fresh v1 element from the re-sign
+  await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(40, 0);
+  samples = await stopSampling(page);
+  expect(Math.min(...samples.map((s) => s.at))).toBeGreaterThan(pausedAt - 0.2);
+  expect((await audioState(page)).paused).toBe(true);
+  expect((await audioState(page)).at).toBeCloseTo(pausedAt, 1);
+  expect(await audibleNow(page)).toBe(0);
+
+  // Playing at 0:43 of v2, switch to the 40 s v1: it waits at its end, not back at 0:00.
+  await choose(page, 2);
+  await expect.poll(() => page.evaluate((e) => document.querySelector("audio") === e, v2El)).toBe(true);
+  await seekTo(page, 43);
+  await page.locator("audio").evaluate((a: HTMLAudioElement) => a.play());
+  await expect.poll(async () => (await audioState(page)).at).toBeGreaterThan(43.2);
+  await startSampling(page);
+  await choose(page, 1);
+  await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(40, 0);
+  await page.waitForTimeout(300);
+  samples = await stopSampling(page);
+  expect(Math.min(...samples.map((s) => s.at))).toBeGreaterThan(39.9);
+  expect((await audioState(page)).at).toBeCloseTo(40, 0);
+  expect(await audibleNow(page)).toBe(0);
+  expect(await page.evaluate(() => (window as unknown as { marker?: number }).marker)).toBe(1);
+});
+
+test("only the version playing and the last one heard keep their audio (#159)", async ({ page }) => {
+  await recordAudioElements(page);
+  await songWithV1(page); // 4 s
+  await uploadVersion(page, 2, "second mix.wav", 6);
+  await expect(mixRegion(page)).toContainText("second mix.wav", { timeout: 30_000 });
+  await uploadVersion(page, 3, "third mix.wav", 5);
+  await expect(mixRegion(page)).toContainText("third mix.wav", { timeout: 30_000 });
+  await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(5, 0);
+  await resetRecorded(page);
+  await seekTo(page, 2);
+  for (const [n, seconds] of [
+    [1, 4],
+    [2, 6],
+    [1, 4],
+    [3, 5],
+  ] as const) {
+    await choose(page, n);
+    await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(seconds, 0);
+    await expect.poll(async () => (await audioState(page)).at).toBeCloseTo(2, 0);
+    await expect.poll(() => heldElements(page)).toBeLessThanOrEqual(2);
+  }
+  await page.locator("audio").evaluate((a: HTMLAudioElement) => a.play());
+  await choose(page, 2); // v2 was released when v3 came on: loaded again, still from the same time
+  await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(6, 0);
+  await expect.poll(() => audibleNow(page)).toBe(1);
+  expect((await audioState(page)).at).toBeGreaterThan(2);
+  expect(await heldElements(page)).toBe(2);
 });
 
 // ---------- The current version (#90) ----------

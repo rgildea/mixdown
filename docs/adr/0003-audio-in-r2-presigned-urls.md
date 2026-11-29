@@ -37,9 +37,11 @@ Upload:
 Playback: the song page and the client's listen page (Server Components) read the mix through RLS
 and generate a **presigned GET URL (1 h)** on each render. `<audio>` streams it with range requests.
 The player keeps that URL for the page view (a re-render must not swap it mid-playback) and re-signs
-it in place via `GET /api/mixes/:versionId/playback`, which does the same RLS-checked read of the
+it via `GET /api/mixes/:versionId/playback`, which does the same RLS-checked read of the
 version before signing (401 without a session, 404 if not visible). The player calls it before
-playing or seeking a URL older than 50 min, and when the audio fails to load (`useFreshAudioUrl`).
+playing or seeking a URL older than 50 min, and when the audio fails to load; the fresh URL loads on a second
+element that cross-fades in at the same time, so there's no gap (`PlaybackDeck`, #159). Other versions are signed
+when picked, each on its own element.
 A revoked or expired share grant can't re-sign, so open audio still lasts at most an hour. It signs any
 version the caller can read, so a client can play every version of a shared song (Ryan, 2026-11-21:
 ADR 0005 already lets clients read versions, and Week 3 adds version history).
@@ -91,3 +93,4 @@ Details:
 | 2026-11-23 | Server may delete R2 objects (song delete, later version delete): DB row first, prefix from the deleted row (proposed with ADR 0016). | #133 / #25: engineers need to delete songs. |
 | 2026-11-24 | CORS origins add production `mixdown.audio` (apex and `www.`) and previews on `*.preview.mixdown.audio` (ADR 0018); `*.vercel.app` stays until production and previews have moved (PR #206). | Production moves to its own domain and previews to a Preview Deployment Suffix on it (Ryan, #11, #16). |
 | 2026-11-24 | `*.preview.mixdown.audio` removed from CORS: previews stay on `*.vercel.app` (ADR 0018). | The Preview Deployment Suffix was dropped ($100/month). PR #208 |
+| 2026-11-29 | A re-signed URL loads on a second element that cross-fades in, instead of replacing the playing element's `src`; each version picked gets its own element (PR #309). | #159: re-signing or switching on one element left a gap of silence and a jump to 0:00. |

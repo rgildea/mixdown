@@ -3,9 +3,10 @@
 import { createContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { Button, ButtonLink, Card, cx, ErrorText, Input, Switch } from "@/components/ui";
 import { WaveformPlayer } from "@/components/waveform-player";
-import { useFreshAudioUrl } from "@/components/use-fresh-audio-url";
+import { usePlaybackDeck } from "@/components/use-playback-deck";
 import { VersionSwitcher } from "@/components/version-switcher";
 import { formatBytes } from "@/lib/upload-rules";
+import { escapeHtml } from "@/lib/deck-rules";
 import { formatDuration } from "@/lib/waveform-rules";
 import { formatGainDb, formatLoudnessStats, unmeasuredNote } from "@/lib/loudness-rules";
 import { useLoudnessMatch } from "@/components/use-loudness-match";
@@ -56,6 +57,11 @@ export type Mix = {
   /** Loudness-matched playback gain (#91), from matchGains on the server. Null on every version when matching doesn't apply. */
   gain_db?: number | null;
 };
+
+/** Moves an element's playhead (outside the component: React treats what it renders from as read-only). */
+function setTime(el: HTMLMediaElement, seconds: number) {
+  el.currentTime = seconds;
+}
 
 /** Per browser (#91): only "off" is stored; anything else, or no storage at all, means on. */
 const MATCH_KEY = "mixdown.matchLoudness";
@@ -132,9 +138,9 @@ export const PlayheadContext = createContext<{ now: () => number } | null>(null)
 /**
  * The player plus timestamped comments (#46), for one version of the song at a time (#87).
  *
- * Picking another version keeps this component, the <audio> element and the composer's draft: only the
- * audio URL, the waveform and the comments change. The playhead and play/pause carry over (see
- * useFreshAudioUrl), the URL's `?v=N` follows (replaceState: Back leaves the page, it doesn't step through
+ * Picking another version keeps this component and the composer's draft: the waveform and the comments change at
+ * once, and the audio cross-fades to that version's own element once it's ready at the same time, without a gap
+ * (PlaybackDeck, #159). The playhead and play/pause carry over, the URL's `?v=N` follows (replaceState: Back leaves the page, it doesn't step through
  * versions), and an open draft posts to the version on screen when it's sent.
  * The draft's time follows these rules (Ryan, 2026-11-21):
  * - Focusing the empty composer starts a draft at the playhead (the time at that moment, even mid-playback).
@@ -157,16 +163,23 @@ export function MixReview({
   unmeasured,
   startMs,
 }: Props) {
-  const audioRef = useRef<HTMLAudioElement>(null);
+  const slotRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
   // Each server render signs a new audio URL. Keep the first one for this page view (a new src from a
-  // re-render would reload <audio> and stop playback), and re-sign it in place when it expires (#72).
-  // A new upload re-mounts this component (MixCard keys it by the latest version).
+  // re-render would reload <audio> and stop playback): the server renders that element once, as raw HTML React never
+  // touches again, and the deck (#159) takes it over, re-signing in place when it expires (#72) and adding one element
+  // per version picked. A new upload re-mounts this component (MixCard keys it by the latest version).
   const [versionId, setVersionId] = useState(initialVersionId);
   const mix = versions.find((v) => v.id === versionId) ?? versions[0];
+  const label = `Play v${mix.version_number}, ${mix.name}`;
+  const [slotHtml] = useState(
+    () =>
+      `<audio controls preload="metadata" crossorigin="anonymous" class="w-full" src="${escapeHtml(audioUrl)}" aria-label="${escapeHtml(label)}">` +
+      "Your browser can&#39;t play this file.</audio>",
+  );
   const [switchError, setSwitchError] = useState<string | null>(null);
-  const { src, failed: audioFailed, restoring, loaded, srcVersion } = useFreshAudioUrl(audioRef, mix.id, audioUrl, {
+  const { deck, snapshot } = usePlaybackDeck(slotRef, initialVersionId, mix.id, {
     onSwitchFailed(heldId) {
       const failedVersion = mix.version_number;
       showVersion(heldId);
@@ -179,16 +192,28 @@ export function MixReview({
       if (typeof end === "number") setDraftAt((at) => (at === null ? at : Math.min(at, end)));
     },
   });
-  // Between picking a version and its audio loading, the element still plays the previous one.
+  // The audible element: null only before hydration. Between picking a version and its audio loading, it's still the
+  // previous version's, playing on.
+  const audio = snapshot?.audio ?? null;
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => {
+    audioRef.current = audio;
+    audio?.setAttribute("aria-label", label);
+  }, [audio, label]);
+  const loaded = snapshot?.loaded ?? initialVersionId;
+  const audioFailed = snapshot?.failed ?? false;
   const switching = loaded !== mix.id;
-  // Loudness matching (#91): on by default where it applies, remembered per browser. The gain follows the version
-  // whose URL is on the element, so a switch changes level only when the new audio starts.
+  // Loudness matching (#91): on by default where it applies, remembered per browser. Each version's element plays at
+  // its own gain, so a switch changes level only when the new audio starts.
   const matchApplies = versions.length > 1 && versions.every((v) => typeof v.gain_db === "number");
   const matchOn = useSyncExternalStore(subscribeMatch, readMatchSnapshot, () => true);
-  // The gain of what's actually on the element: during a switch the old version keeps playing (and the switch shows
-  // its gain) until the new one's URL is signed.
-  const playingGain = versions.find((v) => v.id === srcVersion)?.gain_db ?? 0;
-  const { unmatched } = useLoudnessMatch(audioRef, matchApplies ? (matchOn ? playingGain : 0) : null);
+  // The gain of what's audible: during a switch the old version keeps playing (and the switch shows its gain).
+  const playingGain = versions.find((v) => v.id === loaded)?.gain_db ?? 0;
+  const gains = useMemo(
+    () => (matchApplies ? Object.fromEntries(versions.map((v) => [v.id, matchOn ? (v.gain_db ?? 0) : 0])) : null),
+    [matchApplies, matchOn, versions],
+  );
+  const { unmatched } = useLoudnessMatch(deck, gains);
   const note = unmeasured ? unmeasuredNote(unmeasured) : null;
   const [byVersion, setByVersion] = useState(() =>
     Object.fromEntries(Object.entries(initial).map(([id, cs]) => [id, cs.toSorted(byTimeline)])),
@@ -244,18 +269,18 @@ export function MixReview({
   const playhead = useMemo(() => ({ now: () => Math.floor((audioRef.current?.currentTime ?? 0) * 1000) }), []);
 
   // `?t=`: move the playhead there once, as soon as the audio knows its length. It never starts playback.
+  // The first element only: hydration hands it over once.
+  const startAudio = useRef<HTMLAudioElement | null>(null);
   useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio || !startMs) return;
-    const go = () => {
-      audio.currentTime = startMs / 1000;
-    };
+    if (!audio || !startMs || startAudio.current) return;
+    startAudio.current = audio;
+    const go = () => setTime(audio, startMs / 1000);
     if (audio.readyState >= 1) go();
     else {
       audio.addEventListener("loadedmetadata", go, { once: true });
       return () => audio.removeEventListener("loadedmetadata", go);
     }
-  }, [startMs]);
+  }, [audio, startMs]);
 
   // Any seek while a draft is open moves the draft to the new time. Playback alone fires no "seeking".
   const draftingRef = useRef(drafting);
@@ -263,14 +288,13 @@ export function MixReview({
     draftingRef.current = drafting;
   }, [drafting]);
   useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    // Putting the position back after a URL refresh isn't the listener's seek.
-    const onSeeking = () =>
-      draftingRef.current && !restoring.current && setDraftAt(Math.floor(audio.currentTime * 1000));
+    if (!audio || !deck) return;
+    // Putting the position back after a URL swap isn't the listener's seek. A switched-in element (#159) is lined up
+    // before it's audible, so only the audible one's seeks count.
+    const onSeeking = () => draftingRef.current && !deck.restoring && setDraftAt(Math.floor(audio.currentTime * 1000));
     audio.addEventListener("seeking", onSeeking);
     return () => audio.removeEventListener("seeking", onSeeking);
-  }, [restoring]);
+  }, [audio, deck]);
 
   function startDraft() {
     if (drafting) return;
@@ -454,12 +478,12 @@ export function MixReview({
         )}
         {currentError && <ErrorText>{currentError}</ErrorText>}
         <WaveformPlayer
-          src={src}
-          label={`Play v${mix.version_number}, ${mix.name}`}
+          // Raw HTML so React never re-renders the element: the deck owns it once hydrated, and swaps in others.
+          slot={<div ref={slotRef} className="w-full" dangerouslySetInnerHTML={{ __html: slotHtml }} />}
           peaks={mix.peaks}
           loudness={mix.loudness}
           durationMs={mix.duration_ms}
-          audioRef={audioRef}
+          audio={audio}
           markers={markers}
           draftMs={drafting ? draftAt : null}
           draftHighlighted={pillHot}
