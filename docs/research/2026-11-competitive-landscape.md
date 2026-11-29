@@ -51,7 +51,6 @@ practice and as a portfolio piece, then as a niche product.
 ## Competitor profiles
 
 ### Soneam (soneam.com): closest match to Mixdown's roadmap
-- Founder Taka, a software developer who masters on the side; very similar to Ryan's profile.
 - One review link; point and range notes; browser voice notes; statuses open / in progress / resolved;
   open notes carry to the next version at the same timestamps.
 - Approval is a separate button: typed name, UTC time, version, SHA-256 checksum; printable, withdrawable,
@@ -61,12 +60,12 @@ practice and as a portfolio piece, then as a niche product.
 - Client upload links up to 50 GB; DAW marker export on Pro.
 - Pricing: Free (5 GB, 3 versions/track, releases up 30 days at a time); Pro $10/mo ($8 yearly, 500 GB);
   higher tier $20 ($16). Flat, not per seat.
-- **Gap:** "A released track follows its current version": delivery is tied to *current*, not *approved*.
+- **Gap:** a release follows the track's current version, so delivery is tied to *current*, not *approved*.
   Exactly what #90 addresses.
 - Distribution: SEO via free tools (loudness meter, A/B tool, "Spotify check") and guides.
 
 ### Mixrounds (mixrounds.com)
-- "Client studio and back-office for freelance mix & master engineers." Invite-only private beta.
+- Pitches itself as a client portal plus business back office for freelance mix and mastering engineers. Invite-only private beta.
 - Timestamped and range notes; no-account portal; A/B at same playhead; "latest mix only" control.
 - Revision rounds counted against a click-to-agree contract, extra rounds billable; Stripe invoicing,
   intake/CRM, stem and master delivery; notes export as .mid markers, CSV, text.
@@ -80,7 +79,7 @@ practice and as a portfolio piece, then as a niche product.
   Pricing not captured.
 
 ### Filepass (filepass.com)
-- Founder Brian Hood, career mixer. Lossless WAV streaming, comments become a to-do checklist, per-member
+- Built by a working mixer. Lossless WAV streaming, comments become a to-do checklist, per-member
   names, daily digests. Stripe/PayPal paywall unlocks downloads.
 - Deleting a version deletes its comments (Tape Op #140).
 - Part-Time $19/mo yearly ($24 monthly, third-party); Pro $39 yearly ($49 monthly, third-party). No free

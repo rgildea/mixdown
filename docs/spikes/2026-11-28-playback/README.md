@@ -16,7 +16,7 @@ FLAC** (WAV/AIFF get a FLAC copy), MP3/AAC as uploaded, float sources as a 24-bi
   RG's FLAC-for-all direction doesn't pay for itself for WAV (extra upload, storage and code for slower seeks).
 - **Make a FLAC copy only for AIFF**, which Chrome and Firefox can't play at all. The engineer's browser does it during
   the upload: ~50 MB/s in a Worker with libflac.js (MIT, ~84 KB gzipped), bit-exact (same PCM MD5). Float AIFF gets the
-  24-bit preview with Soneam's note, shown only when samples actually clipped (the encoder counts them).
+  24-bit preview with a clipping note in our own words, shown only when samples actually clipped (the encoder counts them).
 - **No HLS.** One file per version over range GETs started in under 0.6 s at 4 Mbit/s, with 1–2 requests. HLS adds a
   player library, per-segment signing and risk to the `GainNode` and the version switch, for no gain on 3–6 min songs.
 - **Robust on a weak connection needs a lossy file.** At 1.6 Mbit/s, WAV and FLAC stalled 3–4 times in 12 s; AAC 256k
@@ -101,7 +101,7 @@ smaller files don't change that design.
   and compares (that catches a bug in our header writer); here that check was done once, by hand, with ffmpeg.
 - Level 5 is the sweet spot (level 8 is 3× slower for 2% smaller). A 300 MB WAV: ~6 s at level 5, off the main thread.
 - The float source here came from 24-bit, so nothing clipped (`clipped: 0`); the encoder counts clipped samples
-  exactly, which is a better trigger for Soneam's warning than "sample peak above 0 dBFS".
+  exactly, which is a better trigger for the clipping warning than "sample peak above 0 dBFS".
 - WebCodecs can't do this: Chromium reports `AudioEncoder` support for Opus only (no FLAC, no AAC on Linux).
 
 ## Options compared
@@ -143,7 +143,7 @@ smaller files don't change that design.
 **RG's direction (#24 / #227 hypotheses)**
 - *Every lossless upload as FLAC:* not for WAV (above); yes for AIFF. FLAC uploads play as uploaded.
 - *AIFF needs a copy, ALAC out:* confirmed (`canPlayType("audio/aiff")` is empty in Chromium).
-- *Float to 24-bit, no dither, Soneam's note:* works as described; show the warning when `clipped > 0`, in our own
+- *Float to 24-bit, no dither, clipping note:* works as described; show the warning when `clipped > 0`, in our own
   words (the behaviour follows Soneam's; the sentence isn't copied). 32-bit integer AIFF gets the same 24-bit preview. Float **WAV**
   plays natively in Chromium, so under A it stays truly lossless; float AIFF gets the preview. If the probe shows Safari or
   Firefox can't play float WAV, float WAV gets the preview too.
