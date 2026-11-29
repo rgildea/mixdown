@@ -381,12 +381,14 @@ export class PlaybackDeck {
       this.makeActive(entry, from, false);
       return true;
     }
-    this.makeActive(entry, from, true);
+    // Holds the lock (pump's `committing`) until the fade is over, so no other swap commits inside it.
+    await this.makeActive(entry, from, true);
     return true;
   }
 
   /** Makes `entry` the audible one; with `fade`, cross-fades from `from` and stops it after. */
-  private makeActive(entry: Entry, from: Entry, fade: boolean) {
+  private makeActive(entry: Entry, from: Entry, fade: boolean): Promise<void> {
+    let faded: Promise<void> = Promise.resolve();
     this.active = entry;
     this.entries.set(entry.versionId, entry);
     this.recent = pushRecent(this.recent, entry.versionId);
@@ -396,18 +398,24 @@ export class PlaybackDeck {
     else {
       this.level(from.el, 0, FADE_S);
       this.level(entry.el, 1, FADE_S);
-      setTimeout(() => this.finishSwap(from), FADE_S * 1000 + 15);
+      faded = new Promise((resolve) =>
+        setTimeout(() => {
+          this.finishSwap(from);
+          resolve();
+        }, FADE_S * 1000 + 15),
+      );
     }
     if (from.versionId === entry.versionId) this.lastRefresh = Date.now();
     this.evict();
     this.emit();
     if (from.versionId !== entry.versionId) this.events().onSwitched?.(entry.versionId);
+    return faded;
   }
 
   /** Puts the new element on screen and stops the old one (taking it out of the page would pause it anyway). */
   private finishSwap(from: Entry) {
-    // Whatever is audible now goes on screen: `entry`, or a later swap's element if one committed during the fade
-    // (then that swap's own finishSwap may find its `from` already gone, and only appends if nothing is shown).
+    // Whatever is audible now goes on screen. Swaps hold the lock through their fade, so that's normally the element
+    // just swapped in; this still leaves exactly one player if another swap ever got in during the fade.
     const shown = this.active;
     if (from !== shown) from.el.pause();
     const focused = document.activeElement === from.el;
@@ -481,7 +489,18 @@ export class PlaybackDeck {
         return;
       }
       this.lastRefresh = Date.now();
-      const swapped = await this.swapIn(entry, () => !this.destroyed && this.active === from);
+      // One swap at a time (pump's lock): a switch already swapping in wins, and this fresh element isn't needed.
+      if (this.committing) {
+        this.release(entry);
+        return;
+      }
+      this.committing = true;
+      let swapped = false;
+      try {
+        swapped = await this.swapIn(entry, () => !this.destroyed && this.active === from);
+      } finally {
+        this.committing = false;
+      }
       // Overtaken by a switch: the fresh element isn't used.
       if (!swapped && this.active !== entry && this.entries.get(entry.versionId) !== entry) this.release(entry);
     } catch (e) {
@@ -489,7 +508,10 @@ export class PlaybackDeck {
       if (!this.destroyed && this.active === from) this.fail();
     } finally {
       this.refreshing = false;
-      if (!this.destroyed) this.emit();
+      if (!this.destroyed) {
+        this.emit();
+        this.pump(); // a switch that waited for the lock
+      }
     }
   }
 

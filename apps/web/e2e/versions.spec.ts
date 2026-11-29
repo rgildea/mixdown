@@ -494,17 +494,46 @@ test("switching while playing has no gap and the playhead stays put; a version h
     expect(samples.every((s) => s.audible >= 1)).toBe(true);
     expect(Math.min(...samples.map((s) => s.at))).toBeGreaterThan(before - 0.2);
     expect(await audibleNow(page)).toBe(1);
-    await expect(page.locator("audio")).toHaveCount(1); // one player on screen, never two
   }
   expect(signs).toBe(1);
   expect(await heldElements(page)).toBe(2);
+
+  // A switch the moment a re-sign starts fading in: v1's audio fails (as an expired URL would), a fresh v1 element
+  // loads and fades in, and v2 is picked as soon as it does. Checks the end state: one player on screen, one version
+  // audible, the old v1 released. The pick lands inside the re-sign's fade, so the switch has to wait for the deck's
+  // lock (a swap holds it through its fade) instead of committing on top of it.
+  const overlapMs = await page.evaluate(
+    async ([v1, v2]) => {
+      const w = window as unknown as { __audios: Set<HTMLAudioElement> };
+      v1.dispatchEvent(new Event("error"));
+      // Fading in (volume above 0): the deck has just made the fresh element the audible one.
+      const until = performance.now() + 10_000;
+      while (![...w.__audios].some((a) => a !== v1 && a !== v2 && !a.isConnected && !a.paused && a.volume > 0) && performance.now() < until)
+        await new Promise((r) => setTimeout(r, 1));
+      const started = performance.now();
+      document.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!.click();
+      await new Promise((r) => setTimeout(r, 0));
+      const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+      options.find((o) => /^v2\b/.test(o.getAttribute("aria-label") ?? ""))!.click();
+      return performance.now() - started;
+    },
+    [v1El, v2El] as const,
+  );
+  expect(overlapMs).toBeLessThan(35); // picked while the re-sign was still fading in
+  await expect.poll(() => page.evaluate((e) => document.querySelector("audio") === e, v2El)).toBe(true);
+  await page.waitForTimeout(300);
+  await expect(page.locator("audio")).toHaveCount(1);
+  expect(await audibleNow(page)).toBe(1);
+  expect((await audioState(page)).paused).toBe(false);
+  expect(await heldElements(page)).toBe(2); // v2 and the fresh v1; the old v1 was released
+  expect(signs).toBe(2); // the re-sign
 
   // Paused stays paused, at the same time.
   await page.locator("audio").evaluate((a: HTMLAudioElement) => a.pause());
   const pausedAt = (await audioState(page)).at;
   await startSampling(page);
-  await choose(page, 2);
-  await expect.poll(() => page.evaluate((e) => document.querySelector("audio") === e, v2El)).toBe(true);
+  await choose(page, 1); // the fresh v1 element from the re-sign
+  await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(40, 0);
   samples = await stopSampling(page);
   expect(Math.min(...samples.map((s) => s.at))).toBeGreaterThan(pausedAt - 0.2);
   expect((await audioState(page)).paused).toBe(true);
@@ -512,12 +541,14 @@ test("switching while playing has no gap and the playhead stays put; a version h
   expect(await audibleNow(page)).toBe(0);
 
   // Playing at 0:43 of v2, switch to the 40 s v1: it waits at its end, not back at 0:00.
+  await choose(page, 2);
+  await expect.poll(() => page.evaluate((e) => document.querySelector("audio") === e, v2El)).toBe(true);
   await seekTo(page, 43);
   await page.locator("audio").evaluate((a: HTMLAudioElement) => a.play());
   await expect.poll(async () => (await audioState(page)).at).toBeGreaterThan(43.2);
   await startSampling(page);
   await choose(page, 1);
-  await expect.poll(() => page.evaluate((e) => document.querySelector("audio") === e, v1El)).toBe(true);
+  await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(40, 0);
   await page.waitForTimeout(300);
   samples = await stopSampling(page);
   expect(Math.min(...samples.map((s) => s.at))).toBeGreaterThan(39.9);
