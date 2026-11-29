@@ -102,6 +102,9 @@ export function StudioSheet({
   }, [moved]);
 
   async function save(next: string[], onSaved: () => void) {
+    // The order to fall back to if this save fails: the last one saved (the page isn't refreshed after a save, so the
+    // server's order is still the one the page loaded with). Saves never overlap: the handles are busy meanwhile.
+    const saved = ids;
     setLocal({ over: serverKey, ids: next });
     setBusy(true);
     setError(null);
@@ -118,7 +121,7 @@ export function StudioSheet({
     }
     setBusy(false);
     if (!r.ok) {
-      setLocal(null);
+      setLocal({ over: serverKey, ids: saved });
       setMoved(null);
       setError(r.error);
       setAnnounce(r.error);

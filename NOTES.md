@@ -1595,3 +1595,5 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   plus ours); now dnd-kit only speaks for a drop in place ("stays where it was"). Two flaky test steps fixed: a click
   landed on the lifted row while it settled (200ms), and an arrow pressed before the lifted row was measured was
   ignored; the tests wait for `[data-lifted]` first.
+  Re-review (medium): with no refresh, a failed save after a successful one fell back to the page-load order; it now
+  falls back to the last saved order (E2E: one move, then an aborted PUT; confirmed failing without the fix).
