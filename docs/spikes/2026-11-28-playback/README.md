@@ -197,9 +197,13 @@ npm run audio        # writes audio/ (synthetic test files, gitignored)
 npm run serve        # prints a localhost URL and a Wi-Fi URL for the phone
 ```
 Open the URL in Safari and Firefox on the Mac, and the Wi-Fi URL on the iPhone (same network). Tap **Run playback
-tests**, then **Copy results** and paste them into #156. Under "Encode a WAV to FLAC", pick a real mix to see the true
+tests**, then **Save results to the Mac** (writes `results/device-<browser>-<time>.json` on the Mac and prints the
+path in the terminal) or **Copy results**, and paste them into #156. The phone opens the probe over plain http, where
+browsers have no clipboard API, so Copy falls back to selecting the results box; if that fails too, press and hold in the
+box, Select All, Copy. Anyone on the same Wi-Fi can post to the server while it runs, so stop it (Ctrl-C) once you have the
+results, and check `results/` before committing. Under "Encode a WAV to FLAC", pick a real mix to see the true
 FLAC size and the encode time on that device (the file stays on the device). `node run-chromium.mjs` reruns the
 Chromium measurements (needs Playwright, as in the app).
 
 Files: `flac-writer.js` (libflac.js wrapper: MD5 + seek table, float→24-bit with clip count), `encode-worker.js`,
-`probe.html`, `serve.mjs` (range + CORS server, logs each GET), `make-test-audio.mjs`, `run-chromium.mjs`, `results/`.
+`probe.html`, `serve.mjs` (range + CORS server, logs each GET, saves posted results), `make-test-audio.mjs`, `run-chromium.mjs`, `results/`.

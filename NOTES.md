@@ -1668,3 +1668,10 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
 - **Review (PR #300, low):** `verdict-toggle.tsx` has no hooks, so without the directive nothing stopped a Server
   Component importing it until render time. The 5 files now `import "client-only"` (a direct dependency now), which
   fails the build on a server import and doesn't count as a client entry for the plugin.
+
+### 2026-11-29: spike #156 probe, Copy results did nothing on the iPhone
+- Asked: RG ran the probe on his iPhone 17 (Chrome and Safari); **Copy results** did nothing in either browser.
+- Got wrong: the probe used `navigator.clipboard`, which only exists in a secure context (https or localhost). The phone
+  opens it over http on the Mac's Wi-Fi address, so the click threw. Desktop runs on localhost hid it.
+- Fixed: Copy falls back to `execCommand("copy")` on a results textarea that is always shown; a new **Save results to the
+  Mac** button posts the JSON to `serve.mjs`, which writes it to `results/`. Encode results no longer include the file name.
