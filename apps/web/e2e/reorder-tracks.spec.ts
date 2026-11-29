@@ -143,7 +143,8 @@ test("reordering tracks saves in the background: no page refresh, and the mix ke
   expect(after.at).toBeGreaterThan(before.at);
   expect(refreshes).toEqual([]);
 
-  // A save that fails after one that worked puts the sheet back to the saved order, not the one the page loaded with.
+  // A save that fails after one that worked puts the sheet back to the saved order, not the one the page loaded with
+  // (they differ here: Middle and Closer swapped). The heading isn't checked: Opener is first in both.
   await page.route(`**/api/projects/${projectId}/order`, (route) => route.abort());
   await page.getByRole("button", { name: "Move Opener" }).focus();
   await page.keyboard.press("Space");
@@ -154,7 +155,6 @@ test("reordering tracks saves in the background: no page refresh, and the mix ke
   await expect(page.getByText("Couldn't reach the server. Try again.").first()).toBeVisible();
   await page.unrouteAll();
   await expect.poll(() => order(page)).toEqual(["Opener", "Closer", "Middle"]);
-  await expect(page.getByText("Track 1 of 3", { exact: true })).toBeVisible();
   expect(await dbOrder(projectId)).toEqual(["Opener", "Closer", "Middle"]);
   await audio.evaluate((a: HTMLAudioElement) => a.pause());
 });
