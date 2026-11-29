@@ -1,7 +1,7 @@
 -- Recording a review on the client's behalf (ADR 0020, #178). Run: npm run db:test
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(22);
+select plan(23);
 
 select public.invite_user('alice@example.test');
 select public.invite_user('bob@example.test');
@@ -56,7 +56,7 @@ $$;
 create temp table v (j jsonb);
 insert into v values ('[
   {"song_id": "71000000-0000-0000-0000-00000000000a", "version_id": "72000000-0000-0000-0000-0000000000a1", "verdict": "approve"},
-  {"song_id": "71000000-0000-0000-0000-00000000000b", "version_id": "72000000-0000-0000-0000-0000000000b1", "verdict": "request_changes", "note": "Vocal up"}
+  {"song_id": "71000000-0000-0000-0000-00000000000b", "version_id": "72000000-0000-0000-0000-0000000000b1", "verdict": "request_changes"}
 ]');
 grant select on v to authenticated;
 
@@ -81,7 +81,7 @@ select throws_ok($$ select public.record_review_for_client('70000000-0000-0000-0
   '22023', null, 'arrived_via must be a known way');
 select throws_ok($$ select public.record_review_for_client('70000000-0000-0000-0000-000000000001',
   '[{"song_id": "71000000-0000-0000-0000-00000000000b", "version_id": "72000000-0000-0000-0000-0000000000b1", "verdict": "request_changes"}]',
-  null, 'J.M.', null) $$, '22023', null, 'a change request needs its note');
+  null, 'J.M.', null) $$, '22023', null, 'a change request needs the member''s comment on that version or the client''s note (#292)');
 select throws_ok($$ select public.record_review_for_client('70000000-0000-0000-0000-000000000001',
   '[{"song_id": "71000000-0000-0000-0000-00000000000a", "version_id": "72000000-0000-0000-0000-0000000000b1", "verdict": "approve"}]',
   null, 'J.M.', null) $$, 'MX409', null, 'only the current version can be recorded');
@@ -93,6 +93,15 @@ select throws_ok($$ select public.record_review_for_client('70000000-0000-0000-0
   null, 'J.M.', null) $$, '42501', null, 'a track from another of your projects can''t be recorded under this one');
 reset role;
 select is((select count(*)::int from public.review_submissions), 0, 'refused recordings write nothing');
+savepoint commented;
+insert into public.comments (song_id, version_id, at_ms, body, author_user_id, author_name) values
+  ('71000000-0000-0000-0000-00000000000b', '72000000-0000-0000-0000-0000000000b1', null, 'J.M. on the phone: vocal up',
+   'a1111111-1111-1111-1111-111111111111', 'Alice');
+select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
+select lives_ok($$ select public.record_review_for_client('70000000-0000-0000-0000-000000000001',
+  '[{"song_id": "71000000-0000-0000-0000-00000000000b", "version_id": "72000000-0000-0000-0000-0000000000b1", "verdict": "request_changes"}]',
+  null, 'J.M.', 'call') $$, 'with the member''s own comment on that version, a change request needs no note');
+rollback to savepoint commented;
 
 -- A member records it.
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
