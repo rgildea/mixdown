@@ -1,7 +1,7 @@
 # Spike: robust playback, lossless and lossy copies, HLS (#156)
 
 Date: 2026-11-28 · Prototype and raw measurements in this folder · No app code or schema changed.
-Draft decision: [ADR 0021](../../adr/0021-playback-copies-flac.md) (Proposed).
+Decision: [ADR 0021](../../adr/0021-playback-copies-flac.md) (Accepted 2026-11-29, option A below).
 
 ## Question
 Today the player streams each version's original upload (WAV or MP3) from a presigned R2 GET with range requests,
