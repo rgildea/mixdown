@@ -66,6 +66,7 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await g1.page.reload();
   await expect(pick(g1.page, b, "Request changes")).toHaveAttribute("aria-pressed", "true");
   await expect(sheet(g1.page).getByLabel(`What should change on ${b}?`)).toHaveValue("Vocal buried in the chorus at 0:01.");
+  await reviewCard(g1.page).getByLabel(/Note to the studio/).fill("Nearly there. Finals by Friday?");
   const d1 = await submitAs(g1.page, "J.M.");
   await expect(d1).toBeHidden();
   await expect(row(g1.page, a)).toContainText("Approved");
@@ -76,7 +77,11 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await expect(page.getByText("1 of 2 approved")).toBeVisible();
   await expect(sheet(page).getByRole("row", { name: a, exact: true }).getByTestId("track-status")).toContainText("Approved");
   await expect(sheet(page).getByRole("row", { name: b, exact: true }).getByTestId("track-status")).toContainText("Changes requested");
-  await expect(page.getByRole("region", { name: "Latest review" })).toContainText("J.M.");
+  // The overall note is the sheet's last row (#290).
+  const notes = page.getByRole("region", { name: "Review notes" });
+  await expect(notes).toContainText("J.M.");
+  await expect(notes).toContainText("Nearly there. Finals by Friday?");
+  await expect(notes.getByText("Earlier reviews")).toHaveCount(0);
   // B's track note sits under its row, and its time opens the track there.
   const requestsB = sheet(page).getByRole("row", { name: `Change requests on ${b}` });
   await expect(requestsB).toContainText("J.M.Vocal buried in the chorus at 0:01.");
@@ -106,6 +111,17 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await submitAs(g2.page, "K.");
   await expect(row(g2.page, a)).toContainText("J.M. · also K.");
   await expect(row(g2.page, b)).toContainText("Approved");
+
+  // K. left no note: the latest row says so, and J.M.'s note moves to Earlier reviews instead of disappearing (#290).
+  await page.goto(projectPath);
+  await expect(notes).toContainText("K.");
+  await expect(notes).toContainText("No note");
+  const earlier = notes.getByRole("list", { name: "Earlier reviews" });
+  await expect(earlier).toBeHidden();
+  await notes.getByText("Earlier reviews").click();
+  await expect(earlier).toContainText("J.M.");
+  await expect(earlier).toContainText("Nearly there. Finals by Friday?");
+  await expect(earlier).toContainText(`Changes requested on ${b}`);
 
   await page.goto("/projects");
   await expect(page.getByRole("row", { name: title })).toContainText("Approved");
@@ -138,6 +154,40 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await expect(page.getByText("2 of 2 approved")).toBeVisible();
   await g1.ctx.close();
   await g2.ctx.close();
+});
+
+test("a single shows the overall note above its player, without change requests (#290)", async ({ page, browser }) => {
+  const stamp = Date.now();
+  const title = `Single ${stamp}`;
+  await signIn(page, DEV);
+  const projectPath = await newProject(page, title);
+  await addTrack(page, projectPath, title);
+  await page.goto(projectPath);
+  const panel = page.getByRole("region", { name: "Share with client" });
+  await panel.getByRole("button", { name: "Create share link" }).click();
+  const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
+
+  const g = await clientPage(browser);
+  await g.page.goto(sharePath);
+  await g.page.getByRole("button", { name: "Listen" }).click();
+  await g.page.getByRole("group", { name: `Your review of ${title}` }).getByRole("button", { name: "Approve", exact: true }).click();
+  await reviewCard(g.page).getByLabel(/Note to the studio/).fill("Perfect, send the master.");
+  await submitAs(g.page, "J.M.");
+  await g.ctx.close();
+
+  await page.goto(projectPath);
+  await expect(page.getByRole("table", { name: "Tracks" })).toHaveCount(0);
+  const notes = page.getByRole("region", { name: "Review notes" });
+  await expect(notes).toContainText("J.M.");
+  await expect(notes).toContainText("Perfect, send the master.");
+  await expect(page.getByRole("list", { name: "Change requests" })).toHaveCount(0);
+  // Above the player: the notes come before the audio element.
+  const above = await page.evaluate(() => {
+    const n = document.querySelector('[aria-label="Review notes"]');
+    const a = document.querySelector("audio");
+    return !!n && !!a && !!(n.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  expect(above).toBe(true);
 });
 
 test("tamper: a guest can't submit a review for a song they have no grant on", async ({ page, browser }) => {

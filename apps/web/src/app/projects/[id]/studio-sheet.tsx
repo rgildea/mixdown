@@ -59,7 +59,18 @@ type Moved = { id: string; title: string; fromNumber: string; toNumber: string; 
  * move it, Space drops, Escape cancels. A drop saves at once (PUT /api/projects/:id/order with the whole list, #72),
  * the numbers follow, and a short notice offers Undo. The database decides who may and refuses a stale list.
  */
-export function StudioSheet({ projectId, tracks, selected }: { projectId: string; tracks: StudioSheetTrack[]; selected: number }) {
+export function StudioSheet({
+  projectId,
+  tracks,
+  selected,
+  footer,
+}: {
+  projectId: string;
+  tracks: StudioSheetTrack[];
+  selected: number;
+  /** The sheet's last row: the client's overall review notes (#290), rendered on the server. */
+  footer?: ReactNode;
+}) {
   const router = useRouter();
   const serverIds = tracks.map((t) => t.id);
   const serverKey = serverIds.join(",");
@@ -263,6 +274,7 @@ export function StudioSheet({ projectId, tracks, selected }: { projectId: string
             })}
           </tbody>
         </table>
+        {footer && <div className="border-t border-line-strong px-4 py-3">{footer}</div>}
       </div>
       <p id={helpId} className="sr-only">
         Drag to change the running order, or press Space, then the arrow keys, then Space again.
