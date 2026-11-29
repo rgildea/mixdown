@@ -1643,3 +1643,5 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   the point before the target and downloads forward. Points every 0.25 s fix most of it. And the probe's first run
   measured a stale analyser buffer as "instant start" (waits for silence now).
 - **Not verified:** Safari, iPhone, Firefox, real music (no devices or music downloads in a cloud session); Ryan runs the probe.
+- **Decided (2026-11-29):** Ryan chose option A; ADR 0021 Accepted. #227 rewritten as the what's-playing label, #24 holds the
+  AIFF copy (both unblocked), data saver filed as #295 (later p2), switching numbers added to #159.

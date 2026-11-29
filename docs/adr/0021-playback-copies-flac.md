@@ -1,7 +1,8 @@
 # 0021. Playback: lossless originals by default, a FLAC copy only for AIFF, one progressive file, no HLS
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-28
+- Decided by: Ryan (2026-11-29: option A, originals by default and a FLAC copy for AIFF only)
 - Spike: [#156](https://github.com/rgildea/mixdown/issues/156), write-up and measurements in `docs/spikes/2026-11-28-playback/`
 - Amends, once built: ADR 0003 (a second object for AIFF versions) and ADR 0010 (the scanner hashes AIFF PCM)
 
@@ -12,7 +13,7 @@ from a presigned R2 GET with HTTP range requests, routed through a Web Audio `Ga
 
 - #24 adds AIFF, FLAC, AAC and M4A uploads. **AIFF doesn't play in Chrome or Firefox.**
 - #227 wants every listener to hear the lossless audio, and the player to say what is playing.
-- RG's direction to test (2026-11-27, not yet decided): every lossless upload plays back as FLAC (WAV/AIFF get a FLAC
+- RG's direction to test (2026-11-27; not adopted on 2026-11-29, see Alternatives): every lossless upload plays back as FLAC (WAV/AIFF get a FLAC
   copy), MP3/AAC play as uploaded, the original is always kept, 32-bit float becomes a 24-bit FLAC preview
   (round to nearest, no dither) with Soneam's clipping note. ALAC is out.
 
@@ -111,3 +112,4 @@ Details:
 |---|---|---|
 | 2026-11-28 | Created (Proposed) from spike #156. | RG's FLAC-for-all direction (#227, #24) tested in Chromium: no playback gain for WAV, needed for AIFF. |
 | 2026-11-29 | 32-bit integer AIFF also becomes a 24-bit preview; the PCM MD5 uses FLAC's canonical layout; the finished copy is decoded and checked too; our own warning wording, not Soneam's; previews skip check 1 and store the quantized PCM's MD5 (PR #287). | Claude review of PR #287 (4 lows). |
+| 2026-11-29 | Accepted by Ryan as drafted: originals + FLAC copy for AIFF only, over a FLAC copy for every lossless upload (option A in the spike's options table). | Spike #156 numbers (PR #287). PR #296 |

@@ -33,4 +33,4 @@ supersedes the old one, which keeps its changelog.
 | [0018](0018-preview-databases-supabase-branching.md) | A preview database for every PR with Supabase Branching; `mixdown-dev` is production at mixdown.audio | Accepted |
 | [0019](0019-agent-bug-fixer.md) | Agent bug fixer: `agent:go` label → read-only model job → guarded draft PR or `agent:blocked` | Accepted |
 | [0020](0020-review-link-approvals.md) | Anyone with the review link submits a review (approve or request changes per track); per-song-version log; studio can record for the client | Proposed |
-| [0021](0021-playback-copies-flac.md) | Playback: lossless originals by default, a browser-made FLAC copy only for AIFF; one progressive file per version, no HLS, lossy data-saver copy later | Proposed |
+| [0021](0021-playback-copies-flac.md) | Playback: lossless originals by default, a browser-made FLAC copy only for AIFF; one progressive file per version, no HLS, lossy data-saver copy later | Accepted |
