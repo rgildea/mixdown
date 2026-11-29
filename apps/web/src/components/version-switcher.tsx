@@ -1,3 +1,4 @@
+import "client-only";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { cx } from "@/components/ui";
 import { LocalDate, localDate } from "@/components/local-date";

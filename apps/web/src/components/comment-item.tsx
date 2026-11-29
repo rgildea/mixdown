@@ -1,3 +1,4 @@
+import "client-only";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Button, cx, ErrorText } from "@/components/ui";
 import { checkBody, formatTimecode, MAX_BODY, type CommentResult, type CommentRow } from "@/lib/comment-rules";

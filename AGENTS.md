@@ -120,7 +120,8 @@ Canonical rules for any AI coding tool (Claude Code, Cursor, Codex…). Read `PR
   to `secondary`; pass `variant="primary"` for the one main action in a view.
 - `"use client"` goes only on files a Server Component imports (the server→client entry). A file imported only by
   client files is already client code: leave the directive off, or Next's plugin flags every callback prop as
-  "not a Server Action" (`npm run lint:next`). Never rename a callback to `*Action` to silence it.
+  "not a Server Action" (`npm run lint:next`). Never rename a callback to `*Action` to silence it. Such a file starts
+  with `import "client-only";` instead, so a Server Component importing it fails the build.
 - Pages must authorize themselves (`getCurrentUser()` / `getCurrentWorkspace()`); the `/songs`
   layout's check does not protect child pages. Server Actions too: they're public endpoints.
 - R2 credentials are server-only: only `src/lib/r2.ts` (which imports `server-only`) may read them.

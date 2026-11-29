@@ -1655,3 +1655,6 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
 - **Did:** removed `"use client"` from those 5 files; `npm run lint:next` (`apps/web/scripts/next-ts-check.mjs`) runs
   the plugin from the CLI and is part of `check`, so CI runs it (~8 s, $0). Confirmed it fails when a directive is put back.
 - **Risk:** it uses Next's internal `next/dist/server/typescript`; a Next upgrade that moves it fails the script loudly.
+- **Review (PR #300, low):** `verdict-toggle.tsx` has no hooks, so without the directive nothing stopped a Server
+  Component importing it until render time. The 5 files now `import "client-only"` (a direct dependency now), which
+  fails the build on a server import and doesn't count as a client entry for the plugin.
