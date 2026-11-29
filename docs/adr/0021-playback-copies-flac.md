@@ -51,7 +51,9 @@ Details:
   and the upload is refused with "This AIFF couldn't be prepared for playback. Export it as WAV or FLAC." (an AIFF
   without a copy plays nowhere but Safari). The header writer gets unit tests (STREAMINFO MD5 bytes, SEEKTABLE layout)
   when it moves into `src/lib`. Like peaks (ADR 0010), the MD5s come from the engineer's browser; a server-side check
-  would need a decode job (#63).
+  would need a decode job (#63). For a 24-bit preview (below) the source can't be hashed at 24 bits without the same
+  quantizing, so check 1 doesn't apply: only check 2 runs (the decoded copy matches what was encoded), and `pcm_md5`
+  holds the MD5 of the quantized 24-bit PCM (`playback_kind = preview_24bit` says which it is).
 - **AIFF above 24 bits (32/64-bit float, 32-bit integer):** quantized to 24-bit, round to nearest, no dither (RG), and
   played as a 24-bit preview, never called lossless. (FLAC can hold 32-bit integer since libFLAC 1.4, but browser
   decoders aren't known to play it, so this ADR doesn't rely on it.) The encoder counts the samples it had to clip
@@ -91,7 +93,8 @@ Details:
 
 ## Consequences
 - Lossless playback stays the default and stays exact for WAV and FLAC: the client hears the file whose SHA-256 is on
-  record (#170). AIFF plays everywhere through a copy whose PCM MD5 matches the original's.
+  record (#170). AIFF plays everywhere: integer AIFF up to 24 bits through a copy whose PCM MD5 matches the
+  original's, anything above 24 bits through a labelled 24-bit preview.
 - WAV uploads, the common case, gain no extra upload time or storage.
 - AIFF uploads take longer (the copy is ~70–80% of the AIFF again, uploaded in parallel) and store ~1.75× the AIFF.
 - **Recurring cost:** R2 storage $0.015/GB-month after the free 10 GB, no egress fee, only for AIFF copies (100
@@ -107,4 +110,4 @@ Details:
 | Date | Change | Why |
 |---|---|---|
 | 2026-11-28 | Created (Proposed) from spike #156. | RG's FLAC-for-all direction (#227, #24) tested in Chromium: no playback gain for WAV, needed for AIFF. |
-| 2026-11-29 | 32-bit integer AIFF also becomes a 24-bit preview; the PCM MD5 uses FLAC's canonical layout; the finished copy is decoded and checked too; our own warning wording, not Soneam's (PR #287). | Claude review of PR #287 (3 lows). |
+| 2026-11-29 | 32-bit integer AIFF also becomes a 24-bit preview; the PCM MD5 uses FLAC's canonical layout; the finished copy is decoded and checked too; our own warning wording, not Soneam's; previews skip check 1 and store the quantized PCM's MD5 (PR #287). | Claude review of PR #287 (4 lows). |
