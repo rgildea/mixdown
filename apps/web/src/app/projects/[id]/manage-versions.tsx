@@ -1,22 +1,26 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  useTransition,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
-} from "react";
+import { useCallback, useEffect, useId, useRef, useState, useTransition, type CSSProperties, type ReactNode } from "react";
+import { DndContext, DragOverlay, closestCenter, type DragEndEvent } from "@dnd-kit/core";
+import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { useRouter } from "next/navigation";
 import { Button, ErrorText, Input, cx } from "@/components/ui";
 import { CurrentTag } from "@/components/version-switcher";
 import { GripIcon } from "@/components/grip-icon";
 import { LocalDate } from "@/components/local-date";
 import { CURRENT_VERSION_EVENT, MANAGE_VERSIONS_EVENT, type CurrentVersionChange } from "@/components/mix-review";
-import { gapAt, gapToIndex, moveItem } from "@/lib/project-rules";
+import { moveItem } from "@/lib/project-rules";
+import {
+  DragHandle,
+  glowRow,
+  liftedClass,
+  reorderAnnouncements,
+  reorderDropAnimation,
+  reorderModifiers,
+  slotClass,
+  useReorderSensors,
+} from "@/components/sortable";
 import { VERSION_NAME_MAX, pickerOrder, versionNameError } from "@/lib/version-rules";
 import { currentAfterDelete, deleteBlocker, type DeleteVersionResult } from "@/lib/version-delete-rules";
 
@@ -43,7 +47,6 @@ const StarIcon = ({ filled }: { filled: boolean }) => (
   </svg>
 );
 
-type Drag = { id: string; from: number; to: number; keyboard: boolean };
 type Result = { ok: true } | { ok: false; error: string };
 
 async function send(url: string, method: "PUT" | "POST" | "PATCH", body: unknown): Promise<Result> {
@@ -60,8 +63,8 @@ async function send(url: string, method: "PUT" | "POST" | "PATCH", body: unknown
  * name in a text field (the file name and date under it, for the studio only), a Current tag, and a trash icon.
  *
  * Rename (#131), reorder and make current (#248) are edits the dialog holds until Save: type a new name, drag a row's handle
- * (pointer events, so mouse and touch; from the keyboard Space picks it up, the arrows move it, Space drops, Escape
- * cancels), or press an outlined star to make that version current. Save sends each changed name (PATCH /api/mixes/:id),
+ * (the row lifts and an empty slot moves through the list, see `sortable.tsx`; from the keyboard Space picks it up, the
+ * arrows move it, Space drops, Escape cancels), or press an outlined star to make that version current. Save sends each changed name (PATCH /api/mixes/:id),
  * then the whole order (PUT /api/songs/:id/order), then the new current version (POST /api/songs/:id/current-version);
  * Cancel or Escape drops the edits. The
  * database decides who may and refuses a stale list.
@@ -84,8 +87,11 @@ export function ManageVersionsDialog({
 }) {
   const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const listRef = useRef<HTMLUListElement>(null);
-  const handles = useRef(new Map<string, HTMLButtonElement>());
+  // True while a row is lifted (and a moment after), so Escape cancels the drag, not the dialog.
+  const dragging = useRef(false);
+  const sensors = useReorderSensors();
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [glow, setGlow] = useState<{ id: string; n: number } | null>(null);
   const [confirming, setConfirming] = useState<ManagedVersion | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -128,7 +134,6 @@ export function ManageVersionsDialog({
       return e ? [[v.id, e] as const] : [];
     }),
   );
-  const [drag, setDrag] = useState<Drag | null>(null);
 
   const edit = (patch: Partial<Draft>) => setDraft({ ids, currentId: draftCurrent, names, ...patch });
 
@@ -137,7 +142,6 @@ export function ManageVersionsDialog({
     setError(null);
     setNotice(null);
     setDraft(null);
-    setDrag(null);
     dialogRef.current?.showModal();
   }, []);
 
@@ -153,7 +157,6 @@ export function ManageVersionsDialog({
   function close() {
     if (pending) return;
     setDraft(null);
-    setDrag(null);
     dialogRef.current?.close();
   }
 
@@ -220,81 +223,26 @@ export function ManageVersionsDialog({
     });
   }
 
-  // ---------- Reorder: the same handle as the track sheet (#261), but a drop only edits the draft ----------
+  // ---------- Reorder: the same lift and slot as the track sheet (#261), but a drop only edits the draft ----------
   const label = (id: string) => `v${byId.get(id)?.version_number ?? ""}`;
+  const place = (id: string) => String(ids.indexOf(id) + 1);
 
-  function drop(d: Drag) {
-    setDrag(null);
-    if (d.to === d.from) {
-      if (d.keyboard) setAnnounce(`${label(d.id)} stays at ${d.from + 1} of ${ids.length}.`);
-      return;
-    }
-    edit({ ids: moveItem(ids, d.from, d.to) });
-    setAnnounce(`Moved ${label(d.id)} to ${d.to + 1} of ${ids.length}. Save to keep it.`);
-    if (d.keyboard) requestAnimationFrame(() => handles.current.get(d.id)?.focus());
+  function endDrag() {
+    setActiveId(null);
+    requestAnimationFrame(() => (dragging.current = false));
   }
 
-  function gapUnder(y: number) {
-    const rows = Array.from(listRef.current?.querySelectorAll<HTMLElement>("li[data-version-row]") ?? []);
-    return gapAt(
-      y,
-      rows.map((r) => {
-        const b = r.getBoundingClientRect();
-        return b.top + b.height / 2;
-      }),
-    );
+  function drop({ active, over }: DragEndEvent) {
+    endDrag();
+    if (!over || active.id === over.id || pending) return;
+    const id = String(active.id);
+    const from = ids.indexOf(id);
+    const to = ids.indexOf(String(over.id));
+    if (from < 0 || to < 0) return;
+    edit({ ids: moveItem(ids, from, to) });
+    setGlow((g) => ({ id, n: (g?.n ?? 0) + 1 }));
+    setAnnounce(`Moved ${label(id)} to ${to + 1} of ${ids.length}. Save to keep it.`);
   }
-
-  const handleProps = (id: string, index: number) => ({
-    ref: (el: HTMLButtonElement | null) => {
-      if (el) handles.current.set(id, el);
-      else handles.current.delete(id);
-    },
-    onPointerDown: (e: ReactPointerEvent<HTMLButtonElement>) => {
-      if (e.button !== 0 || pending || ids.length < 2) return;
-      e.preventDefault();
-      e.currentTarget.setPointerCapture(e.pointerId);
-      setDrag({ id, from: index, to: index, keyboard: false });
-    },
-    onPointerMove: (e: ReactPointerEvent<HTMLButtonElement>) => {
-      if (!drag || drag.keyboard || drag.id !== id) return;
-      const to = gapToIndex(drag.from, gapUnder(e.clientY), ids.length);
-      if (to !== drag.to) setDrag({ ...drag, to });
-    },
-    onPointerUp: () => {
-      if (drag && !drag.keyboard && drag.id === id) drop(drag);
-    },
-    onPointerCancel: () => {
-      if (drag && !drag.keyboard) setDrag(null);
-    },
-    onKeyDown: (e: ReactKeyboardEvent<HTMLButtonElement>) => {
-      const picked = drag?.keyboard && drag.id === id ? drag : null;
-      if (e.key === " " || e.key === "Enter") {
-        e.preventDefault();
-        if (picked) drop(picked);
-        else if (!pending && ids.length > 1) {
-          setDrag({ id, from: index, to: index, keyboard: true });
-          setAnnounce(`Picked up ${label(id)}, ${index + 1} of ${ids.length}. Arrow keys move it, Space drops it, Escape cancels.`);
-        }
-      } else if (picked && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
-        e.preventDefault();
-        const to = Math.min(Math.max(picked.to + (e.key === "ArrowUp" ? -1 : 1), 0), ids.length - 1);
-        setDrag({ ...picked, to });
-        setAnnounce(`${label(id)}: ${to + 1} of ${ids.length}.`);
-      } else if (picked && e.key === "Escape") {
-        // Escape cancels the move, not the dialog.
-        e.preventDefault();
-        e.stopPropagation();
-        setDrag(null);
-        setAnnounce(`${label(id)} stays at ${picked.from + 1} of ${ids.length}.`);
-      }
-    },
-    onBlur: () => {
-      if (drag?.keyboard && drag.id === id) setDrag(null);
-    },
-  });
-
-  const lineAt = drag && drag.to !== drag.from ? { index: drag.to, below: drag.to > drag.from } : null;
   const next = confirming ? currentAfterDelete(versions, confirming.id, savedCurrentId) : null;
   const was = currentChanged && savedCurrentId ? byId.get(savedCurrentId) : undefined;
   const becoming = currentChanged && draftCurrent ? byId.get(draftCurrent) : undefined;
@@ -305,9 +253,8 @@ export function ManageVersionsDialog({
       aria-labelledby={headingId}
       onCancel={(e) => {
         e.preventDefault();
-        if (pending) return;
-        if (drag) setDrag(null);
-        else if (confirming) {
+        if (pending || dragging.current) return;
+        if (confirming) {
           setConfirming(null);
           setError(null);
         } else close();
@@ -365,8 +312,24 @@ export function ManageVersionsDialog({
               {notice}
             </p>
           )}
-          <ul ref={listRef} aria-label={`Versions of ${title}`} className="overflow-hidden rounded-card border border-line">
-            {ids.map((id, i) => {
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            modifiers={reorderModifiers}
+            accessibility={{
+              announcements: reorderAnnouncements(label, place, String(ids.length)),
+              screenReaderInstructions: { draggable: "Drag to change the order, or press Space, then the arrow keys, then Space again. Save keeps it." },
+            }}
+            onDragStart={(e) => {
+              dragging.current = true;
+              setActiveId(String(e.active.id));
+            }}
+            onDragCancel={endDrag}
+            onDragEnd={drop}
+          >
+          <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+          <ul aria-label={`Versions of ${title}`} className="overflow-hidden rounded-card border border-line">
+            {ids.map((id) => {
               const v = byId.get(id);
               if (!v) return null;
               const why = deleteBlocker(v, versions.length);
@@ -378,33 +341,18 @@ export function ManageVersionsDialog({
                   {why && <span className="text-xs text-subtle">{why}</span>}
                 </>
               );
-              const line = lineAt?.index === i ? (lineAt.below ? "inset 0 -2px 0 var(--primary)" : "inset 0 2px 0 var(--primary)") : undefined;
               return (
-                <li
-                  key={id}
-                  data-version-row
-                  aria-label={`v${v.version_number}`}
-                  style={{ boxShadow: line }}
-                  className={cx(
-                    "grid grid-cols-[1.5rem_2rem_2.5rem_1fr_9rem_2.25rem] items-start gap-x-2.5 border-t border-line px-3 py-2.5 first:border-t-0 max-sm:grid-cols-[1.5rem_2rem_auto_1fr_2.25rem] max-sm:gap-y-2",
-                    drag?.id === id && "bg-surface",
+                <SortableRow key={id} id={id} glow={glow?.id === id ? glow.n : 0} label={`v${v.version_number}`}>
+                  {(sortable, lifted) => (
+                  <DragHandle
+                    label={`Move v${v.version_number}`}
+                    sortable={sortable}
+                    busy={pending || ids.length < 2}
+                    lifted={lifted}
+                    describedBy={helpId}
+                    className="mt-0.5"
+                  />
                   )}
-                >
-                  <button
-                    type="button"
-                    aria-label={`Move v${v.version_number}`}
-                    aria-describedby={helpId}
-                    aria-pressed={drag?.keyboard && drag.id === id ? true : undefined}
-                    // Not `disabled` while saving: that would drop the keyboard's focus. The handlers ignore input meanwhile.
-                    aria-disabled={pending || undefined}
-                    className={cx(
-                      "mt-0.5 inline-flex h-8 w-6 touch-none items-center justify-center rounded-control text-faint hover:text-foreground focus-visible:text-foreground aria-disabled:opacity-60",
-                      drag?.id === id ? "cursor-grabbing text-foreground" : "cursor-grab",
-                    )}
-                    {...handleProps(id, i)}
-                  >
-                    <GripIcon />
-                  </button>
                   <button
                     type="button"
                     aria-label={isCurrent ? `v${v.version_number} is current` : `Make v${v.version_number} current`}
@@ -466,10 +414,17 @@ export function ManageVersionsDialog({
                   >
                     <TrashIcon />
                   </button>
-                </li>
+                </SortableRow>
               );
             })}
           </ul>
+          </SortableContext>
+          <DragOverlay dropAnimation={reorderDropAnimation}>
+            {activeId && byId.get(activeId) ? (
+              <LiftedVersion v={byId.get(activeId)!} name={nameOf(byId.get(activeId)!)} current={activeId === draftCurrent} />
+            ) : null}
+          </DragOverlay>
+          </DndContext>
           <p id={helpId} className="sr-only">
             Drag to change the order, or press Space, then the arrow keys, then Space again. Save keeps it.
           </p>
@@ -496,5 +451,62 @@ export function ManageVersionsDialog({
         </div>
       )}
     </dialog>
+  );
+}
+
+/**
+ * A version's row in the list, sortable (#248): its first child is the drag handle (given the sortable), the rest are
+ * the row's cells. While lifted it stays as an empty slot of the same height.
+ */
+function SortableRow({
+  id,
+  label,
+  glow,
+  children,
+}: {
+  id: string;
+  label: string;
+  glow: number;
+  children: [(sortable: ReturnType<typeof useSortable>, lifted: boolean) => ReactNode, ...ReactNode[]];
+}) {
+  const sortable = useSortable({ id });
+  const { setNodeRef, transform, transition, isDragging } = sortable;
+  const ref = useRef<HTMLLIElement | null>(null);
+  useEffect(() => {
+    if (glow > 0) glowRow(ref.current);
+  }, [glow]);
+  const [handle, ...cells] = children;
+  const style: CSSProperties = { transform: CSS.Translate.toString(transform), transition };
+  return (
+    <li
+      ref={(el) => {
+        ref.current = el;
+        setNodeRef(el);
+      }}
+      data-version-row
+      aria-label={label}
+      style={style}
+      className={cx(
+        "grid grid-cols-[1.5rem_2rem_2.5rem_1fr_9rem_2.25rem] items-start gap-x-2.5 border-t border-line bg-surface-raised px-3 py-2.5 first:border-t-0 max-sm:grid-cols-[1.5rem_2rem_auto_1fr_2.25rem] max-sm:gap-y-2",
+        isDragging && slotClass,
+      )}
+    >
+      {handle(sortable, isDragging)}
+      {cells}
+    </li>
+  );
+}
+
+/** The lifted version while it's dragged: its handle, number, name and Current tag, on a raised card. */
+function LiftedVersion({ v, name, current }: { v: ManagedVersion; name: string; current: boolean }) {
+  return (
+    <div data-lifted className={cx("flex items-center gap-2.5 px-3 py-2.5", liftedClass)}>
+      <span className="inline-flex h-8 w-6 items-center justify-center text-accent-text">
+        <GripIcon />
+      </span>
+      <span className="font-mono font-medium text-accent-text">v{v.version_number}</span>
+      <span className="min-w-0 flex-1 truncate">{name}</span>
+      {current && <CurrentTag />}
+    </div>
   );
 }

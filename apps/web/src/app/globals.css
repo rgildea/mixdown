@@ -188,3 +188,19 @@ textarea[data-composer]:focus-visible {
 [role="listbox"]:focus-visible {
   outline: none;
 }
+
+/* Drag to reorder (#261, #248, approved lift-and-placeholder prototype). The empty slot a lifted row leaves keeps
+   the row's height (its contents are hidden) and shows a sunken hatch. */
+.reorder-slot {
+  background-color: var(--surface-sunken);
+  background-image: repeating-linear-gradient(135deg, transparent 0 6px, var(--line) 6px 7px);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.reorder-slot > * {
+  visibility: hidden;
+}
+/* A track's <tbody> slides by its cells (#261). */
+.sortable-group > tr > td {
+  transform: var(--sort-transform, none);
+  transition: var(--sort-transition, none);
+}

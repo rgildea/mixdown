@@ -1,6 +1,6 @@
 // Project rules (ADR 0017, #199).
 import { expect, test } from "@playwright/test";
-import { REORDER_STALE, clientLinkPhrase, gapAt, gapToIndex, lastUpdated, moveItem, parseArchive, parseProjectDetails, parseTrackOrder, reorderTracksOutcome, parseTitle, pickStudioTrack, pickTrack, sortTracks, trackHref, trackCount, trackNumber } from "../src/lib/project-rules";
+import { REORDER_STALE, clientLinkPhrase, lastUpdated, moveItem, parseArchive, parseProjectDetails, parseTrackOrder, reorderTracksOutcome, parseTitle, pickStudioTrack, pickTrack, sortTracks, trackHref, trackCount, trackNumber } from "../src/lib/project-rules";
 
 test("parseTitle: 1–200 characters once trimmed", () => {
   expect(parseTitle("  Night drive ")).toEqual({ ok: true, value: "Night drive" });
@@ -177,33 +177,6 @@ test("moveItem: moves one item, clamps out-of-range indexes, never mutates (#261
   expect(moveItem([], 0, 1)).toEqual([]);
   expect(moveItem(["a"], 0, 3)).toEqual(["a"]);
   expect(abc).toEqual(["a", "b", "c"]);
-});
-
-test("gapToIndex: the gaps either side of the row keep its place; others move it (#261)", () => {
-  // Row 1 of 4 (b in a b c d): gaps 1 and 2 are its own edges.
-  expect(gapToIndex(1, 1, 4)).toBe(1);
-  expect(gapToIndex(1, 2, 4)).toBe(1);
-  expect(gapToIndex(1, 0, 4)).toBe(0);
-  expect(gapToIndex(1, 3, 4)).toBe(2);
-  expect(gapToIndex(1, 4, 4)).toBe(3);
-  expect(gapToIndex(0, 0, 4)).toBe(0);
-  expect(gapToIndex(3, 4, 4)).toBe(3);
-  expect(gapToIndex(3, 0, 4)).toBe(0);
-  // Out of range clamps to the ends.
-  expect(gapToIndex(1, -2, 4)).toBe(0);
-  expect(gapToIndex(1, 9, 4)).toBe(3);
-  // With moveItem: "c" dropped above "b" (gap 1) gives a c b.
-  expect(moveItem(["a", "b", "c"], 2, gapToIndex(2, 1, 3))).toEqual(["a", "c", "b"]);
-});
-
-test("gapAt: the first row whose middle is below the pointer (#261)", () => {
-  const mids = [10, 30, 50];
-  expect(gapAt(0, mids)).toBe(0);
-  expect(gapAt(10, mids)).toBe(1);
-  expect(gapAt(29, mids)).toBe(1);
-  expect(gapAt(31, mids)).toBe(2);
-  expect(gapAt(60, mids)).toBe(3);
-  expect(gapAt(5, [])).toBe(0);
 });
 
 test("parseTrackOrder: unique uuids only (#261)", () => {
