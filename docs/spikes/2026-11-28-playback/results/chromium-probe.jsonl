@@ -1,0 +1,40 @@
+{"info":{"user agent":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.36 Safari/537.36","canPlayType wav":"maybe","canPlayType flac":"probably","canPlayType aiff":"no","canPlayType m4a":"probably","canPlayType webm":"probably","AudioEncoder (WebCodecs)":"yes","MediaSource / ManagedMediaSource":"true / false"},"enc":{"AudioEncoder opus":"yes","AudioEncoder mp4a.40.2":"no","AudioEncoder flac":"no"}}
+{"profile":"fast","file":"test-24.wav","canPlayType":"maybe","startMs":79,"played4s":12,"stalls":0,"seekMs":98,"seekGets":1,"startGets":1,"soundViaGain":true,"error":null,"mbReceived":11.3}
+{"profile":"fast","file":"test-24.flac","canPlayType":"probably","startMs":99,"played4s":12,"stalls":0,"seekMs":348,"seekGets":1,"startGets":1,"soundViaGain":true,"error":null,"mbReceived":9.8}
+{"profile":"fast","file":"test-24-noseek.flac","canPlayType":"probably","startMs":80,"played4s":12,"stalls":0,"seekMs":248,"seekGets":6,"startGets":1,"soundViaGain":true,"error":null,"mbReceived":8.7}
+{"profile":"fast","file":"test-f32.wav","canPlayType":"maybe","startMs":78,"played4s":12,"stalls":0,"seekMs":87,"seekGets":1,"startGets":1,"soundViaGain":true,"error":null,"mbReceived":13.5}
+{"profile":"fast","file":"test-aac256.m4a","canPlayType":"probably","startMs":37,"played4s":12,"stalls":0,"seekMs":47,"seekGets":0,"startGets":1,"soundViaGain":true,"error":null,"mbReceived":3.3}
+{"profile":"fast","file":"test-opus160.webm","canPlayType":"probably","startMs":42,"played4s":12,"stalls":0,"seekMs":72,"seekGets":0,"startGets":1,"soundViaGain":true,"error":null,"mbReceived":2.6}
+{"profile":"fast","file":"switch test-24.flac → test-24.wav","gapMs":119,"landedAt":31.01,"wanted":31}
+{"profile":"fast","file":"switch test-24.wav → test-24.flac","gapMs":202,"landedAt":31.02,"wanted":31.01}
+{"profile":"fast","file":"switch test-aac256.m4a → test-24.flac","gapMs":200,"landedAt":31.01,"wanted":31.01}
+{"profile":"good4g","file":"test-24.wav","canPlayType":"maybe","startMs":221,"played4s":12,"stalls":0,"seekMs":169,"seekGets":1,"startGets":1,"soundViaGain":true,"error":null,"mbReceived":15.1}
+{"profile":"good4g","file":"test-24.flac","canPlayType":"probably","startMs":219,"played4s":11.99,"stalls":0,"seekMs":1055,"seekGets":1,"startGets":1,"soundViaGain":true,"error":null,"mbReceived":9.9}
+{"profile":"good4g","file":"test-24-noseek.flac","canPlayType":"probably","startMs":224,"played4s":12,"stalls":0,"seekMs":583,"seekGets":6,"startGets":1,"soundViaGain":true,"error":null,"mbReceived":8.8}
+{"profile":"good4g","file":"test-f32.wav","canPlayType":"maybe","startMs":221,"played4s":12,"stalls":0,"seekMs":175,"seekGets":1,"startGets":1,"soundViaGain":true,"error":null,"mbReceived":11.7}
+{"profile":"good4g","file":"test-aac256.m4a","canPlayType":"probably","startMs":89,"played4s":12,"stalls":0,"seekMs":51,"seekGets":0,"startGets":1,"soundViaGain":true,"error":null,"mbReceived":3}
+{"profile":"good4g","file":"test-opus160.webm","canPlayType":"probably","startMs":93,"played4s":12,"stalls":0,"seekMs":83,"seekGets":0,"startGets":1,"soundViaGain":true,"error":null,"mbReceived":2.5}
+{"profile":"good4g","file":"switch test-24.flac → test-24.wav","gapMs":371,"landedAt":31.01,"wanted":31}
+{"profile":"good4g","file":"switch test-24.wav → test-24.flac","gapMs":579,"landedAt":31.01,"wanted":31}
+{"profile":"good4g","file":"switch test-aac256.m4a → test-24.flac","gapMs":588,"landedAt":31.02,"wanted":31.01}
+{"profile":"weak4g","file":"test-24.wav","canPlayType":"maybe","startMs":571,"played4s":12,"stalls":0,"seekMs":354,"seekGets":1,"startGets":1,"soundViaGain":true,"error":null,"mbReceived":12.6}
+{"profile":"weak4g","file":"test-24.flac","canPlayType":"probably","startMs":573,"played4s":12,"stalls":0,"seekMs":2909,"seekGets":1,"startGets":1,"soundViaGain":true,"error":null,"mbReceived":7.8}
+{"profile":"weak4g","file":"test-24-noseek.flac","canPlayType":"probably","startMs":567,"played4s":12,"stalls":0,"seekMs":1332,"seekGets":6,"startGets":1,"soundViaGain":true,"error":null,"mbReceived":6.8}
+{"profile":"weak4g","file":"test-f32.wav","canPlayType":"maybe","startMs":577,"played4s":12,"stalls":0,"seekMs":354,"seekGets":1,"startGets":1,"soundViaGain":true,"error":null,"mbReceived":6.5}
+{"profile":"weak4g","file":"test-aac256.m4a","canPlayType":"probably","startMs":181,"played4s":12,"stalls":0,"seekMs":46,"seekGets":0,"startGets":1,"soundViaGain":true,"error":null,"mbReceived":3}
+{"profile":"weak4g","file":"test-opus160.webm","canPlayType":"probably","startMs":175,"played4s":12,"stalls":0,"seekMs":87,"seekGets":0,"startGets":1,"soundViaGain":true,"error":null,"mbReceived":2.5}
+{"profile":"weak4g","file":"switch test-24.flac → test-24.wav","gapMs":874,"landedAt":31.02,"wanted":31.01}
+{"profile":"weak4g","file":"switch test-24.wav → test-24.flac","gapMs":1599,"landedAt":31.02,"wanted":31.01}
+{"profile":"weak4g","file":"switch test-aac256.m4a → test-24.flac","gapMs":1592,"landedAt":31.01,"wanted":31}
+{"profile":"slow","file":"test-24.wav","canPlayType":"maybe","startMs":1318,"played4s":8.04,"stalls":3,"seekMs":713,"seekGets":1,"startGets":1,"soundViaGain":true,"error":null,"mbReceived":8.7}
+{"profile":"slow","file":"test-24.flac","canPlayType":"probably","startMs":1324,"played4s":9.08,"stalls":3,"seekMs":7088,"seekGets":1,"startGets":1,"soundViaGain":true,"error":null,"mbReceived":4.1}
+{"profile":"slow","file":"test-24-noseek.flac","canPlayType":"probably","startMs":1310,"played4s":9.07,"stalls":3,"seekMs":2720,"seekGets":6,"startGets":1,"soundViaGain":true,"error":null,"mbReceived":3.1}
+{"profile":"slow","file":"test-f32.wav","canPlayType":"maybe","startMs":1317,"played4s":6.72,"stalls":4,"seekMs":700,"seekGets":1,"startGets":1,"soundViaGain":true,"error":null,"mbReceived":2.8}
+{"profile":"slow","file":"test-aac256.m4a","canPlayType":"probably","startMs":331,"played4s":12,"stalls":0,"seekMs":51,"seekGets":0,"startGets":1,"soundViaGain":true,"error":null,"mbReceived":2.5}
+{"profile":"slow","file":"test-opus160.webm","canPlayType":"probably","startMs":333,"played4s":12,"stalls":0,"seekMs":77,"seekGets":0,"startGets":1,"soundViaGain":true,"error":null,"mbReceived":2.5}
+{"profile":"slow","file":"switch test-24.flac → test-24.wav","gapMs":1967,"landedAt":31.01,"wanted":31.01}
+{"profile":"slow","file":"switch test-24.wav → test-24.flac","gapMs":3779,"landedAt":31.01,"wanted":31}
+{"profile":"slow","file":"switch test-aac256.m4a → test-24.flac","gapMs":3784,"landedAt":31.02,"wanted":31.01}
+{"encode":"test-24.wav","level":0,"ms":366,"longestSliceMs":40,"inBytes":25920044,"outBytes":21426703,"ratio":0.827,"md5":"5e9aa0776e1accb879b3718ed2c2dabb","seekPoints":9,"clipped":0}
+{"encode":"test-24.wav","level":5,"ms":482,"longestSliceMs":45,"inBytes":25920044,"outBytes":21019106,"ratio":0.811,"md5":"5e9aa0776e1accb879b3718ed2c2dabb","seekPoints":9,"clipped":0}
+{"encode":"test-24.wav","level":8,"ms":1577,"longestSliceMs":211,"inBytes":25920044,"outBytes":20990399,"ratio":0.81,"md5":"5e9aa0776e1accb879b3718ed2c2dabb","seekPoints":9,"clipped":0}

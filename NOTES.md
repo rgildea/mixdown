@@ -1606,3 +1606,16 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   ignored; the tests wait for `[data-lifted]` first.
   Re-review (medium): with no refresh, a failed save after a successful one fell back to the page-load order; it now
   falls back to the last saved order (E2E: one move, then an aborted PUT; confirmed failing without the fix).
+
+### 2026-11-28: spike #156 robust playback (lossless, lossy, HLS)
+- **Asked (Ryan):** last Sprint 6 story; test his direction (every lossless upload plays back as FLAC, float as a 24-bit
+  preview) before #227 and #24 are built.
+- **Did:** a playback probe (`docs/spikes/2026-11-28-playback/`) measured start, seek, stalls and version switching for
+  WAV, FLAC, AAC, Opus through `crossorigin` + `GainNode` in headless Chromium on four throttled networks, and a browser
+  FLAC encoder (libflac.js in a Worker) that writes its own MD5 and seek table. Draft ADR 0021 (Proposed).
+- **Found:** a FLAC copy of a WAV starts no faster and seeks about 2× slower in Chromium; only lossy survives 1.6 Mbit/s.
+  So the recommendation departs from Ryan's direction: originals by default, FLAC copy only for AIFF, lossy data saver later.
+- **Got wrong first:** the first seek table (a point every 10 s) made FLAC seeks slower than no table; Chromium lands on
+  the point before the target and downloads forward. Points every 0.25 s fix most of it. And the probe's first run
+  measured a stale analyser buffer as "instant start" (waits for silence now).
+- **Not verified:** Safari, iPhone, Firefox, real music (no devices or music downloads in a cloud session); Ryan runs the probe.
