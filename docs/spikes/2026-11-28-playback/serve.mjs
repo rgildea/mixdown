@@ -24,7 +24,9 @@ http.createServer((req, res) => {
     let body = ""; req.setEncoding("utf8"); req.on("data", (c) => { body += c; if (body.length > 1e6) req.destroy(); });
     req.on("end", () => {
       try { JSON.parse(body); } catch { res.writeHead(400); res.end("not JSON"); return; }
-      const ua = req.headers["user-agent"] || "", who = /iPhone|iPad/.test(ua) ? "ios" : /Firefox/.test(ua) ? "firefox" : /Chrome/.test(ua) ? "chrome" : /Safari/.test(ua) ? "safari" : "browser";
+      const ua = req.headers["user-agent"] || "", ios = /iPhone|iPad/.test(ua),
+        app = /CriOS|Chrome/.test(ua) ? "chrome" : /FxiOS|Firefox/.test(ua) ? "firefox" : /Safari/.test(ua) ? "safari" : "browser",
+        who = (ios ? "ios-" : "") + app;
       fs.mkdirSync(path.join(here, "results"), { recursive: true });
       const f = path.join("results", `device-${who}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
       fs.writeFileSync(path.join(here, f), body); console.log("saved " + f); res.end(f);
