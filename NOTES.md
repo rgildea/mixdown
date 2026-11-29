@@ -1582,3 +1582,27 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   changes needs a comment by the reviewer on that version, or the overall note. Studio sees open comments per track.
 - **Got wrong earlier:** option Y (#93, 2026-11-26) added track notes as a to-do list, which made two to-do lists.
 - Mockups: project files `comments-feedback-292/` (client sheet, missing-comment error, studio page, phone, email).
+
+### #288 Reorder rework: lift and placeholder with dnd-kit (2026-11-28)
+- **Asked (RG, Sprint 6 run-through on his phone):** drag to reorder tracks and versions was hard to use on mobile and
+  didn't look the way he expected. He wanted the row to lift and leave a blank slot, with the other rows animating around
+  it, and an off-the-shelf library was fine. Also: the yellow "Moved from 03" line made rows grow and shrink (and
+  sometimes stuck until a reload), and reordering tracks must never interrupt playback.
+- **Decided:** RG approved a clickable prototype (dnd-kit, MIT, $0). Built in `src/components/sortable.tsx`, shared by
+  the track sheet and Manage versions. Each track is its own `<tbody>` (row plus change requests), and its cells carry
+  the slide. The "Moved from" line is gone: the moved row glows instead, and the Undo notice stays the fixed toast, so
+  nothing shifts. A track drop saves in the background with no `router.refresh()`. I couldn't reproduce playback
+  stopping in Chromium; the refresh re-rendered the whole page from the server, so it's the likely cause on Safari. The
+  new test asserts no refresh request and that the audio keeps playing. `gapAt`/`gapToIndex` (the old drop-line maths)
+  and their unit tests were removed.
+- **Got wrong:** dnd-kit's keyboard moves need a moment between key presses (the next key acts on the moved row), and
+  "Picked up" is replaced at once by the first "is at" announcement. The tests now wait on each announcement.
+- **Not verified:** real iPhone/Safari (no WebKit in the cloud session). Touch is tested in Chromium with touch events.
+- **Review (PR #289):** with no refresh, the open track's heading number, "Track N of M" and Record client review's
+  numbers went stale after a reorder (medium). They now follow a `mixdown:track-order` window event that the sheet fires
+  after each saved order (`track-order.tsx`); the E2E checks all three. A drop was announced twice (dnd-kit's "Dropped…"
+  plus ours); now dnd-kit only speaks for a drop in place ("stays where it was"). Two flaky test steps fixed: a click
+  landed on the lifted row while it settled (200ms), and an arrow pressed before the lifted row was measured was
+  ignored; the tests wait for `[data-lifted]` first.
+  Re-review (medium): with no refresh, a failed save after a successful one fell back to the page-load order; it now
+  falls back to the last saved order (E2E: one move, then an aborted PUT; confirmed failing without the fix).

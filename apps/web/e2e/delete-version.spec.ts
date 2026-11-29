@@ -83,7 +83,7 @@ test("the engineer deletes the wrong upload: its audio goes, the latest is curre
   await expect(dialog(page).getByRole("heading", { name: "Delete v3?" })).toBeVisible();
   await expect(dialog(page)).toContainText("v2 becomes current.");
   await dialog(page).getByRole("button", { name: "Delete v3" }).click();
-  await expect(dialog(page).getByRole("status")).toHaveText("Deleted v3.");
+  await expect(dialog(page).getByText("Deleted v3.", { exact: true })).toBeVisible();
   await expect(row(page, 3)).toHaveCount(0);
   await expect(row(page, 2)).toContainText("Current");
   await dialog(page).getByRole("button", { name: "Cancel" }).click();

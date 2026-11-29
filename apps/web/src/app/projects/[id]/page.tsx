@@ -5,7 +5,7 @@ import { getCurrentWorkspace } from "@/lib/workspace";
 import { formatDuration } from "@/lib/waveform-rules";
 import { currentVersion, pickVersion } from "@/lib/version-rules";
 import { isUuid } from "@/lib/comment-rules";
-import { pickStudioTrack, sortTracks, trackCount, trackHref, trackNumber } from "@/lib/project-rules";
+import { pickStudioTrack, sortTracks, trackCount, trackHref } from "@/lib/project-rules";
 import { getSessionUser } from "@/lib/auth";
 import { presignPlayback } from "@/lib/r2";
 import { MixCard } from "@/components/mix-card";
@@ -26,6 +26,7 @@ import { getReviewStatus } from "@/lib/reviews";
 import { approvedCount, startAt, trackStatus } from "@/lib/review-rules";
 import { ReviewNotes, type ReviewNote } from "./review-notes";
 import { RecordReview } from "./record-review";
+import { TrackPlace } from "./track-order";
 import { ChangeRequests, StatusCell } from "@/components/review-status";
 
 // A project and its tracks (#199), reworked around one player (#246, mockup A): the selected track's player, the track
@@ -106,10 +107,11 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     getSessionUser(),
   ]);
   // Tracks a recorded review can cover (#178): those with a current version.
-  const recordable = tracks.flatMap((t, i) => {
+  const recordable = tracks.flatMap((t) => {
     const cur = currentVersion(t.mix_versions, t.current_version_id);
-    return cur ? [{ id: t.id, number: trackNumber(i), title: t.title, versionId: cur.id, versionNumber: cur.version_number }] : [];
+    return cur ? [{ id: t.id, title: t.title, versionId: cur.id, versionNumber: cur.version_number }] : [];
   });
+  const trackIds = tracks.map((t) => t.id);
   // Who recorded each review (#178), named as project_review_status names recorders to members (recorder_label), so the
   // notes and the STATUS column agree: this user's own profile name ("Studio" if blank). Another member's name isn't
   // readable here (profiles RLS: own row only), so their recordings say "another member" rather than guess by client name.
@@ -214,7 +216,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          {recordable.length > 0 && <RecordReview projectId={project.id} tracks={recordable} clientName={clientName} />}
+          {recordable.length > 0 && <RecordReview projectId={project.id} tracks={recordable} trackIds={trackIds} clientName={clientName} />}
           <ButtonLink href={`/projects/${project.id}/tracks/new`} variant="primary">
             Add track
           </ButtonLink>
@@ -228,14 +230,22 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
               songId={song.id}
               title={song.title}
               heading
-              prefix={album && <span className="mr-2.5 shrink-0 font-mono font-medium text-subtle">{trackNumber(open)}</span>}
+              prefix={
+                album && (
+                  <TrackPlace
+                    projectId={project.id}
+                    trackIds={trackIds}
+                    songId={song.id}
+                    format="number"
+                    className="mr-2.5 shrink-0 font-mono font-medium text-subtle"
+                  />
+                )
+              }
               inputClassName="h-9 text-base font-normal"
             />
           </div>
           {album ? (
-            <span className="shrink-0 text-sm text-subtle">
-              Track {open + 1} of {tracks.length}
-            </span>
+            <TrackPlace projectId={project.id} trackIds={trackIds} songId={song.id} format="of" className="shrink-0 text-sm text-subtle" />
           ) : (
             singleStatus &&
             singleStatus.kind !== "none" && (

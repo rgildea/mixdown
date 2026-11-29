@@ -16,8 +16,10 @@ import {
   type Verdict,
 } from "@/lib/review-rules";
 import type { ReviewResult } from "@/lib/reviews";
+import { trackNumber } from "@/lib/project-rules";
+import { useTrackOrder } from "./track-order";
 
-export type RecordTrack = { id: string; number: string; title: string; versionId: string; versionNumber: number };
+export type RecordTrack = { id: string; title: string; versionId: string; versionNumber: number };
 
 const textarea =
   "w-full rounded-control border border-line-strong bg-surface px-2.5 py-2 text-sm text-foreground placeholder:text-faint hover:border-line-active focus-visible:border-focus-ring focus-visible:outline-offset-0";
@@ -30,14 +32,20 @@ const textarea =
  */
 export function RecordReview({
   projectId,
-  tracks,
+  tracks: unordered,
+  trackIds,
   clientName,
 }: {
   projectId: string;
   /** Tracks with a mix, at their current version. */
   tracks: RecordTrack[];
+  /** Every track in the project, in order: the numbers, which follow a reorder without a refresh (#288). */
+  trackIds: string[];
   clientName: string | null;
 }) {
+  const order = useTrackOrder(projectId, trackIds);
+  const numberOf = (id: string) => trackNumber(Math.max(0, order.indexOf(id)));
+  const tracks = [...unordered].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const ids = { title: useId(), note: useId(), name: useId(), tick: useId() };
@@ -137,7 +145,7 @@ export function RecordReview({
                 <li key={t.id} className="flex flex-col gap-2 border-t border-line px-3 py-2.5 first:border-t-0">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="flex min-w-0 items-baseline gap-2.5">
-                      <span className="font-mono text-subtle">{t.number}</span>
+                      <span className="font-mono text-subtle">{numberOf(t.id)}</span>
                       <span className="truncate font-medium">{t.title}</span>
                       <span className="font-mono text-xs text-subtle">v{t.versionNumber}</span>
                     </span>
@@ -207,7 +215,7 @@ export function RecordReview({
                 {chosen.map((t) => (
                   <li key={t.id} className="flex items-center justify-between gap-2.5 border-t border-line px-3 py-2 first:border-t-0">
                     <span>
-                      <span className="mr-2.5 font-mono text-subtle">{t.number}</span>
+                      <span className="mr-2.5 font-mono text-subtle">{numberOf(t.id)}</span>
                       <span className="font-medium">{t.title}</span>{" "}
                       <span className="font-mono text-xs text-subtle">v{t.versionNumber}</span>
                     </span>
