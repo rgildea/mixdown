@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
 import { isSameOriginJson } from "@/lib/same-origin";
 import { isUuid } from "@/lib/comment-rules";
-import { parseRecordedReview, STALE_VERSION } from "@/lib/review-rules";
+import { songIds, parseRecordedReview, STALE_VERSION } from "@/lib/review-rules";
 import { getReviewStatus, type ReviewResult } from "@/lib/reviews";
 
 // POST /api/projects/:projectId/review/record: a studio member records a review their client gave outside Mixdown
@@ -25,7 +25,7 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/project
   const supabase = await createClient();
   const { error } = await supabase.rpc("record_review_for_client", {
     p_project_id: projectId,
-    p_verdicts: verdicts.map((v) => ({ song_id: v.songId, version_id: v.versionId, verdict: v.verdict, note: v.note })),
+    p_verdicts: verdicts.map((v) => ({ song_id: v.songId, version_id: v.versionId, verdict: v.verdict })),
     p_note: note ?? "",
     p_client_name: name,
     p_arrived_via: arrivedVia ?? "",
@@ -35,7 +35,7 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/project
       return json({ ok: false, error: "A track has a new mix since you opened the page, so nothing was recorded.", staleSongId: error.details ?? undefined }, 409);
     }
     if (error.code === "42501") return json({ ok: false, error: "You can't record a review for this project." }, 403);
-    if (error.code === "22023") return json({ ok: false, error: `${error.message}.` }, 400);
+    if (error.code === "22023") return json({ ok: false, error: `${error.message}.`, unexplained: songIds(error.details) }, 400);
     console.error("POST /api/projects/:id/review/record:", error.code, error.message);
     return json({ ok: false, error: "Couldn't record the review. Try again." }, 500);
   }

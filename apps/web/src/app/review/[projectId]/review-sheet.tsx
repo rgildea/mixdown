@@ -1,27 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, use, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { Alert, Button, ErrorText, Input, Tag, cx } from "@/components/ui";
 import { formatDuration } from "@/lib/waveform-rules";
 import { trackNumber } from "@/lib/project-rules";
 import {
   approveAll,
   canApproveAll,
+  commentsFromYou,
   draftKey,
-  insertTime,
-  missingTrackNotes,
   endSentence,
   hasDraft,
   nameList,
   NAME_MAX,
   NOTE_MAX,
   readDraft,
+  reasonMissing,
+  requestsWithoutReason,
   reviewCounts,
   reviewNoteError,
   reviewSummary,
   trackStatus,
-  TRACK_NOTE_MAX,
   type Draft,
   type ReviewStatusRow,
   type TrackStatus,
@@ -30,8 +30,7 @@ import {
 import type { ReviewResult } from "@/lib/reviews";
 import { StatusCell } from "@/components/review-status";
 import { VerdictToggle } from "@/components/verdict-toggle";
-import { PlayheadContext } from "@/components/mix-review";
-import { formatTimecode } from "@/lib/comment-rules";
+import { COMPOSER_ATTR, COMMENT_COUNTS_EVENT, type CommentCounts } from "@/components/mix-review";
 
 export type ReviewTrack = {
   id: string;
@@ -85,84 +84,19 @@ function Playing() {
 }
 
 /**
- * What should change on a track marked Request changes (option Y, 2026-11-26). Required for that track. On the track
- * that's playing, "Add 1:21" puts the playhead time into the note at the cursor.
+ * Under a track marked Request changes (#292, mockups 1 and 2): how many comments the reviewer left on its current mix,
+ * which say what should change; with none yet, where to say it (grey, red once Submit found it missing).
  */
-function TrackNote({
-  id,
-  title,
-  value,
-  onChange,
-  canAddTime,
-  missing,
-}: {
-  id: string;
-  title: string;
-  value: string;
-  onChange: (note: string) => void;
-  canAddTime: boolean;
-  missing: boolean;
-}) {
-  const playhead = use(PlayheadContext);
-  const ref = useRef<HTMLTextAreaElement>(null);
-  // Where the reviewer last left the cursor in this note (the button takes focus); at the end until they place it.
-  const caret = useRef<number | null>(null);
-  const errId = useId();
-  // The label shows the time as of the last render; the click reads the playhead fresh.
-  function addTime() {
-    const el = ref.current;
-    if (!el || !playhead) return;
-    const at = Math.min(caret.current ?? value.length, value.length);
-    const next = insertTime(value, at, formatTimecode(playhead.now()));
-    onChange(next.note.slice(0, TRACK_NOTE_MAX));
-    caret.current = next.cursor;
-    requestAnimationFrame(() => {
-      el.focus();
-      el.setSelectionRange(next.cursor, next.cursor);
-    });
-  }
-  return (
-    <div className="flex flex-col gap-1.5">
-      <textarea
-        ref={ref}
-        id={id}
-        rows={2}
-        maxLength={TRACK_NOTE_MAX}
-        value={value}
-        aria-label={`What should change on ${title}?`}
-        placeholder={`What should change on ${title}?`}
-        aria-invalid={missing ? true : undefined}
-        aria-describedby={missing ? errId : undefined}
-        onChange={(e) => {
-          caret.current = e.target.selectionStart;
-          onChange(e.target.value);
-        }}
-        onSelect={(e) => {
-          caret.current = e.currentTarget.selectionStart;
-        }}
-        className={cx(
-          "min-h-11 w-full rounded-control border bg-surface px-2.5 py-2 text-sm text-foreground placeholder:text-faint hover:border-line-active focus-visible:border-focus-ring focus-visible:outline-offset-0",
-          missing ? "border-danger" : "border-line-strong",
-        )}
-      />
-      {canAddTime && playhead && (
-        <span className="flex flex-wrap items-center gap-x-3 text-xs text-subtle">
-          <button
-            type="button"
-            onClick={addTime}
-            className="cursor-pointer text-accent-text underline decoration-accent-line underline-offset-4"
-          >
-            Add the playhead time
-          </button>
-          puts the time you&apos;re listening at into your note
-        </span>
-      )}
-      {missing && (
-        <span id={errId}>
-          <ErrorText>Say what should change on {title}.</ErrorText>
-        </span>
-      )}
-    </div>
+function Reason({ id, title, count, missing }: { id: string; title: string; count: number; missing: boolean }) {
+  return count > 0 ? (
+    <p id={id} className="text-sm text-muted">
+      <span className="font-medium text-foreground">{commentsFromYou(count)}</span> on this mix say what should change. Add more
+      on the waveform.
+    </p>
+  ) : (
+    <p id={id} className={cx("text-sm", missing ? "text-danger" : "text-subtle")}>
+      {reasonMissing(title)}
+    </p>
   );
 }
 
@@ -191,8 +125,9 @@ function statusLine(s: TrackStatus): { text: string; tone: "success" | "danger" 
 
 /**
  * The client's track sheet with their review (#93, mockup A; the sheet is #20's). Each track with a mix gets an
- * Approve / Request changes toggle; "Approve all" sets every track to Approve, with Undo. A track marked Request changes
- * opens its track note under the row (option Y). The review card below holds the optional overall note and Submit
+ * Approve / Request changes toggle; "Approve all" sets every track to Approve, with Undo. Under a track marked Request
+ * changes, a line counts the reviewer's comments on it, which say what should change (#292): Request changes needs at
+ * least one, or the overall note. The review card below holds the optional overall note and Submit
  * review. Nothing is sent until the reviewer confirms; then the sheet shows each track's status. A one-track project
  * shows no sheet: the toggle sits in the review card.
  */
@@ -203,7 +138,10 @@ export function ReviewSheet({
   initialStatus,
   initialName,
   canReview,
+  myComments,
 }: {
+  /** The reviewer's own comments on each track's current version (#292), by song id; kept live as they comment. */
+  myComments: Record<string, number>;
   /** False for a studio member previewing the client view: they see status, and review only through #178. */
   canReview: boolean;
   projectId: string;
@@ -233,31 +171,39 @@ export function ReviewSheet({
     [draft, mine],
   );
   const save = (next: Draft) => writeRaw(key, hasDraft(next) ? JSON.stringify(next) : null);
-  // Track notes stay with the pick even when it flips to Approve, so Undo (or flipping back) brings them back.
   const setPicks = (next: Record<string, Verdict | undefined>) => {
     const out: Draft["picks"] = {};
     for (const t of tracks) {
       const v = next[t.id];
-      const note = draft.picks[t.id]?.note;
-      if (v && t.currentVersionId && !mine.has(t.id)) out[t.id] = { versionId: t.currentVersionId, verdict: v, ...(note ? { note } : {}) };
+      if (v && t.currentVersionId && !mine.has(t.id)) out[t.id] = { versionId: t.currentVersionId, verdict: v };
     }
     save({ picks: out, note: draft.note });
   };
-  const trackNote = (id: string) => draft.picks[id]?.note ?? "";
-  const setTrackNote = (id: string, note: string) => {
-    const p = draft.picks[id];
-    if (!p) return;
-    setMissing((m) => (m.has(id) ? new Set([...m].filter((x) => x !== id)) : m));
-    save({ picks: { ...draft.picks, [id]: { ...p, note } }, note: draft.note });
-  };
+  // The reviewer's comments per track (current version): from the server, then from the player as they post (#292).
+  const [commented, setCommented] = useState(myComments);
+  useEffect(() => {
+    const on = (e: Event) => {
+      const { songId, mine: counts } = (e as CustomEvent<CommentCounts>).detail;
+      const cur = current[songId];
+      if (cur) setCommented((c) => (c[songId] === (counts[cur] ?? 0) ? c : { ...c, [songId]: counts[cur] ?? 0 }));
+    };
+    window.addEventListener(COMMENT_COUNTS_EVENT, on);
+    return () => window.removeEventListener(COMMENT_COUNTS_EVENT, on);
+  }, [current]);
   // Undo for Approve all: the picks it replaced, until the reviewer changes a track themselves.
   const [undo, setUndo] = useState<Draft["picks"] | null>(null);
   const pick = (id: string, v: Verdict | undefined) => {
     setUndo(null);
+    if (v !== "request_changes") forget([id]);
     setPicks({ ...picks, [id]: v });
   };
-  // Tracks marked Request changes whose note was empty on Submit.
+  // Tracks marked Request changes that had no reason on Submit; red until they get one (a comment or the note), or
+  // stop being Request changes (Approve, Approve all, cleared). Switched back later, the hint starts grey again.
   const [missing, setMissing] = useState<Set<string>>(new Set());
+  const forget = (ids: string[]) =>
+    setMissing((m) => (ids.some((id) => m.has(id)) ? new Set([...m].filter((id) => !ids.includes(id))) : m));
+  const unexplained = (id: string) =>
+    missing.has(id) && picks[id] === "request_changes" && !(commented[id] > 0) && !draft.note.trim();
 
   const [sent, setSent] = useState<string | null>(null); // the name it went out under, once submitted
   const [error, setError] = useState<string | null>(null);
@@ -269,8 +215,8 @@ export function ReviewSheet({
   const [confirming, setConfirming] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
-  const ids = { note: useId(), noteHint: useId(), title: useId(), name: useId(), trackNote: useId() };
-  const noteId = (songId: string) => `${ids.trackNote}-${songId}`;
+  const ids = { note: useId(), noteHint: useId(), title: useId(), name: useId(), reason: useId() };
+  const reasonId = (songId: string) => `${ids.reason}-${songId}`;
 
   const counts = reviewCounts(reviewable, picks);
   const chosen = tracks.filter((t) => picks[t.id]);
@@ -287,10 +233,12 @@ export function ReviewSheet({
 
   function submit() {
     setError(null);
-    const gaps = missingTrackNotes(chosen.map((t) => ({ songId: t.id, verdict: picks[t.id]!, note: trackNote(t.id) })));
+    const gaps = requestsWithoutReason(chosen.map((t) => ({ songId: t.id, verdict: picks[t.id]! })), commented, draft.note);
     setMissing(new Set(gaps));
     if (gaps.length) {
-      document.getElementById(noteId(gaps[0]))?.focus();
+      // Say it where it's heard: the comment box when the open track is one of them, else the note to the studio.
+      const composer = gaps.includes(tracks[open]?.id) ? document.querySelector<HTMLElement>(`[${COMPOSER_ATTR}]`) : null;
+      (composer ?? noteRef.current)?.focus();
       return;
     }
     const problem = reviewNoteError(chosen, draft.note);
@@ -315,7 +263,6 @@ export function ReviewSheet({
               songId: t.id,
               versionId: draft.picks[t.id].versionId,
               verdict: picks[t.id],
-              ...(picks[t.id] === "request_changes" ? { note: trackNote(t.id).trim() } : {}),
             })),
             note: draft.note,
             name: name.trim(),
@@ -331,6 +278,7 @@ export function ReviewSheet({
           return;
         }
         setError(body.error);
+        if (body.unexplained?.length) setMissing(new Set(body.unexplained));
         if (body.staleSongId) {
           setStale(true);
           const next = { ...picks };
@@ -493,17 +441,10 @@ export function ReviewSheet({
                 </td>
               </tr>
               {asking && (
-                <tr className={cx(isOpen && "bg-accent-surface shadow-[inset_3px_0_0_var(--primary)]")}>
-                  <td />
-                  <td colSpan={3} className="px-4 pb-3 max-sm:pl-0">
-                    <TrackNote
-                      id={noteId(t.id)}
-                      title={t.title}
-                      value={trackNote(t.id)}
-                      onChange={(n) => setTrackNote(t.id, n)}
-                      canAddTime={isOpen}
-                      missing={missing.has(t.id)}
-                    />
+                <tr aria-label={`Why changes on ${t.title}`} className={cx(isOpen && "bg-accent-surface shadow-[inset_3px_0_0_var(--primary)]")}>
+                  <td className="max-sm:hidden" />
+                  <td colSpan={3} className="px-4 pb-3 max-sm:pl-4">
+                    <Reason id={reasonId(t.id)} title={t.title} count={commented[t.id] ?? 0} missing={unexplained(t.id)} />
                   </td>
                 </tr>
               )}
@@ -568,13 +509,11 @@ export function ReviewSheet({
             </div>
           )}
           {singleTrack?.currentVersionId && picks[singleTrack.id] === "request_changes" && (
-            <TrackNote
-              id={noteId(singleTrack.id)}
+            <Reason
+              id={reasonId(singleTrack.id)}
               title={singleTrack.title}
-              value={trackNote(singleTrack.id)}
-              onChange={(n) => setTrackNote(singleTrack.id, n)}
-              canAddTime
-              missing={missing.has(singleTrack.id)}
+              count={commented[singleTrack.id] ?? 0}
+              missing={unexplained(singleTrack.id)}
             />
           )}
           <div className="flex flex-col gap-1">
@@ -588,14 +527,15 @@ export function ReviewSheet({
               maxLength={NOTE_MAX}
               value={draft.note}
               placeholder="Anything about the project as a whole?"
-              aria-invalid={noteError ? true : undefined}
+              aria-invalid={noteError || chosen.some((t) => unexplained(t.id)) ? true : undefined}
+              aria-describedby={chosen.some((t) => unexplained(t.id)) ? reasonId(chosen.find((t) => unexplained(t.id))!.id) : undefined}
               onChange={(e) => {
                 setNoteError(null);
                 save({ picks: draft.picks, note: e.target.value });
               }}
               className={cx(
                 "min-h-16 rounded-control border bg-surface px-3 py-2.5 text-foreground placeholder:text-faint hover:border-line-active focus-visible:border-focus-ring focus-visible:outline-offset-0",
-                noteError ? "border-danger" : "border-line-strong",
+                noteError || chosen.some((t) => unexplained(t.id)) ? "border-danger" : "border-line-strong",
               )}
             />
             {noteError && <ErrorText>{noteError}</ErrorText>}
@@ -669,7 +609,9 @@ export function ReviewSheet({
                     </span>
                     {picks[t.id] === "approve" ? <Tag tone="success">Approve</Tag> : <Tag tone="danger">Request changes</Tag>}
                     {picks[t.id] === "request_changes" && (
-                      <span className="col-start-2 col-end-4 line-clamp-3 text-xs text-muted">{trackNote(t.id).trim()}</span>
+                      <span className="col-start-2 col-end-4 text-xs text-muted">
+                        {(commented[t.id] ?? 0) > 0 ? `${commentsFromYou(commented[t.id])} say what should change.` : "Your note says what should change."}
+                      </span>
                     )}
                   </li>
                 );

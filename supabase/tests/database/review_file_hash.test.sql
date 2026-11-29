@@ -37,8 +37,8 @@ $$;
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select lives_ok($$ select public.submit_review('70000000-0000-0000-0000-000000000001', '[
   {"song_id": "71000000-0000-0000-0000-00000000000a", "version_id": "72000000-0000-0000-0000-0000000000a1", "verdict": "approve"},
-  {"song_id": "71000000-0000-0000-0000-00000000000b", "version_id": "72000000-0000-0000-0000-0000000000b1", "verdict": "request_changes", "note": "Louder"}
-]', null, 'Carol') $$, 'a guest submits a review');
+  {"song_id": "71000000-0000-0000-0000-00000000000b", "version_id": "72000000-0000-0000-0000-0000000000b1", "verdict": "request_changes"}
+]', 'B louder', 'Carol') $$, 'a guest submits a review');
 -- Withdraw her approval of A (guests can't read the table, so its id comes from the owner).
 reset role;
 create temp table ids as select id from public.review_actions where action = 'approve';

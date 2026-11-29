@@ -9,7 +9,7 @@ import { pickStudioTrack, sortTracks, trackCount, trackHref } from "@/lib/projec
 import { getSessionUser } from "@/lib/auth";
 import { presignPlayback } from "@/lib/r2";
 import { MixCard } from "@/components/mix-card";
-import { getCommenter, getSongComments } from "@/lib/comments";
+import { getCommenter, getCurrentVersionCommentCounts, getSongComments } from "@/lib/comments";
 import { StudioSheet } from "./studio-sheet";
 import { TrackTitle } from "./track-title";
 import { ManageVersionsDialog } from "./manage-versions";
@@ -27,7 +27,8 @@ import { approvedCount, startAt, trackStatus } from "@/lib/review-rules";
 import { ReviewNotes, type ReviewNote } from "./review-notes";
 import { RecordReview } from "./record-review";
 import { TrackPlace } from "./track-order";
-import { ChangeRequests, StatusCell } from "@/components/review-status";
+import { StatusCell } from "@/components/review-status";
+import { ChangeRequests } from "@/components/change-requests";
 
 // A project and its tracks (#199), reworked around one player (#246, mockup A): the selected track's player, the track
 // sheet beneath it (Upload vN and ⋯ on every row; its last row the review notes, #290), then that track's comments,
@@ -73,7 +74,10 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const comments = (t: (typeof tracks)[number]) => t.comments[0]?.count ?? 0;
 
   // Review status per track (ADR 0020, #93) and the submitted reviews, newest first (#290; the full record is #235).
-  const [statusRows, submitted] = await Promise.all([
+  // And the comments on each track's current version (#292): open ones are the studio's fix list; the viewer's own are
+  // what a recorded Request changes can point to.
+  const currentIds = tracks.flatMap((t) => (t.current_version_id ? [t.current_version_id] : []));
+  const [statusRows, submitted, counts] = await Promise.all([
     getReviewStatus(project.id),
     supabase
       .from("review_submissions")
@@ -82,8 +86,10 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
       .limit(REVIEWS_SHOWN),
+    getSessionUser().then((u) => getCurrentVersionCommentCounts(currentIds, u?.id ?? null)),
   ]);
   if (submitted.error) throw submitted.error;
+  const openOf = new Map(Object.entries(counts.open));
   const statusOf = new Map(statusRows.map((r) => [r.song_id, trackStatus(r)]));
   const requestsOf = new Map(statusRows.map((r) => [r.song_id, r.requests ?? []]));
   const approvalsOf = new Map(statusRows.map((r) => [r.song_id, r.live_approvals ?? []]));
@@ -111,6 +117,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     const cur = currentVersion(t.mix_versions, t.current_version_id);
     return cur ? [{ id: t.id, title: t.title, versionId: cur.id, versionNumber: cur.version_number }] : [];
   });
+  const myComments = counts.mine;
   const trackIds = tracks.map((t) => t.id);
   // Who recorded each review (#178), named as project_review_status names recorders to members (recorder_label), so the
   // notes and the STATUS column agree: this user's own profile name ("Studio" if blank). Another member's name isn't
@@ -174,12 +181,11 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             : "No mix yet",
           playable: n > 0,
           version: cur ? `v${cur.version_number}` : null,
-          comments: comments(t),
+          currentVersionId: cur?.id ?? null,
+          currentVersionNumber: cur?.version_number ?? null,
+          openComments: openOf.get(t.id) ?? 0,
           status: status.kind === "none" ? null : <StatusCell status={status} />,
-          requests:
-            requests.length > 0 ? (
-              <ChangeRequests projectId={project.id} songId={t.id} requests={requests} durationMs={cur?.duration_ms ?? null} />
-            ) : null,
+          requests,
           actions: actionsFor(t),
         };
       })}
@@ -216,7 +222,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          {recordable.length > 0 && <RecordReview projectId={project.id} tracks={recordable} trackIds={trackIds} clientName={clientName} />}
+          {recordable.length > 0 && <RecordReview projectId={project.id} tracks={recordable} trackIds={trackIds} clientName={clientName} myComments={myComments} />}
           <ButtonLink href={`/projects/${project.id}/tracks/new`} variant="primary">
             Add track
           </ButtonLink>
@@ -263,8 +269,10 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             <ChangeRequests
               projectId={project.id}
               songId={song.id}
+              versionId={current?.id ?? null}
+              versionNumber={current?.version_number ?? null}
               requests={singleRequests}
-              durationMs={current?.duration_ms ?? null}
+              open={openOf.get(song.id) ?? 0}
             />
           )}
           {singleRequests.length > 0 && reviews.length > 0 && <hr className="border-line" />}

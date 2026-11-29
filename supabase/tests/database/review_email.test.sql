@@ -54,14 +54,19 @@ create function pg_temp.done() returns void language sql as $$
   update private.email_outbox set sent_at = now() where sent_at is null $$;
 create function pg_temp.claim() returns jsonb language sql as $$ select public.email_claim_batch('test-key', 50) $$;
 
--- 1. Carol's review: approve Headlights, request changes on Overpass.
+-- 1. Carol's review: approve Headlights, request changes on Overpass, where she left a comment (#292). Overpass v1 has
+-- two open comments (Carol's and K.'s, an anonymous user's without an account) and one resolved one.
+insert into public.comments (song_id, version_id, at_ms, body, author_user_id, author_name, resolved_at, resolved_by_name) values
+  ('71000000-0000-0000-0000-00000000000b', '72000000-0000-0000-0000-0000000000b1', 1000, 'Vocal up', 'c3333333-3333-3333-3333-333333333333', 'J.M.', null, null),
+  ('71000000-0000-0000-0000-00000000000b', '72000000-0000-0000-0000-0000000000b1', null, 'Darker?', null, 'K.', null, null),
+  ('71000000-0000-0000-0000-00000000000b', '72000000-0000-0000-0000-0000000000b1', 2000, 'Fixed', null, 'K.', now(), 'A.L.');
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select public.submit_review('70000000-0000-0000-0000-000000000001', '[
   {"song_id": "71000000-0000-0000-0000-00000000000a", "version_id": "72000000-0000-0000-0000-0000000000a1", "verdict": "approve"},
-  {"song_id": "71000000-0000-0000-0000-00000000000b", "version_id": "72000000-0000-0000-0000-0000000000b1", "verdict": "request_changes", "note": "Vocal up"}
+  {"song_id": "71000000-0000-0000-0000-00000000000b", "version_id": "72000000-0000-0000-0000-0000000000b1", "verdict": "request_changes"}
 ]', 'Nearly there', 'J.M.');
 reset role;
-select is((select count(*)::int from private.email_outbox), 0, 'nothing is queued before the review commits');
+select is((select count(*)::int from private.email_outbox where kind <> 'client_commented'), 0, 'nothing is queued before the review commits (the comments queue their own emails)');
 set constraints all immediate;
 set constraints all deferred;
 select is(pg_temp.rows('review_submitted'), array['A.L.', 'gina@example.test'], 'a client review emails every member of the studio');
@@ -76,9 +81,9 @@ select is((select j -> 0 ->> 'project_title' from c1), 'Night drive', 'the group
 select is((select j -> 0 -> 'review' ->> 'display_name' from c1), 'J.M.', 'the review carries the client''s name');
 select is((select j -> 0 -> 'review' ->> 'note' from c1), 'Nearly there', '…their note');
 select is((select j -> 0 -> 'review' -> 'verdicts' from c1),
-  '[{"n": 1, "note": null, "title": "Headlights", "verdict": "approve", "version_number": 1},
-    {"n": 2, "note": "Vocal up", "title": "Overpass", "verdict": "request_changes", "version_number": 1}]'::jsonb,
-  '…and each verdict, numbered in track order');
+  '[{"n": 1, "song_id": "71000000-0000-0000-0000-00000000000a", "title": "Headlights", "verdict": "approve", "version_number": 1, "open_comments": 0},
+    {"n": 2, "song_id": "71000000-0000-0000-0000-00000000000b", "title": "Overpass", "verdict": "request_changes", "version_number": 1, "open_comments": 2}]'::jsonb,
+  '…and each verdict, numbered in track order, with its open (unresolved, by anyone) comment count on that version (#292)');
 select is((select j -> 0 -> 'review' ->> 'recorder' from c1), null, 'a client''s own review has no recorder');
 select is((select count(*)::int from private.email_sends where project_id = '70000000-0000-0000-0000-000000000001'), 2,
   'each email counts against the caps');
@@ -144,17 +149,19 @@ select set_config('request.jwt.claims', json_build_object('sub', 'a1111111-1111-
 insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, mime_type, size_bytes, created_by) values
   ('72000000-0000-0000-0000-0000000000b2', '71000000-0000-0000-0000-00000000000b', 2, 'k/b2.wav', 'b.wav', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');
 select set_config('request.jwt.claims', '', true);
+insert into public.comments (song_id, version_id, at_ms, body, author_user_id, author_name) values
+  ('71000000-0000-0000-0000-00000000000a', '72000000-0000-0000-0000-0000000000a1', 3000, 'Hats harsh', 'c3333333-3333-3333-3333-333333333333', 'J.M.');
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select public.submit_review('70000000-0000-0000-0000-000000000001',
   '[{"song_id": "71000000-0000-0000-0000-00000000000b", "version_id": "72000000-0000-0000-0000-0000000000b2", "verdict": "approve"},
-    {"song_id": "71000000-0000-0000-0000-00000000000a", "version_id": "72000000-0000-0000-0000-0000000000a1", "verdict": "request_changes", "note": "Hats harsh"}]',
+    {"song_id": "71000000-0000-0000-0000-00000000000a", "version_id": "72000000-0000-0000-0000-0000000000a1", "verdict": "request_changes"}]',
   null, 'J.M.');
 reset role;
 set constraints all immediate;
 set constraints all deferred;
 select is(pg_temp.rows('project_approved'), array['A.L.', 'gina@example.test'], 'after a new mix, approving it sends "all approved" again (approved wins over a change request)');
-select is((select g -> 'review' -> 'verdicts' -> 0 ->> 'note' from jsonb_array_elements(pg_temp.claim()) g limit 1), 'Hats harsh',
-  '…and that email carries the review''s change requests');
+select is((select g -> 'review' -> 'verdicts' -> 0 ->> 'open_comments' from jsonb_array_elements(pg_temp.claim()) g limit 1), '1',
+  '…and that email carries the review''s change requests, with their open comment counts');
 select pg_temp.done();
 
 -- 7. A withdrawal ends it too: re-approving the same versions sends it again.

@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
 import { presignPlayback } from "@/lib/r2";
 import { MixCard } from "@/components/mix-card";
-import { getCommenter, getSongComments } from "@/lib/comments";
+import { getCommenter, getCurrentVersionCommentCounts, getSongComments } from "@/lib/comments";
 import { EmptyState, Wordmark } from "@/components/ui";
 import { BetaFooter } from "@/components/terms-note";
 import { currentVersion, pickVersion } from "@/lib/version-rules";
@@ -52,12 +52,16 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   const audioUrl = mix ? await presignPlayback(mix.object_key) : null;
   const comments = song && mix ? await getSongComments(song.id) : {};
 
-  const [reviewStatus, membership, commenter] = await Promise.all([
+  const currentIds = tracks.flatMap((t) => (t.current_version_id ? [t.current_version_id] : []));
+  const [reviewStatus, membership, commenter, counts] = await Promise.all([
     getReviewStatus(project.id),
     supabase.from("workspace_members").select("user_id").eq("workspace_id", project.workspace_id).eq("user_id", user.id).maybeSingle(),
     getCommenter(user),
+    // The reviewer's own comments on each track's current version (#292): Request changes needs one, or the note.
+    getCurrentVersionCommentCounts(currentIds, user.id),
   ]);
   if (membership.error) throw membership.error;
+  const myComments = counts.mine;
 
   // The track sheet with the client's review (#93, mockup A), between the player and the comments. On a single there's
   // no sheet, only the review card.
@@ -68,6 +72,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
       canReview={!membership.data}
       initialStatus={reviewStatus}
       initialName={commenter.name}
+      myComments={myComments}
       tracks={tracks.map((t) => {
         const cur = currentVersion(t.mix_versions, t.current_version_id);
         return {

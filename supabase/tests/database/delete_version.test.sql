@@ -57,9 +57,9 @@ insert into public.comments (song_id, version_id, at_ms, body, author_user_id, a
    'c3333333-3333-3333-3333-333333333333', 'Carol');
 insert into public.review_submissions (id, project_id, actor_id, display_name) values
   ('7c000000-0000-0000-0000-000000000001', '5a000000-0000-0000-0000-00000000000a', 'c3333333-3333-3333-3333-333333333333', 'Carol');
-insert into public.review_actions (submission_id, song_id, version_id, action, actor_id, display_name, note) values
+insert into public.review_actions (submission_id, song_id, version_id, action, actor_id, display_name) values
   ('7c000000-0000-0000-0000-000000000001', '5a000000-0000-0000-0000-0000000000a1', '7a000000-0000-0000-0000-000000000002',
-   'request_changes', 'c3333333-3333-3333-3333-333333333333', 'Carol', 'Brighter');
+   'request_changes', 'c3333333-3333-3333-3333-333333333333', 'Carol');
 
 -- ---------- Nobody but a member can ----------
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
