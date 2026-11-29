@@ -107,6 +107,8 @@ export class PlaybackDeck {
   private recent: string[];
   private loading = new Map<string, Promise<void>>();
   private committing = false;
+  /** Settles when the swap holding the lock (`committing`) is over, fade included. */
+  private swapDone: Promise<unknown> = Promise.resolve();
   private refreshing = false;
   private lastRefresh = -Infinity;
   private failed = false;
@@ -324,7 +326,7 @@ export class PlaybackDeck {
     const entry = this.entries.get(this.target);
     if (!entry?.ready || this.loading.has(this.target)) return;
     this.committing = true;
-    void this.swapIn(entry, () => !this.destroyed && this.target === entry.versionId).finally(() => {
+    this.swapDone = this.swapIn(entry, () => !this.destroyed && this.target === entry.versionId).finally(() => {
       this.committing = false;
       this.pump();
     });
@@ -480,6 +482,12 @@ export class PlaybackDeck {
         throw new Error("fresh URL failed too");
       }
       entry.ready = true;
+      // One swap at a time: wait for a switch that holds the lock (it may commit, or be given up).
+      while (this.committing && !this.destroyed) await this.swapDone;
+      if (this.destroyed) {
+        this.release(entry);
+        return;
+      }
       // A switch away meanwhile: keep the fresh element for this version if it's still kept, else drop it.
       if (this.active !== from) {
         if (this.entries.get(from.versionId) === from) {
@@ -489,15 +497,12 @@ export class PlaybackDeck {
         return;
       }
       this.lastRefresh = Date.now();
-      // One swap at a time (pump's lock): a switch already swapping in wins, and this fresh element isn't needed.
-      if (this.committing) {
-        this.release(entry);
-        return;
-      }
       this.committing = true;
       let swapped = false;
+      const swap = this.swapIn(entry, () => !this.destroyed && this.active === from);
+      this.swapDone = swap;
       try {
-        swapped = await this.swapIn(entry, () => !this.destroyed && this.active === from);
+        swapped = await swap;
       } finally {
         this.committing = false;
       }
