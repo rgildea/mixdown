@@ -8,13 +8,14 @@ comments pinned to exact timestamps on the waveform and approve versions.
 timestamped comments → I see those comments. Anything beyond that loop waits.
 
 ## Current phase
-**Sprint 6 (due Sun Nov 29), Engineers can organise their projects (epic #263, set at the Sprint 5 review
-2026-11-27).** Goal: **an engineer can keep a project tidy before a client sees it: rename, archive, reorder and remove
-mistakes, with real version names.** First: an ADR 0016 amendment for projects and tracks, and one mockup pass. Stories:
-#137 rename, #138 delete a version, #136 archive, #261 reorder tracks, #248 reorder versions, #131 version names, #249;
-in parallel the playback spike #156 (decision doc, gates Sprint 7). RG isn't bringing a real client in (#223) until the
-table stakes are in: Sprint 7 lossless, seamless listening; Sprint 8 upload first; Sprint 9 what clients expect from a
-review tool (road in `docs/plan.md`). "Whose turn" (#229) and make it hireable (#14) are `later`.
+**Sprint 7 (due Tue Dec 1), Lossless, seamless listening (epic #306, set at the Sprint 7 kickoff 2026-11-29).**
+Goal: **a listener hears every version cleanly: they can see it's the lossless original, switch versions with no gap,
+and are told when a mix can't play; engineers can upload FLAC, AIFF, AAC and M4A.** Playback per ADR 0021 (spike #156):
+originals play as uploaded, AIFF plays from a FLAC copy made in the browser. First: one mockup pass for #227, #38 and
+#305. Stories: #159 seamless switching, #125 WAV parser tests, #24 FLAC/AAC/M4A, #305 AIFF, #227 what's-playing label,
+#38 can't-play message; stretch #105 phone. RG isn't bringing a real client in (#223) until the table stakes are in:
+Sprint 8 upload first; Sprint 9 what clients expect from a review tool (road in `docs/plan.md`).
+Sprint 6 (organise projects, epic #263) closed 2026-11-29: every story shipped, plus ADR 0021.
 Sprint 5 (projects and approvals, epic #198) closed 2026-11-27: every story shipped, both stretches too.
 Sprint 4 (comments work fully on production, preview databases) closed 2026-11-24; Weeks 1–3 are done. Check-ins in
 `NOTES.md`. Plan and sprint rhythm: `docs/plan.md`. From Sprint 4 on, iterations are ~2-day **sprints**. Work items:
