@@ -1737,3 +1737,15 @@ story template. Left out: #295 data saver, #226 facelift, #190, #191.
   ADR 0010 (fixed in this PR, and in #305's Done when). GitHub MCP can't close milestones or read their order: RG closes the
   Sprint 6 milestone and orders Sprint 7.
 - **Decided:** Sprint 7 goal and scope above; #24 split into #24 (FLAC, AAC, M4A) and #305 (AIFF with a FLAC copy).
+
+### 2026-11-29: player jumps when switching versions (#311)
+- **Asked (Ryan):** switching to a non-current version adds "Make vN current", which grows the file row and pushes the
+  player down; keep the player's height as stable as possible across its states. Before/after screenshots first (RG OK'd),
+  plus fix the loudness note's wording for a version the browser couldn't scan, in the same PR.
+- **AI got wrong:** the first proposal only covered the file row and the no-waveform well. The new E2E test found a third
+  jump on phones: the picker's width (each version's name, the Current tag) decided whether the toolbar wrapped. On
+  a phone the picker now has its own line and the gain label has one width. The button's "Make <span>v1</span> current"
+  also picked up the Button's flex gap between words until wrapped in one span.
+- **Decided:** file row keeps the button's height; phones say "Make current" (accessible name unchanged); a version with
+  no waveform gets an empty well of the same height; the unmeasured note says "has no loudness measurement" (a pre-#114
+  upload and an unscannable file look the same). Playback errors under the player stay until #38 moves them into the well.

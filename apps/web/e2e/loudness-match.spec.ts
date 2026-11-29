@@ -95,7 +95,7 @@ test("an unmeasured version turns matching off for the song, and the studio is t
   await expect(versionPanel(page).getByRole("button", { name: /^Upload v3 of / })).toBeVisible({ timeout: 30_000 });
 
   await expect(matchSwitch(page)).toHaveCount(0);
-  await expect(mixRegion(page).getByTestId("match-unmeasured")).toContainText("v1 was uploaded before loudness was measured");
+  await expect(mixRegion(page).getByTestId("match-unmeasured")).toContainText("v1 has no loudness measurement");
   await play(page);
   expect(await nodeGainDb(page)).toBeNull();
 });

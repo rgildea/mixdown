@@ -302,6 +302,27 @@ test("the open version menu covers the waveform's playhead (#168)", async ({ pag
   expect(onTop).toBe(true);
 });
 
+test("the player doesn't move between the current version, an older one and one with no waveform (#311)", async ({ page }) => {
+  await songWithV1(page);
+  // Not really an MP3: the browser can't scan it, so v2 has no waveform.
+  await uploadNextVersion(page, 2, { name: "rough.mp3", mimeType: "audio/mpeg", buffer: Buffer.alloc(300_000, 1) });
+  await expect(mixRegion(page)).toContainText("rough.mp3", { timeout: 30_000 });
+  const audioTop = async () => {
+    const [card, audio] = await Promise.all([mixRegion(page).boundingBox(), page.locator("audio").boundingBox()]);
+    return audio!.y - card!.y;
+  };
+  for (const width of [1100, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await choose(page, 2); // current, no waveform
+    await expect(page.getByTestId("waveform-missing")).toHaveText("No waveform for this version");
+    const top = await audioTop();
+    await choose(page, 1); // older, so Make current shows
+    await expect(mixRegion(page).getByRole("button", { name: "Make v1 current" })).toBeVisible();
+    await expect(page.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
+    expect(await audioTop()).toBe(top);
+  }
+});
+
 test("uploading a new version while an older one is open switches to the new one", async ({ page }) => {
   const songId = await songWithV1(page);
   await uploadVersion(page, 2, "second mix.wav", 3);

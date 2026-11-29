@@ -98,6 +98,8 @@ test("a file the browser can't scan still uploads, with the plain player", async
   expect(await adminMixWaveform(songId)).toEqual({ duration_ms: null, peaks: null, loudness: null, integrated_lufs: null, sample_peak_dbfs: null });
   await expect(page.getByRole("region", { name: "Mix" }).locator("audio")).toBeVisible();
   await expect(page.getByTestId("waveform")).toHaveCount(0);
+  // An empty well keeps the player where it is (#311).
+  await expect(page.getByTestId("waveform-missing")).toHaveText("No waveform for this version");
   await expect(page.getByTestId("loudness-stats")).toHaveText("Not measured");
 });
 

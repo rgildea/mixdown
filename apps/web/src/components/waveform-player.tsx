@@ -205,6 +205,16 @@ export function WaveformPlayer({
           </div>
         </div>
       )}
+      {/* No waveform (the browser couldn't scan the file at upload): an empty well the same height as the rail and
+          waveform, so switching to or from this version doesn't move the player (#311). */}
+      {!hasWaveform && (
+        <div
+          data-testid="waveform-missing"
+          className="mt-5 box-content flex h-20 items-center justify-center rounded-control bg-surface-sunken py-2 text-sm text-subtle"
+        >
+          No waveform for this version
+        </div>
+      )}
       {/* CORS on every song (ADR 0003, #91): Web Audio gets only silence from a cross-origin file fetched without it. */}
       <audio ref={audioRef} controls preload="metadata" crossOrigin="anonymous" src={src} className="w-full" aria-label={label}>
         Your browser can&apos;t play this file.

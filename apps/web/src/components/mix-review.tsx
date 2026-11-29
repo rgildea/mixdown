@@ -397,7 +397,9 @@ export function MixReview({
       <Card aria-label="Mix" data-version-id={mix.id}>
         {(versions.length > 1 || actions) && (
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-            {versions.length > 1 && <VersionSwitcher
+            {/* On a phone the picker has its own line (#311): its width changes with each version's name and Current tag,
+                so sharing a line with the controls would wrap them on some versions and not others. */}
+            {versions.length > 1 && <div className="max-sm:basis-full"><VersionSwitcher
                 versions={versions}
                 value={mix.id}
                 currentId={currentId}
@@ -407,12 +409,13 @@ export function MixReview({
                     ? () => window.dispatchEvent(new CustomEvent<{ songId: string }>(MANAGE_VERSIONS_EVENT, { detail: { songId } }))
                     : undefined
                 }
-              />}
+              /></div>}
             {matchApplies && (
               <Switch checked={matchOn} onCheckedChange={writeMatch} data-testid="match-loudness" className={actions ? "ml-auto" : undefined}>
                 Match loudness
                 <span
-                  className={cx("font-mono text-xs font-medium", matchOn && !unmatched ? "text-accent-text" : "text-subtle")}
+                  // A phone wraps these controls: one width for every version's label (#311), "real level" the longest.
+                  className={cx("font-mono text-xs font-medium max-sm:inline-block max-sm:w-[10ch]", matchOn && !unmatched ? "text-accent-text" : "text-subtle")}
                   // The browser hasn't let the audio through the gain yet (no tap on the player): say what's heard.
                   title={matchOn && unmatched ? "Tap the player to match" : undefined}
                 >
@@ -423,7 +426,9 @@ export function MixReview({
             {actions}
           </div>
         )}
-        <div className="flex items-center justify-between gap-4">
+        {/* Always the height of the Make current button (#311), so switching between the current version and an
+            older one doesn't move the player. */}
+        <div className="flex min-h-control items-center justify-between gap-4">
           <p className="min-w-0 truncate">
             <span className="font-medium">{mix.name}</span>
             {mix.original_filename && <span className="ml-2 font-mono text-xs text-faint">{mix.original_filename}</span>}
@@ -434,8 +439,11 @@ export function MixReview({
               {mix.duration_ms !== null && ` · ${formatDuration(mix.duration_ms)}`} · {formatBytes(mix.size_bytes)}
             </p>
             {canSetCurrent && mix.id !== currentId && (
-              <Button size="sm" onClick={makeCurrent} disabled={settingCurrent}>
-                Make v{mix.version_number} current
+              <Button size="sm" onClick={makeCurrent} disabled={settingCurrent} aria-label={`Make v${mix.version_number} current`}>
+                {/* The version number is beside it already: a phone keeps the room for the name. */}
+                <span>
+                  Make <span className="max-sm:hidden">v{mix.version_number} </span>current
+                </span>
               </Button>
             )}
           </div>
