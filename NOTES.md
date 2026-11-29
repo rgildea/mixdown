@@ -1681,6 +1681,6 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   ADR 0021 option A.
 - Got wrong: the first iPhone run showed AAC/Opus "code 4"; that was missing test files (no ffmpeg then), not a
   playback failure. The first Firefox save had no encode section because Save ran before the encode.
-- Decided: option A stands. Float WAV plays everywhere tested (no WAV preview); AIFF fails only in Firefox (copy still
-  needed); FLAC started ~0.6 s faster than WAV on the iPhone, recorded as the evidence to revisit option B if phone
+- Decided (Ryan OK'd the proposal): option A stands; desktop Safari skipped (same engine as the iPhone). Float WAV plays everywhere tested (no WAV preview); AIFF fails only in Firefox (copy still
+  needed); FLAC started ~0.55 s faster than WAV on the iPhone, recorded as the evidence to revisit option B if phone
   starts feel slow. #24 and #227 no longer wait on the probe.

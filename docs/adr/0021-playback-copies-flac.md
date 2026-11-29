@@ -81,10 +81,10 @@ Details:
   clients, and the same MD5 proof for every version. But in Chromium it started no faster than the WAV, seeked and
   switched about twice as slowly, and stalled at the same speeds, while every WAV upload sends ~75% more bytes and
   stores ~75% more (cost below). It doesn't buy robustness; only a lossy file does. Revisit if Safari or a real-music
-  test (probe) shows FLAC beating WAV there. The probe on the iPhone (2026-11-29) did once: a FLAC started ~0.6 s
+  test (probe) shows FLAC beating WAV there. The probe on the iPhone (2026-11-29) did once: a FLAC started ~0.55 s
   faster than the WAV (0.63 s vs 1.17 s on fast Wi-Fi; WebKit opens a WAV with 5 range requests, a FLAC with 2), and
-  seeks were equal. A start-time gain only, one run each, so not enough on its own; revisit if clients on phones find
-  starts slow.
+  seeks were equal. A start-time gain only, synthetic audio, one run each; Ryan kept option A on 2026-11-29 and the new
+  trigger is clients on phones finding starts slow, or a real-music playback test showing a bigger gap.
 - **HLS or DASH segments (with or without adaptive bitrate):** built for long video and live. Progressive files started
   in under 0.6 s at 4 Mbit/s. HLS needs hls.js + Media Source Extensions in Chrome and Firefox, a signed URL per segment
   (or a token proxy, which puts a server in the audio path), and complicates the `GainNode` and the same-spot version
@@ -108,7 +108,8 @@ Details:
 - Real devices (RG ran the probe, 2026-11-29): on iPhone Safari and Chrome and Firefox on the Mac, WAV, float WAV and
   FLAC (with or without a seek table) played through the `GainNode`. AIFF played on the iPhone but not in Firefox, as
   assumed. A real 4-minute WAV encoded in the browser in 0.8 s, to 63% of its size. Desktop Safari wasn't run (same
-  engine as the iPhone).
+  engine as the iPhone; Ryan OK'd skipping it). Playback was measured with synthetic files only; only the encode used
+  real music.
 
 ## Changelog
 | Date | Change | Why |
@@ -117,4 +118,4 @@ Details:
 | 2026-11-29 | 32-bit integer AIFF also becomes a 24-bit preview; the PCM MD5 uses FLAC's canonical layout; the finished copy is decoded and checked too; our own warning wording, not Soneam's; previews skip check 1 and store the quantized PCM's MD5 (PR #287). | Claude review of PR #287 (4 lows). |
 | 2026-11-29 | Accepted by Ryan as drafted: originals + FLAC copy for AIFF only, over a FLAC copy for every lossless upload (option A in the spike's options table). | Spike #156 numbers (PR #287). PR #296 |
 | 2026-11-29 | Wording only: the summary says "a clipping note in our own words", not "Soneam's clipping note" (no decision changes). | Public repo: no copied competitor wording (#301). PR #302 |
-| 2026-11-29 | Probe results from real devices: float WAV plays everywhere tested, so the "float WAV preview if a browser can't play it" case is dropped; the iPhone's faster FLAC start is noted under Alternatives. Decision unchanged. | RG's probe run on iPhone Safari/Chrome and Firefox (spike README, "Real devices"). PR #304 |
+| 2026-11-29 | Probe results from real devices: float WAV plays everywhere tested, so the "float WAV preview if a browser can't play it" case is dropped; the iPhone's faster FLAC start is noted under Alternatives. Decision unchanged. | RG's probe run on iPhone Safari/Chrome and Firefox (spike README, "Real devices"); Ryan OK'd keeping option A and skipping desktop Safari (2026-11-29). PR #304 |

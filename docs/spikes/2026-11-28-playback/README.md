@@ -26,10 +26,11 @@ FLAC** (WAV/AIFF get a FLAC copy), MP3/AAC as uploaded, float sources as a 24-bi
   10 GB (100 five-minute AIFF versions ≈ 6 GB ≈ $0.09/month past the free tier). No compute bill: browsers encode.
 - **Real devices (RG, 2026-11-29, see "Real devices"):** iPhone Safari and Chrome, and Firefox on the Mac, confirm
   option A. Every lossless format plays through the `GainNode` everywhere except AIFF in Firefox (hence the copy). Float
-  WAV plays in all three. On the iPhone a FLAC started ~0.6 s faster than the WAV, the one place FLAC beat WAV. A real
+  WAV plays in all three. On the iPhone a FLAC started ~0.55 s faster than the WAV, the one place FLAC beat WAV. A real
   4-minute mix encoded in 0.8 s in Firefox, at 63% of the WAV.
 - **Not measured:** desktop Safari (same WebKit engine as the iPhone), AAC/Opus on the iPhone (the test files were
-  missing on that run), and any throttled phone network.
+  missing on that run), any throttled phone network, and playback of real music (only its encode was measured; the
+  playback rows used the synthetic files).
 
 ## What was measured
 Headless Chromium 158 (Playwright), Linux. Throttling via the DevTools protocol: **fast** 40 Mbit/s 20 ms RTT,
