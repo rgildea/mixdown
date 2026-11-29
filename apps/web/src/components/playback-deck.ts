@@ -61,7 +61,13 @@ async function seekTo(el: HTMLAudioElement, at: number) {
     el.currentTime = at;
     await seeked;
   }
-  await when(el, "canplay", el.readyState >= HAVE_FUTURE_DATA, CANPLAY_WAIT_MS);
+  // At the end there's nothing more to buffer.
+  if (!atEnd(el, at)) await when(el, "canplay", el.readyState >= HAVE_FUTURE_DATA, CANPLAY_WAIT_MS);
+}
+
+/** True when `at` is the element's end: play() there would start it again from 0:00 (HTML spec). */
+function atEnd(el: HTMLAudioElement, at: number) {
+  return Number.isFinite(el.duration) && at >= el.duration - 0.05;
 }
 
 /** False on iOS, where `volume` is read-only and always 1. */
@@ -325,12 +331,16 @@ export class PlaybackDeck {
   }
 
   /** Lines `entry` up with the audible element and swaps it in. Gives up quietly when `wanted()` turns false. */
-  private async swapIn(entry: Entry, wanted: () => boolean): Promise<boolean> {
+  private async swapIn(entry: Entry, wantedBy: () => boolean): Promise<boolean> {
     const from = this.active;
+    // A re-sign and a switch can both be on their way: whichever swaps first wins, and the other gives up (its `from`
+    // isn't audible any more), so two versions never play and no element is orphaned. pump() then tries again.
+    const wanted = () => wantedBy() && this.active === from;
     const at = () => clampTime(from.el.currentTime, entry.el.duration);
+    const ready = () => entry.el.readyState >= HAVE_FUTURE_DATA || atEnd(entry.el, at());
     try {
       // The audible one plays on while this one seeks: try again if it moved too far meanwhile (or was seeked).
-      for (let i = 0; i < 3 && !(inSync(entry.el.currentTime, at()) && entry.el.readyState >= HAVE_FUTURE_DATA); i++) {
+      for (let i = 0; i < 3 && !(inSync(entry.el.currentTime, at()) && ready()); i++) {
         await seekTo(entry.el, at());
         if (!wanted()) return false;
       }
@@ -342,7 +352,8 @@ export class PlaybackDeck {
     }
     if (!wanted()) return false;
 
-    if (from.el.paused) {
+    // Past a shorter version's end: it waits at its end, paused, as if it had played to there.
+    if (from.el.paused || atEnd(entry.el, at())) {
       if (!inSync(entry.el.currentTime, at(), 0.01)) entry.el.currentTime = at();
       this.level(entry.el, 1, 0);
       this.makeActive(entry, from, false);

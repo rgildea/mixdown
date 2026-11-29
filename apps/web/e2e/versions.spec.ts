@@ -452,6 +452,8 @@ test("switching while playing has no gap and the playhead stays put; a version h
   await expect(mixRegion(page)).toContainText("second mix.wav", { timeout: 30_000 });
   await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(45, 0);
   await expect(page.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
+  // Silent test files: no loudness matching, so fades are on `volume`, which the samples below can see.
+  await expect(page.getByTestId("match-loudness")).toHaveCount(0);
   await resetRecorded(page);
   await page.evaluate(() => ((window as unknown as { marker: number }).marker = 1)); // gone if the page reloads
   await seekTo(page, 20);
@@ -506,6 +508,19 @@ test("switching while playing has no gap and the playhead stays put; a version h
   expect(Math.min(...samples.map((s) => s.at))).toBeGreaterThan(pausedAt - 0.2);
   expect((await audioState(page)).paused).toBe(true);
   expect((await audioState(page)).at).toBeCloseTo(pausedAt, 1);
+  expect(await audibleNow(page)).toBe(0);
+
+  // Playing at 0:43 of v2, switch to the 40 s v1: it waits at its end, not back at 0:00.
+  await seekTo(page, 43);
+  await page.locator("audio").evaluate((a: HTMLAudioElement) => a.play());
+  await expect.poll(async () => (await audioState(page)).at).toBeGreaterThan(43.2);
+  await startSampling(page);
+  await choose(page, 1);
+  await expect.poll(() => page.evaluate((e) => document.querySelector("audio") === e, v1El)).toBe(true);
+  await page.waitForTimeout(300);
+  samples = await stopSampling(page);
+  expect(Math.min(...samples.map((s) => s.at))).toBeGreaterThan(39.9);
+  expect((await audioState(page)).at).toBeCloseTo(40, 0);
   expect(await audibleNow(page)).toBe(0);
   expect(await page.evaluate(() => (window as unknown as { marker?: number }).marker)).toBe(1);
 });
