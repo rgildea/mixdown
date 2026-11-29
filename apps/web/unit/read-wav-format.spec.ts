@@ -137,6 +137,12 @@ test.describe("readWavFormat trusts the file length when the data size is wrong"
     });
   });
 
+  test("a data chunk shorter than one frame has 0 data bytes", async () => {
+    expect(await readWavFormat(wav(chunk("fmt ", fmtBody()), chunk("data", samples(4))))).toMatchObject({
+      dataBytes: 0,
+    });
+  });
+
   test("a partial last frame is dropped", async () => {
     // 6-byte frames (24-bit stereo): 64 bytes is 10 frames and 4 stray bytes.
     expect(await readWavFormat(wav(chunk("fmt ", fmtBody()), chunk("data", samples(64))))).toMatchObject({

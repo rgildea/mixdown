@@ -36,7 +36,8 @@ export type WavFormat = { kind: "int" | "float"; bytes: number; channels: number
 
 /**
  * Walks the RIFF chunks (fmt may be preceded by bext/LIST/JUNK chunks of any size) to find fmt and data.
- * Null for anything scanWav can't read. Exported for its unit tests (unit/read-wav-format.spec.ts, #125).
+ * Null for a header scanWav can't read; a data chunk shorter than one frame comes back as dataBytes 0 (scanWav
+ * then refuses it). Exported for its unit tests (unit/read-wav-format.spec.ts, #125).
  */
 export async function readWavFormat(file: Blob): Promise<WavFormat | null> {
   const read = async (start: number, length: number) =>
