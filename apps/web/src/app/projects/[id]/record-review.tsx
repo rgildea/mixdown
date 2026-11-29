@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, ErrorText, Input, Tag, cx } from "@/components/ui";
 import { VerdictToggle } from "@/components/verdict-toggle";
@@ -8,8 +8,8 @@ import {
   ARRIVED_VIA,
   NAME_MAX,
   NOTE_MAX,
-  TRACK_NOTE_MAX,
-  missingTrackNotes,
+  commentsFromYou,
+  requestsWithoutReason,
   reviewCounts,
   reviewSummary,
   type ArrivedVia,
@@ -18,6 +18,7 @@ import {
 import type { ReviewResult } from "@/lib/reviews";
 import { trackNumber } from "@/lib/project-rules";
 import { useTrackOrder } from "./track-order";
+import { COMMENT_COUNTS_EVENT, type CommentCounts } from "@/components/mix-review";
 
 export type RecordTrack = { id: string; title: string; versionId: string; versionNumber: number };
 
@@ -26,16 +27,21 @@ const textarea =
 
 /**
  * "Record client review…" (ADR 0020, #178, mockup A): a studio member records what their client said outside
- * Mixdown, with the client's own controls (Approve / Request changes per track, a track note, their note), then a
+ * Mixdown, with the client's own controls (Approve / Request changes per track, their note), then a
  * confirm step: the client's name (from the project's client), how it arrived, and a tick that they really said it.
- * Saved with the member as recorded_by; the page then refreshes to show "J.M. · recorded by R.G.".
+ * Saved with the member as recorded_by; the page then refreshes to show "J.M. · recorded by R.G.". What should change
+ * goes in comments or their note (#292): a track marked Request changes needs the member's own comment on its current
+ * version, or the note.
  */
 export function RecordReview({
   projectId,
   tracks: unordered,
   trackIds,
   clientName,
+  myComments,
 }: {
+  /** This member's own comments on each track's current version (#292), by song id; kept live as they comment. */
+  myComments: Record<string, number>;
   projectId: string;
   /** Tracks with a mix, at their current version. */
   tracks: RecordTrack[];
@@ -51,7 +57,17 @@ export function RecordReview({
   const ids = { title: useId(), note: useId(), name: useId(), tick: useId() };
   const [step, setStep] = useState<"picks" | "confirm">("picks");
   const [picks, setPicks] = useState<Record<string, Verdict | undefined>>({});
-  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [commented, setCommented] = useState(myComments);
+  useEffect(() => {
+    const on = (e: Event) => {
+      const { songId, mine: counts } = (e as CustomEvent<CommentCounts>).detail;
+      const cur = unordered.find((t) => t.id === songId)?.versionId;
+      if (cur) setCommented((c) => (c[songId] === (counts[cur] ?? 0) ? c : { ...c, [songId]: counts[cur] ?? 0 }));
+    };
+    window.addEventListener(COMMENT_COUNTS_EVENT, on);
+    return () => window.removeEventListener(COMMENT_COUNTS_EVENT, on);
+  }, [unordered]);
+  const [shown, setShown] = useState(false); // Next was pressed with a reason missing
   const [note, setNote] = useState("");
   const [name, setName] = useState(clientName ?? "");
   const [via, setVia] = useState<ArrivedVia | null>(null);
@@ -64,16 +80,15 @@ export function RecordReview({
     songId: t.id,
     versionId: t.versionId,
     verdict: picks[t.id]!,
-    note: picks[t.id] === "request_changes" ? (notes[t.id] ?? "") : undefined,
   }));
-  const missing = missingTrackNotes(verdicts);
+  const missing = requestsWithoutReason(verdicts, commented, note);
   const counts = reviewCounts(tracks.map((t) => t.id), picks);
   const clientLabel = name.trim() || "Your client";
 
   function open() {
     setStep("picks");
     setPicks({});
-    setNotes({});
+    setShown(false);
     setNote("");
     setName(clientName ?? "");
     setVia(null);
@@ -84,7 +99,8 @@ export function RecordReview({
 
   function next() {
     if (!chosen.length && !note.trim()) return setError("Pick Approve or Request changes on at least one track, or write their note.");
-    if (missing.length) return setError("Say what should change on each track marked Request changes.");
+    setShown(missing.length > 0);
+    if (missing.length) return setError("Say what should change: comment on each track marked Request changes, or write it in their note.");
     setError(null);
     setStep("confirm");
   }
@@ -156,18 +172,17 @@ export function RecordReview({
                       onChange={(v) => setPicks((p) => ({ ...p, [t.id]: v }))}
                     />
                   </div>
-                  {picks[t.id] === "request_changes" && (
-                    <textarea
-                      rows={2}
-                      maxLength={TRACK_NOTE_MAX}
-                      value={notes[t.id] ?? ""}
-                      aria-label={`What should change on ${t.title}?`}
-                      placeholder={`What should change on ${t.title}?`}
-                      aria-invalid={error && missing.includes(t.id) ? true : undefined}
-                      onChange={(e) => setNotes((n) => ({ ...n, [t.id]: e.target.value }))}
-                      className={cx(textarea, "min-h-11", error && missing.includes(t.id) && "border-danger")}
-                    />
-                  )}
+                  {picks[t.id] === "request_changes" &&
+                    ((commented[t.id] ?? 0) > 0 ? (
+                      <p className="text-xs text-muted">
+                        <span className="font-medium text-foreground">{commentsFromYou(commented[t.id])}</span> on v{t.versionNumber} say
+                        what should change.
+                      </p>
+                    ) : (
+                      <p className={cx("text-xs", shown && missing.includes(t.id) ? "text-danger" : "text-subtle")}>
+                        Write what they asked for in their note below, or comment on {t.title} first.
+                      </p>
+                    ))}
                 </li>
               ))}
             </ul>
@@ -182,7 +197,8 @@ export function RecordReview({
                 value={note}
                 placeholder="What did they say about the project as a whole?"
                 onChange={(e) => setNote(e.target.value)}
-                className={cx(textarea, "min-h-14")}
+                aria-invalid={shown && missing.length > 0 ? true : undefined}
+                className={cx(textarea, "min-h-14", shown && missing.length > 0 && "border-danger")}
               />
             </div>
             {error && <ErrorText>{error}</ErrorText>}

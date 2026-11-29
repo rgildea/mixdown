@@ -18,6 +18,7 @@ import {
   useReorderSensors,
 } from "@/components/sortable";
 import { CURRENT_VERSION_EVENT, type CurrentVersionChange } from "@/components/mix-review";
+import { ChangeRequests, useOpenComments } from "@/components/change-requests";
 import { useTrackActions, type TrackActionsProps } from "./track-actions";
 import { TrackTitle } from "./track-title";
 import { announceTrackOrder } from "./track-order";
@@ -31,10 +32,15 @@ export type StudioSheetTrack = {
   playable: boolean;
   /** "v3" (current) or null. */
   version: string | null;
-  comments: number;
-  /** The review status cell and the change requests (#93), rendered on the server. */
+  /** The current version's id and number, or null with no mix. */
+  currentVersionId: string | null;
+  currentVersionNumber: number | null;
+  /** Unresolved comments by anyone on the current version (#292): the studio's fix list for this track. */
+  openComments: number;
+  /** The review status cell (#93), rendered on the server. */
   status: ReactNode;
-  requests: ReactNode;
+  /** Open change requests on the current version (#93): who asked; the open comments say what (#292). */
+  requests: readonly { name: string; recorder?: string | null }[];
   actions: Omit<TrackActionsProps, "projectId" | "songId" | "title">;
 };
 
@@ -188,7 +194,7 @@ export function StudioSheet({
                 <th scope="col" className="px-4 py-2 font-normal">TITLE</th>
                 <th scope="col" className="w-20 px-4 py-2 font-normal max-sm:hidden">VERSION</th>
                 <th scope="col" className="w-[230px] px-4 py-2 font-normal max-sm:hidden">STATUS</th>
-                <th scope="col" className="w-20 px-4 py-2 font-normal max-sm:hidden">CMTS</th>
+                <th scope="col" className="w-24 px-4 py-2 font-normal max-sm:hidden">OPEN CMTS</th>
                 <th scope="col" className="w-[148px] py-2 pr-3 font-normal max-sm:w-12">
                   <span className="sr-only">Actions</span>
                 </th>
@@ -280,6 +286,10 @@ function TrackRow({
 }) {
   const { uploadButton, menu, status, hidden } = useTrackActions({ projectId, songId: t.id, title: t.title, ...t.actions });
   const version = useCurrentVersion(t.id, t.version);
+  // OPEN CMTS and the change requests follow Make current (#90), which doesn't re-render the page: requests are on the
+  // server's current version, so they hide while another version is current here, until fresh data says otherwise.
+  const { versionId: liveVersion, open } = useOpenComments(t.id, t.currentVersionId, t.openComments);
+  const requestsShown = t.requests.length > 0 && liveVersion === t.currentVersionId;
   const sortable = useSortable({ id: t.id });
   const { setNodeRef, transform, transition, isDragging } = sortable;
   // Cells carry the slide (not the <tbody>: every browser transforms table cells).
@@ -346,7 +356,9 @@ function TrackRow({
         <td className="px-4 py-2.5 max-sm:hidden" data-testid="track-status">
           <span className="flex flex-wrap items-center gap-1.5">{t.status}</span>
         </td>
-        <td className="px-4 py-2.5 font-mono text-sm text-subtle max-sm:hidden">{t.playable ? t.comments : ""}</td>
+        <td className={cx("px-4 py-2.5 font-mono text-sm max-sm:hidden", open ? "font-medium text-accent-text" : "text-subtle")}>
+          {liveVersion ? (open === null ? "—" : open > 0 ? `${open} open` : 0) : ""}
+        </td>
         <td className="py-2.5 pr-3">
           <div className="flex items-center justify-end gap-1">
             <span className="max-sm:hidden">{uploadButton}</span>
@@ -355,8 +367,8 @@ function TrackRow({
           {hidden}
         </td>
       </tr>
-      {t.requests && (
-        // What the client asked to change on this version (#93 option A): a to-do list per track.
+      {requestsShown && (
+        // Who asked for changes on this version, and a link to the open comments that say what (#292).
         <tr
           aria-label={`Change requests on ${t.title}`}
           className={cx(isDragging ? slotClass : selected && "bg-accent-surface shadow-[inset_3px_0_0_var(--primary)]")}
@@ -364,7 +376,14 @@ function TrackRow({
           <td />
           <td className="max-sm:hidden" />
           <td colSpan={5} className="px-4 pb-3">
-            {t.requests}
+            <ChangeRequests
+              projectId={projectId}
+              songId={t.id}
+              versionId={t.currentVersionId}
+              versionNumber={t.currentVersionNumber}
+              requests={t.requests}
+              open={t.openComments}
+            />
           </td>
         </tr>
       )}

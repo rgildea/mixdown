@@ -56,7 +56,8 @@ test("a client's review emails the studio; the review that approves the last tra
   await client.getByRole("button", { name: "Listen" }).click();
   await sheet(client).getByRole("row", { name: a, exact: true }).getByRole("group", { name: `Your review of ${a}` }).getByRole("button", { name: "Approve", exact: true }).click();
   await sheet(client).getByRole("row", { name: b, exact: true }).getByRole("group", { name: `Your review of ${b}` }).getByRole("button", { name: "Request changes" }).click();
-  await sheet(client).getByLabel(`What should change on ${b}?`).fill(`Vocal <up> & "louder"`);
+  // Its reason is the note to the studio (#292); a comment would queue its own email.
+  await client.getByRole("region", { name: "Your review" }).getByLabel(/Note to the studio/).fill(`Vocal <up> & "louder"`);
   await client.getByRole("region", { name: "Your review" }).getByRole("button", { name: "Submit review" }).click();
   const dialog = client.getByRole("dialog", { name: "Submit your review?" });
   await dialog.getByLabel("Your name").fill("J.M.");
@@ -72,6 +73,7 @@ test("a client's review emails the studio; the review that approves the last tra
   expect(mail.Text).toContain("Approved 1 of 2 tracks, requested changes on 1");
   expect(mail.Text).toContain(`01 ${a} v1 · Approved`);
   expect(mail.Text).toContain(`02 ${b} v1 · Changes requested`);
+  expect(mail.Text).toMatch(new RegExp(`No open comments: \\S+/projects/${projectId}\\?song=[0-9a-f-]{36}#comments`));
   expect(mail.Text).toContain(`/projects/${projectId}`);
   expect(mail.HTML).toContain("Vocal &lt;up&gt; &amp; &quot;louder&quot;");
   for (const body of [mail.Text, mail.HTML]) {

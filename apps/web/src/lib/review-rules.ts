@@ -5,11 +5,10 @@ import { isUuid } from "@/lib/comment-rules";
 
 export type Verdict = "approve" | "request_changes";
 export const NOTE_MAX = 5000;
-export const TRACK_NOTE_MAX = 2000;
 export const NAME_MAX = 80;
 
-/** A verdict as sent: a change request carries its track note (what should change on that track). */
-export type ReviewVerdict = { songId: string; versionId: string; verdict: Verdict; note?: string };
+/** A verdict as sent. What should change is said in comments or the overall note (#292), never on the verdict. */
+export type ReviewVerdict = { songId: string; versionId: string; verdict: Verdict };
 export type ReviewInput = { verdicts: ReviewVerdict[]; note: string | null; name: string };
 
 type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -18,8 +17,9 @@ const id = (v: unknown): v is string => typeof v === "string" && isUuid(v);
 const isVerdict = (v: unknown): v is Verdict => v === "approve" || v === "request_changes";
 
 /**
- * A review as posted by the sheet. Each track marked Request changes needs its track note; the overall note is
- * optional. A note sent with an approval is dropped.
+ * A review as posted by the sheet: a verdict per track and an optional overall note. Whether each Request changes has
+ * a reason (the caller's comment on that version, or the note) needs the comments, so the database checks it
+ * (submit_review, #292) and the sheet checks first with requestsWithoutReason.
  */
 export function parseReview(input: unknown): Parsed<ReviewInput> {
   const o = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
@@ -34,16 +34,7 @@ export function parseReview(input: unknown): Parsed<ReviewInput> {
       return { ok: false, error: "Invalid review." };
     }
     seen.add(r.songId);
-    if (r.verdict === "approve") {
-      verdicts.push({ songId: r.songId, versionId: r.versionId, verdict: r.verdict });
-      continue;
-    }
-    const trackNote = typeof r.note === "string" ? r.note.trim() : "";
-    if (!trackNote) return { ok: false, error: TRACK_NOTE_MISSING };
-    if (trackNote.length > TRACK_NOTE_MAX) {
-      return { ok: false, error: `A track note must be ${TRACK_NOTE_MAX.toLocaleString("en-US")} characters or fewer.` };
-    }
-    verdicts.push({ songId: r.songId, versionId: r.versionId, verdict: r.verdict, note: trackNote });
+    verdicts.push({ songId: r.songId, versionId: r.versionId, verdict: r.verdict });
   }
   if (name.length < 1) return { ok: false, error: "Enter your name." };
   if (name.length > NAME_MAX) return { ok: false, error: `Your name must be ${NAME_MAX} characters or fewer.` };
@@ -53,18 +44,35 @@ export function parseReview(input: unknown): Parsed<ReviewInput> {
   return { ok: true, value: { verdicts, note: note || null, name } };
 }
 
-export const TRACK_NOTE_MISSING = "Say what should change on each track you request changes on.";
+/** Under a Request changes row with no reason yet (mockup 2, #292). */
+export const reasonMissing = (title: string) =>
+  `Say what should change: leave a comment on ${title} (it can be for the whole mix), or write it in your note to the studio.`;
 export const EMPTY_REVIEW = "Approve or request changes on at least one track, or write a note.";
 
-/** Why this review can't be sent yet (nothing picked and no note), or null. Track notes: missingTrackNotes. */
+/** Why this review can't be sent yet (nothing picked and no note), or null. Reasons: requestsWithoutReason. */
 export function reviewNoteError(verdicts: readonly unknown[], note: string): string | null {
   return verdicts.length === 0 && note.trim().length === 0 ? EMPTY_REVIEW : null;
 }
 
-/** The tracks marked Request changes whose track note is still empty, in the order given. */
-export function missingTrackNotes(verdicts: readonly { songId: string; verdict: Verdict; note?: string }[]): string[] {
-  return verdicts.filter((v) => v.verdict === "request_changes" && !(v.note ?? "").trim()).map((v) => v.songId);
+/**
+ * The tracks marked Request changes that have no reason yet, in the order given (#292, as submit_review): none when
+ * the overall note has text; else those where the reviewer has no comment on the track's current version.
+ * `mine` counts the reviewer's own comments (resolved or not) on each track's current version.
+ */
+export function requestsWithoutReason(
+  verdicts: readonly { songId: string; verdict: Verdict }[],
+  mine: Readonly<Record<string, number>>,
+  note: string,
+): string[] {
+  if (note.trim()) return [];
+  return verdicts.filter((v) => v.verdict === "request_changes" && !(mine[v.songId] > 0)).map((v) => v.songId);
 }
+
+/** "2 open comments" / "1 open comment": the studio's fix list on a track's current version (#292). */
+export const openComments = (n: number) => `${n} open ${n === 1 ? "comment" : "comments"}`;
+
+/** "2 comments from you" / "1 comment from you": a reviewer's own comments on a track's current version. */
+export const commentsFromYou = (n: number) => `${n} ${n === 1 ? "comment" : "comments"} from you`;
 
 export type ReviewCounts = { approve: number; requestChanges: number; none: number };
 
@@ -103,8 +111,8 @@ export const canApproveAll = (reviewable: readonly string[], picks: Readonly<Rec
 
 // --- Draft kept in the browser, so moving between tracks (a page load) or a reload loses nothing ------------------
 
-/** A pick's note is its track note (kept with Request changes; also kept on Approve, so Undo can bring it back). */
-export type Draft = { picks: Record<string, { versionId: string; verdict: Verdict; note?: string }>; note: string };
+/** The reviewer's picks per track and their overall note. (Drafts saved before #292 may hold a track note: dropped.) */
+export type Draft = { picks: Record<string, { versionId: string; verdict: Verdict }>; note: string };
 
 export const draftKey = (projectId: string) => `mixdown:review:${projectId}`;
 
@@ -129,7 +137,6 @@ export function readDraft(raw: string | null, current: Readonly<Record<string, s
     const r = (p && typeof p === "object" ? p : {}) as Record<string, unknown>;
     if (isVerdict(r.verdict) && typeof r.versionId === "string" && current[songId] === r.versionId) {
       picks[songId] = { versionId: r.versionId, verdict: r.verdict };
-      if (typeof r.note === "string" && r.note) picks[songId].note = r.note.slice(0, TRACK_NOTE_MAX);
     }
   }
   return { picks, note };
@@ -150,8 +157,8 @@ export type ReviewStatusRow = {
   requested_by: string[] | null;
   /** Who recorded the counting approval for the client (#178): a member's name for the studio, "the studio" for guests. */
   approved_recorder?: string | null;
-  /** Open change requests on the current version with their track notes, oldest first; `recorder` as above. */
-  requests?: { name: string; note: string; recorder?: string | null }[] | null;
+  /** Open change requests on the current version, oldest first; `recorder` as above. No note since #292: comments say why. */
+  requests?: { name: string; recorder?: string | null }[] | null;
   my_approval_id: string | null;
   /** Members only (#178): the current version's live approvals, to withdraw one at the client's request. */
   live_approvals?: { id: string; name: string }[] | null;
@@ -267,47 +274,18 @@ export function parseRecordedReview(input: unknown): Parsed<ReviewInput & { arri
   return { ok: true, value: { ...review.value, arrivedVia: via as ArrivedVia | null } };
 }
 
+/** The song ids in a "say what should change" refusal's detail (#292: comma-separated), or undefined for any other detail. */
+export function songIds(details: string | null | undefined): string[] | undefined {
+  const ids = (details ?? "").split(",").filter(Boolean);
+  return ids.length > 0 && ids.every(isUuid) ? ids : undefined;
+}
+
 /** The error code submit_review raises when a version is no longer current; its detail is the song id. */
 export const STALE_VERSION = "MX409";
 
 /** Ends a sentence that may close on a name with its own full stop ("J.M.") without doubling it. */
 export function endSentence(s: string): string {
   return /[.!?]$/.test(s) ? s : `${s}.`;
-}
-
-// --- Times in a track note ("vocal buried at 1:21") ----------------------------------------------------------------
-
-export type NotePart = { text: string } | { text: string; ms: number };
-
-/**
- * Splits a note into text and timecodes (m:ss or h:mm:ss) so the studio can jump to them. A time is only a time when
- * it stands alone: "1:21" and "(1:21)" are, "11:30am" and "2:1" aren't. Times past the track's end (when known) stay text.
- */
-export function noteParts(note: string, durationMs?: number | null): NotePart[] {
-  const parts: NotePart[] = [];
-  const re = /(?<![\w:])(?:(\d{1,2}):)?(\d{1,2}):([0-5]\d)(?![\w:])/g;
-  let last = 0;
-  for (const m of note.matchAll(re)) {
-    const [whole, h, mm, ss] = m;
-    if (h !== undefined && Number(mm) > 59) continue;
-    const ms = ((Number(h ?? 0) * 60 + Number(mm)) * 60 + Number(ss)) * 1000;
-    if (durationMs != null && ms > durationMs) continue;
-    if (m.index > last) parts.push({ text: note.slice(last, m.index) });
-    parts.push({ text: whole, ms });
-    last = m.index + whole.length;
-  }
-  if (last < note.length) parts.push({ text: note.slice(last) });
-  return parts;
-}
-
-/** Puts a time into a track note at the cursor, with a space on either side where it touches text. */
-export function insertTime(note: string, at: number, time: string): { note: string; cursor: number } {
-  const before = note.slice(0, at);
-  const after = note.slice(at);
-  const pre = before && !/\s$/.test(before) ? " " : "";
-  const post = after && !/^\s/.test(after) ? " " : "";
-  const next = `${before}${pre}${time}${post}${after}`;
-  return { note: next, cursor: before.length + pre.length + time.length };
 }
 
 /** `?t=81` → 81000: where a link from a time in a change request starts the player. Anything else: null. */

@@ -16,8 +16,16 @@ export type EmailComment = {
   created_at: string;
 };
 
-/** One verdict of a review email (#171), numbered as on the project page. */
-export type EmailVerdict = { n: number; title: string; version_number: number; verdict: "approve" | "request_changes"; note: string | null };
+/** One verdict of a review email (#171), numbered as on the project page, with the open (unresolved, by anyone)
+ * comments on the reviewed version (#292): they say what should change. */
+export type EmailVerdict = {
+  n: number;
+  song_id: string;
+  title: string;
+  version_number: number;
+  verdict: "approve" | "request_changes";
+  open_comments: number;
+};
 /** One track of an "all approved" email: its current version and its counting approval. */
 export type EmailTrack = { n: number; title: string; version_number: number; approved_by: string | null; recorder: string | null };
 /** The review an email is about (email_review_payload). `recorder` is set when a member recorded it for the client. */
@@ -218,12 +226,14 @@ const verdictTag = (v: EmailVerdict["verdict"]) =>
   v === "approve"
     ? `<span class="ok" style="background:${L.okSurface};color:${L.okText};padding:1px 7px;border-radius:2px;font-size:12px;font-weight:500;white-space:nowrap">Approved</span>`
     : `<span class="bad" style="background:${L.badSurface};color:${L.badText};padding:1px 7px;border-radius:2px;font-size:12px;font-weight:500;white-space:nowrap">Changes requested</span>`;
-const trackRow = (t: { n: number; title: string; version_number: number }, v: EmailVerdict["verdict"], note: string | null, who: string | null) =>
+/** Under a change request (#292): "2 open comments · Open Overpass", linking to that track on the project page. */
+type Detail = { text: string; link: { label: string; url: string } };
+const trackRow = (t: { n: number; title: string; version_number: number }, v: EmailVerdict["verdict"], detail: Detail | null, who: string | null) =>
   `<tr><td class="row" style="padding:10px 0;border-top:1px solid ${L.line}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
 <td style="font-size:14px;line-height:20px"><span class="subtle" style="font-family:ui-monospace,Menlo,monospace;color:${L.subtle};margin-right:8px">${trackNumber(t.n - 1)}</span><span class="fg" style="color:${L.fg};font-weight:500">${e(t.title)}</span>&nbsp;<span class="subtle" style="font-family:ui-monospace,Menlo,monospace;font-size:12px;color:${L.subtle}">v${t.version_number}</span></td>
 <td align="right">${who ? `<span class="subtle" style="font-size:12px;color:${L.subtle};margin-right:6px">${e(who)}</span>` : ""}${verdictTag(v)}</td></tr></table>
-${note ? `<div class="fg" style="color:${L.fg};font-size:14px;line-height:21px;margin-top:4px;white-space:pre-wrap">${e(cutBody(note))}</div>` : ""}</td></tr>`;
+${detail ? `<div class="subtle" style="color:${L.subtle};font-size:13px;line-height:20px;margin-top:4px">${e(detail.text)} · <a class="fg" href="${e(detail.link.url)}" style="color:${L.fg};text-decoration:underline">${e(detail.link.label)}</a></div>` : ""}</td></tr>`;
 
 type Shell = { subject: string; preview: string; banner?: string; heading: string; sub: string; noteLabel: string; note: string | null; rows: string; cta: string; url: string; footer: string[] };
 function shell(x: Shell): string {
@@ -250,8 +260,18 @@ ${x.rows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing=
 
 const memberLine = (studio: string | null) => `You're getting this because you're a member of ${studio ?? "your studio"} on Mixdown.`;
 const noteLabelOf = (r: EmailReview) => (r.recorder ? `${r.display_name}'s note (recorded by ${r.recorder})` : `${r.display_name}'s note`);
-const verdictText = (v: EmailVerdict) =>
-  [`${trackNumber(v.n - 1)} ${v.title} v${v.version_number} · ${v.verdict === "approve" ? "Approved" : "Changes requested"}`, ...(v.note ? [cutBody(v.note)] : [])];
+/** A track on the project page, at its comments: `?song=` selects it (#246). */
+export const trackUrl = (projectUrl: string, songId: string) => `${projectUrl}${projectUrl.includes("?") ? "&" : "?"}song=${encodeURIComponent(songId)}#comments`;
+const openLine = (n: number) => (n === 0 ? "No open comments" : `${n} open ${n === 1 ? "comment" : "comments"}`);
+const detailOf = (v: EmailVerdict, projectUrl: string): Detail | null =>
+  v.verdict === "request_changes" ? { text: openLine(v.open_comments), link: { label: `Open ${v.title}`, url: trackUrl(projectUrl, v.song_id) } } : null;
+const verdictText = (v: EmailVerdict, projectUrl: string) => {
+  const d = detailOf(v, projectUrl);
+  return [
+    `${trackNumber(v.n - 1)} ${v.title} v${v.version_number} · ${v.verdict === "approve" ? "Approved" : "Changes requested"}`,
+    ...(d ? [`${d.text}: ${d.link.url}`] : []),
+  ];
+};
 
 /** One submitted (or recorded) review, to a studio member. `projectUrl` is the project page (sign-in needed). */
 export function renderReviewEmail(group: Pick<EmailGroup, "project_title" | "studio"> & { review: EmailReview }, projectUrl: string): RenderedEmail {
@@ -273,7 +293,7 @@ export function renderReviewEmail(group: Pick<EmailGroup, "project_title" | "stu
     sub,
     ...(r.note ? ["", `${noteLabelOf(r)}:`, cutBody(r.note)] : []),
     "",
-    ...verdicts.flatMap((v) => [...verdictText(v), ""]),
+    ...verdicts.flatMap((v) => [...verdictText(v, projectUrl), ""]),
     `Open ${project} (sign-in needed):`,
     projectUrl,
     "",
@@ -286,7 +306,7 @@ export function renderReviewEmail(group: Pick<EmailGroup, "project_title" | "stu
     sub,
     noteLabel: noteLabelOf(r),
     note: r.note,
-    rows: verdicts.map((v) => trackRow(v, v.verdict, v.note, null)).join(""),
+    rows: verdicts.map((v) => trackRow(v, v.verdict, detailOf(v, projectUrl), null)).join(""),
     cta: `Open ${project}`,
     url: projectUrl,
     footer,
@@ -318,7 +338,7 @@ export function renderProjectApprovedEmail(group: Pick<EmailGroup, "project_titl
     "",
     ...tracks.map((t) => `${trackNumber(t.n - 1)} ${t.title} v${t.version_number} · Approved${who(t) ? ` by ${who(t)}` : ""}`),
     "",
-    ...(changes.length ? [`${changesHeading}:`, ...changes.flatMap((v) => [...verdictText(v), ""])] : []),
+    ...(changes.length ? [`${changesHeading}:`, ...changes.flatMap((v) => [...verdictText(v, projectUrl), ""])] : []),
     `Open ${project} (sign-in needed):`,
     projectUrl,
     "",
@@ -336,7 +356,7 @@ export function renderProjectApprovedEmail(group: Pick<EmailGroup, "project_titl
       tracks.map((t) => trackRow(t, "approve", null, who(t))).join("") +
       (changes.length
         ? `<tr><td class="fg" style="padding:16px 0 4px;font-size:14px;font-weight:600;color:${L.fg}">${e(changesHeading)}</td></tr>` +
-          changes.map((v) => trackRow(v, v.verdict, v.note, null)).join("")
+          changes.map((v) => trackRow(v, v.verdict, detailOf(v, projectUrl), null)).join("")
         : ""),
     cta: `Open ${project}`,
     url: projectUrl,
