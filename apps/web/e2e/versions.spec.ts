@@ -317,7 +317,9 @@ test("the player doesn't move between the current version, an older one and one 
     await expect(page.getByTestId("waveform-missing")).toHaveText("No waveform for this version");
     const top = await audioTop();
     await choose(page, 1); // older, so Make current shows
-    await expect(mixRegion(page).getByRole("button", { name: "Make v1 current" })).toBeVisible();
+    // A phone drops the version number, which is beside it already; the name is what's shown (#311).
+    const label = width < 640 ? "Make current" : "Make v1 current";
+    await expect(mixRegion(page).getByRole("button", { name: label, exact: true })).toBeVisible();
     await expect(page.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
     expect(await audioTop()).toBe(top);
   }

@@ -439,8 +439,9 @@ export function MixReview({
               {mix.duration_ms !== null && ` · ${formatDuration(mix.duration_ms)}`} · {formatBytes(mix.size_bytes)}
             </p>
             {canSetCurrent && mix.id !== currentId && (
-              <Button size="sm" onClick={makeCurrent} disabled={settingCurrent} aria-label={`Make v${mix.version_number} current`}>
-                {/* The version number is beside it already: a phone keeps the room for the name. */}
+              <Button size="sm" onClick={makeCurrent} disabled={settingCurrent}>
+                {/* The version number is beside it already: a phone keeps the room for the name. No aria-label, so the
+                    name is what's shown ("Make current" on a phone; WCAG 2.5.3 Label in Name). */}
                 <span>
                   Make <span className="max-sm:hidden">v{mix.version_number} </span>current
                 </span>
