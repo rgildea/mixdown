@@ -339,7 +339,7 @@ changed Sprint 7: #227 is now a what's-playing label, and "FLAC for every lossle
 
 **Sprint 7 kickoff** (same day, epic #306): goal **a listener hears every version cleanly: they can see it's the
 lossless original, switch versions with no gap, and are told when a mix can't play; engineers can upload FLAC, AIFF,
-AAC and M4A.** No new ADR (ADR 0021 covers it; #24/#305 update ADR 0003). One mockup pass first for #227, #38 and #305
+AAC and M4A.** No new ADR (ADR 0021 covers it; #24/#305 update ADR 0003, and #305 also updates ADR 0010, as ADR 0021 says). One mockup pass first for #227, #38 and #305
 (AIFF encode progress: the iPhone encodes ~23× slower than the Mac); #159 needs none. Recommended order: mockups,
 #159, #125, #24, #305, #227, #38, stretch #105; RG sets the final order on the milestone page. #38 rewritten into the
 story template. Left out: #295 data saver, #226 facelift, #190, #191.
