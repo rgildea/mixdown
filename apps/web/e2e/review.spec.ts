@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { clientPage, wav } from "./share";
 import { newProject, TRACK_URL, songIdOf } from "./projects";
-import { adminAddVersion, adminCreateSong, decodeSession, publicAuth } from "./tamper";
+import { adminAddVersion, adminCreateSong, adminSql, decodeSession, publicAuth } from "./tamper";
 import { DEV } from "./users";
 
 // Submit a review (#93, ADR 0020, mockup A): a verdict per track in the client's track sheet, sent once. Comments say
@@ -323,5 +323,37 @@ test("tamper: Request changes needs the caller's comment on that version, or the
   });
   expect(posted.status).toBe(201);
   expect((await submit("")).status).toBe(200);
+  await ctx.close();
+});
+
+test("past one API page of comments, all load and the reviewer's own still counts (#292)", async ({ page, browser }) => {
+  const title = `Many comments ${Date.now()}`;
+  const shared = await adminCreateSong(DEV, title);
+  await signIn(page, DEV);
+  await page.goto(`/projects/${shared.project_id}`);
+  const panel = page.getByRole("region", { name: "Share with client" });
+  await panel.getByRole("button", { name: "Create share link" }).click();
+  const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
+  await adminAddVersion(DEV, shared.id, 1);
+  // 1000 studio comments at 0:00 (PostgREST's max_rows): a page's worth, all ahead of the guest's.
+  adminSql(
+    `insert into public.comments (song_id, version_id, at_ms, body, author_user_id, author_name)
+     select s.id, s.current_version_id, 0, 'Studio note ' || g, s.created_by, 'R.G.'
+     from public.songs s, generate_series(1, 1000) g where s.id = '${shared.id}'`,
+  );
+
+  const { ctx, page: client } = await clientPage(browser);
+  await client.goto(sharePath);
+  await client.getByRole("button", { name: "Listen" }).click();
+  await expect(client).toHaveURL(/\/review\//);
+  const comments = client.getByRole("region", { name: "Comments" });
+  await expect(comments.getByRole("heading")).toHaveText("Comments 1000");
+  await comment(client, "Last one, from me.", "J.M.");
+  // After a reload, the guest's comment is row 1001: it loads, and Request changes counts it.
+  await client.reload();
+  await expect(comments.getByRole("heading")).toHaveText("Comments 1001");
+  await expect(comments).toContainText("Last one, from me.");
+  await reviewCard(client).getByRole("group", { name: `Your review of ${title}` }).getByRole("button", { name: "Request changes", exact: true }).click();
+  await expect(reviewCard(client)).toContainText("1 comment from you on this mix say what should change.");
   await ctx.close();
 });

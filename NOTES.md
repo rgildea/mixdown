@@ -1598,6 +1598,10 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   current here (it's about the server's current version). (3) Counts came from comment rows, which PostgREST caps at
   `max_rows` (1000): now counted by the database (`mix_versions` with two filtered `comments(count)` embeds). Low 4
   (the old build meets the new functions for the minutes between migration and deploy) is accepted: test data.
+- **Re-review low, fixed at RG's ask:** the playing track's live counts still came from `getSongComments`, a plain row
+  list cut at 1000. It now reads in pages of 1000 (ordered by time, then id, so pages never overlap). New E2E: 1000
+  studio comments plus the guest's own, which loads as row 1001 and still counts for Request changes; it fails
+  without the paging.
 
 ### #288 Reorder rework: lift and placeholder with dnd-kit (2026-11-28)
 - **Asked (RG, Sprint 6 run-through on his phone):** drag to reorder tracks and versions was hard to use on mobile and

@@ -4,22 +4,32 @@ import { createClient } from "@/lib/supabase/server";
 import { COMMENT_COLUMNS, type Commenter, type CommentRow } from "@/lib/comment-rules";
 import { getProfileName } from "@/lib/profile";
 
+/** Rows per request: PostgREST cuts every response at `max_rows` (1000, supabase/config.toml and hosted). */
+const PAGE = 1000;
+
 /**
- * Every version's comments for a song, by version id (#87): one query, so switching versions needs no
- * round trip. RLS decides what the current user sees (members and active grantees), as for the song.
+ * Every version's comments for a song, by version id (#87), so switching versions needs no round trip. Read in pages
+ * of `PAGE`, so a song with more comments than PostgREST's row limit isn't silently cut short: the player's counts
+ * (OPEN CMTS, the reviewer's own comments, #292) come from this list. RLS decides what the current user sees (members
+ * and active grantees), as for the song.
  */
 export async function getSongComments(songId: string): Promise<Record<string, CommentRow[]>> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("comments")
-    .select(`version_id, ${COMMENT_COLUMNS}`)
-    .eq("song_id", songId)
-    .order("at_ms", { ascending: true, nullsFirst: true })
-    .order("created_at", { ascending: true });
-  if (error) throw error;
   const byVersion: Record<string, CommentRow[]> = {};
-  for (const { version_id, ...c } of data) (byVersion[version_id] ??= []).push(c);
-  return byVersion;
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from("comments")
+      .select(`version_id, ${COMMENT_COLUMNS}`)
+      .eq("song_id", songId)
+      .order("at_ms", { ascending: true, nullsFirst: true })
+      .order("created_at", { ascending: true })
+      // A unique last key, so pages never overlap or skip a row that ties on time.
+      .order("id", { ascending: true })
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    for (const { version_id, ...c } of data) (byVersion[version_id] ??= []).push(c);
+    if (data.length < PAGE) return byVersion;
+  }
 }
 
 export async function getCommenter(user: User | null): Promise<Commenter> {
