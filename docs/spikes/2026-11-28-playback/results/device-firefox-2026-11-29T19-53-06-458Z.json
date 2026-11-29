@@ -1,0 +1,116 @@
+{
+ "info": {
+  "user agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:161.0) Gecko/20100101 Firefox/161.0",
+  "canPlayType wav": "maybe",
+  "canPlayType flac": "maybe",
+  "canPlayType aiff": "no",
+  "canPlayType m4a": "probably",
+  "canPlayType webm": "probably",
+  "AudioEncoder (WebCodecs)": "no",
+  "MediaSource / ManagedMediaSource": "true / false"
+ },
+ "results": [
+  {
+   "file": "test-24.wav",
+   "canPlayType": "maybe",
+   "startMs": 35,
+   "played4s": 3.97,
+   "stalls": 0,
+   "seekMs": 102,
+   "seekGets": 0,
+   "startGets": 1,
+   "soundViaGain": true,
+   "error": null
+  },
+  {
+   "file": "test-24.flac",
+   "canPlayType": "maybe",
+   "startMs": 106,
+   "played4s": 3.97,
+   "stalls": 0,
+   "seekMs": 104,
+   "seekGets": 0,
+   "startGets": 1,
+   "soundViaGain": true,
+   "error": null
+  },
+  {
+   "file": "test-24-noseek.flac",
+   "canPlayType": "maybe",
+   "startMs": 21,
+   "played4s": 3.97,
+   "stalls": 0,
+   "seekMs": 103,
+   "seekGets": 0,
+   "startGets": 1,
+   "soundViaGain": true,
+   "error": null
+  },
+  {
+   "file": "test-24.aiff",
+   "canPlayType": "no",
+   "startMs": null,
+   "error": "Failed to open media"
+  },
+  {
+   "file": "test-f32.wav",
+   "canPlayType": "maybe",
+   "startMs": 41,
+   "played4s": 3.97,
+   "stalls": 0,
+   "seekMs": 102,
+   "seekGets": 0,
+   "startGets": 1,
+   "soundViaGain": true,
+   "error": null
+  },
+  {
+   "file": "test-aac256.m4a",
+   "canPlayType": "probably",
+   "startMs": 66,
+   "played4s": 3.97,
+   "stalls": 0,
+   "seekMs": 87,
+   "seekGets": 0,
+   "startGets": 1,
+   "soundViaGain": true,
+   "error": null
+  },
+  {
+   "file": "test-opus160.webm",
+   "canPlayType": "probably",
+   "startMs": 16,
+   "played4s": 3.97,
+   "stalls": 0,
+   "seekMs": 130,
+   "seekGets": 0,
+   "startGets": 1,
+   "soundViaGain": true,
+   "error": null
+  },
+  {
+   "file": "switch test-24.flac → test-24.wav",
+   "gapMs": 25,
+   "landedAt": 31,
+   "wanted": 31
+  },
+  {
+   "file": "switch test-24.wav → test-24.flac",
+   "gapMs": 38,
+   "landedAt": 31.04,
+   "wanted": 31.04
+  }
+ ],
+ "encode": {
+  "ms": 811,
+  "longestSliceMs": 33,
+  "inBytes": 68480420,
+  "outBytes": 43272993,
+  "ratio": 0.632,
+  "md5": "da3b786d664fff2c9241f502aa657f59",
+  "seekPoints": 946,
+  "preview": false,
+  "clipped": 0,
+  "mbPerSec": 84.4
+ }
+}
