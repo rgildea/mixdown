@@ -1574,14 +1574,23 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   (members can't read each other's profiles; a member-only label lookup would need a new function). A single-track
   E2E checks the note above the player; "Earlier reviews N" counts every review and says when only the latest 50 show.
 
-### 2026-11-29: #292 comments are the only feedback channel (ADR 0020 amendment, docs only)
-- **Asked (Ryan):** after #290, it's still unclear where an engineer works through a review, and track notes (with
+### 2026-11-29: #292 comments are the only feedback channel (ADR 0020 amendment, then the build)
+- **Asked (RG):** after #290, it's still unclear where an engineer works through a review, and track notes (with
   times) duplicate comments; as a reviewer he couldn't tell when to use which.
-- **Decided (Ryan, 2026-11-28):** comments carry what should change; a review is the verdict per track plus the optional
+- **Decided (RG, 2026-11-28):** comments carry what should change; a review is the verdict per track plus the optional
   overall note. Track notes go: drop `review_actions.note`, no data migration (production is test data). Request
   changes needs a comment by the reviewer on that version, or the overall note. Studio sees open comments per track.
 - **Got wrong earlier:** option Y (#93, 2026-11-26) added track notes as a to-do list, which made two to-do lists.
 - Mockups: project files `comments-feedback-292/` (client sheet, missing-comment error, studio page, phone, email).
+- **Build (RG approved the mockups and the rule, 2026-11-29):** migration `comments_carry_feedback` drops the column and
+  replaces `submit_review`, `record_review_for_client`, `project_review_status` and `email_review_payload`. The client's
+  sheet counts the reviewer's own comments per track live: the player fires a `mixdown:comment-counts` window event on
+  every change (posting doesn't re-render the page, #72), and the studio sheet's OPEN CMTS uses the same event, so
+  resolving a comment updates the count in place. Submit with a reason missing focuses the comment box when that track
+  is open, else the note. pgTAP: the new checks fail when the rule is loosened (10 + 4 tests went red).
+- **Chose without asking:** the record dialog (no mockup) drops its track note box for one line ("Write what they asked
+  for in their note below, or comment on … first"). The `?t=` link from times in a track note has nothing left to link
+  from; `startAt` stays for now (harmless) and could go in a cleanup.
 
 ### #288 Reorder rework: lift and placeholder with dnd-kit (2026-11-28)
 - **Asked (RG, Sprint 6 run-through on his phone):** drag to reorder tracks and versions was hard to use on mobile and

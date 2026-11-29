@@ -521,7 +521,7 @@ export function ReviewSheet({
               maxLength={NOTE_MAX}
               value={draft.note}
               placeholder="Anything about the project as a whole?"
-              aria-invalid={noteError ? true : undefined}
+              aria-invalid={noteError || chosen.some((t) => unexplained(t.id)) ? true : undefined}
               aria-describedby={chosen.some((t) => unexplained(t.id)) ? reasonId(chosen.find((t) => unexplained(t.id))!.id) : undefined}
               onChange={(e) => {
                 setNoteError(null);

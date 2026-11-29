@@ -5,7 +5,8 @@ import { newProject, TRACK_URL, songIdOf } from "./projects";
 import { adminAddVersion, adminCreateSong, decodeSession, publicAuth } from "./tamper";
 import { DEV } from "./users";
 
-// Submit a review (#93, ADR 0020, mockup A): a verdict per track in the client's track sheet, a track note for each change request, sent once.
+// Submit a review (#93, ADR 0020, mockup A): a verdict per track in the client's track sheet, sent once. Comments say
+// what should change (#292): Request changes needs the reviewer's comment on that mix, or the note to the studio.
 // One approval counts per track version; a new mix puts a track back in review; withdraw promotes the next approval.
 
 const sheet = (page: Page) => page.getByRole("table", { name: "Tracks" });
@@ -21,6 +22,16 @@ async function addTrack(page: Page, projectPath: string, title: string) {
   await page.getByRole("button", { name: "Add track and upload" }).click();
   await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
   return songIdOf(page.url());
+}
+
+/** Posts a comment at the playhead on the open track, as a guest who may not have given a name yet. */
+async function comment(page: Page, text: string, name: string) {
+  await page.getByLabel("Comment", { exact: true }).focus();
+  const nameField = page.getByLabel("Your name");
+  if (await nameField.count()) await nameField.fill(name);
+  await page.getByLabel("Comment", { exact: true }).fill(text);
+  await page.getByRole("button", { name: "Post comment" }).click();
+  await expect(page.getByRole("region", { name: "Comments" })).toContainText(text);
 }
 
 async function submitAs(page: Page, name: string) {
@@ -48,7 +59,8 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await panel.getByRole("button", { name: "Create share link" }).click();
   const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
 
-  // Guest 1: approve A, request changes on B. B's track note is required; picks and notes survive a reload.
+  // Guest 1: approve A, request changes on B. B needs a reason (#292): with none, Submit stops and says where to give
+  // it; a comment on B counts as it's posted (no reload); picks survive a reload.
   const g1 = await clientPage(browser);
   await g1.page.goto(sharePath);
   await g1.page.getByRole("button", { name: "Listen" }).click();
@@ -57,15 +69,23 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await pick(g1.page, b, "Request changes").click();
   await expect(pick(g1.page, a, "Approve")).toHaveAttribute("aria-pressed", "true");
   await expect(reviewCard(g1.page).getByTestId("review-counts")).toHaveText("1 approve1 request changes0 not reviewed");
+  const why = sheet(g1.page).getByRole("row", { name: `Why changes on ${b}` });
+  await expect(why).toContainText(`Say what should change: leave a comment on ${b}`);
   await reviewCard(g1.page).getByRole("button", { name: "Submit review" }).click();
-  await expect(sheet(g1.page).getByText(`Say what should change on ${b}.`)).toBeVisible();
   await expect(g1.page.getByRole("dialog")).toHaveCount(0);
-  const noteB = sheet(g1.page).getByLabel(`What should change on ${b}?`);
-  await expect(noteB).toBeFocused();
-  await noteB.fill("Vocal buried in the chorus at 0:01.");
+  // A is the open track, so focus goes to the note to the studio (the other place to say it).
+  await expect(reviewCard(g1.page).getByLabel(/Note to the studio/)).toBeFocused();
+  await expect(reviewCard(g1.page).getByLabel(/Note to the studio/)).toHaveAttribute("aria-invalid", "true");
+  // On B itself, Submit sends the reviewer to the comment box.
+  await row(g1.page, b).getByRole("link", { name: b }).click();
+  await expect(row(g1.page, b)).toHaveAttribute("aria-current", "true");
+  await reviewCard(g1.page).getByRole("button", { name: "Submit review" }).click();
+  await expect(g1.page.getByLabel("Comment", { exact: true })).toBeFocused();
+  await comment(g1.page, "Vocal buried in the chorus.", "J.M.");
+  await expect(why).toContainText("1 comment from you on this mix say what should change.");
   await g1.page.reload();
   await expect(pick(g1.page, b, "Request changes")).toHaveAttribute("aria-pressed", "true");
-  await expect(sheet(g1.page).getByLabel(`What should change on ${b}?`)).toHaveValue("Vocal buried in the chorus at 0:01.");
+  await expect(why).toContainText("1 comment from you");
   await reviewCard(g1.page).getByLabel(/Note to the studio/).fill("Nearly there. Finals by Friday?");
   const d1 = await submitAs(g1.page, "J.M.");
   await expect(d1).toBeHidden();
@@ -82,13 +102,24 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await expect(notes).toContainText("J.M.");
   await expect(notes).toContainText("Nearly there. Finals by Friday?");
   await expect(notes.getByText("Earlier reviews")).toHaveCount(0);
-  // B's track note sits under its row, and its time opens the track there.
+  // Under B: who asked, and a link to the open comments that say what (#292). OPEN CMTS counts them.
+  const rowB = sheet(page).getByRole("row", { name: b, exact: true });
+  await expect(rowB).toContainText("1 open");
+  await expect(sheet(page).getByRole("row", { name: a, exact: true })).not.toContainText("open");
   const requestsB = sheet(page).getByRole("row", { name: `Change requests on ${b}` });
-  await expect(requestsB).toContainText("J.M.Vocal buried in the chorus at 0:01.");
-  await expect(requestsB.getByRole("link", { name: "0:01" })).toHaveAttribute("href", new RegExp(`^/projects/[0-9a-f-]{36}\\?song=${songB}&t=1$`));
-  await requestsB.getByRole("link", { name: "0:01" }).click();
-  await expect.poll(() => page.evaluate(() => document.querySelector("audio")?.currentTime)).toBe(1);
-  await expect.poll(() => page.evaluate(() => document.querySelector("audio")?.paused)).toBe(true);
+  await expect(requestsB).toHaveText("J.M. asked for changes in 1 open comment on v1.");
+  await expect(requestsB.getByRole("link", { name: "1 open comment" })).toHaveAttribute(
+    "href",
+    new RegExp(`^/projects/[0-9a-f-]{36}\\?song=${songB}#comments$`),
+  );
+  await requestsB.getByRole("link", { name: "1 open comment" }).click();
+  await expect(rowB).toHaveAttribute("aria-current", "true");
+  const studioComments = page.getByRole("region", { name: "Comments" });
+  await expect(studioComments).toContainText("Vocal buried in the chorus.");
+  // Resolving it updates the count and the line in place (no page refresh).
+  await studioComments.getByRole("button", { name: "Resolve" }).click();
+  await expect(rowB).not.toContainText("1 open");
+  await expect(requestsB).toHaveText("J.M. asked for changes on v1, and no comments are open. Ask what should change.");
   await page.goto(projectPath);
 
   // A new mix of B puts it back in review.
@@ -130,23 +161,17 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await g1.page.reload();
   await expect(row(g1.page, a)).toContainText("Approved by J.M. · also K.");
   // Back on the sheet, A (their own approval stands) has no toggle and Approve all skips it. Approve all turns B's
-  // Request changes into Approve; Undo puts it back, track note and all.
+  // Request changes into Approve; Undo puts it back. B's comment was on v1, so on v2 there's none from them yet.
   await expect(row(g1.page, a)).toContainText("You approved this mix");
   await expect(pick(g1.page, a, "Approve")).toHaveCount(0);
   await pick(g1.page, b, "Request changes").click();
-  await sheet(g1.page).getByLabel(`What should change on ${b}?`).fill("Still loud.");
+  await expect(sheet(g1.page).getByRole("row", { name: `Why changes on ${b}` })).toContainText("Say what should change");
   await sheet(g1.page).getByRole("button", { name: "Approve all" }).click();
   await expect(reviewCard(g1.page).getByTestId("review-counts")).toHaveText("1 approve0 not reviewed");
   await expect(sheet(g1.page).getByText("All approved")).toBeVisible();
   await sheet(g1.page).getByRole("button", { name: "Undo" }).click();
   await expect(pick(g1.page, b, "Request changes")).toHaveAttribute("aria-pressed", "true");
-  await expect(sheet(g1.page).getByLabel(`What should change on ${b}?`)).toHaveValue("Still loud.");
   await expect(sheet(g1.page).getByRole("button", { name: "Approve all" })).toBeEnabled();
-  // "Add the playhead time" is offered on the track that's playing: open B, and it puts the time into B's note.
-  await expect(sheet(g1.page).getByRole("button", { name: "Add the playhead time" })).toHaveCount(0);
-  await row(g1.page, b).getByRole("link", { name: b }).click();
-  await sheet(g1.page).getByRole("button", { name: "Add the playhead time" }).click();
-  await expect(sheet(g1.page).getByLabel(`What should change on ${b}?`)).toHaveValue("Still loud. 0:00");
   await row(g1.page, a).getByRole("button", { name: "Withdraw mine" }).click();
   await expect(row(g1.page, a)).toContainText("Approved by K.");
   await expect(row(g1.page, a).getByRole("button", { name: "Withdraw mine" })).toHaveCount(0);
@@ -180,7 +205,7 @@ test("a single shows the overall note above its player, without change requests 
   const notes = page.getByRole("region", { name: "Review notes" });
   await expect(notes).toContainText("J.M.");
   await expect(notes).toContainText("Perfect, send the master.");
-  await expect(page.getByRole("list", { name: "Change requests" })).toHaveCount(0);
+  await expect(page.getByLabel("Change requests")).toHaveCount(0);
   // Above the player: the notes come before the audio element.
   const above = await page.evaluate(() => {
     const n = document.querySelector('[aria-label="Review notes"]');
@@ -229,5 +254,51 @@ test("tamper: a guest can't submit a review for a song they have no grant on", a
   // Positive control: the same session reaches submit_review on its own project (a bad version is stale, not denied).
   const own = await submit(shared.project_id, shared.id);
   expect(((await own.json()) as { code: string }).code).toBe("MX409");
+  await ctx.close();
+});
+
+test("tamper: Request changes needs the caller's comment on that version, or the note (#292)", async ({ page, browser }) => {
+  const shared = await adminCreateSong(DEV, `Reason review ${Date.now()}`);
+  await signIn(page, DEV);
+  await page.goto(`/projects/${shared.project_id}`);
+  const panel = page.getByRole("region", { name: "Share with client" });
+  await panel.getByRole("button", { name: "Create share link" }).click();
+  const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
+  await adminAddVersion(DEV, shared.id, 1);
+
+  const { ctx, page: client } = await clientPage(browser);
+  await client.goto(sharePath);
+  await client.getByRole("button", { name: "Listen" }).click();
+  await expect(client).toHaveURL(/\/review\//);
+  const token = decodeSession(await ctx.cookies())?.access_token;
+  const { auth, anon } = publicAuth();
+  const rest = auth.replace(/\/auth\/v1$/, "/rest/v1");
+  const headers = { apikey: anon, Authorization: `Bearer ${token}`, "content-type": "application/json" };
+  const [{ current_version_id: versionId }] = (await (
+    await fetch(`${rest}/songs?select=current_version_id&id=eq.${shared.id}`, { headers })
+  ).json()) as { current_version_id: string }[];
+  const submit = (note: string) =>
+    fetch(`${rest}/rpc/submit_review`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        p_project_id: shared.project_id,
+        p_verdicts: [{ song_id: shared.id, version_id: versionId, verdict: "request_changes", note: "a track note is ignored" }],
+        p_note: note,
+        p_display_name: "Mallory",
+      }),
+    });
+  // Straight to the database, past the sheet: no comment and no note is refused (a track note in the verdict doesn't count).
+  const bare = await submit("");
+  expect(bare.status).toBe(400);
+  expect(((await bare.json()) as { code: string; details: string }).details).toBe(shared.id);
+  // With the caller's own comment, it's accepted.
+  const posted = await fetch(`${rest}/comments`, {
+    method: "POST",
+    headers: { ...headers, Prefer: "return=minimal" },
+    body: JSON.stringify({ song_id: shared.id, version_id: versionId, at_ms: null, body: "Too dark", author_name: "Mallory" }),
+  });
+  expect(posted.status).toBe(201);
+  expect((await submit("")).status).toBe(200);
   await ctx.close();
 });
