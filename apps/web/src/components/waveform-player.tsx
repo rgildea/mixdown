@@ -1,5 +1,6 @@
 import "client-only";
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type WaveSurfer from "wavesurfer.js";
 import { cx } from "@/components/ui";
 import { formatTimecode } from "@/lib/comment-rules";
 import { barHeights } from "@/lib/loudness-rules";
@@ -8,15 +9,15 @@ import { barHeights } from "@/lib/loudness-rules";
 export type Marker = { id: string; atMs: number; label: string; resolved?: boolean };
 
 type Props = {
-  src: string;
-  label: string;
+  /** Where the audio element goes: the deck's slot (#159), holding the server-rendered `<audio controls>`. */
+  slot: ReactNode;
   /** Stored at upload (ADR 0010). Without both, this is the plain audio player (no pins either). */
   peaks: number[] | null;
   /** Per-slice loudness (#65): bars follow how loud each moment is. Null (older uploads): bars are the peaks. */
   loudness?: number[] | null;
   durationMs: number | null;
-  /** The audio element, owned by the parent so it can read the playhead and seek. */
-  audioRef: RefObject<HTMLAudioElement | null>;
+  /** The audible element (the deck's, #159): the waveform and playhead follow it, and clicks seek it. Null until hydrated. */
+  audio: HTMLAudioElement | null;
   /** Saved comments with a timestamp: solid pins on the rail. */
   markers?: Marker[];
   /** The draft comment's timestamp: a hollow pin on the rail and a dashed line through the bars. */
@@ -59,12 +60,11 @@ function Pin({ hollow, active, resolved }: { hollow?: boolean; active?: boolean;
  * which we draw ourselves (wavesurfer's own cursor is off) so the layering is ours.
  */
 export function WaveformPlayer({
-  src,
-  label,
+  slot,
   peaks,
   loudness = null,
   durationMs,
-  audioRef,
+  audio,
   markers = [],
   draftMs = null,
   draftHighlighted = false,
@@ -81,26 +81,25 @@ export function WaveformPlayer({
     [loudness, peaks, durationMs],
   );
 
+  // The element at the time wavesurfer loads (it's imported lazily); a later switch hands it the new one below.
+  const audioNow = useRef(audio);
   useEffect(() => {
-    const audio = audioRef.current;
-    const container = waveRef.current;
-    if (!hasWaveform || !bars || !audio || !container) return;
-    let destroyed = false;
-    let ws: { destroy(): void } | null = null;
+    audioNow.current = audio;
+  });
+  const wsRef = useRef<WaveSurfer | null>(null);
+  const hasAudio = audio !== null;
 
-    const movePlayhead = (seconds: number) => {
-      if (playheadRef.current) playheadRef.current.style.left = pct(seconds * 1000, durationMs);
-    };
-    const onMediaTime = () => movePlayhead(audio.currentTime);
-    // Seeks while paused don't always produce a wavesurfer timeupdate; the media events cover them.
-    audio.addEventListener("seeking", onMediaTime);
-    audio.addEventListener("timeupdate", onMediaTime);
+  useEffect(() => {
+    const container = waveRef.current;
+    if (!hasWaveform || !bars || !hasAudio || !container) return;
+    let destroyed = false;
 
     import("wavesurfer.js").then(({ default: WaveSurfer }) => {
-      if (destroyed) return;
+      const media = audioNow.current;
+      if (destroyed || !media) return;
       const w = WaveSurfer.create({
         container,
-        media: audio,
+        media,
         peaks: [bars],
         duration: durationMs / 1000,
         height: 80,
@@ -114,17 +113,38 @@ export function WaveformPlayer({
         dragToSeek: true,
       });
       w.on("ready", () => !destroyed && setReady(true));
-      w.on("timeupdate", movePlayhead); // every frame while playing
-      ws = w;
+      // Every frame while playing.
+      w.on("timeupdate", (seconds) => {
+        if (playheadRef.current) playheadRef.current.style.left = pct(seconds * 1000, durationMs);
+      });
+      wsRef.current = w;
     });
 
     return () => {
       destroyed = true;
-      audio.removeEventListener("seeking", onMediaTime);
-      audio.removeEventListener("timeupdate", onMediaTime);
-      ws?.destroy();
+      wsRef.current?.destroy();
+      wsRef.current = null;
     };
-  }, [hasWaveform, bars, durationMs, audioRef]);
+  }, [hasWaveform, bars, durationMs, hasAudio]);
+
+  // Follow the audible element: a version switch (#159) hands wavesurfer the new one, already at the same time, so
+  // the playhead never jumps.
+  useEffect(() => {
+    if (!hasWaveform || !audio) return;
+    const ws = wsRef.current;
+    if (ws && ws.getMediaElement() !== audio) ws.setMediaElement(audio);
+    const movePlayhead = () => {
+      if (playheadRef.current) playheadRef.current.style.left = pct(audio.currentTime * 1000, durationMs);
+    };
+    movePlayhead();
+    // Seeks while paused don't always produce a wavesurfer timeupdate; the media events cover them.
+    audio.addEventListener("seeking", movePlayhead);
+    audio.addEventListener("timeupdate", movePlayhead);
+    return () => {
+      audio.removeEventListener("seeking", movePlayhead);
+      audio.removeEventListener("timeupdate", movePlayhead);
+    };
+  }, [hasWaveform, audio, durationMs]);
 
   // The draft's timecode sits beside its pin, flipped to the left near the end so it stays in view.
   const draftFlip = hasWaveform && draftMs !== null && draftMs / durationMs > 0.85;
@@ -215,10 +235,7 @@ export function WaveformPlayer({
           No waveform for this version
         </div>
       )}
-      {/* CORS on every song (ADR 0003, #91): Web Audio gets only silence from a cross-origin file fetched without it. */}
-      <audio ref={audioRef} controls preload="metadata" crossOrigin="anonymous" src={src} className="w-full" aria-label={label}>
-        Your browser can&apos;t play this file.
-      </audio>
+      {slot}
     </div>
   );
 }

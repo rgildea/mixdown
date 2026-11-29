@@ -1738,6 +1738,19 @@ story template. Left out: #295 data saver, #226 facelift, #190, #191.
   Sprint 6 milestone and orders Sprint 7.
 - **Decided:** Sprint 7 goal and scope above; #24 split into #24 (FLAC, AAC, M4A) and #305 (AIFF with a FLAC copy).
 
+### 2026-11-29: #159 seamless version switching
+- **Asked (Ryan):** start Sprint 7 with #159 (his order). No mockup needed: the UI doesn't change.
+- **Built:** a `PlaybackDeck` replaces `useFreshAudioUrl`: one `<audio>` per version heard (the one playing and the last one
+  heard; the rest released). A picked version loads off screen while the current one plays on, lines up at the same
+  time, then cross-fades in over 20 ms and takes its place on screen. Going back to a version heard before reuses its
+  element with no new request. An expiring URL is re-signed the same way (fresh element, crossfade), so #72's re-sign
+  has no gap either. Loudness matching (#91) routes each element with its own gain and a fade node. The server still
+  renders the first `<audio>` (as raw HTML React never re-renders), so the page plays before hydration as before.
+- **AI got wrong:** the first run of the quick-switch tests failed because v3 was still held as "the last one heard", so
+  it never needed a URL; the test now reloads on v1 first. That's the new behaviour, not a bug.
+- **Not verified:** iOS Safari and Android Chrome (no devices here). iOS may refuse to start an element the listener never
+  pressed play on; the deck then falls back to the old one-element swap (gap, but it plays). Needs RG's phone check.
+
 ### 2026-11-29: player jumps when switching versions (#311)
 - **Asked (Ryan):** switching to a non-current version adds "Make vN current", which grows the file row and pushes the
   player down; keep the player's height as stable as possible across its states. Before/after screenshots first (RG OK'd),

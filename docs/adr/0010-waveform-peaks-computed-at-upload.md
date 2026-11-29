@@ -96,7 +96,9 @@ the rest was decided at the Week 3 kickoff.
     applied offset ("Match loudness −4.2 dB", or "real level" when off or not yet applied) and is remembered per browser (`localStorage`). Off = 0 dB gain.
     The engineer also sees each version's LUFS and peak. Songs where matching doesn't apply show no toggle.
   - Gain is applied with **Web Audio**: `MediaElementAudioSourceNode` → `GainNode` → destination, because
-    `volume` can't exceed 1 and iOS ignores it. The graph is built only on songs where matching applies
+    `volume` can't exceed 1 and iOS ignores it. The player keeps one element per version heard (#159), so each has its
+    own source node and the gain of its own version; a second GainNode before it carries the ~20 ms crossfade at a
+    switch. The graph is built only on songs where matching applies
     (others keep the plain element), and the `AudioContext` starts or resumes on the first press in the player
     (waveform or native controls: autoplay rules need the gesture itself, and the `play` event can come too late on
     Safari). The element is routed into it only once it is running; until then it plays at its real level, and the
@@ -155,3 +157,4 @@ the rest was decided at the Week 3 kickoff.
 | 2026-11-23 | Unmeasured versions: corrected "re-uploading measures it" (an upload adds a new version); the rule stays, backfill is #166 (PR #164). | Bot review of PR #164; RG kept the rule and asked for a backfill issue (2026-11-22). |
 | 2026-11-23 | Toggle label as built ("Match loudness −4.2 dB" / "real level"); a suspended context is resumed mid-song (PR #164). | Bot review of PR #164: the ADR's example label differed from mockup A; iOS may suspend Web Audio on lock. |
 | 2026-11-23 | The `statechange` resume happens at most once while the page is hidden; a new hidden period gets one again (PR #164). | Bot review of PR #164: avoid flipping the context back and forth on a locked phone (accepted trade-off: after a second suspension on the lock screen the song stays silent until the page is visible). |
+| 2026-11-29 | Seamless switching: one element per version heard, each with its own source node and gain, plus a fade node for the switch's crossfade (PR #309). | #159: switching versions without a gap needs the next version on its own element; an element can only be connected to Web Audio once. |
