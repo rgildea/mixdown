@@ -1684,3 +1684,6 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
 - Decided (Ryan OK'd the proposal): option A stands; desktop Safari skipped (same engine as the iPhone). Float WAV plays everywhere tested (no WAV preview); AIFF fails only in Firefox (copy still
   needed); FLAC started ~0.55 s faster than WAV on the iPhone, recorded as the evidence to revisit option B if phone
   starts feel slow. #24 and #227 no longer wait on the probe.
+- Second iPhone run (test files present): AAC plays; Opus in WebM gave no sound through the GainNode, so #295 needs AAC
+  on iPhones. A real 65 MB WAV took 17.5 s to encode on the phone (3.7 MB/s, ~23× slower than the Mac), so AIFF uploads
+  from a phone need encode progress in the upload form (#24).

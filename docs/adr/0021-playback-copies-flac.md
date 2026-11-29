@@ -73,7 +73,8 @@ Details:
 - **FLAC uploads (#24)** play as uploaded, with or without a seek table (slower seeks, never broken).
 - **Later, not in this ADR:** a lossy "data saver" copy (AAC or Opus ~256 kbit/s) that the player switches to, labelled,
   when the lossless file stalls; it also makes download gating meaningful (#92, #94). Who encodes it is that story's
-  choice: lossy encoding in the browser isn't uniform yet (Opus in WebM never started on the iPhone in the probe, so iPhones need AAC or Opus in MP4; WebCodecs Opus is in Chrome, Firefox desktop and Safari 26+;
+  choice: lossy encoding in the browser isn't uniform yet (Opus in WebM gave no sound through the `GainNode` on the iPhone in the probe, so iPhones need AAC, the only lossy
+  format that played there; WebCodecs Opus is in Chrome, Firefox desktop and Safari 26+;
   AAC encoding is missing in Chromium on Linux and in Firefox), and a server job (#63) costs a monthly host.
 
 ## Alternatives considered
