@@ -1675,3 +1675,12 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   opens it over http on the Mac's Wi-Fi address, so the click threw. Desktop runs on localhost hid it.
 - Fixed: Copy falls back to `execCommand("copy")` on a results textarea that is always shown; a new **Save results to the
   Mac** button posts the JSON to `serve.mjs`, which writes it to `results/`. Encode results no longer include the file name.
+
+### 2026-11-29: spike #156 probe on real devices
+- Asked: RG ran the probe on iPhone Safari and Chrome and on Firefox (Mac), plus one real WAV encode; analyse against
+  ADR 0021 option A.
+- Got wrong: the first iPhone run showed AAC/Opus "code 4"; that was missing test files (no ffmpeg then), not a
+  playback failure. The first Firefox save had no encode section because Save ran before the encode.
+- Decided: option A stands. Float WAV plays everywhere tested (no WAV preview); AIFF fails only in Firefox (copy still
+  needed); FLAC started ~0.6 s faster than WAV on the iPhone, recorded as the evidence to revisit option B if phone
+  starts feel slow. #24 and #227 no longer wait on the probe.

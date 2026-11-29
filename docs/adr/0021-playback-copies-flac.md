@@ -36,9 +36,8 @@ upload. Delivery stays one file per version over presigned range GETs: no HLS. A
 separate later story.**
 
 Details:
-- **WAV:** plays as uploaded, as today. Integer and 32-bit float WAV both played in Chromium; float in Firefox and
-  Safari is checked with the probe before #24 ships. If a browser can't play float WAV, float WAV gets the same 24-bit
-  FLAC preview as float AIFF (below).
+- **WAV:** plays as uploaded, as today, including 32-bit float WAV, which played in Chromium, Firefox and iPhone Safari
+  and Chrome (probe, 2026-11-29). No 24-bit preview for WAV.
 - **AIFF copy encoder:** libflac.js 5.6 (MIT; libFLAC is BSD), WASM build, in a Web Worker loaded only on the upload
   form (~84 KB gzipped). It reads the file in the scanner's 2 MB slices at compression level 5. libFLAC's stream encoder
   leaves the MD5 empty and writes no seek table, so our wrapper (`flac-writer.js` in the spike) writes the header:
@@ -82,7 +81,10 @@ Details:
   clients, and the same MD5 proof for every version. But in Chromium it started no faster than the WAV, seeked and
   switched about twice as slowly, and stalled at the same speeds, while every WAV upload sends ~75% more bytes and
   stores ~75% more (cost below). It doesn't buy robustness; only a lossy file does. Revisit if Safari or a real-music
-  test (probe) shows FLAC beating WAV there.
+  test (probe) shows FLAC beating WAV there. The probe on the iPhone (2026-11-29) did once: a FLAC started ~0.6 s
+  faster than the WAV (0.63 s vs 1.17 s on fast Wi-Fi; WebKit opens a WAV with 5 range requests, a FLAC with 2), and
+  seeks were equal. A start-time gain only, one run each, so not enough on its own; revisit if clients on phones find
+  starts slow.
 - **HLS or DASH segments (with or without adaptive bitrate):** built for long video and live. Progressive files started
   in under 0.6 s at 4 Mbit/s. HLS needs hls.js + Media Source Extensions in Chrome and Firefox, a signed URL per segment
   (or a token proxy, which puts a server in the audio path), and complicates the `GainNode` and the same-spot version
@@ -103,9 +105,10 @@ Details:
   (1M free per month). Encoding compute $0. Playback stays 1–2 range GETs to start and about 1 per seek (Class B,
   10M free per month).
 - **Weak connections (under ~2.5 Mbit/s for a 24/48 WAV) still stall**, as today, until the data-saver story.
-- iPhone Safari and Firefox weren't measured (no devices in a cloud session). Before #227 and #24 are built, RG runs the
-  probe on his iPhone, Safari and Firefox (5 minutes, steps in the spike) to check FLAC through the `GainNode`, float
-  WAV, and seeking.
+- Real devices (RG ran the probe, 2026-11-29): on iPhone Safari and Chrome and Firefox on the Mac, WAV, float WAV and
+  FLAC (with or without a seek table) played through the `GainNode`. AIFF played on the iPhone but not in Firefox, as
+  assumed. A real 4-minute WAV encoded in the browser in 0.8 s, to 63% of its size. Desktop Safari wasn't run (same
+  engine as the iPhone).
 
 ## Changelog
 | Date | Change | Why |
@@ -114,3 +117,4 @@ Details:
 | 2026-11-29 | 32-bit integer AIFF also becomes a 24-bit preview; the PCM MD5 uses FLAC's canonical layout; the finished copy is decoded and checked too; our own warning wording, not Soneam's; previews skip check 1 and store the quantized PCM's MD5 (PR #287). | Claude review of PR #287 (4 lows). |
 | 2026-11-29 | Accepted by Ryan as drafted: originals + FLAC copy for AIFF only, over a FLAC copy for every lossless upload (option A in the spike's options table). | Spike #156 numbers (PR #287). PR #296 |
 | 2026-11-29 | Wording only: the summary says "a clipping note in our own words", not "Soneam's clipping note" (no decision changes). | Public repo: no copied competitor wording (#301). PR #302 |
+| 2026-11-29 | Probe results from real devices: float WAV plays everywhere tested, so the "float WAV preview if a browser can't play it" case is dropped; the iPhone's faster FLAC start is noted under Alternatives. Decision unchanged. | RG's probe run on iPhone Safari/Chrome and Firefox (spike README, "Real devices"). PR #PR |
