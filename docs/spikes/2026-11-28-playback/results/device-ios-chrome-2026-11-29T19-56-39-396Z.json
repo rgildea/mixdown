@@ -1,0 +1,116 @@
+{
+ "info": {
+  "user agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 27_2_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/158.0.8127.35 Mobile/15E148 Safari/604.1",
+  "canPlayType wav": "maybe",
+  "canPlayType flac": "maybe",
+  "canPlayType aiff": "maybe",
+  "canPlayType m4a": "probably",
+  "canPlayType webm": "probably",
+  "AudioEncoder (WebCodecs)": "yes",
+  "MediaSource / ManagedMediaSource": "false / true"
+ },
+ "results": [
+  {
+   "file": "test-24.wav",
+   "canPlayType": "maybe",
+   "startMs": 1180,
+   "played4s": 3.73,
+   "stalls": 0,
+   "seekMs": 111,
+   "seekGets": 0,
+   "startGets": 5,
+   "soundViaGain": true,
+   "error": null
+  },
+  {
+   "file": "test-24.flac",
+   "canPlayType": "maybe",
+   "startMs": 621,
+   "played4s": 3.73,
+   "stalls": 0,
+   "seekMs": 114,
+   "seekGets": 0,
+   "startGets": 2,
+   "soundViaGain": true,
+   "error": null
+  },
+  {
+   "file": "test-24-noseek.flac",
+   "canPlayType": "maybe",
+   "startMs": 614,
+   "played4s": 3.73,
+   "stalls": 0,
+   "seekMs": 113,
+   "seekGets": 0,
+   "startGets": 2,
+   "soundViaGain": true,
+   "error": null
+  },
+  {
+   "file": "test-24.aiff",
+   "canPlayType": "maybe",
+   "startMs": 1240,
+   "played4s": 3.73,
+   "stalls": 0,
+   "seekMs": 109,
+   "seekGets": 0,
+   "startGets": 4,
+   "soundViaGain": true,
+   "error": null
+  },
+  {
+   "file": "test-f32.wav",
+   "canPlayType": "maybe",
+   "startMs": 729,
+   "played4s": 3.73,
+   "stalls": 0,
+   "seekMs": 114,
+   "seekGets": 0,
+   "startGets": 4,
+   "soundViaGain": true,
+   "error": null
+  },
+  {
+   "file": "test-aac256.m4a",
+   "canPlayType": "probably",
+   "startMs": 688,
+   "played4s": 3.73,
+   "stalls": 0,
+   "seekMs": 118,
+   "seekGets": 0,
+   "startGets": 2,
+   "soundViaGain": true,
+   "error": null
+  },
+  {
+   "file": "test-opus160.webm",
+   "canPlayType": "probably",
+   "startMs": null,
+   "error": null
+  },
+  {
+   "file": "switch test-24.flac → test-24.wav",
+   "gapMs": 1231,
+   "landedAt": 31.01,
+   "wanted": 31
+  },
+  {
+   "file": "switch test-24.wav → test-24.flac",
+   "gapMs": 659,
+   "landedAt": 31.01,
+   "wanted": 31.01
+  }
+ ],
+ "encode": {
+  "ms": 17527,
+  "longestSliceMs": 587,
+  "inBytes": 65082698,
+  "outBytes": 36237300,
+  "ratio": 0.557,
+  "md5": "4f160f4c1465158d4dff8864e5963e10",
+  "seekPoints": 904,
+  "preview": false,
+  "clipped": 0,
+  "mbPerSec": 3.7
+ }
+}
