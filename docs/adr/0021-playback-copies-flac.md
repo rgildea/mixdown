@@ -73,7 +73,7 @@ Details:
 - **FLAC uploads (#24)** play as uploaded, with or without a seek table (slower seeks, never broken).
 - **Later, not in this ADR:** a lossy "data saver" copy (AAC or Opus ~256 kbit/s) that the player switches to, labelled,
   when the lossless file stalls; it also makes download gating meaningful (#92, #94). Who encodes it is that story's
-  choice: lossy encoding in the browser isn't uniform yet (WebCodecs Opus is in Chrome, Firefox desktop and Safari 26+;
+  choice: lossy encoding in the browser isn't uniform yet (Opus in WebM never started on the iPhone in the probe, so iPhones need AAC or Opus in MP4; WebCodecs Opus is in Chrome, Firefox desktop and Safari 26+;
   AAC encoding is missing in Chromium on Linux and in Firefox), and a server job (#63) costs a monthly host.
 
 ## Alternatives considered
@@ -107,7 +107,9 @@ Details:
 - **Weak connections (under ~2.5 Mbit/s for a 24/48 WAV) still stall**, as today, until the data-saver story.
 - Real devices (RG ran the probe, 2026-11-29): on iPhone Safari and Chrome and Firefox on the Mac, WAV, float WAV and
   FLAC (with or without a seek table) played through the `GainNode`. AIFF played on the iPhone but not in Firefox, as
-  assumed. A real 4-minute WAV encoded in the browser in 0.8 s, to 63% of its size. Desktop Safari wasn't run (same
+  assumed. A real 4-minute WAV encoded in the browser in 0.8 s on the Mac (63% of its size) and in 17.5 s on the iPhone
+  (3.7 MB/s), so an AIFF uploaded from a phone spends roughly a quarter-second per MB encoding; the upload form should show
+  progress for it. Desktop Safari wasn't run (same
   engine as the iPhone; Ryan OK'd skipping it). Playback was measured with synthetic files only; only the encode used
   real music.
 
