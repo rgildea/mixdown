@@ -1,0 +1,98 @@
+{
+ "info": {
+  "user agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1",
+  "canPlayType wav": "maybe",
+  "canPlayType flac": "maybe",
+  "canPlayType aiff": "maybe",
+  "canPlayType m4a": "probably",
+  "canPlayType webm": "probably",
+  "AudioEncoder (WebCodecs)": "yes",
+  "MediaSource / ManagedMediaSource": "false / true"
+ },
+ "results": [
+  {
+   "file": "test-24.wav",
+   "canPlayType": "maybe",
+   "startMs": 1169,
+   "played4s": 3.73,
+   "stalls": 0,
+   "seekMs": 119,
+   "seekGets": 0,
+   "startGets": 5,
+   "soundViaGain": true,
+   "error": null
+  },
+  {
+   "file": "test-24.flac",
+   "canPlayType": "maybe",
+   "startMs": 634,
+   "played4s": 3.73,
+   "stalls": 0,
+   "seekMs": 115,
+   "seekGets": 0,
+   "startGets": 2,
+   "soundViaGain": true,
+   "error": null
+  },
+  {
+   "file": "test-24-noseek.flac",
+   "canPlayType": "maybe",
+   "startMs": 653,
+   "played4s": 3.73,
+   "stalls": 0,
+   "seekMs": 123,
+   "seekGets": 0,
+   "startGets": 2,
+   "soundViaGain": true,
+   "error": null
+  },
+  {
+   "file": "test-24.aiff",
+   "canPlayType": "maybe",
+   "startMs": 1347,
+   "played4s": 3.73,
+   "stalls": 0,
+   "seekMs": 110,
+   "seekGets": 0,
+   "startGets": 4,
+   "soundViaGain": true,
+   "error": null
+  },
+  {
+   "file": "test-f32.wav",
+   "canPlayType": "maybe",
+   "startMs": 1333,
+   "played4s": 3.73,
+   "stalls": 0,
+   "seekMs": 138,
+   "seekGets": 0,
+   "startGets": 4,
+   "soundViaGain": true,
+   "error": null
+  },
+  {
+   "file": "test-aac256.m4a",
+   "canPlayType": "probably",
+   "startMs": null,
+   "error": "code 4"
+  },
+  {
+   "file": "test-opus160.webm",
+   "canPlayType": "probably",
+   "startMs": null,
+   "error": "code 4"
+  },
+  {
+   "file": "switch test-24.flac → test-24.wav",
+   "gapMs": 1093,
+   "landedAt": 31.01,
+   "wanted": 31.01
+  },
+  {
+   "file": "switch test-24.wav → test-24.flac",
+   "gapMs": 779,
+   "landedAt": 31.02,
+   "wanted": 31.01
+  }
+ ]
+}
