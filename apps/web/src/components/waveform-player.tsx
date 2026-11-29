@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { cx } from "@/components/ui";
 import { formatTimecode } from "@/lib/comment-rules";

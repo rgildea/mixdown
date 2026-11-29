@@ -1645,3 +1645,13 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
 - **Not verified:** Safari, iPhone, Firefox, real music (no devices or music downloads in a cloud session); Ryan runs the probe.
 - **Decided (2026-11-29):** Ryan chose option A; ADR 0021 Accepted. #227 rewritten as the what's-playing label, #24 holds the
   AIFF copy (both unblocked), data saver filed as #295 (later p2), switching numbers added to #159.
+
+### 2026-11-29: #299 catch Next.js plugin warnings in our checks
+- **Asked (Ryan):** the editor shows warnings `npm run check` misses (e.g. `mix-upload.tsx` "setPhase is a function
+  that's not a Server Action").
+- **Found:** they come from Next's TypeScript plugin in `tsconfig.json`, which only the editor's TS server loads. Run over
+  the whole app: 12 warnings, all rule 71007, in 5 `"use client"` files imported only by other client files, so all
+  false positives (two flagged exports aren't even components). Renaming to `*Action` would mislabel callbacks.
+- **Did:** removed `"use client"` from those 5 files; `npm run lint:next` (`apps/web/scripts/next-ts-check.mjs`) runs
+  the plugin from the CLI and is part of `check`, so CI runs it (~8 s, $0). Confirmed it fails when a directive is put back.
+- **Risk:** it uses Next's internal `next/dist/server/typescript`; a Next upgrade that moves it fails the script loudly.
