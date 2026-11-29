@@ -97,7 +97,8 @@ smaller files don't change that design.
 | 90 s test file, 24-bit WAV, 26 MB | 5 | 0.48 s | 81.1% | 45 ms |
 
 - **Bit-exact:** ffmpeg decodes the browser's FLAC to the same PCM MD5 as the WAV (`2b44…3f`), and libFLAC reports the
-  same MD5, so comparing it with the scanner's MD5 of the original proves a copy is lossless.
+  same MD5. libFLAC's MD5 only covers what went into the encoder, so #24 also decodes the finished copy in the Worker
+  and compares (that catches a bug in our header writer); here that check was done once, by hand, with ffmpeg.
 - Level 5 is the sweet spot (level 8 is 3× slower for 2% smaller). A 300 MB WAV: ~6 s at level 5, off the main thread.
 - The float source here came from 24-bit, so nothing clipped (`clipped: 0`); the encoder counts clipped samples
   exactly, which is a better trigger for Soneam's warning than "sample peak above 0 dBFS".
@@ -142,7 +143,8 @@ smaller files don't change that design.
 **RG's direction (#24 / #227 hypotheses)**
 - *Every lossless upload as FLAC:* not for WAV (above); yes for AIFF. FLAC uploads play as uploaded.
 - *AIFF needs a copy, ALAC out:* confirmed (`canPlayType("audio/aiff")` is empty in Chromium).
-- *Float to 24-bit, no dither, Soneam's note:* works as described; show the warning when `clipped > 0`. Float **WAV**
+- *Float to 24-bit, no dither, Soneam's note:* works as described; show the warning when `clipped > 0`, in our own
+  words (the behaviour follows Soneam's; the sentence isn't copied). 32-bit integer AIFF gets the same 24-bit preview. Float **WAV**
   plays natively in Chromium, so under A it stays truly lossless; float AIFF gets the preview. If the probe shows Safari or
   Firefox can't play float WAV, float WAV gets the preview too.
 - *Who encodes FLAC:* the browser (numbers above). No server.

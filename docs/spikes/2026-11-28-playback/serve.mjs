@@ -17,7 +17,7 @@ function sendFile(req, res, f, record) {
   if (req.method === "HEAD") { res.end(); return; }
   const s = fs.createReadStream(f, { start, end }); s.pipe(res); res.on("close", () => s.destroy());
 }
-const safe = (base, p) => { const f = path.join(base, path.normalize(decodeURIComponent(p)).replace(/^([/\\]|\.\.)+/, "")); return f.startsWith(base) ? f : null; };
+const safe = (base, p) => { let d; try { d = decodeURIComponent(p); } catch { return null; } const f = path.join(base, path.normalize(d).replace(/^([/\\]|\.\.)+/, "")); return f.startsWith(base) ? f : null; };
 http.createServer((req, res) => {
   const p = new URL(req.url, "http://x").pathname;
   if (p === "/") return sendFile(req, res, path.join(here, "probe.html"));

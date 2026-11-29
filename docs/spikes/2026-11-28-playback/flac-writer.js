@@ -55,14 +55,15 @@
   }
   function concat(chunks) { const out = new Uint8Array(chunks.reduce((s, c) => s + c.length, 0)); let o = 0; for (const c of chunks) { out.set(c, o); o += c.length; } return out; }
 
-  /** PCM sample bytes -> Int32Array for libFLAC. Float input is quantized to 24-bit: round to nearest, no dither, clip at full scale (counted). */
+  /** PCM sample bytes -> Int32Array for libFLAC. Float and 32-bit integer input is quantized to 24-bit: round to nearest,
+   *  no dither, clip at full scale (counted). 8/16/24-bit integer passes through unchanged (lossless). */
   function toInt32(view, bits, isFloat) {
     const bytes = bits / 8, n = view.byteLength / bytes, out = new Int32Array(n); let clipped = 0;
     if (isFloat && bits === 32) for (let k = 0; k < n; k++) { let x = Math.round(view.getFloat32(k * 4, true) * 8388608); if (x > 8388607) { x = 8388607; clipped++; } else if (x < -8388608) { x = -8388608; clipped++; } out[k] = x; }
     else if (isFloat && bits === 64) for (let k = 0; k < n; k++) { let x = Math.round(view.getFloat64(k * 8, true) * 8388608); if (x > 8388607) { x = 8388607; clipped++; } else if (x < -8388608) { x = -8388608; clipped++; } out[k] = x; }
     else if (bits === 24) for (let k = 0, b = 0; k < n; k++, b += 3) out[k] = view.getUint8(b) | (view.getUint8(b + 1) << 8) | (view.getInt8(b + 2) << 16);
     else if (bits === 16) for (let k = 0; k < n; k++) out[k] = view.getInt16(k * 2, true);
-    else if (bits === 32) for (let k = 0; k < n; k++) out[k] = view.getInt32(k * 4, true) >> 8; // 32-bit int: FLAC max is 24 in most decoders
+    else if (bits === 32) for (let k = 0; k < n; k++) { let x = Math.round(view.getInt32(k * 4, true) / 256); if (x > 8388607) { x = 8388607; clipped++; } out[k] = x; } // 32-bit int: a 24-bit preview, like float (ADR 0021)
     else if (bits === 8) for (let k = 0; k < n; k++) out[k] = view.getUint8(k) - 128;
     else throw new Error("unsupported bit depth " + bits);
     return { pcm: out, clipped };

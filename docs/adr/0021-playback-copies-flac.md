@@ -43,15 +43,21 @@ Details:
   leaves the MD5 empty and writes no seek table, so our wrapper (`flac-writer.js` in the spike) writes the header:
   STREAMINFO with the MD5, and a SEEKTABLE with a point every 0.25 s (~22 KB for 5 minutes; Chromium downloads forward
   from the point before the target, so sparse points made seeks slower than no table at all).
-- **Proof the copy is lossless:** the scanner computes the MD5 of the AIFF's PCM; libFLAC reports the MD5 of what it
-  encoded. If they differ, the copy is dropped and the upload is refused with "This AIFF couldn't be prepared for
-  playback. Export it as WAV or FLAC." (an AIFF without a copy plays nowhere but Safari). Like peaks (ADR 0010), the MD5s
-  come from the engineer's browser; a server-side check would need a decode job (#63).
-- **Float AIFF (32/64-bit):** quantized to 24-bit, round to nearest, no dither (RG). The encoder counts the samples it
-  had to clip. If any clipped, the engineer sees Soneam's wording ("32-bit float sources are quantized to 24-bit for
-  FLAC preview. Values above full scale can clip in this conversion. Check the preview or provide a suitable
-  fixed-point review file when that matters."); if none did, a plain "24-bit preview" note. The player calls it a 24-bit
-  preview, not lossless.
+- **Proof the copy is lossless:** two checks, both in the Worker before upload. (1) The scanner computes the MD5 of the
+  AIFF's PCM in FLAC's canonical layout (signed, little-endian, at the encoded bit depth, interleaved; AIFF is big-endian,
+  so it is byte-swapped first), and it must equal the MD5 libFLAC reports for what it encoded. (2) The finished copy,
+  header included, is decoded again (libflac.js's decoder or `@wasm-audio-decoders/flac`, MIT) and its PCM MD5 must
+  match too. Check 2 catches a bug in our own header writer, which check 1 can't. If either fails, the copy is dropped
+  and the upload is refused with "This AIFF couldn't be prepared for playback. Export it as WAV or FLAC." (an AIFF
+  without a copy plays nowhere but Safari). The header writer gets unit tests (STREAMINFO MD5 bytes, SEEKTABLE layout)
+  when it moves into `src/lib`. Like peaks (ADR 0010), the MD5s come from the engineer's browser; a server-side check
+  would need a decode job (#63).
+- **AIFF above 24 bits (32/64-bit float, 32-bit integer):** quantized to 24-bit, round to nearest, no dither (RG), and
+  played as a 24-bit preview, never called lossless. (FLAC can hold 32-bit integer since libFLAC 1.4, but browser
+  decoders aren't known to play it, so this ADR doesn't rely on it.) The encoder counts the samples it had to clip
+  (float above full scale, or a 32-bit integer rounding past the 24-bit maximum). The engineer sees a note that it's a
+  24-bit preview, and a clipping warning only if any sample clipped. The behaviour follows Soneam's; the wording is
+  ours, written with the #24 / #227 mockup.
 - **Upload flow:** for AIFF, the original and the copy upload in parallel, each with its own presigned PUT (copy key
   `{workspace}/{song}/v{n}-{uuid}.play.flac`, SHA-256 signed in as #170), and one `finishUpload` saves both, so a
   version row never changes after insert.
@@ -61,7 +67,7 @@ Details:
   signs the copy's key when there is one, else the original's. `crossorigin`, the `GainNode` and version switching
   don't change.
 - **What the player says (#227, needs a mockup):** "Lossless" for WAV, FLAC and an AIFF's copy; "24-bit preview" for
-  a float AIFF; the codec for MP3 and AAC. Nothing a listener hears is a lossy copy of a lossless upload.
+  an AIFF above 24 bits; the codec for MP3 and AAC. Nothing a listener hears is a lossy copy of a lossless upload.
 - **FLAC uploads (#24)** play as uploaded, with or without a seek table (slower seeks, never broken).
 - **Later, not in this ADR:** a lossy "data saver" copy (AAC or Opus ~256 kbit/s) that the player switches to, labelled,
   when the lossless file stalls; it also makes download gating meaningful (#92, #94). Who encodes it is that story's
@@ -101,3 +107,4 @@ Details:
 | Date | Change | Why |
 |---|---|---|
 | 2026-11-28 | Created (Proposed) from spike #156. | RG's FLAC-for-all direction (#227, #24) tested in Chromium: no playback gain for WAV, needed for AIFF. |
+| 2026-11-29 | 32-bit integer AIFF also becomes a 24-bit preview; the PCM MD5 uses FLAC's canonical layout; the finished copy is decoded and checked too; our own warning wording, not Soneam's (PR #287). | Claude review of PR #287 (3 lows). |

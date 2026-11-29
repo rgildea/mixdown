@@ -8,7 +8,8 @@ self.onmessage = async ({ data: { blob, level = 5 } }) => {
     const t0 = performance.now();
     const info = MixdownFlac.wavInfo(await blob.slice(0, 65536).arrayBuffer());
     const frameBytes = (info.bits / 8) * info.channels, totalFrames = Math.floor(info.dataBytes / frameBytes);
-    const bitsOut = info.isFloat ? 24 : Math.min(info.bits, 24);
+    const bitsOut = Math.min(info.bits, 24); // float and 32-bit integer become a 24-bit preview
+    const preview = info.isFloat || info.bits > 24;
     const enc = MixdownFlac.encodeFlac(Flac, { sampleRate: info.sampleRate, channels: info.channels, bitsPerSample: bitsOut, totalFrames, level });
     const SLICE = 2 * 1024 * 1024 - ((2 * 1024 * 1024) % frameBytes);
     let longest = 0, clipped = 0;
@@ -20,6 +21,6 @@ self.onmessage = async ({ data: { blob, level = 5 } }) => {
       longest = Math.max(longest, performance.now() - s0);
     }
     const out = enc.finish();
-    self.postMessage({ ms: Math.round(performance.now() - t0), longestSliceMs: Math.round(longest), inBytes: blob.size, outBytes: out.bytes, ratio: +(out.bytes / blob.size).toFixed(3), md5: out.md5, seekPoints: out.seekPoints, clipped, blob: new Blob(out.parts, { type: "audio/flac" }) });
+    self.postMessage({ ms: Math.round(performance.now() - t0), longestSliceMs: Math.round(longest), inBytes: blob.size, outBytes: out.bytes, ratio: +(out.bytes / blob.size).toFixed(3), md5: out.md5, seekPoints: out.seekPoints, preview, clipped, blob: new Blob(out.parts, { type: "audio/flac" }) });
   } catch (e) { self.postMessage({ error: String(e && e.stack || e) }); }
 };
