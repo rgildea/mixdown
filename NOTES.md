@@ -1546,6 +1546,58 @@ tool, then #223. New: #261 reorder tracks, #262 tell the client a new version is
   or the studio), and the tests called the non-current case "older". Since #248 a non-current version can be newer
   than the current one; the rule is "not the current version" and the tests now say so.
 
+### Bug #282: a track's ⋯ menu was cut off in a short track list (2026-11-28)
+- **Asked:** RG, reviewing Sprint 6 on production: the ⋯ menu on a track row gets cut off when the project has few tracks.
+- **Cause:** the track list's rounded box has `overflow-hidden`, and the menu was `absolute` under its button, so on
+  the last rows it was clipped. **Got wrong:** #246/#261 tests only opened menus on the first row or the player.
+- **Fix:** `Menu` places its list `position: fixed` from the trigger (opens upward when there's no room below, follows
+  scroll/resize). New `track-menu-clipped.spec.ts` checks every item of the last row's menu can be hit, at desktop and
+  phone widths; it fails without the fix.
+- **Review on PR #283 (3 low, fixed):** the menu is raised to `z-50`, above the reorder notice (`z-40`), which could
+  cover its last items; the test now checks a press outside closes it, and a new 390×500 test proves it opens upward
+  when there's no room below (confirmed failing with the flip disabled).
+
+### 2026-11-28: #290 review notes in the track sheet
+- **Asked (Ryan):** where does the client's overall review note ("Note to the studio") show to the engineer? Answer: only
+  on the "Latest review" card at the very bottom of the project page (newest review only, so a later review hid an
+  earlier note) and in the review email. No test checked the note on the card.
+- **Got wrong:** the first mockup (A) put the card above the player. Ryan: the page is already dense, and that buys
+  attention by pushing the player down on every visit. Mockup C (approved): the note is the track sheet's last row,
+  next to the statuses and track notes it belongs with, plus a collapsed "Earlier reviews" list.
+- **Built:** `ReviewNotes` (sheet footer for an album; with the change requests above the player for a single). The
+  bottom card is gone (its verdict line repeated the STATUS column). Reads the last 50 submissions; no database change.
+  E2E: the overall note shows, and a second review with no note moves it to Earlier reviews instead of hiding it.
+- **Idea raised (not built):** a view of reviews from the Projects list (Ryan has an idea; separate story).
+- **Review on PR #291 (2 medium, 2 low, all fixed):** the earlier reviews named recorders by matching the client's
+  typed name against live verdicts (wrong for history), and said "you" where the STATUS column says the member's name.
+  Now: your own recordings show your profile name (as `recorder_label` does), another member's say "another member"
+  (members can't read each other's profiles; a member-only label lookup would need a new function). A single-track
+  E2E checks the note above the player; "Earlier reviews N" counts every review and says when only the latest 50 show.
+
+### #288 Reorder rework: lift and placeholder with dnd-kit (2026-11-28)
+- **Asked (RG, Sprint 6 run-through on his phone):** drag to reorder tracks and versions was hard to use on mobile and
+  didn't look the way he expected. He wanted the row to lift and leave a blank slot, with the other rows animating around
+  it, and an off-the-shelf library was fine. Also: the yellow "Moved from 03" line made rows grow and shrink (and
+  sometimes stuck until a reload), and reordering tracks must never interrupt playback.
+- **Decided:** RG approved a clickable prototype (dnd-kit, MIT, $0). Built in `src/components/sortable.tsx`, shared by
+  the track sheet and Manage versions. Each track is its own `<tbody>` (row plus change requests), and its cells carry
+  the slide. The "Moved from" line is gone: the moved row glows instead, and the Undo notice stays the fixed toast, so
+  nothing shifts. A track drop saves in the background with no `router.refresh()`. I couldn't reproduce playback
+  stopping in Chromium; the refresh re-rendered the whole page from the server, so it's the likely cause on Safari. The
+  new test asserts no refresh request and that the audio keeps playing. `gapAt`/`gapToIndex` (the old drop-line maths)
+  and their unit tests were removed.
+- **Got wrong:** dnd-kit's keyboard moves need a moment between key presses (the next key acts on the moved row), and
+  "Picked up" is replaced at once by the first "is at" announcement. The tests now wait on each announcement.
+- **Not verified:** real iPhone/Safari (no WebKit in the cloud session). Touch is tested in Chromium with touch events.
+- **Review (PR #289):** with no refresh, the open track's heading number, "Track N of M" and Record client review's
+  numbers went stale after a reorder (medium). They now follow a `mixdown:track-order` window event that the sheet fires
+  after each saved order (`track-order.tsx`); the E2E checks all three. A drop was announced twice (dnd-kit's "Dropped…"
+  plus ours); now dnd-kit only speaks for a drop in place ("stays where it was"). Two flaky test steps fixed: a click
+  landed on the lifted row while it settled (200ms), and an arrow pressed before the lifted row was measured was
+  ignored; the tests wait for `[data-lifted]` first.
+  Re-review (medium): with no refresh, a failed save after a successful one fell back to the page-load order; it now
+  falls back to the last saved order (E2E: one move, then an aborted PUT; confirmed failing without the fix).
+
 ### 2026-11-28: spike #156 robust playback (lossless, lossy, HLS)
 - **Asked (Ryan):** last Sprint 6 story; test his direction (every lossless upload plays back as FLAC, float as a 24-bit
   preview) before #227 and #24 are built.

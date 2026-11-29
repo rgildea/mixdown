@@ -118,13 +118,19 @@ Tailwind's other sizes (`text-lg`, `text-2xl`…): add a step here first if one 
 - **Size:** `max-w-shell` (960px) for the signed-in app and the listen page, so the waveform gets room;
   narrower columns (`max-w-sm`, `max-w-md`) for single forms and centered messages. `h-control` (36px)
   for buttons and inputs, `h-control-lg` (44px) for large buttons. The waveform well is 96px tall.
-- **Elevation:** none. Use `border-line`. `shadow-popover` is only for menus and popovers.
+- **Elevation:** none. Use `border-line`. `shadow-popover` is only for menus, popovers and a row lifted to reorder.
 
 ### Motion
 
 Fast and mechanical, like a fader: 120ms colour transitions on hover and press, 200ms for progress.
 No easing flourishes and no animated waveforms. Nothing moves while someone is listening except the
 playhead.
+
+The one exception is drag to reorder (tracks #261, versions #248; approved lift-and-placeholder prototype,
+`src/components/sortable.tsx`, dnd-kit). Pressing the ⠿ handle lifts the row: a `surface-raised` card with a
+`line-active` ring and `shadow-popover`, at 102%. Its place stays as an empty slot (`surface-sunken` with a
+`line` hatch, same height), and the other rows slide around it. A dropped row glows `accent-surface` for 1.2s.
+Rows never change height for a move. With reduced motion there's no glow.
 
 ### Focus
 

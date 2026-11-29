@@ -55,6 +55,8 @@ async function dragAbove(page: Page, n: number, target: number) {
   await page.mouse.down();
   await page.mouse.move(from.x + from.width / 2, to.y + 6, { steps: 8 });
   await page.mouse.up();
+  // The lifted row settles into place for 200ms; until it's gone it covers the rows under it (and their buttons).
+  await expect(page.locator("[data-lifted]")).toHaveCount(0);
 }
 
 test("the engineer reorders versions and stars one current; Cancel drops it, Save keeps it, for the client too", async ({ page, browser }) => {
@@ -67,7 +69,7 @@ test("the engineer reorders versions and stars one current; Cancel drops it, Sav
   expect(await rows(page)).toEqual(["v3", "v2", "v1"]);
   await expect(row(page, 3).getByRole("button", { name: "v3 is current" })).toHaveAttribute("aria-pressed", "true");
   await dragAbove(page, 1, 3);
-  expect(await rows(page)).toEqual(["v1", "v3", "v2"]);
+  await expect.poll(() => rows(page)).toEqual(["v1", "v3", "v2"]);
   await row(page, 2).getByRole("button", { name: "Make v2 current" }).click();
   await expect(row(page, 2)).toContainText("Current");
   await expect(row(page, 2)).toContainText("Was v3");
@@ -80,17 +82,30 @@ test("the engineer reorders versions and stars one current; Cancel drops it, Sav
 
   // Drag v1 to the top, move v2 above v3 from the keyboard (Escape on another first cancels only that move), star v2.
   await dragAbove(page, 1, 3);
+  // Each step is read out (and waited for: the next key acts on the moved row).
+  const said = (text: string) => expect(dialog(page).getByText(text, { exact: true })).toBeAttached();
+  // An arrow pressed before the lifted row has been measured is ignored, so wait for it (and a frame) after Space.
+  const lifted = async (text: string) => {
+    await said(text);
+    await expect(page.locator("[data-lifted]")).toHaveCount(1);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  };
   await row(page, 3).getByRole("button", { name: "Move v3" }).focus();
   await page.keyboard.press("Space");
+  await lifted("v3: 2 of 3.");
   await page.keyboard.press("ArrowUp");
+  await said("v3: 1 of 3.");
   await page.keyboard.press("Escape");
+  await said("v3 stays where it was.");
   await expect(dialog(page)).toBeVisible();
   expect(await rows(page)).toEqual(["v1", "v3", "v2"]);
   await row(page, 2).getByRole("button", { name: "Move v2" }).focus();
   await page.keyboard.press("Space");
+  await lifted("v2: 3 of 3.");
   await page.keyboard.press("ArrowUp");
+  await said("v2: 2 of 3.");
   await page.keyboard.press("Space");
-  expect(await rows(page)).toEqual(["v1", "v2", "v3"]);
+  await expect.poll(() => rows(page)).toEqual(["v1", "v2", "v3"]);
   await expect(row(page, 2).getByRole("button", { name: "Move v2" })).toBeFocused();
   expect(dbOrder(songId)).toEqual(["v3", "v2", "v1"]); // nothing saved yet
   await row(page, 2).getByRole("button", { name: "Make v2 current" }).click();
