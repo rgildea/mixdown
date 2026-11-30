@@ -299,7 +299,7 @@ export async function checkPickedFile(f: File): Promise<string | null> {
 }
 
 /** The line under "Ready to upload" for a file that plays as a 24-bit preview, else null. Never throws. */
-async function pickNote(f: File): Promise<string | null> {
+export async function pickNote(f: File): Promise<string | null> {
   const check = checkUpload(f);
   if (!check.ok) return null;
   try {

@@ -1,0 +1,106 @@
+import "client-only";
+import { useEffect, useRef, useState } from "react";
+
+// Dropping files from the desktop on a page (#328, mockup 328-drop-a): the page listens on `window`, so a drop anywhere
+// counts, and a drop never makes the browser open the file in the tab (that would end any upload running there).
+// Only drags that carry files count: reordering tracks (dnd-kit) uses pointer events, not HTML drag and drop.
+
+/** A drag of files over the page: how many (null where the browser doesn't say) and where the pointer is. */
+export type FileDrag = { count: number | null; x: number; y: number };
+
+const carriesFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
+
+function fileCount(e: DragEvent): number | null {
+  const n = Array.from(e.dataTransfer?.items ?? []).filter((i) => i.kind === "file").length;
+  return n > 0 ? n : null;
+}
+
+/**
+ * Follows files dragged over the window. `onDrop` gets the dropped files while `enabled`; when not (an upload is
+ * running), the drop is still swallowed so the browser doesn't open the file. Returns the drag in progress, or null.
+ */
+export function useFileDrop({ enabled, onDrop }: { enabled: boolean; onDrop: (files: File[]) => void }): FileDrag | null {
+  const [drag, setDrag] = useState<FileDrag | null>(null);
+  const handler = useRef(onDrop);
+  const on = useRef(enabled);
+  useEffect(() => {
+    handler.current = onDrop;
+    on.current = enabled;
+  });
+
+  useEffect(() => {
+    // dragenter and dragleave fire for every element crossed: the drag has left the window when they even out.
+    let depth = 0;
+    const enter = (e: DragEvent) => {
+      if (!carriesFiles(e)) return;
+      depth++;
+      if (on.current) setDrag({ count: fileCount(e), x: e.clientX, y: e.clientY });
+    };
+    const over = (e: DragEvent) => {
+      if (!carriesFiles(e)) return;
+      e.preventDefault(); // allows the drop
+      if (e.dataTransfer) e.dataTransfer.dropEffect = on.current ? "copy" : "none";
+      if (on.current) setDrag((d) => (d && d.x === e.clientX && d.y === e.clientY ? d : { count: d?.count ?? fileCount(e), x: e.clientX, y: e.clientY }));
+    };
+    const leave = (e: DragEvent) => {
+      if (!carriesFiles(e)) return;
+      depth = Math.max(0, depth - 1);
+      if (depth === 0) setDrag(null);
+    };
+    const drop = (e: DragEvent) => {
+      if (!carriesFiles(e)) return;
+      e.preventDefault();
+      depth = 0;
+      setDrag(null);
+      const files = Array.from(e.dataTransfer?.files ?? []);
+      if (on.current && files.length > 0) handler.current(files);
+    };
+    window.addEventListener("dragenter", enter);
+    window.addEventListener("dragover", over);
+    window.addEventListener("dragleave", leave);
+    window.addEventListener("drop", drop);
+    return () => {
+      window.removeEventListener("dragenter", enter);
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("dragleave", leave);
+      window.removeEventListener("drop", drop);
+    };
+  }, []);
+
+  return enabled ? drag : null;
+}
+
+/** "4 files", "1 file", or "" when the browser doesn't give the count during a drag. */
+export const filesLabel = (count: number | null) => (count === null ? "" : `${count} ${count === 1 ? "file" : "files"}`);
+
+/** The page's amber dashed edge while files are dragged over it, and the badge by the pointer saying what a drop does. */
+export function DropFeedback({ drag, badge }: { drag: FileDrag | null; badge: string }) {
+  if (!drag) return null;
+  return (
+    <>
+      <div aria-hidden className="pointer-events-none fixed inset-2 z-50 rounded-card border-2 border-dashed border-primary" />
+      <div
+        aria-hidden
+        className="pointer-events-none fixed z-50 rounded-control border border-line-strong bg-surface-raised px-2 py-0.5 text-xs whitespace-nowrap text-foreground shadow-popover"
+        style={{ left: drag.x + 16, top: drag.y + 18 }}
+      >
+        {badge}
+      </div>
+    </>
+  );
+}
+
+// Files dropped on the Projects page reach the New project form through this module (a client-side navigation keeps
+// it), since a File can't travel in a URL. A reload forgets them, which only means dropping again.
+let pending: File[] | null = null;
+
+export function handOverFiles(files: File[]) {
+  pending = files;
+}
+
+/** The files handed over by the Projects page, once: the next call returns null. */
+export function takeHandedOverFiles(): File[] | null {
+  const f = pending;
+  pending = null;
+  return f;
+}

@@ -87,7 +87,7 @@ test("a single in one form: New project with a first track opens its song page",
   await page.goto("/projects/new");
   await page.getByLabel("Title", { exact: true }).fill(title);
   await page.getByLabel("Artist").fill("Mira Sol");
-  await page.getByLabel("First track").setInputFiles({ name: "gold leaf.wav", mimeType: "audio/wav", buffer: wav(1) });
+  await page.getByLabel("Mix").setInputFiles({ name: "gold leaf.wav", mimeType: "audio/wav", buffer: wav(1) });
   await page.getByRole("button", { name: "Create project" }).click();
   await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
   await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible(); // the track takes the project title

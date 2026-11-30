@@ -8,6 +8,7 @@ import { DeleteTrackDialog, type DeleteTrackHandle } from "./delete-track";
 import { WithdrawApprovalDialog, type WithdrawApprovalHandle } from "./withdraw-approval";
 import { MANAGE_VERSIONS_EVENT } from "@/components/mix-review";
 import { useTrackUpload } from "./track-uploads";
+import { UploadIcon } from "@/components/upload-icon";
 
 export type TrackActionsProps = {
   projectId: string;
@@ -20,12 +21,6 @@ export type TrackActionsProps = {
   /** Live approvals of the current version, to withdraw one at the client's request (#178). */
   approvals?: { id: string; name: string }[];
 };
-
-const UploadIcon = () => (
-  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M8 12V3M4 7l4-4 4 4M3 14h10" />
-  </svg>
-);
 
 /**
  * A track's actions on the studio's project page (#246, mockup A): "Upload vN" (or "Upload mix" for a track with none
