@@ -1987,6 +1987,7 @@ open questions are in #330. Left out: #187 (needs an ADR), #21, #134, #247.
   readings) dropped every accented UTF-8 value, which is what ffmpeg and most DAWs write; Windows-1252 text is almost
   never valid UTF-8 by chance. Only non-UTF-8 bytes go through the Windows-1252 / Shift-JIS ambiguity check.
 - **Not verified:** a browser (the tests run in Node; nothing imports the module until #253).
+
 ### #328: Drop files to start a project (2026-11-30)
 - **Asked (Ryan):** start the next Sprint 8 story while #334 (tag reader) was in review: build #328 to mockup A.
 - **Built:** files dropped anywhere on Projects open New project with them (handed over in memory, since a File can't
