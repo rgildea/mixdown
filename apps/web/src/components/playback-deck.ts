@@ -1,5 +1,6 @@
 import "client-only";
 import { canRetry, clampTime, FADE_S, fadeLevel, inSync, isStale, pushRecent, versionsToKeep } from "@/lib/deck-rules";
+import { needsCheck, problemFromMediaError, problemFromSigning, type PlaybackProblem } from "@/lib/playback-problem-rules";
 
 type Entry = {
   el: HTMLAudioElement;
@@ -17,15 +18,16 @@ export type DeckSnapshot = {
   audio: HTMLAudioElement;
   /** The version `audio` plays. During a switch it still names the old one, so the caller can hold off posting. */
   loaded: string;
-  /** Its audio failed and a fresh URL didn't help: the listener has to reload. */
-  failed: boolean;
+  /**
+   * The version on screen can't play (#38), and why: a fresh URL didn't help, its URL couldn't be signed, its file is
+   * missing or the browser can't decode it. Nothing plays meanwhile; `retry()` tries again.
+   */
+  problem: { versionId: string; kind: PlaybackProblem } | null;
   /** Every element the deck holds, the audible one included (loudness matching routes each one). */
   elements: readonly HTMLAudioElement[];
 };
 
 export type DeckEvents = {
-  /** A picked version's URL couldn't be signed: the deck went back to `heldId`, so the picker should too. */
-  onSwitchFailed?: (heldId: string) => void;
   /** A picked version is now the one playing, at the carried time. */
   onSwitched?: (versionId: string) => void;
 };
@@ -34,6 +36,33 @@ const HAVE_METADATA = 1;
 const HAVE_FUTURE_DATA = 3;
 /** How long a seek waits for enough data to play from before it goes ahead anyway (play() waits for the rest). */
 const CANPLAY_WAIT_MS = 3_000;
+
+/** A signing request that failed: `status` is the response's, null when the request itself failed. */
+class SignError extends Error {
+  constructor(readonly status: number | null) {
+    super(`playback URL: ${status ?? "no response"}`);
+  }
+}
+
+/** A fresh URL for the audible version loaded no better: `code` is its MediaError's. */
+class FreshUrlFailed extends Error {
+  constructor(readonly code: number | undefined) {
+    super("fresh URL failed too");
+  }
+}
+
+/**
+ * True when this browser can fetch the first bytes of `url` (#38): storage has a file, but only the browser can say
+ * whether storage, CORS or the network let it through. Then a failure to open it is the format.
+ */
+async function canFetch(url: string): Promise<boolean> {
+  try {
+    const res = await fetch(url, { headers: { range: "bytes=0-15" }, mode: "cors", cache: "no-store" });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
 
 /** Resolves on the first of `ok` (or at once when `already`), rejects on the element's "error". */
 function when(el: HTMLAudioElement, ok: string, already: boolean, timeoutMs?: number): Promise<void> {
@@ -92,7 +121,11 @@ function canSetVolume() {
  *
  * Expiring URLs (#72): the page's first URL is the server-rendered element's. When the audible one is about to expire
  * (on play or seek) or fails to load, a fresh URL loads on a new element and cross-fades in the same way, so a re-sign
- * mid-song has no gap either. A fresh URL that fails too, or a second failure within RETRY_GAP_MS, sets `failed`.
+ * mid-song has no gap either. A fresh URL that fails too, or a second failure within RETRY_GAP_MS, sets `problem`.
+ *
+ * Can't play (#38): a version on screen that won't load (its URL can't be signed, a fresh URL fails too, its file is
+ * missing, the browser can't decode it) sets `problem` with the reason, and whatever was playing pauses: the picker
+ * stays on the version picked, so its message shows in its own player. `retry()` signs and loads it again.
  *
  * A browser that won't start an element the listener never pressed play on (iOS may refuse) gets today's swap
  * instead: the new URL goes on the element that's playing, which carries the time over once it loads.
@@ -111,7 +144,7 @@ export class PlaybackDeck {
   private swapDone: Promise<unknown> = Promise.resolve();
   private refreshing = false;
   private lastRefresh = -Infinity;
-  private failed = false;
+  private problem: DeckSnapshot["problem"] = null;
   private destroyed = false;
   private listeners = new Set<() => void>();
   private snapshot: DeckSnapshot;
@@ -171,12 +204,28 @@ export class PlaybackDeck {
   /** Puts `versionId` on: at once for one the page holds ready, else once it has loaded. */
   switchTo(versionId: string) {
     if (this.destroyed || versionId === this.target) return;
-    const back = this.target;
     this.target = versionId;
+    // Another version's problem doesn't follow the listener; going back to it tries it again.
+    if (this.problem?.versionId !== versionId) this.problem = null;
     this.emit();
     if (versionId === this.active.versionId) return; // back to the one playing: the switch in progress is dropped
-    void this.load(versionId, back);
+    void this.load(versionId);
     this.pump();
+  }
+
+  /** Try again (#38): signs and loads the version on screen again, without reloading the page. */
+  retry() {
+    if (this.destroyed || !this.problem) return;
+    const { versionId } = this.problem;
+    this.problem = null;
+    this.emit();
+    if (versionId === this.active.versionId) {
+      this.lastRefresh = -Infinity; // the listener asked: no waiting out RETRY_GAP_MS
+      void this.refreshActive(true);
+    } else if (versionId === this.target) {
+      void this.load(versionId);
+      this.pump();
+    }
   }
 
   destroy() {
@@ -202,15 +251,37 @@ export class PlaybackDeck {
   private makeSnapshot(): DeckSnapshot {
     const elements = [...this.entries.values()].map((e) => e.el);
     if (!elements.includes(this.active.el)) elements.push(this.active.el);
-    return { audio: this.active.el, loaded: this.active.versionId, failed: this.failed, elements };
+    return { audio: this.active.el, loaded: this.active.versionId, problem: this.problem, elements };
   }
 
-  private async sign(versionId: string): Promise<{ url: string; signedAt: number }> {
-    const res = await fetch(`/api/mixes/${versionId}/playback`, { cache: "no-store" });
-    if (!res.ok) throw new Error(`playback URL: ${res.status}`);
+  /** A fresh signed URL. `check` (#38): storage confirms the file exists first, answering 410 if it doesn't. */
+  private async sign(versionId: string, check = false): Promise<{ url: string; signedAt: number }> {
+    let res: Response;
+    try {
+      res = await fetch(`/api/mixes/${versionId}/playback${check ? "?check=1" : ""}`, { cache: "no-store" });
+    } catch {
+      throw new SignError(null);
+    }
+    if (!res.ok) throw new SignError(res.status);
     const { url } = (await res.json()) as { url: string };
     return { url: new URL(url, document.baseURI).href, signedAt: Date.now() };
   }
+
+  /**
+   * Why `versionId`'s element failed with `code` (#38). A browser reports a missing file the same way as a format it
+   * can't play, so for those codes storage is asked whether the file exists.
+   */
+  private async diagnose(versionId: string, code: number | null | undefined): Promise<PlaybackProblem> {
+    if (!needsCheck(code)) return problemFromMediaError(code, null);
+    let url: string;
+    try {
+      url = (await this.sign(versionId, true)).url;
+    } catch (e) {
+      return problemFromMediaError(code, e instanceof SignError ? e.status : null);
+    }
+    return problemFromMediaError(code, 200, await canFetch(url));
+  }
+
 
   private createAudio(url: string) {
     const el = document.createElement("audio");
@@ -245,13 +316,25 @@ export class PlaybackDeck {
   private onActiveError() {
     // While a fresh URL is on its way, the old one failing is expected.
     if (this.refreshing) return;
-    if (canRetry(this.lastRefresh, Date.now())) void this.refreshActive();
-    else this.fail();
+    if (canRetry(this.lastRefresh, Date.now())) void this.refreshActive(true);
+    else void this.failElement(this.active.versionId, this.active.el.error?.code);
   }
 
-  private fail() {
-    this.failed = true;
+  /**
+   * `versionId` can't play, for `kind`: said only while it's the version on screen (a failure of one the listener
+   * has switched away from doesn't matter any more). Whatever is audible pauses, so nothing plays under the message.
+   */
+  private fail(versionId: string, kind: PlaybackProblem) {
+    if (this.destroyed || this.target !== versionId) return;
+    this.problem = { versionId, kind };
+    this.active.el.pause();
     this.emit();
+  }
+
+  /** An element's load error, diagnosed first (#38). Read the code before releasing the element (that clears it). */
+  private async failElement(versionId: string, code: number | null | undefined) {
+    const kind = await this.diagnose(versionId, code);
+    this.fail(versionId, kind);
   }
 
   private release(entry: Entry) {
@@ -270,7 +353,7 @@ export class PlaybackDeck {
   }
 
   /** Signs and loads a version's element (once at a time per version), then lets the switch go ahead. */
-  private load(versionId: string, back: string) {
+  private load(versionId: string) {
     const existing = this.loading.get(versionId);
     if (existing) return existing;
     const run = (async () => {
@@ -282,7 +365,7 @@ export class PlaybackDeck {
           signed = await this.sign(versionId);
         } catch (e) {
           console.error(e);
-          if (!this.destroyed && this.target === versionId) this.switchFailed(back);
+          this.fail(versionId, problemFromSigning(e instanceof SignError ? e.status : null));
           return;
         }
         if (this.destroyed) return;
@@ -296,10 +379,11 @@ export class PlaybackDeck {
         await when(entry.el, "loadedmetadata", entry.el.readyState >= HAVE_METADATA);
         entry.ready = true;
       } catch {
+        const code = entry.el.error?.code;
         this.release(entry);
-        // The picked version's audio won't load: say so (the one playing carries on meanwhile).
-        if (!this.destroyed && this.target === versionId) this.fail();
         this.emit();
+        // The picked version's audio won't load: say why.
+        if (!this.destroyed && this.target === versionId) await this.failElement(versionId, code);
       }
     })().finally(() => {
       this.loading.delete(versionId);
@@ -310,14 +394,6 @@ export class PlaybackDeck {
     });
     this.loading.set(versionId, run);
     return run;
-  }
-
-  /** A picked version couldn't be signed: back to `back` if it's still on its way or playing, else to what's playing. */
-  private switchFailed(back: string) {
-    this.target = back === this.active.versionId || this.loading.has(back) ? back : this.active.versionId;
-    this.emit();
-    this.events().onSwitchFailed?.(this.target);
-    this.pump();
   }
 
   /** Puts the target on once its element is ready. One switch at a time; a newer pick is picked up after. */
@@ -347,9 +423,10 @@ export class PlaybackDeck {
         if (!wanted()) return false;
       }
     } catch {
+      const code = entry.el.error?.code;
       this.release(entry);
-      if (wanted()) this.fail();
       this.emit();
+      if (wanted()) void this.failElement(entry.versionId, code);
       return false;
     }
     if (!wanted()) return false;
@@ -367,8 +444,9 @@ export class PlaybackDeck {
     } catch (e) {
       if (!wanted()) return false;
       if (e instanceof DOMException && e.name === "NotAllowedError") return this.swapOnPlayingElement(entry, from);
+      const code = entry.el.error?.code;
       this.release(entry);
-      this.fail();
+      void this.failElement(entry.versionId, code);
       return false;
     }
     if (!wanted()) {
@@ -394,7 +472,7 @@ export class PlaybackDeck {
     this.active = entry;
     this.entries.set(entry.versionId, entry);
     this.recent = pushRecent(this.recent, entry.versionId);
-    this.failed = false;
+    this.problem = null;
     const cut = !fade || !this.canFade(from.el) || !this.canFade(entry.el);
     if (cut) this.finishSwap(from);
     else {
@@ -449,7 +527,7 @@ export class PlaybackDeck {
       await when(from.el, "loadedmetadata", false);
     } catch {
       this.refreshing = false;
-      this.fail();
+      void this.failElement(from.versionId, from.el.error?.code);
       return false;
     }
     this.refreshing = false;
@@ -464,22 +542,28 @@ export class PlaybackDeck {
     return true;
   }
 
-  /** A fresh URL for the audible version, loaded alongside and cross-faded in (#72): no gap. */
-  private async refreshActive() {
+  /**
+   * A fresh URL for the audible version, loaded alongside and cross-faded in (#72): no gap. `afterError`: it failed, so
+   * storage confirms the file exists first (#38), and a fresh URL that fails too can only be the format.
+   */
+  private async refreshActive(afterError = false) {
     if (this.refreshing || this.destroyed) return;
     this.refreshing = true;
     this.lastRefresh = Date.now();
     const from = this.active;
+    let freshUrl: string | null = null;
     try {
-      const signed = await this.sign(from.versionId);
+      const signed = await this.sign(from.versionId, afterError);
+      freshUrl = signed.url;
       if (this.destroyed || this.active !== from) return;
       const entry = this.track(this.createAudio(signed.url), from.versionId, signed.signedAt);
       this.emit();
       try {
         await when(entry.el, "loadedmetadata", false);
       } catch {
+        const code = entry.el.error?.code;
         this.release(entry);
-        throw new Error("fresh URL failed too");
+        throw new FreshUrlFailed(code);
       }
       entry.ready = true;
       // One swap at a time: wait for a switch that holds the lock (it may commit, or be given up).
@@ -510,7 +594,14 @@ export class PlaybackDeck {
       if (!swapped && this.active !== entry && this.entries.get(entry.versionId) !== entry) this.release(entry);
     } catch (e) {
       console.error(e);
-      if (!this.destroyed && this.active === from) this.fail();
+      // A refresh ahead of expiry (#72) that failed: the audible element still plays, for up to ~10 minutes. Leave it;
+      // the next play or seek tries again, and so does its own error once the URL does expire.
+      const audibleFailed = afterError || from.el.error !== null;
+      if (!this.destroyed && this.active === from && audibleFailed) {
+        if (e instanceof SignError) this.fail(from.versionId, problemFromSigning(e.status));
+        else if (e instanceof FreshUrlFailed && afterError) this.fail(from.versionId, problemFromMediaError(e.code, 200, freshUrl !== null && (await canFetch(freshUrl))));
+        else await this.failElement(from.versionId, e instanceof FreshUrlFailed ? e.code : from.el.error?.code);
+      }
     } finally {
       this.refreshing = false;
       if (!this.destroyed) {

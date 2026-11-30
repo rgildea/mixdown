@@ -5,6 +5,9 @@ import { cx } from "@/components/ui";
 import { formatTimecode } from "@/lib/comment-rules";
 import { barHeights } from "@/lib/loudness-rules";
 
+/** What the player says when the version on screen can't play (#38), and Try again where a retry can help. */
+export type PlayerProblem = { headline: string; detail: string; action?: ReactNode };
+
 /** A saved comment's pin. Resolved ones (#115) are grey (`marker-resolved`). */
 export type Marker = { id: string; atMs: number; label: string; resolved?: boolean };
 
@@ -25,6 +28,8 @@ type Props = {
   draftHighlighted?: boolean;
   activeMarkerId?: string | null;
   onMarkerClick?: (id: string) => void;
+  /** The version can't play (#38): its message sits in the well over faded bars, and play and seek are off. */
+  problem?: PlayerProblem | null;
 };
 
 /** CSS custom properties from globals.css, resolved for the canvas (which can't read var()). */
@@ -50,6 +55,40 @@ function Pin({ hollow, active, resolved }: { hollow?: boolean; active?: boolean;
   );
 }
 
+/** The warning triangle beside the problem's headline (mockup 38-a). */
+function WarnIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" className="shrink-0 text-danger">
+      <path d="M8 1.8l6.6 12H1.4z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+      <path d="M8 6.2v3.6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+      <circle cx="8" cy="11.8" r=".85" fill="currentColor" />
+    </svg>
+  );
+}
+
+/**
+ * The can't-play message (#38, mockup 38-a), filling the well so the player never changes height (#311): words and
+ * Try again side by side, or stacked on a phone (smaller, the second line in the well too). The veil fades the bars.
+ */
+function ProblemMessage({ problem }: { problem: PlayerProblem }) {
+  return (
+    <div
+      role="alert"
+      data-testid="playback-problem"
+      className="absolute inset-0 z-30 flex items-center justify-center gap-4 rounded-control bg-surface-sunken/70 px-4 py-2 max-sm:flex-col max-sm:gap-1.5 max-sm:px-3 max-sm:text-center"
+    >
+      <div className="max-w-[440px]">
+        <p className="flex items-center gap-2 font-medium text-foreground max-sm:justify-center max-sm:text-sm">
+          <WarnIcon />
+          {problem.headline}
+        </p>
+        <p className="text-sm text-subtle max-sm:text-xs">{problem.detail}</p>
+      </div>
+      {problem.action}
+    </div>
+  );
+}
+
 /**
  * The mix player: a waveform drawn from stored loudness (or, for older uploads, peaks) over the native audio element. wavesurfer.js
  * plays through that element, so audio still streams from the signed URL with range requests and the
@@ -70,6 +109,7 @@ export function WaveformPlayer({
   draftHighlighted = false,
   activeMarkerId = null,
   onMarkerClick,
+  problem = null,
 }: Props) {
   const waveRef = useRef<HTMLDivElement>(null);
   const playheadRef = useRef<HTMLDivElement>(null);
@@ -88,6 +128,13 @@ export function WaveformPlayer({
   });
   const wsRef = useRef<WaveSurfer | null>(null);
   const hasAudio = audio !== null;
+  // Can't play (#38): every bar in the resting colour, as if nothing had played (the veil fades them further). Read
+  // when wavesurfer is created too, so one created after the failure starts that way.
+  const failed = problem !== null;
+  const failedRef = useRef(failed);
+  useEffect(() => {
+    failedRef.current = failed;
+  });
 
   useEffect(() => {
     const container = waveRef.current;
@@ -108,7 +155,7 @@ export function WaveformPlayer({
         barRadius: 1,
         // Flat bars: played in the text colour, unplayed recessed; amber is only the playhead.
         waveColor: token(container, "--waveform-rest"),
-        progressColor: token(container, "--waveform-played"),
+        progressColor: token(container, failedRef.current ? "--waveform-rest" : "--waveform-played"),
         cursorWidth: 0,
         dragToSeek: true,
       });
@@ -145,6 +192,13 @@ export function WaveformPlayer({
       audio.removeEventListener("timeupdate", movePlayhead);
     };
   }, [hasWaveform, audio, durationMs]);
+
+  useEffect(() => {
+    const ws = wsRef.current;
+    const container = waveRef.current;
+    if (!ws || !container || !ready) return;
+    ws.setOptions({ progressColor: token(container, failed ? "--waveform-rest" : "--waveform-played") });
+  }, [failed, ready]);
 
   // The draft's timecode sits beside its pin, flipped to the left near the end so it stays in view.
   const draftFlip = hasWaveform && draftMs !== null && draftMs / durationMs > 0.85;
@@ -206,7 +260,7 @@ export function WaveformPlayer({
               aria-hidden="true"
               className="box-content h-20 w-full cursor-pointer rounded-control bg-surface-sunken py-2"
             />
-            {draftMs !== null && (
+            {draftMs !== null && !failed && (
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-y-0 z-10 border-l border-dashed border-foreground"
@@ -219,9 +273,10 @@ export function WaveformPlayer({
               ref={playheadRef}
               data-testid="playhead"
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-2 z-20 -ml-px w-0.5 bg-playhead"
+              className={cx("pointer-events-none absolute inset-y-2 z-20 -ml-px w-0.5 bg-playhead", failed && "hidden")}
               style={{ left: "0%" }}
             />
+            {problem && <ProblemMessage problem={problem} />}
           </div>
         </div>
       )}
@@ -230,12 +285,15 @@ export function WaveformPlayer({
       {!hasWaveform && (
         <div
           data-testid="waveform-missing"
-          className="mt-5 box-content flex h-20 items-center justify-center rounded-control bg-surface-sunken py-2 text-sm text-subtle"
+          className="relative mt-5 box-content flex h-20 items-center justify-center rounded-control bg-surface-sunken py-2 text-sm text-subtle"
         >
-          No waveform for this version
+          {problem ? <ProblemMessage problem={problem} /> : "No waveform for this version"}
         </div>
       )}
-      {slot}
+      {/* Can't play (#38): the native controls stay where they are, faded and out of reach (inert: no click, no focus). */}
+      <div inert={failed} className={cx("transition-opacity", failed && "opacity-40")} data-testid="player-controls">
+        {slot}
+      </div>
     </div>
   );
 }

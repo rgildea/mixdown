@@ -284,23 +284,50 @@ test("audio that fails to load (an expired or refused URL) gets a fresh URL and 
   expect(refusals).toBeGreaterThan(1);
   await audio.evaluate((a: HTMLAudioElement) => a.play());
   await expect.poll(() => audioTime(client)).toBeGreaterThan(0.5);
-  await expect(client.getByText("Couldn't load the audio")).toHaveCount(0);
+  await expect(client.getByTestId("playback-problem")).toHaveCount(0);
 
   await ctx.close();
 });
 
-test("if a fresh audio URL fails too, the player says to reload instead of retrying (#72)", async ({ page, browser }) => {
+test("if a fresh audio URL fails too, the player says so instead of retrying, and Try again loads it (#72, #38)", async ({ page, browser }) => {
   const { sharePath } = await engineerShares(page, `Refused twice ${Date.now()}`);
   let refusals = 0;
   let resigns = 0;
   const { ctx, client } = await clientListens(browser, sharePath, async (p) => {
-    p.on("request", (r) => /\/playback$/.test(r.url()) && resigns++);
+    p.on("request", (r) => /\/playback(\?|$)/.test(r.url()) && resigns++);
     await p.route(/127\.0\.0\.1:55340\//, (route) => (refusals++, route.fulfill({ status: 403, body: "expired" })));
   });
-  await expect(client.getByText("Couldn't load the audio. Reload the page to keep listening.")).toBeVisible();
+  // The file exists (the re-sign checked), but storage refuses this browser the bytes: a retry may help, not "format".
+  const problem = client.getByTestId("playback-problem");
+  await expect(problem).toContainText("Couldn't load v1.");
+  await expect(problem).toContainText("Check your connection, then try again.");
   await client.waitForTimeout(1000);
   expect(resigns).toBe(1);
-  expect(refusals).toBe(2); // the page's URL, then the fresh one: no loop
+  expect(refusals).toBe(3); // the page's URL, the fresh one, and the bytes probe: no loop
+
+  await client.unroute(/127\.0\.0\.1:55340\//);
+  await problem.getByRole("button", { name: "Try again" }).click();
+  await expect(problem).toHaveCount(0);
+  await expect.poll(() => client.locator("audio").evaluate((a: HTMLAudioElement) => a.duration)).toBeCloseTo(100, 0);
+  expect(resigns).toBe(2); // re-signed in place: no page reload
+  await ctx.close();
+});
+
+test("a refresh ahead of expiry that fails leaves the mix playing (#72, #38)", async ({ page, browser }) => {
+  const { sharePath } = await engineerShares(page, `Early refresh fails ${Date.now()}`);
+  const t0 = new Date("2026-11-21T12:00:00Z");
+  const { ctx, client } = await clientListens(browser, sharePath, (p) => p.clock.setFixedTime(t0));
+  const audio = client.locator("audio");
+  await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.duration)).toBeCloseTo(100, 0);
+  // 51 minutes later the URL still has ~9 minutes: play re-signs first, and that request fails.
+  await client.route("**/api/mixes/*/playback*", (route) => route.fulfill({ status: 500, body: "{}" }));
+  await client.clock.setFixedTime(new Date(t0.getTime() + 51 * 60_000));
+  const resigned = client.waitForResponse((r) => /\/api\/mixes\/[0-9a-f-]{36}\/playback/.test(r.url()));
+  await audio.evaluate((a: HTMLAudioElement) => a.play());
+  expect((await resigned).status()).toBe(500);
+  await expect.poll(() => audioTime(client)).toBeGreaterThan(0.5);
+  expect(await audioPaused(client)).toBe(false);
+  await expect(client.getByTestId("playback-problem")).toHaveCount(0);
   await ctx.close();
 });
 
