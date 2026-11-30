@@ -10,7 +10,8 @@ every frame (`?theme=dark|light`); each PNG is one frame, named `<story>-<option
   list; a drop anywhere that isn't a project row starts a new project. Over a project row (`328-drop-a-row-*`), the
   row takes the edge, its date becomes "Add 4 tracks", and a drop opens that project with the files added as new
   tracks at the end, uploading as in `329-progress` (title tag only, as in question 4). A badge by the pointer always
-  says what a drop does. At rest, a quiet line under the list says the page takes drops. (The first version dimmed
+  says what a drop does. At rest, one quiet line under the list says the page takes drops: "Drop mixes here to
+  start a project, or on a project to add tracks." One file on a row reads "Add 1 track" and is a new track too. (The first version dimmed
   the whole page behind one "new project" target.)
 - **Drop target B** (`328-drop-b-*`): a dashed drop strip above the sheet, always visible, with "Choose files".
 - **Form A (recommended)** (`328-form-a-*`): files first. The track list (grip, number, editable title, file name and

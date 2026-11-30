@@ -107,7 +107,7 @@ const meter = (hs) => `<span class="meter">${hs.map((h) => `<i style="height:${h
 // opts: drop (row index being dragged over), n (file count), end (html after the rows)
 function home(opts = {}) {
   const rows = [["Night drive", "The Lanterns", 4, "Nov 29", [10, 16, 12, 6]], ["Gold leaf", "Mira Sol", 1, "Nov 28", [8]], ["Harbour lights", "Low Tide Club", 2, "Nov 26", [12, 16]], ["Undertow", "", 1, "Nov 20", [6]]];
-  return `<div class="tbl"><div class="th g-home"><span></span><span>PROJECT</span><span>TRACKS</span><span>UPDATED</span></div>${rows.map(([t, a, n, d, m], i) => `<div class="tr g-home${opts.drop === i ? " rowdrop" : ""}"><span>${meter(m)}</span><span><span class="t">${t}</span>${a ? `<br><span class="small">${a}</span>` : ""}</span><span class="n">${n}</span>${opts.drop === i ? `<span class="rowlabel" style="justify-self:end">${ICON_UP} Add ${opts.n} tracks</span>` : `<span class="small">${d}</span>`}</div>`).join("")}${opts.end || ""}</div>`;
+  return `<div class="tbl"><div class="th g-home"><span></span><span>PROJECT</span><span>TRACKS</span><span>UPDATED</span></div>${rows.map(([t, a, n, d, m], i) => `<div class="tr g-home${opts.drop === i ? " rowdrop" : ""}"><span>${meter(m)}</span><span><span class="t">${t}</span>${a ? `<br><span class="small">${a}</span>` : ""}</span><span class="n">${n}</span>${opts.drop === i ? `<span class="rowlabel" style="justify-self:end">${ICON_UP} Add ${opts.n} ${opts.n === 1 ? "track" : "tracks"}</span>` : `<span class="small">${d}</span>`}</div>`).join("")}${opts.end || ""}</div>`;
 }
 // The project page's track sheet. opts: sel (index), drop (index), no (index refused), extra rows html, end slot html
 function sheet(opts = {}) {
@@ -146,7 +146,7 @@ const failed = (msg) => `<div style="display:flex;flex-direction:column;gap:6px"
   <div class="ph"><p class="title">Projects</p><span class="btn primary">New project</span></div>
   <script>here(home({ end: `<div class="endslot hot"><span class="dropicon" style="width:28px;height:28px"></span><span style="font-weight:500">Drop to start a new project · 4 files</span><span class="small">or drop on a project to add them as new tracks</span></div>` }))</script>
   <div class="cursor" style="left:560px;top:120px"><script>here(CURSOR)</script><span class="badge">New project · 4 files</span></div>
-  <p class="caption"><b>A</b> (RG's idea, 2026-11-30): the Projects page works like a project page (#329). While files are dragged, the page gets an amber dashed edge and a "new project" slot opens under the list. Anywhere that isn't a project row (header, title, the slot, empty space) means a new project, and the badge by the pointer says so. At rest a quiet line under the list says the page takes drops. The browser hides file names during a drag, so a PDF is only named after the drop. The New project form takes drops too.</p>
+  <p class="caption"><b>A</b> (RG's idea, 2026-11-30): the Projects page works like a project page (#329). While files are dragged, the page gets an amber dashed edge and a "new project" slot opens under the list. Anywhere that isn't a project row (header, title, the slot, empty space) means a new project, and the badge by the pointer says so. At rest, one quiet line under the list says the page takes drops: "Drop mixes here to start a project, or on a project to add tracks." The browser hides file names during a drag, so a PDF is only named after the drop. The New project form takes drops too.</p>
 </div>
 
 <div class="frame" data-shot="328-drop-a-row">
@@ -156,7 +156,7 @@ const failed = (msg) => `<div style="display:flex;flex-direction:column;gap:6px"
   <div class="ph"><p class="title">Projects</p><span class="btn primary">New project</span></div>
   <script>here(home({ drop: 2, n: 4, end: `<div class="endslot"><span>New project goes here</span></div>` }))</script>
   <div class="cursor" style="left:330px;top:372px"><script>here(CURSOR)</script><span class="badge">4 new tracks in Harbour lights</span></div>
-  <p class="caption">Over a project row, that row takes the amber edge and its date becomes "Add 4 tracks"; the page edge goes grey. Dropping opens Harbour lights with the 4 tracks added at the end and uploading in order, as in <code>329-progress</code>. As on a project page (#253 Q4), only the title tag is used: the project keeps its artist and the track number tag is ignored. One file dropped on a row is a new track too; a new version still means dropping on that track's row on the project page. Unsupported files are left out with a message on the project page.</p>
+  <p class="caption">Over a project row, that row takes the amber edge and its date becomes "Add 4 tracks"; the page edge goes grey. Dropping opens Harbour lights with the 4 tracks added at the end and uploading in order, as in <code>329-progress</code>. As on a project page (#253 Q4), only the title tag is used: the project keeps its artist and the track number tag is ignored. One file dropped on a row is a new track too (the label reads "Add 1 track"); a new version still means dropping on that track's row on the project page. Unsupported files are left out with a message on the project page.</p>
 </div>
 
 <div class="frame" data-shot="328-drop-b">
