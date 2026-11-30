@@ -1,7 +1,8 @@
 import "client-only";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ACCEPT_ATTR, checkUpload, formatBytes, FORMATS_TEXT, MAX_UPLOAD_BYTES } from "@/lib/upload-rules";
-import { blobReader, checkAudioContent } from "@/lib/audio-content";
+import { ACCEPT_ATTR, checkUpload, formatBytes, FORMATS_TEXT, MAX_UPLOAD_BYTES, needsPlaybackCopy } from "@/lib/upload-rules";
+import { blobReader, checkAudioContent, previewNote } from "@/lib/audio-content";
+import { startPlaybackCopy, type CopyResult } from "@/lib/playback-copy-client";
 import { scanAudio } from "@/lib/scan-audio";
 import { hashFile } from "@/lib/hash-file";
 import type { Waveform } from "@/lib/waveform-rules";
@@ -12,13 +13,18 @@ import { createUploadUrl, finishUpload } from "@/app/songs/upload-actions";
 // Flow: ADR 0003 (hash → create URL → PUT straight to storage → finish). Waveform scan: ADR 0010.
 // SHA-256 (#170): hashed BEFORE the upload, because it is signed into the upload URL and storage checks the bytes
 // against it, so the hash the approval record quotes is storage's, not just the browser's word (ADR 0020).
+// AIFF (#305, ADR 0021): first a Worker makes the FLAC playback copy ("copying"), then the AIFF and its copy upload in
+// parallel, each with its own presigned PUT, under one progress bar.
 
 export type UploadPhase =
   | { name: "idle" }
   | { name: "saving" }
   | { name: "preparing" }
-  | { name: "uploading"; loaded: number; total: number }
-  | { name: "finishing" }
+  /** Making an AIFF's playback copy (#305): 0…1, and the time left once it's worth saying. */
+  | { name: "copying"; fraction: number; secondsLeft: number | null }
+  /** `withCopy`: an AIFF and its copy (the total is both); `clipped`: samples clipped in a 24-bit preview. */
+  | { name: "uploading"; loaded: number; total: number; withCopy?: boolean; clipped?: number }
+  | { name: "finishing"; clipped?: number }
   | { name: "error"; message: string; retryable: boolean };
 
 export type Failure = { ok: false; error: string; retryable: boolean; restart?: boolean };
@@ -39,7 +45,7 @@ export async function callAction<T extends { ok: boolean }>(action: () => Promis
 /** PUT the file straight to storage with XHR (fetch can't report upload progress). */
 function putWithProgress(
   url: string,
-  file: File,
+  file: Blob,
   contentType: string,
   /** Storage's base64 SHA-256 from createUploadUrl: a signed header, so it must be sent exactly (#170). */
   checksum: string,
@@ -61,7 +67,11 @@ function putWithProgress(
 }
 
 export const isBusy = (phase: UploadPhase) =>
-  phase.name === "saving" || phase.name === "preparing" || phase.name === "uploading" || phase.name === "finishing";
+  phase.name === "saving" ||
+  phase.name === "preparing" ||
+  phase.name === "copying" ||
+  phase.name === "uploading" ||
+  phase.name === "finishing";
 
 export type MixUploader = { upload: (songId: string, f: File) => Promise<boolean>; abort: () => void };
 
@@ -81,13 +91,19 @@ export function createMixUploader({
   alive: () => boolean;
   onRestart?: () => void;
 }): MixUploader {
-  let xhr: XMLHttpRequest | null = null;
+  const xhrs = new Set<XMLHttpRequest>();
   // The waveform scan runs alongside the upload, once per file (a retry reuses it). ADR 0010. The hash starts with
-  // it but the upload waits for it (#170): hashing 300 MB took ~4 s in Chromium.
-  let scanned: { file: File; result: Promise<Waveform | null>; sha256: Promise<string | null> } | null = null;
+  // it but the upload waits for it (#170): hashing 300 MB took ~4 s in Chromium. An AIFF's playback copy (#305) starts
+  // with them too, and is also reused by a retry once made.
+  let scanned: {
+    file: File;
+    result: Promise<Waveform | null>;
+    sha256: Promise<string | null>;
+    copy: { result: Promise<CopyResult>; cancel: () => void } | null;
+  } | null = null;
   // A file that reached storage but whose finish failed: a retry finishes the same key instead of
   // uploading again (a lost finish response must not save the mix twice, as v2 and v3).
-  let putDone: { file: File; songId: string; key: string } | null = null;
+  let putDone: { file: File; songId: string; key: string; copyKey: string | null } | null = null;
   const report = (p: UploadPhase) => alive() && setPhase(p);
   const fail = (f: Failure) => {
     report({ name: "error", message: f.error, retryable: f.retryable });
@@ -95,8 +111,25 @@ export function createMixUploader({
   };
 
   async function upload(songId: string, f: File): Promise<boolean> {
-    if (scanned?.file !== f) scanned = { file: f, result: scanAudio(f), sha256: hashFile(f) };
-    const { result: scan, sha256: hash } = scanned;
+    const check = checkUpload(f);
+    const aiff = check.ok && needsPlaybackCopy(check.contentType);
+    const makeCopy = () =>
+      startPlaybackCopy(f, (p) => report({ name: "copying", fraction: p.fraction, secondsLeft: p.secondsLeft }));
+    if (scanned?.file !== f) {
+      scanned?.copy?.cancel();
+      scanned = { file: f, result: scanAudio(f), sha256: hashFile(f), copy: aiff ? makeCopy() : null };
+    } else if (aiff && !scanned.copy) {
+      scanned = { ...scanned, copy: makeCopy() }; // the last copy failed in a way Try again can fix
+    }
+    const { result: scan, sha256: hash, copy: copying } = scanned;
+    if (copying) report({ name: "copying", fraction: 0, secondsLeft: null });
+    const copy = copying ? await copying.result : null;
+    if (!alive()) return false;
+    if (copy && !copy.ok) {
+      if (scanned?.file === f) scanned = { ...scanned, copy: null }; // a retry makes it again
+      return fail({ ok: false, error: copy.error, retryable: copy.retryable });
+    }
+    const made = copy?.ok ? copy : null;
     report({ name: "preparing" });
     const sha256 = await hash;
     if (!alive()) return false;
@@ -105,41 +138,80 @@ export function createMixUploader({
       return fail({ ok: false, error: "Couldn't read the file. Choose it again, or try again.", retryable: true });
     }
     let key: string;
+    let copyKey: string | null = null;
     const prior = putDone;
-    if (prior && prior.file === f && prior.songId === songId) key = prior.key;
+    if (prior && prior.file === f && prior.songId === songId) ({ key, copyKey } = prior);
     else {
       putDone = null;
-      const target = await callAction(() => createUploadUrl({ songId, filename: f.name, size: f.size, sha256 }));
+      const target = await callAction(() =>
+        createUploadUrl({
+          songId,
+          filename: f.name,
+          size: f.size,
+          sha256,
+          ...(made ? { playback: { size: made.size, sha256: made.sha256 } } : {}),
+        }),
+      );
       if (!target.ok) return fail(target);
+      if (made && !target.playback) return fail({ ok: false, error: "Couldn't start the upload. Try again.", retryable: true });
 
-      report({ name: "uploading", loaded: 0, total: f.size });
+      const total = f.size + (made?.size ?? 0);
+      const loaded = [0, 0];
+      const progress = () =>
+        report({ name: "uploading", loaded: loaded[0] + loaded[1], total, withCopy: Boolean(made), clipped: made?.clipped });
+      progress();
       try {
-        await putWithProgress(
-          target.url,
-          f,
-          target.contentType,
-          target.checksum,
-          (loaded) => report({ name: "uploading", loaded, total: f.size }),
-          (x) => (xhr = x),
-        );
+        await Promise.all([
+          putWithProgress(target.url, f, target.contentType, target.checksum, (n) => {
+            loaded[0] = n;
+            progress();
+          }, (x) => xhrs.add(x)),
+          made && target.playback
+            ? putWithProgress(target.playback.url, made.blob, target.playback.contentType, target.playback.checksum, (n) => {
+                loaded[1] = n;
+                progress();
+              }, (x) => xhrs.add(x))
+            : null,
+        ]);
       } catch (e) {
+        xhrs.forEach((x) => x.abort()); // one failed: stop the other too
         if (!alive()) return false; // navigated away: aborted on purpose
         console.warn("upload failed", e);
         return fail({ ok: false, error: "The upload failed. Check your connection.", retryable: true });
       } finally {
-        xhr = null;
+        xhrs.clear();
       }
       key = target.key;
-      putDone = { file: f, songId, key };
+      copyKey = target.playback?.key ?? null;
+      putDone = { file: f, songId, key, copyKey };
     }
 
-    report({ name: "finishing" });
+    report({ name: "finishing", clipped: made?.clipped });
     // Never rejects, and is usually done long before the upload. If it isn't within SCAN_GRACE_MS (a
     // slow machine, or a decoder that never settles), finish without a waveform rather than hang.
     const waveform = await Promise.race([scan, new Promise<null>((r) => setTimeout(() => r(null), SCAN_GRACE_MS))]);
     if (!alive()) return false;
     const done = await callAction(() =>
-      finishUpload({ songId, key, filename: f.name, size: f.size, waveform: waveform ?? undefined, sha256 }),
+      finishUpload({
+        songId,
+        key,
+        filename: f.name,
+        size: f.size,
+        waveform: waveform ?? undefined,
+        sha256,
+        ...(made && copyKey
+          ? {
+              playback: {
+                key: copyKey,
+                size: made.size,
+                sha256: made.sha256,
+                pcmMd5: made.md5,
+                kind: made.kind,
+                clippedSamples: made.clipped,
+              },
+            }
+          : {}),
+      }),
     );
     if (!done.ok) {
       if (done.restart || !done.retryable) putDone = null;
@@ -147,10 +219,20 @@ export function createMixUploader({
       return fail(done);
     }
     putDone = null;
+    if (scanned?.file === f) scanned = null; // saved: let go of the file's copy (it can be hundreds of MB)
     return alive();
   }
 
-  return { upload, abort: () => xhr?.abort() };
+  return {
+    upload,
+    abort: () => {
+      xhrs.forEach((x) => x.abort());
+      if (scanned?.copy) {
+        scanned.copy.cancel(); // its result never settles, so the next upload must make it again
+        scanned = null;
+      }
+    },
+  };
 }
 
 /** Warn before closing or reloading the tab while `busy`. */
@@ -215,6 +297,17 @@ export async function checkPickedFile(f: File): Promise<string | null> {
   }
 }
 
+/** The line under "Ready to upload" for a file that plays as a 24-bit preview, else null. Never throws. */
+async function pickNote(f: File): Promise<string | null> {
+  const check = checkUpload(f);
+  if (!check.ok) return null;
+  try {
+    return await previewNote(check.ext, blobReader(f));
+  } catch {
+    return null;
+  }
+}
+
 export function MixFileField({
   id = "file",
   label = "Mix",
@@ -230,6 +323,8 @@ export function MixFileField({
   picked: { name: string; size: number } | null;
   onPick: (file: File | null, error: string | null) => void;
 }) {
+  // A float or 32-bit AIFF plays as a 24-bit preview: said on pick, from its header (#305 mockup A).
+  const [note, setNote] = useState<{ file: File; text: string } | null>(null);
   return (
     <Field label={label} htmlFor={id} error={error}>
       <div
@@ -253,6 +348,9 @@ export function MixFileField({
             if (!f) return;
             const error = await checkPickedFile(f);
             if (input.files?.[0] !== f) return; // another file was picked meanwhile
+            const text = error ? null : await pickNote(f);
+            if (input.files?.[0] !== f) return;
+            setNote(text ? { file: f, text } : null);
             onPick(error ? null : f, error);
           }}
           className="text-sm text-muted file:mr-3 file:cursor-pointer file:rounded-control file:border-0 file:h-control file:bg-surface-raised file:px-4 file:text-sm file:font-medium file:text-foreground file:ring-1 file:ring-line-strong file:ring-inset hover:file:ring-line-active"
@@ -260,28 +358,68 @@ export function MixFileField({
         <p id={`${id}-hint`} className="text-xs text-subtle">
           {picked ? `Ready to upload: ${picked.name} (${formatBytes(picked.size)})` : `${FORMATS_TEXT}, up to ${MAX_UPLOAD_BYTES / 1024 / 1024} MB`}
         </p>
+        {picked && note && note.file.name === picked.name && note.file.size === picked.size && (
+          <p className="text-xs text-muted">{note.text}</p>
+        )}
       </div>
     </Field>
   );
 }
 
-/** "Preparing…" while the file is hashed, the progress bar while uploading, and "Finishing…" while the server confirms it. */
-export function UploadStatus({ phase }: { phase: UploadPhase }) {
+const barClass =
+  "h-1.5 w-full appearance-none overflow-hidden rounded-marker bg-line [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-line [&::-webkit-progress-value]:bg-primary";
+
+/** The clip note under the bar once a 24-bit preview is made (#305 mockup A), in our own words. */
+export function clipNote(clipped: number): string {
+  return `${clipped.toLocaleString("en-US")} ${clipped === 1 ? "sample" : "samples"} clipped in the 24-bit preview: the mix goes above 0 dBFS. Your uploaded file is untouched.`;
+}
+
+/**
+ * "Preparing…" while the file is hashed, one progress bar while an AIFF's playback copy is made (#305) and again while
+ * uploading, and "Finishing…" while the server confirms it. `compact` (a track row's status slot) leaves the copy's
+ * explanation out on a phone, where the row has room for the time left only.
+ */
+export function UploadStatus({ phase, compact = false }: { phase: UploadPhase; compact?: boolean }) {
   if (phase.name === "preparing") return <p className="text-sm text-muted">Preparing the upload…</p>;
-  if (phase.name === "finishing") return <p className="text-sm text-muted">Finishing…</p>;
+  const clipped = (phase.name === "uploading" || phase.name === "finishing") && phase.clipped ? (
+    <p className="border-l-2 border-line-strong pl-2.5 text-xs text-subtle">{clipNote(phase.clipped)}</p>
+  ) : null;
+  if (phase.name === "finishing") {
+    return (
+      <div className="flex flex-col gap-1">
+        <p className="text-sm text-muted">Finishing…</p>
+        {clipped}
+      </div>
+    );
+  }
+  if (phase.name === "copying") {
+    const pct = Math.floor(phase.fraction * 100);
+    const left = phase.secondsLeft === null ? null : `About ${phase.secondsLeft} s left.`;
+    return (
+      <div className="flex flex-col gap-1">
+        <progress aria-label="Playback copy progress" value={phase.fraction} max={1} className={barClass} />
+        <p className="text-sm text-muted">Making a playback copy… {pct}%</p>
+        <p className="text-xs text-subtle">
+          <span className={compact ? "hidden sm:inline" : undefined}>
+            Chrome and Firefox can&apos;t play AIFF, so your browser makes a FLAC copy for listeners.{" "}
+          </span>
+          {left ? `${left} ` : ""}Keep this tab open.
+        </p>
+      </div>
+    );
+  }
   if (phase.name !== "uploading") return null;
   return (
     <div className="flex flex-col gap-1">
-      <progress
-        aria-label="Upload progress"
-        value={phase.loaded}
-        max={phase.total}
-        className="h-1.5 w-full appearance-none overflow-hidden rounded-marker bg-line [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-line [&::-webkit-progress-value]:bg-primary"
-      />
+      <progress aria-label="Upload progress" value={phase.loaded} max={phase.total} className={barClass} />
       <p className="text-sm text-muted">
         Uploading… {formatBytes(phase.loaded)} of {formatBytes(phase.total)} (
         {Math.floor((phase.loaded / phase.total) * 100)}%)
       </p>
+      {phase.withCopy && (
+        <p className={cx("text-xs text-subtle", compact && "hidden sm:block")}>Your AIFF and its playback copy.</p>
+      )}
+      {clipped}
     </div>
   );
 }

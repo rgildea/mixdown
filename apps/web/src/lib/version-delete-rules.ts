@@ -1,7 +1,7 @@
 // Delete one version (#138, ADR 0016): the rules shared by the Manage versions dialog and DELETE /api/mixes/:id.
 // The database enforces every refusal; these only explain them and map its answers.
 
-import { versionFromKey } from "./version-rules";
+import { playbackKeyFor, versionFromKey } from "./version-rules";
 import { UPLOAD_EXTS } from "./upload-rules";
 
 export type DeletableVersion = { id: string; version_number: number; comments: number; reviewed: boolean };
@@ -37,6 +37,24 @@ export function currentAfterDelete<V extends { id: string; version_number: numbe
 export function keyInSongFolder(key: unknown, row: { workspace_id: string; song_id: string }): boolean {
   const song = { id: row.song_id, workspace_id: row.workspace_id };
   return UPLOAD_EXTS.some((ext) => versionFromKey(key, song, ext) !== null);
+}
+
+/**
+ * The storage keys to delete for a deleted row: its object, and an AIFF's playback copy (ADR 0021, #305) when the copy's
+ * key is exactly the one its original implies. Null when any key isn't one this song's upload could have had: then
+ * nothing is deleted and the audio waits for the sweep (#134).
+ */
+export function deletableKeys(row: {
+  workspace_id: string;
+  song_id: string;
+  object_key: unknown;
+  playback_object_key?: unknown;
+}): string[] | null {
+  if (!keyInSongFolder(row.object_key, row)) return null;
+  const key = row.object_key as string;
+  if (row.playback_object_key == null) return [key];
+  const copy = playbackKeyFor(key, { id: row.song_id, workspace_id: row.workspace_id });
+  return copy !== null && row.playback_object_key === copy ? [key, copy] : null;
 }
 
 /** What DELETE /api/mixes/:id answers. `storageFailed`: the version is gone but its audio waits for the sweep (#134). */

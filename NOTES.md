@@ -1793,3 +1793,26 @@ story template. Left out: #295 data saver, #226 facelift, #190, #191.
   AAC or M4A version would have left its audio in R2 (now any `UPLOAD_EXTS` key); RF64/BW64 WAVs and ID3-tagged FLACs
   were refused by the content check; the decoded-size estimate assumed stereo (now reads the channel count from the
   FLAC, ADTS or M4A header); submitting during the pick check could upload the previous file (the old pick is cleared first).
+
+### 2026-11-30: #305 AIFF uploads with a FLAC playback copy
+- **Asked (Ryan):** "start the next story": #305, AIFF/AIF uploads played from a FLAC copy made in the browser (ADR 0021,
+  mockup A approved 2026-11-29).
+- **Built:** `.aiff`/`.aif` (AIFF, and AIFF-C `NONE`/`twos`/`sowt`/`fl32`/`fl64`) as `audio/aiff`; compressed AIFF-C is
+  refused on pick with its type. `pcm-format.ts` walks WAV and AIFF chunks with one IFF walker (readWavFormat moved
+  there), and the scanner reads big-endian samples. The spike's `flac-writer.js` became `flac-encoder.ts` (STREAMINFO MD5,
+  SEEKTABLE every 0.25 s, 24-bit preview with an exact clip count) and `playback-copy.ts` runs it in a Worker with both
+  checks (the AIFF's own bytes' MD5 vs libFLAC's, then a full decode). libflac.js 5.6.0 is vendored in
+  `public/vendor/libflac/` (a unit test keeps it identical to the npm package, which the unit tests run in Node). The
+  AIFF and its copy upload in parallel under one bar; one finish checks both objects. Migration
+  `20261130010000_aiff_playback_copies` adds the playback columns, refuses a copy key outside the version's folder
+  (`claim_version_number`) and makes `delete_version` return the copy's key.
+- **Checked:** ffmpeg decodes the copies of the 16- and 24-bit fixtures to the AIFF's exact PCM (same MD5); the pgTAP
+  file fails 10 of 22 with the key check and the all-or-none/only-AIFF CHECKs removed.
+- **AI got wrong:** the coordinator's note said no migration was needed (#24 only widened `mime_type`); the playback
+  columns need one. libflac.js hands decoded 24-bit samples back 4 bytes wide, so the first decode check failed every
+  24-bit copy; the stride is now read from the buffer. `mismatchError` said "a AIFF".
+- **Decided:** check 1's MD5 is computed in the Worker beside the encoder rather than by the waveform scanner (one read
+  of the file; ADR 0021 changelog). The phone row says "About N s left. Keep this tab open." without "on this phone"
+  (the app can't tell a phone from a narrow window).
+- **Not verified:** Firefox, Safari and the iPhone (Ryan, on the preview); deleting an AIFF version removes the copy
+  (unit-tested `deletableKeys`, no E2E).

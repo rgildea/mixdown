@@ -7,7 +7,9 @@ import {
   ALAC_ERROR,
   M4A_NOT_AAC_ERROR,
   checkAudioContent,
+  compressedAiffError,
   headerChannels,
+  previewNote,
   mismatchError,
   type ByteReader,
 } from "../src/lib/audio-content";
@@ -68,7 +70,7 @@ test("a file whose content is another format is refused, with the extension's na
   for (const [ext, name] of cases) {
     expect(await check(ext, fixture(name)), `${name} as .${ext}`).toEqual({ ok: false, error: mismatchError(ext) });
   }
-  expect(mismatchError("flac")).toBe("This doesn't look like a FLAC file inside. Export it again as WAV, FLAC, MP3, AAC or M4A.");
+  expect(mismatchError("flac")).toBe("This doesn't look like a FLAC file inside. Export it again as WAV, AIFF, FLAC, MP3, AAC or M4A.");
 });
 
 test("an AAC (ADTS) file is not an MP3 frame, and the other way round", async () => {
@@ -95,7 +97,7 @@ test("an ID3 tag before ADTS frames is skipped, footer included", async () => {
 });
 
 test("empty, short and junk files are refused, never thrown on", async () => {
-  for (const ext of ["wav", "flac", "mp3", "aac", "m4a"] as UploadExt[]) {
+  for (const ext of ["wav", "flac", "mp3", "aac", "m4a", "aiff", "aif"] as UploadExt[]) {
     for (const buf of [Buffer.alloc(0), Buffer.from("x"), Buffer.alloc(5000, 1), Buffer.from("<html><body>hi</body></html>")]) {
       expect(await check(ext, buf), `${ext} ${buf.length}`).toEqual({ ok: false, error: mismatchError(ext) });
     }
@@ -192,4 +194,39 @@ test("headerChannels reads the channel count of FLAC, ADTS and M4A; null when un
   expect(await headerChannels("aac", reader(Buffer.alloc(10)))).toBeNull();
   expect(await headerChannels("m4a", reader(Buffer.alloc(10)))).toBeNull();
   expect(await headerChannels("mp3", reader(fixture("tone-5s.mp3")))).toBeNull();
+});
+
+test("AIFF and AIFF-C with plain PCM pass, as .aiff or .aif (#305)", async () => {
+  for (const name of ["tone-3s.aiff", "tone-1s-24bit.aif", "tone-1s-float-clipped.aif"]) {
+    expect(await check("aiff", fixture(name)), name).toEqual(OK);
+    expect(await check("aif", fixture(name)), name).toEqual(OK);
+  }
+});
+
+test("compressed AIFF-C is refused with its compression type; other formats as .aiff don't look like AIFF", async () => {
+  expect(await check("aif", fixture("tone-1s-ima4.aif"))).toEqual({ ok: false, error: compressedAiffError("ima4") });
+  expect(compressedAiffError("ima4")).toBe("Compressed AIFF-C (ima4) can't be uploaded. Export it as AIFF, WAV or FLAC.");
+  expect(await check("aiff", fixture("tone-5s.flac"))).toEqual({ ok: false, error: mismatchError("aiff") });
+  expect(mismatchError("mp3")).toMatch(/^This doesn't look like an MP3 file/);
+  expect(mismatchError("wav")).toMatch(/^This doesn't look like a WAV file/);
+  expect(mismatchError("aif")).toBe("This doesn't look like an AIFF file inside. Export it again as WAV, AIFF, FLAC, MP3, AAC or M4A.");
+  const wav = Buffer.alloc(44);
+  wav.write("RIFF", 0); wav.writeUInt32LE(36, 4); wav.write("WAVE", 8);
+  expect(await check("aiff", wav)).toEqual({ ok: false, error: mismatchError("aiff") });
+  expect(await check("wav", fixture("tone-3s.aiff"))).toEqual({ ok: false, error: mismatchError("wav") });
+});
+
+test("previewNote: a line for a float or 32-bit AIFF only", async () => {
+  expect(await previewNote("aif", reader(fixture("tone-1s-float-clipped.aif")))).toBe(
+    "32-bit float AIFF: listeners will hear a 24-bit preview made from it. Your file is stored as uploaded.",
+  );
+  expect(await previewNote("aiff", reader(fixture("tone-3s.aiff")))).toBeNull();
+  expect(await previewNote("aif", reader(fixture("tone-1s-24bit.aif")))).toBeNull();
+  expect(await previewNote("wav", reader(fixture("tone-3s.aiff")))).toBeNull();
+  expect(await previewNote("aiff", reader(fixture("tone-1s-ima4.aif")))).toBeNull();
+});
+
+test("headerChannels reads an AIFF's COMM", async () => {
+  expect(await headerChannels("aiff", reader(fixture("tone-3s.aiff")))).toBe(2);
+  expect(await headerChannels("aif", reader(fixture("tone-1s-ima4.aif")))).toBeNull();
 });

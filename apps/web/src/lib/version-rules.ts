@@ -29,6 +29,22 @@ export function versionFromKey(key: unknown, song: SongRef, ext: string): number
 }
 
 /**
+ * The key of an AIFF version's FLAC playback copy (ADR 0021): the original's key with `.play.flac` for its extension,
+ * `{workspace_id}/{song_id}/v{n}-{uuid}.play.flac`. Null for a key that isn't one this song could have been issued for
+ * an AIFF.
+ */
+export function playbackKeyFor(key: unknown, song: SongRef): string | null {
+  if (typeof key !== "string") return null;
+  const isAiff = versionFromKey(key, song, "aiff") !== null || versionFromKey(key, song, "aif") !== null;
+  return isAiff ? key.replace(/\.aiff?$/, ".play.flac") : null;
+}
+
+/** The object a version plays from (ADR 0021): an AIFF's FLAC copy, else the original upload. */
+export function playbackObjectKey(v: { object_key: string; playback_object_key?: string | null }): string {
+  return v.playback_object_key ?? v.object_key;
+}
+
+/**
  * The version a track opens on (#87): `?v=N` when it names one of the song's versions, else the song's
  * current version (#90). Only a plain `N` counts (`3`, not `03`, `3.0` or `v3`); a repeated `?v=` uses the
  * first. Null only when the song has no versions.
