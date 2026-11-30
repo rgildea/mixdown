@@ -1975,7 +1975,7 @@ open questions are in #330. Left out: #187 (needs an ADR), #21, #134, #247.
   exactly as stored, RIFF INFO left out when its encoding is ambiguous. Sprint 8, epic #330; #253 builds the UI on it.
 - **Built:** `audio-tags.ts`, our own parser (no library): it reuses the IFF chunk walker in `pcm-format.ts` and the MP4
   box walker in `audio-content.ts`, needs raw RIFF INFO bytes, and stays a few KB. Reads only header regions; a 30 MB
-  cover or a 20 MB data chunk is never read (tests count the bytes sliced). 45 unit tests, plus real ffmpeg-tagged files.
+  cover or a 20 MB data chunk is never read (tests count the bytes sliced). 46 unit tests, plus real ffmpeg-tagged files.
 - **Decided along the way:** several values for a field are joined with "; "; an M4A track number (two integers) is
   written "n" or "n/total"; RIFF INFO's `ISRC` means "source", so it isn't read; Shift-JIS private-use characters count
   as implausible, so cp1252 "Björk" isn't called ambiguous. ID3 `TXXX:ISRC` and M4A `gnre` (genre as a number) aren't read.
@@ -1983,4 +1983,7 @@ open questions are in #330. Left out: #187 (needs an ADR), #21, #134, #247.
   a regex); rewritten as escapes.
 - **Review fixes (Claude review, 3 lows):** RF64/BW64 WAVs read (ds64's data size steps over the placeholder);
   one read budget per call (4096 slices) since nested loop caps multiply; BMP and WebP size tests.
+- **Decided after review (RG):** RIFF INFO prefers valid UTF-8. The first rule (drop any value with two plausible
+  readings) dropped every accented UTF-8 value, which is what ffmpeg and most DAWs write; Windows-1252 text is almost
+  never valid UTF-8 by chance. Only non-UTF-8 bytes go through the Windows-1252 / Shift-JIS ambiguity check.
 - **Not verified:** a browser (the tests run in Node; nothing imports the module until #253).

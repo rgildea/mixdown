@@ -506,17 +506,19 @@ const strict = (label: string) => {
     return null; // a runtime without Shift-JIS just doesn't try it
   }
 };
-const RIFF_INFO_DECODERS = [strict("utf-8"), strict("shift_jis")].filter((d): d is TextDecoder => d !== null);
+const utf8Strict = strict("utf-8");
+const shiftJis = strict("shift_jis");
 const windows1252 = new TextDecoder("windows-1252");
 
 /** C0 controls other than tab/newline, DEL, C1 controls, private use (Shift-JIS user-defined bytes) or U+FFFD: not this encoding. */
 const IMPLAUSIBLE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\ue000-\uf8ff\ufffd]/;
 
 /**
- * A RIFF INFO value, which declares no encoding. Trailing NULs are dropped. Plain ASCII is returned as is. Otherwise
- * it's decoded as UTF-8, Windows-1252 (a superset of Latin-1 for text) and Shift-JIS; a decoding that fails or gives
- * control characters doesn't count. If exactly one text is left, that's the value; if the plausible decodings give
- * different text (or none is plausible), the value is left out rather than shown garbled (#253).
+ * A RIFF INFO value, which declares no encoding. Trailing NULs are dropped. Plain ASCII is returned as is. Valid UTF-8
+ * wins next (RG, 2026-11-30): it's what ffmpeg and modern DAWs write, and Windows-1252 or Shift-JIS text is almost
+ * never valid UTF-8 by chance. Otherwise it's decoded as Windows-1252 (a superset of Latin-1 for text) and Shift-JIS;
+ * a decoding that fails or gives control characters doesn't count. If exactly one text is left, that's the value; if
+ * both give different plausible text (or neither is plausible), the value is left out rather than shown garbled (#253).
  */
 export function riffInfoText(raw: Uint8Array): string | undefined {
   let end = raw.length;
@@ -524,14 +526,18 @@ export function riffInfoText(raw: Uint8Array): string | undefined {
   const b = raw.subarray(0, end);
   if (b.length === 0) return undefined;
   if (b.every((x) => x < 0x80)) return cap(latin1(b));
-  const texts = new Set<string>();
-  for (const d of RIFF_INFO_DECODERS) {
+  const decode = (d: TextDecoder | null) => {
     try {
-      texts.add(d.decode(b));
+      return d?.decode(b);
     } catch {
-      // not valid in this encoding
+      return undefined; // not valid in this encoding
     }
-  }
+  };
+  const asUtf8 = decode(utf8Strict);
+  if (asUtf8 !== undefined && !IMPLAUSIBLE.test(asUtf8)) return cap(asUtf8);
+  const texts = new Set<string>();
+  const asShiftJis = decode(shiftJis);
+  if (asShiftJis !== undefined) texts.add(asShiftJis);
   // Windows-1252 maps every byte (its 5 unassigned ones to C1 controls, which the plausibility check then drops).
   texts.add(windows1252.decode(b));
   const plausible = [...texts].filter((t) => !IMPLAUSIBLE.test(t));

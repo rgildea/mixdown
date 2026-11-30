@@ -274,13 +274,14 @@ test.describe("WAV (RIFF INFO and ID3 chunk)", () => {
     expect(await read(wav(wavFmt(), data))).toEqual({});
   });
 
-  test("RIFF INFO: ASCII kept; unambiguous non-ASCII kept; ambiguous non-ASCII left out", async () => {
+  test("RIFF INFO: ASCII kept; UTF-8 kept; other unambiguous non-ASCII kept; ambiguous left out", async () => {
     const info = infoList([
       ["INAM", latin1("Plain ASCII")],
       ["IART", latin1("Café")], // 0xE9: Windows-1252 only (not UTF-8, not Shift-JIS)
-      ["IPRD", utf8("Café")], // valid UTF-8 "Café" and Windows-1252 "CafÃ©": can't tell which
+      ["IPRD", utf8("Café")], // valid UTF-8, so UTF-8 wins over Windows-1252 "CafÃ©"
+      ["IGNR", Buffer.from("8365835883678367", "hex")], // Shift-JIS "テスト" or Windows-1252 "ƒeƒXƒg": left out
     ]);
-    expect(await read(wav(wavFmt(), info, data))).toEqual({ title: "Plain ASCII", artist: "Café" });
+    expect(await read(wav(wavFmt(), info, data))).toEqual({ title: "Plain ASCII", artist: "Café", album: "Café" });
   });
 
   test("an ID3 chunk after the audio wins over INFO, and INFO fills the gaps", async () => {
@@ -344,8 +345,12 @@ test.describe("riffInfoText: RIFF INFO declares no encoding", () => {
     expect(riffInfoText(Buffer.from([0x53, 0x65, 0xf1, 0x6f, 0x72, 0x96, 0x31]))).toBe("Señor–1"); // 0x96 is an en dash
   });
 
-  test("bytes that read as different text in two encodings are left out", () => {
-    expect(riffInfoText(utf8("Björk"))).toBeUndefined(); // UTF-8 "Björk" or Windows-1252 "BjÃ¶rk"
+  test("valid UTF-8 wins over its Windows-1252 reading (RG, 2026-11-30)", () => {
+    expect(riffInfoText(utf8("Björk"))).toBe("Björk"); // not "BjÃ¶rk"
+    expect(riffInfoText(utf8("東京 Sigur Rós"))).toBe("東京 Sigur Rós");
+  });
+
+  test("bytes that aren't UTF-8 and read as different text in Windows-1252 and Shift-JIS are left out", () => {
     expect(riffInfoText(Buffer.from("8365835883678367", "hex"))).toBeUndefined(); // Shift-JIS テスト or "ƒeƒXƒgƒg"
   });
 
