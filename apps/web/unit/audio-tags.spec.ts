@@ -320,13 +320,16 @@ test.describe("RF64 and BW64 WAVs", () => {
   });
 
   test("a wrong ds64 data size walks the samples as chunk headers: no tags, no throw, within the read budget", async () => {
-    const samples = Buffer.alloc(40_000, 0x01); // every 8 bytes looks like a tiny chunk
+    // Silence: every 8 bytes reads as a chunk header with id "\0\0\0\0" and size 0, so the second walk would take ~5000
+    // header reads, more than MAX_READS and fewer than the walker's own cap: only the budget stops it.
+    const samples = Buffer.alloc(40_000);
     const ds64 = Buffer.alloc(28); // data size 0
     const file = new SpyBlob([
       new Uint8Array(bytes("RF64", [0xff, 0xff, 0xff, 0xff], "WAVE", riffChunk("ds64", ds64), wavFmt(), "data", [0xff, 0xff, 0xff, 0xff], samples)),
     ]);
     expect(await readAudioTags(file)).toEqual({});
-    expect(file.reads.length).toBeLessThanOrEqual(MAX_READS + 1);
+    expect(file.reads.length).toBeLessThanOrEqual(MAX_READS);
+    expect(file.reads.length).toBeGreaterThan(MAX_READS - 10); // it really walked the samples
   });
 });
 
