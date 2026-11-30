@@ -1904,3 +1904,15 @@ story template. Left out: #295 data saver, #226 facelift, #190, #191.
   can't-play message's Try again inside the `aria-disabled` seek slider, which disabled it (caught by looking at the
   render, and by E2E).
 - **Not verified:** a real phone with this build (Safari's lock-screen controls, Next autoplaying on iOS), Firefox.
+
+### Bug #324: iPhone zooms into form fields (2026-11-30)
+- **Asked:** on an iPhone, Edit details zoomed in on Title as it opened and cut off the modal's right side.
+- **Cause:** iOS Safari zooms into a text field under 16 px when it gets focus, and `showModal()` focuses the dialog's
+  first field. Our fields were 15 px (`--text-base`), the record-review note 13 px, so every form on a phone zoomed.
+- **Fixed:** one unlayered rule in `globals.css`: on any device with a touch screen (`any-pointer: coarse`, so an iPad with a trackpad too) editable
+  inputs, textareas and selects are 16 px. Read-only fields (the share link) keep their size. Desktop unchanged.
+- **Decided along the way:** no `maximum-scale` (blocks pinch-zoom), and the dialog keeps focusing its first field.
+- **Checked:** a phone E2E (`form-zoom.phone.spec.ts`) that every visible editable field is 16 px or more on sign in,
+  new project, profile, project page, Edit details, Record client review, Delete project and the client's review page;
+  it failed before the fix.
+- **Not verified:** a real iPhone (Chromium doesn't zoom on focus, so the test checks the cause, not the zoom).
