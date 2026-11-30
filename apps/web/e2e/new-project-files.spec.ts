@@ -1,0 +1,142 @@
+import { expect, test, type Page } from "@playwright/test";
+import { signIn } from "./mailpit";
+import { wav } from "./share";
+import { TRACK_URL } from "./projects";
+import { DEV } from "./users";
+
+// Drop files to start a project (#328, mockup A): one track per file, titled from the file name, in file-name order,
+// reorderable, then uploaded one at a time with a Try again per file. Title rules' edge cases: unit/track-file-rules.
+
+type Drop = { name: string; type: string; base64: string };
+const audio = (name: string, seconds = 1): Drop => ({ name, type: "audio/wav", base64: wav(seconds).toString("base64") });
+const text = (name: string): Drop => ({ name, type: "text/plain", base64: Buffer.from("not audio").toString("base64") });
+
+/** Drags files from "the desktop" over the page (dragenter, dragover); returns the DataTransfer to drop. */
+async function dragFiles(page: Page, files: Drop[]) {
+  const dataTransfer = await page.evaluateHandle((files) => {
+    const dt = new DataTransfer();
+    for (const f of files) {
+      const bytes = Uint8Array.from(atob(f.base64), (c) => c.charCodeAt(0));
+      dt.items.add(new File([bytes], f.name, { type: f.type }));
+    }
+    return dt;
+  }, files);
+  await page.dispatchEvent("main", "dragenter", { dataTransfer, clientX: 400, clientY: 300 });
+  await page.dispatchEvent("main", "dragover", { dataTransfer, clientX: 400, clientY: 300 });
+  return dataTransfer;
+}
+
+const fileRows = (page: Page) => page.getByRole("list", { name: "Tracks" }).getByRole("listitem");
+const titleOf = (page: Page, file: string) => fileRows(page).filter({ has: page.getByText(file, { exact: false }) }).getByRole("textbox");
+
+test("files dropped on Projects open New project with one track each, in file-name order; non-audio is left out", async ({ page }) => {
+  await signIn(page, DEV);
+  await page.goto("/projects");
+  await expect(page.getByText("Drop mixes here to start a project.")).toBeVisible();
+
+  const dt = await dragFiles(page, [audio("10 Outro.wav"), text("notes.txt"), audio("01 Headlights.wav"), audio("2 - Overpass.wav")]);
+  await expect(page.getByTestId("new-project-slot")).toHaveText("Drop to start a new project · 4 files");
+  await expect(page.getByText("New project · 4 files", { exact: true })).toBeVisible(); // the badge by the pointer
+  await page.dispatchEvent("main", "drop", { dataTransfer: dt });
+
+  await expect(page).toHaveURL("/projects/new");
+  await expect(fileRows(page)).toHaveCount(3);
+  // File-name order, numbers as numbers; titles lose the leading track number.
+  expect(await fileRows(page).evaluateAll((rows) => rows.map((r) => r.getAttribute("aria-label")))).toEqual([
+    "01 Headlights.wav",
+    "2 - Overpass.wav",
+    "10 Outro.wav",
+  ]);
+  expect(await fileRows(page).getByRole("textbox").evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value))).toEqual([
+    "Headlights",
+    "Overpass",
+    "10 Outro",
+  ]);
+  await expect(page.getByText("Left out notes.txt: not an audio file we can play.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create project and upload 3 tracks" })).toBeVisible();
+
+  // The form takes drops too: new files go after the listed ones.
+  const more = await dragFiles(page, [audio("03 Coda.wav")]);
+  await page.dispatchEvent("main", "drop", { dataTransfer: more });
+  await expect(fileRows(page)).toHaveCount(4);
+  await expect(fileRows(page).last()).toHaveAttribute("aria-label", "03 Coda.wav");
+  await expect(page.getByText("Left out notes.txt")).toHaveCount(0); // the note is about the last drop
+});
+
+test("several files: reorder and rename, create, they upload in order; a failed file retries without duplicates", async ({ page }) => {
+  test.setTimeout(90_000);
+  const title = `Night drive ${Date.now()}`;
+  await signIn(page, DEV);
+  await page.goto("/projects/new");
+  await page.getByLabel("Mix").setInputFiles(
+    ["01 Headlights.wav", "02 Overpass.wav", "03 Long way round.wav"].map((name) => ({ name, mimeType: "audio/wav", buffer: wav(2) })),
+  );
+  await expect(fileRows(page)).toHaveCount(3);
+
+  // Keyboard reorder, as on the project page: Long way round to the top.
+  await page.getByRole("button", { name: "Move Long way round" }).focus();
+  const said = (text: string) => expect(page.getByText(text, { exact: true })).toBeAttached();
+  await page.keyboard.press("Space");
+  await said("Long way round: 03 of 03."); // lifted and measured: an arrow before that is ignored
+  await page.keyboard.press("ArrowUp");
+  await said("Long way round: 02 of 03.");
+  await page.keyboard.press("ArrowUp");
+  await said("Long way round: 01 of 03.");
+  await page.keyboard.press("Space");
+  await expect(fileRows(page).first()).toHaveAttribute("aria-label", "03 Long way round.wav");
+  await titleOf(page, "02 Overpass.wav").fill("Overpass (mix 4)");
+  await page.getByLabel("Title", { exact: true }).fill(title);
+  await page.getByLabel("Artist").fill("The Lanterns");
+
+  // The second upload to storage fails once.
+  let puts = 0;
+  await page.route(/127\.0\.0\.1:55340\//, (route) =>
+    route.request().method() === "PUT" && ++puts === 2 ? route.abort() : route.continue(),
+  );
+  await page.getByRole("button", { name: "Create project and upload 3 tracks" }).click();
+
+  await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
+  await expect(page.getByText("The Lanterns · 3 tracks")).toBeVisible();
+  const uploads = page.getByRole("list", { name: "Uploads" });
+  const failed = uploads.getByRole("listitem", { name: "Headlights" });
+  await expect(failed.getByText("The upload failed. Check your connection.")).toBeVisible({ timeout: 30_000 });
+  // The queue moves on past the failed file.
+  await expect(uploads.getByRole("listitem", { name: "Overpass (mix 4)" }).getByText("Uploaded")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("2 of 3 uploaded, 1 to try again.")).toBeVisible();
+  await expect(page).toHaveURL("/projects/new"); // waits for the failed one
+
+  await failed.getByRole("button", { name: "Try again" }).click();
+  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+
+  // One project, three tracks in the order given, each with its mix: no duplicate from the retry.
+  const sheet = page.getByRole("table", { name: "Tracks" });
+  await expect(sheet.locator("tr[data-track-row]")).toHaveCount(3);
+  expect(await sheet.locator("tr[data-track-row]").evaluateAll((rows) => rows.map((r) => r.getAttribute("aria-label")))).toEqual([
+    "Long way round",
+    "Headlights",
+    "Overpass (mix 4)",
+  ]);
+  await expect(page.getByRole("button", { name: /^Upload mix of / })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Mix" })).toContainText("03 Long way round.wav"); // opens track 01
+});
+
+test("one file fills the project title from its name until you type; a second file makes the list", async ({ page }) => {
+  await signIn(page, DEV);
+  await page.goto("/projects/new");
+  const titleField = page.getByLabel("Title", { exact: true });
+  await page.getByLabel("Mix").setInputFiles({ name: "01 Gold leaf master v2.wav", mimeType: "audio/wav", buffer: wav(1) });
+  await expect(titleField).toHaveValue("Gold leaf master v2");
+  await expect(page.getByText("From the file name. The single or album name your client sees.")).toBeVisible();
+  await expect(fileRows(page)).toHaveCount(0); // one file: no list
+
+  await page.getByRole("button", { name: "Remove 01 Gold leaf master v2.wav" }).click();
+  await expect(titleField).toHaveValue("");
+
+  await titleField.fill("Gold leaf");
+  await page.getByLabel("Mix").setInputFiles({ name: "gold leaf.wav", mimeType: "audio/wav", buffer: wav(1) });
+  await expect(titleField).toHaveValue("Gold leaf"); // typed: kept
+  await page.getByLabel("Mix").setInputFiles({ name: "gold leaf (instrumental).wav", mimeType: "audio/wav", buffer: wav(1) });
+  await expect(fileRows(page)).toHaveCount(2);
+  await expect(titleField).toHaveValue("Gold leaf");
+  await expect(page.getByRole("button", { name: "Create project and upload 2 tracks" })).toBeVisible();
+});
