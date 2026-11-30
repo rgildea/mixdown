@@ -298,6 +298,23 @@ const failed = (msg) => `<div style="display:flex;flex-direction:column;gap:6px"
   <p class="caption">Project title and artist are filled only when every file agrees (kickoff rule). When they don't, the field stays empty and the hint says why, with the values found, so the engineer can pick one. Order: track number tags when every file has one, else file name (see open question 1 in README.md).</p>
 </div>
 
+<div class="frame" data-shot="253-a-notags">
+  <div class="label"><span><b>#253 · A</b> · No file has any tags: one quiet line, nothing per row</span><span>desktop</span></div>
+  <div style="display:flex;flex-direction:column;gap:16px;max-width:600px">
+    <div class="fl"><label>Tracks <span class="o">· 3 files</span></label>
+      <div class="tbl">
+        <script>here(newRow("01", "Headlights", "01 Headlights.wav · 48.2 MB"))</script>
+        <script>here(newRow("02", "Overpass (mix 4)", "02 Overpass (mix 4).wav · 51.0 MB"))</script>
+        <script>here(newRow("03", "Long way round", "03 Long way round.aif · 61.7 MB"))</script>
+      </div>
+      <p class="hint">No tags in these files. Titles come from the file names.</p>
+    </div>
+    <div class="fl"><label>Title</label><div class="input empty">&nbsp;</div><p class="hint">The single or album name your client sees.</p></div>
+    <div class="fl"><label>Artist <span class="o">(optional)</span></label><div class="input empty">&nbsp;</div><p class="hint">Shown to your client.</p></div>
+  </div>
+  <p class="caption">When none of the files carries a tag (RG, 2026-11-30): no "No tags" on each row and no "not every file agrees" hints under Title and Artist, just one quiet line under the list. The rows look like #328 without tags. If even one file has tags, the per-row labels and hints in the frames above apply.</p>
+</div>
+
 <div class="frame" data-shot="253-b">
   <div class="label"><span><b>#253 · B</b> · Tags behind a button: a popover per row</span><span>desktop</span></div>
   <div style="max-width:600px;position:relative;height:420px">

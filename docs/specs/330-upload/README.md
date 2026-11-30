@@ -26,6 +26,8 @@ every frame (`?theme=dark|light`); each PNG is one frame, named `<story>-<option
   exactly as stored, artwork as format and size marked "not used yet" (#187). Project title and artist show a hint
   naming the tag they came from.
 - **Disagreeing files** (`253-a-mixed-*`): title and artist stay empty and the hint says why, listing the values found.
+- **No tags at all** (`253-a-notags-*`, RG 2026-11-30): one quiet line under the list ("No tags in these files. Titles come
+  from the file names."), nothing per row and no disagreement hints.
 - **B** (`253-b-*`): a Tags button per row that opens a popover. Tidier, but hides where each title came from.
 - Add track (one file) shows the list open under the picker; the title hint says "Type to change it; clear it to go back
   to the tag".
