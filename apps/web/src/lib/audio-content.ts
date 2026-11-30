@@ -11,6 +11,8 @@ export type ByteReader = { size: number; read(start: number, length: number): Pr
 export type ContentCheck = { ok: true } | { ok: false; error: string };
 
 export const ALAC_ERROR = "This M4A is Apple Lossless. Export it as WAV, FLAC or AIFF, or as AAC.";
+export const FLAC_ID3_ERROR =
+  "This FLAC has an ID3 tag in front of the audio, which Firefox can't play. Remove the tag or export it again, then upload it.";
 export const M4A_NOT_AAC_ERROR = "This M4A has no AAC audio in it. Export it as AAC, or as WAV or FLAC.";
 
 /** A compressed AIFF-C (#305): no FLAC copy can be made from it, so it's refused on pick. */
@@ -52,9 +54,12 @@ const CHECKS: Record<UploadExt, (file: ByteReader) => Promise<ContentCheck>> = {
       : { ok: false, error: mismatchError("wav") };
   },
   flac: async (file) => {
-    // Some taggers put an ID3v2 tag before the FLAC stream; browsers play it.
-    const b = await file.read(await afterId3(file), 4);
-    return ascii(b, 0) === "fLaC" ? { ok: true } : { ok: false, error: mismatchError("flac") };
+    // The stream must start at byte 0. Some taggers (and C2PA content-credential tools) put an ID3v2 tag in front:
+    // Safari and Chrome play that, Firefox can't (#318). The original is stored as uploaded (#170), so we don't strip it.
+    if (ascii(await file.read(0, 4), 0) === "fLaC") return { ok: true };
+    const at = await afterId3(file);
+    if (at > 0 && ascii(await file.read(at, 4), 0) === "fLaC") return { ok: false, error: FLAC_ID3_ERROR };
+    return { ok: false, error: mismatchError("flac") };
   },
   mp3: async (file) => {
     const b = await file.read(0, 4);
@@ -165,8 +170,7 @@ export async function headerChannels(ext: UploadExt, file: ByteReader): Promise<
   if (ext === "flac") {
     // fLaC, then the STREAMINFO block (4-byte header): min/max block size (2+2), min/max frame size (3+3), then 20 bits
     // of sample rate and 3 bits of (channels − 1).
-    const at = await afterId3(file);
-    const b = await file.read(at, 22);
+    const b = await file.read(0, 22);
     if (b.length < 22 || ascii(b, 0) !== "fLaC" || (b[4] & 0x7f) !== 0) return null;
     return ((b[20] >> 1) & 7) + 1;
   }
