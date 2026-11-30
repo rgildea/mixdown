@@ -248,7 +248,9 @@ export function MixFileField({
           onChange={async (e) => {
             const input = e.currentTarget;
             const f = input.files?.[0] ?? null;
-            if (!f) return onPick(null, null);
+            // Forget the earlier pick first: submitting while this one is checked must not upload the old file.
+            onPick(null, null);
+            if (!f) return;
             const error = await checkPickedFile(f);
             if (input.files?.[0] !== f) return; // another file was picked meanwhile
             onPick(error ? null : f, error);

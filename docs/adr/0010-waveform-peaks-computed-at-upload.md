@@ -32,7 +32,8 @@ Details:
 - **MP3, AAC, M4A and FLAC** (the last three from #24): `decodeAudioData` on the file, with the peak loop in slices that yield. Decoding holds the
   whole file as float32 PCM at 44.1 kHz (~21 MB per stereo minute, whatever the bitrate), so the cap is
   on the **decoded size**: the duration is first read from the MP3's metadata by an audio element (no
-  decode), and files that would decode to over 300 MB (~14 min, assuming stereo) get no waveform. A file cap per
+  decode), and files that would decode to over 300 MB (~14 min of stereo; the channel count is read from the FLAC,
+  ADTS or M4A header, stereo if it doesn't say, so ~4.5 min of 5.1) get no waveform. A file cap per
   format is a backstop: 40 MB for MP3, AAC and M4A, 200 MB for FLAC (~14 min of 24/48 stereo FLAC is ~120–180 MB). A
   browser without the codec (Firefox on Linux without system AAC) fails the decode, and the mix gets no waveform. Duration from the decoded buffer. A 19.6 MB, 8 min MP3: longest main-thread
   pause ~145 ms. Server-side peaks (#63) would lift this limit.
@@ -159,4 +160,4 @@ the rest was decided at the Week 3 kickoff.
 | 2026-11-23 | Toggle label as built ("Match loudness −4.2 dB" / "real level"); a suspended context is resumed mid-song (PR #164). | Bot review of PR #164: the ADR's example label differed from mockup A; iOS may suspend Web Audio on lock. |
 | 2026-11-23 | The `statechange` resume happens at most once while the page is hidden; a new hidden period gets one again (PR #164). | Bot review of PR #164: avoid flipping the context back and forth on a locked phone (accepted trade-off: after a second suspension on the lock screen the song stays silent until the page is visible). |
 | 2026-11-29 | Seamless switching: one element per version heard, each with its own source node and gain, plus a fade node for the switch's crossfade (PR #309). | #159: switching versions without a gap needs the next version on its own element; an element can only be connected to Web Audio once. |
-| 2026-11-30 | FLAC, AAC and M4A are measured like MP3 (`decodeAudioData`), with a 200 MB file cap for FLAC (40 MB for the others) under the same 300 MB decoded cap (#24, PR #316). | The 40 MB MP3 cap would skip almost every FLAC; a streaming WASM FLAC decoder is more code and a dependency for the same 14-minute limit. |
+| 2026-11-30 | FLAC, AAC and M4A are measured like MP3 (`decodeAudioData`), with a 200 MB file cap for FLAC (40 MB for the others) under the same 300 MB decoded cap, which now counts the channels in the file's header (#24, PR #316). | The 40 MB MP3 cap would skip almost every FLAC; a streaming WASM FLAC decoder is more code and a dependency for the same 14-minute limit. |

@@ -14,6 +14,8 @@ const TYPES = {
   m4a: "audio/mp4",
 } as const;
 export type UploadExt = keyof typeof TYPES;
+/** Every accepted extension, e.g. for checking a stored object's key (version delete). */
+export const UPLOAD_EXTS = Object.keys(TYPES) as UploadExt[];
 export type UploadContentType = (typeof TYPES)[UploadExt];
 
 /** The file picker's filter: every extension, plus the MIME types browsers report for them (some pickers filter by type). */

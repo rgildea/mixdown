@@ -1789,3 +1789,7 @@ story template. Left out: #295 data saver, #226 facelift, #190, #191.
   at −30 dBFS (ffmpeg's `sine` source is 1/8 scale), so the loudness assertion failed; fixtures now use `aevalsrc`.
 - **Decided:** decode FLAC with `decodeAudioData` and a higher file cap rather than a streaming WASM decoder (no new
   dependency; the 14-minute decoded cap is the same either way).
+- **Claude review (1 medium, 3 low), all fixed:** version delete only recognised `.wav`/`.mp3` keys, so deleting a FLAC,
+  AAC or M4A version would have left its audio in R2 (now any `UPLOAD_EXTS` key); RF64/BW64 WAVs and ID3-tagged FLACs
+  were refused by the content check; the decoded-size estimate assumed stereo (now reads the channel count from the
+  FLAC, ADTS or M4A header); submitting during the pick check could upload the previous file (the old pick is cleared first).

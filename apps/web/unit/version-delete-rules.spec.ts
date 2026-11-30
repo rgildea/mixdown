@@ -39,7 +39,9 @@ test("keyInSongFolder: only a key this song's upload could have had", () => {
   expect(keyInSongFolder(`${WS}/${UUID}/v3-${UUID}.wav`, row)).toBe(false); // another song
   expect(keyInSongFolder(`${UUID}/${SONG}/v3-${UUID}.wav`, row)).toBe(false); // another workspace
   expect(keyInSongFolder(`${WS}/${SONG}/`, row)).toBe(false); // the whole folder
-  expect(keyInSongFolder(`${WS}/${SONG}/v3-${UUID}.aiff`, row)).toBe(false);
+  // Every uploadable format (#24); an extension we never upload is refused (.aiff joins with #305).
+  for (const ext of ["flac", "aac", "m4a"]) expect(keyInSongFolder(`${WS}/${SONG}/v4-${UUID}.${ext}`, row), ext).toBe(true);
+  expect(keyInSongFolder(`${WS}/${SONG}/v3-${UUID}.ogg`, row)).toBe(false);
   expect(keyInSongFolder(`${WS}/${SONG}/../x/v3-${UUID}.wav`, row)).toBe(false);
   expect(keyInSongFolder(`k/a.wav`, row)).toBe(false);
   expect(keyInSongFolder(null, row)).toBe(false);

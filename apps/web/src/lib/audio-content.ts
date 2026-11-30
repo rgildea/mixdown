@@ -31,11 +31,16 @@ const ascii = (b: Uint8Array, at: number, n = 4) =>
  */
 const CHECKS: Record<UploadExt, (file: ByteReader) => Promise<ContentCheck>> = {
   wav: async (file) => {
+    // RF64 and BW64 (64-bit sizes) are WAVs too: some DAWs write them even for small files. They upload without a
+    // waveform (the scanner reads RIFF only).
     const b = await file.read(0, 12);
-    return ascii(b, 0) === "RIFF" && ascii(b, 8) === "WAVE" ? { ok: true } : { ok: false, error: mismatchError("wav") };
+    return ["RIFF", "RF64", "BW64"].includes(ascii(b, 0)) && ascii(b, 8) === "WAVE"
+      ? { ok: true }
+      : { ok: false, error: mismatchError("wav") };
   },
   flac: async (file) => {
-    const b = await file.read(0, 4);
+    // Some taggers put an ID3v2 tag before the FLAC stream; browsers play it.
+    const b = await file.read(await afterId3(file), 4);
     return ascii(b, 0) === "fLaC" ? { ok: true } : { ok: false, error: mismatchError("flac") };
   },
   mp3: async (file) => {
@@ -109,17 +114,46 @@ const child = async (file: ByteReader, box: Box | undefined, type: string) =>
   box ? (await boxes(file, box.body, box.end)).find((b) => b.type === type) : undefined;
 
 /**
- * An MP4 file (`ftyp` first) whose sound tracks hold AAC (`mp4a`), not Apple Lossless (`alac`, decision 2 of #24).
- * The codec is the first sample entry in moov › trak › mdia › minf › stbl › stsd. moov can be at the end of the file
- * (encoders that don't "fast start"), so the top-level boxes are walked, reading only their headers.
+ * The channel count the file's header states, or null if it doesn't say (or the file isn't one we can read). The
+ * waveform scan uses it to estimate how much memory decoding takes (ADR 0010): a 5.1 mix decodes to 3× a stereo one.
+ * MP3 is at most stereo; WAV is streamed, never decoded whole.
  */
-async function checkM4a(file: ByteReader): Promise<ContentCheck> {
-  const head = await file.read(0, 8);
-  if (ascii(head, 4) !== "ftyp") return { ok: false, error: mismatchError("m4a") };
-  const moov = (await boxes(file, 0, file.size)).find((b) => b.type === "moov");
-  if (!moov) return { ok: false, error: mismatchError("m4a") };
+export async function headerChannels(ext: UploadExt, file: ByteReader): Promise<number | null> {
+  if (ext === "flac") {
+    // fLaC, then the STREAMINFO block (4-byte header): min/max block size (2+2), min/max frame size (3+3), then 20 bits
+    // of sample rate and 3 bits of (channels − 1).
+    const at = await afterId3(file);
+    const b = await file.read(at, 22);
+    if (b.length < 22 || ascii(b, 0) !== "fLaC" || (b[4] & 0x7f) !== 0) return null;
+    return ((b[20] >> 1) & 7) + 1;
+  }
+  if (ext === "aac") {
+    // ADTS: channel configuration is 3 bits across bytes 2 and 3; 0 means "set in the stream" (unknown), 7 is 7.1.
+    const b = await file.read(await afterId3(file), 4);
+    if (!isAdtsFrame(b, 0) || b.length < 4) return null;
+    const config = ((b[2] & 1) << 2) | (b[3] >> 6);
+    return config === 0 ? null : config === 7 ? 8 : config;
+  }
+  if (ext === "m4a") {
+    // The sample entry: 6 reserved bytes, data reference index (2), 8 reserved bytes, then channel count (2).
+    const entries = await soundEntries(file);
+    if (!entries?.length) return null;
+    const counts = await Promise.all(
+      entries.map(async (e) => {
+        const b = await file.read(e.body + 16, 2);
+        return b.length < 2 ? 0 : (b[0] << 8) | b[1];
+      }),
+    );
+    return Math.max(...counts) || null;
+  }
+  return null;
+}
 
-  const codecs: string[] = [];
+/** The first sample entry of each sound track (moov › trak › mdia › minf › stbl › stsd), or null if there's no moov. */
+async function soundEntries(file: ByteReader): Promise<Box[] | null> {
+  const moov = (await boxes(file, 0, file.size)).find((b) => b.type === "moov");
+  if (!moov) return null;
+  const entries: Box[] = [];
   for (const trak of (await boxes(file, moov.body, moov.end)).filter((b) => b.type === "trak")) {
     const mdia = await child(file, trak, "mdia");
     const hdlr = await child(file, mdia, "hdlr");
@@ -129,8 +163,22 @@ async function checkM4a(file: ByteReader): Promise<ContentCheck> {
     if (!stsd) continue;
     // stsd: version/flags (4), entry count (4), then the first sample entry, a box whose type is the codec.
     const [entry] = await boxes(file, stsd.body + 8, stsd.end);
-    if (entry) codecs.push(entry.type);
+    if (entry) entries.push(entry);
   }
+  return entries;
+}
+
+/**
+ * An MP4 file (`ftyp` first) whose sound tracks hold AAC (`mp4a`), not Apple Lossless (`alac`, decision 2 of #24).
+ * The codec is the first sample entry in moov › trak › mdia › minf › stbl › stsd. moov can be at the end of the file
+ * (encoders that don't "fast start"), so the top-level boxes are walked, reading only their headers.
+ */
+async function checkM4a(file: ByteReader): Promise<ContentCheck> {
+  const head = await file.read(0, 8);
+  if (ascii(head, 4) !== "ftyp") return { ok: false, error: mismatchError("m4a") };
+  const entries = await soundEntries(file);
+  if (!entries) return { ok: false, error: mismatchError("m4a") };
+  const codecs = entries.map((e) => e.type);
   if (codecs.includes("alac")) return { ok: false, error: ALAC_ERROR };
   if (!codecs.includes("mp4a")) return { ok: false, error: M4A_NOT_AAC_ERROR };
   return { ok: true };

@@ -7,6 +7,7 @@ import {
   ALAC_ERROR,
   M4A_NOT_AAC_ERROR,
   checkAudioContent,
+  headerChannels,
   mismatchError,
   type ByteReader,
 } from "../src/lib/audio-content";
@@ -146,4 +147,39 @@ test("M4A: 64-bit and to-the-end box sizes are followed; a broken size stops the
   expect(await check("m4a", Buffer.concat([ftyp, tiny, moov]))).toEqual({ ok: false, error: mismatchError("m4a") });
   // ftyp, but no moov at all.
   expect(await check("m4a", Buffer.concat([ftyp, box("mdat", Buffer.alloc(10))]))).toEqual({ ok: false, error: mismatchError("m4a") });
+});
+
+const id3 = (size: number) =>
+  Buffer.concat([Buffer.from([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, (size >> 7) & 0x7f, size & 0x7f]), Buffer.alloc(size)]);
+
+test("RF64 and BW64 WAVs pass; a FLAC with an ID3 tag in front passes", async () => {
+  for (const tag of ["RF64", "BW64"]) {
+    const wav = Buffer.alloc(44);
+    wav.write(tag, 0); wav.writeUInt32LE(0xffffffff, 4); wav.write("WAVE", 8);
+    expect(await check("wav", wav), tag).toEqual(OK);
+  }
+  const notWave = Buffer.alloc(12); notWave.write("RF64", 0); notWave.write("AVI ", 8);
+  expect(await check("wav", notWave)).toEqual({ ok: false, error: mismatchError("wav") });
+  expect(await check("flac", Buffer.concat([id3(200), fixture("tone-5s.flac")]))).toEqual(OK);
+  expect(await check("flac", Buffer.concat([id3(200), fixture("tone-5s.mp3")]))).toEqual({ ok: false, error: mismatchError("flac") });
+});
+
+test("headerChannels reads the channel count of FLAC, ADTS and M4A; null when unknown", async () => {
+  const flac = fixture("tone-5s.flac");
+  expect(await headerChannels("flac", reader(flac))).toBe(2);
+  expect(await headerChannels("flac", reader(Buffer.concat([id3(50), flac])))).toBe(2);
+  const six = Buffer.from(flac); six[20] = (six[20] & 0xf1) | (5 << 1); // channels − 1 = 5
+  expect(await headerChannels("flac", reader(six))).toBe(6);
+  expect(await headerChannels("aac", reader(fixture("tone-5s.aac")))).toBe(2);
+  const adts51 = Buffer.from(fixture("tone-5s.aac")); adts51[2] = (adts51[2] & 0xfe) | 1; adts51[3] = (adts51[3] & 0x3f) | (2 << 6); // config 6
+  expect(await headerChannels("aac", reader(adts51))).toBe(6);
+  const adts71 = Buffer.from(fixture("tone-5s.aac")); adts71[2] |= 1; adts71[3] |= 3 << 6; // config 7 = 8 channels
+  expect(await headerChannels("aac", reader(adts71))).toBe(8);
+  expect(await headerChannels("m4a", reader(fixture("tone-5s.m4a")))).toBe(2);
+  expect(await headerChannels("m4a", reader(fixture("tone-1s-alac.m4a")))).toBe(2);
+  // Junk, and formats that don't say (MP3 is at most stereo; WAV is streamed).
+  expect(await headerChannels("flac", reader(Buffer.from("junk")))).toBeNull();
+  expect(await headerChannels("aac", reader(Buffer.alloc(10)))).toBeNull();
+  expect(await headerChannels("m4a", reader(Buffer.alloc(10)))).toBeNull();
+  expect(await headerChannels("mp3", reader(fixture("tone-5s.mp3")))).toBeNull();
 });

@@ -4,13 +4,15 @@
 // stored without a waveform (the page then shows the plain player).
 import { LoudnessMeter, toPeakDbfs } from "./loudness-rules";
 import { MAX_DURATION_MS, PEAK_COUNT, type Waveform } from "./waveform-rules";
+import { blobReader, headerChannels } from "./audio-content";
 
 /** 2 MB, not 4 MB, since the loudness filters roughly doubled the work per chunk (spike #73: 50–60 ms at 4 MB). */
 const CHUNK_BYTES = 2 * 1024 * 1024;
 /**
  * decodeAudioData holds the whole file as float32 PCM, resampled to 44.1 kHz, in every channel: about
  * 21 MB per minute of stereo, whatever the file's bitrate. So the cap is on the decoded size, estimated
- * from the duration the browser reads from the file's metadata (assuming stereo): 300 MB is ~14 min.
+ * from the duration the browser reads from the file's metadata and the channel count in its header (stereo if
+ * it doesn't say): 300 MB is ~14 min of stereo, ~4.5 min of 5.1.
  * Longer files get no waveform rather than risk crashing the tab mid-upload. The byte cap per format is a
  * backstop: 14 min at 320 kbps is ~33 MB of MP3 or AAC, and ~14 min of 24/48 stereo FLAC is ~120–180 MB, so FLAC gets 200 MB (#24).
  * Server-side peaks would remove this limit (#63).
@@ -33,7 +35,7 @@ export async function scanAudio(file: File): Promise<Waveform | null> {
       ext === "wav"
         ? await scanWav(file)
         : ext === "mp3" || ext === "aac" || ext === "m4a" || ext === "flac"
-          ? await scanDecoded(file, MAX_DECODE_BYTES[ext])
+          ? await scanDecoded(file, MAX_DECODE_BYTES[ext], (await headerChannels(ext, blobReader(file))) ?? 2)
           : null;
     if (!result || result.durationMs < 1 || result.durationMs > MAX_DURATION_MS) return null;
     return result;
@@ -169,10 +171,10 @@ function toSamples(buf: ArrayBuffer, fmt: WavFormat): { length: number; get(i: n
  * MP3, AAC, M4A and FLAC: let the browser decode it (#24). A browser without the codec (Firefox on Linux without
  * system AAC) rejects the decode, and the mix is stored without a waveform.
  */
-async function scanDecoded(file: File, maxBytes: number): Promise<Waveform | null> {
+async function scanDecoded(file: File, maxBytes: number, headerChannelCount: number): Promise<Waveform | null> {
   if (file.size > maxBytes) return null;
   const seconds = await metadataDuration(file);
-  if (seconds === null || seconds * DECODE_RATE * 2 * 4 > MAX_DECODED_BYTES) return null;
+  if (seconds === null || decodedBytes(seconds, headerChannelCount) > MAX_DECODED_BYTES) return null;
   const ctx = new OfflineAudioContext(1, 1, DECODE_RATE);
   const audio = await ctx.decodeAudioData(await file.arrayBuffer());
   const frames = audio.length;
@@ -197,6 +199,11 @@ async function scanDecoded(file: File, maxBytes: number): Promise<Waveform | nul
     await new Promise((r) => setTimeout(r, 0)); // same as scanWav: never freeze the tab
   }
   return { durationMs: Math.round(audio.duration * 1000), ...measured(peaks, meter) };
+}
+
+/** What decodeAudioData holds: float32 samples at 44.1 kHz in every channel (at least 2, as MP3 can be). Exported for tests. */
+export function decodedBytes(seconds: number, channels: number): number {
+  return seconds * DECODE_RATE * Math.max(2, channels) * 4;
 }
 
 /** The duration an audio element reads from the file's headers, without decoding it. Null if unknown. */
