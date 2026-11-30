@@ -26,16 +26,19 @@ export type AiffFormat = PcmFormat & {
   compression: string;
 };
 
-type Read = (start: number, length: number) => Promise<DataView>;
+export type Read = (start: number, length: number) => Promise<DataView>;
 type Chunk = { id: string; size: number; body: number };
 
 const reader = (file: Blob): Read => async (start, length) =>
   new DataView(await file.slice(start, start + length).arrayBuffer());
-const tag = (v: DataView, at: number) =>
+export const tag = (v: DataView, at: number) =>
   at + 4 <= v.byteLength ? String.fromCharCode(v.getUint8(at), v.getUint8(at + 1), v.getUint8(at + 2), v.getUint8(at + 3)) : "";
 
-/** The chunks from `start` to the end of the file, header by header (bodies aren't read). Stops at a truncated header. */
-async function* chunks(read: Read, start: number, end: number, littleEndian: boolean): AsyncGenerator<Chunk> {
+/**
+ * The chunks from `start` to `end`, header by header (bodies aren't read). Stops at a truncated header. The one IFF
+ * walker: WAV and AIFF formats here, and their tags (`LIST/INFO`, `ID3 `) in audio-tags.ts (#327).
+ */
+export async function* chunks(read: Read, start: number, end: number, littleEndian: boolean): AsyncGenerator<Chunk> {
   for (let at = start, n = 0; at + 8 <= end && n < 10_000; n++) {
     const head = await read(at, 8);
     if (head.byteLength < 8) return;
