@@ -179,10 +179,13 @@ export function toPeakDbfs(peak: number): number {
   return Math.round(clamped * 10) / 10;
 }
 
+/** "−9.4", "0.0": a level in LUFS or dBFS to one decimal, with a real minus sign like the design's timecodes. */
+export const formatLevel = (v: number) => (Math.round(v * 10) / 10 + 0).toFixed(1).replace("-", "−");
+
 /** "−9.4 LUFS · −0.3 dBFS" (project page, members only, #114). Real minus signs, like the design's timecodes. */
 export function formatLoudnessStats(integratedLufs: number | null, samplePeakDbfs: number | null): string {
   if (samplePeakDbfs === null) return "Not measured";
-  const n = (v: number) => v.toFixed(1).replace("-", "−");
+  const n = formatLevel;
   const level = integratedLufs === null ? "Silent" : `${n(integratedLufs)} LUFS`;
   return `${level} · ${n(samplePeakDbfs)} dBFS`;
 }
@@ -240,26 +243,48 @@ export function barHeights(loudness: readonly number[], durationMs: number): num
   });
 }
 
-/** Loudness-matched playback (#91, ADR 0010): peaks stay at or under −1 dBFS, no version boosted past +12 dB. */
+/** Loudness-matched playback (#91, #310, ADR 0010): a boost keeps the peak at or under −1 dBFS and stops at +12 dB. */
 export const MATCH_CEILING_DB = -1;
 export const MATCH_MAX_BOOST_DB = 12;
 
 type Measured = { id: string; version_number: number; integrated_lufs: number | null; sample_peak_dbfs: number | null };
 
+/** What matching does for one song (#310): the target, what set it, and each version's gain with its reason. */
+export type Match = {
+  /** The level every version plays at, LUFS-I. */
+  target: number;
+  /** One line on what set the target. */
+  targetNote: string;
+  /** By version id: the gain (dB, 0.1 steps) and why, in plain words. */
+  versions: Record<string, { gain: number; reason: string }>;
+};
+
+/** "−1.0", "+0.7", "0.0" with a real minus sign (as on the timecodes). */
+const signed = (tenths: number) => `${tenths > 0 ? "+" : tenths < 0 ? "−" : ""}${(Math.abs(tenths) / 10).toFixed(1)}`;
+const CEILING = `${signed(MATCH_CEILING_DB * 10).replace(".0", "")} dBFS`; // "−1 dBFS"
+const CAP = `+${MATCH_MAX_BOOST_DB} dB`; // "+12 dB"
+
 /**
- * Per-version playback gains for loudness-matched switching (#91), computed at read time (never stored).
+ * Per-version playback gains for loudness-matched switching (#91), computed at read time (never stored), with the
+ * target and a reason per version for the player's panel (#310), so the words can't drift from the numbers.
  *
- * Target `T = min over versions of min(L + C − P, L + B)` (L = integrated loudness, P = sample peak, C = −1 dB
- * ceiling, B = +12 dB boost cap); each version plays at gain `T − L`, so they all sound equally loud, none peaks
- * over C, and none is boosted past B (a very quiet version lowers T for the whole song instead).
+ * The rule (#310, RG 2026-11-29): the loudest version plays at 0 dB; each quieter one is raised to meet it, but only as
+ * far as its headroom allows (sample peak at or under C = −1 dBFS, at most B = +12 dB); if one can't come all the way
+ * up, the louder ones are lowered to meet it. With L = integrated loudness and P = sample peak, a version's headroom is
+ * `h = min(max(0, C − P), B)` and the target `T = min(max L, min over versions of (L + h))`; each version plays at
+ * `T − L`. The ceiling only limits boosts: a version played at 0 dB or lower can't clip from our gain.
  *
- * Applies only with 2+ versions that all have both numbers. Otherwise `gains` is null, and the versions keeping it
- * off are listed by number, oldest first: `silent` has a peak but no integrated loudness (digital silence or under
- * 400 ms: re-uploading won't change that), `unmeasured` lacks a measurement (uploaded before #114, a file the
- * browser couldn't decode, or a value dropped). Gains are rounded to 0.1 dB, as shown.
+ * Applies only with 2+ versions that all have both numbers. Otherwise `gains` and `match` are null, and the versions
+ * keeping it off are listed by number, oldest first: `silent` has a peak but no integrated loudness (digital silence or
+ * under 400 ms: re-uploading won't change that), `unmeasured` lacks a measurement (uploaded before #114, a file the
+ * browser couldn't decode, or a value dropped).
+ *
+ * The numbers are stored to 0.1 (ADR 0010); they're rounded to 0.1 here too and the sums done in tenths, so gains come
+ * out in 0.1 dB steps, as shown, and "raised by all its headroom" or "at the target" are exact comparisons.
  */
 export function matchGains(versions: readonly Measured[]): {
   gains: Record<string, number> | null;
+  match: Match | null;
   unmeasured: number[];
   silent: number[];
 } {
@@ -271,15 +296,59 @@ export function matchGains(versions: readonly Measured[]): {
       .toSorted((a, b) => a - b);
   const silent = numbers((v) => ok(v.sample_peak_dbfs) && v.integrated_lufs === null);
   const unmeasured = numbers((v) => !ok(v.sample_peak_dbfs) || (!ok(v.integrated_lufs) && v.integrated_lufs !== null));
-  if (versions.length < 2 || unmeasured.length > 0 || silent.length > 0) return { gains: null, unmeasured, silent };
-  const target = Math.min(
-    ...versions.map((v) =>
-      Math.min(v.integrated_lufs! + MATCH_CEILING_DB - v.sample_peak_dbfs!, v.integrated_lufs! + MATCH_MAX_BOOST_DB),
-    ),
-  );
-  // + 0 turns a −0 into 0.
-  const gains = Object.fromEntries(versions.map((v) => [v.id, Math.round((target - v.integrated_lufs!) * 10) / 10 + 0]));
-  return { gains, unmeasured, silent };
+  if (versions.length < 2 || unmeasured.length > 0 || silent.length > 0) return { gains: null, match: null, unmeasured, silent };
+
+  // In tenths of a dB.
+  const vs = versions
+    .map((v) => {
+      const level = Math.round(v.integrated_lufs! * 10);
+      const room = Math.min(Math.max(0, MATCH_CEILING_DB * 10 - Math.round(v.sample_peak_dbfs! * 10)), MATCH_MAX_BOOST_DB * 10);
+      return { id: v.id, n: v.version_number, level, room, peak: Math.round(v.sample_peak_dbfs! * 10) };
+    })
+    .toSorted((a, b) => a.n - b.n);
+  const loudest = Math.max(...vs.map((v) => v.level));
+  const reach = Math.min(...vs.map((v) => v.level + v.room));
+  const target = Math.min(loudest, reach);
+  const allEqual = vs.every((v) => v.level === loudest);
+  // The version that holds the target down, when one does: the oldest that can't be raised past it.
+  const limiter = target < loudest ? vs.find((v) => v.level + v.room === target)! : null;
+  const capped = (v: { room: number }) => v.room === MATCH_MAX_BOOST_DB * 10;
+
+  let targetNote: string;
+  if (allEqual) targetNote = "Every version is already this loud.";
+  else if (!limiter) targetNote = "The loudest version's level.";
+  else if (limiter.room === 0)
+    targetNote = `v${limiter.n}'s level: it already peaks ${limiter.peak > MATCH_CEILING_DB * 10 ? "above" : "at"} ${CEILING}, so it can't be raised.`;
+  else if (capped(limiter)) targetNote = `v${limiter.n} raised by the most we boost, ${CAP}.`;
+  else targetNote = `As loud as v${limiter.n} can be raised before its peak passes ${CEILING}.`;
+
+  const reasonFor = (v: (typeof vs)[number], gain: number): string => {
+    if (gain < 0) {
+      const l = limiter!;
+      const why =
+        l.room === 0 ? "which has no headroom" : capped(l) ? `which can be raised only ${CAP}` : `which has only ${signed(l.room).slice(1)} dB of headroom`;
+      return `Lowered to meet v${l.n}, ${why}.`;
+    }
+    if (gain > 0) {
+      if (gain < v.room) return "Raised to the target.";
+      if (capped(v)) return "Raised by the most we boost.";
+      return `Raised by all its headroom: its peak now sits at ${signed(v.peak + gain)} dBFS.`;
+    }
+    if (allEqual) return "Already at the target.";
+    if (v.level === loudest) return "Loudest version: plays as uploaded.";
+    if (v.room === 0) return "Plays as uploaded: no headroom to raise it.";
+    return "Already at the target.";
+  };
+
+  const byId: Match["versions"] = {};
+  const gains: Record<string, number> = {};
+  for (const v of vs) {
+    const g = target - v.level;
+    // + 0 turns a −0 into 0.
+    gains[v.id] = g / 10 + 0;
+    byId[v.id] = { gain: gains[v.id], reason: reasonFor(v, g) };
+  }
+  return { gains, match: { target: target / 10, targetNote, versions: byId }, unmeasured, silent };
 }
 
 /** dB → linear amplitude, for a GainNode. */

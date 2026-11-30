@@ -1,7 +1,7 @@
 // Loudness for the waveform (#65, ADR 0010 loudness amendment): the K-weighted meter the upload scanner
 // runs, and the bar heights the player draws from what it stored.
 import { expect, test } from "@playwright/test";
-import { barHeights, dbToGain, formatGainDb, formatLoudnessStats, LoudnessMeter, matchGains, roundLoudness, toPeakDbfs, unmeasuredNote } from "../src/lib/loudness-rules";
+import { barHeights, dbToGain, formatGainDb, formatLevel, formatLoudnessStats, LoudnessMeter, matchGains, roundLoudness, toPeakDbfs, unmeasuredNote } from "../src/lib/loudness-rules";
 
 /** Interleaved stereo (or mono) sine at `dbfs`, `seconds` long. */
 function sine(sampleRate: number, seconds: number, dbfs: number, channels = 2, hz = 1000): Float32Array {
@@ -199,58 +199,163 @@ test.describe("matchGains", () => {
     sample_peak_dbfs: peak,
   });
 
-  test("a loud master and a dynamic mix: both play at the level the dynamic mix allows under −1 dBFS", () => {
-    // Master: −8 LUFS peaking at −0.1. Mix: −16 LUFS peaking at −3. The mix can come up 2 dB (to −1 dBFS), so T = −14.
-    const { gains, unmeasured } = matchGains([v(1, -16, -3), v(2, -8, -0.1)]);
-    expect(gains).toEqual({ v1: 2, v2: -6 });
-    expect(unmeasured).toEqual([]);
+  /** "v2 −1.3 dB · reason" per version, newest first (as the panel lists them), plus the target line. */
+  const said = (vs: ReturnType<typeof v>[]) => {
+    const { match } = matchGains(vs);
+    return [
+      `Target ${match!.target} · ${match!.targetNote}`,
+      ...vs.toSorted((a, b) => b.version_number - a.version_number).map((x) => `${x.id} ${match!.versions[x.id].gain} · ${match!.versions[x.id].reason}`),
+    ];
+  };
+
+  // The cases in the approved wording frame (#310 mockup A, 310-a-cases): v2 is the loud master, −9 LUFS peaking at −0.2.
+  test("a quieter version with room is raised to the loudest, which stays at 0 dB", () => {
+    expect(said([v(1, -11, -4), v(2, -9, -0.2)])).toEqual([
+      "Target -9 · The loudest version's level.",
+      "v2 0 · Loudest version: plays as uploaded.",
+      "v1 2 · Raised to the target.",
+    ]);
   });
 
-  test("the master's own headroom can set the target too", () => {
-    // v1 −10 LUFS, peak −4 → can reach −7; v2 −12 LUFS, peak −2 → can reach −11. T = −11.
-    expect(matchGains([v(1, -10, -4), v(2, -12, -2)]).gains).toEqual({ v1: -1, v2: 1 });
+  test("a quieter version with some room: raised by all of it, and the louder one lowered to meet it", () => {
+    expect(said([v(1, -11, -1.7), v(2, -9, -0.2)])).toEqual([
+      "Target -10.3 · As loud as v1 can be raised before its peak passes −1 dBFS.",
+      "v2 -1.3 · Lowered to meet v1, which has only 0.7 dB of headroom.",
+      "v1 0.7 · Raised by all its headroom: its peak now sits at −1.0 dBFS.",
+    ]);
   });
 
-  test("no version peaks over −1 dBFS after its gain", () => {
-    const vs = [v(1, -9.7, -0.3), v(2, -14.2, -1.8), v(3, -11.1, -4.4)];
-    const { gains } = matchGains(vs);
-    for (const x of vs) expect(x.sample_peak_dbfs! + gains![x.id]).toBeLessThanOrEqual(-1 + 0.05);
-    // and they all land on the same loudness
-    const levels = vs.map((x) => x.integrated_lufs! + gains![x.id]);
-    for (const l of levels) expect(l).toBeCloseTo(levels[0], 1);
+  test("a quieter version with no room (peak above −1 dBFS) plays as uploaded and the louder one comes down to it", () => {
+    expect(said([v(1, -11, -0.4), v(2, -9, -0.2)])).toEqual([
+      "Target -11 · v1's level: it already peaks above −1 dBFS, so it can't be raised.",
+      "v2 -2 · Lowered to meet v1, which has no headroom.",
+      "v1 0 · Plays as uploaded: no headroom to raise it.",
+    ]);
   });
 
-  test("a very quiet version lowers the target for every version instead of being boosted past +12 dB", () => {
-    // v2 at −40 LUFS with huge headroom (peak −30) would want +29 dB. Capped at +12: T = −28, so v1 comes down 18.
+  test("a peak at exactly −1 dBFS has no room either, and the target line says 'at'", () => {
+    expect(said([v(1, -11, -1), v(2, -9, -0.2)])[0]).toBe("Target -11 · v1's level: it already peaks at −1 dBFS, so it can't be raised.");
+  });
+
+  test("a peak over 0 dBFS (float WAV) counts as no room, not negative room", () => {
+    expect(matchGains([v(1, -11, 2.5), v(2, -9, -0.2)]).gains).toEqual({ v1: 0, v2: -2 });
+  });
+
+  test("a very quiet version is raised only +12 dB, and the louder one is lowered to meet it", () => {
+    expect(said([v(1, -24, -16), v(2, -9, -0.2)])).toEqual([
+      "Target -12 · v1 raised by the most we boost, +12 dB.",
+      "v2 -3 · Lowered to meet v1, which can be raised only +12 dB.",
+      "v1 12 · Raised by the most we boost.",
+    ]);
+  });
+
+  test("a boost that would need more than +12 dB with even more headroom stops at +12", () => {
     const { gains } = matchGains([v(1, -10, -1), v(2, -40, -30)]);
     expect(gains).toEqual({ v1: -18, v2: 12 });
-    expect(Math.max(...Object.values(gains!))).toBeLessThanOrEqual(12);
   });
 
-  test("identical versions get 0 dB when there's no headroom, and never −0", () => {
-    const { gains } = matchGains([v(1, -9, -1), v(2, -9, -1)]);
+  test("a version whose headroom is exactly 12 dB is called capped, not 'all its headroom'", () => {
+    expect(said([v(1, -25, -13), v(2, -9, -0.2)]).slice(1)).toEqual([
+      "v2 -4 · Lowered to meet v1, which can be raised only +12 dB.",
+      "v1 12 · Raised by the most we boost.",
+    ]);
+  });
+
+  test("a quieter version whose headroom exactly reaches the loudest: raised by all of it, nothing lowered", () => {
+    expect(said([v(1, -11, -3), v(2, -9, -0.2)])).toEqual([
+      "Target -9 · The loudest version's level.",
+      "v2 0 · Loudest version: plays as uploaded.",
+      "v1 2 · Raised by all its headroom: its peak now sits at −1.0 dBFS.",
+    ]);
+  });
+
+  test("same loudness: nothing changes, never −0", () => {
+    const { gains } = matchGains([v(1, -9, -1), v(2, -9, -0.2)]);
     expect(gains).toEqual({ v1: 0, v2: 0 });
     expect(Object.is(gains!.v1, -0)).toBe(false);
+    expect(said([v(1, -9, -1), v(2, -9, -0.2)])).toEqual([
+      "Target -9 · Every version is already this loud.",
+      "v2 0 · Already at the target.",
+      "v1 0 · Already at the target.",
+    ]);
   });
 
-  test("gains are rounded to 0.1 dB", () => {
-    expect(matchGains([v(1, -12.34, -3.21), v(2, -9.87, -0.55)]).gains).toEqual({ v1: 2, v2: -0.4 }); // T = −10.32: +2.02 and −0.45
+  test("two versions tied for loudest both stay at 0 dB", () => {
+    expect(said([v(1, -12, -4), v(2, -9, -0.5), v(3, -9, -0.2)])).toEqual([
+      "Target -9 · The loudest version's level.",
+      "v3 0 · Loudest version: plays as uploaded.",
+      "v2 0 · Loudest version: plays as uploaded.",
+      "v1 3 · Raised by all its headroom: its peak now sits at −1.0 dBFS.",
+    ]);
+  });
+
+  test("3+ versions: the version holding the target down is named, the middle one can be raised or lowered", () => {
+    // v1 −14 peak −4 (room 3 → −11); v2 −12 peak −6 (room 5 → −7); v3 −8 peak −0.1 (no room).
+    expect(said([v(1, -14, -4), v(2, -12, -6), v(3, -8, -0.1)])).toEqual([
+      "Target -11 · As loud as v1 can be raised before its peak passes −1 dBFS.",
+      "v3 -3 · Lowered to meet v1, which has only 3.0 dB of headroom.",
+      "v2 1 · Raised to the target.",
+      "v1 3 · Raised by all its headroom: its peak now sits at −1.0 dBFS.",
+    ]);
+    // v2 louder than the target, v1 still the limit: v2 is lowered too.
+    expect(said([v(1, -14, -4), v(2, -10, -6), v(3, -8, -0.1)]).slice(1)).toEqual([
+      "v3 -3 · Lowered to meet v1, which has only 3.0 dB of headroom.",
+      "v2 -1 · Lowered to meet v1, which has only 3.0 dB of headroom.",
+      "v1 3 · Raised by all its headroom: its peak now sits at −1.0 dBFS.",
+    ]);
+  });
+
+  test("when two versions hold the target down equally, the oldest is named", () => {
+    expect(said([v(1, -11, -0.4), v(2, -11, -0.6), v(3, -9, -0.2)])[0]).toBe(
+      "Target -11 · v1's level: it already peaks above −1 dBFS, so it can't be raised.",
+    );
+  });
+
+  test("properties: the loudest is never raised, no boost passes −1 dBFS or +12 dB, nobody is lowered below the target", () => {
+    const sets = [
+      [v(1, -9.7, -0.3), v(2, -14.2, -1.8), v(3, -11.1, -4.4)],
+      [v(1, -16, -3), v(2, -8, -0.1)],
+      [v(1, -30, -20), v(2, -6, 0.4), v(3, -18.5, -9.9), v(4, -12, -1.2)],
+    ];
+    for (const vs of sets) {
+      const { gains, match } = matchGains(vs);
+      const loudest = Math.max(...vs.map((x) => x.integrated_lufs!));
+      for (const x of vs) {
+        const g = gains![x.id];
+        if (g > 0) {
+          expect(x.sample_peak_dbfs! + g).toBeLessThanOrEqual(-1 + 1e-9);
+          expect(g).toBeLessThanOrEqual(12);
+        }
+        if (x.integrated_lufs === loudest) expect(g).toBeLessThanOrEqual(0);
+        // Every version lands on the target.
+        expect(x.integrated_lufs! + g).toBeCloseTo(match!.target, 5);
+        expect(match!.versions[x.id].gain).toBe(g);
+      }
+      expect(match!.target).toBeLessThanOrEqual(loudest);
+    }
+  });
+
+  test("gains come out in exact 0.1 dB steps, with no float noise", () => {
+    // v1 −12.3 peak −3.2 → room 2.2, reach −10.1; v2 −9.9 peak −0.6, no room. T = −10.1.
+    expect(matchGains([v(1, -12.3, -3.2), v(2, -9.9, -0.6)]).gains).toEqual({ v1: 2.2, v2: -0.2 });
+    // Unrounded input (never stored, ADR 0010) is rounded to 0.1 first.
+    expect(matchGains([v(1, -12.34, -3.21), v(2, -9.87, -0.61)]).gains).toEqual({ v1: 2.2, v2: -0.2 });
   });
 
   test("one version: no matching, nothing unmeasured", () => {
-    expect(matchGains([v(1, -10, -1)])).toEqual({ gains: null, unmeasured: [], silent: [] });
-    expect(matchGains([])).toEqual({ gains: null, unmeasured: [], silent: [] });
+    expect(matchGains([v(1, -10, -1)])).toEqual({ gains: null, match: null, unmeasured: [], silent: [] });
+    expect(matchGains([])).toEqual({ gains: null, match: null, unmeasured: [], silent: [] });
   });
 
   test("one unmeasured version turns matching off for the whole song and is named", () => {
-    expect(matchGains([v(1, null, null), v(2, -9, -1), v(3, -10, -2)])).toEqual({ gains: null, unmeasured: [1], silent: [] });
+    expect(matchGains([v(1, null, null), v(2, -9, -1), v(3, -10, -2)])).toEqual({ gains: null, match: null, unmeasured: [1], silent: [] });
     // Loudness without a peak can't be stored (CHECK) but counts as unmeasured.
-    expect(matchGains([v(3, -9, null), v(1, null, null), v(2, -9, -1)])).toEqual({ gains: null, unmeasured: [1, 3], silent: [] });
+    expect(matchGains([v(3, -9, null), v(1, null, null), v(2, -9, -1)])).toEqual({ gains: null, match: null, unmeasured: [1, 3], silent: [] });
   });
 
   test("a silent version (a peak but no integrated loudness) turns matching off and is named as silent, not unmeasured", () => {
-    expect(matchGains([v(2, null, -60), v(1, -9, -1)])).toEqual({ gains: null, unmeasured: [], silent: [2] });
-    expect(matchGains([v(3, null, -120), v(1, null, null), v(2, -9, -1)])).toEqual({ gains: null, unmeasured: [1], silent: [3] });
+    expect(matchGains([v(2, null, -60), v(1, -9, -1)])).toEqual({ gains: null, match: null, unmeasured: [], silent: [2] });
+    expect(matchGains([v(3, null, -120), v(1, null, null), v(2, -9, -1)])).toEqual({ gains: null, match: null, unmeasured: [1], silent: [3] });
   });
 
   test("a non-finite number counts as unmeasured", () => {
@@ -258,7 +363,7 @@ test.describe("matchGains", () => {
   });
 
   test("a one-version song with no measurement names it (the studio note shows nothing then: no matching to turn off)", () => {
-    expect(matchGains([v(1, null, null)])).toEqual({ gains: null, unmeasured: [1], silent: [] });
+    expect(matchGains([v(1, null, null)])).toEqual({ gains: null, match: null, unmeasured: [1], silent: [] });
   });
 });
 
@@ -288,4 +393,11 @@ test("unmeasuredNote names the versions keeping matching off", () => {
   expect(note([1], [3])).toBe(
     "Loudness matching is off for this song: v1 has no loudness measurement. v3 is silent or too short to measure.",
   );
+});
+
+test("formatLevel: one decimal, real minus sign, no −0.0", () => {
+  expect(formatLevel(-10.32)).toBe("−10.3");
+  expect(formatLevel(-0.04)).toBe("0.0");
+  expect(formatLevel(2.5)).toBe("2.5");
+  expect(formatLevel(0)).toBe("0.0");
 });

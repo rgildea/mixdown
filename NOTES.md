@@ -1869,3 +1869,18 @@ story template. Left out: #295 data saver, #226 facelift, #190, #191.
   showed "Check your connection" (fixed with the bytes probe above); 401/404 say reload, not retry;
   the resting bar colour now also applies to a waveform created after the failure.
 - **Not verified:** a real codec failure in Firefox or Safari (E2E simulates it in Chromium with unreadable bytes); a real phone.
+
+### 2026-11-30: #310 loudness-match rule and panel
+- **Asked (Ryan):** "Do 310 first" (ahead of the #105 stretch): the loudest version plays at 0 dB, quieter ones are
+  raised within their headroom (peak at or under −1 dBFS, at most +12 dB), and only if that isn't enough are the louder
+  ones lowered; show the target, LUFS-I, peak, gain and reason in a panel (mockup A, PR #312), clients included.
+- **Built:** `matchGains` with the new rule, doing its sums in tenths of a dB so "raised by all its headroom" and "at the
+  target" are exact; it returns the target, what set it and a reason per version, in the wording of frame 310-a-cases.
+  A new `Popover` design-system component; the readout beside the switch is now its trigger (a button can't sit inside
+  the switch, so they're two buttons side by side). The review link sends each version's LUFS-I and sample peak.
+  ADR 0010 amended.
+- **Decided along the way:** the footnote also says "not true peak" and names BS.1770-4 (Ryan's rule that labels name
+  the measure); the column headers carry the full measure in an `abbr` title. When two versions hold the target down
+  equally, the oldest is named. A peak at exactly −1 dBFS says "peaks at", not "above".
+- **Not verified:** Firefox, Safari and a real phone (the cloud session has Chromium only; installing Firefox or WebKit
+  was refused by the network).

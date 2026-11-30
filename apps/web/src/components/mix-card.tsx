@@ -37,9 +37,9 @@ export function MixCard({
   /** Start the playhead here (`?t=`). */
   startMs?: number | null;
 }) {
-  // Loudness matching (#91): computed here on the server from every version's numbers, so the client's page gets
-  // each version's gain but not its LUFS and peak.
-  const { gains, unmeasured, silent } = matchGains(
+  // Loudness matching (#91, #310): computed here on the server from every version's numbers. Clients get the same
+  // panel as the studio (target, each version's LUFS-I, sample peak, gain and reason), so they get the numbers too.
+  const { gains, match, unmeasured, silent } = matchGains(
     versions.map((v) => ({
       id: v.id,
       version_number: v.version_number,
@@ -65,8 +65,9 @@ export function MixCard({
         duration_ms: v.duration_ms,
         peaks: v.peaks,
         loudness: v.loudness,
-        // Engineer-facing numbers (#114): left out of the client's page payload.
-        ...(canSetCurrent && { integrated_lufs: v.integrated_lufs ?? null, sample_peak_dbfs: v.sample_peak_dbfs ?? null }),
+        // Measured loudness (#114): the studio's line under the name, and the match panel for everyone (#310).
+        integrated_lufs: v.integrated_lufs ?? null,
+        sample_peak_dbfs: v.sample_peak_dbfs ?? null,
         // What's playing (#227): the tag. The clip count is the studio's (the client sees the tag only).
         mime_type: v.mime_type,
         playback_kind: v.playback_kind ?? null,
@@ -78,6 +79,7 @@ export function MixCard({
       }))}
       // Studio only: which versions keep matching off. Needs 2+ versions to matter.
       unmeasured={canSetCurrent && versions.length > 1 ? { unmeasured, silent } : undefined}
+      match={match}
       initialVersionId={initialVersionId}
       currentVersionId={currentVersionId}
       canSetCurrent={canSetCurrent}

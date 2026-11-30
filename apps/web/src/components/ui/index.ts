@@ -8,6 +8,7 @@ export { Field } from "./field";
 export { Input } from "./input";
 export { Menu, type MenuItem } from "./menu";
 export { PageHeader } from "./page-header";
+export { Popover } from "./popover";
 export { Wordmark } from "./wordmark";
 export { Switch } from "./switch";
 export { Tag, tagClasses, type TagTone } from "./tag";

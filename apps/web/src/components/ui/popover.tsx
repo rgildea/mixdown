@@ -1,0 +1,120 @@
+"use client";
+
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { cx } from "./cx";
+
+/**
+ * A panel of details behind a small button (#310: the loudness match readout). The trigger is a button with
+ * `aria-expanded`; a click, tap, Enter or Space opens the panel, and Esc, a click outside or a second press closes it
+ * (Esc returns focus to the trigger). The panel is a non-modal `dialog` named by `label`, so a screen reader announces
+ * it, and Tab moves into it.
+ *
+ * Menu look (`surface-raised`, `line-strong` ring, `shadow-popover`). It's `position: fixed`, placed from the trigger,
+ * so it floats over the player and never changes its height (#311), and a container that clips its overflow can't
+ * cut it off. It opens below the trigger and right-aligned to it, kept inside the page gutter, or above when
+ * there's no room below; it follows on scroll and resize.
+ */
+export function Popover({
+  label,
+  trigger,
+  children,
+  triggerClassName,
+  panelClassName,
+  "aria-label": ariaLabel,
+  "data-testid": testId,
+}: {
+  /** The panel's accessible name. */
+  label: string;
+  /** The trigger's content. */
+  trigger: ReactNode;
+  children: ReactNode;
+  triggerClassName?: string;
+  /** The panel's width and inner layout. */
+  panelClassName?: string;
+  /** The trigger's accessible name, when its text alone doesn't say what it opens (it must contain that text). */
+  "aria-label"?: string;
+  "data-testid"?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLSpanElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState<CSSProperties>({ visibility: "hidden" });
+  const id = useId();
+
+  // Place the panel against the trigger before it paints, and again on scroll or resize.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const put = () => {
+      const t = triggerRef.current?.getBoundingClientRect();
+      const p = panelRef.current;
+      if (!t || !p) return;
+      const gap = 6;
+      const h = p.offsetHeight;
+      const below = t.bottom + gap + h <= window.innerHeight - 8 || t.top - gap - h < 8;
+      const vw = document.documentElement.clientWidth;
+      // Right-aligned to the trigger, but kept 16 px (the page gutter) inside the viewport on both sides.
+      const right = Math.max(16, Math.min(vw - t.right, vw - 16 - p.offsetWidth));
+      setPlace({ top: below ? t.bottom + gap : t.top - gap - h, right });
+    };
+    put();
+    window.addEventListener("scroll", put, true);
+    window.addEventListener("resize", put);
+    return () => {
+      window.removeEventListener("scroll", put, true);
+      window.removeEventListener("resize", put);
+      setPlace({ visibility: "hidden" });
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      // Back to the trigger when focus was on it or inside the panel (not when it was somewhere else on the page).
+      if (rootRef.current?.contains(document.activeElement)) triggerRef.current?.focus();
+    };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+
+  return (
+    <span ref={rootRef} className="relative inline-flex">
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        aria-label={ariaLabel}
+        data-testid={testId}
+        onClick={() => setOpen((o) => !o)}
+        className={cx("cursor-pointer", triggerClassName)}
+      >
+        {trigger}
+      </button>
+      {open && (
+        <div
+          ref={panelRef}
+          id={id}
+          role="dialog"
+          aria-label={label}
+          style={place}
+          className={cx(
+            "fixed z-50 max-w-[calc(100vw-2rem)] rounded-card bg-surface-raised text-sm font-normal whitespace-normal text-muted shadow-popover ring-1 ring-line-strong",
+            panelClassName,
+          )}
+        >
+          {children}
+        </div>
+      )}
+    </span>
+  );
+}

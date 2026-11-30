@@ -25,6 +25,9 @@ export function sineWav(seconds: number, dbfs: number): Buffer {
 
 export const mixRegion = (page: Page) => page.getByRole("region", { name: "Mix" });
 export const matchSwitch = (page: Page) => page.getByRole("switch", { name: /Match loudness/ });
+/** The gain beside the switch: a button that opens the match panel (#310). */
+export const matchReadout = (page: Page) => page.getByTestId("match-readout");
+export const matchPanel = (page: Page) => page.getByRole("dialog", { name: "Loudness match" });
 /** A single's Upload button and its upload's status sit in its player (#246). */
 export const versionPanel = mixRegion;
 
