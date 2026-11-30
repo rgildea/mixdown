@@ -314,7 +314,8 @@ test("the player doesn't move between the current version, an older one and one 
   for (const width of [1100, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await choose(page, 2); // current, no waveform
-    await expect(page.getByTestId("waveform-missing")).toHaveText("No waveform for this version");
+    // Its bytes aren't audio, so it can't play either: the message sits in the empty well, which keeps its height (#38).
+    await expect(page.getByTestId("waveform-missing").getByTestId("playback-problem")).toBeVisible();
     const top = await audioTop();
     await choose(page, 1); // older, so Make current shows
     // A phone drops the version number, which is beside it already; the name is what's shown (#311).
@@ -337,7 +338,7 @@ test("uploading a new version while an older one is open switches to the new one
   await expect(page).toHaveURL(new RegExp(`/projects/[0-9a-f-]{36}\\?song=${songId}$`));
 });
 
-test("a version that can't be loaded leaves the one that's playing on screen", async ({ page }) => {
+test("a version whose URL can't be signed says so in its own player, and Try again loads it (#38)", async ({ page }) => {
   await songWithV1(page); // 4 s
   await uploadVersion(page, 2, "second mix.wav", 6);
   await expect(mixRegion(page)).toContainText("second mix.wav", { timeout: 30_000 });
@@ -345,23 +346,28 @@ test("a version that can't be loaded leaves the one that's playing on screen", a
   await seekTo(page, 5);
   await page.getByLabel("Comment", { exact: true }).focus(); // a draft at 0:05, past v1's end
   await expect(page.getByTestId("draft-pin")).toHaveAttribute("data-at-ms", /^5\d{3}$/);
+  await page.locator("audio").evaluate((a: HTMLAudioElement) => a.play());
   await page.route("**/api/mixes/*/playback", (route) => route.fulfill({ status: 500, body: "{}" }));
   await choose(page, 1);
-  await expect(page.getByText("Couldn't load v1. Try again.")).toBeVisible();
-  await expect(page.getByTestId("draft-pin")).toHaveAttribute("data-at-ms", /^5\d{3}$/); // not clamped: v2 never stopped
-  await page.getByLabel("Comment", { exact: true }).press("Escape");
-  await expect(picker(page)).toHaveAccessibleName(/^Mix version: v2\b/);
-  await expect(mixRegion(page)).toContainText("second mix.wav");
-  await expect(page).toHaveURL(/[?&]v=2$/);
+  const problem = mixRegion(page).getByTestId("playback-problem");
+  await expect(problem).toContainText("Couldn't load v1.");
+  await expect(problem).toContainText("Check your connection, then try again.");
+  // The picker stays on the version picked, and nothing plays under the message: play and seek are off.
+  await expect(picker(page)).toHaveAccessibleName(/^Mix version: v1\b/);
+  await expect(mixRegion(page)).toContainText("first mix.wav");
+  await expect(page).toHaveURL(/[?&]v=1$/);
+  await expect.poll(async () => (await audioState(page)).paused).toBe(true);
+  await expect(page.getByTestId("player-controls")).toHaveAttribute("inert", "");
+  await expect(page.getByTestId("draft-pin")).toHaveAttribute("data-at-ms", /^5\d{3}$/); // not clamped: v1 never played
 
   await page.unroute("**/api/mixes/*/playback");
-  await choose(page, 1);
-  await expect(mixRegion(page)).toContainText("first mix.wav");
+  await problem.getByRole("button", { name: "Try again" }).click();
+  await expect(problem).toHaveCount(0);
   await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(4, 0);
-  await expect(page.getByText("Couldn't load v1. Try again.")).toHaveCount(0);
+  await expect(page.getByTestId("player-controls")).not.toHaveAttribute("inert", /.*/);
 });
 
-/** On v1 at 0:03, clicks v2 (its audio held by `hold`) then v3 (whose URL can't be signed): back on a loading v2. */
+/** On v1 at 0:03, clicks v2 (its audio held by `hold`) then v3 (whose URL can't be signed): v3 says it couldn't load. */
 async function quickSwitchThatFails(page: Page, hold: (route: Route) => Promise<void>) {
   await songWithV1(page); // 4 s
   await uploadVersion(page, 2, "second mix.wav", 6);
@@ -378,22 +384,28 @@ async function quickSwitchThatFails(page: Page, hold: (route: Route) => Promise<
   await signedV2;
   await page.route("**/api/mixes/*/playback", (route) => route.fulfill({ status: 500, body: "{}" }));
   await choose(page, 3);
-  await expect(page.getByText("Couldn't load v3. Try again.")).toBeVisible();
-  await expect(picker(page)).toHaveAccessibleName(/^Mix version: v2\b/);
+  await expect(mixRegion(page).getByTestId("playback-problem")).toContainText("Couldn't load v3.");
+  await expect(picker(page)).toHaveAccessibleName(/^Mix version: v3\b/);
 }
 
-test("a quick second switch that fails, then the first's audio fails too: the listener is told", async ({ page }) => {
+test("a quick second switch that fails keeps its message when the first's audio fails too (#38)", async ({ page }) => {
   let release!: () => void;
   const held = new Promise<void>((r) => (release = r));
+  let aborted = false;
   await quickSwitchThatFails(page, async (route) => {
     await held;
+    aborted = true;
     await route.abort("connectionreset");
   });
   release();
-  await expect(page.getByText("Couldn't load the audio. Reload the page to keep listening.")).toBeVisible();
+  await expect.poll(() => aborted).toBe(true);
+  await page.waitForTimeout(500);
+  // v2 is off screen: its failure doesn't replace what v3's player says.
+  await expect(mixRegion(page).getByTestId("playback-problem")).toContainText("Couldn't load v3.");
+  await expect(picker(page)).toHaveAccessibleName(/^Mix version: v3\b/);
 });
 
-test("a quick second switch that fails goes back to the first, which still finishes loading", async ({ page }) => {
+test("after a quick second switch fails, the first still finishes loading and plays from the same spot", async ({ page }) => {
   let release!: () => void;
   const held = new Promise<void>((r) => (release = r));
   await quickSwitchThatFails(page, async (route) => {
@@ -401,7 +413,10 @@ test("a quick second switch that fails goes back to the first, which still finis
     await route.fallback();
   });
 
-  release(); // v2's audio arrives: it plays from v1's spot and Post works again
+  release(); // v2's audio arrives meanwhile, held for when the listener goes back to it
+  await page.unroute("**/api/mixes/*/playback");
+  await choose(page, 2);
+  await expect(mixRegion(page).getByTestId("playback-problem")).toHaveCount(0);
   await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(6, 0);
   await expect.poll(async () => (await audioState(page)).at).toBeCloseTo(3, 0);
   await page.getByLabel("Comment", { exact: true }).fill("After the race");
@@ -485,7 +500,7 @@ test("switching while playing has no gap and the playhead stays put; a version h
   const v2El = await page.locator("audio").elementHandle();
 
   let signs = 0;
-  page.on("request", (r) => /\/api\/mixes\/[0-9a-f-]{36}\/playback$/.test(r.url()) && signs++);
+  page.on("request", (r) => /\/api\/mixes\/[0-9a-f-]{36}\/playback(\?|$)/.test(r.url()) && signs++);
   // Switch to v1, a version the page hasn't loaded: v2 plays on until v1 is ready at the same time.
   await startSampling(page);
   await choose(page, 1);

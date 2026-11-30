@@ -1,0 +1,114 @@
+// When a version can't play (#38): what went wrong, and what the player says about it (mockup 38-a). Pure, so
+// unit/playback-problem-rules.spec.ts covers every cause; playback-deck.ts decides when, this decides what.
+
+/**
+ * Why a version can't play.
+ * - `network`: the audio or its URL couldn't be fetched (offline, a failed or refused signing request). A retry can help.
+ * - `missing`: storage has no file for it (the playback route's existence check answered 410).
+ * - `format`: the file is there, on a fresh URL, but this browser can't decode it.
+ */
+export type PlaybackProblem = "network" | "missing" | "format";
+
+/** The playback route's answer when its existence check (`?check=1`) finds no file in storage. */
+export const MISSING_STATUS = 410;
+
+// HTMLMediaElement's MediaError codes (HTML spec). Spelled out here so the rules don't need a browser.
+export const MEDIA_ERR_ABORTED = 1;
+export const MEDIA_ERR_NETWORK = 2;
+export const MEDIA_ERR_DECODE = 3;
+export const MEDIA_ERR_SRC_NOT_SUPPORTED = 4;
+
+/**
+ * A failed request for a signed URL: `status` is the response's, or null when the request itself failed (offline).
+ * Only a 410 from the existence check means the file is missing; anything else is worth trying again.
+ */
+export function problemFromSigning(status: number | null): PlaybackProblem {
+  return status === MISSING_STATUS ? "missing" : "network";
+}
+
+/**
+ * True when an element's error can't be told apart without asking storage: browsers report a 404 (and an expired URL's
+ * 403) as SRC_NOT_SUPPORTED, the same code as a format they can't play, and some report a truncated file as DECODE.
+ * Network and abort errors are already clear (and unknown codes are treated as network: a retry is harmless).
+ */
+export function needsCheck(code: number | null | undefined): boolean {
+  return code === MEDIA_ERR_SRC_NOT_SUPPORTED || code === MEDIA_ERR_DECODE;
+}
+
+/**
+ * An element's error, given what the existence check answered for a `needsCheck` code (its status, null if it failed)
+ * and what the browser says of the version's type (`canPlayType`: "", "maybe" or "probably"). With the file there on a
+ * fresh URL, it's the format when the browser couldn't decode it or says it can't play the type; a browser that says
+ * it can, refusing the source anyway, is more likely refused by storage (an expired or bad signature): worth a retry.
+ */
+export function problemFromMediaError(code: number | null | undefined, checkStatus: number | null, canPlay = ""): PlaybackProblem {
+  if (!needsCheck(code)) return "network";
+  if (checkStatus === MISSING_STATUS) return "missing";
+  if (checkStatus === null || checkStatus < 200 || checkStatus >= 300) return "network";
+  return code === MEDIA_ERR_DECODE || canPlay === "" ? "format" : "network";
+}
+
+/**
+ * What a browser that can't play a version can't play, in the listener's words: the format it's served in (an AIFF
+ * plays from its FLAC copy, ADR 0021; an M4A is AAC in an MP4 box). Null for a type we don't store.
+ */
+export function playedFormatName(mimeType: string): string | null {
+  switch (mimeType) {
+    case "audio/wav":
+      return "WAV";
+    case "audio/flac":
+    case "audio/aiff":
+      return "FLAC";
+    case "audio/mpeg":
+      return "MP3";
+    case "audio/aac":
+    case "audio/mp4":
+      return "AAC";
+    default:
+      return null;
+  }
+}
+
+export type PlaybackMessage = {
+  /** The line beside the warning icon, inside the waveform well. */
+  headline: string;
+  /** The second line: what to do about it. */
+  detail: string;
+  /** Show Try again: only where a retry could help (mockup 38-a). */
+  retry: boolean;
+};
+
+/**
+ * The words for a problem (approved mockup 38-a). `studio` is the studio's own project page, which can fix a missing
+ * file; the client is told who can.
+ */
+export function playbackMessage(
+  problem: PlaybackProblem,
+  v: { versionNumber: number; mimeType: string; studio: boolean },
+): PlaybackMessage {
+  const n = `v${v.versionNumber}`;
+  switch (problem) {
+    case "missing":
+      return v.studio
+        ? {
+            headline: `${n}'s file is missing.`,
+            detail: `Upload this mix again as a new version, then delete ${n} in Manage versions.`,
+            retry: false,
+          }
+        : {
+            headline: `${n} can't be played right now.`,
+            detail: "Its file is missing. Ask the studio to upload it again; other versions still play.",
+            retry: false,
+          };
+    case "format": {
+      const format = playedFormatName(v.mimeType);
+      return {
+        headline: format ? `This browser can't play ${format}.` : `This browser can't play ${n}.`,
+        detail: "Open this page in Chrome or Safari to listen. You can still read and leave comments.",
+        retry: false,
+      };
+    }
+    case "network":
+      return { headline: `Couldn't load ${n}.`, detail: "Check your connection, then try again.", retry: true };
+  }
+}

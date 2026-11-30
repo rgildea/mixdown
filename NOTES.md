@@ -1845,3 +1845,18 @@ story template. Left out: #295 data saver, #226 facelift, #190, #191.
   insert-only rule moved into `claim_version_number`, with pgTAP proving a legacy row still renames and reorders (those tests fail with the NOT VALID CHECK put back). The
   docs said "32-bit integer" where the tooltip says "32-bit".
 - **Not verified:** Safari, Firefox and a real phone's tap (Playwright's Chromium only).
+
+### 2026-11-30: #38 can't-play message
+- **Asked (Ryan):** "Go" on #38: mockup A (the message inside the waveform well over faded bars, Try again only where a
+  retry helps), approved 2026-11-29.
+- **Built:** `playback-problem-rules.ts` (a failure sorted into network, missing or format, and the approved words for
+  each, studio and client), the deck's `problem` and `retry()`, and the message in the well (`WaveformPlayer`); the
+  native controls stay in place, faded and `inert`. The playback route takes `?check=1` and answers 410 when the
+  file isn't in storage, asked only after a failure, so plays and switches cost no extra storage request.
+- **Decided:** on a phone the second line stays inside the well too, so the player never changes height (Ryan, decision
+  card, over the mockup's line below the well; #311). A failed switch now stays on the version picked and shows its
+  message there (the mockup's "replaces today's text"), pausing what was playing; before, it went back to the old one.
+  "Format" needs storage to confirm the file and the browser to fail to decode it or to say it can't play the type
+  (`canPlayType`); a browser that says it can but refuses the source is told "Couldn't load", with Try again.
+- **Not verified:** a real codec failure in Firefox or Safari (E2E simulates it in Chromium with `canPlayType` and
+  unreadable bytes); a real phone.

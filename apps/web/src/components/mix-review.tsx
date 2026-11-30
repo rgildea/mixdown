@@ -7,6 +7,7 @@ import { usePlaybackDeck } from "@/components/use-playback-deck";
 import { VersionSwitcher } from "@/components/version-switcher";
 import { formatBytes } from "@/lib/upload-rules";
 import { clipNote, playbackLabel } from "@/lib/playback-label-rules";
+import { playbackMessage } from "@/lib/playback-problem-rules";
 import { escapeHtml } from "@/lib/deck-rules";
 import { formatDuration } from "@/lib/waveform-rules";
 import { formatGainDb, formatLoudnessStats, unmeasuredNote } from "@/lib/loudness-rules";
@@ -187,12 +188,11 @@ export function MixReview({
       `<audio controls preload="metadata" crossorigin="anonymous" class="w-full" src="${escapeHtml(audioUrl)}" aria-label="${escapeHtml(label)}">` +
       "Your browser can&#39;t play this file.</audio>",
   );
-  const [switchError, setSwitchError] = useState<string | null>(null);
   const { deck, snapshot } = usePlaybackDeck(slotRef, initialVersionId, mix.id, {
-    onSwitchFailed(heldId) {
-      const failedVersion = mix.version_number;
-      showVersion(heldId);
-      setSwitchError(`Couldn't load v${failedVersion}. Try again.`);
+    canPlay(id) {
+      const type = versions.find((v) => v.id === id)?.mime_type;
+      // An AIFF plays its FLAC copy (ADR 0021).
+      return type ? document.createElement("audio").canPlayType(type === "audio/aiff" ? "audio/flac" : type) : "";
     },
     // An open draft keeps its time, but not past the end of a shorter version (PR #140 review). Only once the
     // switch has worked: a failed one goes back to where the listener was.
@@ -210,8 +210,15 @@ export function MixReview({
     audio?.setAttribute("aria-label", label);
   }, [audio, label]);
   const loaded = snapshot?.loaded ?? initialVersionId;
-  const audioFailed = snapshot?.failed ?? false;
-  const switching = loaded !== mix.id;
+  // The version on screen can't play (#38): a failed first load, signing request or switch, a missing file, or a format
+  // this browser can't decode. Its message shows in the player; comments still work.
+  const problem = snapshot?.problem?.versionId === mix.id ? snapshot.problem.kind : null;
+  const message = problem
+    ? playbackMessage(problem, { versionNumber: mix.version_number, mimeType: mix.mime_type, studio: canSetCurrent })
+    : null;
+  // Posting waits while a switch is on its way (a draft's time is the audible version's), but not on a version that
+  // can't play: nothing is on its way, and its comments are still open.
+  const switching = loaded !== mix.id && !problem;
   // Loudness matching (#91): on by default where it applies, remembered per browser. Each version's element plays at
   // its own gain, so a switch changes level only when the new audio starts.
   const matchApplies = versions.length > 1 && versions.every((v) => typeof v.gain_db === "number");
@@ -345,7 +352,6 @@ export function MixReview({
   }
 
   function switchTo(id: string) {
-    setSwitchError(null);
     setCurrentError(null);
     showVersion(id);
   }
@@ -536,9 +542,19 @@ export function MixReview({
             const c = comments.find((x) => x.id === id);
             if (c) select(c);
           }}
+          problem={
+            message && {
+              headline: message.headline,
+              detail: message.detail,
+              // Secondary: Post comment stays the view's one primary (mockup 38-a).
+              action: message.retry ? (
+                <Button size="sm" onClick={() => deck?.retry()} className="shrink-0">
+                  Try again
+                </Button>
+              ) : undefined,
+            }
+          }
         />
-        {switchError && <ErrorText>{switchError}</ErrorText>}
-        {audioFailed && <ErrorText>Couldn&apos;t load the audio. Reload the page to keep listening.</ErrorText>}
 
         <form
           aria-label="New comment"

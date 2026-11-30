@@ -284,23 +284,32 @@ test("audio that fails to load (an expired or refused URL) gets a fresh URL and 
   expect(refusals).toBeGreaterThan(1);
   await audio.evaluate((a: HTMLAudioElement) => a.play());
   await expect.poll(() => audioTime(client)).toBeGreaterThan(0.5);
-  await expect(client.getByText("Couldn't load the audio")).toHaveCount(0);
+  await expect(client.getByTestId("playback-problem")).toHaveCount(0);
 
   await ctx.close();
 });
 
-test("if a fresh audio URL fails too, the player says to reload instead of retrying (#72)", async ({ page, browser }) => {
+test("if a fresh audio URL fails too, the player says so instead of retrying, and Try again loads it (#72, #38)", async ({ page, browser }) => {
   const { sharePath } = await engineerShares(page, `Refused twice ${Date.now()}`);
   let refusals = 0;
   let resigns = 0;
   const { ctx, client } = await clientListens(browser, sharePath, async (p) => {
-    p.on("request", (r) => /\/playback$/.test(r.url()) && resigns++);
+    p.on("request", (r) => /\/playback(\?|$)/.test(r.url()) && resigns++);
     await p.route(/127\.0\.0\.1:55340\//, (route) => (refusals++, route.fulfill({ status: 403, body: "expired" })));
   });
-  await expect(client.getByText("Couldn't load the audio. Reload the page to keep listening.")).toBeVisible();
+  const problem = client.getByTestId("playback-problem");
+  // The file exists (the re-sign checked) and the browser can play WAV: storage refused it, so a retry may help.
+  await expect(problem).toContainText("Couldn't load v1.");
+  await expect(problem).toContainText("Check your connection, then try again.");
   await client.waitForTimeout(1000);
   expect(resigns).toBe(1);
   expect(refusals).toBe(2); // the page's URL, then the fresh one: no loop
+
+  await client.unroute(/127\.0\.0\.1:55340\//);
+  await problem.getByRole("button", { name: "Try again" }).click();
+  await expect(problem).toHaveCount(0);
+  await expect.poll(() => client.locator("audio").evaluate((a: HTMLAudioElement) => a.duration)).toBeCloseTo(100, 0);
+  expect(resigns).toBe(2); // re-signed in place: no page reload
   await ctx.close();
 });
 
