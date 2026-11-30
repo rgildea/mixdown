@@ -1884,3 +1884,22 @@ story template. Left out: #295 data saver, #226 facelift, #190, #191.
   equally, the oldest is named. A peak at exactly −1 dBFS says "peaks at", not "above".
 - **Not verified:** Firefox, Safari and a real phone (the cloud session has Chromium only; installing Firefox or WebKit
   was refused by the network).
+
+### 2026-11-30: #105 the listen page on a phone (Sprint 7 stretch)
+- **Asked (Ryan):** "start the next story", then "we've jammed a lot into the player card and it definitely looks messy
+  and poorly formatted on mobile". #105 was `ready` without a mockup, so the session audited the page at 320–390 px
+  first (the picker poked out of the card at 320 px, the version name showed twice and cut off, Match and the review
+  sheet's verdicts were 18–22 px tall) and drew two options: A, tidy rows and keep the browser's audio bar; B, our own
+  transport (the transport row of #226). Ryan picked B.
+- **Built:** a `Transport` (Previous / Play / Next, the time, Mute and volume, Match loudness beside them), the waveform
+  as the keyboard's seek slider, lock-screen controls via Media Session, Previous / Next track that keeps playing, the
+  listener's volume in the playback deck (through loudness matching's fade node once Web Audio routes the element). On a
+  phone: the picker spans the top row, the version's name shows once, a single's Upload is its menu's first item, targets
+  are 32 px or more. A Playwright "phone" project (iPhone 13 profile in Chromium).
+- **Decided along the way:** the phone page gutter is now 16 px (it was 24; every phone mockup draws 16), because Match
+  didn't fit beside Previous / Play / Next at 390 px otherwise. Previous / Next are 36 px on a phone, Play stays 44.
+  Below ~375 px Match wraps to its own line; its readout keeps one width, so that depends on the screen, never the version.
+- **Ryan checked:** on an iPhone (iOS 27.2.1) playback keeps going with the screen locked.
+- **AI got wrong:** the first mockup render lost its styles (a missing `</style>`), and the first build put the
+  can't-play message's Try again inside the `aria-disabled` seek slider, which disabled it (E2E caught both).
+- **Not verified:** a real phone with this build (Safari's lock-screen controls, Next autoplaying on iOS), Firefox.
