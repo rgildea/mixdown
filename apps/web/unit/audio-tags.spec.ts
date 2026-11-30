@@ -279,7 +279,7 @@ test.describe("WAV (RIFF INFO and ID3 chunk)", () => {
       ["INAM", latin1("Plain ASCII")],
       ["IART", latin1("Café")], // 0xE9: Windows-1252 only (not UTF-8, not Shift-JIS)
       ["IPRD", utf8("Café")], // valid UTF-8, so UTF-8 wins over Windows-1252 "CafÃ©"
-      ["IGNR", Buffer.from("8365835883678367", "hex")], // Shift-JIS "テスト" or Windows-1252 "ƒeƒXƒg": left out
+      ["IGNR", Buffer.from("836583588367", "hex")], // Shift-JIS "テスト" or Windows-1252 "ƒeƒXƒg": left out
     ]);
     expect(await read(wav(wavFmt(), info, data))).toEqual({ title: "Plain ASCII", artist: "Café", album: "Café" });
   });
@@ -348,10 +348,12 @@ test.describe("riffInfoText: RIFF INFO declares no encoding", () => {
   test("valid UTF-8 wins over its Windows-1252 reading (RG, 2026-11-30)", () => {
     expect(riffInfoText(utf8("Björk"))).toBe("Björk"); // not "BjÃ¶rk"
     expect(riffInfoText(utf8("東京 Sigur Rós"))).toBe("東京 Sigur Rós");
+    // Valid UTF-8 that reads as a control character falls back: Windows-1252 "AÂ…" (Shift-JIS can't end on 0x85).
+    expect(riffInfoText(Buffer.from([0x41, 0xc2, 0x85]))).toBe("A\u00c2\u2026");
   });
 
   test("bytes that aren't UTF-8 and read as different text in Windows-1252 and Shift-JIS are left out", () => {
-    expect(riffInfoText(Buffer.from("8365835883678367", "hex"))).toBeUndefined(); // Shift-JIS テスト or "ƒeƒXƒgƒg"
+    expect(riffInfoText(Buffer.from("836583588367", "hex"))).toBeUndefined(); // Shift-JIS テスト or "ƒeƒXƒg"
   });
 
   test("bytes no encoding reads cleanly are left out", () => {
