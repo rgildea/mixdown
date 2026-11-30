@@ -8,13 +8,14 @@ comments pinned to exact timestamps on the waveform and approve versions.
 timestamped comments → I see those comments. Anything beyond that loop waits.
 
 ## Current phase
-**Sprint 7 (due Tue Dec 1), Lossless, seamless listening (epic #306, set at the Sprint 7 kickoff 2026-11-29).**
-Goal: **a listener hears every version cleanly: they can see it's the lossless original, switch versions with no gap,
-and are told when a mix can't play; engineers can upload FLAC, AIFF, AAC and M4A.** Playback per ADR 0021 (spike #156):
-originals play as uploaded, AIFF plays from a FLAC copy made in the browser. First: one mockup pass for #227, #38 and
-#305. Stories: #159 seamless switching, #125 WAV parser tests, #24 FLAC/AAC/M4A, #305 AIFF, #227 what's-playing label,
-#38 can't-play message; stretch #105 phone. RG isn't bringing a real client in (#223) until the table stakes are in:
-Sprint 8 upload first; Sprint 9 what clients expect from a review tool (road in `docs/plan.md`).
+**Sprint 8 (due Thu Dec 3), Upload first (epic #330, set at the Sprint 8 kickoff 2026-11-30).**
+Goal: **an engineer starts from the files: drop one or more mixes and get a project with its tracks, titles and artist
+filled in from the files.** First: one mockup pass for #328, #253 and #329. Stories: #327 tag reader (pure module, no UI;
+can run alongside the mockups), #328 drop files to start a project, #253 show tags and prefill, #329 drop files on a
+project page. Tags are read in the browser and not stored (no migration, no ADR). RG isn't bringing a real client in
+(#223) until Sprint 9 (what clients expect from a review tool) is in; Sprint 10 is a placeholder for the private beta
+(#145) (road in `docs/plan.md`).
+Sprint 7 (lossless, seamless listening, epic #306) closed 2026-11-30, a day early: every story shipped, stretch too.
 Sprint 6 (organise projects, epic #263) closed 2026-11-29: every story shipped, plus ADR 0021.
 Sprint 5 (projects and approvals, epic #198) closed 2026-11-27: every story shipped, both stretches too.
 Sprint 4 (comments work fully on production, preview databases) closed 2026-11-24; Weeks 1–3 are done. Check-ins in
