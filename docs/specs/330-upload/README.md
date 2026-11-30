@@ -2,7 +2,8 @@
 
 Control room mockups for the Sprint 8 mockup pass (epic #330), both themes, desktop and phone. `mock.html` renders
 every frame (`?theme=dark|light`); each PNG is one frame, named `<story>-<option>-<view>-<theme>.png`. Status:
-**proposed, waiting for RG's pick.** Nothing here is approved until RG says so on the issues.
+**approved: option A for all three (RG, 2026-11-30, "Option A for all mockups").** The B frames stay for the record.
+The drop on a Projects-page row (`328-drop-a-row`) is built in #329, which owns adding files to an existing project.
 
 ## #328 Drop files to start a project
 - **Drop target A (recommended)** (`328-drop-a-*`, reworked from RG's idea 2026-11-30): the Projects page works like a
