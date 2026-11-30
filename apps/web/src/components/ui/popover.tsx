@@ -6,13 +6,14 @@ import { cx } from "./cx";
 /**
  * A panel of details behind a small button (#310: the loudness match readout). The trigger is a button with
  * `aria-expanded`; a click, tap, Enter or Space opens the panel, and Esc, a click outside or a second press closes it
- * (Esc returns focus to the trigger). The panel is a non-modal `dialog` named by `label`, so a screen reader announces
- * it, and Tab moves into it.
+ * (Esc returns focus to the trigger). The panel is a non-modal `dialog` named by `label`, right after the trigger in the
+ * DOM, so a screen reader's reading order reaches it next. Its content is read, not focused: nothing in it takes focus.
  *
  * Menu look (`surface-raised`, `line-strong` ring, `shadow-popover`). It's `position: fixed`, placed from the trigger,
  * so it floats over the player and never changes its height (#311), and a container that clips its overflow can't
  * cut it off. It opens below the trigger and right-aligned to it, kept inside the page gutter, or above when
- * there's no room below; it follows on scroll and resize.
+ * there's no room below; it follows on scroll and resize. Where it fits neither way (a short window, a phone in landscape)
+ * it goes on the roomier side, capped to it, and scrolls inside.
  */
 export function Popover({
   label,
@@ -50,12 +51,18 @@ export function Popover({
       const p = panelRef.current;
       if (!t || !p) return;
       const gap = 6;
-      const h = p.offsetHeight;
-      const below = t.bottom + gap + h <= window.innerHeight - 8 || t.top - gap - h < 8;
+      // Its full height, even while capped (it scrolls inside then).
+      const h = p.scrollHeight;
+      const roomBelow = window.innerHeight - 8 - (t.bottom + gap);
+      const roomAbove = t.top - gap - 8;
+      // Below if it fits, else above if it fits there, else on the roomier side, capped to it, scrolling inside.
+      const below = h <= roomBelow || (h > roomAbove && roomBelow >= roomAbove);
+      const room = below ? roomBelow : roomAbove;
+      const shown = Math.min(h, room);
       const vw = document.documentElement.clientWidth;
       // Right-aligned to the trigger, but kept 16 px (the page gutter) inside the viewport on both sides.
       const right = Math.max(16, Math.min(vw - t.right, vw - 16 - p.offsetWidth));
-      setPlace({ top: below ? t.bottom + gap : t.top - gap - h, right });
+      setPlace({ top: below ? t.bottom + gap : t.top - gap - shown, right, maxHeight: room });
     };
     put();
     window.addEventListener("scroll", put, true);
@@ -108,7 +115,7 @@ export function Popover({
           aria-label={label}
           style={place}
           className={cx(
-            "fixed z-50 max-w-[calc(100vw-2rem)] rounded-card bg-surface-raised text-sm font-normal whitespace-normal text-muted shadow-popover ring-1 ring-line-strong",
+            "fixed z-50 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-card bg-surface-raised text-sm font-normal whitespace-normal text-muted shadow-popover ring-1 ring-line-strong",
             panelClassName,
           )}
         >

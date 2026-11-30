@@ -121,6 +121,17 @@ test("the readout opens a panel over the player with the target and each version
   await expect(matchReadout(page)).toContainText("real level");
   await matchReadout(page).click();
   await expect(panel).toContainText("Off: every version plays as uploaded.");
+  await page.keyboard.press("Escape");
+
+  // A phone in landscape: too short for the panel above or below, so it's capped to the window and scrolls inside.
+  await page.setViewportSize({ width: 667, height: 375 });
+  await matchReadout(page).scrollIntoViewIfNeeded();
+  await matchReadout(page).click();
+  const box = (await panel.boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(375);
+  const footnote = panel.getByText(/stop at \+12 dB/);
+  await footnote.scrollIntoViewIfNeeded();
+  await expect(footnote).toBeInViewport();
 });
 
 test("one version: no switch, no Web Audio graph, and it still plays with crossorigin set", async ({ page }) => {

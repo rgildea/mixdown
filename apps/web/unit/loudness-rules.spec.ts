@@ -306,9 +306,21 @@ test.describe("matchGains", () => {
   });
 
   test("when two versions hold the target down equally, the oldest is named", () => {
-    expect(said([v(1, -11, -0.4), v(2, -11, -0.6), v(3, -9, -0.2)])[0]).toBe(
+    expect(said([v(1, -11, -0.4), v(2, -11, -0.6), v(3, -9, -0.2)])).toEqual([
       "Target -11 · v1's level: it already peaks above −1 dBFS, so it can't be raised.",
-    );
+      "v3 -2 · Lowered to meet v1, which has no headroom.",
+      "v2 0 · Plays as uploaded: no headroom to raise it.",
+      "v1 0 · Plays as uploaded: no headroom to raise it.",
+    ]);
+  });
+
+  test("a version already at a target another version holds down, with headroom of its own, is 'already at the target'", () => {
+    expect(said([v(1, -11, -0.4), v(2, -11, -5), v(3, -9, -0.2)])).toEqual([
+      "Target -11 · v1's level: it already peaks above −1 dBFS, so it can't be raised.",
+      "v3 -2 · Lowered to meet v1, which has no headroom.",
+      "v2 0 · Already at the target.",
+      "v1 0 · Plays as uploaded: no headroom to raise it.",
+    ]);
   });
 
   test("properties: the loudest is never raised, no boost passes −1 dBFS or +12 dB, nobody is lowered below the target", () => {
