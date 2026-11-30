@@ -122,10 +122,12 @@ test("reordering tracks saves in the background: no page refresh, and the mix ke
   await audio.evaluate((a: HTMLAudioElement) => a.play());
   await expect.poll(async () => (await state()).paused).toBe(false);
   const before = await state();
-  // Anything that re-renders the page from the server (a refresh) would show up as an RSC request.
+  // Anything that re-renders the page from the server (a refresh) would show up as an RSC request. A link prefetch
+  // (a production build prefetches a link, e.g. Add track, when it scrolls into view) is one too, but isn't a refresh.
   const refreshes: string[] = [];
   page.on("request", (r) => {
-    if (r.headers()["rsc"] === "1") refreshes.push(r.url());
+    const h = r.headers();
+    if (h["rsc"] === "1" && h["next-router-prefetch"] !== "1") refreshes.push(r.url());
   });
   const put = page.waitForResponse((r) => r.url().includes(`/api/projects/${projectId}/order`) && r.request().method() === "PUT");
   await page.getByRole("button", { name: "Move Closer" }).focus();

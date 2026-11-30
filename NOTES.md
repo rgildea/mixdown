@@ -1751,13 +1751,26 @@ story template. Left out: #295 data saver, #226 facelift, #190, #191.
 - **Not verified:** iOS Safari and Android Chrome (no devices here). iOS may refuse to start an element the listener never
   pressed play on; the deck then falls back to the old one-element swap (gap, but it plays). Needs RG's phone check.
 
+### 2026-11-29: player jumps when switching versions (#311)
+- **Asked (Ryan):** switching to a non-current version adds "Make vN current", which grows the file row and pushes the
+  player down; keep the player's height as stable as possible across its states. Before/after screenshots first (RG OK'd),
+  plus fix the loudness note's wording for a version the browser couldn't scan, in the same PR.
+- **AI got wrong:** the first proposal only covered the file row and the no-waveform well. The new E2E test found a third
+  jump on phones: the picker's width (each version's name, the Current tag) decided whether the toolbar wrapped. On
+  a phone the picker now has its own line and the gain label has one width. The button's "Make <span>v1</span> current"
+  also picked up the Button's flex gap between words until wrapped in one span.
+- **Decided:** file row keeps the button's height; phones say "Make current" (accessible name unchanged); a version with
+  no waveform gets an empty well of the same height; the unmeasured note says "has no loudness measurement" (a pre-#114
+  upload and an unscannable file look the same). Playback errors under the player stay until #38 moves them into the well.
+
 ### 2026-11-29: #125 WAV header parser unit tests
 - **Asked (Ryan):** pick up the next Sprint 7 story (#310 last). #125 is next in the kickoff order; a chore, no UI.
 - **Built:** `readWavFormat` (and its `WavFormat` type) exported from `src/lib/scan-audio.ts`, no behaviour change.
   `unit/read-wav-format.spec.ts` builds WAVs chunk by chunk and covers fmt after bext/LIST/JUNK, odd-sized chunks and their
   pad byte, long fmt chunks, chunks after data, 8/16/24/32-bit int, 32/64-bit float, WAVE_FORMAT_EXTENSIBLE (PCM, float,
-  compressed, cut short), streamed/oversized data sizes, partial last frames, and 21 headers it must refuse (non-RIFF,
+  compressed, cut short), streamed/oversized data sizes, partial last frames, a data chunk shorter than one frame, and 22 headers it must refuse (non-RIFF,
   RIFX, AVI, truncated, data before fmt, ADPCM, bad block align, 0 channels/rate…).
 - **Checked the tests can fail:** removing the pad byte, the EXTENSIBLE lookup, the data-before-fmt check, the streamed
   size-0 rule, the frame trim, the block-align check or the rate check each fails at least one test.
-- **AI got wrong:** nothing found.
+- **AI got wrong:** the first doc comment said the parser returns null for anything scanWav can't read, but a data
+  chunk shorter than one frame comes back with dataBytes 0 (the Claude review's one low); comment fixed and a test added.
