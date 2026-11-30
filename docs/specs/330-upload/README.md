@@ -44,7 +44,9 @@ every frame (`?theme=dark|light`); each PNG is one frame, named `<story>-<option
 1. **DECIDED (RG, 2026-11-30): track number tags when every file has one, else file names.** **Order with track number tags:** sort by the track number tag when every file has one, else by file name
    (shown in `253-a`). The kickoff said file-name order; #253 says track numbers prefill the order.
 2. **DECIDED (RG, 2026-11-30): drop the number.** **File-name titles lose a leading track number:** "01 Headlights.wav"
-   becomes "Headlights" (also "01 - ", "01_", "01."); the last extension is removed as before. Tag titles stay as stored.
+   becomes "Headlights". Stripped only when the number is zero-padded ("01 ", "007 ") or followed by "-", "_" or "."
+   ("1 - ", "12_", "3. "), so titles that start with a number survive ("7 Rings", "99 Luftballons"). The last extension is
+   removed as before. Tag titles stay as stored.
 3. **DECIDED (RG, 2026-11-30): amber is fine, recorded as an exception in `docs/design-system.md`.** **"Drop for v3" uses the amber primary style** while a drag is over the row: for a moment that's a second amber
    button beside Add track. The alternative is a secondary button with an amber edge.
 4. **DECIDED (RG, 2026-11-30): title tag only.** **Tags when adding to an existing project** (Add track, drops on a project page): the frames use only the title tag.
