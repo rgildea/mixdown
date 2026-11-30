@@ -24,7 +24,19 @@ import { StudioOnly } from "@/components/studio-only";
 import { createProject, createTrack } from "../actions";
 import { moveItem, parseTitle, trackCount, trackHref, trackNumber } from "@/lib/project-rules";
 import { ACCEPT_ATTR, formatBytes, FORMATS_TEXT, MAX_UPLOAD_BYTES } from "@/lib/upload-rules";
-import { addFiles, leftOutReason, titleFromFileName, uploadSummary, type QueueState } from "@/lib/track-file-rules";
+import { addFiles, leftOutReason, uploadSummary, type QueueState } from "@/lib/track-file-rules";
+import { readAudioTags, type AudioTags } from "@/lib/audio-tags";
+import {
+  byTrackNumber,
+  displayedTitle,
+  foundList,
+  projectArtistFromTags,
+  projectTitleFromTags,
+  tagList,
+  trackNumberFromTag,
+  type TagLine,
+} from "@/lib/tag-rules";
+import { TagDisclosure, TagListBox, TitleTagChip } from "@/components/tag-list";
 
 /**
  * New project (#199), started from the files (#328, mockup A): drop or pick one or more mixes and each becomes a track,
@@ -32,14 +44,72 @@ import { addFiles, leftOutReason, titleFromFileName, uploadSummary, type QueueSt
  * then Title, Artist (shown to clients) and Client (studio only). One file is a single: no list, and the track takes the
  * project's title, filled from the file name. Creating makes the project and all its tracks, then uploads the files one
  * at a time in order, each with its own progress and Try again (`UploadQueue`). With no file it opens the empty project.
+ *
+ * Tags (#253, mockup A): each file's tags are read as it's added. A title tag replaces the file-name title, typed text
+ * replaces both, and clearing a title brings the tag (else the file name) back (`displayedTitle`). Each row says where
+ * its title came from and opens its tag list in place. Several files are put in track number order when every one has
+ * a track number tag. The project title and artist are filled from the tags only when every file agrees; otherwise the
+ * hint lists what the files say. Nothing typed is ever overwritten. Tags are only shown here, never stored (#335).
  */
 
-type Row = { key: string; file: File; name: string; size: number; lastModified: number; title: string; note: string | null };
+type Row = {
+  key: string;
+  file: File;
+  name: string;
+  size: number;
+  lastModified: number;
+  tags: AudioTags;
+  lines: TagLine[];
+  /** What the engineer typed in the title field, or null to show the title tag or file name. */
+  typed: string | null;
+  open: boolean;
+  note: string | null;
+};
+/** How the track list is ordered, for its legend: by tags, by file name, or as the engineer arranged it. */
+type Order = "track-number" | "file-name" | "engineer";
+/** A project field: what the engineer typed, or null to show what the tags fill in. */
+type Typed = string | null;
 type Track = { songId: string | null; title: string; file: File };
 type Created = { projectId: string; title: string; artist: string; tracks: Track[] };
 type Failure = { message: string; retryable: boolean };
 
 let nextKey = 0;
+
+/** A track's title as shown and created: typed text, else its title tag, else its file name. */
+const rowTitle = (r: Row) => displayedTitle(r.name, r.tags.title, r.typed).title;
+
+const TITLE_HINT = "The single or album name your client sees.";
+const ARTIST_HINT = "Shown to your client.";
+
+/**
+ * The project Title and Artist fields: what was typed, else what the files' tags fill in, with a hint saying where a
+ * value came from or, when the files disagree, what they say (mockups 253-a, 253-a-mixed). One file is a single: its
+ * title is the track's (title tag, else file name). Several: the album tag they share. Artist: the album artist tag
+ * they share, else the artist tag. With no tags at all there's nothing to say beyond the usual hint (253-a-notags).
+ */
+function projectFields(rows: Row[], title: Typed, artist: Typed) {
+  const n = rows.length;
+  const tags = rows.map((r) => r.tags);
+  let t = { value: "", hint: TITLE_HINT };
+  if (n === 1) {
+    const d = displayedTitle(rows[0].name, rows[0].tags.title, null);
+    t = { value: d.title, hint: `${d.source === "tag" ? "From the file's title tag." : "From the file name."} ${TITLE_HINT}` };
+  } else if (n > 1) {
+    const p = projectTitleFromTags(tags);
+    if (p.kind === "agreed") t = { value: p.value, hint: `From the album tag, the same on all ${n} files.` };
+    else if (p.kind === "disagree") t.hint = `${TITLE_HINT} The files don't share an album tag.`;
+  }
+  let a = { value: "", hint: ARTIST_HINT };
+  if (n > 0) {
+    const p = projectArtistFromTags(tags);
+    if (p.kind === "agreed") a = { value: p.value, hint: `From the ${p.tag} tag${n > 1 ? `, the same on all ${n} files` : ""}. ${ARTIST_HINT}` };
+    else if (p.kind === "disagree") a.hint = `${ARTIST_HINT} The files name different artists: ${foundList(p.found)}.`;
+  }
+  return {
+    title: title === null ? t : { value: title, hint: TITLE_HINT },
+    artist: artist === null ? a : { value: artist, hint: ARTIST_HINT },
+  };
+}
 
 export function NewProjectForm() {
   const router = useRouter();
@@ -49,13 +119,11 @@ export function NewProjectForm() {
   // Read synchronously by the handlers (after awaits), so each has a ref beside its state.
   const [rows, setRowsState] = useState<Row[]>([]);
   const rowsRef = useRef(rows);
-  // `prefill`: the title as last filled from a file name, so it can follow the file until the engineer types.
-  const [title, setTitleState] = useState({ value: "", prefill: null as string | null });
-  const titleRef = useRef(title);
-  const setTitle = (t: typeof title) => {
-    titleRef.current = t;
-    setTitleState(t);
-  };
+  const [order, setOrder] = useState<Order>("file-name");
+  const orderRef = useRef(order);
+  // The project title and artist the engineer typed; until then (null) they follow the files (`projectFields`).
+  const [title, setTitle] = useState<Typed>(null);
+  const [artist, setArtist] = useState<Typed>(null);
 
   const [leftOut, setLeftOut] = useState<{ name: string; reason: string }[]>([]);
   const [checking, setChecking] = useState(0);
@@ -67,6 +135,7 @@ export function NewProjectForm() {
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const sensors = useReorderSensors();
 
+  const fields = projectFields(rows, title, artist);
   const locked = saving || created !== null;
   // Leaving while the tracks are being made would leave a part-made project that Try again can't finish.
   useUnloadWarning(saving);
@@ -74,16 +143,11 @@ export function NewProjectForm() {
   function setRows(next: Row[]) {
     rowsRef.current = next;
     setRowsState(next);
-    // One file fills the project title from its name, until the engineer types their own; removing it clears it again.
-    const t = titleRef.current;
-    const untouched = t.value.trim() === "" || t.value === t.prefill;
-    if (next.length === 1 && untouched) {
-      const fromFile = titleFromFileName(next[0].name);
-      setTitle({ value: fromFile, prefill: fromFile });
-    } else if (next.length !== 1 && t.prefill !== null && t.value === t.prefill) {
-      // No file, or several (an album is named by the engineer, mockup 328-form-a): a title still from a file goes.
-      setTitle({ value: "", prefill: null });
-    }
+  }
+
+  function arrange(o: Order) {
+    orderRef.current = o;
+    setOrder(o);
   }
 
   async function add(files: File[]) {
@@ -92,24 +156,39 @@ export function NewProjectForm() {
     const checked = await Promise.all(
       files.map(async (file) => {
         const err = await checkPickedFile(file);
-        return { file, err, note: err ? null : await pickNote(file) };
+        if (err) return { file, err, note: null, tags: {} };
+        const [note, tags] = await Promise.all([pickNote(file), readAudioTags(file)]);
+        return { file, err, note, tags };
       }),
     );
     setChecking((n) => n - 1);
     setLeftOut(checked.flatMap((c) => (c.err ? [{ name: c.file.name, reason: leftOutReason(c.err) }] : [])));
     const fresh: Row[] = checked
       .filter((c) => !c.err)
-      .map(({ file, note }) => ({
+      .map(({ file, note, tags }) => ({
         key: `f${nextKey++}`,
         file,
         name: file.name,
         size: file.size,
         lastModified: file.lastModified,
-        title: titleFromFileName(file.name),
+        tags,
+        lines: tagList(tags),
+        typed: null,
+        open: false,
         note,
       }));
-    setRows(addFiles(rowsRef.current, fresh));
+    if (fresh.length === 0) return;
+    const before = rowsRef.current;
+    const list = addFiles(before, fresh);
+    // Track number order when every file has a track number tag (RG, 2026-11-30), unless the engineer has arranged them.
+    const numbered = orderRef.current === "engineer" ? null : byTrackNumber(list);
+    if (numbered) arrange("track-number");
+    else if (before.length > 0 && orderRef.current === "track-number") arrange("engineer"); // new ones after, by name
+    else if (before.length === 0) arrange("file-name");
+    setRows(numbered ?? list);
   }
+
+  const updateRow = (key: string, change: Partial<Row>) => setRows(rowsRef.current.map((x) => (x.key === key ? { ...x, ...change } : x)));
 
   // Files dropped on the Projects page arrive with the page (#328); this page takes drops too.
   useEffect(() => {
@@ -126,6 +205,7 @@ export function NewProjectForm() {
     const from = list.findIndex((r) => r.key === active.id);
     const to = over ? list.findIndex((r) => r.key === over.id) : -1;
     if (from < 0 || to < 0 || from === to) return;
+    arrange("engineer");
     setRows(moveItem(list, from, to));
   }
 
@@ -137,21 +217,22 @@ export function NewProjectForm() {
     let c = created;
     if (!c) {
       const list = rowsRef.current;
-      const projectTitle = titleRef.current.value;
+      const projectTitle = fields.title.value;
+      const titles = list.map(rowTitle);
       // Each track's title is checked before anything is made, so a bad one can still be fixed.
       if (list.length > 1) {
-        const bad = list.findIndex((r) => !parseTitle(r.title).ok);
+        const bad = titles.findIndex((t) => !parseTitle(t).ok);
         if (bad >= 0) return setError({ message: `Track ${trackNumber(bad)}: the title must be 1–200 characters.`, retryable: false });
       }
       setSaving(true);
-      const artist = String(form.get("artist") ?? "");
+      const artist = fields.artist.value;
       const p = await callAction(() => createProject({ title: projectTitle, artist, clientName: String(form.get("client_name") ?? "") }));
       if (!p.ok) {
         setSaving(false);
         return setError({ message: p.error, retryable: p.retryable });
       }
       // A single's track takes the project's title (#199); several keep their own.
-      const tracks = list.map((r) => ({ songId: null, title: list.length === 1 ? projectTitle.trim() : r.title.trim(), file: r.file }));
+      const tracks = list.map((r, i) => ({ songId: null, title: list.length === 1 ? projectTitle.trim() : titles[i].trim(), file: r.file }));
       c = { projectId: p.projectId, title: projectTitle.trim(), artist: artist.trim(), tracks };
       setCreated(c);
     } else setSaving(true);
@@ -192,7 +273,16 @@ export function NewProjectForm() {
   const pick = () => fileInput.current?.click();
   const dragLabel = drag ? filesLabel(drag.count) : "";
   const active = activeKey ? rows.find((r) => r.key === activeKey) : undefined;
-  const fromFile = single !== null && title.prefill !== null && title.value === title.prefill;
+  const anyTags = rows.some((r) => r.lines.length > 0);
+  const someNumbered = rows.some((r) => trackNumberFromTag(r.tags.trackNumber) !== null);
+  const legend =
+    order === "track-number" ? "ordered by their track number tags" : order === "file-name" && anyTags ? "ordered by file name" : null;
+  const listHint =
+    n > 1 && !anyTags
+      ? "No tags in these files. Titles come from the file names."
+      : order === "file-name" && someNumbered
+        ? "Not every file has a track number tag, so they're in file-name order."
+        : null;
 
   return (
     <main className="flex flex-col gap-6">
@@ -219,7 +309,11 @@ export function NewProjectForm() {
         {n > 1 ? (
           <fieldset disabled={locked} className="flex flex-col gap-1">
             <legend className="mb-1 text-sm font-medium">
-              Tracks<span className="font-normal text-subtle"> · {n} files, one track per file</span>
+              Tracks
+              <span className="font-normal text-subtle">
+                {" "}
+                · {n} files{legend ? `, ${legend}` : ""}
+              </span>
             </legend>
             <DndContext
               sensors={sensors}
@@ -227,7 +321,10 @@ export function NewProjectForm() {
               modifiers={reorderModifiers}
               accessibility={{
                 announcements: reorderAnnouncements(
-                  (id) => rows.find((r) => r.key === id)?.title || "the track",
+                  (id) => {
+                    const r = rows.find((x) => x.key === id);
+                    return (r && rowTitle(r)) || "the track";
+                  },
                   (id) => trackNumber(Math.max(0, rows.findIndex((r) => r.key === id))),
                   trackNumber(n - 1),
                 ),
@@ -247,7 +344,11 @@ export function NewProjectForm() {
                         number={trackNumber(i)}
                         busy={locked}
                         helpId={helpId}
-                        onTitle={(value) => setRows(rowsRef.current.map((x) => (x.key === r.key ? { ...x, title: value } : x)))}
+                        anyTags={anyTags}
+                        onTitle={(value) => updateRow(r.key, { typed: value })}
+                        // Cleared: back to the title tag, else the file name (RG, 2026-11-27).
+                        onTitleBlur={() => r.typed !== null && r.typed.trim() === "" && updateRow(r.key, { typed: null })}
+                        onToggle={() => updateRow(r.key, { open: !r.open })}
                         onRemove={() => setRows(rowsRef.current.filter((x) => x.key !== r.key))}
                       />
                     ))}
@@ -277,11 +378,12 @@ export function NewProjectForm() {
                       <GripIcon />
                     </span>
                     <span className="w-6 font-mono text-sm text-subtle">{trackNumber(rows.indexOf(active))}</span>
-                    <span className="min-w-0 flex-1 truncate font-medium">{active.title}</span>
+                    <span className="min-w-0 flex-1 truncate font-medium">{rowTitle(active)}</span>
                   </div>
                 ) : null}
               </DragOverlay>
             </DndContext>
+            {listHint && <p className="text-xs text-subtle">{listHint}</p>}
             <p id={helpId} className="sr-only">
               Drag to change the running order, or press Space, then the arrow keys, then Space again.
             </p>
@@ -328,6 +430,7 @@ export function NewProjectForm() {
               )}
             </fieldset>
             {single?.note && <p className="text-xs text-muted">{single.note}</p>}
+            {single && single.lines.length > 0 && <TagListBox lines={single.lines} label={`Tags in ${single.name}`} />}
           </Field>
         )}
 
@@ -344,22 +447,21 @@ export function NewProjectForm() {
         )}
 
         <fieldset disabled={locked} className="flex flex-col gap-4">
-          <Field
-            label="Title"
-            htmlFor="title"
-            hint={fromFile ? "From the file name. The single or album name your client sees." : "The single or album name your client sees."}
-          >
+          <Field label="Title" htmlFor="title" hint={fields.title.hint}>
             <Input
               id="title"
               name="title"
               required
               maxLength={200}
-              value={title.value}
-              onChange={(e) => setTitle({ value: e.currentTarget.value, prefill: title.prefill })}
+              value={fields.title.value}
+              onChange={(e) => setTitle(e.currentTarget.value)}
+              // Cleared: back to what the files say (the title tag or file name, or the shared album tag).
+              onBlur={() => title !== null && title.trim() === "" && setTitle(null)}
             />
           </Field>
-          <Field label="Artist" htmlFor="artist" optional hint="Shown to your client.">
-            <Input id="artist" name="artist" maxLength={200} />
+          <Field label="Artist" htmlFor="artist" optional hint={fields.artist.hint}>
+            {/* Not restored when cleared: no artist is a fine answer for an optional field. */}
+            <Input id="artist" name="artist" maxLength={200} value={fields.artist.value} onChange={(e) => setArtist(e.currentTarget.value)} />
           </Field>
           <Field label={<>Client <StudioOnly /></>} htmlFor="client_name" optional hint="For your studio only. Clients never see it.">
             <Input id="client_name" name="client_name" maxLength={200} />
@@ -395,25 +497,37 @@ export function NewProjectForm() {
   );
 }
 
-/** A file in the New project track list: grip, number, editable title, file name and size, and × to remove it. */
+/**
+ * A file in the New project track list: grip, number, editable title, then file name and size, where the title came
+ * from ("Title tag") and its tags, which open in place (mockup 253-a), and × to remove it. When no file in the list has
+ * tags, a row says nothing about tags (253-a-notags): the line under the list does.
+ */
 function FileRow({
   row: r,
   number,
   busy,
   helpId,
+  anyTags,
   onTitle,
+  onTitleBlur,
+  onToggle,
   onRemove,
 }: {
   row: Row;
   number: string;
   busy: boolean;
   helpId: string;
+  anyTags: boolean;
   onTitle: (value: string) => void;
+  onTitleBlur: () => void;
+  onToggle: () => void;
   onRemove: () => void;
 }) {
   const sortable = useSortable({ id: r.key });
   const { setNodeRef, transform, transition, isDragging } = sortable;
   const style: CSSProperties = { transform: CSS.Translate.toString(transform), transition };
+  const shown = displayedTitle(r.name, r.tags.title, r.typed);
+  const tagsId = `${r.key}-tags`;
   return (
     <li
       ref={setNodeRef}
@@ -421,13 +535,37 @@ function FileRow({
       aria-label={r.name}
       className={cx("flex items-start gap-3 border-t border-line px-4 py-3 first:border-t-0 max-sm:gap-2 max-sm:px-3", isDragging && slotClass)}
     >
-      <DragHandle label={`Move ${r.title || r.name}`} sortable={sortable} busy={busy} lifted={isDragging} describedBy={helpId} className="mt-1" />
+      <DragHandle label={`Move ${shown.title || r.name}`} sortable={sortable} busy={busy} lifted={isDragging} describedBy={helpId} className="mt-1" />
       <span className="mt-2.5 w-6 shrink-0 font-mono text-sm text-subtle">{number}</span>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <Input aria-label={`Title of track ${number}`} value={r.title} required maxLength={200} onChange={(e) => onTitle(e.currentTarget.value)} />
-        <p className="truncate font-mono text-xs text-subtle">
-          {r.name} · {formatBytes(r.size)}
-        </p>
+        <Input
+          aria-label={`Title of track ${number}`}
+          value={r.typed ?? shown.title}
+          required
+          maxLength={200}
+          onChange={(e) => onTitle(e.currentTarget.value)}
+          onBlur={onTitleBlur}
+        />
+        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-subtle">
+          <span className="min-w-0 truncate font-mono">
+            {r.name} · {formatBytes(r.size)}
+          </span>
+          {anyTags && r.lines.length === 0 && <span>· No tags</span>}
+          {r.lines.length > 0 && (
+            <>
+              {shown.source === "tag" ? (
+                <span className="inline-flex items-center gap-1.5">
+                  · <TitleTagChip />
+                </span>
+              ) : (
+                shown.source === "file" && <span>· No title tag</span>
+              )}
+              <span aria-hidden="true">·</span>
+              <TagDisclosure count={r.lines.length} open={r.open} controls={tagsId} onToggle={onToggle} />
+            </>
+          )}
+        </div>
+        {r.open && r.lines.length > 0 && <TagListBox id={tagsId} lines={r.lines} label={`Tags in ${r.name}`} className="mt-1" />}
         {r.note && <p className="text-xs text-muted">{r.note}</p>}
       </div>
       <button

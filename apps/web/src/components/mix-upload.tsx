@@ -316,6 +316,7 @@ export function MixFileField({
   error,
   picked,
   onPick,
+  children,
 }: {
   id?: string;
   label?: ReactNode;
@@ -323,6 +324,8 @@ export function MixFileField({
   error: string | null;
   picked: { name: string; size: number } | null;
   onPick: (file: File | null, error: string | null) => void;
+  /** Shown under the picked file, inside the box (Add track: the file's tags, #253). */
+  children?: ReactNode;
 }) {
   // A float or 32-bit AIFF plays as a 24-bit preview: said on pick, from its header (#305 mockup A).
   const [note, setNote] = useState<{ file: File; text: string } | null>(null);
@@ -362,6 +365,7 @@ export function MixFileField({
         {picked && note && note.file.name === picked.name && note.file.size === picked.size && (
           <p className="text-xs text-muted">{note.text}</p>
         )}
+        {children}
       </div>
     </Field>
   );
