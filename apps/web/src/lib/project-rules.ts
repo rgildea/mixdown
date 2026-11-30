@@ -82,6 +82,19 @@ export function pickTrack(tracks: readonly { id: string; playable: boolean }[], 
 }
 
 /**
+ * The player's Previous and Next track (#105, #226): the nearest playable track (with a mix) before and after `open`, in
+ * track order, as indexes into `tracks`; null at either end, and both null on a single or when `open` isn't a track.
+ */
+export function neighbourTracks(tracks: readonly { playable: boolean }[], open: number): { prev: number | null; next: number | null } {
+  if (tracks.length < 2 || open < 0 || open >= tracks.length) return { prev: null, next: null };
+  let prev: number | null = null;
+  for (let i = open - 1; i >= 0; i--) if (tracks[i].playable) { prev = i; break; }
+  let next: number | null = null;
+  for (let i = open + 1; i < tracks.length; i++) if (tracks[i].playable) { next = i; break; }
+  return { prev, next };
+}
+
+/**
  * Which track the studio's project page selects (#246): like the client's view, `?song=<id>` names the track, but the
  * studio may select one with no mix yet (to upload its first). Unknown or missing: the first playable track, else track 1.
  * -1 only when the project has no tracks.

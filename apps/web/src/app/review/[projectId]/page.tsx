@@ -8,7 +8,7 @@ import { getCommenter, getCurrentVersionCommentCounts, getSongComments } from "@
 import { EmptyState, Wordmark } from "@/components/ui";
 import { BetaFooter } from "@/components/terms-note";
 import { currentVersion, pickVersion, playbackObjectKey } from "@/lib/version-rules";
-import { pickTrack, sortTracks, trackCount, trackNumber } from "@/lib/project-rules";
+import { neighbourTracks, pickTrack, sortTracks, trackCount, trackNumber } from "@/lib/project-rules";
 import { isUuid } from "@/lib/comment-rules";
 import { ReviewSheet } from "./review-sheet";
 import { getReviewStatus } from "@/lib/reviews";
@@ -45,6 +45,9 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   );
   const song = open === -1 ? null : tracks[open];
   const album = tracks.length > 1;
+  // The player's Previous / Next (#105): the nearest tracks with a mix, on an album.
+  const near = neighbourTracks(tracks.map((t) => ({ playable: t.mix_versions.length > 0 })), open);
+  const trackLink = (i: number | null) => (i === null ? null : { title: tracks[i].title, href: `/review/${project.id}?song=${tracks[i].id}` });
 
   // Clients see every version (ADR 0003). `?v=N` opens that one (#87), else the current version the studio picked (#90).
   const mix = song ? pickVersion(song.mix_versions, v, song.current_version_id) : null;
@@ -87,7 +90,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   );
 
   return (
-    <main className="mx-auto flex w-full max-w-shell flex-col gap-6 px-6 py-10">
+    <main className="mx-auto flex w-full max-w-shell flex-col gap-6 px-4 py-10 sm:px-6">
       <Wordmark />
       <div className="flex flex-col gap-1">
         <h1 className="text-title font-semibold">{project.title}</h1>
@@ -126,6 +129,8 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
           commenter={commenter}
           postVariant="secondary"
           between={sheet}
+          nowPlaying={{ title: song.title, artist: project.artist || project.title, album: project.title }}
+          tracks={album ? { prev: trackLink(near.prev), next: trackLink(near.next) } : undefined}
         />
       ) : (
         <>

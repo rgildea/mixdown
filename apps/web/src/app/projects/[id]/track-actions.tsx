@@ -149,7 +149,8 @@ export function TrackActionsBar(props: TrackActionsProps) {
   return (
     <>
       <div className="ml-auto flex items-center gap-1">
-        {uploadButton}
+        {/* On a phone Upload is the ⋯ menu's first item (mockup 105-b), so the version picker keeps the row. */}
+        <span className="max-sm:hidden">{uploadButton}</span>
         {menu}
       </div>
       {status && <div className="basis-full">{status}</div>}

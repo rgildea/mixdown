@@ -14,7 +14,7 @@ type Entry = {
 };
 
 export type DeckSnapshot = {
-  /** The element on screen and audible: the native controls, the waveform and the playhead follow it. */
+  /** The element audible: the transport, the waveform and the playhead follow it. */
   audio: HTMLAudioElement;
   /** The version `audio` plays. During a switch it still names the old one, so the caller can hold off posting. */
   loaded: string;
@@ -101,7 +101,7 @@ function atEnd(el: HTMLAudioElement, at: number) {
 
 /** False on iOS, where `volume` is read-only and always 1. */
 let volumeWorks: boolean | null = null;
-function canSetVolume() {
+export function canSetVolume() {
   if (volumeWorks === null) {
     const probe = document.createElement("audio");
     probe.volume = 0.5;
@@ -115,7 +115,7 @@ function canSetVolume() {
  *
  * Picking a version loads it on its own element, off screen, while the current one keeps playing. Once it has data at
  * the current time, it starts and the two cross-fade over FADE_S; then it takes the old one's place on screen (the
- * native controls, waveform and playhead follow it). Until then the old one plays on, so the playhead never shows 0:00.
+ * transport, waveform and playhead follow it). Until then the old one plays on, so the playhead never shows 0:00.
  * Going back to a version heard before reuses its element and its buffered audio: no new request unless its URL is
  * about to expire. Only the KEEP most recently heard are kept; the rest are released. Paused stays paused.
  *
@@ -152,6 +152,11 @@ export class PlaybackDeck {
   /** True while the deck moves the audible element's playhead itself, so the caller can ignore that seek. */
   restoring = false;
   private fadeNode: ((el: HTMLAudioElement) => GainNode | undefined) | null = null;
+  /** The listener's volume (#105, the transport's slider): every level the deck sets is scaled by it. */
+  private vol = 1;
+  /** When each element's running fade ends (performance.now()), so a volume change waits for it. */
+  private fadeEnds = new Map<HTMLAudioElement, number>();
+  private volumeTimer: ReturnType<typeof setTimeout> | undefined;
 
   /**
    * @param slot holds the server-rendered `<audio>` for `versionId`; switched-in elements take its place there.
@@ -196,6 +201,27 @@ export class PlaybackDeck {
     return undefined;
   }
 
+  /** The listener's volume, 0–1 (#105). */
+  get volume() {
+    return this.vol;
+  }
+
+  /**
+   * Sets the listener's volume (#105): on the audible element's fade node once it plays through Web Audio, else its
+   * `volume`. Where neither works (iOS without Web Audio, where `volume` is read-only) the phone's buttons set it.
+   */
+  setVolume(v: number) {
+    this.vol = Math.min(1, Math.max(0, v));
+    // A switch's fade-in still running (#159): let it finish, then set the new level, so the incoming version never
+    // jumps to full level while the outgoing one is still fading out.
+    const el = this.active.el;
+    const left = (this.fadeEnds.get(el) ?? 0) - performance.now();
+    if (left > 0) {
+      clearTimeout(this.volumeTimer);
+      this.volumeTimer = setTimeout(() => !this.destroyed && this.active.el === el && this.level(el, 1, 0), left + 10);
+    } else this.level(el, 1, 0);
+  }
+
   /** Set by loudness matching: an element's own fade GainNode, once it plays through Web Audio (null to stop). */
   setFadeNode(fn: ((el: HTMLAudioElement) => GainNode | undefined) | null) {
     this.fadeNode = fn;
@@ -230,6 +256,7 @@ export class PlaybackDeck {
 
   destroy() {
     this.destroyed = true;
+    clearTimeout(this.volumeTimer);
     for (const stop of this.fades.values()) stop();
     for (const e of [...this.entries.values()]) {
       // The audible one stays in the slot (React removes it with the player, which pauses it); it may be adopted again.
@@ -288,7 +315,7 @@ export class PlaybackDeck {
     // CORS on every song (ADR 0003, #91): Web Audio gets only silence from a cross-origin file fetched without it.
     el.crossOrigin = "anonymous";
     el.preload = "auto";
-    el.controls = true;
+    // No native controls: the player's own transport drives it (#105).
     el.className = this.active.el.className;
     el.textContent = "Your browser can't play this file.";
     el.src = url;
@@ -340,6 +367,7 @@ export class PlaybackDeck {
   private release(entry: Entry) {
     entry.off();
     this.fades.get(entry.el)?.();
+    this.fadeEnds.delete(entry.el);
     entry.el.pause();
     entry.el.removeAttribute("src");
     entry.el.load(); // frees its buffered audio
@@ -615,9 +643,12 @@ export class PlaybackDeck {
     return Boolean(this.fadeNode?.(el)) || canSetVolume();
   }
 
-  /** Sets an element's level now (`seconds` 0) or as a linear fade. */
-  private level(el: HTMLAudioElement, to: number, seconds: number) {
+  /** Sets an element's level now (`seconds` 0) or as a linear fade, scaled by the listener's volume (#105). */
+  private level(el: HTMLAudioElement, level: number, seconds: number) {
+    const to = level * this.vol;
     this.fades.get(el)?.();
+    if (seconds > 0) this.fadeEnds.set(el, performance.now() + seconds * 1000);
+    else this.fadeEnds.delete(el);
     const node = this.fadeNode?.(el);
     if (node) {
       const p = node.gain;

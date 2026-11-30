@@ -1,6 +1,6 @@
 // Project rules (ADR 0017, #199).
 import { expect, test } from "@playwright/test";
-import { REORDER_STALE, clientLinkPhrase, lastUpdated, moveItem, parseArchive, parseProjectDetails, parseTrackOrder, reorderTracksOutcome, parseTitle, pickStudioTrack, pickTrack, sortTracks, trackHref, trackCount, trackNumber } from "../src/lib/project-rules";
+import { REORDER_STALE, clientLinkPhrase, lastUpdated, moveItem, neighbourTracks, parseArchive, parseProjectDetails, parseTrackOrder, reorderTracksOutcome, parseTitle, pickStudioTrack, pickTrack, sortTracks, trackHref, trackCount, trackNumber } from "../src/lib/project-rules";
 
 test("parseTitle: 1–200 characters once trimmed", () => {
   expect(parseTitle("  Night drive ")).toEqual({ ok: true, value: "Night drive" });
@@ -200,4 +200,19 @@ test("reorderTracksOutcome: not allowed, stale list, other errors (#261)", () =>
   expect(reorderTracksOutcome({ code: "22023" })).toEqual({ status: 409, body: { ok: false, error: REORDER_STALE } });
   expect(reorderTracksOutcome({ code: "XX000" }).status).toBe(500);
   expect(reorderTracksOutcome({}).status).toBe(500);
+});
+
+test("neighbourTracks: the nearest playable track either side, skipping tracks with no mix (#105)", () => {
+  const t = (...p: boolean[]) => p.map((playable) => ({ playable }));
+  expect(neighbourTracks(t(true, true, true), 1)).toEqual({ prev: 0, next: 2 });
+  expect(neighbourTracks(t(true, true, true), 0)).toEqual({ prev: null, next: 1 }); // first: no Previous
+  expect(neighbourTracks(t(true, true, true), 2)).toEqual({ prev: 1, next: null }); // last: no Next
+  expect(neighbourTracks(t(true, false, true, false, true), 2)).toEqual({ prev: 0, next: 4 }); // skips unplayable
+  expect(neighbourTracks(t(false, true, false), 1)).toEqual({ prev: null, next: null }); // the only playable one
+  // The open track itself may have no mix (the studio's page selects one to upload its first).
+  expect(neighbourTracks(t(true, false, true), 1)).toEqual({ prev: 0, next: 2 });
+  expect(neighbourTracks(t(true), 0)).toEqual({ prev: null, next: null }); // a single
+  expect(neighbourTracks([], 0)).toEqual({ prev: null, next: null });
+  expect(neighbourTracks(t(true, true), -1)).toEqual({ prev: null, next: null });
+  expect(neighbourTracks(t(true, true), 2)).toEqual({ prev: null, next: null });
 });

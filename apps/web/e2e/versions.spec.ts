@@ -308,8 +308,9 @@ test("the player doesn't move between the current version, an older one and one 
   await uploadNextVersion(page, 2, unscannableMp3());
   await expect(mixRegion(page)).toContainText("rough.mp3", { timeout: 30_000 });
   const audioTop = async () => {
-    const [card, audio] = await Promise.all([mixRegion(page).boundingBox(), page.locator("audio").boundingBox()]);
-    return audio!.y - card!.y;
+    // The transport, under the well (#105: the audio element has no box of its own now).
+    const [card, transport] = await Promise.all([mixRegion(page).boundingBox(), page.getByTestId("transport").boundingBox()]);
+    return transport!.y - card!.y;
   };
   for (const width of [1100, 390]) {
     await page.setViewportSize({ width, height: 900 });
@@ -322,7 +323,7 @@ test("the player doesn't move between the current version, an older one and one 
     const label = width < 640 ? "Make current" : "Make v1 current";
     await expect(mixRegion(page).getByRole("button", { name: label, exact: true })).toBeVisible();
     await expect(page.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
-    // v1's element has taken the slot (v2's, which can't play, is released: a measure mid-swap finds no box).
+    // v1's element has taken the slot (v2's, which can't play, is released).
     await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(4, 0);
     expect(await audioTop()).toBe(top);
   }

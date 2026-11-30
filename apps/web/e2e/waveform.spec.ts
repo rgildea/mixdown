@@ -94,7 +94,7 @@ test("a file the browser can't scan still uploads, with the plain player", async
   // Not really an MP3, so decoding fails: the upload must not.
   const songId = await upload(page, `No scan ${Date.now()}`, unscannableMp3());
   expect(await adminMixWaveform(songId)).toEqual({ duration_ms: null, peaks: null, loudness: null, integrated_lufs: null, sample_peak_dbfs: null });
-  await expect(page.getByRole("region", { name: "Mix" }).locator("audio")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Mix" }).getByTestId("play-pause")).toBeVisible();
   await expect(page.getByTestId("waveform")).toHaveCount(0);
   // An empty well keeps the player where it is (#311). These bytes aren't audio, so it can't play either: the message
   // sits in that well (#38).
@@ -109,6 +109,19 @@ test("a tampered waveform is dropped by the server, and the upload still succeed
     name: "t.wav", mimeType: "audio/wav", buffer: quietThenLoudWav(),
   });
   expect(await adminMixWaveform(songId)).toEqual({ duration_ms: null, peaks: null, loudness: null, integrated_lufs: null, sample_peak_dbfs: null });
+
+  // It plays without a waveform: the empty well is still the seek slider (#105), and its text stays readable.
+  const well = page.getByTestId("waveform-missing");
+  await expect(well.getByText("No waveform for this version")).toBeVisible();
+  const seek = page.getByRole("slider", { name: "Seek" });
+  await expect(seek).toHaveAttribute("aria-valuetext", /of 0:10$/);
+  const t = () => page.locator("audio").evaluate((a: HTMLAudioElement) => a.currentTime);
+  await seek.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(t).toBeCloseTo(5, 1);
+  const box = (await well.boundingBox())!;
+  await page.mouse.click(box.x + box.width * 0.9, box.y + box.height / 2);
+  await expect.poll(t).toBeCloseTo(9, 0);
 });
 
 test("an MP3 gets a waveform too", async ({ page }) => {
