@@ -27,9 +27,9 @@ export type AiffFormat = PcmFormat & {
 };
 
 export type Read = (start: number, length: number) => Promise<DataView>;
-export type Chunk = { id: string; size: number; body: number };
+type Chunk = { id: string; size: number; body: number };
 
-export const reader = (file: Blob): Read => async (start, length) =>
+const reader = (file: Blob): Read => async (start, length) =>
   new DataView(await file.slice(start, start + length).arrayBuffer());
 export const tag = (v: DataView, at: number) =>
   at + 4 <= v.byteLength ? String.fromCharCode(v.getUint8(at), v.getUint8(at + 1), v.getUint8(at + 2), v.getUint8(at + 3)) : "";
