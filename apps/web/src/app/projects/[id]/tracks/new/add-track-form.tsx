@@ -49,7 +49,8 @@ export function AddTrackForm({ projectId }: { projectId: string }) {
           onPick={(f, error) => {
             setFileError(error);
             setPicked(f && { name: f.name, size: f.size });
-            if (f) setFile(f);
+            // Always, even to null: a pick being checked (#24) must not leave the previous file to upload.
+            setFile(f);
           }}
         />
       </fieldset>

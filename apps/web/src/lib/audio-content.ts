@@ -135,13 +135,19 @@ export async function headerChannels(ext: UploadExt, file: ByteReader): Promise<
     return config === 0 ? null : config === 7 ? 8 : config;
   }
   if (ext === "m4a") {
-    // The sample entry: 6 reserved bytes, data reference index (2), 8 reserved bytes, then channel count (2).
+    // The sample entry: 6 reserved bytes, data reference index (2), then the sound description's version (2), revision
+    // (2), vendor (4) and channel count (2). A QuickTime version 2 description puts 3 there and the real count, 32
+    // bits, after sizeOfStructOnly (4) and the float64 sample rate: 40 bytes into the body. The field is informative
+    // in ISO MP4, so an encoder could still under-report a multichannel AAC (Claude review of PR #316, accepted).
     const entries = await soundEntries(file);
     if (!entries?.length) return null;
     const counts = await Promise.all(
       entries.map(async (e) => {
-        const b = await file.read(e.body + 16, 2);
-        return b.length < 2 ? 0 : (b[0] << 8) | b[1];
+        const b = await file.read(e.body + 8, 36);
+        if (b.length < 10) return 0;
+        const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+        if (v.getUint16(0) === 2) return b.length >= 36 ? v.getUint32(32) : 0;
+        return v.getUint16(8);
       }),
     );
     return Math.max(...counts) || null;

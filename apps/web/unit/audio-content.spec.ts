@@ -177,6 +177,16 @@ test("headerChannels reads the channel count of FLAC, ADTS and M4A; null when un
   expect(await headerChannels("aac", reader(adts71))).toBe(8);
   expect(await headerChannels("m4a", reader(fixture("tone-5s.m4a")))).toBe(2);
   expect(await headerChannels("m4a", reader(fixture("tone-1s-alac.m4a")))).toBe(2);
+  // Hand-built sample entries: version 0 with 6 channels, and a QuickTime version 2 with 3 in the old field, 6 in the new.
+  const entry = (body: Buffer) => {
+    const hdlr = box("hdlr", Buffer.alloc(8), Buffer.from("soun", "latin1"), Buffer.alloc(12));
+    const stsd = box("stsd", Buffer.from([0, 0, 0, 0, 0, 0, 0, 1]), box("mp4a", body));
+    return Buffer.concat([ftyp, box("moov", box("trak", box("mdia", hdlr, box("minf", box("stbl", stsd)))))]);
+  };
+  const v0 = Buffer.alloc(28); v0.writeUInt16BE(6, 16);
+  expect(await headerChannels("m4a", reader(entry(v0)))).toBe(6);
+  const v2 = Buffer.alloc(64); v2.writeUInt16BE(2, 8); v2.writeUInt16BE(3, 16); v2.writeUInt32BE(6, 40);
+  expect(await headerChannels("m4a", reader(entry(v2)))).toBe(6);
   // Junk, and formats that don't say (MP3 is at most stereo; WAV is streamed).
   expect(await headerChannels("flac", reader(Buffer.from("junk")))).toBeNull();
   expect(await headerChannels("aac", reader(Buffer.alloc(10)))).toBeNull();
