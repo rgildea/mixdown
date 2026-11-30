@@ -367,6 +367,7 @@ export class PlaybackDeck {
   private release(entry: Entry) {
     entry.off();
     this.fades.get(entry.el)?.();
+    this.fadeEnds.delete(entry.el);
     entry.el.pause();
     entry.el.removeAttribute("src");
     entry.el.load(); // frees its buffered audio
