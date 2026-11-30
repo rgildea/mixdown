@@ -1909,7 +1909,7 @@ story template. Left out: #295 data saver, #226 facelift, #190, #191.
 - **Asked:** on an iPhone, Edit details zoomed in on Title as it opened and cut off the modal's right side.
 - **Cause:** iOS Safari zooms into a text field under 16 px when it gets focus, and `showModal()` focuses the dialog's
   first field. Our fields were 15 px (`--text-base`), the record-review note 13 px, so every form on a phone zoomed.
-- **Fixed:** one unlayered rule in `globals.css`: on touch screens (`hover: none` and `pointer: coarse`) editable
+- **Fixed:** one unlayered rule in `globals.css`: on any device with a touch screen (`any-pointer: coarse`, so an iPad with a trackpad too) editable
   inputs, textareas and selects are 16 px. Read-only fields (the share link) keep their size. Desktop unchanged.
 - **Decided along the way:** no `maximum-scale` (blocks pinch-zoom), and the dialog keeps focusing its first field.
 - **Checked:** a phone E2E (`form-zoom.phone.spec.ts`) that every visible editable field is 16 px or more on sign in,

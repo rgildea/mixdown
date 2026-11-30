@@ -178,10 +178,10 @@ body {
 }
 
 /* iOS Safari zooms the page into any text field under 16px when it gets focus (and a dialog's showModal() focuses its
-   first field), cutting off the right side of the screen (#324). On touch screens, editable fields are 16px. Unlayered,
-   so it beats a field's text-sm; read-only fields (the share link) keep their size. Never fix this with maximum-scale:
-   that blocks pinch-zoom. */
-@media (hover: none) and (pointer: coarse) {
+   first field), cutting off the right side of the screen (#324). On any device with a touch screen (any-pointer, so an
+   iPad with a trackpad too), editable fields are 16px. Unlayered, so it beats a field's text-sm; read-only fields (the
+   share link) keep their size. Never fix this with maximum-scale: that blocks pinch-zoom. */
+@media (any-pointer: coarse) {
   input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [readonly]),
   textarea:not([readonly]),
   select {
