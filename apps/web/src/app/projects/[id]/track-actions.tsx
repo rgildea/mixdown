@@ -88,7 +88,7 @@ export function useTrackActions({
   const status: ReactNode =
     phase.name !== "idle" || pickError ? (
       <div className="flex flex-col gap-1.5" data-testid="track-upload-status">
-        <UploadStatus phase={phase} />
+        <UploadStatus phase={phase} compact />
         {pickError && <ErrorText>{pickError}</ErrorText>}
         {phase.name === "error" && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

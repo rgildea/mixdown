@@ -1,5 +1,5 @@
 -- Upload formats (#24, ADR 0003): mix_versions.mime_type takes one canonical type per accepted extension
--- (upload-rules.ts), plus audio/aiff for #305 and the legacy audio/x-wav. Run: npm run db:test
+-- (upload-rules.ts), plus the legacy audio/x-wav. An AIFF needs its playback copy (aiff_playback.test.sql, #305). Run: npm run db:test
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(10);
@@ -30,7 +30,8 @@ select lives_ok($$ select pg_temp.add_version('audio/mpeg') $$, 'MP3 is accepted
 select lives_ok($$ select pg_temp.add_version('audio/flac') $$, 'FLAC is accepted');
 select lives_ok($$ select pg_temp.add_version('audio/aac') $$, 'AAC (ADTS) is accepted');
 select lives_ok($$ select pg_temp.add_version('audio/mp4') $$, 'M4A is accepted');
-select lives_ok($$ select pg_temp.add_version('audio/aiff') $$, 'AIFF is accepted (for #305)');
+select throws_ok($$ select pg_temp.add_version('audio/aiff') $$, '23514', null,
+  'an AIFF without its playback copy is refused (#305; with one: aiff_playback.test.sql)');
 select lives_ok($$ select pg_temp.add_version('audio/x-wav') $$, 'the legacy WAV type is still accepted');
 select throws_ok($$ select pg_temp.add_version('audio/ogg') $$, '23514', null, 'an unknown audio type is rejected');
 select throws_ok($$ select pg_temp.add_version('audio/x-flac') $$, '23514', null,

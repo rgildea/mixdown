@@ -13,6 +13,8 @@ import {
   latestVersion,
   MAX_VERSION_NUMBER,
   pickVersion,
+  playbackKeyFor,
+  playbackObjectKey,
   versionFromKey,
   versionKeyPrefix,
 } from "../src/lib/version-rules";
@@ -24,6 +26,24 @@ const key = (n: string | number, ext = "wav", s = song) => `${s.workspace_id}/${
 test("the key prefix carries the workspace, the song and the real version number", () => {
   expect(versionKeyPrefix(song, 3)).toBe(`${song.workspace_id}/${song.id}/v3-`);
   expect(versionFromKey(versionKeyPrefix(song, 3) + `${uuid}.mp3`, song, "mp3")).toBe(3);
+});
+
+test("an AIFF version's playback copy sits beside it as .play.flac (#305, ADR 0021)", () => {
+  expect(playbackKeyFor(key(3, "aiff"), song)).toBe(`${song.workspace_id}/${song.id}/v3-${uuid}.play.flac`);
+  expect(playbackKeyFor(key(12, "aif"), song)).toBe(`${song.workspace_id}/${song.id}/v12-${uuid}.play.flac`);
+  // Only AIFF versions have one, and only for this song's keys.
+  for (const ext of ["wav", "flac", "mp3", "aac", "m4a", "play.flac"]) expect(playbackKeyFor(key(3, ext), song), ext).toBeNull();
+  const other = { ...song, id: "5a000000-0000-0000-0000-00000000000b" };
+  expect(playbackKeyFor(key(3, "aiff", other), song)).toBeNull();
+  expect(playbackKeyFor(key(3, "AIFF"), song)).toBeNull(); // keys are issued lower case
+  expect(playbackKeyFor(null, song)).toBeNull();
+  expect(versionFromKey(`${song.workspace_id}/${song.id}/v3-${uuid}.play.flac`, song, "flac")).toBeNull();
+});
+
+test("a version plays its playback copy when it has one, else its original (ADR 0021)", () => {
+  expect(playbackObjectKey({ object_key: "a.aiff", playback_object_key: "a.play.flac" })).toBe("a.play.flac");
+  expect(playbackObjectKey({ object_key: "a.wav", playback_object_key: null })).toBe("a.wav");
+  expect(playbackObjectKey({ object_key: "a.wav" })).toBe("a.wav");
 });
 
 test("a key this song could have been issued gives its version number", () => {

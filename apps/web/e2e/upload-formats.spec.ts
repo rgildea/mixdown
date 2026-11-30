@@ -64,7 +64,7 @@ test("a file whose content doesn't match its extension is refused when picked", 
   await openAddTrack(page);
   // An MP3 renamed to .flac.
   await page.getByLabel("Mix").setInputFiles({ name: "mix.flac", mimeType: "audio/flac", buffer: Buffer.from("ID3\u0004\0\0\0\0\0\0junk") });
-  await expect(page.getByText("This doesn't look like a FLAC file inside. Export it again as WAV, FLAC, MP3, AAC or M4A.")).toBeVisible();
+  await expect(page.getByText("This doesn't look like a FLAC file inside. Export it again as WAV, AIFF, FLAC, MP3, AAC or M4A.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Add track and upload" })).toBeDisabled();
   // Picking a real file afterwards clears the error.
   await page.getByLabel("Mix").setInputFiles(path.join(FIXTURES, "tone-5s.flac"));

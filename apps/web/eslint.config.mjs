@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Vendored third-party build (libflac.js, #305), kept byte-identical to its npm package.
+    "public/vendor/**",
   ]),
 ]);
 

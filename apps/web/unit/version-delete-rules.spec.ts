@@ -1,6 +1,6 @@
 // Delete one version (#138, ADR 0016).
 import { expect, test } from "@playwright/test";
-import { currentAfterDelete, deleteBlocker, deleteVersionOutcome, keyInSongFolder, VERSION_NOT_ALLOWED } from "../src/lib/version-delete-rules";
+import { currentAfterDelete, deletableKeys, deleteBlocker, deleteVersionOutcome, keyInSongFolder, VERSION_NOT_ALLOWED } from "../src/lib/version-delete-rules";
 
 const WS = "11111111-1111-1111-1111-111111111111";
 const SONG = "22222222-2222-2222-2222-222222222222";
@@ -39,13 +39,28 @@ test("keyInSongFolder: only a key this song's upload could have had", () => {
   expect(keyInSongFolder(`${WS}/${UUID}/v3-${UUID}.wav`, row)).toBe(false); // another song
   expect(keyInSongFolder(`${UUID}/${SONG}/v3-${UUID}.wav`, row)).toBe(false); // another workspace
   expect(keyInSongFolder(`${WS}/${SONG}/`, row)).toBe(false); // the whole folder
-  // Every uploadable format (#24); an extension we never upload is refused (.aiff joins with #305).
-  for (const ext of ["flac", "aac", "m4a"]) expect(keyInSongFolder(`${WS}/${SONG}/v4-${UUID}.${ext}`, row), ext).toBe(true);
+  // Every uploadable format (#24, #305); an extension we never upload is refused.
+  for (const ext of ["flac", "aac", "m4a", "aiff", "aif"]) expect(keyInSongFolder(`${WS}/${SONG}/v4-${UUID}.${ext}`, row), ext).toBe(true);
   expect(keyInSongFolder(`${WS}/${SONG}/v3-${UUID}.ogg`, row)).toBe(false);
   expect(keyInSongFolder(`${WS}/${SONG}/../x/v3-${UUID}.wav`, row)).toBe(false);
   expect(keyInSongFolder(`k/a.wav`, row)).toBe(false);
   expect(keyInSongFolder(null, row)).toBe(false);
   expect(keyInSongFolder(42, row)).toBe(false);
+});
+
+test("deletableKeys: the object, plus an AIFF's playback copy only at the key its original implies (#305)", () => {
+  const row = { workspace_id: WS, song_id: SONG };
+  const aiff = `${WS}/${SONG}/v3-${UUID}.aiff`;
+  const copy = `${WS}/${SONG}/v3-${UUID}.play.flac`;
+  expect(deletableKeys({ ...row, object_key: `${WS}/${SONG}/v3-${UUID}.wav` })).toEqual([`${WS}/${SONG}/v3-${UUID}.wav`]);
+  expect(deletableKeys({ ...row, object_key: `${WS}/${SONG}/v3-${UUID}.wav`, playback_object_key: null })).toHaveLength(1);
+  expect(deletableKeys({ ...row, object_key: aiff, playback_object_key: copy })).toEqual([aiff, copy]);
+  // Anything else deletes nothing.
+  expect(deletableKeys({ ...row, object_key: aiff, playback_object_key: `${WS}/${UUID}/v3-${UUID}.play.flac` })).toBeNull();
+  expect(deletableKeys({ ...row, object_key: aiff, playback_object_key: `${WS}/${SONG}/v4-${UUID}.play.flac` })).toBeNull();
+  expect(deletableKeys({ ...row, object_key: `${WS}/${SONG}/v3-${UUID}.wav`, playback_object_key: copy })).toBeNull();
+  expect(deletableKeys({ ...row, object_key: aiff, playback_object_key: 42 })).toBeNull();
+  expect(deletableKeys({ ...row, object_key: `${UUID}/${SONG}/v3-${UUID}.aiff`, playback_object_key: copy })).toBeNull();
 });
 
 test("deleteVersionOutcome: maps each refusal, success and an R2 failure", () => {

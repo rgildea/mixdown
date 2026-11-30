@@ -1,12 +1,16 @@
 // Upload rules (ADR 0003), shared by the new-song form and the server. E2E (server-checks.spec.ts) proves
 // the server enforces them; these cover the edge cases.
 import { expect, test } from "@playwright/test";
-import { ACCEPT_ATTR, checkUpload, formatBytes, MAX_UPLOAD_BYTES } from "../src/lib/upload-rules";
+import { ACCEPT_ATTR, checkUpload, formatBytes, MAX_COPY_BYTES, MAX_UPLOAD_BYTES, needsPlaybackCopy } from "../src/lib/upload-rules";
 
-test("WAV, FLAC, MP3, AAC and M4A are accepted by extension, in any case, with one canonical type", () => {
+test("WAV, AIFF, FLAC, MP3, AAC and M4A are accepted by extension, in any case, with one canonical type", () => {
   const cases = [
     ["mix.wav", "audio/wav", "wav"],
     ["Mix v2.FINAL.WAV", "audio/wav", "wav"],
+    ["master.aiff", "audio/aiff", "aiff"], // #305
+    ["MASTER.AIFF", "audio/aiff", "aiff"],
+    ["master.aif", "audio/aiff", "aif"],
+    ["master.AIF", "audio/aiff", "aif"],
     ["mix.flac", "audio/flac", "flac"],
     ["MIX.FLAC", "audio/flac", "flac"],
     ["mix.Mp3", "audio/mpeg", "mp3"],
@@ -22,8 +26,7 @@ test("WAV, FLAC, MP3, AAC and M4A are accepted by extension, in any case, with o
 
 test("other extensions are refused, including prototype properties", () => {
   for (const name of [
-    "mix.aiff", // #305
-    "mix.aif",
+    "mix.aifc", // AIFF-C is accepted as .aiff or .aif (#305), not under its own extension
     "mix.ogg",
     "mix.opus",
     "mix.mp4", // video container: M4A is the audio one
@@ -39,14 +42,14 @@ test("other extensions are refused, including prototype properties", () => {
   ]) {
     expect(checkUpload({ name, size: 1 }), name).toEqual({
       ok: false,
-      error: "Only WAV, FLAC, MP3, AAC or M4A files can be uploaded.",
+      error: "Only WAV, AIFF, FLAC, MP3, AAC or M4A files can be uploaded.",
     });
   }
 });
 
 test("the file picker filter lists every accepted extension", () => {
-  for (const ext of [".wav", ".flac", ".mp3", ".aac", ".m4a"]) expect(ACCEPT_ATTR.split(",")).toContain(ext);
-  expect(ACCEPT_ATTR).not.toContain(".aif");
+  for (const ext of [".wav", ".aiff", ".aif", ".flac", ".mp3", ".aac", ".m4a"]) expect(ACCEPT_ATTR.split(",")).toContain(ext);
+  expect(ACCEPT_ATTR.split(",")).not.toContain(".aifc");
 });
 
 test("the size must be a positive whole number, at most 500 MB", () => {
@@ -84,4 +87,15 @@ test("formatBytes: KB under 1 MB (never 0 KB), else MB with one decimal", () => 
   expect(formatBytes(1024 * 1024 - 1)).toBe("1024 KB");
   expect(formatBytes(1024 * 1024)).toBe("1.0 MB");
   expect(formatBytes(42.25 * 1024 * 1024)).toBe("42.3 MB");
+});
+
+test("only AIFF plays from a FLAC copy (ADR 0021)", () => {
+  expect(needsPlaybackCopy("audio/aiff")).toBe(true);
+  for (const t of ["audio/wav", "audio/x-wav", "audio/flac", "audio/mpeg", "audio/aac", "audio/mp4"]) expect(needsPlaybackCopy(t), t).toBe(false);
+});
+
+test("a playback copy may be a little larger than the largest upload (verbatim FLAC frames, #305)", () => {
+  // Worst case is the AIFF's PCM plus a frame header per block and a seek point per 0.25 s: well under 1%.
+  expect(MAX_COPY_BYTES).toBeGreaterThan(MAX_UPLOAD_BYTES * 1.005);
+  expect(Number.isSafeInteger(MAX_COPY_BYTES)).toBe(true);
 });

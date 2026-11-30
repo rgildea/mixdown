@@ -7,7 +7,7 @@ import { MixCard } from "@/components/mix-card";
 import { getCommenter, getCurrentVersionCommentCounts, getSongComments } from "@/lib/comments";
 import { EmptyState, Wordmark } from "@/components/ui";
 import { BetaFooter } from "@/components/terms-note";
-import { currentVersion, pickVersion } from "@/lib/version-rules";
+import { currentVersion, pickVersion, playbackObjectKey } from "@/lib/version-rules";
 import { pickTrack, sortTracks, trackCount, trackNumber } from "@/lib/project-rules";
 import { isUuid } from "@/lib/comment-rules";
 import { ReviewSheet } from "./review-sheet";
@@ -31,7 +31,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   const { data: project, error } = await supabase
     .from("projects")
     .select(
-      "id, title, artist, workspace_id, songs!songs_project_fkey (id, title, position, created_at, current_version_id, mix_versions!mix_versions_song_id_fkey (id, version_number, position, name, object_key, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, created_at), comments!comments_song_id_fkey (count))",
+      "id, title, artist, workspace_id, songs!songs_project_fkey (id, title, position, created_at, current_version_id, mix_versions!mix_versions_song_id_fkey (id, version_number, position, name, object_key, playback_object_key, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, created_at), comments!comments_song_id_fkey (count))",
     )
     .eq("id", projectId)
     .maybeSingle();
@@ -49,7 +49,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   // Clients see every version (ADR 0003). `?v=N` opens that one (#87), else the current version the studio picked (#90).
   const mix = song ? pickVersion(song.mix_versions, v, song.current_version_id) : null;
   const current = song ? currentVersion(song.mix_versions, song.current_version_id) : null;
-  const audioUrl = mix ? await presignPlayback(mix.object_key) : null;
+  const audioUrl = mix ? await presignPlayback(playbackObjectKey(mix)) : null;
   const comments = song && mix ? await getSongComments(song.id) : {};
 
   const currentIds = tracks.flatMap((t) => (t.current_version_id ? [t.current_version_id] : []));
