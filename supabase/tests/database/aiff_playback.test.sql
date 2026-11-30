@@ -4,7 +4,7 @@
 -- song's or workspace's object); the columns can't be changed after insert; delete_version returns the copy's key.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(35);
+select plan(36);
 
 select public.invite_user('alice@example.test');
 select public.invite_user('bob@example.test');
@@ -122,6 +122,8 @@ insert into public.mix_versions (id, song_id, version_number, object_key, origin
          pg_temp.folder('5a000000-0000-0000-0000-00000000000b') || 'v1-' || gen_random_uuid() || '.wav', 'new.wav', 'audio/wav', 10;
 select lives_ok($$ update public.mix_versions set name = 'Renamed' where id = '1e000000-0000-0000-0000-000000000001' $$,
   'an AIFF saved before #227 can still be renamed');
+select is((select name from public.mix_versions where id = '1e000000-0000-0000-0000-000000000001'), 'Renamed',
+  '…and the new name is saved');
 select lives_ok($$ select public.reorder_versions('5a000000-0000-0000-0000-00000000000b',
     array['1e000000-0000-0000-0000-000000000001', '1e000000-0000-0000-0000-000000000002']::uuid[]) $$,
   '…and its song''s versions reordered');

@@ -1835,6 +1835,6 @@ story template. Left out: #295 data saver, #226 facelift, #190, #191.
   AIFF, format, loudness-match, versions, project-page and client-share specs (60 passed).
 - **Claude review (1 medium, 1 low), fixed:** I first required the format with a NOT VALID CHECK, but Postgres checks
   a NOT VALID constraint on every later UPDATE too, so older AIFF versions could no longer be renamed or reordered; the
-  insert-only rule moved into `claim_version_number`, with pgTAP proving a legacy row still renames and reorders. The
+  insert-only rule moved into `claim_version_number`, with pgTAP proving a legacy row still renames and reorders (those tests fail with the NOT VALID CHECK put back). The
   docs said "32-bit integer" where the tooltip says "32-bit".
 - **Not verified:** Safari, Firefox and a real phone's tap (Playwright's Chromium only).
