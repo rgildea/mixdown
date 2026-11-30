@@ -1793,3 +1793,10 @@ story template. Left out: #295 data saver, #226 facelift, #190, #191.
   AAC or M4A version would have left its audio in R2 (now any `UPLOAD_EXTS` key); RF64/BW64 WAVs and ID3-tagged FLACs
   were refused by the content check; the decoded-size estimate assumed stereo (now reads the channel count from the
   FLAC, ADTS or M4A header); submitting during the pick check could upload the previous file (the old pick is cleared first).
+
+### 2026-11-30: #318 FLAC with an ID3 tag in front won't play in Firefox
+- **Asked (Ryan):** every test FLAC failed in Firefox on production ("Couldn't load the audio"; console: `NS_ERROR_DOM_MEDIA_METADATA_ERR`).
+- **Cause:** the test FLACs downloaded from the project's file library had a 5.8 KB ID3 tag (a C2PA content-credentials
+  manifest the library adds to generated media) in front of `fLaC`. Firefox can't decode that; Safari and Chrome can.
+- **AI got wrong:** PR #316 accepted ID3-prefixed FLAC on a review suggestion ("browsers decode it") without checking Firefox.
+- **Decided:** refuse it at pick with its own message; never strip the tag (the original is stored as uploaded, #170).

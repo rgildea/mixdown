@@ -7,6 +7,7 @@ import {
   ALAC_ERROR,
   M4A_NOT_AAC_ERROR,
   checkAudioContent,
+  FLAC_ID3_ERROR,
   headerChannels,
   mismatchError,
   type ByteReader,
@@ -152,7 +153,7 @@ test("M4A: 64-bit and to-the-end box sizes are followed; a broken size stops the
 const id3 = (size: number) =>
   Buffer.concat([Buffer.from([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, (size >> 7) & 0x7f, size & 0x7f]), Buffer.alloc(size)]);
 
-test("RF64 and BW64 WAVs pass; a FLAC with an ID3 tag in front passes", async () => {
+test("RF64 and BW64 WAVs pass; a FLAC with an ID3 tag in front is refused with its own message (#318)", async () => {
   for (const tag of ["RF64", "BW64"]) {
     const wav = Buffer.alloc(44);
     wav.write(tag, 0); wav.writeUInt32LE(0xffffffff, 4); wav.write("WAVE", 8);
@@ -160,14 +161,15 @@ test("RF64 and BW64 WAVs pass; a FLAC with an ID3 tag in front passes", async ()
   }
   const notWave = Buffer.alloc(12); notWave.write("RF64", 0); notWave.write("AVI ", 8);
   expect(await check("wav", notWave)).toEqual({ ok: false, error: mismatchError("wav") });
-  expect(await check("flac", Buffer.concat([id3(200), fixture("tone-5s.flac")]))).toEqual(OK);
+  // Firefox can't decode a FLAC whose stream doesn't start at byte 0 (#318).
+  expect(await check("flac", Buffer.concat([id3(200), fixture("tone-5s.flac")]))).toEqual({ ok: false, error: FLAC_ID3_ERROR });
   expect(await check("flac", Buffer.concat([id3(200), fixture("tone-5s.mp3")]))).toEqual({ ok: false, error: mismatchError("flac") });
 });
 
 test("headerChannels reads the channel count of FLAC, ADTS and M4A; null when unknown", async () => {
   const flac = fixture("tone-5s.flac");
   expect(await headerChannels("flac", reader(flac))).toBe(2);
-  expect(await headerChannels("flac", reader(Buffer.concat([id3(50), flac])))).toBe(2);
+  expect(await headerChannels("flac", reader(Buffer.concat([id3(50), flac])))).toBeNull(); // refused anyway (#318)
   const six = Buffer.from(flac); six[20] = (six[20] & 0xf1) | (5 << 1); // channels − 1 = 5
   expect(await headerChannels("flac", reader(six))).toBe(6);
   expect(await headerChannels("aac", reader(fixture("tone-5s.aac")))).toBe(2);
