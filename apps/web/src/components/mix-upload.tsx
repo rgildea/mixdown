@@ -1,6 +1,7 @@
 import "client-only";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ACCEPT_ATTR, checkUpload, formatBytes } from "@/lib/upload-rules";
+import { ACCEPT_ATTR, checkUpload, formatBytes, FORMATS_TEXT, MAX_UPLOAD_BYTES } from "@/lib/upload-rules";
+import { blobReader, checkAudioContent } from "@/lib/audio-content";
 import { scanAudio } from "@/lib/scan-audio";
 import { hashFile } from "@/lib/hash-file";
 import type { Waveform } from "@/lib/waveform-rules";
@@ -197,6 +198,23 @@ export function useMixUpload({ onRestart }: { onRestart?: () => void } = {}) {
  * The mix file picker. `onPick` gets the chosen file once it passes the upload rules (null otherwise),
  * plus the rule's error for an unacceptable file.
  */
+/**
+ * The picked file's error, or null if it can be uploaded: the shared upload rules (name and size), then whether its
+ * first bytes match its extension (and an M4A holds AAC, #24). A file the browser can't read passes here: the upload's
+ * own read (the hash) reports it.
+ */
+export async function checkPickedFile(f: File): Promise<string | null> {
+  const check = checkUpload(f);
+  if (!check.ok) return check.error;
+  try {
+    const content = await checkAudioContent(check.ext, blobReader(f));
+    return content.ok ? null : content.error;
+  } catch (e) {
+    console.warn("couldn't check the file's content", e);
+    return null;
+  }
+}
+
 export function MixFileField({
   id = "file",
   label = "Mix",
@@ -227,15 +245,20 @@ export function MixFileField({
           required={required}
           accept={ACCEPT_ATTR}
           aria-describedby={`${id}-hint`}
-          onChange={(e) => {
-            const f = e.currentTarget.files?.[0] ?? null;
-            const check = f ? checkUpload(f) : null;
-            onPick(f && check?.ok ? f : null, check && !check.ok ? check.error : null);
+          onChange={async (e) => {
+            const input = e.currentTarget;
+            const f = input.files?.[0] ?? null;
+            // Forget the earlier pick first: submitting while this one is checked must not upload the old file.
+            onPick(null, null);
+            if (!f) return;
+            const error = await checkPickedFile(f);
+            if (input.files?.[0] !== f) return; // another file was picked meanwhile
+            onPick(error ? null : f, error);
           }}
           className="text-sm text-muted file:mr-3 file:cursor-pointer file:rounded-control file:border-0 file:h-control file:bg-surface-raised file:px-4 file:text-sm file:font-medium file:text-foreground file:ring-1 file:ring-line-strong file:ring-inset hover:file:ring-line-active"
         />
         <p id={`${id}-hint`} className="text-xs text-subtle">
-          {picked ? `Ready to upload: ${picked.name} (${formatBytes(picked.size)})` : "WAV or MP3, up to 500 MB"}
+          {picked ? `Ready to upload: ${picked.name} (${formatBytes(picked.size)})` : `${FORMATS_TEXT}, up to ${MAX_UPLOAD_BYTES / 1024 / 1024} MB`}
         </p>
       </div>
     </Field>

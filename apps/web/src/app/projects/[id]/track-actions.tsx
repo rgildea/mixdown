@@ -2,8 +2,8 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { Button, ErrorText, Menu } from "@/components/ui";
-import { UploadStatus, isBusy } from "@/components/mix-upload";
-import { ACCEPT_ATTR, checkUpload } from "@/lib/upload-rules";
+import { UploadStatus, checkPickedFile, isBusy } from "@/components/mix-upload";
+import { ACCEPT_ATTR } from "@/lib/upload-rules";
 import { DeleteTrackDialog, type DeleteTrackHandle } from "./delete-track";
 import { WithdrawApprovalDialog, type WithdrawApprovalHandle } from "./withdraw-approval";
 import { MANAGE_VERSIONS_EVENT } from "@/components/mix-review";
@@ -47,6 +47,8 @@ export function useTrackActions({
   const busy = isBusy(phase);
   const [pickError, setPickError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  /** Counts picks, so a slow content check of an earlier file never starts its upload (#24). */
+  const pickSeq = useRef(0);
   const deleteRef = useRef<DeleteTrackHandle>(null);
   const withdrawRef = useRef<WithdrawApprovalHandle>(null);
   // After losing a race for v{n}, the button shows the number "Try again" will get; fresh data catches up with it.
@@ -111,14 +113,16 @@ export function useTrackActions({
         tabIndex={-1}
         aria-label={`Mix file for ${title}`}
         data-testid="track-upload-input"
-        onChange={(e) => {
+        onChange={async (e) => {
           const f = e.currentTarget.files?.[0] ?? null;
           e.currentTarget.value = ""; // the same file can be picked again after a failure
           if (!f) return;
-          const check = checkUpload(f);
-          if (!check.ok) {
+          const pick = ++pickSeq.current;
+          const error = await checkPickedFile(f);
+          if (pick !== pickSeq.current) return; // another file was picked meanwhile
+          if (error) {
             reset();
-            setPickError(check.error);
+            setPickError(error);
             return;
           }
           start(f);

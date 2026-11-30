@@ -6,8 +6,9 @@ import { signIn } from "./mailpit";
 import { adminCountSongs, adminCreateSong, isCreateUploadUrl, isFinishUpload, tamperAction } from "./tamper";
 import { DEV, DEV2 } from "./users";
 import { openAddTrack, TRACK_URL } from "./projects";
+import { unscannableMp3 } from "./share";
 
-const mp3 = { name: "mix.mp3", mimeType: "audio/mpeg", buffer: Buffer.alloc(2000, 1) };
+const mp3 = { ...unscannableMp3(2000), name: "mix.mp3" };
 
 async function submitNewSong(page: Page, title = `Server check ${Date.now()}`) {
   await openAddTrack(page);
@@ -32,7 +33,7 @@ test("can't get an upload URL for another workspace's song", async ({ page }) =>
 test("prototype-property extensions are rejected (x.constructor)", async ({ page }) => {
   await tamperAction(page, isCreateUploadUrl, (a) => ({ ...a, filename: "x.constructor" }));
   await submitNewSong(page);
-  await expect(page.getByText("Only WAV or MP3 files can be uploaded.")).toBeVisible();
+  await expect(page.getByText("Only WAV, FLAC, MP3, AAC or M4A files can be uploaded.")).toBeVisible();
 });
 
 test("the size limit is enforced server-side", async ({ page }) => {

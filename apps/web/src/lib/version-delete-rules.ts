@@ -2,6 +2,7 @@
 // The database enforces every refusal; these only explain them and map its answers.
 
 import { versionFromKey } from "./version-rules";
+import { UPLOAD_EXTS } from "./upload-rules";
 
 export type DeletableVersion = { id: string; version_number: number; comments: number; reviewed: boolean };
 
@@ -30,12 +31,12 @@ export function currentAfterDelete<V extends { id: string; version_number: numbe
 
 /**
  * Whether a deleted row's object key sits in that row's own song folder, as an upload of this song would have been
- * named (`{workspace_id}/{song_id}/v{n}-{uuid}.wav|mp3`). The database doesn't constrain keys of rows inserted through
+ * named (`{workspace_id}/{song_id}/v{n}-{uuid}.{ext}`, any extension `upload-rules.ts` accepts). The database doesn't constrain keys of rows inserted through
  * the API, so the route checks before deleting anything from storage.
  */
 export function keyInSongFolder(key: unknown, row: { workspace_id: string; song_id: string }): boolean {
   const song = { id: row.song_id, workspace_id: row.workspace_id };
-  return versionFromKey(key, song, "wav") !== null || versionFromKey(key, song, "mp3") !== null;
+  return UPLOAD_EXTS.some((ext) => versionFromKey(key, song, ext) !== null);
 }
 
 /** What DELETE /api/mixes/:id answers. `storageFailed`: the version is gone but its audio waits for the sweep (#134). */

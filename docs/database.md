@@ -124,7 +124,7 @@ sequenceDiagram
     participant A as Next.js (upload-actions.ts)
     participant DB as Postgres (RLS + triggers)
     participant R2 as R2 / RustFS
-    B->>B: checkUpload, hash SHA-256, measure peaks and loudness
+    B->>B: checkUpload, content matches extension (audio-content.ts), hash SHA-256, measure peaks and loudness
     B->>A: createUploadUrl(songId, filename, size, sha256)
     A->>DB: select song (RLS) and next_version_number
     A->>A: key = {workspace}/{song}/v{n}-{uuid}.ext, sign PUT with size, type, checksum
@@ -206,6 +206,7 @@ message; the database still enforces the rule where one is listed.
 | Who can see a project, track, version or comment | RLS + `can_access_song`, `has_project_grant`, `is_member` | Pages call `getCurrentUser()` / `getCurrentWorkspace()` |
 | Only links the studio made let clients in; revoking cuts everyone off | `redeem_share_link`, `has_project_grant` (checked live) | `app/s/[token]` |
 | Upload type and size | `mix_versions` check constraints | `upload-rules.ts` (browser and server), presigned PUT signs type and length |
+| A file's content matches its extension, and an M4A holds AAC, not Apple Lossless | (none: the bytes go straight to storage) | `audio-content.ts`, in the browser when the file is picked (#24) |
 | The stored file is the one that was hashed | R2 checksum on the signed PUT | `finishUpload` compares storage's hash and saves it |
 | Version numbers are never reused, and a new upload is v(next) | `songs.next_version_number` + `mix_versions_claim_number` | `nextVersion()` reads the counter for the key |
 | A new upload becomes current and goes on top of the picker | `mix_versions_make_current`, `mix_versions_claim_number` | |

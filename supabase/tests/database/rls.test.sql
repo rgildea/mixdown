@@ -65,8 +65,8 @@ select lives_ok(
   'a member can add a version to their song');
 select throws_ok(
   $$ insert into public.mix_versions (song_id, version_number, object_key, original_filename, mime_type, size_bytes)
-     select id, 2, 'k/alice-v2.aiff', 'mix.aiff', 'audio/aiff', 1000 from public.songs where title = 'Alice Song' $$,
-  '23514', null, 'unsupported audio types are rejected');
+     select id, 2, 'k/alice-v2.ogg', 'mix.ogg', 'audio/ogg', 1000 from public.songs where title = 'Alice Song' $$,
+  '23514', null, 'unsupported audio types are rejected (upload_formats.test.sql has each one)');
 
 -- Members may update only songs.current_version_id (#90, current_version.test.sql) and title (#137,
 -- rename_track.test.sql): any other column is a privilege error. Deleting a song is in song_delete.test.sql (#25).

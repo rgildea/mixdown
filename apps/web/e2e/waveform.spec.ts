@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import path from "node:path";
 import { signIn } from "./mailpit";
 import { adminMixWaveform, isFinishUpload, tamperAction } from "./tamper";
-import { createProjectLink, wavHeader } from "./share";
+import { createProjectLink, unscannableMp3, wavHeader } from "./share";
 import { DEV } from "./users";
 import { openAddTrack, TRACK_URL, songIdOf } from "./projects";
 
@@ -92,9 +92,7 @@ test("clicking the waveform seeks, and the file is never fetched whole", async (
 test("a file the browser can't scan still uploads, with the plain player", async ({ page }) => {
   await signIn(page, DEV);
   // Not really an MP3, so decoding fails: the upload must not.
-  const songId = await upload(page, `No scan ${Date.now()}`, {
-    name: "rough.mp3", mimeType: "audio/mpeg", buffer: Buffer.alloc(300_000, 1),
-  });
+  const songId = await upload(page, `No scan ${Date.now()}`, unscannableMp3());
   expect(await adminMixWaveform(songId)).toEqual({ duration_ms: null, peaks: null, loudness: null, integrated_lufs: null, sample_peak_dbfs: null });
   await expect(page.getByRole("region", { name: "Mix" }).locator("audio")).toBeVisible();
   await expect(page.getByTestId("waveform")).toHaveCount(0);

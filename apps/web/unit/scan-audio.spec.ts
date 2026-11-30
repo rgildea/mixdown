@@ -2,7 +2,7 @@
 // pauses the tab for long. The E2E budget in waveform.serial.spec.ts is loose for CI runner noise (#173);
 // this pins the slice size itself, which doesn't depend on how fast the machine is.
 import { expect, test } from "@playwright/test";
-import { scanAudio } from "../src/lib/scan-audio";
+import { decodedBytes, scanAudio } from "../src/lib/scan-audio";
 
 /** A silent 24-bit stereo 48 kHz WAV with `dataBytes` of samples. */
 function silentWav(dataBytes: number): File {
@@ -32,4 +32,13 @@ test("a WAV is read in slices of at most 4 MB, not in one piece", async () => {
   // 4 MB took 50–60 ms per slice in spike #73 before the loudness filters doubled the work; 2 MB today.
   expect(Math.max(...sizes)).toBeLessThanOrEqual(4 * 1024 * 1024);
   expect(sizes.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(dataBytes); // every sample was read
+});
+
+test("the decoded-size estimate counts every channel, and never fewer than two (#24)", () => {
+  const MB = 1024 * 1024;
+  // 14 min of stereo fits the 300 MB cap; the same length in 5.1 is three times that, so it gets no waveform.
+  expect(decodedBytes(14 * 60, 2) / MB).toBeLessThan(300);
+  expect(decodedBytes(14 * 60, 6)).toBe(3 * decodedBytes(14 * 60, 2));
+  expect(decodedBytes(14 * 60, 6) / MB).toBeGreaterThan(300);
+  expect(decodedBytes(60, 1)).toBe(decodedBytes(60, 2));
 });
