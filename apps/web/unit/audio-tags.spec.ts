@@ -109,6 +109,19 @@ test.describe("MP3 (ID3v2)", () => {
     expect(await read(tag)).toEqual({ title: "  Song (Final) v3 FINAL  ", trackNumber: "01", isrc: "us-xxx-26-00001", date: "2026-13-45" });
   });
 
+  test("ISRC from a TXXX frame named ISRC (any case, v2.2 TXX too); TSRC wins wherever it is; other TXXX are ignored", async () => {
+    const txxx = (description: string, value: string, id = "TXXX") => ({ id, body: textBody(3, description, value) });
+    expect(await read(id3Frames(4, txxx("UPC", "123"), txxx("ISRC", "GBXYZ2600001")))).toEqual({ isrc: "GBXYZ2600001" });
+    expect(await read(id3Frames(3, txxx("isrc", "gb-xyz ")))).toEqual({ isrc: "gb-xyz " }); // as stored
+    expect(await read(id3Frames(2, txxx("ISRC", "GBXYZ2600002", "TXX")))).toEqual({ isrc: "GBXYZ2600002" });
+    const both = [txxx("ISRC", "FROM-TXXX"), { id: "TSRC", body: textBody(3, "FROM-TSRC") }];
+    expect(await read(id3Frames(4, ...both))).toEqual({ isrc: "FROM-TSRC" });
+    expect(await read(id3Frames(4, ...both.reverse()))).toEqual({ isrc: "FROM-TSRC" });
+    expect(await read(id3Frames(4, txxx("ISRC", "")))).toEqual({}); // empty: not a field it has
+    expect(await read(id3Frames(4, { id: "TXXX", body: textBody(3, "ISRC") }))).toEqual({}); // no value
+    expect(await read(id3Frames(4, txxx("TRACKTOTAL", "12"), txxx("ORGANIZATION", "Label")))).toEqual({});
+  });
+
   test("each text encoding is decoded as declared: Latin-1, UTF-16 with either BOM, UTF-16BE, UTF-8", async () => {
     const leBom = bytes([1, 0xff, 0xfe], Buffer.from("Ærø ♫", "utf16le"));
     const beBom = bytes([1, 0xfe, 0xff], Buffer.from("Ærø ♫", "utf16le").swap16());

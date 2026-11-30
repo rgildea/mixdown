@@ -5,7 +5,7 @@
 //
 // - WAV (and RF64/BW64): an `id3 `/`ID3 ` chunk (anywhere, often after the audio) and RIFF `LIST/INFO`. ID3 wins where both say.
 // - AIFF / AIFF-C: an `ID3 ` chunk.
-// - MP3 (and AAC, FLAC) with an ID3v2 tag in front: ID3v2.2, 2.3 and 2.4.
+// - MP3 (and AAC, FLAC) with an ID3v2 tag in front: ID3v2.2, 2.3 and 2.4. ISRC also from a TXXX frame named "ISRC".
 // - FLAC: Vorbis comments and PICTURE blocks.
 // - M4A: moov › udta › meta › ilst atoms, plus the iTunes `----` ISRC atom.
 //
@@ -250,6 +250,11 @@ const ID3_FIELDS: Record<string, TextField> = {
   TCM: "composer",
   TCR: "copyright",
 };
+/**
+ * User-defined text frames (TXXX, v2.2 TXX) whose description names a field we read, matched ignoring case. Taggers and
+ * stores write ISRC this way (ffmpeg, and the store-bought AIFFs RG tested #253 with). The standard frame (TSRC) wins.
+ */
+const ID3_USER_FIELDS: Record<string, TextField> = { ISRC: "isrc" };
 /** TDRC wins over TYER when a tag has both, whichever comes first. */
 const ID3_PREFERRED = new Set(["TDRC"]);
 
@@ -302,6 +307,7 @@ async function readId3(file: ByteReader, start: number): Promise<AudioTags> {
   const tags: AudioTags = {};
   const pictures: Picture[] = [];
   const preferred = new Set<TextField>();
+  const fromUser: AudioTags = {};
 
   for (let n = 0; n < MAX_ITEMS && at + headerBytes <= r.size; n++) {
     const fh = await r.read(at, headerBytes);
@@ -321,7 +327,8 @@ async function readId3(file: ByteReader, start: number): Promise<AudioTags> {
     const format = version === 2 ? 0 : fh[9];
     const field = ID3_FIELDS[id];
     const isPicture = id === "APIC" || id === "PIC";
-    if (!field && !isPicture) continue;
+    const isUser = id === "TXXX" || id === "TXX";
+    if (!field && !isPicture && !isUser) continue;
 
     // Frame format flags: v2.3 0x80 compressed, 0x40 encrypted, 0x20 grouping byte; v2.4 0x40 grouping byte,
     // 0x08 compressed, 0x04 encrypted, 0x02 unsynchronised, 0x01 data length indicator (4 bytes).
@@ -344,7 +351,12 @@ async function readId3(file: ByteReader, start: number): Promise<AudioTags> {
       body = memoryReader(unsynchronise(await body.read(0, body.size)));
     }
 
-    if (field) {
+    if (isUser) {
+      // Encoding, description, then the value(s).
+      const [description, ...rest] = id3Strings(await body.read(0, 1 + MAX_TEXT_BYTES)) ?? [];
+      const userField = description === undefined ? undefined : ID3_USER_FIELDS[description.toUpperCase()];
+      if (userField) put(fromUser, userField, joined(rest));
+    } else if (field) {
       const value = id3Text(await body.read(0, 1 + MAX_TEXT_BYTES));
       if (value === undefined) continue;
       if (ID3_PREFERRED.has(id)) {
@@ -358,6 +370,7 @@ async function readId3(file: ByteReader, start: number): Promise<AudioTags> {
       if (picture) pictures.push(picture);
     }
   }
+  for (const [k, v] of Object.entries(fromUser) as [TextField, string][]) put(tags, k, v);
   const artwork = await pickArtwork(pictures);
   if (artwork) tags.artwork = artwork;
   return tags;
@@ -393,6 +406,12 @@ function id3String(b: Uint8Array, encoding: number): string {
 
 /** A text frame's body: an encoding byte, then one or more NUL-separated strings (v2.4 allows several). */
 export function id3Text(body: Uint8Array): string | undefined {
+  const values = id3Strings(body);
+  return values && joined(values);
+}
+
+/** A text frame body's strings, as stored (empty ones too); undefined for an empty body or an unknown encoding. */
+function id3Strings(body: Uint8Array): string[] | undefined {
   if (body.length < 1) return undefined;
   const encoding = body[0];
   if (encoding > 3) return undefined;
@@ -404,7 +423,7 @@ export function id3Text(body: Uint8Array): string | undefined {
     if (end === -1) break;
     at = end + width;
   }
-  return joined(values);
+  return values;
 }
 
 /**

@@ -2001,3 +2001,22 @@ open questions are in #330. Left out: #187 (needs an ADR), #21, #134, #247.
   has merged).
 - **Not verified:** a real drag from Finder in Safari and Firefox (E2E sends synthetic drag events in Chromium); a real
   iPhone's multi-select picker.
+
+### #253: Show file tags and prefill from them (2026-11-30)
+- **Asked (Ryan):** start the next Sprint 8 story: #253 to mockup A (approved). Mid-story, Ryan tested store-bought AIFFs
+  on prod with #328 and asked why the album didn't fill the title (#328 doesn't read tags; this story does), what tags
+  AIFF uses, and whether the AIFF `AUTH` (author) chunk could stand in for a missing artist.
+- **Built:** rules in `tag-rules.ts` (title precedence file name < title tag < typed, clearing restores; track number
+  order when every file has one; tag list; project title from a shared album tag, artist from a shared album artist,
+  else artist, with the values listed when files disagree). New project rows show a "Title tag" label and an "N tags"
+  list that opens in place; one quiet line when no file has tags. Add track reads the picked file's tags, shows them
+  under the picker, and its title tag (else file name) fills the title; no artist or track number there.
+- **Checked against real files:** Ryan's store-bought AIFFs carry a full ID3v2.4 chunk (plus AIFF `NAME`/`ANNO`, no
+  `AUTH`); Finder's "Author" is the ID3 artist. Album and artist fill. Their ISRC was in `TXXX:ISRC`, so the reader now
+  reads that too (the standard `TSRC` wins).
+- **Decided along the way:** the Artist field isn't refilled when cleared (no artist is a valid answer); a project title
+  that's only spaces stays when there's nothing to restore, so the server's message still shows. `AUTH` as a fallback
+  artist: suggested as a `later` idea, not built.
+- **AI got wrong:** the first blur-restore emptied a spaces-only title even with no file, which broke the server-check
+  E2E; fixed to restore only when there's a tag or file name to go back to.
+- **Not verified:** Safari and Firefox (E2E is Chromium); a real iPhone.
