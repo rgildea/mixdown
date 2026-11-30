@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
-import { Button, ButtonLink, Card, cx, ErrorText, Input, Switch, tagClasses, Tooltip } from "@/components/ui";
+import { Button, ButtonLink, Card, cx, ErrorText, Input, Popover, Switch, tagClasses, Tooltip } from "@/components/ui";
 import { WaveformPlayer } from "@/components/waveform-player";
 import { usePlaybackDeck } from "@/components/use-playback-deck";
 import { VersionSwitcher } from "@/components/version-switcher";
@@ -10,7 +10,8 @@ import { clipNote, playbackLabel } from "@/lib/playback-label-rules";
 import { playbackMessage } from "@/lib/playback-problem-rules";
 import { escapeHtml } from "@/lib/deck-rules";
 import { formatDuration } from "@/lib/waveform-rules";
-import { formatGainDb, formatLoudnessStats, unmeasuredNote } from "@/lib/loudness-rules";
+import { formatGainDb, formatLoudnessStats, unmeasuredNote, type Match } from "@/lib/loudness-rules";
+import { LoudnessMatchPanel } from "@/components/loudness-match-panel";
 import { useLoudnessMatch } from "@/components/use-loudness-match";
 import { CommentItem } from "@/components/comment-item";
 import {
@@ -52,7 +53,7 @@ export type Mix = {
   peaks: number[] | null;
   /** Per-slice loudness (LUFS), drawn instead of peaks when present (#65). */
   loudness: number[] | null;
-  /** The version's loudness and sample peak (#114): only sent for the studio's own project page. */
+  /** The version's loudness and sample peak (#114): the studio's line under the name, and everyone's match panel (#310). */
   integrated_lufs?: number | null;
   sample_peak_dbfs?: number | null;
   /** The stored type and, for an AIFF, its copy's kind (#305): the what's-playing tag (#227). */
@@ -138,6 +139,8 @@ type Props = {
   actions?: React.ReactNode;
   /** Studio only (#91): version numbers without a usable measurement, which keep loudness matching off. */
   unmeasured?: { unmeasured: number[]; silent: number[] };
+  /** What loudness matching does here (#310), from matchGains on the server: the readout's panel. Null when it doesn't apply. */
+  match?: Match | null;
   /** Where the playhead starts (`?t=` seconds, from a time in a change request), once the audio can seek. */
   startMs?: number | null;
 };
@@ -171,6 +174,7 @@ export function MixReview({
   between,
   actions,
   unmeasured,
+  match,
   startMs,
 }: Props) {
   const slotRef = useRef<HTMLDivElement>(null);
@@ -225,6 +229,8 @@ export function MixReview({
     [matchApplies, matchOn, versions],
   );
   const { unmatched } = useLoudnessMatch(deck, gains);
+  // The browser hasn't let the audio through the gain yet (no tap on the player): say what's heard, not the gain.
+  const readout = matchOn && !unmatched ? formatGainDb(playingGain) : "real level";
   const note = unmeasured ? unmeasuredNote(unmeasured) : null;
   // What's playing (#227): the picked version's tag, beside its version line, and the studio's clip note.
   const playing = playbackLabel(mix);
@@ -453,17 +459,42 @@ export function MixReview({
                 }
               /></div>}
             {matchApplies && (
-              <Switch checked={matchOn} onCheckedChange={writeMatch} data-testid="match-loudness" className={actions ? "ml-auto" : undefined}>
-                Match loudness
-                <span
-                  // A phone wraps these controls: one width for every version's label (#311), "real level" the longest.
-                  className={cx("font-mono text-xs font-medium max-sm:inline-block max-sm:w-[10ch]", matchOn && !unmatched ? "text-accent-text" : "text-subtle")}
-                  // The browser hasn't let the audio through the gain yet (no tap on the player): say what's heard.
-                  title={matchOn && unmatched ? "Tap the player to match" : undefined}
-                >
-                  {matchOn && !unmatched ? formatGainDb(playingGain) : "real level"}
-                </span>
-              </Switch>
+              // The switch, then its readout: a button that opens the match panel (#310 A). Two buttons side by side,
+              // since a button can't hold another.
+              <div className={cx("flex items-center gap-2", actions ? "ml-auto" : undefined)}>
+                <Switch checked={matchOn} onCheckedChange={writeMatch} data-testid="match-loudness" aria-label="Match loudness">
+                  {/* "Match" on a phone (mockup 310-a-phone), so the readout fits beside it. */}
+                  <span>
+                    Match<span className="max-sm:hidden"> loudness</span>
+                  </span>
+                </Switch>
+                {match ? (
+                  <Popover
+                    label="Loudness match"
+                    data-testid="match-readout"
+                    aria-label={`${readout}, loudness match details`}
+                    // The ring and the ⓘ mark it as something to press (#310 A).
+                    triggerClassName={cx(
+                      "-my-px inline-flex items-center gap-1 rounded-[4px] px-1 py-px font-mono text-xs font-medium ring-1 ring-line-active ring-inset hover:bg-surface-raised aria-expanded:bg-surface-raised",
+                      matchOn && !unmatched ? "text-accent-text" : "text-subtle",
+                    )}
+                    panelClassName="w-[25rem]"
+                    trigger={
+                      <>
+                        {/* A phone wraps these controls: one width for every version's label (#311), "real level" the longest. */}
+                        <span className="text-left max-sm:inline-block max-sm:w-[10ch]">{readout}</span>
+                        <InfoIcon />
+                      </>
+                    }
+                  >
+                    <LoudnessMatchPanel match={match} versions={versions} playingId={loaded} off={!matchOn || unmatched} />
+                  </Popover>
+                ) : (
+                  <span className={cx("font-mono max-sm:inline-block max-sm:w-[10ch] text-xs font-medium", matchOn && !unmatched ? "text-accent-text" : "text-subtle")}>
+                    {readout}
+                  </span>
+                )}
+              </div>
             )}
             {actions}
           </div>
@@ -713,5 +744,16 @@ export function MixReview({
         )}
       </Card>
     </>
+  );
+}
+
+/** The ⓘ on the match readout (#310 A). */
+function InfoIcon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true" className="shrink-0">
+      <circle cx="6" cy="6" r="5.25" stroke="currentColor" strokeWidth="1" />
+      <path d="M6 5.2v3.3" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" />
+      <circle cx="6" cy="3.5" r="0.7" fill="currentColor" />
+    </svg>
   );
 }

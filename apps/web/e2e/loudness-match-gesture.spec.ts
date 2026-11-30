@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { matchSwitch, nodeGainDb, songWith } from "./loudness-helpers";
+import { matchReadout, matchSwitch, nodeGainDb, songWith } from "./loudness-helpers";
 
 // Loudness matching (#91) when an AudioContext won't run yet, as on Safari when Play isn't counted as a gesture, or
 // on iOS after an interruption: the element must never be routed into a context that isn't running (that plays
@@ -26,7 +26,7 @@ test("playback while the context can't run stays at real level instead of going 
   await page.locator("audio").evaluate((a: HTMLAudioElement) => a.play());
   await expect.poll(() => page.locator("audio").evaluate((a: HTMLAudioElement) => !a.paused && a.currentTime > 0.2)).toBe(true);
   expect(await nodeGainDb(page)).toBeNull(); // still the plain element, at its real level
-  await expect(matchSwitch(page)).toContainText("real level"); // and the switch says so, not a gain it isn't applying
+  await expect(matchReadout(page)).toContainText("real level"); // and the readout says so, not a gain it isn't applying
 
   // The browser now allows audio. A press outside the player still doesn't route it (only the player's own gestures
   // count, so typing a comment doesn't start iOS's audio session); a press in the player does.
@@ -37,5 +37,5 @@ test("playback while the context can't run stays at real level instead of going 
   expect(await nodeGainDb(page)).toBeNull();
   await page.getByTestId("waveform").click();
   await expect.poll(() => nodeGainDb(page)).not.toBeNull();
-  await expect(matchSwitch(page)).toContainText(/[+−]\d+\.\d dB/);
+  await expect(matchReadout(page)).toContainText(/\d+\.\d dB/);
 });

@@ -90,18 +90,26 @@ the rest was decided at the Week 3 kickoff.
   and `/listen`.
 - **Loudness-matched playback:** gains are computed at read time from the stored numbers, never stored,
   because they change whenever a version is added:
-  - Ceiling `C = −1 dB` (sample peak), boost cap `B = +12 dB`. Target
-    `T = min over versions of min(L_v + C − P_v, L_v + B)`, where `L_v` is `integrated_lufs` and `P_v` is
-    `sample_peak_dbfs`. Gain `g_v = T − L_v`. Because the cap is part of the target, no gain exceeds `B` and
-    every version still plays at loudness `T` with no peak above `C`: a very quiet version lowers `T` for the
-    whole song rather than being left unmatched.
+  - Ceiling `C = −1 dB` (sample peak), boost cap `B = +12 dB`, both **for boosts only** (#310): a version played at
+    0 dB or lower can't clip from our gain. Each version's headroom is `h_v = min(max(0, C − P_v), B)`, where `L_v` is
+    `integrated_lufs` and `P_v` is `sample_peak_dbfs`. Target `T = min(max over versions of L_v, min over versions of
+    (L_v + h_v))`; gain `g_v = T − L_v`, rounded to 0.1 dB. So the **loudest version plays at 0 dB**, each quieter one
+    is raised to meet it as far as its headroom allows, and only when one can't come all the way up are the louder
+    ones lowered to meet it (`T` then sits between the versions' levels). No version is lowered unless it is louder
+    than `T`, none is raised past its headroom, and none peaks over `C` because of a boost.
+  - `matchGains` also returns the target, one line on what set it, and a plain-words reason per version ("Lowered to
+    meet v1, which has only 0.7 dB of headroom."), so what the player says can't drift from the gains it applies.
   - Matching **applies only** when a song has 2 or more versions and every version has both numbers.
     Otherwise every version plays at its real level, and the engineer sees a note naming the unmeasured
     version. No backfill for now, and an upload always adds a new version (it never re-measures an old one), so a
     song with a pre-amendment version stays unmatched until a backfill exists (#166, `later`).
   - Where it applies, a toggle in the player, **on by default** for clients and engineers alike, shows the
     applied offset ("Match loudness −4.2 dB", or "real level" when off or not yet applied) and is remembered per browser (`localStorage`). Off = 0 dB gain.
-    The engineer also sees each version's LUFS and peak. Songs where matching doesn't apply show no toggle.
+    The offset is a button (#310) that opens a floating panel over the player (its height never changes): the target
+    LUFS-I and what set it, each version's LUFS-I (BS.1770-4), sample peak (dBFS) and gain with its reason, and a
+    footnote on the rule. **Clients see the same panel, numbers included**, so the review link now sends each version's
+    `integrated_lufs` and `sample_peak_dbfs` (until #310 they got only the gain). The engineer also sees the picked
+    version's LUFS and peak under its name. Songs where matching doesn't apply show no toggle.
   - Gain is applied with **Web Audio**: `MediaElementAudioSourceNode` → `GainNode` → destination, because
     `volume` can't exceed 1 and iOS ignores it. The player keeps one element per version heard (#159), so each has its
     own source node and the gain of its own version; a second GainNode before it carries the ~20 ms crossfade at a
@@ -167,3 +175,4 @@ the rest was decided at the Week 3 kickoff.
 | 2026-11-29 | Seamless switching: one element per version heard, each with its own source node and gain, plus a fade node for the switch's crossfade (PR #309). | #159: switching versions without a gap needs the next version on its own element; an element can only be connected to Web Audio once. |
 | 2026-11-30 | AIFF is scanned like WAV (shared IFF chunk walker, big-endian samples), and its PCM MD5 is computed for the playback copy's checks (#305). | ADR 0021 said this ADR would cover the scanner hashing AIFF PCM. The MD5 runs in the copy's Worker, beside the encoder, so the file is read once for both. PR (this one) |
 | 2026-11-30 | FLAC, AAC and M4A are measured like MP3 (`decodeAudioData`), with a 200 MB file cap for FLAC (40 MB for the others) under the same 300 MB decoded cap, which now counts the channels in the file's header (#24, PR #316). | The 40 MB MP3 cap would skip almost every FLAC; a streaming WASM FLAC decoder is more code and a dependency for the same 14-minute limit. |
+| 2026-11-30 | Loudness match rule (#310): the ceiling and cap apply to boosts only; the loudest version stays at 0 dB, quieter ones are raised within their headroom, and louder ones are lowered only when a quieter one can't come up. `matchGains` returns the target and a reason per version, shown in a panel that clients see too (with LUFS-I and sample peak). Decided by Ryan 2026-11-29, mockup A (PR #312). | On a preview with two versions, matching turned both down: the old shared target kept every version under −1 dBFS, including the ones being lowered, so masters peaking near 0 dBFS were always cut, and nothing said why. PR (this one) |
