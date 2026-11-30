@@ -18,7 +18,10 @@ export default defineConfig({
     trace: process.env.CI ? "on-first-retry" : "off",
   },
   projects: [
-    { name: "chromium", testIgnore: /\.serial\.spec\.ts$/, use: { ...devices["Desktop Chrome"] } },
+    { name: "chromium", testIgnore: /\.(serial|phone)\.spec\.ts$/, use: { ...devices["Desktop Chrome"] } },
+    // The listen page on a phone (#105): an iPhone's screen, touch and user agent, in Chromium (the only browser CI
+    // installs). Runs alongside "chromium".
+    { name: "phone", testMatch: /\.phone\.spec\.ts$/, use: { ...devices["iPhone 13"], browserName: "chromium" } },
     // Tests that assert GLOBAL counts (all anonymous users) or a timing budget. They run after "chromium" has
     // finished, one at a time, when no other worker is creating users or using the CPUs. Run one alone with `--project serial --no-deps`.
     { name: "serial", testMatch: /\.serial\.spec\.ts$/, dependencies: ["chromium"], workers: 1, use: { ...devices["Desktop Chrome"] } },

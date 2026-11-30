@@ -3,6 +3,7 @@
 import { createContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { Button, ButtonLink, Card, cx, ErrorText, Input, Popover, Switch, tagClasses, Tooltip } from "@/components/ui";
 import { WaveformPlayer } from "@/components/waveform-player";
+import { Transport, useMediaSession, useMediaState, type TrackLink } from "@/components/transport";
 import { usePlaybackDeck } from "@/components/use-playback-deck";
 import { VersionSwitcher } from "@/components/version-switcher";
 import { formatBytes } from "@/lib/upload-rules";
@@ -143,6 +144,10 @@ type Props = {
   match?: Match | null;
   /** Where the playhead starts (`?t=` seconds, from a time in a change request), once the audio can seek. */
   startMs?: number | null;
+  /** For the lock screen (#105, Media Session): the track's title, the project's artist (or title) and the project. */
+  nowPlaying: { title: string; artist: string; album: string };
+  /** An album's Previous / Next track (#105); undefined on a single, which has none. */
+  tracks?: { prev: TrackLink | null; next: TrackLink | null };
 };
 
 /** The playhead, for what's rendered `between` (the review sheet's "Add 1:21" in a track note). */
@@ -157,7 +162,7 @@ export const PlayheadContext = createContext<{ now: () => number } | null>(null)
  * versions), and an open draft posts to the version on screen when it's sent.
  * The draft's time follows these rules (Ryan, 2026-11-21):
  * - Focusing the empty composer starts a draft at the playhead (the time at that moment, even mid-playback).
- * - Playback never moves the draft's time; only a seek does (waveform, native controls, a comment's
+ * - Playback never moves the draft's time; only a seek does (waveform, the transport, a comment's
  *   timecode), and a seek also re-adds a time the commenter had cleared.
  * - The pill's × clears the time: the comment is then on the whole mix.
  */
@@ -176,6 +181,8 @@ export function MixReview({
   unmeasured,
   match,
   startMs,
+  nowPlaying,
+  tracks,
 }: Props) {
   const slotRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
@@ -189,7 +196,7 @@ export function MixReview({
   const label = `Play v${mix.version_number}, ${mix.name}`;
   const [slotHtml] = useState(
     () =>
-      `<audio controls preload="metadata" crossorigin="anonymous" class="w-full" src="${escapeHtml(audioUrl)}" aria-label="${escapeHtml(label)}">` +
+      `<audio preload="metadata" crossorigin="anonymous" class="w-full" src="${escapeHtml(audioUrl)}" aria-label="${escapeHtml(label)}">` +
       "Your browser can&#39;t play this file.</audio>",
   );
   const { deck, snapshot } = usePlaybackDeck(slotRef, initialVersionId, mix.id, {
@@ -204,6 +211,9 @@ export function MixReview({
   // previous version's, playing on.
   const audio = snapshot?.audio ?? null;
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  // The transport, the well's seek slider and its phone time, and the lock screen follow the audible element (#105).
+  const media = useMediaState(audio, mix.duration_ms);
+  useMediaSession({ audio, media, ...nowPlaying, tracks });
   useEffect(() => {
     audioRef.current = audio;
     audio?.setAttribute("aria-label", label);
@@ -440,29 +450,11 @@ export function MixReview({
     if (activeId) listRef.current?.querySelector(`[data-comment-id="${activeId}"]`)?.scrollIntoView({ block: "nearest" });
   }, [activeId]);
 
-  return (
-    <>
-      <Card aria-label="Mix" data-version-id={mix.id}>
-        {(versions.length > 1 || actions) && (
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-            {/* On a phone the picker has its own line (#311): its width changes with each version's name and Current tag,
-                so sharing a line with the controls would wrap them on some versions and not others. */}
-            {versions.length > 1 && <div className="max-sm:basis-full"><VersionSwitcher
-                versions={versions}
-                value={mix.id}
-                currentId={currentId}
-                onChange={switchTo}
-                onManage={
-                  canSetCurrent
-                    ? () => window.dispatchEvent(new CustomEvent<{ songId: string }>(MANAGE_VERSIONS_EVENT, { detail: { songId } }))
-                    : undefined
-                }
-              /></div>}
-            {matchApplies && (
+  const matchControl = matchApplies && (
               // The switch, then its readout: a button that opens the match panel (#310 A). Two buttons side by side,
-              // since a button can't hold another.
-              <div className={cx("flex items-center gap-2", actions ? "ml-auto" : undefined)}>
-                <Switch checked={matchOn} onCheckedChange={writeMatch} data-testid="match-loudness" aria-label="Match loudness">
+              // since a button can't hold another. Beside the transport since #105 (mockup 105-b), 36 px tall.
+              <div className="flex items-center gap-1.5">
+                <Switch checked={matchOn} onCheckedChange={writeMatch} data-testid="match-loudness" aria-label="Match loudness" className="h-control">
                   {/* "Match" on a phone (mockup 310-a-phone), so the readout fits beside it. */}
                   <span>
                     Match<span className="max-sm:hidden"> loudness</span>
@@ -475,13 +467,14 @@ export function MixReview({
                     aria-label={`${readout}, loudness match details`}
                     // The ring and the ⓘ mark it as something to press (#310 A).
                     triggerClassName={cx(
-                      "-my-px inline-flex items-center gap-1 rounded-[4px] px-1 py-px font-mono text-xs font-medium ring-1 ring-line-active ring-inset hover:bg-surface-raised aria-expanded:bg-surface-raised",
+                      "inline-flex h-control items-center gap-1 rounded-control px-2 font-mono max-sm:px-1.5 text-xs font-medium ring-1 ring-line-active ring-inset hover:bg-surface-raised aria-expanded:bg-surface-raised",
                       matchOn && !unmatched ? "text-accent-text" : "text-subtle",
                     )}
                     panelClassName="w-[25rem]"
                     trigger={
                       <>
-                        {/* A phone wraps these controls: one width for every version's label (#311), "real level" the longest. */}
+                        {/* One width for every version's label (#311), "real level" the longest, so the transport row never
+                            changes with the version. */}
                         <span className="text-left max-sm:inline-block max-sm:w-[10ch]">{readout}</span>
                         <InfoIcon />
                       </>
@@ -495,6 +488,29 @@ export function MixReview({
                   </span>
                 )}
               </div>
+            );
+
+  return (
+    <>
+      <Card aria-label="Mix" data-version-id={mix.id}>
+        {(versions.length > 1 || actions) && (
+          // Picker, then a single's Upload and ⋯ (#246). On a phone the picker spans the row and Upload is in the ⋯ menu
+          // (mockup 105-b), so they share one line whatever the version's name.
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+            {versions.length > 1 && (
+              <div className="min-w-0 max-sm:flex-1">
+                <VersionSwitcher
+                  versions={versions}
+                  value={mix.id}
+                  currentId={currentId}
+                  onChange={switchTo}
+                  onManage={
+                    canSetCurrent
+                      ? () => window.dispatchEvent(new CustomEvent<{ songId: string }>(MANAGE_VERSIONS_EVENT, { detail: { songId } }))
+                      : undefined
+                  }
+                />
+              </div>
             )}
             {actions}
           </div>
@@ -502,11 +518,12 @@ export function MixReview({
         {/* Always the height of the Make current button (#311), so switching between the current version and an
             older one doesn't move the player. */}
         <div className="flex min-h-control items-center justify-between gap-4">
-          <p className="min-w-0 truncate">
+          {/* On a phone the picker names the version already (mockup 105-b): its name shows once. */}
+          <p className={cx("min-w-0 truncate", versions.length > 1 && "max-sm:hidden")}>
             <span className="font-medium">{mix.name}</span>
             {mix.original_filename && <span className="ml-2 font-mono text-xs text-faint">{mix.original_filename}</span>}
           </p>
-          <div className="flex shrink-0 items-center gap-4">
+          <div className={cx("flex shrink-0 items-center gap-4", versions.length > 1 && "max-sm:flex-1 max-sm:justify-between")}>
             <div className="flex items-center gap-2.5">
               <p className="text-sm text-subtle">
                 v{mix.version_number}
@@ -560,7 +577,19 @@ export function MixReview({
         {currentError && <ErrorText>{currentError}</ErrorText>}
         <WaveformPlayer
           // Raw HTML so React never re-renders the element: the deck owns it once hydrated, and swaps in others.
-          slot={<div ref={slotRef} className="w-full" dangerouslySetInnerHTML={{ __html: slotHtml }} />}
+          slot={<div ref={slotRef} className="hidden" dangerouslySetInnerHTML={{ __html: slotHtml }} />}
+          media={media}
+          transport={
+            <Transport
+              audio={audio}
+              deck={deck}
+              media={media}
+              label={`v${mix.version_number}, ${mix.name}`}
+              tracks={tracks}
+              trailing={matchControl}
+              failed={message !== null}
+            />
+          }
           peaks={mix.peaks}
           loudness={mix.loudness}
           durationMs={mix.duration_ms}
@@ -626,7 +655,8 @@ export function MixReview({
             </p>
           )}
 
-          <div className="flex flex-col gap-1.5 rounded-control border border-line-strong bg-surface p-3 focus-within:border-focus-ring">
+          {/* On a phone the field itself is 32 px tall (#105), so a tap anywhere in the box lands in it. */}
+          <div className="flex flex-col gap-1.5 rounded-control border border-line-strong bg-surface p-3 focus-within:border-focus-ring max-sm:py-2">
             {drafting && (
               <div className="flex items-center gap-2" id={ids.hint}>
                 {draftAt !== null ? (
@@ -686,7 +716,7 @@ export function MixReview({
                 }
               }}
               data-composer
-              className="resize-y bg-transparent text-foreground placeholder:text-faint"
+              className="resize-y bg-transparent text-foreground placeholder:text-faint max-sm:min-h-8 max-sm:py-1"
             />
           </div>
 

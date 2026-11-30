@@ -32,7 +32,7 @@ function rampTo(p: AudioParam, ctx: BaseAudioContext, to: number) {
  *
  * Browsers only let an AudioContext run after a user gesture, and the media "play" event may come too late to count
  * (WebKit). So the context is created and resumed inside the gesture itself: a press in the player (the waveform and
- * the native controls, `[data-player]`), on every event the HTML spec counts as activation (mouse pointerdown,
+ * the transport, `[data-player]`), on every event the HTML spec counts as activation (mouse pointerdown,
  * touch pointerup/touchend, click, keydown). Only the player, so typing a comment doesn't start iOS's audio session.
  * Elements are routed into it only once the context is running: until then they play at their real level rather
  * than through a suspended context, which would be silence. Every Play resumes it again (iOS suspends it on calls
@@ -124,8 +124,9 @@ export function useLoudnessMatch(deck: PlaybackDeck | null, gains: Record<string
           match.gain.setValueAtTime(1, ctx.currentTime);
           match.gain.linearRampToValueAtTime(to, ctx.currentTime + RAMP_S);
         }
-        // The fade takes over from `volume` (a fade the deck made before routing may have left it lower).
-        fade.gain.value = audio.paused ? audio.volume : 1;
+        // The fade takes over from `volume` (a fade the deck made before routing may have left it lower, and it carries
+        // the listener's volume, #105). Audible: the listener's volume (on iOS `volume` is always 1).
+        fade.gain.value = audio.paused ? audio.volume : deck.volume;
         audio.volume = 1;
         ctx.createMediaElementSource(audio).connect(fade).connect(match).connect(ctx.destination);
         graphs.current.set(audio, { fade, match });
@@ -187,7 +188,7 @@ export function useLoudnessMatch(deck: PlaybackDeck | null, gains: Record<string
       ["click", onGesture],
       ["keydown", onGesture],
     ] as const;
-    // Capture: the native controls' own handlers can't stop it reaching us.
+    // Capture: the transport's own handlers can't stop it reaching us.
     for (const [type, fn] of gestures) scope.addEventListener(type, fn as EventListener, true);
     document.addEventListener("visibilitychange", onVisible);
     const unsubscribe = deck.subscribe(onDeck);

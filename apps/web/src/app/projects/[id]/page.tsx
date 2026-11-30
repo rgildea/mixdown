@@ -5,7 +5,7 @@ import { getCurrentWorkspace } from "@/lib/workspace";
 import { formatDuration } from "@/lib/waveform-rules";
 import { currentVersion, pickVersion, playbackObjectKey } from "@/lib/version-rules";
 import { isUuid } from "@/lib/comment-rules";
-import { pickStudioTrack, sortTracks, trackCount, trackHref } from "@/lib/project-rules";
+import { neighbourTracks, pickStudioTrack, sortTracks, trackCount, trackHref } from "@/lib/project-rules";
 import { getSessionUser } from "@/lib/auth";
 import { presignPlayback } from "@/lib/r2";
 import { MixCard } from "@/components/mix-card";
@@ -103,6 +103,9 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   );
   const song = open === -1 ? null : tracks[open];
   const album = tracks.length > 1;
+  // The player's Previous / Next (#105): the nearest tracks with a mix, on an album.
+  const near = neighbourTracks(tracks.map((t) => ({ playable: t.mix_versions.length > 0 })), open);
+  const trackLink = (i: number | null) => (i === null ? null : { title: tracks[i].title, href: trackHref(project.id, tracks[i].id) });
   // `?v=N` opens that version (#87), else the track's current version (#90).
   const mix = song ? pickVersion(song.mix_versions, v, song.current_version_id) : null;
   const current = song ? currentVersion(song.mix_versions, song.current_version_id) : null;
@@ -301,6 +304,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           between={sheet}
           actions={album ? undefined : <TrackActionsBar projectId={project.id} songId={song.id} title={song.title} {...actionsFor(song)} />}
           startMs={startAt(at)} // `?t=81` opens at 1:21: times in a change request link here (#93)
+          nowPlaying={{ title: song.title, artist: project.artist || project.title, album: project.title }}
+          tracks={album ? { prev: trackLink(near.prev), next: trackLink(near.next) } : undefined}
         />
       ) : (
         <>

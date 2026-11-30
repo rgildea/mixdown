@@ -94,7 +94,7 @@ test("a file the browser can't scan still uploads, with the plain player", async
   // Not really an MP3, so decoding fails: the upload must not.
   const songId = await upload(page, `No scan ${Date.now()}`, unscannableMp3());
   expect(await adminMixWaveform(songId)).toEqual({ duration_ms: null, peaks: null, loudness: null, integrated_lufs: null, sample_peak_dbfs: null });
-  await expect(page.getByRole("region", { name: "Mix" }).locator("audio")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Mix" }).getByTestId("play-pause")).toBeVisible();
   await expect(page.getByTestId("waveform")).toHaveCount(0);
   // An empty well keeps the player where it is (#311). These bytes aren't audio, so it can't play either: the message
   // sits in that well (#38).

@@ -31,7 +31,8 @@ export function VerdictToggle({
       aria-pressed={value === v}
       onClick={() => onChange(value === v ? undefined : v)}
       className={cx(
-        "inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-[4px] px-2.5 py-[3px] text-xs font-medium leading-4",
+        // 32 px tall on a phone (#105), a finger's target; desktop keeps the compact row.
+        "inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-[4px] px-2.5 py-[3px] text-xs font-medium leading-4 max-sm:py-2",
         value === v ? cx(on, "ring-1 ring-inset") : "text-subtle hover:text-foreground",
       )}
     >

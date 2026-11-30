@@ -126,7 +126,7 @@ test("signed-out visitors are sent to login and come back to the track", async (
   // Signing in from there returns to the track, not the list.
   await page.goto(await requestMagicLink(page, DEV, loginUrl));
   await expect(page).toHaveURL(path);
-  await expect(audio(page)).toBeVisible();
+  await expect(page.getByTestId("play-pause")).toBeVisible(); // the player (#105: its own transport)
 });
 
 test("an album: select a track in the sheet to hear it and see its comments; upload and delete from its row", async ({ page }) => {

@@ -112,7 +112,8 @@ export function VersionSwitcher({
   }
 
   return (
-    <div ref={rootRef} className="relative w-fit">
+    // On a phone it spans the player's top row (mockup 105-b): the name gets the room, and never pokes out at 320 px.
+    <div ref={rootRef} className="relative w-fit max-sm:w-full">
       {/* Outside the button, so a name built from it plus the button's content says "Mix version:" once. */}
       <span id={`${id}-label`} className="sr-only">
         Mix version:
@@ -129,12 +130,12 @@ export function VersionSwitcher({
         onClick={() => (open ? close(false) : openMenu())}
         onKeyDown={onTriggerKeyDown}
         className={cx(
-          "inline-flex h-control cursor-pointer items-center gap-2 rounded-control bg-surface pr-2.5 pl-3 text-sm whitespace-nowrap text-foreground ring-1 transition-colors duration-[120ms] ring-inset hover:bg-surface-raised hover:ring-line-active",
+          "inline-flex h-control cursor-pointer items-center gap-2 rounded-control bg-surface pr-2.5 pl-3 text-sm whitespace-nowrap max-sm:flex max-sm:w-full text-foreground ring-1 transition-colors duration-[120ms] ring-inset hover:bg-surface-raised hover:ring-line-active",
           open ? "bg-surface-raised ring-line-active" : "ring-line-strong",
         )}
       >
         <span className="font-mono font-medium text-accent-text">v{selected.version_number}</span>
-        <span className="max-w-[16rem] truncate max-sm:max-w-[9rem]">{selected.name}</span>
+        <span className="max-w-[16rem] min-w-0 truncate max-sm:max-w-none">{selected.name}</span>
         {selected.id === currentId && <CurrentTag />}
         <Chevron />
       </button>
@@ -224,7 +225,7 @@ export function VersionSwitcher({
 /** The amber "Current" tag on a song's current version (#90): the accent badge look. */
 export function CurrentTag() {
   return (
-    <span className="rounded-control bg-accent-surface px-1.5 py-px text-xs font-medium leading-4 text-accent-text ring-1 ring-accent-line ring-inset">
+    <span className="shrink-0 rounded-control bg-accent-surface px-1.5 py-px text-xs font-medium leading-4 text-accent-text ring-1 ring-accent-line ring-inset">
       Current
     </span>
   );
@@ -232,7 +233,7 @@ export function CurrentTag() {
 
 function Chevron() {
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="text-subtle">
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0 text-subtle max-sm:ml-auto">
       <path d="M4 6l4 4 4-4" />
     </svg>
   );

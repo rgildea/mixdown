@@ -4,6 +4,7 @@ import type WaveSurfer from "wavesurfer.js";
 import { cx } from "@/components/ui";
 import { formatTimecode } from "@/lib/comment-rules";
 import { barHeights } from "@/lib/loudness-rules";
+import { seekTo, skip, togglePlay, TimeReadout, type MediaState } from "@/components/transport";
 
 /** What the player says when the version on screen can't play (#38), and Try again where a retry can help. */
 export type PlayerProblem = { headline: string; detail: string; action?: ReactNode };
@@ -12,8 +13,12 @@ export type PlayerProblem = { headline: string; detail: string; action?: ReactNo
 export type Marker = { id: string; atMs: number; label: string; resolved?: boolean };
 
 type Props = {
-  /** Where the audio element goes: the deck's slot (#159), holding the server-rendered `<audio controls>`. */
+  /** Where the audio element goes: the deck's slot (#159), holding the server-rendered `<audio>` (no controls of its own). */
   slot: ReactNode;
+  /** The player's own transport (#105), under the waveform. */
+  transport: ReactNode;
+  /** The audible element's play state and time: the phone's time in the well's corner, and the seek slider's value. */
+  media: MediaState;
   /** Stored at upload (ADR 0010). Without both, this is the plain audio player (no pins either). */
   peaks: number[] | null;
   /** Per-slice loudness (#65): bars follow how loud each moment is. Null (older uploads): bars are the peaks. */
@@ -90,9 +95,10 @@ function ProblemMessage({ problem }: { problem: PlayerProblem }) {
 }
 
 /**
- * The mix player: a waveform drawn from stored loudness (or, for older uploads, peaks) over the native audio element. wavesurfer.js
- * plays through that element, so audio still streams from the signed URL with range requests and the
- * file is never downloaded or decoded up front. The native controls stay for keyboard and screen readers.
+ * The mix player: a waveform drawn from stored loudness (or, for older uploads, peaks) over an audio element with no
+ * controls of its own. wavesurfer.js plays through that element, so audio still streams from the signed URL with range
+ * requests and the file is never downloaded or decoded up front. Our transport (#105) plays and pauses it; the well is
+ * also the keyboard's and screen reader's seek slider (← → 5 s, Page Up/Down 30 s, Home/End, Space plays).
  *
  * Clicking the waveform only seeks; playback starts only from the play button. Three marks never
  * collide: comment pins sit on a rail above the well; the draft's dashed line sits under the playhead,
@@ -100,6 +106,8 @@ function ProblemMessage({ problem }: { problem: PlayerProblem }) {
  */
 export function WaveformPlayer({
   slot,
+  transport,
+  media,
   peaks,
   loudness = null,
   durationMs,
@@ -200,6 +208,43 @@ export function WaveformPlayer({
     ws.setOptions({ progressColor: token(container, failed ? "--waveform-rest" : "--waveform-played") });
   }, [failed, ready]);
 
+  // The well is the seek slider for keyboards and screen readers (#105: the native controls carried this before).
+  const durS = media.durationMs !== null ? media.durationMs / 1000 : 0;
+  // Not while it can't play (#38): its message and Try again sit in the well, and a slider's content is hidden from
+  // screen readers (and an aria-disabled slider would disable Try again too).
+  const slider =
+    failed || !audio
+      ? {}
+      : ({
+          role: "slider",
+          tabIndex: 0,
+          "aria-label": "Seek",
+          "aria-valuemin": 0,
+          "aria-valuemax": Math.floor(durS),
+          "aria-valuenow": Math.floor(media.timeMs / 1000),
+          "aria-valuetext": `${formatTimecode(media.timeMs)}${media.durationMs !== null ? ` of ${formatTimecode(media.durationMs)}` : ""}`,
+          onKeyDown: (e: React.KeyboardEvent) => {
+            const step: Record<string, number> = { ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5, PageDown: -30, PageUp: 30 };
+            if (e.key in step) skip(audio, step[e.key]);
+            else if (e.key === "Home") seekTo(audio, 0);
+            else if (e.key === "End" && durS > 0) seekTo(audio, durS);
+            else if (e.key === " " || e.key === "Enter") togglePlay(audio);
+            else return;
+            e.preventDefault();
+          },
+        } as const);
+  // On a phone the time sits in the well's corner (mockup 105-b); on desktop it's beside Play.
+  const cornerTime = (
+    <TimeReadout
+      timeMs={media.timeMs}
+      durationMs={media.durationMs}
+      className={cx(
+        "pointer-events-none absolute right-2 bottom-1.5 z-20 rounded-marker bg-surface-sunken px-1.5 py-0.5 text-xs ring-1 ring-line ring-inset sm:hidden",
+        failed && "hidden",
+      )}
+    />
+  );
+
   // The draft's timecode sits beside its pin, flipped to the left near the end so it stays in view.
   const draftFlip = hasWaveform && draftMs !== null && draftMs / durationMs > 0.85;
 
@@ -251,8 +296,8 @@ export function WaveformPlayer({
 
           {/* `isolate`: the draft line and playhead layer inside the well only, so a menu above the player (the version
               picker, z-20) always covers them (#168). */}
-          <div className="relative isolate">
-            {/* Decorative for assistive tech: seeking is also available on the native controls below. */}
+          <div className="relative isolate rounded-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring" data-testid="seek" {...slider}>
+            {/* Decorative for assistive tech: the well around it is the seek slider. */}
             <div
               ref={waveRef}
               data-testid="waveform"
@@ -276,6 +321,7 @@ export function WaveformPlayer({
               className={cx("pointer-events-none absolute inset-y-2 z-20 -ml-px w-0.5 bg-playhead", failed && "hidden")}
               style={{ left: "0%" }}
             />
+            {cornerTime}
             {problem && <ProblemMessage problem={problem} />}
           </div>
         </div>
@@ -285,15 +331,22 @@ export function WaveformPlayer({
       {!hasWaveform && (
         <div
           data-testid="waveform-missing"
-          className="relative mt-5 box-content flex h-20 items-center justify-center rounded-control bg-surface-sunken py-2 text-sm text-subtle"
+          className="relative mt-5 box-content flex h-20 cursor-pointer items-center justify-center rounded-control bg-surface-sunken py-2 text-sm text-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+          {...slider}
+          // No bars to drag: a press seeks to where it lands (the native bar did this before, #105).
+          onPointerDown={(e) => {
+            if (failed || !audio || durS <= 0) return;
+            const r = e.currentTarget.getBoundingClientRect();
+            seekTo(audio, Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * durS);
+          }}
         >
           {problem ? <ProblemMessage problem={problem} /> : "No waveform for this version"}
+          {cornerTime}
         </div>
       )}
-      {/* Can't play (#38): the native controls stay where they are, faded and out of reach (inert: no click, no focus). */}
-      <div inert={failed} className={cx("transition-opacity", failed && "opacity-40")} data-testid="player-controls">
-        {slot}
-      </div>
+      {/* The audio element has no controls, so the browser shows nothing for it. */}
+      {slot}
+      {transport}
     </div>
   );
 }

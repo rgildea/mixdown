@@ -114,7 +114,7 @@ Tailwind's other sizes (`text-lg`, `text-2xl`…): add a step here first if one 
   for cards, the player, drop zones and empty states; `rounded-marker` (2px) for waveform bars and
   progress tracks; `rounded-full` only for round play buttons and avatars.
 - **Spacing:** Tailwind's 4px scale. `gap-1` label → control; `gap-3` inside a card; `p-4` card
-  padding; `gap-6` between page blocks; app shell `px-6 py-8`.
+  padding; `gap-6` between page blocks; app shell `px-6 py-8` (`px-4` on a phone, #105: the 16 px gutter the phone mockups use).
 - **Size:** `max-w-shell` (960px) for the signed-in app and the listen page, so the waveform gets room;
   narrower columns (`max-w-sm`, `max-w-md`) for single forms and centered messages. `h-control` (36px)
   for buttons and inputs, `h-control-lg` (44px) for large buttons. The waveform well is 96px tall.
@@ -175,6 +175,18 @@ songs, Revoke); `subtle-link` is the quieter link for a row of actions under eac
 played bars are `waveform-played`, unplayed `waveform-rest`, the playhead is a 2px `playhead` line.
 Flat bars, no gradients or glows, and don't colour bars per section or comment. wavesurfer.js draws
 on a canvas, so the player reads token values with `getComputedStyle` when it mounts.
+
+**Transport** (`src/components/transport.tsx`, #105 mockup B; the transport row of #226): our own controls replace the
+browser's audio bar, under the waveform. Play / Pause is a 44 px round button filled `foreground` (icon `background`):
+not amber, which stays the view's one primary action. On an album, Previous / Next track sit either side (44 px; 36 px on
+a phone), disabled at the first and last track, absent on a single. Then the time in mono (`0:42 / 4:12`, the current
+time in `foreground`), a Mute button and volume slider (`accent-foreground`), and Match loudness with its readout, both
+36 px tall. On a phone the time moves to the well's bottom-right corner (a `surface-sunken` chip with a `line` ring) and
+the volume slider goes (the phone's buttons set it); the row wraps Match to its own line only below ~375 px. The well is
+the keyboard's seek slider (`role="slider"`: ← → 5 s, Page Up/Down 30 s, Home/End, Space plays). The lock screen gets
+the track, artist and project, with play/pause, seek and Previous / Next (Media Session). On a phone the version picker
+spans the player's top row, the version's name shows only in it, and a single's Upload is its ⋯ menu's first item.
+Touch targets on a phone are 32 px at least (the review sheet's Approve / Request changes, the comment field).
 
 **Comment marks on the waveform** (#46). Three marks, told apart by shape rather than a new colour:
 - **Playhead:** a solid 2px `playhead` line across the bars. We draw it ourselves (wavesurfer's cursor is off) so

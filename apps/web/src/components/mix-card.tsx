@@ -2,6 +2,7 @@ import { MixReview, type Mix } from "@/components/mix-review";
 import type { Commenter, CommentRow } from "@/lib/comment-rules";
 import { latestVersion } from "@/lib/version-rules";
 import { matchGains } from "@/lib/loudness-rules";
+import type { TrackLink } from "@/components/transport";
 
 /**
  * The mix on the studio's project page (#246) and the client's project view (#20): the version picker (2+ versions, #87),
@@ -20,6 +21,8 @@ export function MixCard({
   between,
   actions,
   startMs,
+  nowPlaying,
+  tracks,
 }: {
   songId: string;
   versions: Mix[];
@@ -36,6 +39,10 @@ export function MixCard({
   actions?: React.ReactNode;
   /** Start the playhead here (`?t=`). */
   startMs?: number | null;
+  /** The lock screen's names (#105): the track's title, the project's artist (or title), the project. */
+  nowPlaying: { title: string; artist: string; album: string };
+  /** An album's Previous / Next track (#105); left out on a single. */
+  tracks?: { prev: TrackLink | null; next: TrackLink | null };
 }) {
   // Loudness matching (#91, #310): computed here on the server from every version's numbers. Clients get the same
   // panel as the studio (target, each version's LUFS-I, sample peak, gain and reason), so they get the numbers too.
@@ -90,6 +97,8 @@ export function MixCard({
       between={between}
       actions={actions}
       startMs={startMs}
+      nowPlaying={nowPlaying}
+      tracks={tracks}
     />
   );
 }

@@ -41,6 +41,12 @@ export async function uploadNextVersion(
 ) {
   const chooser = page.waitForEvent("filechooser");
   const label = n === 1 ? "Upload mix" : `Upload v${n}`; // a track with no mix yet uploads its first
-  await page.getByRole("button", { name: title ? `${label} of ${title}` : new RegExp(`^${label} of `) }).click();
+  const button = page.getByRole("button", { name: title ? `${label} of ${title}` : new RegExp(`^${label} of `) });
+  if (await button.isVisible()) await button.click();
+  else {
+    // On a phone a single's Upload is its ⋯ menu's first item (#105, mockup 105-b).
+    await page.getByRole("button", { name: title ? `Actions for ${title}` : /^Actions for / }).click();
+    await page.getByRole("menuitem", { name: `${label}…` }).click();
+  }
   await (await chooser).setFiles(file);
 }
