@@ -1981,4 +1981,6 @@ open questions are in #330. Left out: #187 (needs an ADR), #21, #134, #247.
   as implausible, so cp1252 "Björk" isn't called ambiguous. ID3 `TXXX:ISRC` and M4A `gnre` (genre as a number) aren't read.
 - **AI got wrong:** `\u` escapes typed into a tool call arrived as literal characters (an invisible private-use range in
   a regex); rewritten as escapes.
+- **Review fixes (Claude review, 3 lows):** RF64/BW64 WAVs read (ds64's data size steps over the placeholder);
+  one read budget per call (4096 slices) since nested loop caps multiply; BMP and WebP size tests.
 - **Not verified:** a browser (the tests run in Node; nothing imports the module until #253).

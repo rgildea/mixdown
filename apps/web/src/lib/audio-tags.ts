@@ -3,7 +3,7 @@
 // reuses the IFF chunk walker (pcm-format.ts) and MP4 box walker (audio-content.ts) we already have, it needs the raw
 // bytes of RIFF INFO values for the encoding rule below, and it's a few KB instead of a dependency.
 //
-// - WAV: an `id3 `/`ID3 ` chunk (anywhere, often after the audio) and RIFF `LIST/INFO`. ID3 wins where both say.
+// - WAV (and RF64/BW64): an `id3 `/`ID3 ` chunk (anywhere, often after the audio) and RIFF `LIST/INFO`. ID3 wins where both say.
 // - AIFF / AIFF-C: an `ID3 ` chunk.
 // - MP3 (and AAC, FLAC) with an ID3v2 tag in front: ID3v2.2, 2.3 and 2.4.
 // - FLAC: Vorbis comments and PICTURE blocks.
@@ -19,7 +19,7 @@
 // callers render it as text, never as HTML. Never throws: a file it can't read gives {}.
 // Unit tests: unit/audio-tags.spec.ts.
 import { afterId3, blobReader, boxes, type Box, type ByteReader } from "./audio-content";
-import { chunks, reader, tag } from "./pcm-format";
+import { chunks, tag, type Read } from "./pcm-format";
 
 export type Artwork = {
   /** JPEG, PNG, GIF, WebP or BMP, read from the image bytes; otherwise the MIME type the tag declares, or "unknown". */
@@ -57,16 +57,37 @@ const MAX_TEXT_BYTES = MAX_TEXT_CHARS * 4 + 8;
 const MAX_UNSYNC_BYTES = 16 * 1024 * 1024;
 /** Bytes read from the start of a picture frame for its MIME type, picture type and description. */
 const PICTURE_HEAD_BYTES = 4096;
-/** Upper bounds on loops over frames, blocks, comments, boxes and JPEG segments, so a hostile file can't spin. */
+/** Upper bounds on each loop over frames, blocks, comments, boxes and JPEG segments. */
 const MAX_ITEMS = 1000;
+/**
+ * Reads of the file allowed per call, shared by every loop: nested loops' caps multiply (1000 ilst items × 1000 atoms),
+ * so this is what keeps a hostile file from stalling the page. Real files take tens of reads.
+ */
+export const MAX_READS = 4096;
+
+class ReadBudgetSpent extends Error {}
+
+/** The file's bytes, at most MAX_READS slices of it; past that, every read throws and the call gives {}. */
+function budgeted(file: Blob): ByteReader {
+  const r = blobReader(file);
+  let reads = 0;
+  return {
+    size: r.size,
+    read: (start, length) => {
+      if (++reads > MAX_READS) throw new ReadBudgetSpent(`more than ${MAX_READS} reads`);
+      return r.read(start, length);
+    },
+  };
+}
 
 export async function readAudioTags(file: Blob): Promise<AudioTags> {
   try {
-    const bytes = blobReader(file);
+    const bytes = budgeted(file);
     const head = await bytes.read(0, 12);
     const id = ascii(head, 0, 4);
-    if (id === "RIFF" && ascii(head, 8, 4) === "WAVE") return await readWav(file);
-    if (id === "FORM" && (ascii(head, 8, 4) === "AIFF" || ascii(head, 8, 4) === "AIFC")) return await readAiff(file);
+    // RF64 and BW64 are WAVs with 64-bit sizes (some DAWs write them even for small files); uploads accept them.
+    if (["RIFF", "RF64", "BW64"].includes(id) && ascii(head, 8, 4) === "WAVE") return await readWav(bytes);
+    if (id === "FORM" && (ascii(head, 8, 4) === "AIFF" || ascii(head, 8, 4) === "AIFC")) return await readAiff(bytes);
     if (ascii(head, 4, 4) === "ftyp") return await readMp4(bytes);
     if (ascii(head, 0, 3) === "ID3") {
       const id3 = await readId3(bytes, 0);
@@ -78,7 +99,8 @@ export async function readAudioTags(file: Blob): Promise<AudioTags> {
     if (id === "fLaC") return await readFlac(bytes, 0);
     return {};
   } catch (e) {
-    console.warn("couldn't read the file's tags", e);
+    // A file that spends the read budget is not worth a warning; anything else is a bug worth seeing.
+    if (!(e instanceof ReadBudgetSpent)) console.warn("couldn't read the file's tags", e);
     return {};
   }
 }
@@ -429,31 +451,50 @@ const RIFF_INFO_FIELDS: Record<string, TextField> = {
   ICOP: "copyright",
 };
 
-async function readWav(file: Blob): Promise<AudioTags> {
-  const read = reader(file);
-  const bytes = blobReader(file);
+/** pcm-format's chunk walker reads DataViews; this gives it the same budgeted reader. */
+const dataViews = (r: ByteReader): Read => async (start, length) => {
+  const b = await r.read(start, length);
+  return new DataView(b.buffer, b.byteOffset, b.byteLength);
+};
+
+/** RF64/BW64 put 0xFFFFFFFF in a 32-bit size and the real one in `ds64`: RIFF size (8), data size (8), sample count (8). */
+const PLACEHOLDER = 0xffffffff;
+
+async function readWav(file: ByteReader): Promise<AudioTags> {
+  const read = dataViews(file);
   let id3: AudioTags = {};
   const info: AudioTags = {};
-  for await (const { id, size, body } of chunks(read, 12, file.size, true)) {
-    const end = Math.min(body + size, file.size);
-    if (id === "id3 " || id === "ID3 ") {
-      if (Object.keys(id3).length === 0) id3 = await readId3(subReader(bytes, body, end - body), 0);
-    } else if (id === "LIST" && tag(await read(body, 4), 0) === "INFO") {
-      for await (const sub of chunks(read, body + 4, end, true)) {
-        const field = RIFF_INFO_FIELDS[sub.id];
-        if (!field) continue;
-        const raw = await bytes.read(sub.body, Math.min(sub.size, MAX_TEXT_BYTES, Math.max(0, end - sub.body)));
-        put(info, field, riffInfoText(raw));
+  let dataSize: number | null = null;
+  // One walk, or two when an RF64 data chunk's placeholder size has to be stepped over with ds64's real size.
+  for (let start: number | null = 12, walks = 0; start !== null && walks < 2; walks++) {
+    const from: number = start;
+    start = null;
+    for await (const { id, size, body } of chunks(read, from, file.size, true)) {
+      const end = Math.min(body + size, file.size);
+      if (id === "ds64") {
+        const d = await read(body, 16);
+        if (d.byteLength >= 16) dataSize = Number(d.getBigUint64(8, true));
+      } else if (id === "data" && size === PLACEHOLDER) {
+        if (dataSize !== null) start = body + dataSize + (dataSize % 2);
+        break;
+      } else if (id === "id3 " || id === "ID3 ") {
+        if (Object.keys(id3).length === 0) id3 = await readId3(subReader(file, body, end - body), 0);
+      } else if (id === "LIST" && tag(await read(body, 4), 0) === "INFO") {
+        for await (const sub of chunks(read, body + 4, end, true)) {
+          const field = RIFF_INFO_FIELDS[sub.id];
+          if (!field) continue;
+          const raw = await file.read(sub.body, Math.min(sub.size, MAX_TEXT_BYTES, Math.max(0, end - sub.body)));
+          put(info, field, riffInfoText(raw));
+        }
       }
     }
   }
   return merge(id3, info);
 }
 
-async function readAiff(file: Blob): Promise<AudioTags> {
-  const bytes = blobReader(file);
-  for await (const { id, size, body } of chunks(reader(file), 12, file.size, false)) {
-    if (id === "ID3 " || id === "id3 ") return readId3(subReader(bytes, body, Math.min(size, file.size - body)), 0);
+async function readAiff(file: ByteReader): Promise<AudioTags> {
+  for await (const { id, size, body } of chunks(dataViews(file), 12, file.size, false)) {
+    if (id === "ID3 " || id === "id3 ") return readId3(subReader(file, body, Math.min(size, file.size - body)), 0);
   }
   return {};
 }

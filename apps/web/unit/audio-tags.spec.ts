@@ -1,11 +1,13 @@
 // readAudioTags reads embedded tags from WAV, AIFF, MP3, FLAC and M4A (#327). Values come back exactly as stored,
 // only the header regions are read, and nothing it can't read throws.
 import { expect, test } from "@playwright/test";
-import { MAX_TEXT_CHARS, readAudioTags, riffInfoText } from "../src/lib/audio-tags";
+import { imageInfo, MAX_READS, MAX_TEXT_CHARS, readAudioTags, riffInfoText } from "../src/lib/audio-tags";
+import { blobReader } from "../src/lib/audio-content";
 import { chunk as aiffChunk, commBody, form, ssndBody } from "./aiff-builder";
 import {
   apic,
   blob,
+  bmp,
   box,
   bytes,
   dataAtom,
@@ -24,6 +26,7 @@ import {
   mpegAudio,
   pic,
   png,
+  rf64,
   riffChunk,
   streamInfo,
   textBody,
@@ -34,6 +37,7 @@ import {
   vorbisComment,
   wav,
   wavFmt,
+  webp,
 } from "./tag-builders";
 
 const read = (b: Buffer) => readAudioTags(blob(b));
@@ -307,6 +311,20 @@ test.describe("WAV (RIFF INFO and ID3 chunk)", () => {
   });
 });
 
+test.describe("RF64 and BW64 WAVs", () => {
+  test("tags after a data chunk whose size is in ds64 (odd size, so a pad byte)", async () => {
+    const tag = riffChunk("id3 ", id3Frames(3, { id: "TIT2", body: textBody(0, "Long take") }));
+    const info = infoList([["IART", latin1("Artist")]]);
+    expect(await read(rf64("RF64", 4001, tag, info))).toEqual({ title: "Long take", artist: "Artist" });
+    expect(await read(rf64("BW64", 4000, tag))).toEqual({ title: "Long take" });
+  });
+
+  test("a placeholder data size with no ds64 stops the walk at the data", async () => {
+    const file = wav(wavFmt(), bytes("data", [0xff, 0xff, 0xff, 0xff], Buffer.alloc(100)), riffChunk("id3 ", id3Frames(3, { id: "TIT2", body: textBody(0, "x") })));
+    expect(await read(file)).toEqual({});
+  });
+});
+
 test.describe("riffInfoText: RIFF INFO declares no encoding", () => {
   test("ASCII, with trailing NULs dropped", () => {
     expect(riffInfoText(latin1("Mix 3\0\0"))).toBe("Mix 3");
@@ -438,4 +456,40 @@ test.describe("M4A (MP4 ilst atoms)", () => {
     const file = m4a([textItem("\u00a9nam", "Kept"), textItem("\u00a9ART", "Lost")]);
     expect(await read(file.subarray(0, file.length - 4))).toEqual({});
   });
+});
+
+test.describe("artwork formats and pixel sizes (imageInfo)", () => {
+  const info = (b: Buffer, declared = "") => imageInfo(blobReader(blob(b)), declared);
+
+  test("BMP, bottom-up and top-down", async () => {
+    expect(await info(bmp(640, 480))).toEqual({ format: "BMP", width: 640, height: 480, bytes: 54 });
+    expect(await info(bmp(640, -480))).toMatchObject({ width: 640, height: 480 });
+  });
+
+  test("WebP: lossy (VP8), lossless (VP8L) and extended (VP8X)", async () => {
+    expect(await info(webp("VP8 ", 1000, 750))).toMatchObject({ format: "WebP", width: 1000, height: 750 });
+    expect(await info(webp("VP8L", 3000, 3000))).toMatchObject({ format: "WebP", width: 3000, height: 3000 });
+    expect(await info(webp("VP8X", 16383, 9000))).toMatchObject({ format: "WebP", width: 16383, height: 9000 });
+  });
+
+  test("JPEG with no frame header before the scan, and a cut-off header: format without a size", async () => {
+    const noSof = bytes([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xda, 0, 2]);
+    expect(await info(noSof)).toEqual({ format: "JPEG", width: null, height: null, bytes: noSof.length });
+    const cut = jpeg(100, 100).subarray(0, 25);
+    expect(await info(cut)).toMatchObject({ format: "JPEG", width: null, height: null });
+  });
+
+  test("bytes that are no image: the declared type, else unknown", async () => {
+    expect(await info(Buffer.alloc(10), "image/avif")).toMatchObject({ format: "image/avif", width: null });
+    expect(await info(Buffer.alloc(10))).toMatchObject({ format: "unknown" });
+  });
+});
+
+test("a file built to need more than MAX_READS reads gives {} after at most that many", async () => {
+  // 1000 ilst items of 20 empty atoms and a title each: within every per-loop cap, but ~22,000 reads in all. Without
+  // the budget this would return the title.
+  const items = Array.from({ length: 1000 }, () => box("\u00a9nam", ...Array.from({ length: 20 }, () => box("free")), dataAtom(1, utf8("Title"))));
+  const file = new SpyBlob([new Uint8Array(m4a(items))]);
+  expect(await readAudioTags(file)).toEqual({});
+  expect(file.reads.length).toBeLessThanOrEqual(MAX_READS);
 });

@@ -195,3 +195,39 @@ export function m4a(items: Buffer[], { quickTimeMeta = false } = {}): Buffer {
 export function iffChunk(id: string, body: Buffer): Buffer {
   return bytes(id, u32be(body.length), body, Buffer.alloc(body.length % 2));
 }
+
+/** A BMP's file and info headers; a negative height is a top-down BMP. */
+export function bmp(width: number, height: number): Buffer {
+  const b = Buffer.alloc(54);
+  b.write("BM", 0, "latin1");
+  b.writeUInt32LE(54, 10);
+  b.writeUInt32LE(40, 14);
+  b.writeInt32LE(width, 18);
+  b.writeInt32LE(height, 22);
+  return b;
+}
+
+/** A WebP's RIFF header and first chunk: lossy (VP8), lossless (VP8L) or extended (VP8X). */
+export function webp(kind: "VP8 " | "VP8L" | "VP8X", width: number, height: number): Buffer {
+  const body = Buffer.alloc(20);
+  if (kind === "VP8X") {
+    body.writeUIntLE(width - 1, 4, 3);
+    body.writeUIntLE(height - 1, 7, 3);
+  } else if (kind === "VP8L") {
+    body[0] = 0x2f; // signature
+    body.writeUInt32LE(((width - 1) & 0x3fff) | (((height - 1) & 0x3fff) << 14), 1);
+  } else {
+    body.set([0, 0, 0, 0x9d, 0x01, 0x2a], 0); // frame tag, start code
+    body.writeUInt16LE(width, 6);
+    body.writeUInt16LE(height, 8);
+  }
+  return bytes("RIFF", u32le(4 + 8 + body.length), "WEBP", kind, u32le(body.length), body);
+}
+
+/** An RF64 or BW64 WAV: a ds64 chunk with the real data size, and 0xFFFFFFFF in the data chunk's 32-bit size. */
+export function rf64(id: "RF64" | "BW64", dataBytes: number, ...after: Buffer[]): Buffer {
+  const ds64 = Buffer.alloc(28);
+  ds64.writeBigUInt64LE(BigInt(dataBytes), 8);
+  const data = bytes("data", u32le(0xffffffff), Buffer.alloc(dataBytes + (dataBytes % 2)));
+  return bytes(id, u32le(0xffffffff), "WAVE", riffChunk("ds64", ds64), wavFmt(), data, ...after);
+}
