@@ -289,7 +289,7 @@ test("audio that fails to load (an expired or refused URL) gets a fresh URL and 
   await ctx.close();
 });
 
-test("if a fresh audio URL fails too, the player says so instead of retrying in a loop (#72, #38)", async ({ page, browser }) => {
+test("if a fresh audio URL fails too, the player says so instead of retrying, and Try again loads it (#72, #38)", async ({ page, browser }) => {
   const { sharePath } = await engineerShares(page, `Refused twice ${Date.now()}`);
   let refusals = 0;
   let resigns = 0;
@@ -297,11 +297,19 @@ test("if a fresh audio URL fails too, the player says so instead of retrying in 
     p.on("request", (r) => /\/playback(\?|$)/.test(r.url()) && resigns++);
     await p.route(/127\.0\.0\.1:55340\//, (route) => (refusals++, route.fulfill({ status: 403, body: "expired" })));
   });
-  // The re-sign checked the file exists, and a URL signed just now still won't open: the browser can't play it.
-  await expect(client.getByTestId("playback-problem")).toContainText("This browser can't play WAV.");
+  // The file exists (the re-sign checked), but storage refuses this browser the bytes: a retry may help, not "format".
+  const problem = client.getByTestId("playback-problem");
+  await expect(problem).toContainText("Couldn't load v1.");
+  await expect(problem).toContainText("Check your connection, then try again.");
   await client.waitForTimeout(1000);
   expect(resigns).toBe(1);
-  expect(refusals).toBe(2); // the page's URL, then the fresh one: no loop
+  expect(refusals).toBe(3); // the page's URL, the fresh one, and the bytes probe: no loop
+
+  await client.unroute(/127\.0\.0\.1:55340\//);
+  await problem.getByRole("button", { name: "Try again" }).click();
+  await expect(problem).toHaveCount(0);
+  await expect.poll(() => client.locator("audio").evaluate((a: HTMLAudioElement) => a.duration)).toBeCloseTo(100, 0);
+  expect(resigns).toBe(2); // re-signed in place: no page reload
   await ctx.close();
 });
 

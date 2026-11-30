@@ -51,6 +51,19 @@ class FreshUrlFailed extends Error {
   }
 }
 
+/**
+ * True when this browser can fetch the first bytes of `url` (#38): storage has a file, but only the browser can say
+ * whether storage, CORS or the network let it through. Then a failure to open it is the format.
+ */
+async function canFetch(url: string): Promise<boolean> {
+  try {
+    const res = await fetch(url, { headers: { range: "bytes=0-15" }, mode: "cors", cache: "no-store" });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 /** Resolves on the first of `ok` (or at once when `already`), rejects on the element's "error". */
 function when(el: HTMLAudioElement, ok: string, already: boolean, timeoutMs?: number): Promise<void> {
   if (el.error) return Promise.reject(el.error);
@@ -260,12 +273,13 @@ export class PlaybackDeck {
    */
   private async diagnose(versionId: string, code: number | null | undefined): Promise<PlaybackProblem> {
     if (!needsCheck(code)) return problemFromMediaError(code, null);
+    let url: string;
     try {
-      await this.sign(versionId, true);
-      return problemFromMediaError(code, 200);
+      url = (await this.sign(versionId, true)).url;
     } catch (e) {
       return problemFromMediaError(code, e instanceof SignError ? e.status : null);
     }
+    return problemFromMediaError(code, 200, await canFetch(url));
   }
 
 
@@ -537,8 +551,10 @@ export class PlaybackDeck {
     this.refreshing = true;
     this.lastRefresh = Date.now();
     const from = this.active;
+    let freshUrl: string | null = null;
     try {
       const signed = await this.sign(from.versionId, afterError);
+      freshUrl = signed.url;
       if (this.destroyed || this.active !== from) return;
       const entry = this.track(this.createAudio(signed.url), from.versionId, signed.signedAt);
       this.emit();
@@ -583,7 +599,7 @@ export class PlaybackDeck {
       const audibleFailed = afterError || from.el.error !== null;
       if (!this.destroyed && this.active === from && audibleFailed) {
         if (e instanceof SignError) this.fail(from.versionId, problemFromSigning(e.status));
-        else if (e instanceof FreshUrlFailed && afterError) this.fail(from.versionId, problemFromMediaError(e.code, 200));
+        else if (e instanceof FreshUrlFailed && afterError) this.fail(from.versionId, problemFromMediaError(e.code, 200, freshUrl !== null && (await canFetch(freshUrl))));
         else await this.failElement(from.versionId, e instanceof FreshUrlFailed ? e.code : from.el.error?.code);
       }
     } finally {

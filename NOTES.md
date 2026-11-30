@@ -1856,10 +1856,12 @@ story template. Left out: #295 data saver, #226 facelift, #190, #191.
 - **Decided:** on a phone the second line stays inside the well too, so the player never changes height (Ryan, decision
   card, over the mockup's line below the well; #311). A failed switch now stays on the version picked and shows its
   message there (the mockup's "replaces today's text"), pausing what was playing; before, it went back to the old one.
-  "Format" = storage confirms the file and a URL signed just now still won't open (first draft also asked `canPlayType`).
+  "Format" = storage confirms the file AND the browser itself fetched its first bytes (a Range request) yet won't open
+  it. Storage refusals, CORS and blockers look like a format error to the media element, so without the browser's own
+  fetch they'd be blamed on the codec (second review). First drafts asked `canPlayType`, then trusted the server's HEAD.
 - **Claude review (3 medium, 2 low), fixed:** a failed refresh ahead of expiry paused audio that still played (now only
   a failure of the audible element shows the message); a draft on a version that couldn't load kept the old version's
   time, past its end (now clamped); `canPlayType` says "maybe" for formats browsers then refuse, so real codec failures
-  showed "Check your connection" (now: file there + fresh URL still refused = format); 401/404 say reload, not retry;
+  showed "Check your connection" (fixed with the bytes probe above); 401/404 say reload, not retry;
   the resting bar colour now also applies to a waveform created after the failure.
 - **Not verified:** a real codec failure in Firefox or Safari (E2E simulates it in Chromium with unreadable bytes); a real phone.

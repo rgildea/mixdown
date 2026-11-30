@@ -39,7 +39,7 @@ test("needsCheck: unsupported-source and decode errors ask storage; network and 
 
 test("problemFromMediaError: network and abort errors, and unknown codes, are network", () => {
   expect(problemFromMediaError(MEDIA_ERR_NETWORK, null)).toBe("network");
-  expect(problemFromMediaError(MEDIA_ERR_ABORTED, 200)).toBe("network"); // the check isn't consulted
+  expect(problemFromMediaError(MEDIA_ERR_ABORTED, 200, true)).toBe("network"); // the check isn't consulted
   expect(problemFromMediaError(undefined, null)).toBe("network");
   expect(problemFromMediaError(99, MISSING_STATUS)).toBe("network");
 });
@@ -49,10 +49,15 @@ test("problemFromMediaError: an unsupported source or decode error is missing on
   expect(problemFromMediaError(MEDIA_ERR_DECODE, MISSING_STATUS)).toBe("missing");
 });
 
-test("problemFromMediaError: with the file there on a fresh URL, an unsupported source or decode error is the format", () => {
-  expect(problemFromMediaError(MEDIA_ERR_SRC_NOT_SUPPORTED, 200)).toBe("format");
-  expect(problemFromMediaError(MEDIA_ERR_SRC_NOT_SUPPORTED, 204)).toBe("format");
-  expect(problemFromMediaError(MEDIA_ERR_DECODE, 200)).toBe("format");
+test("problemFromMediaError: with the file there and its bytes fetched, an unsupported source or decode error is the format", () => {
+  expect(problemFromMediaError(MEDIA_ERR_SRC_NOT_SUPPORTED, 200, true)).toBe("format");
+  expect(problemFromMediaError(MEDIA_ERR_SRC_NOT_SUPPORTED, 204, true)).toBe("format");
+  expect(problemFromMediaError(MEDIA_ERR_DECODE, 200, true)).toBe("format");
+});
+
+test("problemFromMediaError: with the file there but its bytes not fetched (storage, CORS, a blocker), it's retryable", () => {
+  expect(problemFromMediaError(MEDIA_ERR_SRC_NOT_SUPPORTED, 200, false)).toBe("network");
+  expect(problemFromMediaError(MEDIA_ERR_DECODE, 200)).toBe("network"); // not tried: nothing proved
 });
 
 test("problemFromMediaError: a check that failed itself (offline, 5xx) is retryable; a 401 or 404 needs a reload", () => {

@@ -41,14 +41,20 @@ export function needsCheck(code: number | null | undefined): boolean {
 }
 
 /**
- * An element's error, given what the existence check answered for a `needsCheck` code (its status, null if it failed).
- * With the file there and a URL signed just now (so not expired, and not a missing object's 404), a browser that still
- * won't open it can't play it: the format. A check that failed itself says nothing, so it's worth a retry.
+ * An element's error, given what the existence check answered for a `needsCheck` code (its status, null if it failed)
+ * and whether this browser could then fetch the first bytes of a URL signed just now (`fetched`). Storage has the file
+ * and the browser got its bytes but still won't open it: the format. A browser that couldn't fetch it (storage refusing
+ * it, CORS, a blocker, a dropped connection: browsers report all of these like a format they can't play) is worth a
+ * retry, as is a check that failed itself.
  */
-export function problemFromMediaError(code: number | null | undefined, checkStatus: number | null): PlaybackProblem {
+export function problemFromMediaError(
+  code: number | null | undefined,
+  checkStatus: number | null,
+  fetched = false,
+): PlaybackProblem {
   if (!needsCheck(code)) return "network";
   if (checkStatus === null) return "network";
-  if (checkStatus >= 200 && checkStatus < 300) return "format";
+  if (checkStatus >= 200 && checkStatus < 300) return fetched ? "format" : "network";
   return problemFromSigning(checkStatus);
 }
 
