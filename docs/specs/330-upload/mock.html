@@ -1,0 +1,435 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Sprint 8 upload mockups</title>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"><style>
+.t-dark{--background:#141311;--surface:#1b1a17;--surface-raised:#24221e;--surface-sunken:#0f0e0c;--foreground:#ece7de;--muted:#b5aea3;--subtle:#9a9388;--faint:#77716a;--line:#2b2925;--line-strong:#3d3a34;--line-active:#6b655c;--primary:#e8a54b;--on-primary:#1a1206;--accent-text:#e8a54b;--accent-surface:#2a2114;--accent-line:#5c4321;--waveform-played:#ece7de;--waveform-rest:#4a463f;--playhead:#e8a54b;--success:#9fd4b3;--success-surface:#15241b;--success-line:#2f5c42;--danger:#f08473;--danger-strong:#f7a99c;--danger-surface:#2c1714;--danger-line:#6b2e26;--ctl:#3a3833;--scrim:rgba(15,14,12,.72);--shadow:0 8px 24px rgba(0,0,0,.5)}
+.t-light{--background:#f6f3ee;--surface:#fff;--surface-raised:#fff;--surface-sunken:#ede9e2;--foreground:#1a1815;--muted:#4f4a43;--subtle:#655f56;--faint:#8a8378;--line:#e3ded5;--line-strong:#cbc4b8;--line-active:#8f887d;--primary:#e39a3b;--on-primary:#1a1206;--accent-text:#985910;--accent-surface:#fbefdc;--accent-line:#ecc78f;--waveform-played:#1a1815;--waveform-rest:#b3ab9e;--playhead:#b86e16;--success:#245a3c;--success-surface:#e6f2ea;--success-line:#a9d3b8;--danger:#b3261e;--danger-strong:#8c1d17;--danger-surface:#fbeae7;--danger-line:#eba79d;--ctl:#ece9e4;--scrim:rgba(246,243,238,.78);--shadow:0 8px 24px rgba(26,24,21,.12)}
+*{box-sizing:border-box}body{margin:0;background:#888;font-family:"Hanken Grotesk",system-ui,sans-serif;font-size:15px;line-height:22px;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column;gap:24px;padding:24px;align-items:flex-start}
+p{margin:0}
+.mono{font-family:"JetBrains Mono",monospace;font-variant-numeric:tabular-nums}
+.frame{width:880px;background:var(--background);color:var(--foreground);padding:24px 32px 32px;display:flex;flex-direction:column;gap:16px;position:relative}
+.frame.phone{width:390px;padding:20px 16px 28px}
+.label{font-size:12px;line-height:16px;font-weight:500;color:var(--subtle);border-bottom:1px solid var(--line);padding-bottom:12px;display:flex;justify-content:space-between;gap:12px}
+.label b{color:var(--foreground);font-weight:600;font-size:13px}
+.hdr{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--muted);padding-bottom:12px;border-bottom:1px solid var(--line)}
+.hdr .wm{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:600;color:var(--muted)}
+.hdr .wm i{display:inline-block;width:3px;border-radius:1px;background:var(--foreground)}.hdr .wm i.a{background:var(--primary)}
+.back{font-size:13px;color:var(--subtle)}
+.title{margin:2px 0 0;font-size:28px;line-height:34px;font-weight:600;letter-spacing:-.015em}
+.ph{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.small{font-size:13px;line-height:18px;color:var(--subtle)}
+.xs{font-size:12px;line-height:16px;color:var(--subtle)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.card{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 14px;border-radius:6px;font-size:13px;font-weight:500;white-space:nowrap;background:var(--surface);color:var(--foreground);box-shadow:inset 0 0 0 1px var(--line-strong);width:fit-content}
+.btn.primary{background:var(--primary);color:var(--on-primary);box-shadow:none}
+.btn.lg{height:44px;padding:0 20px;font-size:15px}
+.btn.sm{height:32px;padding:0 12px;font-size:12px}
+.btn.dis{opacity:.5}
+.link{color:var(--muted);font-size:13px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--line-active);white-space:nowrap}
+.note{font-size:13px;line-height:18px;color:var(--subtle);border-left:2px solid var(--line-strong);padding-left:10px}
+.note b{color:var(--foreground);font-weight:500}
+.caption{font-size:12px;line-height:17px;color:var(--subtle);border-top:1px dashed var(--line);padding-top:10px}
+.caption b{color:var(--foreground);font-weight:500}
+.err{color:var(--danger);font-size:13px;line-height:18px}
+.fl{display:flex;flex-direction:column;gap:4px}.fl>label{font-size:15px;font-weight:500}.fl>label .o{font-weight:400;color:var(--subtle)}
+.input{height:36px;border:1px solid var(--line-strong);border-radius:6px;padding:0 12px;display:flex;align-items:center;font-size:15px;background:var(--surface);min-width:0;white-space:nowrap;overflow:hidden}
+.input.empty{color:var(--faint)}
+.input.focus{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary)}
+.hint{font-size:12px;line-height:16px;color:var(--subtle)}
+.hint .src{color:var(--muted)}
+.dz{border:1px dashed var(--line-active);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:8px;background:var(--surface)}
+.pick{display:flex;align-items:center;gap:12px;font-size:13px;color:var(--muted);flex-wrap:wrap}
+.pick .b{height:36px;display:inline-flex;align-items:center;padding:0 16px;border-radius:6px;background:var(--surface-raised);box-shadow:inset 0 0 0 1px var(--line-strong);color:var(--foreground);font-weight:500;font-size:13px}
+.prog{height:6px;border-radius:2px;background:var(--line);overflow:hidden}.prog i{display:block;height:100%;background:var(--primary)}
+.tag{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px;border-radius:6px;font-size:12px;line-height:16px;font-weight:500;white-space:nowrap;background:var(--surface-raised);color:var(--subtle);box-shadow:inset 0 0 0 1px var(--line)}
+.ok{display:inline-flex;height:20px;align-items:center;padding:0 6px;border-radius:6px;font-size:12px;font-weight:500;background:var(--success-surface);color:var(--success);box-shadow:inset 0 0 0 1px var(--success-line)}
+.bad{display:inline-flex;height:20px;align-items:center;padding:0 6px;border-radius:6px;font-size:12px;font-weight:500;background:var(--danger-surface);color:var(--danger);box-shadow:inset 0 0 0 1px var(--danger-line)}
+.rev{display:inline-flex;height:20px;align-items:center;padding:0 6px;border-radius:6px;font-size:12px;font-weight:500;background:var(--surface-raised);color:var(--subtle);box-shadow:inset 0 0 0 1px var(--line)}
+.alert{padding:10px 14px;border-radius:6px;font-size:13px;line-height:18px;background:var(--surface-sunken);color:var(--muted);box-shadow:inset 0 0 0 1px var(--line-strong)}
+.alert.danger{background:var(--danger-surface);color:var(--danger-strong);box-shadow:inset 0 0 0 1px var(--danger-line)}
+.alert b{font-weight:500;color:var(--foreground)}.alert.danger b{color:var(--danger-strong)}
+.fn{font-family:"JetBrains Mono",monospace;font-size:12px;line-height:16px;color:var(--faint)}
+/* tables */
+.tbl{border:1px solid var(--line);border-radius:10px;background:var(--surface);overflow:hidden;position:relative}
+.th,.tr{display:grid;gap:12px;padding:10px 16px;align-items:center}
+.th{background:var(--surface-sunken);font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.08em;color:var(--subtle)}
+.tr{border-top:1px solid var(--line);font-size:13px;padding:12px 16px;position:relative}
+.tr .t{font-size:15px;font-weight:500}
+.tr .n{font-family:"JetBrains Mono",monospace;color:var(--subtle);font-size:13px}
+.tr.sel{background:var(--accent-surface);box-shadow:inset 3px 0 0 var(--primary)}
+.grip{color:var(--faint);font-size:14px;letter-spacing:-3px;cursor:grab;user-select:none}
+.x{color:var(--faint);font-size:16px;text-align:center}
+.g-home{grid-template-columns:44px 1fr 80px 130px}
+.g-sheet{grid-template-columns:36px 1fr 56px 170px 40px 112px 24px}
+.g-new{grid-template-columns:16px 28px 1fr 24px}
+.g-up{grid-template-columns:28px 1fr 300px}
+.meter{display:flex;align-items:flex-end;gap:2px;height:16px}.meter i{width:3px;background:var(--line-active);border-radius:1px}
+/* drag states */
+.over{position:absolute;inset:0;background:var(--scrim);z-index:5;display:flex;align-items:center;justify-content:center;padding:24px}
+.drop{border:2px dashed var(--primary);border-radius:12px;background:color-mix(in srgb,var(--accent-surface) 88%,transparent);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;color:var(--foreground)}
+.drop .h{font-size:18px;line-height:26px;font-weight:600}
+.drop .s{font-size:13px;color:var(--muted)}
+.dropicon{width:36px;height:36px;border-radius:999px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--accent-line);display:flex;align-items:center;justify-content:center;color:var(--accent-text)}
+.cursor{position:absolute;z-index:9;display:flex;align-items:flex-start;gap:2px;pointer-events:none}
+.cursor .badge{margin-top:14px;background:var(--surface-raised);border:1px solid var(--line-strong);border-radius:6px;padding:3px 8px;font-size:12px;line-height:16px;box-shadow:var(--shadow);white-space:nowrap;color:var(--foreground)}
+.cursor .badge.no{border-color:var(--danger-line);color:var(--danger)}
+.strip{border:1px dashed var(--line-active);border-radius:10px;padding:14px 16px;display:flex;align-items:center;gap:12px;font-size:13px;color:var(--muted);background:var(--surface)}
+.strip.hot{border:2px dashed var(--primary);background:var(--accent-surface);color:var(--foreground);padding:13px 15px}
+.pageout{position:absolute;inset:8px;border:2px dashed var(--line-active);border-radius:14px;pointer-events:none;z-index:3}
+.pageout.hot{border-color:var(--primary)}
+.rowdrop{outline:2px dashed var(--primary);outline-offset:-2px;background:var(--accent-surface)!important}
+.rowlabel{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:6px;font-size:12px;font-weight:500;background:var(--primary);color:var(--on-primary);white-space:nowrap}
+.rowlabel.no{background:var(--danger-surface);color:var(--danger-strong);box-shadow:inset 0 0 0 1px var(--danger-line)}
+.endslot{border-top:1px dashed var(--line-active);padding:12px 16px;display:flex;align-items:center;gap:10px;font-size:13px;color:var(--subtle)}
+.endslot.hot{border:2px dashed var(--primary);background:var(--accent-surface);color:var(--foreground);padding:11px 15px}
+/* tags */
+.tags{background:var(--surface-sunken);border-radius:6px;padding:10px 12px;display:grid;grid-template-columns:110px 1fr;gap:4px 12px;font-size:13px;line-height:18px}
+.tags dt{color:var(--subtle);font-size:12px}
+.tags dd{margin:0;color:var(--foreground);overflow-wrap:anywhere}
+.tags .m{font-family:"JetBrains Mono",monospace;font-size:12px}
+.disc{font-family:"Hanken Grotesk",system-ui,sans-serif;font-size:12px;color:var(--muted);display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.disc .c{display:inline-block;width:10px;color:var(--subtle)}
+.from{font-family:"Hanken Grotesk",system-ui,sans-serif;display:inline-flex;align-items:center;height:18px;padding:0 5px;border-radius:4px;font-size:11px;font-weight:500;color:var(--subtle);box-shadow:inset 0 0 0 1px var(--line);background:var(--surface-raised);white-space:nowrap;vertical-align:1px}
+.pop{position:absolute;z-index:6;width:320px;background:var(--surface-raised);border:1px solid var(--line-strong);border-radius:10px;box-shadow:var(--shadow);padding:12px;display:flex;flex-direction:column;gap:8px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.spin{width:12px;height:12px;border-radius:999px;border:2px solid var(--line-strong);border-top-color:var(--primary);display:inline-block}
+.stat{display:flex;flex-direction:column;gap:4px;font-size:12px;line-height:16px;color:var(--subtle)}
+.stat .l{display:flex;justify-content:space-between;gap:8px}
+</style></head><body>
+<script>
+const ICON_UP = '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 10V2.5M3.8 5.6L7 2.4l3.2 3.2M2 12h10" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const ICON_UP_L = '<svg width="18" height="18" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 10V2.5M3.8 5.6L7 2.4l3.2 3.2M2 12h10" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const CURSOR = '<svg width="16" height="22" viewBox="0 0 16 22"><path d="M1 1v17l4.5-4 3 7 2.6-1.1-3-6.9H14z" fill="#fff" stroke="#000" stroke-width="1.2" stroke-linejoin="round"/></svg>';
+const CHECK = '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 7.5l3 3 6-7" stroke="var(--success)" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const WARN = '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8l6.6 12H1.4z" fill="none" stroke="var(--danger)" stroke-width="1.4" stroke-linejoin="round"/><path d="M8 6.2v3.6" stroke="var(--danger)" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="11.8" r=".85" fill="var(--danger)"/></svg>';
+const here = (html) => document.currentScript.insertAdjacentHTML("afterend", html);
+const hdr = (phone) => `<div class="hdr"><span class="wm"><span style="display:flex;gap:2px;align-items:center"><i style="height:10px"></i><i style="height:18px"></i><i class="a" style="height:14px"></i><i style="height:8px"></i></span>Mixdown</span>${phone ? '<span>☰</span>' : '<span style="display:flex;gap:16px"><span>Profile</span><span class="mono">rg@studio.test</span><span class="link">Sign out</span></span>'}</div>`;
+const meter = (hs) => `<span class="meter">${hs.map((h) => `<i style="height:${h}px"></i>`).join("")}</span>`;
+// opts: drop (row index being dragged over), n (file count), end (html after the rows)
+function home(opts = {}) {
+  const rows = [["Night drive", "The Lanterns", 4, "Nov 29", [10, 16, 12, 6]], ["Gold leaf", "Mira Sol", 1, "Nov 28", [8]], ["Harbour lights", "Low Tide Club", 2, "Nov 26", [12, 16]], ["Undertow", "", 1, "Nov 20", [6]]];
+  return `<div class="tbl"><div class="th g-home"><span></span><span>PROJECT</span><span>TRACKS</span><span>UPDATED</span></div>${rows.map(([t, a, n, d, m], i) => `<div class="tr g-home${opts.drop === i ? " rowdrop" : ""}"><span>${meter(m)}</span><span><span class="t">${t}</span>${a ? `<br><span class="small">${a}</span>` : ""}</span><span class="n">${n}</span>${opts.drop === i ? `<span class="rowlabel" style="justify-self:end">${ICON_UP} Add ${opts.n} ${opts.n === 1 ? "track" : "tracks"}</span>` : `<span class="small">${d}</span>`}</div>`).join("")}${opts.end || ""}</div>`;
+}
+// The project page's track sheet. opts: sel (index), drop (index), no (index refused), extra rows html, end slot html
+function sheet(opts = {}) {
+  const rows = [
+    ["01", "Headlights", "3:41 · 3 versions", "v3", '<span class="ok">Approved</span> <span class="small">J.M.</span>', 5, "Upload v4"],
+    ["02", "Overpass", "4:12 · 2 versions", "v2", '<span class="bad">Changes requested</span>', 3, "Upload v3"],
+    ["03", "Long way round", "3:58", "v1", '<span class="rev">In review</span>', 0, "Upload v2"],
+  ];
+  return `<div class="tbl">${opts.noHead ? "" : `<div class="th g-sheet"><span>TRK</span><span>TITLE</span><span>VERSION</span><span>STATUS</span><span>CMTS</span><span></span><span></span></div>`}${rows.map(([n, t, s, v, st, c, up], i) => {
+    const drop = opts.drop === i, no = opts.no === i;
+    const action = drop ? `<span class="rowlabel">${ICON_UP} Drop for ${up.replace("Upload ", "")}</span>` : no ? `<span class="rowlabel no">One file per version</span>` : `<span class="btn sm">${ICON_UP} ${up}</span>`;
+    return `<div class="tr g-sheet${opts.sel === i ? " sel" : ""}${drop ? " rowdrop" : ""}${no ? " rowdrop" : ""}"${no ? ' style="outline-color:var(--danger)"' : ""}><span class="n">${n}</span><span><span class="t">${t}</span><br><span class="small">${s}</span></span><span class="n">${v}</span><span>${st}</span><span class="n">${c}</span><span style="justify-self:end">${action}</span><span class="x">⋯</span></div>`;
+  }).join("")}${opts.extra || ""}${opts.end || ""}</div>`;
+}
+const projHead = (btn = true) => `<div class="ph"><div><p class="back">← Projects</p><p class="title">Night drive</p><p class="small">The Lanterns · 3 tracks · 1 of 3 approved</p></div>${btn ? '<span class="btn primary">Add track</span>' : ""}</div>`;
+const player = () => `<div class="card" style="gap:10px"><div class="row"><span style="font-weight:600">02 Overpass</span><span class="small">v2 · 4:12 · 48.2 MB</span></div><div style="height:72px;background:var(--surface-sunken);border-radius:6px"></div><div style="height:40px;border-radius:999px;background:var(--ctl)"></div></div>`;
+// New project track row
+function newRow(n, title, file, opts = {}) {
+  return `<div class="tr g-new" style="align-items:start"><span class="grip" style="padding-top:8px">⋮⋮</span><span class="n" style="padding-top:8px">${n}</span><div style="display:flex;flex-direction:column;gap:4px;min-width:0"><div class="input${opts.focus ? " focus" : ""}">${title}</div><span class="fn">${file}${opts.from ? ` · <span class="from">${opts.from}</span>` : ""}${opts.tags ? ` · <span class="disc"><span class="c">${opts.open ? "▾" : "▸"}</span>${opts.tags}</span>` : ""}</span>${opts.below || ""}</div><span class="x" style="padding-top:6px" title="Remove">×</span></div>`;
+}
+function upRow(n, title, file, status) {
+  return `<div class="tr g-up"><span class="n">${n}</span><span style="min-width:0"><span class="t">${title}</span><br><span class="fn">${file}</span></span>${status}</div>`;
+}
+const waiting = '<span class="small">Waiting</span>';
+const done = `<span class="small" style="display:flex;align-items:center;gap:6px">${CHECK} Uploaded</span>`;
+const going = (pct, of) => `<div class="stat"><div class="prog"><i style="width:${pct}%"></i></div><span class="l"><span style="color:var(--muted)">Uploading… ${of} (${pct}%)</span></span></div>`;
+const failed = (msg) => `<div style="display:flex;flex-direction:column;gap:6px"><span class="err" style="display:flex;gap:6px;align-items:flex-start">${WARN}<span>${msg}</span></span><span class="btn sm" style="width:fit-content">Try again</span></div>`;
+</script>
+
+<!-- ============================ #328 ============================ -->
+
+<div class="frame" data-shot="328-drop-a">
+  <div class="label"><span><b>#328 · Drop target A (recommended)</b> · Like a project page: off the rows means a new project · dragging 4 files</span><span>desktop</span></div>
+  <span class="pageout hot" style="top:52px"></span>
+  <script>here(hdr())</script>
+  <div class="ph"><p class="title">Projects</p><span class="btn primary">New project</span></div>
+  <script>here(home({ end: `<div class="endslot hot"><span class="dropicon" style="width:28px;height:28px"></span><span style="font-weight:500">Drop to start a new project · 4 files</span><span class="small">or drop on a project to add them as new tracks</span></div>` }))</script>
+  <div class="cursor" style="left:560px;top:120px"><script>here(CURSOR)</script><span class="badge">New project · 4 files</span></div>
+  <p class="caption"><b>A</b> (RG's idea, 2026-11-30): the Projects page works like a project page (#329). While files are dragged, the page gets an amber dashed edge and a "new project" slot opens under the list. Anywhere that isn't a project row (header, title, the slot, empty space) means a new project, and the badge by the pointer says so. At rest, one quiet line under the list says the page takes drops: "Drop mixes here to start a project, or on a project to add tracks." The browser hides file names during a drag, so a PDF is only named after the drop. The New project form takes drops too.</p>
+</div>
+
+<div class="frame" data-shot="328-drop-a-row">
+  <div class="label"><span><b>#328 · Drop target A</b> · Same drag, now over Harbour lights: 4 new tracks in that project</span><span>desktop</span></div>
+  <span class="pageout" style="top:52px"></span>
+  <script>here(hdr())</script>
+  <div class="ph"><p class="title">Projects</p><span class="btn primary">New project</span></div>
+  <script>here(home({ drop: 2, n: 4, end: `<div class="endslot"><span>New project goes here</span></div>` }))</script>
+  <div class="cursor" style="left:330px;top:372px"><script>here(CURSOR)</script><span class="badge">4 new tracks in Harbour lights</span></div>
+  <p class="caption">Over a project row, that row takes the amber edge and its date becomes "Add 4 tracks"; the page edge goes grey. Dropping opens Harbour lights with the 4 tracks added at the end and uploading in order, as in <code>329-progress</code>. As on a project page (#253 Q4), only the title tag is used: the project keeps its artist and the track number tag is ignored. One file dropped on a row is a new track too (the label reads "Add 1 track"); a new version still means dropping on that track's row on the project page. Unsupported files are left out with a message on the project page.</p>
+</div>
+
+<div class="frame" data-shot="328-drop-b">
+  <div class="label"><span><b>#328 · Drop target B</b> · A drop strip above the sheet, always there · resting and dragging</span><span>desktop</span></div>
+  <script>here(hdr())</script>
+  <div class="ph"><p class="title">Projects</p><span class="btn primary">New project</span></div>
+  <div class="strip"><span class="dropicon" style="width:28px;height:28px"></span><span>Drop mixes here to start a project, one track per file.</span><span class="link" style="margin-left:auto">Choose files</span></div>
+  <p class="xs" style="margin-top:-8px">Dragging:</p>
+  <div class="strip hot" style="margin-top:-8px"><span class="dropicon" style="width:28px;height:28px"></span><span style="font-weight:500">Drop to start a project · 4 files</span></div>
+  <script>here(home())</script>
+  <p class="caption"><b>B:</b> always visible, so nobody has to guess that dropping works, but it costs a band of space on every visit to the home page, and a strip is a small target. Its "Choose files" opens the picker straight away.</p>
+</div>
+<script>document.querySelectorAll('.dropicon').forEach((d) => { if (!d.innerHTML.trim()) d.innerHTML = ICON_UP; });</script>
+
+<div class="frame" data-shot="328-form-a">
+  <div class="label"><span><b>#328 · Form A (recommended)</b> · Files first: New project after dropping 5 files (one isn't audio)</span><span>desktop</span></div>
+  <div><p class="back">← Projects</p><p class="title">New project</p></div>
+  <div style="display:flex;flex-direction:column;gap:16px;max-width:600px">
+    <div class="fl"><label>Tracks <span class="o">· 4 files, one track per file</span></label>
+      <div class="tbl">
+        <script>here(newRow("01", "Headlights", "01 Headlights.wav · 48.2 MB"))</script>
+        <script>here(newRow("02", "Overpass (mix 4)", "02 Overpass (mix 4).wav · 51.0 MB", { focus: true }))</script>
+        <script>here(newRow("03", "Long way round", "03 Long way round.aif · 61.7 MB"))</script>
+        <script>here(newRow("04", "Static bloom.final", "Static bloom.final.flac · 29.4 MB"))</script>
+        <div class="endslot"><span class="link">Add files</span><span>or drop more here · WAV, AIFF, FLAC, MP3, AAC or M4A, up to 500 MB each</span></div>
+      </div>
+      <div class="alert" style="margin-top:4px">Left out <span class="fn" style="color:var(--foreground)">artwork.pdf</span>: not an audio file we can play.</div>
+    </div>
+    <div class="fl"><label>Title</label><div class="input empty">&nbsp;</div><p class="hint">The single or album name your client sees.</p></div>
+    <div class="fl"><label>Artist <span class="o">(optional)</span></label><div class="input empty">&nbsp;</div><p class="hint">Shown to your client.</p></div>
+    <div class="fl"><label>Client <span class="o">(optional)</span> <span class="small">🔒 Studio only</span></label><div class="input empty">&nbsp;</div><p class="hint">For your studio only. Clients never see it.</p></div>
+    <span class="btn primary lg">Create project and upload 4 tracks</span>
+  </div>
+  <p class="caption"><b>A:</b> the files you dropped come first, so the form starts from what you did. Each row: grip to reorder (drag, or keyboard: Space then arrows, like the project page's track order), its number, an editable title, then file name and size in mono, and × to remove. Titles are the file name without its last extension (<span class="fn">Static bloom.final.flac</span> → "Static bloom.final") and without a leading track number (<span class="fn">01 Headlights.wav</span> → "Headlights"; "7 Rings" stays; exact rule in README question 2). Sorted by file name, so 01 is first. Without #253 the project title is typed (A frames in #253 fill it from tags). Opening New project with no files shows the same form with an empty Tracks drop zone ("Choose files"), so starting empty still works.</p>
+</div>
+
+<div class="frame" data-shot="328-form-b">
+  <div class="label"><span><b>#328 · Form B</b> · Fields first: today's form with the file field grown into a track list</span><span>desktop</span></div>
+  <div><p class="back">← Projects</p><p class="title">New project</p></div>
+  <div style="display:flex;flex-direction:column;gap:16px;max-width:600px">
+    <div class="fl"><label>Title</label><div class="input empty">&nbsp;</div><p class="hint">The single or album name your client sees.</p></div>
+    <div class="fl"><label>Artist <span class="o">(optional)</span></label><div class="input empty">&nbsp;</div></div>
+    <div class="fl"><label>Client <span class="o">(optional)</span> <span class="small">🔒 Studio only</span></label><div class="input empty">&nbsp;</div></div>
+    <div class="fl"><label>Tracks <span class="o">(optional)</span></label>
+      <div class="tbl">
+        <script>here(newRow("01", "Headlights", "01 Headlights.wav · 48.2 MB"))</script>
+        <script>here(newRow("02", "Overpass (mix 4)", "02 Overpass (mix 4).wav · 51.0 MB"))</script>
+        <script>here(newRow("03", "Long way round", "03 Long way round.aif · 61.7 MB"))</script>
+        <script>here(newRow("04", "Static bloom.final", "Static bloom.final.flac · 29.4 MB"))</script>
+        <div class="endslot"><span class="link">Add files</span><span>or drop more here</span></div>
+      </div>
+    </div>
+    <span class="btn primary lg">Create project</span>
+  </div>
+  <p class="caption"><b>B:</b> closest to today (#199): name the project, then add files. After a drop the list is below the fold on a laptop, so you can't see that your files arrived without scrolling, and the title prefilled from the files (#253) sits above the files it came from.</p>
+</div>
+
+<div class="frame" data-shot="328-single">
+  <div class="label"><span><b>#328 · Form A · one file</b> · a single: the track takes the project's title (as today)</span><span>desktop</span></div>
+  <div><p class="back">← Projects</p><p class="title">New project</p></div>
+  <div style="display:flex;flex-direction:column;gap:16px;max-width:600px">
+    <div class="fl"><label>Mix</label>
+      <div class="dz"><div class="pick"><span class="b">Choose files</span><span class="fn" style="color:var(--foreground)">Gold leaf master v2.wav</span><span class="small">52.8 MB</span><span class="x" style="margin-left:auto">×</span></div></div>
+      <p class="hint">One file makes a single. Add more files to make an album, one track each.</p></div>
+    <div class="fl"><label>Title</label><div class="input">Gold leaf master v2</div><p class="hint">From the file name. The single or album name your client sees.</p></div>
+    <div class="fl"><label>Artist <span class="o">(optional)</span></label><div class="input empty">&nbsp;</div></div>
+    <span class="btn primary lg">Create project</span>
+  </div>
+  <p class="caption">With one file there's no track list: the file shows in the picker and the project title is filled from its name, so a single stays one short form. Adding a second file turns it into the track list in the frame above (the title stays as typed).</p>
+</div>
+
+<div class="frame" data-shot="328-uploading">
+  <div class="label"><span><b>#328 · Creating</b> · project made, files upload one at a time, one failed</span><span>desktop</span></div>
+  <div><p class="back">← Projects</p><p class="title">Night drive</p><p class="small">The Lanterns · 4 tracks</p></div>
+  <div style="display:flex;flex-direction:column;gap:12px;max-width:640px">
+    <div class="tbl">
+      <script>here(upRow("01", "Headlights", "01 Headlights.wav", done))</script>
+      <script>here(upRow("02", "Overpass", "02 Overpass (mix 4).wav", failed("Upload stopped: lost the connection.")))</script>
+      <script>here(upRow("03", "Long way round", "03 Long way round.aif", going(38, "23.4 of 61.7 MB")))</script>
+      <script>here(upRow("04", "Static bloom", "Static bloom.final.flac", waiting))</script>
+    </div>
+    <p class="small">1 of 4 uploaded, 1 to try again. Keep this tab open until they're done.</p>
+    <div class="row" style="justify-content:flex-start"><span class="link">Go to the project</span><span class="xs">Uploads still running stop if you leave.</span></div>
+  </div>
+  <p class="caption">Create makes the project and all its tracks first (titles and order locked), then uploads in order. The form is replaced by this list on the same page. A failed file keeps its row and its own <b>Try again</b> (secondary: none of these is the page's one main action); the queue moves on. Try again re-sends to the same track, never a new one. An AIFF row shows today's "Making a playback copy…" step (#305) in its slot. When all are in, it opens the project page on track 01. If one failed and you leave, the track stays with "No mix yet" and its Upload mix button.</p>
+</div>
+
+<div class="frame phone" data-shot="328-phone">
+  <div class="label"><span><b>#328 · Form A</b> · iPhone: the picker takes several files</span><span>phone</span></div>
+  <script>here(hdr(true))</script>
+  <div><p class="back">← Projects</p><p class="title">New project</p></div>
+  <div class="fl"><label>Tracks <span class="o">· 3 files</span></label>
+    <div class="tbl">
+      <script>here(newRow("01", "Headlights", "01 Headlights.wav · 48.2 MB"))</script>
+      <script>here(newRow("02", "Overpass (mix 4)", "02 Overpass (mix 4).wav · 51 MB"))</script>
+      <script>here(newRow("03", "Long way round", "03 Long way round.m4a · 9.1 MB"))</script>
+      <div class="endslot"><span class="btn sm">Choose files</span></div>
+    </div>
+  </div>
+  <div class="fl"><label>Title</label><div class="input empty">&nbsp;</div></div>
+  <div class="fl"><label>Artist <span class="o">(optional)</span></label><div class="input empty">&nbsp;</div></div>
+  <span class="btn primary lg" style="width:100%">Create project</span>
+  <p class="caption">No drag and drop on iPhone: "Choose files" opens Files with multi-select. Reorder with the grip (touch-drag, as on the project page today). Fields 16px so iOS doesn't zoom (#324). Long titles cut with "…", the full name stays in the field.</p>
+</div>
+
+<!-- ============================ #253 ============================ -->
+
+<div class="frame" data-shot="253-a">
+  <div class="label"><span><b>#253 · A (recommended)</b> · Tags fill the form; each row's tags open under it</span><span>desktop</span></div>
+  <div><p class="back">← Projects</p><p class="title">New project</p></div>
+  <div style="display:flex;flex-direction:column;gap:16px;max-width:600px">
+    <div class="fl"><label>Tracks <span class="o">· 4 files, ordered by their track number tags</span></label>
+      <div class="tbl">
+        <script>here(newRow("01", "Headlights", "hdl_mix_final.wav · 48.2 MB", { from: "Title tag", tags: "9 tags" }))</script>
+        <script>here(newRow("02", "Overpass", "OVERPASS-v4-RG.wav · 51.0 MB", { from: "Title tag", tags: "9 tags", open: true, below: `<dl class="tags" style="margin:4px 0 2px"><dt>Title</dt><dd>Overpass</dd><dt>Artist</dt><dd>The Lanterns</dd><dt>Album</dt><dd>Night drive</dd><dt>Album artist</dt><dd>The Lanterns</dd><dt>Track</dt><dd class="m">2/4</dd><dt>Date</dt><dd class="m">2026</dd><dt>Genre</dt><dd>Indie</dd><dt>ISRC</dt><dd class="m">GBXYZ2600002</dd><dt>Composer</dt><dd>J. Marsh, K. Odu</dd><dt>Artwork</dt><dd>JPEG · 3000 × 3000 <span class="xs">· not used yet</span></dd></dl>` }))</script>
+        <script>here(newRow("03", "Long way round", "lwr 3.aif · 61.7 MB", { from: "Title tag", tags: "8 tags" }))</script>
+        <script>here(newRow("04", "Static bloom", "Static bloom.final.flac · 29.4 MB", { tags: "No title tag" }))</script>
+      </div>
+    </div>
+    <div class="fl"><label>Title</label><div class="input">Night drive</div><p class="hint"><span class="src">From the album tag</span>, the same on all 4 files.</p></div>
+    <div class="fl"><label>Artist <span class="o">(optional)</span></label><div class="input">The Lanterns</div><p class="hint"><span class="src">From the album artist tag</span>, the same on all 4 files. Shown to your client.</p></div>
+    <span class="btn primary lg">Create project and upload 4 tracks</span>
+  </div>
+  <p class="caption"><b>A:</b> a filled value says where it came from, in quiet text: a "Title tag" chip on a track, a hint under the project fields. Values are shown exactly as stored (no tidying, no ISRC check), only the fields a file has, text only. The row's "9 tags ▸" opens the list in place; "No title tag" on track 04 keeps its file-name title. Artwork shows its format and size only, marked "not used yet" until #187. Typing in any field wins and is never overwritten; clearing a track title puts back its title tag, else its file name.</p>
+</div>
+
+<div class="frame" data-shot="253-a-mixed">
+  <div class="label"><span><b>#253 · A</b> · When files disagree: nothing is guessed</span><span>desktop</span></div>
+  <div style="display:flex;flex-direction:column;gap:16px;max-width:600px">
+    <div class="fl"><label>Tracks <span class="o">· 3 files, ordered by file name</span></label>
+      <div class="tbl">
+        <script>here(newRow("01", "Harbour lights", "A_harbour.wav · 44.0 MB", { from: "Title tag", tags: "4 tags" }))</script>
+        <script>here(newRow("02", "Tide song (radio)", "B_tide.mp3 · 8.2 MB", { tags: "3 tags" }))</script>
+        <script>here(newRow("03", "C_last_light", "C_last_light.wav · 39.9 MB", { tags: "No tags" }))</script>
+      </div>
+      <p class="hint">Track 02's title was typed, so it stays even if its tag says otherwise. Not every file has a track number tag, so they're in file-name order.</p>
+    </div>
+    <div class="fl"><label>Title</label><div class="input empty">&nbsp;</div><p class="hint">The single or album name your client sees. The files don't share an album tag.</p></div>
+    <div class="fl"><label>Artist <span class="o">(optional)</span></label><div class="input empty">&nbsp;</div><p class="hint">Shown to your client. The files name different artists: Low Tide Club (2), Low Tide Club feat. Ana (1).</p></div>
+  </div>
+  <p class="caption">Project title and artist are filled only when every file agrees (kickoff rule). When they don't, the field stays empty and the hint says why, with the values found, so the engineer can pick one. Order: track number tags when every file has one, else file name (see open question 1 in README.md).</p>
+</div>
+
+<div class="frame" data-shot="253-a-notags">
+  <div class="label"><span><b>#253 · A</b> · No file has any tags: one quiet line, nothing per row</span><span>desktop</span></div>
+  <div style="display:flex;flex-direction:column;gap:16px;max-width:600px">
+    <div class="fl"><label>Tracks <span class="o">· 3 files</span></label>
+      <div class="tbl">
+        <script>here(newRow("01", "Headlights", "01 Headlights.wav · 48.2 MB"))</script>
+        <script>here(newRow("02", "Overpass (mix 4)", "02 Overpass (mix 4).wav · 51.0 MB"))</script>
+        <script>here(newRow("03", "Long way round", "03 Long way round.aif · 61.7 MB"))</script>
+      </div>
+      <p class="hint">No tags in these files. Titles come from the file names.</p>
+    </div>
+    <div class="fl"><label>Title</label><div class="input empty">&nbsp;</div><p class="hint">The single or album name your client sees.</p></div>
+    <div class="fl"><label>Artist <span class="o">(optional)</span></label><div class="input empty">&nbsp;</div><p class="hint">Shown to your client.</p></div>
+  </div>
+  <p class="caption">When none of the files carries a tag (RG, 2026-11-30): no "No tags" on each row and no "not every file agrees" hints under Title and Artist, just one quiet line under the list. The rows look like #328 without tags. If even one file has tags, the per-row labels and hints in the frames above apply.</p>
+</div>
+
+<div class="frame" data-shot="253-b">
+  <div class="label"><span><b>#253 · B</b> · Tags behind a button: a popover per row</span><span>desktop</span></div>
+  <div style="max-width:600px;position:relative;height:420px">
+    <div class="tbl">
+      <div class="tr g-new" style="grid-template-columns:16px 28px 1fr 64px 24px"><span class="grip">⋮⋮</span><span class="n">01</span><div class="input">Headlights</div><span class="btn sm">Tags</span><span class="x">×</span></div>
+      <div class="tr g-new" style="grid-template-columns:16px 28px 1fr 64px 24px"><span class="grip">⋮⋮</span><span class="n">02</span><div class="input">Overpass</div><span class="btn sm" style="box-shadow:inset 0 0 0 1px var(--line-active)">Tags</span><span class="x">×</span></div>
+      <div class="tr g-new" style="grid-template-columns:16px 28px 1fr 64px 24px"><span class="grip">⋮⋮</span><span class="n">03</span><div class="input">Long way round</div><span class="btn sm">Tags</span><span class="x">×</span></div>
+    </div>
+    <div class="pop" style="right:-60px;top:112px">
+      <div class="row"><span style="font-weight:500;font-size:13px">OVERPASS-v4-RG.wav</span><span class="xs">51.0 MB</span></div>
+      <dl class="tags" style="margin:0"><dt>Title</dt><dd>Overpass</dd><dt>Artist</dt><dd>The Lanterns</dd><dt>Album</dt><dd>Night drive</dd><dt>Track</dt><dd class="m">2/4</dd><dt>ISRC</dt><dd class="m">GBXYZ2600002</dd><dt>Artwork</dt><dd>JPEG · 3000 × 3000</dd></dl>
+      <p class="xs">Title, album and artist filled the form.</p>
+    </div>
+  </div>
+  <p class="caption"><b>B:</b> a tidier list, but the file name and where a title came from are hidden until you open each popover one by one, and a popover over a form is fiddly on a phone. Kept as the alternative.</p>
+</div>
+
+<div class="frame" data-shot="253-add-track">
+  <div class="label"><span><b>#253 · A</b> · Add track on a project page: one file, its tags under the picker</span><span>desktop</span></div>
+  <div><p class="back">← Night drive</p><p class="title">Add track</p></div>
+  <div style="display:flex;flex-direction:column;gap:16px;max-width:600px">
+    <div class="fl"><label>Mix</label>
+      <div class="dz"><div class="pick"><span class="b">Choose files</span><span class="fn" style="color:var(--foreground)">static_bloom_v1.flac</span><span class="small">29.4 MB · FLAC</span></div>
+      <dl class="tags"><dt>Title</dt><dd>Static Bloom</dd><dt>Artist</dt><dd>The Lanterns</dd><dt>Track</dt><dd class="m">4</dd><dt>Copyright</dt><dd>℗ 2026 The Lanterns</dd></dl></div></div>
+    <div class="fl"><label>Track title</label><div class="input">Static Bloom</div><p class="hint"><span class="src">From the file's title tag.</span> Type to change it; clear it to go back to the tag.</p></div>
+    <span class="btn primary lg">Add track</span>
+  </div>
+  <p class="caption">Same tag list as the New project row, shown open because there's only one file. Track number isn't used here: a new track goes at the end (reorder on the project page). Artist tags aren't applied to an existing project. Choosing several files here turns it into the track list (see #329 phone).</p>
+</div>
+
+<div class="frame phone" data-shot="253-phone">
+  <div class="label"><span><b>#253 · A</b> · iPhone, a row's tags open</span><span>phone</span></div>
+  <div class="fl"><label>Tracks <span class="o">· 3 files</span></label>
+    <div class="tbl">
+      <script>here(newRow("01", "Headlights", "hdl_mix_final.wav", { from: "Title tag", tags: "9 tags" }))</script>
+      <script>here(newRow("02", "Overpass", "OVERPASS-v4-RG.wav", { from: "Title tag", tags: "9 tags", open: true, below: `<dl class="tags" style="grid-template-columns:88px 1fr;margin-top:4px"><dt>Title</dt><dd>Overpass</dd><dt>Artist</dt><dd>The Lanterns</dd><dt>Album</dt><dd>Night drive</dd><dt>Album artist</dt><dd>The Lanterns</dd><dt>Track</dt><dd class="m">2/4</dd><dt>Date</dt><dd class="m">2026</dd><dt>ISRC</dt><dd class="m">GBXYZ2600002</dd><dt>Composer</dt><dd>J. Marsh, K. Odu</dd><dt>Artwork</dt><dd>JPEG · 3000 × 3000</dd></dl>` }))</script>
+      <script>here(newRow("03", "Long way round", "lwr 3.aif", { from: "Title tag", tags: "8 tags" }))</script>
+    </div>
+  </div>
+  <div class="fl"><label>Title</label><div class="input">Night drive</div><p class="hint"><span class="src">From the album tag</span>, the same on all 3 files.</p></div>
+  <div class="fl"><label>Artist <span class="o">(optional)</span></label><div class="input">The Lanterns</div><p class="hint"><span class="src">From the album artist tag.</span></p></div>
+</div>
+
+<!-- ============================ #329 ============================ -->
+
+<div class="frame" data-shot="329-a-page">
+  <div class="label"><span><b>#329 · A (recommended)</b> · Dragging 3 files over the page, not over a track: they'll be new tracks</span><span>desktop</span></div>
+  <span class="pageout hot" style="top:52px"></span>
+  <script>here(projHead())</script>
+  <script>here(player())</script>
+  <script>here(sheet({ sel: 1, end: `<div class="endslot hot"><span class="dropicon" style="width:28px;height:28px"></span><span style="font-weight:500">Drop to add 3 new tracks at the end</span><span class="small">or drop one file on a track for its next version</span></div>` }))</script>
+  <div class="cursor" style="left:610px;top:250px"><script>here(CURSOR)</script><span class="badge">3 new tracks</span></div>
+  <p class="caption"><b>A:</b> while files are dragged over a project page, the page gets an amber dashed edge and a "new tracks" slot opens at the end of the sheet showing where they'll land. The badge by the pointer always names what a drop does here. Anywhere that isn't a track row (header, player, comments) means new tracks, per the story.</p>
+</div>
+
+<div class="frame" data-shot="329-a-row">
+  <div class="label"><span><b>#329 · A</b> · Same drag, 1 file, now over track 02: it'll be Overpass v3</span><span>desktop</span></div>
+  <span class="pageout" style="top:52px"></span>
+  <script>here(projHead())</script>
+  <script>here(player())</script>
+  <script>here(sheet({ sel: 1, drop: 1, end: `<div class="endslot"><span>New tracks go here</span></div>` }))</script>
+  <div class="cursor" style="left:430px;top:492px"><script>here(CURSOR)</script><span class="badge">v3 of Overpass</span></div>
+  <p class="caption">Over a row, the row gets the amber edge and its Upload button turns into "Drop for v3"; the page edge goes back to grey. Same upload as the row's "Upload v3" button, with its progress in the row as today. The selected row's amber left bar stays separate from the drop edge.</p>
+</div>
+
+<div class="frame" data-shot="329-refused">
+  <div class="label"><span><b>#329 · A</b> · 2 files over a track row: refused before the drop</span><span>desktop</span></div>
+  <span class="pageout" style="top:52px"></span>
+  <script>here(sheet({ sel: 1, no: 2, end: `<div class="endslot"><span>New tracks go here</span></div>` }))</script>
+  <div class="cursor" style="left:430px;top:262px"><script>here(CURSOR)</script><span class="badge no">One file per version</span></div>
+  <p class="small" style="margin-top:8px">If dropped anyway:</p>
+  <div class="alert danger"><b>One file per version.</b> Drop a single file on Long way round, or drop these 2 beside the track list to add them as new tracks.</div>
+  <p class="caption">Where the browser gives the file count while dragging, the row shows the refusal before the drop (red edge, pointer badge); where it doesn't (to check in Safari), the refusal comes on drop. Dropping anyway uploads nothing and shows the message above the sheet until the next drag.</p>
+</div>
+
+<div class="frame" data-shot="329-b">
+  <div class="label"><span><b>#329 · B</b> · Only two kinds of target: track rows and the end slot</span><span>desktop</span></div>
+  <script>here(projHead())</script>
+  <script>here(sheet({ sel: 1, end: `<div class="endslot hot"><span class="dropicon" style="width:28px;height:28px"></span><span style="font-weight:500">Drop here to add new tracks</span></div>` }))</script>
+  <div class="cursor" style="left:560px;top:180px"><script>here(CURSOR)</script><span class="badge no">Drop on a track or below the list</span></div>
+  <p class="caption"><b>B:</b> the rest of the page isn't a target: drop on a row (next version) or on the end slot (new tracks). Safer against a stray drop on the player meaning "new track" when you meant "new version of this one", but a drop elsewhere does nothing, which the story doesn't ask for. My pick is A because its badge already says what will happen; B is the fallback if A feels risky in use.</p>
+</div>
+
+<div class="frame" data-shot="329-progress">
+  <div class="label"><span><b>#329</b> · After the drop: 3 new tracks at the end, uploading in order</span><span>desktop</span></div>
+  <script>here(projHead())</script>
+  <script>here(sheet({ sel: 1, extra: [
+    ["04", "Static bloom", "Static bloom.final.flac", going(64, "18.8 of 29.4 MB")],
+    ["05", "Paper moon", "05 Paper moon.wav", waiting],
+    ["06", "Outro", "06 Outro.mp3", waiting],
+  ].map(([n, t, f, s]) => `<div class="tr" style="grid-template-columns:36px 1fr 300px"><span class="n">${n}</span><span><span class="t">${t}</span><br><span class="fn">${f}</span></span>${s}</div>`).join("") }))</script>
+  <p class="caption">Each file becomes a track right away (titled from its tags, else its file name) so you see where it landed, then uploads one at a time with progress in its row. A failure shows in that row with Try again, as in #328. Once a track has its mix, its row becomes a normal row ("v1 · In review"). Leaving the project stops what's left; those tracks stay with "No mix yet".</p>
+</div>
+
+<div class="frame phone" data-shot="329-phone">
+  <div class="label"><span><b>#329</b> · iPhone: Add track takes several files</span><span>phone</span></div>
+  <script>here(hdr(true))</script>
+  <div><p class="back">← Night drive</p><p class="title">Add tracks</p></div>
+  <div class="fl"><label>Tracks <span class="o">· 2 files, added after track 03</span></label>
+    <div class="tbl">
+      <script>here(newRow("04", "Static bloom", "static_bloom_v1.flac", { from: "Title tag", tags: "4 tags" }))</script>
+      <script>here(newRow("05", "Paper moon", "05 Paper moon.wav"))</script>
+      <div class="endslot"><span class="btn sm">Choose files</span></div>
+    </div>
+  </div>
+  <span class="btn primary lg" style="width:100%">Add 2 tracks</span>
+  <p class="caption">No drag and drop on a phone, so Add track's picker takes several files and shows the #328 list (numbered after the last track). One file keeps today's single Add track form. A row's "Upload vN" stays one file. Clients never see drop targets or these forms.</p>
+</div>
+
+<script>
+const p = new URLSearchParams(location.search);
+const theme = p.get("theme") || "dark";
+document.querySelectorAll(".frame").forEach((f) => f.classList.add("t-" + theme));
+document.querySelectorAll('.dropicon').forEach((d) => { if (!d.innerHTML.trim()) d.innerHTML = d.classList.contains('big') ? ICON_UP_L : ICON_UP; });
+</script>
+</body></html>
