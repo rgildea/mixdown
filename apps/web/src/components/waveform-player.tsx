@@ -225,6 +225,16 @@ export function WaveformPlayer({
           </div>
         </div>
       )}
+      {/* No waveform (the browser couldn't scan the file at upload): an empty well the same height as the rail and
+          waveform, so switching to or from this version doesn't move the player (#311). */}
+      {!hasWaveform && (
+        <div
+          data-testid="waveform-missing"
+          className="mt-5 box-content flex h-20 items-center justify-center rounded-control bg-surface-sunken py-2 text-sm text-subtle"
+        >
+          No waveform for this version
+        </div>
+      )}
       {slot}
     </div>
   );

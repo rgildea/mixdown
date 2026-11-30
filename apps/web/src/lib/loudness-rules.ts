@@ -255,8 +255,8 @@ type Measured = { id: string; version_number: number; integrated_lufs: number | 
  *
  * Applies only with 2+ versions that all have both numbers. Otherwise `gains` is null, and the versions keeping it
  * off are listed by number, oldest first: `silent` has a peak but no integrated loudness (digital silence or under
- * 400 ms: re-uploading won't change that), `unmeasured` lacks a measurement (uploaded before #114, or a value
- * dropped). Gains are rounded to 0.1 dB, as shown.
+ * 400 ms: re-uploading won't change that), `unmeasured` lacks a measurement (uploaded before #114, a file the
+ * browser couldn't decode, or a value dropped). Gains are rounded to 0.1 dB, as shown.
  */
 export function matchGains(versions: readonly Measured[]): {
   gains: Record<string, number> | null;
@@ -301,8 +301,9 @@ export function unmeasuredNote({ unmeasured, silent }: { unmeasured: readonly nu
   const parts: string[] = [];
   if (unmeasured.length > 0) {
     const one = unmeasured.length === 1;
+    // No cause named (#311): a version uploaded before #114 and one the browser couldn't decode look the same here.
     // No re-upload advice: an upload always adds a new version, it never re-measures an old one.
-    parts.push(`${listVersions(unmeasured)} ${one ? "was" : "were"} uploaded before loudness was measured.`);
+    parts.push(`${listVersions(unmeasured)} ${one ? "has" : "have"} no loudness measurement.`);
   }
   if (silent.length > 0) {
     const one = silent.length === 1;

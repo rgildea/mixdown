@@ -1750,3 +1750,15 @@ story template. Left out: #295 data saver, #226 facelift, #190, #191.
   it never needed a URL; the test now reloads on v1 first. That's the new behaviour, not a bug.
 - **Not verified:** iOS Safari and Android Chrome (no devices here). iOS may refuse to start an element the listener never
   pressed play on; the deck then falls back to the old one-element swap (gap, but it plays). Needs RG's phone check.
+
+### 2026-11-29: player jumps when switching versions (#311)
+- **Asked (Ryan):** switching to a non-current version adds "Make vN current", which grows the file row and pushes the
+  player down; keep the player's height as stable as possible across its states. Before/after screenshots first (RG OK'd),
+  plus fix the loudness note's wording for a version the browser couldn't scan, in the same PR.
+- **AI got wrong:** the first proposal only covered the file row and the no-waveform well. The new E2E test found a third
+  jump on phones: the picker's width (each version's name, the Current tag) decided whether the toolbar wrapped. On
+  a phone the picker now has its own line and the gain label has one width. The button's "Make <span>v1</span> current"
+  also picked up the Button's flex gap between words until wrapped in one span.
+- **Decided:** file row keeps the button's height; phones say "Make current" (accessible name unchanged); a version with
+  no waveform gets an empty well of the same height; the unmeasured note says "has no loudness measurement" (a pre-#114
+  upload and an unscannable file look the same). Playback errors under the player stay until #38 moves them into the well.
