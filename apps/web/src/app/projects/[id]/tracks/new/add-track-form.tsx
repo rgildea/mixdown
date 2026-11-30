@@ -44,6 +44,8 @@ export function AddTrackForm({ projectId }: { projectId: string }) {
     setPhase({ name: "saving" });
     const created = await callAction(() => createTrack({ projectId, title: String(form.get("title") ?? "") }));
     if (!created.ok) return fail(created);
+    // The track has its title now: picking another file to retry must not change what the field shows.
+    setTyped(String(form.get("title") ?? ""));
     setSongId(created.songId);
     await uploadAndOpen(created.songId, file);
   }

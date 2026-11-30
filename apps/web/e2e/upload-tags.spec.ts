@@ -142,3 +142,22 @@ test("Add track: the title tag fills the title (no artist, no order), typed text
   await expect(page.getByText("From the file name. Type to change it; clear it to go back to the file name.")).toBeVisible();
   await expect(page.getByLabel(/^Tags in /)).toHaveCount(0);
 });
+
+test("after a reordered list is emptied, the next files are put in track number order again", async ({ page }) => {
+  await signIn(page, DEV);
+  await page.goto("/projects/new");
+  await page.getByLabel("Mix").setInputFiles([file("a.wav"), file("b.wav")]);
+  await page.getByRole("button", { name: "Move b", exact: true }).focus();
+  await page.keyboard.press("Space");
+  await expect(page.getByText("b: 02 of 02.", { exact: true })).toBeAttached();
+  await page.keyboard.press("ArrowUp");
+  await expect(page.getByText("b: 01 of 02.", { exact: true })).toBeAttached();
+  await page.keyboard.press("Space");
+  await expect(fileRows(page).first()).toHaveAttribute("aria-label", "b.wav");
+  await page.getByRole("button", { name: "Remove a.wav" }).click();
+  await page.getByRole("button", { name: "Remove b.wav" }).click();
+
+  await page.getByLabel("Mix").setInputFiles([file("x.wav", { title: "Two", track: "2" }), file("y.wav", { title: "One", track: "1" })]);
+  await expect(page.getByText("2 files, ordered by their track number tags")).toBeVisible();
+  expect(await values(page)).toEqual(["One", "Two"]);
+});

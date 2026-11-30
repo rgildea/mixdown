@@ -144,6 +144,7 @@ export function NewProjectForm() {
   function setRows(next: Row[]) {
     rowsRef.current = next;
     setRowsState(next);
+    if (next.length === 0) arrange("file-name"); // an emptied list starts over
   }
 
   function arrange(o: Order) {
@@ -184,8 +185,8 @@ export function NewProjectForm() {
     // Track number order when every file has a track number tag (RG, 2026-11-30), unless the engineer has arranged them.
     const numbered = orderRef.current === "engineer" ? null : byTrackNumber(list);
     if (numbered) arrange("track-number");
-    else if (before.length > 0 && orderRef.current === "track-number") arrange("engineer"); // new ones after, by name
     else if (before.length === 0) arrange("file-name");
+    else arrange("engineer"); // the new ones after the listed ones: no longer one order the legend can name
     setRows(numbered ?? list);
   }
 
@@ -275,13 +276,13 @@ export function NewProjectForm() {
   const dragLabel = drag ? filesLabel(drag.count) : "";
   const active = activeKey ? rows.find((r) => r.key === activeKey) : undefined;
   const anyTags = rows.some((r) => r.lines.length > 0);
-  const someNumbered = rows.some((r) => trackNumberFromTag(r.tags.trackNumber) !== null);
+  const numberedCount = rows.filter((r) => trackNumberFromTag(r.tags.trackNumber) !== null).length;
   const legend =
     order === "track-number" ? "ordered by their track number tags" : order === "file-name" && anyTags ? "ordered by file name" : null;
   const listHint =
     n > 1 && !anyTags
       ? "No tags in these files. Titles come from the file names."
-      : order === "file-name" && someNumbered
+      : order === "file-name" && numberedCount > 0 && numberedCount < n
         ? "Not every file has a track number tag, so they're in file-name order."
         : null;
 
