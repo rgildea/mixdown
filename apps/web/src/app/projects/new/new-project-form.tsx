@@ -136,6 +136,7 @@ export function NewProjectForm() {
   const sensors = useReorderSensors();
 
   const fields = projectFields(rows, title, artist);
+  const filled = projectFields(rows, null, null); // what clearing a field goes back to
   const locked = saving || created !== null;
   // Leaving while the tracks are being made would leave a part-made project that Try again can't finish.
   useUnloadWarning(saving);
@@ -456,7 +457,8 @@ export function NewProjectForm() {
               value={fields.title.value}
               onChange={(e) => setTitle(e.currentTarget.value)}
               // Cleared: back to what the files say (the title tag or file name, or the shared album tag).
-              onBlur={() => title !== null && title.trim() === "" && setTitle(null)}
+              // With nothing to go back to, what was typed stays (the server says why spaces aren't a title).
+              onBlur={() => title !== null && title.trim() === "" && filled.title.value !== "" && setTitle(null)}
             />
           </Field>
           <Field label="Artist" htmlFor="artist" optional hint={fields.artist.hint}>

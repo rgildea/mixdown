@@ -91,7 +91,7 @@ export function AddTrackForm({ projectId }: { projectId: string }) {
             value={typed ?? fromFile?.title ?? ""}
             onChange={(e) => setTyped(e.currentTarget.value)}
             // Cleared: back to the title tag, else the file name (RG, 2026-11-27).
-            onBlur={() => typed !== null && typed.trim() === "" && setTyped(null)}
+            onBlur={() => typed !== null && typed.trim() === "" && fromFile !== null && setTyped(null)}
           />
         </Field>
       </fieldset>
