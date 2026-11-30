@@ -17,6 +17,7 @@ const ENCODE_SHARE = 0.8;
 const VERIFY_SHARE = 0.12;
 
 export type PlaybackKind = "lossless" | "preview_24bit";
+export type SourceFormat = { format: "int" | "float"; bits: number };
 
 export type PlaybackCopy =
   | {
@@ -30,6 +31,8 @@ export type PlaybackCopy =
       kind: PlaybackKind;
       /** Samples clipped making a 24-bit preview; always 0 for a lossless copy. */
       clipped: number;
+      /** The AIFF's own sample format, from its header (#227): `mix_versions.source_sample_format` / `source_bits`. */
+      source: SourceFormat;
     }
   | { ok: false; reason: "unreadable" | "check-failed" };
 
@@ -86,6 +89,7 @@ export async function makePlaybackCopy(
     sha256: hash.digestHex(),
     kind: preview ? "preview_24bit" : "lossless",
     clipped,
+    source: { format: fmt.kind, bits: fmt.bits },
   };
 }
 

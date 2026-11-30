@@ -67,6 +67,12 @@ export function MixCard({
         loudness: v.loudness,
         // Engineer-facing numbers (#114): left out of the client's page payload.
         ...(canSetCurrent && { integrated_lufs: v.integrated_lufs ?? null, sample_peak_dbfs: v.sample_peak_dbfs ?? null }),
+        // What's playing (#227): the tag. The clip count is the studio's (the client sees the tag only).
+        mime_type: v.mime_type,
+        playback_kind: v.playback_kind ?? null,
+        source_sample_format: v.source_sample_format ?? null,
+        source_bits: v.source_bits ?? null,
+        ...(canSetCurrent && { playback_clipped_samples: v.playback_clipped_samples ?? null }),
         created_at: v.created_at,
         gain_db: gains?.[v.id] ?? null,
       }))}

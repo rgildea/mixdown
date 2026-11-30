@@ -36,6 +36,18 @@ test("upload a WAV, then the project page plays its mix", async ({ page }) => {
   await expect(mix).toContainText("final mix.wav");
   await expect(mix).toContainText("1.7 MB");
   await expect(page.getByText("No mix uploaded yet")).toHaveCount(0);
+
+  // What's playing (#227): the tag, and its tooltip after a hover; Esc closes it.
+  const tag = mix.getByTestId("playback-tag");
+  await expect(tag).toHaveText("Lossless");
+  const tip = mix.getByRole("tooltip");
+  await expect(tip).toBeHidden();
+  await tag.hover();
+  await expect(tip).toBeVisible();
+  await expect(tip).toHaveText(/^LosslessYou're hearing the original WAV, exactly as the studio uploaded it\./);
+  await expect(tag).toHaveAccessibleDescription(/original WAV/);
+  await page.keyboard.press("Escape");
+  await expect(tip).toBeHidden();
 });
 
 test("the progress bar advances during a slow upload", async ({ page }, testInfo) => {
@@ -74,6 +86,7 @@ test("an MP3 uploads too", async ({ page }) => {
   await page.getByRole("button", { name: "Add track and upload" }).click();
   await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
   await expect(page.getByRole("region", { name: "Mix" })).toContainText("tone-5s.mp3");
+  await expect(page.getByTestId("playback-tag")).toHaveText("MP3"); // #227
 });
 
 test("a mix is required, and the picked file is confirmed", async ({ page }) => {

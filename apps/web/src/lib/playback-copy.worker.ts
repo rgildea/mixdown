@@ -2,13 +2,13 @@
 // responsive. Loaded only when an AIFF is uploaded (by playback-copy-client.ts). libflac.js (MIT; libFLAC is BSD) is
 // vendored in public/vendor/libflac/ (unit/vendor-libflac.spec.ts keeps it identical to the npm package) and loaded as a
 // classic script, which finds its .wasm beside it through FLAC_SCRIPT_LOCATION.
-import { makePlaybackCopy } from "./playback-copy";
+import { makePlaybackCopy, type SourceFormat } from "./playback-copy";
 import type { FlacLib } from "./flac-encoder";
 
 export type CopyRequest = { file: Blob };
 export type CopyMessage =
   | { type: "progress"; fraction: number }
-  | { type: "done"; ok: true; blob: Blob; size: number; sha256: string; md5: string; kind: "lossless" | "preview_24bit"; clipped: number }
+  | { type: "done"; ok: true; blob: Blob; size: number; sha256: string; md5: string; kind: "lossless" | "preview_24bit"; clipped: number; source: SourceFormat }
   | { type: "done"; ok: false; reason: "unreadable" | "check-failed" | "error" };
 
 const LIB = "/vendor/libflac/";
@@ -53,6 +53,7 @@ scope.onmessage = async ({ data }) => {
       md5: copy.md5,
       kind: copy.kind,
       clipped: copy.clipped,
+      source: copy.source,
     });
   } catch (e) {
     console.warn("couldn't make the playback copy", e);

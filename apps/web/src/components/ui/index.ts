@@ -10,4 +10,5 @@ export { Menu, type MenuItem } from "./menu";
 export { PageHeader } from "./page-header";
 export { Wordmark } from "./wordmark";
 export { Switch } from "./switch";
-export { Tag, type TagTone } from "./tag";
+export { Tag, tagClasses, type TagTone } from "./tag";
+export { Tooltip } from "./tooltip";

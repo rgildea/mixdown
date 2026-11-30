@@ -1,7 +1,7 @@
 // Browser-only: runs the AIFF playback copy in its Worker (ADR 0021, #305) and reports progress and the time left.
 import "client-only";
 import type { CopyMessage, CopyRequest } from "./playback-copy.worker";
-import { secondsLeft } from "./playback-copy";
+import { secondsLeft, type SourceFormat } from "./playback-copy";
 
 export const COPY_FAILED = "This AIFF couldn't be prepared for playback. Export it as WAV or FLAC.";
 /** The Worker or its WASM didn't load, or ran out of memory: another try (or another browser) may work. */
@@ -9,7 +9,7 @@ const RETRY_ERROR = "Couldn't prepare this AIFF for playback. Try again, or expo
 
 export type CopyProgress = { fraction: number; secondsLeft: number | null };
 export type CopyResult =
-  | { ok: true; blob: Blob; size: number; sha256: string; md5: string; kind: "lossless" | "preview_24bit"; clipped: number }
+  | { ok: true; blob: Blob; size: number; sha256: string; md5: string; kind: "lossless" | "preview_24bit"; clipped: number; source: SourceFormat }
   | { ok: false; error: string; retryable: boolean };
 
 /** Starts making the copy. `cancel` stops the Worker (the result then never settles). */
@@ -30,7 +30,7 @@ export function startPlaybackCopy(file: Blob, onProgress: (p: CopyProgress) => v
       }
       worker.terminate();
       if (data.ok) {
-        resolve({ ok: true, blob: data.blob, size: data.size, sha256: data.sha256, md5: data.md5, kind: data.kind, clipped: data.clipped });
+        resolve({ ok: true, blob: data.blob, size: data.size, sha256: data.sha256, md5: data.md5, kind: data.kind, clipped: data.clipped, source: data.source });
       } else if (data.reason === "error") {
         resolve({ ok: false, error: RETRY_ERROR, retryable: true });
       } else {

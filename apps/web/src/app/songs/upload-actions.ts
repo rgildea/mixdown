@@ -8,6 +8,7 @@ import { presignUpload, statObject } from "@/lib/r2";
 import { checkWaveform } from "@/lib/waveform-rules";
 import { isSha256Hex } from "@/lib/sha256";
 import { isMd5Hex } from "@/lib/md5";
+import { isPreview } from "@/lib/pcm-format";
 import { playbackKeyFor, versionFromKey, versionKeyPrefix, versionNameFromFile } from "@/lib/version-rules";
 
 // Uploading a mix to a song: its first version (new-project and Add track forms) or v2, v3… (project page, #113, #246).
@@ -59,7 +60,23 @@ const isCopyFile = (c: unknown): c is CopyFile =>
   isSha256Hex((c as CopyFile).sha256);
 
 /** What finishUpload needs about an AIFF's copy: the key it was uploaded to, and the checks' results (ADR 0021). */
-type CopyFinish = CopyFile & { key: string; pcmMd5: string; kind: "lossless" | "preview_24bit"; clippedSamples: number };
+type CopyFinish = CopyFile & {
+  key: string;
+  pcmMd5: string;
+  kind: "lossless" | "preview_24bit";
+  clippedSamples: number;
+  /** The AIFF's own format from its header (#227), for the what's-playing tooltip. */
+  source: { format: "int" | "float"; bits: number };
+};
+/** An AIFF's format as its header can state it (float 32 or 64 bits, integer 1 to 32), matching the copy's kind. */
+const isSource = (s: unknown, kind: CopyFinish["kind"]) => {
+  if (typeof s !== "object" || s === null) return false;
+  const { format, bits } = s as CopyFinish["source"];
+  const valid =
+    (format === "float" && (bits === 32 || bits === 64)) ||
+    (format === "int" && Number.isSafeInteger(bits) && bits >= 1 && bits <= 32);
+  return valid && kind === (isPreview({ kind: format, bits }) ? "preview_24bit" : "lossless");
+};
 const isCopyFinish = (c: unknown): c is CopyFinish =>
   isCopyFile(c) &&
   typeof (c as CopyFinish).key === "string" &&
@@ -67,7 +84,8 @@ const isCopyFinish = (c: unknown): c is CopyFinish =>
   ((c as CopyFinish).kind === "lossless" || (c as CopyFinish).kind === "preview_24bit") &&
   Number.isSafeInteger((c as CopyFinish).clippedSamples) &&
   (c as CopyFinish).clippedSamples >= 0 &&
-  ((c as CopyFinish).kind === "preview_24bit" || (c as CopyFinish).clippedSamples === 0);
+  ((c as CopyFinish).kind === "preview_24bit" || (c as CopyFinish).clippedSamples === 0) &&
+  isSource((c as CopyFinish).source, (c as CopyFinish).kind);
 
 const COPY_TYPE = "audio/flac";
 
@@ -203,6 +221,8 @@ export async function finishUpload(input: {
           pcm_md5: copy.pcmMd5,
           playback_kind: copy.kind,
           playback_clipped_samples: copy.clippedSamples,
+          source_sample_format: copy.source.format,
+          source_bits: copy.source.bits,
         }
       : {}),
   });

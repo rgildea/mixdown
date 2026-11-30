@@ -66,11 +66,12 @@ Details:
   version row never changes after insert.
 - **Schema:** nullable `mix_versions` columns `playback_object_key`, `playback_size_bytes`, `playback_sha256`,
   `pcm_md5`, `playback_kind` (`lossless` | `preview_24bit`) and `playback_clipped_samples`, with CHECKs like the existing
-  ones (same key prefix, all-or-none). Same RLS as the row. Playback (page render and `GET /api/mixes/:id/playback`)
+  ones (same key prefix, all-or-none), plus the AIFF's own `source_sample_format` (`int` | `float`) and `source_bits`
+  from its header (#227), so the player can name what a preview was made from. Same RLS as the row. Playback (page render and `GET /api/mixes/:id/playback`)
   signs the copy's key when there is one, else the original's. `crossorigin`, the `GainNode` and version switching
   don't change.
-- **What the player says (#227, needs a mockup):** "Lossless" for WAV, FLAC and an AIFF's copy; "24-bit preview" for
-  an AIFF above 24 bits; the codec for MP3 and AAC. Nothing a listener hears is a lossy copy of a lossless upload.
+- **What the player says (#227, mockup A):** "Lossless" for WAV, FLAC and an AIFF's copy; "24-bit preview" for
+  an AIFF above 24 bits, whose tooltip names the source ("32-bit float", "64-bit float", or "32-bit" for integer, as the upload hint says it); the codec for MP3 and AAC. Nothing a listener hears is a lossy copy of a lossless upload.
 - **FLAC uploads (#24)** play as uploaded, with or without a seek table (slower seeks, never broken).
 - **Later, not in this ADR:** a lossy "data saver" copy (AAC or Opus ~256 kbit/s) that the player switches to, labelled,
   when the lossless file stalls; it also makes download gating meaningful (#92, #94). Who encodes it is that story's
@@ -124,3 +125,4 @@ Details:
 | 2026-11-29 | Wording only: the summary says "a clipping note in our own words", not "Soneam's clipping note" (no decision changes). | Public repo: no copied competitor wording (#301). PR #302 |
 | 2026-11-29 | Probe results from real devices: float WAV plays everywhere tested, so the "float WAV preview if a browser can't play it" case is dropped; the iPhone's faster FLAC start is noted under Alternatives. Decision unchanged. | RG's probe run on iPhone Safari/Chrome and Firefox (spike README, "Real devices"); Ryan OK'd keeping option A and skipping desktop Safari (2026-11-29). PR #304 |
 | 2026-11-30 | Built (#305): check 1's MD5 is computed in the Worker from the AIFF's bytes, beside the encoder, not by the waveform scanner; check 2 uses libflac.js's decoder and also requires STREAMINFO to state the MD5; the copy's SHA-256 is hashed in the Worker. | The Worker already reads every sample once for the encoder, so the file is read once; a zeroed STREAMINFO MD5 would make libFLAC skip its own check. PR (this one) |
+| 2026-11-30 | Added `source_sample_format` and `source_bits` (the AIFF's own format, from its header at upload) so the #227 tooltip and clip note name it exactly; checked against `playback_kind`; required on insert by `claim_version_number`, so AIFFs saved before keep none (and stay editable). | The stored `preview_24bit` can't tell 32-bit float from 32-bit integer; Ryan chose storing it over saying "above 24 bits" (decision card, 2026-11-30). PR (this one) |
