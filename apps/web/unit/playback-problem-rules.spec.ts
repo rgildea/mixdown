@@ -52,7 +52,6 @@ test("problemFromMediaError: an unsupported source or decode error is missing on
 test("problemFromMediaError: with the file there and its bytes fetched, an unsupported source or decode error is the format", () => {
   expect(problemFromMediaError(MEDIA_ERR_SRC_NOT_SUPPORTED, 200, true)).toBe("format");
   expect(problemFromMediaError(MEDIA_ERR_SRC_NOT_SUPPORTED, 204, true)).toBe("format");
-  expect(problemFromMediaError(MEDIA_ERR_DECODE, 200, true)).toBe("format");
 });
 
 test("problemFromMediaError: with the file there but its bytes not fetched (storage, CORS, a blocker), it's retryable", () => {
@@ -93,6 +92,24 @@ test("playbackMessage: a refused session or link says to reload the page, with n
   expect(playbackMessage("reload", v2("audio/wav", false))).toEqual(want);
 });
 
+test("problemFromMediaError: with the file there and its bytes fetched, a decode error is a damaged file", () => {
+  expect(problemFromMediaError(MEDIA_ERR_DECODE, 200, true)).toBe("damaged");
+  expect(problemFromMediaError(MEDIA_ERR_DECODE, 200, false)).toBe("network");
+});
+
+test("playbackMessage: a damaged file tells the studio to upload it again, the client who can, with no Try again", () => {
+  expect(playbackMessage("damaged", v2("audio/wav", true))).toEqual({
+    headline: "v2's file can't be played.",
+    detail: "It may be damaged. Upload this mix again as a new version, then delete v2 in Manage versions.",
+    retry: false,
+  });
+  expect(playbackMessage("damaged", v2("audio/wav", false))).toEqual({
+    headline: "v2 can't be played right now.",
+    detail: "Its file may be damaged. Ask the studio to upload it again; other versions still play.",
+    retry: false,
+  });
+});
+
 test("playbackMessage: a missing file tells the studio how to fix it, with no Try again", () => {
   expect(playbackMessage("missing", v2("audio/wav", true))).toEqual({
     headline: "v2's file is missing.",
@@ -110,7 +127,7 @@ test("playbackMessage: a missing file tells the client who can fix it, with no T
 });
 
 test("playbackMessage: a format names what this browser can't play and suggests another, with no Try again", () => {
-  const detail = "Open this page in Chrome or Safari to listen. You can still read and leave comments.";
+  const detail = "Try another browser to listen. You can still read and leave comments.";
   expect(playbackMessage("format", v2("audio/mp4", false))).toEqual({ headline: "This browser can't play AAC.", detail, retry: false });
   expect(playbackMessage("format", v2("audio/aiff", true)).headline).toBe("This browser can't play FLAC.");
   // A type we don't store: the version, never a wrong format name.

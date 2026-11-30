@@ -5,11 +5,12 @@
  * Why a version can't play.
  * - `network`: the audio or its URL couldn't be fetched (offline, a failed or refused signing request). A retry can help.
  * - `missing`: storage has no file for it (the playback route's existence check answered 410).
- * - `format`: the file is there, on a fresh URL, but this browser can't open or decode it.
+ * - `format`: the file is there and this browser fetched it, but won't open it (an unsupported source).
+ * - `damaged`: the file is there and this browser opened it, but couldn't decode it: most likely the file itself.
  * - `reload`: signing was refused for this page (the session ended, the link was revoked or the version deleted): a
  *   retry from this page can't help, a reload can.
  */
-export type PlaybackProblem = "network" | "missing" | "format" | "reload";
+export type PlaybackProblem = "network" | "missing" | "format" | "damaged" | "reload";
 
 /** The playback route's answer when its existence check (`?check=1`) finds no file in storage. */
 export const MISSING_STATUS = 410;
@@ -54,7 +55,11 @@ export function problemFromMediaError(
 ): PlaybackProblem {
   if (!needsCheck(code)) return "network";
   if (checkStatus === null) return "network";
-  if (checkStatus >= 200 && checkStatus < 300) return fetched ? "format" : "network";
+  if (checkStatus >= 200 && checkStatus < 300) {
+    if (!fetched) return "network";
+    // A decode error comes after the browser recognised the format: the bytes are the problem, not the browser.
+    return code === MEDIA_ERR_DECODE ? "damaged" : "format";
+  }
   return problemFromSigning(checkStatus);
 }
 
@@ -114,10 +119,23 @@ export function playbackMessage(
       const format = playedFormatName(v.mimeType);
       return {
         headline: format ? `This browser can't play ${format}.` : `This browser can't play ${n}.`,
-        detail: "Open this page in Chrome or Safari to listen. You can still read and leave comments.",
+        // Never names a browser: the listener may already be in it (Ryan, PR #321 review).
+        detail: "Try another browser to listen. You can still read and leave comments.",
         retry: false,
       };
     }
+    case "damaged":
+      return v.studio
+        ? {
+            headline: `${n}'s file can't be played.`,
+            detail: `It may be damaged. Upload this mix again as a new version, then delete ${n} in Manage versions.`,
+            retry: false,
+          }
+        : {
+            headline: `${n} can't be played right now.`,
+            detail: "Its file may be damaged. Ask the studio to upload it again; other versions still play.",
+            retry: false,
+          };
     case "network":
       return { headline: `Couldn't load ${n}.`, detail: "Check your connection, then try again.", retry: true };
     case "reload":

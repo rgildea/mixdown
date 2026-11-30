@@ -1859,6 +1859,9 @@ story template. Left out: #295 data saver, #226 facelift, #190, #191.
   "Format" = storage confirms the file AND the browser itself fetched its first bytes (a Range request) yet won't open
   it. Storage refusals, CORS and blockers look like a format error to the media element, so without the browser's own
   fetch they'd be blamed on the codec (second review). First drafts asked `canPlayType`, then trusted the server's HEAD.
+- **Ryan ("Fix it", PR #321 review low):** the format line no longer names a browser ("Try another browser to listen"),
+  since the listener may already be in Chrome; a decode error on bytes the browser fetched is a damaged file, with its
+  own words (studio: upload again; client: ask the studio).
 - **Claude review (3 medium, 2 low), fixed:** a failed refresh ahead of expiry paused audio that still played (now only
   a failure of the audible element shows the message); a draft on a version that couldn't load kept the old version's
   time, past its end (now clamped); `canPlayType` says "maybe" for formats browsers then refuse, so real codec failures

@@ -74,7 +74,7 @@ test("a format this browser can't play is named, with no Try again (#38)", async
   });
   const problem = problemOf(client);
   await expect(problem).toContainText("This browser can't play WAV.");
-  await expect(problem).toContainText("Open this page in Chrome or Safari to listen. You can still read and leave comments.");
+  await expect(problem).toContainText("Try another browser to listen. You can still read and leave comments.");
   await expect(problem.getByRole("button", { name: "Try again" })).toHaveCount(0);
   await ctx.close();
 });
