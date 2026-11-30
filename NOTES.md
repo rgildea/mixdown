@@ -1916,3 +1916,17 @@ story template. Left out: #295 data saver, #226 facelift, #190, #191.
   new project, profile, project page, Edit details, Record client review, Delete project and the client's review page;
   it failed before the fix.
 - **Not verified:** a real iPhone (Chromium doesn't zoom on focus, so the test checks the cause, not the zoom).
+
+### Story #327: read tags from audio files (2026-11-30)
+- **Asked:** a pure `src/lib` module (no UI) that reads title, artist, album, album artist, track number, date, genre,
+  ISRC, composer, copyright and artwork format/size from WAV (ID3 chunk + RIFF INFO), AIFF, MP3, FLAC and M4A, values
+  exactly as stored, RIFF INFO left out when its encoding is ambiguous. Sprint 8, epic #330; #253 builds the UI on it.
+- **Built:** `audio-tags.ts`, our own parser (no library): it reuses the IFF chunk walker in `pcm-format.ts` and the MP4
+  box walker in `audio-content.ts`, needs raw RIFF INFO bytes, and stays a few KB. Reads only header regions; a 30 MB
+  cover or a 20 MB data chunk is never read (tests count the bytes sliced). 38 unit tests, plus real ffmpeg-tagged files.
+- **Decided along the way:** several values for a field are joined with "; "; an M4A track number (two integers) is
+  written "n" or "n/total"; RIFF INFO's `ISRC` means "source", so it isn't read; Shift-JIS private-use characters count
+  as implausible, so cp1252 "Björk" isn't called ambiguous. ID3 `TXXX:ISRC` and M4A `gnre` (genre as a number) aren't read.
+- **AI got wrong:** `\u` escapes typed into a tool call arrived as literal characters (an invisible private-use range in
+  a regex); rewritten as escapes.
+- **Not verified:** a browser (the tests run in Node; nothing imports the module until #253).

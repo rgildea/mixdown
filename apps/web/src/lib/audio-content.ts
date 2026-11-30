@@ -123,20 +123,20 @@ function isAdtsFrame(b: Uint8Array, at: number): boolean {
 }
 
 /** Where the audio starts: after an ID3v2 tag (10-byte header, syncsafe size, optional 10-byte footer), else 0. */
-async function afterId3(file: ByteReader): Promise<number> {
+export async function afterId3(file: ByteReader): Promise<number> {
   const h = await file.read(0, 10);
   if (h.length < 10 || ascii(h, 0, 3) !== "ID3") return 0;
   const size = ((h[6] & 0x7f) << 21) | ((h[7] & 0x7f) << 14) | ((h[8] & 0x7f) << 7) | (h[9] & 0x7f);
   return 10 + size + (h[5] & 0x10 ? 10 : 0);
 }
 
-type Box = { type: string; start: number; body: number; end: number };
+export type Box = { type: string; start: number; body: number; end: number };
 
 /**
  * The boxes between `start` and `end`. A box is a 4-byte big-endian size and a 4-byte type; size 1 means a 64-bit size
  * follows, size 0 means "to the end". Stops at the first box that doesn't fit, so a truncated file gives what it has.
  */
-async function boxes(file: ByteReader, start: number, end: number): Promise<Box[]> {
+export async function boxes(file: ByteReader, start: number, end: number): Promise<Box[]> {
   const found: Box[] = [];
   for (let at = start; at + 8 <= end && found.length < 1000; ) {
     const h = await file.read(at, 16);
