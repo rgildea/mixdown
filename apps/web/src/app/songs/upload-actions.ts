@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentWorkspace } from "@/lib/workspace";
-import { checkUpload, MAX_UPLOAD_BYTES, needsPlaybackCopy } from "@/lib/upload-rules";
+import { checkUpload, MAX_COPY_BYTES, needsPlaybackCopy } from "@/lib/upload-rules";
 import { presignUpload, statObject } from "@/lib/r2";
 import { checkWaveform } from "@/lib/waveform-rules";
 import { isSha256Hex } from "@/lib/sha256";
@@ -55,7 +55,7 @@ async function nextVersion(songId: string): Promise<number | null> {
 type CopyFile = { size: number; sha256: string };
 const isCopyFile = (c: unknown): c is CopyFile =>
   typeof c === "object" && c !== null &&
-  Number.isSafeInteger((c as CopyFile).size) && (c as CopyFile).size > 0 && (c as CopyFile).size <= MAX_UPLOAD_BYTES &&
+  Number.isSafeInteger((c as CopyFile).size) && (c as CopyFile).size > 0 && (c as CopyFile).size <= MAX_COPY_BYTES &&
   isSha256Hex((c as CopyFile).sha256);
 
 /** What finishUpload needs about an AIFF's copy: the key it was uploaded to, and the checks' results (ADR 0021). */

@@ -2,6 +2,12 @@
 // ADR 0003: WAV, AIFF (#305), FLAC, MP3, AAC or M4A (#24), at most 500 MB.
 
 export const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
+/**
+ * The largest FLAC playback copy the server accepts (#305). Incompressible audio (noise, heavy limiting) is stored
+ * verbatim, and FLAC's frame headers and seek table then make the copy a fraction of a percent larger than the AIFF's
+ * PCM, so an AIFF just under the limit must not be refused for its copy. 1% + 1 MiB is far more than that overhead.
+ */
+export const MAX_COPY_BYTES = MAX_UPLOAD_BYTES + MAX_UPLOAD_BYTES / 100 + 1024 * 1024;
 
 /** Canonical MIME type per accepted extension. Browsers disagree on MIME types (audio/wav, audio/x-wav, audio/wave,
  * audio/x-flac, audio/x-m4a, audio/mp4a-latm, or empty), so we go by extension and always store and sign the

@@ -113,16 +113,13 @@ export function createMixUploader({
   async function upload(songId: string, f: File): Promise<boolean> {
     const check = checkUpload(f);
     const aiff = check.ok && needsPlaybackCopy(check.contentType);
+    const makeCopy = () =>
+      startPlaybackCopy(f, (p) => report({ name: "copying", fraction: p.fraction, secondsLeft: p.secondsLeft }));
     if (scanned?.file !== f) {
       scanned?.copy?.cancel();
-      scanned = {
-        file: f,
-        result: scanAudio(f),
-        sha256: hashFile(f),
-        copy: aiff
-          ? startPlaybackCopy(f, (p) => report({ name: "copying", fraction: p.fraction, secondsLeft: p.secondsLeft }))
-          : null,
-      };
+      scanned = { file: f, result: scanAudio(f), sha256: hashFile(f), copy: aiff ? makeCopy() : null };
+    } else if (aiff && !scanned.copy) {
+      scanned = { ...scanned, copy: makeCopy() }; // the last copy failed in a way Try again can fix
     }
     const { result: scan, sha256: hash, copy: copying } = scanned;
     if (copying) report({ name: "copying", fraction: 0, secondsLeft: null });

@@ -1,7 +1,7 @@
 // Upload rules (ADR 0003), shared by the new-song form and the server. E2E (server-checks.spec.ts) proves
 // the server enforces them; these cover the edge cases.
 import { expect, test } from "@playwright/test";
-import { ACCEPT_ATTR, checkUpload, formatBytes, MAX_UPLOAD_BYTES, needsPlaybackCopy } from "../src/lib/upload-rules";
+import { ACCEPT_ATTR, checkUpload, formatBytes, MAX_COPY_BYTES, MAX_UPLOAD_BYTES, needsPlaybackCopy } from "../src/lib/upload-rules";
 
 test("WAV, AIFF, FLAC, MP3, AAC and M4A are accepted by extension, in any case, with one canonical type", () => {
   const cases = [
@@ -92,4 +92,10 @@ test("formatBytes: KB under 1 MB (never 0 KB), else MB with one decimal", () => 
 test("only AIFF plays from a FLAC copy (ADR 0021)", () => {
   expect(needsPlaybackCopy("audio/aiff")).toBe(true);
   for (const t of ["audio/wav", "audio/x-wav", "audio/flac", "audio/mpeg", "audio/aac", "audio/mp4"]) expect(needsPlaybackCopy(t), t).toBe(false);
+});
+
+test("a playback copy may be a little larger than the largest upload (verbatim FLAC frames, #305)", () => {
+  // Worst case is the AIFF's PCM plus a frame header per block and a seek point per 0.25 s: well under 1%.
+  expect(MAX_COPY_BYTES).toBeGreaterThan(MAX_UPLOAD_BYTES * 1.005);
+  expect(Number.isSafeInteger(MAX_COPY_BYTES)).toBe(true);
 });

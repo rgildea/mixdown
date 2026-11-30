@@ -100,6 +100,30 @@ test("a 32-bit float AIFF is said to play as a 24-bit preview on pick, and its c
   await playsCopy(page, 1);
 });
 
+test("if the encoder can't start, Try again makes the copy again and the upload goes through", async ({ page }) => {
+  await signIn(page, DEV);
+  // The first Worker the page starts throws (as when the browser refuses one); later ones are real.
+  await page.addInitScript(() => {
+    const Real = window.Worker;
+    let tries = 0;
+    window.Worker = function (url: string | URL, opts?: WorkerOptions) {
+      (window as unknown as { workerTries: number }).workerTries = ++tries;
+      if (tries === 1) throw new Error("no worker");
+      return new Real(url, opts);
+    } as unknown as typeof Worker;
+  });
+  await addTrack(page, "tone-3s.aiff");
+  await page.getByRole("button", { name: "Add track and upload" }).click();
+  await expect(page.getByText("Couldn't prepare this AIFF for playback. Try again, or export it as WAV or FLAC.")).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+  expect(playbackRow(songIdOf(page.url())).playback_kind).toBe("lossless");
+  expect(await page.evaluate(() => (window as unknown as { workerTries: number }).workerTries)).toBe(2);
+  await playsCopy(page, 3);
+});
+
 test("a compressed AIFF-C is refused when picked, with what to export instead", async ({ page }) => {
   await signIn(page, DEV);
   await openAddTrack(page);
