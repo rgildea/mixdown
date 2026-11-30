@@ -84,6 +84,9 @@ export function playedFormatName(mimeType: string): string | null {
   }
 }
 
+/** Types every supported browser plays (unlike AAC, M4A or FLAC, which depend on the browser and its system). */
+const PLAYS_EVERYWHERE = new Set(["audio/wav", "audio/mpeg"]);
+
 export type PlaybackMessage = {
   /** The line beside the warning icon, inside the waveform well. */
   headline: string;
@@ -116,6 +119,8 @@ export function playbackMessage(
             retry: false,
           };
     case "format": {
+      // WAV and MP3 play in every browser we support: one that won't open them is a damaged file, not the browser.
+      if (PLAYS_EVERYWHERE.has(v.mimeType)) return playbackMessage("damaged", v);
       const format = playedFormatName(v.mimeType);
       return {
         headline: format ? `This browser can't play ${format}.` : `This browser can't play ${n}.`,

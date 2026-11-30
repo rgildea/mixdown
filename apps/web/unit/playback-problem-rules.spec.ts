@@ -110,6 +110,12 @@ test("playbackMessage: a damaged file tells the studio to upload it again, the c
   });
 });
 
+test("playbackMessage: WAV or MP3 a browser won't open is a damaged file: they play in every supported browser", () => {
+  expect(playbackMessage("format", v2("audio/wav", true))).toEqual(playbackMessage("damaged", v2("audio/wav", true)));
+  expect(playbackMessage("format", v2("audio/mpeg", false))).toEqual(playbackMessage("damaged", v2("audio/mpeg", false)));
+  expect(playbackMessage("format", v2("audio/flac", false)).headline).toBe("This browser can't play FLAC.");
+});
+
 test("playbackMessage: a missing file tells the studio how to fix it, with no Try again", () => {
   expect(playbackMessage("missing", v2("audio/wav", true))).toEqual({
     headline: "v2's file is missing.",

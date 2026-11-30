@@ -98,7 +98,7 @@ test("a file the browser can't scan still uploads, with the plain player", async
   await expect(page.getByTestId("waveform")).toHaveCount(0);
   // An empty well keeps the player where it is (#311). These bytes aren't audio, so it can't play either: the message
   // sits in that well (#38).
-  await expect(page.getByTestId("waveform-missing").getByTestId("playback-problem")).toContainText("This browser can't play MP3.");
+  await expect(page.getByTestId("waveform-missing").getByTestId("playback-problem")).toContainText("v1's file can't be played.");
   await expect(page.getByTestId("loudness-stats")).toHaveText("Not measured");
 });
 

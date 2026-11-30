@@ -66,15 +66,19 @@ test("a version whose file is missing from storage tells the client who can fix 
   await expect(problemOf(page)).toContainText("Upload this mix again as a new version, then delete v1 in Manage versions.");
 });
 
-test("a format this browser can't play is named, with no Try again (#38)", async ({ page, browser }) => {
-  const { sharePath } = await engineerShares(page, `Format ${Date.now()}`);
+test("a WAV the browser fetches but can't open says the file may be damaged, with no Try again (#38)", async ({
+  page,
+  browser,
+}) => {
+  const { sharePath } = await engineerShares(page, `Damaged ${Date.now()}`);
   const { ctx, client } = await clientOpens(browser, sharePath, async (p) => {
-    // A file the browser can't open (as Firefox without system codecs fails on AAC): storage has it, every URL fails.
+    // Storage has the file and serves its bytes, but they aren't audio. Every browser plays WAV, so it's the file. (A
+    // format that depends on the browser, such as AAC, is named instead: unit/playback-problem-rules.spec.ts.)
     await p.route(storage, (route) => route.fulfill({ status: 200, contentType: "audio/wav", body: Buffer.alloc(4096, 7) }));
   });
   const problem = problemOf(client);
-  await expect(problem).toContainText("This browser can't play WAV.");
-  await expect(problem).toContainText("Try another browser to listen. You can still read and leave comments.");
+  await expect(problem).toContainText("v1 can't be played right now.");
+  await expect(problem).toContainText("Its file may be damaged. Ask the studio to upload it again; other versions still play.");
   await expect(problem.getByRole("button", { name: "Try again" })).toHaveCount(0);
   await ctx.close();
 });
