@@ -1763,6 +1763,18 @@ story template. Left out: #295 data saver, #226 facelift, #190, #191.
   no waveform gets an empty well of the same height; the unmeasured note says "has no loudness measurement" (a pre-#114
   upload and an unscannable file look the same). Playback errors under the player stay until #38 moves them into the well.
 
+### 2026-11-29: #125 WAV header parser unit tests
+- **Asked (Ryan):** pick up the next Sprint 7 story (#310 last). #125 is next in the kickoff order; a chore, no UI.
+- **Built:** `readWavFormat` (and its `WavFormat` type) exported from `src/lib/scan-audio.ts`, no behaviour change.
+  `unit/read-wav-format.spec.ts` builds WAVs chunk by chunk and covers fmt after bext/LIST/JUNK, odd-sized chunks and their
+  pad byte, long fmt chunks, chunks after data, 8/16/24/32-bit int, 32/64-bit float, WAVE_FORMAT_EXTENSIBLE (PCM, float,
+  compressed, cut short), streamed/oversized data sizes, partial last frames, a data chunk shorter than one frame, and 22 headers it must refuse (non-RIFF,
+  RIFX, AVI, truncated, data before fmt, ADPCM, bad block align, 0 channels/rate…).
+- **Checked the tests can fail:** removing the pad byte, the EXTENSIBLE lookup, the data-before-fmt check, the streamed
+  size-0 rule, the frame trim, the block-align check or the rate check each fails at least one test.
+- **AI got wrong:** the first doc comment said the parser returns null for anything scanWav can't read, but a data
+  chunk shorter than one frame comes back with dataBytes 0 (the Claude review's one low); comment fixed and a test added.
+
 ### 2026-11-30: #24 FLAC, AAC and M4A uploads
 - **Asked (Ryan):** "start 24": accept FLAC, AAC and M4A (alongside WAV and MP3), playing as uploaded (ADR 0021). AIFF is
   #305; Apple Lossless M4A is refused (RG, 2026-11-27).
