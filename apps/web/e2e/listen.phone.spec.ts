@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { createProjectLink, clientPage } from "./share";
-import { sineWav } from "./loudness-helpers";
+import { outputRms, sineWav } from "./loudness-helpers";
 import { newProject, TRACK_URL } from "./projects";
 import { DEV } from "./users";
 
@@ -142,4 +142,14 @@ test("the studio's single on a phone: picker and ⋯ share the top row, Upload i
   await expect(page.getByRole("button", { name: "Previous track" })).toHaveCount(0);
   await expect(playButton(page)).toBeVisible();
   await expectFits(page);
+
+  // A volume saved in a wider view (here muted) doesn't apply on a phone, where there's no control to undo it.
+  await page.evaluate(() => localStorage.setItem("mixdown:volume", "0"));
+  await page.reload();
+  await expect(page.getByRole("slider", { name: "Volume" })).toBeHidden();
+  await playButton(page).tap();
+  await expect.poll(() => page.locator("audio").evaluate((a: HTMLAudioElement) => !a.paused)).toBe(true);
+  // Two versions: the tap routes it through loudness matching's Web Audio, whose output isn't silence.
+  await expect.poll(() => outputRms(page)).toBeGreaterThan(0.01);
+  await page.evaluate(() => localStorage.removeItem("mixdown:volume"));
 });

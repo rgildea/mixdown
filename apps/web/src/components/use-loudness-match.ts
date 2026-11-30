@@ -1,7 +1,7 @@
 import "client-only";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { dbToGain } from "@/lib/loudness-rules";
-import type { PlaybackDeck } from "@/components/playback-deck";
+import { canSetVolume, type PlaybackDeck } from "@/components/playback-deck";
 
 /** Long enough that a gain change can't click, short enough to sound instant (#91). */
 const RAMP_S = 0.03;
@@ -125,8 +125,9 @@ export function useLoudnessMatch(deck: PlaybackDeck | null, gains: Record<string
           match.gain.linearRampToValueAtTime(to, ctx.currentTime + RAMP_S);
         }
         // The fade takes over from `volume` (a fade the deck made before routing may have left it lower, and it carries
-        // the listener's volume, #105). Audible: the listener's volume (on iOS `volume` is always 1).
-        fade.gain.value = audio.paused ? audio.volume : deck.volume;
+        // the listener's volume, #105). Audible, or where `volume` is read-only and always 1 (iOS, iPadOS): the
+        // listener's volume.
+        fade.gain.value = audio.paused && canSetVolume() ? audio.volume : deck.volume;
         audio.volume = 1;
         ctx.createMediaElementSource(audio).connect(fade).connect(match).connect(ctx.destination);
         graphs.current.set(audio, { fade, match });

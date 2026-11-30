@@ -14,31 +14,56 @@ const AUTOPLAY_KEY = "mixdown:autoplay";
 /** The listener's volume, remembered per browser (desktop only: a phone's buttons set it). */
 const VOLUME_KEY = "mixdown:volume";
 
-/** Where an element is: playing or not, and its time and length in ms (length null until known). */
-export type MediaState = { playing: boolean; timeMs: number; durationMs: number | null };
-const IDLE: MediaState = { playing: false, timeMs: 0, durationMs: null };
+/** The audible element's time and length, both in ms, to the whole second (length null until known). */
+export type MediaTime = { timeMs: number; durationMs: number | null };
 
-/** Follows the audible element's play state and time. A switch hands over a new element, already at the same time. */
-export function useMediaState(audio: HTMLAudioElement | null, fallbackDurationMs: number | null): MediaState {
-  const [state, setState] = useState<MediaState>(IDLE);
+const MEDIA_EVENTS = ["play", "pause", "ended", "timeupdate", "seeking", "seeked", "durationchange", "loadedmetadata", "emptied"];
+
+function useMediaEvents<T>(audio: HTMLAudioElement | null, read: (a: HTMLAudioElement) => T, initial: T, same: (a: T, b: T) => boolean): T {
+  const [state, setState] = useState<T>(initial);
+  const readRef = useRef(read);
+  const sameRef = useRef(same);
+  useEffect(() => {
+    readRef.current = read;
+    sameRef.current = same;
+  });
   useEffect(() => {
     if (!audio) return;
-    const read = () => {
-      const d = audio.duration;
-      setState({
-        playing: !audio.paused && !audio.ended,
-        timeMs: Math.floor(audio.currentTime * 1000),
-        durationMs: Number.isFinite(d) && d > 0 ? Math.round(d * 1000) : null,
-      });
+    // Only a change re-renders: the time moves on every timeupdate, but what's shown changes once a second.
+    const update = () => {
+      const next = readRef.current(audio);
+      setState((prev) => (sameRef.current(prev, next) ? prev : next));
     };
-    read();
-    const events = ["play", "pause", "ended", "timeupdate", "seeking", "seeked", "durationchange", "loadedmetadata", "emptied"];
-    for (const e of events) audio.addEventListener(e, read);
+    update();
+    for (const e of MEDIA_EVENTS) audio.addEventListener(e, update);
     return () => {
-      for (const e of events) audio.removeEventListener(e, read);
+      for (const e of MEDIA_EVENTS) audio.removeEventListener(e, update);
     };
   }, [audio]);
-  return { ...state, durationMs: state.durationMs ?? fallbackDurationMs };
+  return state;
+}
+
+/** Whether the audible element is playing. A switch hands over a new element in the same state. */
+export function usePlaying(audio: HTMLAudioElement | null): boolean {
+  return useMediaEvents(audio, (a) => !a.paused && !a.ended, false, (a, b) => a === b);
+}
+
+/**
+ * The audible element's time and length, to the second. Only the leaves that show them use it (the time readouts, the
+ * seek slider, the lock screen), so the player around them doesn't re-render as the audio plays (the playhead itself
+ * moves without React).
+ */
+export function useMediaTime(audio: HTMLAudioElement | null, fallbackDurationMs: number | null): MediaTime {
+  const t = useMediaEvents(
+    audio,
+    (a) => {
+      const d = a.duration;
+      return { timeMs: Math.floor(a.currentTime) * 1000, durationMs: Number.isFinite(d) && d > 0 ? Math.round(d * 1000) : null };
+    },
+    { timeMs: 0, durationMs: null } as MediaTime,
+    (a, b) => a.timeMs === b.timeMs && a.durationMs === b.durationMs,
+  );
+  return { timeMs: t.timeMs, durationMs: t.durationMs ?? fallbackDurationMs };
 }
 
 /** Plays or pauses. From a press, so it counts as the gesture browsers want (and loudness matching's, #91). */
@@ -81,6 +106,16 @@ function writeVolume(v: number) {
     localStorage.setItem(VOLUME_KEY, String(v));
   } catch {}
   volumeListeners.forEach((l) => l());
+}
+/** Below Tailwind's `sm`, where the volume controls are hidden. */
+const NARROW = "(max-width: 639px)";
+function readNarrow() {
+  return window.matchMedia(NARROW).matches;
+}
+function subscribeNarrow(onChange: () => void) {
+  const mq = window.matchMedia(NARROW);
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
 }
 function subscribeVolume(onChange: () => void) {
   volumeListeners.add(onChange);
@@ -157,7 +192,16 @@ function SkipTrack({ dir, track, playing }: { dir: "prev" | "next"; track: Track
 }
 
 /** The time beside Play on desktop, or in the waveform's corner on a phone (mockup 105-b). */
-export function TimeReadout({ timeMs, durationMs, className }: { timeMs: number; durationMs: number | null; className?: string }) {
+export function TimeReadout({
+  audio,
+  fallbackDurationMs,
+  className,
+}: {
+  audio: HTMLAudioElement | null;
+  fallbackDurationMs: number | null;
+  className?: string;
+}) {
+  const { timeMs, durationMs } = useMediaTime(audio, fallbackDurationMs);
   return (
     <span className={cx("font-mono text-sm text-muted tabular-nums", className)} data-testid="player-time">
       <span className="font-medium text-foreground">{formatTimecode(timeMs)}</span>
@@ -175,7 +219,8 @@ export function TimeReadout({ timeMs, durationMs, className }: { timeMs: number;
 export function Transport({
   audio,
   deck,
-  media,
+  playing,
+  durationMs,
   label,
   tracks,
   trailing,
@@ -183,7 +228,9 @@ export function Transport({
 }: {
   audio: HTMLAudioElement | null;
   deck: PlaybackDeck | null;
-  media: MediaState;
+  playing: boolean;
+  /** The stored length, until the element knows its own. */
+  durationMs: number | null;
   /** What's playing, for Play's name: "v2, Vocal up". */
   label: string;
   /** An album's neighbours (null at either end); undefined on a single, which has no Previous / Next. */
@@ -193,14 +240,16 @@ export function Transport({
    * Next and Match still work. */
   failed?: boolean;
 }) {
-  const { playing } = media;
   const off = cx("transition-opacity", failed && "opacity-40");
   // The saved volume (the server has no localStorage: full volume until hydrated).
   const volume = useSyncExternalStore(subscribeVolume, readVolume, () => 1);
   const [beforeMute, setBeforeMute] = useState(1);
+  // Below `sm` the slider and Mute are hidden and the phone's buttons set the level: a volume saved in a wider view
+  // (a phone in landscape, a narrowed window) mustn't leave it quiet or muted with no control to undo it.
+  const narrow = useSyncExternalStore(subscribeNarrow, readNarrow, () => false);
   useEffect(() => {
-    deck?.setVolume(volume);
-  }, [deck, volume]);
+    deck?.setVolume(narrow ? 1 : volume);
+  }, [deck, volume, narrow]);
   const setVolume = writeVolume;
 
   // Previous / Next pressed while playing: this track's player starts as it opens (where the browser allows it).
@@ -235,7 +284,7 @@ export function Transport({
           </button>
         </span>
         {tracks && <SkipTrack dir="next" track={tracks.next} playing={playing} />}
-        <TimeReadout timeMs={media.timeMs} durationMs={media.durationMs} className={cx("ml-2 max-sm:hidden", off)} />
+        <TimeReadout audio={audio} fallbackDurationMs={durationMs} className={cx("ml-2 max-sm:hidden", off)} />
       </div>
       <div className="ml-auto flex items-center gap-5">
         <div inert={failed} className={cx("flex items-center gap-2 text-muted max-sm:hidden", off)}>
@@ -274,16 +323,18 @@ export function Transport({
  * Lock-screen and headset controls (#105) via the Media Session API: the track and project names, play/pause, seeking,
  * and Previous / Next track on an album. Where the browser has no Media Session, nothing happens.
  */
-export function useMediaSession({
+export function MediaSession({
   audio,
-  media,
+  playing,
+  durationMs: fallbackDurationMs,
   title,
   artist,
   album,
   tracks,
 }: {
   audio: HTMLAudioElement | null;
-  media: MediaState;
+  playing: boolean;
+  durationMs: number | null;
   title: string;
   artist: string;
   album: string;
@@ -293,10 +344,10 @@ export function useMediaSession({
   const prev = tracks?.prev?.href ?? null;
   const next = tracks?.next?.href ?? null;
   const audioRef = useRef(audio);
-  const playingRef = useRef(media.playing);
+  const playingRef = useRef(playing);
   useEffect(() => {
     audioRef.current = audio;
-    playingRef.current = media.playing;
+    playingRef.current = playing;
   });
 
   useEffect(() => {
@@ -339,9 +390,9 @@ export function useMediaSession({
     };
   }, [title, artist, album, prev, next, router]);
 
-  // Play state and position, for the lock screen's scrubber.
-  const { playing, timeMs, durationMs } = media;
-  const second = Math.floor(timeMs / 1000);
+  // Play state and position, for the lock screen's scrubber. Its own component, so the time re-renders only it.
+  const { timeMs, durationMs } = useMediaTime(audio, fallbackDurationMs);
+  const second = timeMs / 1000;
   useEffect(() => {
     if (!("mediaSession" in navigator)) return;
     navigator.mediaSession.playbackState = playing ? "playing" : "paused";
@@ -356,4 +407,5 @@ export function useMediaSession({
       });
     } catch {}
   }, [second, durationMs]);
+  return null;
 }

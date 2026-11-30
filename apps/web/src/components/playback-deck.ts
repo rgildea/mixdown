@@ -101,7 +101,7 @@ function atEnd(el: HTMLAudioElement, at: number) {
 
 /** False on iOS, where `volume` is read-only and always 1. */
 let volumeWorks: boolean | null = null;
-function canSetVolume() {
+export function canSetVolume() {
   if (volumeWorks === null) {
     const probe = document.createElement("audio");
     probe.volume = 0.5;
@@ -154,6 +154,9 @@ export class PlaybackDeck {
   private fadeNode: ((el: HTMLAudioElement) => GainNode | undefined) | null = null;
   /** The listener's volume (#105, the transport's slider): every level the deck sets is scaled by it. */
   private vol = 1;
+  /** When each element's running fade ends (performance.now()), so a volume change waits for it. */
+  private fadeEnds = new Map<HTMLAudioElement, number>();
+  private volumeTimer: ReturnType<typeof setTimeout> | undefined;
 
   /**
    * @param slot holds the server-rendered `<audio>` for `versionId`; switched-in elements take its place there.
@@ -209,7 +212,14 @@ export class PlaybackDeck {
    */
   setVolume(v: number) {
     this.vol = Math.min(1, Math.max(0, v));
-    this.level(this.active.el, 1, 0);
+    // A switch's fade-in still running (#159): let it finish, then set the new level, so the incoming version never
+    // jumps to full level while the outgoing one is still fading out.
+    const el = this.active.el;
+    const left = (this.fadeEnds.get(el) ?? 0) - performance.now();
+    if (left > 0) {
+      clearTimeout(this.volumeTimer);
+      this.volumeTimer = setTimeout(() => !this.destroyed && this.active.el === el && this.level(el, 1, 0), left + 10);
+    } else this.level(el, 1, 0);
   }
 
   /** Set by loudness matching: an element's own fade GainNode, once it plays through Web Audio (null to stop). */
@@ -246,6 +256,7 @@ export class PlaybackDeck {
 
   destroy() {
     this.destroyed = true;
+    clearTimeout(this.volumeTimer);
     for (const stop of this.fades.values()) stop();
     for (const e of [...this.entries.values()]) {
       // The audible one stays in the slot (React removes it with the player, which pauses it); it may be adopted again.
@@ -635,6 +646,8 @@ export class PlaybackDeck {
   private level(el: HTMLAudioElement, level: number, seconds: number) {
     const to = level * this.vol;
     this.fades.get(el)?.();
+    if (seconds > 0) this.fadeEnds.set(el, performance.now() + seconds * 1000);
+    else this.fadeEnds.delete(el);
     const node = this.fadeNode?.(el);
     if (node) {
       const p = node.gain;

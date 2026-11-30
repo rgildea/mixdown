@@ -3,7 +3,7 @@
 import { createContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { Button, ButtonLink, Card, cx, ErrorText, Input, Popover, Switch, tagClasses, Tooltip } from "@/components/ui";
 import { WaveformPlayer } from "@/components/waveform-player";
-import { Transport, useMediaSession, useMediaState, type TrackLink } from "@/components/transport";
+import { MediaSession, Transport, usePlaying, type TrackLink } from "@/components/transport";
 import { usePlaybackDeck } from "@/components/use-playback-deck";
 import { VersionSwitcher } from "@/components/version-switcher";
 import { formatBytes } from "@/lib/upload-rules";
@@ -211,9 +211,9 @@ export function MixReview({
   // previous version's, playing on.
   const audio = snapshot?.audio ?? null;
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  // The transport, the well's seek slider and its phone time, and the lock screen follow the audible element (#105).
-  const media = useMediaState(audio, mix.duration_ms);
-  useMediaSession({ audio, media, ...nowPlaying, tracks });
+  // Play / Pause and the lock screen follow the audible element (#105). Only the play state: the time is read by the
+  // leaves that show it, so this card doesn't re-render as the audio plays.
+  const isPlaying = usePlaying(audio);
   useEffect(() => {
     audioRef.current = audio;
     audio?.setAttribute("aria-label", label);
@@ -493,6 +493,7 @@ export function MixReview({
   return (
     <>
       <Card aria-label="Mix" data-version-id={mix.id}>
+        <MediaSession audio={audio} playing={isPlaying} durationMs={mix.duration_ms} {...nowPlaying} tracks={tracks} />
         {(versions.length > 1 || actions) && (
           // Picker, then a single's Upload and ⋯ (#246). On a phone the picker spans the row and Upload is in the ⋯ menu
           // (mockup 105-b), so they share one line whatever the version's name.
@@ -578,12 +579,12 @@ export function MixReview({
         <WaveformPlayer
           // Raw HTML so React never re-renders the element: the deck owns it once hydrated, and swaps in others.
           slot={<div ref={slotRef} className="hidden" dangerouslySetInnerHTML={{ __html: slotHtml }} />}
-          media={media}
           transport={
             <Transport
               audio={audio}
               deck={deck}
-              media={media}
+              playing={isPlaying}
+              durationMs={mix.duration_ms}
               label={`v${mix.version_number}, ${mix.name}`}
               tracks={tracks}
               trailing={matchControl}
