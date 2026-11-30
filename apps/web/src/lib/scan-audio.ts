@@ -32,10 +32,14 @@ export async function scanAudio(file: File): Promise<Waveform | null> {
   }
 }
 
-type WavFormat = { kind: "int" | "float"; bytes: number; channels: number; sampleRate: number; dataStart: number; dataBytes: number };
+export type WavFormat = { kind: "int" | "float"; bytes: number; channels: number; sampleRate: number; dataStart: number; dataBytes: number };
 
-/** Walks the RIFF chunks (fmt may be preceded by bext/LIST/JUNK chunks of any size) to find fmt and data. */
-async function readWavFormat(file: Blob): Promise<WavFormat | null> {
+/**
+ * Walks the RIFF chunks (fmt may be preceded by bext/LIST/JUNK chunks of any size) to find fmt and data.
+ * Null for a header scanWav can't read; a data chunk shorter than one frame comes back as dataBytes 0 (scanWav
+ * then refuses it). Exported for its unit tests (unit/read-wav-format.spec.ts, #125).
+ */
+export async function readWavFormat(file: Blob): Promise<WavFormat | null> {
   const read = async (start: number, length: number) =>
     new DataView(await file.slice(start, start + length).arrayBuffer());
   const tag = (v: DataView, at: number) => String.fromCharCode(v.getUint8(at), v.getUint8(at + 1), v.getUint8(at + 2), v.getUint8(at + 3));
