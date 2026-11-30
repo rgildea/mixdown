@@ -145,7 +145,7 @@ replacing it.
 | `Button` | `variant`: `secondary` (default), `primary`, `danger`, `ghost`, `link`, `subtle-link`, `danger-link`. `size`: `sm` (default, 13px), `md` (15px), `lg` (44px tall, semibold). | `type="button"` unless set. Disabled = 50% opacity. |
 | `ButtonLink` | Same as `Button`, plus Next `Link` props | Navigation that looks like a button |
 | `buttonClasses()` | `{ variant, size, className }` | For an element that's neither of the above |
-| `Input` | `<input>` props | `surface` with a `line-strong` border; `readOnly` sinks it (`surface-sunken`, `muted` text) |
+| `Input` | `<input>` props | `surface` with a `line-strong` border; `readOnly` sinks it (`surface-sunken`, `muted` text) ; on a touch screen every editable field (input, textarea, select) is 16 px, or iOS zooms into it on focus (#324, `globals.css`) |
 | `Field` | `label`, `htmlFor`, `optional`, `hint`, `hintId`, `error` | Label + control + hint + inline error |
 | `ErrorText` | children | Inline error, `role="alert"` |
 | `Alert` | `tone`: `danger` or `success` | Boxed page-level message (`alert` or `status` role) |
