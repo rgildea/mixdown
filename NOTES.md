@@ -1901,5 +1901,6 @@ story template. Left out: #295 data saver, #226 facelift, #190, #191.
   Below ~375 px Match wraps to its own line; its readout keeps one width, so that depends on the screen, never the version.
 - **Ryan checked:** on an iPhone (iOS 27.2.1) playback keeps going with the screen locked.
 - **AI got wrong:** the first mockup render lost its styles (a missing `</style>`), and the first build put the
-  can't-play message's Try again inside the `aria-disabled` seek slider, which disabled it (E2E caught both).
+  can't-play message's Try again inside the `aria-disabled` seek slider, which disabled it (caught by looking at the
+  render, and by E2E).
 - **Not verified:** a real phone with this build (Safari's lock-screen controls, Next autoplaying on iOS), Firefox.
