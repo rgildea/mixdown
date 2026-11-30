@@ -47,7 +47,7 @@ every frame (`?theme=dark|light`); each PNG is one frame, named `<story>-<option
    #328). Stripping leading numbers would be a new rule.
 3. **"Drop for v3" uses the amber primary style** while a drag is over the row: for a moment that's a second amber
    button beside Add track. The alternative is a secondary button with an amber edge.
-4. **Tags when adding to an existing project** (Add track, drops on a project page): the frames use only the title tag.
+4. **DECIDED (RG, 2026-11-30): yes.** **Tags when adding to an existing project** (Add track, drops on a project page): the frames use only the title tag.
    The artist tag isn't applied (the project already has one) and the track number tag is ignored (new tracks go at
    the end). #253's Done-when asks to prefill both, so if RG agrees, that line changes.
 5. **Refusing several files before the drop** (`329-refused`) needs the file count during a drag. To check in Safari
