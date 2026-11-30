@@ -1969,13 +1969,13 @@ open questions are in #330. Left out: #187 (needs an ADR), #21, #134, #247.
 - **Decided:** Sprint 8 scope and order above; #243 to Sprint 10, #286 into Sprint 9; Sprint 10 is a placeholder that
   will probably split in two.
 
-### Story #327: read tags from audio files (2026-11-30)
+### 2026-11-30: #327 read tags from audio files
 - **Asked:** a pure `src/lib` module (no UI) that reads title, artist, album, album artist, track number, date, genre,
   ISRC, composer, copyright and artwork format/size from WAV (ID3 chunk + RIFF INFO), AIFF, MP3, FLAC and M4A, values
   exactly as stored, RIFF INFO left out when its encoding is ambiguous. Sprint 8, epic #330; #253 builds the UI on it.
 - **Built:** `audio-tags.ts`, our own parser (no library): it reuses the IFF chunk walker in `pcm-format.ts` and the MP4
   box walker in `audio-content.ts`, needs raw RIFF INFO bytes, and stays a few KB. Reads only header regions; a 30 MB
-  cover or a 20 MB data chunk is never read (tests count the bytes sliced). 38 unit tests, plus real ffmpeg-tagged files.
+  cover or a 20 MB data chunk is never read (tests count the bytes sliced). 45 unit tests, plus real ffmpeg-tagged files.
 - **Decided along the way:** several values for a field are joined with "; "; an M4A track number (two integers) is
   written "n" or "n/total"; RIFF INFO's `ISRC` means "source", so it isn't read; Shift-JIS private-use characters count
   as implausible, so cp1252 "Björk" isn't called ambiguous. ID3 `TXXX:ISRC` and M4A `gnre` (genre as a number) aren't read.
