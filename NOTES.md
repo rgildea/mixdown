@@ -1968,3 +1968,17 @@ open questions are in #330. Left out: #187 (needs an ADR), #21, #134, #247.
   fixed in this pass.
 - **Decided:** Sprint 8 scope and order above; #243 to Sprint 10, #286 into Sprint 9; Sprint 10 is a placeholder that
   will probably split in two.
+
+### #328: Drop files to start a project (2026-11-30)
+- **Asked (Ryan):** start the next Sprint 8 story while #334 (tag reader) was in review: build #328 to mockup A.
+- **Built:** files dropped anywhere on Projects open New project with them (handed over in memory, since a File can't
+  travel in a URL); the form takes drops and a multi-file picker (iPhone). One file is a single (no list, title from the
+  file name until you type); several are a track list to rename, reorder (grip, keyboard) and remove. Create makes the
+  project and every track first, then uploads one file at a time with a row each, Try again per file on the same track.
+  Title rule (`titleFromFileName`) and the uploading summary are pure functions with unit tests.
+- **AI got wrong:** a keyboard-reorder E2E waited for the "Picked up" announcement, which dnd-kit replaces at once with
+  the first "Over" one; the test now waits for that, as the track-order test does.
+- **Left for later stories:** a drop on a project row (#329); track-number-tag order and tag prefill (#253, now that #334
+  has merged).
+- **Not verified:** a real drag from Finder in Safari and Firefox (E2E sends synthetic drag events in Chromium); a real
+  iPhone's multi-select picker.
