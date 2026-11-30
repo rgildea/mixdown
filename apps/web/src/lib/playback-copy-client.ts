@@ -4,6 +4,8 @@ import type { CopyMessage, CopyRequest } from "./playback-copy.worker";
 import { secondsLeft } from "./playback-copy";
 
 export const COPY_FAILED = "This AIFF couldn't be prepared for playback. Export it as WAV or FLAC.";
+/** The Worker or its WASM didn't load, or ran out of memory: another try (or another browser) may work. */
+const RETRY_ERROR = "Couldn't prepare this AIFF for playback. Try again, or export it as WAV or FLAC.";
 
 export type CopyProgress = { fraction: number; secondsLeft: number | null };
 export type CopyResult =
@@ -12,7 +14,13 @@ export type CopyResult =
 
 /** Starts making the copy. `cancel` stops the Worker (the result then never settles). */
 export function startPlaybackCopy(file: Blob, onProgress: (p: CopyProgress) => void): { result: Promise<CopyResult>; cancel: () => void } {
-  const worker = new Worker(new URL("./playback-copy.worker.ts", import.meta.url));
+  let worker: Worker;
+  try {
+    worker = new Worker(new URL("./playback-copy.worker.ts", import.meta.url));
+  } catch (e) {
+    console.warn("couldn't start the playback copy worker", e);
+    return { result: Promise.resolve({ ok: false, error: RETRY_ERROR, retryable: true }), cancel: () => {} };
+  }
   const started = performance.now();
   const result = new Promise<CopyResult>((resolve) => {
     worker.onmessage = ({ data }: MessageEvent<CopyMessage>) => {
@@ -24,8 +32,7 @@ export function startPlaybackCopy(file: Blob, onProgress: (p: CopyProgress) => v
       if (data.ok) {
         resolve({ ok: true, blob: data.blob, size: data.size, sha256: data.sha256, md5: data.md5, kind: data.kind, clipped: data.clipped });
       } else if (data.reason === "error") {
-        // The Worker or its WASM failed to load or ran out of memory: another try (or another browser) may work.
-        resolve({ ok: false, error: "Couldn't prepare this AIFF for playback. Try again, or export it as WAV or FLAC.", retryable: true });
+        resolve({ ok: false, error: RETRY_ERROR, retryable: true });
       } else {
         // The same file fails the same way (ADR 0021): no Try again.
         resolve({ ok: false, error: COPY_FAILED, retryable: false });
@@ -34,7 +41,7 @@ export function startPlaybackCopy(file: Blob, onProgress: (p: CopyProgress) => v
     worker.onerror = (e) => {
       console.warn("playback copy worker failed", e);
       worker.terminate();
-      resolve({ ok: false, error: "Couldn't prepare this AIFF for playback. Try again, or export it as WAV or FLAC.", retryable: true });
+      resolve({ ok: false, error: RETRY_ERROR, retryable: true });
     };
   });
   worker.postMessage({ file } satisfies CopyRequest);

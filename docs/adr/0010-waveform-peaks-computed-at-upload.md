@@ -6,7 +6,7 @@
 
 ## Context
 Week 2 needs a waveform on the song page and on the client's listen page (#45), and Week 2 S5 pins
-comments to timestamps on it (#46). Mixes are WAV, FLAC, MP3, AAC or M4A up to **500 MB** (ADR 0003; FLAC, AAC and M4A from #24); a 24-bit stereo
+comments to timestamps on it (#46). Mixes are WAV, AIFF, FLAC, MP3, AAC or M4A up to **500 MB** (ADR 0003; FLAC, AAC and M4A from #24, AIFF from #305); a 24-bit stereo
 48 kHz WAV of 300 MB is about 18 minutes. Clients often open the link on a phone.
 
 A waveform needs two things: **peaks** (one loudness value per slice of the song) and the **duration**.
@@ -29,6 +29,11 @@ Details:
   `decodeAudioData`, constant memory. Duration comes from the header (data bytes ÷ byte rate), so
   it's exact. Spike (peaks only, 4 MB chunks): a 300 MB 24-bit stereo WAV took **2.1 s** in Chromium, each chunk ~30 ms
   (under the 50 ms "long task" line), so the tab stays responsive during the upload.
+- **AIFF and AIFF-C** (#305): the same streamed scan, through the same chunk walker (`pcm-format.ts`): COMM and SSND
+  instead of `fmt ` and `data`, big-endian samples (or `sowt` little-endian, `fl32`/`fl64` float). Compressed AIFF-C is
+  refused on pick. The AIFF's **PCM is also hashed** (MD5, in FLAC's canonical layout) while its FLAC playback copy is
+  encoded in a Worker, and compared with the copy's (ADR 0021). Like the peaks, that MD5 is the engineer's browser's
+  word, saved as `mix_versions.pcm_md5`.
 - **MP3, AAC, M4A and FLAC** (the last three from #24): `decodeAudioData` on the file, with the peak loop in slices that yield. Decoding holds the
   whole file as float32 PCM at 44.1 kHz (~21 MB per stereo minute, whatever the bitrate), so the cap is
   on the **decoded size**: the duration is first read from the MP3's metadata by an audio element (no
@@ -160,4 +165,5 @@ the rest was decided at the Week 3 kickoff.
 | 2026-11-23 | Toggle label as built ("Match loudness −4.2 dB" / "real level"); a suspended context is resumed mid-song (PR #164). | Bot review of PR #164: the ADR's example label differed from mockup A; iOS may suspend Web Audio on lock. |
 | 2026-11-23 | The `statechange` resume happens at most once while the page is hidden; a new hidden period gets one again (PR #164). | Bot review of PR #164: avoid flipping the context back and forth on a locked phone (accepted trade-off: after a second suspension on the lock screen the song stays silent until the page is visible). |
 | 2026-11-29 | Seamless switching: one element per version heard, each with its own source node and gain, plus a fade node for the switch's crossfade (PR #309). | #159: switching versions without a gap needs the next version on its own element; an element can only be connected to Web Audio once. |
+| 2026-11-30 | AIFF is scanned like WAV (shared IFF chunk walker, big-endian samples), and its PCM MD5 is computed for the playback copy's checks (#305). | ADR 0021 said this ADR would cover the scanner hashing AIFF PCM. The MD5 runs in the copy's Worker, beside the encoder, so the file is read once for both. PR (this one) |
 | 2026-11-30 | FLAC, AAC and M4A are measured like MP3 (`decodeAudioData`), with a 200 MB file cap for FLAC (40 MB for the others) under the same 300 MB decoded cap, which now counts the channels in the file's header (#24, PR #316). | The 40 MB MP3 cap would skip almost every FLAC; a streaming WASM FLAC decoder is more code and a dependency for the same 14-minute limit. |

@@ -5,7 +5,7 @@
 - Decided by: Ryan (reviewed; replaces an AI-drafted Supabase Storage + TUS design)
 
 ## Context
-Mixes are 10–500 MB WAV, FLAC, MP3, AAC or M4A files (FLAC, AAC and M4A from #24). Unreleased client music must never be publicly reachable.
+Mixes are 10–500 MB WAV, AIFF, FLAC, MP3, AAC or M4A files (FLAC, AAC and M4A from #24, AIFF from #305). Unreleased client music must never be publicly reachable.
 Vercel functions cap request bodies at ~4.5 MB, so files can't pass through our server.
 ADR 0002 puts audio in R2 (zero egress fees) and authorization in Supabase.
 
@@ -13,8 +13,8 @@ ADR 0002 puts audio in R2 (zero egress fees) and authorization in Supabase.
 **Supabase decides who may touch a file; R2 only stores bytes; the browser talks to R2 directly.**
 
 Upload:
-1. Browser validates type by extension (`.wav`, `.flac`, `.mp3`, `.aac`, `.m4a`, each stored as one canonical type:
-   `audio/wav`, `audio/flac`, `audio/mpeg`, `audio/aac`, `audio/mp4`) and size (≤ **500 MB**,
+1. Browser validates type by extension (`.wav`, `.aiff`/`.aif`, `.flac`, `.mp3`, `.aac`, `.m4a`, each stored as one
+   canonical type: `audio/wav`, `audio/aiff`, `audio/flac`, `audio/mpeg`, `audio/aac`, `audio/mp4`) and size (≤ **500 MB**,
    one constant `MAX_UPLOAD_BYTES`), and checks the file's first bytes match its extension and that an M4A holds AAC,
    not Apple Lossless (`audio-content.ts`, a friendly early error only: storage takes the bytes as sent), then a Server Action creates the `songs` row (new song), or the
    engineer picks "Upload a new version" on the song page (v2, v3…).
@@ -36,8 +36,16 @@ Upload:
    finish response the browser retries the finish with the same key rather than uploading again, so one
    file is never saved as two versions.
 
+AIFF (#305, ADR 0021): Chrome and Firefox can't play it, so before step 2 a Worker in the engineer's browser makes a
+FLAC **playback copy** and checks it (ADR 0021). `createUploadUrl` then also takes the copy's size and SHA-256 and signs
+a second PUT for `{workspace_id}/{song_id}/v{n}-{uuid}.play.flac` (the same uuid as the AIFF's key); both PUTs run in
+parallel under one progress bar, and one `finishUpload` HEADs both objects and inserts one row holding both keys
+(`playback_object_key` and its size, SHA-256, PCM MD5, kind and clip count). The database refuses an AIFF without a
+copy, a copy on anything else, and a copy key outside the version's own folder (`20261130010000_aiff_playback_copies`).
+
 Playback: the song page and the client's listen page (Server Components) read the mix through RLS
-and generate a **presigned GET URL (1 h)** on each render. `<audio>` streams it with range requests.
+and generate a **presigned GET URL (1 h)** on each render, for the version's playback copy if it has one (an AIFF),
+else its original upload (`playbackObjectKey`). `<audio>` streams it with range requests.
 The player keeps that URL for the page view (a re-render must not swap it mid-playback) and re-signs
 it via `GET /api/mixes/:versionId/playback`, which does the same RLS-checked read of the
 version before signing (401 without a session, 404 if not visible). The player calls it before
@@ -57,11 +65,13 @@ Details:
 - The audio element sets `crossorigin="anonymous"` on every song, so GETs are CORS requests. That's required
   for loudness-matched playback through Web Audio (ADR 0010), which receives silence from a cross-origin file
   fetched without CORS. So playback, like upload, fails on any origin missing from the bucket CORS.
-- Object key: `{workspace_id}/{song_id}/v{n}-{uuid}.{ext}`. Original filename lives only in the DB.
+- Object key: `{workspace_id}/{song_id}/v{n}-{uuid}.{ext}`; an AIFF's playback copy beside it, `….play.flac`. Original
+  filename lives only in the DB.
 - Library: `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner`, endpoint
   `https://<account_id>.r2.cloudflarestorage.com`.
 - Deletes (ADR 0016): the server deletes objects only for a song or version row the caller just deleted through RLS,
-  by the prefix or key built from that row's own columns (`deleteSongObjects` in `src/lib/r2.ts`). The database row
+  by the prefix or key built from that row's own columns (`deleteSongObjects` in `src/lib/r2.ts`). Deleting an AIFF
+  version deletes its copy too, only at the key its original implies (`deletableKeys`). The database row
   goes first; a failed R2 delete leaves unreachable bytes for the orphan sweep (#134), never a row without audio.
 - Credentials: an R2 API token scoped to this bucket (Object Read & Write). Env vars
   `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`. Only read
@@ -96,4 +106,5 @@ Details:
 | 2026-11-24 | CORS origins add production `mixdown.audio` (apex and `www.`) and previews on `*.preview.mixdown.audio` (ADR 0018); `*.vercel.app` stays until production and previews have moved (PR #206). | Production moves to its own domain and previews to a Preview Deployment Suffix on it (Ryan, #11, #16). |
 | 2026-11-24 | `*.preview.mixdown.audio` removed from CORS: previews stay on `*.vercel.app` (ADR 0018). | The Preview Deployment Suffix was dropped ($100/month). PR #208 |
 | 2026-11-30 | FLAC, AAC (ADTS) and M4A (AAC only; Apple Lossless refused) accepted, by extension, with canonical types `audio/flac`, `audio/aac`, `audio/mp4`; the `mime_type` check also allows `audio/aiff` for #305; the browser checks the content matches the extension when the file is picked (#24, PR #316). | Sprint 7: engineers export more than WAV and MP3; ADR 0021 plays these as uploaded. |
+| 2026-11-30 | AIFF (`.aiff`, `.aif`; AIFF-C uncompressed only) accepted as `audio/aiff` with a second object, its FLAC playback copy made in the browser: a second presigned PUT, one finish that checks both, playback signs the copy, a version delete removes both (#305). | ADR 0021: Chrome and Firefox can't play AIFF. PR (this one) |
 | 2026-11-29 | A re-signed URL loads on a second element that cross-fades in, instead of replacing the playing element's `src`; each version picked gets its own element (PR #309). | #159: re-signing or switching on one element left a gap of silence and a jump to 0:00. |

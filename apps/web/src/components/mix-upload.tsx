@@ -222,6 +222,7 @@ export function createMixUploader({
       return fail(done);
     }
     putDone = null;
+    if (scanned?.file === f) scanned = null; // saved: let go of the file's copy (it can be hundreds of MB)
     return alive();
   }
 

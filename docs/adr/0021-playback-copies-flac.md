@@ -4,7 +4,7 @@
 - Date: 2026-11-28
 - Decided by: Ryan (2026-11-29: option A, originals by default and a FLAC copy for AIFF only)
 - Spike: [#156](https://github.com/rgildea/mixdown/issues/156), write-up and measurements in `docs/spikes/2026-11-28-playback/`
-- Amends, once built: ADR 0003 (a second object for AIFF versions) and ADR 0010 (the scanner hashes AIFF PCM)
+- Amends (built in #305): ADR 0003 (a second object for AIFF versions) and ADR 0010 (the AIFF's PCM is hashed at upload)
 
 ## Context
 Today every version plays its original upload (WAV or MP3, up to 500 MB) through one `<audio crossorigin>` element
@@ -43,14 +43,15 @@ Details:
   leaves the MD5 empty and writes no seek table, so our wrapper (`flac-writer.js` in the spike) writes the header:
   STREAMINFO with the MD5, and a SEEKTABLE with a point every 0.25 s (~22 KB for 5 minutes; Chromium downloads forward
   from the point before the target, so sparse points made seeks slower than no table at all).
-- **Proof the copy is lossless:** two checks, both in the Worker before upload. (1) The scanner computes the MD5 of the
-  AIFF's PCM in FLAC's canonical layout (signed, little-endian, at the encoded bit depth, interleaved; AIFF is big-endian,
-  so it is byte-swapped first), and it must equal the MD5 libFLAC reports for what it encoded. (2) The finished copy,
-  header included, is decoded again (libflac.js's decoder or `@wasm-audio-decoders/flac`, MIT) and its PCM MD5 must
-  match too. Check 2 catches a bug in our own header writer, which check 1 can't. If either fails, the copy is dropped
+- **Proof the copy is lossless:** two checks, both in the Worker before upload. (1) The Worker computes the MD5 of the
+  AIFF's PCM straight from the file's bytes (a path apart from the encoder's own sample conversion) in FLAC's canonical
+  layout (signed, little-endian, at the encoded bit depth, interleaved; AIFF is big-endian, so it is byte-swapped
+  first), and it must equal the MD5 libFLAC reports for what it encoded. (2) The finished copy, header included, is
+  decoded again with libflac.js's decoder: STREAMINFO must state that MD5, libFLAC's own MD5 check must pass, and the
+  MD5 of the decoded PCM (computed by us) must match too. Check 2 catches a bug in our own header writer, which check 1 can't. If either fails, the copy is dropped
   and the upload is refused with "This AIFF couldn't be prepared for playback. Export it as WAV or FLAC." (an AIFF
-  without a copy plays nowhere but Safari). The header writer gets unit tests (STREAMINFO MD5 bytes, SEEKTABLE layout)
-  when it moves into `src/lib`. Like peaks (ADR 0010), the MD5s come from the engineer's browser; a server-side check
+  without a copy plays nowhere but Safari). The header writer has unit tests (STREAMINFO MD5 bytes, SEEKTABLE layout) in
+  `unit/flac-encoder.spec.ts`. Like peaks (ADR 0010), the MD5s come from the engineer's browser; a server-side check
   would need a decode job (#63). For a 24-bit preview (below) the source can't be hashed at 24 bits without the same
   quantizing, so check 1 doesn't apply: only check 2 runs (the decoded copy matches what was encoded), and `pcm_md5`
   holds the MD5 of the quantized 24-bit PCM (`playback_kind = preview_24bit` says which it is).
@@ -122,3 +123,4 @@ Details:
 | 2026-11-29 | Accepted by Ryan as drafted: originals + FLAC copy for AIFF only, over a FLAC copy for every lossless upload (option A in the spike's options table). | Spike #156 numbers (PR #287). PR #296 |
 | 2026-11-29 | Wording only: the summary says "a clipping note in our own words", not "Soneam's clipping note" (no decision changes). | Public repo: no copied competitor wording (#301). PR #302 |
 | 2026-11-29 | Probe results from real devices: float WAV plays everywhere tested, so the "float WAV preview if a browser can't play it" case is dropped; the iPhone's faster FLAC start is noted under Alternatives. Decision unchanged. | RG's probe run on iPhone Safari/Chrome and Firefox (spike README, "Real devices"); Ryan OK'd keeping option A and skipping desktop Safari (2026-11-29). PR #304 |
+| 2026-11-30 | Built (#305): check 1's MD5 is computed in the Worker from the AIFF's bytes, beside the encoder, not by the waveform scanner; check 2 uses libflac.js's decoder and also requires STREAMINFO to state the MD5; the copy's SHA-256 is hashed in the Worker. | The Worker already reads every sample once for the encoder, so the file is read once; a zeroed STREAMINFO MD5 would make libFLAC skip its own check. PR (this one) |
