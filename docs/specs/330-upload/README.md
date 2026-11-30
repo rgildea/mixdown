@@ -41,11 +41,11 @@ every frame (`?theme=dark|light`); each PNG is one frame, named `<story>-<option
 - **Phone** (`329-phone-*`): Add track's picker takes several files and shows the #328 list, numbered after the last track.
 
 ## Open questions for RG
-1. **Order with track number tags:** sort by the track number tag when every file has one, else by file name
+1. **DECIDED (RG, 2026-11-30): yes.** **Order with track number tags:** sort by the track number tag when every file has one, else by file name
    (shown in `253-a`). The kickoff said file-name order; #253 says track numbers prefill the order.
 2. **File-name titles keep "01 ":** "01 Headlights.wav" becomes "01 Headlights" (only the extension is removed, per
    #328). Stripping leading numbers would be a new rule.
-3. **"Drop for v3" uses the amber primary style** while a drag is over the row: for a moment that's a second amber
+3. **DECIDED (RG, 2026-11-30): yes, amber is fine.** **"Drop for v3" uses the amber primary style** while a drag is over the row: for a moment that's a second amber
    button beside Add track. The alternative is a secondary button with an amber edge.
 4. **DECIDED (RG, 2026-11-30): yes.** **Tags when adding to an existing project** (Add track, drops on a project page): the frames use only the title tag.
    The artist tag isn't applied (the project already has one) and the track number tag is ignored (new tracks go at
