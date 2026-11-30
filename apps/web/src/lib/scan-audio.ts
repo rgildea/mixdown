@@ -9,21 +9,32 @@ import { MAX_DURATION_MS, PEAK_COUNT, type Waveform } from "./waveform-rules";
 const CHUNK_BYTES = 2 * 1024 * 1024;
 /**
  * decodeAudioData holds the whole file as float32 PCM, resampled to 44.1 kHz, in every channel: about
- * 21 MB per minute of stereo, whatever the MP3's bitrate. So the cap is on the decoded size, estimated
- * from the duration the browser reads from the MP3's metadata (assuming stereo): 300 MB is ~14 min.
- * Longer MP3s get no waveform rather than risk crashing the tab mid-upload. The byte cap is a backstop
- * (14 min at 320 kbps is ~33 MB). Server-side peaks would remove this limit (later issue).
+ * 21 MB per minute of stereo, whatever the file's bitrate. So the cap is on the decoded size, estimated
+ * from the duration the browser reads from the file's metadata (assuming stereo): 300 MB is ~14 min.
+ * Longer files get no waveform rather than risk crashing the tab mid-upload. The byte cap per format is a
+ * backstop: 14 min at 320 kbps is ~33 MB of MP3 or AAC, and ~14 min of 24/48 stereo FLAC is ~120–180 MB, so FLAC gets 200 MB (#24).
+ * Server-side peaks would remove this limit (#63).
  */
 const MAX_DECODED_BYTES = 300 * 1024 * 1024;
-const MAX_DECODE_BYTES = 40 * 1024 * 1024;
+const MAX_DECODE_BYTES: Record<"mp3" | "aac" | "m4a" | "flac", number> = {
+  mp3: 40 * 1024 * 1024,
+  aac: 40 * 1024 * 1024,
+  m4a: 40 * 1024 * 1024,
+  flac: 200 * 1024 * 1024,
+};
 const DECODE_RATE = 44100;
-/** Frames per slice of the decoded-MP3 peak loop, between yields (~1M samples, a few ms). */
+/** Frames per slice of the decoded-audio peak loop, between yields (~1M samples, a few ms). */
 const DECODED_SLICE_FRAMES = 1 << 19;
 
 export async function scanAudio(file: File): Promise<Waveform | null> {
   try {
     const ext = file.name.split(".").pop()?.toLowerCase();
-    const result = ext === "wav" ? await scanWav(file) : ext === "mp3" ? await scanDecoded(file) : null;
+    const result =
+      ext === "wav"
+        ? await scanWav(file)
+        : ext === "mp3" || ext === "aac" || ext === "m4a" || ext === "flac"
+          ? await scanDecoded(file, MAX_DECODE_BYTES[ext])
+          : null;
     if (!result || result.durationMs < 1 || result.durationMs > MAX_DURATION_MS) return null;
     return result;
   } catch (e) {
@@ -150,16 +161,19 @@ function toSamples(buf: ArrayBuffer, fmt: WavFormat): { length: number; get(i: n
   }
 }
 
-/** MP3: let the browser decode it (MP3s are ~10x smaller than WAVs of the same length). */
-async function scanDecoded(file: File): Promise<Waveform | null> {
-  if (file.size > MAX_DECODE_BYTES) return null;
+/**
+ * MP3, AAC, M4A and FLAC: let the browser decode it (#24). A browser without the codec (Firefox on Linux without
+ * system AAC) rejects the decode, and the mix is stored without a waveform.
+ */
+async function scanDecoded(file: File, maxBytes: number): Promise<Waveform | null> {
+  if (file.size > maxBytes) return null;
   const seconds = await metadataDuration(file);
   if (seconds === null || seconds * DECODE_RATE * 2 * 4 > MAX_DECODED_BYTES) return null;
   const ctx = new OfflineAudioContext(1, 1, DECODE_RATE);
   const audio = await ctx.decodeAudioData(await file.arrayBuffer());
   const frames = audio.length;
   if (frames < 1) return null;
-  // Decoded at 44.1 kHz, so the K-weighting is derived for that rate, not the MP3's own.
+  // Decoded at 44.1 kHz, so the K-weighting is derived for that rate, not the file's own.
   const meter = new LoudnessMeter(audio.sampleRate, audio.numberOfChannels, frames, PEAK_COUNT);
   const buckets = meter.slices;
   const peaks = new Float32Array(buckets);

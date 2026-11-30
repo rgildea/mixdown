@@ -1762,3 +1762,18 @@ story template. Left out: #295 data saver, #226 facelift, #190, #191.
 - **Decided:** file row keeps the button's height; phones say "Make current" (accessible name unchanged); a version with
   no waveform gets an empty well of the same height; the unmeasured note says "has no loudness measurement" (a pre-#114
   upload and an unscannable file look the same). Playback errors under the player stay until #38 moves them into the well.
+
+### 2026-11-30: #24 FLAC, AAC and M4A uploads
+- **Asked (Ryan):** "start 24": accept FLAC, AAC and M4A (alongside WAV and MP3), playing as uploaded (ADR 0021). AIFF is
+  #305; Apple Lossless M4A is refused (RG, 2026-11-27).
+- **Built:** `upload-rules.ts` takes `.flac`/`.aac`/`.m4a` with canonical types `audio/flac`, `audio/aac`, `audio/mp4`;
+  `audio-content.ts` checks the first bytes match the extension when a file is picked (RIFF/WAVE, fLaC, ID3 or MPEG frame,
+  ADTS after an optional ID3 tag, ftyp) and walks an M4A's boxes to the sound track's `stsd` codec (moov may be at the
+  end; only box headers are read), refusing ALAC with #24's message. FLAC/AAC/M4A are measured with `decodeAudioData`
+  like MP3; FLAC's file cap is 200 MB (MP3/AAC/M4A keep 40 MB) under the same 300 MB decoded cap. The `mime_type` check
+  also allows `audio/aiff` so #305 needs no second migration.
+- **AI got wrong:** the content check broke every E2E test that uploaded a fake MP3 (`Buffer.alloc(n, 1)`) or a sparse
+  WAV with no header; they now use an ID3-tagged unscannable MP3 or a real WAV header. The first fixture tones came out
+  at −30 dBFS (ffmpeg's `sine` source is 1/8 scale), so the loudness assertion failed; fixtures now use `aevalsrc`.
+- **Decided:** decode FLAC with `decodeAudioData` and a higher file cap rather than a streaming WASM decoder (no new
+  dependency; the 14-minute decoded cap is the same either way).

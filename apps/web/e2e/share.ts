@@ -64,6 +64,15 @@ export async function clientPage(browser: Browser) {
   return { ctx, page: await ctx.newPage() };
 }
 
+/**
+ * Passes the content check (#24: an MP3 starts with an ID3 tag) but isn't audio, so the browser can't decode it:
+ * the upload succeeds without a waveform.
+ */
+export function unscannableMp3(bytes = 300_000) {
+  const tag = Buffer.from([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0]); // "ID3", v2.4, empty
+  return { name: "rough.mp3", mimeType: "audio/mpeg", buffer: Buffer.concat([tag, Buffer.alloc(bytes, 1)]) };
+}
+
 /** WAV header for `dataBytes` of PCM. */
 export function wavHeader(dataBytes: number, channels: number, sampleRate: number, bits: number): Buffer {
   const block = (channels * bits) / 8;

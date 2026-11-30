@@ -1,18 +1,52 @@
 // Upload rules (ADR 0003), shared by the new-song form and the server. E2E (server-checks.spec.ts) proves
 // the server enforces them; these cover the edge cases.
 import { expect, test } from "@playwright/test";
-import { checkUpload, formatBytes, MAX_UPLOAD_BYTES } from "../src/lib/upload-rules";
+import { ACCEPT_ATTR, checkUpload, formatBytes, MAX_UPLOAD_BYTES } from "../src/lib/upload-rules";
 
-test("WAV and MP3 are accepted by extension, in any case, with one canonical type", () => {
-  expect(checkUpload({ name: "mix.wav", size: 1 })).toEqual({ ok: true, contentType: "audio/wav", ext: "wav" });
-  expect(checkUpload({ name: "Mix v2.FINAL.WAV", size: 1 })).toEqual({ ok: true, contentType: "audio/wav", ext: "wav" });
-  expect(checkUpload({ name: "mix.Mp3", size: 1 })).toEqual({ ok: true, contentType: "audio/mpeg", ext: "mp3" });
+test("WAV, FLAC, MP3, AAC and M4A are accepted by extension, in any case, with one canonical type", () => {
+  const cases = [
+    ["mix.wav", "audio/wav", "wav"],
+    ["Mix v2.FINAL.WAV", "audio/wav", "wav"],
+    ["mix.flac", "audio/flac", "flac"],
+    ["MIX.FLAC", "audio/flac", "flac"],
+    ["mix.Mp3", "audio/mpeg", "mp3"],
+    ["rough.aac", "audio/aac", "aac"],
+    ["rough.AAC", "audio/aac", "aac"],
+    ["bounce.m4a", "audio/mp4", "m4a"],
+    ["bounce.M4A", "audio/mp4", "m4a"],
+  ] as const;
+  for (const [name, contentType, ext] of cases) {
+    expect(checkUpload({ name, size: 1 }), name).toEqual({ ok: true, contentType, ext });
+  }
 });
 
 test("other extensions are refused, including prototype properties", () => {
-  for (const name of ["mix.aiff", "mix.flac", "mix", "mix.wav.zip", "x.constructor", "x.__proto__", "x.toString", "mix."]) {
-    expect(checkUpload({ name, size: 1 }), name).toEqual({ ok: false, error: "Only WAV or MP3 files can be uploaded." });
+  for (const name of [
+    "mix.aiff", // #305
+    "mix.aif",
+    "mix.ogg",
+    "mix.opus",
+    "mix.mp4", // video container: M4A is the audio one
+    "mix.m4b",
+    "mix.alac",
+    "mix.flac.zip",
+    "mix",
+    "mix.wav.zip",
+    "x.constructor",
+    "x.__proto__",
+    "x.toString",
+    "mix.",
+  ]) {
+    expect(checkUpload({ name, size: 1 }), name).toEqual({
+      ok: false,
+      error: "Only WAV, FLAC, MP3, AAC or M4A files can be uploaded.",
+    });
   }
+});
+
+test("the file picker filter lists every accepted extension", () => {
+  for (const ext of [".wav", ".flac", ".mp3", ".aac", ".m4a"]) expect(ACCEPT_ATTR.split(",")).toContain(ext);
+  expect(ACCEPT_ATTR).not.toContain(".aif");
 });
 
 test("the size must be a positive whole number, at most 500 MB", () => {

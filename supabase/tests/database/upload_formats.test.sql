@@ -1,0 +1,41 @@
+-- Upload formats (#24, ADR 0003): mix_versions.mime_type takes one canonical type per accepted extension
+-- (upload-rules.ts), plus audio/aiff for #305 and the legacy audio/x-wav. Run: npm run db:test
+begin;
+create extension if not exists pgtap with schema extensions;
+select plan(10);
+
+select public.invite_user('alice@example.test');
+insert into auth.users (id, email, aud, role, is_anonymous) values
+  ('a1111111-1111-1111-1111-111111111111', 'alice@example.test', 'authenticated', 'authenticated', false);
+-- A single: its project shares its id (ADR 0017).
+insert into public.projects (id, workspace_id, created_by, title)
+  select '5a000000-0000-0000-0000-00000000000a', workspace_id, user_id, 'Formats'
+  from public.workspace_members where user_id = 'a1111111-1111-1111-1111-111111111111';
+insert into public.songs (id, workspace_id, created_by, title, project_id)
+  select id, workspace_id, created_by, title, id from public.projects where id = '5a000000-0000-0000-0000-00000000000a';
+
+select set_config('role', 'authenticated', true),
+       set_config('request.jwt.claims', json_build_object('sub', 'a1111111-1111-1111-1111-111111111111', 'role', 'authenticated')::text, true);
+
+-- Insert the song's next version with this MIME type.
+create function pg_temp.add_version(mime text) returns void language sql as $$
+  insert into public.mix_versions (song_id, version_number, object_key, original_filename, mime_type, size_bytes)
+  select '5a000000-0000-0000-0000-00000000000a', next_version_number,
+         'k/v' || next_version_number || '-' || gen_random_uuid(), 'a.x', mime, 10
+  from public.songs where id = '5a000000-0000-0000-0000-00000000000a';
+$$;
+
+select lives_ok($$ select pg_temp.add_version('audio/wav') $$, 'WAV is accepted');
+select lives_ok($$ select pg_temp.add_version('audio/mpeg') $$, 'MP3 is accepted');
+select lives_ok($$ select pg_temp.add_version('audio/flac') $$, 'FLAC is accepted');
+select lives_ok($$ select pg_temp.add_version('audio/aac') $$, 'AAC (ADTS) is accepted');
+select lives_ok($$ select pg_temp.add_version('audio/mp4') $$, 'M4A is accepted');
+select lives_ok($$ select pg_temp.add_version('audio/aiff') $$, 'AIFF is accepted (for #305)');
+select lives_ok($$ select pg_temp.add_version('audio/x-wav') $$, 'the legacy WAV type is still accepted');
+select throws_ok($$ select pg_temp.add_version('audio/ogg') $$, '23514', null, 'an unknown audio type is rejected');
+select throws_ok($$ select pg_temp.add_version('audio/x-flac') $$, '23514', null,
+  'a non-canonical alias is rejected: the app stores one type per format');
+select throws_ok($$ select pg_temp.add_version('text/html') $$, '23514', null, 'a non-audio type is rejected');
+
+select * from finish();
+rollback;

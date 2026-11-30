@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { signIn } from "./mailpit";
-import { createProjectLink } from "./share";
+import { createProjectLink, unscannableMp3 } from "./share";
 import { adminAddVersion, tamperAction, isFinishUpload } from "./tamper";
 import { DEV } from "./users";
 import { openAddTrack, TRACK_URL, songIdOf, uploadNextVersion } from "./projects";
@@ -305,7 +305,7 @@ test("the open version menu covers the waveform's playhead (#168)", async ({ pag
 test("the player doesn't move between the current version, an older one and one with no waveform (#311)", async ({ page }) => {
   await songWithV1(page);
   // Not really an MP3: the browser can't scan it, so v2 has no waveform.
-  await uploadNextVersion(page, 2, { name: "rough.mp3", mimeType: "audio/mpeg", buffer: Buffer.alloc(300_000, 1) });
+  await uploadNextVersion(page, 2, unscannableMp3());
   await expect(mixRegion(page)).toContainText("rough.mp3", { timeout: 30_000 });
   const audioTop = async () => {
     const [card, audio] = await Promise.all([mixRegion(page).boundingBox(), page.locator("audio").boundingBox()]);

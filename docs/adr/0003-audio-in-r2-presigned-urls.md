@@ -5,7 +5,7 @@
 - Decided by: Ryan (reviewed; replaces an AI-drafted Supabase Storage + TUS design)
 
 ## Context
-Mixes are 10–500 MB WAV/MP3 files. Unreleased client music must never be publicly reachable.
+Mixes are 10–500 MB WAV, FLAC, MP3, AAC or M4A files (FLAC, AAC and M4A from #24). Unreleased client music must never be publicly reachable.
 Vercel functions cap request bodies at ~4.5 MB, so files can't pass through our server.
 ADR 0002 puts audio in R2 (zero egress fees) and authorization in Supabase.
 
@@ -13,8 +13,10 @@ ADR 0002 puts audio in R2 (zero egress fees) and authorization in Supabase.
 **Supabase decides who may touch a file; R2 only stores bytes; the browser talks to R2 directly.**
 
 Upload:
-1. Browser validates type (`audio/wav`, `audio/x-wav`, `audio/mpeg`) and size (≤ **500 MB**,
-   one constant `MAX_UPLOAD_BYTES`), then a Server Action creates the `songs` row (new song), or the
+1. Browser validates type by extension (`.wav`, `.flac`, `.mp3`, `.aac`, `.m4a`, each stored as one canonical type:
+   `audio/wav`, `audio/flac`, `audio/mpeg`, `audio/aac`, `audio/mp4`) and size (≤ **500 MB**,
+   one constant `MAX_UPLOAD_BYTES`), and checks the file's first bytes match its extension and that an M4A holds AAC,
+   not Apple Lossless (`audio-content.ts`, a friendly early error only: storage takes the bytes as sent), then a Server Action creates the `songs` row (new song), or the
    engineer picks "Upload a new version" on the song page (v2, v3…).
 2. Server Action `createUploadUrl({ songId, filename, size })`: confirms the user, re-checks
    type/size (type decided by file extension, stored as one canonical MIME type), loads the song
@@ -93,4 +95,5 @@ Details:
 | 2026-11-23 | Server may delete R2 objects (song delete, later version delete): DB row first, prefix from the deleted row (proposed with ADR 0016). | #133 / #25: engineers need to delete songs. |
 | 2026-11-24 | CORS origins add production `mixdown.audio` (apex and `www.`) and previews on `*.preview.mixdown.audio` (ADR 0018); `*.vercel.app` stays until production and previews have moved (PR #206). | Production moves to its own domain and previews to a Preview Deployment Suffix on it (Ryan, #11, #16). |
 | 2026-11-24 | `*.preview.mixdown.audio` removed from CORS: previews stay on `*.vercel.app` (ADR 0018). | The Preview Deployment Suffix was dropped ($100/month). PR #208 |
+| 2026-11-30 | FLAC, AAC (ADTS) and M4A (AAC only; Apple Lossless refused) accepted, by extension, with canonical types `audio/flac`, `audio/aac`, `audio/mp4`; the `mime_type` check also allows `audio/aiff` for #305; the browser checks the content matches the extension when the file is picked (#24, PR TBD). | Sprint 7: engineers export more than WAV and MP3; ADR 0021 plays these as uploaded. |
 | 2026-11-29 | A re-signed URL loads on a second element that cross-fades in, instead of replacing the playing element's `src`; each version picked gets its own element (PR #309). | #159: re-signing or switching on one element left a gap of silence and a jump to 0:00. |
