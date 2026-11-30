@@ -85,7 +85,7 @@ test("files that disagree: project fields stay empty, the hints list what was fo
   await expect(page.getByText("3 files, ordered by file name")).toBeVisible();
   expect(await values(page)).toEqual(["Harbour lights", "Tide song", "C_last_light"]);
   await expect(page.getByText("Not every file has a track number tag, so they're in file-name order.")).toBeVisible();
-  await expect(rowOf(page, "C_last_light.wav").getByText("· No tags")).toBeVisible();
+  await expect(rowOf(page, "C_last_light.wav").getByText("No tags", { exact: true })).toBeVisible();
 
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("");
   await expect(page.getByText("The single or album name your client sees. The files don't share an album tag.")).toBeVisible();

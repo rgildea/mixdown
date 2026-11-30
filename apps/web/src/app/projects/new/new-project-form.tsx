@@ -530,6 +530,17 @@ function FileRow({
   const style: CSSProperties = { transform: CSS.Translate.toString(transform), transition };
   const shown = displayedTitle(r.name, r.tags.title, r.typed);
   const tagsId = `${r.key}-tags`;
+  const meta: React.ReactNode[] = [
+    <span key="file" className="min-w-0 truncate font-mono">
+      {r.name} · {formatBytes(r.size)}
+    </span>,
+  ];
+  if (anyTags && r.lines.length === 0) meta.push("No tags");
+  if (r.lines.length > 0) {
+    if (shown.source === "tag") meta.push(<TitleTagChip key="chip" />);
+    else if (shown.source === "file") meta.push("No title tag");
+    meta.push(<TagDisclosure key="tags" count={r.lines.length} open={r.open} controls={tagsId} onToggle={onToggle} />);
+  }
   return (
     <li
       ref={setNodeRef}
@@ -549,23 +560,13 @@ function FileRow({
           onBlur={onTitleBlur}
         />
         <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-subtle">
-          <span className="min-w-0 truncate font-mono">
-            {r.name} · {formatBytes(r.size)}
-          </span>
-          {anyTags && r.lines.length === 0 && <span>· No tags</span>}
-          {r.lines.length > 0 && (
-            <>
-              {shown.source === "tag" ? (
-                <span className="inline-flex items-center gap-1.5">
-                  · <TitleTagChip />
-                </span>
-              ) : (
-                shown.source === "file" && <span>· No title tag</span>
-              )}
-              <span aria-hidden="true">·</span>
-              <TagDisclosure count={r.lines.length} open={r.open} controls={tagsId} onToggle={onToggle} />
-            </>
-          )}
+          {/* Each item ends with its own "·", so a wrapped line never starts with one (phone, 253-phone). */}
+          {meta.map((item, i) => (
+            <span key={i} className={cx("inline-flex items-center gap-1.5", i === 0 && "min-w-0")}>
+              {item}
+              {i < meta.length - 1 && <span aria-hidden="true">·</span>}
+            </span>
+          ))}
         </div>
         {r.open && r.lines.length > 0 && <TagListBox id={tagsId} lines={r.lines} label={`Tags in ${r.name}`} className="mt-1" />}
         {r.note && <p className="text-xs text-muted">{r.note}</p>}
