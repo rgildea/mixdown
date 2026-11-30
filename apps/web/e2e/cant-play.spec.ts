@@ -69,10 +69,7 @@ test("a version whose file is missing from storage tells the client who can fix 
 test("a format this browser can't play is named, with no Try again (#38)", async ({ page, browser }) => {
   const { sharePath } = await engineerShares(page, `Format ${Date.now()}`);
   const { ctx, client } = await clientOpens(browser, sharePath, async (p) => {
-    // A browser without a WAV decoder: it says so, and fails on the file (bytes it can't open).
-    await p.addInitScript(() => {
-      HTMLMediaElement.prototype.canPlayType = () => "";
-    });
+    // A file the browser can't open (as Firefox without system codecs fails on AAC): storage has it, every URL fails.
     await p.route(storage, (route) => route.fulfill({ status: 200, contentType: "audio/wav", body: Buffer.alloc(4096, 7) }));
   });
   const problem = problemOf(client);

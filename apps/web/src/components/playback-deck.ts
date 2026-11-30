@@ -28,8 +28,6 @@ export type DeckSnapshot = {
 };
 
 export type DeckEvents = {
-  /** What the browser says of a version's type (`canPlayType`): tells a format it can't play from a refused URL (#38). */
-  canPlay?: (versionId: string) => string;
   /** A picked version is now the one playing, at the carried time. */
   onSwitched?: (versionId: string) => void;
 };
@@ -264,16 +262,12 @@ export class PlaybackDeck {
     if (!needsCheck(code)) return problemFromMediaError(code, null);
     try {
       await this.sign(versionId, true);
-      return this.problemWithFile(versionId, code);
+      return problemFromMediaError(code, 200);
     } catch (e) {
       return problemFromMediaError(code, e instanceof SignError ? e.status : null);
     }
   }
 
-  /** An element's error on a fresh URL to a file storage has just confirmed exists. */
-  private problemWithFile(versionId: string, code: number | null | undefined): PlaybackProblem {
-    return problemFromMediaError(code, 200, this.events().canPlay?.(versionId) ?? "");
-  }
 
   private createAudio(url: string) {
     const el = document.createElement("audio");
@@ -584,9 +578,12 @@ export class PlaybackDeck {
       if (!swapped && this.active !== entry && this.entries.get(entry.versionId) !== entry) this.release(entry);
     } catch (e) {
       console.error(e);
-      if (!this.destroyed && this.active === from) {
+      // A refresh ahead of expiry (#72) that failed: the audible element still plays, for up to ~10 minutes. Leave it;
+      // the next play or seek tries again, and so does its own error once the URL does expire.
+      const audibleFailed = afterError || from.el.error !== null;
+      if (!this.destroyed && this.active === from && audibleFailed) {
         if (e instanceof SignError) this.fail(from.versionId, problemFromSigning(e.status));
-        else if (e instanceof FreshUrlFailed && afterError) this.fail(from.versionId, this.problemWithFile(from.versionId, e.code));
+        else if (e instanceof FreshUrlFailed && afterError) this.fail(from.versionId, problemFromMediaError(e.code, 200));
         else await this.failElement(from.versionId, e instanceof FreshUrlFailed ? e.code : from.el.error?.code);
       }
     } finally {

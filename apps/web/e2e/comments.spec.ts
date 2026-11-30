@@ -289,7 +289,7 @@ test("audio that fails to load (an expired or refused URL) gets a fresh URL and 
   await ctx.close();
 });
 
-test("if a fresh audio URL fails too, the player says so instead of retrying, and Try again loads it (#72, #38)", async ({ page, browser }) => {
+test("if a fresh audio URL fails too, the player says so instead of retrying in a loop (#72, #38)", async ({ page, browser }) => {
   const { sharePath } = await engineerShares(page, `Refused twice ${Date.now()}`);
   let refusals = 0;
   let resigns = 0;
@@ -297,19 +297,29 @@ test("if a fresh audio URL fails too, the player says so instead of retrying, an
     p.on("request", (r) => /\/playback(\?|$)/.test(r.url()) && resigns++);
     await p.route(/127\.0\.0\.1:55340\//, (route) => (refusals++, route.fulfill({ status: 403, body: "expired" })));
   });
-  const problem = client.getByTestId("playback-problem");
-  // The file exists (the re-sign checked) and the browser can play WAV: storage refused it, so a retry may help.
-  await expect(problem).toContainText("Couldn't load v1.");
-  await expect(problem).toContainText("Check your connection, then try again.");
+  // The re-sign checked the file exists, and a URL signed just now still won't open: the browser can't play it.
+  await expect(client.getByTestId("playback-problem")).toContainText("This browser can't play WAV.");
   await client.waitForTimeout(1000);
   expect(resigns).toBe(1);
   expect(refusals).toBe(2); // the page's URL, then the fresh one: no loop
+  await ctx.close();
+});
 
-  await client.unroute(/127\.0\.0\.1:55340\//);
-  await problem.getByRole("button", { name: "Try again" }).click();
-  await expect(problem).toHaveCount(0);
-  await expect.poll(() => client.locator("audio").evaluate((a: HTMLAudioElement) => a.duration)).toBeCloseTo(100, 0);
-  expect(resigns).toBe(2); // re-signed in place: no page reload
+test("a refresh ahead of expiry that fails leaves the mix playing (#72, #38)", async ({ page, browser }) => {
+  const { sharePath } = await engineerShares(page, `Early refresh fails ${Date.now()}`);
+  const t0 = new Date("2026-11-21T12:00:00Z");
+  const { ctx, client } = await clientListens(browser, sharePath, (p) => p.clock.setFixedTime(t0));
+  const audio = client.locator("audio");
+  await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.duration)).toBeCloseTo(100, 0);
+  // 51 minutes later the URL still has ~9 minutes: play re-signs first, and that request fails.
+  await client.route("**/api/mixes/*/playback*", (route) => route.fulfill({ status: 500, body: "{}" }));
+  await client.clock.setFixedTime(new Date(t0.getTime() + 51 * 60_000));
+  const resigned = client.waitForResponse((r) => /\/api\/mixes\/[0-9a-f-]{36}\/playback/.test(r.url()));
+  await audio.evaluate((a: HTMLAudioElement) => a.play());
+  expect((await resigned).status()).toBe(500);
+  await expect.poll(() => audioTime(client)).toBeGreaterThan(0.5);
+  expect(await audioPaused(client)).toBe(false);
+  await expect(client.getByTestId("playback-problem")).toHaveCount(0);
   await ctx.close();
 });
 

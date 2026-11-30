@@ -5,9 +5,11 @@
  * Why a version can't play.
  * - `network`: the audio or its URL couldn't be fetched (offline, a failed or refused signing request). A retry can help.
  * - `missing`: storage has no file for it (the playback route's existence check answered 410).
- * - `format`: the file is there, on a fresh URL, but this browser can't decode it.
+ * - `format`: the file is there, on a fresh URL, but this browser can't open or decode it.
+ * - `reload`: signing was refused for this page (the session ended, the link was revoked or the version deleted): a
+ *   retry from this page can't help, a reload can.
  */
-export type PlaybackProblem = "network" | "missing" | "format";
+export type PlaybackProblem = "network" | "missing" | "format" | "reload";
 
 /** The playback route's answer when its existence check (`?check=1`) finds no file in storage. */
 export const MISSING_STATUS = 410;
@@ -20,10 +22,13 @@ export const MEDIA_ERR_SRC_NOT_SUPPORTED = 4;
 
 /**
  * A failed request for a signed URL: `status` is the response's, or null when the request itself failed (offline).
- * Only a 410 from the existence check means the file is missing; anything else is worth trying again.
+ * A 410 from the existence check means the file is missing; a 401 or 404 that this page's session or link no longer
+ * reaches it; anything else (offline, 5xx) is worth trying again.
  */
 export function problemFromSigning(status: number | null): PlaybackProblem {
-  return status === MISSING_STATUS ? "missing" : "network";
+  if (status === MISSING_STATUS) return "missing";
+  if (status === 401 || status === 404) return "reload";
+  return "network";
 }
 
 /**
@@ -36,16 +41,15 @@ export function needsCheck(code: number | null | undefined): boolean {
 }
 
 /**
- * An element's error, given what the existence check answered for a `needsCheck` code (its status, null if it failed)
- * and what the browser says of the version's type (`canPlayType`: "", "maybe" or "probably"). With the file there on a
- * fresh URL, it's the format when the browser couldn't decode it or says it can't play the type; a browser that says
- * it can, refusing the source anyway, is more likely refused by storage (an expired or bad signature): worth a retry.
+ * An element's error, given what the existence check answered for a `needsCheck` code (its status, null if it failed).
+ * With the file there and a URL signed just now (so not expired, and not a missing object's 404), a browser that still
+ * won't open it can't play it: the format. A check that failed itself says nothing, so it's worth a retry.
  */
-export function problemFromMediaError(code: number | null | undefined, checkStatus: number | null, canPlay = ""): PlaybackProblem {
+export function problemFromMediaError(code: number | null | undefined, checkStatus: number | null): PlaybackProblem {
   if (!needsCheck(code)) return "network";
-  if (checkStatus === MISSING_STATUS) return "missing";
-  if (checkStatus === null || checkStatus < 200 || checkStatus >= 300) return "network";
-  return code === MEDIA_ERR_DECODE || canPlay === "" ? "format" : "network";
+  if (checkStatus === null) return "network";
+  if (checkStatus >= 200 && checkStatus < 300) return "format";
+  return problemFromSigning(checkStatus);
 }
 
 /**
@@ -110,5 +114,7 @@ export function playbackMessage(
     }
     case "network":
       return { headline: `Couldn't load ${n}.`, detail: "Check your connection, then try again.", retry: true };
+    case "reload":
+      return { headline: `Couldn't load ${n}.`, detail: "Reload the page to keep listening.", retry: false };
   }
 }

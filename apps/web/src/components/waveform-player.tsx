@@ -128,6 +128,13 @@ export function WaveformPlayer({
   });
   const wsRef = useRef<WaveSurfer | null>(null);
   const hasAudio = audio !== null;
+  // Can't play (#38): every bar in the resting colour, as if nothing had played (the veil fades them further). Read
+  // when wavesurfer is created too, so one created after the failure starts that way.
+  const failed = problem !== null;
+  const failedRef = useRef(failed);
+  useEffect(() => {
+    failedRef.current = failed;
+  });
 
   useEffect(() => {
     const container = waveRef.current;
@@ -148,7 +155,7 @@ export function WaveformPlayer({
         barRadius: 1,
         // Flat bars: played in the text colour, unplayed recessed; amber is only the playhead.
         waveColor: token(container, "--waveform-rest"),
-        progressColor: token(container, "--waveform-played"),
+        progressColor: token(container, failedRef.current ? "--waveform-rest" : "--waveform-played"),
         cursorWidth: 0,
         dragToSeek: true,
       });
@@ -186,8 +193,6 @@ export function WaveformPlayer({
     };
   }, [hasWaveform, audio, durationMs]);
 
-  // Can't play (#38): every bar in the resting colour, as if nothing had played (the veil fades them further).
-  const failed = problem !== null;
   useEffect(() => {
     const ws = wsRef.current;
     const container = waveRef.current;

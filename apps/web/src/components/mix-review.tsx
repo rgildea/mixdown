@@ -189,11 +189,6 @@ export function MixReview({
       "Your browser can&#39;t play this file.</audio>",
   );
   const { deck, snapshot } = usePlaybackDeck(slotRef, initialVersionId, mix.id, {
-    canPlay(id) {
-      const type = versions.find((v) => v.id === id)?.mime_type;
-      // An AIFF plays its FLAC copy (ADR 0021).
-      return type ? document.createElement("audio").canPlayType(type === "audio/aiff" ? "audio/flac" : type) : "";
-    },
     // An open draft keeps its time, but not past the end of a shorter version (PR #140 review). Only once the
     // switch has worked: a failed one goes back to where the listener was.
     onSwitched(id) {
@@ -255,7 +250,12 @@ export function MixReview({
   const hiddenCount = allComments.length - comments.length;
   const viewer = { id: commenter.id, moderator: canSetCurrent };
   const [drafting, setDrafting] = useState(false);
-  const [draftAt, setDraftAt] = useState<number | null>(null);
+  const [heldAt, setDraftAt] = useState<number | null>(null);
+  // A version that can't play after a switch (#38): the audible element is still the old version's, so a time taken
+  // from it can be past this version's end. Clamp it, as a switch that works does (onSwitched).
+  const stranded = problem !== null && loaded !== mix.id;
+  const draftAt =
+    stranded && heldAt !== null && typeof mix.duration_ms === "number" ? Math.min(heldAt, mix.duration_ms) : heldAt;
   const [body, setBody] = useState("");
   const [name, setName] = useState(commenter.name);
   // The name field shows until a name is saved; after that "Posting as … · Change" reopens it.

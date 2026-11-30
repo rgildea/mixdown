@@ -13,12 +13,19 @@ import {
   problemFromSigning,
 } from "../src/lib/playback-problem-rules";
 
-test("problemFromSigning: only the existence check's 410 is a missing file; any other failure can be retried", () => {
+test("problemFromSigning: the existence check's 410 is a missing file", () => {
   expect(problemFromSigning(MISSING_STATUS)).toBe("missing");
-  expect(problemFromSigning(null)).toBe("network"); // offline: fetch threw
+});
+
+test("problemFromSigning: an ended session (401) or a link or version gone (404) needs a reload, not a retry", () => {
+  expect(problemFromSigning(401)).toBe("reload");
+  expect(problemFromSigning(404)).toBe("reload"); // never called "missing": not visible isn't the same
+});
+
+test("problemFromSigning: offline or a server error is worth trying again", () => {
+  expect(problemFromSigning(null)).toBe("network"); // fetch threw
   expect(problemFromSigning(500)).toBe("network"); // "Couldn't load the mix."
-  expect(problemFromSigning(401)).toBe("network"); // session ended
-  expect(problemFromSigning(404)).toBe("network"); // not visible (a revoked link) is never called "missing"
+  expect(problemFromSigning(403)).toBe("network");
 });
 
 test("needsCheck: unsupported-source and decode errors ask storage; network and abort errors don't", () => {
@@ -38,31 +45,22 @@ test("problemFromMediaError: network and abort errors, and unknown codes, are ne
 });
 
 test("problemFromMediaError: an unsupported source or decode error is missing on a 410", () => {
-  expect(problemFromMediaError(MEDIA_ERR_SRC_NOT_SUPPORTED, MISSING_STATUS, "maybe")).toBe("missing");
-  expect(problemFromMediaError(MEDIA_ERR_DECODE, MISSING_STATUS, "probably")).toBe("missing");
+  expect(problemFromMediaError(MEDIA_ERR_SRC_NOT_SUPPORTED, MISSING_STATUS)).toBe("missing");
+  expect(problemFromMediaError(MEDIA_ERR_DECODE, MISSING_STATUS)).toBe("missing");
 });
 
-test("problemFromMediaError: with the file there, the format when the browser says it can't play the type", () => {
-  expect(problemFromMediaError(MEDIA_ERR_SRC_NOT_SUPPORTED, 200, "")).toBe("format");
-  expect(problemFromMediaError(MEDIA_ERR_SRC_NOT_SUPPORTED, 200)).toBe("format"); // not asked: nothing claimed
+test("problemFromMediaError: with the file there on a fresh URL, an unsupported source or decode error is the format", () => {
+  expect(problemFromMediaError(MEDIA_ERR_SRC_NOT_SUPPORTED, 200)).toBe("format");
+  expect(problemFromMediaError(MEDIA_ERR_SRC_NOT_SUPPORTED, 204)).toBe("format");
+  expect(problemFromMediaError(MEDIA_ERR_DECODE, 200)).toBe("format");
 });
 
-test("problemFromMediaError: with the file there, a decode error is the format even if the browser claims the type", () => {
-  expect(problemFromMediaError(MEDIA_ERR_DECODE, 200, "maybe")).toBe("format");
-  expect(problemFromMediaError(MEDIA_ERR_DECODE, 200, "")).toBe("format");
-});
-
-test("problemFromMediaError: a browser that says it can play the type but refuses the source is retryable", () => {
-  // Storage refusing a fresh URL (a bad or expired signature) is reported like this: not the format's fault.
-  expect(problemFromMediaError(MEDIA_ERR_SRC_NOT_SUPPORTED, 200, "maybe")).toBe("network");
-  expect(problemFromMediaError(MEDIA_ERR_SRC_NOT_SUPPORTED, 204, "probably")).toBe("network");
-});
-
-test("problemFromMediaError: a check that failed itself (offline, 5xx, 404) leaves a retryable network problem", () => {
+test("problemFromMediaError: a check that failed itself (offline, 5xx) is retryable; a 401 or 404 needs a reload", () => {
   expect(problemFromMediaError(MEDIA_ERR_SRC_NOT_SUPPORTED, null)).toBe("network");
   expect(problemFromMediaError(MEDIA_ERR_SRC_NOT_SUPPORTED, 500)).toBe("network");
-  expect(problemFromMediaError(MEDIA_ERR_SRC_NOT_SUPPORTED, 404)).toBe("network");
   expect(problemFromMediaError(MEDIA_ERR_DECODE, 302)).toBe("network");
+  expect(problemFromMediaError(MEDIA_ERR_SRC_NOT_SUPPORTED, 404)).toBe("reload");
+  expect(problemFromMediaError(MEDIA_ERR_DECODE, 401)).toBe("reload");
 });
 
 test("playedFormatName: the format each stored type plays as (an AIFF plays its FLAC copy, an M4A is AAC)", () => {
@@ -82,6 +80,12 @@ test("playbackMessage: network says couldn't load, and offers Try again (studio 
   const want = { headline: "Couldn't load v2.", detail: "Check your connection, then try again.", retry: true };
   expect(playbackMessage("network", v2("audio/wav", true))).toEqual(want);
   expect(playbackMessage("network", v2("audio/wav", false))).toEqual(want);
+});
+
+test("playbackMessage: a refused session or link says to reload the page, with no Try again", () => {
+  const want = { headline: "Couldn't load v2.", detail: "Reload the page to keep listening.", retry: false };
+  expect(playbackMessage("reload", v2("audio/wav", true))).toEqual(want);
+  expect(playbackMessage("reload", v2("audio/wav", false))).toEqual(want);
 });
 
 test("playbackMessage: a missing file tells the studio how to fix it, with no Try again", () => {

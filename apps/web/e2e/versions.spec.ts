@@ -322,6 +322,8 @@ test("the player doesn't move between the current version, an older one and one 
     const label = width < 640 ? "Make current" : "Make v1 current";
     await expect(mixRegion(page).getByRole("button", { name: label, exact: true })).toBeVisible();
     await expect(page.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
+    // v1's element has taken the slot (v2's, which can't play, is released: a measure mid-swap finds no box).
+    await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(4, 0);
     expect(await audioTop()).toBe(top);
   }
 });
@@ -358,7 +360,8 @@ test("a version whose URL can't be signed says so in its own player, and Try aga
   await expect(page).toHaveURL(/[?&]v=1$/);
   await expect.poll(async () => (await audioState(page)).paused).toBe(true);
   await expect(page.getByTestId("player-controls")).toHaveAttribute("inert", "");
-  await expect(page.getByTestId("draft-pin")).toHaveAttribute("data-at-ms", /^5\d{3}$/); // not clamped: v1 never played
+  // The draft's time came from v2 (still the element underneath): clamped to v1's end, as a switch that works does.
+  await expect(page.getByTestId("draft-pin")).toHaveAttribute("data-at-ms", "4000");
 
   await page.unroute("**/api/mixes/*/playback");
   await problem.getByRole("button", { name: "Try again" }).click();
