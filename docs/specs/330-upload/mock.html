@@ -175,9 +175,9 @@ const failed = (msg) => `<div style="display:flex;flex-direction:column;gap:6px"
   <div style="display:flex;flex-direction:column;gap:16px;max-width:600px">
     <div class="fl"><label>Tracks <span class="o">· 4 files, one track per file</span></label>
       <div class="tbl">
-        <script>here(newRow("01", "01 Headlights", "01 Headlights.wav · 48.2 MB"))</script>
-        <script>here(newRow("02", "02 Overpass (mix 4)", "02 Overpass (mix 4).wav · 51.0 MB", { focus: true }))</script>
-        <script>here(newRow("03", "03 Long way round", "03 Long way round.aif · 61.7 MB"))</script>
+        <script>here(newRow("01", "Headlights", "01 Headlights.wav · 48.2 MB"))</script>
+        <script>here(newRow("02", "Overpass (mix 4)", "02 Overpass (mix 4).wav · 51.0 MB", { focus: true }))</script>
+        <script>here(newRow("03", "Long way round", "03 Long way round.aif · 61.7 MB"))</script>
         <script>here(newRow("04", "Static bloom.final", "Static bloom.final.flac · 29.4 MB"))</script>
         <div class="endslot"><span class="link">Add files</span><span>or drop more here · WAV, AIFF, FLAC, MP3, AAC or M4A, up to 500 MB each</span></div>
       </div>
@@ -188,7 +188,7 @@ const failed = (msg) => `<div style="display:flex;flex-direction:column;gap:6px"
     <div class="fl"><label>Client <span class="o">(optional)</span> <span class="small">🔒 Studio only</span></label><div class="input empty">&nbsp;</div><p class="hint">For your studio only. Clients never see it.</p></div>
     <span class="btn primary lg">Create project and upload 4 tracks</span>
   </div>
-  <p class="caption"><b>A:</b> the files you dropped come first, so the form starts from what you did. Each row: grip to reorder (drag, or keyboard: Space then arrows, like the project page's track order), its number, an editable title, then file name and size in mono, and × to remove. Titles are the file name without its last extension (<span class="fn">Static bloom.final.flac</span> → "Static bloom.final"). Sorted by file name, so "01 Headlights" is first. Numbers in titles stay as typed; we don't strip "01 ". Without #253 the project title is typed (A frames in #253 fill it from tags). Opening New project with no files shows the same form with an empty Tracks drop zone ("Choose files"), so starting empty still works.</p>
+  <p class="caption"><b>A:</b> the files you dropped come first, so the form starts from what you did. Each row: grip to reorder (drag, or keyboard: Space then arrows, like the project page's track order), its number, an editable title, then file name and size in mono, and × to remove. Titles are the file name without its last extension (<span class="fn">Static bloom.final.flac</span> → "Static bloom.final") and without a leading track number (<span class="fn">01 Headlights.wav</span> → "Headlights"; also "01 - ", "01_", "01."). Sorted by file name, so 01 is first. Without #253 the project title is typed (A frames in #253 fill it from tags). Opening New project with no files shows the same form with an empty Tracks drop zone ("Choose files"), so starting empty still works.</p>
 </div>
 
 <div class="frame" data-shot="328-form-b">
@@ -200,9 +200,9 @@ const failed = (msg) => `<div style="display:flex;flex-direction:column;gap:6px"
     <div class="fl"><label>Client <span class="o">(optional)</span> <span class="small">🔒 Studio only</span></label><div class="input empty">&nbsp;</div></div>
     <div class="fl"><label>Tracks <span class="o">(optional)</span></label>
       <div class="tbl">
-        <script>here(newRow("01", "01 Headlights", "01 Headlights.wav · 48.2 MB"))</script>
-        <script>here(newRow("02", "02 Overpass (mix 4)", "02 Overpass (mix 4).wav · 51.0 MB"))</script>
-        <script>here(newRow("03", "03 Long way round", "03 Long way round.aif · 61.7 MB"))</script>
+        <script>here(newRow("01", "Headlights", "01 Headlights.wav · 48.2 MB"))</script>
+        <script>here(newRow("02", "Overpass (mix 4)", "02 Overpass (mix 4).wav · 51.0 MB"))</script>
+        <script>here(newRow("03", "Long way round", "03 Long way round.aif · 61.7 MB"))</script>
         <script>here(newRow("04", "Static bloom.final", "Static bloom.final.flac · 29.4 MB"))</script>
         <div class="endslot"><span class="link">Add files</span><span>or drop more here</span></div>
       </div>
@@ -248,9 +248,9 @@ const failed = (msg) => `<div style="display:flex;flex-direction:column;gap:6px"
   <div><p class="back">← Projects</p><p class="title">New project</p></div>
   <div class="fl"><label>Tracks <span class="o">· 3 files</span></label>
     <div class="tbl">
-      <script>here(newRow("01", "01 Headlights", "01 Headlights.wav · 48.2 MB"))</script>
-      <script>here(newRow("02", "02 Overpass (mix 4)", "02 Overpass (mix 4).wav · 51 MB"))</script>
-      <script>here(newRow("03", "03 Long way round", "03 Long way round.m4a · 9.1 MB"))</script>
+      <script>here(newRow("01", "Headlights", "01 Headlights.wav · 48.2 MB"))</script>
+      <script>here(newRow("02", "Overpass (mix 4)", "02 Overpass (mix 4).wav · 51 MB"))</script>
+      <script>here(newRow("03", "Long way round", "03 Long way round.m4a · 9.1 MB"))</script>
       <div class="endslot"><span class="btn sm">Choose files</span></div>
     </div>
   </div>
@@ -399,7 +399,7 @@ const failed = (msg) => `<div style="display:flex;flex-direction:column;gap:6px"
   <div class="fl"><label>Tracks <span class="o">· 2 files, added after track 03</span></label>
     <div class="tbl">
       <script>here(newRow("04", "Static bloom", "static_bloom_v1.flac", { from: "Title tag", tags: "4 tags" }))</script>
-      <script>here(newRow("05", "05 Paper moon", "05 Paper moon.wav"))</script>
+      <script>here(newRow("05", "Paper moon", "05 Paper moon.wav"))</script>
       <div class="endslot"><span class="btn sm">Choose files</span></div>
     </div>
   </div>

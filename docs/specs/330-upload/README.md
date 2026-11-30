@@ -43,12 +43,12 @@ every frame (`?theme=dark|light`); each PNG is one frame, named `<story>-<option
 ## Open questions for RG
 1. **DECIDED (RG, 2026-11-30): yes.** **Order with track number tags:** sort by the track number tag when every file has one, else by file name
    (shown in `253-a`). The kickoff said file-name order; #253 says track numbers prefill the order.
-2. **File-name titles keep "01 ":** "01 Headlights.wav" becomes "01 Headlights" (only the extension is removed, per
-   #328). Stripping leading numbers would be a new rule.
+2. **DECIDED (RG, 2026-11-30): drop the number.** **File-name titles lose a leading track number:** "01 Headlights.wav"
+   becomes "Headlights" (also "01 - ", "01_", "01."); the last extension is removed as before. Tag titles stay as stored.
 3. **DECIDED (RG, 2026-11-30): yes, amber is fine.** **"Drop for v3" uses the amber primary style** while a drag is over the row: for a moment that's a second amber
    button beside Add track. The alternative is a secondary button with an amber edge.
-4. **DECIDED (RG, 2026-11-30): yes.** **Tags when adding to an existing project** (Add track, drops on a project page): the frames use only the title tag.
+4. **DECIDED (RG, 2026-11-30): title tag only.** **Tags when adding to an existing project** (Add track, drops on a project page): the frames use only the title tag.
    The artist tag isn't applied (the project already has one) and the track number tag is ignored (new tracks go at
-   the end). #253's Done-when asks to prefill both, so if RG agrees, that line changes.
+   the end). #253's Done-when is updated to match.
 5. **Refusing several files before the drop** (`329-refused`) needs the file count during a drag. To check in Safari
    at build time; where it isn't known, the refusal shows on drop.
