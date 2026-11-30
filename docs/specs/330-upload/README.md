@@ -5,9 +5,13 @@ every frame (`?theme=dark|light`); each PNG is one frame, named `<story>-<option
 **proposed, waiting for RG's pick.** Nothing here is approved until RG says so on the issues.
 
 ## #328 Drop files to start a project
-- **Drop target A (recommended)** (`328-drop-a-*`): the whole Projects page takes the drop. Nothing new shows until a
-  drag starts; then the page dims behind one amber target ("Drop to start a project · 4 files"). A quiet line under the
-  sheet says the page takes drops.
+- **Drop target A (recommended)** (`328-drop-a-*`, reworked from RG's idea 2026-11-30): the Projects page works like a
+  project page (#329). While dragging, the page gets an amber dashed edge and a "new project" slot opens under the
+  list; a drop anywhere that isn't a project row starts a new project. Over a project row (`328-drop-a-row-*`), the
+  row takes the edge, its date becomes "Add 4 tracks", and a drop opens that project with the files added as new
+  tracks at the end, uploading as in `329-progress` (title tag only, as in question 4). A badge by the pointer always
+  says what a drop does. At rest, a quiet line under the list says the page takes drops. (The first version dimmed
+  the whole page behind one "new project" target.)
 - **Drop target B** (`328-drop-b-*`): a dashed drop strip above the sheet, always visible, with "Choose files".
 - **Form A (recommended)** (`328-form-a-*`): files first. The track list (grip, number, editable title, file name and
   size in mono, ×) sits above Title, Artist and Client; "Add files or drop more here" closes the list. Unsupported files

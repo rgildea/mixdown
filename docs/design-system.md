@@ -81,8 +81,9 @@ The design system also defines tokens for features that don't exist yet (
 **Colour rules**
 
 - At most **one `primary`** (amber) button per view. Everything else is `secondary`, `ghost` or a link.
-  Exception: while files are dragged over a project page's track row, that row's "Drop for vN" may use the
-  `primary` style for the length of the drag (#329, RG 2026-11-30, PR #333).
+  Exception: while files are dragged over a row that takes the drop (a project page's track row, "Drop for vN", or a
+  Projects page row, "Add N tracks"), that row's label may use the `primary` style for the length of the drag
+  (#329, #328, RG 2026-11-30, PR #333).
 - Amber as text is `accent-text`, never `primary`: light needs a darker amber to reach 4.5:1.
 - Text on `primary` is `on-primary` (near-black) in both themes.
 - `faint` is for text nobody needs to read (3:1+). Anything someone must read is `subtle` or stronger.
