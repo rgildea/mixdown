@@ -68,6 +68,8 @@ export function NewProjectForm() {
   const sensors = useReorderSensors();
 
   const locked = saving || created !== null;
+  // Leaving while the tracks are being made would leave a part-made project that Try again can't finish.
+  useUnloadWarning(saving);
 
   function setRows(next: Row[]) {
     rowsRef.current = next;
@@ -78,7 +80,8 @@ export function NewProjectForm() {
     if (next.length === 1 && untouched) {
       const fromFile = titleFromFileName(next[0].name);
       setTitle({ value: fromFile, prefill: fromFile });
-    } else if (next.length === 0 && t.prefill !== null && t.value === t.prefill) {
+    } else if (next.length !== 1 && t.prefill !== null && t.value === t.prefill) {
+      // No file, or several (an album is named by the engineer, mockup 328-form-a): a title still from a file goes.
       setTitle({ value: "", prefill: null });
     }
   }

@@ -132,6 +132,16 @@ test("one file fills the project title from its name until you type; a second fi
   await page.getByRole("button", { name: "Remove 01 Gold leaf master v2.wav" }).click();
   await expect(titleField).toHaveValue("");
 
+  // A second file makes an album: a title that only came from the first file's name goes, to be typed.
+  await page.getByLabel("Mix").setInputFiles({ name: "01 Headlights.wav", mimeType: "audio/wav", buffer: wav(1) });
+  await expect(titleField).toHaveValue("Headlights");
+  await page.getByLabel("Mix").setInputFiles({ name: "02 Overpass.wav", mimeType: "audio/wav", buffer: wav(1) });
+  await expect(fileRows(page)).toHaveCount(2);
+  await expect(titleField).toHaveValue("");
+  await page.getByRole("button", { name: "Remove 02 Overpass.wav" }).click();
+  await page.getByRole("button", { name: "Remove 01 Headlights.wav" }).click();
+  await expect(fileRows(page)).toHaveCount(0);
+
   await titleField.fill("Gold leaf");
   await page.getByLabel("Mix").setInputFiles({ name: "gold leaf.wav", mimeType: "audio/wav", buffer: wav(1) });
   await expect(titleField).toHaveValue("Gold leaf"); // typed: kept
