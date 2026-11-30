@@ -1828,8 +1828,13 @@ story template. Left out: #295 data saver, #226 facelift, #190, #191.
   tell float from 32-bit integer. Asked Ryan (decision card): he chose storing the format over saying "above 24 bits".
 - **Decided:** migration `20261130020000_aiff_source_format` adds `source_sample_format` (int/float) and `source_bits`,
   read from the AIFF's header in the Worker and checked by finishUpload and by CHECKs against `playback_kind`. The
-  all-or-none CHECK is NOT VALID, so AIFFs saved before keep none and say "above 24 bits" (ADR 0021 changelog). The
+  format is required on insert by `claim_version_number`, so AIFFs saved before keep none and say "above 24 bits"
+  (ADR 0021 changelog). The
   tag labels the picked version, like the version line beside it, not the one still audible mid-switch.
 - **Checked:** pgTAP fails 3 tests with the kind CHECK dropped (more with all-or-none dropped too); E2E on the upload,
   AIFF, format, loudness-match, versions, project-page and client-share specs (60 passed).
+- **Claude review (1 medium, 1 low), fixed:** I first required the format with a NOT VALID CHECK, but Postgres checks
+  a NOT VALID constraint on every later UPDATE too, so older AIFF versions could no longer be renamed or reordered; the
+  insert-only rule moved into `claim_version_number`, with pgTAP proving a legacy row still renames and reorders. The
+  docs said "32-bit integer" where the tooltip says "32-bit".
 - **Not verified:** Safari, Firefox and a real phone's tap (Playwright's Chromium only).

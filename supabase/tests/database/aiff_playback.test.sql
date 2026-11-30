@@ -4,7 +4,7 @@
 -- song's or workspace's object); the columns can't be changed after insert; delete_version returns the copy's key.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(33);
+select plan(35);
 
 select public.invite_user('alice@example.test');
 select public.invite_user('bob@example.test');
@@ -105,8 +105,28 @@ select throws_ok($$ select pg_temp.add('audio/aiff', pg_temp.good_key(), 'previe
   'the format is int or float');
 select throws_ok($$ update public.mix_versions set source_bits = 64 where source_sample_format = 'float' $$,
   '42501', null, 'a member can''t change the format after upload');
-select is((select convalidated from pg_constraint where conname = 'mix_versions_source_format_with_copy'), false,
-  'NOT VALID: AIFFs saved before #227 keep no format');
+
+-- An AIFF saved before #227 (a copy, no format), made as the old code did: the insert trigger is what refuses it now.
+reset role;
+alter table public.mix_versions disable trigger mix_versions_claim_number;
+insert into public.mix_versions (id, song_id, version_number, position, object_key, original_filename, mime_type, size_bytes,
+    playback_object_key, playback_size_bytes, playback_sha256, pcm_md5, playback_kind, playback_clipped_samples)
+  select '1e000000-0000-0000-0000-000000000001', '5a000000-0000-0000-0000-00000000000b', 7, 1,
+         pg_temp.folder('5a000000-0000-0000-0000-00000000000b') || 'v7-' || gen_random_uuid() || '.aiff', 'old.aiff', 'audio/aiff', 10,
+         pg_temp.folder('5a000000-0000-0000-0000-00000000000b') || 'v7-' || gen_random_uuid() || '.play.flac', 7, repeat('b', 64),
+         repeat('a', 32), 'preview_24bit', 3;
+alter table public.mix_versions enable trigger mix_versions_claim_number;
+select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
+insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, mime_type, size_bytes)
+  select '1e000000-0000-0000-0000-000000000002', '5a000000-0000-0000-0000-00000000000b', 1,
+         pg_temp.folder('5a000000-0000-0000-0000-00000000000b') || 'v1-' || gen_random_uuid() || '.wav', 'new.wav', 'audio/wav', 10;
+select lives_ok($$ update public.mix_versions set name = 'Renamed' where id = '1e000000-0000-0000-0000-000000000001' $$,
+  'an AIFF saved before #227 can still be renamed');
+select lives_ok($$ select public.reorder_versions('5a000000-0000-0000-0000-00000000000b',
+    array['1e000000-0000-0000-0000-000000000001', '1e000000-0000-0000-0000-000000000002']::uuid[]) $$,
+  '…and its song''s versions reordered');
+select is((select position from public.mix_versions where id = '1e000000-0000-0000-0000-000000000001'), 2,
+  '…and the new order is saved');
 
 -- ---------- The copy sits in its own version's folder ----------
 select throws_ok($$ select pg_temp.add('audio/aiff',
@@ -132,11 +152,11 @@ select throws_ok($$ update public.mix_versions set playback_clipped_samples = 0 
 
 -- ---------- Deleting a version returns the copy's key ----------
 select is(
-  (select public.delete_version(id) ->> 'playback_object_key' from public.mix_versions where version_number = 1),
-  (select playback_object_key from public.mix_versions where version_number = 1),
+  (select public.delete_version(id) ->> 'playback_object_key' from public.mix_versions where version_number = 1 and song_id = pg_temp.song_a()),
+  (select playback_object_key from public.mix_versions where version_number = 1 and song_id = pg_temp.song_a()),
   'delete_version returns the copy''s key, so the route deletes it from storage');
 select is(
-  (select public.delete_version(id) -> 'playback_object_key' from public.mix_versions where mime_type = 'audio/wav'),
+  (select public.delete_version(id) -> 'playback_object_key' from public.mix_versions where mime_type = 'audio/wav' and song_id = pg_temp.song_a()),
   'null'::jsonb, '…and null for a version without one');
 
 select * from finish();
