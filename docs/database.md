@@ -37,7 +37,7 @@ In the order they fire on each table. "Definer" = `security definer`; "invoker" 
 | `projects_create_studio_notes` | `projects` · after insert, each row | `private.create_project_studio_notes()` (definer) | Inserts the project's empty `project_studio_notes` row (client name), in the same statement. | ADR 0017, #199, `20261126010000_projects` |
 | `songs_append_position` | `songs` · before insert, each row | `private.append_song_position()` (definer) | Sets `position` to the project's highest + 1, whatever the insert sent. Locks the project row first (for a member, or a caller with no user) so it can't interleave with `reorder_tracks`. | ADR 0017, #199; lock and definer from #261, `20261128050000_reorder_tracks` |
 | `songs_start_version_counter` | `songs` · before insert, each row | `private.start_version_counter()` (invoker) | Sets `next_version_number = 1`, whatever the insert sent. | ADR 0016, #138, `20261128030000_delete_version` |
-| `mix_versions_claim_number` | `mix_versions` · before insert, each row | `private.claim_version_number()` (definer) | Refuses a non-member (42501) before anything else; locks the song; refuses any `version_number` but the song's counter (23505); bumps `songs.next_version_number`; sets `position` to the song's highest + 1 (new uploads go on top of the picker). | ADR 0016, #138; position from #248, `20261128060000_reorder_versions` |
+| `mix_versions_claim_number` | `mix_versions` · before insert, each row | `private.claim_version_number()` (definer) | Refuses a non-member (42501) before anything else; locks the song; refuses any `version_number` but the song's counter (23505); refuses an AIFF playback copy key outside the version's own folder, `{workspace}/{song}/v{n}-{uuid}.play.flac` (23514); bumps `songs.next_version_number`; sets `position` to the song's highest + 1 (new uploads go on top of the picker). | ADR 0016, #138; position from #248, `20261128060000_reorder_versions`; copy key from ADR 0021, #305, `20261130010000_aiff_playback_copies` |
 | `mix_versions_default_name` | `mix_versions` · before insert, each row | `private.default_version_name()` (invoker) | If the insert sent a blank name, names the version from its file: last extension stripped, trimmed (JavaScript's `trim()` whitespace), cut to 200 characters, `v{n}` if nothing is left. The upload already sends a name by the same rule (`versionNameFromFile`). Runs after `mix_versions_claim_number` (alphabetical), so `version_number` is set. | ADR 0016, #131, `20261128080000_version_names` |
 | `mix_versions_make_current` | `mix_versions` · after insert, each row | `private.make_new_version_current()` (invoker) | Sets `songs.current_version_id` to the new version. | #90, `20261122190000_current_version`; simplified by #138 |
 | `mix_versions_after_delete` | `mix_versions` · after delete, each **statement** (transition table `old_versions`) | `private.after_versions_deleted()` (definer) | Refuses (MX422) deleting a track's last version, unless the song itself is gone (a cascade). If the current version was deleted, makes the highest-numbered remaining version current. | ADR 0016, #138, `20261128030000_delete_version` |
@@ -67,7 +67,7 @@ what refuses deleting a version that has comments or reviews (#138).
 | `record_review_for_client(p_project_id, p_verdicts, p_note, p_client_name, p_arrived_via)` | `authenticated` · definer | The same as `submit_review`, for a studio member recording what a client said elsewhere: rows carry `recorded_by` and `arrived_via`. A Request changes needs the recording member's own comment on that version, or the client's note. | `api/projects/[projectId]/review/record` | ADR 0020, #178, #292; `20261129000000_comments_carry_feedback` |
 | `withdraw_approval(p_action_id)` | `authenticated` · definer | The guest who approved (with a live grant) or a studio member appends a `withdraw` row for a live approval and recomputes the approval cache. | `api/projects/[projectId]/review/withdraw` | ADR 0020, #93 |
 | `project_review_status(p_project_id)` | `authenticated` · definer, stable | One row per track the caller can access: current and approved version numbers, who approved, who requested changes (name and recorder; no note since #292: comments say what), the caller's own approval, and (members only) every live approval. Display names only, never user ids. | `lib/reviews.ts` | ADR 0020, #93; recorder columns from #178; no note from #292 |
-| `delete_version(version_id)` | `authenticated` · **invoker** | Locks the song (needs the songs update right, so non-members find nothing: 42501), deletes the version (through the delete policy and the after-delete trigger) and returns `{workspace_id, song_id, object_key}` so the route can delete the audio from R2. | `api/mixes/[versionId]` | ADR 0016, #138, `20261128030000_delete_version` |
+| `delete_version(version_id)` | `authenticated` · **invoker** | Locks the song (needs the songs update right, so non-members find nothing: 42501), deletes the version (through the delete policy and the after-delete trigger) and returns `{workspace_id, song_id, object_key, playback_object_key}` so the route can delete the audio (and an AIFF's FLAC copy) from R2. | `api/mixes/[versionId]` | ADR 0016, #138, `20261128030000_delete_version`; copy key from #305, `20261130010000_aiff_playback_copies` |
 | `reorder_tracks(project_id, song_ids)` | `authenticated` · definer | A member sends the project's full track order. Checks membership before locking the project; refuses a list that isn't exactly the project's tracks (22023); writes `songs.position` 1…n. | `api/projects/[projectId]/order` | ADR 0016, #261, `20261128050000_reorder_tracks` |
 | `reorder_versions(song_id, version_ids)` | `authenticated` · definer | The same for a track's versions, top first: writes `mix_versions.position`. | `api/songs/[songId]/order` | ADR 0016, #248, `20261128060000_reorder_versions` |
 | `email_claim_batch(p_key, p_limit)` | `anon`, `authenticated` · definer; does nothing without the Vault `email_worker_key` | One claim at a time (advisory lock): drops rows whose recipient left the studio, then hands out due emails as JSON groups (comments: one per recipient and song after a 10-minute window and gap; reviews: one per row, at once), within 20 a day per recipient and 50 a day in total, each with a 5-minute lease. | `lib/email.ts` (drain route) | ADR 0014, #116; review kinds from #171, `20261128000000_review_email` |
@@ -125,15 +125,16 @@ sequenceDiagram
     participant DB as Postgres (RLS + triggers)
     participant R2 as R2 / RustFS
     B->>B: checkUpload, content matches extension (audio-content.ts), hash SHA-256, measure peaks and loudness
-    B->>A: createUploadUrl(songId, filename, size, sha256)
+    Note over B: AIFF only (ADR 0021): a Worker makes the FLAC copy, checks its PCM MD5 twice, hashes it
+    B->>A: createUploadUrl(songId, filename, size, sha256 [, copy size + sha256])
     A->>DB: select song (RLS) and next_version_number
-    A->>A: key = {workspace}/{song}/v{n}-{uuid}.ext, sign PUT with size, type, checksum
-    A-->>B: presigned URL, version number
-    B->>R2: PUT file (storage refuses bytes that don't match the signed checksum)
-    B->>A: finishUpload(songId, key, waveform, sha256)
-    A->>R2: HEAD object: size, type, checksum must match
+    A->>A: key = {workspace}/{song}/v{n}-{uuid}.ext (copy: same, .play.flac), sign PUT(s) with size, type, checksum
+    A-->>B: presigned URL(s), version number
+    B->>R2: PUT file [and copy, in parallel] (storage refuses bytes that don't match the signed checksum)
+    B->>A: finishUpload(songId, key, waveform, sha256 [, copy key, size, sha256, pcm_md5, kind, clipped])
+    A->>R2: HEAD object(s): size, type, checksum must match
     A->>DB: insert mix_versions (as the engineer)
-    Note over DB: BEFORE mix_versions_claim_number: member? lock song,<br/>number = counter (else 23505), bump counter, position = top
+    Note over DB: BEFORE mix_versions_claim_number: member? lock song,<br/>number = counter (else 23505), copy key in own folder (else 23514),<br/>bump counter, position = top
     Note over DB: BEFORE mix_versions_default_name: blank name → from the file name (else v{n})
     Note over DB: RLS insert policy: member, created_by = caller
     Note over DB: AFTER mix_versions_make_current: songs.current_version_id = new
@@ -211,7 +212,8 @@ message; the database still enforces the rule where one is listed.
 | Version numbers are never reused, and a new upload is v(next) | `songs.next_version_number` + `mix_versions_claim_number` | `nextVersion()` reads the counter for the key |
 | A new upload becomes current and goes on top of the picker | `mix_versions_make_current`, `mix_versions_claim_number` | |
 | A version has a name: 1 to 200 characters, no whitespace at either end; members rename only the name | `mix_versions_name_length` CHECK, `mix_versions_default_name`, update policy + `update (name)` grant | `version-rules.ts` (`versionNameFromFile`, `parseVersionName`) |
-| A track keeps at least one version; deleting the current one falls back | `mix_versions_after_delete` | `delete_version` route deletes the R2 object |
+| A track keeps at least one version; deleting the current one falls back | `mix_versions_after_delete` | `delete_version` route deletes the R2 object (and an AIFF's copy) |
+| An AIFF always plays from its FLAC copy, nothing else has one, and the copy sits in its version's own folder | `mix_versions_playback_*` CHECKs, `mix_versions_claim_number` | the Worker's two MD5 checks (`playback-copy.ts`), `finishUpload` HEADs both objects, the playback route signs `playbackObjectKey` |
 | A version with comments or reviews can't be deleted | NO ACTION foreign keys | Route maps the error to a message |
 | A new track goes to the end; reordering is all-or-nothing | `songs_append_position`, `reorder_tracks` | `project-rules.ts` parses the order |
 | Every project has its studio notes row | `projects_create_studio_notes` | |

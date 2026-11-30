@@ -3,13 +3,16 @@
 import { randomUUID } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentWorkspace } from "@/lib/workspace";
-import { checkUpload } from "@/lib/upload-rules";
+import { checkUpload, MAX_UPLOAD_BYTES, needsPlaybackCopy } from "@/lib/upload-rules";
 import { presignUpload, statObject } from "@/lib/r2";
 import { checkWaveform } from "@/lib/waveform-rules";
 import { isSha256Hex } from "@/lib/sha256";
-import { versionFromKey, versionKeyPrefix, versionNameFromFile } from "@/lib/version-rules";
+import { isMd5Hex } from "@/lib/md5";
+import { playbackKeyFor, versionFromKey, versionKeyPrefix, versionNameFromFile } from "@/lib/version-rules";
 
 // Uploading a mix to a song: its first version (new-project and Add track forms) or v2, v3… (project page, #113, #246).
+// An AIFF also uploads its FLAC playback copy, made in the browser (ADR 0021, #305): one more presigned PUT beside the
+// original's, and one finishUpload that checks both objects and saves them in one row.
 // Server Actions are public endpoints and their arguments are untrusted (anyone can POST them).
 // Each one authorizes itself and validates everything it is given. Upload flow: ADR 0003.
 
@@ -48,16 +51,50 @@ async function nextVersion(songId: string): Promise<number | null> {
   return data.next_version_number;
 }
 
+/** A playback copy's size and SHA-256, as the browser made it (#305). */
+type CopyFile = { size: number; sha256: string };
+const isCopyFile = (c: unknown): c is CopyFile =>
+  typeof c === "object" && c !== null &&
+  Number.isSafeInteger((c as CopyFile).size) && (c as CopyFile).size > 0 && (c as CopyFile).size <= MAX_UPLOAD_BYTES &&
+  isSha256Hex((c as CopyFile).sha256);
+
+/** What finishUpload needs about an AIFF's copy: the key it was uploaded to, and the checks' results (ADR 0021). */
+type CopyFinish = CopyFile & { key: string; pcmMd5: string; kind: "lossless" | "preview_24bit"; clippedSamples: number };
+const isCopyFinish = (c: unknown): c is CopyFinish =>
+  isCopyFile(c) &&
+  typeof (c as CopyFinish).key === "string" &&
+  isMd5Hex((c as CopyFinish).pcmMd5) &&
+  ((c as CopyFinish).kind === "lossless" || (c as CopyFinish).kind === "preview_24bit") &&
+  Number.isSafeInteger((c as CopyFinish).clippedSamples) &&
+  (c as CopyFinish).clippedSamples >= 0 &&
+  ((c as CopyFinish).kind === "preview_24bit" || (c as CopyFinish).clippedSamples === 0);
+
+const COPY_TYPE = "audio/flac";
+
 export async function createUploadUrl(input: {
   songId: string;
   filename: string;
   size: number;
   /** The file's SHA-256, hashed by the browser before the upload (#170). Signed into the URL: storage checks it. */
   sha256: string;
-}): Promise<Result<{ url: string; key: string; contentType: string; checksum: string; versionNumber: number }>> {
+  /** An AIFF's FLAC playback copy (#305): required for AIFF, refused for anything else. */
+  playback?: CopyFile;
+}): Promise<
+  Result<{
+    url: string;
+    key: string;
+    contentType: string;
+    checksum: string;
+    versionNumber: number;
+    /** The copy's own URL, key and checksum, for an AIFF. */
+    playback?: { url: string; key: string; contentType: string; checksum: string };
+  }>
+> {
   const check = checkUpload({ name: input?.filename, size: input?.size });
   if (!check.ok) return fail(check.error);
   if (!isSha256Hex(input.sha256)) return fail("Invalid upload.");
+  const copy = needsPlaybackCopy(check.contentType);
+  if (copy ? !isCopyFile(input.playback) : input.playback != null) return fail("Invalid upload.");
 
   const song = await uploadableSong(input.songId);
   if (!song) return fail("Song not found.");
@@ -70,7 +107,13 @@ export async function createUploadUrl(input: {
   const key = `${versionKeyPrefix(song, n)}${randomUUID()}.${check.ext}`;
   try {
     const { url, checksum } = await presignUpload(key, check.contentType, input.size, input.sha256);
-    return { ok: true, url, key, contentType: check.contentType, checksum, versionNumber: n };
+    let playback;
+    if (copy && input.playback) {
+      const copyKey = playbackKeyFor(key, song)!;
+      const signed = await presignUpload(copyKey, COPY_TYPE, input.playback.size, input.playback.sha256);
+      playback = { url: signed.url, key: copyKey, contentType: COPY_TYPE, checksum: signed.checksum };
+    }
+    return { ok: true, url, key, contentType: check.contentType, checksum, versionNumber: n, playback };
   } catch (e) {
     console.error("createUploadUrl:", e);
     return fail("Couldn't start the upload. Try again.", true);
@@ -86,9 +129,13 @@ export async function finishUpload(input: {
   waveform?: unknown;
   /** The SHA-256 the upload URL was signed with (#170). Compared with storage's own; storage's is what's saved. */
   sha256: string;
+  /** An AIFF's playback copy (#305): its key from createUploadUrl, size, SHA-256 and the browser's checks. */
+  playback?: CopyFinish;
 }): Promise<Result<object>> {
   const check = checkUpload({ name: input?.filename, size: input?.size });
   if (!check.ok) return fail(check.error);
+  const copy = needsPlaybackCopy(check.contentType) ? input.playback : null;
+  if (needsPlaybackCopy(check.contentType) ? !isCopyFinish(copy) : input.playback != null) return fail("Invalid upload.");
 
   const song = await uploadableSong(input.songId);
   if (!song) return fail("Song not found.");
@@ -100,11 +147,14 @@ export async function finishUpload(input: {
   const next = await nextVersion(song.id);
   if (next === null) return fail("Couldn't save the upload. Try again.", true);
   if (n > next) return fail("Invalid upload.");
+  // The copy's key is the original's with .play.flac: issued together, never another object.
+  if (copy && copy.key !== playbackKeyFor(input.key, song)) return fail("Invalid upload.");
 
   // The database must never point at a missing or different file.
   let stored;
+  let storedCopy = null;
   try {
-    stored = await statObject(input.key);
+    [stored, storedCopy] = await Promise.all([statObject(input.key), copy ? statObject(copy.key) : null]);
   } catch (e) {
     console.error("finishUpload: stat failed", e);
     return fail("Couldn't confirm the upload. Try again.", true);
@@ -116,6 +166,13 @@ export async function finishUpload(input: {
   if (stored.size !== input.size || stored.contentType !== check.contentType || !stored.sha256 || stored.sha256 !== input.sha256) {
     console.error("finishUpload: mismatch", { key: input.key, stored, expectedSize: input.size });
     return failRestart("The uploaded file doesn't match. Choose the file again.");
+  }
+  if (copy) {
+    if (!storedCopy) return failRestart("The upload didn't reach storage. Try again.");
+    if (storedCopy.size !== copy.size || storedCopy.contentType !== COPY_TYPE || !storedCopy.sha256 || storedCopy.sha256 !== copy.sha256) {
+      console.error("finishUpload: playback copy mismatch", { key: copy.key, storedCopy, expectedSize: copy.size });
+      return failRestart("The uploaded file doesn't match. Choose the file again.");
+    }
   }
 
   // Cosmetic and engineer-supplied: invalid values are dropped (no waveform), not a failed upload.
@@ -137,6 +194,17 @@ export async function finishUpload(input: {
     integrated_lufs: waveform?.integratedLufs ?? null,
     sample_peak_dbfs: waveform?.samplePeakDbfs ?? null,
     sha256: stored.sha256,
+    // ADR 0021: storage's checksum for the copy; the PCM MD5 and kind are the engineer's browser's word, as the peaks are.
+    ...(copy && storedCopy?.sha256
+      ? {
+          playback_object_key: copy.key,
+          playback_size_bytes: copy.size,
+          playback_sha256: storedCopy.sha256,
+          pcm_md5: copy.pcmMd5,
+          playback_kind: copy.kind,
+          playback_clipped_samples: copy.clippedSamples,
+        }
+      : {}),
   });
 
   if (error?.code === "23505") {

@@ -33,7 +33,7 @@ test("can't get an upload URL for another workspace's song", async ({ page }) =>
 test("prototype-property extensions are rejected (x.constructor)", async ({ page }) => {
   await tamperAction(page, isCreateUploadUrl, (a) => ({ ...a, filename: "x.constructor" }));
   await submitNewSong(page);
-  await expect(page.getByText("Only WAV, FLAC, MP3, AAC or M4A files can be uploaded.")).toBeVisible();
+  await expect(page.getByText("Only WAV, AIFF, FLAC, MP3, AAC or M4A files can be uploaded.")).toBeVisible();
 });
 
 test("the size limit is enforced server-side", async ({ page }) => {

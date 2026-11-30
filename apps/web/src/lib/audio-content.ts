@@ -3,6 +3,7 @@
 // boundary: the upload goes straight to storage (ADR 0003), and any file the server accepts is stored as uploaded.
 // Pure apart from the reader it's given, so the unit tests feed it byte buffers (unit/audio-content.spec.ts).
 import { FORMAT_NAME, FORMATS_TEXT, type UploadExt } from "./upload-rules";
+import { isPreview, readAiffFormat, type AiffFormat } from "./pcm-format";
 
 /** Reads `length` bytes at `start` (fewer at the end of the file). */
 export type ByteReader = { size: number; read(start: number, length: number): Promise<Uint8Array> };
@@ -12,8 +13,15 @@ export type ContentCheck = { ok: true } | { ok: false; error: string };
 export const ALAC_ERROR = "This M4A is Apple Lossless. Export it as WAV, FLAC or AIFF, or as AAC.";
 export const M4A_NOT_AAC_ERROR = "This M4A has no AAC audio in it. Export it as AAC, or as WAV or FLAC.";
 
+/** A compressed AIFF-C (#305): no FLAC copy can be made from it, so it's refused on pick. */
+export function compressedAiffError(compression: string): string {
+  return `Compressed AIFF-C (${compression.trim() || "unknown"}) can't be uploaded. Export it as AIFF, WAV or FLAC.`;
+}
+
 export function mismatchError(ext: UploadExt): string {
-  return `This doesn't look like a ${FORMAT_NAME[ext]} file inside. Export it again as ${FORMATS_TEXT}.`;
+  const name = FORMAT_NAME[ext];
+  const article = /^[AEFHILMNORSX]/.test(name) && name !== "FLAC" ? "an" : "a"; // said as letters: an AIFF, an MP3, an M4A
+  return `This doesn't look like ${article} ${name} file inside. Export it again as ${FORMATS_TEXT}.`;
 }
 
 export function blobReader(file: Blob): ByteReader {
@@ -26,9 +34,14 @@ export function blobReader(file: Blob): ByteReader {
 const ascii = (b: Uint8Array, at: number, n = 4) =>
   at + n <= b.length ? String.fromCharCode(...b.subarray(at, at + n)) : "";
 
-/**
- * One check per extension. #305 adds `aiff` (`FORM…AIFF` or `FORM…AIFC`) here.
- */
+/** An AIFF or AIFF-C (`FORM…AIFF` / `FORM…AIFC`) whose samples the playback copy can read: plain PCM only (#305). */
+async function checkAiff(file: ByteReader, ext: "aiff" | "aif"): Promise<ContentCheck> {
+  const read = await readAiffFormat(byteBlob(file));
+  if (read.ok && read.format.dataBytes > 0) return { ok: true };
+  return { ok: false, error: !read.ok && read.compression ? compressedAiffError(read.compression) : mismatchError(ext) };
+}
+
+/** One check per extension. */
 const CHECKS: Record<UploadExt, (file: ByteReader) => Promise<ContentCheck>> = {
   wav: async (file) => {
     // RF64 and BW64 (64-bit sizes) are WAVs too: some DAWs write them even for small files. They upload without a
@@ -55,7 +68,37 @@ const CHECKS: Record<UploadExt, (file: ByteReader) => Promise<ContentCheck>> = {
     return isAdtsFrame(b, 0) ? { ok: true } : { ok: false, error: mismatchError("aac") };
   },
   m4a: checkM4a,
+  aiff: (file) => checkAiff(file, "aiff"),
+  aif: (file) => checkAiff(file, "aif"),
 };
+
+/**
+ * A Blob-shaped view of a ByteReader (only `size` and `slice(…).arrayBuffer()`), so the AIFF parser shared with the
+ * scanner and the encoder can run on the content check's reader.
+ */
+function byteBlob(file: ByteReader): Blob {
+  const view = (start: number, end: number) => ({
+    arrayBuffer: async () => {
+      const b = await file.read(start, Math.max(0, end - start));
+      return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
+    },
+  });
+  return { size: file.size, slice: (start = 0, end = file.size) => view(start, Math.min(end, file.size)) } as unknown as Blob;
+}
+
+/**
+ * The line shown under "Ready to upload" for an AIFF that plays as a 24-bit preview (#305 mockup A), else null: a float
+ * or 32-bit integer AIFF. An AIFF of 24 bits or less gets no line (its copy is lossless).
+ */
+export async function previewNote(ext: UploadExt, file: ByteReader): Promise<string | null> {
+  if (ext !== "aiff" && ext !== "aif") return null;
+  const read = await readAiffFormat(byteBlob(file));
+  if (!read.ok || !isPreview(read.format)) return null;
+  return `${aiffDepthName(read.format)} AIFF: listeners will hear a 24-bit preview made from it. Your file is stored as uploaded.`;
+}
+
+/** "32-bit float", "64-bit float", "32-bit". */
+export const aiffDepthName = (f: Pick<AiffFormat, "kind" | "bits">) => `${f.bits}-bit${f.kind === "float" ? " float" : ""}`;
 
 export async function checkAudioContent(ext: UploadExt, file: ByteReader): Promise<ContentCheck> {
   return CHECKS[ext](file);
@@ -151,6 +194,10 @@ export async function headerChannels(ext: UploadExt, file: ByteReader): Promise<
       }),
     );
     return Math.max(...counts) || null;
+  }
+  if (ext === "aiff" || ext === "aif") {
+    const read = await readAiffFormat(byteBlob(file));
+    return read.ok ? read.format.channels : null;
   }
   return null;
 }

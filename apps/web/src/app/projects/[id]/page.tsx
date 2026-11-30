@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentWorkspace } from "@/lib/workspace";
 import { formatDuration } from "@/lib/waveform-rules";
-import { currentVersion, pickVersion } from "@/lib/version-rules";
+import { currentVersion, pickVersion, playbackObjectKey } from "@/lib/version-rules";
 import { isUuid } from "@/lib/comment-rules";
 import { pickStudioTrack, sortTracks, trackCount, trackHref } from "@/lib/project-rules";
 import { getSessionUser } from "@/lib/auth";
@@ -49,7 +49,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const { data: project, error } = await supabase
     .from("projects")
     .select(
-      "id, title, artist, archived_at, project_studio_notes (client_name), songs!songs_project_fkey (id, title, position, created_at, current_version_id, next_version_number, mix_versions!mix_versions_song_id_fkey (id, version_number, position, name, object_key, original_filename, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, created_at, comments!comments_song_id_version_id_fkey (count), review_actions!review_actions_song_id_version_id_fkey (count)), comments!comments_song_id_fkey (count))",
+      "id, title, artist, archived_at, project_studio_notes (client_name), songs!songs_project_fkey (id, title, position, created_at, current_version_id, next_version_number, mix_versions!mix_versions_song_id_fkey (id, version_number, position, name, object_key, playback_object_key, original_filename, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, created_at, comments!comments_song_id_version_id_fkey (count), review_actions!review_actions_song_id_version_id_fkey (count)), comments!comments_song_id_fkey (count))",
     )
     .eq("id", id)
     .eq("workspace_id", workspace.id)
@@ -108,7 +108,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const current = song ? currentVersion(song.mix_versions, song.current_version_id) : null;
   // A fresh 1-hour signed URL on every request (ADR 0003): reloading restores playback.
   const [audioUrl, songComments, user] = await Promise.all([
-    mix ? presignPlayback(mix.object_key) : null,
+    mix ? presignPlayback(playbackObjectKey(mix)) : null,
     song && mix ? getSongComments(song.id) : {},
     getSessionUser(),
   ]);

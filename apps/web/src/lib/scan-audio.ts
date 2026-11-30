@@ -5,6 +5,7 @@
 import { LoudnessMeter, toPeakDbfs } from "./loudness-rules";
 import { MAX_DURATION_MS, PEAK_COUNT, type Waveform } from "./waveform-rules";
 import { blobReader, headerChannels } from "./audio-content";
+import { readAiffFormat, readWavFormat, toSamples, type PcmFormat } from "./pcm-format";
 
 /** 2 MB, not 4 MB, since the loudness filters roughly doubled the work per chunk (spike #73: 50–60 ms at 4 MB). */
 const CHUNK_BYTES = 2 * 1024 * 1024;
@@ -33,10 +34,12 @@ export async function scanAudio(file: File): Promise<Waveform | null> {
     const ext = file.name.split(".").pop()?.toLowerCase();
     const result =
       ext === "wav"
-        ? await scanWav(file)
-        : ext === "mp3" || ext === "aac" || ext === "m4a" || ext === "flac"
-          ? await scanDecoded(file, MAX_DECODE_BYTES[ext], (await headerChannels(ext, blobReader(file))) ?? 2)
-          : null;
+        ? await scanPcm(await readWavFormat(file), file)
+        : ext === "aiff" || ext === "aif"
+          ? await scanAiff(file)
+          : ext === "mp3" || ext === "aac" || ext === "m4a" || ext === "flac"
+            ? await scanDecoded(file, MAX_DECODE_BYTES[ext], (await headerChannels(ext, blobReader(file))) ?? 2)
+            : null;
     if (!result || result.durationMs < 1 || result.durationMs > MAX_DURATION_MS) return null;
     return result;
   } catch (e) {
@@ -45,62 +48,14 @@ export async function scanAudio(file: File): Promise<Waveform | null> {
   }
 }
 
-export type WavFormat = { kind: "int" | "float"; bytes: number; channels: number; sampleRate: number; dataStart: number; dataBytes: number };
-
-/**
- * Walks the RIFF chunks (fmt may be preceded by bext/LIST/JUNK chunks of any size) to find fmt and data.
- * Null for a header scanWav can't read; a data chunk shorter than one frame comes back as dataBytes 0 (scanWav
- * then refuses it). Exported for its unit tests (unit/read-wav-format.spec.ts, #125).
- */
-export async function readWavFormat(file: Blob): Promise<WavFormat | null> {
-  const read = async (start: number, length: number) =>
-    new DataView(await file.slice(start, start + length).arrayBuffer());
-  const tag = (v: DataView, at: number) => String.fromCharCode(v.getUint8(at), v.getUint8(at + 1), v.getUint8(at + 2), v.getUint8(at + 3));
-
-  const riff = await read(0, 12);
-  if (riff.byteLength < 12 || tag(riff, 0) !== "RIFF" || tag(riff, 8) !== "WAVE") return null;
-
-  let fmt: Omit<WavFormat, "dataStart" | "dataBytes"> | null = null;
-  for (let at = 12; at + 8 <= file.size; ) {
-    const head = await read(at, 8);
-    const id = tag(head, 0);
-    const size = head.getUint32(4, true);
-    const body = at + 8;
-    if (id === "fmt ") {
-      const f = await read(body, Math.min(size, 40));
-      if (f.byteLength < 16) return null;
-      let code = f.getUint16(0, true);
-      const channels = f.getUint16(2, true);
-      const sampleRate = f.getUint32(4, true);
-      const blockAlign = f.getUint16(12, true);
-      const bits = f.getUint16(14, true);
-      // WAVE_FORMAT_EXTENSIBLE: the real format code is the first 2 bytes of the SubFormat GUID.
-      if (code === 0xfffe && f.byteLength >= 26) code = f.getUint16(24, true);
-      const kind = code === 1 ? "int" : code === 3 ? "float" : null;
-      const bytes = bits / 8;
-      const ok =
-        kind !== null &&
-        channels >= 1 &&
-        sampleRate > 0 &&
-        blockAlign === channels * bytes &&
-        (kind === "int" ? [1, 2, 3, 4].includes(bytes) : [4, 8].includes(bytes));
-      if (!ok) return null; // e.g. compressed (ADPCM) WAVs, or 12-bit samples padded oddly
-      fmt = { kind, bytes, channels, sampleRate };
-    } else if (id === "data") {
-      if (!fmt) return null;
-      // Streamed WAVs may record 0 or 0xFFFFFFFF as the size; trust the file length then.
-      const available = file.size - body;
-      const dataBytes = size === 0 || size > available ? available : size;
-      return { ...fmt, dataStart: body, dataBytes: dataBytes - (dataBytes % (fmt.channels * fmt.bytes)) };
-    }
-    at = body + size + (size % 2); // chunks are padded to an even length
-  }
-  return null;
+/** AIFF and AIFF-C (#305): the same streamed scan as WAV, big-endian (or `sowt` little-endian) samples. */
+async function scanAiff(file: File): Promise<Waveform | null> {
+  const read = await readAiffFormat(file);
+  return read.ok ? scanPcm(read.format, file) : null;
 }
 
 /** Reads the samples in 2 MB slices, yielding between them, so a 500 MB file never freezes the tab. */
-async function scanWav(file: File): Promise<Waveform | null> {
-  const fmt = await readWavFormat(file);
+async function scanPcm(fmt: PcmFormat | null, file: File): Promise<Waveform | null> {
   if (!fmt) return null;
   const frameBytes = fmt.channels * fmt.bytes;
   const frames = fmt.dataBytes / frameBytes;
@@ -133,38 +88,6 @@ async function scanWav(file: File): Promise<Waveform | null> {
     await new Promise((r) => setTimeout(r, 0));
   }
   return { durationMs: Math.round((frames / fmt.sampleRate) * 1000), ...measured(peaks, meter) };
-}
-
-/** Normalized (-1…1) sample reader over one chunk. Chunks are fresh ArrayBuffers, so typed arrays align. */
-function toSamples(buf: ArrayBuffer, fmt: WavFormat): { length: number; get(i: number): number } {
-  if (fmt.kind === "float") {
-    const a = fmt.bytes === 4 ? new Float32Array(buf) : new Float64Array(buf);
-    return { length: a.length, get: (i) => a[i] };
-  }
-  switch (fmt.bytes) {
-    case 1: {
-      const a = new Uint8Array(buf); // 8-bit WAV is unsigned
-      return { length: a.length, get: (i) => (a[i] - 128) / 128 };
-    }
-    case 2: {
-      const a = new Int16Array(buf);
-      return { length: a.length, get: (i) => a[i] / 32768 };
-    }
-    case 3: {
-      const a = new Uint8Array(buf);
-      return {
-        length: a.length / 3,
-        get: (i) => {
-          const o = i * 3;
-          return ((a[o] | (a[o + 1] << 8) | (a[o + 2] << 16)) << 8 >> 8) / 8388608; // sign-extend 24 bits
-        },
-      };
-    }
-    default: {
-      const a = new Int32Array(buf);
-      return { length: a.length, get: (i) => a[i] / 2147483648 };
-    }
-  }
 }
 
 /**

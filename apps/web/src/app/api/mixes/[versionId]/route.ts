@@ -4,7 +4,7 @@ import { getSessionUser } from "@/lib/auth";
 import { isSameOriginJson } from "@/lib/same-origin";
 import { deleteVersionObject } from "@/lib/r2";
 import { isUuid } from "@/lib/comment-rules";
-import { deleteVersionOutcome, keyInSongFolder, type DeleteVersionResult } from "@/lib/version-delete-rules";
+import { deletableKeys, deleteVersionOutcome, type DeleteVersionResult } from "@/lib/version-delete-rules";
 import { parseVersionName } from "@/lib/version-rules";
 
 // DELETE /api/mixes/:versionId (#138, ADR 0016): delete one version of a track. A Route Handler, not a Server Action
@@ -26,19 +26,21 @@ export async function DELETE(request: NextRequest, ctx: RouteContext<"/api/mixes
   const { data, error } = await supabase.rpc("delete_version", { version_id: versionId });
   if (error && !["42501", "23503", "MX422"].includes(error.code)) console.error("DELETE /api/mixes/:id:", error.code, error.message);
   const row = !error && data && typeof data === "object" && !Array.isArray(data)
-    ? (data as { workspace_id: string; song_id: string; object_key: string })
+    ? (data as { workspace_id: string; song_id: string; object_key: string; playback_object_key?: string | null })
     : null;
 
   let r2: { ok: boolean } | null = null;
   if (row) {
-    if (!keyInSongFolder(row.object_key, row)) {
-      console.error("DELETE /api/mixes/:id: key outside its song folder, not deleted from storage:", row.object_key);
+    // An AIFF's playback copy goes with it (ADR 0021, #305), only at the key its original implies.
+    const keys = deletableKeys(row);
+    if (!keys) {
+      console.error("DELETE /api/mixes/:id: key outside its song folder, not deleted from storage:", row.object_key, row.playback_object_key);
     } else {
       try {
-        await deleteVersionObject(row.object_key);
+        await Promise.all(keys.map((k) => deleteVersionObject(k)));
         r2 = { ok: true };
       } catch (e) {
-        console.error("DELETE /api/mixes/:id: R2 delete failed for", row.object_key, e);
+        console.error("DELETE /api/mixes/:id: R2 delete failed for", keys, e);
         r2 = { ok: false };
       }
     }

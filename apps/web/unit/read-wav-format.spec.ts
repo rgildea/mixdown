@@ -1,7 +1,7 @@
 // readWavFormat walks a WAV's RIFF chunks to find fmt and data (#125). scanWav trusts what it returns, so every
 // header it can't read must come back null rather than a wrong format.
 import { expect, test } from "@playwright/test";
-import { readWavFormat } from "../src/lib/scan-audio";
+import { readWavFormat } from "../src/lib/pcm-format";
 
 /** One RIFF chunk: id, little-endian size (or `size` to lie about it), body, and a pad byte if the body is odd. */
 function chunk(id: string, body: Uint8Array | Buffer, size = body.length): Buffer {
@@ -58,6 +58,8 @@ test.describe("readWavFormat finds fmt and data", () => {
       sampleRate: 48000,
       dataStart: 44,
       dataBytes: 600,
+      littleEndian: true,
+      unsigned8: false,
     });
   });
 
