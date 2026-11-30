@@ -7,7 +7,9 @@ import { cx } from "./cx";
  * A panel of details behind a small button (#310: the loudness match readout). The trigger is a button with
  * `aria-expanded`; a click, tap, Enter or Space opens the panel, and Esc, a click outside or a second press closes it
  * (Esc returns focus to the trigger). The panel is a non-modal `dialog` named by `label`, right after the trigger in the
- * DOM, so a screen reader's reading order reaches it next. Its content is read, not focused: nothing in it takes focus.
+ * DOM. Opening it moves focus to the panel itself (`tabIndex={-1}`), so a screen reader announces it and the keyboard can
+ * scroll it when it's capped (arrows, Page Down: Safari won't scroll an area that can't take focus); Tab then moves on
+ * through it, and Esc brings focus back to the trigger.
  *
  * Menu look (`surface-raised`, `line-strong` ring, `shadow-popover`). It's `position: fixed`, placed from the trigger,
  * so it floats over the player and never changes its height (#311), and a container that clips its overflow can't
@@ -74,6 +76,18 @@ export function Popover({
     };
   }, [open]);
 
+  // Focus the panel once it's open and placed (a hidden element can't take focus), once per opening, without scrolling
+  // the page to it.
+  const focused = useRef(false);
+  const placed = place.visibility !== "hidden";
+  useEffect(() => {
+    if (!open) focused.current = false;
+    else if (placed && !focused.current) {
+      focused.current = true;
+      panelRef.current?.focus({ preventScroll: true });
+    }
+  }, [open, placed]);
+
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => {
@@ -113,9 +127,10 @@ export function Popover({
           id={id}
           role="dialog"
           aria-label={label}
+          tabIndex={-1}
           style={place}
           className={cx(
-            "fixed z-50 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-card bg-surface-raised text-sm font-normal whitespace-normal text-muted shadow-popover ring-1 ring-line-strong",
+            "fixed z-50 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-card outline-none bg-surface-raised text-sm font-normal whitespace-normal text-muted shadow-popover ring-1 ring-line-strong",
             panelClassName,
           )}
         >

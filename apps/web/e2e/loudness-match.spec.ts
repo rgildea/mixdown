@@ -129,9 +129,15 @@ test("the readout opens a panel over the player with the target and each version
   await matchReadout(page).click();
   const box = (await panel.boundingBox())!;
   expect(box.y + box.height).toBeLessThanOrEqual(375);
+  // The panel has focus when it opens, so the keyboard alone can scroll it to the footnote (Safari needs the focus).
+  await expect(panel).toBeFocused();
   const footnote = panel.getByText(/stop at \+12 dB/);
-  await footnote.scrollIntoViewIfNeeded();
-  await expect(footnote).toBeInViewport();
+  const scrollTop = () => panel.evaluate((el) => el.scrollTop);
+  expect(await panel.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true); // capped: it scrolls
+  expect(await scrollTop()).toBe(0);
+  await page.keyboard.press("End");
+  await expect.poll(scrollTop).toBeGreaterThan(0);
+  await expect(footnote).toBeInViewport({ ratio: 1 });
 });
 
 test("one version: no switch, no Web Audio graph, and it still plays with crossorigin set", async ({ page }) => {

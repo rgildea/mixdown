@@ -39,8 +39,13 @@ export function LoudnessMatchPanel({
         </p>
       </div>
       {off && <p className="text-xs font-medium text-foreground">Off: every version plays as uploaded.</p>}
-      {/* About 6 versions (two lines each) before it scrolls. */}
-      <div className="max-h-80 overflow-y-auto">
+      {/* About 6 versions (two lines each) before it scrolls. Focusable, so the keyboard can scroll it in Safari too. */}
+      <div
+        className="max-h-80 overflow-y-auto rounded-control"
+        tabIndex={0}
+        role="region"
+        aria-label="Versions"
+      >
         <table className="w-full border-separate border-spacing-0 text-left">
           <thead>
             <tr className="font-mono text-[11px] tracking-[0.06em] text-faint">
