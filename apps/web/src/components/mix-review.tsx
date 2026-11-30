@@ -1,11 +1,12 @@
 "use client";
 
 import { createContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
-import { Button, ButtonLink, Card, cx, ErrorText, Input, Switch } from "@/components/ui";
+import { Button, ButtonLink, Card, cx, ErrorText, Input, Switch, tagClasses, Tooltip } from "@/components/ui";
 import { WaveformPlayer } from "@/components/waveform-player";
 import { usePlaybackDeck } from "@/components/use-playback-deck";
 import { VersionSwitcher } from "@/components/version-switcher";
 import { formatBytes } from "@/lib/upload-rules";
+import { clipNote, playbackLabel } from "@/lib/playback-label-rules";
 import { escapeHtml } from "@/lib/deck-rules";
 import { formatDuration } from "@/lib/waveform-rules";
 import { formatGainDb, formatLoudnessStats, unmeasuredNote } from "@/lib/loudness-rules";
@@ -53,6 +54,14 @@ export type Mix = {
   /** The version's loudness and sample peak (#114): only sent for the studio's own project page. */
   integrated_lufs?: number | null;
   sample_peak_dbfs?: number | null;
+  /** The stored type and, for an AIFF, its copy's kind (#305): the what's-playing tag (#227). */
+  mime_type: string;
+  playback_kind?: string | null;
+  /** An AIFF's own format (#227), named in the 24-bit preview's tooltip and the clip note. */
+  source_sample_format?: string | null;
+  source_bits?: number | null;
+  /** Samples clipped making a 24-bit preview (#305): only sent for the studio's own project page. */
+  playback_clipped_samples?: number | null;
   created_at: string;
   /** Loudness-matched playback gain (#91), from matchGains on the server. Null on every version when matching doesn't apply. */
   gain_db?: number | null;
@@ -215,6 +224,9 @@ export function MixReview({
   );
   const { unmatched } = useLoudnessMatch(deck, gains);
   const note = unmeasured ? unmeasuredNote(unmeasured) : null;
+  // What's playing (#227): the picked version's tag, beside its version line, and the studio's clip note.
+  const playing = playbackLabel(mix);
+  const clipped = clipNote(mix);
   const [byVersion, setByVersion] = useState(() =>
     Object.fromEntries(Object.entries(initial).map(([id, cs]) => [id, cs.toSorted(byTimeline)])),
   );
@@ -458,10 +470,25 @@ export function MixReview({
             {mix.original_filename && <span className="ml-2 font-mono text-xs text-faint">{mix.original_filename}</span>}
           </p>
           <div className="flex shrink-0 items-center gap-4">
-            <p className="text-sm text-subtle">
-              v{mix.version_number}
-              {mix.duration_ms !== null && ` · ${formatDuration(mix.duration_ms)}`} · {formatBytes(mix.size_bytes)}
-            </p>
+            <div className="flex items-center gap-2.5">
+              <p className="text-sm text-subtle">
+                v{mix.version_number}
+                {mix.duration_ms !== null && ` · ${formatDuration(mix.duration_ms)}`}
+                {/* A phone keeps the room for the name and the tag (mockup 227-a-phone). */}
+                <span className="max-sm:hidden"> · {formatBytes(mix.size_bytes)}</span>
+              </p>
+              {playing && (
+                <Tooltip
+                  title={playing.title}
+                  text={playing.text}
+                  data-testid="playback-tag"
+                  // Lossless and 24-bit preview in the stronger text; a codec stays quiet (#227 A).
+                  className={tagClasses("neutral", playing.strong ? "text-foreground" : "text-subtle ring-line")}
+                >
+                  {playing.tag}
+                </Tooltip>
+              )}
+            </div>
             {canSetCurrent && mix.id !== currentId && (
               <Button size="sm" onClick={makeCurrent} disabled={settingCurrent}>
                 {/* The version number is beside it already: a phone keeps the room for the name. No aria-label, so the
@@ -478,6 +505,14 @@ export function MixReview({
         {canSetCurrent && (
           <p className="-mt-2 font-mono text-xs text-subtle" data-testid="loudness-stats">
             {formatLoudnessStats(mix.integrated_lufs ?? null, mix.sample_peak_dbfs ?? null)}
+          </p>
+        )}
+        {/* Studio only (#227): a 24-bit preview that clipped. The client sees the tag, never this. */}
+        {canSetCurrent && clipped && (
+          <p className="border-l-2 border-line-strong pl-2.5 text-sm text-subtle" data-testid="clip-note">
+            <b className="font-medium text-foreground">Listeners hear a 24-bit preview</b> of {clipped.file}.{" "}
+            <b className="font-medium text-foreground">{clipped.clipped}</b> in the preview because the mix goes above 0
+            dBFS; your uploaded file is untouched. For a clean preview, export with a little headroom.
           </p>
         )}
         {note && (

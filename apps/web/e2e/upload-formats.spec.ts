@@ -18,6 +18,9 @@ const plays = async (page: Page) => {
   await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThan(0.2);
 };
 
+// What's playing (#227): FLAC plays as uploaded, lossless; an M4A is checked to hold AAC.
+const TAG: Record<string, string> = { "tone-5s.flac": "Lossless", "tone-5s.aac": "AAC", "tone-5s.m4a": "AAC" };
+
 for (const file of ["tone-5s.flac", "tone-5s.aac", "tone-5s.m4a"]) {
   test(`${path.extname(file).slice(1).toUpperCase()} uploads, is measured, and plays for the engineer and the client`, async ({ page, browser }) => {
     await signIn(page, DEV);
@@ -28,6 +31,7 @@ for (const file of ["tone-5s.flac", "tone-5s.aac", "tone-5s.m4a"]) {
     await page.getByRole("button", { name: "Add track and upload" }).click();
     await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
     await expect(page.getByRole("region", { name: "Mix" })).toContainText(file);
+    await expect(page.getByTestId("playback-tag")).toHaveText(TAG[file]);
 
     const stored = await adminMixWaveform(songIdOf(page.url()));
     expect(stored.duration_ms).toBeGreaterThan(4900); // AAC encoder priming adds a few ms
@@ -45,6 +49,7 @@ for (const file of ["tone-5s.flac", "tone-5s.aac", "tone-5s.m4a"]) {
     await client.goto(sharePath);
     await client.getByRole("button", { name: "Listen" }).click();
     await expect(client).toHaveURL(/\/review\//);
+    await expect(client.getByTestId("playback-tag")).toHaveText(TAG[file]);
     await plays(client);
     await ctx.close();
   });

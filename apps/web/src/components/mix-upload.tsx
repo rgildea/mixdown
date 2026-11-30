@@ -208,6 +208,7 @@ export function createMixUploader({
                 pcmMd5: made.md5,
                 kind: made.kind,
                 clippedSamples: made.clipped,
+                source: made.source,
               },
             }
           : {}),

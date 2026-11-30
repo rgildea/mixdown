@@ -10,16 +10,16 @@ const tones = {
 
 export type TagTone = keyof typeof tones;
 
+/** The tag's look, for an element that isn't a span (the what's-playing tag is a Tooltip's button, #227). */
+export function tagClasses(tone: TagTone = "neutral", className?: string) {
+  return cx(
+    "inline-flex h-5 items-center whitespace-nowrap rounded-control px-1.5 text-xs font-medium leading-4 ring-1 ring-inset",
+    tones[tone],
+    className,
+  );
+}
+
 /** A small status label (Approved, Changes requested, In review; #93, from the #95 mockups). */
 export function Tag({ tone = "neutral", className, ...props }: ComponentProps<"span"> & { tone?: TagTone }) {
-  return (
-    <span
-      className={cx(
-        "inline-flex h-5 items-center whitespace-nowrap rounded-control px-1.5 text-xs font-medium leading-4 ring-1 ring-inset",
-        tones[tone],
-        className,
-      )}
-      {...props}
-    />
-  );
+  return <span className={tagClasses(tone, className)} {...props} />;
 }

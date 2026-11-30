@@ -31,7 +31,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   const { data: project, error } = await supabase
     .from("projects")
     .select(
-      "id, title, artist, workspace_id, songs!songs_project_fkey (id, title, position, created_at, current_version_id, mix_versions!mix_versions_song_id_fkey (id, version_number, position, name, object_key, playback_object_key, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, created_at), comments!comments_song_id_fkey (count))",
+      "id, title, artist, workspace_id, songs!songs_project_fkey (id, title, position, created_at, current_version_id, mix_versions!mix_versions_song_id_fkey (id, version_number, position, name, object_key, playback_object_key, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, mime_type, playback_kind, source_sample_format, source_bits, created_at), comments!comments_song_id_fkey (count))",
     )
     .eq("id", projectId)
     .maybeSingle();

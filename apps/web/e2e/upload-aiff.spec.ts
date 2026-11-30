@@ -28,7 +28,7 @@ const playbackRow = (songId: string) =>
   JSON.parse(
     adminSql(
       `select row_to_json(v) from (select mime_type, object_key, playback_object_key, playback_size_bytes, playback_sha256,
-         pcm_md5, playback_kind, playback_clipped_samples from public.mix_versions where song_id = '${songId}') v;`,
+         pcm_md5, playback_kind, playback_clipped_samples, source_sample_format, source_bits from public.mix_versions where song_id = '${songId}') v;`,
     ),
   ) as {
     mime_type: string;
@@ -39,6 +39,8 @@ const playbackRow = (songId: string) =>
     pcm_md5: string;
     playback_kind: string;
     playback_clipped_samples: number;
+    source_sample_format: string;
+    source_bits: number;
   };
 
 async function addTrack(page: Page, file: string) {
@@ -58,7 +60,14 @@ test("an AIFF uploads with its lossless FLAC copy, and the engineer and the clie
 
   const songId = songIdOf(page.url());
   const row = playbackRow(songId);
-  expect(row).toMatchObject({ mime_type: "audio/aiff", playback_kind: "lossless", playback_clipped_samples: 0 });
+  expect(row).toMatchObject({
+    mime_type: "audio/aiff",
+    playback_kind: "lossless",
+    playback_clipped_samples: 0,
+    source_sample_format: "int", // the AIFF's own format, from its header (#227)
+    source_bits: 16,
+  });
+  await expect(page.getByTestId("playback-tag")).toHaveText("Lossless");
   expect(row.object_key).toMatch(/\.aiff$/);
   expect(row.playback_object_key).toBe(row.object_key.replace(/\.aiff$/, ".play.flac"));
   // The AIFF's samples, as FLAC lays them out: ffmpeg's `-f s16le` MD5 of the fixture.
@@ -82,6 +91,11 @@ test("an AIFF uploads with its lossless FLAC copy, and the engineer and the clie
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(/\/review\//);
+  // The client sees the same tag (#227), and keyboard focus opens its tooltip.
+  const tag = client.getByTestId("playback-tag");
+  await expect(tag).toHaveText("Lossless");
+  await tag.focus();
+  await expect(client.getByRole("tooltip")).toContainText("You're hearing a FLAC copy, checked to match it sample for sample.");
   await playsCopy(client, 3);
   await ctx.close();
 });
@@ -97,6 +111,17 @@ test("a 32-bit float AIFF is said to play as a 24-bit preview on pick, and its c
   const row = playbackRow(songIdOf(page.url()));
   expect(row.playback_kind).toBe("preview_24bit");
   expect(row.playback_clipped_samples).toBeGreaterThan(1000); // exact count: unit/playback-copy.spec.ts
+  expect(row).toMatchObject({ source_sample_format: "float", source_bits: 32 });
+  // What's playing (#227): the tag names the source in its tooltip (a tap opens it), and the studio sees the clip note.
+  const tag = page.getByTestId("playback-tag");
+  await expect(tag).toHaveText("24-bit preview");
+  await tag.click();
+  await expect(page.getByRole("tooltip")).toContainText("The studio's file is 32-bit float. You're hearing it rounded to 24 bits");
+  await page.getByRole("heading").first().click(); // a click elsewhere closes it
+  await expect(page.getByRole("tooltip")).toBeHidden();
+  await expect(page.getByTestId("clip-note")).toHaveText(
+    `Listeners hear a 24-bit preview of this 32-bit float file. ${row.playback_clipped_samples.toLocaleString("en-US")} samples clipped in the preview because the mix goes above 0 dBFS; your uploaded file is untouched. For a clean preview, export with a little headroom.`,
+  );
   await playsCopy(page, 1);
 });
 
@@ -132,7 +157,7 @@ test("a compressed AIFF-C is refused when picked, with what to export instead", 
   await expect(page.getByRole("button", { name: "Add track and upload" })).toBeDisabled();
 });
 
-test("the server refuses an AIFF without its playback copy, or a copy at another key", async ({ page }) => {
+test("the server refuses an AIFF without its playback copy, a copy at another key, or a wrong format", async ({ page }) => {
   await signIn(page, DEV);
   await tamperAction(page, isFinishUpload, (a) => {
     const rest = { ...a };
@@ -147,6 +172,16 @@ test("the server refuses an AIFF without its playback copy, or a copy at another
   await tamperAction(page, isFinishUpload, (a) => ({
     ...a,
     playback: { ...(a.playback as object), key: String(a.key).replace(/v(\d+)-[0-9a-f-]{36}/, `v$1-${crypto.randomUUID()}`).replace(/\.aiff$/, ".play.flac") },
+  }));
+  await addTrack(page, "tone-3s.aiff");
+  await page.getByRole("button", { name: "Add track and upload" }).click();
+  await expect(page.getByText("Invalid upload.")).toBeVisible({ timeout: 30_000 });
+
+  // A 16-bit AIFF whose format is claimed as 32-bit float (#227): the tooltip would say the wrong thing.
+  await page.unrouteAll();
+  await tamperAction(page, isFinishUpload, (a) => ({
+    ...a,
+    playback: { ...(a.playback as object), source: { format: "float", bits: 32 } },
   }));
   await addTrack(page, "tone-3s.aiff");
   await page.getByRole("button", { name: "Add track and upload" }).click();

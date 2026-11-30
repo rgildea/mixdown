@@ -31,7 +31,7 @@ test.beforeAll(async () => {
 test("a 16-bit AIFF becomes a lossless FLAC whose MD5 is the AIFF's PCM", async () => {
   const progress: number[] = [];
   const copy = await makePlaybackCopy(Flac, fixture("tone-3s.aiff"), (f) => progress.push(f));
-  expect(copy).toMatchObject({ ok: true, kind: "lossless", clipped: 0 });
+  expect(copy).toMatchObject({ ok: true, kind: "lossless", clipped: 0, source: { format: "int", bits: 16 } });
   if (!copy.ok) return;
   const flac = Buffer.concat(copy.parts);
   expect(flac.subarray(0, 4).toString("latin1")).toBe("fLaC");
@@ -46,7 +46,13 @@ test("a 16-bit AIFF becomes a lossless FLAC whose MD5 is the AIFF's PCM", async 
 
 test("a 24-bit AIFF is lossless too", async () => {
   const copy = await makePlaybackCopy(Flac, fixture("tone-1s-24bit.aif"));
-  expect(copy).toMatchObject({ ok: true, kind: "lossless", clipped: 0, md5: md5(samplesLE("tone-1s-24bit.aif", 3)) });
+  expect(copy).toMatchObject({
+    ok: true,
+    kind: "lossless",
+    clipped: 0,
+    md5: md5(samplesLE("tone-1s-24bit.aif", 3)),
+    source: { format: "int", bits: 24 },
+  });
 });
 
 test("AIFF-C sowt (little-endian) is lossless, its bytes already in FLAC's layout", async () => {
@@ -67,14 +73,19 @@ test("a 32-bit float AIFF becomes a 24-bit preview with every clipped sample cou
   }
   expect(over).toBeGreaterThan(1000);
   const copy = await makePlaybackCopy(Flac, fixture("tone-1s-float-clipped.aif"));
-  expect(copy).toMatchObject({ ok: true, kind: "preview_24bit", clipped: over });
+  expect(copy).toMatchObject({ ok: true, kind: "preview_24bit", clipped: over, source: { format: "float", bits: 32 } });
 });
 
 test("a 32-bit integer AIFF is a preview too, and clips nothing below the 24-bit maximum", async () => {
   const samples = Buffer.alloc(4 * 2 * 2000);
   for (let i = 0; i < samples.length / 4; i++) samples.writeInt32BE(Math.round(2 ** 30 * Math.sin(i / 5)), i * 4);
   const file = form("AIFF", chunk("COMM", commBody({ bits: 32, frames: 2000 })), chunk("SSND", ssndBody(samples)));
-  expect(await makePlaybackCopy(Flac, blob(file))).toMatchObject({ ok: true, kind: "preview_24bit", clipped: 0 });
+  expect(await makePlaybackCopy(Flac, blob(file))).toMatchObject({
+    ok: true,
+    kind: "preview_24bit",
+    clipped: 0,
+    source: { format: "int", bits: 32 },
+  });
 });
 
 test("a compressed or unreadable AIFF gets no copy", async () => {

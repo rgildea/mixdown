@@ -4,7 +4,7 @@
 -- song's or workspace's object); the columns can't be changed after insert; delete_version returns the copy's key.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(22);
+select plan(33);
 
 select public.invite_user('alice@example.test');
 select public.invite_user('bob@example.test');
@@ -35,11 +35,14 @@ $$;
 create function pg_temp.song_a() returns uuid language sql as $$ select '5a000000-0000-0000-0000-00000000000a'::uuid $$;
 
 -- Inserts song A's next version with this MIME type and playback copy key; the other copy columns are filled when the
--- key is (`with_md5` false leaves pcm_md5 out), `kind` and `clipped` as given.
-create function pg_temp.add(mime text, copy_key text, kind text default 'lossless', clipped bigint default 0, md5 text default repeat('a', 32), with_md5 boolean default true)
+-- key is (`with_md5` false leaves pcm_md5 out), `kind` and `clipped` as given. The AIFF's own format (#227) defaults to
+-- one that fits the kind (16-bit integer for lossless, 32-bit float for a preview); `fmt` 'none' leaves it out.
+create function pg_temp.add(mime text, copy_key text, kind text default 'lossless', clipped bigint default 0, md5 text default repeat('a', 32), with_md5 boolean default true,
+  fmt text default null, bits int default null)
 returns void language sql as $$
   insert into public.mix_versions (song_id, version_number, object_key, original_filename, mime_type, size_bytes,
-    playback_object_key, playback_size_bytes, playback_sha256, pcm_md5, playback_kind, playback_clipped_samples)
+    playback_object_key, playback_size_bytes, playback_sha256, pcm_md5, playback_kind, playback_clipped_samples,
+    source_sample_format, source_bits)
   select pg_temp.song_a(), pg_temp.next_number(pg_temp.song_a()),
          pg_temp.folder(pg_temp.song_a()) || 'v' || pg_temp.next_number(pg_temp.song_a()) || '-' || gen_random_uuid() || '.aiff',
          'a.aiff', mime, 10,
@@ -48,7 +51,11 @@ returns void language sql as $$
          case when copy_key is null then null else repeat('b', 64) end,
          case when copy_key is null or not with_md5 then null else md5 end,
          case when copy_key is null then null else kind end,
-         case when copy_key is null then null else clipped end;
+         case when copy_key is null then null else clipped end,
+         case when fmt = 'none' or (copy_key is null and fmt is null) then null
+              else coalesce(fmt, case when kind = 'preview_24bit' then 'float' else 'int' end) end,
+         case when fmt = 'none' or (copy_key is null and fmt is null) then null
+              else coalesce(bits, case when kind = 'preview_24bit' then 32 else 16 end) end;
 $$;
 -- The key this version's copy must have: song A's folder, its next number.
 create function pg_temp.good_key() returns text language sql as $$
@@ -76,6 +83,30 @@ select throws_ok($$ select pg_temp.add('audio/aiff', pg_temp.good_key(), 'previe
 select throws_ok($$ select pg_temp.add('audio/aiff', pg_temp.good_key(), 'lossy') $$, '23514', null, 'an unknown kind is refused');
 select throws_ok($$ select pg_temp.add('audio/aiff', pg_temp.good_key(), md5 => upper(repeat('a', 32))) $$, '23514', null,
   'the PCM MD5 is 32 lowercase hex');
+
+-- ---------- The AIFF's own format (#227) ----------
+select lives_ok($$ select pg_temp.add('audio/aiff', pg_temp.good_key(), 'preview_24bit', 0, fmt => 'int', bits => 32) $$,
+  'a 32-bit integer AIFF''s preview');
+select lives_ok($$ select pg_temp.add('audio/aiff', pg_temp.good_key(), 'lossless', fmt => 'int', bits => 24) $$,
+  'a 24-bit AIFF is lossless');
+select throws_ok($$ select pg_temp.add('audio/aiff', pg_temp.good_key(), fmt => 'none') $$, '23514', null,
+  'a new AIFF without its format is refused');
+select throws_ok($$ select pg_temp.add('audio/wav', null, fmt => 'int', bits => 16) $$, '23514', null,
+  'a WAV with an AIFF format is refused');
+select throws_ok($$ select pg_temp.add('audio/aiff', pg_temp.good_key(), 'lossless', fmt => 'float', bits => 32) $$, '23514', null,
+  'a float AIFF can''t be called lossless');
+select throws_ok($$ select pg_temp.add('audio/aiff', pg_temp.good_key(), 'lossless', fmt => 'int', bits => 32) $$, '23514', null,
+  'nor a 32-bit integer one');
+select throws_ok($$ select pg_temp.add('audio/aiff', pg_temp.good_key(), 'preview_24bit', fmt => 'int', bits => 24) $$, '23514', null,
+  'a 24-bit integer AIFF can''t be called a preview');
+select throws_ok($$ select pg_temp.add('audio/aiff', pg_temp.good_key(), 'preview_24bit', fmt => 'float', bits => 16) $$, '23514', null,
+  'float is 32 or 64 bits');
+select throws_ok($$ select pg_temp.add('audio/aiff', pg_temp.good_key(), 'preview_24bit', fmt => 'double', bits => 64) $$, '23514', null,
+  'the format is int or float');
+select throws_ok($$ update public.mix_versions set source_bits = 64 where source_sample_format = 'float' $$,
+  '42501', null, 'a member can''t change the format after upload');
+select is((select convalidated from pg_constraint where conname = 'mix_versions_source_format_with_copy'), false,
+  'NOT VALID: AIFFs saved before #227 keep no format');
 
 -- ---------- The copy sits in its own version's folder ----------
 select throws_ok($$ select pg_temp.add('audio/aiff',

@@ -1816,3 +1816,20 @@ story template. Left out: #295 data saver, #226 facelift, #190, #191.
   (the app can't tell a phone from a narrow window).
 - **Not verified:** Firefox, Safari and the iPhone (Ryan, on the preview); deleting an AIFF version removes the copy
   (unit-tested `deletableKeys`, no E2E).
+
+### 2026-11-30: #227 what's-playing label
+- **Asked (Ryan):** "Go" on #227: mockup A (a tag after the version line: Lossless, 24-bit preview or the codec) plus
+  tooltips, approved 2026-11-29.
+- **Built:** `playback-label-rules.ts` (the label and tooltip text from `mime_type`, and for an AIFF its copy's
+  `playback_kind`), a new `Tooltip` component (menu look; 300 ms hover, keyboard focus or tap; Esc, tap elsewhere or
+  blur closes; `aria-describedby`), `tagClasses()` on `Tag`, and the studio's clip note under the loudness line. A
+  phone drops the file size from the version line to keep room for the tag (as in the mockup).
+- **AI got wrong:** the mockup's tooltip says "32-bit float", but the database only stored `preview_24bit`, which can't
+  tell float from 32-bit integer. Asked Ryan (decision card): he chose storing the format over saying "above 24 bits".
+- **Decided:** migration `20261130020000_aiff_source_format` adds `source_sample_format` (int/float) and `source_bits`,
+  read from the AIFF's header in the Worker and checked by finishUpload and by CHECKs against `playback_kind`. The
+  all-or-none CHECK is NOT VALID, so AIFFs saved before keep none and say "above 24 bits" (ADR 0021 changelog). The
+  tag labels the picked version, like the version line beside it, not the one still audible mid-switch.
+- **Checked:** pgTAP fails 3 tests with the kind CHECK dropped (more with all-or-none dropped too); E2E on the upload,
+  AIFF, format, loudness-match, versions, project-page and client-share specs (60 passed).
+- **Not verified:** Safari, Firefox and a real phone's tap (Playwright's Chromium only).
