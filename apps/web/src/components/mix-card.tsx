@@ -18,6 +18,7 @@ export function MixCard({
   comments,
   commenter,
   postVariant,
+  commentsOff,
   between,
   actions,
   startMs,
@@ -33,6 +34,8 @@ export function MixCard({
   comments: Record<string, CommentRow[]>;
   commenter: Commenter;
   postVariant: "primary" | "secondary";
+  /** The client's link has comments off (#230): no composer, and their own comments are read only. */
+  commentsOff?: boolean;
   /** Rendered between the player and the comments (the client's track sheet, #20). */
   between?: React.ReactNode;
   /** Studio only: a single's Upload and ⋯ menu in the player (#246). */
@@ -94,6 +97,7 @@ export function MixCard({
       comments={comments}
       commenter={commenter}
       postVariant={postVariant}
+      commentsOff={commentsOff}
       between={between}
       actions={actions}
       startMs={startMs}

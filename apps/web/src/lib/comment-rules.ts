@@ -97,12 +97,15 @@ export function isUuid(s: string): boolean {
  * only on a version other than the current one, where it means "fixed in a later version"; on the current version
  * nobody has had a chance to act on it yet. Reopen (`resolve` on a resolved comment) stays wherever the author or the
  * studio may resolve. Display only: the database still lets the author resolve anywhere (ADR 0013).
+ *
+ * Comments off (#230, `closed`): a client's comments are read only, so a client gets nothing; the studio is unaffected.
  */
 export function commentActions(
   c: Pick<CommentRow, "author_user_id" | "resolved_at">,
-  viewer: { id: string | null; moderator: boolean },
+  viewer: { id: string | null; moderator: boolean; closed?: boolean },
   onCurrentVersion: boolean,
 ): { edit: boolean; resolve: boolean; delete: boolean } {
+  if (viewer.closed && !viewer.moderator) return { edit: false, resolve: false, delete: false };
   const mine = viewer.id !== null && c.author_user_id === viewer.id;
   const may = mine || viewer.moderator;
   const resolved = c.resolved_at !== null;

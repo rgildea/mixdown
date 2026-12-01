@@ -124,8 +124,10 @@ select is((select count(*)::int from public.project_access), 1, 'the studio sees
 -- ---------- Revoking cuts off everyone who used the link ----------
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 update public.share_links set revoked_at = now() where project_id = '5a000000-0000-0000-0000-00000000000a';
-select throws_ok($$ update public.share_links set revoked_at = null where project_id = '5a000000-0000-0000-0000-00000000000a' $$,
-  '42501', null, 'revoking is final: a member cannot un-revoke a link');
+-- A revoked link can't be updated at all (#230's update policy covers active links only), so un-revoking changes nothing.
+update public.share_links set revoked_at = null where project_id = '5a000000-0000-0000-0000-00000000000a';
+select is((select bool_and(revoked_at is not null) from public.share_links where project_id = '5a000000-0000-0000-0000-00000000000a'),
+  true, 'revoking is final: a member cannot un-revoke a link');
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select is(pg_temp.carol_sees_alice_song(), 0, 'after revoking, the client loses access');
 select is((select count(*)::int from public.mix_versions), 0, '…including to the mix versions');

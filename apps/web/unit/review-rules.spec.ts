@@ -113,6 +113,11 @@ test("comment count phrases", () => {
   );
 });
 
+test("reasonMissing with comments off points at the note only (#230)", () => {
+  expect(reasonMissing("Overpass", true)).toBe("Say what should change in the note to the studio.");
+  expect(reasonMissing("Overpass", false)).toBe(reasonMissing("Overpass"));
+});
+
 test("songIds: the song ids in a refusal's detail, else undefined", () => {
   expect(songIds(`${S1},${S2}`)).toEqual([S1, S2]);
   expect(songIds(S1)).toEqual([S1]);

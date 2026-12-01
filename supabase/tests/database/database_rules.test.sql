@@ -29,6 +29,7 @@ insert into documented_functions values
   ('private.after_versions_deleted()'),
   ('private.append_song_position()'),
   ('private.can_access_song(sid uuid)'),
+  ('private.can_comment_on_song(sid uuid)'),
   ('private.claim_version_number()'),
   ('private.create_project_studio_notes()'),
   ('private.default_version_name()'),
@@ -52,6 +53,7 @@ insert into documented_functions values
   ('private.recompute_approved_version(sid uuid)'),
   ('private.recorder_label(p_recorded_by uuid, p_member boolean)'),
   ('private.review_action_file_sha256()'),
+  ('private.stamp_client_message()'),
   ('private.stamp_comment_author()'),
   ('private.start_version_counter()'),
   ('private.touch_updated_at()'),
@@ -71,6 +73,7 @@ insert into documented_functions values
   ('public.reopen_comment(comment_id uuid)'),
   ('public.reorder_tracks(project_id uuid, song_ids uuid[])'),
   ('public.reorder_versions(song_id uuid, version_ids uuid[])'),
+  ('public.review_link_settings(p_project_id uuid)'),
   ('public.resolve_comment(comment_id uuid)'),
   ('public.share_link_studio_name(link_token text)'),
   ('public.submit_review(p_project_id uuid, p_verdicts jsonb, p_note text, p_display_name text)'),
@@ -90,6 +93,7 @@ insert into documented_triggers values
   ('public.review_actions', 'review_actions_file_sha256'),
   ('public.review_actions', 'review_actions_forget_approval'),
   ('public.review_submissions', 'review_submissions_enqueue_email'),
+  ('public.share_links', 'share_links_stamp_client_message'),
   ('public.songs', 'songs_append_position'),
   ('public.songs', 'songs_start_version_counter');
 

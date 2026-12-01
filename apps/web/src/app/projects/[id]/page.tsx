@@ -63,7 +63,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   // The project's active share link, if any (readable only by studio members, via RLS). #20: one link per project.
   const { data: link, error: linkError } = await supabase
     .from("share_links")
-    .select("token")
+    .select("id, token, client_message, clients_can_comment")
     .eq("project_id", project.id)
     .is("revoked_at", null)
     .maybeSingle();
@@ -343,7 +343,14 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           t.mix_versions.length > 0 ? <ManageVersionsDialog key={t.id} songId={t.id} title={t.title} {...managedVersions(t)} /> : null,
         )}
 
-        <SharePanel projectId={project.id} projectTitle={project.title} url={shareUrl} />
+        <SharePanel
+          projectId={project.id}
+          projectTitle={project.title}
+          url={shareUrl}
+          linkId={link?.id ?? null}
+          message={link?.client_message ?? null}
+          clientsCanComment={link?.clients_can_comment ?? true}
+        />
 
         <ArchiveProject projectId={project.id} archived={project.archived_at !== null} />
         <DeleteProject

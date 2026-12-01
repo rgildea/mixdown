@@ -40,6 +40,14 @@ export async function POST(request: NextRequest) {
   if (error) {
     // 42501: RLS refused (no access, or the link was revoked). 23503: the version isn't this song's.
     if (error.code === "42501" || error.code === "23503") {
+      // Comments off for the link (#230): the client can still read the project, so say so rather than "ended".
+      const { data: song } = await supabase.from("songs").select("project_id").eq("id", c.songId).maybeSingle();
+      const { data: link } = song
+        ? await supabase.rpc("review_link_settings", { p_project_id: song.project_id }).maybeSingle()
+        : { data: null };
+      if (link?.clients_can_comment === false) {
+        return json({ ok: false, error: "Comments are off for this link. To ask for changes, use the note in your review." }, 403);
+      }
       return json({ ok: false, error: "You can't comment on this mix any more. Ask the engineer for a new link." }, 403);
     }
     console.error("POST /api/comments:", error.code, error.message);

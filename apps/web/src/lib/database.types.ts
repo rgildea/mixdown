@@ -191,14 +191,14 @@ isOneToOne: false
                   ]
                 },"share_links": {
                   Row: {
-                    "created_at": string,"created_by": string,"expires_at": string | null,"id": string,"project_id": string,"revoked_at": string | null,"token": string
+                    "client_message": string | null,"client_message_from": string | null,"clients_can_comment": boolean,"created_at": string,"created_by": string,"expires_at": string | null,"id": string,"project_id": string,"revoked_at": string | null,"token": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string,"expires_at"?: string | null,"id"?: string,"project_id": string,"revoked_at"?: string | null,"token": string
+                    "client_message"?: string | null,"client_message_from"?: string | null,"clients_can_comment"?: boolean,"created_at"?: string,"created_by"?: string,"expires_at"?: string | null,"id"?: string,"project_id": string,"revoked_at"?: string | null,"token": string
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string,"expires_at"?: string | null,"id"?: string,"project_id"?: string,"revoked_at"?: string | null,"token"?: string
+                    "client_message"?: string | null,"client_message_from"?: string | null,"clients_can_comment"?: boolean,"created_at"?: string,"created_by"?: string,"expires_at"?: string | null,"id"?: string,"project_id"?: string,"revoked_at"?: string | null,"token"?: string
                   }
                   Relationships: [
                     {
@@ -413,6 +413,11 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"review_link_settings":
+{ Args: { "p_project_id": string }; Returns: {
+              "client_message": string,"client_message_from": string,"clients_can_comment": boolean
+            }[]
+                           },
 "share_link_studio_name":
 { Args: { "link_token": string }; Returns: string
                            },
