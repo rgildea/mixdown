@@ -2168,6 +2168,6 @@ pass 1 (#80, #230, #102, #235, #92) with the ADR and deep dives alongside, #80, 
 - **Decided:** FSL-1.1-MIT (`LICENSE.md`, `license` in both `package.json`s, README section). Third-party licenses are
   compatible: npm deps are MIT/Apache/BSD/ISC, sharp's libvips is LGPL (an optional prebuilt binary, not vendored),
   caniuse-lite data is CC-BY-4.0 (build only), the vendored libflac is MIT with its own `LICENSE.txt`, fonts are OFL.
-  `claude.yml` now only runs for OWNER/MEMBER/COLLABORATOR, since it uses the Claude token and anyone can comment on a
-  public repo. History scan was pattern-based (gitleaks download was blocked in the session): only local-dev demo keys
+  `claude.yml` now only runs for OWNER/MEMBER/COLLABORATOR, and only on threads one of them (or the bug-fixer bot)
+  opened, since it uses the Claude token and an outsider's issue text would become the prompt (Claude review low). History scan was pattern-based (gitleaks download was blocked in the session): only local-dev demo keys
   and test values found, no personal emails or client details. Interaction limits and the visibility flip are RG's.
