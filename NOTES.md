@@ -2067,3 +2067,14 @@ open questions are in #330. Left out: #187 (needs an ADR), #21, #134, #247.
   migration, no ADR.
 - **Gotcha:** an aborted AIFF playback copy never settles, so a cancelled upload's wait is raced against a stop signal.
 - **Not verified:** Delete track… during an upload (no E2E), Safari/Firefox, a real phone.
+
+### #338 Up to 3 uploads at once (2026-12-01)
+- **Asked:** Ryan pulled #338 into Sprint 8 alongside #344: several files upload up to 3 at a time instead of one by one.
+- **Built:** `startUploads` + `MAX_UPLOADS_AT_ONCE` in `track-file-rules.ts` (unit tests); the project page's drop
+  queue (`track-uploads.tsx`) and New project's `UploadQueue` start up to 3 in track order, and each one that ends starts
+  the next. Layout unchanged (no mockup). E2E holds storage PUTs to prove the cap, then releases them: one version each.
+- **AI got wrong:** the #328 retry test failed "the 2nd PUT", which is no longer a fixed file with 3 at once; it now
+  fails the file by its size. Running a `*.serial.spec.ts` without `--project serial --no-deps` runs every chromium
+  test first (its dependency), which looked like a hang.
+- **Not verified:** main-thread gaps with 3 large files (the waveform serial test uploads one: 43 ms), Safari/Firefox,
+  a real phone.
