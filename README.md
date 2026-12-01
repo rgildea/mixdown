@@ -95,3 +95,13 @@ Supabase preview branch, so its migrations are tested before merge ([#11](../../
 | `docs/adr/` | Architecture decision records |
 | `PROJECT.md`, `AGENTS.md`, `CLAUDE.md` | Project doc; AI-agent rules (tool-neutral); Claude Code entry point |
 | `NOTES.md` | Log of how I worked with AI tools, plus sprint check-ins |
+
+## License
+
+[FSL-1.1-MIT](LICENSE.md) (Functional Source License). You can read, run and change the code for anything except a
+competing commercial product or service. Two years after each version is published, that version is also available
+under the MIT license.
+
+Third-party code keeps its own license: npm dependencies (see `package-lock.json`), the FLAC encoder in
+`apps/web/public/vendor/libflac/` (MIT, `LICENSE.txt` beside it), and the Hanken Grotesk and JetBrains Mono fonts
+(SIL Open Font License, served by `next/font`).
