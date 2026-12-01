@@ -281,3 +281,33 @@ test("up to 3 dropped files upload at once; the 4th starts when one is done, and
   for (const t of ["Static bloom", "Paper moon", "Outro", "Coda"]) await expect(trackRows(page).filter({ hasText: t })).toContainText("v1");
   await expect(page.getByRole("button", { name: /^Upload v3 of / })).toHaveCount(0); // no track got a second version
 });
+
+test("a dropped track saved by Try again is no longer new: a later Cancel all leaves it", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, DEV);
+  await projectWith(page, `Backwash ${Date.now()}`, ["01 Headlights.wav", "02 Overpass.wav"]);
+  // The first upload to storage fails, then storage holds uploads once `hold` is set.
+  let puts = 0;
+  let hold = false;
+  await page.route(/127\.0\.0\.1:55340\//, (route) => {
+    if (route.request().method() !== "PUT") return route.continue();
+    if (++puts === 1) return route.abort();
+    return hold ? undefined : route.continue();
+  });
+  const first = await dragFiles(page, page.locator("main h1"), [audio("Static bloom.wav")]);
+  await page.locator("main h1").dispatchEvent("drop", { dataTransfer: first });
+  const bloom = trackRows(page).filter({ hasText: "Static bloom" });
+  await bloom.getByRole("button", { name: "Try again" }).click({ timeout: 30_000 });
+  await expect(bloom).toContainText("v1", { timeout: 30_000 });
+
+  hold = true;
+  const more = await dragFiles(page, page.locator("main h1"), [audio("Paper moon.wav")]);
+  await page.locator("main h1").dispatchEvent("drop", { dataTransfer: more });
+  const pending = page.getByTestId("pending-uploads");
+  await expect(pending).toContainText("Adding 1 track", { timeout: 15_000 });
+  await pending.getByRole("button", { name: "Cancel all" }).click();
+  await expect(page.getByText("Cancelled 1 upload and removed its track.")).toBeVisible();
+  await page.reload();
+  expect(await rowTitles(page)).toEqual(["Headlights", "Overpass", "Static bloom"]);
+  await expect(bloom).toContainText("v1");
+});

@@ -117,10 +117,15 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     return e.u;
   }
 
-  /** Uploads `file` to the track; false at once if the upload is cancelled meanwhile. */
-  function upload(songId: string, file: File) {
+  /**
+   * Uploads `file` to the track; false at once if the upload is cancelled meanwhile. Once a mix is saved the track is no
+   * longer a new one, whichever way it got there (the queue, Try again, Upload mix), so Cancel all never deletes it.
+   */
+  async function upload(songId: string, file: File) {
     const stopped = new Promise<false>((resolve) => stops.current.set(songId, () => resolve(false)));
-    return Promise.race([uploaderFor(songId).upload(songId, file), stopped]).finally(() => stops.current.delete(songId));
+    const ok = await Promise.race([uploaderFor(songId).upload(songId, file), stopped]).finally(() => stops.current.delete(songId));
+    if (ok) fresh.current.delete(songId);
+    return ok;
   }
 
   /** Takes the track out of the queue and stops its upload; a later upload to it starts afresh. */
@@ -229,7 +234,6 @@ export function TrackUploads({ children }: { children: ReactNode }) {
       void upload(songId, file)
         .then((ok) => {
           if (!ok || !mounted.current) return;
-          fresh.current.delete(songId);
           patch(songId, IDLE);
           router.refresh();
         })
