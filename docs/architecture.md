@@ -93,7 +93,8 @@ When a rule lives in both, the database is the real one and the TypeScript copy 
 by rule: [database.md, "Where does this rule live?"](database.md#where-does-this-rule-live).
 
 **Hidden wiring between components.** Posting a comment or switching a version doesn't re-render the page (#72), so
-four parts of the page tell each other through `window` events. Search for the constant to find every sender and
+four parts of the page tell each other through `window` events. [ADR 0022](adr/0022-server-actions-refresh-and-app-wide-uploads.md) (accepted
+2026-12-01) replaces them with Server Actions that re-render the page; #350 does that, so this table goes then. Search for the constant to find every sender and
 listener:
 
 | Event | Sent when | Heard by |

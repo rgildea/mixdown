@@ -1,6 +1,7 @@
 # 0022. Changes re-render the page from the server; uploads live in the /projects layout
 
-- Status: Proposed
+- Status: Accepted
+- Decided by: Ryan (2026-12-01)
 - Date: 2026-12-01
 - Spike: #339, [write-up](../spikes/2026-12-01-client-state/README.md)
 
@@ -64,3 +65,4 @@ This reverses #72's rule ("anything on a page with a playing mix goes through fe
 |---|---|---|
 | 2026-12-01 | Created (Proposed) from spike #339. | Ryan asked whether a different model would make the code simpler (#339, epic #354). |
 | 2026-12-01 | Decision 1: actions keep the routes' session, validation, RLS and tamper tests. | Claude review of PR #367 (low): "the plumbing goes" could be read as dropping auth checks. |
+| 2026-12-01 | Accepted. | Ryan approved after reading the spike (PR #367). Built by #350, #351 and #365. |
