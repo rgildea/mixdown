@@ -2161,6 +2161,17 @@ pass 1 (#80, #230, #102, #235, #92) with the ADR and deep dives alongside, #80, 
   raised it.
 - **Decided:** the check-in above.
 
+### #326 License and pre-public checklist (2026-12-01)
+- **Asked:** which license fits; then (Sprint 9) add it and do the pre-public checks an agent can do before RG makes the
+  repo public again.
+- **AI got wrong:** the first draft of the story said the repo was public; it went private on 2026-11-25.
+- **Decided:** FSL-1.1-MIT (`LICENSE.md`, `license` in both `package.json`s, README section). Third-party licenses are
+  compatible: npm deps are MIT/Apache/BSD/ISC, sharp's libvips is LGPL (an optional prebuilt binary, not vendored),
+  caniuse-lite data is CC-BY-4.0 (build only), the vendored libflac is MIT with its own `LICENSE.txt`, fonts are OFL.
+  `claude.yml` now only runs for OWNER/MEMBER/COLLABORATOR, and only on threads one of them (or the bug-fixer bot)
+  opened, since it uses the Claude token and an outsider's issue text would become the prompt (Claude review low). History scan was pattern-based (gitleaks download was blocked in the session): only local-dev demo keys
+  and test values found, no personal emails or client details. Interaction limits and the visibility flip are RG's.
+
 ### Spike #339 Simpler client state and uploads across navigation (2026-12-01)
 - **Asked (RG):** would an SPA or newer Next.js features make the code simpler? Decide it as sprint deep-dive work, not
   in chat. Main criterion: code an average full-stack developer can follow and explain.
