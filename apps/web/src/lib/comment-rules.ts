@@ -134,3 +134,81 @@ export function byTimeline(a: CommentRow, b: CommentRow): number {
   }
   return a.created_at.localeCompare(b.created_at);
 }
+
+/**
+ * The comment list's three views (#102, mockup A): the version in the player (today's list), every version grouped by
+ * version, and every unresolved comment on any version (the to-do list before the next upload or approving).
+ */
+export type CommentView = "version" | "all" | "open";
+
+/** A version as the views need it: its id, number and the picker's order (#248). */
+export type ViewVersion = { id: string; version_number: number; position: number };
+
+/** The picker's order (#142, #248), as `pickerOrder` in version-rules (which imports this module, so not from there). */
+function newestFirst<V extends ViewVersion>(versions: readonly V[]): V[] {
+  return versions.toSorted((a, b) => b.position - a.position || b.version_number - a.version_number);
+}
+
+const isOpen = (c: CommentRow) => c.resolved_at === null;
+
+/**
+ * The switch's counts: every comment on the version in the player, every comment on the track, the unresolved ones.
+ * Only `versions`' comments, as the lists show.
+ */
+export function commentViewCounts(
+  byVersion: Readonly<Record<string, readonly CommentRow[]>>,
+  versions: readonly ViewVersion[],
+  versionId: string,
+): Record<CommentView, number> {
+  const all = versions.flatMap((v) => byVersion[v.id] ?? []);
+  const listed = versions.some((v) => v.id === versionId);
+  return { version: listed ? (byVersion[versionId]?.length ?? 0) : 0, all: all.length, open: all.filter(isOpen).length };
+}
+
+/**
+ * All versions: one group per version that has a comment to show, in the picker's order (newest first), each in
+ * timeline order. `showResolved` off drops resolved comments, and a group left empty. Comments on a version not in
+ * `versions` (deleted meanwhile) are left out.
+ */
+export function commentGroups<V extends ViewVersion>(
+  byVersion: Readonly<Record<string, readonly CommentRow[]>>,
+  versions: readonly V[],
+  showResolved: boolean,
+): { version: V; comments: CommentRow[] }[] {
+  return newestFirst(versions).flatMap((version) => {
+    const comments = (byVersion[version.id] ?? []).filter((c) => showResolved || isOpen(c)).toSorted(byTimeline);
+    return comments.length ? [{ version, comments }] : [];
+  });
+}
+
+/**
+ * Open: every unresolved comment, newest version first, then in timeline order, each with its version. `keep` holds
+ * comments resolved from this view a moment ago, which stay (with Undo) until they fade out.
+ */
+export function openComments<V extends ViewVersion>(
+  byVersion: Readonly<Record<string, readonly CommentRow[]>>,
+  versions: readonly V[],
+  keep: ReadonlySet<string> = new Set(),
+): { version: V; comment: CommentRow }[] {
+  return commentGroups(byVersion, versions, true).flatMap(({ version, comments }) =>
+    comments.filter((c) => isOpen(c) || keep.has(c.id)).map((comment) => ({ version, comment })),
+  );
+}
+
+/**
+ * This version empty while other versions have comments (mockup 102-empty): "See 5 on earlier versions" ("other"
+ * when any of them is on a later version than the one in the player; "See 1 on an earlier version" for one). Null when there's nothing elsewhere.
+ */
+export function elsewhereNote<V extends ViewVersion>(
+  byVersion: Readonly<Record<string, readonly CommentRow[]>>,
+  versions: readonly V[],
+  versionId: string,
+): string | null {
+  const here = versions.find((v) => v.id === versionId);
+  const others = versions.filter((v) => v.id !== versionId && (byVersion[v.id]?.length ?? 0) > 0);
+  const n = others.reduce((sum, v) => sum + (byVersion[v.id]?.length ?? 0), 0);
+  if (!here || n === 0) return null;
+  const earlier = others.every((v) => v.version_number < here.version_number);
+  if (n === 1) return `See 1 on ${earlier ? "an earlier" : "another"} version`;
+  return `See ${n} on ${earlier ? "earlier" : "other"} versions`;
+}

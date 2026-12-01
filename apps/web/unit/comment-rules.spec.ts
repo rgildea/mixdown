@@ -6,7 +6,11 @@ import {
   checkComment,
   checkCommentChange,
   commentActions,
+  commentGroups,
+  commentViewCounts,
+  elsewhereNote,
   formatTimecode,
+  openComments,
   isUuid,
   MAX_BODY,
   MAX_NAME,
@@ -196,4 +200,97 @@ test("commentActions: no session (null id) never matches an orphaned comment's n
       delete: false,
     });
   }
+});
+
+// #102: This version / All versions / Open.
+const vrow = (id: string, at_ms: number | null, resolved = false): CommentRow => ({
+  id,
+  at_ms,
+  body: id,
+  author_name: "J.M.",
+  author_is_studio: false,
+  author_user_id: null,
+  created_at: `2026-12-01T10:00:0${id.length % 10}Z`,
+  edited_at: null,
+  resolved_at: resolved ? "2026-12-01T11:00:00Z" : null,
+  resolved_by_name: resolved ? "R.G." : null,
+});
+const v1 = { id: "v1", version_number: 1, position: 1 };
+const v2 = { id: "v2", version_number: 2, position: 2 };
+const v3 = { id: "v3", version_number: 3, position: 3 };
+const VERSIONS = [v1, v3, v2];
+const BY_VERSION = {
+  v3: [vrow("c3b", 130_000, true), vrow("c3a", 42_000)],
+  v2: [vrow("c2c", 210_000, true), vrow("c2a", 40_000, true), vrow("c2b", 115_000)],
+  v1: [vrow("c1b", 168_000), vrow("c1a", 12_000, true)],
+};
+const ids = (cs: { id: string }[]) => cs.map((c) => c.id);
+
+test("view counts: every comment on the player's version, every comment, the open ones (mockup 102-a)", () => {
+  expect(commentViewCounts(BY_VERSION, VERSIONS, "v3")).toEqual({ version: 2, all: 7, open: 3 });
+  expect(commentViewCounts(BY_VERSION, VERSIONS, "v1")).toEqual({ version: 2, all: 7, open: 3 });
+  expect(commentViewCounts({}, VERSIONS, "v3")).toEqual({ version: 0, all: 0, open: 0 });
+  // A version that has no comments yet, and comments on a version no longer listed, count nothing.
+  expect(commentViewCounts({ ...BY_VERSION, gone: [vrow("x", 1)] }, [v3, { id: "v4", version_number: 4, position: 4 }], "v4")).toEqual({
+    version: 0,
+    all: 2,
+    open: 1,
+  });
+});
+
+test("All versions: groups newest first, each in timeline order; empty versions left out", () => {
+  const groups = commentGroups({ ...BY_VERSION, v2: [] }, VERSIONS, true);
+  expect(groups.map((g) => g.version.id)).toEqual(["v3", "v1"]);
+  expect(groups.map((g) => ids(g.comments))).toEqual([["c3a", "c3b"], ["c1a", "c1b"]]);
+});
+
+test("All versions follows the picker's order when the engineer reordered (#248)", () => {
+  const reordered = [{ ...v1, position: 9 }, v2, v3];
+  expect(commentGroups(BY_VERSION, reordered, true).map((g) => g.version.id)).toEqual(["v1", "v3", "v2"]);
+  // Same position (never stored): the higher number first.
+  expect(commentGroups(BY_VERSION, [{ ...v1, position: 5 }, { ...v2, position: 5 }], true).map((g) => g.version.id)).toEqual(["v2", "v1"]);
+});
+
+test("All versions with Show resolved off: resolved comments go, and so does a group left empty", () => {
+  const groups = commentGroups({ ...BY_VERSION, v1: [vrow("c1a", 12_000, true)] }, VERSIONS, false);
+  expect(groups.map((g) => [g.version.id, ids(g.comments)])).toEqual([
+    ["v3", ["c3a"]],
+    ["v2", ["c2b"]],
+  ]);
+});
+
+test("All versions leaves out comments on a version that's not listed (deleted meanwhile)", () => {
+  expect(commentGroups(BY_VERSION, [v2], true).map((g) => g.version.id)).toEqual(["v2"]);
+});
+
+test("Open: every unresolved comment, newest version first then by time, each with its version", () => {
+  expect(openComments(BY_VERSION, VERSIONS).map((r) => [r.version.id, r.comment.id])).toEqual([
+    ["v3", "c3a"],
+    ["v2", "c2b"],
+    ["v1", "c1b"],
+  ]);
+  expect(openComments({ v1: [vrow("a", 1, true)] }, VERSIONS)).toEqual([]);
+  // A whole-mix comment comes first in its version, as in the timeline.
+  expect(ids(openComments({ v2: [vrow("t", 5), vrow("w", null)] }, VERSIONS).map((r) => r.comment))).toEqual(["w", "t"]);
+});
+
+test("Open keeps a comment just resolved there (for Undo) in its place", () => {
+  expect(openComments(BY_VERSION, VERSIONS, new Set(["c2a"])).map((r) => r.comment.id)).toEqual(["c3a", "c2a", "c2b", "c1b"]);
+});
+
+test("This version empty: a link to the comments on other versions, if any (mockup 102-empty)", () => {
+  const v4 = { id: "v4", version_number: 4, position: 4 };
+  expect(elsewhereNote(BY_VERSION, [...VERSIONS, v4], "v4")).toBe("See 7 on earlier versions");
+  expect(elsewhereNote({ v1: [vrow("a", 1)] }, [...VERSIONS, v4], "v4")).toBe("See 1 on an earlier version");
+  // The player on an older version: some are on later ones.
+  expect(elsewhereNote({ v1: [vrow("a", 1)], v3: [vrow("b", 2)] }, VERSIONS, "v2")).toBe("See 2 on other versions");
+  expect(elsewhereNote({ v3: [vrow("b", 2)] }, VERSIONS, "v2")).toBe("See 1 on another version");
+  expect(elsewhereNote({}, VERSIONS, "v2")).toBeNull();
+  // The player's version isn't listed (deleted meanwhile): nothing to point from.
+  expect(elsewhereNote(BY_VERSION, VERSIONS, "gone")).toBeNull();
+  expect(elsewhereNote({ v2: [] }, VERSIONS, "v2")).toBeNull();
+});
+
+test("view counts: the player's version counts only while it's listed, as All versions does", () => {
+  expect(commentViewCounts({ ...BY_VERSION, gone: [vrow("x", 1)] }, VERSIONS, "gone")).toEqual({ version: 0, all: 7, open: 3 });
 });

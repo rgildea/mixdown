@@ -23,6 +23,7 @@ export function CommentItem({
   onSelect,
   onChanged,
   onDeleted,
+  versionTag,
 }: {
   c: CommentRow;
   active: boolean;
@@ -30,6 +31,8 @@ export function CommentItem({
   onSelect: () => void;
   onChanged: (row: CommentRow) => void;
   onDeleted: () => void;
+  /** The comment's version ("v2"), shown first where the list mixes versions (Open, #102). */
+  versionTag?: string;
 }) {
   const [mode, setMode] = useState<"view" | "edit" | "confirm">("view");
   const [draft, setDraft] = useState(c.body);
@@ -104,6 +107,14 @@ export function CommentItem({
       className={cx("flex flex-col gap-1 px-4 py-3 [&+&]:border-t [&+&]:border-line", active && "bg-accent-surface")}
     >
       <div className="flex flex-wrap items-baseline gap-2">
+        {versionTag && (
+          <span
+            data-testid="comment-version"
+            className="rounded-control bg-surface-raised px-[5px] py-px font-mono text-[11px] leading-4 text-subtle ring-1 ring-line ring-inset"
+          >
+            {versionTag}
+          </span>
+        )}
         {c.at_ms !== null ? (
           <button
             type="button"
