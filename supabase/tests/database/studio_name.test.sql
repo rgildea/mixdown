@@ -3,7 +3,7 @@
 -- or a guest with a live grant) and share_link_studio_name (an active link's token, anon too).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(29);
+select plan(31);
 
 -- Fixtures: engineers Alice and Bob (separate studios); Gina, a plain member of Alice's studio; anonymous clients Carol
 -- (Alice's guest) and Dave (Bob's guest).
@@ -54,6 +54,10 @@ select throws_ok($$ update public.workspaces set created_at = now() $$, '42501',
   'the owner cannot change any other column of the studio');
 select throws_ok($$ update public.workspaces set name = '   ' $$, '23514', null, 'a blank name is refused');
 select throws_ok($$ update public.workspaces set name = ' Northside' $$, '23514', null, 'an untrimmed name is refused');
+select throws_ok($$ update public.workspaces set name = U&'\00A0Northside' $$, '23514', null,
+  'a name starting with a no-break space is refused (JavaScript trim() whitespace)');
+select throws_ok($$ update public.workspaces set name = U&'Northside\FEFF' $$, '23514', null,
+  'a name ending with a byte-order mark is refused');
 select throws_ok($$ update public.workspaces set name = repeat('x', 101) $$, '23514', null, 'a name over 100 characters is refused');
 select lives_ok($$ update public.workspaces set name = repeat('x', 100) $$, 'a 100-character name is fine');
 

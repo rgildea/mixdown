@@ -15,19 +15,17 @@
 alter table public.workspaces drop constraint workspaces_name_check;
 alter table public.workspaces alter column name drop not null;
 
--- Clear the generated names (the owner's email local part + "'s studio", exactly as handle_new_user made them).
-update public.workspaces w
-set name = null
-from public.workspace_members m
-join auth.users u on u.id = m.user_id
-where m.workspace_id = w.id
-  and m.role = 'owner'
-  and w.name = coalesce(nullif(split_part(u.email, '@', 1), ''), 'My') || '''s studio';
+-- Clear the generated names: "<email local part>'s studio", as handle_new_user made them. Matched by shape, not by the
+-- owner's current email, which may have changed since. There was no way to set a name before this migration (only the
+-- dashboard), so every name of that shape is a generated one.
+update public.workspaces set name = null where name like '%''s studio';
 
--- (No leading or trailing whitespace, as private.trim_ws would trim, spelled inline: the owner's update runs this check
--- with their own rights, and they can't execute private functions.)
+-- No whitespace at either end, by JavaScript's trim() (the class mix_versions_name_length uses), so the database agrees
+-- with checkStudioName. Spelled inline: the owner's update runs this check with their own rights, and they can't execute
+-- private functions.
 alter table public.workspaces add constraint workspaces_name_check
-  check (name is null or (name !~ '^\s|\s$' and char_length(name) between 1 and 100));
+  check (name is null or (char_length(name) between 1 and 100
+    and name !~ '^[ \t\n\v\f\r   -     　﻿]' and name !~ '[ \t\n\v\f\r   -     　﻿]$'));
 
 comment on column public.workspaces.name is
   'The studio name clients see (#80). Null until the owner sets it on Profile; then trimmed, 1 to 100 characters.';
