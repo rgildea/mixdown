@@ -110,7 +110,7 @@ jobs:
     # silently keeps an old "no findings". Not when it was skipped (draft/fork) or cancelled by a newer push.
     needs: review
     if: always() && needs.review.result != 'skipped' && needs.review.result != 'cancelled'
-    # 1-vCPU runner at a third of the price: this job takes ~5 s but is billed a full minute on every push (#341).
+    # A 1-vCPU runner is enough for this ~5 s job (chosen in #341, while the repo was private and minutes were billed).
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:

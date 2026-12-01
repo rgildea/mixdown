@@ -15,7 +15,9 @@ jobs:
     # Only people with write access to the repo (owner, org members, collaborators) can start Claude, and only on an
     # issue or PR that one of them opened: the job uses CLAUDE_CODE_OAUTH_TOKEN, and once the repo is public anyone can
     # comment, and an outsider's issue or PR text would become Claude's prompt (#326). The bug-fixer's own PRs
-    # (opened by github-actions[bot], ADR 0019) count as trusted threads.
+    # (opened by github-actions[bot], ADR 0019) count as trusted threads: only RG can start the bug-fixer, after reading
+    # the issue it fixes. Claude still reads every earlier comment on the thread, so only tag @claude on a thread with
+    # no outsider comments (interaction limits keep outsiders out while they're set).
     if: |
       (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude') &&
         contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
