@@ -1,0 +1,208 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Cancel uploads mockups</title>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"><style>
+.t-dark{--background:#141311;--surface:#1b1a17;--surface-raised:#24221e;--surface-sunken:#0f0e0c;--foreground:#ece7de;--muted:#b5aea3;--subtle:#9a9388;--faint:#77716a;--line:#2b2925;--line-strong:#3d3a34;--line-active:#6b655c;--primary:#e8a54b;--on-primary:#1a1206;--accent-text:#e8a54b;--accent-surface:#2a2114;--accent-line:#5c4321;--waveform-played:#ece7de;--waveform-rest:#4a463f;--playhead:#e8a54b;--success:#9fd4b3;--success-surface:#15241b;--success-line:#2f5c42;--danger:#f08473;--danger-strong:#f7a99c;--danger-surface:#2c1714;--danger-line:#6b2e26;--ctl:#3a3833;--scrim:rgba(15,14,12,.72);--shadow:0 8px 24px rgba(0,0,0,.5)}
+.t-light{--background:#f6f3ee;--surface:#fff;--surface-raised:#fff;--surface-sunken:#ede9e2;--foreground:#1a1815;--muted:#4f4a43;--subtle:#655f56;--faint:#8a8378;--line:#e3ded5;--line-strong:#cbc4b8;--line-active:#8f887d;--primary:#e39a3b;--on-primary:#1a1206;--accent-text:#985910;--accent-surface:#fbefdc;--accent-line:#ecc78f;--waveform-played:#1a1815;--waveform-rest:#b3ab9e;--playhead:#b86e16;--success:#245a3c;--success-surface:#e6f2ea;--success-line:#a9d3b8;--danger:#b3261e;--danger-strong:#8c1d17;--danger-surface:#fbeae7;--danger-line:#eba79d;--ctl:#ece9e4;--scrim:rgba(246,243,238,.78);--shadow:0 8px 24px rgba(26,24,21,.12)}
+*{box-sizing:border-box}body{margin:0;background:#888;font-family:"Hanken Grotesk",system-ui,sans-serif;font-size:15px;line-height:22px;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column;gap:24px;padding:24px;align-items:flex-start}
+p{margin:0}
+.mono{font-family:"JetBrains Mono",monospace;font-variant-numeric:tabular-nums}
+.frame{width:880px;background:var(--background);color:var(--foreground);padding:24px 32px 32px;display:flex;flex-direction:column;gap:16px;position:relative}
+.frame.phone{width:390px;padding:20px 16px 28px}
+.label{font-size:12px;line-height:16px;font-weight:500;color:var(--subtle);border-bottom:1px solid var(--line);padding-bottom:12px;display:flex;justify-content:space-between;gap:12px}
+.label b{color:var(--foreground);font-weight:600;font-size:13px}
+.hdr{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--muted);padding-bottom:12px;border-bottom:1px solid var(--line)}
+.hdr .wm{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:600;color:var(--muted)}
+.hdr .wm i{display:inline-block;width:3px;border-radius:1px;background:var(--foreground)}.hdr .wm i.a{background:var(--primary)}
+.back{font-size:13px;color:var(--subtle)}
+.title{margin:2px 0 0;font-size:28px;line-height:34px;font-weight:600;letter-spacing:-.015em}
+.ph{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.small{font-size:13px;line-height:18px;color:var(--subtle)}
+.xs{font-size:12px;line-height:16px;color:var(--subtle)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.card{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 14px;border-radius:6px;font-size:13px;font-weight:500;white-space:nowrap;background:var(--surface);color:var(--foreground);box-shadow:inset 0 0 0 1px var(--line-strong);width:fit-content}
+.btn.primary{background:var(--primary);color:var(--on-primary);box-shadow:none}
+.btn.lg{height:44px;padding:0 20px;font-size:15px}
+.btn.sm{height:32px;padding:0 12px;font-size:12px}
+.btn.dis{opacity:.5}
+.link{color:var(--muted);font-size:13px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--line-active);white-space:nowrap}
+.note{font-size:13px;line-height:18px;color:var(--subtle);border-left:2px solid var(--line-strong);padding-left:10px}
+.note b{color:var(--foreground);font-weight:500}
+.caption{font-size:12px;line-height:17px;color:var(--subtle);border-top:1px dashed var(--line);padding-top:10px}
+.caption b{color:var(--foreground);font-weight:500}
+.err{color:var(--danger);font-size:13px;line-height:18px}
+.fl{display:flex;flex-direction:column;gap:4px}.fl>label{font-size:15px;font-weight:500}.fl>label .o{font-weight:400;color:var(--subtle)}
+.input{height:36px;border:1px solid var(--line-strong);border-radius:6px;padding:0 12px;display:flex;align-items:center;font-size:15px;background:var(--surface);min-width:0;white-space:nowrap;overflow:hidden}
+.input.empty{color:var(--faint)}
+.input.focus{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary)}
+.hint{font-size:12px;line-height:16px;color:var(--subtle)}
+.hint .src{color:var(--muted)}
+.dz{border:1px dashed var(--line-active);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:8px;background:var(--surface)}
+.pick{display:flex;align-items:center;gap:12px;font-size:13px;color:var(--muted);flex-wrap:wrap}
+.pick .b{height:36px;display:inline-flex;align-items:center;padding:0 16px;border-radius:6px;background:var(--surface-raised);box-shadow:inset 0 0 0 1px var(--line-strong);color:var(--foreground);font-weight:500;font-size:13px}
+.prog{height:6px;border-radius:2px;background:var(--line);overflow:hidden}.prog i{display:block;height:100%;background:var(--primary)}
+.tag{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px;border-radius:6px;font-size:12px;line-height:16px;font-weight:500;white-space:nowrap;background:var(--surface-raised);color:var(--subtle);box-shadow:inset 0 0 0 1px var(--line)}
+.ok{display:inline-flex;height:20px;align-items:center;padding:0 6px;border-radius:6px;font-size:12px;font-weight:500;background:var(--success-surface);color:var(--success);box-shadow:inset 0 0 0 1px var(--success-line)}
+.bad{display:inline-flex;height:20px;align-items:center;padding:0 6px;border-radius:6px;font-size:12px;font-weight:500;background:var(--danger-surface);color:var(--danger);box-shadow:inset 0 0 0 1px var(--danger-line)}
+.rev{display:inline-flex;height:20px;align-items:center;padding:0 6px;border-radius:6px;font-size:12px;font-weight:500;background:var(--surface-raised);color:var(--subtle);box-shadow:inset 0 0 0 1px var(--line)}
+.alert{padding:10px 14px;border-radius:6px;font-size:13px;line-height:18px;background:var(--surface-sunken);color:var(--muted);box-shadow:inset 0 0 0 1px var(--line-strong)}
+.alert.danger{background:var(--danger-surface);color:var(--danger-strong);box-shadow:inset 0 0 0 1px var(--danger-line)}
+.alert b{font-weight:500;color:var(--foreground)}.alert.danger b{color:var(--danger-strong)}
+.fn{font-family:"JetBrains Mono",monospace;font-size:12px;line-height:16px;color:var(--faint)}
+/* tables */
+.tbl{border:1px solid var(--line);border-radius:10px;background:var(--surface);overflow:hidden;position:relative}
+.th,.tr{display:grid;gap:12px;padding:10px 16px;align-items:center}
+.th{background:var(--surface-sunken);font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.08em;color:var(--subtle)}
+.tr{border-top:1px solid var(--line);font-size:13px;padding:12px 16px;position:relative}
+.tr .t{font-size:15px;font-weight:500}
+.tr .n{font-family:"JetBrains Mono",monospace;color:var(--subtle);font-size:13px}
+.tr.sel{background:var(--accent-surface);box-shadow:inset 3px 0 0 var(--primary)}
+.grip{color:var(--faint);font-size:14px;letter-spacing:-3px;cursor:grab;user-select:none}
+.x{color:var(--faint);font-size:16px;text-align:center}
+.g-home{grid-template-columns:44px 1fr 80px 130px}
+.g-sheet{grid-template-columns:36px 1fr 56px 170px 40px 112px 24px}
+.g-new{grid-template-columns:16px 28px 1fr 24px}
+.g-up{grid-template-columns:28px 1fr 300px}
+.meter{display:flex;align-items:flex-end;gap:2px;height:16px}.meter i{width:3px;background:var(--line-active);border-radius:1px}
+/* drag states */
+.over{position:absolute;inset:0;background:var(--scrim);z-index:5;display:flex;align-items:center;justify-content:center;padding:24px}
+.drop{border:2px dashed var(--primary);border-radius:12px;background:color-mix(in srgb,var(--accent-surface) 88%,transparent);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;color:var(--foreground)}
+.drop .h{font-size:18px;line-height:26px;font-weight:600}
+.drop .s{font-size:13px;color:var(--muted)}
+.dropicon{width:36px;height:36px;border-radius:999px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--accent-line);display:flex;align-items:center;justify-content:center;color:var(--accent-text)}
+.cursor{position:absolute;z-index:9;display:flex;align-items:flex-start;gap:2px;pointer-events:none}
+.cursor .badge{margin-top:14px;background:var(--surface-raised);border:1px solid var(--line-strong);border-radius:6px;padding:3px 8px;font-size:12px;line-height:16px;box-shadow:var(--shadow);white-space:nowrap;color:var(--foreground)}
+.cursor .badge.no{border-color:var(--danger-line);color:var(--danger)}
+.strip{border:1px dashed var(--line-active);border-radius:10px;padding:14px 16px;display:flex;align-items:center;gap:12px;font-size:13px;color:var(--muted);background:var(--surface)}
+.strip.hot{border:2px dashed var(--primary);background:var(--accent-surface);color:var(--foreground);padding:13px 15px}
+.pageout{position:absolute;inset:8px;border:2px dashed var(--line-active);border-radius:14px;pointer-events:none;z-index:3}
+.pageout.hot{border-color:var(--primary)}
+.rowdrop{outline:2px dashed var(--primary);outline-offset:-2px;background:var(--accent-surface)!important}
+.rowlabel{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:6px;font-size:12px;font-weight:500;background:var(--primary);color:var(--on-primary);white-space:nowrap}
+.rowlabel.no{background:var(--danger-surface);color:var(--danger-strong);box-shadow:inset 0 0 0 1px var(--danger-line)}
+.endslot{border-top:1px dashed var(--line-active);padding:12px 16px;display:flex;align-items:center;gap:10px;font-size:13px;color:var(--subtle)}
+.endslot.hot{border:2px dashed var(--primary);background:var(--accent-surface);color:var(--foreground);padding:11px 15px}
+/* tags */
+.tags{background:var(--surface-sunken);border-radius:6px;padding:10px 12px;display:grid;grid-template-columns:110px 1fr;gap:4px 12px;font-size:13px;line-height:18px}
+.tags dt{color:var(--subtle);font-size:12px}
+.tags dd{margin:0;color:var(--foreground);overflow-wrap:anywhere}
+.tags .m{font-family:"JetBrains Mono",monospace;font-size:12px}
+.disc{font-family:"Hanken Grotesk",system-ui,sans-serif;font-size:12px;color:var(--muted);display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.disc .c{display:inline-block;width:10px;color:var(--subtle)}
+.from{font-family:"Hanken Grotesk",system-ui,sans-serif;display:inline-flex;align-items:center;height:18px;padding:0 5px;border-radius:4px;font-size:11px;font-weight:500;color:var(--subtle);box-shadow:inset 0 0 0 1px var(--line);background:var(--surface-raised);white-space:nowrap;vertical-align:1px}
+.pop{position:absolute;z-index:6;width:320px;background:var(--surface-raised);border:1px solid var(--line-strong);border-radius:10px;box-shadow:var(--shadow);padding:12px;display:flex;flex-direction:column;gap:8px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.spin{width:12px;height:12px;border-radius:999px;border:2px solid var(--line-strong);border-top-color:var(--primary);display:inline-block}
+.stat{display:flex;flex-direction:column;gap:4px;font-size:12px;line-height:16px;color:var(--subtle)}
+.stat .l{display:flex;justify-content:space-between;gap:8px}
+</style></head><body>
+<script>
+const ICON_UP = '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 10V2.5M3.8 5.6L7 2.4l3.2 3.2M2 12h10" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const ICON_UP_L = '<svg width="18" height="18" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 10V2.5M3.8 5.6L7 2.4l3.2 3.2M2 12h10" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const CURSOR = '<svg width="16" height="22" viewBox="0 0 16 22"><path d="M1 1v17l4.5-4 3 7 2.6-1.1-3-6.9H14z" fill="#fff" stroke="#000" stroke-width="1.2" stroke-linejoin="round"/></svg>';
+const CHECK = '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 7.5l3 3 6-7" stroke="var(--success)" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const WARN = '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8l6.6 12H1.4z" fill="none" stroke="var(--danger)" stroke-width="1.4" stroke-linejoin="round"/><path d="M8 6.2v3.6" stroke="var(--danger)" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="11.8" r=".85" fill="var(--danger)"/></svg>';
+const here = (html) => document.currentScript.insertAdjacentHTML("afterend", html);
+const hdr = (phone) => `<div class="hdr"><span class="wm"><span style="display:flex;gap:2px;align-items:center"><i style="height:10px"></i><i style="height:18px"></i><i class="a" style="height:14px"></i><i style="height:8px"></i></span>Mixdown</span>${phone ? '<span>☰</span>' : '<span style="display:flex;gap:16px"><span>Profile</span><span class="mono">rg@studio.test</span><span class="link">Sign out</span></span>'}</div>`;
+const meter = (hs) => `<span class="meter">${hs.map((h) => `<i style="height:${h}px"></i>`).join("")}</span>`;
+// opts: drop (row index being dragged over), n (file count), end (html after the rows)
+function home(opts = {}) {
+  const rows = [["Night drive", "The Lanterns", 4, "Nov 29", [10, 16, 12, 6]], ["Gold leaf", "Mira Sol", 1, "Nov 28", [8]], ["Harbour lights", "Low Tide Club", 2, "Nov 26", [12, 16]], ["Undertow", "", 1, "Nov 20", [6]]];
+  return `<div class="tbl"><div class="th g-home"><span></span><span>PROJECT</span><span>TRACKS</span><span>UPDATED</span></div>${rows.map(([t, a, n, d, m], i) => `<div class="tr g-home${opts.drop === i ? " rowdrop" : ""}"><span>${meter(m)}</span><span><span class="t">${t}</span>${a ? `<br><span class="small">${a}</span>` : ""}</span><span class="n">${n}</span>${opts.drop === i ? `<span class="rowlabel" style="justify-self:end">${ICON_UP} Add ${opts.n} ${opts.n === 1 ? "track" : "tracks"}</span>` : `<span class="small">${d}</span>`}</div>`).join("")}${opts.end || ""}</div>`;
+}
+// The project page's track sheet. opts: sel (index), drop (index), no (index refused), extra rows html, end slot html
+function sheet(opts = {}) {
+  const rows = [
+    ["01", "Headlights", "3:41 · 3 versions", "v3", '<span class="ok">Approved</span> <span class="small">J.M.</span>', 5, "Upload v4"],
+    ["02", "Overpass", "4:12 · 2 versions", "v2", '<span class="bad">Changes requested</span>', 3, "Upload v3"],
+    ["03", "Long way round", "3:58", "v1", '<span class="rev">In review</span>', 0, "Upload v2"],
+  ];
+  return `<div class="tbl">${opts.noHead ? "" : `<div class="th g-sheet"><span>TRK</span><span>TITLE</span><span>VERSION</span><span>STATUS</span><span>CMTS</span><span></span><span></span></div>`}${rows.map(([n, t, s, v, st, c, up], i) => {
+    const drop = opts.drop === i, no = opts.no === i;
+    const action = drop ? `<span class="rowlabel">${ICON_UP} Drop for ${up.replace("Upload ", "")}</span>` : no ? `<span class="rowlabel no">One file per version</span>` : `<span class="btn sm">${ICON_UP} ${up}</span>`;
+    return `<div class="tr g-sheet${opts.sel === i ? " sel" : ""}${drop ? " rowdrop" : ""}${no ? " rowdrop" : ""}"${no ? ' style="outline-color:var(--danger)"' : ""}><span class="n">${n}</span><span><span class="t">${t}</span><br><span class="small">${s}</span></span><span class="n">${v}</span><span>${st}</span><span class="n">${c}</span><span style="justify-self:end">${action}</span><span class="x">⋯</span></div>`;
+  }).join("")}${opts.extra || ""}${opts.end || ""}</div>`;
+}
+const projHead = (btn = true) => `<div class="ph"><div><p class="back">← Projects</p><p class="title">Night drive</p><p class="small">The Lanterns · 3 tracks · 1 of 3 approved</p></div>${btn ? '<span class="btn primary">Add track</span>' : ""}</div>`;
+const player = () => `<div class="card" style="gap:10px"><div class="row"><span style="font-weight:600">02 Overpass</span><span class="small">v2 · 4:12 · 48.2 MB</span></div><div style="height:72px;background:var(--surface-sunken);border-radius:6px"></div><div style="height:40px;border-radius:999px;background:var(--ctl)"></div></div>`;
+// New project track row
+function newRow(n, title, file, opts = {}) {
+  return `<div class="tr g-new" style="align-items:start"><span class="grip" style="padding-top:8px">⋮⋮</span><span class="n" style="padding-top:8px">${n}</span><div style="display:flex;flex-direction:column;gap:4px;min-width:0"><div class="input${opts.focus ? " focus" : ""}">${title}</div><span class="fn">${file}${opts.from ? ` · <span class="from">${opts.from}</span>` : ""}${opts.tags ? ` · <span class="disc"><span class="c">${opts.open ? "▾" : "▸"}</span>${opts.tags}</span>` : ""}</span>${opts.below || ""}</div><span class="x" style="padding-top:6px" title="Remove">×</span></div>`;
+}
+function upRow(n, title, file, status) {
+  return `<div class="tr g-up"><span class="n">${n}</span><span style="min-width:0"><span class="t">${title}</span><br><span class="fn">${file}</span></span>${status}</div>`;
+}
+const waiting = '<span class="small">Waiting</span>';
+const done = `<span class="small" style="display:flex;align-items:center;gap:6px">${CHECK} Uploaded</span>`;
+const going = (pct, of) => `<div class="stat"><div class="prog"><i style="width:${pct}%"></i></div><span class="l"><span style="color:var(--muted)">Uploading… ${of} (${pct}%)</span></span></div>`;
+const failed = (msg) => `<div style="display:flex;flex-direction:column;gap:6px"><span class="err" style="display:flex;gap:6px;align-items:flex-start">${WARN}<span>${msg}</span></span><span class="btn sm" style="width:fit-content">Try again</span></div>`;
+</script>
+<style>
+.cx{color:var(--muted);font-size:12px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--line-active);white-space:nowrap}
+.batch{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border-radius:6px;background:var(--surface-sunken);box-shadow:inset 0 0 0 1px var(--line-strong);font-size:13px;color:var(--muted)}
+.batch b{color:var(--foreground);font-weight:500}
+.dlg{width:440px;border-radius:10px;background:var(--surface-raised);box-shadow:var(--shadow),inset 0 0 0 1px var(--line-strong);padding:20px;display:flex;flex-direction:column;gap:14px}
+.btn.danger{background:var(--danger);color:var(--background);box-shadow:none}
+</style>
+<script>
+// A new track's row while it uploads (#329), now with Cancel (#344).
+const newRows = (rows, cols = "36px 1fr 300px") => rows.map(([n, t, f, s]) => `<div class="tr" style="grid-template-columns:${cols}"><span class="n">${n}</span><span style="min-width:0"><span class="t">${t}</span><br><span class="fn">${f}</span></span>${s}</div>`).join("");
+const goingC = (pct, of, c = "Cancel") => `<div class="stat"><div class="prog"><i style="width:${pct}%"></i></div><span class="l"><span style="color:var(--muted)">Uploading… ${of} (${pct}%)</span><span class="cx">${c}</span></span></div>`;
+const waitC = (c = "Cancel") => `<span class="stat"><span class="l"><span>Waiting</span><span class="cx">${c}</span></span></span>`;
+const failC = (msg) => `<div style="display:flex;flex-direction:column;gap:6px"><span class="err" style="display:flex;gap:6px;align-items:flex-start">${WARN}<span>${msg}</span></span><span style="display:flex;gap:12px;align-items:center"><span class="btn sm">Try again</span><span class="cx">Remove track</span></span></div>`;
+const more = (k) => `<div class="tr" style="grid-template-columns:36px 1fr 300px"><span class="n">…</span><span class="small">${k} more new tracks, waiting</span><span></span></div>`;
+const batchA = `<div class="batch"><span><b>Adding 12 tracks</b> · 1 uploading, 11 waiting</span><span class="btn sm">Cancel all</span></div>`;
+</script>
+
+<div class="frame" data-shot="344-a-uploading">
+  <div class="label"><span><b>#344 · A</b> · 12 files dropped by accident: Cancel all, or Cancel per row</span><span>desktop</span></div>
+  <script>here(projHead())</script>
+  <script>here(batchA)</script>
+  <script>here(sheet({ sel: 1, extra: newRows([
+    ["04", "Static bloom", "Static bloom.final.flac", goingC(64, "18.8 of 29.4 MB")],
+    ["05", "Paper moon", "05 Paper moon.wav", waitC()],
+    ["06", "Outro", "06 Outro.mp3", waitC()],
+  ]) + more(9) }))</script>
+  <p class="caption">While files dropped on the page are still going up, a line above the track sheet counts them with a secondary <b>Cancel all</b>: it stops the upload in progress, drops the waiting files, and deletes their new tracks straight away (they have no mix and no comments, so nothing is lost but the upload: no confirm). Tracks from the same drop that already finished stay. Each new row's <b>Cancel</b> does the same for that one track; the queue carries on with the next file. The line goes when nothing is left to upload. Worded so it still holds when up to 3 files go up at once (#338): "3 uploading, 9 waiting".</p>
+</div>
+
+<div class="frame" data-shot="344-a-version">
+  <div class="label"><span><b>#344 · A</b> · A new version uploading on an existing track, and a failed new track</span><span>desktop</span></div>
+  <script>here(projHead())</script>
+  <script>here(sheet({ sel: 2, extra: newRows([
+    ["04", "Static bloom", "Static bloom.final.flac", failC("The upload failed. Check your connection.")],
+  ]) }).replace('<span class="small">4:12 · 2 versions</span>', '<span class="small">4:12 · 2 versions</span><div style="margin-top:8px;max-width:300px">' + goingC(31, "9.1 of 29.4 MB", "Cancel upload") + '</div>'))</script>
+  <p class="caption">An existing track uploading its next version (its Upload button, or one file dropped on its row) gets <b>Cancel upload</b>: the upload stops and the track stays as it was. A new track whose upload failed keeps Try again and gains <b>Remove track</b>. <b>Delete track…</b> in the ⋯ menu is no longer greyed out during an upload: it stops the upload first (its usual typed-title dialog still applies).</p>
+</div>
+
+<div class="frame" data-shot="344-a-done">
+  <div class="label"><span><b>#344 · A</b> · After Cancel all</span><span>desktop</span></div>
+  <script>here(projHead())</script>
+  <div class="alert">Cancelled 12 uploads and removed their tracks.</div>
+  <script>here(sheet({ sel: 1 }))</script>
+  <p class="caption">The new tracks are gone (deleted on the server, so a reload agrees) and a quiet note says what happened until the next drop. If one couldn't be deleted (offline), its row stays with "No mix yet" and the note says so in red.</p>
+</div>
+
+<div class="frame" data-shot="344-b-confirm">
+  <div class="label"><span><b>#344 · B</b> · Same, but Cancel all asks first</span><span>desktop</span></div>
+  <script>here(projHead())</script>
+  <script>here(batchA)</script>
+  <script>here(sheet({ sel: 1, extra: newRows([["04", "Static bloom", "Static bloom.final.flac", goingC(64, "18.8 of 29.4 MB")]]) + more(11) }))</script>
+  <div class="over"><div class="dlg"><p style="font-size:18px;font-weight:600">Cancel 12 uploads?</p><p style="color:var(--muted)">Their 12 new tracks are removed. Tracks already uploaded stay.</p><div style="display:flex;justify-content:flex-end;gap:12px"><span class="btn">Keep uploading</span><span class="btn danger">Cancel uploads</span></div></div></div>
+  <p class="caption">B adds a confirm to Cancel all (a row's Cancel stays one click). Safer against a misclick, but one more step when you've just dropped 12 files by mistake. Recommended: A, since nothing uploaded is lost and the files can be dropped again.</p>
+</div>
+
+<div class="frame phone" data-shot="344-phone">
+  <div class="label"><span><b>#344 · A</b> · iPhone: Add track with several files</span><span>phone</span></div>
+  <script>here(hdr(true))</script>
+  <div><p class="back">← Projects</p><p class="title">Night drive</p><p class="small">The Lanterns · 15 tracks</p></div>
+  <div class="batch" style="flex-wrap:wrap"><span><b>Adding 12 tracks</b> · 1 uploading, 11 waiting</span><span class="btn sm">Cancel all</span></div>
+  <div class="tbl"><script>here(newRows([["04", "Static bloom", "Static bloom.final.flac", ""]], "28px 1fr") + `<div style="padding:0 16px 12px 56px">${goingC(64, "18.8 of 29.4 MB")}</div>` + newRows([["05", "Paper moon", "05 Paper moon.wav", ""]], "28px 1fr") + `<div style="padding:0 16px 12px 56px">${waitC()}</div>`)</script></div>
+  <p class="caption">Same pieces on a phone: the line wraps, and Cancel sits at the end of each row's status.</p>
+</div>
+
+<script>
+const p = new URLSearchParams(location.search);
+const theme = p.get("theme") || "dark";
+document.querySelectorAll(".frame").forEach((f) => f.classList.add("t-" + theme));
+</script>
+</body></html>

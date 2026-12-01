@@ -15,8 +15,16 @@ export type DeleteTrackHandle = { open: () => void };
  */
 export const DeleteTrackDialog = forwardRef<
   DeleteTrackHandle,
-  { songId: string; projectId: string; title: string; versionCount: number; commentCount: number }
->(function DeleteTrackDialog({ songId, projectId, title, versionCount, commentCount }, ref) {
+  {
+    songId: string;
+    projectId: string;
+    title: string;
+    versionCount: number;
+    commentCount: number;
+    /** Runs just before the delete: stops the track's upload, if one is running (#344). */
+    beforeDelete?: () => void;
+  }
+>(function DeleteTrackDialog({ songId, projectId, title, versionCount, commentCount, beforeDelete }, ref) {
   const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [typed, setTyped] = useState("");
@@ -41,6 +49,7 @@ export const DeleteTrackDialog = forwardRef<
     if (!confirmed || pending) return;
     start(async () => {
       setError(null);
+      beforeDelete?.();
       try {
         const res = await fetch(`/api/songs/${songId}`, { method: "DELETE", headers: { "content-type": "application/json" } });
         const r = (await res.json()) as DeleteSongResult;

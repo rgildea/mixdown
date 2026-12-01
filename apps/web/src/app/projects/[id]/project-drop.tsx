@@ -3,12 +3,21 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { DropFeedback, takeHandedOver, useFileDrop, type FileDrag } from "@/components/file-drop";
 import { checkPickedFile, isBusy } from "@/components/mix-upload";
-import { Alert, cx } from "@/components/ui";
+import { Alert, Button, cx } from "@/components/ui";
 import { UploadIcon } from "@/components/upload-icon";
 import { readAudioTags } from "@/lib/audio-tags";
 import { displayedTitle } from "@/lib/tag-rules";
 import { compareFileNames, leftOutReason } from "@/lib/track-file-rules";
-import { dropBadge, newTracksLabel, refusedMessage, rowDropState, type RowDrop } from "@/lib/drop-rules";
+import {
+  cancelledNotice,
+  dropBadge,
+  newTracksLabel,
+  pendingLine,
+  refusedMessage,
+  rowDropState,
+  type PendingNew,
+  type RowDrop,
+} from "@/lib/drop-rules";
 import { useProjectUploads, type NewTrack } from "./track-uploads";
 
 /** A track as a drop on its row needs it: its title and the version the next upload becomes. */
@@ -21,6 +30,11 @@ type Ctx = {
   adding: number;
   leftOut: { name: string; reason: string }[];
   error: string | null;
+  pending: PendingNew;
+  cancelling: boolean;
+  cancelAll: () => void;
+  /** What Cancel all did (#344), until the next drag. */
+  notice: { text: string; tone: "quiet" | "danger" } | null;
 };
 
 const DropContext = createContext<Ctx | null>(null);
@@ -43,6 +57,8 @@ export function ProjectDrop({ projectId, tracks, children }: { projectId: string
   const [adding, setAdding] = useState(0);
   const [leftOut, setLeftOut] = useState<{ name: string; reason: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [notice, setNotice] = useState<Ctx["notice"]>(null);
   const byId = new Map(tracks.map((t) => [t.id, t]));
   const trackOf = (target: string | null) => (target?.startsWith("track:") ? (byId.get(target.slice(6)) ?? null) : null);
   const busyRow = (songId: string) => {
@@ -77,6 +93,15 @@ export function ProjectDrop({ projectId, tracks, children }: { projectId: string
     const r = k > 0 ? await uploads.addTracks(projectId, fresh) : { added: 0, error: null };
     setAdding((n) => n - k);
     if (r.error) setError(r.added > 0 ? `Added ${r.added} of ${fresh.length} tracks. ${r.error}` : r.error);
+  }
+
+  async function cancelAll() {
+    if (!uploads || cancelling) return;
+    setCancelling(true);
+    setNotice(null);
+    const r = await uploads.cancelAll();
+    setCancelling(false);
+    if (r.cancelled > 0) setNotice(cancelledNotice(r.cancelled, r.notRemoved));
   }
 
   async function onDrop(files: File[], target: string | null) {
@@ -114,6 +139,7 @@ export function ProjectDrop({ projectId, tracks, children }: { projectId: string
     if (dragging) {
       setError(null);
       setLeftOut([]);
+      setNotice(null);
     }
   }
 
@@ -123,7 +149,19 @@ export function ProjectDrop({ projectId, tracks, children }: { projectId: string
   const overState = over ? row(over.id) : null;
 
   return (
-    <DropContext.Provider value={{ drag, row, adding, leftOut, error }}>
+    <DropContext.Provider
+      value={{
+        drag,
+        row,
+        adding,
+        leftOut,
+        error,
+        pending: uploads?.pending ?? { uploading: 0, waiting: 0, failed: 0 },
+        cancelling,
+        cancelAll: () => void cancelAll(),
+        notice,
+      }}
+    >
       <DropFeedback
         drag={drag}
         onTarget={over !== null}
@@ -167,13 +205,45 @@ export function NewTracksSlot({ rows }: { rows: boolean }) {
   );
 }
 
-/** What the last drop did that the rows don't show: tracks being added, files left out, or why it was refused. */
+/**
+ * What the last drop did that the rows don't show: tracks being added, files left out, or why it was refused. While new
+ * tracks from dropped files are still going up, a line counts them with Cancel all (#344, mockup A), and afterwards a
+ * note says what it cancelled.
+ */
 export function DropNotices({ className }: { className?: string }) {
   const ctx = useContext(DropContext);
-  if (!ctx || (ctx.adding === 0 && ctx.leftOut.length === 0 && !ctx.error)) return null;
+  const line = ctx ? pendingLine(ctx.pending) : null;
+  if (!ctx || (ctx.adding === 0 && ctx.leftOut.length === 0 && !ctx.error && !line && !ctx.notice && !ctx.cancelling)) return null;
   return (
     <div className={cx("flex flex-col gap-2", className)}>
-      {ctx.adding > 0 && (
+      {(line || ctx.cancelling) && (
+        <div
+          data-testid="pending-uploads"
+          className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-control border border-line-strong bg-surface-sunken px-3.5 py-2.5 text-sm text-muted"
+        >
+          <p role="status">
+            {ctx.cancelling ? (
+              "Cancelling…"
+            ) : (
+              <>
+                <span className="font-medium text-foreground">{line!.lead}</span> · {line!.rest}
+              </>
+            )}
+          </p>
+          <Button size="sm" onClick={ctx.cancelAll} disabled={ctx.cancelling}>
+            Cancel all
+          </Button>
+        </div>
+      )}
+      {ctx.notice &&
+        (ctx.notice.tone === "danger" ? (
+          <Alert tone="danger">{ctx.notice.text}</Alert>
+        ) : (
+          <p role="status" className="rounded-control border border-line-strong bg-surface-sunken px-4 py-3 text-sm text-muted">
+            {ctx.notice.text}
+          </p>
+        ))}
+      {ctx.adding > 0 && !line && (
         <p role="status" className="text-sm text-muted">
           Adding {ctx.adding === 1 ? "the track" : `${ctx.adding} tracks`}…
         </p>

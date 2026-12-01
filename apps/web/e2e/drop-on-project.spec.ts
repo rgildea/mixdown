@@ -188,3 +188,97 @@ test("once Add track has made the track, a drop does nothing: a failed upload ke
   await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
   await expect(trackRows(page)).toHaveCount(2);
 });
+
+// Cancelling uploads of dropped tracks (#344, mockup A). Storage holds every upload, so nothing finishes on its own.
+const holdUploads = (page: Page) => page.route(/127\.0\.0\.1:55340\//, (route) => (route.request().method() === "PUT" ? undefined : route.continue()));
+
+test("Cancel on a row and Cancel all stop dropped files and delete their new tracks on the server", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, DEV);
+  await projectWith(page, `Undertow ${Date.now()}`, ["01 Headlights.wav", "02 Overpass.wav"]);
+  await holdUploads(page);
+
+  const dt = await dragFiles(page, page.locator("main h1"), [audio("03 Static bloom.wav"), audio("04 Paper moon.wav"), audio("05 Outro.wav")]);
+  await page.locator("main h1").dispatchEvent("drop", { dataTransfer: dt });
+  const pending = page.getByTestId("pending-uploads");
+  await expect(pending).toContainText("Adding 3 tracks · 1 uploading, 2 waiting", { timeout: 15_000 });
+  await expect(trackRows(page)).toHaveCount(5);
+
+  // A waiting row's Cancel takes its track away; the others carry on.
+  await page.getByRole("button", { name: "Cancel: Outro" }).click();
+  await expect(trackRows(page)).toHaveCount(4);
+  await expect(pending).toContainText("Adding 2 tracks · 1 uploading, 1 waiting");
+
+  // Cancel all: the one uploading and the one waiting, with their tracks; the tracks that were there stay.
+  await pending.getByRole("button", { name: "Cancel all" }).click();
+  await expect(page.getByText("Cancelled 2 uploads and removed their tracks.")).toBeVisible();
+  await expect(pending).toHaveCount(0);
+  await expect(trackRows(page)).toHaveCount(2);
+  await page.reload();
+  expect(await rowTitles(page)).toEqual(["Headlights", "Overpass"]);
+});
+
+test("Cancel upload stops a new version and keeps the track; a failed new track can be removed", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, DEV);
+  await projectWith(page, `Riptide ${Date.now()}`, ["01 Headlights.wav", "02 Overpass.wav"]);
+  await holdUploads(page);
+  const overpass = trackRows(page).filter({ hasText: "Overpass" });
+
+  // A new version dropped on a row: Cancel upload, and the track stays on v1 with Upload v2 back.
+  const one = await dragFiles(page, overpass, [audio("Overpass v2.wav")]);
+  await overpass.dispatchEvent("drop", { dataTransfer: one });
+  await page.getByRole("button", { name: "Cancel upload: Overpass" }).click();
+  await expect(page.getByRole("button", { name: "Upload v2 of Overpass" })).toBeEnabled();
+  await expect(page.getByTestId("track-upload-status")).toHaveCount(0);
+  await page.reload();
+  await expect(trackRows(page)).toHaveCount(2);
+  await expect(overpass).toContainText("v1");
+
+  // A dropped file whose upload fails: Try again, or Remove track.
+  await page.unroute(/127\.0\.0\.1:55340\//);
+  await page.route(/127\.0\.0\.1:55340\//, (route) => (route.request().method() === "PUT" ? route.abort() : route.continue()));
+  // Dragged until the reloaded page has hydrated and shows the drop badge.
+  let dt: Awaited<ReturnType<typeof dragFiles>> | undefined;
+  await expect(async () => {
+    dt = await dragFiles(page, page.locator("main h1"), [audio("Static bloom.wav")]);
+    await expect(badge(page)).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  await page.locator("main h1").dispatchEvent("drop", { dataTransfer: dt });
+  await expect(page.getByText("The upload failed. Check your connection.")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  await page.getByRole("button", { name: "Remove track: Static bloom" }).click();
+  await expect(trackRows(page)).toHaveCount(2);
+  await page.reload();
+  await expect(trackRows(page)).toHaveCount(2);
+});
+
+test("a dropped track saved by Try again is no longer new: a later Cancel all leaves it", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, DEV);
+  await projectWith(page, `Backwash ${Date.now()}`, ["01 Headlights.wav", "02 Overpass.wav"]);
+  // The first upload to storage fails, then storage holds uploads once `hold` is set.
+  let puts = 0;
+  let hold = false;
+  await page.route(/127\.0\.0\.1:55340\//, (route) => {
+    if (route.request().method() !== "PUT") return route.continue();
+    if (++puts === 1) return route.abort();
+    return hold ? undefined : route.continue();
+  });
+  const first = await dragFiles(page, page.locator("main h1"), [audio("Static bloom.wav")]);
+  await page.locator("main h1").dispatchEvent("drop", { dataTransfer: first });
+  const bloom = trackRows(page).filter({ hasText: "Static bloom" });
+  await bloom.getByRole("button", { name: "Try again" }).click({ timeout: 30_000 });
+  await expect(bloom).toContainText("v1", { timeout: 30_000 });
+
+  hold = true;
+  const more = await dragFiles(page, page.locator("main h1"), [audio("Paper moon.wav")]);
+  await page.locator("main h1").dispatchEvent("drop", { dataTransfer: more });
+  const pending = page.getByTestId("pending-uploads");
+  await expect(pending).toContainText("Adding 1 track", { timeout: 15_000 });
+  await pending.getByRole("button", { name: "Cancel all" }).click();
+  await expect(page.getByText("Cancelled 1 upload and removed its track.")).toBeVisible();
+  await page.reload();
+  expect(await rowTitles(page)).toEqual(["Headlights", "Overpass", "Static bloom"]);
+  await expect(bloom).toContainText("v1");
+});
