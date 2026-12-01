@@ -2020,3 +2020,18 @@ open questions are in #330. Left out: #187 (needs an ADR), #21, #134, #247.
 - **AI got wrong:** the first blur-restore emptied a spaces-only title even with no file, which broke the server-check
   E2E; fixed to restore only when there's a tag or file name to go back to.
 - **Not verified:** Safari and Firefox (E2E is Chromium); a real iPhone.
+
+### #341 Cut GitHub Actions minutes (2026-12-01)
+- **Asked:** Ryan was at 90% of the 2,000 free Actions minutes; cut usage without weakening the checks that matter.
+- **Found:** minutes only count since the repo went private (~Nov 25); ~500 min/day since, so the free pool lasts ~4
+  days. Private runners have 2 cores, so a full run went from ~4 to ~9 min (E2E ~75 s to ~5.5 min). Last 3 days:
+  CI on PRs 640 min (165 cancelled), CI on main 414, Claude review 370 (132 of it the 5-second `post` job).
+- **Built:** no CI on drafts (agents open PRs as drafts); main skips when its files match a tree a green full PR run
+  tested (36 of the last 40 merges would have); main runs queue with only the newest kept; no stack/E2E when no app code
+  changed.
+- **Not built:** moving the review's `post` job to `ubuntu-slim` (auto mode refused editing the review workflow; left
+  for Ryan). Faster E2E on 2 cores. Public vs paid vs self-hosted is Ryan's call.
+- **AI got wrong (caught by the Claude review):** main trusted its parent for the diff rules even when the queue had
+  dropped the parent's run (now: one-commit push and a green parent run, else everything); `apps/web/unit/` helpers were
+  treated as test-only though E2E imports `unit/tag-builders` (now only `*.spec.ts` there).
+- **Not verified:** the main-skip path end to end; it needs this PR's own run to leave the annotation, then the merge.
