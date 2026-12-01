@@ -65,3 +65,18 @@ export function cancelledNotice(cancelled: number, notRemoved: number): { text: 
   const kept = `${notRemoved} ${notRemoved === 1 ? "track" : "tracks"}`;
   return { text: `Cancelled ${what}, but couldn't remove ${kept}: ${notRemoved === 1 ? "it stays" : "they stay"} with no mix. Delete ${notRemoved === 1 ? "it" : "them"} from the ⋯ menu.`, tone: "danger" };
 }
+
+// Leaving a page while uploads run (#355): a client-side link never fires `beforeunload`, so `useUnloadWarning` asks
+// with the browser's own confirm before a link takes the engineer away from the uploads.
+
+/** The confirm before an in-app link leaves running or waiting uploads behind (#355). */
+export const LEAVE_UPLOADS_MESSAGE = "Uploads are still running. Leave this page? Tracks that haven't finished uploading will have no mix yet.";
+
+/**
+ * Whether a link to the path `to` leaves the uploads held by the page at `keepWithin` (a path; its sub-paths keep them
+ * too, as a project's tracks share its layout). Same path (a ?song= or #hash link) stays.
+ */
+export function leavesUploads(to: string, keepWithin: string): boolean {
+  const base = keepWithin.replace(/\/+$/, "");
+  return !(to.replace(/\/+$/, "") === base || to.startsWith(`${base}/`));
+}
