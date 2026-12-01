@@ -5,6 +5,7 @@ import { blobReader, checkAudioContent, previewNote } from "@/lib/audio-content"
 import { startPlaybackCopy, type CopyResult } from "@/lib/playback-copy-client";
 import { scanAudio } from "@/lib/scan-audio";
 import { hashFile } from "@/lib/hash-file";
+import { LEAVE_UPLOADS_MESSAGE, leavesUploads } from "@/lib/drop-rules";
 import type { Waveform } from "@/lib/waveform-rules";
 import { Field, cx } from "@/components/ui";
 import { createUploadUrl, finishUpload } from "@/app/songs/upload-actions";
@@ -236,15 +237,39 @@ export function createMixUploader({
   };
 }
 
-/** Warn before closing or reloading the tab while `busy`. */
-export function useUnloadWarning(busy: boolean) {
+/**
+ * Warn before closing or reloading the tab while `busy`, and before an in-app link click that would leave `keepWithin`
+ * (a path, default the current page): a client-side navigation never fires `beforeunload`, but it unmounts the uploads
+ * (#355), with `message`. The click is caught before Next's `Link` sees it; Back/Forward isn't caught (spike #339
+ * covers keeping uploads running instead). Several busy holders on one page ask once per click.
+ */
+export function useUnloadWarning(busy: boolean, { keepWithin, message = LEAVE_UPLOADS_MESSAGE }: { keepWithin?: string; message?: string } = {}) {
   useEffect(() => {
     if (!busy) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    const click = (e: MouseEvent) => {
+      if (e.defaultPrevented || answered.has(e) || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = e.target instanceof Element ? e.target.closest("a[href]") : null;
+      if (!(a instanceof HTMLAnchorElement) || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
+      const to = new URL(a.href);
+      if (to.origin !== location.origin) return; // a full page load: `beforeunload` asks
+      if (!leavesUploads(to.pathname, keepWithin ?? location.pathname)) return;
+      answered.add(e);
+      if (window.confirm(message)) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [busy]);
+    document.addEventListener("click", click, true);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      document.removeEventListener("click", click, true);
+    };
+  }, [busy, keepWithin, message]);
 }
+
+/** Clicks already asked about, so a second busy holder on the page doesn't ask again after OK. */
+const answered = new WeakSet<Event>();
 
 /** Upload state for one form (see `createMixUploader`). Leaving the form (in-app navigation) cancels its upload. */
 export function useMixUpload({ onRestart }: { onRestart?: () => void } = {}) {

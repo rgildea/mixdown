@@ -3,6 +3,7 @@ import { signIn } from "./mailpit";
 import { wav } from "./share";
 import { PROJECT_URL, TRACK_URL, newProject } from "./projects";
 import { DEV } from "./users";
+import { LEAVE_UPLOADS_MESSAGE } from "../src/lib/drop-rules";
 import { bytes, id3Frames, riffChunk, textBody, wav as taggedWavOf, wavFmt } from "../unit/tag-builders";
 
 // Drop files on a project page (#329, mockup A): on the page they become new tracks at the end, uploaded one at a time
@@ -216,6 +217,38 @@ test("Cancel on a row and Cancel all stop dropped files and delete their new tra
   await expect(trackRows(page)).toHaveCount(2);
   await page.reload();
   expect(await rowTitles(page)).toEqual(["Headlights", "Overpass"]);
+});
+
+test("a link that leaves the project while uploads run asks first; one within it doesn't (#355)", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, DEV);
+  await projectWith(page, `Low tide ${Date.now()}`, ["01 Headlights.wav", "02 Overpass.wav"]);
+  const project = new URL(page.url()).pathname;
+  await holdUploads(page);
+  const dt = await dragFiles(page, page.locator("main h1"), [audio("03 Static bloom.wav")]);
+  await page.locator("main h1").dispatchEvent("drop", { dataTransfer: dt });
+  await expect(page.getByTestId("pending-uploads")).toContainText("1 uploading", { timeout: 15_000 });
+
+  const asked: string[] = [];
+  // Another track of the same project keeps the uploads: no confirm.
+  page.on("dialog", (d) => void (asked.push(d.message()), d.dismiss())); // dismissed, so a wrong ask fails below
+  await trackRows(page).filter({ hasText: "Overpass" }).getByRole("link", { name: "Overpass" }).click();
+  await expect(page).toHaveURL(/song=/);
+  expect(asked).toEqual([]);
+  page.removeAllListeners("dialog");
+
+  // Projects: the browser's confirm. Staying keeps the page and its upload.
+  page.once("dialog", (d) => void (asked.push(d.message()), d.dismiss()));
+  await page.locator("main").getByRole("link", { name: "Projects" }).click();
+  await expect.poll(() => asked.length).toBe(1);
+  expect(asked[0]).toBe(LEAVE_UPLOADS_MESSAGE);
+  expect(new URL(page.url()).pathname).toBe(project);
+  await expect(page.getByTestId("pending-uploads")).toContainText("1 uploading");
+
+  // Leaving anyway goes.
+  page.once("dialog", (d) => void d.accept());
+  await page.locator("main").getByRole("link", { name: "Projects" }).click();
+  await expect(page).toHaveURL(/\/projects$/);
 });
 
 test("Cancel upload stops a new version and keeps the track; a failed new track can be removed", async ({ page }) => {

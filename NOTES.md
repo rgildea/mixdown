@@ -392,13 +392,14 @@ open questions are in #330. Left out: #187 (needs an ADR), #21, #134, #247.
 filled in from the files. **Met on Dec 1, two days before the due date**, in code and on production. No migrations, no
 ADR. Epic #330 closed.
 
-**1. What did I ship?** 9 PRs on Nov 30 to Dec 1 (#333 to #348).
+**1. What did I ship?** 10 PRs on Nov 30 to Dec 1 (#333 to #356).
 - **Mockups:** #328, #253, #329, option A for all (PR #333).
 - **Stories:** tag reader (#327, PR #334), drop files to start a project (#328, PR #337), show tags and prefill (#253,
   PR #340), drop on a project page, a track row or a Projects-page row (#329, PR #343).
 - **Unplanned:** cancel uploads of dropped tracks (#344, PR #345), up to 3 uploads at once (#338, PR #348), cut Actions
-  minutes (#341, PR #342), architecture map `docs/architecture.md` (#346, PR #347).
-- Tests: pgTAP 753 plans (unchanged), E2E 168 → 187, unit 328 → 420.
+  minutes (#341, PR #342), architecture map `docs/architecture.md` (#346, PR #347), ask before a link leaves running
+  uploads (#355, PR #356).
+- Tests: pgTAP 753 plans (unchanged), E2E 168 → 188, unit 328 → 421.
 
 **2. What did I cut or move to Later?** Nothing from the goal. Filed for later: stored tags (#335), match a new round to
 tracks by title (#336), SPA spike (#339), withdrawn-approval email (#349), epic #354 (#350 to #353). The withdrawn-approval
@@ -2141,6 +2142,16 @@ pass 1 (#80, #230, #102, #235, #92) with the ADR and deep dives alongside, #80, 
   test first (its dependency), which looked like a hang.
 - **Not verified:** main-thread gaps with 3 large files (the waveform serial test uploads one: 43 ms), Safari/Firefox,
   a real phone.
+
+### #355 Warn before a link leaves running uploads (2026-12-01)
+- **Asked:** Ryan clicked Projects mid-upload and lost the running and queued uploads with no warning; only tab
+  close/reload warned (`beforeunload`, which a Next `Link` navigation never fires). Keep it small: no new UI.
+- **Built:** `useUnloadWarning(busy, keepWithin?)` also catches link clicks (document capture listener, before Next's
+  `Link`) that leave `keepWithin` and asks with `window.confirm`; the project layout passes `/projects/{id}`, so moving
+  between its tracks doesn't ask. `leavesUploads` + the message in `drop-rules.ts` (unit tests); one E2E (dismiss stays,
+  accept goes, a track link doesn't ask), confirmed failing without the listener.
+- **Not covered:** Back/Forward (popstate can't be cancelled) and `router.push` from code. Uploads that survive
+  navigation are spike #339's job (requirement noted there).
 
 ### Sprint 8 review and Sprint 9 kickoff (2026-12-01)
 - **Asked:** run the Sprint 8 review and the Sprint 9 kickoff, and place the Simplify epic (#354), the listening work
