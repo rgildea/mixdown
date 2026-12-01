@@ -30,8 +30,11 @@ Canonical rules for any AI coding tool (Claude Code, Cursor, Codex…). Read `PR
   issues, commits, or `NOTES.md`. Use initials.
 - Verify before saying it's done: `npm run check` (lint, Next plugin check, typecheck, unit tests) and `npm run build`
   (from repo root), plus `db:test` / `test:e2e` when the change touches what they cover. Say plainly what
-  you did not verify. CI (`.github/workflows/ci.yml`) runs all of these on every PR and push to `main`;
+  you did not verify. CI (`.github/workflows/ci.yml`) runs all of these on every ready PR and push to `main`;
   a red CI check means not done.
+- Actions minutes cost money (the repo is private, #341): open a PR as a **draft** and mark it ready once the work is
+  done and `npm run check` / `npm run build` pass locally. Drafts get no CI and no Claude review; each push to a ready
+  PR costs ~10 runner minutes plus a review, so batch fixes into one push.
 - A migration that adds, changes or drops a trigger or function (in `public` or `private`) also, in the same PR:
   updates its row in `docs/database.md` (and the data flows or "Where does this rule live?" if they change), gives it a
   `comment on function` / `comment on trigger`, and updates the lists in `supabase/tests/database/database_rules.test.sql`.

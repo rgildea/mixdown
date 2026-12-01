@@ -18,18 +18,25 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# On a PR, a new push cancels the run still going for the previous one. Each commit on main gets its own
-# group, so none is cancelled or skipped and a red main points at the merge that broke it.
+# On a PR, a new push cancels the run still going for the previous one. On main, runs take turns: one runs and
+# GitHub keeps only the NEWEST queued run, so a burst of merges runs the first and the last (#341, to save minutes;
+# a red main then points at a small range of merges, not always one). Manual runs on main join the same queue.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.sha }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
+  # Push to main: look up the merged PR and its green runs' annotations (the "Tested tree" step below).
+  checks: read
+  pull-requests: read
 
 jobs:
   ci:
     name: Checks, build, pgTAP and E2E
+    # Drafts don't run CI (#341): a job skipped by `if` costs no minutes, and marking the PR ready
+    # (`ready_for_review`) starts the run. A draft can't be merged, so the required check never stands in for a run.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -38,32 +45,73 @@ jobs:
           # A PR checks out its merge commit; depth 2 brings its first parent (the base) for the diff below.
           fetch-depth: 2
 
-      # Docs-only fast path. A PR that changes only Markdown or files under docs/ skips everything below
-      # and goes green in seconds. This is a skip INSIDE the job, not a `paths` filter on the trigger: with a
-      # trigger filter the required check would never report, and those PRs could never merge.
-      # Pushes to main and manual runs always do the full run.
-      - name: Docs-only?
+      # What this change needs (#341). Three outputs, each a superset of the next:
+      #   full  - lint, typecheck, unit tests, build. Off only for docs-only changes (`*.md`, `docs/`).
+      #   stack - the local stack and pgTAP: the app (see e2e) or anything under supabase/ changed.
+      #   e2e   - Chromium and E2E: something outside docs, unit tests, pgTAP tests and .github/ changed
+      #           (ci.yml itself always counts as app: changing this file runs everything).
+      # The diff is HEAD^1..HEAD: on a PR that's the base vs GitHub's merge commit; on main the previous main vs the
+      # merge. These are skips INSIDE the job, not a `paths` filter on the trigger: with a trigger filter the required
+      # check would never report, and those PRs could never merge.
+      #
+      # On main, first: if main's files are exactly the files a green full PR run already tested (that run's "Tested
+      # tree" annotation, below), the run would test the same thing again, so everything is skipped. That's the usual
+      # case when a PR is merged without main moving since its last CI run. Any lookup failure means a normal run.
+      # Manual runs always do everything.
+      - name: What changed?
         id: changes
         env:
           EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          CHECK: Checks, build, pgTAP and E2E
         run: |
-          full=true
-          if [[ "$EVENT" == "pull_request" ]]; then
+          full=true; stack=true; e2e=true
+          tree=$(git rev-parse 'HEAD^{tree}')
+          tested=false
+          if [[ "$EVENT" == "push" ]]; then
+            # The PR(s) this commit came from, then their green runs of this job, then those runs' tested trees.
+            heads=$(gh api "repos/${REPO}/commits/${GITHUB_SHA}/pulls" --jq '.[] | select(.merged_at) | .head.sha' || true)
+            for head in $heads; do
+              runs=$(gh api "repos/${REPO}/commits/${head}/check-runs?per_page=100" -f check_name="$CHECK" -X GET \
+                --jq '.check_runs[] | select(.conclusion == "success") | .id' || true)
+              for id in $runs; do
+                # Into a variable first: under pipefail, `gh | grep -q` can fail on SIGPIPE.
+                notes=$(gh api "repos/${REPO}/check-runs/${id}/annotations?per_page=100" --jq '.[].message' || true)
+                if grep -qx "tested-tree=${tree}" <<<"$notes"; then
+                  tested=true
+                  echo "::notice::Main's files match what PR head ${head:0:7} tested in full (check run ${id}): skipping."
+                  break 2
+                fi
+              done
+            done
+          fi
+          if [[ "$tested" == "true" ]]; then
+            full=false; stack=false; e2e=false
+          elif [[ "$EVENT" != "workflow_dispatch" ]]; then
             # --no-renames: a rename then lists both paths, so moving code into docs/ still runs in full.
             changed=$(git diff --no-renames --name-only HEAD^1 HEAD)
             echo "Changed files:"; echo "$changed"
-            if [[ -n "$changed" ]] && ! grep -vE '(\.md$|^docs/)' <<<"$changed" >/dev/null; then
-              full=false
-              echo "::notice::Docs-only change: skipping checks, build, pgTAP and E2E"
+            if [[ -n "$changed" ]]; then
+              if ! grep -vE '(\.md$|^docs/)' <<<"$changed" >/dev/null; then
+                full=false; stack=false; e2e=false
+                echo "::notice::Docs-only change: skipping checks, build, pgTAP and E2E"
+              elif ! grep -vE '(\.md$|^docs/|^apps/web/unit/|^supabase/tests/|^\.github/)' <<<"$changed" >/dev/null \
+                && ! grep -qx '.github/workflows/ci.yml' <<<"$changed"; then
+                e2e=false
+                grep -q '^supabase/' <<<"$changed" || stack=false
+                echo "::notice::No app code changed: skipping E2E$([[ $stack == false ]] && echo ', the stack and pgTAP')"
+              fi
             fi
           fi
-          echo "full=$full" >> "$GITHUB_OUTPUT"
+          echo "full=$full stack=$stack e2e=$e2e"
+          { echo "full=$full"; echo "stack=$stack"; echo "e2e=$e2e"; echo "tree=$tree"; } >> "$GITHUB_OUTPUT"
 
       # The local stack's ports (553xx, supabase/config.toml and RustFS) are inside Linux's ephemeral range
       # (32768-60999), so an outgoing connection could hold one when Docker binds it ("address already in
       # use", #233). Reserve them before anything else opens connections, and log anything already on them.
       - name: Reserve local stack ports
-        if: steps.changes.outputs.full == 'true'
+        if: steps.changes.outputs.stack == 'true'
         run: |
           sudo sysctl -w net.ipv4.ip_local_reserved_ports=55320-55349
           echo "Sockets already on 55320-55349:"
@@ -96,15 +144,15 @@ jobs:
       # Supabase's images are pulled fresh each run (~50 s). Caching them was measured slower: restoring
       # and loading the 1.8 GB tarball took ~60 s, plus ~70 s to save it on every cache miss (PR #126).
       - name: Start local stack
-        if: steps.changes.outputs.full == 'true'
+        if: steps.changes.outputs.stack == 'true'
         run: npm run db:start
 
       - name: pgTAP
-        if: steps.changes.outputs.full == 'true'
+        if: steps.changes.outputs.stack == 'true'
         run: npm run db:test
 
       - name: Cache Playwright browsers
-        if: steps.changes.outputs.full == 'true'
+        if: steps.changes.outputs.e2e == 'true'
         id: playwright
         uses: actions/cache@v4
         with:
@@ -112,7 +160,7 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
 
       - name: Install Chromium
-        if: steps.changes.outputs.full == 'true'
+        if: steps.changes.outputs.e2e == 'true'
         working-directory: apps/web
         run: |
           if [[ "${{ steps.playwright.outputs.cache-hit }}" == "true" ]]; then
@@ -123,13 +171,13 @@ jobs:
 
       # Against the build from the Build step (`next start`), not `next dev`, which compiles each route on first visit.
       - name: E2E
-        if: steps.changes.outputs.full == 'true'
+        if: steps.changes.outputs.e2e == 'true'
         env:
           E2E_SERVER: start
         run: npm run test:e2e
 
       - name: Upload Playwright report
-        if: failure() && steps.changes.outputs.full == 'true'
+        if: failure() && steps.changes.outputs.e2e == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
@@ -137,3 +185,10 @@ jobs:
             apps/web/playwright-report/
             apps/web/test-results/
           retention-days: 14
+
+      # Last step, so it's only reached when everything above passed, and only when everything ran (a docs-only or
+      # no-app run tested less). On a PR this marks the merge commit's files as tested in full; when that PR is merged
+      # without main moving, main has the same files and its run skips (the "What changed?" step).
+      - name: Tested tree
+        if: github.event_name == 'pull_request' && steps.changes.outputs.e2e == 'true'
+        run: echo "::notice title=Tested tree::tested-tree=${{ steps.changes.outputs.tree }}"
