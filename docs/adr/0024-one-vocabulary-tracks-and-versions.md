@@ -41,7 +41,7 @@ database first, then code and URLs. No compatibility views and no redirects.**
 |---|---|---|
 | Track table | `songs` | `tracks` |
 | Version table | `mix_versions` | `versions` |
-| Foreign key columns (also on `private.email_outbox` and `private.email_sends`), output columns, JSON keys built by `email_claim_batch` / `email_review_payload` | `song_id`, `song_ids`, `song_title` | `track_id`, `track_ids`, `track_title` |
+| Foreign key columns (also on `private.email_outbox` and `private.email_sends`), output columns, JSON keys in function inputs and outputs (`p_verdicts` of `submit_review` / `record_review_for_client`, `email_review_payload`, `email_claim_batch`, `delete_version`) | `song_id`, `song_ids`, `song_title` | `track_id`, `track_ids`, `track_title` |
 | Constraint, index, policy, trigger names | `songs_*`, `mix_versions_*`, `comments_song_*`, "song members …" | `tracks_*`, `versions_*`, `comments_track_*`, "track members …" |
 | Functions and parameters | `is_song_member(sid)`, `can_access_song(sid)`, `append_song_position()`, `may_moderate_comment(c_song_id, …)` | `is_track_member(tid)`, `can_access_track(tid)`, `append_track_position()`, `may_moderate_comment(c_track_id, …)` |
 | Route Handlers left after #350 | `/api/songs/…`, `/api/mixes/{id}/playback` | `/api/tracks/…`, `/api/versions/{id}/playback` |
@@ -65,8 +65,10 @@ What does **not** change:
 1. **PR 1, database.** One migration: `alter … rename` the tables, columns, constraints, indexes, policies and
    triggers; drop and create the functions whose names or parameters change (re-granting `execute` and re-running
    `comment on`); `create or replace` every other function whose body names the old tables. The email tables' `song_id`
-   columns are renamed like the others and need no data update (their check constraints follow the rename); only the
-   JSON keys the email functions build change, along with their reader in `lib/email.ts`. Then regenerate `database.types.ts`, update every `.from(…)`, `select(…)`, embed
+   columns are renamed like the others and need no data update (their check constraints follow the rename); the JSON keys
+   in function inputs and outputs change with their app side in the same PR: `p_verdicts` (sent by the two review
+   routes), the email payloads (read in `lib/email.ts` and `lib/email-templates.ts`) and `delete_version`'s result. The
+   name guard can't see keys inside JSON, so the review E2E (a verdict sent with `track_id`) is what proves this. Then regenerate `database.types.ts`, update every `.from(…)`, `select(…)`, embed
    hint (`versions!tracks_current_version_fkey`) and `rpc(…)` argument, and update `docs/database.md`,
    `database_rules.test.sql` and the pgTAP files. New pgTAP guard: no table, column, constraint, index, policy, trigger
    or function in `public` or `private` has `song` or `mix` in its name, so the rename can't quietly come back.
@@ -117,3 +119,4 @@ listening. Undo is a reverse rename migration, as mechanical as the forward one.
 | 2026-12-01 | Created (Proposed). | #352, Sprint 9 kickoff: draft the ADR now, build in Sprint 10. | #376 |
 | 2026-12-01 | Accepted as proposed (`versions`, no redirects, two PRs). | Ryan accepted the recommendations in the project thread. | #376 |
 | 2026-12-01 | Footprint: added the email tables' `song_id` columns and index; `approved_version_id` no longer listed as staying (#374 drops it). | Claude review of #376 (two lows). | #376 |
+| 2026-12-01 | Rename table names every JSON key again (`p_verdicts`, email payloads, `delete_version`) and their readers. | Claude review of #376: the previous fix narrowed it to the email keys. | #376 |
