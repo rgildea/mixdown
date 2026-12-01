@@ -180,16 +180,8 @@ export function ReviewSheet({
     save({ picks: out, note: draft.note });
   };
   // The reviewer's comments per track (current version): from the server, then from the player as they post (#292).
-  const [commented, setCommented] = useState(myComments);
-  useEffect(() => {
-    const on = (e: Event) => {
-      const { songId, mine: counts } = (e as CustomEvent<CommentCounts>).detail;
-      const cur = current[songId];
-      if (cur) setCommented((c) => (c[songId] === (counts[cur] ?? 0) ? c : { ...c, [songId]: counts[cur] ?? 0 }));
-    };
-    window.addEventListener(COMMENT_COUNTS_EVENT, on);
-    return () => window.removeEventListener(COMMENT_COUNTS_EVENT, on);
-  }, [current]);
+  // SPIKE #339 (B): straight from the server; a posted comment refreshes the page.
+  const commented = myComments;
   // Undo for Approve all: the picks it replaced, until the reviewer changes a track themselves.
   const [undo, setUndo] = useState<Draft["picks"] | null>(null);
   const pick = (id: string, v: Verdict | undefined) => {

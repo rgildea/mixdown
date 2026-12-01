@@ -21,6 +21,8 @@ export type TrackUpload = {
   fileName?: string;
   /** Cancelled, and its new track being deleted (#344). */
   removing?: boolean;
+  /** SPIKE #339: the project it belongs to, now that one queue serves every project. */
+  projectId?: string;
 };
 
 const IDLE: TrackUpload = { phase: { name: "idle" }, file: null, floor: 0, queued: false, fileName: undefined, removing: false };
@@ -64,8 +66,12 @@ const UploadsContext = createContext<Uploads | null>(null);
  */
 export function TrackUploads({ children }: { children: ReactNode }) {
   const router = useRouter();
-  const { id: projectId } = useParams<{ id: string }>();
+  const { id: here_ } = useParams<{ id?: string }>(); // SPIKE #339: the project on screen, if any
   const [uploads, setUploads] = useState<Record<string, TrackUpload>>({});
+  const uploadsRef = useRef(uploads);
+  useEffect(() => {
+    uploadsRef.current = uploads;
+  });
   // Each uploader with the switch that silences it when its upload is cancelled (#344).
   const uploaders = useRef(new Map<string, { u: MixUploader; stop: () => void }>());
   // Resolves a running upload's wait at once when it's cancelled: an aborted AIFF copy never settles (mix-upload.tsx).
@@ -81,7 +87,7 @@ export function TrackUploads({ children }: { children: ReactNode }) {
   const queue = useRef<{ projectId: string; songId: string; file: File }[]>([]);
   const running = useRef(0);
   // Its tracks and Add track keep the uploads (this layout); a link anywhere else asks first (#355).
-  useUnloadWarning(Object.values(uploads).some((u) => isBusy(u.phase) || u.queued), { keepWithin: `/projects/${projectId}` });
+  useUnloadWarning(Object.values(uploads).some((u) => isBusy(u.phase) || u.queued), { keepWithin: "/projects" });
 
   useEffect(() => {
     mounted.current = true;
@@ -170,9 +176,10 @@ export function TrackUploads({ children }: { children: ReactNode }) {
   async function cancelAll() {
     const before = ++generation.current;
     // Stop everything going up now, then let a drop still being made stop after its current track.
-    for (const id of fresh.current.keys()) halt(id);
+    const mine = (id: string) => uploadsRef.current[id]?.projectId === here_; // SPIKE #339: this project's only
+    for (const id of fresh.current.keys()) if (mine(id)) halt(id);
     await making.current;
-    const ids = [...fresh.current].filter(([, g]) => g < before).map(([id]) => id);
+    const ids = [...fresh.current].filter(([id, g]) => g < before && mine(id)).map(([id]) => id);
     const done = await Promise.all(ids.map((id) => remove(id, false)));
     if (mounted.current) router.refresh();
     return { cancelled: ids.length, notRemoved: done.filter((ok) => !ok).length };
@@ -188,7 +195,7 @@ export function TrackUploads({ children }: { children: ReactNode }) {
       return;
     }
     attempted.current.set(songId, next);
-    patch(songId, { file });
+    patch(songId, { file, projectId });
     // Where the engineer was when it started (page and selected track; not ?v or ?t): if they've since moved on, to
     // another track or to Add track (also in this layout), a finished upload doesn't pull them back.
     const from = here();
@@ -219,7 +226,7 @@ export function TrackUploads({ children }: { children: ReactNode }) {
       }
       added++;
       fresh.current.set(r.songId, gen);
-      patch(r.songId, { queued: true, file: t.file, fileName: t.file.name });
+      patch(r.songId, { queued: true, file: t.file, fileName: t.file.name, projectId });
       if (generation.current !== gen) break; // made while Cancel all ran: it removes this one too
       queue.current.push({ projectId, songId: r.songId, file: t.file });
     }
@@ -256,7 +263,7 @@ export function TrackUploads({ children }: { children: ReactNode }) {
 
   const pending: PendingNew = { uploading: 0, waiting: 0, failed: 0 };
   for (const u of Object.values(uploads)) {
-    if (!u.fileName || u.removing) continue;
+    if (!u.fileName || u.removing || u.projectId !== here_) continue;
     if (u.queued) pending.waiting++;
     else if (isBusy(u.phase)) pending.uploading++;
     else if (u.phase.name === "error") pending.failed++;

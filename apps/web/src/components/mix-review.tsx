@@ -15,6 +15,7 @@ import { formatGainDb, formatLoudnessStats, unmeasuredNote, type Match } from "@
 import { LoudnessMatchPanel } from "@/components/loudness-match-panel";
 import { useLoudnessMatch } from "@/components/use-loudness-match";
 import { CommentItem } from "@/components/comment-item";
+import { postComment } from "@/app/comment-actions";
 import {
   byTimeline,
   commentActions,
@@ -245,9 +246,15 @@ export function MixReview({
   // What's playing (#227): the picked version's tag, beside its version line, and the studio's clip note.
   const playing = playbackLabel(mix);
   const clipped = clipNote(mix);
-  const [byVersion, setByVersion] = useState(() =>
-    Object.fromEntries(Object.entries(initial).map(([id, cs]) => [id, cs.toSorted(byTimeline)])),
-  );
+  const sortAll = (all: Record<string, CommentRow[]>) =>
+    Object.fromEntries(Object.entries(all).map(([id, cs]) => [id, cs.toSorted(byTimeline)]));
+  const [byVersion, setByVersion] = useState(() => sortAll(initial));
+  // SPIKE #339 (B): the server's comments win again whenever the page re-renders (a Server Action's refresh).
+  const [server, setServer] = useState(initial);
+  if (server !== initial) {
+    setServer(initial);
+    setByVersion(sortAll(initial));
+  }
   const allComments = byVersion[mix.id] ?? [];
   // Comment counts per version for the sheets outside the player (#292). Sent on every change, including the first
   // render, and again on Make current, so a sheet that missed the first one can count the new current version.
@@ -406,18 +413,12 @@ export function MixReview({
     start(async () => {
       setError(null);
       try {
-        // A plain fetch, not a Server Action: nothing re-renders the page, so playback carries on (#72).
-        const res = await fetch("/api/comments", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ songId, versionId: onVersion, atMs: draftAt, body, authorName: name }),
-        });
-        const r = (await res.json()) as CommentResult;
+        // SPIKE #339 (B): a Server Action that refreshes the page; the new comment arrives in the server's props.
+        const r = await postComment({ songId, versionId: onVersion, atMs: draftAt, body, authorName: name });
         if (!r.ok) {
           setError(r.error);
           return;
         }
-        setByVersion((all) => ({ ...all, [onVersion]: [...(all[onVersion] ?? []), r.comment].toSorted(byTimeline) }));
         setActiveId(r.comment.id);
         setName(r.comment.author_name);
         setEditingName(false);
