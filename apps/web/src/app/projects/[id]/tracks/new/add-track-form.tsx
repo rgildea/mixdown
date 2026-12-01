@@ -8,7 +8,7 @@ import { createTrack } from "../../../actions";
 import { moveItem, parseTitle, trackHref, trackNumber } from "@/lib/project-rules";
 import { ACCEPT_ATTR, FORMATS_TEXT } from "@/lib/upload-rules";
 import { addFiles, leftOutReason } from "@/lib/track-file-rules";
-import { handOverFiles } from "@/components/file-drop";
+import { DropFeedback, filesLabel, handOverFiles, useFileDrop } from "@/components/file-drop";
 import { TrackFileList, fileListRow, rowTitle, type FileListRow } from "@/components/track-file-list";
 import { readAudioTags, type AudioTags } from "@/lib/audio-tags";
 import { displayedTitle, tagList } from "@/lib/tag-rules";
@@ -172,6 +172,8 @@ function AddTracksForm({
   const [leftOut, setLeftOut] = useState<{ name: string; reason: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [started, setStarted] = useState(false);
+  // The list takes more files dropped on the page, as New project's does (and a drop never opens the file in the tab).
+  const drag = useFileDrop({ enabled: !started, onDrop: (files) => void add(files) });
 
   // The files picked on the one-track form, checked like any added later.
   useEffect(() => {
@@ -222,6 +224,7 @@ function AddTracksForm({
   return (
     <>
       <PageHeader title="Add tracks" back={{ href: `/projects/${projectId}`, label: back }} />
+      <DropFeedback drag={drag} badge={drag && filesLabel(drag.count) ? `Add ${filesLabel(drag.count)}` : "Add files"} />
       <form onSubmit={onSubmit} className="flex max-w-xl flex-col gap-4">
         <input
           ref={fileInput}
@@ -244,7 +247,7 @@ function AddTracksForm({
             busy={started}
             legend={`${n} ${n === 1 ? "file" : "files"}${trackCount > 0 ? `, added after track ${trackNumber(trackCount - 1)}` : ""}`}
             hint={null}
-            dragging={false}
+            dragging={drag !== null}
             onPick={pick}
             onMove={(from, to) => setRows(moveItem(rowsRef.current, from, to))}
             onChange={(key, change) => setRows(rowsRef.current.map((x) => (x.key === key ? { ...x, ...change } : x)))}

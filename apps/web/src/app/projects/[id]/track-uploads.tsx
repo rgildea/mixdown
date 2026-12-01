@@ -99,10 +99,19 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     router.refresh();
   }
 
-  async function addTracks(projectId: string, tracks: NewTrack[]) {
+  // One drop's tracks are made before the next drop's, so each drop's tracks stay together and in order.
+  const making = useRef<Promise<unknown>>(Promise.resolve());
+  function addTracks(projectId: string, tracks: NewTrack[]) {
+    const run = making.current.then(() => makeTracks(projectId, tracks));
+    making.current = run;
+    return run;
+  }
+
+  async function makeTracks(projectId: string, tracks: NewTrack[]) {
     let added = 0;
     let error: string | null = null;
     for (const t of tracks) {
+      if (!mounted.current) break; // left the project: make no more tracks that nothing would upload
       const r = await callAction(() => createTrack({ projectId, title: t.title }));
       if (!r.ok) {
         error = r.error;

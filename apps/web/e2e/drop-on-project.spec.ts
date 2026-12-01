@@ -136,6 +136,11 @@ test("Add track takes several files: the list numbered after the last track, the
   await expect(page.getByRole("button", { name: "Move Paper moon" })).toBeVisible();
   await expect(files.first()).toContainText("02"); // numbered after the project's one track
   await files.last().getByRole("textbox").fill("Coda (live)");
+  // The list takes dropped files too.
+  const more = await dragFiles(page, page.locator("main"), [audio("04 Outro.wav")]);
+  await page.locator("main").dispatchEvent("drop", { dataTransfer: more });
+  await expect(files).toHaveCount(3);
+  await files.last().getByRole("button", { name: "Remove 04 Outro.wav" }).click();
   await page.getByRole("button", { name: "Add 2 tracks" }).click();
 
   await expect(page).toHaveURL(PROJECT_URL);
