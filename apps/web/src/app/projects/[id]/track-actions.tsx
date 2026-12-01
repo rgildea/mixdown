@@ -38,8 +38,9 @@ export function useTrackActions({
   approvals = [],
 }: TrackActionsProps) {
   // The upload itself lives in the project layout (track-uploads.tsx): this row remounts with the player.
-  const { phase, file, floor, send, reset } = useTrackUpload(songId);
-  const busy = isBusy(phase);
+  const { phase, file, floor, queued, fileName, send, reset } = useTrackUpload(songId);
+  // Waiting its turn among files dropped on the page (#329) counts as busy: its upload is already on the way.
+  const busy = isBusy(phase) || queued === true;
   const [pickError, setPickError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   /** Counts picks, so a slow content check of an earlier file never starts its upload (#24). */
@@ -81,8 +82,11 @@ export function useTrackActions({
   );
 
   const status: ReactNode =
-    phase.name !== "idle" || pickError ? (
+    phase.name !== "idle" || pickError || queued ? (
       <div className="flex flex-col gap-1.5" data-testid="track-upload-status">
+        {/* A track made from a dropped file names it until it's uploaded (#329 mockup 329-progress). */}
+        {fileName && <p className="truncate font-mono text-xs text-subtle">{fileName}</p>}
+        {queued && phase.name === "idle" && <p className="text-sm text-subtle">Waiting</p>}
         <UploadStatus phase={phase} compact />
         {pickError && <ErrorText>{pickError}</ErrorText>}
         {phase.name === "error" && (
@@ -135,7 +139,7 @@ export function useTrackActions({
     </>
   );
 
-  return { uploadButton, menu, status, hidden, busy };
+  return { uploadButton, menu, status, hidden, busy, label, next };
 }
 
 /** A single's actions, in its player's header (#246): Upload and ⋯, with the upload's progress on its own line. */

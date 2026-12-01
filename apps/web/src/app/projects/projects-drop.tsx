@@ -1,29 +1,51 @@
 "use client";
 
+import { createContext, useContext, type ComponentProps, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { DropFeedback, filesLabel, handOverFiles, useFileDrop } from "@/components/file-drop";
+import { DropFeedback, filesLabel, handOverFiles, useFileDrop, type FileDrag } from "@/components/file-drop";
 import { UploadIcon } from "@/components/upload-icon";
+import { buttonClasses, cx } from "@/components/ui";
+import { addTracksLabel, projectRowBadge } from "@/lib/drop-rules";
+
+const DragContext = createContext<FileDrag | null>(null);
+
+/** The `data-file-drop` value of a project row (#329). */
+const projectTarget = (id: string) => `project:${id}`;
 
 /**
  * The Projects page takes files dropped from the desktop (#328, mockup 328-drop-a): a drop anywhere opens New project
- * with them. At rest, one quiet line under the list says so (hidden where there's no drag and drop, as on a phone);
- * while files are dragged, the page gets an amber edge, the line becomes the "new project" slot, and a badge by the
- * pointer says what a drop does. A drop on a project row (add tracks to it) is #329's.
+ * with them; a drop on a project row (#329, 328-drop-a-row) opens that project with the files added as new tracks at
+ * the end, uploading in order there. At rest, one quiet line under the list says so (hidden where there's no drag and
+ * drop, as on a phone). While files are dragged, the page gets an amber edge (grey over a row), the line becomes the
+ * "new project" slot (quiet over a row), the row under the pointer takes the edge and says "Add N tracks", and a badge
+ * by the pointer says what a drop does. `projects` names the rows for the badge.
  */
-export function ProjectsDrop() {
+export function ProjectsDrop({ projects, children }: { projects: { id: string; title: string }[]; children: ReactNode }) {
   const router = useRouter();
+  const titleOf = new Map(projects.map((p) => [projectTarget(p.id), p]));
   const drag = useFileDrop({
     enabled: true,
-    onDrop: (files) => {
-      handOverFiles(files);
-      router.push("/projects/new");
+    onDrop: (files, target) => {
+      const p = target ? titleOf.get(target) : undefined;
+      handOverFiles(files, p ? p.id : null);
+      router.push(p ? `/projects/${p.id}` : "/projects/new");
     },
   });
+  const over = drag?.target ? titleOf.get(drag.target) : undefined;
   const n = drag ? filesLabel(drag.count) : "";
   return (
-    <>
-      <DropFeedback drag={drag} badge={n ? `New project · ${n}` : "New project"} />
-      {drag ? (
+    <DragContext.Provider value={drag}>
+      <DropFeedback
+        drag={drag}
+        onTarget={over !== undefined}
+        badge={over ? projectRowBadge(drag?.count ?? null, over.title) : n ? `New project · ${n}` : "New project"}
+      />
+      {children}
+      {drag && over ? (
+        <p data-testid="new-project-slot" className="border-t border-dashed border-line-active px-4 py-3 text-sm text-subtle">
+          New project goes here
+        </p>
+      ) : drag ? (
         <div
           data-testid="new-project-slot"
           className="flex items-center gap-3 rounded-card border-2 border-dashed border-primary bg-accent-surface px-4 py-3"
@@ -34,8 +56,41 @@ export function ProjectsDrop() {
           <span className="font-medium">Drop to start a new project{n && ` · ${n}`}</span>
         </div>
       ) : (
-        <p className="text-sm text-subtle pointer-coarse:hidden">Drop mixes here to start a project.</p>
+        <p className="text-sm text-subtle pointer-coarse:hidden">Drop mixes here to start a project, or on a project to add tracks.</p>
       )}
-    </>
+    </DragContext.Provider>
+  );
+}
+
+/** Files dragged over this project's row, or null (and always null outside `ProjectsDrop`, as on Archived). */
+function useOver(id: string): FileDrag | null {
+  const drag = useContext(DragContext);
+  return drag?.target === projectTarget(id) ? drag : null;
+}
+
+/** A project's row: a drop target on the Projects page, with the amber dashed edge while files are over it. */
+export function ProjectDropRow({ id, className, ...props }: { id: string } & ComponentProps<"tr">) {
+  const over = useOver(id);
+  return (
+    <tr
+      {...props}
+      data-file-drop={projectTarget(id)}
+      className={cx(className, over && "bg-accent-surface outline-2 -outline-offset-2 outline-dashed outline-primary")}
+    />
+  );
+}
+
+/**
+ * The row's UPDATED cell: its date, or "Add N tracks" while files are dragged over the row (amber for the length of the
+ * drag: design-system exception, RG 2026-11-30).
+ */
+export function ProjectUpdatedCell({ id, children }: { id: string; children: ReactNode }) {
+  const over = useOver(id);
+  if (!over) return <>{children}</>;
+  return (
+    <span data-testid="row-drop-label" className={buttonClasses({ variant: "primary", size: "sm", className: "h-8 gap-1.5 px-3 text-xs whitespace-nowrap" })}>
+      <UploadIcon />
+      {addTracksLabel(over.count)}
+    </span>
   );
 }
