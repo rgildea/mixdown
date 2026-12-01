@@ -2209,4 +2209,5 @@ pass 1 (#80, #230, #102, #235, #92) with the ADR and deep dives alongside, #80, 
   Simplify stories; no compatibility views, no redirects; a pgTAP guard against old names in the catalog.
 - **Found:** renames follow Postgres objects (grants, policies, FKs stay attached) but function bodies are text and
   must be re-created; renaming a parameter means drop and create, which loses grants and comments.
+- **Decided:** RG accepted ADR 0024 as recommended (`versions`, no redirects, two PRs), 2026-12-01.
 - **Not verified:** nothing built; the footprint counts are from `grep` over the types and migrations.

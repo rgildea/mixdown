@@ -1,6 +1,7 @@
 # 0024. One vocabulary: `songs` becomes `tracks`, `mix_versions` becomes `versions`, in the database, code and URLs
 
-- Status: Proposed
+- Status: Accepted
+- Decided by: Ryan (2026-12-01): `versions`, no redirects, two PRs
 - Date: 2026-12-01
 - Issue: #352 (epic #354, Simplify before private beta). Drafted in Sprint 9; built in Sprint 10.
 
@@ -113,3 +114,4 @@ listening. Undo is a reverse rename migration, as mechanical as the forward one.
 | Date | Change | Why | PR |
 |---|---|---|---|
 | 2026-12-01 | Created (Proposed). | #352, Sprint 9 kickoff: draft the ADR now, build in Sprint 10. | #376 |
+| 2026-12-01 | Accepted as proposed (`versions`, no redirects, two PRs). | Ryan accepted the recommendations in the project thread. | #376 |

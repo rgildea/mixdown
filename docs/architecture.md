@@ -199,7 +199,7 @@ on each push.
 ## Glossary
 
 The names changed as the product did, so code, database and screens don't always agree.
-ADR 0024 (Proposed, #352) renames `songs` → `tracks` and `mix_versions` → `versions` everywhere in Sprint 10.
+ADR 0024 (Accepted, #352) renames `songs` → `tracks` and `mix_versions` → `versions` everywhere in Sprint 10.
 
 | On screen | In the database | In code and URLs | Meaning |
 |---|---|---|---|
