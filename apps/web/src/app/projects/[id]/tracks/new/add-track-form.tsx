@@ -22,7 +22,7 @@ import { TagListBox } from "@/components/tag-list";
  *
  * Several files picked at once (#329, mockup 329-phone; the way to add several on a phone, which has no drag and drop)
  * show New project's track list, numbered after the project's last track. "Add N tracks" opens the project page, which
- * makes them at the end and uploads them one at a time with progress in their rows, as a drop on the page does.
+ * makes them at the end and uploads them up to 3 at a time with progress in their rows, as a drop on the page does.
  */
 export function AddTrackForm({ projectId, trackCount, back, meta }: { projectId: string; trackCount: number; back: string; meta: ReactNode }) {
   const [many, setMany] = useState<{ files: File[]; kept?: Kept } | null>(null);

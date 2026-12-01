@@ -63,13 +63,14 @@ test("files dropped on Projects open New project with one track each, in file-na
   await expect(page.getByText("Left out notes.txt")).toHaveCount(0); // the note is about the last drop
 });
 
-test("several files: reorder and rename, create, they upload in order; a failed file retries without duplicates", async ({ page }) => {
+test("several files: reorder and rename, create, they upload; a failed file retries without duplicates", async ({ page }) => {
   test.setTimeout(90_000);
   const title = `Night drive ${Date.now()}`;
   await signIn(page, DEV);
   await page.goto("/projects/new");
   await page.getByLabel("Mix").setInputFiles(
-    ["01 Headlights.wav", "02 Overpass.wav", "03 Long way round.wav"].map((name) => ({ name, mimeType: "audio/wav", buffer: wav(2) })),
+    // Headlights is a little longer, so its upload can be told apart: up to 3 go at once (#338), in no fixed order.
+    ["01 Headlights.wav", "02 Overpass.wav", "03 Long way round.wav"].map((name) => ({ name, mimeType: "audio/wav", buffer: wav(name.includes("Headlights") ? 3 : 2) })),
   );
   await expect(fileRows(page)).toHaveCount(3);
 
@@ -88,11 +89,17 @@ test("several files: reorder and rename, create, they upload in order; a failed 
   await page.getByLabel("Title", { exact: true }).fill(title);
   await page.getByLabel("Artist").fill("The Lanterns");
 
-  // The second upload to storage fails once.
-  let puts = 0;
-  await page.route(/127\.0\.0\.1:55340\//, (route) =>
-    route.request().method() === "PUT" && ++puts === 2 ? route.abort() : route.continue(),
-  );
+  // Headlights' upload to storage fails once.
+  const headlights = wav(3).length;
+  let failedOnce = false;
+  await page.route(/127\.0\.0\.1:55340\//, (route) => {
+    const r = route.request();
+    if (r.method() === "PUT" && !failedOnce && r.postDataBuffer()?.length === headlights) {
+      failedOnce = true;
+      return route.abort();
+    }
+    return route.continue();
+  });
   await page.getByRole("button", { name: "Create project and upload 3 tracks" }).click();
 
   await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();

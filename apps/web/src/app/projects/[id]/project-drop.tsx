@@ -47,7 +47,7 @@ export const trackTarget = (songId: string) => `track:${songId}`;
  * (the same upload as its Upload vN button); several are refused with a message. Dropped anywhere else (header, player,
  * comments), each file becomes a new track at the end, titled from its title tag, else its file name (title tag only:
  * the project has its artist, and new tracks go at the end whatever their track number tags say, #253), made at once
- * and uploaded one at a time with progress in its row (`TrackUploads.addTracks`). Files dropped on this project's row
+ * and uploaded up to 3 at a time (#338) with progress in its row (`TrackUploads.addTracks`). Files dropped on this project's row
  * on the Projects page arrive here too. While files are dragged, the page's edge (amber for new tracks, grey over a
  * row), the row, and a badge by the pointer say what a drop does. Studio members only: the page authorizes itself, and
  * the actions it calls check membership again.

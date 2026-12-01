@@ -19,7 +19,7 @@ import { StudioOnly } from "@/components/studio-only";
 import { createProject, createTrack } from "../actions";
 import { moveItem, parseTitle, trackCount, trackHref, trackNumber } from "@/lib/project-rules";
 import { ACCEPT_ATTR, formatBytes, FORMATS_TEXT, MAX_UPLOAD_BYTES } from "@/lib/upload-rules";
-import { addFiles, leftOutReason, uploadSummary, type QueueState } from "@/lib/track-file-rules";
+import { addFiles, leftOutReason, startUploads, uploadSummary, type QueueState } from "@/lib/track-file-rules";
 import { readAudioTags } from "@/lib/audio-tags";
 import {
   byTrackNumber,
@@ -384,7 +384,8 @@ export function NewProjectForm() {
   );
 }
 
-type Session = { live: boolean; running: boolean; queue: number[]; uploaders: MixUploader[] };
+/** One mount's uploads: whether it's still mounted, how many are uploading now (#338), the rows waiting, their uploaders. */
+type Session = { live: boolean; running: number; queue: number[]; uploaders: MixUploader[] };
 type RowState = UploadPhase | { name: "waiting" } | { name: "done" };
 
 function queueState(s: RowState): QueueState {
@@ -395,7 +396,7 @@ function queueState(s: RowState): QueueState {
 }
 
 /**
- * The new project's files uploading one at a time, in order (#328 mockup "Creating"). A failed file keeps its row and
+ * The new project's files uploading up to 3 at a time, started in order (#328 mockup "Creating", #338). A failed file keeps its row and
  * its own Try again, which re-sends to the same track; the others carry on. When every file is in, it opens the project
  * page on the first track. Leaving stops the uploads still running; their tracks wait with "No mix yet".
  */
@@ -414,29 +415,38 @@ function UploadQueue({ projectId, tracks }: { projectId: string; tracks: { songI
     setStates(statesRef.current);
   };
 
-  async function run(s: Session) {
-    if (s.running) return;
-    s.running = true;
-    while (s.live && s.queue.length > 0) {
-      const i = s.queue.shift()!;
-      if (await s.uploaders[i].upload(tracks[i].songId, tracks[i].file)) {
-        done.current[i] = true;
-        set(i, { name: "done" });
-      }
+  // Up to 3 rows at a time, started in track order (#338); each one that ends starts the next. Once all are in, open
+  // the project.
+  function run(s: Session) {
+    if (!s.live) return;
+    const { start, rest } = startUploads(s.queue, s.running);
+    s.queue = rest;
+    for (const i of start) {
+      s.running++;
+      void s.uploaders[i]
+        .upload(tracks[i].songId, tracks[i].file)
+        .then((ok) => {
+          if (!ok) return;
+          done.current[i] = true;
+          set(i, { name: "done" });
+        })
+        .finally(() => {
+          s.running--;
+          run(s);
+          if (s.live && s.running === 0 && done.current.every(Boolean)) router.push(trackHref(projectId, tracks[0].songId));
+        });
     }
-    s.running = false;
-    if (s.live && done.current.every(Boolean)) router.push(trackHref(projectId, tracks[0].songId));
   }
 
   useEffect(() => {
     const s: Session = {
       live: true,
-      running: false,
+      running: 0,
       queue: tracks.flatMap((_, i) => (done.current[i] ? [] : [i])),
       uploaders: tracks.map((_, i) => createMixUploader({ setPhase: (p) => set(i, p), alive: () => s.live })),
     };
     session.current = s;
-    void run(s);
+    run(s);
     return () => {
       s.live = false;
       s.uploaders.forEach((u) => u.abort());
@@ -450,7 +460,7 @@ function UploadQueue({ projectId, tracks }: { projectId: string; tracks: { songI
     if (!s) return;
     set(i, { name: "waiting" });
     s.queue.push(i);
-    void run(s);
+    run(s);
   }
 
   return (
