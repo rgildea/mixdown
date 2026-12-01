@@ -24,7 +24,8 @@ the private beta.**
 
 Make the SQL smaller where it can be, without moving it (Simplify stories for Sprint 10, epic #354):
 - **S1.** `submit_review` and `record_review_for_client` share one private helper for the steps they have in common.
-- **S2.** Drop the `mix_versions_default_name` trigger: the app names every version and the CHECK refuses a blank one.
+- **S2.** Drop the `mix_versions_default_name` trigger: the app names every version and the CHECK refuses a blank one. Lowest value; only if
+  Sprint 10 has room.
 - **S3.** Drop the `songs.approved_version_id` cache and `recompute_approved_version`: `project_review_status` computes
   the approved version itself.
 
@@ -41,7 +42,9 @@ Make the SQL smaller where it can be, without moving it (Simplify stories for Sp
 ## Consequences
 - Contributors still need to read some PL/pgSQL. `docs/database.md` stays the map, and every trigger or function change
   keeps updating it (AGENTS.md).
-- S1 to S3 each remove code without changing behaviour; the existing pgTAP and tamper E2E tests pin them.
+- S1 keeps behaviour, and its existing pgTAP and tamper E2E tests pin it. S2 changes a raw-API edge case on purpose (a
+  version inserted without a name is refused) and touches about 32 pgTAP fixtures, so it's the lowest-value of the
+  three. S3 first moves the approval assertions from `songs.approved_version_id` onto `project_review_status` output.
 - Revisit if the app ever gets its own Postgres connection, or a second kind of client (mobile app, public API) appears;
   the second makes the database more important, not less.
 

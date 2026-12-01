@@ -68,17 +68,22 @@ move but moving costs more than it buys, 3 can be simplified in place. None shou
 ## Proposed Simplify stories (for Sprint 10, epic #354)
 
 Each is a migration plus updates to `docs/database.md`, the function comments and `database_rules.test.sql` (AGENTS.md).
-The existing pgTAP and E2E tamper tests already pin the behaviour, so each one is "same tests pass, less SQL".
+S1 keeps behaviour, so its tests pass unchanged. S2 and S3 change tests on purpose, as each says.
 
 - **S1. One review writer.** A `private.write_review(...)` helper holds the shared steps; `submit_review` and
   `record_review_for_client` keep their own permission, name and duplicate-approval checks and call it. Roughly 80 fewer
   lines of PL/pgSQL. The error messages stay word for word (the app maps them).
 - **S2. Drop `mix_versions_default_name`.** The app names every version; the CHECK refuses a blank one. Removes the SQL
-  copy of JavaScript's `trim()` for version names (`trim_ws` stays for the other CHECKs). Update `version_names.test.sql`,
-  which tests the trigger, to test the refusal instead.
+  copy of JavaScript's `trim()` for version names (`trim_ws` stays for the other CHECKs). Changes behaviour on purpose:
+  a raw-API insert without a name is refused instead of named. Bigger than it looks: `mix_versions.name` defaults to
+  `''`, and 32 of the 33 pgTAP fixture inserts into `mix_versions` (in 20 files) send no name, so each needs one, and
+  `version_names.test.sql` changes to test the refusal. **The lowest value of the three** (about 15 lines of SQL for
+  ~20 test files touched): do it only if Sprint 10 has room.
 - **S3. Drop the approval cache.** `project_review_status` computes the approved version itself; drop
   `songs.approved_version_id`, `recompute_approved_version` and the three calls to it. Prod data is test data, so the
-  column can go without a backfill plan.
+  column can go without a backfill plan. The approval assertions in `reviews.test.sql` and `record_review.test.sql`
+  read the column today: move them onto `project_review_status` output first (proving the same rules), and drop the
+  "members can't set approved_version_id" test with the column.
 
 Not proposed: splitting `email_claim_batch` into smaller SQL functions. It's long but reads top to bottom with a comment
 per step, and the email paths are well tested; a split would add four functions to the docs and test lists for little
