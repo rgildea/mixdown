@@ -11,8 +11,9 @@ code and URLs mix all four words: `/api/songs`, `/api/mixes`, `/listen/{songId}`
 270 uses), `MixReview`, `MixCard`. The glossary in `docs/architecture.md` needs three columns to explain one concept,
 and its "Known hotspots" list calls the split out. It is the biggest obstacle to reading and explaining the code (#346).
 
-Today's footprint, roughly: 2 tables; the `song_id` columns on `comments`, `mix_versions` and `review_actions`, and
-the foreign keys and embeds that name them; about 30 constraints, 7 indexes and about a dozen policies named after them; 3 functions (`is_song_member`, `can_access_song`,
+Today's footprint, roughly: 2 tables; the `song_id` columns on `comments`, `mix_versions`, `review_actions`, `private.email_outbox` and
+`private.email_sends`, and the foreign keys and embeds that name them; about 30 constraints, 8 indexes (with
+`email_outbox_pending_idx`) and about a dozen policies named after them; 3 functions (`is_song_member`, `can_access_song`,
 `append_song_position`) and 6 triggers (`songs_*`, `mix_versions_*`) named after them, plus parameters (`song_ids`,
 `sid`, `c_song_id`) and output columns (`project_review_status.song_id`, `delete_version`'s `song_id`); about 72 app
 files and 73 test files.
@@ -40,7 +41,7 @@ database first, then code and URLs. No compatibility views and no redirects.**
 |---|---|---|
 | Track table | `songs` | `tracks` |
 | Version table | `mix_versions` | `versions` |
-| Foreign key columns, output columns, JSON keys | `song_id`, `song_ids` | `track_id`, `track_ids` |
+| Foreign key columns (also on `private.email_outbox` and `private.email_sends`), output columns, JSON keys built by `email_claim_batch` / `email_review_payload` | `song_id`, `song_ids`, `song_title` | `track_id`, `track_ids`, `track_title` |
 | Constraint, index, policy, trigger names | `songs_*`, `mix_versions_*`, `comments_song_*`, "song members …" | `tracks_*`, `versions_*`, `comments_track_*`, "track members …" |
 | Functions and parameters | `is_song_member(sid)`, `can_access_song(sid)`, `append_song_position()`, `may_moderate_comment(c_song_id, …)` | `is_track_member(tid)`, `can_access_track(tid)`, `append_track_position()`, `may_moderate_comment(c_track_id, …)` |
 | Route Handlers left after #350 | `/api/songs/…`, `/api/mixes/{id}/playback` | `/api/tracks/…`, `/api/versions/{id}/playback` |
@@ -48,8 +49,8 @@ database first, then code and URLs. No compatibility views and no redirects.**
 | Query parameter | `?song=<id>` | `?track=<id>` |
 | Code | `songId`, `Song`, `MixCard`, `useMixUpload`, `song-delete-rules.ts`, … | `trackId`, `Track`, `VersionCard`, … (file names follow their main export; the PR lists each) |
 
-Names that already say `version` stay: `version_id`, `version_number`, `current_version_id`, `approved_version_id`,
-`next_version_number`, `delete_version`, `reorder_versions`, `claim_version_number`.
+Names that already say `version` stay: `version_id`, `version_number`, `current_version_id`,
+`next_version_number`, `delete_version`, `reorder_versions`, `claim_version_number`. (`songs.approved_version_id` is dropped by #374 before the rename.)
 
 What does **not** change:
 - **The product and its prefixes**: Mixdown, `mixdown:*`, `__mixdownGain`, and "mix" or "mixing" where it means audio,
@@ -63,9 +64,9 @@ What does **not** change:
 ### How it ships
 1. **PR 1, database.** One migration: `alter … rename` the tables, columns, constraints, indexes, policies and
    triggers; drop and create the functions whose names or parameters change (re-granting `execute` and re-running
-   `comment on`); `create or replace` every other function whose body names the old tables. Pending
-   `private.email_outbox` rows whose payload still says `song_id` are updated in the same migration (test data, so
-   deleting unsent rows is also fine). Then regenerate `database.types.ts`, update every `.from(…)`, `select(…)`, embed
+   `comment on`); `create or replace` every other function whose body names the old tables. The email tables' `song_id`
+   columns are renamed like the others and need no data update (their check constraints follow the rename); only the
+   JSON keys the email functions build change, along with their reader in `lib/email.ts`. Then regenerate `database.types.ts`, update every `.from(…)`, `select(…)`, embed
    hint (`versions!tracks_current_version_fkey`) and `rpc(…)` argument, and update `docs/database.md`,
    `database_rules.test.sql` and the pgTAP files. New pgTAP guard: no table, column, constraint, index, policy, trigger
    or function in `public` or `private` has `song` or `mix` in its name, so the rename can't quietly come back.
@@ -115,3 +116,4 @@ listening. Undo is a reverse rename migration, as mechanical as the forward one.
 |---|---|---|---|
 | 2026-12-01 | Created (Proposed). | #352, Sprint 9 kickoff: draft the ADR now, build in Sprint 10. | #376 |
 | 2026-12-01 | Accepted as proposed (`versions`, no redirects, two PRs). | Ryan accepted the recommendations in the project thread. | #376 |
+| 2026-12-01 | Footprint: added the email tables' `song_id` columns and index; `approved_version_id` no longer listed as staying (#374 drops it). | Claude review of #376 (two lows). | #376 |
