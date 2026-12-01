@@ -367,8 +367,9 @@ test("only the studio's comments get the Studio tag, whatever name a client type
   // The engineer's profile name is what clients see on their comments.
   await page.goto("/profile");
   await page.getByLabel("Display name").fill("R.G.");
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("status")).toHaveText("Saved.");
+  const nameCard = page.getByRole("region", { name: "Name" }); // the Studio card (#80) has its own Save
+  await nameCard.getByRole("button", { name: "Save" }).click();
+  await expect(nameCard.getByRole("status")).toHaveText("Saved.");
 
   // A client posts under the engineer's name.
   const { ctx, client } = await clientListens(browser, sharePath);
