@@ -1,0 +1,50 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { getCurrentWorkspace, getProjectStudioName } from "@/lib/workspace";
+import { isUuid } from "@/lib/comment-rules";
+import { sortTracks, trackCount } from "@/lib/project-rules";
+import { getApprovalRecord, getReviewStatus } from "@/lib/reviews";
+import { approvedCount, recordTracks, trackStatus } from "@/lib/review-rules";
+import { ApprovalRecord } from "@/components/approval-record";
+
+export const metadata: Metadata = { title: "Approval record" };
+
+// The studio's approval record of a project (#235, mockup A): reached from "Approval record" under the project title.
+// Studio members only, scoped to the user's own workspace like the project page (a guest of the project reads it at
+// /review/{project}/record); a foreign project is simply not found. The rows come from project_approval_record.
+export default async function StudioRecordPage({ params }: PageProps<"/projects/[id]/record">) {
+  const { id } = await params;
+  if (!isUuid(id)) notFound();
+  const workspace = await getCurrentWorkspace();
+  const supabase = await createClient();
+  const { data: project, error } = await supabase
+    .from("projects")
+    .select("id, title, artist, songs!songs_project_fkey (id, title, position, created_at, current_version_id)")
+    .eq("id", id)
+    .eq("workspace_id", workspace.id)
+    .maybeSingle();
+  if (error) throw error;
+  if (!project) notFound();
+
+  const tracks = sortTracks(project.songs);
+  const [status, rows, studio] = await Promise.all([getReviewStatus(project.id), getApprovalRecord(project.id), getProjectStudioName(project.id)]);
+  const approved = approvedCount(tracks.map((t) => trackStatus(status.find((r) => r.song_id === t.id))));
+  const counts = [trackCount(tracks.length), approved];
+
+  return (
+    <main className="flex flex-col gap-6">
+      <ApprovalRecord
+        back={{ href: `/projects/${project.id}`, label: project.title }}
+        title={project.title}
+        meta={[project.title, project.artist, ...counts].filter(Boolean).join(" · ")}
+        printMeta={[project.artist, studio, ...counts].filter(Boolean).join(" · ")}
+        tracks={recordTracks(
+          tracks.map((t) => ({ id: t.id, title: t.title, hasMix: t.current_version_id !== null })),
+          status,
+          rows,
+        )}
+      />
+    </main>
+  );
+}

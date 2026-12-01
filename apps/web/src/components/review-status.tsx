@@ -1,5 +1,7 @@
-import { Tag } from "@/components/ui";
-import { nameList, type ProjectStatus, type TrackStatus } from "@/lib/review-rules";
+import Link from "next/link";
+import { Tag, cx } from "@/components/ui";
+import { LocalDate } from "@/components/local-date";
+import { nameList, type ProjectStatus, type TrackStatus, type Withdrawn } from "@/lib/review-rules";
 
 /** A track's review status (ADR 0020, #93): a tag plus who. The client's sheet after submitting, and the studio's pages. */
 export function StatusCell({ status }: { status: TrackStatus }) {
@@ -45,4 +47,24 @@ export function ProjectStatusTag({ status }: { status: ProjectStatus }) {
   if (status.kind === "changes") return <Tag tone="danger">Changes requested</Tag>;
   if (status.kind === "partial") return <span className="text-sm text-subtle">{status.approved} of {status.total} approved</span>;
   return <Tag>In review</Tag>;
+}
+
+/**
+ * The quiet withdrawn-approval line (#235): "Approved by D.K. Nov 30 · withdrawn Dec 1", the latest withdrawn approval
+ * of the track's current version, linking to the track's block on the approval record. The status tag is unchanged.
+ */
+export function WithdrawnLine({ withdrawn, href, className }: { withdrawn: Withdrawn; href: string; className?: string }) {
+  return (
+    <Link
+      href={href}
+      data-testid="withdrawn-line"
+      className={cx(
+        "block w-fit max-w-full truncate text-xs text-subtle underline decoration-line underline-offset-4 hover:text-foreground hover:decoration-line-active",
+        className,
+      )}
+    >
+      Approved by {withdrawn.name} <LocalDate iso={withdrawn.approved_at} format="day" /> · withdrawn{" "}
+      <LocalDate iso={withdrawn.withdrawn_at} format="day" />
+    </Link>
+  );
 }

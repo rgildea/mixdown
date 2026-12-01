@@ -23,11 +23,11 @@ import { ArchiveProject, ArchivedBanner } from "./archive-project";
 import { SharePanel } from "./share-panel";
 import { siteUrl } from "@/lib/site-url";
 import { getReviewStatus } from "@/lib/reviews";
-import { approvedCount, startAt, trackStatus } from "@/lib/review-rules";
+import { approvedCount, startAt, trackStatus, withdrawnLine } from "@/lib/review-rules";
 import { ReviewNotes, type ReviewNote } from "./review-notes";
 import { RecordReview } from "./record-review";
 import { TrackPlace } from "./track-order";
-import { StatusCell } from "@/components/review-status";
+import { StatusCell, WithdrawnLine } from "@/components/review-status";
 import { ChangeRequests } from "@/components/change-requests";
 import { DropNotices, NewTracksSlot, ProjectDrop } from "./project-drop";
 
@@ -94,6 +94,13 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const statusOf = new Map(statusRows.map((r) => [r.song_id, trackStatus(r)]));
   const requestsOf = new Map(statusRows.map((r) => [r.song_id, r.requests ?? []]));
   const approvalsOf = new Map(statusRows.map((r) => [r.song_id, r.live_approvals ?? []]));
+  // The latest withdrawn approval of each track's current version (#235), linking to its block on the approval record.
+  const rowOf = new Map(statusRows.map((r) => [r.song_id, r]));
+  const recordHref = `/projects/${project.id}/record`;
+  const withdrawnOf = (t: (typeof tracks)[number]) => {
+    const w = withdrawnLine(rowOf.get(t.id), t.current_version_id);
+    return w ? <WithdrawnLine withdrawn={w} href={`${recordHref}#track-${t.id}`} /> : null;
+  };
   const approved = approvedCount(tracks.map((t) => statusOf.get(t.id) ?? trackStatus(undefined)));
   const titleOf = new Map(tracks.map((t) => [t.id, t.title]));
 
@@ -190,6 +197,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           openComments: openOf.get(t.id) ?? 0,
           status: status.kind === "none" ? null : <StatusCell status={status} />,
           requests,
+          withdrawn: withdrawnOf(t),
           actions: actionsFor(t),
         };
       })}
@@ -225,6 +233,12 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                 </span>
               )}
               <EditDetails projectId={project.id} title={project.title} artist={project.artist} clientName={clientName} />
+              {/* Every review, withdrawn approvals too (#235), once the project has any. */}
+              {(submitted.count ?? 0) > 0 && (
+                <ButtonLink href={recordHref} variant="link">
+                  Approval record
+                </ButtonLink>
+              )}
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -261,8 +275,11 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             ) : (
               singleStatus &&
               singleStatus.kind !== "none" && (
-                <span className="flex flex-wrap items-center gap-1.5" data-testid="track-status">
-                  <StatusCell status={singleStatus} />
+                <span className="flex flex-col items-end gap-1">
+                  <span className="flex flex-wrap items-center gap-1.5" data-testid="track-status">
+                    <StatusCell status={singleStatus} />
+                  </span>
+                  {withdrawnOf(song)}
                 </span>
               )
             )}

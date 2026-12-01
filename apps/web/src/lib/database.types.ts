@@ -349,9 +349,14 @@ isOneToOne: false
 "invite_user":
 { Args: { "email": string }; Returns: undefined
                            },
+"project_approval_record":
+{ Args: { "p_project_id": string }; Returns: {
+              "action": string,"action_id": string,"created_at": string,"display_name": string,"file_sha256": string,"note": string,"recorder": string,"song_id": string,"version_number": number,"withdrawn_at": string,"withdrawn_by": string
+            }[]
+                           },
 "project_review_status":
 { Args: { "p_project_id": string }; Returns: {
-              "also_approved": (string)[],"approved_by": string,"approved_recorder": string,"approved_version_number": number,"current_version_id": string,"current_version_number": number,"live_approvals": Json,"my_approval_id": string,"requested_by": (string)[],"requests": Json,"song_id": string
+              "also_approved": (string)[],"approved_by": string,"approved_recorder": string,"approved_version_number": number,"current_version_id": string,"current_version_number": number,"live_approvals": Json,"my_approval_id": string,"requested_by": (string)[],"requests": Json,"song_id": string,"withdrawn": Json
             }[]
                            },
 "project_studio_name":

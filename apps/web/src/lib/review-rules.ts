@@ -164,7 +164,12 @@ export type ReviewStatusRow = {
   my_approval_id: string | null;
   /** Members only (#178): the current version's live approvals, to withdraw one at the client's request. */
   live_approvals?: { id: string; name: string }[] | null;
+  /** The latest withdrawn approval of the current version (#235): who approved, and when it was given and withdrawn. */
+  withdrawn?: Withdrawn | null;
 };
+
+/** project_review_status.withdrawn (#235). */
+export type Withdrawn = { name: string; approved_at: string; withdrawn_at: string };
 
 export type TrackStatus =
   | { kind: "none" } // no mix yet: nothing to review
@@ -294,4 +299,107 @@ export function endSentence(s: string): string {
 export function startAt(t: string | string[] | undefined): number | null {
   const n = typeof t === "string" && /^\d{1,5}$/.test(t) ? Number(t) * 1000 : null;
   return n || null;
+}
+
+// --- The approval record (#235) ----------------------------------------------------------------------------------------
+
+/** One row of project_approval_record: an approval or a change request, a withdrawal folded into its approval. */
+export type RecordRow = {
+  action_id: string;
+  song_id: string;
+  version_number: number;
+  action: Verdict;
+  created_at: string;
+  display_name: string;
+  /** Who recorded it for the client (#178), as the viewer may see it; null when the reviewer acted themselves. */
+  recorder: string | null;
+  note: string | null;
+  file_sha256: string | null;
+  withdrawn_at: string | null;
+  withdrawn_by: string | null;
+};
+
+/** The withdrawn line for a track (#235): only while the status row's current version is the one shown. */
+export function withdrawnLine(row: ReviewStatusRow | undefined, currentVersionId: string | null): Withdrawn | null {
+  if (!row?.withdrawn || !currentVersionId || row.current_version_id !== currentVersionId) return null;
+  return row.withdrawn;
+}
+
+/** Each track's rows, oldest first, keyed by song id. Rows for songs not listed are dropped. */
+export function groupRecord(rows: readonly RecordRow[], songIds: readonly string[]): Map<string, RecordRow[]> {
+  const out = new Map<string, RecordRow[]>(songIds.map((id) => [id, []]));
+  const sorted = [...rows].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.action_id.localeCompare(b.action_id));
+  for (const r of sorted) out.get(r.song_id)?.push(r);
+  return out;
+}
+
+/** "4c1e9a…07d2": a SHA-256 shortened for the screen (the full hash prints, and shows on hover). */
+export function shortHash(h: string | null): string | null {
+  if (!h) return null;
+  return h.length > 12 ? `${h.slice(0, 6)}…${h.slice(-4)}` : h;
+}
+
+/** A record row's "what": "Approved" or "Changes requested". */
+export const actionLabel = (a: Verdict) => (a === "approve" ? "Approved" : "Changes requested");
+
+/** "Recorded by R.G. for J.M." for a recorded action, else null. */
+export const recordedFor = (r: Pick<RecordRow, "recorder" | "display_name">) =>
+  r.recorder ? `Recorded by ${r.recorder} for ${r.display_name}` : null;
+
+/**
+ * A track's summary in its record block header (mockup A): a tag (the project page's status) and the words after it.
+ * Approved: "v3 by J.M." plus `approvedAt`, the counting approval's time (the caller formats it). Changes requested:
+ * "on v2". In review: what the newest earlier verdict was, then "v3 not reviewed yet"; with no history, "Not reviewed yet".
+ */
+export type RecordSummary =
+  | { kind: "approved"; version: number | null; by: string; guest: boolean; approvedAt: string | null }
+  | { kind: "changes"; version: number | null }
+  | { kind: "review"; earlier: { action: Verdict; version: number } | null; version: number | null }
+  | { kind: "none" };
+
+export function recordSummary(row: ReviewStatusRow | undefined, rows: readonly RecordRow[]): RecordSummary {
+  const st = trackStatus(row);
+  const version = row?.current_version_number ?? null;
+  if (st.kind === "none") return { kind: "none" };
+  if (st.kind === "approved") {
+    const counting = rows.find(
+      (r) =>
+        r.action === "approve" &&
+        !r.withdrawn_at &&
+        r.version_number === version &&
+        r.display_name === st.by &&
+        (r.recorder ?? null) === st.recordedBy,
+    );
+    return { kind: "approved", version, by: st.by, guest: st.recordedBy === null, approvedAt: counting?.created_at ?? null };
+  }
+  if (st.kind === "changes") return { kind: "changes", version };
+  // In review: the newest live verdict on an older version, if any (an approval the cache still counts wins).
+  const older = rows.filter((r) => r.version_number !== version && !(r.action === "approve" && r.withdrawn_at));
+  const approved = st.approvedVersion;
+  const last = older[older.length - 1];
+  const earlier =
+    approved !== null
+      ? { action: "approve" as const, version: approved }
+      : last
+        ? { action: last.action, version: last.version_number }
+        : null;
+  return { kind: "review", earlier, version };
+}
+
+/**
+ * The record's track blocks (#235): every track in project order that has a mix or a review, with its rows and summary.
+ * `index` is the track's place among all the project's tracks (its number), so numbers match the project page.
+ */
+export function recordTracks(
+  tracks: readonly { id: string; title: string; hasMix: boolean }[],
+  status: readonly ReviewStatusRow[],
+  rows: readonly RecordRow[],
+): { id: string; title: string; index: number; rows: RecordRow[]; summary: RecordSummary }[] {
+  const byTrack = groupRecord(rows, tracks.map((t) => t.id));
+  const statusOf = new Map(status.map((r) => [r.song_id, r]));
+  return tracks.flatMap((t, index) => {
+    const own = byTrack.get(t.id) ?? [];
+    if (!t.hasMix && own.length === 0) return [];
+    return [{ id: t.id, title: t.title, index, rows: own, summary: recordSummary(statusOf.get(t.id), own) }];
+  });
 }

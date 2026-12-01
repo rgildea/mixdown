@@ -1,15 +1,71 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
+
 /** A timestamp as a date in the viewer's own time zone ("Nov 22, 2026"). Client-only text, e.g. an aria-label. */
 export function localDate(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" });
 }
 
-/** Renders a timestamp as a date in the viewer's own time zone. */
-export function LocalDate({ iso }: { iso: string }) {
+/** "Nov 30": a day in the viewer's time zone, no year (the withdrawn line and record summaries, #235). */
+export function localDay(iso: string): string {
+  return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+/** "Nov 27 14:02": a day and 24-hour time in the viewer's time zone (the approval record, #235). */
+export function localDayTime(iso: string): string {
+  const d = new Date(iso);
+  return `${localDay(iso)} ${d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}`;
+}
+
+/** "UTC−5", "UTC+5:30", "UTC": the viewer's offset now. */
+export function utcOffset(d = new Date()): string {
+  const m = -d.getTimezoneOffset();
+  if (m === 0) return "UTC";
+  const h = Math.floor(Math.abs(m) / 60);
+  const min = Math.abs(m) % 60;
+  return `UTC${m < 0 ? "−" : "+"}${h}${min ? `:${String(min).padStart(2, "0")}` : ""}`;
+}
+
+/** Renders a timestamp as a date in the viewer's own time zone. `format`: "date" (default), "day" or "dayTime". */
+export function LocalDate({ iso, format = "date" }: { iso: string; format?: "date" | "day" | "dayTime" }) {
+  const text = format === "day" ? localDay(iso) : format === "dayTime" ? localDayTime(iso) : localDate(iso);
   return (
     <time dateTime={iso} suppressHydrationWarning>
-      {localDate(iso)}
+      {text}
+    </time>
+  );
+}
+
+const noSubscribe = () => () => {};
+
+/** The viewer's UTC offset as text, after hydration (the server doesn't know the viewer's time zone). */
+export function LocalOffset() {
+  const offset = useSyncExternalStore(noSubscribe, () => utcOffset(), () => null);
+  return <span>{offset ?? "UTC"}</span>;
+}
+
+// When the page was last about to print: refreshed by the beforeprint event, read by PrintedAt.
+let printedAt = Date.now();
+function subscribePrint(onChange: () => void) {
+  const on = () => {
+    printedAt = Date.now();
+    onChange();
+  };
+  window.addEventListener("beforeprint", on);
+  return () => window.removeEventListener("beforeprint", on);
+}
+
+/** "Printed Dec 1, 2026 10:15 UTC−5": when the page was printed, refreshed as the print dialog opens (#235). */
+export function PrintedAt() {
+  const at = useSyncExternalStore(subscribePrint, () => printedAt, () => null);
+  if (at === null) return null;
+  const now = new Date(at);
+  const iso = now.toISOString();
+  return (
+    <time dateTime={iso}>
+      Printed {localDate(iso)} {now.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}{" "}
+      {utcOffset(now)}
     </time>
   );
 }
