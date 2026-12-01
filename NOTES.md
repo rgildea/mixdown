@@ -2200,3 +2200,13 @@ pass 1 (#80, #230, #102, #235, #92) with the ADR and deep dives alongside, #80, 
   fixtures and changes a raw-API edge case, and S3 must move its approval assertions first.
 - **Decided:** RG accepted ADR 0023 (2026-12-01).
 - **Not verified:** query timing for computing the approved version on read (S3); a project has a handful of tracks.
+
+### #80 Studio name shown to clients (2026-12-01)
+- **Asked (RG):** build #80 as mockup A: a Studio card on Profile, "From <studio>" above the project title, the studio
+  in the browser tab, and the studio on the `/s/` landing page.
+- **Built:** `workspaces.name` is the studio name, null until the owner types it (the generated "<email>'s studio"
+  names are cleared on migrate); owner-only `update (name)`; clients read only the name through
+  `project_studio_name` and `share_link_studio_name`. ADR 0004 amended.
+- **AI got wrong:** the first name check called `private.trim_ws`, which the owner's own update can't execute
+  (permission denied); now an inline regex. Caught by the new pgTAP file before any app code ran against it.
+- **Not verified:** the preview database and production (migration applies on merge).
