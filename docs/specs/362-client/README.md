@@ -2,7 +2,7 @@
 
 Control room mockups for the first Sprint 9 mockup pass (epic #362), both themes, desktop and phone. `mock.html` renders
 every frame (`?theme=dark|light`); each PNG is one frame, named `<story>-<option>-<view>-<theme>.png`. Status:
-**proposed, waiting for RG's picks.** The new-version emails (#286, #262) get their own pass after the ADR 0014
+**approved: option A for all five, and the recommendations for questions 1, 2, 3 and 5 (RG, 2026-12-01). Question 4 went the other way: downloads give the original file name.** The B frames stay for the record. The new-version emails (#286, #262) get their own pass after the ADR 0014
 amendment; #83 (stretch) isn't mocked here.
 
 ## #80 Studio name shown to clients
@@ -50,17 +50,17 @@ amendment; #83 (stretch) isn't mocked here.
 ## #92 Download the original of the current version
 - **A (recommended)** (`92-a`, `92-a-older`, `92-phone`): a small secondary Download after the file's details, only
   while the current version is in the player; on an older version, a line offers the current one. The original as
-  uploaded (AIFF's original, not its FLAC copy), presigned GET with an attachment name after an RLS-checked read.
+  uploaded, byte for byte, with its original file name (AIFF's original, not its FLAC copy), presigned GET with an attachment name after an RLS-checked read.
   On a phone it sits at the end of the transport row.
 - **B** (`92-b`): a download icon on every row of the track sheet. A single has no sheet, so it needs A's button anyway.
 
 ## Open questions for RG
-1. **#80 landing page** (`80-landing`): name the studio on `/s/…` before the link is redeemed ("Northside Studio shared
+1. **DECIDED (RG, 2026-12-01): yes, as recommended.** **#80 landing page** (`80-landing`): name the studio on `/s/…` before the link is redeemed ("Northside Studio shared
    mixes with you")? It needs a by-token lookup that reveals only the name of an active link's studio. Recommendation:
    yes, studio name only, never the project title.
-2. **#80 comment tag:** keep the "Studio" tag on the studio's comments as is (recommendation), rather than the studio name.
-3. **#230 comments off:** earlier comments stay visible and read only (recommendation), rather than hidden.
-4. **#92 file name:** "{Artist} - {Track} (v3).wav", from what the client already sees (recommendation), rather than the
-   engineer's uploaded file name, which can carry notes not meant for the client.
-5. **#92 who can download:** everyone with the link, no switch yet (recommendation). Since ADR 0021 every listener
+2. **DECIDED (RG, 2026-12-01): yes, as recommended.** **#80 comment tag:** keep the "Studio" tag on the studio's comments as is (recommendation), rather than the studio name.
+3. **DECIDED (RG, 2026-12-01): yes, as recommended.** **#230 comments off:** earlier comments stay visible and read only (recommendation), rather than hidden.
+4. **DECIDED (RG, 2026-12-01): the original.** **#92 file name:** a download (and delivery later) is exactly the uploaded
+   file, byte for byte, under its original file name. (The recommendation was "{Artist} - {Track} (v3).wav".)
+5. **DECIDED (RG, 2026-12-01): yes, as recommended.** **#92 who can download:** everyone with the link, no switch yet (recommendation). Since ADR 0021 every listener
    streams the original anyway, so a switch would only hide a button until Delivery (#357) changes that.

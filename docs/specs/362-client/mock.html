@@ -525,7 +525,7 @@ const recHead = (actions) => `<div class="ph" style="display:flex;justify-conten
   <div class="label"><span><b>#92 · A (recommended)</b> · Download in the mix card, beside what's playing</span><span>client · desktop</span></div>
   <script>here(trackHead())</script>
   <script>here(mixCard({ name: "Vocal up", picker: picker(3, "Vocal up", true), extra: `<span class="btn sm hl">${I.down} Download</span>` }))</script>
-  <p class="caption"><b>A:</b> a small secondary <b>Download</b> after the file's details, only while the <b>current version</b> is in the player (the trimmed #92). It downloads the original as uploaded (WAV, AIFF, FLAC…; for AIFF the original, not the FLAC playback copy) through a presigned GET with an attachment name, signed after an RLS-checked read (ADR 0003). File name: "The Lanterns - Overpass (v3).wav", built from what the client already sees, never the engineer's own file name. Studio members get it too. Same place on a single.</p>
+  <p class="caption"><b>A:</b> a small secondary <b>Download</b> after the file's details, only while the <b>current version</b> is in the player (the trimmed #92). It downloads the original as uploaded (WAV, AIFF, FLAC…; for AIFF the original, not the FLAC playback copy) through a presigned GET with an attachment name, signed after an RLS-checked read (ADR 0003). It is exactly the uploaded file, byte for byte, under its original file name (RG, 2026-12-01), e.g. <code>Overpass_v3_vocal_up.wav</code>. Studio members get it too. Same place on a single.</p>
 </div>
 
 <div class="frame" data-shot="92-a-older">
