@@ -15,10 +15,12 @@ concurrency:
 
 jobs:
   review:
-    # Skip drafts (marking ready triggers `ready_for_review`) and fork PRs (no secrets there anyway).
+    # Skip drafts (marking ready triggers `ready_for_review`), fork PRs (no secrets there anyway) and Dependabot's
+    # PRs (claude-code-action refuses bot actors: "Workflow initiated by non-human actor").
     if: >-
       !github.event.pull_request.draft &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # This job runs the model, so it gets read-only GitHub permissions. Posting is the `post` job.
