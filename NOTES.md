@@ -2196,4 +2196,7 @@ pass 1 (#80, #230, #102, #235, #92) with the ADR and deep dives alongside, #80, 
 - **Proposed:** ADR 0023 (keep the split, no move before the beta) and three Sprint 10 Simplify stories: one shared
   review writer, drop the version-name trigger, drop the approval cache. Write-up
   `docs/spikes/2026-12-01-where-rules-live/`.
+- **AI got wrong:** first said S1-S3 keep behaviour with the same tests; the Claude review found S2 touches ~32 pgTAP
+  fixtures and changes a raw-API edge case, and S3 must move its approval assertions first.
+- **Decided:** RG accepted ADR 0023 (2026-12-01).
 - **Not verified:** query timing for computing the approved version on read (S3); a project has a handful of tracks.

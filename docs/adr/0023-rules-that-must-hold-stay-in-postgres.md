@@ -1,6 +1,7 @@
 # 0023. Rules that must hold against the API stay in Postgres; simplify the SQL in place
 
-- Status: Proposed
+- Status: Accepted
+- Decided by: Ryan (2026-12-01)
 - Date: 2026-12-01
 - Assessment: #353, [write-up](../spikes/2026-12-01-where-rules-live/README.md)
 
@@ -23,10 +24,10 @@ lives in Postgres; shapes and messages only the UI needs live in `src/lib/*-rule
 the private beta.**
 
 Make the SQL smaller where it can be, without moving it (Simplify stories for Sprint 10, epic #354):
-- **S1.** `submit_review` and `record_review_for_client` share one private helper for the steps they have in common.
-- **S2.** Drop the `mix_versions_default_name` trigger: the app names every version and the CHECK refuses a blank one. Lowest value; only if
+- **S1 (#373).** `submit_review` and `record_review_for_client` share one private helper for the steps they have in common.
+- **S2 (#375).** Drop the `mix_versions_default_name` trigger: the app names every version and the CHECK refuses a blank one. Lowest value; only if
   Sprint 10 has room.
-- **S3.** Drop the `songs.approved_version_id` cache and `recompute_approved_version`: `project_review_status` computes
+- **S3 (#374).** Drop the `songs.approved_version_id` cache and `recompute_approved_version`: `project_review_status` computes
   the approved version itself.
 
 ## Alternatives considered
@@ -51,4 +52,5 @@ Make the SQL smaller where it can be, without moving it (Simplify stories for Sp
 ## Changelog
 | Date | Change | Why | PR |
 |---|---|---|---|
-| 2026-12-01 | Created (Proposed). | Assessment #353. | — |
+| 2026-12-01 | Created (Proposed). | Assessment #353. | #372 |
+| 2026-12-01 | Accepted. | Ryan accepted it in the project thread. | #372 |

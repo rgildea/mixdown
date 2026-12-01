@@ -4,7 +4,7 @@
 - Question: for each rule in the "Where does this rule live?" table (`docs/database.md`), must it stay in the database,
   or could it move to the app, and what would moving cost and buy?
 - Recommendation: **keep every rule where it is; no rule moves to the app before the private beta.** Make the SQL easier
-  to follow in place instead, with three small Simplify stories (below). Proposed as
+  to follow in place instead, with three small Simplify stories (below). Accepted by Ryan (2026-12-01) as
   [ADR 0023](../../adr/0023-rules-that-must-hold-stay-in-postgres.md).
 
 ## The short version
@@ -70,16 +70,16 @@ move but moving costs more than it buys, 3 can be simplified in place. None shou
 Each is a migration plus updates to `docs/database.md`, the function comments and `database_rules.test.sql` (AGENTS.md).
 S1 keeps behaviour, so its tests pass unchanged. S2 and S3 change tests on purpose, as each says.
 
-- **S1. One review writer.** A `private.write_review(...)` helper holds the shared steps; `submit_review` and
+- **S1. One review writer (#373).** A `private.write_review(...)` helper holds the shared steps; `submit_review` and
   `record_review_for_client` keep their own permission, name and duplicate-approval checks and call it. Roughly 80 fewer
   lines of PL/pgSQL. The error messages stay word for word (the app maps them).
-- **S2. Drop `mix_versions_default_name`.** The app names every version; the CHECK refuses a blank one. Removes the SQL
+- **S2. Drop `mix_versions_default_name` (#375).** The app names every version; the CHECK refuses a blank one. Removes the SQL
   copy of JavaScript's `trim()` for version names (`trim_ws` stays for the other CHECKs). Changes behaviour on purpose:
   a raw-API insert without a name is refused instead of named. Bigger than it looks: `mix_versions.name` defaults to
   `''`, and 32 of the 33 pgTAP fixture inserts into `mix_versions` (in 20 files) send no name, so each needs one, and
   `version_names.test.sql` changes to test the refusal. **The lowest value of the three** (about 15 lines of SQL for
   ~20 test files touched): do it only if Sprint 10 has room.
-- **S3. Drop the approval cache.** `project_review_status` computes the approved version itself; drop
+- **S3. Drop the approval cache (#374).** `project_review_status` computes the approved version itself; drop
   `songs.approved_version_id`, `recompute_approved_version` and the three calls to it. Prod data is test data, so the
   column can go without a backfill plan. The approval assertions in `reviews.test.sql` and `record_review.test.sql`
   read the column today: move them onto `project_review_status` output first (proving the same rules), and drop the
