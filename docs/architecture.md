@@ -100,7 +100,7 @@ listener:
 |---|---|---|
 | `CURRENT_VERSION_EVENT` (`mixdown:current-version`) | a version is made current, in the player or the version manager | player, studio sheet, version manager, change requests |
 | `COMMENT_COUNTS_EVENT` (`mixdown:comment-counts`) | comments change in the player | review sheet, record review, change requests |
-| `MANAGE_VERSIONS_EVENT` (`mixdown:manage-versions`) | the player's track menu picks Manage versions | `manage-versions.tsx` |
+| `MANAGE_VERSIONS_EVENT` (`mixdown:manage-versions`) | Manage versions… is picked in the player's track menu or a track row's menu (`track-actions.tsx`) | `manage-versions.tsx` |
 | `TRACK_ORDER_EVENT` (`mixdown:track-order`) | tracks are reordered | the track lists in `track-order.tsx` |
 
 ## The specialist parts, in plain words
