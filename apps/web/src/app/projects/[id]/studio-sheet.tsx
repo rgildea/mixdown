@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode 
 import { DndContext, DragOverlay, closestCenter, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Button, ErrorText, cx } from "@/components/ui";
+import { Button, ErrorText, buttonClasses, cx } from "@/components/ui";
 import { moveItem, trackNumber } from "@/lib/project-rules";
 import { GripIcon } from "@/components/grip-icon";
 import {
@@ -20,8 +20,11 @@ import {
 import { CURRENT_VERSION_EVENT, type CurrentVersionChange } from "@/components/mix-review";
 import { ChangeRequests, useOpenComments } from "@/components/change-requests";
 import { useTrackActions, type TrackActionsProps } from "./track-actions";
+import { useTrackUpload } from "./track-uploads";
 import { TrackTitle } from "./track-title";
 import { announceTrackOrder } from "./track-order";
+import { DropNotices, NewTracksSlot, trackTarget, useRowDrop } from "./project-drop";
+import { UploadIcon } from "@/components/upload-icon";
 
 export type StudioSheetTrack = {
   id: string;
@@ -174,6 +177,7 @@ export function StudioSheet({
   const active = activeId ? byId.get(activeId) : undefined;
   return (
     <div className="flex flex-col gap-2">
+      <DropNotices />
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
@@ -227,6 +231,8 @@ export function StudioSheet({
               })}
             </SortableContext>
           </table>
+          {/* Where files dropped on the page land (#329): shown while they're dragged. */}
+          <NewTracksSlot rows />
           {footer && <div className="border-t border-line-strong px-4 py-3">{footer}</div>}
         </div>
         <DragOverlay dropAnimation={reorderDropAnimation}>
@@ -292,6 +298,10 @@ function TrackRow({
   glow: number;
 }) {
   const { uploadButton, menu, status, hidden } = useTrackActions({ projectId, songId: t.id, title: t.title, ...t.actions });
+  // Files dragged from the desktop over this row (#329): its next version, or refused.
+  const drop = useRowDrop(t.id);
+  // A track made from a dropped file shows the file's name in place of "No mix yet" until it's uploaded (329-progress).
+  const { fileName } = useTrackUpload(t.id);
   const version = useCurrentVersion(t.id, t.version);
   // OPEN CMTS and the change requests follow Make current (#90), which doesn't re-render the page: requests are on the
   // server's current version, so they hide while another version is current here, until fresh data says otherwise.
@@ -306,7 +316,7 @@ function TrackRow({
   }, [glow]);
   const motion = { "--sort-transform": CSS.Translate.toString(transform) ?? "none", "--sort-transition": transition ?? "none" } as CSSProperties;
   return (
-    <tbody ref={setNodeRef} style={motion} className="sortable-group">
+    <tbody ref={setNodeRef} style={motion} className="sortable-group" data-file-drop={trackTarget(t.id)}>
       <tr
         ref={rowRef}
         aria-label={t.title}
@@ -315,8 +325,11 @@ function TrackRow({
         className={cx(
           "align-middle",
           !first && "border-t border-line",
-          selected && "bg-accent-surface",
+          (selected || drop) && "bg-accent-surface",
           isDragging && slotClass,
+          // The drop edge (#329 mockups 329-a-row, 329-refused): apart from the selected row's amber bar.
+          drop && "outline-2 -outline-offset-2 outline-dashed",
+          drop && (drop.kind === "over" ? "outline-primary" : "outline-danger"),
         )}
         style={{ boxShadow: selected && !isDragging ? "inset 3px 0 0 var(--primary)" : undefined }}
       >
@@ -348,10 +361,12 @@ function TrackRow({
                   ),
             )}
             below={
-              <p className={cx("truncate text-xs", t.playable ? "text-subtle" : "text-faint")}>
-                <span className="sm:hidden">{t.version && `${t.version} · `}</span>
-                {t.sub}
-              </p>
+              fileName && !t.playable ? undefined : (
+                <p className={cx("truncate text-xs", t.playable ? "text-subtle" : "text-faint")}>
+                  <span className="sm:hidden">{t.version && `${t.version} · `}</span>
+                  {t.sub}
+                </p>
+              )
             }
           />
           {t.status && <div className="mt-1 flex flex-wrap items-center gap-1.5 sm:hidden">{t.status}</div>}
@@ -368,7 +383,25 @@ function TrackRow({
         </td>
         <td className="py-2.5 pr-3">
           <div className="flex items-center justify-end gap-1">
-            <span className="max-sm:hidden">{uploadButton}</span>
+            <span className="max-sm:hidden">
+              {drop ? (
+                // While files are dragged over the row, its Upload button says what a drop does (amber: design-system
+                // exception for the length of the drag; red when refused). Not a button: the pointer is dragging.
+                <span
+                  data-testid="row-drop-label"
+                  className={buttonClasses({
+                    variant: drop.kind === "over" ? "primary" : "danger",
+                    size: "sm",
+                    className: "h-8 gap-1.5 px-3 text-xs",
+                  })}
+                >
+                  {drop.kind === "over" && <UploadIcon />}
+                  {drop.label}
+                </span>
+              ) : (
+                uploadButton
+              )}
+            </span>
             {menu}
           </div>
           {hidden}

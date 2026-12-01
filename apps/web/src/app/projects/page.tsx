@@ -9,7 +9,7 @@ import { ProjectsDrop } from "./projects-drop";
 // The engineer's home (#199, mockup "Home 1"): one track sheet, a row per active project, newest activity first.
 // Tracks aren't listed here; every row opens its project page, singles too. Archived projects (#136) leave the list
 // for "Archived (n)" below it. #229 adds a Stage column in place of Tracks. Files dropped on the page start a new
-// project (#328, ProjectsDrop).
+// project (#328); on a project's row, they're added to it as new tracks (#329, ProjectsDrop).
 export default async function ProjectsPage() {
   const workspace = await getCurrentWorkspace();
   const supabase = await createClient();
@@ -30,14 +30,15 @@ export default async function ProjectsPage() {
       <DeletedAlert />
 
       <div className="flex flex-col gap-3">
-        {projects.length === 0 ? (
-          <p className="text-muted">
-            {archivedCount > 0 ? "No active projects. Start one, or open an archived one." : "No projects yet. Start one to upload your first mix."}
-          </p>
-        ) : (
-          <ProjectsTable projects={projects} label="Projects" />
-        )}
-        <ProjectsDrop />
+        <ProjectsDrop projects={projects.map((p) => ({ id: p.id, title: p.title }))}>
+          {projects.length === 0 ? (
+            <p className="text-muted">
+              {archivedCount > 0 ? "No active projects. Start one, or open an archived one." : "No projects yet. Start one to upload your first mix."}
+            </p>
+          ) : (
+            <ProjectsTable projects={projects} label="Projects" />
+          )}
+        </ProjectsDrop>
       </div>
       {archivedCount > 0 && (
         <p>

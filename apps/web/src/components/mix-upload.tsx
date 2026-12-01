@@ -316,6 +316,7 @@ export function MixFileField({
   error,
   picked,
   onPick,
+  onPickMany,
   children,
 }: {
   id?: string;
@@ -324,6 +325,8 @@ export function MixFileField({
   error: string | null;
   picked: { name: string; size: number } | null;
   onPick: (file: File | null, error: string | null) => void;
+  /** Takes several files at once (Add track, #329): they go here, unchecked, and `onPick` isn't called. */
+  onPickMany?: (files: File[]) => void;
   /** Shown under the picked file, inside the box (Add track: the file's tags, #253). */
   children?: ReactNode;
 }) {
@@ -343,9 +346,16 @@ export function MixFileField({
           type="file"
           required={required}
           accept={ACCEPT_ATTR}
+          multiple={onPickMany !== undefined}
           aria-describedby={`${id}-hint`}
           onChange={async (e) => {
             const input = e.currentTarget;
+            if (onPickMany && input.files && input.files.length > 1) {
+              const files = Array.from(input.files);
+              input.value = "";
+              onPick(null, null);
+              return onPickMany(files);
+            }
             const f = input.files?.[0] ?? null;
             // Forget the earlier pick first: submitting while this one is checked must not upload the old file.
             onPick(null, null);
@@ -360,7 +370,9 @@ export function MixFileField({
           className="text-sm text-muted file:mr-3 file:cursor-pointer file:rounded-control file:border-0 file:h-control file:bg-surface-raised file:px-4 file:text-sm file:font-medium file:text-foreground file:ring-1 file:ring-line-strong file:ring-inset hover:file:ring-line-active"
         />
         <p id={`${id}-hint`} className="text-xs text-subtle">
-          {picked ? `Ready to upload: ${picked.name} (${formatBytes(picked.size)})` : `${FORMATS_TEXT}, up to ${MAX_UPLOAD_BYTES / 1024 / 1024} MB`}
+          {picked
+            ? `Ready to upload: ${picked.name} (${formatBytes(picked.size)})`
+            : `${FORMATS_TEXT}, up to ${MAX_UPLOAD_BYTES / 1024 / 1024} MB${onPickMany ? " each. Pick several to add a track for each." : ""}`}
         </p>
         {picked && note && note.file.name === picked.name && note.file.size === picked.size && (
           <p className="text-xs text-muted">{note.text}</p>

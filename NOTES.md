@@ -2021,6 +2021,25 @@ open questions are in #330. Left out: #187 (needs an ADR), #21, #134, #247.
   E2E; fixed to restore only when there's a tag or file name to go back to.
 - **Not verified:** Safari and Firefox (E2E is Chromium); a real iPhone.
 
+### #329: Drop files on a project page (2026-12-01)
+- **Asked (Ryan):** start #329 to mockup A (approved 2026-11-30), including the Projects-page row drop handed over from
+  #328 and Add track taking several files on a phone.
+- **Built:** `useFileDrop` now reports the `data-file-drop` target under the pointer. Project page (`ProjectDrop`): a drop
+  anywhere but a track row makes one track per file at the end (title tag, else file name; file-name order), all made
+  first, then uploaded one at a time from the project layout (`TrackUploads.addTracks`) with "Waiting" / progress / Try
+  again in each row; the page stays where it was. One file on a track row is its next version (same upload as Upload vN);
+  several, or a row already uploading, are refused with the row's red edge and a message. Projects page: a row shows
+  "Add N tracks" (amber, design-system exception) and a drop opens that project with the files uploading there. Add
+  track: picking several files shows New project's track list (extracted to `track-file-list.tsx`), numbered after the
+  last track; "Add N tracks" hands them to the project page. Labels are pure functions (`drop-rules.ts`) with unit tests.
+- **Departures:** new-track rows keep the existing row layout (file name and progress under the title, Upload mix
+  greyed while waiting) rather than progress in the right-hand columns; the one-file Add track hint now says several
+  files can be picked; files dropped on the one-file Add track page open the several-file list (with any file already
+  picked, keeping the title typed for it), so a stray drop never opens the file and ends the project's uploads.
+  Ryan accepted these departures as built (2026-12-01, PR #343). No migration.
+- **Not verified:** a real drag from Finder in Safari (whether it gives the file count during a drag; if not, the
+  refusal shows on drop) and Firefox (E2E sends synthetic drag events in Chromium); a real iPhone's multi-select picker.
+
 ### #341 Cut GitHub Actions minutes (2026-12-01)
 - **Asked:** Ryan was at 90% of the 2,000 free Actions minutes; cut usage without weakening the checks that matter.
 - **Found:** minutes only count since the repo went private (~Nov 25); ~500 min/day since, so the free pool lasts ~4

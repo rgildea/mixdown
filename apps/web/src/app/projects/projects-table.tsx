@@ -8,6 +8,7 @@ import { getReviewStatus } from "@/lib/reviews";
 import { projectStatus, trackStatus, type ProjectStatus } from "@/lib/review-rules";
 import { ProjectStatusTag } from "@/components/review-status";
 import { cx } from "@/components/ui";
+import { ProjectDropRow, ProjectUpdatedCell } from "./projects-drop";
 
 export type ProjectRow = {
   id: string;
@@ -68,7 +69,8 @@ export function ProjectsTable({
         </thead>
         <tbody>
           {projects.map((p) => (
-            <tr key={p.id} aria-label={p.title} className="border-t border-line first:border-t-0">
+            // A drop target on the Projects page (#329): files dropped on the row become new tracks in that project.
+            <ProjectDropRow key={p.id} id={p.id} aria-label={p.title} className="border-t border-line first:border-t-0">
               <td className="px-4 py-2.5">
                 <div className="flex min-w-0 items-center gap-3">
                   <TrackMeter count={p.tracks} />
@@ -88,10 +90,12 @@ export function ProjectsTable({
                 <ProjectStatusTag status={p.status} />
               </td>
               <td className="px-4 py-2.5 text-sm text-subtle max-sm:hidden">
-                <LocalDate iso={p.updated} />
+                <ProjectUpdatedCell id={p.id}>
+                  <LocalDate iso={p.updated} />
+                </ProjectUpdatedCell>
               </td>
               {action && <td className="px-4 py-2.5 text-right whitespace-nowrap max-sm:pl-0 max-sm:pr-3">{action(p)}</td>}
-            </tr>
+            </ProjectDropRow>
           ))}
         </tbody>
       </table>

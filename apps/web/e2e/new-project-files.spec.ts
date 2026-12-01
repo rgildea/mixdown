@@ -32,7 +32,7 @@ const titleOf = (page: Page, file: string) => fileRows(page).filter({ has: page.
 test("files dropped on Projects open New project with one track each, in file-name order; non-audio is left out", async ({ page }) => {
   await signIn(page, DEV);
   await page.goto("/projects");
-  await expect(page.getByText("Drop mixes here to start a project.")).toBeVisible();
+  await expect(page.getByText("Drop mixes here to start a project, or on a project to add tracks.")).toBeVisible();
 
   const dt = await dragFiles(page, [audio("10 Outro.wav"), text("notes.txt"), audio("01 Headlights.wav"), audio("2 - Overpass.wav")]);
   await expect(page.getByTestId("new-project-slot")).toHaveText("Drop to start a new project · 4 files");

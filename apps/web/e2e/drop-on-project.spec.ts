@@ -1,0 +1,190 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { signIn } from "./mailpit";
+import { wav } from "./share";
+import { PROJECT_URL, TRACK_URL, newProject } from "./projects";
+import { DEV } from "./users";
+import { bytes, id3Frames, riffChunk, textBody, wav as taggedWavOf, wavFmt } from "../unit/tag-builders";
+
+// Drop files on a project page (#329, mockup A): on the page they become new tracks at the end, uploaded one at a time
+// with progress in their rows; on a track row, one file is its next version and several are refused; on a project row
+// of the Projects page, they're added to that project. Add track takes several files too (329-phone). The labels' edge
+// cases are in unit/drop-rules.spec.ts. The server checks membership as for any upload (server-checks.spec.ts).
+
+type Drop = { name: string; type: string; base64: string };
+const audio = (name: string, buffer = wav(1)): Drop => ({ name, type: "audio/wav", base64: buffer.toString("base64") });
+const text = (name: string): Drop => ({ name, type: "text/plain", base64: Buffer.from("not audio").toString("base64") });
+/** A one-second WAV with an ID3 title tag. */
+const titled = (title: string) =>
+  taggedWavOf(wavFmt(), riffChunk("data", Buffer.alloc(44100 * 4)), riffChunk("id3 ", bytes(id3Frames(4, { id: "TIT2", body: textBody(3, title) }))));
+
+/** Drags files from "the desktop" over `target` (dragenter, dragover); returns the DataTransfer to drop there. */
+async function dragFiles(page: Page, target: Locator, files: Drop[]) {
+  const dataTransfer = await page.evaluateHandle((files) => {
+    const dt = new DataTransfer();
+    for (const f of files) {
+      const bytes = Uint8Array.from(atob(f.base64), (c) => c.charCodeAt(0));
+      dt.items.add(new File([bytes], f.name, { type: f.type }));
+    }
+    return dt;
+  }, files);
+  await target.dispatchEvent("dragenter", { dataTransfer, clientX: 400, clientY: 300 });
+  await target.dispatchEvent("dragover", { dataTransfer, clientX: 400, clientY: 300 });
+  return dataTransfer;
+}
+
+const sheet = (page: Page) => page.getByRole("table", { name: "Tracks" });
+const trackRows = (page: Page) => sheet(page).locator("tr[data-track-row]");
+const rowTitles = (page: Page) => trackRows(page).evaluateAll((rows) => rows.map((r) => r.getAttribute("aria-label")));
+const badge = (page: Page) => page.getByTestId("drop-badge");
+
+/** A project made from files on New project (one track per file, uploaded); returns its path. */
+async function projectWith(page: Page, title: string, names: string[]) {
+  await page.goto("/projects/new");
+  await page.getByLabel("Mix").setInputFiles(names.map((name) => ({ name, mimeType: "audio/wav", buffer: wav(1) })));
+  await page.getByLabel("Title", { exact: true }).fill(title);
+  await page.getByRole("button", { name: names.length > 1 ? `Create project and upload ${names.length} tracks` : "Create project" }).click();
+  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+  return new URL(page.url()).pathname;
+}
+
+test("files dropped on the page become new tracks at the end, titled from their tags, uploaded in order", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, DEV);
+  await projectWith(page, `Night drive ${Date.now()}`, ["01 Headlights.wav", "02 Overpass.wav"]);
+  const opened = page.url();
+  await expect(trackRows(page)).toHaveCount(2);
+
+  const dt = await dragFiles(page, page.locator("main h1"), [audio("zz_take.wav", titled("Paper moon")), audio("06 Outro.wav"), text("notes.txt")]);
+  await expect(page.getByTestId("new-tracks-slot")).toContainText("Drop to add 3 new tracks at the end");
+  await expect(badge(page)).toHaveText("3 new tracks");
+  await page.locator("main h1").dispatchEvent("drop", { dataTransfer: dt });
+
+  // The new rows come at once, at the end, in file-name order: a title tag wins over the file name.
+  await expect(trackRows(page)).toHaveCount(4);
+  expect(await rowTitles(page)).toEqual(["Headlights", "Overpass", "Outro", "Paper moon"]);
+  await expect(page.getByText("Left out notes.txt: not an audio file we can play.")).toBeVisible();
+  // Each uploads in turn; the page stays where it was.
+  await expect(page.getByRole("button", { name: /^Upload mix of / })).toHaveCount(0, { timeout: 30_000 });
+  await expect(trackRows(page).filter({ hasText: "Paper moon" })).toContainText("v1");
+  await expect(trackRows(page).filter({ hasText: "Outro" })).toContainText("v1");
+  expect(page.url()).toBe(opened);
+});
+
+test("one file dropped on a track row is its next version; several are refused and upload nothing", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, DEV);
+  await projectWith(page, `Gold leaf ${Date.now()}`, ["01 Headlights.wav", "02 Overpass.wav"]);
+  const overpass = trackRows(page).filter({ hasText: "Overpass" });
+
+  // Several files over a row: refused before the drop (the browser gives the count), and on the drop.
+  const two = await dragFiles(page, overpass, [audio("a.wav"), audio("b.wav")]);
+  await expect(overpass.getByTestId("row-drop-label")).toHaveText("One file per version");
+  await expect(badge(page)).toHaveText("One file per version");
+  await overpass.dispatchEvent("drop", { dataTransfer: two });
+  await expect(
+    page.getByText("One file per version. Drop a single file on Overpass, or drop these 2 beside the track list to add them as new tracks."),
+  ).toBeVisible();
+  await expect(trackRows(page)).toHaveCount(2);
+
+  // One file: Overpass v2, the same upload as its Upload v2 button.
+  const one = await dragFiles(page, overpass, [audio("Overpass mix 4.wav", wav(2))]);
+  await expect(page.getByText(/^One file per version\./)).toHaveCount(0); // a new drag clears the message
+  await expect(overpass.getByTestId("row-drop-label")).toHaveText("Drop for v2");
+  await expect(badge(page)).toHaveText("v2 of Overpass");
+  await overpass.dispatchEvent("drop", { dataTransfer: one });
+  await expect(page).toHaveURL(TRACK_URL);
+  await expect(overpass).toContainText("v2", { timeout: 30_000 });
+  await expect(overpass).toContainText("2 versions");
+  await expect(trackRows(page)).toHaveCount(2);
+});
+
+test("files dropped on a project row on the Projects page are added to it as new tracks", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, DEV);
+  const title = `Harbour lights ${Date.now()}`;
+  const path = await newProject(page, title);
+  await page.goto("/projects");
+  await expect(page.getByText("Drop mixes here to start a project, or on a project to add tracks.")).toBeVisible();
+
+  const row = page.getByRole("row", { name: title });
+  const dt = await dragFiles(page, row, [audio("02 Undertow.wav"), audio("01 Tide.wav")]);
+  await expect(row.getByTestId("row-drop-label")).toHaveText("Add 2 tracks");
+  await expect(badge(page)).toHaveText(`2 new tracks in ${title}`);
+  await expect(page.getByTestId("new-project-slot")).toHaveText("New project goes here");
+  await row.dispatchEvent("drop", { dataTransfer: dt });
+
+  await expect(page).toHaveURL(path);
+  await expect(trackRows(page)).toHaveCount(2);
+  expect(await rowTitles(page)).toEqual(["Tide", "Undertow"]);
+  await expect(page.getByRole("button", { name: /^Upload mix of / })).toHaveCount(0, { timeout: 30_000 });
+});
+
+test("Add track takes several files: the list numbered after the last track, then they upload on the project page", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, DEV);
+  const single = `Undertow ${Date.now()}`;
+  const path = await projectWith(page, single, ["Undertow.wav"]); // a single: its track takes the project's title
+  // A file dropped on the one-track form opens the list (it never opens the file in the tab).
+  await page.goto(`${path}/tracks/new`);
+  const dropped = await dragFiles(page, page.locator("main"), [audio("01 Intro.wav")]);
+  await page.locator("main").dispatchEvent("drop", { dataTransfer: dropped });
+  await expect(page.getByRole("heading", { name: "Add tracks", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Remove 01 Intro.wav" }).click(); // back to the one-track form
+  await expect(page.getByRole("heading", { name: "Add a track", level: 1 })).toBeVisible();
+  // A drop with a file already picked lists that file too, keeping the title typed for it.
+  await page.getByLabel("Mix file").setInputFiles({ name: "mix_v3_final.wav", mimeType: "audio/wav", buffer: wav(1) });
+  await page.getByLabel("Track title").fill("Paper moon");
+  const second = await dragFiles(page, page.locator("main"), [audio("05 Reprise.wav")]);
+  await expect(badge(page)).toHaveText("Add 2 files");
+  await page.locator("main").dispatchEvent("drop", { dataTransfer: second });
+  await expect(page.getByRole("heading", { name: "Add tracks", level: 1 })).toBeVisible();
+  const kept = page.getByRole("list", { name: "Tracks" }).getByRole("listitem");
+  await expect(kept).toHaveCount(2);
+  await expect(kept.filter({ hasText: "mix_v3_final.wav" }).getByRole("textbox")).toHaveValue("Paper moon");
+  await page.getByRole("button", { name: "Remove mix_v3_final.wav" }).click();
+  await page.getByRole("button", { name: "Remove 05 Reprise.wav" }).click();
+  await expect(page.getByRole("heading", { name: "Add a track", level: 1 })).toBeVisible();
+  await page.getByLabel("Mix file").setInputFiles(
+    ["03 Coda.wav", "02 Paper moon.wav"].map((name) => ({ name, mimeType: "audio/wav", buffer: wav(1) })),
+  );
+  await expect(page.getByRole("heading", { name: "Add tracks", level: 1 })).toBeVisible();
+  await expect(page.getByText("2 files, added after track 01")).toBeVisible();
+  const files = page.getByRole("list", { name: "Tracks" }).getByRole("listitem");
+  await expect(files).toHaveCount(2);
+  expect(await files.evaluateAll((rows) => rows.map((r) => r.getAttribute("aria-label")))).toEqual(["02 Paper moon.wav", "03 Coda.wav"]);
+  await expect(page.getByRole("button", { name: "Move Paper moon" })).toBeVisible();
+  await expect(files.first()).toContainText("02"); // numbered after the project's one track
+  await files.last().getByRole("textbox").fill("Coda (live)");
+  // The list takes dropped files too.
+  const more = await dragFiles(page, page.locator("main"), [audio("04 Outro.wav")]);
+  await page.locator("main").dispatchEvent("drop", { dataTransfer: more });
+  await expect(files).toHaveCount(3);
+  await files.last().getByRole("button", { name: "Remove 04 Outro.wav" }).click();
+  await page.getByRole("button", { name: "Add 2 tracks" }).click();
+
+  await expect(page).toHaveURL(PROJECT_URL);
+  await expect(trackRows(page)).toHaveCount(3);
+  expect(await rowTitles(page)).toEqual([single, "Paper moon", "Coda (live)"]);
+  await expect(page.getByRole("button", { name: /^Upload mix of / })).toHaveCount(0, { timeout: 30_000 });
+});
+
+test("once Add track has made the track, a drop does nothing: a failed upload keeps its Try again", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, DEV);
+  const path = await projectWith(page, `Low tide ${Date.now()}`, ["Low tide.wav"]);
+  await page.goto(`${path}/tracks/new`);
+  await page.getByLabel("Mix file").setInputFiles({ name: "Reprise.wav", mimeType: "audio/wav", buffer: wav(1) });
+  // The upload to storage fails once: the track is made, and the form offers Try again.
+  let puts = 0;
+  await page.route(/127\.0\.0\.1:55340\//, (route) => (route.request().method() === "PUT" && ++puts === 1 ? route.abort() : route.continue()));
+  await page.getByRole("button", { name: "Add track and upload" }).click();
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible({ timeout: 30_000 });
+
+  const dt = await dragFiles(page, page.locator("main"), [audio("Other.wav")]);
+  await expect(badge(page)).toHaveCount(0); // no drop target shown
+  await page.locator("main").dispatchEvent("drop", { dataTransfer: dt });
+  await expect(page.getByRole("heading", { name: "Add a track", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+  await expect(trackRows(page)).toHaveCount(2);
+});
