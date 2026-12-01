@@ -260,7 +260,12 @@ test("up to 3 dropped files upload at once, the rest wait and can be cancelled, 
   // Storage holds every upload until released, so the cap shows.
   const held: { continue: () => Promise<void> }[] = [];
   let release = false;
-  await page.route(/127\.0\.0\.1:55340\//, (route) => (route.request().method() === "PUT" && !release ? void held.push(route) : route.continue()));
+  let puts = 0;
+  await page.route(/127\.0\.0\.1:55340\//, (route) => {
+    if (route.request().method() !== "PUT") return route.continue();
+    puts++;
+    return release ? route.continue() : void held.push(route);
+  });
 
   const names = ["03 Static bloom.wav", "04 Paper moon.wav", "05 Outro.wav", "06 Coda.wav", "07 Fade.wav"];
   const dt = await dragFiles(page, page.locator("main h1"), names.map((n) => audio(n)));
@@ -282,7 +287,7 @@ test("up to 3 dropped files upload at once, the rest wait and can be cancelled, 
   release = true;
   for (const r of held.splice(0)) await r.continue();
   await expect(pending).toHaveCount(0, { timeout: 30_000 });
-  expect(held.length).toBe(0); // Fade never started
+  expect(puts).toBe(4); // Fade's upload never started
   await page.reload();
   await expect(trackRows(page)).toHaveCount(6);
   for (const t of ["Static bloom", "Paper moon", "Outro", "Coda"]) await expect(trackRows(page).filter({ hasText: t })).toContainText("v1");
@@ -317,4 +322,49 @@ test("a dropped track saved by Try again is no longer new: a later Cancel all le
   await page.reload();
   expect(await rowTitles(page)).toEqual(["Headlights", "Overpass", "Static bloom"]);
   await expect(bloom).toContainText("v1");
+});
+
+test("Try again on a dropped file waits its turn: still at most 3 uploads at once", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, DEV);
+  await projectWith(page, `Crosswind ${Date.now()}`, ["01 Headlights.wav", "02 Overpass.wav"]);
+  // Static bloom (a little longer, so its upload can be told apart) fails once; storage holds the others.
+  const bloomSize = wav(2).length;
+  const held: { continue: () => Promise<void> }[] = [];
+  let failed = false;
+  let release = false;
+  await page.route(/127\.0\.0\.1:55340\//, (route) => {
+    const r = route.request();
+    if (r.method() !== "PUT") return route.continue();
+    if (!failed && r.postDataBuffer()?.length === bloomSize) {
+      failed = true;
+      return route.abort();
+    }
+    return release ? route.continue() : void held.push(route);
+  });
+
+  const files = [audio("03 Static bloom.wav", wav(2)), audio("04 Paper moon.wav"), audio("05 Outro.wav"), audio("06 Coda.wav")];
+  const dt = await dragFiles(page, page.locator("main h1"), files);
+  await page.locator("main h1").dispatchEvent("drop", { dataTransfer: dt });
+  const bloom = trackRows(page).filter({ hasText: "Static bloom" });
+  await expect(bloom.getByText("The upload failed. Check your connection.")).toBeVisible({ timeout: 30_000 });
+  // Its slot went to Coda: 3 held.
+  await expect.poll(() => held.length, { timeout: 15_000 }).toBe(3);
+
+  // Try again joins the queue behind the 3 running.
+  await bloom.getByRole("button", { name: "Try again" }).click();
+  await expect(bloom.getByText("Waiting")).toBeVisible();
+  const pending = page.getByTestId("pending-uploads");
+  await expect(pending).toContainText("3 uploading, 1 waiting");
+  await page.waitForTimeout(500);
+  expect(held.length).toBe(3);
+
+  // One finishes: Static bloom starts in its slot.
+  await held.shift()!.continue();
+  await expect.poll(() => held.length, { timeout: 15_000 }).toBe(3);
+  release = true;
+  for (const r of held.splice(0)) await r.continue();
+  await expect(pending).toHaveCount(0, { timeout: 30_000 });
+  await page.reload();
+  for (const t of ["Static bloom", "Paper moon", "Outro", "Coda"]) await expect(trackRows(page).filter({ hasText: t })).toContainText("v1");
 });
