@@ -38,9 +38,6 @@ export function AddTrackForm({ projectId, trackCount, back, meta }: { projectId:
 function AddOneTrack({ projectId, onPickMany }: { projectId: string; onPickMany: (files: File[]) => void }) {
   const router = useRouter();
   const { phase, setPhase, busy, fail, upload } = useMixUpload();
-  // Files dropped on the page open the track list (one file too: a row there is the same new track), so a drop never
-  // opens the file in the tab and ends uploads still running from the project page (#329).
-  const drag = useFileDrop({ enabled: !busy, onDrop: (files) => onPickMany(files) });
   const [fileError, setFileError] = useState<string | null>(null);
   // Kept once created, so "Try again" re-uploads instead of adding a second track.
   const [songId, setSongId] = useState<string | null>(null);
@@ -50,6 +47,10 @@ function AddOneTrack({ projectId, onPickMany }: { projectId: string; onPickMany:
   // The title the engineer typed, or null to follow the file. Kept when another file is picked.
   const [typed, setTyped] = useState<string | null>(null);
   const pickedFile = useRef<File | null>(null);
+  // Files dropped on the page open the track list with any file already picked (one file too: a row there is the same
+  // new track), so a drop never opens the file in the tab and ends uploads still running from the project page (#329).
+  // Once the track is made (a failed upload's Try again), drops are off: the hook still swallows them.
+  const drag = useFileDrop({ enabled: !busy && songId === null, onDrop: (files) => onPickMany(pickedFile.current ? [pickedFile.current, ...files] : files) });
   const fromFile = picked ? displayedTitle(picked.name, tags.title, null) : null;
   const lines = tagList(tags);
 
