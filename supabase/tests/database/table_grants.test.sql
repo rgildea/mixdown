@@ -6,7 +6,7 @@
 -- Run: npm run db:test
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(52);
+select plan(53);
 
 -- Signed-in users (members and anonymous share-link clients) can read every app table.
 select ok(has_table_privilege('authenticated', 'public.' || t, 'select'), 'authenticated can select ' || t)
@@ -18,10 +18,15 @@ select ok(has_table_privilege('authenticated', 'public.songs', 'insert'), 'authe
 select ok(has_table_privilege('authenticated', 'public.songs', 'delete'), 'authenticated can delete songs');
 select ok(has_column_privilege('authenticated', 'public.songs', 'current_version_id', 'update'),
   'authenticated can update songs.current_version_id');
-select ok(has_table_privilege('authenticated', 'public.' || t, 'insert')
-  and has_table_privilege('authenticated', 'public.' || t, 'update')
-  and has_table_privilege('authenticated', 'public.' || t, 'delete'), 'authenticated can insert, update, delete ' || t)
-from unnest(array['workspaces', 'workspace_members']) as t;
+select ok(has_table_privilege('authenticated', 'public.workspace_members', 'insert')
+  and has_table_privilege('authenticated', 'public.workspace_members', 'update')
+  and has_table_privilege('authenticated', 'public.workspace_members', 'delete'), 'authenticated can insert, update, delete workspace_members');
+select ok(has_table_privilege('authenticated', 'public.workspaces', 'insert')
+  and has_table_privilege('authenticated', 'public.workspaces', 'delete')
+  and has_column_privilege('authenticated', 'public.workspaces', 'name', 'update'),
+  'authenticated can insert, delete workspaces and update workspaces.name (#80)');
+select ok(not has_table_privilege('authenticated', 'public.workspaces', 'update'),
+  'authenticated cannot update the rest of workspaces (#80)');
 select ok(has_table_privilege('authenticated', 'public.mix_versions', 'insert')
   and has_table_privilege('authenticated', 'public.mix_versions', 'delete'), 'authenticated can insert, delete mix_versions');
 select ok(has_column_privilege('authenticated', 'public.mix_versions', 'name', 'update'),

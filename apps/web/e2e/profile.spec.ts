@@ -10,11 +10,12 @@ test("an engineer sets their display name on the profile page", async ({ page })
   await expect(page).toHaveURL(/\/profile$/);
   await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible();
 
+  const card = page.getByRole("region", { name: "Name" }); // the Studio card (#80) has its own Save
   const name = `D2 ${Date.now() % 100000}`;
   const field = page.getByLabel("Display name");
   await field.fill(`  ${name}  `);
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("status")).toHaveText("Saved.");
+  await card.getByRole("button", { name: "Save" }).click();
+  await expect(card.getByRole("status")).toHaveText("Saved.");
 
   await page.reload();
   await expect(page.getByLabel("Display name")).toHaveValue(name); // trimmed and kept
@@ -22,7 +23,7 @@ test("an engineer sets their display name on the profile page", async ({ page })
   // An empty name is refused (the browser's `required` aside, the server checks too).
   await page.getByLabel("Display name").evaluate((el: HTMLInputElement) => el.removeAttribute("required"));
   await page.getByLabel("Display name").fill("   ");
-  await page.getByRole("button", { name: "Save" }).click();
+  await card.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Enter the name clients will see.")).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("Display name")).toHaveValue(name);

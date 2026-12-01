@@ -269,14 +269,14 @@ isOneToOne: false
                   ]
                 },"workspaces": {
                   Row: {
-                    "created_at": string,"id": string,"name": string
+                    "created_at": string,"id": string,"name": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id"?: string,"name": string
+                    "created_at"?: string,"id"?: string,"name"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"name"?: string
+                    "created_at"?: string,"id"?: string,"name"?: string | null
                   }
                   Relationships: [
                     
@@ -354,6 +354,9 @@ isOneToOne: false
               "also_approved": (string)[],"approved_by": string,"approved_recorder": string,"approved_version_number": number,"current_version_id": string,"current_version_number": number,"live_approvals": Json,"my_approval_id": string,"requested_by": (string)[],"requests": Json,"song_id": string
             }[]
                            },
+"project_studio_name":
+{ Args: { "p_project_id": string }; Returns: string
+                           },
 "record_review_for_client":
 { Args: { "p_arrived_via": string,"p_client_name": string,"p_note": string,"p_project_id": string,"p_verdicts": Json }; Returns: string
                            },
@@ -410,6 +413,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"share_link_studio_name":
+{ Args: { "link_token": string }; Returns: string
+                           },
 "submit_review":
 { Args: { "p_display_name": string,"p_note": string,"p_project_id": string,"p_verdicts": Json }; Returns: string
                            },

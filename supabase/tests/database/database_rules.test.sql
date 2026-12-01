@@ -65,12 +65,14 @@ insert into documented_functions values
   ('public.email_release(p_key text, p_claim_id uuid, p_ids uuid[], p_send_id uuid)'),
   ('public.invite_user(email text)'),
   ('public.project_review_status(p_project_id uuid)'),
+  ('public.project_studio_name(p_project_id uuid)'),
   ('public.record_review_for_client(p_project_id uuid, p_verdicts jsonb, p_note text, p_client_name text, p_arrived_via text)'),
   ('public.redeem_share_link(link_token text)'),
   ('public.reopen_comment(comment_id uuid)'),
   ('public.reorder_tracks(project_id uuid, song_ids uuid[])'),
   ('public.reorder_versions(song_id uuid, version_ids uuid[])'),
   ('public.resolve_comment(comment_id uuid)'),
+  ('public.share_link_studio_name(link_token text)'),
   ('public.submit_review(p_project_id uuid, p_verdicts jsonb, p_note text, p_display_name text)'),
   ('public.withdraw_approval(p_action_id uuid)');
 create temp table documented_triggers (tbl text, name text);
@@ -112,8 +114,8 @@ insert into auth.users (id, email, aud, role, is_anonymous) values
 select is((select role from public.workspace_members where user_id = 'a1111111-1111-1111-1111-111111111111'), 'owner',
   'a new engineer gets a personal studio and owns it');
 select is((select w.name from public.workspaces w join public.workspace_members m on m.workspace_id = w.id
-           where m.user_id = 'a1111111-1111-1111-1111-111111111111'), 'alice''s studio',
-  'the personal studio is named after the email''s local part');
+           where m.user_id = 'a1111111-1111-1111-1111-111111111111'), null,
+  'the personal studio starts unnamed, not named after the email (#80)');
 select is((select count(*)::int from public.workspace_members where user_id = 'c3333333-3333-3333-3333-333333333333'), 0,
   'an anonymous share-link client gets no studio');
 
