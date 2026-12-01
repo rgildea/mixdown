@@ -177,6 +177,14 @@ export function TrackUploads({ children }: { children: ReactNode }) {
   }
 
   async function send(projectId: string, songId: string, file: File, next: number) {
+    // A new track from dropped files (Try again, or Upload mix on its row) takes its turn in the queue, so the cap of 3
+    // holds for everything the drop uploads (#338).
+    if (fresh.current.has(songId)) {
+      patch(songId, { file, queued: true, phase: { name: "idle" } });
+      queue.current.push({ projectId, songId, file });
+      runQueue();
+      return;
+    }
     attempted.current.set(songId, next);
     patch(songId, { file });
     // Where the engineer was when it started (page and selected track; not ?v or ?t): if they've since moved on, to

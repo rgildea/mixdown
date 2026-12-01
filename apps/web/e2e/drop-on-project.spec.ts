@@ -253,7 +253,7 @@ test("Cancel upload stops a new version and keeps the track; a failed new track 
   await expect(trackRows(page)).toHaveCount(2);
 });
 
-test("up to 3 dropped files upload at once; the 4th starts when one is done, and each track gets one version", async ({ page }) => {
+test("up to 3 dropped files upload at once, the rest wait and can be cancelled, and each track gets one version", async ({ page }) => {
   test.setTimeout(90_000);
   await signIn(page, DEV);
   await projectWith(page, `Slipstream ${Date.now()}`, ["01 Headlights.wav", "02 Overpass.wav"]);
@@ -262,20 +262,27 @@ test("up to 3 dropped files upload at once; the 4th starts when one is done, and
   let release = false;
   await page.route(/127\.0\.0\.1:55340\//, (route) => (route.request().method() === "PUT" && !release ? void held.push(route) : route.continue()));
 
-  const names = ["03 Static bloom.wav", "04 Paper moon.wav", "05 Outro.wav", "06 Coda.wav"];
+  const names = ["03 Static bloom.wav", "04 Paper moon.wav", "05 Outro.wav", "06 Coda.wav", "07 Fade.wav"];
   const dt = await dragFiles(page, page.locator("main h1"), names.map((n) => audio(n)));
   await page.locator("main h1").dispatchEvent("drop", { dataTransfer: dt });
   const pending = page.getByTestId("pending-uploads");
-  await expect(pending).toContainText("Adding 4 tracks · 3 uploading, 1 waiting", { timeout: 15_000 });
+  await expect(pending).toContainText("Adding 5 tracks · 3 uploading, 2 waiting", { timeout: 15_000 });
   await expect.poll(() => held.length, { timeout: 15_000 }).toBe(3);
   await expect(trackRows(page).filter({ hasText: "Coda" }).getByText("Waiting")).toBeVisible();
 
-  // One finishes: the 4th starts, still 3 at once.
+  // A waiting file's Cancel (#344) takes it out of the queue: its track goes and its upload never starts.
+  await page.getByRole("button", { name: "Cancel: Fade" }).click();
+  await expect(trackRows(page)).toHaveCount(6);
+  await expect(pending).toContainText("Adding 4 tracks · 3 uploading, 1 waiting");
+
+  // One finishes: Coda starts, still 3 at once.
   await held.shift()!.continue();
   await expect.poll(() => held.length, { timeout: 15_000 }).toBe(3);
+  await expect(pending).toContainText("Adding 3 tracks · 3 uploading");
   release = true;
   for (const r of held.splice(0)) await r.continue();
   await expect(pending).toHaveCount(0, { timeout: 30_000 });
+  expect(held.length).toBe(0); // Fade never started
   await page.reload();
   await expect(trackRows(page)).toHaveCount(6);
   for (const t of ["Static bloom", "Paper moon", "Outro", "Coda"]) await expect(trackRows(page).filter({ hasText: t })).toContainText("v1");
