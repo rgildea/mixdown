@@ -23,6 +23,10 @@ after a confirm (#355).
    re-rendered page, so every part shows the database's data. Client state holds only what the server doesn't know yet:
    drafts, a drag in progress, upload progress. Use `useOptimistic` where waiting ~200 ms would feel slow (dragging a
    track). Never copy a server prop into `useState` unless it's a draft.
+   **Each action is a public endpoint**, as the route it replaces was: it checks the session, validates its input with
+   the same `*-rules.ts` function the route used, relies on RLS for the row and maps its refusals to the same messages.
+   Only the CSRF check (`isSameOriginJson`, which Next does for actions) and the JSON plumbing go. Each ported flow keeps
+   its tamper E2E test.
 2. **Route Handlers stay for reads that must run in parallel or outside a page**: the player's signed URLs
    (`/api/mixes/:id/playback`), the email drain, and anything called by something other than our pages. (Server Actions
    run one at a time per tab.)
@@ -59,3 +63,4 @@ This reverses #72's rule ("anything on a page with a playing mix goes through fe
 | Date | Change | Why |
 |---|---|---|
 | 2026-12-01 | Created (Proposed) from spike #339. | Ryan asked whether a different model would make the code simpler (#339, epic #354). |
+| 2026-12-01 | Decision 1: actions keep the routes' session, validation, RLS and tamper tests. | Claude review of PR #367 (low): "the plumbing goes" could be read as dropping auth checks. |
