@@ -1,8 +1,9 @@
-# gitleaks findings checked and accepted (#326). One fingerprint per line: <commit>:<file>:<rule>:<line>, or
-# <file>:<rule>:<line> for `gitleaks dir`.
+# gitleaks findings checked and accepted (#326). One fingerprint per line: <commit>:<file>:<rule>:<line>.
+# Only history (`gitleaks git`) fingerprints: a commit-less `gitleaks dir` entry would silence any future key on the
+# same line, not just this one.
 #
-# Supabase's local demo anon key (iss "supabase-demo", role "anon"): the same public key ships with every local
-# Supabase stack, and it opens nothing on the hosted project.
+# Supabase's local demo anon key (iss "supabase-demo", role "anon"), added in 4f3f622: the same public key ships with
+# every local Supabase stack, and it opens nothing on the hosted project. Listed with the short SHA (as RG's local
+# gitleaks reported it) and the full SHA (as other gitleaks versions report it).
 4f3f622:apps/web/.env.example:jwt:7
 4f3f6224b1d6af51d0ed6fa252884aac9b8eb529:apps/web/.env.example:jwt:7
-apps/web/.env.example:jwt:7
