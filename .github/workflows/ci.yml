@@ -19,8 +19,8 @@ on:
   workflow_dispatch:
 
 # On a PR, a new push cancels the run still going for the previous one. On main, runs take turns: one runs and
-# GitHub keeps only the NEWEST queued run, so a burst of merges runs the first and the last (#341, to save minutes;
-# a red main then points at a small range of merges, not always one). Manual runs on main join the same queue.
+# GitHub keeps only the NEWEST queued run, so a burst of merges runs the first and the last (#341, so main keeps up with
+# merges; a red main then points at a small range of merges, not always one). Manual runs on main join the same queue.
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -34,7 +34,7 @@ permissions:
 jobs:
   ci:
     name: Checks, build, pgTAP and E2E
-    # Drafts don't run CI (#341): a job skipped by `if` costs no minutes, and marking the PR ready
+    # Drafts don't run CI (#341): work in progress doesn't queue runners, and marking the PR ready
     # (`ready_for_review`) starts the run. A draft can't be merged, so the required check never stands in for a run.
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest

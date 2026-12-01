@@ -28,15 +28,15 @@ notes) before working. A change that adds an area, a `window` event or a cross-a
 - When a technical choice would take more than ~30 minutes, pick the common
   default, write one line on why in the PR/ADR, and move on.
 - Never commit secrets. Env vars are documented in `apps/web/.env.example`.
-- Write as if the repo is public (it was until 2026-11-25 and may be again): no client names, emails, or details of
-  unreleased music in code, issues, commits, or `NOTES.md`. Use initials.
+- The repo is public (private 2026-11-25 to 2026-12-01, #326): no client names, emails, or details of unreleased
+  music in code, issues, commits, or `NOTES.md`. Use initials.
 - Verify before saying it's done: `npm run check` (lint, Next plugin check, typecheck, unit tests) and `npm run build`
   (from repo root), plus `db:test` / `test:e2e` when the change touches what they cover. Say plainly what
   you did not verify. CI (`.github/workflows/ci.yml`) runs all of these on every ready PR and push to `main`;
   a red CI check means not done.
-- Actions minutes cost money (the repo is private, #341): open a PR as a **draft** and mark it ready once the work is
-  done and `npm run check` / `npm run build` pass locally. Drafts get no CI and no Claude review; each push to a ready
-  PR costs ~10 runner minutes plus a review, so batch fixes into one push.
+- Open a PR as a **draft** and mark it ready once the work is done and `npm run check` / `npm run build` pass
+  locally (#341). Drafts get no CI and no Claude review; each push to a ready PR reruns CI and the review, so batch
+  fixes into one push.
 - A migration that adds, changes or drops a trigger or function (in `public` or `private`) also, in the same PR:
   updates its row in `docs/database.md` (and the data flows or "Where does this rule live?" if they change), gives it a
   `comment on function` / `comment on trigger`, and updates the lists in `supabase/tests/database/database_rules.test.sql`.

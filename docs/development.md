@@ -275,8 +275,8 @@ Run from the repo root.
 `npm run db:test` and `npm run test:e2e` (Chromium). The stack-free steps come first so they fail fast.
 - Right after the "What changed?" step, the job reserves ports 55320–55349 (`net.ipv4.ip_local_reserved_ports`) so the runner's outgoing
   connections can't take a port the stack needs (#233).
-- It runs only what the change needs (#341, to save Actions minutes; the repo is private, so they're billed). These are
-  skips inside the job, never a `paths` filter, so the required check always reports:
+- It runs only what the change needs (#341, for faster feedback; minutes were billed while the repo was private). These
+  are skips inside the job, never a `paths` filter, so the required check always reports:
   - Docs-only (every changed file is Markdown or under `docs/`): skips everything after checkout, green in seconds.
   - No app code (only unit specs `apps/web/unit/*.spec.ts`, `supabase/tests/`, `.github/` other than `ci.yml`, docs):
     runs check and build;
@@ -293,8 +293,8 @@ Run from the repo root.
 - It uses `apps/web/.env.example` as the app's env and needs no secrets. It never reaches the hosted
   projects (ADR 0009).
 - npm packages and Playwright's Chromium are cached (keyed on `package-lock.json`). Supabase's Docker
-  images are pulled each run: caching them was measured slower than pulling (PR #126). A full run takes ~9 minutes on
-  the private repo's 2-core runner (~4 when the repo was public and runners had 4 cores).
+  images are pulled each run: caching them was measured slower than pulling (PR #126). A full run took ~4 minutes on
+  the public repo's 4-core runners (~9 on the 2-core runners while it was private, 2026-11-25 to 2026-12-01).
 - When a step fails, the Playwright HTML report and test results are uploaded as the `playwright-report`
   artifact on the run (Actions → the run → Artifacts). Open it with `npx playwright show-report <folder>`.
   A test that fails once is retried, and the retry records a trace.
