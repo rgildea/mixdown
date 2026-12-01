@@ -1,0 +1,224 @@
+# Architecture map
+
+A map to hold the whole app in your head, written for a full-stack web developer who isn't an audio or Postgres specialist. It says what lives where and points to the deeper docs. It doesn't
+replace them: [database.md](database.md) has the triggers, functions and sequence diagrams, and the [ADRs](adr/) have
+the reasons. Written 2026-12-01 (#346), when the app was about 18k lines of TypeScript in `apps/web/src`.
+
+## The shape
+
+```mermaid
+flowchart LR
+    subgraph Browser
+        UP[Upload<br/>scan, hash, tags, FLAC copy]
+        PL[Player<br/>deck, loudness match, waveform]
+        RV[Review and comments<br/>sheets, comment list]
+    end
+    subgraph Next["Next.js (Vercel)"]
+        PG[Pages<br/>read through RLS]
+        SA[Server Actions<br/>create project, track, upload URLs]
+        RH[Route Handlers<br/>/api/*]
+    end
+    DB[(Postgres<br/>RLS, triggers, functions)]
+    R2[(R2<br/>audio files)]
+    M[SMTP]
+
+    UP -- presigned PUT --> R2
+    PL -- presigned GET --> R2
+    UP --> SA
+    RV --> RH
+    PL --> RH
+    PG --> DB
+    SA --> DB
+    RH --> DB
+    SA -- sign URLs --> R2
+    DB -- pg_cron every minute --> RH
+    RH -- drain outbox --> M
+```
+
+Three rules hold it together:
+
+- **The database is the security boundary.** Every read and write uses the user's own session, and RLS plus a few
+  `security definer` functions decide what's allowed. The app's checks only give better messages (ADR 0004, 0005).
+- **Audio never passes through Next.js.** The browser uploads to R2 and plays from R2 with URLs that the server signs
+  after an RLS-checked read (ADR 0003).
+- **Audio work happens in the engineer's browser at upload.** Peaks, loudness, the SHA-256, tags and an AIFF's FLAC copy
+  are all computed before the file leaves the machine, so the server stores results and never decodes audio (ADR 0010,
+  0021).
+
+## The five areas
+
+| Area | What it does | Key files (`apps/web/src/`) |
+|---|---|---|
+| **1. Audio pipeline** | Pure code that reads files: checks the content matches the extension, parses PCM (WAV/AIFF), reads tags, measures peaks and loudness, hashes, writes the AIFF's FLAC copy in a Worker. No React, all unit-tested. | `lib/audio-content.ts`, `lib/pcm-format.ts`, `lib/audio-tags.ts`, `lib/scan-audio.ts`, `lib/loudness-rules.ts`, `lib/sha256.ts`, `lib/md5.ts`, `lib/flac-encoder.ts` (wraps libflac.js WASM in `public/vendor/`), `lib/playback-copy*.ts` |
+| **2. Upload** | The five ways to add audio (new project form, Add track form, drop on a project page, drop on a Projects row, new version of a track) all end in one uploader. Uploads keep running while you move around a project. | `components/mix-upload.tsx` (one file, end to end), `app/projects/[id]/track-uploads.tsx` (queue in the project layout), `app/songs/upload-actions.ts` (`createUploadUrl`, `finishUpload`), `app/projects/actions.ts`, `components/file-drop.tsx`, `lib/upload-rules.ts`, `lib/drop-rules.ts` |
+| **3. Playback** | One player card per project page. The deck keeps one `<audio>` per version heard so switching is seamless, and loudness matching sets each version's gain. | `components/mix-card.tsx` → `mix-review.tsx` (player + comments) → `waveform-player.tsx`, `transport.tsx`, `version-switcher.tsx`; `components/playback-deck.ts` (no React) + `use-playback-deck.ts`; `use-loudness-match.ts`; `app/api/mixes/[versionId]/playback/route.ts` (fresh signed GET) |
+| **4. Review and comments** | Timestamped comments on a version; the client submits a review over the whole project (Approve / Request changes per track); the studio sees status, open comments and can record a review for the client. | `components/mix-review.tsx` (comment list), `comment-item.tsx`; `app/review/[projectId]/review-sheet.tsx` (client); `app/projects/[id]/studio-sheet.tsx`, `record-review.tsx`, `manage-versions.tsx` (studio); `app/api/comments/*`, `app/api/projects/[projectId]/review/*`; `lib/comment-rules.ts`, `lib/review-rules.ts` |
+| **5. Access, database rules and email** | Invite-only accounts, workspaces, share links that give an anonymous client a live grant, and all the triggers. Email is queued by the database and sent by the app. | `supabase/migrations/`, [database.md](database.md); `lib/auth.ts`, `lib/workspace.ts`, `lib/supabase/*`, `proxy.ts`; `app/s/[token]/` (redeem a link); `app/api/email/drain/route.ts`, `lib/email.ts`, `lib/email-templates.ts`; `lib/r2.ts` (the only file that reads R2 keys) |
+
+The two screens that matter are built from the same parts:
+
+- **Studio:** `app/projects/[id]/page.tsx` (the hub; imports ~30 modules) = `MixCard` + `StudioSheet` + `ProjectDrop`
+  + `RecordReview`, inside `layout.tsx`, which holds `TrackUploads`.
+- **Client:** `app/review/[projectId]/page.tsx` = `MixCard` + `ReviewSheet`.
+
+Old URLs (`/songs/*`, `/listen/*`) only redirect to these.
+
+## How things move
+
+- **Upload a version:** pick or drop → `audio-content` checks → `scan-audio` (peaks, loudness, hash) and, for an AIFF,
+  the FLAC copy in a Worker → `createUploadUrl` signs PUTs → browser PUTs to R2 → `finishUpload` checks size, type and
+  checksum in R2 → insert `mix_versions` → triggers number it, name it and make it current.
+  [Diagram](database.md#uploading-a-version).
+- **Play:** the page signs GETs at render; `playback-deck` opens the version picked; after an hour the player asks
+  `/api/mixes/:id/playback` for a fresh URL. Loudness matching uses the numbers stored at upload (ADR 0010, #310).
+- **Comment:** `POST /api/comments` (a Route Handler, not a Server Action, so the player doesn't reload, #72) → insert
+  → `comments_stamp_author` and `comments_enqueue_email` triggers.
+- **Review:** `POST /api/projects/:id/review` → `submit_review()` validates, saves and recomputes approvals in one
+  transaction. [Diagram](database.md#submitting-a-review).
+- **Email:** triggers write `private.email_outbox`; pg_cron calls `/api/email/drain` every minute;
+  `email_claim_batch()` decides who gets what; the app renders and sends. [Diagram](database.md#review-and-comment-emails).
+- **Client access:** the studio makes a link → the client opens `/s/{token}` → an anonymous session redeems it into a
+  `project_access` grant, checked live on every read (ADR 0005, 0020).
+
+## Where rules live
+
+| Kind of rule | Lives in | Example |
+|---|---|---|
+| Who may see or change what | Postgres: RLS policies, `security definer` functions | `can_access_song`, `submit_review` |
+| Invariants that must hold against the raw API | Postgres: triggers, CHECKs, foreign keys | version numbers, "a track keeps one version" |
+| Shape, wording and early messages | TypeScript `lib/*-rules.ts` (pure, unit-tested, shared by browser and server) | `parseReview`, `upload-rules`, `drop-rules` |
+| Facts about audio files | TypeScript audio pipeline (area 1), browser only | content sniffing, tags, loudness |
+
+When a rule lives in both, the database is the real one and the TypeScript copy is for messages. The full table, rule
+by rule: [database.md, "Where does this rule live?"](database.md#where-does-this-rule-live).
+
+**Hidden wiring between components.** Posting a comment or switching a version doesn't re-render the page (#72), so
+four parts of the page tell each other through `window` events. Search for the constant to find every sender and
+listener:
+
+| Event | Sent when | Heard by |
+|---|---|---|
+| `CURRENT_VERSION_EVENT` (`mixdown:current-version`) | a version is made current, in the player or the version manager | player, studio sheet, version manager, change requests |
+| `COMMENT_COUNTS_EVENT` (`mixdown:comment-counts`) | comments change in the player | review sheet, record review, change requests |
+| `MANAGE_VERSIONS_EVENT` (`mixdown:manage-versions`) | Manage versions… is picked in the player's track menu or a track row's menu (`track-actions.tsx`) | `manage-versions.tsx` |
+| `TRACK_ORDER_EVENT` (`mixdown:track-order`) | tracks are reordered | the track lists in `track-order.tsx` |
+
+## The specialist parts, in plain words
+
+Parts of the app lean on knowledge most web developers don't use day to day. For each one: what it is, why the app has
+it, and how much you can trust it without reading the code. "Tested against a reference" means a unit test compares
+our output with a trusted outside answer, so a mistake would show up as a failing test.
+
+**Audio file formats** (`audio-content.ts`, `pcm-format.ts`). An audio file is a header that describes the sound
+(sample rate, bit depth, channels) followed by the samples. WAV and AIFF hold the samples raw, FLAC compresses them
+without loss, and MP3 and AAC/M4A compress them with loss. We read headers ourselves because the browser won't tell us
+what's inside a file, and we refuse files whose bytes don't match their extension. *Trust:* unit tests build files
+byte by byte for every format. *Check by hand:* any odd file a real client sends, because real files break rules that
+test files keep.
+
+**Tags** (`audio-tags.ts`). Title, artist and the like are stored inside the file in one of several schemes (ID3,
+RIFF INFO, Vorbis comments, MP4 atoms). We read them only to prefill forms and never store them, so a wrong tag costs a
+retyped title. Low risk.
+
+**Waveform and loudness** (`scan-audio.ts`, `loudness-rules.ts`). At upload the browser decodes the file with the Web
+Audio API and measures two things. *Peaks* are the shape you see. *Loudness* is how loud it sounds, in LUFS (the
+broadcast standard ITU BS.1770, which weights frequencies the way ears do). Loudness matching uses these numbers to
+turn louder versions down (or quieter ones up, within limits) so that comparing v1 with v2 isn't fooled by volume (rule
+in ADR 0010, #310). *Trust:* tested against BS.1770's own reference tone. *Check by ear:* that matched versions really
+sound equally loud.
+
+**The FLAC copy of an AIFF** (`flac-encoder.ts`, `playback-copy*.ts`, ADR 0021). Most browsers can't play AIFF, so at
+upload a background Worker turns it into FLAC with libFLAC (the reference encoder, compiled to WASM). We write the FLAC
+header ourselves, with a seek table, because the browser version of the library can't. Two MD5 checks prove the copy
+holds exactly the same samples. *Trust:* high, the checks run on every upload and refuse a bad copy. The code is still
+hard to read: treat it as a black box with a proof attached.
+
+**Hashing** (`sha256.ts`, `md5.ts`). The SHA-256 is the file's fingerprint: an approval records which exact file was
+approved. We wrote our own because the browser's built-in one needs the whole 500 MB file in memory at once. *Trust:*
+tested against Node's own hashes.
+
+**Seamless playback** (`playback-deck.ts`). The page keeps one `<audio>` element per version you've listened to (at
+most two), so switching versions jumps without reloading, with a 20 ms crossfade. Loudness matching sends each element
+through a Web Audio `GainNode`. Browsers differ here (iPhone Safari above all), which is why the file is long and full
+of comments. *Check on real devices* after changing it: tests run in desktop Chromium only.
+
+**Storage: R2 and presigned URLs** (`lib/r2.ts`, ADR 0003). R2 is Cloudflare's file storage. A *presigned URL* is a
+link the server signs that lets the browser upload or download one file for a limited time, so audio never passes
+through our server. On upload the signature fixes the size, type and SHA-256, so R2 itself refuses a different file.
+CORS (`infra/r2-cors.json`) must allow the app's domains, or browsers block uploads. Locally RustFS stands in for R2.
+
+**Supabase Auth** (`lib/auth.ts`, `lib/supabase/*`, `proxy.ts`). Supabase runs sign-in for us. Engineers sign in with
+a magic link sent by email. Clients never sign in: opening a review link quietly creates an *anonymous* user. The
+session sits in cookies, and `proxy.ts` refreshes it on each request. Invite-only is enforced by a database trigger
+(`guard_auth_users`), not by a Supabase setting, because anyone can call Supabase's sign-up API directly (ADR 0004).
+
+**Row-level security, RLS** (`supabase/migrations/`, ADR 0004). Postgres checks every query against *policies* that
+say which rows the signed-in user may see or change. "A member of this studio" or "a client with a live grant to this
+project" is written once, in SQL, and applies to every page and route. This is the security boundary: if a policy is
+wrong, the app code can't save us. *Trust:* every policy has pgTAP tests (`npm run db:test`) that try to break it.
+*Check:* any migration that touches a policy, line by line.
+
+**Database functions and triggers** ([database.md](database.md)). Some rules must hold even when two requests race,
+such as version numbers or "approved wins". These are SQL functions (some `security definer`, meaning they run with
+the owner's rights and check the caller themselves) and triggers that run on insert or update. Everything is listed in
+database.md with a diagram of each flow.
+
+**Email from the database** (pg_cron, pg_net, ADR 0014). A trigger puts a row in an outbox table. A scheduled job in
+Postgres (pg_cron) calls our `/api/email/drain` route every minute over HTTP (pg_net). The route asks the database
+which emails are due, and the database applies the limits, then the route sends them. Only production has the URL and
+key (in Supabase Vault), so local stacks and previews never send.
+
+**Review links** (`app/s/[token]/`, ADR 0005, 0020). A link holds a random token. Opening it creates an anonymous user
+and calls `redeem_share_link`, which gives that user a `project_access` grant. Revoking the link cuts off every grant
+at once, because RLS checks the link is still live on every read.
+
+**Preview databases and CI** (ADR 0018, `.github/workflows/`). Every PR gets its own Supabase database ("branching"),
+built from the migrations, and Vercel builds a preview of the app against it. Merging applies the migrations to
+production. CI runs lint, types, unit tests, the build, pgTAP and Playwright E2E on ready PRs. A Claude review comments
+on each push.
+
+## Where to look when something breaks
+
+| Symptom | Look first | Then |
+|---|---|---|
+| An upload fails or hangs | The browser console and the message in the upload row | `createUploadUrl` / `finishUpload` in `upload-actions.ts` (Vercel function logs); R2 CORS (`infra/r2-cors.json`) if the PUT itself is blocked |
+| A file is refused at pick | `audio-content.ts` (content doesn't match the extension) or `upload-rules.ts` (type, size) | The file's real format, e.g. with `ffprobe` |
+| An AIFF won't finish ("making playback copy") | Console errors from `playback-copy.worker.ts` | `playback-copy.ts` checks; the libFLAC files in `public/vendor/` |
+| No waveform or loudness | `scan-audio.ts` returns null when the browser can't decode a file (by design) | The version row's peaks and loudness columns |
+| A track won't play | The message in the player: it names the cause (`playback-problem-rules.ts`) | `/api/mixes/:id/playback` in the network tab (404 = no access, 410 = file missing); the format on that browser |
+| Versions sound different loudness when matched | The loudness panel on the player shows the measured LUFS, the gain and the reason | `loudness-rules.ts`, `use-loudness-match.ts` |
+| Someone sees (or can't see) a project they shouldn't (or should) | RLS: the policy and helper for that table in the migrations | pgTAP tests for that table; for a client, is the link still live? |
+| A client's link says not found | The link was revoked or regenerated, or the token is wrong | `share_links` row, `redeem_share_link` |
+| A sign-in email doesn't arrive | Locally Mailpit (port 55324); on production Supabase's Auth logs | Is the address invited (`private.invites`)? `supabase/templates/` |
+| A comment or review email doesn't arrive | `private.email_outbox` rows: `sent_at`, `attempts`, `last_error`, `next_attempt_at` | Vercel logs for `/api/email/drain`; the daily caps in `email_claim_batch` |
+| One part of the page doesn't update after an action | The `window` events above: is the sender firing, is the part listening? | Reloading the page shows the database's truth |
+| A database error code (23505, 42501, MX409…) | database.md: the function that raises it says why | The route maps it to a message |
+| A PR's preview or migration fails | The Supabase preview branch logs in the PR's checks | Missing `grant`s on a new table (AGENTS.md gotcha) |
+
+## Glossary
+
+The names changed as the product did, so code, database and screens don't always agree.
+
+| On screen | In the database | In code and URLs | Meaning |
+|---|---|---|---|
+| Studio | `workspaces` | `workspace` | The engineer's account space; owns all data. Members are `workspace_members`. |
+| Project | `projects` | `project` | A release or batch of songs for one client; has one review link. |
+| Track | `songs` | `song`, `songId`, `/api/songs` (older), `track` (newer UI code) | One song in a project. |
+| Version (v1, v2…) | `mix_versions` | `version`, `mix`, `/api/mixes` | One uploaded file of a track. A track has a *current* version and maybe an *approved* one. |
+| Playback copy | `mix_versions.playback_*` | `playbackObjectKey` | The FLAC made from an AIFF; the browser plays it instead of the AIFF. |
+| Review link | `share_links` | `share`, `/s/{token}` | What the studio sends the client. Redeeming it creates a `project_access` grant. |
+| Review | `review_submissions` + `review_actions` | `review` | One client submission with a verdict per track; actions also record withdrawals. |
+| Comment | `comments` | `comment` | Pinned to a version and a time; can be resolved. |
+
+## Known hotspots
+
+Where the code is hardest to follow, as of 2026-12-01. Candidates for a later simplification pass, not bugs.
+
+- `components/mix-review.tsx` (~790 lines, ~28 hooks): player wiring and the whole comment list in one component, and
+  where three of the `window` events above are defined.
+- `components/playback-deck.ts` (~680), `app/review/[projectId]/review-sheet.tsx` (~640),
+  `app/projects/[id]/manage-versions.tsx` and `app/projects/new/new-project-form.tsx` (~510 each).
+- The two forms (`new-project-form.tsx`, `tracks/new/add-track-form.tsx`) overlap a lot.
+- `upload-actions.ts` still sits under `app/songs/`, which is otherwise only redirects.
+- The track/song and version/mix name split (glossary). Renaming tables is cheapest before the private beta, while
+  production data is test data.
