@@ -356,9 +356,13 @@ export function MixReview({
     if (audio) audio.currentTime = ms / 1000;
   }
 
+  /**
+   * Selects a comment and seeks the version in the player to its time. A comment from another version (#102) past this
+   * version's end isn't sought: the playhead would land on the end, and move an open draft there too.
+   */
   function select(c: CommentRow) {
     setActiveId(c.id);
-    if (c.at_ms !== null) seek(c.at_ms);
+    if (c.at_ms !== null && (mix.duration_ms === null || c.at_ms <= mix.duration_ms)) seek(c.at_ms);
   }
 
   /** Puts a version on screen and in the URL. */

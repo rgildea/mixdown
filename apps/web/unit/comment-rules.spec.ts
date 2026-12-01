@@ -286,5 +286,11 @@ test("This version empty: a link to the comments on other versions, if any (mock
   expect(elsewhereNote({ v1: [vrow("a", 1)], v3: [vrow("b", 2)] }, VERSIONS, "v2")).toBe("See 2 on other versions");
   expect(elsewhereNote({ v3: [vrow("b", 2)] }, VERSIONS, "v2")).toBe("See 1 on another version");
   expect(elsewhereNote({}, VERSIONS, "v2")).toBeNull();
+  // The player's version isn't listed (deleted meanwhile): nothing to point from.
+  expect(elsewhereNote(BY_VERSION, VERSIONS, "gone")).toBeNull();
   expect(elsewhereNote({ v2: [] }, VERSIONS, "v2")).toBeNull();
+});
+
+test("view counts: the player's version counts only while it's listed, as All versions does", () => {
+  expect(commentViewCounts({ ...BY_VERSION, gone: [vrow("x", 1)] }, VERSIONS, "gone")).toEqual({ version: 0, all: 7, open: 3 });
 });

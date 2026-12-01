@@ -161,7 +161,8 @@ export function commentViewCounts(
   versionId: string,
 ): Record<CommentView, number> {
   const all = versions.flatMap((v) => byVersion[v.id] ?? []);
-  return { version: byVersion[versionId]?.length ?? 0, all: all.length, open: all.filter(isOpen).length };
+  const listed = versions.some((v) => v.id === versionId);
+  return { version: listed ? (byVersion[versionId]?.length ?? 0) : 0, all: all.length, open: all.filter(isOpen).length };
 }
 
 /**
