@@ -1,6 +1,7 @@
 {
   "name": "mixdown",
   "private": true,
+  "license": "FSL-1.1-MIT",
   "workspaces": [
     "apps/*"
   ],
