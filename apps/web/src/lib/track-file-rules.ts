@@ -68,3 +68,15 @@ export function uploadSummary(states: readonly QueueState[]): string {
   const going = count("waiting") + count("uploading") > 0;
   return `${parts.join(", ")}.${going ? " Keep this tab open until they're done." : ""}`;
 }
+
+/** At most this many files upload at once (#338, RG 2026-11-30): easy on memory and CPU (hash, waveform scan, AIFF copy). */
+export const MAX_UPLOADS_AT_ONCE = 3;
+
+/**
+ * Which waiting uploads start now (#338): the first in the queue, in order, until `running` plus the started ones reach
+ * `cap`. Returns them and the queue that's left. Nothing starts when the cap is already reached (or a cap below 1).
+ */
+export function startUploads<T>(queue: readonly T[], running: number, cap = MAX_UPLOADS_AT_ONCE): { start: T[]; rest: T[] } {
+  const free = Math.max(0, Math.floor(cap) - Math.max(0, running));
+  return { start: queue.slice(0, free), rest: queue.slice(free) };
+}

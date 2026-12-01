@@ -1,7 +1,15 @@
 // Starting a project from files (#328): track titles from file names, file-name order, the left-out note and the
 // uploading summary. E2E (new-project-files.spec.ts) drops files and uploads them; these cover the edge cases.
 import { expect, test } from "@playwright/test";
-import { addFiles, compareFileNames, leftOutReason, titleFromFileName, uploadSummary } from "../src/lib/track-file-rules";
+import {
+  MAX_UPLOADS_AT_ONCE,
+  addFiles,
+  compareFileNames,
+  leftOutReason,
+  startUploads,
+  titleFromFileName,
+  uploadSummary,
+} from "../src/lib/track-file-rules";
 
 test("only the last extension is removed; a name without one stays whole", () => {
   expect(titleFromFileName("Headlights.wav")).toBe("Headlights");
@@ -93,4 +101,28 @@ test("the uploading summary counts uploaded, to try again and failed, and asks t
   expect(uploadSummary(["done", "retry", "done"])).toBe("2 of 3 uploaded, 1 to try again.");
   expect(uploadSummary(["done", "failed"])).toBe("1 of 2 uploaded, 1 couldn't be uploaded.");
   expect(uploadSummary(["done", "done"])).toBe("2 of 2 uploaded.");
+});
+
+// Up to 3 uploads at once (#338).
+test("the cap is 3", () => {
+  expect(MAX_UPLOADS_AT_ONCE).toBe(3);
+});
+
+test("uploads start in queue order until 3 are running", () => {
+  expect(startUploads([1, 2, 3, 4, 5], 0)).toEqual({ start: [1, 2, 3], rest: [4, 5] });
+  expect(startUploads([4, 5], 2)).toEqual({ start: [4], rest: [5] });
+  expect(startUploads([4, 5], 1)).toEqual({ start: [4, 5], rest: [] });
+});
+
+test("nothing starts while 3 are running, or with an empty queue", () => {
+  expect(startUploads([4, 5], 3)).toEqual({ start: [], rest: [4, 5] });
+  expect(startUploads([4, 5], 5)).toEqual({ start: [], rest: [4, 5] });
+  expect(startUploads([], 0)).toEqual({ start: [], rest: [] });
+});
+
+test("fewer files than the cap all start; a bad count or cap never starts too many", () => {
+  expect(startUploads(["a"], 0)).toEqual({ start: ["a"], rest: [] });
+  expect(startUploads([1, 2, 3], -1)).toEqual({ start: [1, 2, 3], rest: [] });
+  expect(startUploads([1, 2], 0, 0)).toEqual({ start: [], rest: [1, 2] });
+  expect(startUploads([1, 2, 3], 0, 1)).toEqual({ start: [1], rest: [2, 3] });
 });

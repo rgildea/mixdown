@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { callAction, createMixUploader, isBusy, useUnloadWarning, type MixUploader, type UploadPhase } from "@/components/mix-upload";
 import { trackHref } from "@/lib/project-rules";
 import type { PendingNew } from "@/lib/drop-rules";
+import { startUploads } from "@/lib/track-file-rules";
 import { createTrack } from "../actions";
 
 /** One track's upload, as its row (or a single's player) shows it. */
@@ -14,7 +15,7 @@ export type TrackUpload = {
   file: File | null;
   /** The number the next try gets after losing a race for one (#113): the label shows at least this. */
   floor: number;
-  /** Added from files dropped on the page (#329): waiting its turn in the queue, uploads one at a time. */
+  /** Added from files dropped on the page (#329): waiting its turn in the queue, up to 3 upload at a time (#338). */
   queued?: boolean;
   /** The file it came from, shown in its row until it's uploaded (#329 mockup 329-progress). */
   fileName?: string;
@@ -33,7 +34,7 @@ type Uploads = {
   send: (projectId: string, songId: string, file: File, next: number) => void;
   reset: (songId: string) => void;
   /**
-   * Makes a track at the end of the project for each file, in order, then uploads them one at a time (#329). Resolves
+   * Makes a track at the end of the project for each file, in order, then uploads them up to 3 at a time (#329, #338). Resolves
    * once the tracks are made (or one couldn't be: the ones before it still upload), with the error if any.
    */
   addTracks: (projectId: string, tracks: NewTrack[]) => Promise<{ added: number; error: string | null }>;
@@ -75,9 +76,9 @@ export function TrackUploads({ children }: { children: ReactNode }) {
   const making = useRef<Promise<unknown>>(Promise.resolve());
   const attempted = useRef(new Map<string, number>());
   const mounted = useRef(true);
-  // Tracks added from files (#329), waiting for their turn, and whether the queue is running.
+  // Tracks added from files (#329), waiting for their turn, and how many of them are uploading now (#338).
   const queue = useRef<{ projectId: string; songId: string; file: File }[]>([]);
-  const running = useRef(false);
+  const running = useRef(0);
   useUnloadWarning(Object.values(uploads).some((u) => isBusy(u.phase) || u.queued));
 
   useEffect(() => {
@@ -176,6 +177,14 @@ export function TrackUploads({ children }: { children: ReactNode }) {
   }
 
   async function send(projectId: string, songId: string, file: File, next: number) {
+    // A new track from dropped files (Try again, or Upload mix on its row) takes its turn in the queue, so the cap of 3
+    // holds for everything the drop uploads (#338).
+    if (fresh.current.has(songId)) {
+      patch(songId, { file, queued: true, phase: { name: "idle" } });
+      queue.current.push({ projectId, songId, file });
+      runQueue();
+      return;
+    }
     attempted.current.set(songId, next);
     patch(songId, { file });
     // Where the engineer was when it started (page and selected track; not ?v or ?t): if they've since moved on, to
@@ -214,26 +223,33 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     }
     if (added > 0) {
       router.refresh(); // the new rows, at the end
-      void runQueue();
+      runQueue();
     }
     return { added, error };
   }
 
-  // One file at a time, in order. A failed one keeps its row's error and Try again; the rest carry on. Unlike a row's
-  // own Upload, a finished one doesn't open its track: the engineer stays where they are while the rest go up.
-  async function runQueue() {
-    if (running.current) return;
-    running.current = true;
-    while (mounted.current && queue.current.length > 0) {
-      const { songId, file } = queue.current.shift()!;
+  // Up to 3 files at a time, started in order (#338); each one that ends starts the next. A failed one keeps its row's
+  // error and Try again; the rest carry on. Unlike a row's own Upload, a finished one doesn't open its track: the
+  // engineer stays where they are while the rest go up.
+  function runQueue() {
+    if (!mounted.current) return;
+    const { start, rest } = startUploads(queue.current, running.current);
+    queue.current = rest;
+    for (const { songId, file } of start) {
+      running.current++;
       attempted.current.set(songId, 1);
       patch(songId, { queued: false });
-      if (await upload(songId, file)) {
-        patch(songId, IDLE);
-        router.refresh();
-      }
+      void upload(songId, file)
+        .then((ok) => {
+          if (!ok || !mounted.current) return;
+          patch(songId, IDLE);
+          router.refresh();
+        })
+        .finally(() => {
+          running.current--;
+          runQueue();
+        });
     }
-    running.current = false;
   }
 
   const pending: PendingNew = { uploading: 0, waiting: 0, failed: 0 };

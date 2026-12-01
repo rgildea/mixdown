@@ -201,15 +201,15 @@ test("Cancel on a row and Cancel all stop dropped files and delete their new tra
   const dt = await dragFiles(page, page.locator("main h1"), [audio("03 Static bloom.wav"), audio("04 Paper moon.wav"), audio("05 Outro.wav")]);
   await page.locator("main h1").dispatchEvent("drop", { dataTransfer: dt });
   const pending = page.getByTestId("pending-uploads");
-  await expect(pending).toContainText("Adding 3 tracks · 1 uploading, 2 waiting", { timeout: 15_000 });
+  await expect(pending).toContainText("Adding 3 tracks · 3 uploading", { timeout: 15_000 }); // up to 3 at once (#338)
   await expect(trackRows(page)).toHaveCount(5);
 
-  // A waiting row's Cancel takes its track away; the others carry on.
+  // A row's Cancel takes its track away; the others carry on.
   await page.getByRole("button", { name: "Cancel: Outro" }).click();
   await expect(trackRows(page)).toHaveCount(4);
-  await expect(pending).toContainText("Adding 2 tracks · 1 uploading, 1 waiting");
+  await expect(pending).toContainText("Adding 2 tracks · 2 uploading");
 
-  // Cancel all: the one uploading and the one waiting, with their tracks; the tracks that were there stay.
+  // Cancel all: the rest, with their tracks; the tracks that were there stay.
   await pending.getByRole("button", { name: "Cancel all" }).click();
   await expect(page.getByText("Cancelled 2 uploads and removed their tracks.")).toBeVisible();
   await expect(pending).toHaveCount(0);
@@ -253,6 +253,47 @@ test("Cancel upload stops a new version and keeps the track; a failed new track 
   await expect(trackRows(page)).toHaveCount(2);
 });
 
+test("up to 3 dropped files upload at once, the rest wait and can be cancelled, and each track gets one version", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, DEV);
+  await projectWith(page, `Slipstream ${Date.now()}`, ["01 Headlights.wav", "02 Overpass.wav"]);
+  // Storage holds every upload until released, so the cap shows.
+  const held: { continue: () => Promise<void> }[] = [];
+  let release = false;
+  let puts = 0;
+  await page.route(/127\.0\.0\.1:55340\//, (route) => {
+    if (route.request().method() !== "PUT") return route.continue();
+    puts++;
+    return release ? route.continue() : void held.push(route);
+  });
+
+  const names = ["03 Static bloom.wav", "04 Paper moon.wav", "05 Outro.wav", "06 Coda.wav", "07 Fade.wav"];
+  const dt = await dragFiles(page, page.locator("main h1"), names.map((n) => audio(n)));
+  await page.locator("main h1").dispatchEvent("drop", { dataTransfer: dt });
+  const pending = page.getByTestId("pending-uploads");
+  await expect(pending).toContainText("Adding 5 tracks · 3 uploading, 2 waiting", { timeout: 15_000 });
+  await expect.poll(() => held.length, { timeout: 15_000 }).toBe(3);
+  await expect(trackRows(page).filter({ hasText: "Coda" }).getByText("Waiting")).toBeVisible();
+
+  // A waiting file's Cancel (#344) takes it out of the queue: its track goes and its upload never starts.
+  await page.getByRole("button", { name: "Cancel: Fade" }).click();
+  await expect(trackRows(page)).toHaveCount(6);
+  await expect(pending).toContainText("Adding 4 tracks · 3 uploading, 1 waiting");
+
+  // One finishes: Coda starts, still 3 at once.
+  await held.shift()!.continue();
+  await expect.poll(() => held.length, { timeout: 15_000 }).toBe(3);
+  await expect(pending).toContainText("Adding 3 tracks · 3 uploading");
+  release = true;
+  for (const r of held.splice(0)) await r.continue();
+  await expect(pending).toHaveCount(0, { timeout: 30_000 });
+  expect(puts).toBe(4); // Fade's upload never started
+  await page.reload();
+  await expect(trackRows(page)).toHaveCount(6);
+  for (const t of ["Static bloom", "Paper moon", "Outro", "Coda"]) await expect(trackRows(page).filter({ hasText: t })).toContainText("v1");
+  await expect(page.getByRole("button", { name: /^Upload v3 of / })).toHaveCount(0); // no track got a second version
+});
+
 test("a dropped track saved by Try again is no longer new: a later Cancel all leaves it", async ({ page }) => {
   test.setTimeout(90_000);
   await signIn(page, DEV);
@@ -281,4 +322,49 @@ test("a dropped track saved by Try again is no longer new: a later Cancel all le
   await page.reload();
   expect(await rowTitles(page)).toEqual(["Headlights", "Overpass", "Static bloom"]);
   await expect(bloom).toContainText("v1");
+});
+
+test("Try again on a dropped file waits its turn: still at most 3 uploads at once", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, DEV);
+  await projectWith(page, `Crosswind ${Date.now()}`, ["01 Headlights.wav", "02 Overpass.wav"]);
+  // Static bloom (a little longer, so its upload can be told apart) fails once; storage holds the others.
+  const bloomSize = wav(2).length;
+  const held: { continue: () => Promise<void> }[] = [];
+  let failed = false;
+  let release = false;
+  await page.route(/127\.0\.0\.1:55340\//, (route) => {
+    const r = route.request();
+    if (r.method() !== "PUT") return route.continue();
+    if (!failed && r.postDataBuffer()?.length === bloomSize) {
+      failed = true;
+      return route.abort();
+    }
+    return release ? route.continue() : void held.push(route);
+  });
+
+  const files = [audio("03 Static bloom.wav", wav(2)), audio("04 Paper moon.wav"), audio("05 Outro.wav"), audio("06 Coda.wav")];
+  const dt = await dragFiles(page, page.locator("main h1"), files);
+  await page.locator("main h1").dispatchEvent("drop", { dataTransfer: dt });
+  const bloom = trackRows(page).filter({ hasText: "Static bloom" });
+  await expect(bloom.getByText("The upload failed. Check your connection.")).toBeVisible({ timeout: 30_000 });
+  // Its slot went to Coda: 3 held.
+  await expect.poll(() => held.length, { timeout: 15_000 }).toBe(3);
+
+  // Try again joins the queue behind the 3 running.
+  await bloom.getByRole("button", { name: "Try again" }).click();
+  await expect(bloom.getByText("Waiting")).toBeVisible();
+  const pending = page.getByTestId("pending-uploads");
+  await expect(pending).toContainText("3 uploading, 1 waiting");
+  await page.waitForTimeout(500);
+  expect(held.length).toBe(3);
+
+  // One finishes: Static bloom starts in its slot.
+  await held.shift()!.continue();
+  await expect.poll(() => held.length, { timeout: 15_000 }).toBe(3);
+  release = true;
+  for (const r of held.splice(0)) await r.continue();
+  await expect(pending).toHaveCount(0, { timeout: 30_000 });
+  await page.reload();
+  for (const t of ["Static bloom", "Paper moon", "Outro", "Coda"]) await expect(trackRows(page).filter({ hasText: t })).toContainText("v1");
 });
