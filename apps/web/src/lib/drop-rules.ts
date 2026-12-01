@@ -41,3 +41,27 @@ export function addTracksLabel(count: number | null): string {
 export function projectRowBadge(count: number | null, title: string): string {
   return `${capital(newTracksLabel(count))} in ${title}`;
 }
+
+// Cancelling uploads of tracks added from dropped files (#344, mockup A).
+
+/** New tracks from dropped files that aren't uploaded yet, by what they're doing now. */
+export type PendingNew = { uploading: number; waiting: number; failed: number };
+
+/**
+ * The line above the track sheet while dropped files go up: "Adding 12 tracks · 1 uploading, 11 waiting" (", 1 failed"
+ * when one did), or null once none is uploading or waiting (a failed row has its own Try again and Remove track).
+ */
+export function pendingLine({ uploading, waiting, failed }: PendingNew): { lead: string; rest: string } | null {
+  if (uploading + waiting === 0) return null;
+  const total = uploading + waiting + failed;
+  const parts = [uploading > 0 && `${uploading} uploading`, waiting > 0 && `${waiting} waiting`, failed > 0 && `${failed} failed`];
+  return { lead: `Adding ${total} ${total === 1 ? "track" : "tracks"}`, rest: parts.filter(Boolean).join(", ") };
+}
+
+/** The note after Cancel all: how many were cancelled, and how many tracks couldn't be removed (they stay, no mix). */
+export function cancelledNotice(cancelled: number, notRemoved: number): { text: string; tone: "quiet" | "danger" } {
+  const what = `${cancelled} ${cancelled === 1 ? "upload" : "uploads"}`;
+  if (notRemoved === 0) return { text: `Cancelled ${what} and removed ${cancelled === 1 ? "its track" : "their tracks"}.`, tone: "quiet" };
+  const kept = `${notRemoved} ${notRemoved === 1 ? "track" : "tracks"}`;
+  return { text: `Cancelled ${what}, but couldn't remove ${kept}: ${notRemoved === 1 ? "it stays" : "they stay"} with no mix. Delete ${notRemoved === 1 ? "it" : "them"} from the ⋯ menu.`, tone: "danger" };
+}

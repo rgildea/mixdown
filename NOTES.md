@@ -2054,3 +2054,16 @@ open questions are in #330. Left out: #187 (needs an ADR), #21, #134, #247.
   dropped the parent's run (now: one-commit push and a green parent run, else everything); `apps/web/unit/` helpers were
   treated as test-only though E2E imports `unit/tag-builders` (now only `*.spec.ts` there).
 - **Not verified:** the main-skip path end to end; it needs this PR's own run to leave the annotation, then the merge.
+
+### #344 Cancel uploads of dropped tracks (2026-12-01)
+- **Asked:** Ryan wanted to cancel pending or running uploads of tracks added by a drop (12 files dropped by mistake)
+  and remove those tracks. Mockups in `docs/specs/344-cancel-uploads/`; Ryan picked A (Cancel all, no confirm).
+- **Built:** a line above the track sheet ("Adding 12 tracks · 1 uploading, 11 waiting") with Cancel all; Cancel per
+  new row (its track is deleted through `DELETE /api/songs/:id`); Cancel upload on an existing track's next version
+  (not while it's finishing: the save may already be in); Remove track beside Try again on a failed new track; Delete
+  track… no longer greyed out during an upload (it stops the upload first). Cancel all also stops a drop whose tracks
+  are still being made. Wording in `drop-rules.ts` with unit tests; two E2E tests hold storage PUTs so nothing finishes.
+- **Decided:** a file that reached storage before its cancel is an orphan like any abandoned upload (ADR 0003/0016). No
+  migration, no ADR.
+- **Gotcha:** an aborted AIFF playback copy never settles, so a cancelled upload's wait is raced against a stop signal.
+- **Not verified:** Delete track… during an upload (no E2E), Safari/Firefox, a real phone.

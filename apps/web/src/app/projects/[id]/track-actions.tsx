@@ -38,7 +38,7 @@ export function useTrackActions({
   approvals = [],
 }: TrackActionsProps) {
   // The upload itself lives in the project layout (track-uploads.tsx): this row remounts with the player.
-  const { phase, file, floor, queued, fileName, send, reset } = useTrackUpload(songId);
+  const { phase, file, floor, queued, fileName, removing, send, reset, cancel, stop } = useTrackUpload(songId);
   // Waiting its turn among files dropped on the page (#329) counts as busy: its upload is already on the way.
   const busy = isBusy(phase) || queued === true;
   const [pickError, setPickError] = useState<string | null>(null);
@@ -76,18 +76,55 @@ export function useTrackActions({
           ? [{ label: "Manage versions…", onSelect: () => window.dispatchEvent(new CustomEvent(MANAGE_VERSIONS_EVENT, { detail: { songId } })) }]
           : []),
         ...approvals.map((a) => ({ label: `Withdraw ${a.name}'s approval…`, onSelect: () => withdrawRef.current?.open(a) })),
-        { label: "Delete track…", onSelect: () => deleteRef.current?.open(), danger: true, disabled: busy },
+        // Open during an upload too (#344): deleting stops it first.
+        { label: "Delete track…", onSelect: () => deleteRef.current?.open(), danger: true, disabled: removing },
       ]}
     />
   );
 
+  // Cancel (#344, mockup A): a new track from a dropped file goes with its upload ("Cancel", or "Remove track" once it
+  // failed); an existing track's next version just stops ("Cancel upload"), except while it's being saved.
+  const isNew = fileName !== undefined;
+  const cancelLabel = removing
+    ? null
+    : isNew
+      ? busy
+        ? "Cancel"
+        : phase.name === "error"
+          ? "Remove track"
+          : null
+      : busy && phase.name !== "finishing"
+        ? "Cancel upload"
+        : null;
+  const cancelButton = cancelLabel && (
+    <Button variant="link" size="sm" className="text-xs" onClick={() => void cancel()} aria-label={`${cancelLabel}: ${title}`}>
+      {cancelLabel}
+    </Button>
+  );
+
   const status: ReactNode =
-    phase.name !== "idle" || pickError || queued ? (
+    phase.name !== "idle" || pickError || queued || removing ? (
       <div className="flex flex-col gap-1.5" data-testid="track-upload-status">
         {/* A track made from a dropped file names it until it's uploaded (#329 mockup 329-progress). */}
         {fileName && <p className="truncate font-mono text-xs text-subtle">{fileName}</p>}
-        {queued && phase.name === "idle" && <p className="text-sm text-subtle">Waiting</p>}
-        <UploadStatus phase={phase} compact />
+        {removing ? (
+          <p className="text-sm text-subtle">Removing…</p>
+        ) : queued && phase.name === "idle" ? (
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-sm text-subtle">Waiting</p>
+            {cancelButton}
+          </div>
+        ) : (
+          isBusy(phase) && (
+            // Cancel at the end of the status's last line, as in mockup 344-a-uploading.
+            <div className="flex items-end gap-3">
+              <div className="min-w-0 flex-1">
+                <UploadStatus phase={phase} compact />
+              </div>
+              {cancelButton}
+            </div>
+          )
+        )}
         {pickError && <ErrorText>{pickError}</ErrorText>}
         {phase.name === "error" && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -97,6 +134,7 @@ export function useTrackActions({
                 Try again
               </Button>
             )}
+            {cancelButton}
           </div>
         )}
       </div>
@@ -135,6 +173,7 @@ export function useTrackActions({
         title={title}
         versionCount={versionCount}
         commentCount={commentCount}
+        beforeDelete={busy ? stop : undefined}
       />
     </>
   );

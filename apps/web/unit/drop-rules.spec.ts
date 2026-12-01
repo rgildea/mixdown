@@ -1,7 +1,16 @@
 // Dropping files on a project page or a Projects-page row (#329): what each target says during a drag. E2E
 // (drop-on-project.spec.ts) drops files on each target; these cover the labels' edge cases.
 import { expect, test } from "@playwright/test";
-import { addTracksLabel, dropBadge, newTracksLabel, projectRowBadge, refusedMessage, rowDropState } from "../src/lib/drop-rules";
+import {
+  addTracksLabel,
+  cancelledNotice,
+  dropBadge,
+  newTracksLabel,
+  pendingLine,
+  projectRowBadge,
+  refusedMessage,
+  rowDropState,
+} from "../src/lib/drop-rules";
 
 test("one file over a track row is its next version", () => {
   expect(rowDropState({ count: 1, busy: false, nextVersion: 3 })).toEqual({ kind: "over", label: "Drop for v3", next: 3 });
@@ -51,4 +60,27 @@ test("a Projects-page row says how many tracks a drop adds, and the badge names 
   expect(projectRowBadge(4, "Harbour lights")).toBe("4 new tracks in Harbour lights");
   expect(projectRowBadge(1, "Harbour lights")).toBe("1 new track in Harbour lights");
   expect(projectRowBadge(null, "Harbour lights")).toBe("New tracks in Harbour lights");
+});
+
+// Cancelling uploads of dropped tracks (#344).
+test("the pending line counts every unfinished new track and names only the states that have some", () => {
+  expect(pendingLine({ uploading: 1, waiting: 11, failed: 0 })).toEqual({ lead: "Adding 12 tracks", rest: "1 uploading, 11 waiting" });
+  expect(pendingLine({ uploading: 3, waiting: 9, failed: 0 })).toEqual({ lead: "Adding 12 tracks", rest: "3 uploading, 9 waiting" });
+  expect(pendingLine({ uploading: 1, waiting: 0, failed: 0 })).toEqual({ lead: "Adding 1 track", rest: "1 uploading" });
+  expect(pendingLine({ uploading: 0, waiting: 2, failed: 0 })).toEqual({ lead: "Adding 2 tracks", rest: "2 waiting" });
+  expect(pendingLine({ uploading: 1, waiting: 2, failed: 1 })).toEqual({ lead: "Adding 4 tracks", rest: "1 uploading, 2 waiting, 1 failed" });
+});
+
+test("the pending line goes once nothing is uploading or waiting, even with failed rows left", () => {
+  expect(pendingLine({ uploading: 0, waiting: 0, failed: 0 })).toBeNull();
+  expect(pendingLine({ uploading: 0, waiting: 0, failed: 2 })).toBeNull();
+});
+
+test("the note after Cancel all says how many, singular for one, and names tracks it couldn't remove", () => {
+  expect(cancelledNotice(12, 0)).toEqual({ text: "Cancelled 12 uploads and removed their tracks.", tone: "quiet" });
+  expect(cancelledNotice(1, 0)).toEqual({ text: "Cancelled 1 upload and removed its track.", tone: "quiet" });
+  const one = cancelledNotice(12, 1);
+  expect(one.tone).toBe("danger");
+  expect(one.text).toContain("couldn't remove 1 track: it stays");
+  expect(cancelledNotice(3, 2).text).toContain("couldn't remove 2 tracks: they stay");
 });
