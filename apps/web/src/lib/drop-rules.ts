@@ -72,6 +72,9 @@ export function cancelledNotice(cancelled: number, notRemoved: number): { text: 
 /** The confirm before an in-app link leaves running or waiting uploads behind (#355). */
 export const LEAVE_UPLOADS_MESSAGE = "Uploads are still running. Leave this page? Tracks that haven't finished uploading will have no mix yet.";
 
+/** The confirm before a link leaves New project while it's making the project and its tracks (#355). */
+export const LEAVE_SAVING_MESSAGE = "The project is still being created. Leave this page? It may be left half made.";
+
 /**
  * Whether a link to the path `to` leaves the uploads held by the page at `keepWithin` (a path; its sub-paths keep them
  * too, as a project's tracks share its layout). Same path (a ?song= or #hash link) stays.

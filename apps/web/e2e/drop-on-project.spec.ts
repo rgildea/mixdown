@@ -231,7 +231,7 @@ test("a link that leaves the project while uploads run asks first; one within it
 
   const asked: string[] = [];
   // Another track of the same project keeps the uploads: no confirm.
-  page.on("dialog", (d) => void asked.push(d.message()));
+  page.on("dialog", (d) => void (asked.push(d.message()), d.dismiss())); // dismissed, so a wrong ask fails below
   await trackRows(page).filter({ hasText: "Overpass" }).getByRole("link", { name: "Overpass" }).click();
   await expect(page).toHaveURL(/song=/);
   expect(asked).toEqual([]);

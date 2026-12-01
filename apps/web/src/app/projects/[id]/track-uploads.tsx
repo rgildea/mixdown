@@ -81,7 +81,7 @@ export function TrackUploads({ children }: { children: ReactNode }) {
   const queue = useRef<{ projectId: string; songId: string; file: File }[]>([]);
   const running = useRef(0);
   // Its tracks and Add track keep the uploads (this layout); a link anywhere else asks first (#355).
-  useUnloadWarning(Object.values(uploads).some((u) => isBusy(u.phase) || u.queued), `/projects/${projectId}`);
+  useUnloadWarning(Object.values(uploads).some((u) => isBusy(u.phase) || u.queued), { keepWithin: `/projects/${projectId}` });
 
   useEffect(() => {
     mounted.current = true;
