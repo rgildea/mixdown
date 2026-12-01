@@ -34,3 +34,4 @@ supersedes the old one, which keeps its changelog.
 | [0019](0019-agent-bug-fixer.md) | Agent bug fixer: `agent:go` label → read-only model job → guarded draft PR or `agent:blocked` | Accepted |
 | [0020](0020-review-link-approvals.md) | Anyone with the review link submits a review (approve or request changes per track); per-song-version log; studio can record for the client | Proposed |
 | [0021](0021-playback-copies-flac.md) | Playback: lossless originals by default, a browser-made FLAC copy only for AIFF; one progressive file per version, no HLS, lossy data-saver copy later | Accepted |
+| [0022](0022-server-actions-refresh-and-app-wide-uploads.md) | Changes are Server Actions that `refresh()` the page (no `window` events); the upload queue lives in the `/projects` layout | Proposed |

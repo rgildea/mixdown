@@ -2171,3 +2171,18 @@ pass 1 (#80, #230, #102, #235, #92) with the ADR and deep dives alongside, #80, 
   `claude.yml` now only runs for OWNER/MEMBER/COLLABORATOR, and only on threads one of them (or the bug-fixer bot)
   opened, since it uses the Claude token and an outsider's issue text would become the prompt (Claude review low). History scan was pattern-based (gitleaks download was blocked in the session): only local-dev demo keys
   and test values found, no personal emails or client details. Interaction limits and the visibility flip are RG's.
+
+### Spike #339 Simpler client state and uploads across navigation (2026-12-01)
+- **Asked (RG):** would an SPA or newer Next.js features make the code simpler? Decide it as sprint deep-dive work, not
+  in chat. Main criterion: code an average full-stack developer can follow and explain.
+- **Found:** #72's reason for avoiding re-renders no longer holds: since #159 the `<audio>` element is created once,
+  outside React. A comment posted by a Server Action with `refresh()` re-rendered the whole page while the same element
+  kept playing (Chromium), and the review sheet's count updated from props with no event. Moving `TrackUploads` to the
+  `/projects` layout (+17/−15 lines) let an upload survive visiting another project. Server Actions run one at a time
+  per tab (Next docs), so playback signing stays a Route Handler.
+- **Proposed:** ADR 0022 (Server Actions + `refresh()` instead of `window` events; upload queue in `/projects`; no SPA;
+  Cache Components stay off). Write-up `docs/spikes/2026-12-01-client-state/`; prototype branch `s9/339-prototype`.
+- **AI got wrong:** first spike test copy lost its import line; dev route types went stale after deleting a layout
+  (`rm -rf apps/web/.next/dev/types`).
+- **Not verified:** Safari, iPhone, Firefox (the #288 notes suspected a refresh stopped playback on Safari, before
+  #159); payload size for a track with many versions; production timings.
