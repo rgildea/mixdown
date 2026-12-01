@@ -1,5 +1,5 @@
 // The review link's settings (#230), shared by the share card (browser) and its Server Action. The database checks the
-// same: projects.client_message is null or 1 to 500 characters with something besides whitespace.
+// same: share_links.client_message is null or 1 to 500 characters with something besides whitespace.
 
 /** The longest message to the client, in characters (the textarea's maxLength counts the same UTF-16 units). */
 export const CLIENT_MESSAGE_MAX = 500;

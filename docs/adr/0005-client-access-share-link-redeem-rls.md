@@ -13,7 +13,7 @@ permission system that grows into that, not two.
 ## Decision
 1. **`share_links`**: `(id, project_id, token, created_by, expires_at null, revoked_at null, created_at)`.
    The token is 192 bits of randomness, **stored as-is** so the engineer can re-copy the link later, and
-   readable only by members of the project's studio (RLS); only `revoked_at` is updatable. One **active**
+   readable only by members of the project's studio (RLS). Members update only an **active** link, and only `revoked_at` and its settings (`client_message`, `clients_can_comment`, #230); a revoked link can't be updated at all. One **active**
    link per project (partial unique index); one link covers **every track of a project**, including tracks added
    after it was sent (ADR 0017, #20). It lives on the project page; a song page points to it.
 2. The share page `/s/[token]` has **no side effects on load, for anyone**. Every visitor clicks
@@ -61,7 +61,7 @@ permission system that grows into that, not two.
   limiting on anonymous sign-in before any public launch.
 - Opening the link on a second device creates a second anonymous user. Acceptable; name is re-entered.
 - Revoking a link revokes access for everyone who redeemed it (`share_link_id` on the grant), and is
-  **final** (the database refuses clearing `revoked_at`). Signed audio URLs already issued (1 hour)
+  **final** (a revoked link can't be updated at all, so `revoked_at` can't be cleared; since #230 the attempt changes no rows instead of raising an error). Signed audio URLs already issued (1 hour)
   and audio already downloaded keep working until they expire; the UI says so.
 - Share URLs are built from the environment, never request headers: `NEXT_PUBLIC_SITE_URL` (production
   domain fallback on Vercel), except on Vercel preview builds, which use `VERCEL_URL` (that deployment's own
@@ -90,3 +90,4 @@ permission system that grows into that, not two.
 | 2026-11-22 | Preview builds build share URLs from `VERCEL_URL` (the deployment's own URL) instead of `NEXT_PUBLIC_SITE_URL`; production and local unchanged; still nothing from request headers (#108). | A tester following a share link on a preview was sent to production. Ryan chose `VERCEL_URL` over a Host-header allowlist to keep this ADR's no-headers rule. Trade-off accepted: a link copied on a preview needs a Vercel login (Deployment Protection) and dies with that deployment, so client links are copied on production (as #108 already noted, clients can't open previews). |
 | 2026-11-25 | Amended by ADR 0017: a link covers a project and grants the project (`project_access` replaces `song_access`), checked live through `songs.project_id`; existing links and grants repointed with tokens unchanged. The body is rewritten to the project model when #20 ships the migration. | Projects (#89, Ryan): ADR 0020 reviews a whole project, so one link per project, one kind of link. |
 | 2026-11-26 | Body rewritten to the project model (#20): `share_links.project_id`, `project_access`, `has_project_grant`, `redeem_share_link` returns the project; client view `/review/[projectId]` (`/listen/[songId]` redirects); share panel on the project page. Migration: every link and grant moved with its token; where #199 had left several active links in one project, the oldest stays and the others are revoked, with their clients' grants moved onto it. This widens access: those clients now read every track of that album, including tracks they weren't sent; accepted by RG (production holds only his test data and is wiped before private beta). | ADR 0017 took effect with the #20 migration. Keeping the oldest link keeps the first one sent working; moving the grants means nobody who already opened a link loses the project. |
+| 2026-12-01 | Each link has its own settings (#230): members may also update `client_message` and `clients_can_comment`, on an active link only. One update policy covers settings and revoking; a revoked link can't be updated, which keeps revoking final (an un-revoke now changes no rows rather than erroring). Clients read their link's settings through `review_link_settings`. | #230 (RG: each link gets its own note); ADR 0017 changelog. A second permissive update policy would have allowed un-revoking. |

@@ -63,7 +63,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   // The project's active share link, if any (readable only by studio members, via RLS). #20: one link per project.
   const { data: link, error: linkError } = await supabase
     .from("share_links")
-    .select("token, client_message, clients_can_comment")
+    .select("id, token, client_message, clients_can_comment")
     .eq("project_id", project.id)
     .is("revoked_at", null)
     .maybeSingle();
@@ -347,6 +347,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           projectId={project.id}
           projectTitle={project.title}
           url={shareUrl}
+          linkId={link?.id ?? null}
           message={link?.client_message ?? null}
           clientsCanComment={link?.clients_can_comment ?? true}
         />

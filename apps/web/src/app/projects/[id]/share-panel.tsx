@@ -12,12 +12,15 @@ export function SharePanel({
   projectId,
   projectTitle,
   url,
+  linkId,
   message,
   clientsCanComment,
 }: {
   projectId: string;
   projectTitle: string;
   url: string | null;
+  /** The active link's id: its settings are saved to this link only. */
+  linkId: string | null;
   message: string | null;
   clientsCanComment: boolean;
 }) {
@@ -58,7 +61,7 @@ export function SharePanel({
         </p>
       </div>
 
-      {url ? (
+      {url && linkId ? (
         <>
           <Input
             readOnly
@@ -82,7 +85,7 @@ export function SharePanel({
             </Button>
           </div>
           {/* Keyed by the link: a new link starts from its own (empty) settings, not the old link's draft. */}
-          <LinkSettings key={url} projectId={projectId} message={message} clientsCanComment={clientsCanComment} />
+          <LinkSettings key={linkId} projectId={projectId} linkId={linkId} message={message} clientsCanComment={clientsCanComment} />
         </>
       ) : (
         <Button variant="primary" disabled={pending} onClick={() => run(() => createShareLink(projectId))} className="w-fit">
@@ -95,7 +98,17 @@ export function SharePanel({
   );
 }
 
-function LinkSettings({ projectId, message, clientsCanComment }: { projectId: string; message: string | null; clientsCanComment: boolean }) {
+function LinkSettings({
+  projectId,
+  linkId,
+  message,
+  clientsCanComment,
+}: {
+  projectId: string;
+  linkId: string;
+  message: string | null;
+  clientsCanComment: boolean;
+}) {
   const ids = { message: useId(), hint: useId(), comments: useId() };
   const [draft, setDraft] = useState(message ?? "");
   const [saving, startSaving] = useTransition();
@@ -112,7 +125,7 @@ function LinkSettings({ projectId, message, clientsCanComment }: { projectId: st
       setMessageError(null);
       setSaved(false);
       try {
-        const r = await saveClientMessage(projectId, draft);
+        const r = await saveClientMessage(projectId, linkId, draft);
         if (r.ok) {
           setDraft(draft.trim());
           setSaved(true);
@@ -128,7 +141,7 @@ function LinkSettings({ projectId, message, clientsCanComment }: { projectId: st
     startSwitching(async () => {
       setCommentsError(null);
       try {
-        const r = await setClientsCanComment(projectId, on);
+        const r = await setClientsCanComment(projectId, linkId, on);
         if (!r.ok) {
           setComments(!on);
           setCommentsError(r.error);

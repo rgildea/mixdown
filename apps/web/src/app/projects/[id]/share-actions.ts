@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentWorkspace } from "@/lib/workspace";
 import { checkClientMessage } from "@/lib/link-rules";
+import { isUuid } from "@/lib/comment-rules";
 
 // Share links, one per project (ADR 0005, ADR 0017, #20). Server Actions are public endpoints: each authorizes itself, and RLS
 // (studio members only) enforces it again in the database.
@@ -61,15 +62,19 @@ export async function revokeShareLink(projectId: string): Promise<Result> {
 // new link starts with no message and comments on. Members only: ownProject scopes to the user's workspace, and the
 // update policy (active links of members' projects) and column grant enforce it again.
 
-export async function saveClientMessage(projectId: string, message: unknown): Promise<Result> {
+export async function saveClientMessage(projectId: string, linkId: unknown, message: unknown): Promise<Result> {
   const checked = checkClientMessage(message);
   if (!checked.ok) return { ok: false, error: checked.error };
   const own = await ownProject(projectId);
   if (!own) return { ok: false, error: "Project not found." };
 
+  if (typeof linkId !== "string" || !isUuid(linkId)) return { ok: false, error: "Invalid request." };
+  // The link the card shows, not whichever is active now: a link revoked and replaced meanwhile must not hand its note
+  // to the new link's client.
   const { data, error } = await own.supabase
     .from("share_links")
     .update({ client_message: checked.value })
+    .eq("id", linkId)
     .eq("project_id", own.projectId)
     .is("revoked_at", null)
     .select("id");
@@ -82,14 +87,15 @@ export async function saveClientMessage(projectId: string, message: unknown): Pr
   return { ok: true };
 }
 
-export async function setClientsCanComment(projectId: string, on: unknown): Promise<Result> {
-  if (typeof on !== "boolean") return { ok: false, error: "Invalid request." };
+export async function setClientsCanComment(projectId: string, linkId: unknown, on: unknown): Promise<Result> {
+  if (typeof on !== "boolean" || typeof linkId !== "string" || !isUuid(linkId)) return { ok: false, error: "Invalid request." };
   const own = await ownProject(projectId);
   if (!own) return { ok: false, error: "Project not found." };
 
   const { data, error } = await own.supabase
     .from("share_links")
     .update({ clients_can_comment: on })
+    .eq("id", linkId)
     .eq("project_id", own.projectId)
     .is("revoked_at", null)
     .select("id");
