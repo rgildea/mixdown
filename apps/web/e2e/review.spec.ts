@@ -351,11 +351,11 @@ test("past one API page of comments, all load and the reviewer's own still count
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(/\/review\//);
   const comments = client.getByRole("region", { name: "Comments" });
-  await expect(comments.getByRole("heading")).toHaveText("Comments 1000");
+  await expect(comments.getByRole("button", { name: /^This version / })).toHaveText("This version 1000");
   await comment(client, "Last one, from me.", "J.M.");
   // After a reload, the guest's comment is row 1001: it loads, and Request changes counts it.
   await client.reload();
-  await expect(comments.getByRole("heading")).toHaveText("Comments 1001");
+  await expect(comments.getByRole("button", { name: /^This version / })).toHaveText("This version 1001");
   await expect(comments).toContainText("Last one, from me.");
   await reviewCard(client).getByRole("group", { name: `Your review of ${title}` }).getByRole("button", { name: "Request changes", exact: true }).click();
   await expect(reviewCard(client)).toContainText("1 comment from you on this mix say what should change.");

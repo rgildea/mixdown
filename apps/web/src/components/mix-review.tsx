@@ -14,10 +14,9 @@ import { formatDuration } from "@/lib/waveform-rules";
 import { formatGainDb, formatLoudnessStats, unmeasuredNote, type Match } from "@/lib/loudness-rules";
 import { LoudnessMatchPanel } from "@/components/loudness-match-panel";
 import { useLoudnessMatch } from "@/components/use-loudness-match";
-import { CommentItem } from "@/components/comment-item";
+import { CommentList } from "@/components/comment-list";
 import {
   byTimeline,
-  commentActions,
   formatTimecode,
   MAX_BODY,
   MAX_NAME,
@@ -192,7 +191,6 @@ export function MixReview({
 }: Props) {
   const slotRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
-  const listRef = useRef<HTMLOListElement>(null);
   // Each server render signs a new audio URL. Keep the first one for this page view (a new src from a
   // re-render would reload <audio> and stop playback): the server renders that element once, as raw HTML React never
   // touches again, and the deck (#159) takes it over, re-signing in place when it expires (#72) and adding one element
@@ -266,10 +264,11 @@ export function MixReview({
       open: count((c) => c.resolved_at === null),
     };
   }, [byVersion, commenter.id, songId]);
-  // "Show resolved" (#115): on by default; off hides resolved comments and their pins for this page view.
+  // "Show resolved" (#115): on by default; off hides resolved comments (in This version and All versions, #102) and
+  // their pins for this page view.
   const [showResolved, setShowResolved] = useState(true);
+  // The pins: the player's version's comments only, whichever view the list shows (#102).
   const comments = showResolved ? allComments : allComments.filter((c) => c.resolved_at === null);
-  const hiddenCount = allComments.length - comments.length;
   const viewer = { id: commenter.id, moderator: canSetCurrent, closed: commentsOff };
   const [drafting, setDrafting] = useState(false);
   const [heldAt, setDraftAt] = useState<number | null>(null);
@@ -449,12 +448,6 @@ export function MixReview({
       ? []
       : [{ id: c.id, atMs: c.at_ms, label: `${c.author_name}: ${c.body.slice(0, 80)}`, resolved: c.resolved_at !== null }],
   );
-  const hasResolved = allComments.some((c) => c.resolved_at !== null);
-
-  // Clicking a pin selects its comment in the list too.
-  useEffect(() => {
-    if (activeId) listRef.current?.querySelector(`[data-comment-id="${activeId}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [activeId]);
 
   const matchControl = matchApplies && (
               // The switch, then its readout: a button that opens the match panel (#310 A). Two buttons side by side,
@@ -750,42 +743,19 @@ export function MixReview({
 
       {between && <PlayheadContext value={playhead}>{between}</PlayheadContext>}
 
-      <Card aria-label="Comments" id="comments" className="scroll-mt-4">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-heading font-semibold">
-            Comments {comments.length > 0 && <span className="font-normal text-subtle">{comments.length}</span>}
-          </h2>
-          {hasResolved && (
-            <Switch checked={showResolved} onCheckedChange={setShowResolved} data-testid="show-resolved">
-              Show resolved
-            </Switch>
-          )}
-        </div>
-        {comments.length === 0 && hiddenCount === 0 && <p className="text-sm text-subtle">No comments yet.</p>}
-        {comments.length > 0 && (
-          <ol ref={listRef} className="-mx-4 flex flex-col">
-            {comments.map((c) => (
-              <CommentItem
-                key={c.id}
-                c={c}
-                active={c.id === activeId}
-                actions={commentActions(c, viewer, mix.id === currentId)}
-                onSelect={() => select(c)}
-                onChanged={(row) => replaceComment(mix.id, row)}
-                onDeleted={() => removeComment(mix.id, c.id)}
-              />
-            ))}
-          </ol>
-        )}
-        {hiddenCount > 0 && (
-          <p className={cx("-mx-4 px-4 text-sm text-subtle", comments.length > 0 && "border-t border-line pt-2.5")}>
-            {hiddenCount} resolved {hiddenCount === 1 ? "comment" : "comments"} hidden ·{" "}
-            <Button variant="link" size="sm" onClick={() => setShowResolved(true)}>
-              Show
-            </Button>
-          </p>
-        )}
-      </Card>
+      <CommentList
+        versions={versions}
+        byVersion={byVersion}
+        playerVersionId={mix.id}
+        currentId={currentId}
+        viewer={viewer}
+        showResolved={showResolved}
+        onShowResolved={setShowResolved}
+        activeId={activeId}
+        onSelect={select}
+        onChanged={replaceComment}
+        onDeleted={removeComment}
+      />
     </>
   );
 }

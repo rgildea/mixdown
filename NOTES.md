@@ -2240,3 +2240,15 @@ pass 1 (#80, #230, #102, #235, #92) with the ADR and deep dives alongside, #80, 
 - **Kept as is:** `submit_review`'s rule (a comment on the version or the note) is unchanged, so with comments off a
   client's earlier comment still counts as a reason; the hint under the track points at the note.
 - **Not verified:** the preview database and production (migration applies on merge); real phones.
+
+### #102 Comments across versions (2026-12-01)
+- **Asked (RG, Sprint 9):** build #102 as mockup A: This version / All versions / Open on the Comments header, with
+  counts; All versions grouped by version, newest first; Open a flat to-do list with a version tag and Undo after
+  Resolve.
+- **Built:** display only, no migration. The list moved out of `mix-review.tsx` into `comment-list.tsx`; the view rules
+  (`commentViewCounts`, `commentGroups`, `openComments`, `elsewhereNote`) are in `comment-rules.ts` with unit tests.
+  Pins stay the player's version's; an older comment's time seeks the version in the player. Resolve and Reopen follow
+  #249 and comments off (#230) as before. Groups follow the picker's order (#248), so a reorder moves them too.
+- **AI got wrong:** the group label's spaces vanished before a truncated part (`truncate` sets `nowrap`), and upper case
+  on the whole label made "v3" read "V3"; both seen in the screenshots, not the tests.
+- **Not verified:** real phones; the Undo fade's timing by eye (5 s, as the mockup's "a few seconds").

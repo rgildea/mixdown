@@ -1,0 +1,359 @@
+import "client-only";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { Button, Card, cx, ErrorText, Switch } from "@/components/ui";
+import { CommentItem } from "@/components/comment-item";
+import {
+  commentActions,
+  commentGroups,
+  commentViewCounts,
+  elsewhereNote,
+  formatTimecode,
+  openComments,
+  type CommentResult,
+  type CommentRow,
+  type CommentView,
+  type ViewVersion,
+} from "@/lib/comment-rules";
+
+/** How long a comment resolved from Open stays, with Undo, before it's gone (mockup 102-a-open). */
+const LINGER_MS = 5000;
+/** Between the parts of a version's label: a no-break space first, which a truncated part's start doesn't drop. */
+const SEP = "\u00a0· ";
+const FADE_MS = 500;
+
+type Version = ViewVersion & { name: string };
+
+/**
+ * The Comments card (#46, #102 mockup A): a switch on its header between This version (the version in the player, the
+ * default), All versions (grouped by version, newest first) and Open (every unresolved comment, a to-do list). Pins on
+ * the waveform stay the player's version's only; a comment's time seeks the version in the player, whatever version
+ * it's on. Show resolved (#115) works in This version and All versions. The view is remembered for the page view only.
+ */
+export function CommentList({
+  versions,
+  byVersion,
+  playerVersionId,
+  currentId,
+  viewer,
+  showResolved,
+  onShowResolved,
+  activeId,
+  onSelect,
+  onChanged,
+  onDeleted,
+}: {
+  versions: readonly Version[];
+  byVersion: Readonly<Record<string, readonly CommentRow[]>>;
+  /** The version on screen in the player. */
+  playerVersionId: string;
+  /** The track's current version (#90): tagged in the group labels, and decides a client's Resolve (#249). */
+  currentId: string;
+  viewer: { id: string | null; moderator: boolean; closed: boolean };
+  showResolved: boolean;
+  onShowResolved: (on: boolean) => void;
+  activeId: string | null;
+  onSelect: (c: CommentRow) => void;
+  onChanged: (versionId: string, row: CommentRow) => void;
+  onDeleted: (versionId: string, id: string) => void;
+}) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState<CommentView>("version");
+  // Comments resolved from Open a moment ago: they stay, as an Undo line, until they fade out.
+  const [leaving, setLeaving] = useState<ReadonlyMap<string, "shown" | "fading">>(new Map());
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>[]>());
+  useEffect(() => {
+    const all = timers.current;
+    return () => all.forEach((ts) => ts.forEach(clearTimeout));
+  }, []);
+
+  // Clicking a pin selects its comment in the list too.
+  useEffect(() => {
+    if (activeId) listRef.current?.querySelector(`[data-comment-id="${activeId}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [activeId]);
+
+  const player = versions.find((v) => v.id === playerVersionId);
+  const counts = commentViewCounts(byVersion, versions, playerVersionId);
+  const here = byVersion[playerVersionId] ?? [];
+  const everything = versions.flatMap((v) => byVersion[v.id] ?? []);
+
+  function forget(id: string) {
+    timers.current.get(id)?.forEach(clearTimeout);
+    timers.current.delete(id);
+    setLeaving((m) => {
+      const next = new Map(m);
+      next.delete(id);
+      return next;
+    });
+  }
+
+  /** Undo pressed: the line stays until the answer, and with any error. */
+  function hold(id: string) {
+    timers.current.get(id)?.forEach(clearTimeout);
+    timers.current.delete(id);
+    setLeaving((m) => new Map(m).set(id, "shown"));
+  }
+
+  function linger(id: string) {
+    setLeaving((m) => new Map(m).set(id, "shown"));
+    timers.current.set(id, [
+      setTimeout(() => setLeaving((m) => (m.has(id) ? new Map(m).set(id, "fading") : m)), LINGER_MS - FADE_MS),
+      setTimeout(() => forget(id), LINGER_MS),
+    ]);
+  }
+
+  function pick(next: CommentView) {
+    timers.current.forEach((ts) => ts.forEach(clearTimeout));
+    timers.current.clear();
+    setLeaving(new Map());
+    setView(next);
+  }
+
+  function item(versionId: string, c: CommentRow, versionTag?: string) {
+    return (
+      <CommentItem
+        key={c.id}
+        c={c}
+        active={c.id === activeId}
+        actions={commentActions(c, viewer, versionId === currentId)}
+        onSelect={() => onSelect(c)}
+        onChanged={(row) => {
+          onChanged(versionId, row);
+          if (view === "open" && row.resolved_at !== null) linger(row.id);
+        }}
+        onDeleted={() => onDeleted(versionId, c.id)}
+        versionTag={versionTag}
+      />
+    );
+  }
+
+  // Show resolved applies to the list on screen; Open never shows resolved comments.
+  const pool = view === "version" ? here : everything;
+  const hasResolved = view !== "open" && pool.some((c) => c.resolved_at !== null);
+  const hiddenCount = view === "open" || showResolved ? 0 : pool.filter((c) => c.resolved_at !== null).length;
+
+  let body: React.ReactNode;
+  if (counts.all === 0) {
+    body = <p className="text-sm text-subtle">No comments yet.</p>;
+  } else if (view === "version") {
+    const shown = showResolved ? here : here.filter((c) => c.resolved_at === null);
+    const elsewhere = here.length === 0 ? elsewhereNote(byVersion, versions, playerVersionId) : null;
+    body = (
+      <>
+        {here.length === 0 && (
+          <p className="text-sm text-subtle">
+            No comments on v{player?.version_number} yet.
+            {elsewhere && (
+              <>
+                {" "}
+                <Button variant="link" size="sm" onClick={() => pick("all")}>
+                  {elsewhere}
+                </Button>
+              </>
+            )}
+          </p>
+        )}
+        {shown.length > 0 && (
+          <ol className="-mx-4 flex flex-col">{shown.map((c) => item(playerVersionId, c))}</ol>
+        )}
+      </>
+    );
+  } else if (view === "all") {
+    const groups = commentGroups(byVersion, versions, showResolved);
+    body = (
+      <>
+        <div className="-mx-4 flex flex-col">
+        {groups.map(({ version, comments }) => (
+          <div key={version.id} className="group/vg flex flex-col" data-testid="version-group">
+            <h3 className="group-first/vg:border-t-0 flex items-center justify-between gap-3 border-y border-line bg-surface-sunken px-4 py-2 font-mono text-[11px] leading-4 font-normal tracking-[.06em] text-subtle">
+              <span className="flex min-w-0">
+                <span className="shrink-0">v{version.version_number}</span>
+                {/* Upper case after the number (mockup 102-a-all): "v3 · VOCAL UP · CURRENT". */}
+                {version.name && <span className="truncate uppercase">{SEP}{version.name}</span>}
+                {version.id === currentId && <span className="shrink-0 uppercase">{SEP}Current</span>}
+                {version.id === playerVersionId && (
+                  <span className="shrink-0 uppercase">
+                    {SEP}
+                    <span className="max-sm:hidden">In the player</span>
+                    <span className="sm:hidden">Playing</span>
+                  </span>
+                )}
+              </span>
+              <span className="shrink-0">
+                {comments.length}
+                <span className="sr-only"> {comments.length === 1 ? "comment" : "comments"}</span>
+              </span>
+            </h3>
+            <ol className="flex flex-col">{comments.map((c) => item(version.id, c))}</ol>
+          </div>
+        ))}
+        </div>
+        {versions.length === 1 && hiddenCount === 0 && <Footnote>Only one version so far.</Footnote>}
+      </>
+    );
+  } else {
+    const rows = openComments(byVersion, versions, new Set(leaving.keys()));
+    body =
+      rows.length === 0 ? (
+        <p className="text-sm text-subtle">No open comments on any version. Everything has been resolved.</p>
+      ) : (
+        <>
+          <ol className="-mx-4 flex flex-col">
+            {rows.map(({ version, comment: c }) => {
+              const state = leaving.get(c.id);
+              return state && c.resolved_at !== null ? (
+                <Resolved
+                  key={c.id}
+                  c={c}
+                  versionTag={`v${version.version_number}`}
+                  fading={state === "fading"}
+                  onHold={() => hold(c.id)}
+                  onUndone={(row) => {
+                    onChanged(version.id, row);
+                    forget(c.id);
+                  }}
+                />
+              ) : (
+                item(version.id, c, `v${version.version_number}`)
+              );
+            })}
+          </ol>
+          <Footnote>Resolving a comment takes it off this list.</Footnote>
+        </>
+      );
+  }
+
+  return (
+    <Card aria-label="Comments" id="comments" className="scroll-mt-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-heading font-semibold">Comments</h2>
+        {counts.all > 0 && <ViewSwitch view={view} counts={counts} onPick={pick} />}
+      </div>
+      {hasResolved && (
+        // Under the header on a desktop (mockup 102-a-all); under the list on a phone, as before (102-phone).
+        <div className="-mt-1 flex justify-end max-sm:order-last max-sm:mt-0">
+          <Switch checked={showResolved} onCheckedChange={onShowResolved} data-testid="show-resolved">
+            Show resolved
+          </Switch>
+        </div>
+      )}
+      <div ref={listRef} className="flex flex-col gap-3">
+        {body}
+      </div>
+      {hiddenCount > 0 && (
+        <Footnote>
+          {hiddenCount} resolved {hiddenCount === 1 ? "comment" : "comments"} hidden ·{" "}
+          <Button variant="link" size="sm" onClick={() => onShowResolved(true)}>
+            Show
+          </Button>
+        </Footnote>
+      )}
+    </Card>
+  );
+}
+
+/** A line under the list, across the card, above a rule. */
+function Footnote({ children }: { children: React.ReactNode }) {
+  return <p className="-mx-4 border-t border-line px-4 pt-2.5 text-sm text-subtle">{children}</p>;
+}
+
+const VIEWS: [CommentView, string][] = [
+  ["version", "This version"],
+  ["all", "All versions"],
+  ["open", "Open"],
+];
+
+/** This version / All versions / Open, each with its count. Its own full-width row on a phone (mockup 102-phone). */
+function ViewSwitch({
+  view,
+  counts,
+  onPick,
+}: {
+  view: CommentView;
+  counts: Record<CommentView, number>;
+  onPick: (v: CommentView) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="Show comments"
+      data-testid="comment-views"
+      className="inline-flex gap-0.5 rounded-control bg-surface-sunken p-0.5 ring-1 ring-line-strong ring-inset max-sm:grid max-sm:w-full max-sm:grid-cols-3"
+    >
+      {VIEWS.map(([v, label]) => (
+        <button
+          key={v}
+          type="button"
+          aria-pressed={view === v}
+          onClick={() => onPick(v)}
+          className={cx(
+            // 32 px tall on a phone (#105), a finger's target.
+            "cursor-pointer whitespace-nowrap rounded-[4px] px-2.5 py-1 text-xs font-medium leading-4 max-sm:py-2",
+            view === v ? "bg-surface-raised text-foreground ring-1 ring-line-active ring-inset" : "text-muted hover:text-foreground",
+          )}
+        >
+          {label}{" "}
+          <span className="ml-1 font-mono font-normal text-subtle">{counts[v]}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** A comment just resolved from Open (mockup 102-a-open): what it was, and Undo, until it fades out. */
+function Resolved({
+  c,
+  versionTag,
+  fading,
+  onHold,
+  onUndone,
+}: {
+  c: CommentRow;
+  versionTag: string;
+  fading: boolean;
+  onHold: () => void;
+  onUndone: (row: CommentRow) => void;
+}) {
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+
+  function undo() {
+    onHold();
+    start(async () => {
+      setError(null);
+      try {
+        const res = await fetch(`/api/comments/${c.id}`, {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action: "reopen" }),
+        });
+        const r = (await res.json()) as CommentResult;
+        if (r.ok) onUndone(r.comment);
+        else setError(r.error);
+      } catch {
+        setError("Couldn't reach the server. Try again.");
+      }
+    });
+  }
+
+  return (
+    <li
+      data-comment-id={c.id}
+      data-testid="resolved-undo"
+      className={cx(
+        "flex flex-col gap-1 px-4 py-3 transition-opacity duration-500 [&+&]:border-t [&+&]:border-line",
+        fading && "opacity-0",
+      )}
+    >
+      <div className="flex items-baseline gap-2 text-sm text-subtle">
+        <p className="min-w-0 truncate" role="status">
+          Resolved <span className="font-mono text-xs">{versionTag}</span>
+          {c.at_ms !== null && <span className="font-mono text-xs"> {formatTimecode(c.at_ms)}</span>} {c.author_name}: {c.body}
+        </p>
+        <Button variant="link" size="sm" onClick={undo} disabled={pending} className="shrink-0">
+          Undo
+        </Button>
+      </div>
+      {error && <ErrorText>{error}</ErrorText>}
+    </li>
+  );
+}
