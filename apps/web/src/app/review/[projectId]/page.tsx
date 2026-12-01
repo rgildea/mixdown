@@ -43,7 +43,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   const { data: project, error } = await supabase
     .from("projects")
     .select(
-      "id, title, artist, workspace_id, client_message, client_message_from, clients_can_comment, songs!songs_project_fkey (id, title, position, created_at, current_version_id, mix_versions!mix_versions_song_id_fkey (id, version_number, position, name, object_key, playback_object_key, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, mime_type, playback_kind, source_sample_format, source_bits, created_at), comments!comments_song_id_fkey (count))",
+      "id, title, artist, workspace_id, songs!songs_project_fkey (id, title, position, created_at, current_version_id, mix_versions!mix_versions_song_id_fkey (id, version_number, position, name, object_key, playback_object_key, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, mime_type, playback_kind, source_sample_format, source_bits, created_at), comments!comments_song_id_fkey (count))",
     )
     .eq("id", projectId)
     .maybeSingle();
@@ -68,18 +68,22 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   const comments = song && mix ? await getSongComments(song.id) : {};
 
   const currentIds = tracks.flatMap((t) => (t.current_version_id ? [t.current_version_id] : []));
-  const [reviewStatus, membership, commenter, counts, studio] = await Promise.all([
+  const [reviewStatus, membership, commenter, counts, studio, linkSettings] = await Promise.all([
     getReviewStatus(project.id),
     supabase.from("workspace_members").select("user_id").eq("workspace_id", project.workspace_id).eq("user_id", user.id).maybeSingle(),
     getCommenter(user),
     // The reviewer's own comments on each track's current version (#292): Request changes needs one, or the note.
     getCurrentVersionCommentCounts(currentIds, user.id),
     getProjectStudioName(project.id),
+    // The settings of the client's own link (#230): its message and Comments switch. Clients can't read share_links.
+    supabase.rpc("review_link_settings", { p_project_id: project.id }).maybeSingle(),
   ]);
+  if (linkSettings.error) throw linkSettings.error;
+  const link = linkSettings.data;
   if (membership.error) throw membership.error;
   const myComments = counts.mine;
   // Comments off for the link's clients (#230); studio members opening the link still comment.
-  const commentsOff = !project.clients_can_comment && !membership.data;
+  const commentsOff = link?.clients_can_comment === false && !membership.data;
 
   // The track sheet with the client's review (#93, mockup A), between the player and the comments. On a single there's
   // no sheet, only the review card.
@@ -124,24 +128,24 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
 
       {/* The studio's message to the client (#230, mockup 230-client): under the title on every track, with who it's
           from and a grey bar (it isn't an action). Plain text, line breaks kept. No message, no card. */}
-      {project.client_message && (
+      {link?.client_message && (
         <section
           aria-label="Message from the studio"
           className="flex flex-col gap-1.5 rounded-card border border-line bg-surface px-4 py-3.5 shadow-[inset_3px_0_0_var(--line-active)]"
         >
           <p className="flex items-center gap-1.5 text-xs text-subtle">
             <SpeechIcon />
-            {project.client_message_from || studio ? (
+            {link.client_message_from || studio ? (
               <span className="break-words">
-                {project.client_message_from && <b className="font-medium text-foreground">{project.client_message_from}</b>}
-                {project.client_message_from && studio && " · "}
+                {link.client_message_from && <b className="font-medium text-foreground">{link.client_message_from}</b>}
+                {link.client_message_from && studio && " · "}
                 {studio}
               </span>
             ) : (
               <span>From your engineer</span>
             )}
           </p>
-          <p className="whitespace-pre-wrap break-words">{project.client_message}</p>
+          <p className="whitespace-pre-wrap break-words">{link.client_message}</p>
         </section>
       )}
 

@@ -57,8 +57,9 @@ export async function revokeShareLink(projectId: string): Promise<Result> {
   return { ok: true };
 }
 
-// The link's settings (#230, mockup A). They live on the project, so they carry over to a new link. Members only:
-// ownProject scopes to the user's workspace, and the update policy and column grant enforce it again.
+// The link's settings (#230, mockup A). Each link has its own (RG): they're written to the project's active link, and a
+// new link starts with no message and comments on. Members only: ownProject scopes to the user's workspace, and the
+// update policy (active links of members' projects) and column grant enforce it again.
 
 export async function saveClientMessage(projectId: string, message: unknown): Promise<Result> {
   const checked = checkClientMessage(message);
@@ -66,7 +67,13 @@ export async function saveClientMessage(projectId: string, message: unknown): Pr
   const own = await ownProject(projectId);
   if (!own) return { ok: false, error: "Project not found." };
 
-  const { error } = await own.supabase.from("projects").update({ client_message: checked.value }).eq("id", own.projectId);
+  const { data, error } = await own.supabase
+    .from("share_links")
+    .update({ client_message: checked.value })
+    .eq("project_id", own.projectId)
+    .is("revoked_at", null)
+    .select("id");
+  if (!error && data.length === 0) return { ok: false, error: "This link was revoked. Reload the page." };
   if (error) {
     console.error("saveClientMessage:", error.code, error.message);
     return { ok: false, error: "Couldn't save the message. Try again." };
@@ -80,7 +87,13 @@ export async function setClientsCanComment(projectId: string, on: unknown): Prom
   const own = await ownProject(projectId);
   if (!own) return { ok: false, error: "Project not found." };
 
-  const { error } = await own.supabase.from("projects").update({ clients_can_comment: on }).eq("id", own.projectId);
+  const { data, error } = await own.supabase
+    .from("share_links")
+    .update({ clients_can_comment: on })
+    .eq("project_id", own.projectId)
+    .is("revoked_at", null)
+    .select("id");
+  if (!error && data.length === 0) return { ok: false, error: "This link was revoked. Reload the page." };
   if (error) {
     console.error("setClientsCanComment:", error.code, error.message);
     return { ok: false, error: "Couldn't change comments. Try again." };

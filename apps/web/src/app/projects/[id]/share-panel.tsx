@@ -6,8 +6,8 @@ import { CLIENT_MESSAGE_MAX } from "@/lib/link-rules";
 import { createShareLink, revokeShareLink, saveClientMessage, setClientsCanComment } from "./share-actions";
 
 // The project's one share link (#20): it covers every track, including ones added later. Its settings (#230, mockup A)
-// sit under a line once the link exists: the message to the client and the Comments switch. They're the project's, so
-// they carry over to a new link.
+// sit under a line once the link exists: the message to the client and the Comments switch. Each link has its own: a
+// new link starts with no message and comments on.
 export function SharePanel({
   projectId,
   projectTitle,
@@ -81,7 +81,8 @@ export function SharePanel({
               Revoke
             </Button>
           </div>
-          <LinkSettings projectId={projectId} message={message} clientsCanComment={clientsCanComment} />
+          {/* Keyed by the link: a new link starts from its own (empty) settings, not the old link's draft. */}
+          <LinkSettings key={url} projectId={projectId} message={message} clientsCanComment={clientsCanComment} />
         </>
       ) : (
         <Button variant="primary" disabled={pending} onClick={() => run(() => createShareLink(projectId))} className="w-fit">

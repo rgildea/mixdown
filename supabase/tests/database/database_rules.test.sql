@@ -73,6 +73,7 @@ insert into documented_functions values
   ('public.reopen_comment(comment_id uuid)'),
   ('public.reorder_tracks(project_id uuid, song_ids uuid[])'),
   ('public.reorder_versions(song_id uuid, version_ids uuid[])'),
+  ('public.review_link_settings(p_project_id uuid)'),
   ('public.resolve_comment(comment_id uuid)'),
   ('public.share_link_studio_name(link_token text)'),
   ('public.submit_review(p_project_id uuid, p_verdicts jsonb, p_note text, p_display_name text)'),
@@ -89,10 +90,10 @@ insert into documented_triggers values
   ('public.mix_versions', 'mix_versions_make_current'),
   ('public.profiles', 'profiles_touch_updated_at'),
   ('public.projects', 'projects_create_studio_notes'),
-  ('public.projects', 'projects_stamp_client_message'),
   ('public.review_actions', 'review_actions_file_sha256'),
   ('public.review_actions', 'review_actions_forget_approval'),
   ('public.review_submissions', 'review_submissions_enqueue_email'),
+  ('public.share_links', 'share_links_stamp_client_message'),
   ('public.songs', 'songs_append_position'),
   ('public.songs', 'songs_start_version_counter');
 

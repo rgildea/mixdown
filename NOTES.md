@@ -2225,11 +2225,16 @@ pass 1 (#80, #230, #102, #235, #92) with the ADR and deep dives alongside, #80, 
 ### #230 Message to the client and comments off (2026-12-01)
 - **Asked (RG, Sprint 9):** build #230 as mockup A: a message to the client and a Comments switch in the share card;
   the message under the project title on the review page; comments off keeps earlier comments, read only.
-- **Built:** `projects.client_message` (1 to 500 characters, line breaks kept), `client_message_from` (stamped by the
-  `projects_stamp_client_message` trigger from the writer's profile) and `clients_can_comment`. A new
-  `can_comment_on_song` gates the comments insert policy, `edit_comment` and `may_moderate_comment`, so a client can't
-  add, edit, delete, resolve or reopen while comments are off; members can. Stored on the project, so both carry over
-  to a new link. ADR 0013 and 0017 changelog rows.
+- **Built:** `share_links.client_message` (1 to 500 characters, line breaks kept), `client_message_from` (stamped by
+  the `share_links_stamp_client_message` trigger from the writer's profile) and `clients_can_comment`; clients read
+  their link's settings through `review_link_settings`. A new `can_comment_on_song` gates the comments insert policy,
+  `edit_comment` and `may_moderate_comment`, so a client can't add, edit, delete, resolve or reopen while comments are
+  off; members can. ADR 0013 and 0017 changelog rows.
+- **Changed after review (RG):** first built on the project so both carried over to a new link, as the mockup said;
+  RG wants each link to get its own note (a new link often means a new person), so they moved to `share_links`.
+- **AI got wrong (2):** a second permissive update policy on `share_links` would have let a member un-revoke a link
+  (USING and WITH CHECK are OR'ed across policies separately); caught by `share_links.test.sql`. Now one policy covers
+  settings and revoking, on active links only.
 - **AI got wrong:** the pgTAP fixture inserted a comment with an explicit id (not in the column grant), and a "no session"
   check kept the previous login's JWT claims; both caught by the test run. The loosened-policy run failed 7 assertions.
 - **Kept as is:** `submit_review`'s rule (a comment on the version or the note) is unchanged, so with comments off a

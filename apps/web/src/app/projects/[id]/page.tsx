@@ -50,7 +50,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const { data: project, error } = await supabase
     .from("projects")
     .select(
-      "id, title, artist, archived_at, client_message, clients_can_comment, project_studio_notes (client_name), songs!songs_project_fkey (id, title, position, created_at, current_version_id, next_version_number, mix_versions!mix_versions_song_id_fkey (id, version_number, position, name, object_key, playback_object_key, original_filename, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, mime_type, playback_kind, source_sample_format, source_bits, playback_clipped_samples, created_at, comments!comments_song_id_version_id_fkey (count), review_actions!review_actions_song_id_version_id_fkey (count)), comments!comments_song_id_fkey (count))",
+      "id, title, artist, archived_at, project_studio_notes (client_name), songs!songs_project_fkey (id, title, position, created_at, current_version_id, next_version_number, mix_versions!mix_versions_song_id_fkey (id, version_number, position, name, object_key, playback_object_key, original_filename, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, mime_type, playback_kind, source_sample_format, source_bits, playback_clipped_samples, created_at, comments!comments_song_id_version_id_fkey (count), review_actions!review_actions_song_id_version_id_fkey (count)), comments!comments_song_id_fkey (count))",
     )
     .eq("id", id)
     .eq("workspace_id", workspace.id)
@@ -63,7 +63,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   // The project's active share link, if any (readable only by studio members, via RLS). #20: one link per project.
   const { data: link, error: linkError } = await supabase
     .from("share_links")
-    .select("token")
+    .select("token, client_message, clients_can_comment")
     .eq("project_id", project.id)
     .is("revoked_at", null)
     .maybeSingle();
@@ -347,8 +347,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           projectId={project.id}
           projectTitle={project.title}
           url={shareUrl}
-          message={project.client_message}
-          clientsCanComment={project.clients_can_comment}
+          message={link?.client_message ?? null}
+          clientsCanComment={link?.clients_can_comment ?? true}
         />
 
         <ArchiveProject projectId={project.id} archived={project.archived_at !== null} />

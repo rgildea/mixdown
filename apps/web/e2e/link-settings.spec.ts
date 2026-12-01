@@ -22,7 +22,7 @@ async function saveMessage(page: Page, text: string) {
   await expect(card.getByRole("status")).toHaveText(text.trim() ? "Saved" : "Message removed");
 }
 
-test("the studio's message shows to the client under the title, carries over to a new link, and can be removed", async ({
+test("the studio's message shows to the client under the title, belongs to its link, and can be removed", async ({
   page,
   browser,
 }) => {
@@ -43,19 +43,25 @@ test("the studio's message shows to the client under the title, carries over to 
     "J., one review for the band please.\nHeadphones first.",
   );
 
-  // A new link carries the message over: it's the project's.
-  await revokeProjectLink(page, projectUrl);
-  const next = await createProjectLink(page);
-  await expect(shareCard(page).getByLabel("Message to your client")).toHaveValue(/one review for the band/);
-  const { ctx: ctx2, page: second } = await clientPage(browser);
-  await openAsClient(second, next.sharePath);
-  await expect(second.getByRole("region", { name: "Message from the studio" })).toContainText("Headphones first.");
-
   // Saving it empty removes it: no card.
   await saveMessage(page, "");
-  await second.reload();
+  await client.reload();
+  await expect(client.getByRole("heading", { name: title })).toBeVisible();
+  await expect(message).toHaveCount(0);
+
+  // Each link has its own (RG): a new link starts with no message and comments on.
+  await saveMessage(page, "For the old link only");
+  await shareCard(page).getByRole("switch", { name: "Comments" }).click();
+  await expect(shareCard(page).getByRole("switch", { name: "Comments" })).toHaveAttribute("aria-checked", "false");
+  await revokeProjectLink(page, projectUrl);
+  const next = await createProjectLink(page);
+  await expect(shareCard(page).getByLabel("Message to your client")).toHaveValue("");
+  await expect(shareCard(page).getByRole("switch", { name: "Comments" })).toHaveAttribute("aria-checked", "true");
+  const { ctx: ctx2, page: second } = await clientPage(browser);
+  await openAsClient(second, next.sharePath);
   await expect(second.getByRole("heading", { name: title })).toBeVisible();
   await expect(second.getByRole("region", { name: "Message from the studio" })).toHaveCount(0);
+  await expect(second.getByLabel("Comment", { exact: true })).toBeVisible();
   await ctx.close();
   await ctx2.close();
 });
