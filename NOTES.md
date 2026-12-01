@@ -2031,4 +2031,7 @@ open questions are in #330. Left out: #187 (needs an ADR), #21, #134, #247.
   changed.
 - **Not built:** moving the review's `post` job to `ubuntu-slim` (auto mode refused editing the review workflow; left
   for Ryan). Faster E2E on 2 cores. Public vs paid vs self-hosted is Ryan's call.
+- **AI got wrong (caught by the Claude review):** main trusted its parent for the diff rules even when the queue had
+  dropped the parent's run (now: one-commit push and a green parent run, else everything); `apps/web/unit/` helpers were
+  treated as test-only though E2E imports `unit/tag-builders` (now only `*.spec.ts` there).
 - **Not verified:** the main-skip path end to end; it needs this PR's own run to leave the annotation, then the merge.

@@ -273,19 +273,22 @@ Run from the repo root.
 `.github/workflows/ci.yml` runs on every pull request that isn't a draft and every push to `main`, in one job: `npm ci`,
 `npm run check`, `npm run build`, then `npm run db:start` (the same local stack, in Docker on the runner),
 `npm run db:test` and `npm run test:e2e` (Chromium). The stack-free steps come first so they fail fast.
-- Right after the docs-only check, the job reserves ports 55320–55349 (`net.ipv4.ip_local_reserved_ports`) so the runner's outgoing
+- Right after the "What changed?" step, the job reserves ports 55320–55349 (`net.ipv4.ip_local_reserved_ports`) so the runner's outgoing
   connections can't take a port the stack needs (#233).
 - It runs only what the change needs (#341, to save Actions minutes; the repo is private, so they're billed). These are
   skips inside the job, never a `paths` filter, so the required check always reports:
   - Docs-only (every changed file is Markdown or under `docs/`): skips everything after checkout, green in seconds.
-  - No app code (only `apps/web/unit/`, `supabase/tests/`, `.github/` other than `ci.yml`, docs): runs check and build;
+  - No app code (only unit specs `apps/web/unit/*.spec.ts`, `supabase/tests/`, `.github/` other than `ci.yml`, docs):
+    runs check and build;
     the stack and pgTAP only if `supabase/` changed; no E2E.
   - Anything else, `ci.yml` itself, and manual runs: everything.
 - Draft PRs don't run CI; marking the PR ready starts it.
 - A green full PR run leaves a "Tested tree" annotation (the git tree of the merge commit it tested). On a push to
   `main`, if main's files are exactly a tree that a green run of the merged PR tested, the run skips everything: the
   same files were just tested. That's the case whenever main didn't move between the PR's last CI run and its merge.
-  Otherwise `main` uses the same rules as a PR, against the previous `main`.
+  Otherwise `main` uses the same rules as a PR, against the previous `main`, but only when the push is one commit and
+  the previous commit's own run on `main` was green; else it runs everything (so a dropped or red run is never covered
+  by a docs-only merge after it). Helpers in `apps/web/unit/` (not `*.spec.ts`) count as app code: E2E imports some.
 - On `main`, runs take turns and only the newest queued run is kept, so a burst of merges runs the first and last.
 - It uses `apps/web/.env.example` as the app's env and needs no secrets. It never reaches the hosted
   projects (ADR 0009).

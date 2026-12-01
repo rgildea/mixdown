@@ -48,8 +48,8 @@ jobs:
       # What this change needs (#341). Three outputs, each a superset of the next:
       #   full  - lint, typecheck, unit tests, build. Off only for docs-only changes (`*.md`, `docs/`).
       #   stack - the local stack and pgTAP: the app (see e2e) or anything under supabase/ changed.
-      #   e2e   - Chromium and E2E: something outside docs, unit tests, pgTAP tests and .github/ changed
-      #           (ci.yml itself always counts as app: changing this file runs everything).
+      #   e2e   - Chromium and E2E: something outside docs, unit specs (`apps/web/unit/*.spec.ts`; helpers there count
+      #           as app, since E2E imports some), pgTAP tests and .github/ changed (ci.yml itself always counts as app).
       # The diff is HEAD^1..HEAD: on a PR that's the base vs GitHub's merge commit; on main the previous main vs the
       # merge. These are skips INSIDE the job, not a `paths` filter on the trigger: with a trigger filter the required
       # check would never report, and those PRs could never merge.
@@ -57,11 +57,14 @@ jobs:
       # On main, first: if main's files are exactly the files a green full PR run already tested (that run's "Tested
       # tree" annotation, below), the run would test the same thing again, so everything is skipped. That's the usual
       # case when a PR is merged without main moving since its last CI run. Any lookup failure means a normal run.
-      # Manual runs always do everything.
+      # Otherwise main may only use the diff rules when the push is one commit AND that parent's own run on main
+      # succeeded: a queued run dropped by the concurrency group, or a red parent, would otherwise let a docs-only
+      # merge turn main green over untested code. If not, main runs everything. Manual runs always do everything.
       - name: What changed?
         id: changes
         env:
           EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           CHECK: Checks, build, pgTAP and E2E
@@ -86,9 +89,21 @@ jobs:
               done
             done
           fi
+          parent_ok=true
+          if [[ "$EVENT" == "push" && "$tested" != "true" ]]; then
+            parent=$(git rev-parse HEAD^1)
+            parent_ok=false
+            if [[ "$BEFORE" == "$parent" ]]; then
+              # This job's newest completed run on the parent commit (check runs come newest first).
+              last=$(gh api "repos/${REPO}/commits/${parent}/check-runs?per_page=100" -f check_name="$CHECK" -f status=completed \
+                -X GET --jq '.check_runs[0].conclusion' || true)
+              [[ "$last" == "success" ]] && parent_ok=true
+            fi
+            [[ "$parent_ok" == "true" ]] || echo "::notice::Main's previous commit wasn't checked green here (${last:-no run}), or this push has several commits: running everything."
+          fi
           if [[ "$tested" == "true" ]]; then
             full=false; stack=false; e2e=false
-          elif [[ "$EVENT" != "workflow_dispatch" ]]; then
+          elif [[ "$EVENT" != "workflow_dispatch" && "$parent_ok" == "true" ]]; then
             # --no-renames: a rename then lists both paths, so moving code into docs/ still runs in full.
             changed=$(git diff --no-renames --name-only HEAD^1 HEAD)
             echo "Changed files:"; echo "$changed"
@@ -96,7 +111,7 @@ jobs:
               if ! grep -vE '(\.md$|^docs/)' <<<"$changed" >/dev/null; then
                 full=false; stack=false; e2e=false
                 echo "::notice::Docs-only change: skipping checks, build, pgTAP and E2E"
-              elif ! grep -vE '(\.md$|^docs/|^apps/web/unit/|^supabase/tests/|^\.github/)' <<<"$changed" >/dev/null \
+              elif ! grep -vE '(\.md$|^docs/|^apps/web/unit/[^/]+\.spec\.ts$|^supabase/tests/|^\.github/)' <<<"$changed" >/dev/null \
                 && ! grep -qx '.github/workflows/ci.yml' <<<"$changed"; then
                 e2e=false
                 grep -q '^supabase/' <<<"$changed" || stack=false
