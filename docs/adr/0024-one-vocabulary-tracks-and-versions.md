@@ -112,4 +112,4 @@ listening. Undo is a reverse rename migration, as mechanical as the forward one.
 ## Changelog
 | Date | Change | Why | PR |
 |---|---|---|---|
-| 2026-12-01 | Created (Proposed). | #352, Sprint 9 kickoff: draft the ADR now, build in Sprint 10. | |
+| 2026-12-01 | Created (Proposed). | #352, Sprint 9 kickoff: draft the ADR now, build in Sprint 10. | #376 |
