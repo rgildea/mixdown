@@ -1,0 +1,8 @@
+# gitleaks findings checked and accepted (#326). One fingerprint per line: <commit>:<file>:<rule>:<line>, or
+# <file>:<rule>:<line> for `gitleaks dir`.
+#
+# Supabase's local demo anon key (iss "supabase-demo", role "anon"): the same public key ships with every local
+# Supabase stack, and it opens nothing on the hosted project.
+4f3f622:apps/web/.env.example:jwt:7
+4f3f6224b1d6af51d0ed6fa252884aac9b8eb529:apps/web/.env.example:jwt:7
+apps/web/.env.example:jwt:7
