@@ -1,6 +1,6 @@
 # Architecture map
 
-One page to hold the whole app in your head. It says what lives where and points to the deeper docs. It doesn't
+A map to hold the whole app in your head, written for a full-stack web developer who isn't an audio or Postgres specialist. It says what lives where and points to the deeper docs. It doesn't
 replace them: [database.md](database.md) has the triggers, functions and sequence diagrams, and the [ADRs](adr/) have
 the reasons. Written 2026-12-01 (#346), when the app was about 18k lines of TypeScript in `apps/web/src`.
 
@@ -102,6 +102,98 @@ listener:
 | `COMMENT_COUNTS_EVENT` (`mixdown:comment-counts`) | comments change in the player | review sheet, record review, change requests |
 | `MANAGE_VERSIONS_EVENT` (`mixdown:manage-versions`) | the player's track menu picks Manage versions | `manage-versions.tsx` |
 | `TRACK_ORDER_EVENT` (`mixdown:track-order`) | tracks are reordered | the track lists in `track-order.tsx` |
+
+## The specialist parts, in plain words
+
+Parts of the app lean on knowledge most web developers don't use day to day. For each one: what it is, why the app has
+it, and how much you can trust it without reading the code. "Tested against a reference" means a unit test compares
+our output with a trusted outside answer, so a mistake would show up as a failing test.
+
+**Audio file formats** (`audio-content.ts`, `pcm-format.ts`). An audio file is a header that describes the sound
+(sample rate, bit depth, channels) followed by the samples. WAV and AIFF hold the samples raw, FLAC compresses them
+without loss, and MP3 and AAC/M4A compress them with loss. We read headers ourselves because the browser won't tell us
+what's inside a file, and we refuse files whose bytes don't match their extension. *Trust:* unit tests build files
+byte by byte for every format. *Check by hand:* any odd file a real client sends, because real files break rules that
+test files keep.
+
+**Tags** (`audio-tags.ts`). Title, artist and the like are stored inside the file in one of several schemes (ID3,
+RIFF INFO, Vorbis comments, MP4 atoms). We read them only to prefill forms and never store them, so a wrong tag costs a
+retyped title. Low risk.
+
+**Waveform and loudness** (`scan-audio.ts`, `loudness-rules.ts`). At upload the browser decodes the file with the Web
+Audio API and measures two things. *Peaks* are the shape you see. *Loudness* is how loud it sounds, in LUFS (the
+broadcast standard ITU BS.1770, which weights frequencies the way ears do). Loudness matching uses these numbers to
+turn louder versions down (or quieter ones up, within limits) so that comparing v1 with v2 isn't fooled by volume (rule
+in ADR 0010, #310). *Trust:* tested against BS.1770's own reference tone. *Check by ear:* that matched versions really
+sound equally loud.
+
+**The FLAC copy of an AIFF** (`flac-encoder.ts`, `playback-copy*.ts`, ADR 0021). Most browsers can't play AIFF, so at
+upload a background Worker turns it into FLAC with libFLAC (the reference encoder, compiled to WASM). We write the FLAC
+header ourselves, with a seek table, because the browser version of the library can't. Two MD5 checks prove the copy
+holds exactly the same samples. *Trust:* high, the checks run on every upload and refuse a bad copy. The code is still
+hard to read: treat it as a black box with a proof attached.
+
+**Hashing** (`sha256.ts`, `md5.ts`). The SHA-256 is the file's fingerprint: an approval records which exact file was
+approved. We wrote our own because the browser's built-in one needs the whole 500 MB file in memory at once. *Trust:*
+tested against Node's own hashes.
+
+**Seamless playback** (`playback-deck.ts`). The page keeps one `<audio>` element per version you've listened to (at
+most two), so switching versions jumps without reloading, with a 20 ms crossfade. Loudness matching sends each element
+through a Web Audio `GainNode`. Browsers differ here (iPhone Safari above all), which is why the file is long and full
+of comments. *Check on real devices* after changing it: tests run in desktop Chromium only.
+
+**Storage: R2 and presigned URLs** (`lib/r2.ts`, ADR 0003). R2 is Cloudflare's file storage. A *presigned URL* is a
+link the server signs that lets the browser upload or download one file for a limited time, so audio never passes
+through our server. On upload the signature fixes the size, type and SHA-256, so R2 itself refuses a different file.
+CORS (`infra/r2-cors.json`) must allow the app's domains, or browsers block uploads. Locally RustFS stands in for R2.
+
+**Supabase Auth** (`lib/auth.ts`, `lib/supabase/*`, `proxy.ts`). Supabase runs sign-in for us. Engineers sign in with
+a magic link sent by email. Clients never sign in: opening a review link quietly creates an *anonymous* user. The
+session sits in cookies, and `proxy.ts` refreshes it on each request. Invite-only is enforced by a database trigger
+(`guard_auth_users`), not by a Supabase setting, because anyone can call Supabase's sign-up API directly (ADR 0004).
+
+**Row-level security, RLS** (`supabase/migrations/`, ADR 0004). Postgres checks every query against *policies* that
+say which rows the signed-in user may see or change. "A member of this studio" or "a client with a live grant to this
+project" is written once, in SQL, and applies to every page and route. This is the security boundary: if a policy is
+wrong, the app code can't save us. *Trust:* every policy has pgTAP tests (`npm run db:test`) that try to break it.
+*Check:* any migration that touches a policy, line by line.
+
+**Database functions and triggers** ([database.md](database.md)). Some rules must hold even when two requests race,
+such as version numbers or "approved wins". These are SQL functions (some `security definer`, meaning they run with
+the owner's rights and check the caller themselves) and triggers that run on insert or update. Everything is listed in
+database.md with a diagram of each flow.
+
+**Email from the database** (pg_cron, pg_net, ADR 0014). A trigger puts a row in an outbox table. A scheduled job in
+Postgres (pg_cron) calls our `/api/email/drain` route every minute over HTTP (pg_net). The route asks the database
+which emails are due, and the database applies the limits, then the route sends them. Only production has the URL and
+key (in Supabase Vault), so local stacks and previews never send.
+
+**Review links** (`app/s/[token]/`, ADR 0005, 0020). A link holds a random token. Opening it creates an anonymous user
+and calls `redeem_share_link`, which gives that user a `project_access` grant. Revoking the link cuts off every grant
+at once, because RLS checks the link is still live on every read.
+
+**Preview databases and CI** (ADR 0018, `.github/workflows/`). Every PR gets its own Supabase database ("branching"),
+built from the migrations, and Vercel builds a preview of the app against it. Merging applies the migrations to
+production. CI runs lint, types, unit tests, the build, pgTAP and Playwright E2E on ready PRs. A Claude review comments
+on each push.
+
+## Where to look when something breaks
+
+| Symptom | Look first | Then |
+|---|---|---|
+| An upload fails or hangs | The browser console and the message in the upload row | `createUploadUrl` / `finishUpload` in `upload-actions.ts` (Vercel function logs); R2 CORS (`infra/r2-cors.json`) if the PUT itself is blocked |
+| A file is refused at pick | `audio-content.ts` (content doesn't match the extension) or `upload-rules.ts` (type, size) | The file's real format, e.g. with `ffprobe` |
+| An AIFF won't finish ("making playback copy") | Console errors from `playback-copy.worker.ts` | `playback-copy.ts` checks; the libFLAC files in `public/vendor/` |
+| No waveform or loudness | `scan-audio.ts` returns null when the browser can't decode a file (by design) | The version row's peaks and loudness columns |
+| A track won't play | The message in the player: it names the cause (`playback-problem-rules.ts`) | `/api/mixes/:id/playback` in the network tab (404 = no access, 410 = file missing); the format on that browser |
+| Versions sound different loudness when matched | The loudness panel on the player shows the measured LUFS, the gain and the reason | `loudness-rules.ts`, `use-loudness-match.ts` |
+| Someone sees (or can't see) a project they shouldn't (or should) | RLS: the policy and helper for that table in the migrations | pgTAP tests for that table; for a client, is the link still live? |
+| A client's link says not found | The link was revoked or regenerated, or the token is wrong | `share_links` row, `redeem_share_link` |
+| A sign-in email doesn't arrive | Locally Mailpit (port 55324); on production Supabase's Auth logs | Is the address invited (`private.invites`)? `supabase/templates/` |
+| A comment or review email doesn't arrive | `private.email_outbox` rows: `sent_at`, `attempts`, `last_error`, `next_attempt_at` | Vercel logs for `/api/email/drain`; the daily caps in `email_claim_batch` |
+| One part of the page doesn't update after an action | The `window` events above: is the sender firing, is the part listening? | Reloading the page shows the database's truth |
+| A database error code (23505, 42501, MX409…) | database.md: the function that raises it says why | The route maps it to a message |
+| A PR's preview or migration fails | The Supabase preview branch logs in the PR's checks | Missing `grant`s on a new table (AGENTS.md gotcha) |
 
 ## Glossary
 
