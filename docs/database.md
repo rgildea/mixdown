@@ -7,7 +7,8 @@ rule lives, so nobody has to read 25 migrations to find out what happens on an i
 
 Why so much is in the database: RLS is the security boundary (ADR 0004), anyone can call the API with the public anon
 key (AGENTS.md), and supabase-js has no transactions. A rule that must hold against the raw API, or that writes more
-than one row at once, lives in the database. Shapes and messages that only the UI needs live in `src/lib/*-rules.ts`.
+than one row at once, lives in the database. Shapes and messages that only the UI needs live in `src/lib/*-rules.ts`. ADR 0023
+(assessment #353) keeps this split and lists which rules could get simpler in place.
 
 **Keep this page current.** A migration that adds, changes or drops a trigger or function also updates this page, its
 `comment on function` / `comment on trigger` (as in `20261128070000_document_triggers_functions.sql`), and the lists in

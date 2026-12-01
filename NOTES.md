@@ -2186,3 +2186,14 @@ pass 1 (#80, #230, #102, #235, #92) with the ADR and deep dives alongside, #80, 
   (`rm -rf apps/web/.next/dev/types`).
 - **Not verified:** Safari, iPhone, Firefox (the #288 notes suspected a refresh stopped playback on Safari, before
   #159); payload size for a track with many versions; production timings.
+
+### #353 Where rules live: TypeScript vs SQL (2026-12-01)
+- **Asked (RG):** for each rule in `docs/database.md`'s "Where does this rule live?" table, must it stay in the
+  database or could it move to the app, and what would it cost and buy? Assessment only.
+- **Found:** a rule is in the database for one of four reasons (writes through the Data API, no transactions in
+  supabase-js, races, no service-role key in the app); ADR 0022 changed none of them. Of 24 rules, none should move;
+  3 could but cost more than they buy; 3 can get simpler in place.
+- **Proposed:** ADR 0023 (keep the split, no move before the beta) and three Sprint 10 Simplify stories: one shared
+  review writer, drop the version-name trigger, drop the approval cache. Write-up
+  `docs/spikes/2026-12-01-where-rules-live/`.
+- **Not verified:** query timing for computing the approved version on read (S3); a project has a handful of tracks.
