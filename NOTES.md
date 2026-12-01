@@ -2252,3 +2252,17 @@ pass 1 (#80, #230, #102, #235, #92) with the ADR and deep dives alongside, #80, 
 - **AI got wrong:** the group label's spaces vanished before a truncated part (`truncate` sets `nowrap`), and upper case
   on the whole label made "v3" read "V3"; both seen in the screenshots, not the tests.
 - **Not verified:** real phones; the Undo fade's timing by eye (5 s, as the mockup's "a few seconds").
+
+### #235 Approval record (2026-12-01)
+- **Asked (RG, Sprint 9):** build #235 as mockup A: one block per track with a summary, every action oldest first
+  (when, version, what with the note, who with "guest", short SHA-256), withdrawn approvals kept and greyed, a print
+  stylesheet ("Print or save as PDF", no PDF library), and the quiet withdrawn line on the project page and review sheet.
+- **Built:** migration `20261201030000_approval_record`: `project_approval_record()` (definer, display names and
+  `recorder_label` only; withdrawals folded into their approval) and `project_review_status.withdrawn` (dropped and
+  created again for the new column). Pages `/projects/[id]/record` and `/review/[projectId]/record` share
+  `components/approval-record.tsx`; the print layout is a separate paper-only block with full hashes and the printed
+  time. Grouping and summary wording are pure (`recordTracks`, `recordSummary`, `withdrawnLine` in `review-rules.ts`).
+- **AI got wrong:** E2E setup minted a magic link (adminAddVersion) right before signing in, and Supabase refused the
+  sign-in email (1 s per user); sign in first. The record's block regions were named "01Title" (no space) until they
+  got their own `aria-label`.
+- **Not verified:** real printers and Safari's Save as PDF (Chromium's PDF only); real phones.

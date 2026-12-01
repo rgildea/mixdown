@@ -17,11 +17,12 @@ const block = (page: Page, title: string) => page.getByRole("region", { name: ti
 async function setUp(page: Page, stamp: number) {
   const a = `Night drive ${stamp}`;
   const b = `Overpass ${stamp}`;
+  // Sign in first: adminAddVersion mints a magic link for DEV, and a sign-in email right after one is refused (1 s apart).
+  await signIn(page, DEV);
   const song = await adminCreateSong(DEV, a);
   const songB = await adminAddTrack(DEV, song.project_id, b);
   await adminAddVersion(DEV, song.id, 1);
   await adminAddVersion(DEV, songB, 1);
-  await signIn(page, DEV);
   await page.goto(`/projects/${song.project_id}`);
   const { sharePath } = await createProjectLink(page);
   return { a, b, songA: song.id, projectId: song.project_id, sharePath };
@@ -97,6 +98,7 @@ test("the record lists every review, withdrawn approvals kept, for the studio an
 });
 
 test("tamper: another studio can't read a project's approval record", async ({ page, browser }) => {
+  await signIn(page, DEV); // before adminAddVersion's magic link (see setUp)
   const song = await adminCreateSong(DEV, `Private record ${Date.now()}`);
   await adminAddVersion(DEV, song.id, 1);
   // A review on it, recorded as the studio (setup straight in the database): the record has a row to leak.
@@ -109,7 +111,6 @@ test("tamper: another studio can't read a project's approval record", async ({ p
     insert into public.review_actions (submission_id, song_id, version_id, action, actor_id, display_name, recorded_by)
     select s.id, so.id, so.current_version_id, 'approve', s.actor_id, 'J.M.', s.actor_id
     from s, public.songs so where so.id = '${song.id}';`);
-  await signIn(page, DEV);
   await page.goto(`/projects/${song.project_id}/record`);
   await expect(page.getByTestId("record-entry")).toHaveCount(1); // positive control: the studio sees it
 
