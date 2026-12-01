@@ -94,9 +94,9 @@ jobs:
             parent=$(git rev-parse HEAD^1)
             parent_ok=false
             if [[ "$BEFORE" == "$parent" ]]; then
-              # This job's newest completed run on the parent commit (check runs come newest first).
+              # This job's latest completed run on the parent commit (sorted here: the API documents no order).
               last=$(gh api "repos/${REPO}/commits/${parent}/check-runs?per_page=100" -f check_name="$CHECK" -f status=completed \
-                -X GET --jq '.check_runs[0].conclusion' || true)
+                -X GET --jq '.check_runs | sort_by(.completed_at) | last | .conclusion // empty' || true)
               [[ "$last" == "success" ]] && parent_ok=true
             fi
             [[ "$parent_ok" == "true" ]] || echo "::notice::Main's previous commit wasn't checked green here (${last:-no run}), or this push has several commits: running everything."
