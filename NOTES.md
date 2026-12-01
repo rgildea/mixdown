@@ -2067,3 +2067,16 @@ open questions are in #330. Left out: #187 (needs an ADR), #21, #134, #247.
   migration, no ADR.
 - **Gotcha:** an aborted AIFF playback copy never settles, so a cancelled upload's wait is raced against a stop signal.
 - **Not verified:** Delete track… during an upload (no E2E), Safari/Firefox, a real phone.
+
+### #346 Architecture map (2026-12-01)
+- **Asked:** Ryan felt the codebase was growing faster than he could follow, and asked for an honest opinion on its
+  complexity, then for a one-page map to get the mental model back.
+- **Found:** ~18k lines of app TypeScript, ~15.5k of tests, 17 tables, 63 DB functions/triggers, 21 ADRs, in ~10 days.
+  Size fits the scope; the risk is pace (most code never read by a human) plus a few hotspots: `mix-review.tsx`, the
+  `window` events between components, five upload entry points, and the song/track, mix/version naming split.
+- **Built:** `docs/architecture.md` (areas, key files, flows, where rules live, events, glossary, hotspots), linked
+  from README and AGENTS.md, with a rule to keep it current. Docs only.
+- **AI got wrong:** the first opinion counted six hidden `window` events (two were localStorage keys; there are four)
+  and called the FLAC encoder our own (it wraps libflac.js WASM; we write the header).
+- **Decided (opinion, not yet Ryan's decision):** a cleanup pass is worth doing, ideally before the private beta while
+  production data is still test data; a small per-sprint budget meanwhile.

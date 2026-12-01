@@ -1,7 +1,9 @@
 # Agent instructions for Mixdown
 
 Canonical rules for any AI coding tool (Claude Code, Cursor, Codex…). Read `PROJECT.md`
-(stack, conventions, layout) and `apps/web/AGENTS.md` (Next.js 16 notes) before working.
+(stack, conventions, layout), `docs/architecture.md` (areas, flows, glossary) and `apps/web/AGENTS.md` (Next.js 16
+notes) before working. A change that adds an area, a `window` event or a cross-area flow, or renames a concept, updates
+`docs/architecture.md` in the same PR.
 
 ## How we work (rules for the AI)
 - The human is the tech lead and makes architecture calls (data model, security

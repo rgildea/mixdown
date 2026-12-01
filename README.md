@@ -38,6 +38,9 @@ person the band chose approves the final mix. Positioning: [docs/positioning.md]
   components ([docs/design-system.md](docs/design-system.md)).
 
 ## How it's built (and why)
+Start with the one-page [architecture map](docs/architecture.md): the five areas, how an upload, a review and an
+email move through the system, where rules live, and a glossary.
+
 Every non-obvious decision has an [ADR](docs/adr/): stack, R2 vs Supabase Storage (egress),
 workspace ownership, the client share-link model, local-first development, loudness measured at upload, roles,
 comment changes through security-definer functions, the email outbox, song delete, the approval design and preview
@@ -83,6 +86,7 @@ Supabase preview branch, so its migrations are tested before merge ([#11](../../
 | `scripts/` | Local stack start, dev users and storage, invites, pgTAP runner, GitHub bootstrap |
 | `infra/` | R2 bucket CORS config |
 | `docs/development.md` | Developer guide: setup, workflow, all commands |
+| `docs/architecture.md` | One-page map: areas, key files, flows, where rules live, glossary, hotspots |
 | `docs/database.md` | Every trigger and database function, data flows, where each rule lives |
 | `docs/plan.md` | Plan (three weeks, then ~2-day sprints), ground rules, sprint review and kickoff |
 | `docs/positioning.md` | Who it's for and why it wins (mix approval for bands) |
