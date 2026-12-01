@@ -21,6 +21,7 @@ import { moveItem, parseTitle, trackCount, trackHref, trackNumber } from "@/lib/
 import { ACCEPT_ATTR, formatBytes, FORMATS_TEXT, MAX_UPLOAD_BYTES } from "@/lib/upload-rules";
 import { addFiles, leftOutReason, startUploads, uploadSummary, type QueueState } from "@/lib/track-file-rules";
 import { readAudioTags } from "@/lib/audio-tags";
+import { LEAVE_SAVING_MESSAGE } from "@/lib/drop-rules";
 import {
   byTrackNumber,
   displayedTitle,
@@ -114,7 +115,7 @@ export function NewProjectForm() {
   const filled = projectFields(rows, null, null); // what clearing a field goes back to
   const locked = saving || created !== null;
   // Leaving while the tracks are being made would leave a part-made project that Try again can't finish.
-  useUnloadWarning(saving);
+  useUnloadWarning(saving, { message: LEAVE_SAVING_MESSAGE });
 
   function setRows(next: Row[]) {
     rowsRef.current = next;

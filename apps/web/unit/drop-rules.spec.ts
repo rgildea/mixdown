@@ -5,6 +5,7 @@ import {
   addTracksLabel,
   cancelledNotice,
   dropBadge,
+  leavesUploads,
   newTracksLabel,
   pendingLine,
   projectRowBadge,
@@ -83,4 +84,19 @@ test("the note after Cancel all says how many, singular for one, and names track
   expect(one.tone).toBe("danger");
   expect(one.text).toContain("couldn't remove 1 track: it stays");
   expect(cancelledNotice(3, 2).text).toContain("couldn't remove 2 tracks: they stay");
+});
+
+test("a link leaves the uploads only when it goes outside the path that holds them (#355)", () => {
+  // A project's uploads live in its layout: its tracks and Add track keep them.
+  expect(leavesUploads("/projects/p1", "/projects/p1")).toBe(false);
+  expect(leavesUploads("/projects/p1/", "/projects/p1")).toBe(false);
+  expect(leavesUploads("/projects/p1/tracks/new", "/projects/p1")).toBe(false);
+  expect(leavesUploads("/projects/p1", "/projects/p1/")).toBe(false);
+  // Projects, another project (even one whose id starts the same), anywhere else: they stop.
+  expect(leavesUploads("/projects", "/projects/p1")).toBe(true);
+  expect(leavesUploads("/projects/p2", "/projects/p1")).toBe(true);
+  expect(leavesUploads("/projects/p10", "/projects/p1")).toBe(true);
+  expect(leavesUploads("/", "/projects/p1")).toBe(true);
+  // The root as the holder keeps every path.
+  expect(leavesUploads("/projects", "/")).toBe(false);
 });

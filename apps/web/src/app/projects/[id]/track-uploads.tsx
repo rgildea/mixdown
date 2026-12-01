@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { callAction, createMixUploader, isBusy, useUnloadWarning, type MixUploader, type UploadPhase } from "@/components/mix-upload";
 import { trackHref } from "@/lib/project-rules";
 import type { PendingNew } from "@/lib/drop-rules";
@@ -60,10 +60,11 @@ const UploadsContext = createContext<Uploads | null>(null);
  * The project page's per-track uploads (#246), held in its layout so they outlive the page's rows. The track sheet sits
  * inside the player, which remounts on every track switch and every new version, so an upload's progress, error and
  * "Try again" kept in a row would vanish mid-upload. They carry on through Add track (also in this layout); leaving the
- * project (e.g. for Projects) cancels them.
+ * project (e.g. for Projects) cancels them, after a confirm (#355).
  */
 export function TrackUploads({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const { id: projectId } = useParams<{ id: string }>();
   const [uploads, setUploads] = useState<Record<string, TrackUpload>>({});
   // Each uploader with the switch that silences it when its upload is cancelled (#344).
   const uploaders = useRef(new Map<string, { u: MixUploader; stop: () => void }>());
@@ -79,7 +80,8 @@ export function TrackUploads({ children }: { children: ReactNode }) {
   // Tracks added from files (#329), waiting for their turn, and how many of them are uploading now (#338).
   const queue = useRef<{ projectId: string; songId: string; file: File }[]>([]);
   const running = useRef(0);
-  useUnloadWarning(Object.values(uploads).some((u) => isBusy(u.phase) || u.queued));
+  // Its tracks and Add track keep the uploads (this layout); a link anywhere else asks first (#355).
+  useUnloadWarning(Object.values(uploads).some((u) => isBusy(u.phase) || u.queued), { keepWithin: `/projects/${projectId}` });
 
   useEffect(() => {
     mounted.current = true;
