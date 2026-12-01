@@ -202,7 +202,7 @@ The names changed as the product did, so code, database and screens don't always
 
 | On screen | In the database | In code and URLs | Meaning |
 |---|---|---|---|
-| Studio | `workspaces` | `workspace` | The engineer's account space; owns all data. Members are `workspace_members`. |
+| Studio | `workspaces` | `workspace` | The engineer's account space; owns all data. Members are `workspace_members`. Its `name` is the studio name clients see, null until the owner sets it on Profile (#80). |
 | Project | `projects` | `project` | A release or batch of songs for one client; has one review link. |
 | Track | `songs` | `song`, `songId`, `/api/songs` (older), `track` (newer UI code) | One song in a project. |
 | Version (v1, v2…) | `mix_versions` | `version`, `mix`, `/api/mixes` | One uploaded file of a track. A track has a *current* version and maybe an *approved* one. |

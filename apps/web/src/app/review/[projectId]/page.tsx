@@ -12,8 +12,20 @@ import { neighbourTracks, pickTrack, sortTracks, trackCount, trackNumber } from 
 import { isUuid } from "@/lib/comment-rules";
 import { ReviewSheet } from "./review-sheet";
 import { getReviewStatus } from "@/lib/reviews";
+import { getProjectStudioName } from "@/lib/workspace";
 
-export const metadata: Metadata = { robots: { index: false } };
+// The browser tab names the project and its studio once the studio has a name (#80): "Night drive · Northside Studio".
+// Without one it stays as before. Same access as the page: RLS and project_studio_name return nothing to anyone else.
+export async function generateMetadata({ params }: PageProps<"/review/[projectId]">): Promise<Metadata> {
+  const { projectId } = await params;
+  const robots = { index: false };
+  if (!isUuid(projectId) || !(await getSessionUser())) return { robots };
+  const studio = await getProjectStudioName(projectId);
+  if (!studio) return { robots };
+  const supabase = await createClient();
+  const { data } = await supabase.from("projects").select("title").eq("id", projectId).maybeSingle();
+  return data ? { title: `${data.title} · ${studio}`, robots } : { robots };
+}
 
 // The client's view of a shared project (#20, ADR 0017, mockup A2): the open track's player, the project's track sheet
 // beneath it, then that track's comments. Access comes only from RLS: a studio member, or a guest whose grant's link is
@@ -56,12 +68,13 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   const comments = song && mix ? await getSongComments(song.id) : {};
 
   const currentIds = tracks.flatMap((t) => (t.current_version_id ? [t.current_version_id] : []));
-  const [reviewStatus, membership, commenter, counts] = await Promise.all([
+  const [reviewStatus, membership, commenter, counts, studio] = await Promise.all([
     getReviewStatus(project.id),
     supabase.from("workspace_members").select("user_id").eq("workspace_id", project.workspace_id).eq("user_id", user.id).maybeSingle(),
     getCommenter(user),
     // The reviewer's own comments on each track's current version (#292): Request changes needs one, or the note.
     getCurrentVersionCommentCounts(currentIds, user.id),
+    getProjectStudioName(project.id),
   ]);
   if (membership.error) throw membership.error;
   const myComments = counts.mine;
@@ -93,6 +106,12 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
     <main className="mx-auto flex w-full max-w-shell flex-col gap-6 px-4 py-10 sm:px-6">
       <Wordmark />
       <div className="flex flex-col gap-1">
+        {/* Who sent it (#80, mockup A): one quiet line once the studio has a name; none until then. */}
+        {studio && (
+          <p className="break-words text-sm text-subtle">
+            From <span className="font-medium text-foreground">{studio}</span>
+          </p>
+        )}
         <h1 className="text-title font-semibold">{project.title}</h1>
         {/* The project's artist (ADR 0017). Never the studio's client name. */}
         {(project.artist || album) && (

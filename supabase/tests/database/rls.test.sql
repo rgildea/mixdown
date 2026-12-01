@@ -31,7 +31,7 @@ select is(
 select is(
   (select name from public.workspaces w join ws on ws.workspace_id = w.id
    where ws.user_id = '11111111-1111-1111-1111-111111111111'),
-  'alice''s studio', 'workspace is named after the email');
+  null, 'the workspace starts unnamed (#80: the owner names it)');
 select is(
   (select count(*)::int from public.workspace_members where user_id = '33333333-3333-3333-3333-333333333333'),
   0, 'anonymous users get no workspace');

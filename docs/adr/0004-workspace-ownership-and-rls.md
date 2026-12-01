@@ -31,9 +31,15 @@ mix_versions      (id, song_id → songs, version_number, object_key, original_f
 - `songs`: members can read and create; the only update is `current_version_id` (#90: column grant + an update
   policy on the row's own `workspace_id`). Renames and deletes wait for their stories (#137, #25). `mix_versions`: members of the song's workspace.
   `workspaces`/`workspace_members`: members can read; writes only via migrations or the
-  dashboard in v1.
+  dashboard in v1, except the studio name below.
 - **Every user gets a personal workspace automatically**: an `after insert on auth.users`
-  trigger creates "<email>'s studio" with that user as `owner`.
+  trigger creates it, unnamed, with that user as `owner` (until #80 it was named "<email>'s studio").
+- **The studio name** (#80): `workspaces.name` is the name clients see, null until the owner types it on Profile
+  (trimmed, 1 to 100 characters). Only the `owner` may change it (ADR 0012: studio settings), and only that column
+  (`update (name)` grant + an update policy checking the caller's `owner` row). Clients never read `workspaces`: two
+  `security definer` functions return only the name, `project_studio_name(project)` for a member or a guest with a
+  live grant, and `share_link_studio_name(token)` for an active link's landing page (anon too; the token is the
+  secret, as for redeeming).
 - v1 UI assumes one workspace per user (their first). Adding members, a workspace switcher, and
   role-based permissions go on the Later list. `role` exists now so no migration is needed later.
 - R2 keys are prefixed by workspace: `{workspace_id}/{song_id}/v{n}-{uuid}.{ext}`.
@@ -89,3 +95,4 @@ mix_versions      (id, song_id → songs, version_number, object_key, original_f
 | 2026-11-22 | First update on `songs`: members may set `current_version_id` and nothing else (column-level grant, policy checks the row's own `workspace_id`); a version insert makes it current via an invoker trigger (#90, PR #158). | The current-version pointer (#90) needs a member write; least privilege keeps title/workspace/owner unchangeable until rename/delete have their own ADR (#133). |
 | 2026-11-22 | Approver invites (ADR 0015) may allowlist before the account exists; safe because the guard trigger refuses passwords. Studio members can allowlist approver-kind emails; approvers get no workspace. | #95 spike: the app holds no service-role key (Ryan chose option A). PR #162. |
 | 2026-11-23 | **Exception withdrawn** (never built): approvers became guests with a personal link (ADR 0015 amended), so the allowlist, `guard_auth_users` and `handle_new_user` stay as before. | Ryan in #85: keep everyone outside the studio login-free. PR #175. |
+| 2026-12-01 | **Studio name (#80):** `workspaces.name` is now nullable and owner-editable (name column only); generated "<email>'s studio" names cleared and new studios start unnamed; clients read only the name through `project_studio_name` and `share_link_studio_name`. | Clients should see who sent a link (mockup A, approved by RG 2026-12-01). The generated name leaked the start of the engineer's email, so nothing shows until the owner types one. PR for #80. |

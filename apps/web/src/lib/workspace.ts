@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth";
 
-export type Workspace = { id: string; name: string };
+/** `name` is the studio name clients see (#80), null until the owner sets it. `role` is the user's own: only an owner may name the studio (ADR 0012). */
+export type Workspace = { id: string; name: string | null; role: string };
 
 /**
  * The current user's workspace. v1 assumes one per user: the personal workspace created by the
@@ -15,7 +16,7 @@ export const getCurrentWorkspace = cache(async (): Promise<Workspace> => {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("workspace_members")
-    .select("workspace:workspaces (id, name)")
+    .select("role, workspace:workspaces (id, name)")
     .eq("user_id", user.id)
     .order("created_at", { ascending: true })
     .limit(1)
@@ -23,5 +24,20 @@ export const getCurrentWorkspace = cache(async (): Promise<Workspace> => {
 
   if (error) throw error;
   if (!data?.workspace) notFound(); // e.g. a client account without a studio: 404, not a 500
-  return data.workspace;
+  return { ...data.workspace, role: data.role };
+});
+
+/**
+ * The studio name of a project, for its review page (#80): a member, or a guest whose link is live. Null when the
+ * studio has no name or the caller can't see the project. Cached per request, for the page and its metadata.
+ */
+export const getProjectStudioName = cache(async (projectId: string): Promise<string | null> => {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("project_studio_name", { p_project_id: projectId });
+  if (error) {
+    // The name is a nicety: a failed read shows no studio line rather than an error page.
+    console.error("project_studio_name:", error.code, error.message);
+    return null;
+  }
+  return data ?? null;
 });

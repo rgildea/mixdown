@@ -19,6 +19,26 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
+/**
+ * The studio behind an active link (#80, decided: yes), before it is redeemed: only its name, never the project. Null for
+ * an unknown, revoked or expired link, or a studio with no name. The function is open to anon: the token is the secret.
+ */
+async function linkStudioName(token: string): Promise<string | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("share_link_studio_name", { link_token: token });
+  if (error) console.error("share_link_studio_name:", error.code, error.message);
+  return data ?? null;
+}
+
+// "Northside Studio shared mixes with you" (#80, 80-landing); the generic line when the studio has no name.
+function SharedHeading({ studio }: { studio: string | null }) {
+  return (
+    <h1 className="break-words text-title font-semibold">
+      {studio ? `${studio} shared mixes with you` : "Mixes have been shared with you"}
+    </h1>
+  );
+}
+
 export default async function SharePage({ params }: PageProps<"/s/[token]">) {
   const { token } = await params;
   if (!SHARE_TOKEN.test(token)) {
@@ -34,10 +54,10 @@ export default async function SharePage({ params }: PageProps<"/s/[token]">) {
   // or redeem anything. Visitors click Listen (returning clients can bookmark /review/... instead).
   // The page only READS who is visiting, to pick the copy. Previews carry no cookies: generic copy.
   const user = await getSessionUser();
+  const supabase = await createClient();
 
   if (user && !user.is_anonymous) {
     // RLS lets studio members (and only them) read their projects' links, so a row means "your own link".
-    const supabase = await createClient();
     const { data: own, error } = await supabase
       .from("share_links")
       .select("project_id, revoked_at")
@@ -62,9 +82,10 @@ export default async function SharePage({ params }: PageProps<"/s/[token]">) {
       );
     }
 
+    const studio = await linkStudioName(token);
     return (
       <Shell>
-        <h1 className="text-title font-semibold">Mixes have been shared with you</h1>
+        <SharedHeading studio={studio} />
         <p className="text-muted">
           Signed in as <span className="font-medium text-foreground">{user.email ?? "your account"}</span>. The mixes will be added to
           this account.
@@ -75,9 +96,10 @@ export default async function SharePage({ params }: PageProps<"/s/[token]">) {
     );
   }
 
+  const studio = await linkStudioName(token);
   return (
     <Shell>
-      <h1 className="text-title font-semibold">Mixes have been shared with you</h1>
+      <SharedHeading studio={studio} />
       <p className="text-muted">No account needed. Listen in your browser.</p>
       <OpenButton token={token} />
       <TermsNote action="listening" />

@@ -10,6 +10,8 @@ who may do what. Today:
 
 - `workspace_members.role` is `owner` or `member` (ADR 0004), but **no policy or app code reads it**: every studio
   right is `private.is_member(workspace_id)`. Every studio has exactly one person, its `owner`; no `member` rows exist.
+  (Since #80 one policy reads it: only the `owner` may set the studio name, the matrix's "studio settings" row until
+  `admin` exists.)
 - Share-link clients are anonymous users with a `song_access` grant, `role = 'client'` (only value), which lives and
   dies with the link (ADR 0005). They listen and comment, and give a name before commenting.
 - Approval: ADR 0015 (one approver per song through a personal link) was **superseded by ADR 0020** on 2026-11-25:
@@ -159,3 +161,4 @@ the API is refused.
 | 2026-11-25 | Listener scope is the project, not the song (ADR 0017). | Projects decided in #89 (Ryan). |
 | 2026-11-25 | "Delete a project" row: same right as deleting a song, since the cascade deletes its songs. | Claude review on PR #236. |
 | 2026-11-28 | Organising rows: naming versions, reordering and archiving join upload's row; "Delete a version" row with the song-delete right. | ADR 0016 Sprint 6 amendment (epic #263). |
+| 2026-12-01 | First reader of `role`: the studio name's update policy allows the `owner` only ("studio settings" row; `admin` joins it at #19). | #80 needs a studio setting; the matrix already said who. PR for #80. |
