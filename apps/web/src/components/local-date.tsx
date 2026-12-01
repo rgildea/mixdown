@@ -27,17 +27,21 @@ export function utcOffset(d = new Date()): string {
   return `UTC${m < 0 ? "−" : "+"}${h}${min ? `:${String(min).padStart(2, "0")}` : ""}`;
 }
 
-/** Renders a timestamp as a date in the viewer's own time zone. `format`: "date" (default), "day" or "dayTime". */
-export function LocalDate({ iso, format = "date" }: { iso: string; format?: "date" | "day" | "dayTime" }) {
-  const text = format === "day" ? localDay(iso) : format === "dayTime" ? localDayTime(iso) : localDate(iso);
-  return (
-    <time dateTime={iso} suppressHydrationWarning>
-      {text}
-    </time>
-  );
-}
-
 const noSubscribe = () => () => {};
+
+/**
+ * Renders a timestamp in the viewer's own time zone. `format`: "date" (default), "day" or "dayTime". The text is
+ * rendered only in the browser: the server doesn't know the viewer's time zone, and React doesn't patch a mismatched
+ * text during hydration (suppressHydrationWarning only silences it), so a server-rendered time would stay in UTC (#235).
+ */
+export function LocalDate({ iso, format = "date" }: { iso: string; format?: "date" | "day" | "dayTime" }) {
+  const text = useSyncExternalStore(
+    noSubscribe,
+    () => (format === "day" ? localDay(iso) : format === "dayTime" ? localDayTime(iso) : localDate(iso)),
+    () => null,
+  );
+  return <time dateTime={iso}>{text}</time>;
+}
 
 /** The viewer's UTC offset as text, after hydration (the server doesn't know the viewer's time zone). */
 export function LocalOffset() {

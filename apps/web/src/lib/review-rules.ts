@@ -348,11 +348,12 @@ export const recordedFor = (r: Pick<RecordRow, "recorder" | "display_name">) =>
 
 /**
  * A track's summary in its record block header (mockup A): a tag (the project page's status) and the words after it.
- * Approved: "v3 by J.M." plus `approvedAt`, the counting approval's time (the caller formats it). Changes requested:
+ * Approved: "v3 by J.M." plus `approvedAt`, the counting approval's time (the caller formats it), and any open change
+ * request on the same version ("approved wins", ADR 0020: the request still shows). Changes requested:
  * "on v2". In review: what the newest earlier verdict was, then "v3 not reviewed yet"; with no history, "Not reviewed yet".
  */
 export type RecordSummary =
-  | { kind: "approved"; version: number | null; by: string; guest: boolean; approvedAt: string | null }
+  | { kind: "approved"; version: number | null; by: string; guest: boolean; approvedAt: string | null; requestedBy: string[] }
   | { kind: "changes"; version: number | null }
   | { kind: "review"; earlier: { action: Verdict; version: number } | null; version: number | null }
   | { kind: "none" };
@@ -370,7 +371,14 @@ export function recordSummary(row: ReviewStatusRow | undefined, rows: readonly R
         r.display_name === st.by &&
         (r.recorder ?? null) === st.recordedBy,
     );
-    return { kind: "approved", version, by: st.by, guest: st.recordedBy === null, approvedAt: counting?.created_at ?? null };
+    return {
+      kind: "approved",
+      version,
+      by: st.by,
+      guest: st.recordedBy === null,
+      approvedAt: counting?.created_at ?? null,
+      requestedBy: st.requestedBy,
+    };
   }
   if (st.kind === "changes") return { kind: "changes", version };
   // In review: the newest live verdict on an older version, if any (an approval the cache still counts wins).

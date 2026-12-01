@@ -5,6 +5,7 @@ import { PrintButton } from "@/components/print-button";
 import { trackNumber } from "@/lib/project-rules";
 import {
   actionLabel,
+  nameList,
   recordedFor,
   shortHash,
   type RecordRow,
@@ -82,6 +83,7 @@ function Summary({ s, paper = false }: { s: RecordSummary; paper?: boolean }) {
             , <LocalDate iso={s.approvedAt} format="day" />
           </>
         )}
+        {s.requestedBy.length > 0 && ` · changes requested by ${nameList(s.requestedBy)}`}
       </>
     ) : s.kind === "changes" ? (
       <>on v{s.version}</>

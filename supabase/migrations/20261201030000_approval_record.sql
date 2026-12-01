@@ -3,7 +3,8 @@
 --
 -- * project_approval_record(project): one row per approval or change request (oldest first), with its version, the
 --   name as typed, who recorded it (recorder_label: a member's name for members, "the studio" for guests), the
---   review's overall note, the file's SHA-256 and, for a withdrawn approval, when and by whom. Withdraw rows aren't
+--   review's overall note (members see every note; a guest only their own, since it was written as a "Note to the
+--   studio"), the file's SHA-256 and, for a withdrawn approval, when and by whom. Withdraw rows aren't
 --   rows of their own: they're folded into the approval they withdrew. Never actor_id or recorded_by (ADR 0020).
 -- * project_review_status gains `withdrawn`: the latest withdrawn approval of each track's current version, for the
 --   quiet "Approved by D.K. Nov 30 · withdrawn Dec 1" line. Its return type changes, so it is dropped and created again
@@ -20,7 +21,7 @@ returns table (
   created_at     timestamptz,
   display_name   text,         -- the reviewer's name as typed, or the client's name a member recorded it under
   recorder       text,         -- recorder_label: null when the reviewer acted themselves (a "guest", unverified)
-  note           text,         -- the review's overall note, on each action it was sent with
+  note           text,         -- the review's overall note, on each action it was sent with: members see all, a guest their own
   file_sha256    text,         -- the reviewed file's hash (#170); null for versions uploaded before it
   withdrawn_at   timestamptz,  -- set when the approval was withdrawn
   withdrawn_by   text          -- the reviewer's own name, or the withdrawing member as recorder_label names them
@@ -30,7 +31,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  with me as (select private.is_project_member(p_project_id) as member)
+  with me as (select (select auth.uid()) as id, private.is_project_member(p_project_id) as member)
   select
     a.id,
     a.song_id,
@@ -39,7 +40,7 @@ as $$
     a.created_at,
     a.display_name,
     private.recorder_label(a.recorded_by, me.member),
-    sub.note,
+    case when me.member or (sub.actor_id = me.id and sub.recorded_by is null) then sub.note end,
     a.file_sha256,
     w.created_at,
     case when w.id is null then null
@@ -59,7 +60,7 @@ $$;
 revoke all on function public.project_approval_record(uuid) from public, anon;
 grant execute on function public.project_approval_record(uuid) to authenticated;
 comment on function public.project_approval_record(uuid) is
-  'API: the approval record of a project the caller can access (member, or guest with a live grant): every approval and change request oldest first, withdrawals folded into the approval they withdrew; display names and recorder labels only, never user ids. #235, ADR 0020. See docs/database.md.';
+  'API: the approval record of a project the caller can access (member, or guest with a live grant): every approval and change request oldest first, withdrawals folded into the approval they withdrew; display names and recorder labels only, never user ids; a guest sees only their own overall notes. #235, ADR 0020. See docs/database.md.';
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- project_review_status: as before (#178, #292), plus `withdrawn` = {"name", "approved_at", "withdrawn_at"} of the

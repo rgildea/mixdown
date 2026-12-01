@@ -362,6 +362,7 @@ test("recordSummary: approved names the counting approval and when it was given"
     by: "J.M.",
     guest: true,
     approvedAt: counting.created_at,
+    requestedBy: [],
   });
   // Recorded by the studio: not a guest, and the recorded row is the one that counts.
   expect(recordSummary(row({ approved_by: "J.M.", approved_recorder: "R.G." }), [recordedSameName, counting])).toEqual({
@@ -370,6 +371,12 @@ test("recordSummary: approved names the counting approval and when it was given"
     by: "J.M.",
     guest: false,
     approvedAt: recordedSameName.created_at,
+    requestedBy: [],
+  });
+  // Approved wins, but an open change request on the same version still shows.
+  expect(recordSummary(row({ approved_by: "J.M.", requested_by: ["K.", "K."] }), [counting])).toMatchObject({
+    kind: "approved",
+    requestedBy: ["K."],
   });
   // No matching row (shouldn't happen): no date rather than a wrong one.
   expect(recordSummary(row({ approved_by: "K." }), [counting])).toMatchObject({ kind: "approved", approvedAt: null });

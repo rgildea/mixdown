@@ -1,7 +1,7 @@
 -- The approval record and the withdrawn-approval line (#235). Run: npm run db:test
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(24);
+select plan(27);
 
 select public.invite_user('alice@example.test');
 select public.invite_user('bob@example.test');
@@ -51,7 +51,7 @@ select public.withdraw_approval((select a.action_id from public.project_approval
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 select public.record_review_for_client('70000000-0000-0000-0000-000000000001',
   '[{"song_id": "71000000-0000-0000-0000-00000000000a", "version_id": "72000000-0000-0000-0000-0000000000a1", "verdict": "approve"}]',
-  null, 'J.M.', 'call');
+  'Said on the phone', 'J.M.', 'call');
 
 -- ---------- What the record holds (a guest's view) ----------
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
@@ -69,6 +69,19 @@ select is((select array_agg(note order by created_at) from public.project_approv
   where display_name = 'D.K.'), array['Bass is muddy', 'Bass is muddy'], 'the overall note shows on each action it was sent with');
 select is((select file_sha256 from public.project_approval_record('70000000-0000-0000-0000-000000000001')
   where display_name = 'J.M.'), repeat('a', 64), 'each action carries the reviewed file''s SHA-256');
+-- Another guest of the same project: every row, but not D.K.'s note to the studio, nor the studio's recorded note.
+reset role;
+insert into auth.users (id, email, aud, role, is_anonymous) values
+  ('e5555555-5555-5555-5555-555555555555', null, 'authenticated', 'authenticated', true);
+insert into public.project_access (project_id, user_id, share_link_id)
+  select project_id, 'e5555555-5555-5555-5555-555555555555', id from public.share_links
+  where project_id = '70000000-0000-0000-0000-000000000001';
+select pg_temp.login_as('e5555555-5555-5555-5555-555555555555');
+select is((select count(*)::int from public.project_approval_record('70000000-0000-0000-0000-000000000001')
+  where note is not null), 0, 'another guest of the project sees no one else''s overall note');
+select is((select count(*)::int from public.project_approval_record('70000000-0000-0000-0000-000000000001')), 3,
+  '…but sees every action');
+select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select is((select file_sha256 from public.project_approval_record('70000000-0000-0000-0000-000000000001')
   where action = 'request_changes'), null, 'a version uploaded without a hash has none');
 
@@ -89,6 +102,8 @@ select results_eq(
      where action = 'approve' order by created_at $$,
   $$ values ('D.K.', null::text, 'D.K.'), ('J.M.', 'A.L.', 'A.L.') $$,
   'a member sees who recorded and who withdrew by name');
+select is((select count(*)::int from public.project_approval_record('70000000-0000-0000-0000-000000000001')
+  where note = 'Bass is muddy'), 2, 'members see every overall note');
 select is((select withdrawn ->> 'name' from public.project_review_status('70000000-0000-0000-0000-000000000001')
   where song_id = '71000000-0000-0000-0000-00000000000a'), 'J.M.', 'the line shows the latest withdrawn approval');
 select ok((select (withdrawn ->> 'withdrawn_at')::timestamptz > (withdrawn ->> 'approved_at')::timestamptz

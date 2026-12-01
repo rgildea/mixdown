@@ -36,7 +36,9 @@ test("the record lists every review, withdrawn approvals kept, for the studio an
   await expect(page.getByRole("link", { name: "Approval record" })).toHaveCount(0);
 
   // The guest approves A and requests changes on B (the note says why), then withdraws A.
-  const g = await clientPage(browser);
+  // The guest's browser is in New York while the server runs in UTC: times must be the viewer's (#235 review).
+  const gctx = await browser.newContext({ timezoneId: "America/New_York" });
+  const g = { ctx: gctx, page: await gctx.newPage() };
   await g.page.goto(sharePath);
   await g.page.getByRole("button", { name: "Listen" }).click();
   await pick(g.page, a, "Approve").click();
@@ -71,6 +73,12 @@ test("the record lists every review, withdrawn approvals kept, for the studio an
   await expect(gb).toContainText("on v1");
   await expect(gb.getByTestId("record-entry")).toContainText("“Bass is muddy under the bridge.”");
   await expect(g.page.getByRole("button", { name: "Print or save as PDF" })).toBeVisible();
+  // After a full load, each time reads in New York time (what the browser itself formats from the stored instant).
+  await g.page.reload();
+  const when = ga.getByTestId("record-entry").locator("time").first();
+  const iso = await when.getAttribute("datetime");
+  const expected = new Date(iso!).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  await expect(when).toContainText(expected);
 
   // Print: the paper layout replaces the screen blocks, with the printed time and every row.
   await g.page.emulateMedia({ media: "print" });
