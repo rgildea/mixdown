@@ -8,13 +8,15 @@ comments pinned to exact timestamps on the waveform and approve versions.
 timestamped comments → I see those comments. Anything beyond that loop waits.
 
 ## Current phase
-**Sprint 8 (due Thu Dec 3), Upload first (epic #330, set at the Sprint 8 kickoff 2026-11-30).**
-Goal: **an engineer starts from the files: drop one or more mixes and get a project with its tracks, titles and artist
-filled in from the files.** First: one mockup pass for #328, #253 and #329. Stories: #327 tag reader (pure module, no UI;
-can run alongside the mockups), #328 drop files to start a project, #253 show tags and prefill, #329 drop files on a
-project page. Tags are read in the browser and not stored (no migration, no ADR). RG isn't bringing a real client in
-(#223) until Sprint 9 (what clients expect from a review tool) is in; Sprint 10 is a placeholder for the private beta
-(#145) (road in `docs/plan.md`).
+**Sprint 9 (due Sat Dec 5), What clients expect from a review tool (epic #362, set at the Sprint 9 kickoff 2026-12-01).**
+Goal: **a client gets what they expect from a review tool: a note from the engineer on the link, an email when a new
+version is ready, every version's comments in one list, a record of who approved what, the studio's name, and the mix
+to download.** First: #326 (license, pre-public checklist) and one mockup pass for #80, #230, #102, #235 and #92, with an
+ADR 0014 amendment for #262/#286 alongside. Stories: #80, #230, #102, #235, #92, then #286 and #262 after a second mockup
+pass. Alongside, the Simplify deep dives (epic #354: spike #339, assessment #353, #352 ADR draft) decide Sprint 10. Road:
+Sprint 10 Simplify, Sprint 11 Listening, then the private beta (#145); delivery (#228) is needed for the beta, sprint set
+at the Sprint 9 review. The first real client (#223) is RG's call, not a sprint item (road in `docs/plan.md`).
+Sprint 8 (upload first, epic #330) closed 2026-12-01, two days early: every story shipped, plus #344, #338, #341, #346.
 Sprint 7 (lossless, seamless listening, epic #306) closed 2026-11-30, a day early: every story shipped, stretch too.
 Sprint 6 (organise projects, epic #263) closed 2026-11-29: every story shipped, plus ADR 0021.
 Sprint 5 (projects and approvals, epic #198) closed 2026-11-27: every story shipped, both stretches too.
