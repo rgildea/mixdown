@@ -124,7 +124,13 @@ test("Add track takes several files: the list numbered after the last track, the
   await signIn(page, DEV);
   const single = `Undertow ${Date.now()}`;
   const path = await projectWith(page, single, ["Undertow.wav"]); // a single: its track takes the project's title
+  // A file dropped on the one-track form opens the list (it never opens the file in the tab).
   await page.goto(`${path}/tracks/new`);
+  const dropped = await dragFiles(page, page.locator("main"), [audio("01 Intro.wav")]);
+  await page.locator("main").dispatchEvent("drop", { dataTransfer: dropped });
+  await expect(page.getByRole("heading", { name: "Add tracks", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Remove 01 Intro.wav" }).click(); // back to the one-track form
+  await expect(page.getByRole("heading", { name: "Add a track", level: 1 })).toBeVisible();
   await page.getByLabel("Mix file").setInputFiles(
     ["03 Coda.wav", "02 Paper moon.wav"].map((name) => ({ name, mimeType: "audio/wav", buffer: wav(1) })),
   );

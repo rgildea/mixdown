@@ -53,7 +53,6 @@ export function ProjectDrop({ projectId, tracks, children }: { projectId: string
 
   async function addNew(files: File[]) {
     if (!uploads) return;
-    setAdding(files.length);
     setError(null);
     setLeftOut([]);
     const checked = await Promise.all(
@@ -72,9 +71,11 @@ export function ProjectDrop({ projectId, tracks, children }: { projectId: string
 
   async function add(fresh: NewTrack[]) {
     if (!uploads) return;
-    setAdding(fresh.length);
-    const r = fresh.length > 0 ? await uploads.addTracks(projectId, fresh) : { added: 0, error: null };
-    setAdding(0);
+    // Counted per drop: drops overlap, and the notice stays until the last one's tracks are made.
+    const k = fresh.length;
+    setAdding((n) => n + k);
+    const r = k > 0 ? await uploads.addTracks(projectId, fresh) : { added: 0, error: null };
+    setAdding((n) => n - k);
     if (r.error) setError(r.added > 0 ? `Added ${r.added} of ${fresh.length} tracks. ${r.error}` : r.error);
   }
 

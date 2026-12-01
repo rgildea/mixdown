@@ -38,6 +38,9 @@ export function AddTrackForm({ projectId, trackCount, back, meta }: { projectId:
 function AddOneTrack({ projectId, onPickMany }: { projectId: string; onPickMany: (files: File[]) => void }) {
   const router = useRouter();
   const { phase, setPhase, busy, fail, upload } = useMixUpload();
+  // Files dropped on the page open the track list (one file too: a row there is the same new track), so a drop never
+  // opens the file in the tab and ends uploads still running from the project page (#329).
+  const drag = useFileDrop({ enabled: !busy, onDrop: (files) => onPickMany(files) });
   const [fileError, setFileError] = useState<string | null>(null);
   // Kept once created, so "Try again" re-uploads instead of adding a second track.
   const [songId, setSongId] = useState<string | null>(null);
@@ -70,6 +73,7 @@ function AddOneTrack({ projectId, onPickMany }: { projectId: string; onPickMany:
 
   return (
     <form onSubmit={onSubmit} className="flex max-w-md flex-col gap-4">
+      <DropFeedback drag={drag} badge={drag && filesLabel(drag.count) ? `Add ${filesLabel(drag.count)}` : "Add files"} />
       <fieldset disabled={busy} className="flex flex-col gap-4">
         <MixFileField
           label="Mix file"
