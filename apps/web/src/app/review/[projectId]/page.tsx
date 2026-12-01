@@ -43,7 +43,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   const { data: project, error } = await supabase
     .from("projects")
     .select(
-      "id, title, artist, workspace_id, songs!songs_project_fkey (id, title, position, created_at, current_version_id, mix_versions!mix_versions_song_id_fkey (id, version_number, position, name, object_key, playback_object_key, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, mime_type, playback_kind, source_sample_format, source_bits, created_at), comments!comments_song_id_fkey (count))",
+      "id, title, artist, workspace_id, client_message, client_message_from, clients_can_comment, songs!songs_project_fkey (id, title, position, created_at, current_version_id, mix_versions!mix_versions_song_id_fkey (id, version_number, position, name, object_key, playback_object_key, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, mime_type, playback_kind, source_sample_format, source_bits, created_at), comments!comments_song_id_fkey (count))",
     )
     .eq("id", projectId)
     .maybeSingle();
@@ -78,6 +78,8 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   ]);
   if (membership.error) throw membership.error;
   const myComments = counts.mine;
+  // Comments off for the link's clients (#230); studio members opening the link still comment.
+  const commentsOff = !project.clients_can_comment && !membership.data;
 
   // The track sheet with the client's review (#93, mockup A), between the player and the comments. On a single there's
   // no sheet, only the review card.
@@ -89,6 +91,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
       initialStatus={reviewStatus}
       initialName={commenter.name}
       myComments={myComments}
+      commentsOff={commentsOff}
       tracks={tracks.map((t) => {
         const cur = currentVersion(t.mix_versions, t.current_version_id);
         return {
@@ -119,6 +122,29 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
         )}
       </div>
 
+      {/* The studio's message to the client (#230, mockup 230-client): under the title on every track, with who it's
+          from and a grey bar (it isn't an action). Plain text, line breaks kept. No message, no card. */}
+      {project.client_message && (
+        <section
+          aria-label="Message from the studio"
+          className="flex flex-col gap-1.5 rounded-card border border-line bg-surface px-4 py-3.5 shadow-[inset_3px_0_0_var(--line-active)]"
+        >
+          <p className="flex items-center gap-1.5 text-xs text-subtle">
+            <SpeechIcon />
+            {project.client_message_from || studio ? (
+              <span className="break-words">
+                {project.client_message_from && <b className="font-medium text-foreground">{project.client_message_from}</b>}
+                {project.client_message_from && studio && " · "}
+                {studio}
+              </span>
+            ) : (
+              <span>From your engineer</span>
+            )}
+          </p>
+          <p className="whitespace-pre-wrap break-words">{project.client_message}</p>
+        </section>
+      )}
+
       {/* The track's own heading on an album, or on a one-track project whose track has another name. */}
       {song && (album || song.title !== project.title) && (
         <div className="flex items-baseline justify-between gap-4">
@@ -147,6 +173,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
           comments={comments}
           commenter={commenter}
           postVariant="secondary"
+          commentsOff={commentsOff}
           between={sheet}
           nowPlaying={{ title: song.title, artist: project.artist || project.title, album: project.title }}
           tracks={album ? { prev: trackLink(near.prev), next: trackLink(near.next) } : undefined}
@@ -162,5 +189,14 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
       )}
       <BetaFooter />
     </main>
+  );
+}
+
+/** The speech bubble before who a message is from (mockup 230-client). */
+function SpeechIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true" className="shrink-0 text-muted">
+      <path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" stroke="currentColor" strokeWidth="1.3" fill="none" strokeLinejoin="round" />
+    </svg>
   );
 }

@@ -1,0 +1,134 @@
+import { expect, test, type Page } from "@playwright/test";
+import { clientPage, createProjectLink, engineerShares, revokeProjectLink } from "./share";
+import { songIdOf } from "./projects";
+
+// The review link's settings (#230, mockup A): a message to the client and a Comments switch in the share card. The
+// message shows under the project title on the review page; comments off turns the client's composer into a line and
+// leaves earlier comments read only. The server refuses a client's comment (tamper test).
+
+const shareCard = (page: Page) => page.getByRole("region", { name: "Share with client" });
+const comments = (page: Page) => page.getByRole("region", { name: "Comments" }).getByRole("listitem");
+
+async function openAsClient(page: Page, sharePath: string) {
+  await page.goto(sharePath);
+  await page.getByRole("button", { name: "Listen" }).click();
+  await expect(page).toHaveURL(/\/review\//);
+}
+
+async function saveMessage(page: Page, text: string) {
+  const card = shareCard(page);
+  await card.getByLabel("Message to your client").fill(text);
+  await card.getByRole("button", { name: "Save message" }).click();
+  await expect(card.getByRole("status")).toHaveText(text.trim() ? "Saved" : "Message removed");
+}
+
+test("the studio's message shows to the client under the title, carries over to a new link, and can be removed", async ({
+  page,
+  browser,
+}) => {
+  const title = `Message ${Date.now()}`;
+  const { projectUrl, sharePath } = await engineerShares(page, title);
+  const card = shareCard(page);
+  await expect(card.getByTestId("message-count")).toHaveText("0 / 500");
+  await saveMessage(page, "  J., one review for the band please.\nHeadphones first.  ");
+  await page.reload();
+  await expect(card.getByLabel("Message to your client")).toHaveValue("J., one review for the band please.\nHeadphones first.");
+
+  const { ctx, page: client } = await clientPage(browser);
+  await openAsClient(client, sharePath);
+  const message = client.getByRole("region", { name: "Message from the studio" });
+  await expect(message).toContainText("J., one review for the band please.");
+  // Line breaks kept (plain text, pre-wrap).
+  expect(await message.locator("p").last().evaluate((p) => (p as HTMLElement).innerText)).toBe(
+    "J., one review for the band please.\nHeadphones first.",
+  );
+
+  // A new link carries the message over: it's the project's.
+  await revokeProjectLink(page, projectUrl);
+  const next = await createProjectLink(page);
+  await expect(shareCard(page).getByLabel("Message to your client")).toHaveValue(/one review for the band/);
+  const { ctx: ctx2, page: second } = await clientPage(browser);
+  await openAsClient(second, next.sharePath);
+  await expect(second.getByRole("region", { name: "Message from the studio" })).toContainText("Headphones first.");
+
+  // Saving it empty removes it: no card.
+  await saveMessage(page, "");
+  await second.reload();
+  await expect(second.getByRole("heading", { name: title })).toBeVisible();
+  await expect(second.getByRole("region", { name: "Message from the studio" })).toHaveCount(0);
+  await ctx.close();
+  await ctx2.close();
+});
+
+test("comments off: the client's composer is a line, earlier comments are read only, and the server refuses a comment", async ({
+  page,
+  browser,
+}) => {
+  const { songUrl, sharePath } = await engineerShares(page, `Comments off ${Date.now()}`);
+  const { ctx, page: client } = await clientPage(browser);
+  await openAsClient(client, sharePath);
+
+  // A comment from before the switch.
+  const composer = client.getByLabel("Comment", { exact: true });
+  await composer.focus();
+  await client.getByLabel("Your name").fill("C.S.");
+  await composer.fill("Intro feels long");
+  await client.getByRole("button", { name: "Post comment" }).click();
+  const mine = comments(client).filter({ hasText: "Intro feels long" });
+  await expect(mine.getByRole("button", { name: "Delete" })).toBeVisible();
+  const commentId = (await mine.getAttribute("data-comment-id"))!;
+
+  // The studio turns comments off: the switch saves on change.
+  const toggle = shareCard(page).getByRole("switch", { name: "Comments" });
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await expect(toggle).toBeEnabled();
+  await page.reload();
+  await expect(shareCard(page).getByRole("switch", { name: "Comments" })).toHaveAttribute("aria-checked", "false");
+
+  await client.reload();
+  await expect(client.getByTestId("comments-off")).toHaveText(
+    "Comments are off for this link. To ask for changes, use the note in your review below.",
+  );
+  await expect(client.getByLabel("Comment", { exact: true })).toHaveCount(0);
+  await expect(mine).toBeVisible(); // still there, read only
+  await expect(mine.getByRole("button", { name: /^(Edit|Resolve|Reopen|Delete)$/ })).toHaveCount(0);
+
+  // A tampering browser: posting, editing and deleting are refused by the database.
+  const versionId = (await client.getByRole("region", { name: "Mix" }).getAttribute("data-version-id"))!;
+  const origin = new URL(client.url()).origin;
+  const res = await client.request.post("/api/comments", {
+    headers: { origin },
+    data: { songId: songIdOf(songUrl), versionId, atMs: null, body: "Sneaky", authorName: "C.S." },
+  });
+  expect(res.status()).toBe(403);
+  expect((await res.json()).error).toBe("Comments are off for this link. To ask for changes, use the note in your review.");
+  const edit = await client.request.patch(`/api/comments/${commentId}`, { headers: { origin }, data: { action: "edit", body: "Changed" } });
+  expect(edit.status()).toBe(403);
+  const del = await client.request.delete(`/api/comments/${commentId}`, { headers: { origin } });
+  expect(del.status()).toBe(403);
+  await client.reload();
+  await expect(comments(client)).toHaveCount(1);
+  await expect(mine).toContainText("Intro feels long");
+
+  // The studio still comments, and the client sees it.
+  await page.goto(songUrl);
+  await page.getByLabel("Comment", { exact: true }).focus();
+  await expect(page.getByTestId("draft-time")).toBeVisible(); // the draft is open, so the name field is decided
+  if (await page.getByLabel("Your name").isVisible()) await page.getByLabel("Your name").fill("R.G.");
+  await page.getByLabel("Comment", { exact: true }).fill("Backing vocals up 2 dB");
+  await page.getByRole("button", { name: "Post comment" }).click();
+  await expect(comments(page).filter({ hasText: "Backing vocals up 2 dB" })).toBeVisible();
+  await client.reload();
+  await expect(comments(client).filter({ hasText: "Backing vocals up 2 dB" })).toBeVisible();
+
+  // On again: the composer and the client's own actions are back.
+  await shareCard(page).getByRole("switch", { name: "Comments" }).click();
+  await expect(shareCard(page).getByRole("switch", { name: "Comments" })).toHaveAttribute("aria-checked", "true");
+  await expect(shareCard(page).getByRole("switch", { name: "Comments" })).toBeEnabled();
+  await client.reload();
+  await expect(client.getByLabel("Comment", { exact: true })).toBeVisible();
+  await expect(mine.getByRole("button", { name: "Delete" })).toBeVisible();
+  await ctx.close();
+});

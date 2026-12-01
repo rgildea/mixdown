@@ -44,9 +44,11 @@ export function parseReview(input: unknown): Parsed<ReviewInput> {
   return { ok: true, value: { verdicts, note: note || null, name } };
 }
 
-/** Under a Request changes row with no reason yet (mockup 2, #292). */
-export const reasonMissing = (title: string) =>
-  `Say what should change: leave a comment on ${title} (it can be for the whole mix), or write it in your note to the studio.`;
+/** Under a Request changes row with no reason yet (mockup 2, #292). With comments off (#230) only the note is left. */
+export const reasonMissing = (title: string, commentsOff = false) =>
+  commentsOff
+    ? "Say what should change in the note to the studio."
+    : `Say what should change: leave a comment on ${title} (it can be for the whole mix), or write it in your note to the studio.`;
 export const EMPTY_REVIEW = "Approve or request changes on at least one track, or write a note.";
 
 /** Why this review can't be sent yet (nothing picked and no note), or null. Reasons: requestsWithoutReason. */

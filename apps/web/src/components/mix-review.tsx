@@ -134,6 +134,11 @@ type Props = {
   commenter: Commenter;
   /** "primary" where commenting is the view's main action (the client's listen page). */
   postVariant: "primary" | "secondary";
+  /**
+   * The client's link has comments off (#230, mockup 230-client-off): the composer becomes one line pointing at the
+   * review note, and the client's own comments are read only. Earlier comments and their pins stay. Never for the studio.
+   */
+  commentsOff?: boolean;
   /** Shown between the player and the comments: the track sheet on a project page (#20, #246). */
   between?: React.ReactNode;
   /** Studio only (#246): a single's Upload and ⋯ menu, at the end of the player's top row. */
@@ -176,6 +181,7 @@ export function MixReview({
   comments: initial,
   commenter,
   postVariant,
+  commentsOff = false,
   between,
   actions,
   unmeasured,
@@ -264,7 +270,7 @@ export function MixReview({
   const [showResolved, setShowResolved] = useState(true);
   const comments = showResolved ? allComments : allComments.filter((c) => c.resolved_at === null);
   const hiddenCount = allComments.length - comments.length;
-  const viewer = { id: commenter.id, moderator: canSetCurrent };
+  const viewer = { id: commenter.id, moderator: canSetCurrent, closed: commentsOff };
   const [drafting, setDrafting] = useState(false);
   const [heldAt, setDraftAt] = useState<number | null>(null);
   // A version that can't play after a switch (#38): the audible element is still the old version's, so a time taken
@@ -617,123 +623,129 @@ export function MixReview({
           }
         />
 
-        <form
-          aria-label="New comment"
-          className="flex flex-col gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            post();
-          }}
-        >
-          {drafting && editingName && (
-            <div className="flex flex-col gap-1">
-              <label htmlFor={ids.name} className="text-sm font-medium">
-                Your name
-              </label>
-              <Input
-                id={ids.name}
-                value={name}
-                maxLength={MAX_NAME}
-                autoComplete="name"
-                onChange={(e) => setName(e.target.value)}
-                className="w-full max-w-xs"
-              />
-            </div>
-          )}
-          {drafting && !editingName && (
-            <p className="text-sm text-subtle">
-              Posting as <span className="font-medium text-foreground">{name}</span> ·{" "}
-              {commenter.kind === "engineer" ? (
-                // An engineer's name is their profile's (ADR 0011): change it there, not per comment.
-                <ButtonLink href="/profile" variant="link" size="sm">
-                  Change in profile
-                </ButtonLink>
-              ) : (
-                <Button variant="link" size="sm" onClick={() => setEditingName(true)}>
-                  Change name
-                </Button>
-              )}
-            </p>
-          )}
-
-          {/* On a phone the field itself is 32 px tall (#105), so a tap anywhere in the box lands in it. */}
-          <div className="flex flex-col gap-1.5 rounded-control border border-line-strong bg-surface p-3 focus-within:border-focus-ring max-sm:py-2">
-            {drafting && (
-              <div className="flex items-center gap-2" id={ids.hint}>
-                {draftAt !== null ? (
-                  // The segmented pill: time | ×. Hovering or focusing it lights up the draft pin.
-                  <span
-                    data-testid="draft-time"
-                    className="inline-flex items-stretch rounded-marker bg-accent-surface font-mono text-xs font-medium leading-4 text-accent-text ring-1 ring-accent-line ring-inset"
-                    onMouseEnter={() => setPillHot(true)}
-                    onMouseLeave={() => setPillHot(false)}
-                    onFocus={() => setPillHot(true)}
-                    onBlur={() => setPillHot(false)}
-                  >
-                    <span className="px-1.5 py-0.5">
-                      <span className="sr-only">Comment at </span>
-                      {formatTimecode(draftAt)}
-                    </span>
-                    <button
-                      type="button"
-                      aria-label={`Remove timestamp ${formatTimecode(draftAt)}`}
-                      onClick={() => {
-                        setDraftAt(null);
-                        setPillHot(false);
-                        textRef.current?.focus();
-                      }}
-                      className="cursor-pointer border-l border-accent-line px-1.5 hover:bg-accent-line/40"
-                    >
-                      ×
-                    </button>
-                  </span>
-                ) : (
-                  <span data-testid="draft-time" className="text-xs text-subtle">
-                    On the whole mix · seek to pin it to a time
-                  </span>
-                )}
+        {commentsOff ? (
+          <p className="text-sm text-subtle" data-testid="comments-off">
+            Comments are off for this link. To ask for changes, use the note in your review below.
+          </p>
+        ) : (
+          <form
+            aria-label="New comment"
+            className="flex flex-col gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              post();
+            }}
+          >
+            {drafting && editingName && (
+              <div className="flex flex-col gap-1">
+                <label htmlFor={ids.name} className="text-sm font-medium">
+                  Your name
+                </label>
+                <Input
+                  id={ids.name}
+                  value={name}
+                  maxLength={MAX_NAME}
+                  autoComplete="name"
+                  onChange={(e) => setName(e.target.value)}
+                  className="w-full max-w-xs"
+                />
               </div>
             )}
-            <textarea
-              ref={textRef}
-              id={ids.text}
-              {...{ [COMPOSER_ATTR]: "" }}
-              aria-label="Comment"
-              aria-describedby={drafting ? ids.hint : undefined}
-              rows={drafting ? 3 : 1}
-              maxLength={MAX_BODY}
-              placeholder="Comment at the playhead…"
-              value={body}
-              onFocus={startDraft}
-              onChange={(e) => setBody(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-                  e.preventDefault();
-                  post();
-                } else if (e.key === "Escape") {
-                  e.preventDefault();
-                  reset();
-                  e.currentTarget.blur();
-                }
-              }}
-              data-composer
-              className="resize-y bg-transparent text-foreground placeholder:text-faint max-sm:min-h-8 max-sm:py-1"
-            />
-          </div>
+            {drafting && !editingName && (
+              <p className="text-sm text-subtle">
+                Posting as <span className="font-medium text-foreground">{name}</span> ·{" "}
+                {commenter.kind === "engineer" ? (
+                  // An engineer's name is their profile's (ADR 0011): change it there, not per comment.
+                  <ButtonLink href="/profile" variant="link" size="sm">
+                    Change in profile
+                  </ButtonLink>
+                ) : (
+                  <Button variant="link" size="sm" onClick={() => setEditingName(true)}>
+                    Change name
+                  </Button>
+                )}
+              </p>
+            )}
 
-          {drafting && (
-            <div className="flex items-center gap-3">
-              <Button type="submit" variant={postVariant} disabled={pending || switching || body.trim() === "" || name.trim() === ""}>
-                {pending ? "Posting…" : "Post comment"}
-              </Button>
-              <Button variant="link" size="sm" onClick={reset} disabled={pending}>
-                Cancel
-              </Button>
-              <span className="ml-auto hidden text-xs text-subtle sm:inline">⌘/Ctrl+Enter to post</span>
+            {/* On a phone the field itself is 32 px tall (#105), so a tap anywhere in the box lands in it. */}
+            <div className="flex flex-col gap-1.5 rounded-control border border-line-strong bg-surface p-3 focus-within:border-focus-ring max-sm:py-2">
+              {drafting && (
+                <div className="flex items-center gap-2" id={ids.hint}>
+                  {draftAt !== null ? (
+                    // The segmented pill: time | ×. Hovering or focusing it lights up the draft pin.
+                    <span
+                      data-testid="draft-time"
+                      className="inline-flex items-stretch rounded-marker bg-accent-surface font-mono text-xs font-medium leading-4 text-accent-text ring-1 ring-accent-line ring-inset"
+                      onMouseEnter={() => setPillHot(true)}
+                      onMouseLeave={() => setPillHot(false)}
+                      onFocus={() => setPillHot(true)}
+                      onBlur={() => setPillHot(false)}
+                    >
+                      <span className="px-1.5 py-0.5">
+                        <span className="sr-only">Comment at </span>
+                        {formatTimecode(draftAt)}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`Remove timestamp ${formatTimecode(draftAt)}`}
+                        onClick={() => {
+                          setDraftAt(null);
+                          setPillHot(false);
+                          textRef.current?.focus();
+                        }}
+                        className="cursor-pointer border-l border-accent-line px-1.5 hover:bg-accent-line/40"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ) : (
+                    <span data-testid="draft-time" className="text-xs text-subtle">
+                      On the whole mix · seek to pin it to a time
+                    </span>
+                  )}
+                </div>
+              )}
+              <textarea
+                ref={textRef}
+                id={ids.text}
+                {...{ [COMPOSER_ATTR]: "" }}
+                aria-label="Comment"
+                aria-describedby={drafting ? ids.hint : undefined}
+                rows={drafting ? 3 : 1}
+                maxLength={MAX_BODY}
+                placeholder="Comment at the playhead…"
+                value={body}
+                onFocus={startDraft}
+                onChange={(e) => setBody(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                    e.preventDefault();
+                    post();
+                  } else if (e.key === "Escape") {
+                    e.preventDefault();
+                    reset();
+                    e.currentTarget.blur();
+                  }
+                }}
+                data-composer
+                className="resize-y bg-transparent text-foreground placeholder:text-faint max-sm:min-h-8 max-sm:py-1"
+              />
             </div>
-          )}
-          {error && <ErrorText>{error}</ErrorText>}
-        </form>
+
+            {drafting && (
+              <div className="flex items-center gap-3">
+                <Button type="submit" variant={postVariant} disabled={pending || switching || body.trim() === "" || name.trim() === ""}>
+                  {pending ? "Posting…" : "Post comment"}
+                </Button>
+                <Button variant="link" size="sm" onClick={reset} disabled={pending}>
+                  Cancel
+                </Button>
+                <span className="ml-auto hidden text-xs text-subtle sm:inline">⌘/Ctrl+Enter to post</span>
+              </div>
+            )}
+            {error && <ErrorText>{error}</ErrorText>}
+          </form>
+        )}
       </Card>
 
       {between && <PlayheadContext value={playhead}>{between}</PlayheadContext>}

@@ -162,6 +162,22 @@ test("commentActions: a client gets nothing on someone else's comment, on any ve
   }
 });
 
+test("commentActions: with comments off a client's own comments are read only, open or resolved, on any version (#230)", () => {
+  for (const onCurrent of [CURRENT, NOT_CURRENT]) {
+    for (const c of [open, resolved]) {
+      expect(commentActions(c, { ...client, closed: true }, onCurrent)).toEqual({ edit: false, resolve: false, delete: false });
+    }
+  }
+});
+
+test("commentActions: comments off changes nothing for the studio (#230)", () => {
+  for (const onCurrent of [CURRENT, NOT_CURRENT]) {
+    expect(commentActions(open, { ...studio, closed: true }, onCurrent)).toEqual(commentActions(open, studio, onCurrent));
+    const other = { ...open, author_user_id: OTHER };
+    expect(commentActions(other, { ...studio, closed: true }, onCurrent)).toEqual(commentActions(other, studio, onCurrent));
+  }
+});
+
 test("commentActions: the studio resolves and deletes any comment on any version, its own included (#249)", () => {
   for (const onCurrent of [CURRENT, NOT_CURRENT]) {
     expect(commentActions(open, studio, onCurrent)).toEqual({ edit: true, resolve: true, delete: true });

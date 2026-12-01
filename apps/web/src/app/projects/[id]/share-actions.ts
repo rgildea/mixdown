@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentWorkspace } from "@/lib/workspace";
+import { checkClientMessage } from "@/lib/link-rules";
 
 // Share links, one per project (ADR 0005, ADR 0017, #20). Server Actions are public endpoints: each authorizes itself, and RLS
 // (studio members only) enforces it again in the database.
@@ -51,6 +52,38 @@ export async function revokeShareLink(projectId: string): Promise<Result> {
   if (error) {
     console.error("revokeShareLink:", error.code, error.message);
     return { ok: false, error: "Couldn't revoke the link. Try again." };
+  }
+  revalidatePath(`/projects/${own.projectId}`);
+  return { ok: true };
+}
+
+// The link's settings (#230, mockup A). They live on the project, so they carry over to a new link. Members only:
+// ownProject scopes to the user's workspace, and the update policy and column grant enforce it again.
+
+export async function saveClientMessage(projectId: string, message: unknown): Promise<Result> {
+  const checked = checkClientMessage(message);
+  if (!checked.ok) return { ok: false, error: checked.error };
+  const own = await ownProject(projectId);
+  if (!own) return { ok: false, error: "Project not found." };
+
+  const { error } = await own.supabase.from("projects").update({ client_message: checked.value }).eq("id", own.projectId);
+  if (error) {
+    console.error("saveClientMessage:", error.code, error.message);
+    return { ok: false, error: "Couldn't save the message. Try again." };
+  }
+  revalidatePath(`/projects/${own.projectId}`);
+  return { ok: true };
+}
+
+export async function setClientsCanComment(projectId: string, on: unknown): Promise<Result> {
+  if (typeof on !== "boolean") return { ok: false, error: "Invalid request." };
+  const own = await ownProject(projectId);
+  if (!own) return { ok: false, error: "Project not found." };
+
+  const { error } = await own.supabase.from("projects").update({ clients_can_comment: on }).eq("id", own.projectId);
+  if (error) {
+    console.error("setClientsCanComment:", error.code, error.message);
+    return { ok: false, error: "Couldn't change comments. Try again." };
   }
   revalidatePath(`/projects/${own.projectId}`);
   return { ok: true };

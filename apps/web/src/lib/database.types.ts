@@ -113,14 +113,14 @@ isOneToOne: false
                   ]
                 },"projects": {
                   Row: {
-                    "archived_at": string | null,"artist": string | null,"created_at": string,"created_by": string,"id": string,"title": string,"workspace_id": string
+                    "archived_at": string | null,"artist": string | null,"client_message": string | null,"client_message_from": string | null,"clients_can_comment": boolean,"created_at": string,"created_by": string,"id": string,"title": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "archived_at"?: string | null,"artist"?: string | null,"created_at"?: string,"created_by"?: string,"id"?: string,"title": string,"workspace_id": string
+                    "archived_at"?: string | null,"artist"?: string | null,"client_message"?: string | null,"client_message_from"?: string | null,"clients_can_comment"?: boolean,"created_at"?: string,"created_by"?: string,"id"?: string,"title": string,"workspace_id": string
                   }
                   Update: {
-                    "archived_at"?: string | null,"artist"?: string | null,"created_at"?: string,"created_by"?: string,"id"?: string,"title"?: string,"workspace_id"?: string
+                    "archived_at"?: string | null,"artist"?: string | null,"client_message"?: string | null,"client_message_from"?: string | null,"clients_can_comment"?: boolean,"created_at"?: string,"created_by"?: string,"id"?: string,"title"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {

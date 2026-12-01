@@ -87,15 +87,28 @@ function Playing() {
  * Under a track marked Request changes (#292, mockups 1 and 2): how many comments the reviewer left on its current mix,
  * which say what should change; with none yet, where to say it (grey, red once Submit found it missing).
  */
-function Reason({ id, title, count, missing }: { id: string; title: string; count: number; missing: boolean }) {
+function Reason({
+  id,
+  title,
+  count,
+  missing,
+  commentsOff,
+}: {
+  id: string;
+  title: string;
+  count: number;
+  missing: boolean;
+  /** Comments off for the link (#230): the note is the only way left to say why. */
+  commentsOff: boolean;
+}) {
   return count > 0 ? (
     <p id={id} className="text-sm text-muted">
-      <span className="font-medium text-foreground">{commentsFromYou(count)}</span> on this mix say what should change. Add more
-      on the waveform.
+      <span className="font-medium text-foreground">{commentsFromYou(count)}</span> on this mix say what should change.
+      {!commentsOff && " Add more on the waveform."}
     </p>
   ) : (
     <p id={id} className={cx("text-sm", missing ? "text-danger" : "text-subtle")}>
-      {reasonMissing(title)}
+      {reasonMissing(title, commentsOff)}
     </p>
   );
 }
@@ -139,7 +152,10 @@ export function ReviewSheet({
   initialName,
   canReview,
   myComments,
+  commentsOff = false,
 }: {
+  /** Comments off for the link (#230): reasons point at the note only. */
+  commentsOff?: boolean;
   /** The reviewer's own comments on each track's current version (#292), by song id; kept live as they comment. */
   myComments: Record<string, number>;
   /** False for a studio member previewing the client view: they see status, and review only through #178. */
@@ -444,7 +460,7 @@ export function ReviewSheet({
                 <tr aria-label={`Why changes on ${t.title}`} className={cx(isOpen && "bg-accent-surface shadow-[inset_3px_0_0_var(--primary)]")}>
                   <td className="max-sm:hidden" />
                   <td colSpan={3} className="px-4 pb-3 max-sm:pl-4">
-                    <Reason id={reasonId(t.id)} title={t.title} count={commented[t.id] ?? 0} missing={unexplained(t.id)} />
+                    <Reason id={reasonId(t.id)} title={t.title} count={commented[t.id] ?? 0} missing={unexplained(t.id)} commentsOff={commentsOff} />
                   </td>
                 </tr>
               )}
@@ -514,6 +530,7 @@ export function ReviewSheet({
               title={singleTrack.title}
               count={commented[singleTrack.id] ?? 0}
               missing={unexplained(singleTrack.id)}
+              commentsOff={commentsOff}
             />
           )}
           <div className="flex flex-col gap-1">
