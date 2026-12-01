@@ -2035,6 +2035,7 @@ open questions are in #330. Left out: #187 (needs an ADR), #21, #134, #247.
 - **Departures:** new-track rows keep the existing row layout (file name and progress under the title, Upload mix
   greyed while waiting) rather than progress in the right-hand columns; the one-file Add track hint now says several
   files can be picked; files dropped on the one-file Add track page open the several-file list (with any file already
-  picked), so a stray drop never opens the file and ends the project's uploads. No migration.
+  picked, keeping the title typed for it), so a stray drop never opens the file and ends the project's uploads.
+  Ryan accepted these departures as built (2026-12-01, PR #343). No migration.
 - **Not verified:** a real drag from Finder in Safari (whether it gives the file count during a drag; if not, the
   refusal shows on drop) and Firefox (E2E sends synthetic drag events in Chromium); a real iPhone's multi-select picker.

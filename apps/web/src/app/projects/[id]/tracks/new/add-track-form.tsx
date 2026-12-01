@@ -25,17 +25,23 @@ import { TagListBox } from "@/components/tag-list";
  * makes them at the end and uploads them one at a time with progress in their rows, as a drop on the page does.
  */
 export function AddTrackForm({ projectId, trackCount, back, meta }: { projectId: string; trackCount: number; back: string; meta: ReactNode }) {
-  const [many, setMany] = useState<File[] | null>(null);
-  if (many) return <AddTracksForm projectId={projectId} trackCount={trackCount} back={back} initial={many} onEmpty={() => setMany(null)} />;
+  const [many, setMany] = useState<{ files: File[]; kept?: Kept } | null>(null);
+  if (many)
+    return (
+      <AddTracksForm projectId={projectId} trackCount={trackCount} back={back} initial={many.files} kept={many.kept} onEmpty={() => setMany(null)} />
+    );
   return (
     <>
       <PageHeader title="Add a track" back={{ href: `/projects/${projectId}`, label: back }} meta={meta} />
-      <AddOneTrack projectId={projectId} onPickMany={setMany} />
+      <AddOneTrack projectId={projectId} onPickMany={(files, kept) => setMany({ files, kept })} />
     </>
   );
 }
 
-function AddOneTrack({ projectId, onPickMany }: { projectId: string; onPickMany: (files: File[]) => void }) {
+/** The file already picked on the one-track form when files were dropped there, with the title the engineer typed. */
+type Kept = { file: File; typed: string | null };
+
+function AddOneTrack({ projectId, onPickMany }: { projectId: string; onPickMany: (files: File[], kept?: Kept) => void }) {
   const router = useRouter();
   const { phase, setPhase, busy, fail, upload } = useMixUpload();
   const [fileError, setFileError] = useState<string | null>(null);
@@ -48,9 +54,18 @@ function AddOneTrack({ projectId, onPickMany }: { projectId: string; onPickMany:
   const [typed, setTyped] = useState<string | null>(null);
   const pickedFile = useRef<File | null>(null);
   // Files dropped on the page open the track list with any file already picked (one file too: a row there is the same
-  // new track), so a drop never opens the file in the tab and ends uploads still running from the project page (#329).
-  // Once the track is made (a failed upload's Try again), drops are off: the hook still swallows them.
-  const drag = useFileDrop({ enabled: !busy && songId === null, onDrop: (files) => onPickMany(pickedFile.current ? [pickedFile.current, ...files] : files) });
+  // new track, and it keeps the title typed for it), so a drop never opens the file in the tab and ends uploads still
+  // running from the project page (#329). Once the track is made (a failed upload's Try again), drops are off: the hook
+  // still swallows them.
+  const drag = useFileDrop({
+    enabled: !busy && songId === null,
+    onDrop: (files) => {
+      const f = pickedFile.current;
+      onPickMany(f ? [f, ...files] : files, f ? { file: f, typed } : undefined);
+    },
+  });
+  // The badge counts the picked file too: it becomes a row of the list.
+  const dragCount = drag === null || drag.count === null ? null : drag.count + (picked ? 1 : 0);
   const fromFile = picked ? displayedTitle(picked.name, tags.title, null) : null;
   const lines = tagList(tags);
 
@@ -74,13 +89,13 @@ function AddOneTrack({ projectId, onPickMany }: { projectId: string; onPickMany:
 
   return (
     <form onSubmit={onSubmit} className="flex max-w-md flex-col gap-4">
-      <DropFeedback drag={drag} badge={drag && filesLabel(drag.count) ? `Add ${filesLabel(drag.count)}` : "Add files"} />
+      <DropFeedback drag={drag} badge={dragCount !== null ? `Add ${filesLabel(dragCount)}` : "Add files"} />
       <fieldset disabled={busy} className="flex flex-col gap-4">
         <MixFileField
           label="Mix file"
           error={fileError}
           picked={picked}
-          onPickMany={onPickMany}
+          onPickMany={(files) => onPickMany(files)}
           onPick={(f, error) => {
             setFileError(error);
             setPicked(f && { name: f.name, size: f.size });
@@ -161,12 +176,14 @@ function AddTracksForm({
   trackCount,
   back,
   initial,
+  kept,
   onEmpty,
 }: {
   projectId: string;
   trackCount: number;
   back: string;
   initial: File[];
+  kept?: Kept;
   onEmpty: () => void;
 }) {
   const router = useRouter();
@@ -204,7 +221,13 @@ function AddTracksForm({
     );
     setChecking((n) => n - 1);
     setLeftOut(checked.flatMap((c) => (c.err ? [{ name: c.file.name, reason: leftOutReason(c.err) }] : [])));
-    const fresh = checked.filter((c) => !c.err).map(({ file, note, tags }) => fileListRow(file, tags, note));
+    // The file picked on the one-track form keeps the title typed for it.
+    const fresh = checked
+      .filter((c) => !c.err)
+      .map(({ file, note, tags }) => {
+        const row = fileListRow(file, tags, note);
+        return kept?.file === file && kept.typed !== null ? { ...row, typed: kept.typed } : row;
+      });
     if (fresh.length > 0) setRows(addFiles(rowsRef.current, fresh));
   }
 
