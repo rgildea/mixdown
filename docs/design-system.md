@@ -290,11 +290,15 @@ Components are plain Tailwind and React, with no component library (PROJECT.md).
 - **Song** (`/songs/[id]`): `PageHeader` (back to its project, the artist, "Track NN of M" in an album), the mix `Card` (version switcher with 2+ versions and Match loudness where it applies, waveform player + composer), the Comments `Card`, the "Upload a new
   version" `Card` (the dashed drop zone, the progress bar, a secondary "Upload v{n}"), then the share
   `Card` (link in a read-only mono `Input`, secondary Copy link, `danger-link` Revoke).
-- **Share redeem** (`/s/[token]`): centered `text-title`, one `muted` line, a `lg` primary "Listen".
-- **Listen** (`/listen/[songId]`): `Wordmark`, title, the project's artist (never the client), the mix `Card` (version switcher with 2+ versions and Match loudness where it applies, a primary "Post comment"), the Comments `Card`.
+- **Share redeem** (`/s/[token]`): the link pages' header (below), then centered `text-title`, one `muted` line, a `lg`
+  primary "Listen". The not-available pages use the same layout.
+- **Review** (`/review/[projectId]`, and its approval record): the link pages' header, title, the project's artist (never the client), the mix `Card` (version switcher with 2+ versions and Match loudness where it applies, a primary "Post comment"), the Comments `Card`. `/listen/[songId]` only redirects here.
+- **Link pages' header** (`ReviewHeader`, #83): a signed-in engineer gets `SiteHeader`; a client (or no session) gets
+  the `Wordmark` alone, not a link, with the same rule under it: no email, no Sign out. A studio member of the project
+  also gets `ClientPreviewLine` ("Client preview", sunken bar, accent "Back to project") on the review and record pages.
 - **Profile** (`/profile`): `PageHeader` ("How you appear to clients."), a `Card` with the display name `Field` and a
   primary Save. The engineer header (`SiteHeader`: wordmark, Profile link, mono email, Sign out) is shared by
-  `/projects`, `/songs` and `/profile`.
+  `/projects`, `/songs` and `/profile`, and shown to engineers on the link pages.
 
 ## Changing the system
 
