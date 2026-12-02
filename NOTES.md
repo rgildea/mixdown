@@ -2329,3 +2329,15 @@ pass 1 (#80, #230, #102, #235, #92) with the ADR and deep dives alongside, #80, 
   send log keeps a hash of a client's address, not the address, and anon/neighbour calls are tested.
 - **Not verified:** a real Resend send on production, Gmail's and Apple Mail's own unsubscribe buttons, and the
   preview deployment.
+
+### #389 Turn off stops the address on every device (2026-12-02)
+- **Asked (RG, project chat):** after #262, Turn off on the review link should stop emails to that address on every
+  device, not just the one it's pressed on: someone typing the same address on a private link is almost certainly the
+  same person, and the worst case is a bandmate turning it off, which they can turn back on.
+- **Built:** migration `20261202030000_turn_off_every_device` (prod migration on merge): `set_version_email` clearing now
+  matches unsubscribe and Remove. Change still acts on one device. ADR 0014 point 10 and `docs/database.md` updated. No
+  UI change: the approved copy ("Turn off deletes the address") is now true for every device.
+- **Tests:** the pgTAP rule flipped (two devices, mixed case, a third address untouched); checked it fails both with
+  the old own-grant clear and with a clear that ignores the address.
+- **AI got wrong:** in #262 chose own-grant-only to stop a stranger turning off someone's emails, which made the card
+  copy untrue for a client with two devices.
