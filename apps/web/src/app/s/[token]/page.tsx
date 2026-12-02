@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { ButtonLink, Wordmark } from "@/components/ui";
+import { ButtonLink } from "@/components/ui";
+import { ReviewMessagePage } from "@/components/review-header";
 import { getSessionUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { SHARE_TOKEN } from "@/lib/share-token";
@@ -10,13 +11,9 @@ import { OpenButton } from "./open-button";
 // single and an album without naming either (#20).
 export const metadata: Metadata = { title: "Mixes have been shared with you · Mixdown", robots: { index: false } };
 
+// The link pages' header (#83): an engineer's own header, else the mark alone.
 function Shell({ children }: { children: React.ReactNode }) {
-  return (
-    <main className="mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center gap-6 px-6 text-center">
-      <Wordmark />
-      {children}
-    </main>
-  );
+  return <ReviewMessagePage className="gap-6">{children}</ReviewMessagePage>;
 }
 
 /**

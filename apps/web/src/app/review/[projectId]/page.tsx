@@ -5,7 +5,8 @@ import { getSessionUser } from "@/lib/auth";
 import { presignPlayback } from "@/lib/r2";
 import { MixCard } from "@/components/mix-card";
 import { getCommenter, getCurrentVersionCommentCounts, getSongComments } from "@/lib/comments";
-import { EmptyState, Wordmark } from "@/components/ui";
+import { EmptyState } from "@/components/ui";
+import { ClientPreviewLine, ReviewHeader } from "@/components/review-header";
 import { BetaFooter } from "@/components/terms-note";
 import { currentVersion, pickVersion, playbackObjectKey } from "@/lib/version-rules";
 import { neighbourTracks, pickTrack, sortTracks, trackCount, trackNumber } from "@/lib/project-rules";
@@ -117,89 +118,93 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   );
 
   return (
-    <main className="mx-auto flex w-full max-w-shell flex-col gap-6 px-4 py-10 sm:px-6">
-      <Wordmark />
-      <div className="flex flex-col gap-1">
-        {/* Who sent it (#80, mockup A): one quiet line once the studio has a name; none until then. */}
-        {studio && (
-          <p className="break-words text-sm text-subtle">
-            From <span className="font-medium text-foreground">{studio}</span>
-          </p>
-        )}
-        <h1 className="text-title font-semibold">{project.title}</h1>
-        {/* The project's artist (ADR 0017). Never the studio's client name. */}
-        {(project.artist || album) && (
-          <p className="text-sm text-subtle">{[project.artist, album && trackCount(tracks.length)].filter(Boolean).join(" · ")}</p>
-        )}
-      </div>
-
-      {/* The studio's message to the client (#230, mockup 230-client): under the title on every track, with who it's
-          from and a grey bar (it isn't an action). Plain text, line breaks kept. No message, no card. */}
-      {link?.client_message && (
-        <section
-          aria-label="Message from the studio"
-          className="flex flex-col gap-1.5 rounded-card border border-line bg-surface px-4 py-3.5 shadow-[inset_3px_0_0_var(--line-active)]"
-        >
-          <p className="flex items-center gap-1.5 text-xs text-subtle">
-            <SpeechIcon />
-            {link.client_message_from || studio ? (
-              <span className="break-words">
-                {link.client_message_from && <b className="font-medium text-foreground">{link.client_message_from}</b>}
-                {link.client_message_from && studio && " · "}
-                {studio}
-              </span>
-            ) : (
-              <span>From your engineer</span>
-            )}
-          </p>
-          <p className="whitespace-pre-wrap break-words">{link.client_message}</p>
-        </section>
-      )}
-
-      {/* The track's own heading on an album, or on a one-track project whose track has another name. */}
-      {song && (album || song.title !== project.title) && (
-        <div className="flex items-baseline justify-between gap-4">
-          <h2 className="text-heading font-semibold">
-            {album && <span className="mr-2.5 font-mono font-medium text-subtle">{trackNumber(open)}</span>}
-            {song.title}
-          </h2>
-          {album && (
-            <span className="shrink-0 text-sm text-subtle">
-              Track {open + 1} of {tracks.length}
-            </span>
+    <div className="mx-auto flex w-full max-w-shell flex-col gap-6 px-4 py-8 sm:px-6">
+      {/* #83, mockup A: an engineer's own header, a client's mark; a studio member also sees it's the client's page. */}
+      <ReviewHeader user={user} />
+      {membership.data && <ClientPreviewLine projectId={project.id} />}
+      <main className="flex flex-col gap-6">
+        <div className="flex flex-col gap-1">
+          {/* Who sent it (#80, mockup A): one quiet line once the studio has a name; none until then. */}
+          {studio && (
+            <p className="break-words text-sm text-subtle">
+              From <span className="font-medium text-foreground">{studio}</span>
+            </p>
+          )}
+          <h1 className="text-title font-semibold">{project.title}</h1>
+          {/* The project's artist (ADR 0017). Never the studio's client name. */}
+          {(project.artist || album) && (
+            <p className="text-sm text-subtle">{[project.artist, album && trackCount(tracks.length)].filter(Boolean).join(" · ")}</p>
           )}
         </div>
-      )}
 
-      {song && mix && audioUrl ? (
-        <MixCard
-          // A new track starts a fresh player and composer.
-          key={song.id}
-          songId={song.id}
-          versions={song.mix_versions}
-          initialVersionId={mix.id}
-          currentVersionId={current?.id ?? mix.id}
-          canSetCurrent={false}
-          audioUrl={audioUrl}
-          comments={comments}
-          commenter={commenter}
-          postVariant="secondary"
-          commentsOff={commentsOff}
-          between={sheet}
-          nowPlaying={{ title: song.title, artist: project.artist || project.title, album: project.title }}
-          tracks={album ? { prev: trackLink(near.prev), next: trackLink(near.next) } : undefined}
-        />
-      ) : (
-        <>
-          <EmptyState
-            aria-label="Mix"
-            title={song ? "No mix has been uploaded for this track yet." : "No tracks have been shared yet."}
+        {/* The studio's message to the client (#230, mockup 230-client): under the title on every track, with who it's
+            from and a grey bar (it isn't an action). Plain text, line breaks kept. No message, no card. */}
+        {link?.client_message && (
+          <section
+            aria-label="Message from the studio"
+            className="flex flex-col gap-1.5 rounded-card border border-line bg-surface px-4 py-3.5 shadow-[inset_3px_0_0_var(--line-active)]"
+          >
+            <p className="flex items-center gap-1.5 text-xs text-subtle">
+              <SpeechIcon />
+              {link.client_message_from || studio ? (
+                <span className="break-words">
+                  {link.client_message_from && <b className="font-medium text-foreground">{link.client_message_from}</b>}
+                  {link.client_message_from && studio && " · "}
+                  {studio}
+                </span>
+              ) : (
+                <span>From your engineer</span>
+              )}
+            </p>
+            <p className="whitespace-pre-wrap break-words">{link.client_message}</p>
+          </section>
+        )}
+
+        {/* The track's own heading on an album, or on a one-track project whose track has another name. */}
+        {song && (album || song.title !== project.title) && (
+          <div className="flex items-baseline justify-between gap-4">
+            <h2 className="text-heading font-semibold">
+              {album && <span className="mr-2.5 font-mono font-medium text-subtle">{trackNumber(open)}</span>}
+              {song.title}
+            </h2>
+            {album && (
+              <span className="shrink-0 text-sm text-subtle">
+                Track {open + 1} of {tracks.length}
+              </span>
+            )}
+          </div>
+        )}
+
+        {song && mix && audioUrl ? (
+          <MixCard
+            // A new track starts a fresh player and composer.
+            key={song.id}
+            songId={song.id}
+            versions={song.mix_versions}
+            initialVersionId={mix.id}
+            currentVersionId={current?.id ?? mix.id}
+            canSetCurrent={false}
+            audioUrl={audioUrl}
+            comments={comments}
+            commenter={commenter}
+            postVariant="secondary"
+            commentsOff={commentsOff}
+            between={sheet}
+            nowPlaying={{ title: song.title, artist: project.artist || project.title, album: project.title }}
+            tracks={album ? { prev: trackLink(near.prev), next: trackLink(near.next) } : undefined}
           />
-          {sheet}
-        </>
-      )}
-      <BetaFooter />
-    </main>
+        ) : (
+          <>
+            <EmptyState
+              aria-label="Mix"
+              title={song ? "No mix has been uploaded for this track yet." : "No tracks have been shared yet."}
+            />
+            {sheet}
+          </>
+        )}
+        <BetaFooter />
+      </main>
+    </div>
   );
 }
 
