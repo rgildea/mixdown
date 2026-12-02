@@ -35,6 +35,9 @@ comment on column public.project_access.notify_token is
 -- at send time, so a change or an unsubscribe before the email goes takes effect.
 alter table private.email_outbox
   add column recipient_access_user_id uuid,
+  -- The email_sends entry of the email that last claimed this row, so a client's other grant can tell exactly which
+  -- address an email about a version went to (claim_id is shared by a whole claim).
+  add column send_id uuid,
   add constraint email_outbox_recipient_access_fkey foreign key (project_id, recipient_access_user_id)
     references public.project_access (project_id, user_id) on delete cascade;
 alter table private.email_outbox drop constraint email_outbox_check;
@@ -380,8 +383,7 @@ begin
             and o2.sent_at is not null and o2.last_error is null
             -- …and that email went to this address (the hash logged at send time, not the grant's address now).
             and exists (select 1 from private.email_sends e
-                        where e.claim_id = o2.claim_id and e.kind = 'version_uploaded'
-                          and e.project_id = o2.project_id and e.recipient_email = v_key));
+                        where e.id = o2.send_id and e.recipient_email = v_key));
       continue when found;  -- any rows left wait for the next claim (the gap holds them meanwhile)
     end if;
 
@@ -409,6 +411,7 @@ begin
     continue when v_recipient_left <= 0;
 
     -- Lock this group's sendable rows (skip any another claim holds), up to the rows left in p_limit.
+    v_send := gen_random_uuid();
     with picked as (
       select o.id from private.email_outbox o
       where o.kind = g.kind
@@ -426,16 +429,15 @@ begin
       for update skip locked
     ), claimed as (
       update private.email_outbox o
-      set claimed_until = now() + c_lease, claim_id = v_claim, attempts = o.attempts + 1
+      set claimed_until = now() + c_lease, claim_id = v_claim, send_id = v_send, attempts = o.attempts + 1
       from picked where o.id = picked.id
       returning o.id
     )
     select array_agg(id) into v_ids from claimed;
     continue when v_ids is null;
 
-    insert into private.email_sends (kind, recipient_user_id, recipient_email, song_id, project_id, claim_id)
-    values (g.kind, g.recipient_user_id, v_key, g.song_id, g.project_id, v_claim)
-    returning id into v_send;
+    insert into private.email_sends (id, kind, recipient_user_id, recipient_email, song_id, project_id, claim_id)
+    values (v_send, g.kind, g.recipient_user_id, v_key, g.song_id, g.project_id, v_claim);
     v_total_left := v_total_left - 1;
     if g.recipient_access_user_id is not null then
       v_client_left := v_client_left - 1;

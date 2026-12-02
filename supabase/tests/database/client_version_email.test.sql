@@ -261,11 +261,17 @@ update private.email_outbox set sent_at = now(), last_error = 'test'
 -- A grant that now has this address, but whose email about that version went to another address, covers nothing.
 update public.project_access set notify_email = 'c1@example.test', notify_since = now(), notify_token = gen_random_uuid()
   where user_id = pg_temp.c(3);
-insert into private.email_outbox (kind, recipient_access_user_id, project_id, version_id, sent_at, claim_id)
+insert into private.email_outbox (kind, recipient_access_user_id, project_id, version_id, sent_at, claim_id, send_id)
   values ('version_uploaded', pg_temp.c(3), '70000000-0000-0000-0000-000000000001', '72000000-0000-0000-0000-00000000000b', now(),
-          'e0000000-0000-0000-0000-000000000003');
-insert into private.email_sends (kind, recipient_email, project_id, claim_id, sent_at)
-  values ('version_uploaded', 'sha256:' || encode(sha256(convert_to('typo@example.test', 'UTF8')), 'hex'),
+          'e0000000-0000-0000-0000-000000000003', 'e1000000-0000-0000-0000-000000000003');
+insert into private.email_sends (id, kind, recipient_email, project_id, claim_id, sent_at)
+  values ('e1000000-0000-0000-0000-000000000003', 'version_uploaded',
+          'sha256:' || encode(sha256(convert_to('typo@example.test', 'UTF8')), 'hex'),
+          '70000000-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-000000000003', now() - interval '1 day');
+-- …nor does another email to this address in the same claim that didn't list it.
+insert into private.email_sends (id, kind, recipient_email, project_id, claim_id, sent_at)
+  values ('e1000000-0000-0000-0000-000000000004', 'version_uploaded',
+          'sha256:' || encode(sha256(convert_to('c1@example.test', 'UTF8')), 'hex'),
           '70000000-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-000000000003', now() - interval '1 day');
 -- A different address's sent email about that version covers nothing for this one.
 update public.project_access set notify_email = 'other@example.test', notify_since = now(), notify_token = gen_random_uuid()
