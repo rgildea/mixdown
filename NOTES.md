@@ -443,7 +443,7 @@ version is ready, every version's comments in one list, a record of who approved
 download. **Met on Dec 2, three days before the due date, with the stretch (#83).** 6 migrations, all applied to
 production on merge. ADRs 0022, 0023 and 0024 accepted, and ADR 0014 amended. Epic #362 closes with this check-in.
 
-**1. What did I ship?** 26 PRs on Dec 1 to Dec 2 (#364 to #392).
+**1. What did I ship?** 21 merged PRs on Dec 1 to Dec 2 (#364 to #392).
 - **First:** license FSL-1.1-MIT and the pre-public checklist (#326, PRs #364, #368, #370). The repo is public again.
 - **Deep dives:** spike #339 (ADR 0022: Server Actions + refresh, uploads in `/projects`; PRs #367, #371), #353 (ADR
   0023: rules stay in Postgres, simplify in place; PR #372), #352 rename ADR 0024 (PR #376).
@@ -458,7 +458,7 @@ production on merge. ADRs 0022, 0023 and 0024 accepted, and ADR 0014 amended. Ep
 **2. What did I cut or move to Later?** Nothing. The #352 rename build moves to Sprint 10, as planned.
 
 **3. What slowed me down?**
-- **Ryan:** hours not recorded.
+- **Ryan:** about 9 hours, across Dec 1 to Dec 2.
 - Two permission mistakes were caught only by the Claude review: a second update policy that would have let a member
   un-revoke a link (#230), and one client on two devices getting two emails with unsubscribe stopping one (#262, then
   #389).
