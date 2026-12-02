@@ -292,10 +292,11 @@ select is(array[pg_temp.addr(1), pg_temp.addr(7)], array[null, null]::text[], '�
 select pg_temp.login_as(pg_temp.c(1));
 select public.set_version_email('70000000-0000-0000-0000-000000000001', 'c1@example.test');
 select pg_temp.login_as(pg_temp.c(7));
-select public.set_version_email('70000000-0000-0000-0000-000000000001', 'c1@example.test');
+select public.set_version_email('70000000-0000-0000-0000-000000000001', 'C1@Example.test');
 select is(public.set_version_email('70000000-0000-0000-0000-000000000001', ''), null, 'turning it off on one device…');
 reset role;
-select is(array[pg_temp.addr(1), pg_temp.addr(7)], array['c1@example.test', null], '…turns it off on that device only (typing someone''s address can''t stop their emails)');
+select is(array[pg_temp.addr(1), pg_temp.addr(7), pg_temp.addr(2)], array[null, null, 'other@example.test'],
+  '…turns that address off on every device (any case), and no other address (#389)');
 select pg_temp.login_as(pg_temp.c(1));
 select public.set_version_email('70000000-0000-0000-0000-000000000001', 'c1@example.test');
 select pg_temp.login_as(pg_temp.c(7));
