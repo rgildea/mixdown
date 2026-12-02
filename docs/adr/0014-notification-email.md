@@ -323,7 +323,9 @@ flowchart TD
     revoking a link clears its addresses, and redeeming a new link clears the moved grant's. Each fails when its
     check is loosened. E2E against Mailpit: uploading two tracks emails the other member once, naming both; a client
     who opted in gets one email with the review link; a plain GET of its unsubscribe link leaves the address, and
-    the button stops the next email.
+    the button stops the next email; a GET to `/api/unsubscribe/{token}` is refused and leaves the address, a
+    form-encoded `List-Unsubscribe=One-Click` POST with no cookies clears it, and the email's `List-Unsubscribe` header
+    points at that `/api/` URL.
 
 ## Alternatives considered
 - **Send directly in the Route Handler's `after()`** without an outbox: simplest, but the anonymous client's session
@@ -398,4 +400,4 @@ flowchart TD
 | 2026-11-27 | Only a review with an approval can send "all approved"; tracks with no mix don't count (as `projectStatus`); a withdrawal resets the sent state only if it leaves a track unapproved; per-project lock in the trigger; the completing review's change requests go in the "all approved" email. | Claude review on PR #256 (3 medium, 1 low). |
 | 2026-12-02 | Proposed: version emails. `version_uploaded` to members except the uploader (#286), grouped per recipient and project until 10 quiet minutes or an hour; optional client address on the review link, stored on the grant, unsubscribe by stored token, no confirmation email (#262); the who-gets-what table. | Sprint 9 kickoff: #286 and #262 share one amendment, accepted before their mockups; Ryan's notification map ask on #186. PR #385. |
 | 2026-12-02 | Client addresses: at most 5 per project, a sub-budget of 20 of the 50 a day, named definer functions (set, studio remove, unsubscribe by token), set needs a live grant, redeem to a new link clears it, expired links keep addresses unsent, unsubscribe clears only on POST. | Claude review on PR #385. |
-| 2026-12-02 | `set_version_email` counts under a per-project lock; unsubscribe page (Server Action) and one-click Route Handler at separate URLs. | Second Claude review on PR #385 (two lows). |
+| 2026-12-02 | `set_version_email` counts under a per-project lock; unsubscribe page (Server Action) and one-click Route Handler at separate URLs; tests cover the one-click route. | Second and third Claude reviews on PR #385 (three lows). |
