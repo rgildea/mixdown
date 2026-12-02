@@ -32,6 +32,7 @@ import type { ReviewResult } from "@/lib/reviews";
 import { StatusCell, WithdrawnLine } from "@/components/review-status";
 import { VerdictToggle } from "@/components/verdict-toggle";
 import { COMPOSER_ATTR, COMMENT_COUNTS_EVENT, type CommentCounts } from "@/components/mix-review";
+import { VersionEmailCard, VersionEmailPrompt, type VersionEmailState } from "./version-emails";
 
 export type ReviewTrack = {
   id: string;
@@ -155,7 +156,15 @@ export function ReviewSheet({
   recordHref,
   myComments,
   commentsOff = false,
+  versionEmail = null,
+  projectTitle,
+  studio,
 }: {
+  /** The client's new-version email (#262): null for a studio member, who gets no card. */
+  versionEmail?: VersionEmailState | null;
+  projectTitle: string;
+  /** The studio's name (#80), or null: who the email cards say sees the address. */
+  studio: string | null;
   /** Comments off for the link (#230): reasons point at the note only. */
   commentsOff?: boolean;
   /** The reviewer's own comments on each track's current version (#292), by song id; kept live as they comment. */
@@ -176,6 +185,7 @@ export function ReviewSheet({
   const current = useMemo(() => Object.fromEntries(tracks.map((t) => [t.id, t.currentVersionId])), [tracks]);
   const draft = useMemo(() => readDraft(raw, current), [raw, current]);
   const [rows, setRows] = useState(initialStatus);
+  const [email, setEmail] = useState(versionEmail);
   const status = useMemo(() => new Map(rows.map((r) => [r.song_id, r])), [rows]);
   // Tracks whose current mix this reviewer already approved: nothing more to say there but Withdraw, so they get no
   // toggle and Approve all skips them (submit_review would refuse a repeat-only review).
@@ -598,6 +608,10 @@ export function ReviewSheet({
               {withdrawnFor(tracks[0], "basis-full")}
             </div>
           )}
+          {/* B (#262): ask once a review is sent, only while this client has no address and the project has room. */}
+          {email && !email.email && !email.atCap && (
+            <VersionEmailPrompt projectId={projectId} projectTitle={projectTitle} studio={studio} onChange={setEmail} />
+          )}
           <section aria-label="Another review" className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface p-4">
             <div className="flex flex-col gap-0.5">
               <h2 className="font-semibold">Want to add something?</h2>
@@ -609,6 +623,9 @@ export function ReviewSheet({
       )}
 
       {single && recordLink}
+
+      {/* A (#262): always under the review for a client, so one who only listens can opt in too. */}
+      {email && canReview && <VersionEmailCard projectId={projectId} studio={studio} state={email} onChange={setEmail} />}
 
       <dialog
         ref={dialogRef}

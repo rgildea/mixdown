@@ -67,14 +67,14 @@ isOneToOne: false
                   ]
                 },"project_access": {
                   Row: {
-                    "created_at": string,"project_id": string,"role": string,"share_link_id": string,"user_id": string
+                    "created_at": string,"notify_email": string | null,"notify_since": string | null,"notify_token": string | null,"project_id": string,"role": string,"share_link_id": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"project_id": string,"role"?: string,"share_link_id": string,"user_id": string
+                    "created_at"?: string,"notify_email"?: string | null,"notify_since"?: string | null,"notify_token"?: string | null,"project_id": string,"role"?: string,"share_link_id": string,"user_id": string
                   }
                   Update: {
-                    "created_at"?: string,"project_id"?: string,"role"?: string,"share_link_id"?: string,"user_id"?: string
+                    "created_at"?: string,"notify_email"?: string | null,"notify_since"?: string | null,"notify_token"?: string | null,"project_id"?: string,"role"?: string,"share_link_id"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -368,6 +368,9 @@ isOneToOne: false
 "redeem_share_link":
 { Args: { "link_token": string }; Returns: string
                            },
+"remove_version_email":
+{ Args: { "p_project_id": string,"p_user_id": string }; Returns: boolean
+                           },
 "reopen_comment":
 { Args: { "comment_id": string }; Returns: {
               "at_ms": number | null,
@@ -423,11 +426,27 @@ isOneToOne: false
               "client_message": string,"client_message_from": string,"clients_can_comment": boolean
             }[]
                            },
+"set_version_email":
+{ Args: { "p_email": string,"p_project_id": string }; Returns: string
+                           },
 "share_link_studio_name":
 { Args: { "link_token": string }; Returns: string
                            },
 "submit_review":
 { Args: { "p_display_name": string,"p_note": string,"p_project_id": string,"p_verdicts": Json }; Returns: string
+                           },
+"unsubscribe_version_email":
+{ Args: { "p_token": string }; Returns: boolean
+                           },
+"version_email_by_token":
+{ Args: { "p_token": string }; Returns: {
+              "email": string,"project_title": string
+            }[]
+                           },
+"version_email_status":
+{ Args: { "p_project_id": string }; Returns: {
+              "at_cap": boolean,"email": string
+            }[]
                            },
 "withdraw_approval":
 { Args: { "p_action_id": string }; Returns: string
