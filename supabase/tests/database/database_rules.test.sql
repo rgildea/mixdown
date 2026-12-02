@@ -31,6 +31,7 @@ insert into documented_functions values
   ('private.can_access_song(sid uuid)'),
   ('private.can_comment_on_song(sid uuid)'),
   ('private.claim_version_number()'),
+  ('private.clear_version_emails()'),
   ('private.create_project_studio_notes()'),
   ('private.default_version_name()'),
   ('private.email_drain_tick()'),
@@ -73,13 +74,18 @@ insert into documented_functions values
   ('public.project_studio_name(p_project_id uuid)'),
   ('public.record_review_for_client(p_project_id uuid, p_verdicts jsonb, p_note text, p_client_name text, p_arrived_via text)'),
   ('public.redeem_share_link(link_token text)'),
+  ('public.remove_version_email(p_project_id uuid, p_user_id uuid)'),
   ('public.reopen_comment(comment_id uuid)'),
   ('public.reorder_tracks(project_id uuid, song_ids uuid[])'),
   ('public.reorder_versions(song_id uuid, version_ids uuid[])'),
-  ('public.review_link_settings(p_project_id uuid)'),
   ('public.resolve_comment(comment_id uuid)'),
+  ('public.review_link_settings(p_project_id uuid)'),
+  ('public.set_version_email(p_project_id uuid, p_email text)'),
   ('public.share_link_studio_name(link_token text)'),
   ('public.submit_review(p_project_id uuid, p_verdicts jsonb, p_note text, p_display_name text)'),
+  ('public.unsubscribe_version_email(p_token uuid)'),
+  ('public.version_email_by_token(p_token uuid)'),
+  ('public.version_email_status(p_project_id uuid)'),
   ('public.withdraw_approval(p_action_id uuid)');
 create temp table documented_triggers (tbl text, name text);
 insert into documented_triggers values
@@ -97,6 +103,7 @@ insert into documented_triggers values
   ('public.review_actions', 'review_actions_file_sha256'),
   ('public.review_actions', 'review_actions_forget_approval'),
   ('public.review_submissions', 'review_submissions_enqueue_email'),
+  ('public.share_links', 'share_links_clear_version_emails'),
   ('public.share_links', 'share_links_stamp_client_message'),
   ('public.songs', 'songs_append_position'),
   ('public.songs', 'songs_start_version_counter');

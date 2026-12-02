@@ -7,6 +7,7 @@ import { siteUrl } from "@/lib/site-url";
 import {
   mayStartSend,
   renderClientCommentEmail,
+  renderClientVersionEmail,
   renderProjectApprovedEmail,
   renderReviewEmail,
   renderVersionEmail,
@@ -51,13 +52,27 @@ function smtp(): Transporter {
   return transport;
 }
 
-/** The email for a claimed group, or null when there's nothing left to say. Links go to pages that need sign-in. */
-function render(g: EmailGroup): RenderedEmail | null {
+type Outgoing = RenderedEmail & { headers?: Record<string, string> };
+
+/**
+ * The email for a claimed group, or null when there's nothing left to say. Links go to pages that need sign-in, except a
+ * client's version email (#262): its button is the client's review link, and it carries one-click unsubscribe headers
+ * (RFC 8058) pointing at the Route Handler, while the body's link opens the page with the button.
+ */
+function render(g: EmailGroup): Outgoing | null {
   if (g.kind === "client_commented") {
     return g.comments.length ? renderClientCommentEmail(g, `${siteUrl()}/songs/${g.song_id}`) : null;
   }
   if (!g.project_id) return null;
   const url = `${siteUrl()}/projects/${g.project_id}`;
+  if (g.kind === "version_uploaded" && g.client) {
+    if (!g.versions?.length || !g.review_token || !g.unsubscribe_token) return null;
+    const token = encodeURIComponent(g.unsubscribe_token);
+    return {
+      ...renderClientVersionEmail({ ...g, versions: g.versions }, `${siteUrl()}/s/${encodeURIComponent(g.review_token)}`, `${siteUrl()}/unsubscribe/${token}`),
+      headers: { "List-Unsubscribe": `<${siteUrl()}/api/unsubscribe/${token}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+    };
+  }
   if (g.kind === "version_uploaded") return g.versions?.length ? renderVersionEmail({ ...g, versions: g.versions }, url) : null;
   if (!g.review) return null;
   if (g.kind === "review_submitted") return renderReviewEmail({ ...g, review: g.review }, url);
@@ -108,7 +123,7 @@ export async function drainEmail(limit = 50): Promise<{ sent: number; failed: nu
         await release(g);
         continue;
       }
-      await smtp().sendMail({ from: required("EMAIL_FROM"), to: g.to, subject: mail.subject, text: mail.text, html: mail.html });
+      await smtp().sendMail({ from: required("EMAIL_FROM"), to: g.to, subject: mail.subject, text: mail.text, html: mail.html, headers: mail.headers });
       const { error: markError } = await db.rpc("email_mark_sent", { p_key: key, p_claim_id: g.claim_id, p_ids: g.outbox_ids });
       if (markError) console.error("email drain: mark sent failed:", markError.code, markError.message);
       sent++;

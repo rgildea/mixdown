@@ -1,0 +1,158 @@
+import { expect, test, type Page } from "@playwright/test";
+import { clientPage, engineerShares } from "./share";
+import { songIdOf } from "./projects";
+import { adminAddVersion, adminSql } from "./tamper";
+import { DEV } from "./users";
+
+// New-version emails to clients who asked for them (#262, ADR 0014 point 10, approved mockups 262-*), end to end
+// against Mailpit. Serial: it drains the whole outbox and clears the send log. The quiet hold is skipped by backdating
+// this project's rows, and the test calls the drain itself (locally pg_cron has no email_drain_url).
+
+const MAILPIT = process.env.MAILPIT_URL ?? "http://127.0.0.1:55324";
+const KEY = "local-dev-email-worker-key";
+type Message = { ID: string; Subject: string; Text: string; HTML: string };
+
+async function mailTo(email: string): Promise<Message[]> {
+  const res = await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${email}"`)}`);
+  const list = ((await res.json()) as { messages?: { ID: string }[] }).messages ?? [];
+  return Promise.all(list.map(async (m) => (await (await fetch(`${MAILPIT}/api/v1/message/${m.ID}`)).json()) as Message));
+}
+
+const optIn = (client: Page) => client.getByRole("region", { name: "New-version emails" });
+const addressOf = (projectId: string) =>
+  adminSql(`select coalesce(string_agg(notify_email, ','), '') from public.project_access where project_id = '${projectId}'`);
+
+/** A new version, past the quiet hold, then one drain. */
+async function uploadAndDrain(page: Page, songId: string, projectId: string) {
+  await adminAddVersion(DEV, songId);
+  adminSql(`update private.email_outbox set created_at = now() - interval '11 minutes' where project_id = '${projectId}' and sent_at is null`);
+  expect((await page.request.post("/api/email/drain", { headers: { "x-email-worker-key": KEY }, data: {} })).status()).toBe(202);
+}
+
+test.beforeEach(() => {
+  // Nothing else in the outbox may go out in these tests (rows from earlier tests and runs).
+  adminSql(`update private.email_outbox set sent_at = now(), last_error = 'e2e' where sent_at is null;
+            delete from private.email_sends;`);
+});
+
+test("a client who opts in gets one email with their review link, and the mail app's one-click unsubscribe stops it", async ({ page, browser }) => {
+  test.slow(); // an upload, two drains
+  const stamp = Date.now();
+  const title = `Opt-in ${stamp}`; // the track; engineerShares names the project "Project …"
+  const email = `jm-${stamp}@example.test`;
+  const { songUrl, projectUrl, projectId, sharePath } = await engineerShares(page, title);
+
+  // A: the card under the review, for a client who only listens.
+  const { ctx, page: client } = await clientPage(browser);
+  await client.goto(sharePath);
+  await client.getByRole("button", { name: "Listen" }).click();
+  await expect(optIn(client)).toContainText("Get an email when there's a new version");
+  await optIn(client).getByLabel("Email for new versions").fill("not an address");
+  await optIn(client).getByRole("button", { name: "Email me" }).click();
+  await expect(optIn(client)).toContainText("Enter an email address like name@example.com.");
+  await optIn(client).getByLabel("Email for new versions").fill(` ${email} `);
+  await optIn(client).getByRole("button", { name: "Email me" }).click();
+  await expect(optIn(client)).toContainText("You'll get an email when there's a new version");
+  await expect(optIn(client)).toContainText(`At ${email}.`);
+  expect(addressOf(projectId)).toBe(email);
+
+  // The studio sees it in the share card.
+  await page.goto(projectUrl);
+  const list = page.getByRole("region", { name: "Share with client" }).getByRole("region", { name: "New-version emails" });
+  await expect(list).toContainText(email);
+  await expect(list).toContainText(/since \w+ \d+/);
+
+  // A new version: one email to the client, with their review link and an unsubscribe link.
+  await uploadAndDrain(page, songIdOf(songUrl), projectId);
+  await expect.poll(async () => (await mailTo(email)).length, { timeout: 20_000 }).toBe(1);
+  const [mail] = await mailTo(email);
+  expect(mail.Subject).toBe(`New mix of ${title} from your engineer`);
+  expect(mail.Text).toContain(`A new mix of ${title} is ready`);
+  expect(mail.Text).toContain(`01 ${title}  v2 ·`);
+  expect(mail.Text).toMatch(new RegExp(`Listen and review: \\S+${sharePath}(\\s|$)`));
+  expect(mail.HTML).not.toMatch(/X-Amz-|127\.0\.0\.1:55340|r2\.cloudflarestorage/);
+  const unsubscribeUrl = /Unsubscribe: (\S+)/.exec(mail.Text)![1];
+  const token = unsubscribeUrl.split("/").pop()!;
+  expect(unsubscribeUrl).toMatch(/\/unsubscribe\/[0-9a-f-]{36}$/);
+  const headers = (await (await fetch(`${MAILPIT}/api/v1/message/${mail.ID}/headers`)).json()) as Record<string, string[]>;
+  expect(headers["List-Unsubscribe"]?.[0]).toMatch(new RegExp(`^<\\S+/api/unsubscribe/${token}>$`));
+  expect(headers["List-Unsubscribe-Post"]?.[0]).toBe("List-Unsubscribe=One-Click");
+
+  // Opening a link changes nothing (mail scanners open every link): the page and a GET of the one-click URL.
+  const anon = { headers: { cookie: "" } };
+  expect((await client.request.get(`/api/unsubscribe/${token}`, anon)).status()).toBe(405);
+  await client.goto(`/unsubscribe/${token}`);
+  await expect(client.getByRole("heading", { name: "Stop new-version emails?" })).toBeVisible();
+  await expect(client.getByText(email)).toBeVisible();
+  expect(addressOf(projectId)).toBe(email);
+
+  // The mail app's Unsubscribe: a form-encoded POST with no cookies.
+  const { request } = await import("@playwright/test");
+  const bare = await request.newContext({ baseURL: new URL(page.url()).origin });
+  const res = await bare.post(`/api/unsubscribe/${token}`, { form: { "List-Unsubscribe": "One-Click" } });
+  expect(res.status()).toBe(200);
+  await bare.dispose();
+  expect(addressOf(projectId)).toBe("");
+
+  // No more emails, and the old link no longer works.
+  await uploadAndDrain(page, songIdOf(songUrl), projectId);
+  await page.waitForTimeout(2_000);
+  expect(await mailTo(email)).toHaveLength(1);
+  await client.goto(`/unsubscribe/${token}`);
+  await expect(client.getByRole("heading", { name: "This unsubscribe link no longer works" })).toBeVisible();
+  await ctx.close();
+});
+
+test("B asks after a review; the studio removes the address; the unsubscribe page's button turns it off", async ({ page, browser }) => {
+  const stamp = Date.now();
+  test.slow(); // a review, three opt-ins
+  const title = `Ask after review ${stamp}`;
+  const email = `kl-${stamp}@example.test`;
+  const { projectUrl, projectId, sharePath } = await engineerShares(page, title);
+
+  const { ctx, page: client } = await clientPage(browser);
+  await client.goto(sharePath);
+  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("group", { name: `Your review of ${title}` }).getByRole("button", { name: "Approve", exact: true }).click();
+  await client.getByRole("region", { name: "Your review" }).getByRole("button", { name: "Submit review" }).click();
+  const dialog = client.getByRole("dialog", { name: "Submit your review?" });
+  await dialog.getByLabel("Your name").fill("K.L.");
+  await dialog.getByRole("button", { name: "Submit review" }).click();
+
+  // B: right after the review, naming the project.
+  const ask = client.getByRole("region", { name: "Hear about the next version" });
+  await expect(ask).toContainText(/We'll email you when your engineer uploads a new version of Project \d+\./);
+  await ask.getByLabel("Email for the next version").fill(email);
+  await ask.getByRole("button", { name: "Email me" }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(optIn(client)).toContainText(`At ${email}.`);
+
+  // The studio removes it (no confirm); the client's card offers the field again.
+  await page.goto(projectUrl);
+  const list = page.getByRole("region", { name: "Share with client" }).getByRole("region", { name: "New-version emails" });
+  await list.getByRole("button", { name: `Remove ${email}` }).click();
+  await expect(list).toContainText("No client has asked for new-version emails yet.");
+  expect(addressOf(projectId)).toBe("");
+  await client.reload();
+  await expect(optIn(client)).toContainText("Get an email when there's a new version");
+
+  // Opted in again, then off with the unsubscribe page's button.
+  await optIn(client).getByLabel("Email for new versions").fill(email);
+  await optIn(client).getByRole("button", { name: "Email me" }).click();
+  await expect(optIn(client)).toContainText(`At ${email}.`);
+  const token = adminSql(`select notify_token from public.project_access where project_id = '${projectId}' and notify_email is not null`);
+  await client.goto(`/unsubscribe/${token}`);
+  await client.getByRole("button", { name: "Unsubscribe" }).click();
+  await expect(client.getByText("You're unsubscribed. Your review link still works; you can ask for emails again on it.")).toBeVisible();
+  expect(addressOf(projectId)).toBe("");
+
+  // Turn off on the card: opt in once more, then Turn off.
+  await client.goto(sharePath);
+  await client.getByRole("button", { name: "Listen" }).click();
+  await optIn(client).getByLabel("Email for new versions").fill(email);
+  await optIn(client).getByRole("button", { name: "Email me" }).click();
+  await optIn(client).getByRole("button", { name: "Turn off" }).click();
+  await expect(optIn(client)).toContainText("Get an email when there's a new version");
+  expect(addressOf(projectId)).toBe("");
+  await ctx.close();
+});

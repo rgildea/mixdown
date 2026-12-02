@@ -68,7 +68,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   const comments = song && mix ? await getSongComments(song.id) : {};
 
   const currentIds = tracks.flatMap((t) => (t.current_version_id ? [t.current_version_id] : []));
-  const [reviewStatus, membership, commenter, counts, studio, linkSettings] = await Promise.all([
+  const [reviewStatus, membership, commenter, counts, studio, linkSettings, emailStatus] = await Promise.all([
     getReviewStatus(project.id),
     supabase.from("workspace_members").select("user_id").eq("workspace_id", project.workspace_id).eq("user_id", user.id).maybeSingle(),
     getCommenter(user),
@@ -77,7 +77,10 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
     getProjectStudioName(project.id),
     // The settings of the client's own link (#230): its message and Comments switch. Clients can't read share_links.
     supabase.rpc("review_link_settings", { p_project_id: project.id }).maybeSingle(),
+    // The client's own new-version email address (#262); no row for a studio member (no grant).
+    supabase.rpc("version_email_status", { p_project_id: project.id }).maybeSingle(),
   ]);
+  if (emailStatus.error) throw emailStatus.error;
   if (linkSettings.error) throw linkSettings.error;
   const link = linkSettings.data;
   if (membership.error) throw membership.error;
@@ -97,6 +100,9 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
       initialName={commenter.name}
       myComments={myComments}
       commentsOff={commentsOff}
+      projectTitle={project.title}
+      studio={studio}
+      versionEmail={!membership.data && emailStatus.data ? { email: emailStatus.data.email, atCap: emailStatus.data.at_cap } : null}
       tracks={tracks.map((t) => {
         const cur = currentVersion(t.mix_versions, t.current_version_id);
         return {

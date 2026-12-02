@@ -263,11 +263,29 @@ flowchart TD
       own address with a fresh token; setting needs a live grant (`private.has_project_grant`), clearing never does;
       `remove_version_email(project_id, user_id)` (`authenticated`) clears a client's address for a member of that
       project's studio (`private.is_project_member`) and does nothing for anyone else;
-      `unsubscribe_version_email(token)` (`anon` and `authenticated`, no session needed) clears only the grant whose
+      `unsubscribe_version_email(token)` (`anon` and `authenticated`, no session needed) clears the address whose
       token matches exactly, and a wrong token changes nothing.
+      **One address is one subscription per project.** Each device that opens the link is its own anonymous user with
+      its own grant, so one person can hold the same address on several grants. Unsubscribing (which proves the
+      mailbox) and the studio's Remove clear it on every grant of the project with that address (case-insensitive);
+      turning it off on the review link clears only that device's grant, so typing someone else's address can't stop
+      their emails. The cap counts different addresses. Claim sends one email per address and project: another grant's
+      rows with the same address wait (the gap) while that email is in flight, and once it was sent, its rows for the
+      versions that email listed are dropped; the rest still go. A failed send drops nothing.
+      Accepted: at the cap, setting an address succeeds only if it's already one of the 5, so a link holder could test
+      whether a guessed address is subscribed; and a client opening the link on a second device at the cap sees the
+      limit message, not the field, though their own address would be accepted. Both need a full project and a
+      link holder; revisit with #186. Also accepted: Turn off and Change on the review link act on that device only, so
+      with the same address on another device emails keep coming until it's turned off there too or the email's
+      Unsubscribe is used (which clears every device); the card's copy stays as approved.
+      Two read-only definer functions serve the pages: `version_email_status(project_id)` gives the caller their own
+      address and whether the project is at its cap (no row without a live grant), and
+      `version_email_by_token(token)` gives the unsubscribe page the project title and address (no row for an unknown
+      or used token).
       **At most 5 addresses per project** (on live grants), enforced in `set_version_email` after a per-project
       `pg_advisory_xact_lock` (as point 8), so two opt-ins at once can't both pass the count, and one link holder
-      can't attach dozens of addresses with fresh anonymous sessions. Members can read the addresses on their projects' grants
+      can't attach dozens of addresses with fresh anonymous sessions. The 6th is refused with SQLSTATE `MX429`, which
+      the route turns into "This project has reached its limit for email updates." Members can read the addresses on their projects' grants
       (the existing `project_access` read policy), because the studio should know who gets its emails; the share card
       shows them, each with a Remove. A client never sees another client's address.
     - **Removed** when the client turns it off, clicks the unsubscribe link, the studio removes it, or the link is
@@ -284,11 +302,12 @@ flowchart TD
       (`recipient_access` = the grant, by `project_id` and `user_id`, FK `on delete cascade`; exactly one of
       `recipient_user_id` and the grant is set, by check). Grouping, window, gap and drops are the same as point 9,
       plus: claim drops rows whose grant lost its address or its live link. The address is read **at send time**, so an
-      unsubscribe or a change before the email goes takes effect. Per-recipient caps count by address.
+      unsubscribe or a change before the email goes takes effect. Per-recipient caps count by address. The send log
+      (`email_sends`, kept 30 days for the caps) stores a client's address only as a SHA-256 of its lower-case form.
       **Client emails get a sub-budget:** at most 20 of the total cap of 50 a day go to client addresses, so client
       version emails can never starve the studio's own comment and review emails (the core loop).
     - **Content:** the project title (and studio name, #80), the tracks with a new version (title, number and name; no
-      uploader name), and a link to the **review link** (`/s/{token}` of the live link), since that is the only way a
+      uploader name and no time, as point 9), and a link to the **review link** (`/s/{token}` of the live link), since that is the only way a
       client gets in. The client already holds it, so the email gives nothing new; forwarding the email is like
       forwarding the link today. No audio links.
     - **Unsubscribe.** Each client email has an unsubscribe link (`/unsubscribe/{notify_token}`): a **page** whose GET
@@ -404,3 +423,9 @@ flowchart TD
 | 2026-12-02 | `set_version_email` counts under a per-project lock; unsubscribe page (Server Action) and one-click Route Handler at separate URLs; tests cover the one-click route. | Second and third Claude reviews on PR #385 (three lows). |
 | 2026-12-02 | Version emails amendment Accepted, including no confirmation email for a client's address until the public beta (#146). | Ryan, in the project chat. PR #385. |
 | 2026-12-02 | Version email: no upload time (RG, a departure from mockup 286-email); claim drops only a version a newer upload replaced, not one that stopped being current; a version group is never split by the claim's row limit. | Building #286, Claude review on PR #387. |
+| 2026-12-02 | Client emails built (#262): read functions `version_email_status` and `version_email_by_token` for the review and unsubscribe pages, `MX429` for the cap, no upload time in the client email (as point 9). | Building #262. |
+| 2026-12-02 | One address is one subscription per project: off, unsubscribe and Remove clear it on every grant with it, the cap counts different addresses, claim sends one email per address and project; `email_sends` keeps a hash of a client's address, not the address; addresses can't contain `<>,;"()`. | Claude review on PR #388 (one medium, two lows). |
+| 2026-12-02 | Turning it off on the link clears only that grant (unsubscribe and Remove still clear every grant with the address); another grant's rows wait while the same address's email is in flight and are dropped only once it was sent and only if queued before it. Accepted: the at-cap address oracle and the second-device opt-in hidden at the cap. | Second Claude review on PR #388 (three lows). |
+| 2026-12-02 | Same-address dedupe drops only rows for versions another grant's sent email to that address listed (not by time, and not on another address's send). Accepted: Turn off and Change act on one device. | Third Claude review on PR #388 (three lows). |
+| 2026-12-02 | Dedupe checks the address an email went to (the hash logged at send time), not the other grant's address now. | Fourth Claude review on PR #388 (one low). |
+| 2026-12-02 | Outbox rows record the `email_sends` entry of the email that claimed them (`send_id`), so the dedupe checks that exact email's address, not any email in the same claim. | Fifth Claude review on PR #388 (one low). |

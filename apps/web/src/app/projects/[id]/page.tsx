@@ -68,6 +68,25 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     .is("revoked_at", null)
     .maybeSingle();
   if (linkError) throw linkError;
+  // Clients' new-version email addresses on the live link (#262); revoking it clears them, so only it can hold any.
+  const { data: emailRows, error: emailError } = link
+    ? await supabase
+        .from("project_access")
+        .select("user_id, notify_email, notify_since")
+        .eq("project_id", project.id)
+        .eq("share_link_id", link.id)
+        .not("notify_email", "is", null)
+        .order("notify_since")
+    : { data: [], error: null };
+  if (emailError) throw emailError;
+  // One line per address: a client who opted in on two devices holds it on two grants (oldest first, so it keeps the
+  // first date). Remove clears it on both.
+  const seen = new Set<string>();
+  const versionEmails = (emailRows ?? []).flatMap((r) => {
+    if (!r.notify_email || !r.notify_since || seen.has(r.notify_email.toLowerCase())) return [];
+    seen.add(r.notify_email.toLowerCase());
+    return [{ userId: r.user_id, email: r.notify_email, since: r.notify_since }];
+  });
   // Built from the environment, not request headers, so no proxy header can change the domain (ADR 0005).
   // On a Vercel preview it points at that deployment (#108), which is behind Deployment Protection:
   // send clients links copied on production.
@@ -367,6 +386,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           linkId={link?.id ?? null}
           message={link?.client_message ?? null}
           clientsCanComment={link?.clients_can_comment ?? true}
+          versionEmails={versionEmails}
         />
 
         <ArchiveProject projectId={project.id} archived={project.archived_at !== null} />

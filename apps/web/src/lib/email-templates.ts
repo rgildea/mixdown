@@ -5,6 +5,7 @@
 import { formatTimecode } from "./comment-rules";
 import { trackNumber } from "./project-rules";
 import { arrivedPhrase } from "./review-rules";
+import { senderName } from "./version-email-rules";
 
 export const MAX_EMAIL_BODY = 500;
 
@@ -71,6 +72,10 @@ export type EmailGroup = {
   review: EmailReview | null;
   /** version_uploaded only (#286). */
   versions?: EmailVersion[] | null;
+  /** A client's version email (#262): the live review link's token and the address's unsubscribe token. */
+  client?: boolean;
+  review_token?: string | null;
+  unsubscribe_token?: string | null;
 };
 
 export type RenderedEmail = { subject: string; text: string; html: string };
@@ -248,7 +253,24 @@ const trackRow = (t: { n: number; title: string; version_number: number }, v: Em
 <td align="right">${who ? `<span class="subtle" style="font-size:12px;color:${L.subtle};margin-right:6px">${e(who)}</span>` : ""}${verdictTag(v)}</td></tr></table>
 ${detail ? `<div class="subtle" style="color:${L.subtle};font-size:13px;line-height:20px;margin-top:4px">${e(detail.text)} · <a class="fg" href="${e(detail.link.url)}" style="color:${L.fg};text-decoration:underline">${e(detail.link.label)}</a></div>` : ""}</td></tr>`;
 
-type Shell = { subject: string; preview: string; banner?: string; heading: string; sub: string; noteLabel: string; note: string | null; rows: string; cta: string; url: string; footer: string[] };
+type Shell = {
+  subject: string;
+  preview: string;
+  banner?: string;
+  heading: string;
+  sub: string;
+  noteLabel: string;
+  note: string | null;
+  rows: string;
+  cta: string;
+  url: string;
+  footer: string[];
+  /** The line under the button; by default the studio's (sign-in, replies). */
+  hint?: string;
+  /** An Unsubscribe link after the footer's first line (#262). */
+  unsubscribe?: string;
+};
+const SIGN_IN_HINT = "You'll be asked to sign in. Reply in Mixdown; replies to this email aren't read.";
 function shell(x: Shell): string {
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">
@@ -265,9 +287,15 @@ ${x.banner ? `<div class="ok" style="background:${L.okSurface};color:${L.okText}
 ${x.note ? `<div class="quote" style="border-left:3px solid ${L.line};padding:2px 0 2px 12px;margin-top:14px"><div class="subtle" style="font-size:12px;color:${L.subtle};margin-bottom:2px">${e(x.noteLabel)}</div><div class="fg" style="font-size:15px;line-height:22px;color:${L.fg};white-space:pre-wrap">${e(cutBody(x.note))}</div></div>` : ""}
 ${x.rows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px">${x.rows}</table>` : ""}
 <div style="margin-top:16px"><a class="cta" href="${e(x.url)}" style="display:inline-block;background:${L.primary};color:${L.onPrimary};text-decoration:none;font-weight:500;font-size:14px;padding:10px 16px;border-radius:6px">${e(x.cta)}</a></div>
-<div class="subtle" style="font-size:12px;line-height:16px;color:${L.subtle};margin-top:8px">You'll be asked to sign in. Reply in Mixdown; replies to this email aren't read.</div>
+<div class="subtle" style="font-size:12px;line-height:16px;color:${L.subtle};margin-top:8px">${e(x.hint ?? SIGN_IN_HINT)}</div>
 </td></tr>
-<tr><td class="subtle" style="padding:16px 4px 0;font-size:12px;line-height:18px;color:${L.subtle}">${x.footer.map(e).join("<br>")}</td></tr>
+<tr><td class="subtle" style="padding:16px 4px 0;font-size:12px;line-height:18px;color:${L.subtle}">${x.footer
+    .map((line, i) =>
+      i === 0 && x.unsubscribe
+        ? `${e(line)} <a class="subtle" href="${e(x.unsubscribe)}" style="color:${L.subtle};text-decoration:underline">Unsubscribe</a>`
+        : e(line),
+    )
+    .join("<br>")}</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
@@ -443,6 +471,65 @@ export function renderVersionEmail(group: Pick<EmailGroup, "project_title" | "st
     cta,
     url,
     footer,
+  });
+  return { subject, text, html };
+}
+
+const senderOf = senderName;
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** "New mixes of Night drive from Northside Studio", or "New mix of Headlights from …" for one version. */
+export function clientVersionSubject(project: string, studio: string | null, versions: Pick<EmailVersion, "title">[]): string {
+  const what = versions.length === 1 ? `New mix of ${versions[0].title}` : `New mixes of ${project}`;
+  return `${what} from ${senderOf(studio)}`;
+}
+
+/**
+ * New versions in one project, to a client who asked for them (#262, ADR 0014 point 10, approved mockup 262-email).
+ * No uploader name and no time (RG, 2026-12-02). The button is the client's live review link (`reviewUrl`), the only way
+ * in; `unsubscribeUrl` is the page with the Unsubscribe button.
+ */
+export function renderClientVersionEmail(
+  group: Pick<EmailGroup, "project_title" | "studio"> & { versions: EmailVersion[] },
+  reviewUrl: string,
+  unsubscribeUrl: string,
+): RenderedEmail {
+  const project = group.project_title ?? "Your project";
+  const versions = group.versions.toSorted((a, b) => a.n - b.n);
+  const sender = senderOf(group.studio);
+  const subject = clientVersionSubject(project, group.studio, versions);
+  const heading = versions.length === 1 ? `A new mix of ${versions[0].title} is ready` : `New mixes of ${project} are ready`;
+  const sub = `From ${group.studio ?? "your engineer"}`;
+  const cta = "Listen and review";
+  const hint = `This button opens the review link ${sender} shared with you. Anyone with this email can open it, so forward it only to people who should listen. Replies to this email aren't read.`;
+  const footer = [`You asked for an email when there's a new version of ${project}.`, "Mixdown sends review links for recording studios."];
+  const text = [
+    heading,
+    sub,
+    "",
+    ...versions.map((v) => `${trackNumber(v.n - 1)} ${v.title}  ${versionLabel(v)}`),
+    "",
+    `${cta}: ${reviewUrl}`,
+    `${capital(`this is the review link ${sender} shared with you.`)} Anyone with this email can open it, so forward it only to people who should listen.`,
+    "Replies to this email aren't read.",
+    "",
+    "--",
+    footer[0],
+    `Unsubscribe: ${unsubscribeUrl}`,
+  ].join("\n");
+  const html = shell({
+    subject,
+    preview: versions.map((v) => `${v.title} v${v.version_number}`).join(", ").slice(0, 120),
+    heading,
+    sub,
+    noteLabel: "",
+    note: null,
+    rows: versions.map(versionRow).join(""),
+    cta,
+    url: reviewUrl,
+    footer,
+    hint,
+    unsubscribe: unsubscribeUrl,
   });
   return { subject, text, html };
 }
