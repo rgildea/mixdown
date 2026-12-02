@@ -2,7 +2,7 @@
 -- A pgTAP file is one transaction, so now() never moves: the tests backdate rows instead of waiting.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(30);
+select plan(32);
 
 delete from vault.secrets where name in ('email_worker_key', 'email_drain_url');
 select vault.create_secret('test-key', 'email_worker_key');
@@ -137,13 +137,22 @@ select is((select last_error from private.email_outbox o join public.mix_version
           'replaced by a newer version', '…saying why');
 select pg_temp.reset();
 
+-- A group bigger than a whole claim goes in parts rather than never: two tracks, claims of one row.
+select pg_temp.upload('71000000-0000-0000-0000-00000000000a');
+select pg_temp.upload('71000000-0000-0000-0000-00000000000b');
+select pg_temp.backdate(11);
+select is(jsonb_array_length(pg_temp.claim(1)->0->'outbox_ids'), 1, 'a version group bigger than the whole claim sends a part…');
+update private.email_sends set sent_at = now() - interval '11 minutes';
+select is(jsonb_array_length(pg_temp.claim(1)->0->'outbox_ids'), 1, '…and the rest after the gap');
+select pg_temp.reset();
+
 -- Making an older version current isn't a replacement: the email about the upload still goes (#90).
 select pg_temp.upload('71000000-0000-0000-0000-00000000000a');
 update public.songs set current_version_id =
   (select id from public.mix_versions where song_id = '71000000-0000-0000-0000-00000000000a' and version_number = 1)
   where id = '71000000-0000-0000-0000-00000000000a';
 select pg_temp.backdate(11);
-select is(pg_temp.names(pg_temp.claim()), array['Headlights v9'], 'making an older version current still emails about the new upload');
+select is(pg_temp.names(pg_temp.claim()), array['Headlights v10'], 'making an older version current still emails about the new upload');
 select pg_temp.reset();
 
 -- A version email goes whole: Day drive's row comes first and uses one of a 2-row claim, so Night drive's two rows
@@ -155,7 +164,7 @@ select pg_temp.upload('71000000-0000-0000-0000-00000000000b');
 update private.email_outbox set created_at = now() - interval '11 minutes' where sent_at is null and created_at = now();
 select is((select jsonb_agg(g->>'project_title') from jsonb_array_elements(pg_temp.claim(2)) g), '["Day drive"]'::jsonb,
   'a version email the claim''s rows left can''t hold waits for the next claim…');
-select is(pg_temp.names(pg_temp.claim()), array['Headlights v10', 'Overpass v5'], '…which sends it whole');
+select is(pg_temp.names(pg_temp.claim()), array['Headlights v11', 'Overpass v6'], '…which sends it whole');
 select pg_temp.reset();
 
 select pg_temp.upload('71000000-0000-0000-0000-00000000000a');
