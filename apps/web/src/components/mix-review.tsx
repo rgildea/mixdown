@@ -6,6 +6,7 @@ import { WaveformPlayer } from "@/components/waveform-player";
 import { MediaSession, Transport, usePlaying, type TrackLink } from "@/components/transport";
 import { usePlaybackDeck } from "@/components/use-playback-deck";
 import { VersionSwitcher } from "@/components/version-switcher";
+import { DownloadIcon } from "@/components/download-icon";
 import { formatBytes } from "@/lib/upload-rules";
 import { clipNote, playbackLabel } from "@/lib/playback-label-rules";
 import { playbackMessage } from "@/lib/playback-problem-rules";
@@ -302,6 +303,9 @@ export function MixReview({
     window.dispatchEvent(new CustomEvent<CommentCounts>(COMMENT_COUNTS_EVENT, { detail: commentCounts }));
   }, [commentCounts, currentId]);
   const [currentError, setCurrentError] = useState<string | null>(null);
+  const current = versions.find((v) => v.id === currentId) ?? null;
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const [settingCurrent, startSettingCurrent] = useTransition();
   const ids = { text: useId(), name: useId(), hint: useId() };
 
@@ -378,6 +382,7 @@ export function MixReview({
 
   function switchTo(id: string) {
     setCurrentError(null);
+    setDownloadError(null);
     showVersion(id);
   }
 
@@ -406,6 +411,27 @@ export function MixReview({
         setCurrentError("Couldn't reach the server. Try again.");
       }
     });
+  }
+
+  /**
+   * Saves the current version's original (#92): the route signs a short-lived URL that downloads it under its original
+   * name, and the page opens it. A fetch first, so a refusal (a newer version made current meanwhile, a revoked link)
+   * shows here instead of opening a page of JSON.
+   */
+  async function download() {
+    if (downloading) return;
+    setDownloading(true);
+    setDownloadError(null);
+    try {
+      const res = await fetch(`/api/mixes/${mix.id}/download`, { cache: "no-store" });
+      const r = (await res.json()) as { url: string } | { error: string };
+      if ("url" in r) window.location.assign(r.url);
+      else setDownloadError(r.error);
+    } catch {
+      setDownloadError("Couldn't reach the server. Try again.");
+    } finally {
+      setDownloading(false);
+    }
   }
 
   function post() {
@@ -492,6 +518,14 @@ export function MixReview({
                 )}
               </div>
             );
+  // Download on a phone for a track with one version (#92, mockup 92-phone): its details row holds the name, so it ends
+  // the transport row, which has no Match then. A track with several versions keeps it in the details row.
+  const phoneDownload = versions.length === 1 && (
+    <Button size="sm" onClick={download} disabled={downloading} className="sm:hidden" data-testid="download-phone">
+      <DownloadIcon />
+      Download
+    </Button>
+  );
 
   return (
     <>
@@ -547,6 +581,37 @@ export function MixReview({
                 </Tooltip>
               )}
             </div>
+            {/* Download (#92 A): the original of the current version, after the file's details. On an older version a
+                client gets a line that switches to the current one instead; the studio has Make current there. On a
+                phone a track with one version has it at the end of the transport row (mockup 92-phone), but one with
+                several keeps it here: Match fills that row (#105), and the picker leaves this one room. */}
+            {mix.id === currentId ? (
+              <Button
+                size="sm"
+                onClick={download}
+                disabled={downloading}
+                className={cx(versions.length === 1 && "max-sm:hidden")}
+                data-testid="download"
+              >
+                <DownloadIcon />
+                Download
+              </Button>
+            ) : (
+              !canSetCurrent &&
+              current && (
+                // "Download v3" on a phone, where the row is narrow.
+                <p className="text-sm text-subtle" data-testid="download-current">
+                  Download <span className="max-sm:hidden">the </span>
+                  <Button variant="subtle-link" onClick={() => switchTo(current.id)}>
+                    {/* One flex item, so the button's gap doesn't split the words. */}
+                    <span>
+                      <span className="max-sm:hidden">current version (</span>v{current.version_number}
+                      <span className="max-sm:hidden">)</span>
+                    </span>
+                  </Button>
+                </p>
+              )
+            )}
             {canSetCurrent && mix.id !== currentId && (
               <Button size="sm" onClick={makeCurrent} disabled={settingCurrent}>
                 {/* The version number is beside it already: a phone keeps the room for the name. No aria-label, so the
@@ -579,6 +644,7 @@ export function MixReview({
           </p>
         )}
         {currentError && <ErrorText>{currentError}</ErrorText>}
+        {downloadError && <ErrorText>{downloadError}</ErrorText>}
         <WaveformPlayer
           // Raw HTML so React never re-renders the element: the deck owns it once hydrated, and swaps in others.
           slot={<div ref={slotRef} className="hidden" dangerouslySetInnerHTML={{ __html: slotHtml }} />}
@@ -590,7 +656,12 @@ export function MixReview({
               durationMs={mix.duration_ms}
               label={`v${mix.version_number}, ${mix.name}`}
               tracks={tracks}
-              trailing={matchControl}
+              trailing={
+                <>
+                  {matchControl}
+                  {phoneDownload}
+                </>
+              }
               failed={message !== null}
             />
           }

@@ -85,6 +85,10 @@ test("a client's album on a phone: one-row transport, tap to play and seek, Next
   expect(await height(client.getByTestId("next-track"))).toBe(36);
   expect(await height(client.getByTestId("match-loudness"))).toBe(36);
   expect(await height(client.getByTestId("match-readout"))).toBe(36);
+  // Download (#92): with two versions, after the details (Match fills the transport row), and finger-sized.
+  await expect(mix(client).getByTestId("download")).toBeVisible();
+  await expect(mix(client).getByTestId("download-phone")).toHaveCount(0);
+  expect(await height(mix(client).getByTestId("download"))).toBe(36);
   expect(await height(client.getByLabel("Comment", { exact: true }))).toBeGreaterThanOrEqual(32);
   for (const b of await client.getByRole("group", { name: /^Your review of / }).getByRole("button").all()) {
     expect(await height(b)).toBeGreaterThanOrEqual(32);
@@ -105,6 +109,12 @@ test("a client's album on a phone: one-row transport, tap to play and seek, Next
   await expect.poll(async () => (await audioState(client)).paused, { timeout: 10_000 }).toBe(false);
   await expect(client.getByRole("button", { name: "Next track" })).toBeDisabled(); // the last track
   await expect(client.getByTestId("prev-track")).toHaveAccessibleName(`Previous track: Headlights ${stamp}`);
+  // One version: Download ends the transport row, beside Play (mockup 92-phone), and the details one is hidden.
+  const phoneDownload = (await mix(client).getByTestId("download-phone").boundingBox())!;
+  const play = (await playButton(client).boundingBox())!;
+  expect(Math.abs(play.y + play.height / 2 - (phoneDownload.y + phoneDownload.height / 2))).toBeLessThan(2);
+  await expect(mix(client).getByTestId("download")).toBeHidden();
+  await expectFits(client);
 
   // The lock screen's names (Media Session): track, artist, project.
   expect(
