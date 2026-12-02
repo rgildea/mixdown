@@ -2280,7 +2280,7 @@ pass 1 (#80, #230, #102, #235, #92) with the ADR and deep dives alongside, #80, 
   signs any visible version's original, so keeping originals back needs an ADR with #357, per the review), and signs a 5-minute GET for `object_key` with `response-content-disposition` from `attachmentDisposition`
   (`lib/download-rules.ts`: `filename*` UTF-8 plus an ASCII stand-in; separators and controls become `_`). The player
   fetches it, shows a refusal inline, and opens the URL.
-- **Departed from the mockup (phone):** a track with several versions keeps Download in the details row on a phone,
+- **Departed from the mockup (phone), approved by RG 2026-12-02:** a track with several versions keeps Download in the details row on a phone,
   since Match loudness fills the transport row (#105's one-row test caught it); a one-version track has it at the end
   of the transport row as mocked. The studio on an older version sees Make current there, not the line.
 - **AI got wrong:** the link's hidden-on-phone words were separate flex items, so the button's gap split "current
