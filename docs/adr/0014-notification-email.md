@@ -275,8 +275,10 @@ flowchart TD
       Accepted: at the cap, setting an address succeeds only if it's already one of the 5, so a link holder could test
       whether a guessed address is subscribed; and a client opening the link on a second device at the cap sees the
       limit message, not the field, though their own address would be accepted. Both need a full project and a
-      link holder; revisit with #186. Also accepted: Change on the review link acts on that device only (the old address
-      keeps its other devices until they change it, turn it off or unsubscribe).
+      link holder; revisit with #186. Also accepted (#389): anyone holding the link who knows or guesses a subscribed
+      address can stop its emails by setting it and then turning it off, and its owner isn't told; they can set it
+      again once they notice. Revisit with #186 too. And Change on the review link acts on that device only (the old
+      address keeps its other devices until they change it, turn it off or unsubscribe).
       Two read-only definer functions serve the pages: `version_email_status(project_id)` gives the caller their own
       address and whether the project is at its cap (no row without a live grant), and
       `version_email_by_token(token)` gives the unsubscribe page the project title and address (no row for an unknown
@@ -428,4 +430,4 @@ flowchart TD
 | 2026-12-02 | Same-address dedupe drops only rows for versions another grant's sent email to that address listed (not by time, and not on another address's send). Accepted: Turn off and Change act on one device. | Third Claude review on PR #388 (three lows). |
 | 2026-12-02 | Dedupe checks the address an email went to (the hash logged at send time), not the other grant's address now. | Fourth Claude review on PR #388 (one low). |
 | 2026-12-02 | Outbox rows record the `email_sends` entry of the email that claimed them (`send_id`), so the dedupe checks that exact email's address, not any email in the same claim. | Fifth Claude review on PR #388 (one low). |
-| 2026-12-02 | Turn off on the review link clears the address on every grant of the project with it, as unsubscribe and Remove do (the same address on a private link is almost certainly the same person); Change still acts on one device. | Ryan, in the project chat, #389. |
+| 2026-12-02 | Turn off on the review link clears the address on every grant of the project with it, as unsubscribe and Remove do (the same address on a private link is almost certainly the same person). Accepted: a link holder who knows a subscribed address can stop its emails unseen; revisit with #186. Change still acts on one device. | Ryan, in the project chat, #389. |
