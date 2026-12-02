@@ -2303,4 +2303,7 @@ pass 1 (#80, #230, #102, #235, #92) with the ADR and deep dives alongside, #80, 
   claim, quiet hold, one-hour limit, gap, superseded drop, one email per project); unit tests for the template; a serial
   E2E (two tracks, one email to the other member, none to the uploader). The comment and review email tests now clear
   the version rows their fixtures queue.
+- **Departed from the mockup, approved by RG 2026-12-02:** no upload time under "Uploaded by" (we don't know the
+  reader's time zone; the mail app shows when it arrived). Mock and PNGs updated. Also wrote down the #262 rule that B
+  hides at the 5-address cap, as A does (review low on #386).
 - **Not verified:** a real Resend send on production, and how Gmail and Apple Mail render the version email.

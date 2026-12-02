@@ -7,8 +7,8 @@ emails use inline light values plus a dark media query, as #116 and #171 do. Sta
 
 ## #286 Email the studio when a track gets a new version
 - **The email** (`286-email`): one per member and project, to every member except the uploader, sent once uploads to
-  that project stop for 10 minutes (or an hour after the first). "3 new versions in Night drive", "Uploaded by K.L." and
-  the time, then one row per track in project order: number, title, version number and name. A track's first version
+  that project stop for 10 minutes (or an hour after the first). "3 new versions in Night drive", "Uploaded by K.L." (no
+  time: we don't know the reader's time zone, and the mail app shows when it arrived; RG, 2026-12-02), then one row per track in project order: number, title, version number and name. A track's first version
   says **New track**. Only the newest version of a track is listed. "Open Night drive" opens the project page (sign-in
   needed). Subject: "{project}: N new versions from {names}".
 - **One version** (`286-one`): "K.L. uploaded v4 of Headlights"; the button opens that track.
@@ -22,7 +22,7 @@ emails use inline light values plus a dark media query, as #116 and #171 do. Sta
   email when there's a new version": one address field and a secondary "Email me". Once set, one line with the address,
   Change and Turn off. Hidden at 5 addresses per project.
 - **B (approved, alongside A)** (`262-b-sent`): after a review is sent, next to "Want to add something?", only when this
-  browser hasn't opted in yet. A is always there for a client who only listens, so there is no footer link.
+  browser hasn't opted in yet and the project is under the 5-address cap (as A). A is always there for a client who only listens, so there is no footer link.
 - **Studio side** (`262-share`): a "New-version emails" list in the share card, under the link: each address, when it
   was added, Remove. Revoking the link removes them.
 - **Unsubscribe page** (`262-unsub`): opening the email's link only shows a page with an Unsubscribe button. The mail
