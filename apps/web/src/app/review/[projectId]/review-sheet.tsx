@@ -22,13 +22,14 @@ import {
   reviewNoteError,
   reviewSummary,
   trackStatus,
+  withdrawnLine,
   type Draft,
   type ReviewStatusRow,
   type TrackStatus,
   type Verdict,
 } from "@/lib/review-rules";
 import type { ReviewResult } from "@/lib/reviews";
-import { StatusCell } from "@/components/review-status";
+import { StatusCell, WithdrawnLine } from "@/components/review-status";
 import { VerdictToggle } from "@/components/verdict-toggle";
 import { COMPOSER_ATTR, COMMENT_COUNTS_EVENT, type CommentCounts } from "@/components/mix-review";
 
@@ -151,6 +152,7 @@ export function ReviewSheet({
   initialStatus,
   initialName,
   canReview,
+  recordHref,
   myComments,
   commentsOff = false,
 }: {
@@ -160,6 +162,8 @@ export function ReviewSheet({
   myComments: Record<string, number>;
   /** False for a studio member previewing the client view: they see status, and review only through #178. */
   canReview: boolean;
+  /** The approval record (#235): linked under the sheet, and from each withdrawn line (to the track's block). */
+  recordHref: string;
   projectId: string;
   tracks: ReviewTrack[];
   open: number;
@@ -365,6 +369,12 @@ export function ReviewSheet({
       </Button>
     ) : null;
 
+  // The latest withdrawn approval of a track's current version (#235), from the live status rows.
+  const withdrawnFor = (t: ReviewTrack, className?: string) => {
+    const w = withdrawnLine(status.get(t.id), t.currentVersionId);
+    return w ? <WithdrawnLine withdrawn={w} href={`${recordHref}#track-${t.id}`} className={className} /> : null;
+  };
+
   const sheet = single ? null : (
     <div className="overflow-hidden rounded-card border border-line bg-surface">
       <table className="w-full table-fixed border-collapse text-left" aria-label="Tracks">
@@ -447,6 +457,7 @@ export function ReviewSheet({
                       {withdrawLink(row)}
                     </span>
                   )}
+                  {withdrawnFor(t)}
                   {playable && <div className="mt-1.5 flex flex-wrap items-center gap-1.5 sm:hidden">{reviewing ? verdict : statusCell}</div>}
                 </td>
                 <td className={cx("px-4 py-2.5 align-top font-mono text-sm sm:align-middle", t.durationMs === null ? "text-faint" : "text-subtle")}>
@@ -476,10 +487,20 @@ export function ReviewSheet({
   );
 
   const singleTrack = single ? tracks[0] : null;
+  // Under the sheet (an album) or the review card (a single), once there's a mix to review (mockup 235-line-client).
+  const recordLink = tracks.some((t) => t.currentVersionId) && (
+    <p className="text-sm text-subtle">
+      Every review, with withdrawn approvals:{" "}
+      <Link href={recordHref} className="text-foreground underline decoration-line-active underline-offset-4 hover:decoration-foreground">
+        Approval record
+      </Link>
+    </p>
+  );
 
   return (
     <>
       {sheet}
+      {!single && recordLink}
       {error && (
         <div className="flex flex-col gap-2">
           <Alert tone="danger">{error}</Alert>
@@ -513,6 +534,7 @@ export function ReviewSheet({
                   const line = statusLine(trackStatus(status.get(singleTrack.id)));
                   return line && <span className={cx("block text-xs font-normal", line.tone === "success" ? "text-success" : line.tone === "danger" ? "text-danger" : "text-subtle")}>{line.text}</span>;
                 })()}
+                {withdrawnFor(singleTrack, "font-normal")}
               </span>
               {mine.has(singleTrack.id) ? (
                 <span className="flex items-center gap-1.5">
@@ -573,6 +595,7 @@ export function ReviewSheet({
             <div className="flex flex-wrap items-center gap-1.5" aria-label="Status">
               <StatusCell status={trackStatus(status.get(tracks[0].id))} />
               {withdrawLink(status.get(tracks[0].id))}
+              {withdrawnFor(tracks[0], "basis-full")}
             </div>
           )}
           <section aria-label="Another review" className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface p-4">
@@ -584,6 +607,8 @@ export function ReviewSheet({
           </section>
         </>
       )}
+
+      {single && recordLink}
 
       <dialog
         ref={dialogRef}
