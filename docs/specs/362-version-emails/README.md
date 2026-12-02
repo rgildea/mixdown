@@ -3,7 +3,7 @@
 Control room mockups for the second Sprint 9 mockup pass (epic #362), after the ADR 0014 version emails amendment
 (points 9 to 11) was accepted (RG, 2026-12-02). The amendment is in PR #385 until it merges; merge it first. `mock.html` renders every frame (`?theme=dark|light`); each PNG is one
 frame, named `<story>-<option>-<view>-<theme>.png`. Emails are drawn with the app's tokens so both themes show; the real
-emails use inline light values plus a dark media query, as #116 and #171 do. Status: **waiting for RG.**
+emails use inline light values plus a dark media query, as #116 and #171 do. Status: **approved (RG, 2026-12-02): both #262 placements, A always and B after a review only when that client hasn't opted in; recommendations for questions 2 and 3.**
 
 ## #286 Email the studio when a track gets a new version
 - **The email** (`286-email`): one per member and project, to every member except the uploader, sent once uploads to
@@ -29,8 +29,8 @@ emails use inline light values plus a dark media query, as #116 and #171 do. Sta
   app's own one-click Unsubscribe posts to `/api/unsubscribe/{token}`.
 
 ## Open questions for RG
-1. **#262 placement:** A (a card under the review, always there) or B (after a review is sent)? Recommendation: A.
-2. **Version names in the client email:** shown ("v4 · Vocal up"), as on the review page. Engineers sometimes name
+1. **DECIDED (RG, 2026-12-02): A and B.** **#262 placement:** A, the card under the review, is always there; B's prompt is shown after a review is sent, only to a client who hasn't opted in yet (then A's card shows the on state).
+2. **DECIDED: as recommended.** **Version names in the client email:** shown ("v4 · Vocal up"), as on the review page. Engineers sometimes name
    versions for themselves ("louder for the drummer"), and the email puts that name in the client's inbox. Recommendation:
    keep them, since the client already sees them on the page.
-3. **First version** says "New track" in both emails. Recommendation: yes.
+3. **DECIDED: as recommended.** **First version** says "New track" in both emails. Recommendation: yes.
