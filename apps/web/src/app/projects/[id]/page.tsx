@@ -79,9 +79,14 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
         .order("notify_since")
     : { data: [], error: null };
   if (emailError) throw emailError;
-  const versionEmails = (emailRows ?? []).flatMap((r) =>
-    r.notify_email && r.notify_since ? [{ userId: r.user_id, email: r.notify_email, since: r.notify_since }] : [],
-  );
+  // One line per address: a client who opted in on two devices holds it on two grants (oldest first, so it keeps the
+  // first date). Remove clears it on both.
+  const seen = new Set<string>();
+  const versionEmails = (emailRows ?? []).flatMap((r) => {
+    if (!r.notify_email || !r.notify_since || seen.has(r.notify_email.toLowerCase())) return [];
+    seen.add(r.notify_email.toLowerCase());
+    return [{ userId: r.user_id, email: r.notify_email, since: r.notify_since }];
+  });
   // Built from the environment, not request headers, so no proxy header can change the domain (ADR 0005).
   // On a Vercel preview it points at that deployment (#108), which is behind Deployment Protection:
   // send clients links copied on production.

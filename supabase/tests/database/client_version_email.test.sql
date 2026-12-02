@@ -2,7 +2,7 @@
 -- A pgTAP file is one transaction, so now() never moves: the tests backdate rows instead of waiting.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(48);
+select plan(66);
 
 delete from vault.secrets where name in ('email_worker_key', 'email_drain_url');
 select vault.create_secret('test-key', 'email_worker_key');
@@ -133,6 +133,21 @@ reset role;
 select is(pg_temp.addr(3), null, '…only that grant''s address');
 select is((select count(*)::int from public.project_access where notify_email is not null), 4, '…and leaves the others');
 
+-- Who may call: never anon for the client and studio functions; a client can't remove a neighbour's address.
+set local role anon;
+select throws_ok($$ select public.set_version_email('70000000-0000-0000-0000-000000000001', 'x@example.test') $$, '42501', null,
+  'anon can''t set an address');
+select throws_ok($$ select * from public.version_email_status('70000000-0000-0000-0000-000000000001') $$, '42501', null,
+  'anon can''t read the status');
+select throws_ok($$ select public.remove_version_email('70000000-0000-0000-0000-000000000001', pg_temp.c(2)) $$, '42501', null,
+  'anon can''t remove an address');
+reset role;
+select pg_temp.login_as(pg_temp.c(1));
+select is(public.remove_version_email('70000000-0000-0000-0000-000000000001', pg_temp.c(2)), false,
+  'a client of the same project can''t remove another client''s address…');
+reset role;
+select is(pg_temp.addr(2), 'c2@example.test', '…and it stays');
+
 -- ================================ enqueue and send ================================
 select pg_temp.reset();
 select pg_temp.upload();
@@ -155,7 +170,10 @@ select is((select (res->0->>'unsubscribe_token')::uuid from r1),
 select is((select jsonb_array_length(res->0->'versions') from r1), 1, '…and the versions, as the studio email');
 select is((select last_error from private.email_outbox where recipient_access_user_id = pg_temp.c(2) order by created_at desc limit 1),
   'client has no address or live link', 'a client who unsubscribed before the email went is dropped');
-select is((select count(*)::int from private.email_sends where recipient_email = 'c1new@example.test'), 1, 'the send log counts by address');
+select is((select count(*)::int from private.email_sends
+            where recipient_email = 'sha256:' || encode(sha256(convert_to('c1new@example.test', 'UTF8')), 'hex')), 1,
+  'the send log counts by address…');
+select is((select count(*)::int from private.email_sends where recipient_email like '%@%'), 0, '…keeping only its hash, never the address');
 select pg_temp.reset();
 
 -- The sub-budget: 20 client emails in the last day hold the next client email, not a member's.
@@ -203,6 +221,57 @@ update public.project_access set share_link_id = (select id from public.share_li
   notify_email = 'c7@example.test', notify_since = now(), notify_token = gen_random_uuid() where user_id = pg_temp.c(7);
 select pg_temp.redeem(7, 'tok-second-xxxxxxxxxxxxxxxxxxxxxxxxxxxx');
 select is(pg_temp.addr(7), null, 'a grant moved to a new link loses its address');
+
+-- One person, two devices (two grants), one address: one email per upload, and one unsubscribe stops both.
+select pg_temp.redeem(7, 'tok-second-xxxxxxxxxxxxxxxxxxxxxxxxxxxx');
+select pg_temp.login_as(pg_temp.c(7));
+select is(public.set_version_email('70000000-0000-0000-0000-000000000001', 'C1@Example.test'), 'C1@Example.test',
+  'the same address on a second grant is allowed');
+reset role;
+select pg_temp.reset();
+select pg_temp.upload();
+select pg_temp.backdate(11);
+select is(jsonb_array_length(pg_temp.clients(pg_temp.claim())), 1, 'one email per address and project, not one per grant…');
+select is((select count(*)::int from private.email_outbox where recipient_access_user_id is not null
+           and last_error = 'sent to the same address from another grant'), 1, '…the other grant''s row is dropped as sent');
+create temp table tok1 as select notify_token as t from public.project_access where user_id = pg_temp.c(1);
+grant select on tok1 to anon;
+set local role anon;
+select is(public.unsubscribe_version_email((select t from tok1)), true, 'unsubscribing from one grant''s email…');
+reset role;
+select is(array[pg_temp.addr(1), pg_temp.addr(7)], array[null, null]::text[], '…clears the address on both grants');
+select pg_temp.login_as(pg_temp.c(1));
+select public.set_version_email('70000000-0000-0000-0000-000000000001', 'c1@example.test');
+select pg_temp.login_as(pg_temp.c(7));
+select public.set_version_email('70000000-0000-0000-0000-000000000001', 'c1@example.test');
+select is(public.set_version_email('70000000-0000-0000-0000-000000000001', ''), null, 'turning it off on one device…');
+reset role;
+select is(array[pg_temp.addr(1), pg_temp.addr(7)], array[null, null]::text[], '…turns it off on the other');
+select pg_temp.login_as(pg_temp.c(1));
+select public.set_version_email('70000000-0000-0000-0000-000000000001', 'c1@example.test');
+select pg_temp.login_as(pg_temp.c(7));
+select public.set_version_email('70000000-0000-0000-0000-000000000001', 'c1@example.test');
+select pg_temp.login_as('a7777777-7777-7777-7777-777777777777');
+select is(public.remove_version_email('70000000-0000-0000-0000-000000000001', pg_temp.c(7)), true, 'the studio removes it once…');
+reset role;
+select is(array[pg_temp.addr(1), pg_temp.addr(7)], array[null, null]::text[], '…from both grants');
+
+-- The cap counts different addresses: one address on two grants takes one place, and at 5 a grant may still add one
+-- of them.
+select pg_temp.redeem(n, 'tok-second-xxxxxxxxxxxxxxxxxxxxxxxxxxxx') from generate_series(1, 6) n;
+select pg_temp.login_as(pg_temp.c(n)), public.set_version_email('70000000-0000-0000-0000-000000000001', 'c' || n || '@example.test')
+  from generate_series(1, 4) n;
+select pg_temp.login_as(pg_temp.c(7));
+select public.set_version_email('70000000-0000-0000-0000-000000000001', 'c1@example.test');
+select pg_temp.login_as(pg_temp.c(6));
+select lives_ok($$ select public.set_version_email('70000000-0000-0000-0000-000000000001', 'c6@example.test') $$,
+  'one address on two grants takes one place under the cap');
+select pg_temp.login_as(pg_temp.c(5));
+select lives_ok($$ select public.set_version_email('70000000-0000-0000-0000-000000000001', 'C3@example.test') $$,
+  'at 5 addresses, another grant may still add one of them');
+select throws_ok($$ select public.set_version_email('70000000-0000-0000-0000-000000000001', 'c5@example.test') $$, 'MX429', null,
+  '…but not a 6th');
+reset role;
 
 -- Bob, in another studio, never got a row.
 select is((select count(*)::int from private.email_outbox where recipient_user_id = 'b2222222-2222-2222-2222-222222222222'), 0,

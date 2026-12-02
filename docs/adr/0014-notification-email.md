@@ -263,8 +263,14 @@ flowchart TD
       own address with a fresh token; setting needs a live grant (`private.has_project_grant`), clearing never does;
       `remove_version_email(project_id, user_id)` (`authenticated`) clears a client's address for a member of that
       project's studio (`private.is_project_member`) and does nothing for anyone else;
-      `unsubscribe_version_email(token)` (`anon` and `authenticated`, no session needed) clears only the grant whose
+      `unsubscribe_version_email(token)` (`anon` and `authenticated`, no session needed) clears the address whose
       token matches exactly, and a wrong token changes nothing.
+      **One address is one subscription per project.** Each device that opens the link is its own anonymous user with
+      its own grant, so one person can hold the same address on several grants. Turning it off, unsubscribing and the
+      studio's Remove clear it on every grant of the project with that address (case-insensitive); the cap counts
+      different addresses; claim sends one email per address and project, dropping another grant's rows that an email
+      to the same address since their first row already covered. A link holder who types someone else's address and
+      then turns it off clears it for that person too; they can add it again, and the link is already a secret.
       Two read-only definer functions serve the pages: `version_email_status(project_id)` gives the caller their own
       address and whether the project is at its cap (no row without a live grant), and
       `version_email_by_token(token)` gives the unsubscribe page the project title and address (no row for an unknown
@@ -289,7 +295,8 @@ flowchart TD
       (`recipient_access` = the grant, by `project_id` and `user_id`, FK `on delete cascade`; exactly one of
       `recipient_user_id` and the grant is set, by check). Grouping, window, gap and drops are the same as point 9,
       plus: claim drops rows whose grant lost its address or its live link. The address is read **at send time**, so an
-      unsubscribe or a change before the email goes takes effect. Per-recipient caps count by address.
+      unsubscribe or a change before the email goes takes effect. Per-recipient caps count by address. The send log
+      (`email_sends`, kept 30 days for the caps) stores a client's address only as a SHA-256 of its lower-case form.
       **Client emails get a sub-budget:** at most 20 of the total cap of 50 a day go to client addresses, so client
       version emails can never starve the studio's own comment and review emails (the core loop).
     - **Content:** the project title (and studio name, #80), the tracks with a new version (title, number and name; no
@@ -410,3 +417,4 @@ flowchart TD
 | 2026-12-02 | Version emails amendment Accepted, including no confirmation email for a client's address until the public beta (#146). | Ryan, in the project chat. PR #385. |
 | 2026-12-02 | Version email: no upload time (RG, a departure from mockup 286-email); claim drops only a version a newer upload replaced, not one that stopped being current; a version group is never split by the claim's row limit. | Building #286, Claude review on PR #387. |
 | 2026-12-02 | Client emails built (#262): read functions `version_email_status` and `version_email_by_token` for the review and unsubscribe pages, `MX429` for the cap, no upload time in the client email (as point 9). | Building #262. |
+| 2026-12-02 | One address is one subscription per project: off, unsubscribe and Remove clear it on every grant with it, the cap counts different addresses, claim sends one email per address and project; `email_sends` keeps a hash of a client's address, not the address; addresses can't contain `<>,;"()`. | Claude review on PR #388 (one medium, two lows). |

@@ -2,8 +2,11 @@
 // database checks the same rule again (set_version_email), and is the boundary.
 
 export const VERSION_EMAIL_MAX = 254;
-/** The basic shape the database also checks: something@something.something, no spaces. */
-const SHAPE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+/**
+ * The basic shape the database also checks: something@something.something, with no spaces and none of the characters
+ * that would make it more than one address to a mail library (<>,;"()).
+ */
+const SHAPE = /^[^@\s<>,;"()]+@[^@\s<>,;"()]+\.[^@\s<>,;"()]+$/;
 export const VERSION_EMAIL_INVALID = "Enter an email address like name@example.com.";
 export const VERSION_EMAIL_FULL = "This project has reached its limit for email updates.";
 /** The database's SQLSTATE for a project already at its cap of 5 addresses. */

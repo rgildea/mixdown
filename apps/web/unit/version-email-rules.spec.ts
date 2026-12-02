@@ -13,7 +13,7 @@ test("an address is trimmed", () => {
 });
 
 test("a bad shape, a non-string or an over-long address is refused", () => {
-  for (const bad of ["jm", "jm@example", "@example.com", "jm@@example.com", "j m@example.com", "jm@exa mple.com", 42, {}]) {
+  for (const bad of ["jm", "jm@example", "@example.com", "jm@@example.com", "j m@example.com", "jm@exa mple.com", "a,b@example.com", "a;b@example.com", "<a@example.com>", '"a"@example.com', "a(b)@example.com", 42, {}]) {
     expect(checkVersionEmail(bad)).toEqual({ ok: false, error: VERSION_EMAIL_INVALID });
   }
   const local = "a".repeat(254 - "@example.com".length);

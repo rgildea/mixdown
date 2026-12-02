@@ -2318,10 +2318,13 @@ pass 1 (#80, #230, #102, #235, #92) with the ADR and deep dives alongside, #80, 
   of the 50 a day. Review page: card A under the review, prompt B after a review is sent; the studio's share card lists
   the addresses with Remove. Email with `List-Unsubscribe` one-click; `/unsubscribe/{token}` page (button, not GET) and
   `/api/unsubscribe/{token}` (POST only). Terms text updated (version beta-2).
-- **Tests:** `client_version_email.test.sql` (48, each rule checked to fail when loosened); unit tests for the address
+- **Tests:** `client_version_email.test.sql` (66, each rule checked to fail when loosened); unit tests for the address
   rule and the client template; serial E2E: opt-in, one email with the review link, GET changes nothing, one-click POST
   without cookies clears it; B after a review, studio Remove, the page's Unsubscribe button, Turn off.
 - **AI got wrong:** named a returned column `full` (a reserved word); the E2E first forgot the review link's Listen
-  gate.
+  gate. Missed (Claude review, PR #388) that one person on two devices holds two grants: the same address got two
+  emails and unsubscribing stopped only one. Fixed: an address is one subscription per project (off, unsubscribe,
+  Remove clear every grant with it; one email per address; cap counts different addresses). Also from the review: the
+  send log keeps a hash of a client's address, not the address, and anon/neighbour calls are tested.
 - **Not verified:** a real Resend send on production, Gmail's and Apple Mail's own unsubscribe buttons, and the
   preview deployment.

@@ -3,18 +3,22 @@
 --
 -- * The client gives an address on the review link. It is stored on their grant (project_access): notify_email,
 --   notify_since, and notify_token (a random uuid for the unsubscribe link). No direct writes: definer functions set,
---   remove and unsubscribe. At most 5 addresses per project on live grants, counted under a per-project lock.
+--   remove and unsubscribe. At most 5 different addresses per project on live grants, counted under a per-project lock.
+--   One person can hold several grants (each device that opens the link is its own anonymous user), so an address is
+--   one subscription per project: turning it off, unsubscribing or a studio Remove clears it on every grant there, and
+--   claim sends one email per address and project.
 -- * Removed when the client turns it off or unsubscribes, a studio member removes it, the link is revoked (trigger), or
 --   redeem_share_link moves the grant to another link. A link that expires keeps its addresses but sends nothing.
 -- * The same upload trigger as #286 adds one version_uploaded row per opted-in grant on a live link
 --   (recipient_access_user_id: the grant, with project_id). Claim reads the address at send time, drops rows whose
 --   grant lost its address or live link, counts caps by address, and gives client emails at most 20 of the 50 a day.
+--   The send log keeps a client's address only as a SHA-256 of its lower-case form (enough for the caps and the gap).
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- The address on the grant.
 alter table public.project_access
   add column notify_email text check (notify_email is null or (char_length(notify_email) <= 254
-                                      and notify_email ~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$')),
+                                      and notify_email ~ '^[^@[:space:]<>,;"()]+@[^@[:space:]<>,;"()]+\.[^@[:space:]<>,;"()]+$')),
   add column notify_since timestamptz,
   add column notify_token uuid unique,
   add constraint project_access_notify_check
@@ -54,11 +58,13 @@ begin
     raise exception 'Sign in required' using errcode = '42501';
   end if;
   if v is null then
+    -- Off for this address on the project: also on the caller's other grants with it (their other devices).
     update public.project_access set notify_email = null, notify_since = null, notify_token = null
-    where project_id = p_project_id and user_id = uid;
+    where project_id = p_project_id and lower(notify_email) = (
+      select lower(a.notify_email) from public.project_access a where a.project_id = p_project_id and a.user_id = uid);
     return null;
   end if;
-  if char_length(v) > 254 or v !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then
+  if char_length(v) > 254 or v !~ '^[^@[:space:]<>,;"()]+@[^@[:space:]<>,;"()]+\.[^@[:space:]<>,;"()]+$' then
     raise exception 'Enter an email address like name@example.com' using errcode = '22023';
   end if;
   if not private.has_project_grant(p_project_id) then
@@ -66,9 +72,10 @@ begin
   end if;
   -- One opt-in at a time per project, so two can't both pass the count.
   perform pg_advisory_xact_lock(hashtext('mixdown.version_email:' || p_project_id::text));
-  if (select count(*) from public.project_access a
+  -- Different addresses: the same one on another grant (the client's other device) takes no new place.
+  if (select count(distinct lower(a.notify_email)) from public.project_access a
       join public.share_links l on l.id = a.share_link_id and l.project_id = a.project_id
-      where a.project_id = p_project_id and a.user_id <> uid and a.notify_email is not null
+      where a.project_id = p_project_id and a.user_id <> uid and lower(a.notify_email) <> lower(v)
         and l.revoked_at is null and (l.expires_at is null or l.expires_at > now())) >= 5 then
     raise exception 'This project has reached its limit for email updates' using errcode = 'MX429';
   end if;
@@ -81,7 +88,7 @@ $$;
 revoke all on function public.set_version_email(uuid, text) from public, anon;
 grant execute on function public.set_version_email(uuid, text) to authenticated;
 comment on function public.set_version_email(uuid, text) is
-  'API: a client sets (live grant, valid address, under the project''s cap of 5, fresh token) or clears (always) their own new-version email address. 22023 bad address, 42501 no live grant, MX429 cap. ADR 0014 point 10, #262. See docs/database.md.';
+  'API: a client sets (live grant, valid address, under the project''s cap of 5 different addresses, fresh token) or clears (always; on every grant of the project with that address) their own new-version email address. 22023 bad address, 42501 no live grant, MX429 cap. ADR 0014 point 10, #262. See docs/database.md.';
 
 -- What the review page needs: the caller's own address, and whether the project is at its cap without them. No row
 -- without a live grant.
@@ -90,7 +97,7 @@ returns table (email text, at_cap boolean)
 language sql stable security definer set search_path = ''
 as $$
   select a.notify_email,
-         (select count(*) from public.project_access o
+         (select count(distinct lower(o.notify_email)) from public.project_access o
           join public.share_links ol on ol.id = o.share_link_id and ol.project_id = o.project_id
           where o.project_id = p_project_id and o.user_id <> a.user_id and o.notify_email is not null
             and ol.revoked_at is null and (ol.expires_at is null or ol.expires_at > now())) >= 5
@@ -102,7 +109,7 @@ grant execute on function public.version_email_status(uuid) to authenticated;
 comment on function public.version_email_status(uuid) is
   'API: the caller''s own new-version email address on this project and whether the project is at its cap of 5 without it; no row without a live grant. #262. See docs/database.md.';
 
--- A studio member removes a client's address. Does nothing for anyone else.
+-- A studio member removes a client's address, from every grant of the project that has it. Nothing for anyone else.
 create function public.remove_version_email(p_project_id uuid, p_user_id uuid)
 returns boolean language plpgsql security definer set search_path = ''
 as $$
@@ -111,29 +118,32 @@ begin
     return false;
   end if;
   update public.project_access set notify_email = null, notify_since = null, notify_token = null
-  where project_id = p_project_id and user_id = p_user_id and notify_email is not null;
+  where project_id = p_project_id and lower(notify_email) = (
+    select lower(a.notify_email) from public.project_access a where a.project_id = p_project_id and a.user_id = p_user_id);
   return found;
 end;
 $$;
 revoke all on function public.remove_version_email(uuid, uuid) from public, anon;
 grant execute on function public.remove_version_email(uuid, uuid) to authenticated;
 comment on function public.remove_version_email(uuid, uuid) is
-  'API: a member of the project''s studio clears a client''s new-version email address; false (nothing changed) for anyone else. ADR 0014 point 10, #262. See docs/database.md.';
+  'API: a member of the project''s studio clears a client''s new-version email address (on every grant of the project with it); false (nothing changed) for anyone else. ADR 0014 point 10, #262. See docs/database.md.';
 
--- The unsubscribe link: no session. Only the grant whose token matches exactly; a wrong token changes nothing.
+-- The unsubscribe link: no session. The address whose token matches exactly, on every grant of that project with it
+-- (the client's other devices); a wrong token changes nothing.
 create function public.unsubscribe_version_email(p_token uuid)
 returns boolean language plpgsql security definer set search_path = ''
 as $$
 begin
-  update public.project_access set notify_email = null, notify_since = null, notify_token = null
-  where notify_token = p_token;
+  update public.project_access o set notify_email = null, notify_since = null, notify_token = null
+  from public.project_access t
+  where t.notify_token = p_token and o.project_id = t.project_id and lower(o.notify_email) = lower(t.notify_email);
   return found;
 end;
 $$;
 revoke all on function public.unsubscribe_version_email(uuid) from public;
 grant execute on function public.unsubscribe_version_email(uuid) to anon, authenticated;
 comment on function public.unsubscribe_version_email(uuid) is
-  'API (no session): clears the new-version email address whose unsubscribe token matches; false when none does. ADR 0014 point 10, #262. See docs/database.md.';
+  'API (no session): clears the new-version email address whose unsubscribe token matches, on every grant of its project with that address; false when none does. ADR 0014 point 10, #262. See docs/database.md.';
 
 -- What the unsubscribe page shows before the button: the project title and the address. Nothing for a wrong token.
 create function public.version_email_by_token(p_token uuid)
@@ -264,6 +274,7 @@ declare
   v_total_left int;
   v_client_left int;
   v_to       text;  -- a client's address, read now (#262)
+  v_key      text;  -- what email_sends keeps for it: sha256 of the lower-case address, never the address
   v_unsub    uuid;
   v_review   text;  -- the live link's token
   v_rows_left  int := greatest(coalesce(p_limit, 0), 0);
@@ -343,6 +354,7 @@ begin
 
     -- A client's address and links, read now (#262); dropped above if gone. Client emails share a sub-budget.
     v_to := g.recipient_email;
+    v_key := g.recipient_email;
     v_unsub := null;
     v_review := null;
     if g.recipient_access_user_id is not null then
@@ -353,6 +365,18 @@ begin
       where a.project_id = g.project_id and a.user_id = g.recipient_access_user_id and a.notify_email is not null
         and l.revoked_at is null and (l.expires_at is null or l.expires_at > now());
       continue when v_to is null;
+      v_key := 'sha256:' || encode(sha256(convert_to(lower(v_to), 'UTF8')), 'hex');
+      -- One email per address and project: when this address already got (or is getting) an email about this project
+      -- through another grant (the client's other device) since this group's first row, it covered these versions.
+      if exists (select 1 from private.email_sends e
+                 where e.kind = 'version_uploaded' and e.project_id = g.project_id and e.recipient_email = v_key
+                   and e.sent_at >= g.oldest) then
+        update private.email_outbox o set sent_at = now(), last_error = 'sent to the same address from another grant'
+        where o.sent_at is null and o.kind = 'version_uploaded' and o.project_id = g.project_id
+          and o.recipient_access_user_id = g.recipient_access_user_id
+          and (o.claimed_until is null or o.claimed_until < now());
+        continue;
+      end if;
     end if;
 
     -- The gap: this recipient and song (comments) or project (versions) was mailed, or is being mailed, less than
@@ -361,20 +385,20 @@ begin
       select 1 from private.email_sends e
       where e.song_id = g.song_id and e.sent_at > now() - c_window
         and e.recipient_user_id is not distinct from g.recipient_user_id
-        and e.recipient_email is not distinct from v_to
+        and e.recipient_email is not distinct from v_key
     );
     continue when g.kind = 'version_uploaded' and exists (
       select 1 from private.email_sends e
       where e.kind = 'version_uploaded' and e.project_id = g.project_id and e.sent_at > now() - c_window
         and e.recipient_user_id is not distinct from g.recipient_user_id
-        and e.recipient_email is not distinct from v_to
+        and e.recipient_email is not distinct from v_key
     );
     -- This recipient's daily budget.
     v_recipient_left := c_daily - (
       select count(*) from private.email_sends e
       where e.sent_at > now() - interval '24 hours'
         and e.recipient_user_id is not distinct from g.recipient_user_id
-        and e.recipient_email is not distinct from v_to
+        and e.recipient_email is not distinct from v_key
     );
     continue when v_recipient_left <= 0;
 
@@ -404,7 +428,7 @@ begin
     continue when v_ids is null;
 
     insert into private.email_sends (kind, recipient_user_id, recipient_email, song_id, project_id, claim_id)
-    values (g.kind, g.recipient_user_id, v_to, g.song_id, g.project_id, v_claim)
+    values (g.kind, g.recipient_user_id, v_key, g.song_id, g.project_id, v_claim)
     returning id into v_send;
     v_total_left := v_total_left - 1;
     if g.recipient_access_user_id is not null then
@@ -450,4 +474,4 @@ begin
 end;
 $$;
 comment on function public.email_claim_batch(text, integer) is
-  'Email worker: hands out due emails as JSON groups under the windows, gaps and caps (20 per recipient, 50 in total a day, at most 20 of them to clients), with a 5-minute lease. Version emails per recipient and project after 10 quiet minutes or an hour; to clients at the address on their grant, read at send time. Nothing without the worker key. ADR 0014, #116, #171, #286, #262. See docs/database.md.';
+  'Email worker: hands out due emails as JSON groups under the windows, gaps and caps (20 per recipient, 50 in total a day, at most 20 of them to clients), with a 5-minute lease. Version emails per recipient and project after 10 quiet minutes or an hour; to clients at the address on their grant, read at send time, one per address and project (the send log keeps only its hash). Nothing without the worker key. ADR 0014, #116, #171, #286, #262. See docs/database.md.';
