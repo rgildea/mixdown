@@ -352,7 +352,7 @@ Unsubscribe: https://mixdown.audio/unsubscribe/…</pre>
     <div class="row" style="flex-wrap:nowrap;justify-content:flex-start"><div class="input empty" style="width:320px">you@example.com</div><span class="btn">Email me</span></div>
   </div>
   <script>here(footer())</script>
-  <p class="caption"><b>A:</b> one card after the review sheet, on every track, so a client can ask for emails whether or not they send a review. Secondary button: the review stays the page's one primary action. One address per browser (per client grant); the studio sees it on the share card. Not shown to studio members previewing the link. Hidden when the project already has 5 addresses (ADR 0014 point 10): "This link has reached its limit for email updates."</p>
+  <p class="caption"><b>A:</b> one card after the review sheet, on every track, so a client can ask for emails whether or not they send a review. Secondary button: the review stays the page's one primary action. One address per browser (per client grant); the studio sees it on the share card. Not shown to studio members previewing the link. At the project's cap of 5 addresses (ADR 0014 point 10), a client with no address sees the card without the field: "This project has reached its limit for email updates." A client who already gave one always sees their own line (next frame), so they can change it or turn it off.</p>
 </div>
 
 <div class="frame" data-shot="262-a-on">
@@ -391,7 +391,7 @@ Unsubscribe: https://mixdown.audio/unsubscribe/…</pre>
   <div class="label"><span><b>#262 · Studio</b> · who gets new-version emails, in the share card</span><span>studio · desktop · project page</span></div>
   <div class="card">
     <div><p class="heading">Share with your client</p><p class="small">One link for every track in Night drive, including tracks you add later. Anyone with it can listen and leave comments without an account.</p></div>
-    <div class="input ro">https://mixdown.audio/s/Qvetsmu8sB2qRud5sHS1TMPGPOfRd9ln</div>
+    <div class="input ro">https://mixdown.audio/s/EXAMPLE-not-a-real-link-token</div>
     <div class="row" style="justify-content:flex-start"><span class="btn">Copy link</span><span class="link danger">Revoke</span></div>
     <div style="border-top:1px solid var(--line);margin:4px -16px 0"></div>
     <div><p style="font-weight:500">New-version emails</p><p class="small">Clients can ask for an email when you upload a new version. These addresses get one, grouped per project.</p></div>
@@ -414,7 +414,7 @@ Unsubscribe: https://mixdown.audio/unsubscribe/…</pre>
     <span class="btn primary" style="height:44px;padding:0 20px;font-size:15px">Unsubscribe</span>
   </div>
   <div class="alert" style="text-align:center">After: <b>You're unsubscribed.</b> Your review link still works; you can ask for emails again on it.</div>
-  <p class="caption">Opening the link changes nothing (mail scanners open every link); the button does it. Names the project and the address, nothing else (no tracks, no studio contact). An unknown or used token: "This link has already been used, or the address was removed." The mail app's own Unsubscribe button posts to <code>/api/unsubscribe/{token}</code> and needs no page.</p>
+  <p class="caption">Opening the link changes nothing (mail scanners open every link); the button does it. Names the project and the address, nothing else (no tracks, no studio contact). An unknown or used token: "This unsubscribe link no longer works. Use the link in your latest email, or turn emails off on your review link." (Changing the address on the link makes a new token, so older emails' links stop working.) The mail app's own Unsubscribe button posts to <code>/api/unsubscribe/{token}</code> and needs no page.</p>
 </div>
 
 <script>

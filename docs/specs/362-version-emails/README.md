@@ -1,7 +1,7 @@
 # Sprint 9 new-version emails: mockups pass 2 (#286, #262)
 
 Control room mockups for the second Sprint 9 mockup pass (epic #362), after the ADR 0014 version emails amendment
-(points 9 to 11) was accepted (RG, 2026-12-02). `mock.html` renders every frame (`?theme=dark|light`); each PNG is one
+(points 9 to 11) was accepted (RG, 2026-12-02). The amendment is in PR #385 until it merges; merge it first. `mock.html` renders every frame (`?theme=dark|light`); each PNG is one
 frame, named `<story>-<option>-<view>-<theme>.png`. Emails are drawn with the app's tokens so both themes show; the real
 emails use inline light values plus a dark media query, as #116 and #171 do. Status: **waiting for RG.**
 
