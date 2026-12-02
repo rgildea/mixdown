@@ -275,7 +275,6 @@ declare
   v_client_left int;
   v_to       text;  -- a client's address, read now (#262)
   v_key      text;  -- what email_sends keeps for it: sha256 of the lower-case address, never the address
-  v_covered  timestamptz;  -- when another grant's sent email to the same address went
   v_unsub    uuid;
   v_review   text;  -- the live link's token
   v_rows_left  int := greatest(coalesce(p_limit, 0), 0);
@@ -367,29 +366,20 @@ begin
         and l.revoked_at is null and (l.expires_at is null or l.expires_at > now());
       continue when v_to is null;
       v_key := 'sha256:' || encode(sha256(convert_to(lower(v_to), 'UTF8')), 'hex');
-      -- One email per address and project. Another grant's email to this address (the client's other device) since
-      -- this group's first row: once it was sent (its rows marked sent), it covered this grant's rows queued before it,
-      -- which are dropped. While it's in flight, the gap below (by address) holds this group; a failed or released send
-      -- deletes its email_sends entry, so this group then goes as usual.
-      select max(x.sent_at) filter (where x.confirmed)
-      into v_covered
-      from (
-        select e.sent_at, exists (
+      -- One email per address and project: this grant's rows for versions that another grant's email to the same
+      -- address (the client's other device) already listed, and that was sent, are dropped. While that email is in
+      -- flight, the gap below (by address) holds this group; if it fails, its rows aren't sent and nothing is dropped.
+      update private.email_outbox o set sent_at = now(), last_error = 'sent to the same address from another grant'
+      where o.sent_at is null and o.kind = 'version_uploaded' and o.project_id = g.project_id
+        and o.recipient_access_user_id = g.recipient_access_user_id
+        and (o.claimed_until is null or o.claimed_until < now())
+        and exists (
           select 1 from private.email_outbox o2
-          where o2.claim_id = e.claim_id and o2.kind = 'version_uploaded' and o2.project_id = g.project_id
-            and o2.recipient_access_user_id is not null and o2.recipient_access_user_id <> g.recipient_access_user_id
-            and o2.sent_at is not null and o2.last_error is null) as confirmed
-        from private.email_sends e
-        where e.kind = 'version_uploaded' and e.project_id = g.project_id and e.recipient_email = v_key
-          and e.sent_at >= g.oldest
-      ) x;
-      if v_covered is not null then
-        update private.email_outbox o set sent_at = now(), last_error = 'sent to the same address from another grant'
-        where o.sent_at is null and o.kind = 'version_uploaded' and o.project_id = g.project_id
-          and o.recipient_access_user_id = g.recipient_access_user_id and o.created_at <= v_covered
-          and (o.claimed_until is null or o.claimed_until < now());
-        continue;
-      end if;
+          join public.project_access a2 on a2.project_id = o2.project_id and a2.user_id = o2.recipient_access_user_id
+          where o2.version_id = o.version_id and o2.kind = 'version_uploaded'
+            and o2.recipient_access_user_id <> g.recipient_access_user_id
+            and o2.sent_at is not null and o2.last_error is null and lower(a2.notify_email) = lower(v_to));
+      continue when found;  -- any rows left wait for the next claim (the gap holds them meanwhile)
     end if;
 
     -- The gap: this recipient and song (comments) or project (versions) was mailed, or is being mailed, less than

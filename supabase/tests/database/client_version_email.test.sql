@@ -244,14 +244,30 @@ select isnt((select res->0->>'unsubscribe_token' from r4), (select res->0->>'uns
 select public.email_mark_sent('test-key', (res->0->>'claim_id')::uuid,
   array(select jsonb_array_elements_text(res->0->'outbox_ids'))::uuid[]) from r4;
 update private.email_outbox set next_attempt_at = null, created_at = now() - interval '2 hours' where sent_at is null;
--- …and a row of that grant queued after the email went (due with it, by the one-hour limit).
-insert into private.email_outbox (kind, recipient_access_user_id, project_id, version_id, created_at)
-  select kind, recipient_access_user_id, project_id, version_id, now() + interval '1 second'
-  from private.email_outbox where recipient_access_user_id is not null and sent_at is null;
+-- …and a row of that grant for a version the sent email didn't list (another track, queued before that grant's
+-- partner opted in, say).
+insert into public.songs (id, workspace_id, created_by, title, project_id)
+  select '71000000-0000-0000-0000-00000000000b', workspace_id, created_by, 'Overpass', id from public.projects;
+select set_config('request.jwt.claims', json_build_object('sub', 'a1111111-1111-1111-1111-111111111111', 'role', 'authenticated')::text, true);
+insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, mime_type, size_bytes, created_by)
+  values ('72000000-0000-0000-0000-00000000000b', '71000000-0000-0000-0000-00000000000b', 1, 'k/overpass', 'mix.wav', 'audio/wav', 10,
+          'a1111111-1111-1111-1111-111111111111');
+select set_config('request.jwt.claims', '', true);
+update private.email_outbox set sent_at = now(), last_error = 'test'
+  where version_id = '72000000-0000-0000-0000-00000000000b'
+    and recipient_access_user_id is distinct from (select recipient_access_user_id from private.email_outbox
+                                                    where recipient_access_user_id is not null and sent_at is null
+                                                      and version_id <> '72000000-0000-0000-0000-00000000000b' limit 1);
+-- A different address's sent email about that version covers nothing for this one.
+update public.project_access set notify_email = 'other@example.test', notify_since = now(), notify_token = gen_random_uuid()
+  where user_id = pg_temp.c(2);
+insert into private.email_outbox (kind, recipient_access_user_id, project_id, version_id, sent_at)
+  values ('version_uploaded', pg_temp.c(2), '70000000-0000-0000-0000-000000000001', '72000000-0000-0000-0000-00000000000b', now());
+update private.email_outbox set created_at = now() - interval '2 hours' where sent_at is null;
 select is(pg_temp.clients(pg_temp.claim()), '[]'::jsonb, 'once one email to the address is sent, the other grant sends none…');
 select is((select count(*)::int from private.email_outbox where recipient_access_user_id is not null
            and last_error = 'sent to the same address from another grant'), 1, '…its row is dropped as covered…');
-select is(pg_temp.client_rows(), 1, '…but not a row queued after that email');
+select is(pg_temp.client_rows(), 1, '…but not its row for a version that email didn''t list');
 create temp table tok1 as select notify_token as t from public.project_access where user_id = pg_temp.c(1);
 grant select on tok1 to anon;
 set local role anon;
