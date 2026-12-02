@@ -2258,8 +2258,8 @@ pass 1 (#80, #230, #102, #235, #92) with the ADR and deep dives alongside, #80, 
   version is in the player; on an older version a line offers the current one. The file is exactly the upload, byte for
   byte, under its original file name (AIFF's original, not its FLAC copy); everyone with the link and the studio.
 - **Built:** no migration. `GET /api/mixes/:id/download` reads the version and its song through RLS (404 when not
-  visible, e.g. a revoked link), refuses any but the current version (409, so changing the id doesn't fetch an older
-  one), and signs a 5-minute GET for `object_key` with `response-content-disposition` from `attachmentDisposition`
+  visible, e.g. a revoked link), refuses any but the current version (409; a UX rule, not a boundary: playback still
+  signs any visible version's original, so keeping originals back needs an ADR with #357, per the review), and signs a 5-minute GET for `object_key` with `response-content-disposition` from `attachmentDisposition`
   (`lib/download-rules.ts`: `filename*` UTF-8 plus an ASCII stand-in; separators and controls become `_`). The player
   fetches it, shows a refusal inline, and opens the URL.
 - **Departed from the mockup (phone):** a track with several versions keeps Download in the details row on a phone,

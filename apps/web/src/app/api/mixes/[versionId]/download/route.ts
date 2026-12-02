@@ -9,8 +9,9 @@ import { currentVersion } from "@/lib/version-rules";
 // as uploaded, under its original file name (RG, 2026-12-01). The key is the original's `object_key`, never an AIFF's
 // FLAC playback copy (ADR 0021). As for playback (ADR 0003), it is signed only after reading the version with the
 // user's own session: RLS decides (a studio member, or a client whose link is still active), and not visible, missing
-// and revoked all answer 404. Only the track's current version (#90) downloads; any other answers 409, so an older
-// version can't be fetched by changing the id (older versions wait for Delivery, #228). The player fetches this and
+// and revoked all answer 404. Only the track's current version (#90) downloads; any other answers 409. That is a UX
+// rule, not a boundary: older versions still stream, and for a WAV, MP3, FLAC or M4A the playback URL is the original
+// file (ADR 0021). Keeping originals back needs an ADR 0003 amendment with the download switch (Delivery, #357). The player fetches this and
 // then opens the URL, so a refusal shows in the page rather than as a JSON tab.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

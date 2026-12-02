@@ -9,7 +9,7 @@ import { openAddTrack, songIdOf, TRACK_URL, uploadNextVersion } from "./projects
 
 // Download the original of the current version (#92, mockup A): exactly the uploaded file, byte for byte, under its
 // original file name (RG, 2026-12-01), for everyone with the link and the studio. Older versions offer the current one
-// instead, and the route refuses them (409); a revoked link answers 404, like playback (ADR 0003).
+// instead, and the route refuses them (409, a UX rule rather than a boundary: playback signs any visible version); a revoked link answers 404, like playback (ADR 0003).
 
 const card = (page: Page) => page.getByRole("region", { name: "Mix" });
 
@@ -71,7 +71,7 @@ test("a client downloads the current version's original under its file name; an 
   await expect(card(client).getByTestId("download")).toBeVisible();
   await expect(line).toHaveCount(0);
 
-  // The server enforces both rules, whatever the page shows: an older version is refused…
+  // The route checks both, whatever the page shows: an older version is refused (a UX rule: playback still streams it)…
   const old = await client.request.get(`/api/mixes/${v1Id}/download`);
   expect(old.status()).toBe(409);
   expect(await old.json()).toEqual({ error: "Only the current version can be downloaded. Reload to get it." });

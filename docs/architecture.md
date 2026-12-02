@@ -72,8 +72,9 @@ Old URLs (`/songs/*`, `/listen/*`) only redirect to these.
 - **Play:** the page signs GETs at render; `playback-deck` opens the version picked; after an hour the player asks
   `/api/mixes/:id/playback` for a fresh URL. Loudness matching uses the numbers stored at upload (ADR 0010, #310).
 - **Download (#92):** the player's Download asks `/api/mixes/:id/download`, which reads the version through RLS, refuses
-  any but the track's current version (409), and signs a 5-minute GET for the original's `object_key` (never an AIFF's
-  FLAC copy) with an `attachment` disposition naming the original file; the page then opens that URL.
+  any but the track's current version (409: a UX rule, since playback still signs any visible version's original), and
+  signs a 5-minute GET for the original's `object_key` (never an AIFF's FLAC copy) with an `attachment` disposition
+  naming the original file; the page then opens that URL.
 - **Comment:** `POST /api/comments` (a Route Handler, not a Server Action, so the player doesn't reload, #72) → insert
   → `comments_stamp_author` and `comments_enqueue_email` triggers.
 - **Review:** `POST /api/projects/:id/review` → `submit_review()` validates, saves and recomputes approvals in one
