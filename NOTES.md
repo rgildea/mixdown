@@ -2265,8 +2265,8 @@ pass 1 (#80, #230, #102, #235, #92) with the ADR and deep dives alongside, #80, 
 - **AI got wrong:** E2E setup minted a magic link (adminAddVersion) right before signing in, and Supabase refused the
   sign-in email (1 s per user); sign in first. The record's block regions were named "01Title" (no space) until they
   got their own `aria-label`.
-- **Review (Claude, 3 findings, all fixed in one push):** guests read every reviewer's "Note to the studio" (now: a
-  guest sees only their own; members all; Ryan asked to confirm); `LocalDate` rendered times on the server in UTC and
+- **Review (Claude, 3 findings, all fixed):** guests read every reviewer's "Note to the studio" (now: a
+  guest sees only their own; members all; RG chose this 2026-12-02, ADR 0020 amended); `LocalDate` rendered times on the server in UTC and
   React kept that text (suppressHydrationWarning only hides the mismatch), so it now renders in the browser only, with
   an E2E in New York time that failed before the fix; the record summary dropped a change request on an approved track.
 - **Not verified:** real printers and Safari's Save as PDF (Chromium's PDF only); real phones.
