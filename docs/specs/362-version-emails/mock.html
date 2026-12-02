@@ -343,7 +343,7 @@ Unsubscribe: https://mixdown.audio/unsubscribe/…</pre>
 <!-- ============================ #262 Opt-in on the review link ============================ -->
 
 <div class="frame" data-shot="262-a-optin">
-  <div class="label"><span><b>#262 · A (recommended)</b> · a card under the review, always there</span><span>client · desktop</span></div>
+  <div class="label"><span><b>#262 · A (approved, always shown)</b> · a card under the review, always there</span><span>client · desktop</span></div>
   <script>here(trackHead())</script>
   <script>here(mixCard({ name: "Vocal up", picker: picker(3, "Vocal up", true) }))</script>
   <script>here(reviewSheet())</script>
@@ -364,14 +364,14 @@ Unsubscribe: https://mixdown.audio/unsubscribe/…</pre>
 </div>
 
 <div class="frame" data-shot="262-b-sent">
-  <div class="label"><span><b>#262 · B</b> · offered after a review is sent</span><span>client · desktop</span></div>
+  <div class="label"><span><b>#262 · B</b> · after a review is sent, if not opted in</span><span>client · desktop</span></div>
   <div class="alert" style="background:var(--success-surface);color:var(--success);box-shadow:inset 0 0 0 1px var(--success-line)">Review sent to the studio. Thanks, J.M.</div>
   <div class="card hl">
     <div><p style="font-weight:600">Want to hear when the next version is up?</p><p class="small">We'll email you when Northside Studio uploads a new version of Night drive.</p></div>
     <div class="row" style="flex-wrap:nowrap;justify-content:flex-start"><div class="input empty" style="width:320px">you@example.com</div><span class="btn">Email me</span></div>
   </div>
   <div class="card"><div class="row"><div><p style="font-weight:600">Want to add something?</p><p class="small">You can send another review any time. A new mix of a track puts it back in review.</p></div><span class="btn">Start another review</span></div></div>
-  <p class="caption"><b>B:</b> asked at the moment it makes most sense, right after the client sends a review and is waiting on the next mix. Fewer people see it, though: a client who only listens never does, so B would also need a small "Email me new versions" link at the foot of the page. Recommendation: A, and the build can add B's line to the Review sent state as a nudge if you like it.</p>
+  <p class="caption"><b>B (approved, alongside A):</b> asked right after the client sends a review and is waiting on the next mix, and only when this browser hasn't opted in yet; once it has, the Review sent state shows no prompt. A stays under the review for a client who only listens, so there is no footer link.</p>
 </div>
 
 <div class="frame phone" data-shot="262-phone">

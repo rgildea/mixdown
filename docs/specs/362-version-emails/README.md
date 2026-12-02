@@ -18,11 +18,11 @@ emails use inline light values plus a dark media query, as #116 and #171 do. Sta
 - **The email** (`262-email`, `262-plain`): "New mixes of Night drive are ready", from the studio (#80), or from "your
   engineer" when no studio name is set. No uploader name. "Listen and review" is the live review link; a line says that
   anyone with the email can open it. Footer: why they got it, and Unsubscribe.
-- **A (recommended)** (`262-a-optin`, `262-a-on`, `262-phone`): a card under the review sheet on every track, "Get an
+- **A (approved, always shown)** (`262-a-optin`, `262-a-on`, `262-phone`): a card under the review sheet on every track, "Get an
   email when there's a new version": one address field and a secondary "Email me". Once set, one line with the address,
   Change and Turn off. Hidden at 5 addresses per project.
-- **B** (`262-b-sent`): offered only after a review is sent, next to "Want to add something?". It's asked at the right
-  moment, but a client who only listens never sees it, so it also needs a link at the foot of the page.
+- **B (approved, alongside A)** (`262-b-sent`): after a review is sent, next to "Want to add something?", only when this
+  browser hasn't opted in yet. A is always there for a client who only listens, so there is no footer link.
 - **Studio side** (`262-share`): a "New-version emails" list in the share card, under the link: each address, when it
   was added, Remove. Revoking the link removes them.
 - **Unsubscribe page** (`262-unsub`): opening the email's link only shows a page with an Unsubscribe button. The mail
