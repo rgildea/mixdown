@@ -264,7 +264,8 @@ flowchart TD
       project's studio (`private.is_project_member`) and does nothing for anyone else;
       `unsubscribe_version_email(token)` (`anon` and `authenticated`, no session needed) clears only the grant whose
       token matches exactly, and a wrong token changes nothing.
-      **At most 5 addresses per project** (on live grants), enforced in `set_version_email`, so one link holder
+      **At most 5 addresses per project** (on live grants), enforced in `set_version_email` after a per-project
+      `pg_advisory_xact_lock` (as point 8), so two opt-ins at once can't both pass the count, and one link holder
       can't attach dozens of addresses with fresh anonymous sessions. Members can read the addresses on their projects' grants
       (the existing `project_access` read policy), because the studio should know who gets its emails; the share card
       shows them, each with a Remove. A client never sees another client's address.
@@ -289,10 +290,11 @@ flowchart TD
       uploader name), and a link to the **review link** (`/s/{token}` of the live link), since that is the only way a
       client gets in. The client already holds it, so the email gives nothing new; forwarding the email is like
       forwarding the link today. No audio links.
-    - **Unsubscribe.** Each client email has an unsubscribe link (`/unsubscribe/{notify_token}`). A **GET only shows a
-      page with an Unsubscribe button**; the address is cleared on **POST** (that button, or a mail app's RFC 8058
-      one-click POST), so link scanners that open every link in an email (Outlook Safe Links, Mimecast) can't
-      unsubscribe anyone. The route is outside the signed-in area (`src/proxy.ts`). Plus `List-Unsubscribe` and `List-Unsubscribe-Post` headers so mail apps
+    - **Unsubscribe.** Each client email has an unsubscribe link (`/unsubscribe/{notify_token}`): a **page** whose GET
+      only shows an Unsubscribe button, and the button's Server Action clears the address. The `List-Unsubscribe`
+      header points at a separate **Route Handler**, `/api/unsubscribe/{notify_token}`, that clears it on a mail app's
+      RFC 8058 one-click POST and refuses GET (a page and a route can't share one URL). Nothing clears on a GET, so link scanners that open every link in an email (Outlook Safe Links, Mimecast) can't
+      unsubscribe anyone. Both are outside the signed-in area (`src/proxy.ts`). Plus `List-Unsubscribe` and `List-Unsubscribe-Post` headers so mail apps
       show their own one-click button. A random stored token replaces point 7's HMAC shape for this kind: nothing new to
       sign or rotate, and the token dies with the address. Members' emails get unsubscribe with #79.
     - **Terms and privacy (#222)** say what is stored, why, and how it is removed, in the same PR as #262's build.
@@ -396,3 +398,4 @@ flowchart TD
 | 2026-11-27 | Only a review with an approval can send "all approved"; tracks with no mix don't count (as `projectStatus`); a withdrawal resets the sent state only if it leaves a track unapproved; per-project lock in the trigger; the completing review's change requests go in the "all approved" email. | Claude review on PR #256 (3 medium, 1 low). |
 | 2026-12-02 | Proposed: version emails. `version_uploaded` to members except the uploader (#286), grouped per recipient and project until 10 quiet minutes or an hour; optional client address on the review link, stored on the grant, unsubscribe by stored token, no confirmation email (#262); the who-gets-what table. | Sprint 9 kickoff: #286 and #262 share one amendment, accepted before their mockups; Ryan's notification map ask on #186. PR #385. |
 | 2026-12-02 | Client addresses: at most 5 per project, a sub-budget of 20 of the 50 a day, named definer functions (set, studio remove, unsubscribe by token), set needs a live grant, redeem to a new link clears it, expired links keep addresses unsent, unsubscribe clears only on POST. | Claude review on PR #385. |
+| 2026-12-02 | `set_version_email` counts under a per-project lock; unsubscribe page (Server Action) and one-click Route Handler at separate URLs. | Second Claude review on PR #385 (two lows). |
