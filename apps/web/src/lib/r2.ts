@@ -86,6 +86,17 @@ export async function presignPlayback(key: string): Promise<string> {
 }
 
 /**
+ * Presigned GET valid for 5 minutes that saves the object as a file (#92): storage answers with `contentDisposition`
+ * (an `attachment` value from `attachmentDisposition`), so the browser downloads it instead of playing it. The caller
+ * opens it straight away; the short life keeps a copied link from outliving the click.
+ */
+export async function presignDownload(key: string, contentDisposition: string): Promise<string> {
+  return getSignedUrl(s3(), new GetObjectCommand({ Bucket: bucket(), Key: key, ResponseContentDisposition: contentDisposition }), {
+    expiresIn: 5 * 60,
+  });
+}
+
+/**
  * Deletes every object under `prefix` (a song's `{workspace_id}/{song_id}/`, ADR 0016). Only call it with a prefix
  * built from a row the caller just deleted through RLS. Lists and deletes in pages of up to 1000 (the S3 limit).
  * Returns how many objects were deleted; throws if listing or any delete fails.
