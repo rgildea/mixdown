@@ -1,6 +1,6 @@
 # 0014. Notification email: an outbox in Postgres, sent over SMTP by the Next.js server
 
-- Status: Accepted
+- Status: Accepted; the version emails amendment (points 9 to 11, #286 and #262) is **Proposed**
 - Date: 2026-11-23
 - Decided by: Ryan, 2026-11-23 (in the project chat; drafted by AI for #120)
 
@@ -231,6 +231,80 @@ flowchart TD
    **no batching window and no 10-minute gap**, since a review is already one batch; the per-member and total caps
    still apply, and a member who left the studio is dropped. The email links to the project page (sign-in needed).
 
+### Version emails (#286, #262): Proposed
+9. **A new version emails the studio (#286).** An `after insert` trigger on `mix_versions` (definer,
+   `search_path = ''`) adds one **`version_uploaded`** row per member of the project's studio, **except the member who
+   uploaded it** (`created_by`, the same rule as a recorded review in point 8). It adds none when the project is
+   archived (#136). The row names the project and the version (`version_id`, FK `on delete cascade`, so a version
+   deleted before the email goes takes its line with it). The trigger runs when `finishUpload` inserts the row, that
+   is when the file has reached storage, so a cancelled or failed upload never emails anyone. A track's first version
+   counts: the email says "new track" instead of "v1". Making an older version current (#90), renaming a version (#131),
+   reordering and deleting send nothing.
+   **Grouping: one email per recipient and project.** Uploading an album is several versions over several minutes, so
+   claim holds a recipient and project **until no new version has arrived for 10 minutes** (the newest sendable row is
+   10 minutes old), **or an hour after the first one**, whichever comes first, then sends one email listing every
+   track. This differs from comments (point 3), whose window opens at the first comment: a long album upload would
+   otherwise be cut into two emails. The 10-minute gap since the last email to that recipient and project still
+   applies. Claim drops rows whose project was archived meanwhile, whose recipient left the studio, or that are about
+   a version that is no longer the track's current one (a newer upload in the same window replaces it in the list:
+   the email names the newest). Caps unchanged: 20 a day per recipient, 50 a day in total.
+   **Content:** the project title, and for each track its title, the version's number and name, who uploaded it (display
+   name) and the time; a link to the project page with that track selected (`/projects/{id}?song=`), which needs the
+   engineer's sign-in. No audio or share links, as point 6.
+10. **A new version emails a client who asked for it (#262).** Clients are anonymous (ADR 0005), so Mixdown only
+    has an address a client chooses to give.
+    - **Asked on the review link, optional.** "Email me when there's a new version" with one address field. Nothing
+      else on the link depends on it, and it can be changed or turned off on the link at any time.
+    - **Stored on the client's grant.** `project_access` gets `notify_email` (nullable, trimmed, at most 254
+      characters, a basic `x@y.z` check), `notify_since` and `notify_token` (a random uuid for the unsubscribe link).
+      Clients set and clear only their own through a definer function (`set_version_email(project_id, email)`, which
+      also makes a fresh token), never by a direct write. Members can read the addresses on their projects' grants
+      (the existing `project_access` read policy), because the studio should know who gets its emails; the share card
+      shows them, each with a Remove. A client never sees another client's address.
+    - **Removed** when the client turns it off, clicks the unsubscribe link, the studio removes it, or the link is
+      revoked (a trigger on `share_links` clears the addresses on that link's grants in the same transaction, so a
+      revoked link never emails anyone). Deleting the project removes the grants and so the addresses.
+    - **No confirmation email** (Ryan to decide, see the PR). Anyone holding the link could type someone else's
+      address, but the link is already a secret the studio hands out, the only emails are new versions from that
+      studio, each one carries a one-click unsubscribe, and the caps bound the volume. Revisit with the public
+      beta (#146), where a confirmation email may be required.
+    - **The same trigger** as point 9 adds one `version_uploaded` row per opted-in grant on a live link
+      (`recipient_access` = the grant, by `project_id` and `user_id`, FK `on delete cascade`; exactly one of
+      `recipient_user_id` and the grant is set, by check). Grouping, window, gap and drops are the same as point 9,
+      plus: claim drops rows whose grant lost its address or its live link. The address is read **at send time**, so an
+      unsubscribe or a change before the email goes takes effect. Per-recipient caps count by address.
+    - **Content:** the project title (and studio name, #80), the tracks with a new version (title, number and name; no
+      uploader name), and a link to the **review link** (`/s/{token}` of the live link), since that is the only way a
+      client gets in. The client already holds it, so the email gives nothing new; forwarding the email is like
+      forwarding the link today. No audio links.
+    - **Unsubscribe.** Each client email has an unsubscribe link (`/unsubscribe/{notify_token}`), which clears that
+      grant's address with no sign-in, plus `List-Unsubscribe` and `List-Unsubscribe-Post` headers so mail apps
+      show their own one-click button. A random stored token replaces point 7's HMAC shape for this kind: nothing new to
+      sign or rotate, and the token dies with the address. Members' emails get unsubscribe with #79.
+    - **Terms and privacy (#222)** say what is stored, why, and how it is removed, in the same PR as #262's build.
+11. **Who is emailed about what.** One table, kept current with every new kind (Ryan, #186):
+
+    | Action | Studio members | Clients who gave an address |
+    |---|---|---|
+    | A client comments (#116) | Every member | No |
+    | A client submits a review, or a member records one (#171, #178) | Every member except the recorder | No |
+    | A review approves the last track (#171) | Every member | No |
+    | An approval is withdrawn (#349, later) | To be decided in #349 | No |
+    | A member uploads a version (#286, #262) | Every member except the uploader | Yes, on a live link |
+    | A member comments or replies (#266, later) | No | To be decided in #266 |
+
+    **Switches.** Until notification preferences (#186, #79), the only switch is the client's own (turn it off on the
+    link, or unsubscribe). Per-member switches by type and by project, and a studio switch per link ("don't email
+    new versions to this link", #230's left-out option), come with #186, which decides where each switch lives.
+
+    **Tests (version emails).** pgTAP: an upload adds one row per other member and per opted-in grant on a live link,
+    none for the uploader, non-members, a client without an address or on a revoked link, or an archived project;
+    claim holds a project while versions keep arriving, sends one email after 10 quiet minutes and at most an hour
+    after the first, drops a superseded version and a grant that lost its address; a client can set and clear only
+    their own address; revoking a link clears its addresses. E2E against Mailpit: uploading two tracks emails the
+    other member once, naming both; a client who opted in gets one email with the review link, and its unsubscribe
+    link stops the next one.
+
 ## Alternatives considered
 - **Send directly in the Route Handler's `after()`** without an outbox: simplest, but the anonymous client's session
   can't read members' emails, so it would need the service-role key; a lost send is lost for good; and it can't
@@ -264,6 +338,9 @@ flowchart TD
   notifications move to a separate Resend account (its own quota) or the account moves to the paid tier; #146's
   checklist tracks it. Many studios at once would need the paid tier or #79's digest either way.
 - Every new email kind is a trigger (or a definer function) adding outbox rows plus a template; nothing else changes.
+- Version emails (points 9 and 10) cost nothing new: same Resend account and caps. An album upload to a studio of three
+  with three opted-in clients is six emails. Client addresses are the first personal data Mixdown keeps about
+  clients, so #262 updates the terms and privacy page (#222).
 
 ## Changelog
 | Date | Change | Why |
@@ -299,3 +376,4 @@ flowchart TD
 | 2026-11-25 | Approval emails become one per submitted review (`review_submitted`) plus one `project_approved`, not one per song action; #171 adds the outbox columns they need in an amendment. | ADR 0020 moved to submitted reviews (Ryan); Claude review on PR #225. |
 | 2026-11-27 | Built (#171): `review_submitted` and `project_approved` rows with `project_id` / `submission_id` (comment rows keep `song_id`), a deferred trigger on `review_submissions`, `project_approval_mail` for once per transition (a withdrawal resets it), no window or gap for review rows, no review email to the member who recorded it; point 8. | Approved #171 mockups (Ryan, 2026-11-27). |
 | 2026-11-27 | Only a review with an approval can send "all approved"; tracks with no mix don't count (as `projectStatus`); a withdrawal resets the sent state only if it leaves a track unapproved; per-project lock in the trigger; the completing review's change requests go in the "all approved" email. | Claude review on PR #256 (3 medium, 1 low). |
+| 2026-12-02 | Proposed: version emails. `version_uploaded` to members except the uploader (#286), grouped per recipient and project until 10 quiet minutes or an hour; optional client address on the review link, stored on the grant, unsubscribe by stored token, no confirmation email (#262); the who-gets-what table. | Sprint 9 kickoff: #286 and #262 share one amendment, accepted before their mockups; Ryan's notification map ask on #186. |
