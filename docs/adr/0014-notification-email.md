@@ -266,11 +266,16 @@ flowchart TD
       `unsubscribe_version_email(token)` (`anon` and `authenticated`, no session needed) clears the address whose
       token matches exactly, and a wrong token changes nothing.
       **One address is one subscription per project.** Each device that opens the link is its own anonymous user with
-      its own grant, so one person can hold the same address on several grants. Turning it off, unsubscribing and the
-      studio's Remove clear it on every grant of the project with that address (case-insensitive); the cap counts
-      different addresses; claim sends one email per address and project, dropping another grant's rows that an email
-      to the same address since their first row already covered. A link holder who types someone else's address and
-      then turns it off clears it for that person too; they can add it again, and the link is already a secret.
+      its own grant, so one person can hold the same address on several grants. Unsubscribing (which proves the
+      mailbox) and the studio's Remove clear it on every grant of the project with that address (case-insensitive);
+      turning it off on the review link clears only that device's grant, so typing someone else's address can't stop
+      their emails. The cap counts different addresses. Claim sends one email per address and project: another grant's
+      rows with the same address wait (the gap) while that email is in flight, and are dropped once it was sent if they
+      were queued before it; a failed send leaves them to go as usual.
+      Accepted: at the cap, setting an address succeeds only if it's already one of the 5, so a link holder could test
+      whether a guessed address is subscribed; and a client opening the link on a second device at the cap sees the
+      limit message, not the field, though their own address would be accepted. Both need a full project and a
+      link holder; revisit with #186.
       Two read-only definer functions serve the pages: `version_email_status(project_id)` gives the caller their own
       address and whether the project is at its cap (no row without a live grant), and
       `version_email_by_token(token)` gives the unsubscribe page the project title and address (no row for an unknown
@@ -418,3 +423,4 @@ flowchart TD
 | 2026-12-02 | Version email: no upload time (RG, a departure from mockup 286-email); claim drops only a version a newer upload replaced, not one that stopped being current; a version group is never split by the claim's row limit. | Building #286, Claude review on PR #387. |
 | 2026-12-02 | Client emails built (#262): read functions `version_email_status` and `version_email_by_token` for the review and unsubscribe pages, `MX429` for the cap, no upload time in the client email (as point 9). | Building #262. |
 | 2026-12-02 | One address is one subscription per project: off, unsubscribe and Remove clear it on every grant with it, the cap counts different addresses, claim sends one email per address and project; `email_sends` keeps a hash of a client's address, not the address; addresses can't contain `<>,;"()`. | Claude review on PR #388 (one medium, two lows). |
+| 2026-12-02 | Turning it off on the link clears only that grant (unsubscribe and Remove still clear every grant with the address); another grant's rows wait while the same address's email is in flight and are dropped only once it was sent and only if queued before it. Accepted: the at-cap address oracle and the second-device opt-in hidden at the cap. | Second Claude review on PR #388 (three lows). |

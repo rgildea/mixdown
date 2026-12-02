@@ -5,8 +5,8 @@
 --   notify_since, and notify_token (a random uuid for the unsubscribe link). No direct writes: definer functions set,
 --   remove and unsubscribe. At most 5 different addresses per project on live grants, counted under a per-project lock.
 --   One person can hold several grants (each device that opens the link is its own anonymous user), so an address is
---   one subscription per project: turning it off, unsubscribing or a studio Remove clears it on every grant there, and
---   claim sends one email per address and project.
+--   one subscription per project: unsubscribing or a studio Remove clears it on every grant there (turning it off on
+--   the review link clears only the caller's own grant), and claim sends one email per address and project.
 -- * Removed when the client turns it off or unsubscribes, a studio member removes it, the link is revoked (trigger), or
 --   redeem_share_link moves the grant to another link. A link that expires keeps its addresses but sends nothing.
 -- * The same upload trigger as #286 adds one version_uploaded row per opted-in grant on a live link
@@ -58,10 +58,10 @@ begin
     raise exception 'Sign in required' using errcode = '42501';
   end if;
   if v is null then
-    -- Off for this address on the project: also on the caller's other grants with it (their other devices).
+    -- Only the caller's own grant: typing someone's address and turning it off mustn't stop their emails. The
+    -- unsubscribe link (which proves the mailbox) and the studio's Remove clear it everywhere.
     update public.project_access set notify_email = null, notify_since = null, notify_token = null
-    where project_id = p_project_id and lower(notify_email) = (
-      select lower(a.notify_email) from public.project_access a where a.project_id = p_project_id and a.user_id = uid);
+    where project_id = p_project_id and user_id = uid;
     return null;
   end if;
   if char_length(v) > 254 or v !~ '^[^@[:space:]<>,;"()]+@[^@[:space:]<>,;"()]+\.[^@[:space:]<>,;"()]+$' then
@@ -88,7 +88,7 @@ $$;
 revoke all on function public.set_version_email(uuid, text) from public, anon;
 grant execute on function public.set_version_email(uuid, text) to authenticated;
 comment on function public.set_version_email(uuid, text) is
-  'API: a client sets (live grant, valid address, under the project''s cap of 5 different addresses, fresh token) or clears (always; on every grant of the project with that address) their own new-version email address. 22023 bad address, 42501 no live grant, MX429 cap. ADR 0014 point 10, #262. See docs/database.md.';
+  'API: a client sets (live grant, valid address, under the project''s cap of 5 different addresses, fresh token) or clears (always; their own grant only) their own new-version email address. 22023 bad address, 42501 no live grant, MX429 cap. ADR 0014 point 10, #262. See docs/database.md.';
 
 -- What the review page needs: the caller's own address, and whether the project is at its cap without them. No row
 -- without a live grant.
@@ -275,6 +275,7 @@ declare
   v_client_left int;
   v_to       text;  -- a client's address, read now (#262)
   v_key      text;  -- what email_sends keeps for it: sha256 of the lower-case address, never the address
+  v_covered  timestamptz;  -- when another grant's sent email to the same address went
   v_unsub    uuid;
   v_review   text;  -- the live link's token
   v_rows_left  int := greatest(coalesce(p_limit, 0), 0);
@@ -366,14 +367,26 @@ begin
         and l.revoked_at is null and (l.expires_at is null or l.expires_at > now());
       continue when v_to is null;
       v_key := 'sha256:' || encode(sha256(convert_to(lower(v_to), 'UTF8')), 'hex');
-      -- One email per address and project: when this address already got (or is getting) an email about this project
-      -- through another grant (the client's other device) since this group's first row, it covered these versions.
-      if exists (select 1 from private.email_sends e
-                 where e.kind = 'version_uploaded' and e.project_id = g.project_id and e.recipient_email = v_key
-                   and e.sent_at >= g.oldest) then
+      -- One email per address and project. Another grant's email to this address (the client's other device) since
+      -- this group's first row: once it was sent (its rows marked sent), it covered this grant's rows queued before it,
+      -- which are dropped. While it's in flight, the gap below (by address) holds this group; a failed or released send
+      -- deletes its email_sends entry, so this group then goes as usual.
+      select max(x.sent_at) filter (where x.confirmed)
+      into v_covered
+      from (
+        select e.sent_at, exists (
+          select 1 from private.email_outbox o2
+          where o2.claim_id = e.claim_id and o2.kind = 'version_uploaded' and o2.project_id = g.project_id
+            and o2.recipient_access_user_id is not null and o2.recipient_access_user_id <> g.recipient_access_user_id
+            and o2.sent_at is not null and o2.last_error is null) as confirmed
+        from private.email_sends e
+        where e.kind = 'version_uploaded' and e.project_id = g.project_id and e.recipient_email = v_key
+          and e.sent_at >= g.oldest
+      ) x;
+      if v_covered is not null then
         update private.email_outbox o set sent_at = now(), last_error = 'sent to the same address from another grant'
         where o.sent_at is null and o.kind = 'version_uploaded' and o.project_id = g.project_id
-          and o.recipient_access_user_id = g.recipient_access_user_id
+          and o.recipient_access_user_id = g.recipient_access_user_id and o.created_at <= v_covered
           and (o.claimed_until is null or o.claimed_until < now());
         continue;
       end if;

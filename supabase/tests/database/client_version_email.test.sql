@@ -2,7 +2,7 @@
 -- A pgTAP file is one transaction, so now() never moves: the tests backdate rows instead of waiting.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(66);
+select plan(71);
 
 delete from vault.secrets where name in ('email_worker_key', 'email_drain_url');
 select vault.create_secret('test-key', 'email_worker_key');
@@ -231,9 +231,27 @@ reset role;
 select pg_temp.reset();
 select pg_temp.upload();
 select pg_temp.backdate(11);
-select is(jsonb_array_length(pg_temp.clients(pg_temp.claim())), 1, 'one email per address and project, not one per grant…');
+create temp table r3 as select pg_temp.clients(pg_temp.claim()) as res;
+select is(jsonb_array_length((select res from r3)), 1, 'one email per address and project, not one per grant…');
+select is(pg_temp.clients(pg_temp.claim()), '[]'::jsonb, '…the other grant waits while that email is in flight');
+-- That send fails: the other grant's row isn't lost, it goes instead.
+select public.email_mark_failed('test-key', (res->0->>'claim_id')::uuid,
+  array(select jsonb_array_elements_text(res->0->'outbox_ids'))::uuid[], (res->0->>'send_id')::uuid, 'smtp down') from r3;
+create temp table r4 as select pg_temp.clients(pg_temp.claim()) as res;
+select is(jsonb_array_length((select res from r4)), 1, 'if it fails, the other grant''s email goes instead');
+select isnt((select res->0->>'unsubscribe_token' from r4), (select res->0->>'unsubscribe_token' from r3), '…through the other grant');
+-- Once that one is marked sent, the first grant's retry is covered and dropped, not sent twice.
+select public.email_mark_sent('test-key', (res->0->>'claim_id')::uuid,
+  array(select jsonb_array_elements_text(res->0->'outbox_ids'))::uuid[]) from r4;
+update private.email_outbox set next_attempt_at = null, created_at = now() - interval '2 hours' where sent_at is null;
+-- …and a row of that grant queued after the email went (due with it, by the one-hour limit).
+insert into private.email_outbox (kind, recipient_access_user_id, project_id, version_id, created_at)
+  select kind, recipient_access_user_id, project_id, version_id, now() + interval '1 second'
+  from private.email_outbox where recipient_access_user_id is not null and sent_at is null;
+select is(pg_temp.clients(pg_temp.claim()), '[]'::jsonb, 'once one email to the address is sent, the other grant sends none…');
 select is((select count(*)::int from private.email_outbox where recipient_access_user_id is not null
-           and last_error = 'sent to the same address from another grant'), 1, '…the other grant''s row is dropped as sent');
+           and last_error = 'sent to the same address from another grant'), 1, '…its row is dropped as covered…');
+select is(pg_temp.client_rows(), 1, '…but not a row queued after that email');
 create temp table tok1 as select notify_token as t from public.project_access where user_id = pg_temp.c(1);
 grant select on tok1 to anon;
 set local role anon;
@@ -246,7 +264,7 @@ select pg_temp.login_as(pg_temp.c(7));
 select public.set_version_email('70000000-0000-0000-0000-000000000001', 'c1@example.test');
 select is(public.set_version_email('70000000-0000-0000-0000-000000000001', ''), null, 'turning it off on one device…');
 reset role;
-select is(array[pg_temp.addr(1), pg_temp.addr(7)], array[null, null]::text[], '…turns it off on the other');
+select is(array[pg_temp.addr(1), pg_temp.addr(7)], array['c1@example.test', null], '…turns it off on that device only (typing someone''s address can''t stop their emails)');
 select pg_temp.login_as(pg_temp.c(1));
 select public.set_version_email('70000000-0000-0000-0000-000000000001', 'c1@example.test');
 select pg_temp.login_as(pg_temp.c(7));
