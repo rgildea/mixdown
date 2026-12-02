@@ -1,6 +1,6 @@
 # 0014. Notification email: an outbox in Postgres, sent over SMTP by the Next.js server
 
-- Status: Accepted; the version emails amendment (points 9 to 11, #286 and #262) is **Proposed**
+- Status: Accepted (version emails amendment, points 9 to 11, accepted 2026-12-02)
 - Date: 2026-11-23
 - Decided by: Ryan, 2026-11-23 (in the project chat; drafted by AI for #120)
 
@@ -231,7 +231,7 @@ flowchart TD
    **no batching window and no 10-minute gap**, since a review is already one batch; the per-member and total caps
    still apply, and a member who left the studio is dropped. The email links to the project page (sign-in needed).
 
-### Version emails (#286, #262): Proposed
+### Version emails (#286, #262)
 9. **A new version emails the studio (#286).** An `after insert` trigger on `mix_versions` (definer,
    `search_path = ''`) adds one **`version_uploaded`** row per member of the project's studio, **except the member who
    uploaded it** (`created_by`, the same rule as a recorded review in point 8). It adds none when the project is
@@ -275,7 +275,7 @@ flowchart TD
       address too, so a new link starts again (as #230's settings). A link that **expires** keeps its addresses
       unsent (claim drops rows whose grant has no live link) until the studio revokes it or makes a new link, or the
       client unsubscribes; the privacy text says so. Deleting the project removes the grants and so the addresses.
-    - **No confirmation email** (Ryan to decide, see the PR). Anyone holding the link could type someone else's
+    - **No confirmation email** (Ryan, 2026-12-02). Anyone holding the link could type someone else's
       address, but the link is already a secret the studio hands out, the only emails are new versions from that
       studio, each one carries a one-click unsubscribe, and the caps bound the volume. Revisit with the public
       beta (#146), where a confirmation email may be required.
@@ -401,3 +401,4 @@ flowchart TD
 | 2026-12-02 | Proposed: version emails. `version_uploaded` to members except the uploader (#286), grouped per recipient and project until 10 quiet minutes or an hour; optional client address on the review link, stored on the grant, unsubscribe by stored token, no confirmation email (#262); the who-gets-what table. | Sprint 9 kickoff: #286 and #262 share one amendment, accepted before their mockups; Ryan's notification map ask on #186. PR #385. |
 | 2026-12-02 | Client addresses: at most 5 per project, a sub-budget of 20 of the 50 a day, named definer functions (set, studio remove, unsubscribe by token), set needs a live grant, redeem to a new link clears it, expired links keep addresses unsent, unsubscribe clears only on POST. | Claude review on PR #385. |
 | 2026-12-02 | `set_version_email` counts under a per-project lock; unsubscribe page (Server Action) and one-click Route Handler at separate URLs; tests cover the one-click route. | Second and third Claude reviews on PR #385 (three lows). |
+| 2026-12-02 | Version emails amendment Accepted, including no confirmation email for a client's address until the public beta (#146). | Ryan, in the project chat. PR #385. |
