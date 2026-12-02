@@ -265,9 +265,14 @@ flowchart TD
       project's studio (`private.is_project_member`) and does nothing for anyone else;
       `unsubscribe_version_email(token)` (`anon` and `authenticated`, no session needed) clears only the grant whose
       token matches exactly, and a wrong token changes nothing.
+      Two read-only definer functions serve the pages: `version_email_status(project_id)` gives the caller their own
+      address and whether the project is at its cap (no row without a live grant), and
+      `version_email_by_token(token)` gives the unsubscribe page the project title and address (no row for an unknown
+      or used token).
       **At most 5 addresses per project** (on live grants), enforced in `set_version_email` after a per-project
       `pg_advisory_xact_lock` (as point 8), so two opt-ins at once can't both pass the count, and one link holder
-      can't attach dozens of addresses with fresh anonymous sessions. Members can read the addresses on their projects' grants
+      can't attach dozens of addresses with fresh anonymous sessions. The 6th is refused with SQLSTATE `MX429`, which
+      the route turns into "This project has reached its limit for email updates." Members can read the addresses on their projects' grants
       (the existing `project_access` read policy), because the studio should know who gets its emails; the share card
       shows them, each with a Remove. A client never sees another client's address.
     - **Removed** when the client turns it off, clicks the unsubscribe link, the studio removes it, or the link is
@@ -288,7 +293,7 @@ flowchart TD
       **Client emails get a sub-budget:** at most 20 of the total cap of 50 a day go to client addresses, so client
       version emails can never starve the studio's own comment and review emails (the core loop).
     - **Content:** the project title (and studio name, #80), the tracks with a new version (title, number and name; no
-      uploader name), and a link to the **review link** (`/s/{token}` of the live link), since that is the only way a
+      uploader name and no time, as point 9), and a link to the **review link** (`/s/{token}` of the live link), since that is the only way a
       client gets in. The client already holds it, so the email gives nothing new; forwarding the email is like
       forwarding the link today. No audio links.
     - **Unsubscribe.** Each client email has an unsubscribe link (`/unsubscribe/{notify_token}`): a **page** whose GET
@@ -404,3 +409,4 @@ flowchart TD
 | 2026-12-02 | `set_version_email` counts under a per-project lock; unsubscribe page (Server Action) and one-click Route Handler at separate URLs; tests cover the one-click route. | Second and third Claude reviews on PR #385 (three lows). |
 | 2026-12-02 | Version emails amendment Accepted, including no confirmation email for a client's address until the public beta (#146). | Ryan, in the project chat. PR #385. |
 | 2026-12-02 | Version email: no upload time (RG, a departure from mockup 286-email); claim drops only a version a newer upload replaced, not one that stopped being current; a version group is never split by the claim's row limit. | Building #286, Claude review on PR #387. |
+| 2026-12-02 | Client emails built (#262): read functions `version_email_status` and `version_email_by_token` for the review and unsubscribe pages, `MX429` for the cap, no upload time in the client email (as point 9). | Building #262. |

@@ -8,7 +8,7 @@ import { isUuid } from "@/lib/comment-rules";
 
 export type UnsubscribeState = { done: boolean; error: string | null };
 
-export async function unsubscribe(token: string, _prev: UnsubscribeState): Promise<UnsubscribeState> {
+export async function unsubscribe(token: string): Promise<UnsubscribeState> {
   if (!isUuid(token)) return { done: false, error: "This unsubscribe link no longer works." };
   const supabase = await createClient();
   const { error } = await supabase.rpc("unsubscribe_version_email", { p_token: token });

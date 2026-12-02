@@ -107,3 +107,18 @@ export async function setClientsCanComment(projectId: string, linkId: unknown, o
   revalidatePath(`/projects/${own.projectId}`);
   return { ok: true };
 }
+
+/** Removes one client's new-version email address (#262, mockup 262-share; no confirm: the client can add it again). */
+export async function removeVersionEmail(projectId: string, userId: string): Promise<Result> {
+  if (!isUuid(userId)) return { ok: false, error: "Address not found." };
+  const own = await ownProject(projectId);
+  if (!own) return { ok: false, error: "Project not found." };
+  // remove_version_email checks membership again in the database and returns false for anyone else.
+  const { data, error } = await own.supabase.rpc("remove_version_email", { p_project_id: own.projectId, p_user_id: userId });
+  if (error) {
+    console.error("removeVersionEmail:", error.code, error.message);
+    return { ok: false, error: "Couldn't remove the address. Try again." };
+  }
+  revalidatePath(`/projects/${own.projectId}`);
+  return data ? { ok: true } : { ok: false, error: "Address not found." };
+}

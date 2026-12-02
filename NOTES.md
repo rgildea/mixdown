@@ -2307,3 +2307,21 @@ pass 1 (#80, #230, #102, #235, #92) with the ADR and deep dives alongside, #80, 
   reader's time zone; the mail app shows when it arrived). Mock and PNGs updated. Also wrote down the #262 rule that B
   hides at the 5-address cap, as A does (review low on #386).
 - **Not verified:** a real Resend send on production, and how Gmail and Apple Mail render the version email.
+
+### #262 Email clients about new versions (2026-12-02)
+- **Asked (RG, Sprint 9):** let a client give an address on the review link and get an email when there's a new
+  version (ADR 0014 point 10, amended in PR #385; approved mockups 262-* in `docs/specs/362-version-emails/`, "A and B").
+- **Built:** migration `20261202020000_client_version_email` (prod migration on merge). `project_access` gets
+  `notify_email`, `notify_since`, `notify_token`; definer functions set, read, remove and unsubscribe (at most 5 per
+  project, `MX429`); revoking a link or redeeming a new one clears the address; the version trigger queues client rows,
+  and claim reads the address at send time, drops rows that lost it or their live link, and keeps client emails to 20
+  of the 50 a day. Review page: card A under the review, prompt B after a review is sent; the studio's share card lists
+  the addresses with Remove. Email with `List-Unsubscribe` one-click; `/unsubscribe/{token}` page (button, not GET) and
+  `/api/unsubscribe/{token}` (POST only). Terms text updated (version beta-2).
+- **Tests:** `client_version_email.test.sql` (48, each rule checked to fail when loosened); unit tests for the address
+  rule and the client template; serial E2E: opt-in, one email with the review link, GET changes nothing, one-click POST
+  without cookies clears it; B after a review, studio Remove, the page's Unsubscribe button, Turn off.
+- **AI got wrong:** named a returned column `full` (a reserved word); the E2E first forgot the review link's Listen
+  gate.
+- **Not verified:** a real Resend send on production, Gmail's and Apple Mail's own unsubscribe buttons, and the
+  preview deployment.

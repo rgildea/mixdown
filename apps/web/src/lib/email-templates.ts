@@ -5,6 +5,7 @@
 import { formatTimecode } from "./comment-rules";
 import { trackNumber } from "./project-rules";
 import { arrivedPhrase } from "./review-rules";
+import { senderName } from "./version-email-rules";
 
 export const MAX_EMAIL_BODY = 500;
 
@@ -474,8 +475,7 @@ export function renderVersionEmail(group: Pick<EmailGroup, "project_title" | "st
   return { subject, text, html };
 }
 
-/** "Northside Studio", or "your engineer" when the studio has no name (#80). */
-const senderOf = (studio: string | null) => studio ?? "your engineer";
+const senderOf = senderName;
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** "New mixes of Night drive from Northside Studio", or "New mix of Headlights from …" for one version. */

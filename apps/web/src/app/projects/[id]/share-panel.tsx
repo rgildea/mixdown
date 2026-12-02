@@ -3,7 +3,11 @@
 import { useId, useState, useTransition } from "react";
 import { Button, Card, ErrorText, Input, Switch } from "@/components/ui";
 import { CLIENT_MESSAGE_MAX } from "@/lib/link-rules";
-import { createShareLink, revokeShareLink, saveClientMessage, setClientsCanComment } from "./share-actions";
+import { LocalDate } from "@/components/local-date";
+import { createShareLink, removeVersionEmail, revokeShareLink, saveClientMessage, setClientsCanComment } from "./share-actions";
+
+/** A client's new-version email address on this project's live link (#262). */
+export type VersionEmailRow = { userId: string; email: string; since: string };
 
 // The project's one share link (#20): it covers every track, including ones added later. Its settings (#230, mockup A)
 // sit under a line once the link exists: the message to the client and the Comments switch. Each link has its own: a
@@ -15,9 +19,12 @@ export function SharePanel({
   linkId,
   message,
   clientsCanComment,
+  versionEmails,
 }: {
   projectId: string;
   projectTitle: string;
+  /** Clients' addresses for new-version emails (#262), oldest first. */
+  versionEmails: VersionEmailRow[];
   url: string | null;
   /** The active link's id: its settings are saved to this link only. */
   linkId: string | null;
@@ -84,6 +91,7 @@ export function SharePanel({
               Revoke
             </Button>
           </div>
+          <VersionEmails projectId={projectId} rows={versionEmails} />
           {/* Keyed by the link: a new link starts from its own (empty) settings, not the old link's draft. */}
           <LinkSettings key={linkId} projectId={projectId} linkId={linkId} message={message} clientsCanComment={clientsCanComment} />
         </>
@@ -95,6 +103,63 @@ export function SharePanel({
 
       {error && <ErrorText>{error}</ErrorText>}
     </Card>
+  );
+}
+
+// Who gets new-version emails (#262, mockup 262-share): under the link, before the message. Each address with when it
+// was added and a Remove (no confirm: the client can add it again). Revoking the link clears them in the database.
+function VersionEmails({ projectId, rows }: { projectId: string; rows: VersionEmailRow[] }) {
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <>
+      <div className="-mx-4 mt-1 border-t border-line" />
+      <section aria-label="New-version emails" className="flex flex-col gap-2">
+        <div>
+          <h3 className="text-sm font-medium">New-version emails</h3>
+          <p className="text-sm text-subtle">
+            {rows.length
+              ? "Clients can ask for an email when you upload a new version. These addresses get one, grouped per project."
+              : "No client has asked for new-version emails yet."}
+          </p>
+        </div>
+        {rows.length > 0 && (
+          <ul className="flex flex-col gap-1">
+            {rows.map((r) => (
+              <li key={r.userId} className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+                <span className="min-w-0 break-all">
+                  <span className="font-mono">{r.email}</span>{" "}
+                  <span className="text-subtle">
+                    since <LocalDate iso={r.since} format="day" />
+                  </span>
+                </span>
+                <Button
+                  variant="danger-link"
+                  size="sm"
+                  disabled={pending}
+                  aria-label={`Remove ${r.email}`}
+                  onClick={() =>
+                    start(async () => {
+                      setError(null);
+                      try {
+                        const res = await removeVersionEmail(projectId, r.userId);
+                        if (!res.ok) setError(res.error);
+                      } catch {
+                        setError("Couldn't reach the server. Try again.");
+                      }
+                    })
+                  }
+                >
+                  Remove
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="text-xs text-subtle">Revoking the link removes these addresses. At most 5 per project.</p>
+        {error && <ErrorText>{error}</ErrorText>}
+      </section>
+    </>
   );
 }
 
