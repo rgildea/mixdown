@@ -54,6 +54,9 @@ create function pg_temp.done() returns void language sql as $$
   update private.email_outbox set sent_at = now() where sent_at is null $$;
 create function pg_temp.claim() returns jsonb language sql as $$ select public.email_claim_batch('test-key', 50) $$;
 
+-- The fixture's versions queued new-version emails for the other member (#286, tested in version_email.test.sql).
+delete from private.email_outbox where kind = 'version_uploaded';
+
 -- 1. Carol's review: approve Headlights, request changes on Overpass, where she left a comment (#292). Overpass v1 has
 -- two open comments (Carol's and K.'s, an anonymous user's without an account) and one resolved one.
 insert into public.comments (song_id, version_id, at_ms, body, author_user_id, author_name, resolved_at, resolved_by_name) values

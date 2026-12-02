@@ -65,6 +65,9 @@ create function pg_temp.sent(n int, uid uuid, ago interval default interval '1 h
   insert into private.email_sends (kind, recipient_user_id, song_id, claim_id, sent_at)
   select 'client_commented', uid, gen_random_uuid(), gen_random_uuid(), now() - ago from generate_series(1, n) $$;
 
+-- The fixture's versions queued new-version emails for the other member (#286, tested in version_email.test.sql).
+delete from private.email_outbox where kind = 'version_uploaded';
+
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select public.redeem_share_link('tok-mail-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
 reset role;

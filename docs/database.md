@@ -41,6 +41,7 @@ In the order they fire on each table. "Definer" = `security definer`; "invoker" 
 | `mix_versions_claim_number` | `mix_versions` · before insert, each row | `private.claim_version_number()` (definer) | Refuses a non-member (42501) before anything else; locks the song; refuses any `version_number` but the song's counter (23505); refuses an AIFF playback copy key outside the version's own folder, `{workspace}/{song}/v{n}-{uuid}.play.flac`, or a new AIFF without its `source_sample_format` (23514); bumps `songs.next_version_number`; sets `position` to the song's highest + 1 (new uploads go on top of the picker). | ADR 0016, #138; position from #248, `20261128060000_reorder_versions`; copy key from ADR 0021, #305, `20261130010000_aiff_playback_copies`; source format from #227, `20261130020000_aiff_source_format` |
 | `mix_versions_default_name` | `mix_versions` · before insert, each row | `private.default_version_name()` (invoker) | If the insert sent a blank name, names the version from its file: last extension stripped, trimmed (JavaScript's `trim()` whitespace), cut to 200 characters, `v{n}` if nothing is left. The upload already sends a name by the same rule (`versionNameFromFile`). Runs after `mix_versions_claim_number` (alphabetical), so `version_number` is set. | ADR 0016, #131, `20261128080000_version_names` |
 | `mix_versions_make_current` | `mix_versions` · after insert, each row | `private.make_new_version_current()` (invoker) | Sets `songs.current_version_id` to the new version. | #90, `20261122190000_current_version`; simplified by #138 |
+| `mix_versions_enqueue_email` | `mix_versions` · after insert, each row | `private.enqueue_version_email()` (definer) | A new version adds one `version_uploaded` row per member of the project's studio to `private.email_outbox`, except the uploader (`created_by`). None for an archived project. | ADR 0014 point 9, #286, `20261202010000_version_email` |
 | `mix_versions_after_delete` | `mix_versions` · after delete, each **statement** (transition table `old_versions`) | `private.after_versions_deleted()` (definer) | Refuses (MX422) deleting a track's last version, unless the song itself is gone (a cascade). If the current version was deleted, makes the highest-numbered remaining version current. | ADR 0016, #138, `20261128030000_delete_version` |
 | `review_actions_file_sha256` | `review_actions` · before insert, each row | `private.review_action_file_sha256()` (invoker) | Copies the version's `mix_versions.sha256` into `file_sha256`, overwriting anything the writer sent. | ADR 0020, #250, `20261127010000_review_file_hash` |
 | `review_actions_forget_approval` | `review_actions` · after insert, each row, `when (new.action = 'withdraw')` | `private.forget_project_approval()` (definer) | If the withdrawal leaves the project not fully approved, deletes its `private.project_approval_mail` row, so the next "all approved" sends a new email. | ADR 0014/0020, #171, `20261128000000_review_email` |
@@ -76,7 +77,7 @@ what refuses deleting a version that has comments or reviews (#138).
 | `delete_version(version_id)` | `authenticated` · **invoker** | Locks the song (needs the songs update right, so non-members find nothing: 42501), deletes the version (through the delete policy and the after-delete trigger) and returns `{workspace_id, song_id, object_key, playback_object_key}` so the route can delete the audio (and an AIFF's FLAC copy) from R2. | `api/mixes/[versionId]` | ADR 0016, #138, `20261128030000_delete_version`; copy key from #305, `20261130010000_aiff_playback_copies` |
 | `reorder_tracks(project_id, song_ids)` | `authenticated` · definer | A member sends the project's full track order. Checks membership before locking the project; refuses a list that isn't exactly the project's tracks (22023); writes `songs.position` 1…n. | `api/projects/[projectId]/order` | ADR 0016, #261, `20261128050000_reorder_tracks` |
 | `reorder_versions(song_id, version_ids)` | `authenticated` · definer | The same for a track's versions, top first: writes `mix_versions.position`. | `api/songs/[songId]/order` | ADR 0016, #248, `20261128060000_reorder_versions` |
-| `email_claim_batch(p_key, p_limit)` | `anon`, `authenticated` · definer; does nothing without the Vault `email_worker_key` | One claim at a time (advisory lock): drops rows whose recipient left the studio, then hands out due emails as JSON groups (comments: one per recipient and song after a 10-minute window and gap; reviews: one per row, at once), within 20 a day per recipient and 50 a day in total, each with a 5-minute lease. | `lib/email.ts` (drain route) | ADR 0014, #116; review kinds from #171, `20261128000000_review_email` |
+| `email_claim_batch(p_key, p_limit)` | `anon`, `authenticated` · definer; does nothing without the Vault `email_worker_key` | One claim at a time (advisory lock): drops rows whose recipient left the studio, then hands out due emails as JSON groups (comments: one per recipient and song after a 10-minute window and gap; reviews: one per row, at once; new versions: one per recipient and project once no version has arrived for 10 minutes, or an hour after the first, with a 10-minute gap, after dropping rows of an archived project or of a version a newer upload of the same track replaced; a group goes whole, waiting for the next claim if the rows left in this one can't hold it), within 20 a day per recipient and 50 a day in total, each with a 5-minute lease. | `lib/email.ts` (drain route) | ADR 0014, #116; review kinds from #171, `20261128000000_review_email`; versions from #286, `20261202010000_version_email` |
 | `email_mark_sent(p_key, p_claim_id, p_ids)` | as above | Marks the claim's rows sent. | `lib/email.ts` | ADR 0014, #116 |
 | `email_mark_failed(p_key, p_claim_id, p_ids, p_send_id, p_error)` | as above | Frees the rows for a retry after 2^attempts minutes and un-counts the send. | `lib/email.ts` | ADR 0014, #116 |
 | `email_release(p_key, p_claim_id, p_ids, p_send_id)` | as above | Gives a claimed group back unsent and uncounted (deadline reached, or nothing left to say). | `lib/email.ts` | ADR 0014, #116 |
@@ -109,6 +110,7 @@ do. Policy helpers are definer so they can read across RLS without recursion.
 | `recorder_label(p_recorded_by, p_member)` | `project_review_status`, `project_approval_record`, `email_review_payload` | Who recorded an action, as the caller may see it: the member's name for members, "the studio" for guests, null when the client acted. | ADR 0020, #178, `record_review` |
 | `project_approved_versions(p_project_id)` | `enqueue_review_email`, `forget_project_approval` | The current version ids when every track with a mix has a live approval, else null. | #171, `review_email` |
 | `email_review_payload(p_submission_id, p_all)` | `email_claim_batch` | The review as the email renders it: verdicts (each with its song id and the reviewed version's open comment count, #292), and for "all approved" every track's approver. | #171, #292; `review_email`, `comments_carry_feedback` |
+| `email_version_payload(p_ids)` | `email_claim_batch` | The versions a version email is about: the newest per track, in project order (numbered as on the project page), with the uploader's display name. | ADR 0014 point 9, #286, `version_email` |
 | `email_key_ok(p_key)` | every `email_*` worker function | Does the key match the Vault secret `email_worker_key`? | ADR 0014, #116, `comment_email` |
 | `email_drain_tick()` | pg_cron | See [Scheduled job](#scheduled-job). | ADR 0014, #116 |
 | Trigger functions | the triggers above | See [Triggers](#triggers). | |
@@ -146,6 +148,7 @@ sequenceDiagram
     Note over DB: BEFORE mix_versions_default_name: blank name → from the file name (else v{n})
     Note over DB: RLS insert policy: member, created_by = caller
     Note over DB: AFTER mix_versions_make_current: songs.current_version_id = new
+    Note over DB: AFTER mix_versions_enqueue_email: outbox row per other studio member (not if archived)
     DB-->>A: ok, or 23505 (retry already saved, or lost the race)
     A-->>B: ok / try again
 ```
@@ -177,7 +180,7 @@ Recording a review for the client (`record_review_for_client`) follows the same 
 Withdrawing an approval (`withdraw_approval`) inserts a `withdraw` action: `review_actions_file_sha256` and
 `review_actions_forget_approval` fire, then the approval cache is recomputed. It sends no email.
 
-### Review (and comment) emails
+### Review, comment and version emails
 
 ```mermaid
 sequenceDiagram
@@ -186,14 +189,14 @@ sequenceDiagram
     participant Cron as pg_cron + pg_net
     participant A as Next.js (drain route, lib/email.ts)
     participant M as SMTP (Resend)
-    Note over DB: comment insert → comments_enqueue_email<br/>review commit → review_submissions_enqueue_email<br/>(rows in private.email_outbox)
+    Note over DB: comment insert → comments_enqueue_email<br/>review commit → review_submissions_enqueue_email<br/>new version → mix_versions_enqueue_email<br/>(rows in private.email_outbox)
     Cron->>Cron: every minute: email_drain_tick()
     Cron->>A: POST /api/email/drain + x-email-worker-key (production only)
     A->>A: key matches EMAIL_WORKER_KEY? else 401
     A-->>Cron: 202 at once, work continues in after()
     A->>DB: rpc email_claim_batch(key) as anon
-    Note over DB: lock, drop ex-members, window, gap,<br/>caps 20/recipient and 50 total per day, 5-min lease
-    DB-->>A: groups with recipient, project, review payload
+    Note over DB: lock, drop ex-members (and stale version rows), window or quiet hold, gap,<br/>caps 20/recipient and 50 total per day, 5-min lease
+    DB-->>A: groups with recipient, project, review or versions payload
     loop each group (until 4 minutes after the claim)
         A->>A: render (email-templates.ts)
         A->>M: send

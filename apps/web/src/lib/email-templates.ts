@@ -40,6 +40,17 @@ export type EmailReview = {
   tracks: EmailTrack[] | null;
 };
 
+/** One track's new version in a version email (#286): the newest per track, numbered as on the project page. */
+export type EmailVersion = {
+  n: number;
+  song_id: string;
+  title: string;
+  version_number: number;
+  name: string;
+  uploader: string;
+  created_at: string;
+};
+
 /**
  * One claimed group from email_claim_batch: one email to one recipient, about one song (client_commented) or one
  * review of a project (review_submitted, project_approved).
@@ -58,6 +69,8 @@ export type EmailGroup = {
   outbox_ids: string[];
   comments: EmailComment[];
   review: EmailReview | null;
+  /** version_uploaded only (#286). */
+  versions?: EmailVersion[] | null;
 };
 
 export type RenderedEmail = { subject: string; text: string; html: string };
@@ -260,8 +273,9 @@ ${x.rows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing=
 
 const memberLine = (studio: string | null) => `You're getting this because you're a member of ${studio ?? "your studio"} on Mixdown.`;
 const noteLabelOf = (r: EmailReview) => (r.recorder ? `${r.display_name}'s note (recorded by ${r.recorder})` : `${r.display_name}'s note`);
-/** A track on the project page, at its comments: `?song=` selects it (#246). */
-export const trackUrl = (projectUrl: string, songId: string) => `${projectUrl}${projectUrl.includes("?") ? "&" : "?"}song=${encodeURIComponent(songId)}#comments`;
+/** A track on the project page (`?song=` selects it, #246), by default at its comments. */
+export const trackUrl = (projectUrl: string, songId: string, fragment: string = "#comments") =>
+  `${projectUrl}${projectUrl.includes("?") ? "&" : "?"}song=${encodeURIComponent(songId)}${fragment}`;
 const openLine = (n: number) => (n === 0 ? "No open comments" : `${n} open ${n === 1 ? "comment" : "comments"}`);
 const detailOf = (v: EmailVerdict, projectUrl: string): Detail | null =>
   v.verdict === "request_changes" ? { text: openLine(v.open_comments), link: { label: `Open ${v.title}`, url: trackUrl(projectUrl, v.song_id) } } : null;
@@ -360,6 +374,74 @@ export function renderProjectApprovedEmail(group: Pick<EmailGroup, "project_titl
         : ""),
     cta: `Open ${project}`,
     url: projectUrl,
+    footer,
+  });
+  return { subject, text, html };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Version emails (#286, ADR 0014 point 9, approved mockup 286-email): one per studio member and project, to everyone
+// but the uploader, once uploads to the project stop for 10 minutes. The link is the project page (sign-in needed).
+
+/** The uploaders in the order they first uploaded: "K.L." or "K.L. and D.M.". */
+export function uploaderNames(versions: Pick<EmailVersion, "uploader" | "created_at">[]): string {
+  return joinNames(versions.toSorted((a, b) => a.created_at.localeCompare(b.created_at)).map((v) => v.uploader));
+}
+
+/** "{project}: 3 new versions from K.L.", or for one, "{project}: K.L. uploaded v4 of Headlights" (a first version:
+ * "{project}: K.L. added a new track, Coastline"). */
+export function versionSubject(project: string, versions: EmailVersion[]): string {
+  if (versions.length === 1) return `${project}: ${oneVersionHeading(versions[0])}`;
+  return `${project}: ${versions.length} new versions from ${uploaderNames(versions)}`;
+}
+
+const oneVersionHeading = (v: EmailVersion) =>
+  v.version_number === 1 ? `${v.uploader} added a new track, ${v.title}` : `${v.uploader} uploaded v${v.version_number} of ${v.title}`;
+/** "v4 · Vocal up", or "v1 · New track" for a track's first version (its name is only the file name). */
+export const versionLabel = (v: Pick<EmailVersion, "version_number" | "name">) =>
+  v.version_number === 1 ? "v1 · New track" : `v${v.version_number} · ${v.name}`;
+
+const versionRow = (v: EmailVersion) =>
+  `<tr><td class="row" style="padding:10px 0;border-top:1px solid ${L.line}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td style="font-size:14px;line-height:20px"><span class="subtle" style="font-family:ui-monospace,Menlo,monospace;color:${L.subtle};margin-right:8px">${trackNumber(v.n - 1)}</span><span class="fg" style="color:${L.fg};font-weight:500">${e(v.title)}</span>&nbsp;<span class="subtle" style="font-family:ui-monospace,Menlo,monospace;font-size:12px;color:${L.subtle}">v${v.version_number}</span>${v.version_number === 1 ? "" : `<span class="muted" style="color:${L.muted};font-size:13px"> · ${e(v.name)}</span>`}</td>
+<td align="right">${v.version_number === 1 ? `<span class="tc" style="background:${L.accentSurface};color:${L.accentText};padding:1px 7px;border-radius:2px;font-size:12px;font-weight:500;white-space:nowrap">New track</span>` : ""}</td></tr></table></td></tr>`;
+
+/** New versions in one project, to a studio member who didn't upload them. `projectUrl` is the project page. */
+export function renderVersionEmail(group: Pick<EmailGroup, "project_title" | "studio"> & { versions: EmailVersion[] }, projectUrl: string): RenderedEmail {
+  const project = group.project_title ?? "Your project";
+  const versions = group.versions.toSorted((a, b) => a.n - b.n);
+  const one = versions.length === 1 ? versions[0] : null;
+  const subject = versionSubject(project, versions);
+  const heading = one ? oneVersionHeading(one) : `${versions.length} new versions in ${project}`;
+  const sub = one ? project : `Uploaded by ${uploaderNames(versions)}`;
+  const url = one ? trackUrl(projectUrl, one.song_id, "") : projectUrl;
+  const cta = `Open ${one ? one.title : project}`;
+  const footer = [
+    memberLine(group.studio),
+    "Email settings are coming. Until then, new versions are emailed to the studio once uploads to a project stop for 10 minutes.",
+  ];
+  const text = [
+    heading,
+    sub,
+    "",
+    ...versions.map((v) => `${trackNumber(v.n - 1)} ${v.title}  ${versionLabel(v)}`),
+    "",
+    `${cta} (sign-in needed):`,
+    url,
+    "",
+    ...footer,
+  ].join("\n");
+  const html = shell({
+    subject,
+    preview: versions.map((v) => `${v.title} v${v.version_number}`).join(", ").slice(0, 120),
+    heading,
+    sub,
+    noteLabel: "",
+    note: null,
+    rows: versions.map(versionRow).join(""),
+    cta,
+    url,
     footer,
   });
   return { subject, text, html };

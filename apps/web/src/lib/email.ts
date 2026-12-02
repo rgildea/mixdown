@@ -9,6 +9,7 @@ import {
   renderClientCommentEmail,
   renderProjectApprovedEmail,
   renderReviewEmail,
+  renderVersionEmail,
   type EmailGroup,
   type RenderedEmail,
 } from "@/lib/email-templates";
@@ -55,8 +56,10 @@ function render(g: EmailGroup): RenderedEmail | null {
   if (g.kind === "client_commented") {
     return g.comments.length ? renderClientCommentEmail(g, `${siteUrl()}/songs/${g.song_id}`) : null;
   }
-  if (!g.review || !g.project_id) return null;
+  if (!g.project_id) return null;
   const url = `${siteUrl()}/projects/${g.project_id}`;
+  if (g.kind === "version_uploaded") return g.versions?.length ? renderVersionEmail({ ...g, versions: g.versions }, url) : null;
+  if (!g.review) return null;
   if (g.kind === "review_submitted") return renderReviewEmail({ ...g, review: g.review }, url);
   if (g.kind === "project_approved") return renderProjectApprovedEmail({ ...g, review: g.review }, url);
   return null;
@@ -101,7 +104,7 @@ export async function drainEmail(limit = 50): Promise<{ sent: number; failed: nu
       if (!g.to) throw new Error("recipient has no email address");
       const mail = render(g);
       if (!mail) {
-        // Nothing to say: every comment in the group was deleted after the claim, or its review is gone.
+        // Nothing to say: every comment in the group was deleted after the claim, its review is gone, or its versions.
         await release(g);
         continue;
       }
