@@ -375,10 +375,13 @@ begin
         and (o.claimed_until is null or o.claimed_until < now())
         and exists (
           select 1 from private.email_outbox o2
-          join public.project_access a2 on a2.project_id = o2.project_id and a2.user_id = o2.recipient_access_user_id
           where o2.version_id = o.version_id and o2.kind = 'version_uploaded'
             and o2.recipient_access_user_id <> g.recipient_access_user_id
-            and o2.sent_at is not null and o2.last_error is null and lower(a2.notify_email) = lower(v_to));
+            and o2.sent_at is not null and o2.last_error is null
+            -- …and that email went to this address (the hash logged at send time, not the grant's address now).
+            and exists (select 1 from private.email_sends e
+                        where e.claim_id = o2.claim_id and e.kind = 'version_uploaded'
+                          and e.project_id = o2.project_id and e.recipient_email = v_key));
       continue when found;  -- any rows left wait for the next claim (the gap holds them meanwhile)
     end if;
 
