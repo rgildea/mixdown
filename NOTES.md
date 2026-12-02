@@ -2253,6 +2253,24 @@ pass 1 (#80, #230, #102, #235, #92) with the ADR and deep dives alongside, #80, 
   on the whole label made "v3" read "V3"; both seen in the screenshots, not the tests.
 - **Not verified:** real phones; the Undo fade's timing by eye (5 s, as the mockup's "a few seconds").
 
+### #235 Approval record (2026-12-01)
+- **Asked (RG, Sprint 9):** build #235 as mockup A: one block per track with a summary, every action oldest first
+  (when, version, what with the note, who with "guest", short SHA-256), withdrawn approvals kept and greyed, a print
+  stylesheet ("Print or save as PDF", no PDF library), and the quiet withdrawn line on the project page and review sheet.
+- **Built:** migration `20261201030000_approval_record`: `project_approval_record()` (definer, display names and
+  `recorder_label` only; withdrawals folded into their approval) and `project_review_status.withdrawn` (dropped and
+  created again for the new column). Pages `/projects/[id]/record` and `/review/[projectId]/record` share
+  `components/approval-record.tsx`; the print layout is a separate paper-only block with full hashes and the printed
+  time. Grouping and summary wording are pure (`recordTracks`, `recordSummary`, `withdrawnLine` in `review-rules.ts`).
+- **AI got wrong:** E2E setup minted a magic link (adminAddVersion) right before signing in, and Supabase refused the
+  sign-in email (1 s per user); sign in first. The record's block regions were named "01Title" (no space) until they
+  got their own `aria-label`.
+- **Review (Claude, 3 findings, all fixed):** guests read every reviewer's "Note to the studio" (now: a
+  guest sees only their own; members all; RG chose this 2026-12-02, ADR 0020 amended); `LocalDate` rendered times on the server in UTC and
+  React kept that text (suppressHydrationWarning only hides the mismatch), so it now renders in the browser only, with
+  an E2E in New York time that failed before the fix; the record summary dropped a change request on an approved track.
+- **Not verified:** real printers and Safari's Save as PDF (Chromium's PDF only); real phones.
+
 ### #92 Download the original (2026-12-02)
 - **Asked (RG, Sprint 9):** build #92 as mockup A: a secondary Download after the file's details while the current
   version is in the player; on an older version a line offers the current one. The file is exactly the upload, byte for

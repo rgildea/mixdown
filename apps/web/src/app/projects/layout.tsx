@@ -6,7 +6,7 @@ import { SiteHeader } from "@/components/site-header";
 export default async function ProjectsLayout({ children }: LayoutProps<"/projects">) {
   const user = await getCurrentUser();
   return (
-    <div className="mx-auto flex w-full max-w-shell flex-col gap-8 px-4 py-8 sm:px-6">
+    <div className="mx-auto flex w-full max-w-shell flex-col gap-8 px-4 py-8 sm:px-6 print:p-0">
       <SiteHeader user={user} />
       {children}
     </div>

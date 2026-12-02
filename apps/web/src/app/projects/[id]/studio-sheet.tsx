@@ -44,6 +44,8 @@ export type StudioSheetTrack = {
   status: ReactNode;
   /** Open change requests on the current version (#93): who asked; the open comments say what (#292). */
   requests: readonly { name: string; recorder?: string | null }[];
+  /** The latest withdrawn approval of the current version (#235): replaces the length line under the title. */
+  withdrawn?: ReactNode;
   actions: Omit<TrackActionsProps, "projectId" | "songId" | "title">;
 };
 
@@ -361,7 +363,9 @@ function TrackRow({
                   ),
             )}
             below={
-              fileName && !t.playable ? undefined : (
+              fileName && !t.playable ? undefined : t.withdrawn && liveVersion === t.currentVersionId ? (
+                t.withdrawn
+              ) : (
                 <p className={cx("truncate text-xs", t.playable ? "text-subtle" : "text-faint")}>
                   <span className="sm:hidden">{t.version && `${t.version} · `}</span>
                   {t.sub}

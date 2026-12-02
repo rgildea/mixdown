@@ -66,6 +66,7 @@ insert into documented_functions values
   ('public.email_mark_sent(p_key text, p_claim_id uuid, p_ids uuid[])'),
   ('public.email_release(p_key text, p_claim_id uuid, p_ids uuid[], p_send_id uuid)'),
   ('public.invite_user(email text)'),
+  ('public.project_approval_record(p_project_id uuid)'),
   ('public.project_review_status(p_project_id uuid)'),
   ('public.project_studio_name(p_project_id uuid)'),
   ('public.record_review_for_client(p_project_id uuid, p_verdicts jsonb, p_note text, p_client_name text, p_arrived_via text)'),

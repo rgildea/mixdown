@@ -96,6 +96,28 @@
   }
 }
 
+/* Paper (#235): printing (or Save as PDF) is black on white in both themes. Only the tokens a printed page uses are
+   redefined; elements with `print:hidden` (headers, buttons, links) aren't printed at all. */
+@media print {
+  :root {
+    color-scheme: light;
+
+    --background: #ffffff;
+    --surface: #ffffff;
+    --surface-sunken: #ffffff;
+    --foreground: #000000;
+    --muted: #1a1815;
+    --subtle: #4f4a43;
+    --faint: #655f56;
+    --line: #cbc4b8;
+    --line-strong: #1a1815;
+  }
+
+  @page {
+    margin: 16mm;
+  }
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-surface: var(--surface);

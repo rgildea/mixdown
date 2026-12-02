@@ -23,6 +23,14 @@ import {
   reviewNoteError,
   reviewSummary,
   trackStatus,
+  actionLabel,
+  groupRecord,
+  recordSummary,
+  recordTracks,
+  recordedFor,
+  shortHash,
+  withdrawnLine,
+  type RecordRow,
   type ReviewStatusRow,
 } from "../src/lib/review-rules";
 
@@ -280,4 +288,132 @@ test("arrivedPhrase", () => {
   expect(arrivedPhrase("call")).toBe("on a call");
   expect(arrivedPhrase(null)).toBe(null);
   expect(arrivedPhrase("fax")).toBe(null);
+});
+
+// --- The approval record (#235) ----------------------------------------------------------------------------------------
+
+const W = { name: "D.K.", approved_at: "2026-11-30T18:40:00Z", withdrawn_at: "2026-12-01T09:02:00Z" };
+
+test("withdrawnLine: only for the current version the page shows", () => {
+  expect(withdrawnLine(undefined, V2)).toBeNull();
+  expect(withdrawnLine(row({}), V2)).toBeNull();
+  expect(withdrawnLine(row({ withdrawn: null }), V2)).toBeNull();
+  expect(withdrawnLine(row({ withdrawn: W }), V2)).toEqual(W);
+  // Another version became current after the status was read: the line belonged to the old one.
+  expect(withdrawnLine(row({ withdrawn: W }), V1)).toBeNull();
+  expect(withdrawnLine(row({ withdrawn: W }), null)).toBeNull();
+});
+
+let n = 0;
+const rec = (r: Partial<RecordRow>): RecordRow => ({
+  action_id: `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`,
+  song_id: S1,
+  version_number: 2,
+  action: "approve",
+  created_at: "2026-11-29T10:14:00Z",
+  display_name: "J.M.",
+  recorder: null,
+  note: null,
+  file_sha256: null,
+  withdrawn_at: null,
+  withdrawn_by: null,
+  ...r,
+});
+
+test("groupRecord: per track in the given tracks, oldest first; unknown tracks dropped", () => {
+  const late = rec({ created_at: "2026-11-30T00:00:00Z" });
+  const early = rec({ created_at: "2026-11-27T00:00:00Z" });
+  const other = rec({ song_id: S2 });
+  const stray = rec({ song_id: "33333333-3333-4333-8333-333333333333" });
+  const g = groupRecord([late, other, early, stray], [S1, S2]);
+  expect(g.get(S1)).toEqual([early, late]);
+  expect(g.get(S2)).toEqual([other]);
+  expect([...g.keys()]).toEqual([S1, S2]);
+  // Same time: the action id breaks the tie, so the order is stable.
+  const t1 = rec({ action_id: "b0000000-0000-4000-8000-000000000000", created_at: "2026-11-27T00:00:00Z" });
+  const t0 = rec({ action_id: "a0000000-0000-4000-8000-000000000000", created_at: "2026-11-27T00:00:00Z" });
+  expect(groupRecord([t1, t0], [S1]).get(S1)).toEqual([t0, t1]);
+  expect(groupRecord([], [S1]).get(S1)).toEqual([]);
+});
+
+test("shortHash: first 6 and last 4 hex; short or missing hashes as they are", () => {
+  expect(shortHash("4c1e9a3f0b77d21e9c5a68e4f1d2a0b3c9e87f6512d4a8b0e3c1f9d7a6b507d2")).toBe("4c1e9a…07d2");
+  expect(shortHash(null)).toBeNull();
+  expect(shortHash("")).toBeNull();
+  expect(shortHash("abcdef123456")).toBe("abcdef123456");
+});
+
+test("actionLabel and recordedFor", () => {
+  expect(actionLabel("approve")).toBe("Approved");
+  expect(actionLabel("request_changes")).toBe("Changes requested");
+  expect(recordedFor(rec({}))).toBeNull();
+  expect(recordedFor(rec({ recorder: "R.G." }))).toBe("Recorded by R.G. for J.M.");
+  expect(recordedFor(rec({ recorder: "the studio" }))).toBe("Recorded by the studio for J.M.");
+});
+
+test("recordSummary: approved names the counting approval and when it was given", () => {
+  const withdrawn = rec({ display_name: "J.M.", created_at: "2026-11-28T00:00:00Z", withdrawn_at: "2026-11-28T01:00:00Z" });
+  const counting = rec({ display_name: "J.M.", created_at: "2026-11-29T10:14:00Z" });
+  const recordedSameName = rec({ display_name: "J.M.", recorder: "R.G.", created_at: "2026-11-27T00:00:00Z" });
+  const older = rec({ display_name: "J.M.", version_number: 1, created_at: "2026-11-26T00:00:00Z" });
+  expect(recordSummary(row({ approved_by: "J.M." }), [older, recordedSameName, withdrawn, counting])).toEqual({
+    kind: "approved",
+    version: 2,
+    by: "J.M.",
+    guest: true,
+    approvedAt: counting.created_at,
+    requestedBy: [],
+  });
+  // Recorded by the studio: not a guest, and the recorded row is the one that counts.
+  expect(recordSummary(row({ approved_by: "J.M.", approved_recorder: "R.G." }), [recordedSameName, counting])).toEqual({
+    kind: "approved",
+    version: 2,
+    by: "J.M.",
+    guest: false,
+    approvedAt: recordedSameName.created_at,
+    requestedBy: [],
+  });
+  // Approved wins, but an open change request on the same version still shows.
+  expect(recordSummary(row({ approved_by: "J.M.", requested_by: ["K.", "K."] }), [counting])).toMatchObject({
+    kind: "approved",
+    requestedBy: ["K."],
+  });
+  // No matching row (shouldn't happen): no date rather than a wrong one.
+  expect(recordSummary(row({ approved_by: "K." }), [counting])).toMatchObject({ kind: "approved", approvedAt: null });
+});
+
+test("recordSummary: changes requested, in review with or without history, no mix", () => {
+  expect(recordSummary(row({ requested_by: ["D.K."] }), [])).toEqual({ kind: "changes", version: 2 });
+  expect(recordSummary(undefined, [])).toEqual({ kind: "none" });
+  expect(recordSummary(row({ current_version_id: null }), [])).toEqual({ kind: "none" });
+  expect(recordSummary(row({}), [])).toEqual({ kind: "review", earlier: null, version: 2 });
+  // v1 had a change request; v2 is new: "Changes requested on v1 · v2 not reviewed yet".
+  const asked = rec({ action: "request_changes", version_number: 1 });
+  expect(recordSummary(row({}), [asked])).toEqual({ kind: "review", earlier: { action: "request_changes", version: 1 }, version: 2 });
+  // An older approval still counted by the cache wins over a later request on an even older version.
+  expect(recordSummary(row({ approved_version_number: 1 }), [asked])).toEqual({
+    kind: "review",
+    earlier: { action: "approve", version: 1 },
+    version: 2,
+  });
+  // A withdrawn approval on an older version isn't the earlier verdict.
+  const gone = rec({ version_number: 1, created_at: "2026-11-30T00:00:00Z", withdrawn_at: "2026-11-30T01:00:00Z" });
+  expect(recordSummary(row({}), [asked, gone])).toEqual({ kind: "review", earlier: { action: "request_changes", version: 1 }, version: 2 });
+  expect(recordSummary(row({}), [gone])).toEqual({ kind: "review", earlier: null, version: 2 });
+  // A withdrawn approval of the current version leaves it in review with no earlier verdict.
+  expect(recordSummary(row({}), [rec({ withdrawn_at: "2026-11-30T01:00:00Z" })])).toEqual({ kind: "review", earlier: null, version: 2 });
+});
+
+test("recordTracks: project order and numbers; tracks with no mix and no reviews are left out", () => {
+  const tracks = [
+    { id: S1, title: "Headlights", hasMix: true },
+    { id: "33333333-3333-4333-8333-333333333333", title: "Empty", hasMix: false },
+    { id: S2, title: "Overpass", hasMix: true },
+  ];
+  const r1 = rec({ song_id: S2, action: "request_changes" });
+  const out = recordTracks(tracks, [row({ song_id: S2, requested_by: ["D.K."] }), row({})], [r1]);
+  expect(out.map((t) => [t.title, t.index, t.rows.length, t.summary.kind])).toEqual([
+    ["Headlights", 0, 0, "review"],
+    ["Overpass", 2, 1, "changes"],
+  ]);
 });
