@@ -2,7 +2,7 @@
 
 Control room mockups for the Sprint 9 stretch story #83 (epic #362), both themes, desktop and phone. `mock.html`
 renders every frame (`?theme=dark|light`); each PNG is one frame, named `83-<option>-<view>-<theme>.png`.
-Status: **awaiting RG's pick.**
+Status: **approved: option A, with both open questions as recommended (RG, 2026-12-02).** The B frames stay for the record.
 
 Today the review link (`/review/{project}`), its approval record, the link's landing page and the "not available"
 pages show only the Mixdown mark. A studio member who opens the link ("Preview as client", or a bookmark) has no way
@@ -25,7 +25,7 @@ back to the project and no sign out, and the page looks like a different site fr
   this review…). Leave asks first, then ends the browser session.
 
 ## Open questions for RG
-1. **Client sign out.** Recommendation: none (A). A shared-computer "Leave" (B) can be its own `later` story if a
+1. **DECIDED (RG, 2026-12-02): as recommended.** **Client sign out.** Recommendation: none (A). A shared-computer "Leave" (B) can be its own `later` story if a
    client asks.
-2. **Where the preview line links.** Recommendation: Back to this project (not Projects), since that's where
+2. **DECIDED (RG, 2026-12-02): as recommended.** **Where the preview line links.** Recommendation: Back to this project (not Projects), since that's where
    "Preview as client" was pressed.
