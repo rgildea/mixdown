@@ -2289,3 +2289,18 @@ pass 1 (#80, #230, #102, #235, #92) with the ADR and deep dives alongside, #80, 
   LANG), so the E2E checks the non-ASCII name on storage's Content-Disposition header and an ASCII name on the file.
 - **Not verified:** real R2 honouring `response-content-disposition` (RustFS does; R2 documents it), iPhone Safari's
   save to Files, and the preview deployment.
+
+### #286 Email the studio about new versions (2026-12-02)
+- **Asked (RG, Sprint 9):** email the other studio members when a track gets a new version, batched per project
+  (ADR 0014 point 9, amended in PR #385; approved mockup 286-email in `docs/specs/362-version-emails/`).
+- **Built:** migration `20261202010000_version_email` (prod migration on merge). A `mix_versions` after-insert trigger
+  queues one `version_uploaded` outbox row per studio member except the uploader, none for an archived project.
+  `email_claim_batch` groups them per recipient and project and holds the group until no version has arrived for 10
+  minutes, or an hour after the first, with the 10-minute gap per recipient and project; it drops rows of a project
+  archived since and of a version a newer upload replaced (the email names the newest). `email_version_payload` gives
+  the sender the tracks in project order with the uploader's name. Caps unchanged (20 per recipient, 50 a day).
+- **Tests:** `version_email.test.sql` (each rule checked to fail when loosened: uploader, archived on enqueue and on
+  claim, quiet hold, one-hour limit, gap, superseded drop, one email per project); unit tests for the template; a serial
+  E2E (two tracks, one email to the other member, none to the uploader). The comment and review email tests now clear
+  the version rows their fixtures queue.
+- **Not verified:** a real Resend send on production, and how Gmail and Apple Mail render the version email.

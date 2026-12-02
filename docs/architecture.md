@@ -79,8 +79,8 @@ Old URLs (`/songs/*`, `/listen/*`) only redirect to these.
   → `comments_stamp_author` and `comments_enqueue_email` triggers.
 - **Review:** `POST /api/projects/:id/review` → `submit_review()` validates, saves and recomputes approvals in one
   transaction. [Diagram](database.md#submitting-a-review).
-- **Email:** triggers write `private.email_outbox`; pg_cron calls `/api/email/drain` every minute;
-  `email_claim_batch()` decides who gets what; the app renders and sends. [Diagram](database.md#review-and-comment-emails).
+- **Email:** triggers (a client comment, a review, a new version) write `private.email_outbox`; pg_cron calls `/api/email/drain` every minute;
+  `email_claim_batch()` decides who gets what; the app renders and sends. [Diagram](database.md#review-comment-and-version-emails).
 - **Client access:** the studio makes a link → the client opens `/s/{token}` → an anonymous session redeems it into a
   `project_access` grant, checked live on every read (ADR 0005, 0020).
 
