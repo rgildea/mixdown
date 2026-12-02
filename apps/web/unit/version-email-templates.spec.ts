@@ -59,6 +59,8 @@ test("a one-version email names the uploader and track and opens that track", ()
   const track = `${URL}?song=71000000-0000-4000-8000-000000000001`;
   expect(m.text).toContain(`Open Headlights (sign-in needed):\n${track}`);
   expect(m.html).toContain(`href="${track}"`);
+  // A project URL that already has a query string gets &song=.
+  expect(renderVersionEmail(group([ver(1, 4)]), `${URL}?a=1`).text).toContain(`${URL}?a=1&song=71000000-0000-4000-8000-000000000001\n`);
 });
 
 test("no studio name says your studio", () => {

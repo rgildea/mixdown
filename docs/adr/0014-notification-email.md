@@ -246,10 +246,11 @@ flowchart TD
    track. This differs from comments (point 3), whose window opens at the first comment: a long album upload would
    otherwise be cut into two emails. The 10-minute gap since the last email to that recipient and project still
    applies. Claim drops rows whose project was archived meanwhile, whose recipient left the studio, or that are about
-   a version that is no longer the track's current one (a newer upload in the same window replaces it in the list:
-   the email names the newest). Caps unchanged: 20 a day per recipient, 50 a day in total.
+   a version a newer upload of the same track replaced (the email names the newest; making an older version current
+   cancels nothing). A version email goes whole: if the rows left in a claim can't hold it, it waits for the next
+   claim. Caps unchanged: 20 a day per recipient, 50 a day in total.
    **Content:** the project title, and for each track its title, the version's number and name, who uploaded it (display
-   name) and the time; a link to the project page with that track selected (`/projects/{id}?song=`), which needs the
+   name), but not the time (the reader's time zone isn't known, and the mail app shows when it arrived); a link to the project page with that track selected (`/projects/{id}?song=`), which needs the
    engineer's sign-in. No audio or share links, as point 6.
 10. **A new version emails a client who asked for it (#262).** Clients are anonymous (ADR 0005), so Mixdown only
     has an address a client chooses to give.
@@ -402,3 +403,4 @@ flowchart TD
 | 2026-12-02 | Client addresses: at most 5 per project, a sub-budget of 20 of the 50 a day, named definer functions (set, studio remove, unsubscribe by token), set needs a live grant, redeem to a new link clears it, expired links keep addresses unsent, unsubscribe clears only on POST. | Claude review on PR #385. |
 | 2026-12-02 | `set_version_email` counts under a per-project lock; unsubscribe page (Server Action) and one-click Route Handler at separate URLs; tests cover the one-click route. | Second and third Claude reviews on PR #385 (three lows). |
 | 2026-12-02 | Version emails amendment Accepted, including no confirmation email for a client's address until the public beta (#146). | Ryan, in the project chat. PR #385. |
+| 2026-12-02 | Version email: no upload time (RG, a departure from mockup 286-email); claim drops only a version a newer upload replaced, not one that stopped being current; a version group is never split by the claim's row limit. | Building #286, Claude review on PR #387. |

@@ -7,8 +7,10 @@
 --   for 10 minutes, or an hour after the first: an album upload that takes 20 minutes is still one email. The 10-minute
 --   gap since the last version email to that recipient and project still applies; the caps (20 per recipient, 50 in
 --   total a day) are unchanged.
--- * Claim drops (marks sent unsent) rows whose project was archived meanwhile, or whose version is no longer its track's
---   current one (a newer upload replaced it, so the email names the newest). A deleted version takes its row with it.
+-- * Claim drops (marks sent unsent) rows whose project was archived meanwhile, or whose version a newer upload of the
+--   same track replaced (the email names the newest). Making an older version current cancels nothing. A deleted
+--   version takes its row with it. A version group goes whole: it waits for the next claim rather than be split by
+--   the claim's row limit.
 -- * The client half (opted-in addresses, #262) comes later on the same kind.
 
 -- ---------------------------------------------------------------------------------------------
@@ -138,16 +140,18 @@ begin
           (select s.workspace_id from public.songs s where s.id = o.song_id),
           (select p.workspace_id from public.projects p where p.id = o.project_id))
     );
-  -- Version rows: drop those of a project archived since, and those whose version is no longer its track's current one
-  -- (a newer upload replaced it; that upload has its own row, unless the recipient uploaded it).
+  -- Version rows: drop those of a project archived since, and those whose version a newer upload of the same track
+  -- replaced (that upload has its own row, unless the recipient uploaded it). Making an older version current (#90)
+  -- isn't a replacement: the row stays.
   update private.email_outbox o set sent_at = now(), last_error = 'project archived'
   where o.sent_at is null and o.kind = 'version_uploaded'
     and exists (select 1 from public.projects p where p.id = o.project_id and p.archived_at is not null);
-  update private.email_outbox o set sent_at = now(), last_error = 'no longer the current version'
+  update private.email_outbox o set sent_at = now(), last_error = 'replaced by a newer version'
   where o.sent_at is null and o.kind = 'version_uploaded'
-    and not exists (
-      select 1 from public.mix_versions v join public.songs s on s.id = v.song_id
-      where v.id = o.version_id and s.current_version_id = v.id);
+    and exists (
+      select 1 from public.mix_versions v join public.mix_versions newer
+        on newer.song_id = v.song_id and newer.version_number > v.version_number
+      where v.id = o.version_id);
 
   v_total_left := c_total - (select count(*) from private.email_sends where sent_at > now() - interval '24 hours');
 
@@ -156,7 +160,7 @@ begin
   -- row each) go at once.
   for g in
     select o.kind, o.recipient_user_id, o.recipient_email, o.song_id, o.project_id, o.submission_id,
-           min(o.created_at) as oldest
+           min(o.created_at) as oldest, count(*) as n_rows
     from private.email_outbox o
     where o.sent_at is null and o.attempts < c_attempts
       and (o.claimed_until is null or o.claimed_until < now())
@@ -169,6 +173,10 @@ begin
     order by min(o.created_at)
   loop
     exit when v_total_left <= 0 or v_rows_left <= 0;
+    -- A version email lists every track at once: a group the rows left can't hold waits for the next claim (unless
+    -- it's bigger than a whole claim, when it goes in parts).
+    continue when g.kind = 'version_uploaded' and g.n_rows > v_rows_left
+      and v_rows_left < greatest(coalesce(p_limit, 0), 0);
 
     -- The gap: this recipient and song (comments) or project (versions) was mailed, or is being mailed, less than
     -- 10 minutes ago.

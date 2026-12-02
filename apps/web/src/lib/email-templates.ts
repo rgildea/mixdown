@@ -273,8 +273,9 @@ ${x.rows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing=
 
 const memberLine = (studio: string | null) => `You're getting this because you're a member of ${studio ?? "your studio"} on Mixdown.`;
 const noteLabelOf = (r: EmailReview) => (r.recorder ? `${r.display_name}'s note (recorded by ${r.recorder})` : `${r.display_name}'s note`);
-/** A track on the project page, at its comments: `?song=` selects it (#246). */
-export const trackUrl = (projectUrl: string, songId: string) => `${projectUrl}${projectUrl.includes("?") ? "&" : "?"}song=${encodeURIComponent(songId)}#comments`;
+/** A track on the project page (`?song=` selects it, #246), by default at its comments. */
+export const trackUrl = (projectUrl: string, songId: string, fragment: string = "#comments") =>
+  `${projectUrl}${projectUrl.includes("?") ? "&" : "?"}song=${encodeURIComponent(songId)}${fragment}`;
 const openLine = (n: number) => (n === 0 ? "No open comments" : `${n} open ${n === 1 ? "comment" : "comments"}`);
 const detailOf = (v: EmailVerdict, projectUrl: string): Detail | null =>
   v.verdict === "request_changes" ? { text: openLine(v.open_comments), link: { label: `Open ${v.title}`, url: trackUrl(projectUrl, v.song_id) } } : null;
@@ -396,8 +397,6 @@ export function versionSubject(project: string, versions: EmailVersion[]): strin
 
 const oneVersionHeading = (v: EmailVersion) =>
   v.version_number === 1 ? `${v.uploader} added a new track, ${v.title}` : `${v.uploader} uploaded v${v.version_number} of ${v.title}`;
-/** A track on the project page: `?song=` selects it (#246). */
-const trackPageUrl = (projectUrl: string, songId: string) => `${projectUrl}${projectUrl.includes("?") ? "&" : "?"}song=${encodeURIComponent(songId)}`;
 /** "v4 · Vocal up", or "v1 · New track" for a track's first version (its name is only the file name). */
 export const versionLabel = (v: Pick<EmailVersion, "version_number" | "name">) =>
   v.version_number === 1 ? "v1 · New track" : `v${v.version_number} · ${v.name}`;
@@ -416,7 +415,7 @@ export function renderVersionEmail(group: Pick<EmailGroup, "project_title" | "st
   const subject = versionSubject(project, versions);
   const heading = one ? oneVersionHeading(one) : `${versions.length} new versions in ${project}`;
   const sub = one ? project : `Uploaded by ${uploaderNames(versions)}`;
-  const url = one ? trackPageUrl(projectUrl, one.song_id) : projectUrl;
+  const url = one ? trackUrl(projectUrl, one.song_id, "") : projectUrl;
   const cta = `Open ${one ? one.title : project}`;
   const footer = [
     memberLine(group.studio),
