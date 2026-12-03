@@ -80,7 +80,7 @@ type Uploads = {
   run: (projectId: string, opts?: { unseenOnly?: boolean }) => RunFile[];
   /** Projects with something to show in the header's panel: uploading, an unseen failure, or a finished run not yet seen. */
   projects: () => { id: string; title: string; files: RunFile[] }[];
-  /** How many files upload now, across all projects (#338's cap of 3). */
+  /** How many files upload now, across all projects (#338's cap of 3 holds for dropped files; a new version goes at once). */
   running: number;
   /** Marks finished runs as seen (the panel closed), so their "uploaded" line goes. */
   seeRuns: () => void;
@@ -110,7 +110,6 @@ export function TrackUploads({ children }: { children: ReactNode }) {
   const [names, setNames] = useState<Record<string, string>>({});
   // Failed uploads whose project was opened since they failed: the header no longer counts them (365-a-failed).
   const [seenFailures, setSeenFailures] = useState<ReadonlySet<string>>(new Set());
-  const [runningNow, setRunningNow] = useState(0);
   // The latest uploads, for code that runs after an await.
   const latest = useRef(uploads);
   useEffect(() => {
@@ -124,11 +123,17 @@ export function TrackUploads({ children }: { children: ReactNode }) {
   const uploaders = useRef(new Map<string, { u: MixUploader; stop: () => void }>());
   // Resolves a running upload's wait at once when it's cancelled: an aborted AIFF copy never settles (mix-upload.tsx).
   const stops = useRef(new Map<string, () => void>());
-  // New tracks made from dropped files and not uploaded yet, with the Cancel all generation they were made in (#344).
-  const fresh = useRef(new Map<string, number>());
-  const generation = useRef(0);
-  // One drop's tracks are made before the next drop's, so each drop's tracks stay together and in order.
-  const making = useRef<Promise<unknown>>(Promise.resolve());
+  // New tracks made from dropped files and not uploaded yet, with their project and the Cancel all generation they were
+  // made in (#344). Kept here, not read from rendered state, which lags behind a track made a moment ago.
+  const fresh = useRef(new Map<string, { projectId: string; gen: number }>());
+  // Per project (#365): Cancel all on one project never stops another's drop.
+  const generation = useRef(new Map<string, number>());
+  const genOf = (projectId: string) => generation.current.get(projectId) ?? 0;
+  // One drop's tracks are made before the next drop's of the same project, so each drop's tracks stay together and in
+  // order; another project's drop doesn't wait for them.
+  const making = useRef(new Map<string, Promise<unknown>>());
+  // Files uploading or waiting, by project: whether a new upload joins its project's run or starts one (#365).
+  const pendingIds = useRef(new Map<string, string>());
   const attempted = useRef(new Map<string, number>());
   const mounted = useRef(true);
   // Tracks added from files (#329), waiting for their turn, and how many of them are uploading now (#338).
@@ -164,7 +169,8 @@ export function TrackUploads({ children }: { children: ReactNode }) {
 
   /** A file of `projectId` starts or joins the queue: a project with nothing pending starts a new run (#365). */
   function joinRun(projectId: string, songId: string) {
-    const going = Object.entries(latest.current).some(([id, u]) => id !== songId && u.projectId === projectId && isPending(u));
+    const going = [...pendingIds.current].some(([id, p]) => id !== songId && p === projectId);
+    pendingIds.current.set(songId, projectId);
     if (!going) setRuns((r) => ({ ...r, [projectId]: { done: [], seen: false } }));
     setSeenFailures((s) => {
       if (!s.has(songId)) return s;
@@ -214,7 +220,10 @@ export function TrackUploads({ children }: { children: ReactNode }) {
    */
   async function upload(songId: string, file: File) {
     const stopped = new Promise<false>((resolve) => stops.current.set(songId, () => resolve(false)));
-    const ok = await Promise.race([uploaderFor(songId).upload(songId, file), stopped]).finally(() => stops.current.delete(songId));
+    const ok = await Promise.race([uploaderFor(songId).upload(songId, file), stopped]).finally(() => {
+      stops.current.delete(songId);
+      pendingIds.current.delete(songId);
+    });
     if (ok) fresh.current.delete(songId);
     return ok;
   }
@@ -222,6 +231,7 @@ export function TrackUploads({ children }: { children: ReactNode }) {
   /** Takes the track out of the queue and stops its upload; a later upload to it starts afresh. */
   function halt(songId: string) {
     queue.current = queue.current.filter((q) => q.songId !== songId);
+    pendingIds.current.delete(songId);
     uploaders.current.get(songId)?.stop();
     uploaders.current.delete(songId);
     stops.current.get(songId)?.();
@@ -257,13 +267,14 @@ export function TrackUploads({ children }: { children: ReactNode }) {
   }
 
   async function cancelAll(projectId: string) {
-    const before = ++generation.current;
-    // Only the project on screen's (#365). Stop everything going up now, then let a drop still being made stop after
-    // its current track.
-    const mine = (id: string) => latest.current[id]?.projectId === projectId;
+    const before = genOf(projectId) + 1;
+    generation.current.set(projectId, before);
+    // Only this project's (#365). Stop everything going up now, then let a drop still being made stop after its current
+    // track.
+    const mine = (id: string) => fresh.current.get(id)?.projectId === projectId;
     for (const id of fresh.current.keys()) if (mine(id)) halt(id);
-    await making.current;
-    const ids = [...fresh.current].filter(([id, g]) => g < before && mine(id)).map(([id]) => id);
+    await making.current.get(projectId);
+    const ids = [...fresh.current].filter(([id, f]) => f.gen < before && mine(id)).map(([id]) => id);
     const done = await Promise.all(ids.map((id) => remove(id)));
     if (mounted.current) router.refresh();
     return { cancelled: ids.length, notRemoved: done.filter((ok) => !ok).length };
@@ -301,12 +312,12 @@ export function TrackUploads({ children }: { children: ReactNode }) {
 
   /** Makes the tracks (counted in the project's note while they're made) and queues their uploads. */
   async function addTracks(projectId: string, tracks: NewTrack[]) {
-    const gen = generation.current;
+    const gen = genOf(projectId);
     const k = tracks.length;
     // Counted per drop: drops overlap, and the note says "Adding…" until the last one's tracks are made.
     patchNote(projectId, (n) => ({ adding: n.adding + k }));
-    const run = making.current.then(() => makeTracks(projectId, tracks, gen));
-    making.current = run;
+    const run = (making.current.get(projectId) ?? Promise.resolve()).then(() => makeTracks(projectId, tracks, gen));
+    making.current.set(projectId, run);
     const r = await run;
     patchNote(projectId, (n) => ({
       adding: n.adding - k,
@@ -336,17 +347,17 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     let error: string | null = null;
     for (const t of tracks) {
       if (!mounted.current) break; // left /projects: make no more tracks that nothing would upload
-      if (generation.current !== gen) break; // Cancel all (#344)
+      if (genOf(projectId) !== gen) break; // Cancel all (#344)
       const r = await callAction(() => createTrack({ projectId, title: t.title }));
       if (!r.ok) {
         error = r.error;
         break;
       }
       added++;
-      fresh.current.set(r.songId, gen);
+      fresh.current.set(r.songId, { projectId, gen });
       joinRun(projectId, r.songId);
       patch(r.songId, { queued: true, file: t.file, fileName: t.file.name, projectId, title: t.title, version: 1 });
-      if (generation.current !== gen) break; // made while Cancel all ran: it removes this one too
+      if (genOf(projectId) !== gen) break; // made while Cancel all ran: it removes this one too
       queue.current.push({ projectId, songId: r.songId, file: t.file });
     }
     if (added > 0) {
@@ -377,11 +388,9 @@ export function TrackUploads({ children }: { children: ReactNode }) {
         })
         .finally(() => {
           running.current--;
-          if (mounted.current) setRunningNow(running.current);
           runQueue();
         });
     }
-    setRunningNow(running.current);
   }
 
   function pending(projectId: string): PendingNew {
@@ -439,7 +448,7 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     pending,
     run,
     projects,
-    running: runningNow,
+    running: Object.values(uploads).filter((u) => !u.queued && isBusy(u.phase)).length,
     seeRuns: () =>
       setRuns((r) => {
         const done = Object.entries(r).filter(([id, x]) => !x.seen && !Object.values(latest.current).some((u) => u.projectId === id && isPending(u)));

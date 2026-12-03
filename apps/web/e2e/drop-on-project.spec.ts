@@ -534,3 +534,31 @@ test("finished uploads elsewhere say Uploaded, then go; a failed one stays red u
   await openProject(page, elsewhere);
   await expect(indicator(page)).toHaveCount(0);
 });
+
+/** Slows every Server Action call (createTrack among them) by `ms`, so a drop's tracks are still being made. */
+const slowActions = (page: Page, ms: number) =>
+  page.route("**/*", async (route) => {
+    const r = route.request();
+    if (r.method() === "POST" && r.headers()["next-action"]) await new Promise((done) => setTimeout(done, ms));
+    await route.fallback();
+  });
+
+test("Cancel all while a drop's tracks are still being made removes every one of them, none left waiting", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, DEV);
+  await projectWith(page, `Ebb ${Date.now()}`, ["01 Headlights.wav", "02 Overpass.wav"]);
+  await storageGate(page);
+  await slowActions(page, 700);
+  const dt = await dragFiles(page, page.locator("main h1"), ["03 A.wav", "04 B.wav", "05 C.wav", "06 D.wav"].map((n) => audio(n)));
+  await page.locator("main h1").dispatchEvent("drop", { dataTransfer: dt });
+  const pending = page.getByTestId("pending-uploads");
+  // Each track is queued as it's made; none uploads until the drop's last track is made.
+  await expect(pending).toContainText("Adding 1 track · 1 waiting", { timeout: 15_000 });
+  await pending.getByRole("button", { name: "Cancel all" }).click(); // tracks 2-4 still being made
+  await expect(pending).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.getByText(/^Adding \d+ tracks?…$/)).toHaveCount(0, { timeout: 15_000 });
+  await expect(trackRows(page).getByText("Waiting")).toHaveCount(0);
+  await expect(trackRows(page)).toHaveCount(2);
+  await page.reload();
+  expect(await rowTitles(page)).toEqual(["Headlights", "Overpass"]);
+});

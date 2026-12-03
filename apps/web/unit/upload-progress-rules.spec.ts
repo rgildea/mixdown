@@ -1,5 +1,5 @@
 // Upload progress away from the project page (#365, mockup A): the Projects row's label, the header indicator and its
-// panel's lines. E2E (uploads-elsewhere.spec.ts) shows them on real uploads; these cover the counting and wording.
+// panel's lines. E2E (drop-on-project.spec.ts) shows them on real uploads; these cover the counting and wording.
 import { expect, test } from "@playwright/test";
 import { bytesOf, indicator, panelLine, rowUploadLabel, runFraction, runProgress, type RunFile } from "../src/lib/upload-progress-rules";
 
