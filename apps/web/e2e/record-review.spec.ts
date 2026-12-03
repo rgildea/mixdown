@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { clientPage, wav } from "./share";
 import { newProject, TRACK_URL } from "./projects";
-import { adminAddVersion, adminCreateSong, captureAction, decodeSession, publicAuth, replayAction } from "./tamper";
+import { adminAddVersion, adminCreateSong, adminSql, captureAction, decodeSession, publicAuth, replayAction } from "./tamper";
 import { DEV, DEV2 } from "./users";
 
 // Record a review on the client's behalf (#178, ADR 0020, mockup A): the studio records what the client said outside
@@ -150,9 +150,17 @@ test("tamper: a guest or another studio can't record a review for the client (ra
   expect(await replayAction(other.request, call, args)).toEqual({ ok: false, error: "You can't record a review for this project." });
   // Positive control: the studio's own session gets past the refusal (a made-up version is stale).
   expect(await replayAction(page.request, call, args)).toMatchObject({ ok: false, error: expect.stringContaining("new mix since you opened") });
-  // The guest's session never reaches the action: the proxy sends it from /projects/* to sign in.
-  const asGuestAction = await ctx.request.post(call.url, { headers: { "next-action": call.headers["next-action"] }, data: JSON.stringify(args), maxRedirects: 0 });
+  // The guest's session never runs the action. From /projects/* the proxy sends it to sign in; from the guest's own
+  // review page, which loads only the actions it uses (submit and withdraw), Next answers without running it.
+  // With the real current version, so a replay that ran would record a review.
+  const current = adminSql(`select current_version_id from public.songs where id = '${shared.id}'`);
+  const real = [shared.project_id, { verdicts: [{ songId: shared.id, versionId: current, verdict: "approve" }], note: "", clientName: "J.M." }];
+  const asGuestAction = await ctx.request.post(call.url, { headers: { "next-action": call.headers["next-action"] }, data: JSON.stringify(real), maxRedirects: 0 });
   expect(asGuestAction.status()).toBe(307);
+  const reviewPage = { url: client.url(), headers: { ...call.headers, "next-router-state-tree": "", referer: client.url() } };
+  await expect(replayAction(ctx.request, reviewPage, real)).rejects.toThrow(/no action result/);
+  // Nothing was recorded by any of the replays.
+  expect(adminSql(`select count(*) from public.review_submissions where project_id = '${shared.project_id}'`)).toBe("0");
   await other.close();
   await ctx.close();
 });
