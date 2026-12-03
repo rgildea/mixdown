@@ -21,7 +21,7 @@ insert into public.workspace_members (workspace_id, user_id, role)
 insert into public.projects (id, workspace_id, created_by, title)
   select '70000000-0000-0000-0000-000000000001', workspace_id, user_id, 'Night drive'
   from public.workspace_members where user_id = 'a1111111-1111-1111-1111-111111111111' and role <> 'member';
-insert into public.songs (id, workspace_id, created_by, title, project_id)
+insert into public.tracks (id, workspace_id, created_by, title, project_id)
   select '71000000-0000-0000-0000-00000000000a', workspace_id, created_by, 'Headlights', id from public.projects;
 insert into public.share_links (project_id, token, created_by) values
   ('70000000-0000-0000-0000-000000000001', 'tok-first-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx', 'a1111111-1111-1111-1111-111111111111');
@@ -43,9 +43,9 @@ create function pg_temp.addr(n int) returns text language sql as $$
 create function pg_temp.upload() returns void language plpgsql as $$
 begin
   perform set_config('request.jwt.claims', json_build_object('sub', 'a1111111-1111-1111-1111-111111111111', 'role', 'authenticated')::text, true);
-  insert into public.mix_versions (song_id, version_number, object_key, original_filename, name, mime_type, size_bytes, created_by)
+  insert into public.versions (track_id, version_number, object_key, original_filename, name, mime_type, size_bytes, created_by)
   values ('71000000-0000-0000-0000-00000000000a',
-          (select coalesce(max(version_number), 0) + 1 from public.mix_versions where song_id = '71000000-0000-0000-0000-00000000000a'),
+          (select coalesce(max(version_number), 0) + 1 from public.versions where track_id = '71000000-0000-0000-0000-00000000000a'),
           'k/' || gen_random_uuid(), 'mix.wav', 'mix', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');
   perform set_config('request.jwt.claims', '', true);
 end;
@@ -177,7 +177,7 @@ select is((select count(*)::int from private.email_sends where recipient_email l
 select pg_temp.reset();
 
 -- The sub-budget: 20 client emails in the last day hold the next client email, not a member's.
-insert into private.email_sends (kind, recipient_email, song_id, project_id, claim_id, sent_at)
+insert into private.email_sends (kind, recipient_email, track_id, project_id, claim_id, sent_at)
   select 'version_uploaded', 'x' || n || '@example.test', null, '70000000-0000-0000-0000-000000000001', gen_random_uuid(), now() - interval '2 hours'
   from generate_series(1, 20) n;
 select pg_temp.upload();
@@ -246,10 +246,10 @@ select public.email_mark_sent('test-key', (res->0->>'claim_id')::uuid,
 update private.email_outbox set next_attempt_at = null, created_at = now() - interval '2 hours' where sent_at is null;
 -- …and a row of that grant for a version the sent email didn't list (another track, queued before that grant's
 -- partner opted in, say).
-insert into public.songs (id, workspace_id, created_by, title, project_id)
+insert into public.tracks (id, workspace_id, created_by, title, project_id)
   select '71000000-0000-0000-0000-00000000000b', workspace_id, created_by, 'Overpass', id from public.projects;
 select set_config('request.jwt.claims', json_build_object('sub', 'a1111111-1111-1111-1111-111111111111', 'role', 'authenticated')::text, true);
-insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, name, mime_type, size_bytes, created_by)
+insert into public.versions (id, track_id, version_number, object_key, original_filename, name, mime_type, size_bytes, created_by)
   values ('72000000-0000-0000-0000-00000000000b', '71000000-0000-0000-0000-00000000000b', 1, 'k/overpass', 'mix.wav', 'mix', 'audio/wav', 10,
           'a1111111-1111-1111-1111-111111111111');
 select set_config('request.jwt.claims', '', true);

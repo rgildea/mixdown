@@ -6,7 +6,7 @@
 -- * Rules of triggers that no feature file checks yet, each named after its rule.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(10);
+select plan(11);
 
 -- Our functions: public and private, not owned by an extension.
 create temp table our_functions as
@@ -27,9 +27,9 @@ create temp table our_triggers as
 create temp table documented_functions (sig text);
 insert into documented_functions values
   ('private.after_versions_deleted()'),
-  ('private.append_song_position()'),
-  ('private.can_access_song(sid uuid)'),
-  ('private.can_comment_on_song(sid uuid)'),
+  ('private.append_track_position()'),
+  ('private.can_access_track(tid uuid)'),
+  ('private.can_comment_on_track(tid uuid)'),
   ('private.claim_version_number()'),
   ('private.clear_version_emails()'),
   ('private.create_project_studio_notes()'),
@@ -48,9 +48,9 @@ insert into documented_functions values
   ('private.is_invited(addr text)'),
   ('private.is_member(ws uuid)'),
   ('private.is_project_member(pid uuid)'),
-  ('private.is_song_member(sid uuid)'),
+  ('private.is_track_member(tid uuid)'),
   ('private.make_new_version_current()'),
-  ('private.may_moderate_comment(c_song_id uuid, c_author uuid)'),
+  ('private.may_moderate_comment(c_track_id uuid, c_author uuid)'),
   ('private.project_approved_versions(p_project_id uuid)'),
   ('private.recorder_label(p_recorded_by uuid, p_member boolean)'),
   ('private.review_action_file_sha256()'),
@@ -75,8 +75,8 @@ insert into documented_functions values
   ('public.redeem_share_link(link_token text)'),
   ('public.remove_version_email(p_project_id uuid, p_user_id uuid)'),
   ('public.reopen_comment(comment_id uuid)'),
-  ('public.reorder_tracks(project_id uuid, song_ids uuid[])'),
-  ('public.reorder_versions(song_id uuid, version_ids uuid[])'),
+  ('public.reorder_tracks(project_id uuid, track_ids uuid[])'),
+  ('public.reorder_versions(track_id uuid, version_ids uuid[])'),
   ('public.resolve_comment(comment_id uuid)'),
   ('public.review_link_settings(p_project_id uuid)'),
   ('public.set_version_email(p_project_id uuid, p_email text)'),
@@ -93,10 +93,10 @@ insert into documented_triggers values
   ('auth.users', 'on_auth_user_created'),
   ('public.comments', 'comments_enqueue_email'),
   ('public.comments', 'comments_stamp_author'),
-  ('public.mix_versions', 'mix_versions_after_delete'),
-  ('public.mix_versions', 'mix_versions_claim_number'),
-  ('public.mix_versions', 'mix_versions_enqueue_email'),
-  ('public.mix_versions', 'mix_versions_make_current'),
+  ('public.versions', 'versions_after_delete'),
+  ('public.versions', 'versions_claim_number'),
+  ('public.versions', 'versions_enqueue_email'),
+  ('public.versions', 'versions_make_current'),
   ('public.profiles', 'profiles_touch_updated_at'),
   ('public.projects', 'projects_create_studio_notes'),
   ('public.review_actions', 'review_actions_file_sha256'),
@@ -104,8 +104,8 @@ insert into documented_triggers values
   ('public.review_submissions', 'review_submissions_enqueue_email'),
   ('public.share_links', 'share_links_clear_version_emails'),
   ('public.share_links', 'share_links_stamp_client_message'),
-  ('public.songs', 'songs_append_position'),
-  ('public.songs', 'songs_start_version_counter');
+  ('public.tracks', 'tracks_append_position'),
+  ('public.tracks', 'tracks_start_version_counter');
 
 select set_eq('select sig from our_functions', 'select sig from documented_functions',
   'every function in public and private is listed in docs/database.md (and in this file), and every listed function exists');
@@ -117,6 +117,32 @@ select is((select coalesce(array_agg(sig order by sig), '{}') from our_functions
 select is((select coalesce(array_agg(tbl || '.' || name order by 1), '{}') from our_triggers
            where tbl <> 'auth.users' and obj_description(oid, 'pg_trigger') is null),
   '{}'::text[], 'every trigger outside auth has a comment saying what it does');
+
+-- ---------- One vocabulary (ADR 0024, #352) ----------
+-- The screens say track and version, so the database does too: no table, view, index, sequence, column, constraint,
+-- policy, trigger, function, parameter or output column in public or private says song or mix. (JSON keys inside
+-- function bodies can't be seen here; the review E2E sends track_id. An index keeps the column names it was built with,
+-- which nothing reads, so index columns aren't checked.)
+select is((select coalesce(array_agg(name order by name), '{}') from (
+    select 'relation ' || n.nspname || '.' || c.relname as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname in ('public', 'private') and c.relname ~* '(song|mix)'
+    union all
+    select 'column ' || n.nspname || '.' || c.relname || '.' || a.attname from pg_attribute a
+      join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname in ('public', 'private') and c.relkind <> 'i' and a.attnum > 0 and not a.attisdropped and a.attname ~* '(song|mix)'
+    union all
+    select 'constraint ' || conname from pg_constraint where connamespace::regnamespace::text in ('public', 'private')
+      and conname ~* '(song|mix)'
+    union all
+    select 'policy ' || schemaname || '.' || tablename || ': ' || policyname from pg_policies
+      where schemaname in ('public', 'private') and policyname ~* '(song|mix)'
+    union all
+    select 'trigger ' || tbl || '.' || name from our_triggers where name ~* '(song|mix)'
+    union all
+    select 'function ' || sig from our_functions f join pg_proc p on p.oid = f.oid
+      where p.proname ~* '(song|mix)' or array_to_string(p.proargnames, ',') ~* '(song|mix)'
+  ) found),
+  '{}'::text[], 'no name in public or private says song or mix: tables, columns, constraints, policies, triggers and functions say track and version');
 
 -- ---------- Rules no feature file checks yet ----------
 select public.invite_user('alice@example.test');

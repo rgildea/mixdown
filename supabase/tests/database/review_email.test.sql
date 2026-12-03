@@ -24,14 +24,14 @@ insert into public.projects (id, workspace_id, created_by, title)
   from public.workspace_members where user_id = 'a1111111-1111-1111-1111-111111111111' and role <> 'member';
 -- Position is assigned on insert (new tracks append): Headlights is 01, Overpass 02, Interlude 03. Interlude has no
 -- mix, so it doesn't count toward "every track approved" (as projectStatus).
-insert into public.songs (id, workspace_id, created_by, title, project_id)
+insert into public.tracks (id, workspace_id, created_by, title, project_id)
   select s.id::uuid, p.workspace_id, p.created_by, s.t, p.id
   from (values ('71000000-0000-0000-0000-00000000000a', 'Headlights'), ('71000000-0000-0000-0000-00000000000b', 'Overpass'),
                ('71000000-0000-0000-0000-00000000000c', 'Interlude')) s(id, t)
   cross join public.projects p order by s.id;
 -- #138: the version-number trigger checks membership with no bypass, so fixtures insert versions as their owner.
 select set_config('request.jwt.claims', json_build_object('sub', 'a1111111-1111-1111-1111-111111111111', 'role', 'authenticated')::text, true);
-insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, name, mime_type, size_bytes, created_by) values
+insert into public.versions (id, track_id, version_number, object_key, original_filename, name, mime_type, size_bytes, created_by) values
   ('72000000-0000-0000-0000-0000000000a1', '71000000-0000-0000-0000-00000000000a', 1, 'k/a1.wav', 'a.wav', 'a', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111'),
   ('72000000-0000-0000-0000-0000000000b1', '71000000-0000-0000-0000-00000000000b', 1, 'k/b1.wav', 'b.wav', 'b', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');
 select set_config('request.jwt.claims', '', true);
@@ -59,14 +59,14 @@ delete from private.email_outbox where kind = 'version_uploaded';
 
 -- 1. Carol's review: approve Headlights, request changes on Overpass, where she left a comment (#292). Overpass v1 has
 -- two open comments (Carol's and K.'s, an anonymous user's without an account) and one resolved one.
-insert into public.comments (song_id, version_id, at_ms, body, author_user_id, author_name, resolved_at, resolved_by_name) values
+insert into public.comments (track_id, version_id, at_ms, body, author_user_id, author_name, resolved_at, resolved_by_name) values
   ('71000000-0000-0000-0000-00000000000b', '72000000-0000-0000-0000-0000000000b1', 1000, 'Vocal up', 'c3333333-3333-3333-3333-333333333333', 'J.M.', null, null),
   ('71000000-0000-0000-0000-00000000000b', '72000000-0000-0000-0000-0000000000b1', null, 'Darker?', null, 'K.', null, null),
   ('71000000-0000-0000-0000-00000000000b', '72000000-0000-0000-0000-0000000000b1', 2000, 'Fixed', null, 'K.', now(), 'A.L.');
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select public.submit_review('70000000-0000-0000-0000-000000000001', '[
-  {"song_id": "71000000-0000-0000-0000-00000000000a", "version_id": "72000000-0000-0000-0000-0000000000a1", "verdict": "approve"},
-  {"song_id": "71000000-0000-0000-0000-00000000000b", "version_id": "72000000-0000-0000-0000-0000000000b1", "verdict": "request_changes"}
+  {"track_id": "71000000-0000-0000-0000-00000000000a", "version_id": "72000000-0000-0000-0000-0000000000a1", "verdict": "approve"},
+  {"track_id": "71000000-0000-0000-0000-00000000000b", "version_id": "72000000-0000-0000-0000-0000000000b1", "verdict": "request_changes"}
 ]', 'Nearly there', 'J.M.');
 reset role;
 select is((select count(*)::int from private.email_outbox where kind <> 'client_commented'), 0, 'nothing is queued before the review commits (the comments queue their own emails)');
@@ -84,8 +84,8 @@ select is((select j -> 0 ->> 'project_title' from c1), 'Night drive', 'the group
 select is((select j -> 0 -> 'review' ->> 'display_name' from c1), 'J.M.', 'the review carries the client''s name');
 select is((select j -> 0 -> 'review' ->> 'note' from c1), 'Nearly there', '…their note');
 select is((select j -> 0 -> 'review' -> 'verdicts' from c1),
-  '[{"n": 1, "song_id": "71000000-0000-0000-0000-00000000000a", "title": "Headlights", "verdict": "approve", "version_number": 1, "open_comments": 0},
-    {"n": 2, "song_id": "71000000-0000-0000-0000-00000000000b", "title": "Overpass", "verdict": "request_changes", "version_number": 1, "open_comments": 2}]'::jsonb,
+  '[{"n": 1, "track_id": "71000000-0000-0000-0000-00000000000a", "title": "Headlights", "verdict": "approve", "version_number": 1, "open_comments": 0},
+    {"n": 2, "track_id": "71000000-0000-0000-0000-00000000000b", "title": "Overpass", "verdict": "request_changes", "version_number": 1, "open_comments": 2}]'::jsonb,
   '…and each verdict, numbered in track order, with its open (unresolved, by anyone) comment count on that version (#292)');
 select is((select j -> 0 -> 'review' ->> 'recorder' from c1), null, 'a client''s own review has no recorder');
 select is((select count(*)::int from private.email_sends where project_id = '70000000-0000-0000-0000-000000000001'), 2,
@@ -107,7 +107,7 @@ select pg_temp.done();
 -- including Alice, and no review email.
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 select public.record_review_for_client('70000000-0000-0000-0000-000000000001',
-  '[{"song_id": "71000000-0000-0000-0000-00000000000b", "version_id": "72000000-0000-0000-0000-0000000000b1", "verdict": "approve"}]',
+  '[{"track_id": "71000000-0000-0000-0000-00000000000b", "version_id": "72000000-0000-0000-0000-0000000000b1", "verdict": "approve"}]',
   null, 'J.M.', 'email');
 reset role;
 set constraints all immediate;
@@ -125,7 +125,7 @@ select pg_temp.done();
 -- 5. Once per transition: another approval while everything is approved is just a review email.
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select public.submit_review('70000000-0000-0000-0000-000000000001',
-  '[{"song_id": "71000000-0000-0000-0000-00000000000b", "version_id": "72000000-0000-0000-0000-0000000000b1", "verdict": "approve"}]', null, 'K.L.');
+  '[{"track_id": "71000000-0000-0000-0000-00000000000b", "version_id": "72000000-0000-0000-0000-0000000000b1", "verdict": "approve"}]', null, 'K.L.');
 reset role;
 set constraints all immediate;
 set constraints all deferred;
@@ -149,15 +149,15 @@ select pg_temp.done();
 
 -- 6. A new mix ends it; approving that mix sends "all approved" again.
 select set_config('request.jwt.claims', json_build_object('sub', 'a1111111-1111-1111-1111-111111111111', 'role', 'authenticated')::text, true);
-insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, name, mime_type, size_bytes, created_by) values
+insert into public.versions (id, track_id, version_number, object_key, original_filename, name, mime_type, size_bytes, created_by) values
   ('72000000-0000-0000-0000-0000000000b2', '71000000-0000-0000-0000-00000000000b', 2, 'k/b2.wav', 'b.wav', 'b', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');
 select set_config('request.jwt.claims', '', true);
-insert into public.comments (song_id, version_id, at_ms, body, author_user_id, author_name) values
+insert into public.comments (track_id, version_id, at_ms, body, author_user_id, author_name) values
   ('71000000-0000-0000-0000-00000000000a', '72000000-0000-0000-0000-0000000000a1', 3000, 'Hats harsh', 'c3333333-3333-3333-3333-333333333333', 'J.M.');
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select public.submit_review('70000000-0000-0000-0000-000000000001',
-  '[{"song_id": "71000000-0000-0000-0000-00000000000b", "version_id": "72000000-0000-0000-0000-0000000000b2", "verdict": "approve"},
-    {"song_id": "71000000-0000-0000-0000-00000000000a", "version_id": "72000000-0000-0000-0000-0000000000a1", "verdict": "request_changes"}]',
+  '[{"track_id": "71000000-0000-0000-0000-00000000000b", "version_id": "72000000-0000-0000-0000-0000000000b2", "verdict": "approve"},
+    {"track_id": "71000000-0000-0000-0000-00000000000a", "version_id": "72000000-0000-0000-0000-0000000000a1", "verdict": "request_changes"}]',
   null, 'J.M.');
 reset role;
 set constraints all immediate;
@@ -170,12 +170,12 @@ select pg_temp.done();
 -- 7. A withdrawal ends it too: re-approving the same versions sends it again.
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 select public.withdraw_approval((select a.id from public.review_actions a
-  where a.song_id = '71000000-0000-0000-0000-00000000000a' and a.action = 'approve'));  -- J.M.'s, the only one
+  where a.track_id = '71000000-0000-0000-0000-00000000000a' and a.action = 'approve'));  -- J.M.'s, the only one
 reset role;
 select is((select count(*)::int from private.project_approval_mail), 0, 'a withdrawal forgets the approved state');
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select public.submit_review('70000000-0000-0000-0000-000000000001',
-  '[{"song_id": "71000000-0000-0000-0000-00000000000a", "version_id": "72000000-0000-0000-0000-0000000000a1", "verdict": "approve"}]', null, 'J.M.');
+  '[{"track_id": "71000000-0000-0000-0000-00000000000a", "version_id": "72000000-0000-0000-0000-0000000000a1", "verdict": "approve"}]', null, 'J.M.');
 reset role;
 set constraints all immediate;
 set constraints all deferred;

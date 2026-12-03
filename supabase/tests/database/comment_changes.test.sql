@@ -4,8 +4,8 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(61);
 
--- Personas: Alice (engineer, owns the song), Bob (engineer, another studio), Carol (client, author, active grant),
--- Erin (another client on the same song), Frank (client whose link was revoked), and anon (no session).
+-- Personas: Alice (engineer, owns the track), Bob (engineer, another studio), Carol (client, author, active grant),
+-- Erin (another client on the same track), Frank (client whose link was revoked), and anon (no session).
 select public.invite_user('alice@example.test'), public.invite_user('bob@example.test');
 insert into auth.users (id, email, aud, role, is_anonymous) values
   ('a1111111-1111-1111-1111-111111111111', 'alice@example.test', 'authenticated', 'authenticated', false),
@@ -20,16 +20,16 @@ select public.invite_user('gina@example.test');
 insert into auth.users (id, email, aud, role, is_anonymous) values
   ('a7777777-7777-7777-7777-777777777777', 'gina@example.test', 'authenticated', 'authenticated', false);
 
--- Each fixture song is a single: its project shares its id (ADR 0017).
+-- Each fixture track is a single: its project shares its id (ADR 0017).
 insert into public.projects (id, workspace_id, created_by, title)
-select '5a000000-0000-0000-0000-00000000000a', workspace_id, user_id, 'Alice Song'
+select '5a000000-0000-0000-0000-00000000000a', workspace_id, user_id, 'Alice Track'
 from public.workspace_members where user_id = 'a1111111-1111-1111-1111-111111111111';
-insert into public.songs (id, workspace_id, created_by, title, project_id)
+insert into public.tracks (id, workspace_id, created_by, title, project_id)
   select id, workspace_id, created_by, title, id from public.projects p
-  where p.created_at = now() and not exists (select 1 from public.songs s where s.id = p.id);
+  where p.created_at = now() and not exists (select 1 from public.tracks s where s.id = p.id);
 -- #138: the version-number trigger checks membership with no bypass, so fixtures insert versions as their owner.
 select set_config('request.jwt.claims', json_build_object('sub', 'a1111111-1111-1111-1111-111111111111', 'role', 'authenticated')::text, true);
-insert into public.mix_versions (id, song_id, object_key, original_filename, name, mime_type, size_bytes, created_by) values
+insert into public.versions (id, track_id, object_key, original_filename, name, mime_type, size_bytes, created_by) values
   ('7a000000-0000-0000-0000-00000000000a', '5a000000-0000-0000-0000-00000000000a', 'k/a.wav', 'a.wav', 'a', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');
 select set_config('request.jwt.claims', '', true);
 
@@ -42,7 +42,7 @@ create function pg_temp.login_as(uid uuid) returns void language sql as $$
          set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);
 $$;
 
--- Grants: Frank on link one, which is then revoked (a song has one active link at a time); Carol and Erin on link
+-- Grants: Frank on link one, which is then revoked (a track has one active link at a time); Carol and Erin on link
 -- two. The orphan's author (999…) is deleted below.
 insert into public.share_links (id, project_id, token, created_by) values
   ('11000000-0000-0000-0000-000000000001', '5a000000-0000-0000-0000-00000000000a', 'tok-one-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx', 'a1111111-1111-1111-1111-111111111111');
@@ -59,7 +59,7 @@ select public.redeem_share_link('tok-two-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
 reset role;
 
 -- Comments, ids by author: c0 Carol, c1 Carol (to delete), a0 Alice, e0 Erin, f0 Frank, o0 orphan.
-insert into public.comments (id, song_id, version_id, at_ms, body, author_user_id, author_name) values
+insert into public.comments (id, track_id, version_id, at_ms, body, author_user_id, author_name) values
   ('c0000000-0000-0000-0000-000000000000', '5a000000-0000-0000-0000-00000000000a', '7a000000-0000-0000-0000-00000000000a', 1000, 'Carol note', 'c3333333-3333-3333-3333-333333333333', 'C'),
   ('c1000000-0000-0000-0000-000000000000', '5a000000-0000-0000-0000-00000000000a', '7a000000-0000-0000-0000-00000000000a', 2000, 'Carol two', 'c3333333-3333-3333-3333-333333333333', 'C'),
   ('a0000000-0000-0000-0000-000000000000', '5a000000-0000-0000-0000-00000000000a', '7a000000-0000-0000-0000-00000000000a', 3000, 'Alice note', 'a1111111-1111-1111-1111-111111111111', 'A'),
@@ -70,7 +70,7 @@ delete from auth.users where id = '99999999-9999-9999-9999-999999999999';
 
 -- Everything but body and edited_at, to prove an edit touches nothing else.
 create function pg_temp.fixed(cid uuid) returns text language sql as $$
-  select row(song_id, version_id, at_ms, author_name, author_user_id, author_is_studio, created_at,
+  select row(track_id, version_id, at_ms, author_name, author_user_id, author_is_studio, created_at,
              resolved_at, resolved_by, resolved_by_name)::text
   from public.comments where id = cid
 $$;
@@ -86,7 +86,7 @@ create function pg_temp.exists_(cid uuid) returns boolean language sql security 
 -- ================================ edit_comment ================================
 select pg_temp.login_as('e5555555-5555-5555-5555-555555555555');
 select throws_ok($$ select public.edit_comment('c0000000-0000-0000-0000-000000000000', 'by Erin') $$,
-  '42501', null, 'edit: another client on the song cannot edit Carol''s comment');
+  '42501', null, 'edit: another client on the track cannot edit Carol''s comment');
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 select throws_ok($$ select public.edit_comment('c0000000-0000-0000-0000-000000000000', 'by Alice') $$,
   '42501', null, 'edit: the studio cannot edit a client''s words');
@@ -117,7 +117,7 @@ select is(pg_temp.body('c0000000-0000-0000-0000-000000000000'), 'Carol edited', 
 select isnt((select edited_at from public.comments where id = 'c0000000-0000-0000-0000-000000000000'), null,
   'edit: …and edited_at is set');
 select is(pg_temp.fixed('c0000000-0000-0000-0000-000000000000'), (select v from before_edit),
-  'edit: no other column changed (song, version, time, author, studio tag, created_at, resolve state)');
+  'edit: no other column changed (track, version, time, author, studio tag, created_at, resolve state)');
 
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 select lives_ok($$ select public.edit_comment('a0000000-0000-0000-0000-000000000000', 'Alice edited') $$,
@@ -126,7 +126,7 @@ select lives_ok($$ select public.edit_comment('a0000000-0000-0000-0000-000000000
 -- ================================ resolve / reopen ================================
 select pg_temp.login_as('e5555555-5555-5555-5555-555555555555');
 select throws_ok($$ select public.resolve_comment('c0000000-0000-0000-0000-000000000000') $$,
-  '42501', null, 'resolve: another client on the song cannot resolve Carol''s comment');
+  '42501', null, 'resolve: another client on the track cannot resolve Carol''s comment');
 select pg_temp.login_as('b2222222-2222-2222-2222-222222222222');
 select throws_ok($$ select public.resolve_comment('c0000000-0000-0000-0000-000000000000') $$,
   '42501', null, 'resolve: another workspace cannot resolve');
@@ -208,7 +208,7 @@ select throws_ok($$ delete from public.comments $$, '42501', null, 'direct delet
 -- ================================ delete_comment ================================
 select pg_temp.login_as('e5555555-5555-5555-5555-555555555555');
 select throws_ok($$ select public.delete_comment('c0000000-0000-0000-0000-000000000000') $$,
-  '42501', null, 'delete: another client on the song cannot delete Carol''s comment');
+  '42501', null, 'delete: another client on the track cannot delete Carol''s comment');
 select pg_temp.login_as('b2222222-2222-2222-2222-222222222222');
 select throws_ok($$ select public.delete_comment('c0000000-0000-0000-0000-000000000000') $$,
   '42501', null, 'delete: another workspace cannot delete');

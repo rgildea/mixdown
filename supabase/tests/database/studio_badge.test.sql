@@ -11,16 +11,16 @@ insert into auth.users (id, email, aud, role, is_anonymous) values
   ('c3333333-3333-3333-3333-333333333333', null,                 'authenticated', 'authenticated', true);
 insert into public.profiles (user_id, display_name) values ('a1111111-1111-1111-1111-111111111111', 'A.A.');
 
--- Each fixture song is a single: its project shares its id (ADR 0017).
+-- Each fixture track is a single: its project shares its id (ADR 0017).
 insert into public.projects (id, workspace_id, created_by, title)
-select '5a000000-0000-0000-0000-00000000000a', workspace_id, user_id, 'Alice Song'
+select '5a000000-0000-0000-0000-00000000000a', workspace_id, user_id, 'Alice Track'
 from public.workspace_members where user_id = 'a1111111-1111-1111-1111-111111111111';
-insert into public.songs (id, workspace_id, created_by, title, project_id)
+insert into public.tracks (id, workspace_id, created_by, title, project_id)
   select id, workspace_id, created_by, title, id from public.projects p
-  where p.created_at = now() and not exists (select 1 from public.songs s where s.id = p.id);
+  where p.created_at = now() and not exists (select 1 from public.tracks s where s.id = p.id);
 -- #138: the version-number trigger checks membership with no bypass, so fixtures insert versions as their owner.
 select set_config('request.jwt.claims', json_build_object('sub', 'a1111111-1111-1111-1111-111111111111', 'role', 'authenticated')::text, true);
-insert into public.mix_versions (id, song_id, object_key, original_filename, name, mime_type, size_bytes, created_by) values
+insert into public.versions (id, track_id, object_key, original_filename, name, mime_type, size_bytes, created_by) values
   ('7a000000-0000-0000-0000-00000000000a', '5a000000-0000-0000-0000-00000000000a', 'k/a.wav', 'a.wav', 'a', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');
 select set_config('request.jwt.claims', '', true);
 insert into public.share_links (project_id, token, created_by) values
@@ -31,7 +31,7 @@ create function pg_temp.login_as(uid uuid) returns void language sql as $$
          set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);
 $$;
 create function pg_temp.post(body text, name text) returns void language sql as $$
-  insert into public.comments (song_id, version_id, at_ms, body, author_name)
+  insert into public.comments (track_id, version_id, at_ms, body, author_name)
   values ('5a000000-0000-0000-0000-00000000000a', '7a000000-0000-0000-0000-00000000000a', 1000, body, name);
 $$;
 
@@ -43,7 +43,7 @@ select is((select author_is_studio from public.comments where body = 'Fixed in v
   'a client using the engineer''s name gets no Studio badge');
 select is((select author_name from public.comments where body = 'Fixed in v2, approved'), 'A.A.',
   '…the name is still what they typed (only the badge is trusted)');
-select throws_ok($$ insert into public.comments (song_id, version_id, at_ms, body, author_name, author_is_studio)
+select throws_ok($$ insert into public.comments (track_id, version_id, at_ms, body, author_name, author_is_studio)
                    values ('5a000000-0000-0000-0000-00000000000a', '7a000000-0000-0000-0000-00000000000a', 1, 'x', 'C', true) $$,
   '42501', null, 'a client cannot set the badge (column not writable)');
 select throws_ok($$ update public.comments set author_is_studio = true $$, '42501', null, 'nobody can turn the badge on later');
@@ -75,7 +75,7 @@ select pg_temp.login_as('b2222222-2222-2222-2222-222222222222');
 select public.redeem_share_link('tok-alice-xxxxxxxxxxxxxxxxxxxxxxxxxxxx');
 select pg_temp.post('From Bob', 'B');
 select is((select author_is_studio from public.comments where body = 'From Bob'), false,
-  'an engineer from another studio gets no badge on this song');
+  'an engineer from another studio gets no badge on this track');
 select is((select author_name from public.comments where body = 'From Bob'), 'B',
   '…and keeps the name they sent');
 

@@ -15,38 +15,38 @@ create temp table fx (k text primary key, v uuid);
 grant select on fx to authenticated;
 insert into fx select 'alice_ws', workspace_id from public.workspace_members where user_id = 'a1111111-1111-1111-1111-111111111111';
 insert into fx select 'bob_ws',   workspace_id from public.workspace_members where user_id = 'b2222222-2222-2222-2222-222222222222';
--- Each fixture song is a single: its project shares its id (ADR 0017).
+-- Each fixture track is a single: its project shares its id (ADR 0017).
 insert into public.projects (id, workspace_id, created_by, title) values
-  ('5a000000-0000-0000-0000-00000000000a', (select v from fx where k = 'alice_ws'), 'a1111111-1111-1111-1111-111111111111', 'Alice Song'),
-  ('5b000000-0000-0000-0000-00000000000b', (select v from fx where k = 'bob_ws'),   'b2222222-2222-2222-2222-222222222222', 'Bob Song');
-insert into public.songs (id, workspace_id, created_by, title, project_id)
+  ('5a000000-0000-0000-0000-00000000000a', (select v from fx where k = 'alice_ws'), 'a1111111-1111-1111-1111-111111111111', 'Alice Track'),
+  ('5b000000-0000-0000-0000-00000000000b', (select v from fx where k = 'bob_ws'),   'b2222222-2222-2222-2222-222222222222', 'Bob Track');
+insert into public.tracks (id, workspace_id, created_by, title, project_id)
   select id, workspace_id, created_by, title, id from public.projects p
-  where p.created_at = now() and not exists (select 1 from public.songs s where s.id = p.id);
+  where p.created_at = now() and not exists (select 1 from public.tracks s where s.id = p.id);
 -- #138: the version-number trigger checks membership with no bypass, so fixtures insert versions as their owner.
 select set_config('request.jwt.claims', json_build_object('sub', 'a1111111-1111-1111-1111-111111111111', 'role', 'authenticated')::text, true);
-insert into public.mix_versions (song_id, object_key, original_filename, name, mime_type, size_bytes, created_by) values
+insert into public.versions (track_id, object_key, original_filename, name, mime_type, size_bytes, created_by) values
   ('5a000000-0000-0000-0000-00000000000a', 'k/a.wav', 'a.wav', 'a', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');
 select set_config('request.jwt.claims', '', true);
 -- Another of Alice's projects, never shared.
 insert into public.projects (id, workspace_id, created_by, title)
   select '5c000000-0000-0000-0000-00000000000c', v, 'a1111111-1111-1111-1111-111111111111', 'Alice Other' from fx where k = 'alice_ws';
-insert into public.songs (id, workspace_id, created_by, title, project_id)
+insert into public.tracks (id, workspace_id, created_by, title, project_id)
   select id, workspace_id, created_by, title, id from public.projects where id = '5c000000-0000-0000-0000-00000000000c';
 
 create function pg_temp.login_as(uid uuid) returns void language sql as $$
   select set_config('role', 'authenticated', true),
          set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);
 $$;
-create function pg_temp.carol_sees_alice_song() returns int language sql as $$
-  select count(*)::int from public.songs where id = '5a000000-0000-0000-0000-00000000000a';
+create function pg_temp.carol_sees_alice_track() returns int language sql as $$
+  select count(*)::int from public.tracks where id = '5a000000-0000-0000-0000-00000000000a';
 $$;
 
--- ---------- Engineers manage links for their own songs only ----------
+-- ---------- Engineers manage links for their own tracks only ----------
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
--- Regression: the app creates songs with `insert ... returning`, which needs the read policy to see the new row.
+-- Regression: the app creates tracks with `insert ... returning`, which needs the read policy to see the new row.
 select lives_ok($$ with p as (insert into public.projects (workspace_id, title) select v, 'Returning test' from fx where k = 'alice_ws' returning id, workspace_id)
-                   insert into public.songs (workspace_id, title, project_id) select workspace_id, 'Returning test', id from p returning id $$,
-  'a member can create a song and read it back in the same statement (insert ... returning)');
+                   insert into public.tracks (workspace_id, title, project_id) select workspace_id, 'Returning test', id from p returning id $$,
+  'a member can create a track and read it back in the same statement (insert ... returning)');
 select lives_ok($$ insert into public.share_links (project_id, token) values ('5a000000-0000-0000-0000-00000000000a', 'tok-alice-1-xxxxxxxxxxxxxxxxxxxxxxxxxx') $$,
   'a member can create a link for their project');
 select throws_ok($$ insert into public.share_links (project_id, token) values ('5a000000-0000-0000-0000-00000000000a', 'tok-alice-2-xxxxxxxxxxxxxxxxxxxxxxxxxx') $$,
@@ -70,38 +70,38 @@ insert into fx select 'alice_link', id from public.share_links where token = 'to
 
 -- ---------- A client without a grant sees nothing ----------
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
-select is(pg_temp.carol_sees_alice_song(), 0, 'before redeeming, a client cannot read the song');
+select is(pg_temp.carol_sees_alice_track(), 0, 'before redeeming, a client cannot read the track');
 select is((select count(*)::int from public.share_links), 0, 'clients cannot read share links');
 select is(public.redeem_share_link('not-a-real-token'), null, 'a bogus token redeems to nothing');
 select is((select count(*)::int from public.project_access), 0, '…and creates no grant');
 
--- ---------- Redeeming grants read access to exactly that song ----------
+-- ---------- Redeeming grants read access to exactly that track ----------
 select is(public.redeem_share_link('tok-alice-1-xxxxxxxxxxxxxxxxxxxxxxxxxx'), '5a000000-0000-0000-0000-00000000000a'::uuid,
   'redeeming a valid link returns the project');
-select is(pg_temp.carol_sees_alice_song(), 1, 'after redeeming, the client can read the song');
-select is((select count(*)::int from public.mix_versions), 1, '…and its mix versions');
-select is((select count(*)::int from public.songs where id = '5b000000-0000-0000-0000-00000000000b'), 0, '…but no other song');
+select is(pg_temp.carol_sees_alice_track(), 1, 'after redeeming, the client can read the track');
+select is((select count(*)::int from public.versions), 1, '…and its versions');
+select is((select count(*)::int from public.tracks where id = '5b000000-0000-0000-0000-00000000000b'), 0, '…but no other track');
 select is((select count(*)::int from public.projects), 1, '…and reads that one project, no other');
 -- Checked live (ADR 0017): a track Alice adds to the project after Carol redeemed is visible to Carol at once.
 reset role;
-insert into public.songs (id, workspace_id, created_by, title, project_id)
+insert into public.tracks (id, workspace_id, created_by, title, project_id)
   select '5a000000-0000-0000-0000-0000000000a2', workspace_id, created_by, 'Alice Track 2', id from public.projects
   where id = '5a000000-0000-0000-0000-00000000000a';
 select set_config('request.jwt.claims', json_build_object('sub', 'a1111111-1111-1111-1111-111111111111', 'role', 'authenticated')::text, true);
-insert into public.mix_versions (song_id, object_key, original_filename, name, mime_type, size_bytes, created_by) values
+insert into public.versions (track_id, object_key, original_filename, name, mime_type, size_bytes, created_by) values
   ('5a000000-0000-0000-0000-0000000000a2', 'k/a2.wav', 'a2.wav', 'a2', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');
 select set_config('request.jwt.claims', '', true);
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
-select is((select count(*)::int from public.songs where project_id = '5a000000-0000-0000-0000-00000000000a'), 2,
+select is((select count(*)::int from public.tracks where project_id = '5a000000-0000-0000-0000-00000000000a'), 2,
   'a track added after redeeming is readable by the project''s guest');
-select is((select count(*)::int from public.mix_versions), 2, '…with its mix versions');
-select is((select count(*)::int from public.songs where id = '5c000000-0000-0000-0000-00000000000c'), 0,
-  'a guest of one project cannot read a song in another project of the same studio');
-select throws_ok($$ insert into public.songs (workspace_id, title, project_id) select v, 'x', gen_random_uuid() from fx where k = 'alice_ws' $$,
-  '42501', null, 'a client cannot create songs');
-select throws_ok($$ insert into public.mix_versions (song_id, object_key, original_filename, name, mime_type, size_bytes)
+select is((select count(*)::int from public.versions), 2, '…with its versions');
+select is((select count(*)::int from public.tracks where id = '5c000000-0000-0000-0000-00000000000c'), 0,
+  'a guest of one project cannot read a track in another project of the same studio');
+select throws_ok($$ insert into public.tracks (workspace_id, title, project_id) select v, 'x', gen_random_uuid() from fx where k = 'alice_ws' $$,
+  '42501', null, 'a client cannot create tracks');
+select throws_ok($$ insert into public.versions (track_id, object_key, original_filename, name, mime_type, size_bytes)
                    values ('5a000000-0000-0000-0000-00000000000a', 'k/evil.wav', 'e.wav', 'e', 'audio/wav', 1) $$,
-  '42501', null, 'a client cannot add mix versions');
+  '42501', null, 'a client cannot add versions');
 select throws_ok($$ insert into public.project_access (project_id, user_id, share_link_id)
                    values ('5b000000-0000-0000-0000-00000000000b', 'c3333333-3333-3333-3333-333333333333',
                            (select v from fx where k = 'alice_link')) $$,
@@ -129,9 +129,9 @@ update public.share_links set revoked_at = null where project_id = '5a000000-000
 select is((select bool_and(revoked_at is not null) from public.share_links where project_id = '5a000000-0000-0000-0000-00000000000a'),
   true, 'revoking is final: a member cannot un-revoke a link');
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
-select is(pg_temp.carol_sees_alice_song(), 0, 'after revoking, the client loses access');
-select is((select count(*)::int from public.mix_versions), 0, '…including to the mix versions');
-select is((select count(*)::int from public.songs), 0, 'revoking the project''s link cuts off every track');
+select is(pg_temp.carol_sees_alice_track(), 0, 'after revoking, the client loses access');
+select is((select count(*)::int from public.versions), 0, '…including to the versions');
+select is((select count(*)::int from public.tracks), 0, 'revoking the project''s link cuts off every track');
 select is((select count(*)::int from public.projects), 0, '…and the project');
 select is(public.redeem_share_link('tok-alice-1-xxxxxxxxxxxxxxxxxxxxxxxxxx'), null, 'a revoked link cannot be redeemed');
 
@@ -140,14 +140,14 @@ select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 insert into public.share_links (project_id, token) values ('5a000000-0000-0000-0000-00000000000a', 'tok-alice-3-xxxxxxxxxxxxxxxxxxxxxxxxxx');
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select isnt(public.redeem_share_link('tok-alice-3-xxxxxxxxxxxxxxxxxxxxxxxxxx'), null, 'a new link can be redeemed');
-select is(pg_temp.carol_sees_alice_song(), 1, 'and restores access');
+select is(pg_temp.carol_sees_alice_track(), 1, 'and restores access');
 
 -- ---------- Expired links grant nothing ----------
 reset role;
 update public.share_links set expires_at = now() - interval '1 minute' where token = 'tok-alice-3-xxxxxxxxxxxxxxxxxxxxxxxxxx';
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
-select is(pg_temp.carol_sees_alice_song(), 0, 'an expired link no longer grants access');
-select is((select count(*)::int from public.mix_versions), 0, '…including to the mix versions');
+select is(pg_temp.carol_sees_alice_track(), 0, 'an expired link no longer grants access');
+select is((select count(*)::int from public.versions), 0, '…including to the versions');
 
 -- ---------- Members don't get client grants; signed-out callers can't redeem ----------
 reset role;

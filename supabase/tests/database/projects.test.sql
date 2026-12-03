@@ -4,7 +4,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(42);
 
--- Fixtures: engineers Alice and Bob (separate studios), anonymous client Carol (a guest of Alice's song A1).
+-- Fixtures: engineers Alice and Bob (separate studios), anonymous client Carol (a guest of Alice's track A1).
 select public.invite_user('alice@example.test'), public.invite_user('bob@example.test');
 insert into auth.users (id, email, aud, role, is_anonymous) values
   ('a1111111-1111-1111-1111-111111111111', 'alice@example.test', 'authenticated', 'authenticated', false),
@@ -16,16 +16,16 @@ grant select on fx to authenticated;
 insert into fx select 'alice_ws', workspace_id from public.workspace_members where user_id = 'a1111111-1111-1111-1111-111111111111';
 insert into fx select 'bob_ws',   workspace_id from public.workspace_members where user_id = 'b2222222-2222-2222-2222-222222222222';
 
--- Alice: project PA (songs A1, A2) and project PB (song B1); Bob: project PX.
+-- Alice: project PA (tracks A1, A2) and project PB (track B1); Bob: project PX.
 insert into public.projects (id, workspace_id, created_by, title, artist) values
   ('aa000000-0000-0000-0000-0000000000aa', (select v from fx where k = 'alice_ws'), 'a1111111-1111-1111-1111-111111111111', 'Night drive', 'The Vales'),
   ('ab000000-0000-0000-0000-0000000000ab', (select v from fx where k = 'alice_ws'), 'a1111111-1111-1111-1111-111111111111', 'Other', null),
   ('bb000000-0000-0000-0000-0000000000bb', (select v from fx where k = 'bob_ws'),   'b2222222-2222-2222-2222-222222222222', 'Bob project', null);
 update public.project_studio_notes set client_name = 'J.M.' where project_id = 'aa000000-0000-0000-0000-0000000000aa';
-insert into public.songs (id, workspace_id, created_by, title, project_id) values
+insert into public.tracks (id, workspace_id, created_by, title, project_id) values
   ('a1000000-0000-0000-0000-0000000000a1', (select v from fx where k = 'alice_ws'), 'a1111111-1111-1111-1111-111111111111', 'A1', 'aa000000-0000-0000-0000-0000000000aa'),
   ('b1000000-0000-0000-0000-0000000000b1', (select v from fx where k = 'alice_ws'), 'a1111111-1111-1111-1111-111111111111', 'B1', 'ab000000-0000-0000-0000-0000000000ab');
-insert into public.songs (id, workspace_id, created_by, title, project_id) values
+insert into public.tracks (id, workspace_id, created_by, title, project_id) values
   ('a2000000-0000-0000-0000-0000000000a2', (select v from fx where k = 'alice_ws'), 'a1111111-1111-1111-1111-111111111111', 'A2', 'aa000000-0000-0000-0000-0000000000aa');
 insert into public.share_links (project_id, token, created_by) values
   ('aa000000-0000-0000-0000-0000000000aa', 'tok-projects-a1-xxxxxxxxxxxxxxxxxxxxxx', 'a1111111-1111-1111-1111-111111111111');
@@ -39,17 +39,17 @@ $$;
 select is((select count(*)::int from public.project_studio_notes
   where project_id in ('aa000000-0000-0000-0000-0000000000aa', 'ab000000-0000-0000-0000-0000000000ab', 'bb000000-0000-0000-0000-0000000000bb')),
   3, 'creating a project creates its studio notes row');
-select is((select array_agg(position order by title) from public.songs where project_id = 'aa000000-0000-0000-0000-0000000000aa'),
+select is((select array_agg(position order by title) from public.tracks where project_id = 'aa000000-0000-0000-0000-0000000000aa'),
   array[1, 2], 'new tracks append to the end of their project');
-select is((select count(*)::int from public.songs where project_id is null), 0, 'every song belongs to a project');
-insert into public.songs (workspace_id, created_by, title, project_id, position) values
+select is((select count(*)::int from public.tracks where project_id is null), 0, 'every track belongs to a project');
+insert into public.tracks (workspace_id, created_by, title, project_id, position) values
   ((select v from fx where k = 'bob_ws'), 'b2222222-2222-2222-2222-222222222222', 'X1', 'bb000000-0000-0000-0000-0000000000bb', 99);
-select is((select position from public.songs where title = 'X1'), 1, 'an insert cannot choose its position: a new track always appends');
-select hasnt_column('public', 'songs', 'client_name', 'songs.client_name moved to project_studio_notes');
+select is((select position from public.tracks where title = 'X1'), 1, 'an insert cannot choose its position: a new track always appends');
+select hasnt_column('public', 'tracks', 'client_name', 'tracks.client_name moved to project_studio_notes');
 select throws_ok(
-  $$ insert into public.songs (workspace_id, created_by, title, project_id)
+  $$ insert into public.tracks (workspace_id, created_by, title, project_id)
      values ((select v from fx where k = 'alice_ws'), 'a1111111-1111-1111-1111-111111111111', 'Cross', 'bb000000-0000-0000-0000-0000000000bb') $$,
-  '23503', null, 'a song cannot point at another workspace''s project (composite FK, even as the owner)');
+  '23503', null, 'a track cannot point at another workspace''s project (composite FK, even as the owner)');
 
 -- ---------- Alice (member) ----------
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
@@ -67,8 +67,8 @@ select is((select count(*)::int from public.project_studio_notes n join public.p
   1, 'the notes row exists for a project the member just created');
 select lives_ok(
   $$ with p as (insert into public.projects (workspace_id, title) select v, 'Single' from fx where k = 'alice_ws' returning id, workspace_id)
-     insert into public.songs (workspace_id, title, project_id) select workspace_id, 'Single', id from p returning id $$,
-  'a member can create a project and its first song in one statement (insert … returning on songs)');
+     insert into public.tracks (workspace_id, title, project_id) select workspace_id, 'Single', id from p returning id $$,
+  'a member can create a project and its first track in one statement (insert … returning on tracks)');
 select throws_ok(
   $$ insert into public.projects (workspace_id, title) select v, 'Sneaky' from fx where k = 'bob_ws' $$,
   '42501', null, 'a member cannot create a project in another workspace');
@@ -103,8 +103,8 @@ update public.projects set title = 'Hijacked' where id = 'aa000000-0000-0000-000
 update public.project_studio_notes set client_name = 'Hijacked' where project_id = 'aa000000-0000-0000-0000-0000000000aa';
 delete from public.projects where id = 'ab000000-0000-0000-0000-0000000000ab';
 select throws_ok(
-  $$ insert into public.songs (workspace_id, title, project_id) values ((select v from fx where k = 'bob_ws'), 'Into Alice', 'aa000000-0000-0000-0000-0000000000aa') $$,
-  '23503', null, 'a member cannot add a song to another workspace''s project');
+  $$ insert into public.tracks (workspace_id, title, project_id) values ((select v from fx where k = 'bob_ws'), 'Into Alice', 'aa000000-0000-0000-0000-0000000000aa') $$,
+  '23503', null, 'a member cannot add a track to another workspace''s project');
 reset role;
 select is((select title from public.projects where id = 'aa000000-0000-0000-0000-0000000000aa'), 'Night drive (EP)',
   'another workspace''s member cannot rename the project');
@@ -129,7 +129,7 @@ select is((select count(*)::int from public.projects), 0, 'before redeeming, a c
 select is(public.redeem_share_link('tok-projects-a1-xxxxxxxxxxxxxxxxxxxxxx'), 'aa000000-0000-0000-0000-0000000000aa'::uuid, 'the client redeems the project link');
 select is((select array_agg(title) from public.projects), array['Night drive (EP)'], 'a project guest reads their project and no other');
 select is((select count(*)::int from public.project_studio_notes), 0, 'a project guest reads no studio notes');
-select is((select count(*)::int from public.songs where project_id = 'aa000000-0000-0000-0000-0000000000aa'), 2,
+select is((select count(*)::int from public.tracks where project_id = 'aa000000-0000-0000-0000-0000000000aa'), 2,
   'a project guest reads every track of the project');
 select throws_ok($$ insert into public.projects (workspace_id, title) select v, 'Guest' from fx where k = 'alice_ws' $$,
   '42501', null, 'a guest cannot create a project');
@@ -151,15 +151,15 @@ reset role;
 
 -- ---------- Deleting a project ----------
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
-select lives_ok($$ delete from public.songs where id = 'b1000000-0000-0000-0000-0000000000b1' $$, 'a member deletes a project''s last song');
+select lives_ok($$ delete from public.tracks where id = 'b1000000-0000-0000-0000-0000000000b1' $$, 'a member deletes a project''s last track');
 select is((select count(*)::int from public.projects where id = 'ab000000-0000-0000-0000-0000000000ab'), 1,
-  'deleting the last song keeps the (now empty) project');
+  'deleting the last track keeps the (now empty) project');
 select lives_ok($$ delete from public.projects where id = 'aa000000-0000-0000-0000-0000000000aa' $$, 'a member deletes their project');
 reset role;
-select is((select count(*)::int from public.songs where project_id = 'aa000000-0000-0000-0000-0000000000aa')
+select is((select count(*)::int from public.tracks where project_id = 'aa000000-0000-0000-0000-0000000000aa')
   + (select count(*)::int from public.share_links where project_id = 'aa000000-0000-0000-0000-0000000000aa')
   + (select count(*)::int from public.project_studio_notes where project_id = 'aa000000-0000-0000-0000-0000000000aa'),
-  0, 'deleting a project deletes its songs, its links and its notes');
+  0, 'deleting a project deletes its tracks, its links and its notes');
 
 select * from finish();
 rollback;

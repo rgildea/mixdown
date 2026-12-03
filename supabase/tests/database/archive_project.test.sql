@@ -14,7 +14,7 @@ insert into auth.users (id, email, aud, role, is_anonymous) values
 insert into public.projects (id, workspace_id, created_by, title)
   select '5a000000-0000-0000-0000-00000000000a', workspace_id, user_id, 'Alice Project'
   from public.workspace_members where user_id = 'a1111111-1111-1111-1111-111111111111';
-insert into public.songs (id, workspace_id, created_by, title, project_id)
+insert into public.tracks (id, workspace_id, created_by, title, project_id)
   select '5a000000-0000-0000-0000-0000000000a1', workspace_id, created_by, 'Night drive', id
   from public.projects where id = '5a000000-0000-0000-0000-00000000000a';
 insert into public.share_links (project_id, token, created_by) values
@@ -64,7 +64,7 @@ update public.projects set archived_at = now() where id = '5a000000-0000-0000-00
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select is((select title from public.projects where id = '5a000000-0000-0000-0000-00000000000a'), 'Alice Project',
   'the guest still reads the archived project');
-select is((select count(*)::int from public.songs where project_id = '5a000000-0000-0000-0000-00000000000a'), 1,
+select is((select count(*)::int from public.tracks where project_id = '5a000000-0000-0000-0000-00000000000a'), 1,
   '…and its track');
 update public.projects set archived_at = null where id = '5a000000-0000-0000-0000-00000000000a';
 select ok(pg_temp.archived('5a000000-0000-0000-0000-00000000000a'), '…but cannot unarchive it');
