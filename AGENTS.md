@@ -39,8 +39,8 @@ notes) before working. A change that adds an area, a `window` event or a cross-a
   fixes into one push.
 - Watch your PR until Ryan merges it. Fix red CI and every high and medium Claude review finding you've confirmed is
   real and in scope without asking, in one push (one that needs an ADR still stops for Ryan; out of scope: suggest a
-  `later` issue). For each low finding, tell Ryan in your chat thread whether it should be fixed and, if not, why.
-  A review that did not complete isn't clean: tell Ryan.
+  `later` issue). For each low finding, and each high or medium one you judged not real, tell Ryan in your chat
+  thread whether it should be fixed and, if not, why. A review that did not complete isn't clean: tell Ryan.
 - A migration that adds, changes or drops a trigger or function (in `public` or `private`) also, in the same PR:
   updates its row in `docs/database.md` (and the data flows or "Where does this rule live?" if they change), gives it a
   `comment on function` / `comment on trigger`, and updates the lists in `supabase/tests/database/database_rules.test.sql`.
