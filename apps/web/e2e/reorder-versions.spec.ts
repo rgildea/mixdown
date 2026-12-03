@@ -1,13 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { clientPage, engineerShares, wav } from "./share";
-import { adminSql } from "./tamper";
+import { adminSql, captureAction, replayAction } from "./tamper";
 import { DEV2 } from "./users";
 import { songIdOf, uploadNextVersion } from "./projects";
 
 // Reorder versions and make one current from Manage versions (#248, ADR 0016, approved mockup): drag a handle (or
 // Space / arrows / Space), press a star; nothing changes until Save, Cancel drops it. The picker lists the saved order
-// top first, for the client too; a new upload lands on top. The tamper test calls the Route Handler directly.
+// top first, for the client too; a new upload lands on top. The tamper test replays the saveVersions Server Action.
 
 const mixRegion = (page: Page) => page.getByRole("region", { name: "Mix" });
 const picker = (page: Page) => page.getByRole("button", { name: /^Mix version/ });
@@ -144,40 +144,37 @@ test("a client, another studio, a cross-origin request and a stale list can't re
     .split("\n")
     .filter(Boolean);
   const reversed = [...ids].reverse();
-  const put = (p: Page, versionIds: string[]) =>
-    p.evaluate(
-      async ({ id, versionIds }) =>
-        (
-          await fetch(`/api/songs/${id}/order`, {
-            method: "PUT",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ versionIds }),
-          })
-        ).status,
-      { id: songId, versionIds },
-    );
+  // The owner's Save, captured (never sent), to replay with other sessions and lists.
+  await openManage(page, title);
+  await dragAbove(page, 1, 3);
+  const save = await captureAction(page, () => dialog(page).getByRole("button", { name: "Save" }).click());
+  await page.reload();
+  const put = async (p: Page, versionIds: string[]) => {
+    const r = (await replayAction(p.request, save, [{ songId, versionIds }])) as { ok: boolean; error?: string };
+    return r.ok ? "ok" : r.error;
+  };
 
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(/\/review\//);
-  expect(await put(client, reversed)).toBe(403);
+  // A client can't reach the action: Next serves it only on the studio's project page, which sends a client to /login,
+  // and their own page doesn't use it. reorder_versions refuses them too (pgTAP).
+  await expect(put(client, reversed)).rejects.toThrow();
 
   const { ctx: ctx2, page: other } = await clientPage(browser);
   await signIn(other, DEV2);
-  expect(await put(other, reversed)).toBe(403);
+  expect(await put(other, reversed)).toBe("You can't reorder this track's versions.");
 
-  const res = await page.request.put(`/api/songs/${songId}/order`, {
-    headers: { origin: "https://evil.example", "content-type": "application/json" },
-    data: { versionIds: reversed },
-  });
-  expect(res.status()).toBe(403);
+  const crossSite = { ...save, headers: { ...save.headers, origin: "https://evil.example" } };
+  await expect(replayAction(page.request, crossSite, [{ songId, versionIds: reversed }])).rejects.toThrow();
   // A list missing a version (a dialog opened before an upload) is refused.
-  expect(await put(page, reversed.slice(1))).toBe(409);
+  expect(await put(page, reversed.slice(1))).toBe("The version list changed. Reload and try again.");
+  expect(await put(page, ["nope"])).toBe("Invalid request.");
   expect(dbOrder(songId)).toEqual(["v3", "v2", "v1"]);
 
   // The owner's same call works (so the refusals above weren't the request's fault).
-  expect(await put(page, reversed)).toBe(200);
+  expect(await put(page, reversed)).toBe("ok");
   expect(dbOrder(songId)).toEqual(["v1", "v2", "v3"]);
   await ctx.close();
   await ctx2.close();

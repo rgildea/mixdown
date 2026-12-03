@@ -13,6 +13,7 @@ import { getCommenter, getCurrentVersionCommentCounts, getSongComments } from "@
 import { StudioSheet } from "./studio-sheet";
 import { TrackTitle } from "./track-title";
 import { ManageVersionsDialog } from "./manage-versions";
+import { ManageVersionsProvider } from "@/components/manage-versions-context";
 import { TrackActionsBar, type TrackActionsProps } from "./track-actions";
 import { DeletedAlert } from "@/components/deleted-alert";
 import { StudioOnly } from "@/components/studio-only";
@@ -229,176 +230,178 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   return (
     <main className="flex flex-col gap-6">
       {/* Files dropped on the page become new tracks; on a track row, its next version (#329). */}
-      <ProjectDrop projectId={project.id} tracks={tracks.map((t) => ({ id: t.id, title: t.title, nextVersion: t.next_version_number }))}>
-        {project.archived_at && <ArchivedBanner projectId={project.id} archivedAt={project.archived_at} clientName={clientName} />}
-        {/* Keyed by the track count: deleting a track from its ⋯ menu re-renders this page, and the alert reads on mount. */}
-        <DeletedAlert key={tracks.length} />
-        {/* PageHeader's layout, written out: Edit details opens a <dialog>, which can't sit inside its meta <p>. */}
-        <div className="flex items-end justify-between gap-4 max-sm:flex-col max-sm:items-start">
-          <div className="flex flex-col gap-1">
-            <Link href="/projects" className="text-sm text-subtle hover:text-foreground">
-              ← Projects
-            </Link>
-            <h1 className="text-title font-semibold">{project.title}</h1>
-            <p className="text-sm text-subtle">
-              <span>{[project.artist, trackCount(tracks.length)].filter(Boolean).join(" · ")}</span>
-              {approved && <span className="text-foreground"> · {approved}</span>}
-            </p>
-            <div className="flex flex-wrap items-baseline gap-x-3 text-sm text-subtle">
-              {clientName && (
-                <span>
-                  Client: {clientName}
-                  <StudioOnly />
-                </span>
-              )}
-              <EditDetails projectId={project.id} title={project.title} artist={project.artist} clientName={clientName} />
-              {/* Every review, withdrawn approvals too (#235), once the project has any. */}
-              {(submitted.count ?? 0) > 0 && (
-                <ButtonLink href={recordHref} variant="link">
-                  Approval record
-                </ButtonLink>
-              )}
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {recordable.length > 0 && <RecordReview projectId={project.id} tracks={recordable} trackIds={trackIds} clientName={clientName} myComments={myComments} />}
-            <ButtonLink href={`/projects/${project.id}/tracks/new`} variant="primary">
-              Add track
-            </ButtonLink>
-          </div>
-        </div>
-
-        {song && (album || song.title !== project.title || (singleStatus && singleStatus.kind !== "none")) && (
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <div className="min-w-0 text-heading font-semibold">
-              <TrackTitle
-                songId={song.id}
-                title={song.title}
-                heading
-                prefix={
-                  album && (
-                    <TrackPlace
-                      projectId={project.id}
-                      trackIds={trackIds}
-                      songId={song.id}
-                      format="number"
-                      className="mr-2.5 shrink-0 font-mono font-medium text-subtle"
-                    />
-                  )
-                }
-                inputClassName="h-9 text-base font-normal"
-              />
-            </div>
-            {album ? (
-              <TrackPlace projectId={project.id} trackIds={trackIds} songId={song.id} format="of" className="shrink-0 text-sm text-subtle" />
-            ) : (
-              singleStatus &&
-              singleStatus.kind !== "none" && (
-                <span className="flex flex-col items-end gap-1">
-                  <span className="flex flex-wrap items-center gap-1.5" data-testid="track-status">
-                    <StatusCell status={singleStatus} />
+      {/* Manage versions opens from the track's ⋯ menu or the player's version picker (#138, ADR 0022). */}
+      <ManageVersionsProvider>
+        <ProjectDrop projectId={project.id} tracks={tracks.map((t) => ({ id: t.id, title: t.title, nextVersion: t.next_version_number }))}>
+          {project.archived_at && <ArchivedBanner projectId={project.id} archivedAt={project.archived_at} clientName={clientName} />}
+          {/* Keyed by the track count: deleting a track from its ⋯ menu re-renders this page, and the alert reads on mount. */}
+          <DeletedAlert key={tracks.length} />
+          {/* PageHeader's layout, written out: Edit details opens a <dialog>, which can't sit inside its meta <p>. */}
+          <div className="flex items-end justify-between gap-4 max-sm:flex-col max-sm:items-start">
+            <div className="flex flex-col gap-1">
+              <Link href="/projects" className="text-sm text-subtle hover:text-foreground">
+                ← Projects
+              </Link>
+              <h1 className="text-title font-semibold">{project.title}</h1>
+              <p className="text-sm text-subtle">
+                <span>{[project.artist, trackCount(tracks.length)].filter(Boolean).join(" · ")}</span>
+                {approved && <span className="text-foreground"> · {approved}</span>}
+              </p>
+              <div className="flex flex-wrap items-baseline gap-x-3 text-sm text-subtle">
+                {clientName && (
+                  <span>
+                    Client: {clientName}
+                    <StudioOnly />
                   </span>
-                  {withdrawnOf(song)}
-                </span>
-              )
-            )}
-          </div>
-        )}
-        {/* A single has no sheet: its change requests and the review notes share one block above the player (#290, mockup C). */}
-        {song && !album && (singleRequests.length > 0 || reviews.length > 0) && (
-          <div className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4">
-            {singleRequests.length > 0 && (
-              <ChangeRequests
-                projectId={project.id}
-                songId={song.id}
-                versionId={current?.id ?? null}
-                versionNumber={current?.version_number ?? null}
-                requests={singleRequests}
-                open={openOf.get(song.id) ?? 0}
-              />
-            )}
-            {singleRequests.length > 0 && reviews.length > 0 && <hr className="border-line" />}
-            <ReviewNotes reviews={reviews} total={submitted.count ?? reviews.length} />
-          </div>
-        )}
-
-        {!song ? (
-          <section aria-label="Tracks" className="flex flex-col gap-1 rounded-card border border-dashed border-line-strong p-4">
-            <h2 className="font-medium">No tracks yet</h2>
-            <p className="text-sm text-subtle">Add the first track, or delete the project.</p>
-          </section>
-        ) : mix && audioUrl ? (
-          <MixCard
-            // Another track starts a fresh player and composer.
-            key={song.id}
-            songId={song.id}
-            versions={song.mix_versions}
-            initialVersionId={mix.id}
-            currentVersionId={current?.id ?? mix.id}
-            canSetCurrent={true}
-            audioUrl={audioUrl}
-            comments={songComments}
-            commenter={await getCommenter(user)}
-            postVariant="secondary"
-            between={sheet}
-            actions={album ? undefined : <TrackActionsBar projectId={project.id} songId={song.id} title={song.title} {...actionsFor(song)} />}
-            startMs={startAt(at)} // `?t=81` opens at 1:21: times in a change request link here (#93)
-            nowPlaying={{ title: song.title, artist: project.artist || project.title, album: project.title }}
-            tracks={album ? { prev: trackLink(near.prev), next: trackLink(near.next) } : undefined}
-          />
-        ) : (
-          <>
-            <section
-              aria-label="Mix"
-              className="flex flex-col items-start gap-3 rounded-card border border-dashed border-line-strong p-4"
-            >
-              <div className="flex w-full flex-wrap items-start justify-between gap-3">
-                <div className="flex flex-col gap-1">
-                  <h2 className="font-medium">No mix uploaded yet</h2>
-                  <p className="text-sm text-subtle">
-                    Upload the first mix for {song.title}. Your client hears it as soon as it finishes.
-                  </p>
-                </div>
-                <TrackActionsBar projectId={project.id} songId={song.id} title={song.title} {...actionsFor(song)} />
+                )}
+                <EditDetails projectId={project.id} title={project.title} artist={project.artist} clientName={clientName} />
+                {/* Every review, withdrawn approvals too (#235), once the project has any. */}
+                {(submitted.count ?? 0) > 0 && (
+                  <ButtonLink href={recordHref} variant="link">
+                    Approval record
+                  </ButtonLink>
+                )}
               </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {recordable.length > 0 && <RecordReview projectId={project.id} tracks={recordable} trackIds={trackIds} clientName={clientName} myComments={myComments} />}
+              <ButtonLink href={`/projects/${project.id}/tracks/new`} variant="primary">
+                Add track
+              </ButtonLink>
+            </div>
+          </div>
+
+          {song && (album || song.title !== project.title || (singleStatus && singleStatus.kind !== "none")) && (
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <div className="min-w-0 text-heading font-semibold">
+                <TrackTitle
+                  songId={song.id}
+                  title={song.title}
+                  heading
+                  prefix={
+                    album && (
+                      <TrackPlace
+                        projectId={project.id}
+                        trackIds={trackIds}
+                        songId={song.id}
+                        format="number"
+                        className="mr-2.5 shrink-0 font-mono font-medium text-subtle"
+                      />
+                    )
+                  }
+                  inputClassName="h-9 text-base font-normal"
+                />
+              </div>
+              {album ? (
+                <TrackPlace projectId={project.id} trackIds={trackIds} songId={song.id} format="of" className="shrink-0 text-sm text-subtle" />
+              ) : (
+                singleStatus &&
+                singleStatus.kind !== "none" && (
+                  <span className="flex flex-col items-end gap-1">
+                    <span className="flex flex-wrap items-center gap-1.5" data-testid="track-status">
+                      <StatusCell status={singleStatus} />
+                    </span>
+                    {withdrawnOf(song)}
+                  </span>
+                )
+              )}
+            </div>
+          )}
+          {/* A single has no sheet: its change requests and the review notes share one block above the player (#290, mockup C). */}
+          {song && !album && (singleRequests.length > 0 || reviews.length > 0) && (
+            <div className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4">
+              {singleRequests.length > 0 && (
+                <ChangeRequests
+                  projectId={project.id}
+                  songId={song.id}
+                  versionNumber={current?.version_number ?? null}
+                  requests={singleRequests}
+                  open={openOf.get(song.id) ?? 0}
+                />
+              )}
+              {singleRequests.length > 0 && reviews.length > 0 && <hr className="border-line" />}
+              <ReviewNotes reviews={reviews} total={submitted.count ?? reviews.length} />
+            </div>
+          )}
+
+          {!song ? (
+            <section aria-label="Tracks" className="flex flex-col gap-1 rounded-card border border-dashed border-line-strong p-4">
+              <h2 className="font-medium">No tracks yet</h2>
+              <p className="text-sm text-subtle">Add the first track, or delete the project.</p>
             </section>
-            {sheet}
-          </>
-        )}
+          ) : mix && audioUrl ? (
+            <MixCard
+              // Another track starts a fresh player and composer.
+              key={song.id}
+              songId={song.id}
+              versions={song.mix_versions}
+              initialVersionId={mix.id}
+              currentVersionId={current?.id ?? mix.id}
+              canSetCurrent={true}
+              audioUrl={audioUrl}
+              comments={songComments}
+              commenter={await getCommenter(user)}
+              postVariant="secondary"
+              between={sheet}
+              actions={album ? undefined : <TrackActionsBar projectId={project.id} songId={song.id} title={song.title} {...actionsFor(song)} />}
+              startMs={startAt(at)} // `?t=81` opens at 1:21: times in a change request link here (#93)
+              nowPlaying={{ title: song.title, artist: project.artist || project.title, album: project.title }}
+              tracks={album ? { prev: trackLink(near.prev), next: trackLink(near.next) } : undefined}
+            />
+          ) : (
+            <>
+              <section
+                aria-label="Mix"
+                className="flex flex-col items-start gap-3 rounded-card border border-dashed border-line-strong p-4"
+              >
+                <div className="flex w-full flex-wrap items-start justify-between gap-3">
+                  <div className="flex flex-col gap-1">
+                    <h2 className="font-medium">No mix uploaded yet</h2>
+                    <p className="text-sm text-subtle">
+                      Upload the first mix for {song.title}. Your client hears it as soon as it finishes.
+                    </p>
+                  </div>
+                  <TrackActionsBar projectId={project.id} songId={song.id} title={song.title} {...actionsFor(song)} />
+                </div>
+              </section>
+              {sheet}
+            </>
+          )}
 
-        {/* With no track sheet (a single, or no tracks yet), new tracks from a drop land under the player (#329). */}
-        {!album && (
-          <>
-            <NewTracksSlot rows={false} />
-            <DropNotices />
-          </>
-        )}
+          {/* With no track sheet (a single, or no tracks yet), new tracks from a drop land under the player (#329). */}
+          {!album && (
+            <>
+              <NewTracksSlot rows={false} />
+              <DropNotices />
+            </>
+          )}
 
-        {/* Outside the player and the sheet, which remount when the newest version is deleted (#138). */}
-        {tracks.map((t) =>
-          t.mix_versions.length > 0 ? <ManageVersionsDialog key={t.id} songId={t.id} title={t.title} {...managedVersions(t)} /> : null,
-        )}
+          {/* Outside the player and the sheet, which remount when the newest version is deleted (#138). */}
+          {tracks.map((t) =>
+            t.mix_versions.length > 0 ? <ManageVersionsDialog key={t.id} songId={t.id} title={t.title} {...managedVersions(t)} /> : null,
+          )}
 
-        <SharePanel
-          projectId={project.id}
-          projectTitle={project.title}
-          url={shareUrl}
-          linkId={link?.id ?? null}
-          message={link?.client_message ?? null}
-          clientsCanComment={link?.clients_can_comment ?? true}
-          versionEmails={versionEmails}
-        />
+          <SharePanel
+            projectId={project.id}
+            projectTitle={project.title}
+            url={shareUrl}
+            linkId={link?.id ?? null}
+            message={link?.client_message ?? null}
+            clientsCanComment={link?.clients_can_comment ?? true}
+            versionEmails={versionEmails}
+          />
 
-        <ArchiveProject projectId={project.id} archived={project.archived_at !== null} />
-        <DeleteProject
-          projectId={project.id}
-          title={project.title}
-          trackTitles={tracks.map((t) => t.title)}
-          versionCount={tracks.reduce((n, t) => n + t.mix_versions.length, 0)}
-          commentCount={tracks.reduce((n, t) => n + comments(t), 0)}
-          activeLinkCount={link ? 1 : 0}
-        />
-      </ProjectDrop>
+          <ArchiveProject projectId={project.id} archived={project.archived_at !== null} />
+          <DeleteProject
+            projectId={project.id}
+            title={project.title}
+            trackTitles={tracks.map((t) => t.title)}
+            versionCount={tracks.reduce((n, t) => n + t.mix_versions.length, 0)}
+            commentCount={tracks.reduce((n, t) => n + comments(t), 0)}
+            activeLinkCount={link ? 1 : 0}
+          />
+        </ProjectDrop>
+      </ManageVersionsProvider>
     </main>
   );
 }

@@ -1,13 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { clientPage, engineerShares, wav } from "./share";
-import { adminSql } from "./tamper";
+import { adminSql, captureAction, replayAction } from "./tamper";
 import { DEV2 } from "./users";
 import { songIdOf, uploadNextVersion } from "./projects";
 
 // Version names (#131, ADR 0016, approved mockup): a version is named from its file at upload ("client mix.wav" →
 // "client mix"), renamed in Manage versions (held until Save), and the client sees the name only, never the file name.
-// The tamper test calls the Route Handler directly; pgTAP proves the policy and the column grant.
+// The tamper test replays the saveVersions Server Action; pgTAP proves the policy and the column grant.
 
 const mixRegion = (page: Page) => page.getByRole("region", { name: "Mix" });
 const picker = (page: Page) => page.getByRole("button", { name: /^Mix version/ });
@@ -82,37 +82,40 @@ test("a client, another studio, a cross-origin request and a bad name can't rena
   const title = `Keep my name ${Date.now()}`;
   const { songUrl, sharePath } = await engineerShares(page, title);
   const songId = songIdOf(songUrl);
-  const versionId = adminSql(`select id from public.mix_versions where song_id = '${songId}'`).trim();
-  const patch = (p: Page, body: unknown) =>
-    p.evaluate(
-      async ({ id, body }) =>
-        (await fetch(`/api/mixes/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }))
-          .status,
-      { id: versionId, body },
-    );
+  await uploadNextVersion(page, 2, { name: "second.wav", mimeType: "audio/wav", buffer: wav(4) }); // Manage versions needs two
+  await expect(mixRegion(page)).toContainText("second.wav", { timeout: 30_000 });
+  const versionId = adminSql(`select id from public.mix_versions where song_id = '${songId}' and version_number = 1`).trim();
+  // The owner's Save, captured (never sent), to replay with other sessions and names.
+  await openManage(page, title);
+  await nameField(page, 1).fill("captured, never sent");
+  const save = await captureAction(page, () => dialog(page).getByRole("button", { name: "Save" }).click());
+  await page.reload();
+  const rename = async (p: Page, name: unknown) => {
+    const r = (await replayAction(p.request, save, [{ songId, names: [{ versionId, name }] }])) as { ok: boolean; error?: string };
+    return r.ok ? "ok" : r.error;
+  };
 
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(/\/review\//);
-  expect(await patch(client, { name: "Client was here" })).toBe(403);
+  // A client can't reach the action: Next serves it only on the studio's project page, which sends a client to /login,
+  // and their own page doesn't use it. RLS refuses them too (pgTAP).
+  await expect(rename(client, "Client was here")).rejects.toThrow();
 
   const { ctx: ctx2, page: other } = await clientPage(browser);
   await signIn(other, DEV2);
-  expect(await patch(other, { name: "Other studio" })).toBe(403);
+  expect(await rename(other, "Other studio")).toBe("This version isn't yours to rename, or it was deleted.");
 
-  const res = await page.request.patch(`/api/mixes/${versionId}`, {
-    headers: { origin: "https://evil.example", "content-type": "application/json" },
-    data: { name: "Cross origin" },
-  });
-  expect(res.status()).toBe(403);
-  expect(await patch(page, { name: "   " })).toBe(400);
-  expect(await patch(page, { name: "x".repeat(201) })).toBe(400);
-  expect(await patch(page, { name: 42 })).toBe(400);
+  const crossSite = { ...save, headers: { ...save.headers, origin: "https://evil.example" } };
+  await expect(replayAction(page.request, crossSite, [{ songId, names: [{ versionId, name: "Cross origin" }] }])).rejects.toThrow();
+  expect(await rename(page, "   ")).toBe("A version needs a name.");
+  expect(await rename(page, "x".repeat(201))).toBe("Keep the name to 200 characters.");
+  expect(await rename(page, 42)).toBe("Invalid request.");
   expect(nameOf(songId, 1)).toBe("client mix");
 
   // The owner's same call works (so the refusals above weren't the request's fault).
-  expect(await patch(page, { name: "Owner's name" })).toBe(200);
+  expect(await rename(page, "Owner's name")).toBe("ok");
   expect(nameOf(songId, 1)).toBe("Owner's name");
   await ctx.close();
   await ctx2.close();

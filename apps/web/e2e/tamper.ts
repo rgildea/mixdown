@@ -71,6 +71,12 @@ export async function replayAction(request: APIRequestContext, call: ActionCall,
   return a;
 }
 
+/**
+ * The same call posted to `url`: a page the replaying session may load, whose code uses the action (Next answers an
+ * action posted to a page that doesn't use it with `{}`, and the proxy sends a client away from a studio page).
+ */
+export const postedTo = (call: ActionCall, url: string): ActionCall => ({ ...call, url });
+
 /** Records the Server Action calls `page` makes (sent as usual), newest last, for `replayAction`. */
 export function recordActions(page: Page): ActionCall[] {
   const calls: ActionCall[] = [];

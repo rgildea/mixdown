@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { createProjectLink, unscannableMp3 } from "./share";
-import { adminAddVersion, tamperAction, isFinishUpload } from "./tamper";
+import { adminAddVersion, tamperAction, isFinishUpload, recordActions, replayAction, postedTo } from "./tamper";
 import { DEV } from "./users";
 import { openAddTrack, TRACK_URL, songIdOf, uploadNextVersion } from "./projects";
 
@@ -657,8 +657,10 @@ test("uploading v2 makes it current; making v1 current makes the project page an
   // The engineer makes v1 current from the song page.
   await choose(page, 1);
   await expect(mixRegion(page)).toContainText("first mix.wav");
+  const actions = recordActions(page);
   await mixRegion(page).getByRole("button", { name: "Make v1 current" }).click();
   await expectCurrent(page, 1);
+  const makeCurrent = actions.at(-1)!; // the makeCurrent Server Action, to replay as others below
   await expect(mixRegion(page).getByRole("button", { name: "Make v1 current" })).toHaveCount(0);
 
   // A fresh load with no ?v (here through the old song link) opens v1. The track sheet's VERSION column: project-page.spec.
@@ -680,21 +682,18 @@ test("uploading v2 makes it current; making v1 current makes the project page an
   await expect(mixRegion(client)).toContainText("second mix");
   await expect(client.getByRole("button", { name: /^Make v\d current$/ })).toHaveCount(0);
 
-  // The server enforces it: the client's own request to make v2 current changes nothing.
-  const res = await client.request.post(`/api/songs/${songId}/current-version`, {
-    headers: { origin: new URL(client.url()).origin },
-    data: { versionId: v2Id },
-  });
-  expect(res.status()).toBe(403);
+  // The server enforces it: the client's own call to make v2 current changes nothing, nor does one without a session
+  // or from another site (Next refuses an action whose Origin isn't the page's host).
+  const args = [{ songId, versionId: v2Id }];
+  const onClientPage = postedTo(makeCurrent, client.url());
+  expect(await replayAction(client.request, onClientPage, args)).toEqual({ ok: false, error: "You can't change this song's current version." });
+  const stranger = await browser.newContext();
+  expect(await replayAction(stranger.request, onClientPage, args)).toEqual({ ok: false, error: "Your session ended. Sign in again." });
+  await stranger.close();
+  const crossSite = { ...makeCurrent, headers: { ...makeCurrent.headers, origin: "https://evil.example" } };
+  await expect(replayAction(page.request, crossSite, args)).rejects.toThrow();
+  expect(await replayAction(page.request, makeCurrent, [{ songId, versionId: "nope" }])).toEqual({ ok: false, error: "Invalid request." });
   await client.goto(new URL(client.url()).pathname); // no ?v
   await expect(mixRegion(client)).toContainText("first mix");
   await ctx.close();
-});
-
-test("POST /api/songs/:id/current-version refuses cross-site requests and requests without a session", async ({ request }) => {
-  const url = `/api/songs/${crypto.randomUUID()}/current-version`;
-  const data = { versionId: crypto.randomUUID() };
-  expect((await request.post(url, { data, headers: { origin: "https://evil.example" } })).status()).toBe(403);
-  expect((await request.post(url, { data })).status()).toBe(403);
-  expect((await request.post(url, { data, headers: { origin: "http://localhost:3000" } })).status()).toBe(401);
 });
