@@ -9,8 +9,7 @@ the open issues; #351 merged afterwards and changes no row. The competitors' sid
 [`2026-11-competitive-landscape.md`](2026-11-competitive-landscape.md) (public pages read 19 to 25 Nov 2026, no trial
 accounts) plus Ryan's hands-on notes on Soneam (24 to 25 Nov). **No competitor site was re-read for this doc**, so
 their cells can be stale. "?" means the research didn't say, not that the feature is absent; where the two research
-docs disagree, the cell says so. Everything under "Areas of opportunity" and "Options for the next sprint reviews" is
-an option for a spike or a review, not a decision. This doc merges two independent passes made the same day.
+docs disagree, the cell says so. "Areas of opportunity" lists options; what Ryan decided is in the last section. This doc merges two independent passes made the same day.
 
 ## Short answer
 
@@ -163,19 +162,21 @@ Ryan agreed with this list on 2026-12-03, so no work is planned on it. These row
 - **Per-person roles and designated approvers.** Dropped with ADR 0020; Mixdown records who approved and leaves the
   politics to the band.
 
-## Options for the next sprint reviews
+## Decisions on the options (Ryan, 2026-12-03)
 
-Options to weigh at a review or in a spike, not decisions. After reading this doc Ryan had six `later` stories filed
-(2026-12-03), none with a priority: #427 download switch, #428 link password and closing date, #429 open notes as pins,
-#430 marker export, #431 client upload link, #432 gapless album playback. Option E became #433; the stories behind the
-other options (#229, #357, #103, #360, #157, #266, #143, #423, #378, #152) each got a note pointing here.
+The first draft of this section listed options for the next sprint reviews. Ryan decided them the same day:
 
-- **Feed gap 1 and options B and C into spike #357**, already in Sprint 10: release the approved file, explicit free
-  or paid, manual "mark as paid" first, and the lossless question above.
-- **Consider a small "link controls" story before the private beta:** password and closing date now; the download
-  switch once #357 says what a switch can promise. Invited engineers will share unreleased music.
-- **Consider promoting replies (#266)** from p3: it is the one comment feature nearly every competitor has.
-- **Decide whether #229 (whose turn) comes before or with Delivery**, since it is the clearest thing Mixdown would
-  have that others don't.
-- **Leave as plain parity or later:** ranges, voice notes, reference compare, an album that plays through, AI
-  summaries.
+- **Gap 1 and options B and C feed spike #357**, already in Sprint 10: release the approved file, explicit free or
+  paid, manual "mark as paid" first, and the lossless question above.
+- **Link controls before the private beta:** password and closing date (#428) now; the download switch (#427) once
+  #357 says what a switch can promise.
+- **Replies (#266) promoted** from p3 to p2.
+- **#229 (whose turn) comes after the Delivery work**, not before or with it.
+- **Before the private beta too:** range comments (#139), reference compare (#141) and gapless album playback (#432).
+- **Stay later:** voice notes and AI summaries.
+- **"Gaps to leave alone" agreed:** no work on that list.
+
+Stories filed from this doc, all `later` with no priority: #427 download switch, #428 link password and closing date,
+#429 open notes as pins, #430 marker export, #431 client upload link, #432 gapless album playback, and #433 for
+option E. The stories behind the other options (#229, #357, #103, #360, #157, #266, #143, #423, #378, #152) each got
+a note pointing here, and the pre-beta items are on the private beta epic (#145).

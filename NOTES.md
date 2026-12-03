@@ -2502,4 +2502,8 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
   closing date, #429 open notes as pins when Open is selected, #430 marker export (no plugin), #431 client upload
   link, #432 gapless album playback. Then #433 for option E (feedback from outside), and a note from the doc on the
   stories behind the other options (#229, #357, #103, #360, #157, #266, #143, #423, #378, #152). New stories added to
-  theme epics #268, #269, #260. The rest stay options for sprint reviews and spike #357.
+  theme epics #268, #269, #260.
+- **Decided (RG), same day:** the comparison feeds spike #357; link controls before the private beta (#428 now, #427
+  after #357); replies #266 to p2; #229 after the Delivery work; range comments #139, reference compare #141 and
+  gapless playback #432 are pre-private-beta features (added to #145); the "gaps to leave alone" list is agreed.
+  `docs/plan.md`'s road is not updated here: that belongs to the next sprint check-in.
