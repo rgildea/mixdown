@@ -2551,4 +2551,7 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
   script). `version_names.test.sql` swaps the trigger's seven naming checks for five: a sent name is kept, and an
   insert with no name, a blank one or an untrimmed one is refused (plan 24 to 22). pgTAP passes; with the trigger put
   back by hand it fails.
+- **Missed (Claude):** the E2E helper `adminAddVersion` (`e2e/tamper.ts`) inserted versions through PostgREST
+  without a name; my search only covered SQL inserts and `.from("mix_versions")`, so CI's E2E went red (9 tests) and
+  the Claude review flagged it (medium). It now sends `name: "concurrent"`.
 - **Fixed:** the #374 entry above said the `reviews.test.sql` plan went from 77 to 76; it stays at 77.
