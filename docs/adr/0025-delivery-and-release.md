@@ -30,18 +30,23 @@ with its SHA-256, recorded as an append-only delivery that can be withdrawn or r
 Details:
 - **Client access setting:** `projects.client_access` (`listen` default | `open` | `preview`), set by a definer
   function, members only. It replaces #427's per-link switch: delivery is per project, and every link reaches the same
-  files (ADR 0017). Defaulting to `listen` changes #92 for new projects: clients download before release only when the
-  studio opts in.
+  files (ADR 0017). Defaulting to `listen` changes #92 for new projects only: clients download before release only when
+  the studio opts in. Projects that exist when the column lands keep `open`, today's behaviour (add the column with
+  `default 'open'`, then set the default to `listen`); prod holds only test data, but no studio should lose Download
+  without choosing it.
 - **Set up when the project is first shared, not when it's created** (Ryan, 2026-12-03): projects start by dropping
   files, so the questions come in the share card the first time the studio shares, and stay editable there.
-  1. **"Get paid before files go out?"** No default, asked explicitly (stored as `projects.payment_required`, the
-     intent; the release dialog starts from it). Yes → clients hear the preview by default; the studio can switch to
+  1. **"Get paid before files go out?"** No preselected answer in the card (stored as `projects.payment_required
+     boolean not null default false`, the intent; the release dialog starts from it). Yes → clients hear the preview by default; the studio can switch to
      lossless, with a caution. No → lossless, with a line saying a preview is available.
-  2. **"Allow downloads before release?"** Default no; yes shows a caution. Hidden while clients hear the preview,
-     since a download would be the master.
+  2. **"Allow downloads before release?"** Default no; yes shows a caution. Hidden whenever question 1 is Yes
+     (Require payment never pairs with Open), and so also while clients hear the preview.
 
   The answers map onto the three values: lossless with downloads = `open`, lossless without = `listen`, preview =
-  `preview`. A project that hasn't been shared is a draft; this feeds the project stages of "whose turn" (#229:
+  `preview`. The database refuses the pair `payment_required` with `open` (a check constraint). A project that has never
+  had a share link is a draft: `projects.first_shared_at` is set by a trigger when its first link is inserted, by any
+  path (the raw API included), and never cleared, so revoking every link doesn't make it a draft again. Existing
+  projects take it from their oldest link. This feeds the project stages of "whose turn" (#229:
   draft, in review, changes requested, approved, delivered).
 - **Preview copy:** one per version, AAC-LC in MP4 at 192 kbit/s, or MP3 at 192 kbit/s where AAC can't be encoded.
   Made by a server worker if #451 is accepted (its cost per studio weighed in the subscription model, #143); until
@@ -77,8 +82,9 @@ Details:
   approved file and the delivered file, both by hash. Unapproved tracks warn, never block. Whether a delivery render
   becomes the current version is settled with #103's mockup (recommended: it doesn't).
 - **Require payment, in the database:** `release_delivery` with payment `required` refuses on an `open` project, and
-  `set_client_access` refuses `open` while the active delivery is required and not yet paid. On `listen` the UI says
-  plainly that clients hear full quality before paying. pgTAP covers both refusals.
+  `set_client_access` refuses `open` while the active delivery is required and not yet paid; the check constraint
+  above refuses `open` while `payment_required` is set. On `listen` the UI says
+  plainly that clients hear full quality before paying. pgTAP covers all three refusals.
 - **Deletes (amends ADR 0016):** deleting a track, version or delivery file that the active delivery lists is refused
   by a `before delete` trigger on each of those tables. **Deleting a project with an active delivery is refused by a
   `before delete` trigger on `projects` itself**, which fires before any cascade, so the order in which Postgres runs
@@ -146,3 +152,4 @@ Details:
 | 2026-12-03 | Delivered-version downloads need the delivery free or paid and go through the delivery-item function; the project-delete refusal is a trigger on `projects`; a project delete after withdraw removes its deliveries; the approved version's name and hash are copied onto the item; `delivers_for_version_id` and `approved_version_id` are `on delete set null`. | Third Claude review of PR #450 (2 medium, 1 low), after Require payment was allowed on Listen only. PR #450 |
 | 2026-12-03 | `delivery_items` keeps a `kind` so its reference can go null after a delete without breaking the check; #92's route logs downloads of a delivered current version too. | Fourth Claude review of PR #450 (1 medium, 1 low). PR #450 |
 | 2026-12-03 | Default is Listen only (downloads before release are opt-in), not Open; the choice is made as two questions the first time a project is shared ("Get paid before files go out?", "Allow downloads before release?"), stored as `client_access` and `payment_required`; downloads are hidden while clients hear the preview; an unshared project is a draft (#229). | Ryan reframed the settings as a setup flow and agreed to Listen only by default (#357 thread). PR #450 |
+| 2026-12-03 | Existing projects keep `open` when `client_access` lands; `payment_required` is not null (default false) and can't pair with `open` (check constraint; the downloads question hides when it's Yes); draft = no link ever, from `first_shared_at` set by a share-link trigger. | Fifth Claude review on PR #450: two mediums (backfill, payment with Open) and a low (draft vs links made by the raw API). | #450 |
