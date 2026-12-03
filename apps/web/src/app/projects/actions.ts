@@ -4,11 +4,11 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentWorkspace } from "@/lib/workspace";
 import { isUuid } from "@/lib/comment-rules";
 import { parseProjectDetails, parseTitle } from "@/lib/project-rules";
-import type { Result } from "../songs/upload-actions";
+import type { Result } from "./upload-actions";
 
 // Server Actions are public endpoints and their arguments are untrusted (anyone can POST them). Each one
 // authorizes itself and validates everything it is given. RLS and the composite FK (ADR 0017) are the real
-// boundary: these only turn their refusals into messages. The upload itself: ../songs/upload-actions.ts.
+// boundary: these only turn their refusals into messages. The upload itself: ./upload-actions.ts.
 
 const fail = (error: string, retryable = false) => ({ ok: false as const, error, retryable });
 

@@ -139,26 +139,18 @@ export function DropFeedback({
   );
 }
 
-// Files dropped on the Projects page reach the New project form, or a project page (a drop on its row, #329), through
-// this module (a client-side navigation keeps it), since a File can't travel in a URL. A reload forgets them, which
-// only means dropping again. `to` names where they go: null for New project, else the project's id. Add track's
-// several files (#329) come with the titles the engineer gave them.
-type HandOver = { files: File[]; titles?: string[] };
-let pending: (HandOver & { to: string | null }) | null = null;
+// Files dropped on the Projects page (not on a row) reach the New project form through this module (a client-side
+// navigation keeps it), since a File can't travel in a URL. A reload forgets them, which only means dropping again.
+// Every other way of adding files hands them to the upload queue directly (#351).
+let pending: File[] | null = null;
 
-export function handOverFiles(files: File[], to: string | null = null, titles?: string[]) {
-  pending = { to, files, titles };
-}
-
-/** The files (and titles, if given) handed over for `to` (null: New project), once: the next call returns null. */
-export function takeHandedOver(to: string | null): HandOver | null {
-  if (!pending || pending.to !== to) return null;
-  const { files, titles } = pending;
-  pending = null;
-  return { files, titles };
+export function handOverFiles(files: File[]) {
+  pending = files;
 }
 
 /** The files handed over by the Projects page for New project, once: the next call returns null. */
 export function takeHandedOverFiles(): File[] | null {
-  return takeHandedOver(null)?.files ?? null;
+  const files = pending;
+  pending = null;
+  return files;
 }

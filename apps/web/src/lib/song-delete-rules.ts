@@ -1,4 +1,7 @@
-// Song delete (ADR 0016, #25): the rules shared by the confirm dialog, the deleteTrack Server Action and the Songs page.
+// Song delete (ADR 0016, #25): the rules shared by the confirm dialog, the deleteTrack and deleteTracks Server Actions and
+// the Songs page.
+
+import { isUuid } from "./comment-rules";
 
 /** Where a delete dialog leaves its outcome for the next page's alert (read once, then removed). */
 export const DELETED_KEY = "mixdown.deleted";
@@ -41,4 +44,20 @@ export function deletedMessage(title: string, storageFailed: boolean): string {
 /** "1 version", "4 versions". */
 export function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
+}
+
+/**
+ * The most tracks one deleteTracks request removes (#351). The ids go in the database request's URL, so it stays short;
+ * Cancel all sends more in several requests.
+ */
+export const MAX_TRACKS_PER_DELETE = 100;
+
+/**
+ * deleteTracks' `songIds` (#351, Cancel all's new tracks in one request): 1 to MAX_TRACKS_PER_DELETE uuids, repeats
+ * dropped. Null for anything else, so a bad request deletes nothing.
+ */
+export function parseSongIds(v: unknown): string[] | null {
+  if (!Array.isArray(v) || v.length === 0 || v.length > MAX_TRACKS_PER_DELETE) return null;
+  if (!v.every((id) => typeof id === "string" && isUuid(id))) return null;
+  return [...new Set(v as string[])];
 }

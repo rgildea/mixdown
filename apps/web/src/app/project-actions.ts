@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
 import { deleteSongObjects } from "@/lib/r2";
 import { isUuid } from "@/lib/comment-rules";
-import { deleteSongOutcome, songPrefix, type DeleteSongResult } from "@/lib/song-delete-rules";
+import { deleteSongOutcome, parseSongIds, songPrefix, type DeleteSongResult } from "@/lib/song-delete-rules";
 import {
   deleteProjectOutcome,
   parseArchive,
@@ -169,4 +169,30 @@ export async function deleteTrack(input: unknown): Promise<DeleteSongResult> {
     refresh();
   }
   return deleteSongOutcome({ row, error: Boolean(error) }, r2);
+}
+
+/**
+ * Cancel all's new tracks (#344), in one request (#351): `{ songIds }`. One delete and one refresh() for them all, where
+ * deleteTrack per track made N requests, each re-rendering the page. RLS decides which the user may delete (the rest
+ * are left alone); `removed` names the ones that went. Their audio goes from storage too, as deleteTrack's does (a
+ * failure there leaves files for the sweep, #134; nobody can reach them).
+ */
+export async function deleteTracks(input: unknown): Promise<{ ok: true; removed: string[] } | { ok: false; error: string }> {
+  const songIds = parseSongIds(fields(input).songIds);
+  if (!songIds) return BAD;
+  if (!(await getSessionUser())) return ENDED;
+
+  const { data, error } = await (await createClient()).from("songs").delete().in("id", songIds).select("id, workspace_id");
+  if (error) {
+    console.error("deleteTracks:", error.code, error.message);
+    return { ok: false, error: "Couldn't remove the tracks. Try again." };
+  }
+  const rows = data ?? [];
+  await Promise.all(
+    rows.map((row) =>
+      deleteSongObjects(songPrefix(row)).catch((e) => console.error("deleteTracks: R2 cleanup failed for", songPrefix(row), e)),
+    ),
+  );
+  if (rows.length > 0) refresh();
+  return { ok: true, removed: rows.map((r) => r.id) };
 }

@@ -1,8 +1,9 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { wav } from "./share";
-import { PROJECT_URL, TRACK_URL, newProject } from "./projects";
-import { DEV } from "./users";
+import { PROJECT_URL, TRACK_URL, newProject, songIdOf } from "./projects";
+import { DEV, DEV2 } from "./users";
+import { captureAction, expectOriginRefused, replayAction } from "./tamper";
 import { LEAVE_UPLOADS_MESSAGE } from "../src/lib/drop-rules";
 import { bytes, id3Frames, riffChunk, textBody, wav as taggedWavOf, wavFmt } from "../unit/tag-builders";
 
@@ -45,6 +46,10 @@ async function projectWith(page: Page, title: string, names: string[]) {
   await page.getByLabel("Title", { exact: true }).fill(title);
   await page.getByRole("button", { name: names.length > 1 ? `Create project and upload ${names.length} tracks` : "Create project" }).click();
   await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+  // The files upload in the project's rows (#351): wait until every track has its mix.
+  await expect(page.getByTestId("track-upload-status")).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.getByRole("button", { name: /^Upload mix of / })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Mix" })).not.toContainText("No mix uploaded yet", { timeout: 30_000 });
   return new URL(page.url()).pathname;
 }
 
@@ -217,6 +222,40 @@ test("Cancel on a row and Cancel all stop dropped files and delete their new tra
   await expect(trackRows(page)).toHaveCount(2);
   await page.reload();
   expect(await rowTitles(page)).toEqual(["Headlights", "Overpass"]);
+});
+
+test("Cancel all removes its tracks in one request, which deletes only what the caller may (#351)", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  await signIn(page, DEV);
+  const path = await projectWith(page, `Riptide ${Date.now()}`, ["01 Headlights.wav", "02 Overpass.wav"]);
+  const headlights = songIdOf(page.url()); // track 01, with its mix
+  await holdUploads(page);
+  const dt = await dragFiles(page, page.locator("main h1"), [audio("03 Undertow.wav")]);
+  await page.locator("main h1").dispatchEvent("drop", { dataTransfer: dt });
+  const pending = page.getByTestId("pending-uploads");
+  await expect(pending).toContainText("Adding 1 track", { timeout: 15_000 });
+  // Cancel all's one deleteTracks call, captured (never sent), to replay.
+  const call = await captureAction(page, () => pending.getByRole("button", { name: "Cancel all" }).click());
+  const invalid = { ok: false, error: "Invalid request." };
+
+  // Another workspace's engineer deletes nothing.
+  const ctx = await browser.newContext();
+  const other = await ctx.newPage();
+  await signIn(other, DEV2);
+  expect(await replayAction(other.request, call, [{ songIds: [headlights] }])).toEqual({ ok: true, removed: [] });
+  await ctx.close();
+  // From another site: refused. A list with a bad id: refused whole.
+  await expectOriginRefused(page.request, call, [{ songIds: [headlights] }]);
+  expect(await replayAction(page.request, call, [{ songIds: [headlights, "nope"] }])).toEqual(invalid);
+  expect(await replayAction(page.request, call, [{ songIds: [] }])).toEqual(invalid);
+  expect(await replayAction(page.request, call, [{ songId: headlights }])).toEqual(invalid);
+  await page.goto(path);
+  expect(await rowTitles(page)).toEqual(["Headlights", "Overpass", "Undertow"]);
+
+  // The owner's own call, from our origin, deletes.
+  expect(await replayAction(page.request, call, [{ songIds: [headlights] }])).toEqual({ ok: true, removed: [headlights] });
+  await page.reload();
+  expect(await rowTitles(page)).toEqual(["Overpass", "Undertow"]);
 });
 
 test("a link within /projects keeps the uploads going; one out of it asks first (#355, #365)", async ({ page }) => {

@@ -2444,6 +2444,30 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
   now checks Next's Origin refusal: HTTP 500 and an error row, "Invalid Server Actions request." in dev (redacted in a
   production build). Checked it fails (200) when the Origin is ours. Also used for `postComment` in `comments.spec`.
 
+### #351 One flow for adding audio (2026-12-03)
+- **Asked (RG, project thread):** "Next?" after #365 merged: #351 (`ready`, ADR 0022), plus the low left from PR #412:
+  Cancel all deleted its new tracks one Server Action at a time (N requests, N re-renders).
+- **Built:** every way to add audio ends in the queue in the `/projects` layout. New project makes the project, hands its
+  files to `addTracks` and opens the project on track 01 (its own upload screen, `UploadQueue`, is gone; progress is in
+  the rows, and the uploads carry on wherever you go in `/projects`). Add track's several files call `addTracks` and open
+  the project (no more hand-off through `file-drop.tsx`, which now only carries a Projects page drop to New project).
+  Add track's one file goes through `send` and the form shows its progress, then opens the track, so nothing users see
+  changes there; leaving the form no longer stops it. The forms share `useFileRows` / `checkFiles` / `LeftOutNote` and
+  `badTitleMessage`; `useMixUpload` and `uploadSummary` are gone. Cancel all calls one `deleteTracks({ songIds })`
+  (RLS decides, one `refresh()`). `upload-actions.ts` moved to `app/projects/`. No migration.
+- **Got wrong first:** New project opened the project page before its (small) upload finished, because Next queues a
+  navigation behind in-flight Server Actions; the page arrived without the mix and nothing refreshed it. The queue now
+  marks a project stale when an upload finishes while another page shows, and the project page refreshes as it opens
+  (`freshen`).
+- **Review (PR #418):** medium: New project's tracks had become "new" tracks that Cancel / Cancel all delete, a change
+  users would see. Fixed: `addTracks(…, { keep: true })` queues them as first versions, so Cancel only stops the upload
+  and the track stays, as before. Lows fixed in the same push: New project's Try again follows `createTrack`'s own
+  `retryable`; `deleteTracks` takes at most 100 ids (they go in the database request's URL) and Cancel all sends more in
+  several requests.
+- **Tests:** unit for `parseSongIds` and `badTitleMessage`; E2E: New project's failed file and Try again now asserted
+  in the project's rows; a tamper test for `deleteTracks` (another workspace removes nothing, bad lists refused whole,
+  cross-site refused, the owner's call works).
+
 ### #419 Skip full PR CI when only docs changed (2026-12-03)
 - **Asked (RG, project thread):** a docs-only push to a PR that already touched code reran the full job (~10 min),
   because CI diffs the PR's merge commit against `main` (the whole PR). RG's rule: if docs are the only thing that

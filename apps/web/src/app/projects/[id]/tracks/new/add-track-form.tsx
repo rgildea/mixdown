@@ -3,26 +3,30 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Button, ErrorText, Field, Input, PageHeader } from "@/components/ui";
-import { MixFileField, UploadStatus, callAction, checkPickedFile, pickNote, useMixUpload } from "@/components/mix-upload";
+import { MixFileField, UploadStatus, callAction, isBusy, type UploadPhase } from "@/components/mix-upload";
 import { createTrack } from "../../../actions";
-import { moveItem, parseTitle, trackHref, trackNumber } from "@/lib/project-rules";
+import { useUploadQueue } from "../../../track-uploads";
+import { moveItem, trackHref, trackNumber } from "@/lib/project-rules";
 import { ACCEPT_ATTR, FORMATS_TEXT } from "@/lib/upload-rules";
-import { addFiles, leftOutReason } from "@/lib/track-file-rules";
-import { DropFeedback, filesLabel, handOverFiles, useFileDrop } from "@/components/file-drop";
-import { TrackFileList, fileListRow, rowTitle, type FileListRow } from "@/components/track-file-list";
+import { addFiles, badTitleMessage } from "@/lib/track-file-rules";
+import { DropFeedback, filesLabel, useFileDrop } from "@/components/file-drop";
+import { LeftOutNote, TrackFileList, rowTitle, useFileRows } from "@/components/track-file-list";
 import { readAudioTags, type AudioTags } from "@/lib/audio-tags";
 import { displayedTitle, tagList } from "@/lib/tag-rules";
 import { TagListBox } from "@/components/tag-list";
 
 /**
  * Add a track (#199, approved mockup): its mix and a title, appended to the project; opens the project page on it (#246).
+ * The upload goes through the project's upload queue (#351, ADR 0022), so it carries on if the engineer leaves the form
+ * for the project (its row shows the progress there); while they stay, the form shows it and opens the track when done.
  * The picked file's tags show under the picker and its title tag, else its file name, fills the title until the engineer
  * types; clearing it brings that back (#253, mockup 253-add-track). Only the title tag is used here: the project has its
  * artist, and a new track goes at the end whatever its track number tag says.
  *
  * Several files picked at once (#329, mockup 329-phone; the way to add several on a phone, which has no drag and drop)
- * show New project's track list, numbered after the project's last track. "Add N tracks" opens the project page, which
- * makes them at the end and uploads them up to 3 at a time with progress in their rows, as a drop on the page does.
+ * show New project's track list, numbered after the project's last track. "Add N tracks" hands them to the upload queue,
+ * which makes them at the end and uploads them up to 3 at a time, and opens the project page, with progress in their
+ * rows, as a drop on the page does.
  */
 export function AddTrackForm({ projectId, trackCount, back, meta }: { projectId: string; trackCount: number; back: string; meta: ReactNode }) {
   const [many, setMany] = useState<{ files: File[]; kept?: Kept } | null>(null);
@@ -43,10 +47,23 @@ type Kept = { file: File; typed: string | null };
 
 function AddOneTrack({ projectId, onPickMany }: { projectId: string; onPickMany: (files: File[], kept?: Kept) => void }) {
   const router = useRouter();
-  const { phase, setPhase, busy, fail, upload } = useMixUpload();
+  const uploads = useUploadQueue();
+  // Making the track, or why that failed; the upload's own phase comes from the queue.
+  const [making, setMaking] = useState<UploadPhase>({ name: "idle" });
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
   const [fileError, setFileError] = useState<string | null>(null);
   // Kept once created, so "Try again" re-uploads instead of adding a second track.
   const [songId, setSongId] = useState<string | null>(null);
+  const sent = songId ? uploads.get(songId) : null;
+  // Waiting its turn (3 others uploading) reads as getting ready.
+  const phase: UploadPhase = sent?.queued ? { name: "preparing" } : sent && sent.phase.name !== "idle" ? sent.phase : making;
+  const busy = isBusy(phase);
   const [file, setFile] = useState<File | null>(null);
   const [picked, setPicked] = useState<{ name: string; size: number } | null>(null);
   const [tags, setTags] = useState<AudioTags>({});
@@ -69,22 +86,23 @@ function AddOneTrack({ projectId, onPickMany }: { projectId: string; onPickMany:
   const fromFile = picked ? displayedTitle(picked.name, tags.title, null) : null;
   const lines = tagList(tags);
 
-  async function uploadAndOpen(id: string, f: File) {
-    if (await upload(id, f)) router.push(trackHref(projectId, id));
+  async function uploadAndOpen(id: string, f: File, title: string) {
+    if ((await uploads.send(projectId, id, f, 1, title)) && here.current) router.push(trackHref(projectId, id));
   }
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (songId && file) return uploadAndOpen(songId, file);
+    const title = String(new FormData(e.currentTarget).get("title") ?? "");
+    if (songId && file) return uploadAndOpen(songId, file, title);
     if (!file) return setFileError(`Choose a ${FORMATS_TEXT} file to upload.`);
-    const form = new FormData(e.currentTarget);
-    setPhase({ name: "saving" });
-    const created = await callAction(() => createTrack({ projectId, title: String(form.get("title") ?? "") }));
-    if (!created.ok) return fail(created);
+    setMaking({ name: "saving" });
+    const created = await callAction(() => createTrack({ projectId, title }));
+    if (!created.ok) return setMaking({ name: "error", message: created.error, retryable: created.retryable });
+    setMaking({ name: "idle" });
     // The track has its title now: picking another file to retry must not change what the field shows.
-    setTyped(String(form.get("title") ?? ""));
+    setTyped(title);
     setSongId(created.songId);
-    await uploadAndOpen(created.songId, file);
+    await uploadAndOpen(created.songId, file, title);
   }
 
   return (
@@ -145,7 +163,7 @@ function AddOneTrack({ projectId, onPickMany }: { projectId: string; onPickMany:
           {songId && (
             <div className="flex items-center gap-3">
               {phase.retryable && file && (
-                <Button variant="primary" onClick={() => uploadAndOpen(songId, file)} className="w-fit">
+                <Button variant="primary" onClick={() => uploadAndOpen(songId, file, typed ?? "")} className="w-fit">
                   Try again
                 </Button>
               )}
@@ -169,7 +187,7 @@ function AddOneTrack({ projectId, onPickMany }: { projectId: string; onPickMany:
 /**
  * Add track with several files (#329, mockup 329-phone): the files as New project lists them (#328, #253), numbered after
  * the project's last track, in file-name order (a track number tag doesn't order them: they go at the end). The tracks
- * are made by the project page, which this hands them to with their titles.
+ * are made by the upload queue, which this hands them to with their titles.
  */
 function AddTracksForm({
   projectId,
@@ -187,11 +205,11 @@ function AddTracksForm({
   onEmpty: () => void;
 }) {
   const router = useRouter();
+  const uploads = useUploadQueue();
   const fileInput = useRef<HTMLInputElement>(null);
-  const [rows, setRowsState] = useState<FileListRow[]>([]);
-  const rowsRef = useRef(rows);
-  const [checking, setChecking] = useState(0);
-  const [leftOut, setLeftOut] = useState<{ name: string; reason: string }[]>([]);
+  const { rows, rowsRef, setRows, checking, leftOut, check, update, remove } = useFileRows({
+    onChange: (next) => next.length === 0 && onEmpty(), // every file removed: back to the one-track form
+  });
   const [error, setError] = useState<string | null>(null);
   const [started, setStarted] = useState(false);
   // The list takes more files dropped on the page, as New project's does (and a drop never opens the file in the tab).
@@ -203,46 +221,24 @@ function AddTracksForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once; a second mount in development adds nothing new
   }, []);
 
-  function setRows(next: FileListRow[]) {
-    rowsRef.current = next;
-    setRowsState(next);
-    if (next.length === 0) onEmpty(); // every file removed: back to the one-track form
-  }
-
   async function add(files: File[]) {
-    setChecking((n) => n + 1);
-    const checked = await Promise.all(
-      files.map(async (file) => {
-        const err = await checkPickedFile(file);
-        if (err) return { file, err, note: null, tags: {} };
-        const [note, tags] = await Promise.all([pickNote(file), readAudioTags(file)]);
-        return { file, err, note, tags };
-      }),
-    );
-    setChecking((n) => n - 1);
-    setLeftOut(checked.flatMap((c) => (c.err ? [{ name: c.file.name, reason: leftOutReason(c.err) }] : [])));
     // The file picked on the one-track form keeps the title typed for it.
-    const fresh = checked
-      .filter((c) => !c.err)
-      .map(({ file, note, tags }) => {
-        const row = fileListRow(file, tags, note);
-        return kept?.file === file && kept.typed !== null ? { ...row, typed: kept.typed } : row;
-      });
+    const fresh = (await check(files)).map((row) => (kept?.file === row.file && kept.typed !== null ? { ...row, typed: kept.typed } : row));
     if (fresh.length > 0) setRows(addFiles(rowsRef.current, fresh));
   }
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (checking > 0 || started) return;
+    if (checking || started) return;
     const list = rowsRef.current;
     const titles = list.map((r) => rowTitle(r).trim());
-    const bad = titles.findIndex((t) => !parseTitle(t).ok);
-    if (bad >= 0) return setError(`Track ${trackNumber(trackCount + bad)}: the title must be 1–200 characters.`);
+    const bad = badTitleMessage(titles, trackCount);
+    if (bad) return setError(bad);
     setStarted(true);
-    handOverFiles(
-      list.map((r) => r.file),
+    // The project page shows them being made, then their uploads in their rows.
+    void uploads.addTracks(
       projectId,
-      titles,
+      list.map((r, i) => ({ file: r.file, title: titles[i] })),
     );
     router.push(`/projects/${projectId}`);
   }
@@ -278,29 +274,20 @@ function AddTracksForm({
             dragging={drag !== null}
             onPick={pick}
             onMove={(from, to) => setRows(moveItem(rowsRef.current, from, to))}
-            onChange={(key, change) => setRows(rowsRef.current.map((x) => (x.key === key ? { ...x, ...change } : x)))}
-            onRemove={(key) => setRows(rowsRef.current.filter((x) => x.key !== key))}
+            onChange={update}
+            onRemove={remove}
           />
         )}
-        {checking > 0 && <p className="text-sm text-muted">Checking the files…</p>}
-        {leftOut.length > 0 && (
-          <div role="status" className="flex flex-col gap-1 rounded-control border border-line-strong bg-surface-sunken px-4 py-3 text-sm text-muted">
-            {leftOut.map((l, i) => (
-              <p key={i}>
-                Left out <span className="font-mono text-foreground">{l.name}</span>
-                {l.reason}
-              </p>
-            ))}
-          </div>
-        )}
-        {n === 0 && checking === 0 && (
+        {checking && <p className="text-sm text-muted">Checking the files…</p>}
+        <LeftOutNote leftOut={leftOut} />
+        {n === 0 && !checking && (
           <Button onClick={pick} className="w-fit">
             Choose files
           </Button>
         )}
         {error && <ErrorText>{error}</ErrorText>}
         {n > 0 && (
-          <Button type="submit" variant="primary" size="md" disabled={checking > 0 || started} className="w-fit max-sm:w-full">
+          <Button type="submit" variant="primary" size="md" disabled={checking || started} className="w-fit max-sm:w-full">
             {n === 1 ? "Add 1 track" : `Add ${n} tracks`}
           </Button>
         )}

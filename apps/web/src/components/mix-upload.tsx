@@ -1,5 +1,5 @@
 import "client-only";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ACCEPT_ATTR, checkUpload, formatBytes, FORMATS_TEXT, MAX_UPLOAD_BYTES, needsPlaybackCopy } from "@/lib/upload-rules";
 import { blobReader, checkAudioContent, previewNote } from "@/lib/audio-content";
 import { startPlaybackCopy, type CopyResult } from "@/lib/playback-copy-client";
@@ -8,7 +8,7 @@ import { hashFile } from "@/lib/hash-file";
 import { LEAVE_UPLOADS_MESSAGE, leavesUploads } from "@/lib/drop-rules";
 import type { Waveform } from "@/lib/waveform-rules";
 import { Field, cx } from "@/components/ui";
-import { createUploadUrl, finishUpload } from "@/app/songs/upload-actions";
+import { createUploadUrl, finishUpload } from "@/app/projects/upload-actions";
 
 // Uploading a mix to a song, shared by the new-project and Add track forms (v1) and the project page's track actions (v2, v3…, #113, #246).
 // Flow: ADR 0003 (hash → create URL → PUT straight to storage → finish). Waveform scan: ADR 0010.
@@ -80,8 +80,8 @@ export type MixUploader = { upload: (songId: string, f: File) => Promise<boolean
  * One upload slot's logic, without React state: `setPhase` reports progress, `alive` says whether its owner is still
  * there (false stops it quietly), `onRestart` runs when the next try must be a fresh upload (e.g. another upload took
  * this version number). `upload(songId, file)` resolves true once the mix is saved; on failure the phase says why and
- * whether "Try again" (calling `upload` again) can help. Used by `useMixUpload` and by the project page's per-track
- * uploads, which outlive the rows that show them (#246).
+ * whether "Try again" (calling `upload` again) can help. Used by the upload queue (`TrackUploads`, every upload since
+ * #351), whose per-track uploads outlive the rows that show them (#246).
  */
 export function createMixUploader({
   setPhase,
@@ -270,37 +270,6 @@ export function useUnloadWarning(busy: boolean, { keepWithin, message = LEAVE_UP
 
 /** Clicks already asked about, so a second busy holder on the page doesn't ask again after OK. */
 const answered = new WeakSet<Event>();
-
-/** Upload state for one form (see `createMixUploader`). Leaving the form (in-app navigation) cancels its upload. */
-export function useMixUpload({ onRestart }: { onRestart?: () => void } = {}) {
-  const [phase, setPhase] = useState<UploadPhase>({ name: "idle" });
-  const mounted = useRef(true);
-  const restart = useRef(onRestart);
-  const uploader = useRef<MixUploader | null>(null);
-  useEffect(() => {
-    restart.current = onRestart;
-  });
-  const busy = isBusy(phase);
-  useUnloadWarning(busy);
-
-  useEffect(() => {
-    mounted.current = true;
-    const u = createMixUploader({ setPhase, alive: () => mounted.current, onRestart: () => restart.current?.() });
-    uploader.current = u;
-    return () => {
-      mounted.current = false;
-      u.abort();
-    };
-  }, []);
-
-  const fail = (f: Failure) => {
-    if (mounted.current) setPhase({ name: "error", message: f.error, retryable: f.retryable });
-    return false;
-  };
-
-  const upload = (songId: string, f: File) => uploader.current?.upload(songId, f) ?? Promise.resolve(false);
-  return { phase, setPhase, busy, fail, upload };
-}
 
 /**
  * The mix file picker. `onPick` gets the chosen file once it passes the upload rules (null otherwise),
