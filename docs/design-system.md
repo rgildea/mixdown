@@ -213,7 +213,7 @@ name (`rounded-control`, `surface-raised`, `text-xs font-medium` `subtle`, 1px `
 look). It comes from `comments.author_is_studio`, set by the database (ADR 0011), never from the name. An engineer's
 "Posting as" line links to their profile instead of offering "Change name".
 
-**Confirm dialog** (`src/app/songs/[id]/delete-song.tsx`, #25, mockup A). A native `<dialog>` opened with
+**Confirm dialog** (`src/app/projects/[id]/delete-track.tsx`, #25, mockup A). A native `<dialog>` opened with
 `showModal()` (focus trap and Esc for free): `surface-raised`, `line-strong` border, `rounded-card`, `shadow-popover`,
 over a `scrim` backdrop (new token: black 60% dark, warm 35% light). Title "Delete {title}?", one `muted` line, a
 bordered list of what goes (counts left, `subtle` notes right), then a "Type {title} to confirm" field (case-sensitive,
@@ -292,7 +292,7 @@ Components are plain Tailwind and React, with no component library (PROJECT.md).
   `Card` (link in a read-only mono `Input`, secondary Copy link, `danger-link` Revoke).
 - **Share redeem** (`/s/[token]`): the link pages' header (below), then centered `text-title`, one `muted` line, a `lg`
   primary "Listen". The not-available pages use the same layout.
-- **Review** (`/review/[projectId]`, and its approval record): the link pages' header, title, the project's artist (never the client), the mix `Card` (version switcher with 2+ versions and Match loudness where it applies, a primary "Post comment"), the Comments `Card`. `/listen/[songId]` only redirects here.
+- **Review** (`/review/[projectId]`, and its approval record): the link pages' header, title, the project's artist (never the client), the mix `Card` (version switcher with 2+ versions and Match loudness where it applies, a primary "Post comment"), the Comments `Card`.
 - **Link pages' header** (`ReviewHeader`, #83): a signed-in engineer gets `SiteHeader`; a client (or no session) gets
   the `Wordmark` alone, not a link, with the same rule under it: no email, no Sign out. A studio member of the project
   also gets `ClientPreviewLine` ("Client preview", sunken bar, accent "Back to project") on the review and record pages.

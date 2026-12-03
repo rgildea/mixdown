@@ -6,7 +6,7 @@ import { commentActionCalls, replayAction, type ActionCall } from "./tamper";
 // Comment edit, delete and resolve (ADR 0013; #121, #122, #115). The UI shows links only where the rules allow;
 // the "server refuses" tests call the Server Actions directly, as a tampering browser could.
 
-/** Opens the share link in a fresh browser and lands on /listen. */
+/** Opens the share link in a fresh browser and lands on the review page. */
 async function openAsClient(page: Page, sharePath: string) {
   await page.goto(sharePath);
   await page.getByRole("button", { name: "Listen" }).click();
