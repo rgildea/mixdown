@@ -83,6 +83,10 @@ Old URLs (`/songs/*`, `/listen/*`) only redirect to these.
   Manage versions' Save is `saveVersions` (renames, then `reorder_versions()`, then the current version). Both refresh
   the page, so the picker, the track sheet's VERSION and OPEN CMTS, and the change requests read the new current version
   from props (ADR 0022, #395).
+- **Project and track edits:** reorder tracks, archive, edit details, rename and delete a track, delete a version and
+  delete a project are Server Actions too (`app/project-actions.ts`, and `deleteVersion` in `app/version-actions.ts`).
+  Each refreshes the page, so the heading's track number and Record client review follow a reorder; the track sheet
+  shows the dropped order while it saves (`useOptimistic`). Delete project returns to Projects instead (#397).
 - **Review:** `POST /api/projects/:id/review` → `submit_review()` validates, saves and recomputes approvals in one
   transaction. [Diagram](database.md#submitting-a-review).
 - **Email:** triggers (a client comment, a review, a new version) write `private.email_outbox`; pg_cron calls `/api/email/drain` every minute;
@@ -103,14 +107,11 @@ Old URLs (`/songs/*`, `/listen/*`) only redirect to these.
 When a rule lives in both, the database is the real one and the TypeScript copy is for messages. The full table, rule
 by rule: [database.md, "Where does this rule live?"](database.md#where-does-this-rule-live).
 
-**Hidden wiring between components.** Track reorder still doesn't re-render the page (#72), so it tells the track lists
-through a `window` event. [ADR 0022](adr/0022-server-actions-refresh-and-app-wide-uploads.md) (accepted 2026-12-01)
-replaces it with a Server Action that re-renders the page; #397 does that, so this table goes then (comments went in
-#394, the current version and Manage versions in #395). Search for the constant to find every sender and listener:
-
-| Event | Sent when | Heard by |
-|---|---|---|
-| `TRACK_ORDER_EVENT` (`mixdown:track-order`) | tracks are reordered | the track lists in `track-order.tsx` |
+**One way to save a change.** Every change made on a page is a Server Action that saves through RLS and calls
+`refresh()`, so every part of the page reads the database's new state from props, and the playing `<audio>` keeps
+playing (it lives outside React, #159; [ADR 0022](adr/0022-server-actions-refresh-and-app-wide-uploads.md)). There are
+no `window` events between components. Route Handlers are left for what isn't a page change: the player's fresh URL and
+download, the email drain and unsubscribe, and (until it moves) the client's new-version email address.
 
 **Opening Manage versions.** The dialogs sit on the project page outside the player and the sheet (which remount when
 the newest version is deleted). The track's ⋯ menu and the player's version picker open one with
@@ -204,7 +205,7 @@ on each push.
 | A client's link says not found | The link was revoked or regenerated, or the token is wrong | `share_links` row, `redeem_share_link` |
 | A sign-in email doesn't arrive | Locally Mailpit (port 55324); on production Supabase's Auth logs | Is the address invited (`private.invites`)? `supabase/templates/` |
 | A comment, review or new-version email doesn't arrive | `private.email_outbox` rows: `sent_at`, `attempts`, `last_error`, `next_attempt_at` | Vercel logs for `/api/email/drain`; the daily caps in `email_claim_batch` |
-| One part of the page doesn't update after an action | The `window` events above: is the sender firing, is the part listening? | Reloading the page shows the database's truth |
+| One part of the page doesn't update after an action | Does the Server Action call `refresh()`, and does that part read props (not a copy in `useState`)? | Reloading the page shows the database's truth |
 | A database error code (23505, 42501, MX409…) | database.md: the function that raises it says why | The route maps it to a message |
 | A PR's preview or migration fails | The Supabase preview branch logs in the PR's checks | Missing `grant`s on a new table (AGENTS.md gotcha) |
 
@@ -217,7 +218,7 @@ ADR 0024 (Accepted, #352) renames `songs` → `tracks` and `mix_versions` → `v
 |---|---|---|---|
 | Studio | `workspaces` | `workspace` | The engineer's account space; owns all data. Members are `workspace_members`. Its `name` is the studio name clients see, null until the owner sets it on Profile (#80). |
 | Project | `projects` | `project` | A release or batch of songs for one client; has one review link. |
-| Track | `songs` | `song`, `songId`, `/api/songs` (older), `track` (newer UI code) | One song in a project. |
+| Track | `songs` | `song`, `songId`, `track` (newer UI code) | One song in a project. |
 | Version (v1, v2…) | `mix_versions` | `version`, `mix`, `/api/mixes` | One uploaded file of a track. A track has a *current* version and maybe an *approved* one. |
 | Playback copy | `mix_versions.playback_*` | `playbackObjectKey` | The FLAC made from an AIFF; the browser plays it instead of the AIFF. |
 | Review link | `share_links` | `share`, `/s/{token}` | What the studio sends the client. Redeeming it creates a `project_access` grant. |
@@ -228,8 +229,8 @@ ADR 0024 (Accepted, #352) renames `songs` → `tracks` and `mix_versions` → `v
 
 Where the code is hardest to follow, as of 2026-12-01. Candidates for a later simplification pass, not bugs.
 
-- `components/mix-review.tsx` (~770 lines): player wiring and the composer in one component, and where
-  three of the `window` events above are defined. The comment list moved to `comment-list.tsx` (#102).
+- `components/mix-review.tsx` (~770 lines): player wiring and the composer in one component. The comment list moved
+  to `comment-list.tsx` (#102).
 - `components/playback-deck.ts` (~680), `app/review/[projectId]/review-sheet.tsx` (~640),
   `app/projects/[id]/manage-versions.tsx` and `app/projects/new/new-project-form.tsx` (~510 each).
 - The two forms (`new-project-form.tsx`, `tracks/new/add-track-form.tsx`) overlap a lot.

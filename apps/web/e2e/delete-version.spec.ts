@@ -2,14 +2,14 @@ import { expect, test, type Page } from "@playwright/test";
 import { ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
 import { signIn } from "./mailpit";
 import { clientPage, engineerShares, wav } from "./share";
-import { adminSql } from "./tamper";
+import { adminSql, captureAction, expectOriginRefused, replayAction } from "./tamper";
 import { DEV2 } from "./users";
 import { songIdOf, uploadNextVersion } from "./projects";
 
 // Delete one version (#138, ADR 0016): from the Manage versions dialog (the track's ⋯ menu or the version picker), a
 // plain confirm, database first, then the version's one object in storage (RustFS locally). The database refuses a
-// version with comments, one in a review and a track's only version; numbers are never reused. The refused test calls
-// the Route Handler directly.
+// version with comments, one in a review and a track's only version; numbers are never reused. The refused test replays
+// the deleteVersion Server Action (ADR 0022).
 
 const s3 = new S3Client({
   region: "us-east-1",
@@ -39,12 +39,6 @@ async function uploadVersion(page: Page, n: number) {
   await uploadNextVersion(page, n, { name: `mix v${n}.wav`, mimeType: "audio/wav", buffer: wav(3 + n) });
   await expect(mixRegion(page)).toContainText(`mix v${n}.wav`, { timeout: 30_000 });
 }
-
-const callDelete = (page: Page, versionId: string) =>
-  page.evaluate(async (id) => {
-    const res = await fetch(`/api/mixes/${id}`, { method: "DELETE", headers: { "content-type": "application/json" } });
-    return res.status;
-  }, versionId);
 
 const versionIds = (songId: string) =>
   Object.fromEntries(
@@ -126,25 +120,33 @@ test("a client, another studio and a cross-origin request can't delete a version
   await uploadVersion(page, 2);
   const v2 = versionIds(songId)["2"];
   const objects = await songObjects(songId);
+  // The owner's delete of v2, captured (never sent), to replay with other sessions and versions.
+  await mixRegion(page).getByRole("button", { name: `Actions for ${title}` }).click();
+  await page.getByRole("menuitem", { name: "Manage versions…" }).click();
+  await row(page, 2).getByRole("button", { name: "Delete v2" }).click();
+  const call = await captureAction(page, () => dialog(page).getByRole("button", { name: "Delete v2" }).click());
+  await page.reload();
+  const callDelete = async (p: Page, versionId: string) => {
+    const r = (await replayAction(p.request, call, [{ versionId }])) as { ok: boolean; error?: string };
+    return r.ok ? "ok" : r.error;
+  };
 
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(/\/review\//);
-  expect(await callDelete(client, v2)).toBe(403);
+  // A client can't reach the action: Next serves it only on the studio's project page, which sends a client to /login.
+  await expect(callDelete(client, v2)).rejects.toThrow();
 
   const { ctx: ctx2, page: other } = await clientPage(browser);
   await signIn(other, DEV2);
-  expect(await callDelete(other, v2)).toBe(403);
+  expect(await callDelete(other, v2)).toBe("You can't delete this version. It may already be deleted.");
 
-  const res = await page.request.delete(`/api/mixes/${v2}`, {
-    headers: { origin: "https://evil.example", "content-type": "application/json" },
-  });
-  expect(res.status()).toBe(403);
+  await expectOriginRefused(page.request, call, [{ versionId: v2 }]);
 
   // The owner can't delete the only version either, once v2 is gone.
-  expect(await callDelete(page, v2)).toBe(200);
-  expect(await callDelete(page, versionIds(songId)["1"])).toBe(409);
+  expect(await callDelete(page, v2)).toBe("ok");
+  expect(await callDelete(page, versionIds(songId)["1"])).toBe("This is the track's only version. Delete the track instead.");
 
   // Only the owner's own delete of v2 happened: v1 and its audio are still there.
   expect(Object.keys(versionIds(songId))).toEqual(["1"]);

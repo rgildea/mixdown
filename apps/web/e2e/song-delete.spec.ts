@@ -2,11 +2,12 @@ import { expect, test, type Page } from "@playwright/test";
 import { ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
 import { signIn } from "./mailpit";
 import { clientPage, engineerShares } from "./share";
+import { captureAction, expectOriginRefused, replayAction } from "./tamper";
 import { DEV2 } from "./users";
 import { projectPathOf, songIdOf } from "./projects";
 
 // Delete a song (ADR 0016, #25): database first, then every object under the song's prefix in storage (RustFS
-// locally, the fixed dev values from .env.example). The "refused" tests call the Route Handler directly.
+// locally, the fixed dev values from .env.example). The "refused" test replays the deleteTrack Server Action (ADR 0022).
 
 const s3 = new S3Client({
   region: "us-east-1",
@@ -26,14 +27,6 @@ async function songObjects(songId: string): Promise<string[]> {
   } while (token);
   return keys;
 }
-
-
-/** DELETE /api/songs/:id from the page, with its session, as the dialog does. */
-const callDelete = (page: Page, songId: string) =>
-  page.evaluate(async (id) => {
-    const res = await fetch(`/api/songs/${id}`, { method: "DELETE", headers: { "content-type": "application/json" } });
-    return res.status;
-  }, songId);
 
 test("the engineer deletes a track from its ⋯ menu: it and its audio are gone, for the client too", async ({ page, browser }) => {
   const title = `Delete me ${Date.now()}`;
@@ -106,28 +99,39 @@ test("the engineer deletes a track from its ⋯ menu: it and its audio are gone,
 });
 
 test("a client, another workspace and a cross-origin request can't delete a song", async ({ page, browser }) => {
-  const { songUrl, sharePath } = await engineerShares(page, `Keep me ${Date.now()}`);
+  const title = `Keep me ${Date.now()}`;
+  const { songUrl, sharePath } = await engineerShares(page, title);
   const songId = songIdOf(songUrl);
   const objects = await songObjects(songId);
   expect(objects.length).toBeGreaterThan(0);
+  // The owner's delete, captured (never sent), to replay with other sessions.
+  await page.goto(songUrl);
+  await page.getByRole("button", { name: `Actions for ${title}` }).click();
+  await page.getByRole("menuitem", { name: "Delete track…" }).click();
+  const dialog = page.getByRole("dialog", { name: `Delete ${title}?` });
+  await dialog.getByLabel(/^Type .* to confirm$/).fill(title);
+  const call = await captureAction(page, () => dialog.getByRole("button", { name: "Delete track" }).click());
+  await page.reload();
+  const callDelete = async (p: Page) => {
+    const r = (await replayAction(p.request, call, [{ songId }])) as { ok: boolean; error?: string };
+    return r.ok ? "ok" : r.error;
+  };
 
-  // A client with the link.
+  // A client with the link can't reach the action: Next serves it only on studio pages, which send a client to /login.
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(/\/review\//);
-  expect(await callDelete(client, songId)).toBe(403);
+  await expect(callDelete(client)).rejects.toThrow();
 
   // Another workspace's engineer.
   const { ctx: ctx2, page: other } = await clientPage(browser);
   await signIn(other, DEV2);
-  expect(await callDelete(other, songId)).toBe(403);
+  expect(await callDelete(other)).toBe("You can't delete this song. It may already be deleted.");
 
-  // The owner, from another site (no same-origin JSON request).
-  const res = await page.request.delete(`/api/songs/${songId}`, {
-    headers: { origin: "https://evil.example", "content-type": "application/json" },
-  });
-  expect(res.status()).toBe(403);
+  // The owner, from another site.
+  await expectOriginRefused(page.request, call, [{ songId }]);
+  expect(await replayAction(page.request, call, [{ songId: "nope" }])).toEqual({ ok: false, error: "Invalid request." });
 
   // Still there, with its audio.
   await page.goto(songUrl);

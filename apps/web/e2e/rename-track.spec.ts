@@ -1,35 +1,22 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { clientPage, engineerShares, wav } from "./share";
-import { adminProjectSongs } from "./tamper";
+import { adminProjectSongs, captureAction, expectOriginRefused, replayAction } from "./tamper";
 import { DEV2 } from "./users";
 import { songIdOf, TRACK_URL } from "./projects";
 
 // Rename a track (#137, ADR 0016): a pencil to the right of the name, in the track sheet and the player's heading.
-// Clicking away or Enter saves, Esc cancels. The refused test calls the Route Handler directly.
+// Clicking away or Enter saves, Esc cancels. The refused test replays the renameTrack Server Action (ADR 0022).
 
 const sheet = (page: Page) => page.getByRole("table", { name: "Tracks" });
 const nameInput = (page: Page) => page.getByRole("textbox", { name: "Track name" });
 
-/** Waits for the rename's PATCH to answer 200 while `act` runs (the name shows before the server has saved it). */
+/** Waits for the rename's Server Action to answer 200 while `act` runs (the name shows before the server has saved it). */
 async function saved(page: Page, act: () => Promise<void>) {
-  const res = page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes("/api/songs/"));
+  const res = page.waitForResponse((r) => r.request().method() === "POST" && !!r.request().headers()["next-action"]);
   await act();
   expect((await res).status()).toBe(200);
 }
-
-const callRename = (page: Page, songId: string, title: string) =>
-  page.evaluate(
-    async ([id, t]) => {
-      const res = await fetch(`/api/songs/${id}`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ title: t }),
-      });
-      return res.status;
-    },
-    [songId, title] as const,
-  );
 
 /** The engineer's two-track project with a share link; lands on track 2. */
 async function album(page: Page, stamp: number) {
@@ -101,26 +88,35 @@ test("a client, another studio and a cross-origin request can't rename a track",
   const title = `Keep my name ${Date.now()}`;
   const { songUrl, projectId, sharePath } = await engineerShares(page, title);
   const songId = songIdOf(songUrl);
+  // The owner's rename, captured (never sent), to replay with other sessions and titles.
+  await sheet(page).getByRole("row", { name: title }).getByRole("button", { name: `Rename ${title}` }).click();
+  await nameInput(page).fill("Captured, never sent");
+  const call = await captureAction(page, () => nameInput(page).press("Enter"));
+  await page.reload();
+  const callRename = async (p: Page, title: string) => {
+    const r = (await replayAction(p.request, call, [{ songId, title }])) as { ok: boolean; error?: string };
+    return r.ok ? "ok" : r.error;
+  };
 
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(/\/review\//);
-  expect(await callRename(client, songId, "Client was here")).toBe(403);
+  // A client can't reach the action: Next serves it only on the studio's project page, which sends a client to /login.
+  await expect(callRename(client, "Client was here")).rejects.toThrow();
 
   const { ctx: ctx2, page: other } = await clientPage(browser);
   await signIn(other, DEV2);
-  expect(await callRename(other, songId, "Another studio was here")).toBe(403);
+  expect(await callRename(other, "Another studio was here")).toBe("You can't rename this track.");
 
-  const res = await page.request.patch(`/api/songs/${songId}`, {
-    headers: { origin: "https://evil.example", "content-type": "application/json" },
-    data: { title: "Cross-site was here" },
-  });
-  expect(res.status()).toBe(403);
+  await expectOriginRefused(page.request, call, [{ songId, title: "Cross-site was here" }]);
   // The owner's own request with a bad title is refused too.
-  expect(await callRename(page, songId, "x".repeat(201))).toBe(400);
-
+  expect(await callRename(page, "x".repeat(201))).toBe("Track title must be 1–200 characters.");
   expect((await adminProjectSongs(projectId)).map((s) => s.title)).toEqual([title]);
+
+  // The owner's same call works (so the refusals above weren't the request's fault).
+  expect(await callRename(page, `${title} (final)`)).toBe("ok");
+  expect((await adminProjectSongs(projectId)).map((s) => s.title)).toEqual([`${title} (final)`]);
   await ctx.close();
   await ctx2.close();
 });

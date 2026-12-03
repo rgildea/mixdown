@@ -1,12 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { clientPage, engineerShares } from "./share";
-import { adminProjectSongs, adminSql } from "./tamper";
+import { adminProjectSongs, adminSql, captureAction, expectOriginRefused, replayAction } from "./tamper";
 import { DEV2 } from "./users";
 
 // Reorder the tracks of a project (#261, ADR 0016): a drag handle on every row (no mode) lifts the row and leaves an
 // empty slot; a drop saves the whole order at once, the numbers follow, and Undo puts it back. The keyboard picks up with Space, moves with the arrows and drops
-// with Space. Clients see the new order. The refused test calls the Route Handler directly.
+// with Space. Clients see the new order. The refused test replays the reorderTracks Server Action (ADR 0022).
 
 const sheet = (page: Page) => page.getByRole("table", { name: "Tracks" });
 /** Track titles as the sheet lists them, top to bottom. */
@@ -19,6 +19,24 @@ async function lifted(page: Page, text: string) {
   await expect(page.getByText(text, { exact: true })).toBeAttached();
   await expect(page.locator("[data-lifted]")).toHaveCount(1);
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+}
+/** Holds back (or with `abort`, fails) every Server Action call `page` makes until `unrouteAll`. */
+const onActions = (page: Page, act: "hold" | "abort") =>
+  page.route("**/*", async (route) => {
+    const r = route.request();
+    if (r.method() !== "POST" || !r.headers()["next-action"]) return route.fallback();
+    if (act === "abort") return route.abort();
+    await new Promise((done) => setTimeout(done, 1500));
+    await route.fallback();
+  });
+/** Drops the focused handle's track one place up (`-1`) or down (`1`) with the keyboard. */
+async function nudge(page: Page, track: string, from: number, by: -1 | 1) {
+  await page.getByRole("button", { name: `Move ${track}` }).focus();
+  await page.keyboard.press("Space");
+  await lifted(page, `${track}: 0${from} of 03.`);
+  await page.keyboard.press(by < 0 ? "ArrowUp" : "ArrowDown");
+  await expect(page.getByText(`${track}: 0${from + by} of 03.`, { exact: true })).toBeAttached();
+  await page.keyboard.press("Space");
 }
 const dbOrder = async (projectId: string) => (await adminProjectSongs(projectId)).map((s) => s.title);
 
@@ -57,7 +75,7 @@ test("the engineer drags a track to a new place, undoes it, and moves one with t
   await expect(sheet(page).getByRole("row", { name: "Closer" })).not.toContainText("Moved from");
   await expect(sheet(page).getByRole("row", { name: "Middle" })).toContainText("03");
   await expect.poll(() => dbOrder(projectId)).toEqual(["Closer", "Opener", "Middle"]);
-  // Without a refresh, the open track's heading and Record client review follow too: Opener is now 02.
+  // The page refreshes from the server, so the open track's heading and Record client review follow: Opener is now 02.
   await expect(page.getByText("Track 2 of 3", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: /^02\s*Opener/ })).toBeVisible();
   await page.getByRole("button", { name: "Record client review…" }).click();
@@ -66,10 +84,7 @@ test("the engineer drags a track to a new place, undoes it, and moves one with t
 
   // Undo puts it back. While a save is on its way the handles are busy and ignore a move, so the next one always
   // starts from the saved order: the save is held back for a moment here.
-  await page.route(`**/api/projects/${projectId}/order`, async (route) => {
-    await new Promise((r) => setTimeout(r, 1500));
-    await route.fallback();
-  });
+  await onActions(page, "hold");
   await notice.getByRole("button", { name: "Undo" }).click();
   const middle = page.getByRole("button", { name: "Move Middle" });
   await expect(middle).toHaveAttribute("aria-disabled", "true");
@@ -115,45 +130,32 @@ test("the engineer drags a track to a new place, undoes it, and moves one with t
   await ctx.close();
 });
 
-test("reordering tracks saves in the background: no page refresh, and the mix keeps playing", async ({ page }) => {
+test("reordering tracks refreshes the page, and the same <audio> keeps playing (#288, ADR 0022)", async ({ page }) => {
   const { projectId } = await threeTracks(page);
+  // Tag the page and the audio element: a reload or a re-mounted player would lose the tags.
+  await page.evaluate(() => ((window as unknown as { __probe: boolean }).__probe = true));
   const audio = page.locator("audio");
-  const state = () => audio.evaluate((a: HTMLAudioElement) => ({ at: a.currentTime, paused: a.paused, src: a.currentSrc }));
-  await audio.evaluate((a: HTMLAudioElement) => a.play());
+  const state = () => audio.evaluate((a: HTMLAudioElement) => ({ at: a.currentTime, paused: a.paused, src: a.currentSrc, probe: a.dataset.probe }));
+  await audio.evaluate((a: HTMLAudioElement) => {
+    a.dataset.probe = "same";
+    return a.play();
+  });
   await expect.poll(async () => (await state()).paused).toBe(false);
   const before = await state();
-  // Anything that re-renders the page from the server (a refresh) would show up as an RSC request. A link prefetch
-  // (a production build prefetches a link, e.g. Add track, when it scrolls into view) is one too, but isn't a refresh.
-  const refreshes: string[] = [];
-  page.on("request", (r) => {
-    const h = r.headers();
-    if (h["rsc"] === "1" && h["next-router-prefetch"] !== "1") refreshes.push(r.url());
-  });
-  const put = page.waitForResponse((r) => r.url().includes(`/api/projects/${projectId}/order`) && r.request().method() === "PUT");
-  await page.getByRole("button", { name: "Move Closer" }).focus();
-  await page.keyboard.press("Space");
-  await lifted(page, "Closer: 03 of 03.");
-  await page.keyboard.press("ArrowUp");
-  await expect(page.getByText("Closer: 02 of 03.", { exact: true })).toBeAttached();
-  await page.keyboard.press("Space");
-  await put;
+  const saved = page.waitForResponse((r) => r.request().method() === "POST" && !!r.request().headers()["next-action"]);
+  await nudge(page, "Closer", 3, -1);
+  expect((await saved).status()).toBe(200);
   await expect.poll(() => dbOrder(projectId)).toEqual(["Opener", "Closer", "Middle"]);
-  await page.waitForTimeout(1000);
+  // Give the refresh time to land, then check nothing was reloaded and the same audio never stopped.
+  await page.waitForTimeout(1500);
   const after = await state();
-  expect(after.paused).toBe(false);
-  expect(after.src).toBe(before.src);
+  expect(await page.evaluate(() => (window as unknown as { __probe?: boolean }).__probe)).toBe(true);
+  expect(after).toMatchObject({ paused: false, src: before.src, probe: "same" });
   expect(after.at).toBeGreaterThan(before.at);
-  expect(refreshes).toEqual([]);
 
-  // A save that fails after one that worked puts the sheet back to the saved order, not the one the page loaded with
-  // (they differ here: Middle and Closer swapped). The heading isn't checked: Opener is first in both.
-  await page.route(`**/api/projects/${projectId}/order`, (route) => route.abort());
-  await page.getByRole("button", { name: "Move Opener" }).focus();
-  await page.keyboard.press("Space");
-  await lifted(page, "Opener: 01 of 03.");
-  await page.keyboard.press("ArrowDown");
-  await expect(page.getByText("Opener: 02 of 03.", { exact: true })).toBeAttached();
-  await page.keyboard.press("Space");
+  // A save that fails puts the sheet back to the saved order, with the error.
+  await onActions(page, "abort");
+  await nudge(page, "Opener", 1, 1);
   await expect(page.getByText("Couldn't reach the server. Try again.").first()).toBeVisible();
   await page.unrouteAll();
   await expect.poll(() => order(page)).toEqual(["Opener", "Closer", "Middle"]);
@@ -189,40 +191,34 @@ test("a client, another studio, a cross-origin request and a stale list can't re
   const { projectId, sharePath } = await threeTracks(page);
   const ids = (await adminProjectSongs(projectId)).map((s) => s.id);
   const reversed = [...ids].reverse();
-  const put = (p: Page, songIds: string[]) =>
-    p.evaluate(
-      async ({ id, songIds }) =>
-        (
-          await fetch(`/api/projects/${id}/order`, {
-            method: "PUT",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ songIds }),
-          })
-        ).status,
-      { id: projectId, songIds },
-    );
+  // The owner's drop, captured (never sent), to replay with other sessions and lists.
+  const call = await captureAction(page, () => nudge(page, "Closer", 3, -1));
+  await page.reload();
+  const put = async (p: Page, songIds: string[]) => {
+    const r = (await replayAction(p.request, call, [{ projectId, songIds }])) as { ok: boolean; error?: string };
+    return r.ok ? "ok" : r.error;
+  };
 
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(/\/review\//);
-  expect(await put(client, reversed)).toBe(403);
+  // A client can't reach the action: Next serves it only on the studio's project page, which sends a client to /login.
+  // reorder_tracks refuses them too (pgTAP).
+  await expect(put(client, reversed)).rejects.toThrow();
 
   const { ctx: ctx2, page: other } = await clientPage(browser);
   await signIn(other, DEV2);
-  expect(await put(other, reversed)).toBe(403);
+  expect(await put(other, reversed)).toBe("You can't reorder this project's tracks.");
 
-  const res = await page.request.put(`/api/projects/${projectId}/order`, {
-    headers: { origin: "https://evil.example", "content-type": "application/json" },
-    data: { songIds: reversed },
-  });
-  expect(res.status()).toBe(403);
+  await expectOriginRefused(page.request, call, [{ projectId, songIds: reversed }]);
   // A list missing a track (a page loaded before a track was added) is refused.
-  expect(await put(page, reversed.slice(1))).toBe(409);
+  expect(await put(page, reversed.slice(1))).toBe("The track list changed. Reload and try again.");
+  expect(await put(page, ["nope"])).toBe("Invalid request.");
   expect(await dbOrder(projectId)).toEqual(["Opener", "Middle", "Closer"]);
 
   // The owner's same call works (so the refusals above weren't the request's fault).
-  expect(await put(page, reversed)).toBe(200);
+  expect(await put(page, reversed)).toBe("ok");
   expect(await dbOrder(projectId)).toEqual(["Closer", "Middle", "Opener"]);
   await ctx.close();
   await ctx2.close();

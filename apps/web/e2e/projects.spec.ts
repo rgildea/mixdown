@@ -3,7 +3,7 @@ import { ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
 import { signIn } from "./mailpit";
 import { wav } from "./share";
 import { newProject, TRACK_URL } from "./projects";
-import { adminCountSongs, adminCreateSong, adminProjectSongs, decodeSession, publicAuth } from "./tamper";
+import { adminCountSongs, adminCreateSong, adminProjectSongs, captureAction, decodeSession, expectOriginRefused, publicAuth, replayAction } from "./tamper";
 import { DEV, DEV2 } from "./users";
 
 // Projects (ADR 0017, #199): Projects replaces the song list, and every song is a track of a project.
@@ -181,32 +181,39 @@ test("another workspace and a cross-origin request can't edit or delete a projec
   await signIn(page, DEV);
   const path = await newProject(page, title);
   const projectId = path.split("/").pop()!;
+  // The owner's Save and Delete, captured (never sent), to replay with another session and site.
+  await page.getByRole("button", { name: "Edit details" }).click();
+  await page.getByRole("dialog", { name: "Edit details" }).getByLabel("Title").fill("Captured, never sent");
+  const edit = await captureAction(page, () => page.getByRole("dialog", { name: "Edit details" }).getByRole("button", { name: "Save" }).click());
+  await page.reload();
+  await page.getByRole("button", { name: "Delete project…" }).click();
+  const confirm = page.getByRole("dialog", { name: `Delete ${title}?` });
+  await confirm.getByLabel(/^Type .* to confirm$/).fill(title);
+  const remove = await captureAction(page, () => confirm.getByRole("button", { name: "Delete project" }).click());
+  await page.reload();
+  const answer = async (p: Page, call: typeof edit, arg: unknown) => {
+    const r = (await replayAction(p.request, call, [arg])) as { ok: boolean; error?: string };
+    return r.ok ? "ok" : r.error;
+  };
 
   const other = await browser.newContext();
   const page2 = await other.newPage();
   await signIn(page2, DEV2);
-  const call = (p: Page, method: string, body?: unknown) =>
-    p.evaluate(
-      async ({ url, method, body }) =>
-        (
-          await fetch(url, {
-            method,
-            headers: { "content-type": "application/json" },
-            body: body === undefined ? undefined : JSON.stringify(body),
-          })
-        ).status,
-      { url: `/api/projects/${projectId}`, method, body },
-    );
-  expect(await call(page2, "PATCH", { title: "Hijacked" })).toBe(403);
-  expect(await call(page2, "DELETE")).toBe(403);
+  expect(await answer(page2, edit, { projectId, title: "Hijacked" })).toBe("You can't edit this project.");
+  expect(await answer(page2, remove, { projectId })).toBe("You can't delete this project. It may already be deleted.");
   await other.close();
 
-  const res = await page.request.delete(`/api/projects/${projectId}`, {
-    headers: { origin: "https://evil.example", "content-type": "application/json" },
-  });
-  expect(res.status()).toBe(403);
+  await expectOriginRefused(page.request, edit, [{ projectId, title: "Hijacked" }]);
+  await expectOriginRefused(page.request, remove, [{ projectId }]);
+  expect(await answer(page, edit, { projectId, title: " " })).toBe("Title must be 1–200 characters.");
   await page.reload();
   await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
+
+  // The owner's same calls work (so the refusals above weren't the request's fault).
+  expect(await answer(page, edit, { projectId, title: `${title} (final)` })).toBe("ok");
+  expect(await answer(page, remove, { projectId })).toBe("ok");
+  await page.goto(path);
+  await expect(page.getByRole("heading", { name: "Project not found" })).toBeVisible();
 });
 
 // Tamper (ADR 0017): the composite FK keeps a song in a project of its own workspace, even through the raw API.
