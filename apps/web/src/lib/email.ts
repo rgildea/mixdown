@@ -4,6 +4,7 @@ import { createClient as createSupabase } from "@supabase/supabase-js";
 import nodemailer, { type Transporter } from "nodemailer";
 import { env } from "@/lib/env";
 import { siteUrl } from "@/lib/site-url";
+import { trackHref } from "@/lib/project-rules";
 import {
   mayStartSend,
   renderClientCommentEmail,
@@ -61,7 +62,9 @@ type Outgoing = RenderedEmail & { headers?: Record<string, string> };
  */
 function render(g: EmailGroup): Outgoing | null {
   if (g.kind === "client_commented") {
-    return g.comments.length ? renderClientCommentEmail(g, `${siteUrl()}/songs/${g.track_id}`) : null;
+    return g.comments.length && g.project_id && g.track_id
+      ? renderClientCommentEmail(g, `${siteUrl()}${trackHref(g.project_id, g.track_id)}`)
+      : null;
   }
   if (!g.project_id) return null;
   const url = `${siteUrl()}/projects/${g.project_id}`;
@@ -81,7 +84,7 @@ function render(g: EmailGroup): Outgoing | null {
 }
 
 /**
- * Claims what's due and sends it: one email per recipient and song, or per recipient and review. Each group is marked sent or failed with the
+ * Claims what's due and sends it: one email per recipient and track, or per recipient and review. Each group is marked sent or failed with the
  * claim's id. Stops starting sends 4 minutes after the claim and gives the rest back (email_release).
  * Never throws: it runs after the drain route has answered.
  */

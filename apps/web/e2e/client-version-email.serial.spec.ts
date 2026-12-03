@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { clientPage, engineerShares } from "./share";
-import { songIdOf } from "./projects";
+import { trackIdOf } from "./projects";
 import { adminAddVersion, adminSql } from "./tamper";
 import { DEV } from "./users";
 
@@ -23,8 +23,8 @@ const addressOf = (projectId: string) =>
   adminSql(`select coalesce(string_agg(notify_email, ','), '') from public.project_access where project_id = '${projectId}'`);
 
 /** A new version, past the quiet hold, then one drain. */
-async function uploadAndDrain(page: Page, songId: string, projectId: string) {
-  await adminAddVersion(DEV, songId);
+async function uploadAndDrain(page: Page, trackId: string, projectId: string) {
+  await adminAddVersion(DEV, trackId);
   adminSql(`update private.email_outbox set created_at = now() - interval '11 minutes' where project_id = '${projectId}' and sent_at is null`);
   expect((await page.request.post("/api/email/drain", { headers: { "x-email-worker-key": KEY }, data: {} })).status()).toBe(202);
 }
@@ -40,7 +40,7 @@ test("a client who opts in gets one email with their review link, and the mail a
   const stamp = Date.now();
   const title = `Opt-in ${stamp}`; // the track; engineerShares names the project "Project …"
   const email = `jm-${stamp}@example.test`;
-  const { songUrl, projectUrl, projectId, sharePath } = await engineerShares(page, title);
+  const { trackUrl, projectUrl, projectId, sharePath } = await engineerShares(page, title);
 
   // A: the card under the review, for a client who only listens.
   const { ctx, page: client } = await clientPage(browser);
@@ -63,7 +63,7 @@ test("a client who opts in gets one email with their review link, and the mail a
   await expect(list).toContainText(/since \w+ \d+/);
 
   // A new version: one email to the client, with their review link and an unsubscribe link.
-  await uploadAndDrain(page, songIdOf(songUrl), projectId);
+  await uploadAndDrain(page, trackIdOf(trackUrl), projectId);
   await expect.poll(async () => (await mailTo(email)).length, { timeout: 20_000 }).toBe(1);
   const [mail] = await mailTo(email);
   expect(mail.Subject).toBe(`New mix of ${title} from your engineer`);
@@ -95,7 +95,7 @@ test("a client who opts in gets one email with their review link, and the mail a
   expect(addressOf(projectId)).toBe("");
 
   // No more emails, and the old link no longer works.
-  await uploadAndDrain(page, songIdOf(songUrl), projectId);
+  await uploadAndDrain(page, trackIdOf(trackUrl), projectId);
   await page.waitForTimeout(2_000);
   expect(await mailTo(email)).toHaveLength(1);
   await client.goto(`/unsubscribe/${token}`);

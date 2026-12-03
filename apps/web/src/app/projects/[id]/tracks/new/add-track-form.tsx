@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Button, ErrorText, Field, Input, PageHeader } from "@/components/ui";
-import { MixFileField, UploadStatus, callAction, isBusy, type UploadPhase } from "@/components/mix-upload";
+import { VersionFileField, UploadStatus, callAction, isBusy, type UploadPhase } from "@/components/version-upload";
 import { createTrack } from "../../../actions";
 import { useUploadQueue } from "../../../track-uploads";
 import { moveItem, trackHref, trackNumber } from "@/lib/project-rules";
@@ -59,8 +59,8 @@ function AddOneTrack({ projectId, onPickMany }: { projectId: string; onPickMany:
   }, []);
   const [fileError, setFileError] = useState<string | null>(null);
   // Kept once created, so "Try again" re-uploads instead of adding a second track.
-  const [songId, setSongId] = useState<string | null>(null);
-  const sent = songId ? uploads.get(songId) : null;
+  const [trackId, setTrackId] = useState<string | null>(null);
+  const sent = trackId ? uploads.get(trackId) : null;
   // Waiting its turn (3 others uploading) reads as getting ready.
   const phase: UploadPhase = sent?.queued ? { name: "preparing" } : sent && sent.phase.name !== "idle" ? sent.phase : making;
   const busy = isBusy(phase);
@@ -75,7 +75,7 @@ function AddOneTrack({ projectId, onPickMany }: { projectId: string; onPickMany:
   // running from the project page (#329). Once the track is made (a failed upload's Try again), drops are off: the hook
   // still swallows them.
   const drag = useFileDrop({
-    enabled: !busy && songId === null,
+    enabled: !busy && trackId === null,
     onDrop: (files) => {
       const f = pickedFile.current;
       onPickMany(f ? [f, ...files] : files, f ? { file: f, typed } : undefined);
@@ -93,7 +93,7 @@ function AddOneTrack({ projectId, onPickMany }: { projectId: string; onPickMany:
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const title = String(new FormData(e.currentTarget).get("title") ?? "");
-    if (songId && file) return uploadAndOpen(songId, file, title);
+    if (trackId && file) return uploadAndOpen(trackId, file, title);
     if (!file) return setFileError(`Choose a ${FORMATS_TEXT} file to upload.`);
     setMaking({ name: "saving" });
     const created = await callAction(() => createTrack({ projectId, title }));
@@ -101,15 +101,15 @@ function AddOneTrack({ projectId, onPickMany }: { projectId: string; onPickMany:
     setMaking({ name: "idle" });
     // The track has its title now: picking another file to retry must not change what the field shows.
     setTyped(title);
-    setSongId(created.songId);
-    await uploadAndOpen(created.songId, file, title);
+    setTrackId(created.trackId);
+    await uploadAndOpen(created.trackId, file, title);
   }
 
   return (
     <form onSubmit={onSubmit} className="flex max-w-md flex-col gap-4">
       <DropFeedback drag={drag} badge={dragCount !== null ? `Add ${filesLabel(dragCount)}` : "Add files"} />
       <fieldset disabled={busy} className="flex flex-col gap-4">
-        <MixFileField
+        <VersionFileField
           label="Mix file"
           error={fileError}
           picked={picked}
@@ -128,9 +128,9 @@ function AddOneTrack({ projectId, onPickMany }: { projectId: string; onPickMany:
           }}
         >
           {lines.length > 0 && <TagListBox lines={lines} label={`Tags in ${picked?.name ?? "the file"}`} />}
-        </MixFileField>
+        </VersionFileField>
       </fieldset>
-      <fieldset disabled={busy || songId !== null} className="flex flex-col gap-4">
+      <fieldset disabled={busy || trackId !== null} className="flex flex-col gap-4">
         <Field
           label="Track title"
           htmlFor="title"
@@ -160,10 +160,10 @@ function AddOneTrack({ projectId, onPickMany }: { projectId: string; onPickMany:
       {phase.name === "error" && (
         <div className="flex flex-col gap-2">
           <ErrorText>{phase.message}</ErrorText>
-          {songId && (
+          {trackId && (
             <div className="flex items-center gap-3">
               {phase.retryable && file && (
-                <Button variant="primary" onClick={() => uploadAndOpen(songId, file, typed ?? "")} className="w-fit">
+                <Button variant="primary" onClick={() => uploadAndOpen(trackId, file, typed ?? "")} className="w-fit">
                   Try again
                 </Button>
               )}
@@ -175,7 +175,7 @@ function AddOneTrack({ projectId, onPickMany }: { projectId: string; onPickMany:
         </div>
       )}
 
-      {songId === null && (
+      {trackId === null && (
         <Button type="submit" variant="primary" size="md" disabled={busy || fileError !== null} className="w-fit">
           {phase.name === "saving" ? "Adding…" : "Add track and upload"}
         </Button>

@@ -121,7 +121,7 @@ export function canSetVolume() {
  *
  * Expiring URLs (#72): the page's first URL is the server-rendered element's. When the audible one is about to expire
  * (on play or seek) or fails to load, a fresh URL loads on a new element and cross-fades in the same way, so a re-sign
- * mid-song has no gap either. A fresh URL that fails too, or a second failure within RETRY_GAP_MS, sets `problem`.
+ * mid-track has no gap either. A fresh URL that fails too, or a second failure within RETRY_GAP_MS, sets `problem`.
  *
  * Can't play (#38): a version on screen that won't load (its URL can't be signed, a fresh URL fails too, its file is
  * missing, the browser can't decode it) sets `problem` with the reason, and whatever was playing pauses: the picker
@@ -285,7 +285,7 @@ export class PlaybackDeck {
   private async sign(versionId: string, check = false): Promise<{ url: string; signedAt: number }> {
     let res: Response;
     try {
-      res = await fetch(`/api/mixes/${versionId}/playback${check ? "?check=1" : ""}`, { cache: "no-store" });
+      res = await fetch(`/api/versions/${versionId}/playback${check ? "?check=1" : ""}`, { cache: "no-store" });
     } catch {
       throw new SignError(null);
     }
@@ -312,7 +312,7 @@ export class PlaybackDeck {
 
   private createAudio(url: string) {
     const el = document.createElement("audio");
-    // CORS on every song (ADR 0003, #91): Web Audio gets only silence from a cross-origin file fetched without it.
+    // CORS on every track (ADR 0003, #91): Web Audio gets only silence from a cross-origin file fetched without it.
     el.crossOrigin = "anonymous";
     el.preload = "auto";
     // No native controls: the player's own transport drives it (#105).

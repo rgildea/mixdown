@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { wav } from "./share";
-import { PROJECT_URL, TRACK_URL, newProject, songIdOf } from "./projects";
+import { PROJECT_URL, TRACK_URL, newProject, trackIdOf } from "./projects";
 import { DEV, DEV2 } from "./users";
 import { captureAction, expectOriginRefused, replayAction } from "./tamper";
 import { LEAVE_UPLOADS_MESSAGE } from "../src/lib/drop-rules";
@@ -228,7 +228,7 @@ test("Cancel all removes its tracks in one request, which deletes only what the 
   test.setTimeout(90_000);
   await signIn(page, DEV);
   const path = await projectWith(page, `Riptide ${Date.now()}`, ["01 Headlights.wav", "02 Overpass.wav"]);
-  const headlights = songIdOf(page.url()); // track 01, with its mix
+  const headlights = trackIdOf(page.url()); // track 01, with its mix
   await holdUploads(page);
   const dt = await dragFiles(page, page.locator("main h1"), [audio("03 Undertow.wav")]);
   await page.locator("main h1").dispatchEvent("drop", { dataTransfer: dt });
@@ -242,18 +242,18 @@ test("Cancel all removes its tracks in one request, which deletes only what the 
   const ctx = await browser.newContext();
   const other = await ctx.newPage();
   await signIn(other, DEV2);
-  expect(await replayAction(other.request, call, [{ songIds: [headlights] }])).toEqual({ ok: true, removed: [] });
+  expect(await replayAction(other.request, call, [{ trackIds: [headlights] }])).toEqual({ ok: true, removed: [] });
   await ctx.close();
   // From another site: refused. A list with a bad id: refused whole.
-  await expectOriginRefused(page.request, call, [{ songIds: [headlights] }]);
-  expect(await replayAction(page.request, call, [{ songIds: [headlights, "nope"] }])).toEqual(invalid);
-  expect(await replayAction(page.request, call, [{ songIds: [] }])).toEqual(invalid);
-  expect(await replayAction(page.request, call, [{ songId: headlights }])).toEqual(invalid);
+  await expectOriginRefused(page.request, call, [{ trackIds: [headlights] }]);
+  expect(await replayAction(page.request, call, [{ trackIds: [headlights, "nope"] }])).toEqual(invalid);
+  expect(await replayAction(page.request, call, [{ trackIds: [] }])).toEqual(invalid);
+  expect(await replayAction(page.request, call, [{ trackId: headlights }])).toEqual(invalid);
   await page.goto(path);
   expect(await rowTitles(page)).toEqual(["Headlights", "Overpass", "Undertow"]);
 
   // The owner's own call, from our origin, deletes.
-  expect(await replayAction(page.request, call, [{ songIds: [headlights] }])).toEqual({ ok: true, removed: [headlights] });
+  expect(await replayAction(page.request, call, [{ trackIds: [headlights] }])).toEqual({ ok: true, removed: [headlights] });
   await page.reload();
   expect(await rowTitles(page)).toEqual(["Overpass", "Undertow"]);
 });
@@ -272,7 +272,7 @@ test("a link within /projects keeps the uploads going; one out of it asks first 
   // Another track, and the Projects page, keep the uploads: no confirm.
   page.on("dialog", (d) => void (asked.push(d.message()), d.dismiss())); // dismissed, so a wrong ask fails below
   await trackRows(page).filter({ hasText: "Overpass" }).getByRole("link", { name: "Overpass" }).click();
-  await expect(page).toHaveURL(/song=/);
+  await expect(page).toHaveURL(/track=/);
   await page.locator("main").getByRole("link", { name: "Projects" }).click();
   await expect(page).toHaveURL(/\/projects$/);
   expect(asked).toEqual([]);
@@ -613,7 +613,7 @@ test("a new version waits its turn behind 3 uploads, then opens its track on tha
 
   // A fourth upload, a new version, waits: its row says so, and its upload doesn't start.
   const id = await overpassId(page);
-  await expect(page).not.toHaveURL(new RegExp(`song=${id}`)); // on Headlights
+  await expect(page).not.toHaveURL(new RegExp(`track=${id}`)); // on Headlights
   const overpass = trackRows(page).filter({ hasText: "Overpass" });
   const one = await dragFiles(page, overpass, [audio("Overpass v2.wav")]);
   await overpass.dispatchEvent("drop", { dataTransfer: one });
@@ -626,13 +626,13 @@ test("a new version waits its turn behind 3 uploads, then opens its track on tha
   await expect.poll(gate.puts, { timeout: 15_000 }).toBe(4);
   await expect(page.getByRole("button", { name: "Upload v3 of Overpass" })).toBeVisible({ timeout: 30_000 });
   // Done, it opens Overpass (the page was on Headlights).
-  await expect(page).toHaveURL(new RegExp(`song=${id}`));
+  await expect(page).toHaveURL(new RegExp(`track=${id}`));
   await expect(page.getByRole("heading", { name: "02 Overpass", level: 2 })).toBeVisible();
 });
 
 /** Overpass's track id, from its title link (shown while another track is selected). */
 const overpassId = async (page: Page) =>
-  new URL((await trackRows(page).filter({ hasText: "Overpass" }).getByRole("link", { name: "Overpass" }).getAttribute("href"))!, "http://x").searchParams.get("song");
+  new URL((await trackRows(page).filter({ hasText: "Overpass" }).getByRole("link", { name: "Overpass" }).getAttribute("href"))!, "http://x").searchParams.get("track");
 
 test("Cancel all on one project leaves another project's uploading and waiting files alone (#365)", async ({ page }) => {
   test.setTimeout(120_000);

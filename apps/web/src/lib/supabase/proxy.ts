@@ -4,11 +4,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import { env } from "@/lib/env";
 import type { Database } from "@/lib/database.types";
 
-const PROTECTED_PREFIXES = ["/songs", "/projects"];
+const PROTECTED_PREFIXES = ["/projects"];
 
 /**
  * Refreshes the Supabase session cookie on every request and does *optimistic* redirects.
- * Real authorization happens in Server Components (the projects and songs layouts) and in Postgres RLS.
+ * Real authorization happens in Server Components (the projects layout) and in Postgres RLS.
  */
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });

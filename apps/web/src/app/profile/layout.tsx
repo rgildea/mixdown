@@ -1,7 +1,7 @@
 import { getCurrentUser } from "@/lib/auth";
 import { SiteHeader } from "@/components/site-header";
 
-// Same shell as /songs. Layouts don't protect pages: the page checks the user itself.
+// Same shell as /projects. Layouts don't protect pages: the page checks the user itself.
 export default async function ProfileLayout({ children }: LayoutProps<"/profile">) {
   const user = await getCurrentUser();
 

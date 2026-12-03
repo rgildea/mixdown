@@ -30,18 +30,18 @@ export function currentAfterDelete<V extends { id: string; version_number: numbe
 }
 
 /**
- * Whether a deleted row's object key sits in that row's own song folder, as an upload of this song would have been
+ * Whether a deleted row's object key sits in that row's own track folder, as an upload of this track would have been
  * named (`{workspace_id}/{track_id}/v{n}-{uuid}.{ext}`, any extension `upload-rules.ts` accepts). The database doesn't constrain keys of rows inserted through
  * the API, so the action checks before deleting anything from storage.
  */
-export function keyInSongFolder(key: unknown, row: { workspace_id: string; track_id: string }): boolean {
-  const song = { id: row.track_id, workspace_id: row.workspace_id };
-  return UPLOAD_EXTS.some((ext) => versionFromKey(key, song, ext) !== null);
+export function keyInTrackFolder(key: unknown, row: { workspace_id: string; track_id: string }): boolean {
+  const track = { id: row.track_id, workspace_id: row.workspace_id };
+  return UPLOAD_EXTS.some((ext) => versionFromKey(key, track, ext) !== null);
 }
 
 /**
  * The storage keys to delete for a deleted row: its object, and an AIFF's playback copy (ADR 0021, #305) when the copy's
- * key is exactly the one its original implies. Null when any key isn't one this song's upload could have had: then
+ * key is exactly the one its original implies. Null when any key isn't one this track's upload could have had: then
  * nothing is deleted and the audio waits for the sweep (#134).
  */
 export function deletableKeys(row: {
@@ -50,7 +50,7 @@ export function deletableKeys(row: {
   object_key: unknown;
   playback_object_key?: unknown;
 }): string[] | null {
-  if (!keyInSongFolder(row.object_key, row)) return null;
+  if (!keyInTrackFolder(row.object_key, row)) return null;
   const key = row.object_key as string;
   if (row.playback_object_key == null) return [key];
   const copy = playbackKeyFor(key, { id: row.track_id, workspace_id: row.workspace_id });

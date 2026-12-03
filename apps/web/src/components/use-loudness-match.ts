@@ -89,7 +89,7 @@ export function useLoudnessMatch(deck: PlaybackDeck | null, gains: Record<string
         }
         ctxRef.current = new Ctx();
         // However it comes to run (our resume, or the browser after an interruption), route then. And if the browser
-        // suspends it while the song plays (iOS on lock or in the background), ask for it back: once routed, the
+        // suspends it while the track plays (iOS on lock or in the background), ask for it back: once routed, the
         // element is only audible through it.
         ctxRef.current.addEventListener("statechange", () => {
           const c = ctxRef.current;
@@ -148,7 +148,7 @@ export function useLoudnessMatch(deck: PlaybackDeck | null, gains: Record<string
       sync();
       onGesture();
     };
-    // Back in the foreground mid-song: resume a context the browser suspended while hidden.
+    // Back in the foreground mid-track: resume a context the browser suspended while hidden.
     const onVisible = () => {
       if (document.visibilityState === "visible") triedHidden.current = false;
       const c = ctxRef.current;

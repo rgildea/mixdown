@@ -55,8 +55,8 @@ export async function engineerShares(page: Page, title: string) {
   await page.getByLabel("Mix").setInputFiles({ name: "client mix.wav", mimeType: "audio/wav", buffer: wav(6) });
   await page.getByRole("button", { name: "Add track and upload" }).click();
   await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
-  const songUrl = page.url();
-  return { songUrl, ...(await createProjectLink(page)) };
+  const trackUrl = page.url();
+  return { trackUrl, ...(await createProjectLink(page)) };
 }
 
 export async function clientPage(browser: Browser) {

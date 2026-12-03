@@ -27,13 +27,13 @@ test("a client opens the link, clicks Listen and the mix plays, with no account"
   const title = `Client listen ${Date.now()}`;
   const { projectId, sharePath } = await engineerShares(page, title);
 
-  // Assertions are scoped to this browser and this song (not global user counts), so they hold while
+  // Assertions are scoped to this browser and this track (not global user counts), so they hold while
   // other workers create anonymous clients in parallel (#163).
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
   await expect(client.getByRole("heading", { name: "Mixes have been shared with you" })).toBeVisible();
   await expect(client.getByText("No account needed. Listen in your browser.")).toBeVisible();
-  await expect(client.getByText(title)).toHaveCount(0); // nothing about the song before redeeming
+  await expect(client.getByText(title)).toHaveCount(0); // nothing about the track before redeeming
   expect(await sessionUserId(ctx)).toBeNull(); // viewing the link creates no user or session
   expect(await adminGrantCount(projectId)).toBe(0);
 
@@ -95,15 +95,13 @@ test("a malformed or unknown link says so", async ({ browser }) => {
 });
 
 test("an anonymous client can't use the engineer pages", async ({ page, browser }) => {
-  const { songUrl, sharePath } = await engineerShares(page, `Engineer only ${Date.now()}`);
+  const { trackUrl, sharePath } = await engineerShares(page, `Engineer only ${Date.now()}`);
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(/\/review\//);
 
-  await client.goto(songUrl); // the engineer's page for the very song they can listen to
-  await expect(client).toHaveURL(/\/login/);
-  await client.goto("/songs");
+  await client.goto(trackUrl); // the engineer's page for the very track they can listen to
   await expect(client).toHaveURL(/\/login/);
   await ctx.close();
 });
@@ -181,7 +179,7 @@ test("engineer Server Actions refuse an anonymous session (with a positive contr
   await expect(panel.getByRole("button", { name: "Create share link" })).toBeVisible();
   expect(await adminActiveLinkCount(projectId)).toBe(0);
 
-  // Replay it with the ANONYMOUS client's session. Posted to "/" so the proxy's redirect for /songs/**
+  // Replay it with the ANONYMOUS client's session. Posted to "/" so the proxy's redirect for /tracks/**
   // can't mask what the action itself does.
   const headers = withoutCookie(createCall.headers);
   const target = new URL("/", createCall.url).toString();

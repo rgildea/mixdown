@@ -3,14 +3,14 @@
 // request, exactly as a malicious client could.
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
-import { adminCountSongs, adminCreateSong, isCreateUploadUrl, isFinishUpload, tamperAction } from "./tamper";
+import { adminCountTracks, adminCreateTrack, isCreateUploadUrl, isFinishUpload, tamperAction } from "./tamper";
 import { DEV, DEV2 } from "./users";
 import { openAddTrack, TRACK_URL } from "./projects";
 import { unscannableMp3 } from "./share";
 
 const mp3 = { ...unscannableMp3(2000), name: "mix.mp3" };
 
-async function submitNewSong(page: Page, title = `Server check ${Date.now()}`) {
+async function submitNewTrack(page: Page, title = `Server check ${Date.now()}`) {
   await openAddTrack(page);
   await page.getByLabel("Title").fill(title);
   await page.getByLabel("Mix").setInputFiles(mp3);
@@ -22,45 +22,45 @@ test.beforeEach(async ({ page }) => {
   await signIn(page, DEV);
 });
 
-test("can't get an upload URL for another workspace's song", async ({ page }) => {
-  const foreign = await adminCreateSong(DEV2, `dev2 song ${Date.now()}`);
-  await tamperAction(page, isCreateUploadUrl, (a) => ({ ...a, songId: foreign.id }));
-  await submitNewSong(page);
+test("can't get an upload URL for another workspace's track", async ({ page }) => {
+  const foreign = await adminCreateTrack(DEV2, `dev2 track ${Date.now()}`);
+  await tamperAction(page, isCreateUploadUrl, (a) => ({ ...a, trackId: foreign.id }));
+  await submitNewTrack(page);
   await expect(page.getByText("Song not found.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0); // not retryable
 });
 
 test("prototype-property extensions are rejected (x.constructor)", async ({ page }) => {
   await tamperAction(page, isCreateUploadUrl, (a) => ({ ...a, filename: "x.constructor" }));
-  await submitNewSong(page);
+  await submitNewTrack(page);
   await expect(page.getByText("Only WAV, AIFF, FLAC, MP3, AAC or M4A files can be uploaded.")).toBeVisible();
 });
 
 test("the size limit is enforced server-side", async ({ page }) => {
   await tamperAction(page, isCreateUploadUrl, (a) => ({ ...a, size: 600 * 1024 * 1024 }));
-  await submitNewSong(page);
+  await submitNewTrack(page);
   await expect(page.getByText("That file is 600 MB. The limit is 500 MB.")).toBeVisible();
 });
 
 test("non-integer sizes are rejected", async ({ page }) => {
   await tamperAction(page, isCreateUploadUrl, (a) => ({ ...a, size: "2000" }));
-  await submitNewSong(page);
+  await submitNewTrack(page);
   await expect(page.getByText("Invalid file.")).toBeVisible();
 });
 
-test("can't register an object key that wasn't issued for this song", async ({ page }) => {
-  const foreign = await adminCreateSong(DEV2, `dev2 song ${Date.now()}`);
+test("can't register an object key that wasn't issued for this track", async ({ page }) => {
+  const foreign = await adminCreateTrack(DEV2, `dev2 track ${Date.now()}`);
   await tamperAction(page, isFinishUpload, (a) => ({
     ...a,
     key: `${foreign.workspace_id}/${foreign.id}/v1-00000000-0000-0000-0000-000000000000.mp3`,
   }));
-  await submitNewSong(page);
+  await submitNewTrack(page);
   await expect(page.getByText("Invalid upload.")).toBeVisible();
 });
 
 test("finishUpload checks the stored object's size", async ({ page }) => {
   await tamperAction(page, isFinishUpload, (a) => ({ ...a, size: (a.size as number) + 1 }));
-  await submitNewSong(page);
+  await submitNewTrack(page);
   await expect(page.getByText("The uploaded file doesn't match. Choose the file again.")).toBeVisible();
 });
 
@@ -70,11 +70,11 @@ test("storage rejects an upload whose content type differs from the signed one",
       ? route.continue({ headers: { ...route.request().headers(), "content-type": "text/html" } })
       : route.fallback(),
   );
-  await submitNewSong(page);
+  await submitNewTrack(page);
   await expect(page.getByText("The upload failed. Check your connection.")).toBeVisible();
 });
 
-test("a failed upload can be retried without creating a second song", async ({ page }) => {
+test("a failed upload can be retried without creating a second track", async ({ page }) => {
   let failOnce = true;
   await page.route("http://127.0.0.1:55340/**", (route) => {
     if (route.request().method() === "PUT" && failOnce) {
@@ -83,12 +83,12 @@ test("a failed upload can be retried without creating a second song", async ({ p
     }
     return route.fallback();
   });
-  const title = await submitNewSong(page);
+  const title = await submitNewTrack(page);
   await expect(page.getByText("The upload failed. Check your connection.")).toBeVisible();
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page).toHaveURL(TRACK_URL);
   await expect(page.getByRole("region", { name: "Mix" })).toContainText("mix.mp3");
-  expect(await adminCountSongs(title)).toBe(1);
+  expect(await adminCountTracks(title)).toBe(1);
 });
 
 test("a lost finishUpload response can be retried (idempotent)", async ({ page }) => {
@@ -103,7 +103,7 @@ test("a lost finishUpload response can be retried (idempotent)", async ({ page }
     }
     return route.fallback();
   });
-  const title = await submitNewSong(page);
+  const title = await submitNewTrack(page);
   await expect(page.getByText("Couldn't reach the server.")).toBeVisible();
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page).toHaveURL(TRACK_URL);

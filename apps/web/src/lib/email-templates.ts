@@ -1,6 +1,6 @@
 // Notification email content (ADR 0014, #116, approved mockup). Pure functions: no secrets, no I/O, so the unit tests
-// in apps/web/unit/ cover them. Every client-written value (comment text, author name, song title, studio name) is
-// HTML-escaped, and the only link is built from the song id. No audio or share links (#116).
+// in apps/web/unit/ cover them. Every client-written value (comment text, author name, track title, studio name) is
+// HTML-escaped, and the only link is built from the track id. No audio or share links (#116).
 
 import { formatTimecode } from "./comment-rules";
 import { trackNumber } from "./project-rules";
@@ -53,7 +53,7 @@ export type EmailVersion = {
 };
 
 /**
- * One claimed group from email_claim_batch: one email to one recipient, about one song (client_commented) or one
+ * One claimed group from email_claim_batch: one email to one recipient, about one track (client_commented) or one
  * review of a project (review_submitted, project_approved).
  */
 export type EmailGroup = {
@@ -112,13 +112,13 @@ export function emailOrder(a: EmailComment, b: EmailComment): number {
 
 const where = (c: EmailComment) => (c.at_ms === null ? "Whole mix" : formatTimecode(c.at_ms));
 
-/** The subject line: "{song}: N new comments from {names}", or for one, "{song}: {name} commented at 0:42". */
-export function emailSubject(song: string, comments: EmailComment[]): string {
+/** The subject line: "{track}: N new comments from {names}", or for one, "{track}: {name} commented at 0:42". */
+export function emailSubject(track: string, comments: EmailComment[]): string {
   if (comments.length === 1) {
     const c = comments[0];
-    return `${song}: ${c.author_name} commented ${c.at_ms === null ? "on the whole mix" : `at ${formatTimecode(c.at_ms)}`}`;
+    return `${track}: ${c.author_name} commented ${c.at_ms === null ? "on the whole mix" : `at ${formatTimecode(c.at_ms)}`}`;
   }
-  return `${song}: ${comments.length} new comments from ${joinNames(comments.map((c) => c.author_name))}`;
+  return `${track}: ${comments.length} new comments from ${joinNames(comments.map((c) => c.author_name))}`;
 }
 
 // Control room colours (docs/design-system.md), light by default with a dark variant. Inline styles carry the light
@@ -141,14 +141,14 @@ const bar = (h: number, c: string) =>
   `<span class="${c === L.primary ? "" : "wm"}" style="display:inline-block;width:3px;height:${h}px;margin-right:2px;border-radius:2px;background:${c};vertical-align:middle"></span>`;
 const WORDMARK = `${bar(7, L.fg)}${bar(16, L.fg)}${bar(11, L.primary)}${bar(5, L.fg)}&nbsp;`;
 
-/** Renders the "client commented" email for one group. `songUrl` is the old song page, which redirects to the track on its project page (sign-in needed, #246). */
-export function renderClientCommentEmail(group: Pick<EmailGroup, "track_title" | "studio" | "comments">, songUrl: string): RenderedEmail {
-  const song = group.track_title ?? "Your song";
+/** Renders the "client commented" email for one group. `pageUrl` is the track on its project page (sign-in needed, #246, #417). */
+export function renderClientCommentEmail(group: Pick<EmailGroup, "track_title" | "studio" | "comments">, pageUrl: string): RenderedEmail {
+  const track = group.track_title ?? "Your song";
   const studio = group.studio ?? "your studio";
   const comments = group.comments.toSorted(emailOrder);
   const one = comments.length === 1;
-  const subject = emailSubject(song, comments);
-  const heading = one ? `${comments[0].author_name} commented on ${song}` : `${comments.length} new comments on ${song}`;
+  const subject = emailSubject(track, comments);
+  const heading = one ? `${comments[0].author_name} commented on ${track}` : `${comments.length} new comments on ${track}`;
   const from = one ? null : `From ${joinNames(group.comments.toSorted((a, b) => a.created_at.localeCompare(b.created_at)).map((c) => c.author_name))}`;
   const footer = [
     `You're getting this because you're a member of ${studio} on Mixdown.`,
@@ -160,8 +160,8 @@ export function renderClientCommentEmail(group: Pick<EmailGroup, "track_title" |
     subject,
     "",
     ...comments.flatMap((c) => [`v${c.version_number} · ${where(c)} · ${c.author_name}`, cutBody(c.body), ""]),
-    `Open ${song} (sign-in needed):`,
-    songUrl,
+    `Open ${track} (sign-in needed):`,
+    pageUrl,
     "",
     ...footer,
   ].join("\n");
@@ -194,7 +194,7 @@ ${c.at_ms === null
 <div class="fg" style="font-size:18px;line-height:26px;font-weight:600;color:${L.fg}">${e(heading)}</div>
 ${from ? `<div class="subtle" style="font-size:13px;color:${L.subtle};margin-top:2px">${e(from)}</div>` : ""}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px">${rows}</table>
-<div style="margin-top:16px"><a class="cta" href="${e(songUrl)}" style="display:inline-block;background:${L.primary};color:${L.onPrimary};text-decoration:none;font-weight:500;font-size:14px;padding:10px 16px;border-radius:6px">Open ${e(song)}</a></div>
+<div style="margin-top:16px"><a class="cta" href="${e(pageUrl)}" style="display:inline-block;background:${L.primary};color:${L.onPrimary};text-decoration:none;font-weight:500;font-size:14px;padding:10px 16px;border-radius:6px">Open ${e(track)}</a></div>
 <div class="subtle" style="font-size:12px;line-height:16px;color:${L.subtle};margin-top:8px">${e(signIn)}</div>
 </td></tr>
 <tr><td class="subtle" style="padding:16px 4px 0;font-size:12px;line-height:18px;color:${L.subtle}">${footer.map(e).join("<br>")}</td></tr>
@@ -301,9 +301,9 @@ ${x.rows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing=
 
 const memberLine = (studio: string | null) => `You're getting this because you're a member of ${studio ?? "your studio"} on Mixdown.`;
 const noteLabelOf = (r: EmailReview) => (r.recorder ? `${r.display_name}'s note (recorded by ${r.recorder})` : `${r.display_name}'s note`);
-/** A track on the project page (`?song=` selects it, #246), by default at its comments. */
-export const trackUrl = (projectUrl: string, songId: string, fragment: string = "#comments") =>
-  `${projectUrl}${projectUrl.includes("?") ? "&" : "?"}song=${encodeURIComponent(songId)}${fragment}`;
+/** A track on the project page (`?track=` selects it, #246), by default at its comments. */
+export const trackUrl = (projectUrl: string, trackId: string, fragment: string = "#comments") =>
+  `${projectUrl}${projectUrl.includes("?") ? "&" : "?"}track=${encodeURIComponent(trackId)}${fragment}`;
 const openLine = (n: number) => (n === 0 ? "No open comments" : `${n} open ${n === 1 ? "comment" : "comments"}`);
 const detailOf = (v: EmailVerdict, projectUrl: string): Detail | null =>
   v.verdict === "request_changes" ? { text: openLine(v.open_comments), link: { label: `Open ${v.title}`, url: trackUrl(projectUrl, v.track_id) } } : null;

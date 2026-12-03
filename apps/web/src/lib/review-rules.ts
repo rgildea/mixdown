@@ -8,7 +8,7 @@ export const NOTE_MAX = 5000;
 export const NAME_MAX = 80;
 
 /** A verdict as sent. What should change is said in comments or the overall note (#292), never on the verdict. */
-export type ReviewVerdict = { songId: string; versionId: string; verdict: Verdict };
+export type ReviewVerdict = { trackId: string; versionId: string; verdict: Verdict };
 export type ReviewInput = { verdicts: ReviewVerdict[]; note: string | null; name: string };
 
 type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -30,11 +30,11 @@ export function parseReview(input: unknown): Parsed<ReviewInput> {
   const seen = new Set<string>();
   for (const v of o.verdicts as unknown[]) {
     const r = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
-    if (!id(r.songId) || !id(r.versionId) || !isVerdict(r.verdict) || seen.has(r.songId)) {
+    if (!id(r.trackId) || !id(r.versionId) || !isVerdict(r.verdict) || seen.has(r.trackId)) {
       return { ok: false, error: "Invalid review." };
     }
-    seen.add(r.songId);
-    verdicts.push({ songId: r.songId, versionId: r.versionId, verdict: r.verdict });
+    seen.add(r.trackId);
+    verdicts.push({ trackId: r.trackId, versionId: r.versionId, verdict: r.verdict });
   }
   if (name.length < 1) return { ok: false, error: "Enter your name." };
   if (name.length > NAME_MAX) return { ok: false, error: `Your name must be ${NAME_MAX} characters or fewer.` };
@@ -62,12 +62,12 @@ export function reviewNoteError(verdicts: readonly unknown[], note: string): str
  * `mine` counts the reviewer's own comments (resolved or not) on each track's current version.
  */
 export function requestsWithoutReason(
-  verdicts: readonly { songId: string; verdict: Verdict }[],
+  verdicts: readonly { trackId: string; verdict: Verdict }[],
   mine: Readonly<Record<string, number>>,
   note: string,
 ): string[] {
   if (note.trim()) return [];
-  return verdicts.filter((v) => v.verdict === "request_changes" && !(mine[v.songId] > 0)).map((v) => v.songId);
+  return verdicts.filter((v) => v.verdict === "request_changes" && !(mine[v.trackId] > 0)).map((v) => v.trackId);
 }
 
 /** "2 open comments" / "1 open comment": the studio's fix list on a track's current version (#292). */
@@ -135,10 +135,10 @@ export function readDraft(raw: string | null, current: Readonly<Record<string, s
   const note = typeof o.note === "string" ? o.note.slice(0, NOTE_MAX) : "";
   const picks: Draft["picks"] = {};
   const raw2 = (o.picks && typeof o.picks === "object" ? o.picks : {}) as Record<string, unknown>;
-  for (const [songId, p] of Object.entries(raw2)) {
+  for (const [trackId, p] of Object.entries(raw2)) {
     const r = (p && typeof p === "object" ? p : {}) as Record<string, unknown>;
-    if (isVerdict(r.verdict) && typeof r.versionId === "string" && current[songId] === r.versionId) {
-      picks[songId] = { versionId: r.versionId, verdict: r.verdict };
+    if (isVerdict(r.verdict) && typeof r.versionId === "string" && current[trackId] === r.versionId) {
+      picks[trackId] = { versionId: r.versionId, verdict: r.verdict };
     }
   }
   return { picks, note };
@@ -281,13 +281,13 @@ export function parseRecordedReview(input: unknown): Parsed<ReviewInput & { arri
   return { ok: true, value: { ...review.value, arrivedVia: via as ArrivedVia | null } };
 }
 
-/** The song ids in a "say what should change" refusal's detail (#292: comma-separated), or undefined for any other detail. */
-export function songIds(details: string | null | undefined): string[] | undefined {
+/** The track ids in a "say what should change" refusal's detail (#292: comma-separated), or undefined for any other detail. */
+export function trackIds(details: string | null | undefined): string[] | undefined {
   const ids = (details ?? "").split(",").filter(Boolean);
   return ids.length > 0 && ids.every(isUuid) ? ids : undefined;
 }
 
-/** The error code submit_review raises when a version is no longer current; its detail is the song id. */
+/** The error code submit_review raises when a version is no longer current; its detail is the track id. */
 export const STALE_VERSION = "MX409";
 
 /** Ends a sentence that may close on a name with its own full stop ("J.M.") without doubling it. */
@@ -325,9 +325,9 @@ export function withdrawnLine(row: ReviewStatusRow | undefined, currentVersionId
   return row.withdrawn;
 }
 
-/** Each track's rows, oldest first, keyed by song id. Rows for songs not listed are dropped. */
-export function groupRecord(rows: readonly RecordRow[], songIds: readonly string[]): Map<string, RecordRow[]> {
-  const out = new Map<string, RecordRow[]>(songIds.map((id) => [id, []]));
+/** Each track's rows, oldest first, keyed by track id. Rows for tracks not listed are dropped. */
+export function groupRecord(rows: readonly RecordRow[], trackIds: readonly string[]): Map<string, RecordRow[]> {
+  const out = new Map<string, RecordRow[]>(trackIds.map((id) => [id, []]));
   const sorted = [...rows].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.action_id.localeCompare(b.action_id));
   for (const r of sorted) out.get(r.track_id)?.push(r);
   return out;
@@ -399,7 +399,7 @@ export function recordSummary(row: ReviewStatusRow | undefined, rows: readonly R
  * `index` is the track's place among all the project's tracks (its number), so numbers match the project page.
  */
 export function recordTracks(
-  tracks: readonly { id: string; title: string; hasMix: boolean }[],
+  tracks: readonly { id: string; title: string; hasVersion: boolean }[],
   status: readonly ReviewStatusRow[],
   rows: readonly RecordRow[],
 ): { id: string; title: string; index: number; rows: RecordRow[]; summary: RecordSummary }[] {
@@ -407,7 +407,7 @@ export function recordTracks(
   const statusOf = new Map(status.map((r) => [r.track_id, r]));
   return tracks.flatMap((t, index) => {
     const own = byTrack.get(t.id) ?? [];
-    if (!t.hasMix && own.length === 0) return [];
+    if (!t.hasVersion && own.length === 0) return [];
     return [{ id: t.id, title: t.title, index, rows: own, summary: recordSummary(statusOf.get(t.id), own) }];
   });
 }

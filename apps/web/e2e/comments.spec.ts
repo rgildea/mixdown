@@ -2,7 +2,7 @@ import { expect, test, type Browser, type Locator, type Page } from "@playwright
 import { signIn } from "./mailpit";
 import { createProjectLink, revokeProjectLink } from "./share";
 import { DEV, DEV2 } from "./users";
-import { openAddTrack, TRACK_URL, songIdOf } from "./projects";
+import { openAddTrack, TRACK_URL, trackIdOf } from "./projects";
 import { expectOriginRefused, recordActions, replayAction, tamperAction } from "./tamper";
 
 // Timestamped comments (issue #46): a client comments at a moment, the engineer sees it there.
@@ -27,8 +27,8 @@ async function engineerShares(page: Page, title: string) {
   await page.getByLabel("Mix").setInputFiles({ name: "comment mix.wav", mimeType: "audio/wav", buffer: wav(100) });
   await page.getByRole("button", { name: "Add track and upload" }).click();
   await expect(page).toHaveURL(TRACK_URL, { timeout: 60_000 });
-  const songUrl = page.url();
-  return { songUrl, ...(await createProjectLink(page)) };
+  const trackUrl = page.url();
+  return { trackUrl, ...(await createProjectLink(page)) };
 }
 
 const audioTime = (page: Page) => page.locator("audio").evaluate((a: HTMLAudioElement) => a.currentTime);
@@ -47,7 +47,7 @@ async function clickWaveform(wave: Locator, fraction: number) {
 
 test("a client comments at 1:23; the engineer sees it at 1:23 and clicking it seeks there", async ({ page, browser }) => {
   const title = `Comments ${Date.now()}`;
-  const { songUrl, sharePath } = await engineerShares(page, title);
+  const { trackUrl, sharePath } = await engineerShares(page, title);
 
   const ctx = await browser.newContext();
   const client = await ctx.newPage();
@@ -85,8 +85,8 @@ test("a client comments at 1:23; the engineer sees it at 1:23 and clicking it se
   await expect(client.getByLabel("Your name")).toHaveValue("C.S.");
   await ctx.close();
 
-  // The engineer sees it on the song page (after a refresh), and clicking it seeks without playing.
-  await page.goto(songUrl);
+  // The engineer sees it on the track page (after a refresh), and clicking it seeks without playing.
+  await page.goto(trackUrl);
   const engineerList = page.getByRole("region", { name: "Comments" });
   await expect(engineerList).toContainText("Vocal a touch loud here");
   await expect(engineerList).toContainText("C.S.");
@@ -205,7 +205,7 @@ test("posting a comment refreshes the page from the server, and the same <audio>
 });
 
 test("postComment refuses calls from another site and calls without a session (#72)", async ({ page, browser }) => {
-  const { songUrl, sharePath } = await engineerShares(page, `Refuse post ${Date.now()}`);
+  const { trackUrl, sharePath } = await engineerShares(page, `Refuse post ${Date.now()}`);
   const { ctx, client } = await clientListens(browser, sharePath);
   const actions = recordActions(client);
   await client.getByLabel("Comment", { exact: true }).focus();
@@ -215,7 +215,7 @@ test("postComment refuses calls from another site and calls without a session (#
   const list = client.getByRole("region", { name: "Comments" });
   await expect(list.getByRole("listitem")).toHaveCount(1);
   const versionId = (await client.getByRole("region", { name: "Mix" }).getAttribute("data-version-id"))!;
-  const args = [{ songId: songIdOf(songUrl), versionId, atMs: 0, body: "Replayed", authorName: "C.S." }];
+  const args = [{ trackId: trackIdOf(trackUrl), versionId, atMs: 0, body: "Replayed", authorName: "C.S." }];
 
   // Positive control: the replay works with the client's own session.
   expect(await replayAction(client.request, actions[0], args)).toMatchObject({ ok: true });
@@ -267,7 +267,7 @@ test("an expired audio URL is re-signed in place: playback resumes where it was,
   // (against the fast production build both signings can land in the same second).
   await client.waitForTimeout(1_100);
   await client.clock.setFixedTime(new Date(t0.getTime() + 51 * 60_000));
-  const resigned = client.waitForResponse((r) => /\/api\/mixes\/[0-9a-f-]{36}\/playback$/.test(r.url()));
+  const resigned = client.waitForResponse((r) => /\/api\/versions\/[0-9a-f-]{36}\/playback$/.test(r.url()));
   await audio.evaluate((a: HTMLAudioElement) => a.play());
   expect((await resigned).status()).toBe(200);
   await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.currentSrc)).not.toBe(first);
@@ -329,9 +329,9 @@ test("a refresh ahead of expiry that fails leaves the mix playing (#72, #38)", a
   const audio = client.locator("audio");
   await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.duration)).toBeCloseTo(100, 0);
   // 51 minutes later the URL still has ~9 minutes: play re-signs first, and that request fails.
-  await client.route("**/api/mixes/*/playback*", (route) => route.fulfill({ status: 500, body: "{}" }));
+  await client.route("**/api/versions/*/playback*", (route) => route.fulfill({ status: 500, body: "{}" }));
   await client.clock.setFixedTime(new Date(t0.getTime() + 51 * 60_000));
-  const resigned = client.waitForResponse((r) => /\/api\/mixes\/[0-9a-f-]{36}\/playback/.test(r.url()));
+  const resigned = client.waitForResponse((r) => /\/api\/versions\/[0-9a-f-]{36}\/playback/.test(r.url()));
   await audio.evaluate((a: HTMLAudioElement) => a.play());
   expect((await resigned).status()).toBe(500);
   await expect.poll(() => audioTime(client)).toBeGreaterThan(0.5);
@@ -340,8 +340,8 @@ test("a refresh ahead of expiry that fails leaves the mix playing (#72, #38)", a
   await ctx.close();
 });
 
-test("GET /api/mixes/:id/playback signs only for people who can see the mix (#72)", async ({ page, browser }) => {
-  const playback = (p: Page, id: string) => p.request.get(`/api/mixes/${id}/playback`);
+test("GET /api/versions/:id/playback signs only for people who can see the mix (#72)", async ({ page, browser }) => {
+  const playback = (p: Page, id: string) => p.request.get(`/api/versions/${id}/playback`);
   const { projectUrl, sharePath } = await engineerShares(page, `Signing ${Date.now()}`);
   const versionId = (await page.getByRole("region", { name: "Mix" }).getAttribute("data-version-id"))!;
   expect(versionId).toMatch(/^[0-9a-f-]{36}$/);
@@ -366,13 +366,13 @@ test("GET /api/mixes/:id/playback signs only for people who can see the mix (#72
   await ctx.close();
 
   // No session, an unknown id, junk.
-  expect((await browser.newContext().then((c) => c.request.get(`/api/mixes/${versionId}/playback`))).status()).toBe(401);
+  expect((await browser.newContext().then((c) => c.request.get(`/api/versions/${versionId}/playback`))).status()).toBe(401);
   expect((await playback(page, crypto.randomUUID())).status()).toBe(404);
   expect((await playback(page, "not-a-uuid")).status()).toBe(404);
 });
 
 test("only the studio's comments get the Studio tag, whatever name a client types (#69, #70)", async ({ page, browser }) => {
-  const { songUrl, sharePath } = await engineerShares(page, `Badge ${Date.now()}`);
+  const { trackUrl, sharePath } = await engineerShares(page, `Badge ${Date.now()}`);
   // The engineer's profile name is what clients see on their comments.
   await page.goto("/profile");
   await page.getByLabel("Display name").fill("R.G.");
@@ -392,7 +392,7 @@ test("only the studio's comments get the Studio tag, whatever name a client type
   await expect(spoof.getByText("Studio", { exact: true })).toHaveCount(0);
 
   // The engineer posts as their profile name, with no name field, and gets the tag.
-  await page.goto(songUrl);
+  await page.goto(trackUrl);
   await expect(page.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
   await page.getByLabel("Comment", { exact: true }).focus();
   await expect(page.getByLabel("Your name")).toHaveCount(0);

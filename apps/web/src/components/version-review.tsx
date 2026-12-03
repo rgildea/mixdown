@@ -31,7 +31,7 @@ import { useOpenManageVersions } from "@/components/manage-versions-context";
 /** Marks the comment box, so the review sheet can send the reviewer there to say what should change (#292). */
 export const COMPOSER_ATTR = "data-comment-composer";
 
-export type Mix = {
+export type Version = {
   id: string;
   version_number: number;
   position: number;
@@ -104,12 +104,12 @@ function subscribeMatch(onChange: () => void) {
 }
 
 type Props = {
-  songId: string;
-  /** All the song's versions, each with its peaks, so switching needs no round trip but the audio URL (#87). */
-  versions: Mix[];
+  trackId: string;
+  /** All the track's versions, each with its peaks, so switching needs no round trip but the audio URL (#87). */
+  versions: Version[];
   /** The version to open on (from `?v=N`, else the current one). */
   initialVersionId: string;
-  /** The song's current version (#90): tagged in the picker, and what the client's link opens on. */
+  /** The track's current version (#90): tagged in the picker, and what the client's link opens on. */
   currentVersionId: string;
   /**
    * The studio's project page (#246): "Make vN current" (#90), and Resolve and Delete on every comment (ADR 0013).
@@ -149,7 +149,7 @@ type Props = {
 export const PlayheadContext = createContext<{ now: () => number } | null>(null);
 
 /**
- * The player plus timestamped comments (#46), for one version of the song at a time (#87).
+ * The player plus timestamped comments (#46), for one version of the track at a time (#87).
  *
  * Picking another version keeps this component and the composer's draft: the waveform and the comments change at
  * once, and the audio cross-fades to that version's own element once it's ready at the same time, without a gap
@@ -161,8 +161,8 @@ export const PlayheadContext = createContext<{ now: () => number } | null>(null)
  *   timecode), and a seek also re-adds a time the commenter had cleared.
  * - The pill's × clears the time: the comment is then on the whole mix.
  */
-export function MixReview({
-  songId,
+export function VersionReview({
+  trackId,
   versions,
   initialVersionId,
   currentVersionId,
@@ -185,16 +185,16 @@ export function MixReview({
   // Each server render signs a new audio URL. Keep the first one for this page view (a new src from a
   // re-render would reload <audio> and stop playback): the server renders that element once, as raw HTML React never
   // touches again, and the deck (#159) takes it over, re-signing in place when it expires (#72) and adding one element
-  // per version picked. A new upload re-mounts this component (MixCard keys it by the latest version).
+  // per version picked. A new upload re-mounts this component (VersionCard keys it by the latest version).
   const [versionId, setVersionId] = useState(initialVersionId);
-  const mix = versions.find((v) => v.id === versionId) ?? versions[0];
-  const label = `Play v${mix.version_number}, ${mix.name}`;
+  const version = versions.find((v) => v.id === versionId) ?? versions[0];
+  const label = `Play v${version.version_number}, ${version.name}`;
   const [slotHtml] = useState(
     () =>
       `<audio preload="metadata" crossorigin="anonymous" class="w-full" src="${escapeHtml(audioUrl)}" aria-label="${escapeHtml(label)}">` +
       "Your browser can&#39;t play this file.</audio>",
   );
-  const { deck, snapshot } = usePlaybackDeck(slotRef, initialVersionId, mix.id, {
+  const { deck, snapshot } = usePlaybackDeck(slotRef, initialVersionId, version.id, {
     // An open draft keeps its time, but not past the end of a shorter version (PR #140 review). Only once the
     // switch has worked: a failed one goes back to where the listener was.
     onSwitched(id) {
@@ -216,13 +216,13 @@ export function MixReview({
   const loaded = snapshot?.loaded ?? initialVersionId;
   // The version on screen can't play (#38): a failed first load, signing request or switch, a missing file, or a format
   // this browser can't decode. Its message shows in the player; comments still work.
-  const problem = snapshot?.problem?.versionId === mix.id ? snapshot.problem.kind : null;
+  const problem = snapshot?.problem?.versionId === version.id ? snapshot.problem.kind : null;
   const message = problem
-    ? playbackMessage(problem, { versionNumber: mix.version_number, mimeType: mix.mime_type, studio: canSetCurrent })
+    ? playbackMessage(problem, { versionNumber: version.version_number, mimeType: version.mime_type, studio: canSetCurrent })
     : null;
   // Posting waits while a switch is on its way (a draft's time is the audible version's), but not on a version that
   // can't play: nothing is on its way, and its comments are still open.
-  const switching = loaded !== mix.id && !problem;
+  const switching = loaded !== version.id && !problem;
   // Loudness matching (#91): on by default where it applies, remembered per browser. Each version's element plays at
   // its own gain, so a switch changes level only when the new audio starts.
   const matchApplies = versions.length > 1 && versions.every((v) => typeof v.gain_db === "number");
@@ -238,14 +238,14 @@ export function MixReview({
   const readout = matchOn && !unmatched ? formatGainDb(playingGain) : "real level";
   const note = unmeasured ? unmeasuredNote(unmeasured) : null;
   // What's playing (#227): the picked version's tag, beside its version line, and the studio's clip note.
-  const playing = playbackLabel(mix);
-  const clipped = clipNote(mix);
+  const playing = playbackLabel(version);
+  const clipped = clipNote(version);
   // The server's comments: each change is a Server Action that refreshes the page (ADR 0022), so new props bring it.
   const byVersion = useMemo(
     () => Object.fromEntries(Object.entries(initial).map(([id, cs]) => [id, cs.toSorted(byTimeline)])),
     [initial],
   );
-  const allComments = byVersion[mix.id] ?? [];
+  const allComments = byVersion[version.id] ?? [];
   // "Show resolved" (#115): on by default; off hides resolved comments (in This version and All versions, #102) and
   // their pins for this page view.
   const [showResolved, setShowResolved] = useState(true);
@@ -256,9 +256,9 @@ export function MixReview({
   const [heldAt, setDraftAt] = useState<number | null>(null);
   // A version that can't play after a switch (#38): the audible element is still the old version's, so a time taken
   // from it can be past this version's end. Clamp it, as a switch that works does (onSwitched).
-  const stranded = problem !== null && loaded !== mix.id;
+  const stranded = problem !== null && loaded !== version.id;
   const draftAt =
-    stranded && heldAt !== null && typeof mix.duration_ms === "number" ? Math.min(heldAt, mix.duration_ms) : heldAt;
+    stranded && heldAt !== null && typeof version.duration_ms === "number" ? Math.min(heldAt, version.duration_ms) : heldAt;
   const [body, setBody] = useState("");
   const [name, setName] = useState(commenter.name);
   // The name field shows until a name is saved; after that "Posting as … · Change" reopens it.
@@ -332,7 +332,7 @@ export function MixReview({
    */
   function select(c: CommentRow) {
     setActiveId(c.id);
-    if (c.at_ms !== null && (mix.duration_ms === null || c.at_ms <= mix.duration_ms)) seek(c.at_ms);
+    if (c.at_ms !== null && (version.duration_ms === null || c.at_ms <= version.duration_ms)) seek(c.at_ms);
   }
 
   /** Puts a version on screen and in the URL. */
@@ -353,14 +353,14 @@ export function MixReview({
   }
 
   /**
-   * Makes the version on screen the song's current one (#90): a Server Action that refreshes the page (ADR 0022), so
+   * Makes the version on screen the track's current one (#90): a Server Action that refreshes the page (ADR 0022), so
    * the player, the track sheet and Manage versions all show it from the server's props.
    */
   function makeCurrent() {
-    const versionId = mix.id;
+    const versionId = version.id;
     startSettingCurrent(async () => {
       setCurrentError(null);
-      const r = await saveCurrent({ songId, versionId }).catch(() => ({ ok: false as const, error: "Couldn't reach the server. Try again." }));
+      const r = await saveCurrent({ trackId, versionId }).catch(() => ({ ok: false as const, error: "Couldn't reach the server. Try again." }));
       if (!r.ok) setCurrentError(r.error);
     });
   }
@@ -375,7 +375,7 @@ export function MixReview({
     setDownloading(true);
     setDownloadError(null);
     try {
-      const res = await fetch(`/api/mixes/${mix.id}/download`, { cache: "no-store" });
+      const res = await fetch(`/api/versions/${version.id}/download`, { cache: "no-store" });
       const r = (await res.json()) as { url: string } | { error: string };
       if ("url" in r) window.location.assign(r.url);
       else setDownloadError(r.error);
@@ -389,13 +389,13 @@ export function MixReview({
   function post() {
     if (pending || switching) return;
     // The version on screen when Post is pressed, even if the listener switches while it's sending.
-    const onVersion = mix.id;
+    const onVersion = version.id;
     start(async () => {
       setError(null);
       try {
         // A Server Action that refreshes the page (ADR 0022): the new comment arrives in the server's props, and the
         // playing <audio> carries on through the re-render (#393).
-        const r = await postComment({ songId, versionId: onVersion, atMs: draftAt, body, authorName: name });
+        const r = await postComment({ trackId, versionId: onVersion, atMs: draftAt, body, authorName: name });
         if (!r.ok) {
           setError(r.error);
           return;
@@ -470,8 +470,8 @@ export function MixReview({
 
   return (
     <>
-      <Card aria-label="Mix" data-version-id={mix.id}>
-        <MediaSession audio={audio} playing={isPlaying} durationMs={mix.duration_ms} {...nowPlaying} tracks={tracks} />
+      <Card aria-label="Mix" data-version-id={version.id}>
+        <MediaSession audio={audio} playing={isPlaying} durationMs={version.duration_ms} {...nowPlaying} tracks={tracks} />
         {(versions.length > 1 || actions) && (
           // Picker, then a single's Upload and ⋯ (#246). On a phone the picker spans the row and Upload is in the ⋯ menu
           // (mockup 105-b), so they share one line whatever the version's name.
@@ -480,10 +480,10 @@ export function MixReview({
               <div className="min-w-0 max-sm:flex-1">
                 <VersionSwitcher
                   versions={versions}
-                  value={mix.id}
+                  value={version.id}
                   currentId={currentVersionId}
                   onChange={switchTo}
-                  onManage={canSetCurrent && openManageVersions ? () => openManageVersions(songId) : undefined}
+                  onManage={canSetCurrent && openManageVersions ? () => openManageVersions(trackId) : undefined}
                 />
               </div>
             )}
@@ -495,16 +495,16 @@ export function MixReview({
         <div className="flex min-h-control items-center justify-between gap-4">
           {/* On a phone the picker names the version already (mockup 105-b): its name shows once. */}
           <p className={cx("min-w-0 truncate", versions.length > 1 && "max-sm:hidden")}>
-            <span className="font-medium">{mix.name}</span>
-            {mix.original_filename && <span className="ml-2 font-mono text-xs text-faint">{mix.original_filename}</span>}
+            <span className="font-medium">{version.name}</span>
+            {version.original_filename && <span className="ml-2 font-mono text-xs text-faint">{version.original_filename}</span>}
           </p>
           <div className={cx("flex shrink-0 items-center gap-4", versions.length > 1 && "max-sm:flex-1 max-sm:justify-between")}>
             <div className="flex items-center gap-2.5">
               <p className="text-sm text-subtle">
-                v{mix.version_number}
-                {mix.duration_ms !== null && ` · ${formatDuration(mix.duration_ms)}`}
+                v{version.version_number}
+                {version.duration_ms !== null && ` · ${formatDuration(version.duration_ms)}`}
                 {/* A phone keeps the room for the name and the tag (mockup 227-a-phone). */}
-                <span className="max-sm:hidden"> · {formatBytes(mix.size_bytes)}</span>
+                <span className="max-sm:hidden"> · {formatBytes(version.size_bytes)}</span>
               </p>
               {playing && (
                 <Tooltip
@@ -522,7 +522,7 @@ export function MixReview({
                 client gets a line that switches to the current one instead; the studio has Make current there. On a
                 phone a track with one version has it at the end of the transport row (mockup 92-phone), but one with
                 several keeps it here: Match fills that row (#105), and the picker leaves this one room. */}
-            {mix.id === currentVersionId ? (
+            {version.id === currentVersionId ? (
               <Button
                 size="sm"
                 onClick={download}
@@ -549,12 +549,12 @@ export function MixReview({
                 </p>
               )
             )}
-            {canSetCurrent && mix.id !== currentVersionId && (
+            {canSetCurrent && version.id !== currentVersionId && (
               <Button size="sm" onClick={makeCurrent} disabled={settingCurrent}>
                 {/* The version number is beside it already: a phone keeps the room for the name. No aria-label, so the
                     name is what's shown ("Make current" on a phone; WCAG 2.5.3 Label in Name). */}
                 <span>
-                  Make <span className="max-sm:hidden">v{mix.version_number} </span>current
+                  Make <span className="max-sm:hidden">v{version.version_number} </span>current
                 </span>
               </Button>
             )}
@@ -564,7 +564,7 @@ export function MixReview({
             keeps its room on a phone. */}
         {canSetCurrent && (
           <p className="-mt-2 font-mono text-xs text-subtle" data-testid="loudness-stats">
-            {formatLoudnessStats(mix.integrated_lufs ?? null, mix.sample_peak_dbfs ?? null)}
+            {formatLoudnessStats(version.integrated_lufs ?? null, version.sample_peak_dbfs ?? null)}
           </p>
         )}
         {/* Studio only (#227): a 24-bit preview that clipped. The client sees the tag, never this. */}
@@ -590,8 +590,8 @@ export function MixReview({
               audio={audio}
               deck={deck}
               playing={isPlaying}
-              durationMs={mix.duration_ms}
-              label={`v${mix.version_number}, ${mix.name}`}
+              durationMs={version.duration_ms}
+              label={`v${version.version_number}, ${version.name}`}
               tracks={tracks}
               trailing={
                 <>
@@ -602,9 +602,9 @@ export function MixReview({
               failed={message !== null}
             />
           }
-          peaks={mix.peaks}
-          loudness={mix.loudness}
-          durationMs={mix.duration_ms}
+          peaks={version.peaks}
+          loudness={version.loudness}
+          durationMs={version.duration_ms}
           audio={audio}
           markers={markers}
           draftMs={drafting ? draftAt : null}
@@ -758,7 +758,7 @@ export function MixReview({
       <CommentList
         versions={versions}
         byVersion={byVersion}
-        playerVersionId={mix.id}
+        playerVersionId={version.id}
         currentId={currentVersionId}
         viewer={viewer}
         showResolved={showResolved}

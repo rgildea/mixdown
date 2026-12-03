@@ -8,13 +8,13 @@ import { getProfileName } from "@/lib/profile";
 const PAGE = 1000;
 
 /**
- * Every version's comments for a song, by version id (#87), so switching versions needs no round trip. Read in pages,
- * so a song with more comments than PostgREST's row limit isn't silently cut short: the player's counts (OPEN CMTS, the
+ * Every version's comments for a track, by version id (#87), so switching versions needs no round trip. Read in pages,
+ * so a track with more comments than PostgREST's row limit isn't silently cut short: the player's counts (OPEN CMTS, the
  * reviewer's own comments, #292) come from this list. It reads until it has the first page's exact count, so a row
  * limit below `PAGE` can't end it early, and drops repeats by id, which a comment posted between two pages causes.
- * RLS decides what the current user sees (members and active grantees), as for the song.
+ * RLS decides what the current user sees (members and active grantees), as for the track.
  */
-export async function getSongComments(songId: string): Promise<Record<string, CommentRow[]>> {
+export async function getTrackComments(trackId: string): Promise<Record<string, CommentRow[]>> {
   const supabase = await createClient();
   const byVersion: Record<string, CommentRow[]> = {};
   const seen = new Set<string>();
@@ -23,7 +23,7 @@ export async function getSongComments(songId: string): Promise<Record<string, Co
     const { data, error, count } = await supabase
       .from("comments")
       .select(`version_id, ${COMMENT_COLUMNS}`, from === 0 ? { count: "exact" } : undefined)
-      .eq("track_id", songId)
+      .eq("track_id", trackId)
       .order("at_ms", { ascending: true, nullsFirst: true })
       .order("created_at", { ascending: true })
       // A unique last key, so the order is stable from page to page.
@@ -51,7 +51,7 @@ export async function getCommenter(user: User | null): Promise<Commenter> {
 /**
  * Comments on each track's current version (#292), counted by the database so no row limit (PostgREST max_rows) can
  * cut them short: the open ones (unresolved, by anyone: the studio's fix list) and `userId`'s own, which a Request
- * changes can point to. By song id; a track with none is left out. RLS decides what is counted, as for the song.
+ * changes can point to. By track id; a track with none is left out. RLS decides what is counted, as for the track.
  */
 export async function getCurrentVersionCommentCounts(
   currentVersionIds: string[],

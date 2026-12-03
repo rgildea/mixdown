@@ -45,7 +45,7 @@ export type StudioSheetTrack = {
   requests: readonly { name: string; recorder?: string | null }[];
   /** The latest withdrawn approval of the current version (#235): replaces the length line under the title. */
   withdrawn?: ReactNode;
-  actions: Omit<TrackActionsProps, "projectId" | "songId" | "title">;
+  actions: Omit<TrackActionsProps, "projectId" | "trackId" | "title">;
 };
 
 // The selected track's glyph: three amber bars where its number would be (as on the client's sheet, #20).
@@ -70,7 +70,7 @@ const phoneCollapsed = "max-sm:invisible max-sm:w-0 max-sm:overflow-hidden max-s
 
 /**
  * The studio's track sheet on the project page (#246, mockup A), between the player and the comments: every track in
- * order, the selected one highlighted. Another track's title selects it (`?song=<id>`, a page load, as on the client's
+ * order, the selected one highlighted. Another track's title selects it (`?track=<id>`, a page load, as on the client's
  * view), and the pencil beside every title renames it (#137). Each row has Upload vN and a ⋯ menu; on a phone, Upload
  * lives in the menu and the status moves under the title.
  *
@@ -122,7 +122,7 @@ export function StudioSheet({
     setError(null);
     startSaving(async () => {
       showOrder(next);
-      const r = await reorderTracks({ projectId, songIds: next }).catch(() => ({ ok: false as const, error: "Couldn't reach the server. Try again." }));
+      const r = await reorderTracks({ projectId, trackIds: next }).catch(() => ({ ok: false as const, error: "Couldn't reach the server. Try again." }));
       if (!r.ok) {
         setMoved(null);
         setError(r.error);
@@ -283,7 +283,7 @@ function TrackRow({
   helpId: string;
   glow: number;
 }) {
-  const { uploadButton, menu, status, hidden } = useTrackActions({ projectId, songId: t.id, title: t.title, ...t.actions });
+  const { uploadButton, menu, status, hidden } = useTrackActions({ projectId, trackId: t.id, title: t.title, ...t.actions });
   // Files dragged from the desktop over this row (#329): its next version, or refused.
   const drop = useRowDrop(t.id);
   // A track made from a dropped file shows the file's name in place of "No mix yet" until it's uploaded (329-progress).
@@ -332,7 +332,7 @@ function TrackRow({
         <td className="min-w-0 px-4 py-2.5">
           {/* The name and its rename pencil (#137); another track's name still selects it. */}
           <TrackTitle
-            songId={t.id}
+            trackId={t.id}
             title={t.title}
             href={selected ? undefined : t.href}
             className={cx(
@@ -403,7 +403,7 @@ function TrackRow({
           <td colSpan={6} className="px-4 pb-3 sm:pl-18">
             <ChangeRequests
               projectId={projectId}
-              songId={t.id}
+              trackId={t.id}
               versionNumber={t.currentVersionNumber}
               requests={t.requests}
               open={t.openComments}

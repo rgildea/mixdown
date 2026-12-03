@@ -61,16 +61,16 @@ const StarIcon = ({ filled }: { filled: boolean }) => (
  * Delete stays immediate (#138): the icon is disabled with the reason beside it when the database would refuse the
  * delete (comments, a review, the only version), and a plain confirm names the version and what becomes current. The
  * delete is a Server Action (`deleteVersion`) that refreshes the page.
- * Opened from the track's ⋯ menu or the version picker through `openManageVersions(songId)`
+ * Opened from the track's ⋯ menu or the version picker through `openManageVersions(trackId)`
  * (manage-versions-context.tsx), and rendered by the page outside the player.
  */
 export function ManageVersionsDialog({
-  songId,
+  trackId,
   title,
   versions,
   currentId: savedCurrentId,
 }: {
-  songId: string;
+  trackId: string;
   title: string;
   versions: ManagedVersion[];
   currentId: string | null;
@@ -121,7 +121,7 @@ export function ManageVersionsDialog({
     dialogRef.current?.showModal();
   }, []);
 
-  useManageVersionsOpener(songId, open);
+  useManageVersionsOpener(trackId, open);
 
   function close() {
     if (pending) return;
@@ -134,7 +134,7 @@ export function ManageVersionsDialog({
     if (nameErrors.size > 0) return setError("Fix the highlighted name first.");
     if (renamed.length === 0 && !orderChanged && !currentChanged) return close();
     const changes = {
-      songId,
+      trackId,
       names: renamed.map((v) => ({ versionId: v.id, name: names[v.id].trim() })),
       ...(orderChanged ? { versionIds: ids } : {}),
       ...(currentChanged && draftCurrent ? { currentId: draftCurrent } : {}),

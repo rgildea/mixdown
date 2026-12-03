@@ -8,7 +8,7 @@ import { DEV } from "./users";
 // The listen page on a phone (#105, mockup 105-b): runs in the "phone" project (iPhone 13 profile, in Chromium). Our
 // own transport replaces the browser's audio bar; the card fits the screen; touch targets are a finger's size.
 
-const mix = (page: Page) => page.getByRole("region", { name: "Mix" });
+const version = (page: Page) => page.getByRole("region", { name: "Mix" });
 const playButton = (page: Page) => page.getByTestId("play-pause");
 const audioState = (page: Page) =>
   page.locator("audio").evaluate((a: HTMLAudioElement) => ({ paused: a.paused, t: a.currentTime, d: a.duration }));
@@ -29,12 +29,12 @@ async function uploadFromMenu(page: Page, title: string, n: number, dbfs: number
   await page.getByRole("menuitem", { name: `Upload v${n}…` }).click();
   await (await chooser).setFiles({ name: `v${n}.wav`, mimeType: "audio/wav", buffer: sineWav(6, dbfs) });
   await expect(page.getByRole("button", { name: `Actions for ${title}` })).toBeVisible({ timeout: 30_000 });
-  await expect(mix(page).getByRole("button", { name: /^Mix version/ })).toContainText(`v${n}`, { timeout: 30_000 });
+  await expect(version(page).getByRole("button", { name: /^Mix version/ })).toContainText(`v${n}`, { timeout: 30_000 });
 }
 
 /** Nothing in the player sticks out of its card, and the page doesn't scroll sideways. */
 async function expectFits(page: Page) {
-  const out = await mix(page).evaluate((card) => {
+  const out = await version(page).evaluate((card) => {
     const edge = card.getBoundingClientRect().right;
     return [...card.querySelectorAll("*")]
       .filter((e) => e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().right > edge + 0.5)
@@ -70,7 +70,7 @@ test("a client's album on a phone: one-row transport, tap to play and seek, Next
   expect(await client.locator("audio").evaluate((a: HTMLAudioElement) => a.controls)).toBe(false);
   await expect(client.getByTestId("transport")).toBeVisible();
   // The version's name shows once, in the picker (the name line is hidden on a phone).
-  await expect(mix(client).getByRole("button", { name: /^Mix version/ })).toContainText("v2");
+  await expect(version(client).getByRole("button", { name: /^Mix version/ })).toContainText("v2");
   await expectFits(client);
 
   // Previous / Play / Next and Match on one row at 390 px; the time in the waveform's corner.
@@ -86,9 +86,9 @@ test("a client's album on a phone: one-row transport, tap to play and seek, Next
   expect(await height(client.getByTestId("match-loudness"))).toBe(36);
   expect(await height(client.getByTestId("match-readout"))).toBe(36);
   // Download (#92): with two versions, after the details (Match fills the transport row), and finger-sized.
-  await expect(mix(client).getByTestId("download")).toBeVisible();
-  await expect(mix(client).getByTestId("download-phone")).toHaveCount(0);
-  expect(await height(mix(client).getByTestId("download"))).toBe(36);
+  await expect(version(client).getByTestId("download")).toBeVisible();
+  await expect(version(client).getByTestId("download-phone")).toHaveCount(0);
+  expect(await height(version(client).getByTestId("download"))).toBe(36);
   expect(await height(client.getByLabel("Comment", { exact: true }))).toBeGreaterThanOrEqual(32);
   for (const b of await client.getByRole("group", { name: /^Your review of / }).getByRole("button").all()) {
     expect(await height(b)).toBeGreaterThanOrEqual(32);
@@ -110,10 +110,10 @@ test("a client's album on a phone: one-row transport, tap to play and seek, Next
   await expect(client.getByRole("button", { name: "Next track" })).toBeDisabled(); // the last track
   await expect(client.getByTestId("prev-track")).toHaveAccessibleName(`Previous track: Headlights ${stamp}`);
   // One version: Download ends the transport row, beside Play (mockup 92-phone), and the details one is hidden.
-  const phoneDownload = (await mix(client).getByTestId("download-phone").boundingBox())!;
+  const phoneDownload = (await version(client).getByTestId("download-phone").boundingBox())!;
   const play = (await playButton(client).boundingBox())!;
   expect(Math.abs(play.y + play.height / 2 - (phoneDownload.y + phoneDownload.height / 2))).toBeLessThan(2);
-  await expect(mix(client).getByTestId("download")).toBeHidden();
+  await expect(version(client).getByTestId("download")).toBeHidden();
   await expectFits(client);
 
   // The lock screen's names (Media Session): track, artist, project.
@@ -144,7 +144,7 @@ test("the studio's single on a phone: picker and ⋯ share the top row, Upload i
   const title = `Northbound ${stamp}`;
   await addTrack(page, projectPath, title, -9);
   await uploadFromMenu(page, title, 2, -2);
-  const picker = mix(page).getByRole("button", { name: /^Mix version/ });
+  const picker = version(page).getByRole("button", { name: /^Mix version/ });
   const menu = page.getByRole("button", { name: `Actions for ${title}` });
   const [p, m] = [(await picker.boundingBox())!, (await menu.boundingBox())!];
   expect(Math.abs(p.y + p.height / 2 - (m.y + m.height / 2))).toBeLessThan(2); // one row

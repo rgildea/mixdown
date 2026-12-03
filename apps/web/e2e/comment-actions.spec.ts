@@ -6,7 +6,7 @@ import { commentActionCalls, replayAction, type ActionCall } from "./tamper";
 // Comment edit, delete and resolve (ADR 0013; #121, #122, #115). The UI shows links only where the rules allow;
 // the "server refuses" tests call the Server Actions directly, as a tampering browser could.
 
-/** Opens the share link in a fresh browser and lands on /listen. */
+/** Opens the share link in a fresh browser and lands on the review page. */
 async function openAsClient(page: Page, sharePath: string) {
   await page.goto(sharePath);
   await page.getByRole("button", { name: "Listen" }).click();
@@ -40,7 +40,7 @@ async function call(page: Page, action: ActionCall, args: object) {
 }
 
 test("a client edits their comment; the engineer sees the new text marked edited", async ({ page, browser }) => {
-  const { songUrl, sharePath } = await engineerShares(page, `Edit ${Date.now()}`);
+  const { trackUrl, sharePath } = await engineerShares(page, `Edit ${Date.now()}`);
   await post(page, "Engineer note");
 
   const { ctx, page: client } = await clientPage(browser);
@@ -68,7 +68,7 @@ test("a client edits their comment; the engineer sees the new text marked edited
   await expect(edited).toContainText("· edited");
   await expect(edited.getByLabel("Comment text")).toHaveCount(0);
 
-  await page.goto(songUrl);
+  await page.goto(trackUrl);
   const seen = row(page, "Kick a touch too loud");
   await expect(seen).toContainText("· edited");
   await expect(seen).toContainText("C.S.");
@@ -81,7 +81,7 @@ test("a client edits their comment; the engineer sees the new text marked edited
 });
 
 test("a client resolves their comment once a newer version is up; the engineer sees it resolved, hides it, and reopens it", async ({ page, browser }) => {
-  const { songUrl, sharePath } = await engineerShares(page, `Resolve ${Date.now()}`);
+  const { trackUrl, sharePath } = await engineerShares(page, `Resolve ${Date.now()}`);
   const { ctx, page: client } = await clientPage(browser);
   await openAsClient(client, sharePath);
   // A timed comment, so it has a pin.
@@ -112,7 +112,7 @@ test("a client resolves their comment once a newer version is up; the engineer s
   await expect(mine.getByRole("button", { name: "Reopen" })).toBeVisible();
   await expect(mine.getByRole("button", { name: "Edit" })).toHaveCount(0); // reopen to edit
 
-  await page.goto(`${songUrl}&v=1`);
+  await page.goto(`${trackUrl}&v=1`);
   const seen = row(page, "Snare reverb too long");
   await expect(seen.getByTestId("resolved-flag")).toHaveText("Resolved by C.S.");
   await expect(page.locator("[data-testid=comment-pin][data-resolved]")).toHaveCount(1);
@@ -133,7 +133,7 @@ test("a client resolves their comment once a newer version is up; the engineer s
 });
 
 test("a client deletes their comment and the engineer deletes a client's; both go for everyone", async ({ page, browser }) => {
-  const { songUrl, sharePath } = await engineerShares(page, `Delete ${Date.now()}`);
+  const { trackUrl, sharePath } = await engineerShares(page, `Delete ${Date.now()}`);
   const { ctx, page: client } = await clientPage(browser);
   await openAsClient(client, sharePath);
   const first = await post(client, "Typo comment", "C.S.");
@@ -149,7 +149,7 @@ test("a client deletes their comment and the engineer deletes a client's; both g
   await first.getByRole("button", { name: "Delete" }).click(); // the confirm strip's button
   await expect(row(client, "Typo comment")).toHaveCount(0);
 
-  await page.goto(songUrl);
+  await page.goto(trackUrl);
   await expect(row(page, "Typo comment")).toHaveCount(0);
   const muddy = row(page, "Bass is muddy");
   await muddy.getByRole("button", { name: "Delete" }).click();
@@ -164,14 +164,14 @@ test("a client deletes their comment and the engineer deletes a client's; both g
 });
 
 test("the server refuses changes the rules don't allow (another client, the studio editing)", async ({ page, browser }) => {
-  const { songUrl, projectUrl, sharePath } = await engineerShares(page, `Refuse ${Date.now()}`);
+  const { trackUrl, projectUrl, sharePath } = await engineerShares(page, `Refuse ${Date.now()}`);
   const { ctx, page: carol } = await clientPage(browser);
   await openAsClient(carol, sharePath);
   const mine = await post(carol, "Carol's note", "C.S.");
   const id = (await mine.getAttribute("data-comment-id"))!;
   const { change, remove } = await commentActionCalls(carol, mine);
 
-  // Another client on the same song: no edit, resolve or delete on Carol's comment.
+  // Another client on the same track: no edit, resolve or delete on Carol's comment.
   const { ctx: ctx2, page: erin } = await clientPage(browser);
   await openAsClient(erin, sharePath);
   await expect(row(erin, "Carol's note").getByRole("button", { name: /^(Edit|Resolve|Delete)$/ })).toHaveCount(0);
@@ -180,7 +180,7 @@ test("the server refuses changes the rules don't allow (another client, the stud
   expect(await call(erin, remove, { commentId: id })).toBe(NOT_ALLOWED);
 
   // The studio may not change a client's words.
-  await page.goto(songUrl);
+  await page.goto(trackUrl);
   expect(await call(page, change, { commentId: id, action: "edit", body: "rewritten" })).toBe(NOT_ALLOWED);
 
   // Positive control: the same replay works as Carol on her own spare comment, so the refusals above are the rules.
@@ -200,7 +200,7 @@ test("the server refuses changes the rules don't allow (another client, the stud
   expect(await call(carol, change, { commentId: id, action: "edit", body: "after revoke" })).toBe(NOT_ALLOWED);
   expect(await call(carol, change, { commentId: id, action: "resolve" })).toBe(NOT_ALLOWED);
   expect(await call(carol, remove, { commentId: id })).toBe(NOT_ALLOWED);
-  await page.goto(songUrl);
+  await page.goto(trackUrl);
   const kept = row(page, "Carol's note");
   await expect(kept).toHaveCount(1);
   await expect(kept).not.toContainText("· edited");

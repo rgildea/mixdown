@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { signIn } from "./mailpit";
 import { clientPage, createProjectLink } from "./share";
-import { adminMixWaveform } from "./tamper";
+import { adminVersionWaveform } from "./tamper";
 import { DEV } from "./users";
-import { openAddTrack, songIdOf, TRACK_URL } from "./projects";
+import { openAddTrack, trackIdOf, TRACK_URL } from "./projects";
 
 // FLAC, AAC and M4A uploads (#24, ADR 0003, ADR 0021): each one uploads, gets a waveform and loudness, and plays as
 // uploaded for the engineer and for the client on the review link. Fixtures are generated 5 s tones (440 Hz, 48 kHz
@@ -34,7 +34,7 @@ for (const file of ["tone-5s.flac", "tone-5s.aac", "tone-5s.m4a"]) {
     await expect(page.getByRole("region", { name: "Mix" })).toContainText(file);
     await expect(page.getByTestId("playback-tag")).toHaveText(TAG[file]);
 
-    const stored = await adminMixWaveform(songIdOf(page.url()));
+    const stored = await adminVersionWaveform(trackIdOf(page.url()));
     expect(stored.duration_ms).toBeGreaterThan(4900); // AAC encoder priming adds a few ms
     expect(stored.duration_ms).toBeLessThan(5200);
     expect(stored.peaks).toHaveLength(2000);

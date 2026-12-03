@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { DropFeedback, useFileDrop, type FileDrag } from "@/components/file-drop";
-import { checkPickedFile, isBusy } from "@/components/mix-upload";
+import { checkPickedFile, isBusy } from "@/components/version-upload";
 import { Alert, Button, cx } from "@/components/ui";
 import { UploadIcon } from "@/components/upload-icon";
 import {
@@ -24,7 +24,7 @@ export type DropTrack = { id: string; title: string; nextVersion: number };
 type Ctx = {
   drag: FileDrag | null;
   /** What a drop on this track's row would do, while files are dragged over it. */
-  row: (songId: string) => RowDrop | null;
+  row: (trackId: string) => RowDrop | null;
   adding: number;
   leftOut: { name: string; reason: string }[];
   error: string | null;
@@ -38,7 +38,7 @@ type Ctx = {
 const DropContext = createContext<Ctx | null>(null);
 
 /** The `data-file-drop` value of a track row (#329). */
-export const trackTarget = (songId: string) => `track:${songId}`;
+export const trackTarget = (trackId: string) => `track:${trackId}`;
 
 /**
  * Files dropped on a project page (#329, mockup A). Dropped on a track row, one file becomes that track's next version
@@ -69,8 +69,8 @@ export function ProjectDrop({
   const [notice, setNotice] = useState<Ctx["notice"]>(null);
   const byId = new Map(tracks.map((t) => [t.id, t]));
   const trackOf = (target: string | null) => (target?.startsWith("track:") ? (byId.get(target.slice(6)) ?? null) : null);
-  const busyRow = (songId: string) => {
-    const u = uploads?.get(songId);
+  const busyRow = (trackId: string) => {
+    const u = uploads?.get(trackId);
     return !!u && (isBusy(u.phase) || u.queued === true);
   };
   const nextFor = (t: DropTrack) => Math.max(t.nextVersion, uploads?.get(t.id).floor ?? 0);
@@ -124,8 +124,8 @@ export function ProjectDrop({
   }
 
   const over = trackOf(drag?.target ?? null);
-  const row = (songId: string): RowDrop | null =>
-    drag && over?.id === songId ? rowDropState({ count: drag.count, busy: busyRow(songId), nextVersion: nextFor(over) }) : null;
+  const row = (trackId: string): RowDrop | null =>
+    drag && over?.id === trackId ? rowDropState({ count: drag.count, busy: busyRow(trackId), nextVersion: nextFor(over) }) : null;
   const overState = over ? row(over.id) : null;
 
   return (
@@ -154,8 +154,8 @@ export function ProjectDrop({
 }
 
 /** What a drop on this track's row would do while files are dragged over it, or null. */
-export function useRowDrop(songId: string): RowDrop | null {
-  return useContext(DropContext)?.row(songId) ?? null;
+export function useRowDrop(trackId: string): RowDrop | null {
+  return useContext(DropContext)?.row(trackId) ?? null;
 }
 
 /**

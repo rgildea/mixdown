@@ -1,21 +1,21 @@
 import { expect, test } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { createProjectLink } from "./share";
-import { adminMixLoudness, isFinishUpload, tamperAction } from "./tamper";
+import { adminVersionLoudness, isFinishUpload, tamperAction } from "./tamper";
 import { formatGainDb, formatLevel, matchGains } from "../src/lib/loudness-rules";
 import type { MatchedAudio } from "../src/components/use-loudness-match";
 import { uploadNextVersion } from "./projects";
-import { choose, DEV, matchPanel, matchReadout, matchSwitch, mixRegion, nodeGainDb, outputRms, play, sineWav, songWith, SONG_URL, versionPanel } from "./loudness-helpers";
+import { choose, DEV, matchPanel, matchReadout, matchSwitch, versionRegion, nodeGainDb, outputRms, play, sineWav, trackWith, TRACK_URL, versionPanel } from "./loudness-helpers";
 import { openAddTrack } from "./projects";
 
 // Loudness-matched playback when switching versions (#91, #310, ADR 0010): gains from matchGains, applied with a Web
 // Audio GainNode, which needs crossorigin + storage CORS (here RustFS) or it plays silence.
 test("two measured versions: matched by default, the loudest stays at 0 dB, audio really plays, and the switch is remembered", async ({ page, browser }) => {
-  const songId = await songWith(page, [
+  const trackId = await trackWith(page, [
     { name: "quiet.wav", dbfs: -10 },
     { name: "loud.wav", dbfs: -2 },
   ]);
-  const rows = await adminMixLoudness(songId);
+  const rows = await adminVersionLoudness(trackId);
   const { gains } = matchGains(rows);
   expect(gains).not.toBeNull();
   const [v1, v2] = rows;
@@ -71,11 +71,11 @@ test("two measured versions: matched by default, the loudest stays at 0 dB, audi
 test("the readout opens a panel over the player with the target and each version's reason, without moving the player", async ({ page }) => {
   // v2 peaks at −0.5 dBFS: louder, and no headroom. v1 (−10 dBFS) can come up only 9 dB, short of v2, so v2 is lowered
   // to meet it (#310's "the louder one is lowered" case).
-  const songId = await songWith(page, [
+  const trackId = await trackWith(page, [
     { name: "quiet.wav", dbfs: -10 },
     { name: "hot.wav", dbfs: -0.5 },
   ]);
-  const rows = await adminMixLoudness(songId);
+  const rows = await adminVersionLoudness(trackId);
   const { gains, match } = matchGains(rows);
   const [v1, v2] = rows;
   expect(gains![v1.id]).toBe(9);
@@ -83,7 +83,7 @@ test("the readout opens a panel over the player with the target and each version
   await expect(matchReadout(page)).toContainText(formatGainDb(gains![v2.id]));
   await expect(matchReadout(page)).toHaveAttribute("aria-expanded", "false");
 
-  const player = mixRegion(page);
+  const player = versionRegion(page);
   const before = await player.boundingBox();
   await matchReadout(page).click();
   const panel = matchPanel(page);
@@ -141,7 +141,7 @@ test("the readout opens a panel over the player with the target and each version
 });
 
 test("one version: no switch, no Web Audio graph, and it still plays with crossorigin set", async ({ page }) => {
-  await songWith(page, [{ name: "only.wav", dbfs: -12 }]);
+  await trackWith(page, [{ name: "only.wav", dbfs: -12 }]);
   await expect(page.locator("audio")).toHaveAttribute("crossorigin", "anonymous");
   await expect(matchSwitch(page)).toHaveCount(0);
   await play(page);
@@ -149,7 +149,7 @@ test("one version: no switch, no Web Audio graph, and it still plays with crosso
   await expect(page.getByTestId("match-unmeasured")).toHaveCount(0);
 });
 
-test("an unmeasured version turns matching off for the song, and the studio is told which", async ({ page }) => {
+test("an unmeasured version turns matching off for the track, and the studio is told which", async ({ page }) => {
   await signIn(page, DEV);
   await openAddTrack(page);
   await page.getByLabel("Title").fill(`Unmeasured ${Date.now()}`);
@@ -160,19 +160,19 @@ test("an unmeasured version turns matching off for the song, and the studio is t
   });
   await page.getByLabel("Mix").setInputFiles({ name: "old.wav", mimeType: "audio/wav", buffer: sineWav(4, -12) });
   await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(SONG_URL, { timeout: 30_000 });
+  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
   await page.unrouteAll({ behavior: "wait" });
   await uploadNextVersion(page, 2, { name: "new.wav", mimeType: "audio/wav", buffer: sineWav(4, -6) });
   await expect(versionPanel(page).getByRole("button", { name: /^Upload v3 of / })).toBeVisible({ timeout: 30_000 });
 
   await expect(matchSwitch(page)).toHaveCount(0);
-  await expect(mixRegion(page).getByTestId("match-unmeasured")).toContainText("v1 has no loudness measurement");
+  await expect(versionRegion(page).getByTestId("match-unmeasured")).toContainText("v1 has no loudness measurement");
   await play(page);
   expect(await nodeGainDb(page)).toBeNull();
 });
 
-test("a context the browser suspends mid-song is resumed while playing, and left alone while paused", async ({ page }) => {
-  await songWith(page, [
+test("a context the browser suspends mid-track is resumed while playing, and left alone while paused", async ({ page }) => {
+  await trackWith(page, [
     { name: "a.wav", dbfs: -10 },
     { name: "b.wav", dbfs: -2 },
   ]);
@@ -182,7 +182,7 @@ test("a context the browser suspends mid-song is resumed while playing, and left
   const ctxState = () => page.locator("audio").evaluate((a: MatchedAudio) => a.__mixdownGain!.context.state);
   const suspend = () => page.locator("audio").evaluate((a: MatchedAudio) => (a.__mixdownGain!.context as AudioContext).suspend());
 
-  // As iOS does on an interruption: suspended while the song plays. A routed song is only audible through the context.
+  // As iOS does on an interruption: suspended while the track plays. A routed track is only audible through the context.
   await suspend();
   await expect.poll(ctxState).toBe("running");
   expect(await outputRms(page)).toBeGreaterThan(0.01);
@@ -195,7 +195,7 @@ test("a context the browser suspends mid-song is resumed while playing, and left
 });
 
 test("while the page is hidden (a locked phone), a suspended context is resumed once, not over and over", async ({ page }) => {
-  await songWith(page, [
+  await trackWith(page, [
     { name: "a.wav", dbfs: -10 },
     { name: "b.wav", dbfs: -2 },
   ]);

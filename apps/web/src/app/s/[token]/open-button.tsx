@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import { isAuthApiError, isAuthSessionMissingError } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { Button, ErrorText } from "@/components/ui";
-import { redeemSharedMix } from "./actions";
+import { redeemSharedVersion } from "./actions";
 
 export function OpenButton({ token, label = "Listen" }: { token: string; label?: string }) {
   const router = useRouter();
@@ -43,7 +43,7 @@ export function OpenButton({ token, label = "Listen" }: { token: string; label?:
             return;
           }
         }
-        const r = await redeemSharedMix(token);
+        const r = await redeemSharedVersion(token);
         if ("error" in r) setError(r.error);
         else router.push(`/review/${r.projectId}`);
       } catch {

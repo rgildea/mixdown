@@ -4,9 +4,9 @@ import { signIn } from "./mailpit";
 import { clientPage, engineerShares } from "./share";
 import { captureAction, expectOriginRefused, replayAction } from "./tamper";
 import { DEV2 } from "./users";
-import { projectPathOf, songIdOf } from "./projects";
+import { projectPathOf, trackIdOf } from "./projects";
 
-// Delete a song (ADR 0016, #25): database first, then every object under the song's prefix in storage (RustFS
+// Delete a track (ADR 0016, #25): database first, then every object under the track's prefix in storage (RustFS
 // locally, the fixed dev values from .env.example). The "refused" test replays the deleteTrack Server Action (ADR 0022).
 
 const s3 = new S3Client({
@@ -16,13 +16,13 @@ const s3 = new S3Client({
   credentials: { accessKeyId: "mixdown-dev", secretAccessKey: "mixdown-dev-secret" },
 });
 
-/** Keys stored for a song (`{workspace}/{song}/…`), whatever its workspace. */
-async function songObjects(songId: string): Promise<string[]> {
+/** Keys stored for a track (`{workspace}/{track}/…`), whatever its workspace. */
+async function trackObjects(trackId: string): Promise<string[]> {
   const keys: string[] = [];
   let token: string | undefined;
   do {
     const page = await s3.send(new ListObjectsV2Command({ Bucket: "mixdown-local", ContinuationToken: token }));
-    for (const o of page.Contents ?? []) if (o.Key?.includes(`/${songId}/`)) keys.push(o.Key);
+    for (const o of page.Contents ?? []) if (o.Key?.includes(`/${trackId}/`)) keys.push(o.Key);
     token = page.IsTruncated ? page.NextContinuationToken : undefined;
   } while (token);
   return keys;
@@ -30,8 +30,8 @@ async function songObjects(songId: string): Promise<string[]> {
 
 test("the engineer deletes a track from its ⋯ menu: it and its audio are gone, for the client too", async ({ page, browser }) => {
   const title = `Delete me ${Date.now()}`;
-  const { songUrl, sharePath } = await engineerShares(page, title);
-  const songId = songIdOf(songUrl);
+  const { trackUrl, sharePath } = await engineerShares(page, title);
+  const trackId = trackIdOf(trackUrl);
 
   // A client comments, so there's something to cascade.
   const { ctx, page: client } = await clientPage(browser);
@@ -45,11 +45,11 @@ test("the engineer deletes a track from its ⋯ menu: it and its audio are gone,
   await client.getByRole("button", { name: "Post comment" }).click();
   await expect(client.getByText("Bass is muddy")).toBeVisible();
 
-  expect((await songObjects(songId)).length).toBeGreaterThan(0);
+  expect((await trackObjects(trackId)).length).toBeGreaterThan(0);
 
   // From the track's ⋯ menu on its project page (#246); the page re-renders in place, and the message must still show.
-  await page.goto(songUrl);
-  const projectUrl = projectPathOf(songUrl);
+  await page.goto(trackUrl);
+  const projectUrl = projectPathOf(trackUrl);
   const menu = page.getByRole("button", { name: `Actions for ${title}` });
   await menu.click();
   await page.getByRole("menuitem", { name: "Delete track…" }).click();
@@ -75,7 +75,7 @@ test("the engineer deletes a track from its ⋯ menu: it and its audio are gone,
   await expect(confirm).toBeEnabled();
   await field.press("Enter");
 
-  // Back on its project, now empty: deleting the last song keeps the project (ADR 0017).
+  // Back on its project, now empty: deleting the last track keeps the project (ADR 0017).
   await expect(page).toHaveURL(new RegExp(`${projectUrl}$`));
   await expect(page.getByText(`Deleted ${title}.`, { exact: true })).toBeVisible();
   await expect(page.getByText("No tracks yet")).toBeVisible();
@@ -88,7 +88,7 @@ test("the engineer deletes a track from its ⋯ menu: it and its audio are gone,
   await expect(page.getByText(`Deleted ${title}.`)).toHaveCount(0);
   await page.reload();
   await expect(page.getByText(`Deleted ${title}.`)).toHaveCount(0);
-  expect(await songObjects(songId)).toEqual([]);
+  expect(await trackObjects(trackId)).toEqual([]);
 
   // The client: the project's link still works, but the track is gone from their view.
   await client.goto(listenUrl);
@@ -98,14 +98,14 @@ test("the engineer deletes a track from its ⋯ menu: it and its audio are gone,
   await ctx.close();
 });
 
-test("a client, another workspace and a cross-origin request can't delete a song", async ({ page, browser }) => {
+test("a client, another workspace and a cross-origin request can't delete a track", async ({ page, browser }) => {
   const title = `Keep me ${Date.now()}`;
-  const { songUrl, sharePath } = await engineerShares(page, title);
-  const songId = songIdOf(songUrl);
-  const objects = await songObjects(songId);
+  const { trackUrl, sharePath } = await engineerShares(page, title);
+  const trackId = trackIdOf(trackUrl);
+  const objects = await trackObjects(trackId);
   expect(objects.length).toBeGreaterThan(0);
   // The owner's delete, captured (never sent), to replay with other sessions.
-  await page.goto(songUrl);
+  await page.goto(trackUrl);
   await page.getByRole("button", { name: `Actions for ${title}` }).click();
   await page.getByRole("menuitem", { name: "Delete track…" }).click();
   const dialog = page.getByRole("dialog", { name: `Delete ${title}?` });
@@ -113,7 +113,7 @@ test("a client, another workspace and a cross-origin request can't delete a song
   const call = await captureAction(page, () => dialog.getByRole("button", { name: "Delete track" }).click());
   await page.reload();
   const callDelete = async (p: Page) => {
-    const r = (await replayAction(p.request, call, [{ songId }])) as { ok: boolean; error?: string };
+    const r = (await replayAction(p.request, call, [{ trackId }])) as { ok: boolean; error?: string };
     return r.ok ? "ok" : r.error;
   };
 
@@ -131,14 +131,14 @@ test("a client, another workspace and a cross-origin request can't delete a song
   expect(await callDelete(other)).toBe("You can't delete this song. It may already be deleted.");
 
   // The owner, from another site.
-  await expectOriginRefused(page.request, call, [{ songId }]);
-  expect(await replayAction(page.request, call, [{ songId: "nope" }])).toEqual({ ok: false, error: "Invalid request." });
+  await expectOriginRefused(page.request, call, [{ trackId }]);
+  expect(await replayAction(page.request, call, [{ trackId: "nope" }])).toEqual({ ok: false, error: "Invalid request." });
 
   // Still there, with its audio.
-  await page.goto(songUrl);
+  await page.goto(trackUrl);
   await expect(page.getByRole("button", { name: /^Actions for Keep me / })).toBeVisible();
   await expect(page.locator("audio")).toHaveCount(1);
-  expect(await songObjects(songId)).toEqual(objects);
+  expect(await trackObjects(trackId)).toEqual(objects);
   await ctx.close();
   await ctx2.close();
 });

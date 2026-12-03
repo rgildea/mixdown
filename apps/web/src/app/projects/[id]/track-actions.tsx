@@ -2,7 +2,7 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { Button, ErrorText, Menu } from "@/components/ui";
-import { UploadStatus, checkPickedFile, isBusy } from "@/components/mix-upload";
+import { UploadStatus, checkPickedFile, isBusy } from "@/components/version-upload";
 import { ACCEPT_ATTR } from "@/lib/upload-rules";
 import { DeleteTrackDialog, type DeleteTrackHandle } from "./delete-track";
 import { WithdrawApprovalDialog, type WithdrawApprovalHandle } from "./withdraw-approval";
@@ -12,7 +12,7 @@ import { UploadIcon } from "@/components/upload-icon";
 
 export type TrackActionsProps = {
   projectId: string;
-  songId: string;
+  trackId: string;
   title: string;
   /** The version the next upload becomes: 1 when the track has no mix yet. */
   nextVersion: number;
@@ -31,7 +31,7 @@ export type TrackActionsProps = {
  */
 export function useTrackActions({
   projectId,
-  songId,
+  trackId,
   title,
   nextVersion,
   versionCount,
@@ -39,7 +39,7 @@ export function useTrackActions({
   approvals = [],
 }: TrackActionsProps) {
   // The upload itself lives in the project layout (track-uploads.tsx): this row remounts with the player.
-  const { phase, file, floor, queued, fileName, removing, send, reset, cancel, stop } = useTrackUpload(songId);
+  const { phase, file, floor, queued, fileName, removing, send, reset, cancel, stop } = useTrackUpload(trackId);
   // Waiting its turn in the shared queue (#338, #365) counts as busy: its upload is already on the way.
   const busy = isBusy(phase) || queued === true;
   const [pickError, setPickError] = useState<string | null>(null);
@@ -75,7 +75,7 @@ export function useTrackActions({
         { label: `${label}…`, onSelect: pick, disabled: busy },
         // The dialog sits on the page, outside the player, so a delete that remounts the player keeps it open (#138).
         ...(versionCount > 1 && openManageVersions
-          ? [{ label: "Manage versions…", onSelect: () => openManageVersions(songId) }]
+          ? [{ label: "Manage versions…", onSelect: () => openManageVersions(trackId) }]
           : []),
         ...approvals.map((a) => ({ label: `Withdraw ${a.name}'s approval…`, onSelect: () => withdrawRef.current?.open(a) })),
         // Open during an upload too (#344): deleting stops it first.
@@ -170,7 +170,7 @@ export function useTrackActions({
       <WithdrawApprovalDialog ref={withdrawRef} title={title} />
       <DeleteTrackDialog
         ref={deleteRef}
-        songId={songId}
+        trackId={trackId}
         projectId={projectId}
         title={title}
         versionCount={versionCount}

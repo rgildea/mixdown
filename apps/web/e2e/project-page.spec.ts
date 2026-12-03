@@ -1,11 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { requestMagicLink, signIn } from "./mailpit";
-import { adminCreateSong } from "./tamper";
+import { adminCreateTrack } from "./tamper";
 import { DEV, DEV2 } from "./users";
-import { newProject, openAddTrack, projectPathOf, songIdOf, TRACK_URL, uploadNextVersion } from "./projects";
+import { newProject, openAddTrack, projectPathOf, trackIdOf, TRACK_URL, uploadNextVersion } from "./projects";
 
 // The studio's project page around one player (#246, mockup A): the selected track plays on top, the track sheet sits
-// beneath it, then that track's comments. The old song page (/songs/{id}) redirects here.
+// beneath it, then that track's comments.
 
 /** Valid 16-bit stereo 44.1 kHz WAV of silence. */
 function wav(seconds: number): Buffer {
@@ -18,7 +18,7 @@ function wav(seconds: number): Buffer {
   return b;
 }
 
-async function uploadSong(page: Page, title: string) {
+async function uploadTrack(page: Page, title: string) {
   await openAddTrack(page, { artist: "P.B." });
   await page.getByLabel("Title").fill(title);
   await page.getByLabel("Mix").setInputFiles({ name: "playback test.wav", mimeType: "audio/wav", buffer: wav(8) });
@@ -34,26 +34,26 @@ async function addTrack(page: Page, path: string, title: string, seconds: number
   await page.getByLabel("Mix").setInputFiles({ name: `${title}.wav`, mimeType: "audio/wav", buffer: wav(seconds) });
   await page.getByRole("button", { name: "Add track and upload" }).click();
   await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
-  return songIdOf(page.url());
+  return trackIdOf(page.url());
 }
 
 const audio = (page: Page) => page.locator("audio");
 const duration = (page: Page) => audio(page).evaluate((a: HTMLAudioElement) => a.duration);
-const mixRegion = (page: Page) => page.getByRole("region", { name: "Mix" });
+const versionRegion = (page: Page) => page.getByRole("region", { name: "Mix" });
 const sheet = (page: Page) => page.getByRole("table", { name: "Tracks" });
 
 test("after upload, the project page plays the mix", async ({ page }) => {
   const title = `Playback ${Date.now()}`;
   await signIn(page, DEV);
-  await uploadSong(page, title);
+  await uploadTrack(page, title);
 
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
   await expect(page.getByText(/P\.B\. · 1 track/)).toBeVisible();
-  await expect(mixRegion(page)).toContainText("playback test.wav");
+  await expect(versionRegion(page)).toContainText("playback test.wav");
   // A single has no track sheet: its Upload and ⋯ sit in the player.
   await expect(sheet(page)).toHaveCount(0);
-  await expect(mixRegion(page).getByRole("button", { name: `Upload v2 of ${title}` })).toBeVisible();
-  await expect(mixRegion(page).getByRole("button", { name: `Actions for ${title}` })).toBeVisible();
+  await expect(versionRegion(page).getByRole("button", { name: `Upload v2 of ${title}` })).toBeVisible();
+  await expect(versionRegion(page).getByRole("button", { name: `Actions for ${title}` })).toBeVisible();
 
   // The browser loads and decodes the file: duration comes from the WAV itself.
   await expect.poll(() => duration(page), { timeout: 15_000 }).toBeCloseTo(8, 0);
@@ -64,7 +64,7 @@ test("after upload, the project page plays the mix", async ({ page }) => {
 
 test("playback uses a short-lived signed URL that supports seeking, fresh on every load", async ({ page }) => {
   await signIn(page, DEV);
-  const url = await uploadSong(page, `Signed ${Date.now()}`);
+  const url = await uploadTrack(page, `Signed ${Date.now()}`);
 
   const src1 = (await audio(page).getAttribute("src"))!;
   const signed = new URL(src1);
@@ -86,35 +86,31 @@ test("playback uses a short-lived signed URL that supports seeking, fresh on eve
 test("a track without a mix says so, and its first mix uploads from there", async ({ page }) => {
   await signIn(page, DEV);
   const title = `No mix ${Date.now()}`;
-  const song = await adminCreateSong(DEV, title);
-  await page.goto(`/songs/${song.id}`); // the old song page redirects to the track on its project page
-  await expect(page).toHaveURL(`/projects/${song.project_id}?song=${song.id}`);
+  const track = await adminCreateTrack(DEV, title);
+  await page.goto(`/projects/${track.project_id}?track=${track.id}`);
   await expect(page.getByText("No mix uploaded yet")).toBeVisible();
   await expect(audio(page)).toHaveCount(0);
 
   await uploadNextVersion(page, 1, { name: "first.wav", mimeType: "audio/wav", buffer: wav(2) }, title);
-  await expect(mixRegion(page)).toContainText("first.wav", { timeout: 30_000 });
+  await expect(versionRegion(page)).toContainText("first.wav", { timeout: 30_000 });
   await expect(audio(page)).toHaveCount(1);
   await expect(page.getByRole("button", { name: `Upload v2 of ${title}` })).toBeVisible();
 });
 
 test("another workspace's track or project is a 404, same as a missing one", async ({ page }) => {
   await signIn(page, DEV);
-  const foreign = await adminCreateSong(DEV2, `dev2 private ${Date.now()}`);
-  for (const id of [foreign.id, "00000000-0000-0000-0000-000000000000", "not-a-uuid"]) {
-    const res = await page.goto(`/songs/${id}`);
+  const foreign = await adminCreateTrack(DEV2, `dev2 private ${Date.now()}`);
+  for (const id of [foreign.project_id, "00000000-0000-0000-0000-000000000000", "not-a-uuid"]) {
+    const res = await page.goto(`/projects/${id}?track=${foreign.id}`);
     expect(res?.status(), id).toBe(404);
-    await expect(page.getByRole("heading", { name: "Song not found" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Project not found" })).toBeVisible();
     await expect(page.getByText(foreign.id)).toHaveCount(0);
   }
-  const res = await page.goto(`/projects/${foreign.project_id}?song=${foreign.id}`);
-  expect(res?.status()).toBe(404);
-  await expect(page.getByRole("heading", { name: "Project not found" })).toBeVisible();
 });
 
 test("signed-out visitors are sent to login and come back to the track", async ({ page }) => {
   await signIn(page, DEV);
-  const url = new URL(await uploadSong(page, `Return ${Date.now()}`));
+  const url = new URL(await uploadTrack(page, `Return ${Date.now()}`));
   const path = url.pathname + url.search;
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL("/login");
@@ -134,10 +130,10 @@ test("an album: select a track in the sheet to hear it and see its comments; upl
   await signIn(page, DEV);
   const path = await newProject(page, `Album ${stamp}`);
   const a = `Alpha ${stamp}`, b = `Bravo ${stamp}`;
-  const songA = await addTrack(page, path, a, 3);
-  const songB = await addTrack(page, path, b, 5);
+  const trackA = await addTrack(page, path, a, 3);
+  const trackB = await addTrack(page, path, b, 5);
 
-  // With no ?song, the first track is selected, and its comment stays with it.
+  // With no ?track, the first track is selected, and its comment stays with it.
   await page.goto(path);
   await expect(sheet(page).getByRole("row", { name: a, exact: true })).toHaveAttribute("aria-current", "true");
   await expect(page.getByText("Track 1 of 2")).toBeVisible();
@@ -149,25 +145,25 @@ test("an album: select a track in the sheet to hear it and see its comments; upl
 
   // Selecting B (its title in the sheet) loads B in the one player, with B's comments (none).
   await sheet(page).getByRole("link", { name: b }).click();
-  await expect(page).toHaveURL(`${path}?song=${songB}`);
+  await expect(page).toHaveURL(`${path}?track=${trackB}`);
   await expect(page.getByText("Track 2 of 2")).toBeVisible();
   await expect(sheet(page).getByRole("row", { name: b, exact: true })).toHaveAttribute("aria-current", "true");
-  await expect(mixRegion(page)).toContainText(`${b}.wav`);
+  await expect(versionRegion(page)).toContainText(`${b}.wav`);
   await expect.poll(() => duration(page), { timeout: 15_000 }).toBeCloseTo(5, 0);
   await expect(page.getByText("Note on Alpha")).toHaveCount(0);
   await expect(audio(page)).toHaveCount(1); // one player on the page
 
   // Upload v2 of A from its row while B plays: the page then opens A on its new version.
   await uploadNextVersion(page, 2, { name: "alpha v2.wav", mimeType: "audio/wav", buffer: wav(2) }, a);
-  await expect(page).toHaveURL(`${path}?song=${songA}`, { timeout: 30_000 });
-  await expect(mixRegion(page)).toContainText("alpha v2.wav");
+  await expect(page).toHaveURL(`${path}?track=${trackA}`, { timeout: 30_000 });
+  await expect(versionRegion(page)).toContainText("alpha v2.wav");
   await expect(sheet(page).getByRole("row", { name: a, exact: true })).toContainText("v2");
   await expect(sheet(page).getByRole("button", { name: `Upload v3 of ${a}` })).toBeVisible();
 
   // The sheet's VERSION column shows the current version, not the latest: make v1 current again.
   await page.getByRole("button", { name: /^Mix version/ }).click();
   await page.getByRole("listbox", { name: "Mix version" }).getByRole("option", { name: /^v1\b/ }).click();
-  await mixRegion(page).getByRole("button", { name: "Make v1 current" }).click();
+  await versionRegion(page).getByRole("button", { name: "Make v1 current" }).click();
   // Cells: Move handle, number, title, version (#261 added the handle).
   await expect(sheet(page).getByRole("row", { name: a, exact: true }).getByRole("cell").nth(3)).toHaveText("v1");
 
@@ -191,7 +187,7 @@ test("an album: select a track in the sheet to hear it and see its comments; upl
   await expect(page).toHaveURL(path);
   await expect(page.getByText(`Deleted ${b}.`, { exact: true })).toBeVisible();
   await expect(sheet(page)).toHaveCount(0);
-  await expect(mixRegion(page)).toContainText(`${a}.wav`); // v1, current again
+  await expect(versionRegion(page)).toContainText(`${a}.wav`); // v1, current again
 });
 
 test("a row's upload keeps its progress, error and Try again while the engineer switches tracks", async ({ page }) => {
@@ -200,7 +196,7 @@ test("a row's upload keeps its progress, error and Try again while the engineer 
   const path = await newProject(page, `Switch ${stamp}`);
   const a = `Alpha ${stamp}`, b = `Bravo ${stamp}`;
   await addTrack(page, path, a, 2);
-  const songB = await addTrack(page, path, b, 2);
+  const trackB = await addTrack(page, path, b, 2);
   await page.goto(path); // A selected
 
   // Storage stalls, then drops the connection: long enough to switch tracks mid-upload.
@@ -217,7 +213,7 @@ test("a row's upload keeps its progress, error and Try again while the engineer 
 
   // Selecting B remounts the player and the sheet inside it: the upload carries on, its progress still shows.
   await rowB.getByRole("link", { name: b }).click();
-  await expect(page).toHaveURL(`${path}?song=${songB}`);
+  await expect(page).toHaveURL(`${path}?track=${trackB}`);
   await expect(rowB).toHaveAttribute("aria-current", "true");
   await expect(rowB).toContainText("Uploading…");
 
@@ -225,7 +221,7 @@ test("a row's upload keeps its progress, error and Try again while the engineer 
   await expect(rowB).toContainText("The upload failed. Check your connection.");
   await page.unroute("http://127.0.0.1:55340/**");
   await rowB.getByRole("button", { name: "Try again" }).click();
-  await expect(mixRegion(page)).toContainText("bravo v2.wav", { timeout: 30_000 });
+  await expect(versionRegion(page)).toContainText("bravo v2.wav", { timeout: 30_000 });
   await expect(rowB.getByRole("button", { name: `Upload v3 of ${b}` })).toBeVisible();
 });
 
@@ -264,11 +260,10 @@ test("a row's upload that finishes while the engineer is on Add track leaves the
   await expect(sheet(page).getByRole("row", { name: b, exact: true })).toContainText("v2");
 });
 
-test("the old song page keeps ?v and ?t, and change-request times select the track there", async ({ page }) => {
+test("a track link keeps ?v and ?t: that version, from that time", async ({ page }) => {
   await signIn(page, DEV);
-  const url = await uploadSong(page, `Old link ${Date.now()}`);
-  const songId = songIdOf(url);
-  await page.goto(`/songs/${songId}?v=1&t=3`);
-  await expect(page).toHaveURL(`${projectPathOf(url)}?song=${songId}&v=1&t=3`);
+  const url = await uploadTrack(page, `Track link ${Date.now()}`);
+  const trackId = trackIdOf(url);
+  await page.goto(`${projectPathOf(url)}?track=${trackId}&v=1&t=3`);
   await expect.poll(() => audio(page).evaluate((a: HTMLAudioElement) => a.currentTime), { timeout: 15_000 }).toBe(3);
 });

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { matchReadout, matchSwitch, nodeGainDb, songWith } from "./loudness-helpers";
+import { matchReadout, matchSwitch, nodeGainDb, trackWith } from "./loudness-helpers";
 
 // Loudness matching (#91) when an AudioContext won't run yet, as on Safari when Play isn't counted as a gesture, or
 // on iOS after an interruption: the element must never be routed into a context that isn't running (that plays
@@ -18,7 +18,7 @@ test("playback while the context can't run stays at real level instead of going 
       }
     };
   });
-  await songWith(page, [
+  await trackWith(page, [
     { name: "a.wav", dbfs: -10 },
     { name: "b.wav", dbfs: -2 },
   ]);

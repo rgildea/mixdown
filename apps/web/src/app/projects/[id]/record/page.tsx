@@ -40,7 +40,7 @@ export default async function StudioRecordPage({ params }: PageProps<"/projects/
         meta={[project.title, project.artist, ...counts].filter(Boolean).join(" · ")}
         printMeta={[project.artist, studio, ...counts].filter(Boolean).join(" · ")}
         tracks={recordTracks(
-          tracks.map((t) => ({ id: t.id, title: t.title, hasMix: t.current_version_id !== null })),
+          tracks.map((t) => ({ id: t.id, title: t.title, hasVersion: t.current_version_id !== null })),
           status,
           rows,
         )}

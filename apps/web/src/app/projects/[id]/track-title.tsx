@@ -23,7 +23,7 @@ const pencil = (
  * One save at a time: the pencil waits for the last save to answer, so they can't land out of order.
  */
 export function TrackTitle({
-  songId,
+  trackId,
   title,
   href,
   className,
@@ -32,7 +32,7 @@ export function TrackTitle({
   heading = false,
   prefix,
 }: {
-  songId: string;
+  trackId: string;
   title: string;
   href?: string;
   className?: string;
@@ -74,7 +74,7 @@ export function TrackTitle({
     finish(false);
     startSaving(async () => {
       setShown(parsed.value);
-      const r = await renameTrack({ songId, title: parsed.value }).catch(() => ({ ok: false as const, error: "Couldn't reach the server. Try again." }));
+      const r = await renameTrack({ trackId, title: parsed.value }).catch(() => ({ ok: false as const, error: "Couldn't reach the server. Try again." }));
       if (!r.ok) setError(r.error);
     });
   }

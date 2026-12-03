@@ -23,7 +23,7 @@ export async function sendMagicLink(_prev: LoginState, formData: FormData): Prom
 
   // The redirect URL must be exactly /auth/callback: the email template appends ?token_hash=…
   // (ADR 0009). The post-login destination travels in a cookie instead. If the link is opened
-  // on another device the cookie is missing and the callback falls back to /songs.
+  // on another device the cookie is missing and the callback falls back to /projects.
   (await cookies()).set(NEXT_COOKIE, next, NEXT_COOKIE_OPTIONS);
 
   const supabase = await createClient();

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { clientPage, createProjectLink, revokeProjectLink } from "./share";
-import { adminAddTrack, adminAddVersion, adminCreateSong, adminSql, decodeSession, publicAuth } from "./tamper";
+import { adminAddTrack, adminAddVersion, adminCreateTrack, adminSql, decodeSession, publicAuth } from "./tamper";
 import { DEV, DEV2 } from "./users";
 
 // The approval record (#235, mockup A): every review action per track, withdrawn approvals kept and marked, for the
@@ -19,19 +19,19 @@ async function setUp(page: Page, stamp: number) {
   const b = `Overpass ${stamp}`;
   // Sign in first: adminAddVersion mints a magic link for DEV, and a sign-in email right after one is refused (1 s apart).
   await signIn(page, DEV);
-  const song = await adminCreateSong(DEV, a);
-  const songB = await adminAddTrack(DEV, song.project_id, b);
-  await adminAddVersion(DEV, song.id, 1);
-  await adminAddVersion(DEV, songB, 1);
-  await page.goto(`/projects/${song.project_id}`);
+  const track = await adminCreateTrack(DEV, a);
+  const trackB = await adminAddTrack(DEV, track.project_id, b);
+  await adminAddVersion(DEV, track.id, 1);
+  await adminAddVersion(DEV, trackB, 1);
+  await page.goto(`/projects/${track.project_id}`);
   const { sharePath } = await createProjectLink(page);
-  return { a, b, songA: song.id, projectId: song.project_id, sharePath };
+  return { a, b, trackA: track.id, projectId: track.project_id, sharePath };
 }
 
 test("the record lists every review, withdrawn approvals kept, for the studio and the client", async ({ page, browser }) => {
   test.slow(); // two browsers and several page loads
   const stamp = Date.now();
-  const { a, b, songA, projectId, sharePath } = await setUp(page, stamp);
+  const { a, b, trackA, projectId, sharePath } = await setUp(page, stamp);
   // No review yet: no "Approval record" link under the title.
   await expect(page.getByRole("link", { name: "Approval record" })).toHaveCount(0);
 
@@ -54,7 +54,7 @@ test("the record lists every review, withdrawn approvals kept, for the studio an
   // The withdrawal doesn't vanish: a quiet line under the title, live from the fresh status.
   const line = row(g.page, a).getByTestId("withdrawn-line");
   await expect(line).toHaveText(/^Approved by D\.K\. \w{3} \d{1,2} · withdrawn \w{3} \d{1,2}$/);
-  await expect(line).toHaveAttribute("href", `/review/${projectId}/record#track-${songA}`);
+  await expect(line).toHaveAttribute("href", `/review/${projectId}/record#track-${trackA}`);
 
   // The client's record: no studio header, both tracks, the withdrawn approval greyed in place.
   await g.page.getByRole("link", { name: "Approval record" }).click();
@@ -94,7 +94,7 @@ test("the record lists every review, withdrawn approvals kept, for the studio an
   const studioLine = row(page, a).getByTestId("withdrawn-line");
   await expect(studioLine).toContainText("Approved by D.K.");
   await studioLine.click();
-  await expect(page).toHaveURL(`/projects/${projectId}/record#track-${songA}`);
+  await expect(page).toHaveURL(`/projects/${projectId}/record#track-${trackA}`);
   await expect(block(page, a).getByTestId("record-entry")).toContainText("Withdrawn by D.K.");
   await expect(block(page, b)).toContainText("Changes requested");
 
@@ -107,33 +107,33 @@ test("the record lists every review, withdrawn approvals kept, for the studio an
 
 test("tamper: another studio can't read a project's approval record", async ({ page, browser }) => {
   await signIn(page, DEV); // before adminAddVersion's magic link (see setUp)
-  const song = await adminCreateSong(DEV, `Private record ${Date.now()}`);
-  await adminAddVersion(DEV, song.id, 1);
+  const track = await adminCreateTrack(DEV, `Private record ${Date.now()}`);
+  await adminAddVersion(DEV, track.id, 1);
   // A review on it, recorded as the studio (setup straight in the database): the record has a row to leak.
   adminSql(`
     with u as (select id from auth.users where email = '${DEV}'),
     s as (
       insert into public.review_submissions (project_id, actor_id, display_name, recorded_by)
-      select '${song.project_id}', u.id, 'J.M.', u.id from u returning id, actor_id
+      select '${track.project_id}', u.id, 'J.M.', u.id from u returning id, actor_id
     )
     insert into public.review_actions (submission_id, track_id, version_id, action, actor_id, display_name, recorded_by)
     select s.id, so.id, so.current_version_id, 'approve', s.actor_id, 'J.M.', s.actor_id
-    from s, public.tracks so where so.id = '${song.id}';`);
-  await page.goto(`/projects/${song.project_id}/record`);
+    from s, public.tracks so where so.id = '${track.id}';`);
+  await page.goto(`/projects/${track.project_id}/record`);
   await expect(page.getByTestId("record-entry")).toHaveCount(1); // positive control: the studio sees it
 
   const { ctx, page: other } = await clientPage(browser);
   await signIn(other, DEV2);
   // The pages: not found for another studio's project.
-  expect((await other.goto(`/projects/${song.project_id}/record`))?.status()).toBe(404);
-  expect((await other.goto(`/review/${song.project_id}/record`))?.status()).toBe(404);
+  expect((await other.goto(`/projects/${track.project_id}/record`))?.status()).toBe(404);
+  expect((await other.goto(`/review/${track.project_id}/record`))?.status()).toBe(404);
   // The function itself, called with DEV2's own session: no rows.
   const token = decodeSession(await ctx.cookies())?.access_token;
   const { auth, anon } = publicAuth();
   const rpc = await fetch(`${auth.replace(/\/auth\/v1$/, "/rest/v1")}/rpc/project_approval_record`, {
     method: "POST",
     headers: { apikey: anon, Authorization: `Bearer ${token}`, "content-type": "application/json" },
-    body: JSON.stringify({ p_project_id: song.project_id }),
+    body: JSON.stringify({ p_project_id: track.project_id }),
   });
   expect(rpc.status).toBe(200);
   expect(await rpc.json()).toEqual([]);

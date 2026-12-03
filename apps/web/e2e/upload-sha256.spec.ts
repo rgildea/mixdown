@@ -3,14 +3,14 @@ import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { signIn } from "./mailpit";
-import { adminMixSha256, isCreateUploadUrl, isFinishUpload, tamperAction } from "./tamper";
+import { adminVersionSha256, isCreateUploadUrl, isFinishUpload, tamperAction } from "./tamper";
 import { wavHeader } from "./share";
 import { DEV } from "./users";
-import { openAddTrack, TRACK_URL, songIdOf, uploadNextVersion } from "./projects";
+import { openAddTrack, TRACK_URL, trackIdOf, uploadNextVersion } from "./projects";
 
 // SHA-256 of each upload (#170). The browser hashes the file before the upload, the hash is signed into the upload URL,
 // storage checks the bytes against it, and the saved hash is storage's. It must equal the file's own SHA-256, computed
-// here by Node from the same bytes, for a new song (v1) and a new version (v2).
+// here by Node from the same bytes, for a new track (v1) and a new version (v2).
 const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 
 /** 16-bit stereo 44.1 kHz noise: random bytes, so every file (and so every hash) differs. */
@@ -27,21 +27,21 @@ async function submit(page: Page, file: { name: string; mimeType: string; buffer
   await page.getByRole("button", { name: "Add track and upload" }).click();
 }
 
-async function newSong(page: Page, file: { name: string; mimeType: string; buffer: Buffer }) {
+async function newTrack(page: Page, file: { name: string; mimeType: string; buffer: Buffer }) {
   await submit(page, file);
   await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
-  return songIdOf(page.url());
+  return trackIdOf(page.url());
 }
 
-test("a new song's v1 and its v2 store the SHA-256 of their own files", async ({ page }) => {
+test("a new track's v1 and its v2 store the SHA-256 of their own files", async ({ page }) => {
   const v1 = noiseWav(3);
-  const songId = await newSong(page, { name: "v1.wav", mimeType: "audio/wav", buffer: v1 });
+  const trackId = await newTrack(page, { name: "v1.wav", mimeType: "audio/wav", buffer: v1 });
 
   const v2 = noiseWav(4);
   await uploadNextVersion(page, 2, { name: "v2.wav", mimeType: "audio/wav", buffer: v2 });
   await expect(page.getByRole("button", { name: /^Upload v3 of / })).toBeVisible({ timeout: 30_000 });
 
-  expect(await adminMixSha256(songId)).toEqual([
+  expect(await adminVersionSha256(trackId)).toEqual([
     { version_number: 1, sha256: sha256(v1) },
     { version_number: 2, sha256: sha256(v2) },
   ]);
@@ -49,8 +49,8 @@ test("a new song's v1 and its v2 store the SHA-256 of their own files", async ({
 
 test("an MP3 (hashed as bytes, not decoded audio) stores its file's SHA-256", async ({ page }) => {
   const mp3 = readFileSync(path.join(__dirname, "fixtures", "tone-5s.mp3"));
-  const songId = await newSong(page, { name: "tone.mp3", mimeType: "audio/mpeg", buffer: mp3 });
-  expect(await adminMixSha256(songId)).toEqual([{ version_number: 1, sha256: sha256(mp3) }]);
+  const trackId = await newTrack(page, { name: "tone.mp3", mimeType: "audio/mpeg", buffer: mp3 });
+  expect(await adminVersionSha256(trackId)).toEqual([{ version_number: 1, sha256: sha256(mp3) }]);
 });
 
 const wav = () => ({ name: "tampered.wav", mimeType: "audio/wav", buffer: noiseWav(2) });

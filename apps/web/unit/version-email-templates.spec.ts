@@ -58,11 +58,11 @@ test("an album email lists the tracks in project order and opens the project", (
 test("a one-version email names the uploader and track and opens that track", () => {
   const m = renderVersionEmail(group([ver(1, 4)]), URL);
   expect(m.text.split("\n").slice(0, 2)).toEqual(["K.L. uploaded v4 of Headlights", "Night drive"]);
-  const track = `${URL}?song=71000000-0000-4000-8000-000000000001`;
+  const track = `${URL}?track=71000000-0000-4000-8000-000000000001`;
   expect(m.text).toContain(`Open Headlights (sign-in needed):\n${track}`);
   expect(m.html).toContain(`href="${track}"`);
-  // A project URL that already has a query string gets &song=.
-  expect(renderVersionEmail(group([ver(1, 4)]), `${URL}?a=1`).text).toContain(`${URL}?a=1&song=71000000-0000-4000-8000-000000000001\n`);
+  // A project URL that already has a query string gets &track=.
+  expect(renderVersionEmail(group([ver(1, 4)]), `${URL}?a=1`).text).toContain(`${URL}?a=1&track=71000000-0000-4000-8000-000000000001\n`);
 });
 
 test("no studio name says your studio", () => {

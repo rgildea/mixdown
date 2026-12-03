@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
 import { isUuid } from "@/lib/comment-rules";
-import { songIds, parseReview, parseRecordedReview, STALE_VERSION } from "@/lib/review-rules";
+import { trackIds, parseReview, parseRecordedReview, STALE_VERSION } from "@/lib/review-rules";
 import { checkVersionEmail, VERSION_EMAIL_CAP_CODE, VERSION_EMAIL_FULL, VERSION_EMAIL_INVALID } from "@/lib/version-email-rules";
 
 // Submitting a review, recording one for a client, withdrawing an approval (ADR 0020) and a client's new-version email
@@ -19,7 +19,7 @@ import { checkVersionEmail, VERSION_EMAIL_CAP_CODE, VERSION_EMAIL_FULL, VERSION_
 /** Saved, or why nothing changed. */
 export type ReviewResult =
   | { ok: true }
-  | { ok: false; error: string; staleSongId?: string; /** Tracks whose Request changes has no reason (#292). */ unexplained?: string[] };
+  | { ok: false; error: string; staleTrackId?: string; /** Tracks whose Request changes has no reason (#292). */ unexplained?: string[] };
 
 const INVALID: ReviewResult = { ok: false, error: "Invalid request." };
 
@@ -38,16 +38,16 @@ export async function submitReview(projectId: unknown, input: unknown): Promise<
   const supabase = await createClient();
   const { error } = await supabase.rpc("submit_review", {
     p_project_id: projectId,
-    p_verdicts: verdicts.map((v) => ({ track_id: v.songId, version_id: v.versionId, verdict: v.verdict })),
+    p_verdicts: verdicts.map((v) => ({ track_id: v.trackId, version_id: v.versionId, verdict: v.verdict })),
     p_note: note ?? "",
     p_display_name: name,
   });
   if (error) {
     if (error.code === STALE_VERSION) {
-      return { ok: false, error: "A track has a new mix since you opened the page, so nothing was sent.", staleSongId: error.details ?? undefined };
+      return { ok: false, error: "A track has a new mix since you opened the page, so nothing was sent.", staleTrackId: error.details ?? undefined };
     }
     if (error.code === "42501") return { ok: false, error: "You can't review this project any more. Ask the engineer for a new link." };
-    if (error.code === "22023") return { ok: false, error: `${error.message}.`, unexplained: songIds(error.details) };
+    if (error.code === "22023") return { ok: false, error: `${error.message}.`, unexplained: trackIds(error.details) };
     console.error("submitReview:", error.code, error.message);
     return { ok: false, error: "Couldn't send your review. Try again." };
   }
@@ -77,17 +77,17 @@ export async function recordReview(projectId: unknown, input: unknown): Promise<
   const supabase = await createClient();
   const { error } = await supabase.rpc("record_review_for_client", {
     p_project_id: projectId,
-    p_verdicts: verdicts.map((v) => ({ track_id: v.songId, version_id: v.versionId, verdict: v.verdict })),
+    p_verdicts: verdicts.map((v) => ({ track_id: v.trackId, version_id: v.versionId, verdict: v.verdict })),
     p_note: note ?? "",
     p_client_name: name,
     p_arrived_via: arrivedVia ?? "",
   });
   if (error) {
     if (error.code === STALE_VERSION) {
-      return { ok: false, error: "A track has a new mix since you opened the page, so nothing was recorded.", staleSongId: error.details ?? undefined };
+      return { ok: false, error: "A track has a new mix since you opened the page, so nothing was recorded.", staleTrackId: error.details ?? undefined };
     }
     if (error.code === "42501") return { ok: false, error: "You can't record a review for this project." };
-    if (error.code === "22023") return { ok: false, error: `${error.message}.`, unexplained: songIds(error.details) };
+    if (error.code === "22023") return { ok: false, error: `${error.message}.`, unexplained: trackIds(error.details) };
     console.error("recordReview:", error.code, error.message);
     return { ok: false, error: "Couldn't record the review. Try again." };
   }
@@ -97,7 +97,7 @@ export async function recordReview(projectId: unknown, input: unknown): Promise<
 
 /**
  * Withdraws one approval (a `review_actions` id). withdraw_approval allows only the guest who approved (with a live
- * grant) or a studio member of the song.
+ * grant) or a studio member of the track.
  */
 export async function withdrawApproval(actionId: unknown): Promise<ReviewResult> {
   if (typeof actionId !== "string" || !isUuid(actionId)) return INVALID;

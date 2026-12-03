@@ -3,11 +3,11 @@
 import { useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, ErrorText, Input } from "@/components/ui";
-import { DELETED_KEY, plural, titleConfirmed } from "@/lib/song-delete-rules";
+import { DELETED_KEY, plural, titleConfirmed } from "@/lib/track-delete-rules";
 import { deleteProject } from "@/app/project-actions";
 
 /**
- * "Delete this project" (ADR 0017, #199): the song delete's row and dialog (ADR 0016, #25) for a whole project. The
+ * "Delete this project" (ADR 0017, #199): the track delete's row and dialog (ADR 0016, #25) for a whole project. The
  * dialog counts what goes and needs the title typed; on a phone it's a bottom sheet. A Server Action
  * (`deleteProject`); the server decides who may.
  */

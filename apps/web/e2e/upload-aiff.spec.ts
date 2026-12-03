@@ -4,9 +4,9 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { signIn } from "./mailpit";
 import { clientPage, createProjectLink, wav } from "./share";
-import { adminMixWaveform, adminSql, isFinishUpload, tamperAction } from "./tamper";
+import { adminVersionWaveform, adminSql, isFinishUpload, tamperAction } from "./tamper";
 import { DEV } from "./users";
-import { openAddTrack, songIdOf, TRACK_URL, uploadNextVersion } from "./projects";
+import { openAddTrack, trackIdOf, TRACK_URL, uploadNextVersion } from "./projects";
 
 // AIFF uploads (#305, ADR 0021): the engineer's browser makes a FLAC playback copy in a Worker, both files upload, and
 // every listener plays the copy. Fixtures are generated tones (`ffmpeg -f lavfi -i "aevalsrc=…"`, 16-bit 48 kHz stereo
@@ -24,11 +24,11 @@ async function playsCopy(page: Page, seconds: number) {
   return src;
 }
 
-const playbackRow = (songId: string) =>
+const playbackRow = (trackId: string) =>
   JSON.parse(
     adminSql(
       `select row_to_json(v) from (select mime_type, object_key, playback_object_key, playback_size_bytes, playback_sha256,
-         pcm_md5, playback_kind, playback_clipped_samples, source_sample_format, source_bits from public.versions where track_id = '${songId}') v;`,
+         pcm_md5, playback_kind, playback_clipped_samples, source_sample_format, source_bits from public.versions where track_id = '${trackId}') v;`,
     ),
   ) as {
     mime_type: string;
@@ -58,8 +58,8 @@ test("an AIFF uploads with its lossless FLAC copy, and the engineer and the clie
   await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
   await expect(page.getByRole("region", { name: "Mix" })).toContainText("tone-3s.aiff");
 
-  const songId = songIdOf(page.url());
-  const row = playbackRow(songId);
+  const trackId = trackIdOf(page.url());
+  const row = playbackRow(trackId);
   expect(row).toMatchObject({
     mime_type: "audio/aiff",
     playback_kind: "lossless",
@@ -74,7 +74,7 @@ test("an AIFF uploads with its lossless FLAC copy, and the engineer and the clie
   expect(row.pcm_md5).toBe("bbaef5e8989353a36f578ff4fe0be7ef");
 
   // Waveform and loudness from the AIFF itself (the scanner reads big-endian samples).
-  const stored = await adminMixWaveform(songId);
+  const stored = await adminVersionWaveform(trackId);
   expect(stored.duration_ms).toBe(3000);
   expect(stored.peaks).toHaveLength(2000);
   expect(stored.sample_peak_dbfs).toBeCloseTo(-12, 0);
@@ -108,7 +108,7 @@ test("a 32-bit float AIFF is said to play as a 24-bit preview on pick, and its c
   ).toBeVisible();
   await page.getByRole("button", { name: "Add track and upload" }).click();
   await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
-  const row = playbackRow(songIdOf(page.url()));
+  const row = playbackRow(trackIdOf(page.url()));
   expect(row.playback_kind).toBe("preview_24bit");
   expect(row.playback_clipped_samples).toBeGreaterThan(1000); // exact count: unit/playback-copy.spec.ts
   expect(row).toMatchObject({ source_sample_format: "float", source_bits: 32 });
@@ -144,7 +144,7 @@ test("if the encoder can't start, Try again makes the copy again and the upload 
   });
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
-  expect(playbackRow(songIdOf(page.url())).playback_kind).toBe("lossless");
+  expect(playbackRow(trackIdOf(page.url())).playback_kind).toBe("lossless");
   expect(await page.evaluate(() => (window as unknown as { workerTries: number }).workerTries)).toBe(2);
   await playsCopy(page, 3);
 });
@@ -195,8 +195,8 @@ test("deleting an AIFF version deletes its playback copy from storage too", asyn
     forcePathStyle: true,
     credentials: { accessKeyId: "mixdown-dev", secretAccessKey: "mixdown-dev-secret" },
   });
-  const objects = async (songId: string) =>
-    ((await s3.send(new ListObjectsV2Command({ Bucket: "mixdown-local", Prefix: adminSql(`select workspace_id || '/' || id || '/' from public.tracks where id = '${songId}'`) }))).Contents ?? [])
+  const objects = async (trackId: string) =>
+    ((await s3.send(new ListObjectsV2Command({ Bucket: "mixdown-local", Prefix: adminSql(`select workspace_id || '/' || id || '/' from public.tracks where id = '${trackId}'`) }))).Contents ?? [])
       .map((o) => o.Key!.split("/").pop()!.replace(/-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/, "-uuid"))
       .sort();
 
@@ -204,10 +204,10 @@ test("deleting an AIFF version deletes its playback copy from storage too", asyn
   await addTrack(page, "tone-3s.aiff");
   await page.getByRole("button", { name: "Add track and upload" }).click();
   await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
-  const songId = songIdOf(page.url());
+  const trackId = trackIdOf(page.url());
   await uploadNextVersion(page, 2, { name: "mix v2.wav", mimeType: "audio/wav", buffer: wav(3) });
   await expect(page.getByRole("region", { name: "Mix" })).toContainText("mix v2.wav", { timeout: 30_000 });
-  expect(await objects(songId)).toEqual(["v1-uuid.aiff", "v1-uuid.play.flac", "v2-uuid.wav"]);
+  expect(await objects(trackId)).toEqual(["v1-uuid.aiff", "v1-uuid.play.flac", "v2-uuid.wav"]);
 
   // Delete v1 from Manage versions (the deleteVersion Server Action).
   await page.getByRole("button", { name: /^Mix version/ }).click();
@@ -216,5 +216,5 @@ test("deleting an AIFF version deletes its playback copy from storage too", asyn
   await dialog.getByRole("listitem", { name: "v1", exact: true }).getByRole("button", { name: "Delete v1" }).click();
   await dialog.getByRole("button", { name: "Delete v1" }).click();
   await expect(dialog.getByText("Deleted v1.", { exact: true })).toBeVisible();
-  expect(await objects(songId)).toEqual(["v2-uuid.wav"]);
+  expect(await objects(trackId)).toEqual(["v2-uuid.wav"]);
 });

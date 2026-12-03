@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { matchSwitch, outputRms, play, songWith } from "./loudness-helpers";
+import { matchSwitch, outputRms, play, trackWith } from "./loudness-helpers";
 
 // Our own transport (#105 B, the transport row of #226) replaced the browser's audio bar: Play / Pause, the time,
 // volume, and the waveform as the keyboard's seek slider. The phone layout is in listen.phone.spec.ts.
@@ -11,7 +11,7 @@ const seek = (page: Page) => page.getByRole("slider", { name: "Seek" });
 const volume = (page: Page) => page.getByRole("slider", { name: "Volume" });
 
 test("Play / Pause, the time, and the waveform as a keyboard seek slider", async ({ page }) => {
-  await songWith(page, [{ name: "only.wav", dbfs: -6 }]);
+  await trackWith(page, [{ name: "only.wav", dbfs: -6 }]);
   await expect(page.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
   expect(await audio(page).evaluate((a: HTMLAudioElement) => a.controls)).toBe(false); // no browser bar
   await expect(page.getByRole("button", { name: "Previous track" })).toHaveCount(0); // a single
@@ -44,7 +44,7 @@ test("Play / Pause, the time, and the waveform as a keyboard seek slider", async
 });
 
 test("volume: the slider and Mute set the level, remembered after a reload", async ({ page }) => {
-  await songWith(page, [{ name: "only.wav", dbfs: -6 }]);
+  await trackWith(page, [{ name: "only.wav", dbfs: -6 }]);
   await expect(volume(page)).toHaveValue("1");
   await volume(page).fill("0.5");
   await expect.poll(async () => (await state(page)).volume).toBeCloseTo(0.5, 2); // no Web Audio on a single: the element's volume
@@ -59,7 +59,7 @@ test("volume: the slider and Mute set the level, remembered after a reload", asy
 });
 
 test("volume through loudness matching's Web Audio: half the slider, half the output", async ({ page }) => {
-  await songWith(page, [{ name: "quiet.wav", dbfs: -10 }, { name: "loud.wav", dbfs: -2 }]);
+  await trackWith(page, [{ name: "quiet.wav", dbfs: -10 }, { name: "loud.wav", dbfs: -2 }]);
   await expect(matchSwitch(page)).toHaveAttribute("aria-checked", "true");
   await playButton(page).click(); // a press in the player: the gesture that starts Web Audio
   await play(page);

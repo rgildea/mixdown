@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
-import { barClass } from "@/components/mix-upload";
+import { barClass } from "@/components/version-upload";
 import { Popover, cx } from "@/components/ui";
 import { UploadIcon } from "@/components/upload-icon";
 import { MAX_UPLOADS_AT_ONCE } from "@/lib/track-file-rules";

@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { clientPage, wav } from "./share";
-import { newProject, TRACK_URL, songIdOf } from "./projects";
-import { adminAddVersion, adminCreateSong, adminSql, decodeSession, publicAuth } from "./tamper";
+import { newProject, TRACK_URL, trackIdOf } from "./projects";
+import { adminAddVersion, adminCreateTrack, adminSql, decodeSession, publicAuth } from "./tamper";
 import { DEV } from "./users";
 
 // Submit a review (#93, ADR 0020, mockup A): a verdict per track in the client's track sheet, sent once. Comments say
@@ -21,7 +21,7 @@ async function addTrack(page: Page, projectPath: string, title: string) {
   await page.getByLabel("Mix").setInputFiles({ name: `${title}.wav`, mimeType: "audio/wav", buffer: wav(4) });
   await page.getByRole("button", { name: "Add track and upload" }).click();
   await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
-  return songIdOf(page.url());
+  return trackIdOf(page.url());
 }
 
 /** Posts a comment at the playhead on the open track, as a guest who may not have given a name yet. */
@@ -53,7 +53,7 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await signIn(page, DEV);
   const projectPath = await newProject(page, title);
   await addTrack(page, projectPath, a);
-  const songB = await addTrack(page, projectPath, b);
+  const trackB = await addTrack(page, projectPath, b);
   await page.goto(projectPath);
   const panel = page.getByRole("region", { name: "Share with client" });
   await panel.getByRole("button", { name: "Create share link" }).click();
@@ -116,7 +116,7 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await expect(requestsB).toHaveText("J.M. asked for changes in 1 open comment on v1.");
   await expect(requestsB.getByRole("link", { name: "1 open comment" })).toHaveAttribute(
     "href",
-    new RegExp(`^/projects/[0-9a-f-]{36}\\?song=${songB}#comments$`),
+    new RegExp(`^/projects/[0-9a-f-]{36}\\?track=${trackB}#comments$`),
   );
   await requestsB.getByRole("link", { name: "1 open comment" }).click();
   await expect(rowB).toHaveAttribute("aria-current", "true");
@@ -129,7 +129,7 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await page.goto(projectPath);
 
   // A new mix of B puts it back in review.
-  await adminAddVersion(DEV, songB, 2);
+  await adminAddVersion(DEV, trackB, 2);
   await page.reload();
   await expect(sheet(page).getByRole("row", { name: b, exact: true }).getByTestId("track-status")).toHaveText("In review");
   // OPEN CMTS and the change requests follow Make current, which refreshes the page (ADR 0022, #395): a studio comment
@@ -137,7 +137,7 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   // (Posted straight to the database: v2 here has no audio file, so the player never finishes loading it.)
   adminSql(
     `insert into public.comments (track_id, version_id, at_ms, body, author_user_id, author_name)
-     select id, current_version_id, 0, 'Check the bass on v2.', created_by, 'R.G.' from public.tracks where id = '${songB}'`,
+     select id, current_version_id, 0, 'Check the bass on v2.', created_by, 'R.G.' from public.tracks where id = '${trackB}'`,
   );
   await rowB.getByRole("link", { name: b }).click();
   await expect(rowB).toHaveAttribute("aria-current", "true");
@@ -244,9 +244,9 @@ test("a single shows the overall note above its player, without change requests 
   expect(above).toBe(true);
 });
 
-test("tamper: a guest can't submit a review for a song they have no grant on", async ({ page, browser }) => {
-  const shared = await adminCreateSong(DEV, `Shared review ${Date.now()}`);
-  const outside = await adminCreateSong(DEV, `Outside review ${Date.now()}`);
+test("tamper: a guest can't submit a review for a track they have no grant on", async ({ page, browser }) => {
+  const shared = await adminCreateTrack(DEV, `Shared review ${Date.now()}`);
+  const outside = await adminCreateTrack(DEV, `Outside review ${Date.now()}`);
   await signIn(page, DEV);
   await page.goto(`/projects/${shared.project_id}`);
   const panel = page.getByRole("region", { name: "Share with client" });
@@ -263,13 +263,13 @@ test("tamper: a guest can't submit a review for a song they have no grant on", a
   const { auth, anon } = publicAuth();
   const rest = auth.replace(/\/auth\/v1$/, "/rest/v1");
   const headers = { apikey: anon, Authorization: `Bearer ${token}`, "content-type": "application/json" };
-  const submit = (projectId: string, songId: string) =>
+  const submit = (projectId: string, trackId: string) =>
     fetch(`${rest}/rpc/submit_review`, {
       method: "POST",
       headers,
       body: JSON.stringify({
         p_project_id: projectId,
-        p_verdicts: [{ track_id: songId, version_id: crypto.randomUUID(), verdict: "approve" }],
+        p_verdicts: [{ track_id: trackId, version_id: crypto.randomUUID(), verdict: "approve" }],
         p_note: "",
         p_display_name: "Mallory",
       }),
@@ -287,7 +287,7 @@ test("tamper: a guest can't submit a review for a song they have no grant on", a
 });
 
 test("tamper: Request changes needs the caller's comment on that version, or the note (#292)", async ({ page, browser }) => {
-  const shared = await adminCreateSong(DEV, `Reason review ${Date.now()}`);
+  const shared = await adminCreateTrack(DEV, `Reason review ${Date.now()}`);
   await signIn(page, DEV);
   await page.goto(`/projects/${shared.project_id}`);
   const panel = page.getByRole("region", { name: "Share with client" });
@@ -334,7 +334,7 @@ test("tamper: Request changes needs the caller's comment on that version, or the
 
 test("past one API page of comments, all load and the reviewer's own still counts (#292)", async ({ page, browser }) => {
   const title = `Many comments ${Date.now()}`;
-  const shared = await adminCreateSong(DEV, title);
+  const shared = await adminCreateTrack(DEV, title);
   await signIn(page, DEV);
   await page.goto(`/projects/${shared.project_id}`);
   const panel = page.getByRole("region", { name: "Share with client" });

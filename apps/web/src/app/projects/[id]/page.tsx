@@ -8,8 +8,8 @@ import { isUuid } from "@/lib/comment-rules";
 import { neighbourTracks, pickStudioTrack, sortTracks, trackCount, trackHref, trackNumber } from "@/lib/project-rules";
 import { getSessionUser } from "@/lib/auth";
 import { presignPlayback } from "@/lib/r2";
-import { MixCard } from "@/components/mix-card";
-import { getCommenter, getCurrentVersionCommentCounts, getSongComments } from "@/lib/comments";
+import { VersionCard } from "@/components/version-card";
+import { getCommenter, getCurrentVersionCommentCounts, getTrackComments } from "@/lib/comments";
 import { StudioSheet } from "./studio-sheet";
 import { TrackTitle } from "./track-title";
 import { ManageVersionsDialog } from "./manage-versions";
@@ -34,15 +34,15 @@ import { DropNotices, NewTracksSlot, ProjectDrop } from "./project-drop";
 // A project and its tracks (#199), reworked around one player (#246, mockup A): the selected track's player, the track
 // sheet beneath it (Upload vN and ⋯ on every row; its last row the review notes, #290), then that track's comments,
 // sharing and Delete.
-// `?song=<id>` selects a track, `?v=N` a version of it (#87) and `?t=` a start time (#93); the old song page redirects
+// `?track=<id>` selects a track, `?v=N` a version of it (#87) and `?t=` a start time (#93); the old track page redirects
 // here. Add track stays the page's one primary action. Studio members only: scoped to the user's own workspace, not
-// just RLS, because a song guest can read a project too (ADR 0017); a foreign project is simply not found.
+// just RLS, because a track guest can read a project too (ADR 0017); a foreign project is simply not found.
 /** How many reviews the page lists (#290); the full record is #235. */
 const REVIEWS_SHOWN = 50;
 
 export default async function ProjectPage({ params, searchParams }: PageProps<"/projects/[id]">) {
   const { id } = await params;
-  const { song: songParam, v, t: at } = await searchParams;
+  const { track: trackParam, v, t: at } = await searchParams;
   if (!isUuid(id)) notFound();
 
   const workspace = await getCurrentWorkspace();
@@ -123,23 +123,23 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const approved = approvedCount(tracks.map((t) => statusOf.get(t.id) ?? trackStatus(undefined)));
   const titleOf = new Map(tracks.map((t) => [t.id, t.title]));
 
-  // The selected track (#246): `?song=<id>`, any track of this project, even one with no mix yet; else the first with one.
+  // The selected track (#246): `?track=<id>`, any track of this project, even one with no mix yet; else the first with one.
   const open = pickStudioTrack(
     tracks.map((t) => ({ id: t.id, playable: t.versions.length > 0 })),
-    songParam,
+    trackParam,
   );
-  const song = open === -1 ? null : tracks[open];
+  const track = open === -1 ? null : tracks[open];
   const album = tracks.length > 1;
   // The player's Previous / Next (#105): the nearest tracks with a mix, on an album.
   const near = neighbourTracks(tracks.map((t) => ({ playable: t.versions.length > 0 })), open);
   const trackLink = (i: number | null) => (i === null ? null : { title: tracks[i].title, href: trackHref(project.id, tracks[i].id) });
   // `?v=N` opens that version (#87), else the track's current version (#90).
-  const mix = song ? pickVersion(song.versions, v, song.current_version_id) : null;
-  const current = song ? currentVersion(song.versions, song.current_version_id) : null;
+  const version = track ? pickVersion(track.versions, v, track.current_version_id) : null;
+  const current = track ? currentVersion(track.versions, track.current_version_id) : null;
   // A fresh 1-hour signed URL on every request (ADR 0003): reloading restores playback.
-  const [audioUrl, songComments, user] = await Promise.all([
-    mix ? presignPlayback(playbackObjectKey(mix)) : null,
-    song && mix ? getSongComments(song.id) : {},
+  const [audioUrl, trackComments, user] = await Promise.all([
+    version ? presignPlayback(playbackObjectKey(version)) : null,
+    track && version ? getTrackComments(track.id) : {},
     getSessionUser(),
   ]);
   // Tracks a recorded review can cover (#178): those with a current version.
@@ -170,7 +170,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       changes: titles("request_changes"),
     };
   });
-  const actionsFor = (t: (typeof tracks)[number]): Omit<TrackActionsProps, "projectId" | "songId" | "title"> => ({
+  const actionsFor = (t: (typeof tracks)[number]): Omit<TrackActionsProps, "projectId" | "trackId" | "title"> => ({
     nextVersion: t.next_version_number,
     versionCount: t.versions.length,
     commentCount: comments(t),
@@ -223,8 +223,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     />
   ) : null;
   // A single has no sheet: its status and change requests go above the player, its actions into the player (mockup A).
-  const singleStatus = !album && song ? (statusOf.get(song.id) ?? trackStatus(undefined)) : null;
-  const singleRequests = !album && song ? (requestsOf.get(song.id) ?? []) : [];
+  const singleStatus = !album && track ? (statusOf.get(track.id) ?? trackStatus(undefined)) : null;
+  const singleRequests = !album && track ? (requestsOf.get(track.id) ?? []) : [];
 
   return (
     <main className="flex flex-col gap-6">
@@ -270,12 +270,12 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             </div>
           </div>
 
-          {song && (album || song.title !== project.title || (singleStatus && singleStatus.kind !== "none")) && (
+          {track && (album || track.title !== project.title || (singleStatus && singleStatus.kind !== "none")) && (
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <div className="min-w-0 text-heading font-semibold">
                 <TrackTitle
-                  songId={song.id}
-                  title={song.title}
+                  trackId={track.id}
+                  title={track.title}
                   heading
                   prefix={
                     album && <span className="mr-2.5 shrink-0 font-mono font-medium text-subtle">{trackNumber(open)}</span>
@@ -292,22 +292,22 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                     <span className="flex flex-wrap items-center gap-1.5" data-testid="track-status">
                       <StatusCell status={singleStatus} />
                     </span>
-                    {withdrawnOf(song)}
+                    {withdrawnOf(track)}
                   </span>
                 )
               )}
             </div>
           )}
           {/* A single has no sheet: its change requests and the review notes share one block above the player (#290, mockup C). */}
-          {song && !album && (singleRequests.length > 0 || reviews.length > 0) && (
+          {track && !album && (singleRequests.length > 0 || reviews.length > 0) && (
             <div className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4">
               {singleRequests.length > 0 && (
                 <ChangeRequests
                   projectId={project.id}
-                  songId={song.id}
+                  trackId={track.id}
                   versionNumber={current?.version_number ?? null}
                   requests={singleRequests}
-                  open={openOf.get(song.id) ?? 0}
+                  open={openOf.get(track.id) ?? 0}
                 />
               )}
               {singleRequests.length > 0 && reviews.length > 0 && <hr className="border-line" />}
@@ -315,28 +315,28 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             </div>
           )}
 
-          {!song ? (
+          {!track ? (
             <section aria-label="Tracks" className="flex flex-col gap-1 rounded-card border border-dashed border-line-strong p-4">
               <h2 className="font-medium">No tracks yet</h2>
               <p className="text-sm text-subtle">Add the first track, or delete the project.</p>
             </section>
-          ) : mix && audioUrl ? (
-            <MixCard
+          ) : version && audioUrl ? (
+            <VersionCard
               // Another track starts a fresh player and composer.
-              key={song.id}
-              songId={song.id}
-              versions={song.versions}
-              initialVersionId={mix.id}
-              currentVersionId={current?.id ?? mix.id}
+              key={track.id}
+              trackId={track.id}
+              versions={track.versions}
+              initialVersionId={version.id}
+              currentVersionId={current?.id ?? version.id}
               canSetCurrent={true}
               audioUrl={audioUrl}
-              comments={songComments}
+              comments={trackComments}
               commenter={await getCommenter(user)}
               postVariant="secondary"
               between={sheet}
-              actions={album ? undefined : <TrackActionsBar projectId={project.id} songId={song.id} title={song.title} {...actionsFor(song)} />}
+              actions={album ? undefined : <TrackActionsBar projectId={project.id} trackId={track.id} title={track.title} {...actionsFor(track)} />}
               startMs={startAt(at)} // `?t=81` opens at 1:21: times in a change request link here (#93)
-              nowPlaying={{ title: song.title, artist: project.artist || project.title, album: project.title }}
+              nowPlaying={{ title: track.title, artist: project.artist || project.title, album: project.title }}
               tracks={album ? { prev: trackLink(near.prev), next: trackLink(near.next) } : undefined}
             />
           ) : (
@@ -349,10 +349,10 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                   <div className="flex flex-col gap-1">
                     <h2 className="font-medium">No mix uploaded yet</h2>
                     <p className="text-sm text-subtle">
-                      Upload the first mix for {song.title}. Your client hears it as soon as it finishes.
+                      Upload the first mix for {track.title}. Your client hears it as soon as it finishes.
                     </p>
                   </div>
-                  <TrackActionsBar projectId={project.id} songId={song.id} title={song.title} {...actionsFor(song)} />
+                  <TrackActionsBar projectId={project.id} trackId={track.id} title={track.title} {...actionsFor(track)} />
                 </div>
               </section>
               {sheet}
@@ -369,7 +369,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
 
           {/* Outside the player and the sheet, which remount when the newest version is deleted (#138). */}
           {tracks.map((t) =>
-            t.versions.length > 0 ? <ManageVersionsDialog key={t.id} songId={t.id} title={t.title} {...managedVersions(t)} /> : null,
+            t.versions.length > 0 ? <ManageVersionsDialog key={t.id} trackId={t.id} title={t.title} {...managedVersions(t)} /> : null,
           )}
 
           <SharePanel

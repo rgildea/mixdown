@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { clientPage } from "./share";
-import { adminCreateSong, adminSql, decodeSession, publicAuth } from "./tamper";
+import { adminCreateTrack, adminSql, decodeSession, publicAuth } from "./tamper";
 import { DEV2 } from "./users";
 
 // The studio name clients see (#80, mockup A): the owner sets it on Profile; clients see "From <studio>" above the
@@ -29,8 +29,8 @@ test("the owner names the studio, and clients see it on the link and the review 
     await page.reload();
     await expect(page.getByLabel("Studio name")).toHaveValue(studio); // trimmed and kept
 
-    const song = await adminCreateSong(DEV2, title);
-    await page.goto(`/projects/${song.project_id}`);
+    const track = await adminCreateTrack(DEV2, title);
+    await page.goto(`/projects/${track.project_id}`);
     const panel = page.getByRole("region", { name: "Share with client" });
     await panel.getByRole("button", { name: "Create share link" }).click();
     const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
@@ -81,11 +81,11 @@ test("the owner names the studio, and clients see it on the link and the review 
 test("an unnamed studio shows clients no studio line", async ({ page }) => {
   // A new studio starts unnamed (#80: the old generated name came from the email). The studio's own preview of the
   // review page is what a client sees.
-  const song = await adminCreateSong(DEV2, `Unnamed ${Date.now()}`);
+  const track = await adminCreateTrack(DEV2, `Unnamed ${Date.now()}`);
   await signIn(page, DEV2);
   await page.goto("/profile");
   await expect(page.getByLabel("Studio name")).toHaveValue("");
-  await page.goto(`/review/${song.project_id}`);
+  await page.goto(`/review/${track.project_id}`);
   await expect(page.getByRole("heading", { name: /^Unnamed / })).toBeVisible();
   await expect(page.getByText(/^From /)).toHaveCount(0);
 });

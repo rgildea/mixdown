@@ -31,7 +31,7 @@ import {
 import { submitReview, withdrawApproval } from "@/app/review-actions";
 import { StatusCell, WithdrawnLine } from "@/components/review-status";
 import { VerdictToggle } from "@/components/verdict-toggle";
-import { COMPOSER_ATTR } from "@/components/mix-review";
+import { COMPOSER_ATTR } from "@/components/version-review";
 import { VersionEmailCard, VersionEmailPrompt, type VersionEmailState } from "./version-emails";
 
 export type ReviewTrack = {
@@ -167,7 +167,7 @@ export function ReviewSheet({
   studio: string | null;
   /** Comments off for the link (#230): reasons point at the note only. */
   commentsOff?: boolean;
-  /** The reviewer's own comments on each track's current version (#292), by song id; fresh after each comment (ADR 0022). */
+  /** The reviewer's own comments on each track's current version (#292), by track id; fresh after each comment (ADR 0022). */
   myComments: Record<string, number>;
   /** False for a studio member previewing the client view: they see status, and review only through #178. */
   canReview: boolean;
@@ -234,7 +234,7 @@ export function ReviewSheet({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const ids = { note: useId(), noteHint: useId(), title: useId(), name: useId(), reason: useId() };
-  const reasonId = (songId: string) => `${ids.reason}-${songId}`;
+  const reasonId = (trackId: string) => `${ids.reason}-${trackId}`;
 
   const counts = reviewCounts(reviewable, picks);
   const chosen = tracks.filter((t) => picks[t.id]);
@@ -251,7 +251,7 @@ export function ReviewSheet({
 
   function submit() {
     setError(null);
-    const gaps = requestsWithoutReason(chosen.map((t) => ({ songId: t.id, verdict: picks[t.id]! })), myComments, draft.note);
+    const gaps = requestsWithoutReason(chosen.map((t) => ({ trackId: t.id, verdict: picks[t.id]! })), myComments, draft.note);
     setMissing(new Set(gaps));
     if (gaps.length) {
       // Say it where it's heard: the comment box when the open track is one of them, else the note to the studio.
@@ -275,7 +275,7 @@ export function ReviewSheet({
       try {
         const body = await submitReview(projectId, {
           verdicts: chosen.map((t) => ({
-            songId: t.id,
+            trackId: t.id,
             versionId: draft.picks[t.id].versionId,
             verdict: picks[t.id],
           })),
@@ -291,10 +291,10 @@ export function ReviewSheet({
         }
         setError(body.error);
         if (body.unexplained?.length) setMissing(new Set(body.unexplained));
-        if (body.staleSongId) {
+        if (body.staleTrackId) {
           setStale(true);
           const next = { ...picks };
-          delete next[body.staleSongId];
+          delete next[body.staleTrackId];
           setPicks(next);
         }
       } catch {
@@ -423,7 +423,7 @@ export function ReviewSheet({
                     <span className="block truncate font-medium">{t.title}</span>
                   ) : playable ? (
                     <Link
-                      href={`/review/${projectId}?song=${t.id}`}
+                      href={`/review/${projectId}?track=${t.id}`}
                       className="block truncate font-medium underline decoration-line-strong underline-offset-4 hover:decoration-line-active"
                     >
                       {t.title}

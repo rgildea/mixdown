@@ -4,9 +4,9 @@ import { closeSync, createReadStream, ftruncateSync, mkdirSync, openSync, writeS
 import path from "node:path";
 import { signIn } from "./mailpit";
 import { wavHeader } from "./share";
-import { adminMixSha256, adminMixWaveform } from "./tamper";
+import { adminVersionSha256, adminVersionWaveform } from "./tamper";
 import { DEV } from "./users";
-import { openAddTrack, TRACK_URL, songIdOf } from "./projects";
+import { openAddTrack, TRACK_URL, trackIdOf } from "./projects";
 
 // The main-thread budget below is a timing measurement, so it runs alone in the "serial" project
 // (playwright.config.ts), away from other workers' browsers (#163). Runner noise remains; see the budget (#173).
@@ -57,12 +57,12 @@ test("a 300 MB WAV is scanned and hashed (#170) without freezing the tab", async
   // The slice size itself (a mid-sized regression this budget would miss) is pinned in unit/scan-audio.spec.ts.
   expect(maxGap).toBeLessThan(750);
 
-  const songId = songIdOf(page.url());
-  const stored = await adminMixWaveform(songId);
+  const trackId = trackIdOf(page.url());
+  const stored = await adminVersionWaveform(trackId);
   expect(stored.duration_ms).toBe(Math.round((dataBytes / 6 / 48000) * 1000));
   expect(stored.peaks).toHaveLength(2000);
   const hash = createHash("sha256");
   for await (const chunk of createReadStream(big)) hash.update(chunk as Buffer);
-  expect(await adminMixSha256(songId)).toEqual([{ version_number: 1, sha256: hash.digest("hex") }]);
+  expect(await adminVersionSha256(trackId)).toEqual([{ version_number: 1, sha256: hash.digest("hex") }]);
   await expect(page.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
 });

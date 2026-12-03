@@ -37,7 +37,7 @@ export function RecordReview({
   clientName,
   myComments,
 }: {
-  /** This member's own comments on each track's current version (#292), by song id; fresh after each comment. */
+  /** This member's own comments on each track's current version (#292), by track id; fresh after each comment. */
   myComments: Record<string, number>;
   projectId: string;
   /** Tracks with a mix, at their current version. */
@@ -63,7 +63,7 @@ export function RecordReview({
 
   const chosen = tracks.filter((t) => picks[t.id]);
   const verdicts = chosen.map((t) => ({
-    songId: t.id,
+    trackId: t.id,
     versionId: t.versionId,
     verdict: picks[t.id]!,
   }));

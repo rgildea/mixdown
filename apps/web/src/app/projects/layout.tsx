@@ -5,7 +5,7 @@ import { UploadsIndicator } from "./upload-progress";
 
 // Shows the user and redirects signed-out visitors, and holds every project's uploads (#365, ADR 0022): they keep going
 // while the engineer moves between projects and the Projects page, with progress in the header (UploadsIndicator).
-// Layouts don't protect pages (see the songs layout): every page here calls getCurrentWorkspace() itself.
+// Layouts don't protect pages (they render in parallel and don't re-run on client navigation): every page here calls getCurrentWorkspace() itself.
 export default async function ProjectsLayout({ children }: LayoutProps<"/projects">) {
   const user = await getCurrentUser();
   return (

@@ -12,7 +12,7 @@ import {
   openComments,
   reasonMissing,
   requestsWithoutReason,
-  songIds,
+  trackIds,
   startAt,
   hasDraft,
   nameList,
@@ -41,8 +41,8 @@ const V2 = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 
 test("parseReview: verdicts, trimmed note and name", () => {
   expect(
-    parseReview({ verdicts: [{ songId: S1, versionId: V1, verdict: "approve" }], note: "  ", name: " J.M. " }),
-  ).toEqual({ ok: true, value: { verdicts: [{ songId: S1, versionId: V1, verdict: "approve" }], note: null, name: "J.M." } });
+    parseReview({ verdicts: [{ trackId: S1, versionId: V1, verdict: "approve" }], note: "  ", name: " J.M. " }),
+  ).toEqual({ ok: true, value: { verdicts: [{ trackId: S1, versionId: V1, verdict: "approve" }], note: null, name: "J.M." } });
   expect(parseReview({ verdicts: [], note: " Just a note ", name: "J" })).toEqual({
     ok: true,
     value: { verdicts: [], note: "Just a note", name: "J" },
@@ -50,11 +50,11 @@ test("parseReview: verdicts, trimmed note and name", () => {
 });
 
 test("parseReview: refuses bad input", () => {
-  const ok = { songId: S1, versionId: V1, verdict: "approve" };
+  const ok = { trackId: S1, versionId: V1, verdict: "approve" };
   expect(parseReview(null).ok).toBe(false);
   expect(parseReview({ verdicts: "x", name: "J" }).ok).toBe(false);
   expect(parseReview({ verdicts: [{ ...ok, verdict: "love it" }], name: "J" }).ok).toBe(false);
-  expect(parseReview({ verdicts: [{ ...ok, songId: "nope" }], name: "J" }).ok).toBe(false);
+  expect(parseReview({ verdicts: [{ ...ok, trackId: "nope" }], name: "J" }).ok).toBe(false);
   expect(parseReview({ verdicts: [{ ...ok, versionId: 7 }], name: "J" }).ok).toBe(false);
   expect(parseReview({ verdicts: [ok, { ...ok, versionId: V2 }], name: "J" })).toEqual({ ok: false, error: "Invalid review." });
   expect(parseReview({ verdicts: [ok], name: "  " })).toEqual({ ok: false, error: "Enter your name." });
@@ -70,8 +70,8 @@ test("parseReview: a note on a verdict is dropped; track notes are gone (#292)",
   expect(
     parseReview({
       verdicts: [
-        { songId: S1, versionId: V1, verdict: "request_changes", note: " Vocal at 1:21 " },
-        { songId: S2, versionId: V2, verdict: "approve", note: "ignored" },
+        { trackId: S1, versionId: V1, verdict: "request_changes", note: " Vocal at 1:21 " },
+        { trackId: S2, versionId: V2, verdict: "approve", note: "ignored" },
       ],
       name: "J",
     }),
@@ -79,8 +79,8 @@ test("parseReview: a note on a verdict is dropped; track notes are gone (#292)",
     ok: true,
     value: {
       verdicts: [
-        { songId: S1, versionId: V1, verdict: "request_changes" },
-        { songId: S2, versionId: V2, verdict: "approve" },
+        { trackId: S1, versionId: V1, verdict: "request_changes" },
+        { trackId: S2, versionId: V2, verdict: "approve" },
       ],
       note: null,
       name: "J",
@@ -97,17 +97,17 @@ test("reviewNoteError: only an empty review; the overall note is optional", () =
 
 test("requestsWithoutReason: change requests with no comment from the reviewer, unless the note says why (#292)", () => {
   const verdicts = [
-    { songId: "a", verdict: "request_changes" as const },
-    { songId: "b", verdict: "request_changes" as const },
-    { songId: "c", verdict: "approve" as const },
-    { songId: "d", verdict: "request_changes" as const },
+    { trackId: "a", verdict: "request_changes" as const },
+    { trackId: "b", verdict: "request_changes" as const },
+    { trackId: "c", verdict: "approve" as const },
+    { trackId: "d", verdict: "request_changes" as const },
   ];
   expect(requestsWithoutReason(verdicts, { b: 2, c: 0, d: 0 }, "")).toEqual(["a", "d"]);
   // Any text in the overall note is the reason for all of them; whitespace isn't.
   expect(requestsWithoutReason(verdicts, {}, " Bass too loud ")).toEqual([]);
   expect(requestsWithoutReason(verdicts, {}, " \n ")).toEqual(["a", "b", "d"]);
   // An approval never needs one.
-  expect(requestsWithoutReason([{ songId: "c", verdict: "approve" }], {}, "")).toEqual([]);
+  expect(requestsWithoutReason([{ trackId: "c", verdict: "approve" }], {}, "")).toEqual([]);
   expect(requestsWithoutReason([], {}, "")).toEqual([]);
 });
 
@@ -126,13 +126,13 @@ test("reasonMissing with comments off points at the note only (#230)", () => {
   expect(reasonMissing("Overpass", false)).toBe(reasonMissing("Overpass"));
 });
 
-test("songIds: the song ids in a refusal's detail, else undefined", () => {
-  expect(songIds(`${S1},${S2}`)).toEqual([S1, S2]);
-  expect(songIds(S1)).toEqual([S1]);
-  expect(songIds("")).toBeUndefined();
-  expect(songIds(null)).toBeUndefined();
-  expect(songIds(undefined)).toBeUndefined();
-  expect(songIds(`${S1},nope`)).toBeUndefined();
+test("trackIds: the track ids in a refusal's detail, else undefined", () => {
+  expect(trackIds(`${S1},${S2}`)).toEqual([S1, S2]);
+  expect(trackIds(S1)).toEqual([S1]);
+  expect(trackIds("")).toBeUndefined();
+  expect(trackIds(null)).toBeUndefined();
+  expect(trackIds(undefined)).toBeUndefined();
+  expect(trackIds(`${S1},nope`)).toBeUndefined();
 });
 
 test("reviewCounts, reviewSummary and approveAll", () => {
@@ -264,10 +264,10 @@ test("trackStatus: who recorded it for the client (#178)", () => {
 });
 
 test("parseRecordedReview: the client's review plus how it arrived (#178)", () => {
-  const verdicts = [{ songId: S1, versionId: V1, verdict: "approve" }];
+  const verdicts = [{ trackId: S1, versionId: V1, verdict: "approve" }];
   expect(parseRecordedReview({ verdicts, note: " Great ", clientName: " J.M. ", arrivedVia: "email" })).toEqual({
     ok: true,
-    value: { verdicts: [{ songId: S1, versionId: V1, verdict: "approve" }], note: "Great", name: "J.M.", arrivedVia: "email" },
+    value: { verdicts: [{ trackId: S1, versionId: V1, verdict: "approve" }], note: "Great", name: "J.M.", arrivedVia: "email" },
   });
   expect(parseRecordedReview({ verdicts, clientName: "J.M." })).toMatchObject({ ok: true, value: { arrivedVia: null, note: null } });
   expect(parseRecordedReview({ verdicts, clientName: "J.M.", arrivedVia: null })).toMatchObject({ ok: true });
@@ -406,9 +406,9 @@ test("recordSummary: changes requested, in review with or without history, no mi
 
 test("recordTracks: project order and numbers; tracks with no mix and no reviews are left out", () => {
   const tracks = [
-    { id: S1, title: "Headlights", hasMix: true },
-    { id: "33333333-3333-4333-8333-333333333333", title: "Empty", hasMix: false },
-    { id: S2, title: "Overpass", hasMix: true },
+    { id: S1, title: "Headlights", hasVersion: true },
+    { id: "33333333-3333-4333-8333-333333333333", title: "Empty", hasVersion: false },
+    { id: S2, title: "Overpass", hasVersion: true },
   ];
   const r1 = rec({ track_id: S2, action: "request_changes" });
   const out = recordTracks(tracks, [row({ track_id: S2, requested_by: ["D.K."] }), row({})], [r1]);

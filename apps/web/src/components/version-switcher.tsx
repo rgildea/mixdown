@@ -21,7 +21,7 @@ export type VersionOption = {
  * every version in the saved order (#248), each with its number, name and upload date; the studio also sees the file
  * name, small in mono. The selected one carries a check; the keyboard
  * highlight is the `accent-surface` tint. Keyboard: ↓/↑ (or Enter/Space, as a button) open it, ↑↓/Home/End move,
- * Enter/Space pick, Esc closes; focus goes back to the trigger. Many versions scroll inside the menu. The song's
+ * Enter/Space pick, Esc closes; focus goes back to the trigger. Many versions scroll inside the menu. The track's
  * current version (#90) carries a "Current" tag, in the trigger and in the list. The studio gets "Manage versions…"
  * under the list (#138).
  */
@@ -34,7 +34,7 @@ export function VersionSwitcher({
 }: {
   versions: readonly VersionOption[];
   value: string;
-  /** The song's current version (#90), tagged "Current". */
+  /** The track's current version (#90), tagged "Current". */
   currentId: string;
   onChange: (id: string) => void;
   /** The studio's "Manage versions…" at the bottom of the menu (#138); clients don't get it. */
@@ -222,7 +222,7 @@ export function VersionSwitcher({
   );
 }
 
-/** The amber "Current" tag on a song's current version (#90): the accent badge look. */
+/** The amber "Current" tag on a track's current version (#90): the accent badge look. */
 export function CurrentTag() {
   return (
     <span className="shrink-0 rounded-control bg-accent-surface px-1.5 py-px text-xs font-medium leading-4 text-accent-text ring-1 ring-accent-line ring-inset">

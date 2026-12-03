@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { DeleteObjectCommand, ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
 import { clientPage, engineerShares } from "./share";
-import { songIdOf } from "./projects";
+import { trackIdOf } from "./projects";
 
 // When a version can't play (#38, mockup 38-a): the message sits in the waveform well over faded bars, play and seek
 // are off, and Try again shows only where a retry can help. Telling a missing file from a format the browser can't
@@ -14,13 +14,13 @@ const s3 = new S3Client({
   credentials: { accessKeyId: "mixdown-dev", secretAccessKey: "mixdown-dev-secret" },
 });
 
-/** Deletes a song's audio from storage (RustFS locally), as if it had been lost. */
-async function deleteSongAudio(songId: string) {
+/** Deletes a track's audio from storage (RustFS locally), as if it had been lost. */
+async function deleteTrackAudio(trackId: string) {
   const keys: string[] = [];
   let token: string | undefined;
   do {
     const page = await s3.send(new ListObjectsV2Command({ Bucket: "mixdown-local", ContinuationToken: token }));
-    for (const o of page.Contents ?? []) if (o.Key?.includes(`/${songId}/`)) keys.push(o.Key);
+    for (const o of page.Contents ?? []) if (o.Key?.includes(`/${trackId}/`)) keys.push(o.Key);
     token = page.IsTruncated ? page.NextContinuationToken : undefined;
   } while (token);
   expect(keys.length).toBeGreaterThan(0);
@@ -44,8 +44,8 @@ test("a version whose file is missing from storage tells the client who can fix 
   page,
   browser,
 }) => {
-  const { songUrl, sharePath } = await engineerShares(page, `Missing ${Date.now()}`);
-  await deleteSongAudio(songIdOf(songUrl));
+  const { trackUrl, sharePath } = await engineerShares(page, `Missing ${Date.now()}`);
+  await deleteTrackAudio(trackIdOf(trackUrl));
 
   const { ctx, client } = await clientOpens(browser, sharePath);
   const problem = problemOf(client);
@@ -93,14 +93,14 @@ test("a first load whose fresh URL can't be signed offers Try again, which plays
     // The page's own URL is refused (as if it expired), and signing a fresh one fails.
     let refused = false;
     await p.route(storage, (route) => (refused ? route.continue() : ((refused = true), route.fulfill({ status: 403, body: "expired" }))));
-    await p.route("**/api/mixes/*/playback*", (route) => route.fulfill({ status: 500, body: "{}" }));
+    await p.route("**/api/versions/*/playback*", (route) => route.fulfill({ status: 500, body: "{}" }));
   });
   client.on("framenavigated", (f) => f === client.mainFrame() && navigations++);
   const problem = problemOf(client);
   await expect(problem).toContainText("Couldn't load v1.");
   await expect(problem).toContainText("Check your connection, then try again.");
 
-  await client.unroute("**/api/mixes/*/playback*");
+  await client.unroute("**/api/versions/*/playback*");
   await problem.getByRole("button", { name: "Try again" }).click();
   await expect(problem).toHaveCount(0);
   await expect.poll(() => client.locator("audio").evaluate((a: HTMLAudioElement) => a.duration)).toBeCloseTo(6, 0);

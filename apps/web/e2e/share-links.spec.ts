@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { signIn } from "./mailpit";
-import { adminCreateSong } from "./tamper";
+import { adminCreateTrack } from "./tamper";
 import { DEV } from "./users";
 import { clientPage } from "./share";
 
@@ -8,8 +8,8 @@ import { clientPage } from "./share";
 test("create, copy, re-copy after reload, revoke, and recreate a share link", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await signIn(page, DEV);
-  const song = await adminCreateSong(DEV, `Shared ${Date.now()}`);
-  await page.goto(`/projects/${song.project_id}`); // the link lives on the project page (#20)
+  const track = await adminCreateTrack(DEV, `Shared ${Date.now()}`);
+  await page.goto(`/projects/${track.project_id}`); // the link lives on the project page (#20)
 
   const panel = page.getByRole("region", { name: "Share with client" });
   await panel.getByRole("button", { name: "Create share link" }).click();
@@ -35,8 +35,8 @@ test("create, copy, re-copy after reload, revoke, and recreate a share link", as
 
 test("cancelling the revoke confirmation keeps the link", async ({ page }) => {
   await signIn(page, DEV);
-  const song = await adminCreateSong(DEV, `Keep ${Date.now()}`);
-  await page.goto(`/projects/${song.project_id}`); // the link lives on the project page (#20)
+  const track = await adminCreateTrack(DEV, `Keep ${Date.now()}`);
+  await page.goto(`/projects/${track.project_id}`); // the link lives on the project page (#20)
   const panel = page.getByRole("region", { name: "Share with client" });
   await panel.getByRole("button", { name: "Create share link" }).click();
   const url = await panel.getByLabel("Share link").inputValue();
@@ -49,8 +49,8 @@ test("cancelling the revoke confirmation keeps the link", async ({ page }) => {
 
 test("Revoke on a stale card revokes only the link it shows, never a newer one (#380)", async ({ page, context, browser }) => {
   await signIn(page, DEV);
-  const song = await adminCreateSong(DEV, `Stale revoke ${Date.now()}`);
-  const projectUrl = `/projects/${song.project_id}`;
+  const track = await adminCreateTrack(DEV, `Stale revoke ${Date.now()}`);
+  const projectUrl = `/projects/${track.project_id}`;
   await page.goto(projectUrl);
   const panel = page.getByRole("region", { name: "Share with client" });
   await panel.getByRole("button", { name: "Create share link" }).click();

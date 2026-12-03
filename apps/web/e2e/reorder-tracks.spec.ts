@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { clientPage, engineerShares } from "./share";
-import { adminProjectSongs, adminSql, captureAction, expectOriginRefused, replayAction } from "./tamper";
+import { adminProjectTracks, adminSql, captureAction, expectOriginRefused, replayAction } from "./tamper";
 import { DEV2 } from "./users";
 
 // Reorder the tracks of a project (#261, ADR 0016): a drag handle on every row (no mode) lifts the row and leaves an
@@ -38,7 +38,7 @@ async function nudge(page: Page, track: string, from: number, by: -1 | 1) {
   await expect(page.getByText(`${track}: 0${from + by} of 03.`, { exact: true })).toBeAttached();
   await page.keyboard.press("Space");
 }
-const dbOrder = async (projectId: string) => (await adminProjectSongs(projectId)).map((s) => s.title);
+const dbOrder = async (projectId: string) => (await adminProjectTracks(projectId)).map((s) => s.title);
 
 /** A project with tracks Opener (with a mix and a share link), Middle and Closer (no mix yet). */
 async function threeTracks(page: Page) {
@@ -189,13 +189,13 @@ test.describe("on a phone", () => {
 
 test("a client, another studio, a cross-origin request and a stale list can't reorder", async ({ page, browser }) => {
   const { projectId, sharePath } = await threeTracks(page);
-  const ids = (await adminProjectSongs(projectId)).map((s) => s.id);
+  const ids = (await adminProjectTracks(projectId)).map((s) => s.id);
   const reversed = [...ids].reverse();
   // The owner's drop, captured (never sent), to replay with other sessions and lists.
   const call = await captureAction(page, () => nudge(page, "Closer", 3, -1));
   await page.reload();
-  const put = async (p: Page, songIds: string[]) => {
-    const r = (await replayAction(p.request, call, [{ projectId, songIds }])) as { ok: boolean; error?: string };
+  const put = async (p: Page, trackIds: string[]) => {
+    const r = (await replayAction(p.request, call, [{ projectId, trackIds }])) as { ok: boolean; error?: string };
     return r.ok ? "ok" : r.error;
   };
 
@@ -211,7 +211,7 @@ test("a client, another studio, a cross-origin request and a stale list can't re
   await signIn(other, DEV2);
   expect(await put(other, reversed)).toBe("You can't reorder this project's tracks.");
 
-  await expectOriginRefused(page.request, call, [{ projectId, songIds: reversed }]);
+  await expectOriginRefused(page.request, call, [{ projectId, trackIds: reversed }]);
   // A list missing a track (a page loaded before a track was added) is refused.
   expect(await put(page, reversed.slice(1))).toBe("The track list changed. Reload and try again.");
   expect(await put(page, ["nope"])).toBe("Invalid request.");

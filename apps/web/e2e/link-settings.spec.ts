@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { clientPage, createProjectLink, engineerShares, revokeProjectLink } from "./share";
-import { songIdOf } from "./projects";
+import { trackIdOf } from "./projects";
 import { commentActionCalls, recordActions, replayAction } from "./tamper";
 
 // The review link's settings (#230, mockup A): a message to the client and a Comments switch in the share card. The
@@ -71,7 +71,7 @@ test("comments off: the client's composer is a line, earlier comments are read o
   page,
   browser,
 }) => {
-  const { songUrl, sharePath } = await engineerShares(page, `Comments off ${Date.now()}`);
+  const { trackUrl, sharePath } = await engineerShares(page, `Comments off ${Date.now()}`);
   const { ctx, page: client } = await clientPage(browser);
   await openAsClient(client, sharePath);
 
@@ -109,7 +109,7 @@ test("comments off: the client's composer is a line, earlier comments are read o
   // A tampering browser: posting, editing and deleting are refused by the database.
   const versionId = (await client.getByRole("region", { name: "Mix" }).getAttribute("data-version-id"))!;
   const res = await replayAction(client.request, postCall, [
-    { songId: songIdOf(songUrl), versionId, atMs: null, body: "Sneaky", authorName: "C.S." },
+    { trackId: trackIdOf(trackUrl), versionId, atMs: null, body: "Sneaky", authorName: "C.S." },
   ]);
   expect(res).toEqual({ ok: false, error: "Comments are off for this link. To ask for changes, use the note in your review." });
   const edit = await replayAction(client.request, change, [{ commentId, action: "edit", body: "Changed" }]);
@@ -121,7 +121,7 @@ test("comments off: the client's composer is a line, earlier comments are read o
   await expect(mine).toContainText("Intro feels long");
 
   // The studio still comments, and the client sees it.
-  await page.goto(songUrl);
+  await page.goto(trackUrl);
   await page.getByLabel("Comment", { exact: true }).focus();
   await expect(page.getByTestId("draft-time")).toBeVisible(); // the draft is open, so the name field is decided
   if (await page.getByLabel("Your name").isVisible()) await page.getByLabel("Your name").fill("R.G.");

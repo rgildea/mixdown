@@ -2573,6 +2573,20 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
   mix. It fails with `tracks` renamed back. An index keeps the column names it was built with (`song_id`), which
   nothing reads, so index columns are left out of the guard.
 
+## #352 One vocabulary, PR 2: code and URLs (Sprint 10, 2026-12-03)
+- **Asked:** continue #352 after PR 1 (#452) merged; #417 (old `/songs` and `/listen` redirects) folded in.
+- **Done:** identifiers renamed with a TypeScript-aware script (identifier tokens only, so string literals, JSX text
+  and UI copy stay as they were); files follow their main export (`version-card.tsx`, `version-review.tsx`,
+  `version-upload.tsx`, `track-delete-rules.ts`); `/api/mixes` became `/api/versions`; `?song=` became `?track=`.
+  `app/songs/` and `app/listen/` are deleted, `/songs` left the proxy's protected prefixes, and their E2E checks are
+  rewritten to the project page's URLs or dropped (redirect-only tests). Comments say track; "mix" in prose comments
+  stays where it quotes screen copy ("No mix yet", "Couldn't load the mix.") or means the audio.
+- **Catch (#417):** the client-comment email linked to `/songs/{id}`, which looked up the project. The drain has no
+  user session to look it up, so `email_claim_batch` now returns a comment group's `project_id` from its track
+  (`20261203060000_comment_email_project`, one line); the email links to `trackHref(project, track)`.
+- **Left:** screen copy that says "song" or "mix" (epic #354 changes nothing users see); README, PROJECT and the stale
+  "Song page" section of `docs/design-system.md` go to #408.
+
 ## #357 Delivery spike (Sprint 10, alongside, 2026-12-03)
 - **Asked:** RG "start 357". Docs only, using the ADR 0024 names (track, version) while #352 runs in another thread.
 - **Done:** write-up `docs/specs/357-delivery/README.md` and ADR 0025 (Proposed). Main finding: a release, payment or

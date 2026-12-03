@@ -97,12 +97,12 @@ export async function presignDownload(key: string, contentDisposition: string): 
 }
 
 /**
- * Deletes every object under `prefix` (a song's `{workspace_id}/{track_id}/`, ADR 0016). Only call it with a prefix
+ * Deletes every object under `prefix` (a track's `{workspace_id}/{track_id}/`, ADR 0016). Only call it with a prefix
  * built from a row the caller just deleted through RLS. Lists and deletes in pages of up to 1000 (the S3 limit).
  * Returns how many objects were deleted; throws if listing or any delete fails.
  */
-export async function deleteSongObjects(prefix: string): Promise<number> {
-  // A prefix must name one song's folder: never the bucket root or a whole workspace.
+export async function deleteTrackObjects(prefix: string): Promise<number> {
+  // A prefix must name one track's folder: never the bucket root or a whole workspace.
   if (!/^[0-9a-f-]{36}\/[0-9a-f-]{36}\/$/i.test(prefix)) throw new Error(`Refusing to delete under prefix ${prefix}`);
   let deleted = 0;
   let token: string | undefined;
@@ -121,7 +121,7 @@ export async function deleteSongObjects(prefix: string): Promise<number> {
 
 /**
  * Deletes one version's object (#138, ADR 0016). Only call it with the key of a row the caller just deleted through
- * `delete_version`, after `keyInSongFolder` (`version-delete-rules.ts`) confirmed it sits in that row's own song folder.
+ * `delete_version`, after `keyInTrackFolder` (`version-delete-rules.ts`) confirmed it sits in that row's own track folder.
  */
 export async function deleteVersionObject(key: string): Promise<void> {
   if (!/^[0-9a-f-]{36}\/[0-9a-f-]{36}\/v[1-9][0-9]*-[^/]+$/i.test(key)) throw new Error(`Refusing to delete ${key}`);

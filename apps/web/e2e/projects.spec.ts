@@ -3,10 +3,10 @@ import { ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
 import { signIn } from "./mailpit";
 import { wav } from "./share";
 import { newProject, TRACK_URL } from "./projects";
-import { adminCountSongs, adminCreateSong, adminProjectSongs, captureAction, decodeSession, expectOriginRefused, publicAuth, replayAction } from "./tamper";
+import { adminCountTracks, adminCreateTrack, adminProjectTracks, captureAction, decodeSession, expectOriginRefused, publicAuth, replayAction } from "./tamper";
 import { DEV, DEV2 } from "./users";
 
-// Projects (ADR 0017, #199): Projects replaces the song list, and every song is a track of a project.
+// Projects (ADR 0017, #199): Projects replaces the track list, and every track is a track of a project.
 
 const tracks = (page: Page) => page.getByRole("table", { name: "Tracks" });
 const back = (page: Page) => page.getByRole("link", { name: /^← / });
@@ -35,7 +35,7 @@ test("create a project, add two tracks in order, and edit its details", async ({
   await back(page).click();
   await addTrack(page, "Headlights");
   // Back on the project page with the track selected (#246); a single doesn't number its track or list a sheet.
-  await expect(page).toHaveURL(new RegExp(`${path}\\?song=`));
+  await expect(page).toHaveURL(new RegExp(`${path}\\?track=`));
   await expect(page.getByText(/Track 1 of/)).toHaveCount(0);
   await expect(tracks(page)).toHaveCount(0);
   await addTrack(page, "Overpass");
@@ -48,7 +48,7 @@ test("create a project, add two tracks in order, and edit its details", async ({
   await expect(rows.nth(2)).toContainText("Overpass");
   await expect(page.getByText("The Vales · 2 tracks")).toBeVisible();
   const projectId = path.split("/").pop()!;
-  expect((await adminProjectSongs(projectId)).map((s) => [s.title, s.position])).toEqual([
+  expect((await adminProjectTracks(projectId)).map((s) => [s.title, s.position])).toEqual([
     ["Headlights", 1],
     ["Overpass", 2],
   ]);
@@ -81,7 +81,7 @@ test("create a project, add two tracks in order, and edit its details", async ({
   await expect(page).toHaveURL(path);
 });
 
-test("a single in one form: New project with a first track opens its song page", async ({ page }) => {
+test("a single in one form: New project with a first track opens its track page", async ({ page }) => {
   const title = `Gold leaf ${Date.now()}`;
   await signIn(page, DEV);
   await page.goto("/projects/new");
@@ -104,14 +104,6 @@ test("a whitespace-only project title is rejected by the server", async ({ page 
   await expect(page).toHaveURL("/projects/new");
 });
 
-test("the old song list and New song addresses go to Projects", async ({ page }) => {
-  await signIn(page, DEV);
-  await page.goto("/songs");
-  await expect(page).toHaveURL("/projects");
-  await page.goto("/songs/new");
-  await expect(page).toHaveURL("/projects/new");
-});
-
 test("another workspace can't see or open my projects", async ({ page, browser }) => {
   const title = `Private project ${Date.now()}`;
   await signIn(page, DEV);
@@ -129,19 +121,19 @@ test("another workspace can't see or open my projects", async ({ page, browser }
   await other.close();
 });
 
-// --- Delete a project: database first, then every song's audio in storage (ADR 0016, via ADR 0017) ---
+// --- Delete a project: database first, then every track's audio in storage (ADR 0016, via ADR 0017) ---
 const s3 = new S3Client({
   region: "us-east-1",
   endpoint: "http://127.0.0.1:55340",
   forcePathStyle: true,
   credentials: { accessKeyId: "mixdown-dev", secretAccessKey: "mixdown-dev-secret" },
 });
-async function songObjects(songId: string): Promise<string[]> {
+async function trackObjects(trackId: string): Promise<string[]> {
   const keys: string[] = [];
   let token: string | undefined;
   do {
     const out = await s3.send(new ListObjectsV2Command({ Bucket: "mixdown-local", ContinuationToken: token }));
-    for (const o of out.Contents ?? []) if (o.Key?.includes(`/${songId}/`)) keys.push(o.Key);
+    for (const o of out.Contents ?? []) if (o.Key?.includes(`/${trackId}/`)) keys.push(o.Key);
     token = out.IsTruncated ? out.NextContinuationToken : undefined;
   } while (token);
   return keys;
@@ -153,9 +145,9 @@ test("delete a project: its tracks and their audio go too", async ({ page }) => 
   const path = await newProject(page, title);
   await addTrack(page, "One");
   await addTrack(page, "Two"); // each lands back on the project page (#246)
-  const songIds = (await adminProjectSongs(path.split("/").pop()!)).map((s) => s.id);
-  expect(songIds).toHaveLength(2);
-  for (const id of songIds) expect((await songObjects(id)).length).toBeGreaterThan(0);
+  const trackIds = (await adminProjectTracks(path.split("/").pop()!)).map((s) => s.id);
+  expect(trackIds).toHaveLength(2);
+  for (const id of trackIds) expect((await trackObjects(id)).length).toBeGreaterThan(0);
 
   await page.getByRole("button", { name: "Delete project…" }).click();
   const dialog = page.getByRole("dialog", { name: `Delete ${title}?` });
@@ -170,8 +162,8 @@ test("delete a project: its tracks and their audio go too", async ({ page }) => 
   await expect(page).toHaveURL("/projects");
   await expect(page.getByText(`Deleted ${title}.`, { exact: true })).toBeVisible();
   await expect(page.getByRole("table", { name: "Projects" }).getByText(title)).toHaveCount(0);
-  for (const id of songIds) expect(await songObjects(id)).toEqual([]);
-  expect(await adminProjectSongs(path.split("/").pop()!)).toEqual([]);
+  for (const id of trackIds) expect(await trackObjects(id)).toEqual([]);
+  expect(await adminProjectTracks(path.split("/").pop()!)).toEqual([]);
   await page.goto(path);
   await expect(page.getByRole("heading", { name: "Project not found" })).toBeVisible();
 });
@@ -216,9 +208,9 @@ test("another workspace and a cross-origin request can't edit or delete a projec
   await expect(page.getByRole("heading", { name: "Project not found" })).toBeVisible();
 });
 
-// Tamper (ADR 0017): the composite FK keeps a song in a project of its own workspace, even through the raw API.
-test("an engineer can't add a song to another workspace's project through the raw API", async ({ page }) => {
-  const foreign = await adminCreateSong(DEV2, `dev2 project ${Date.now()}`);
+// Tamper (ADR 0017): the composite FK keeps a track in a project of its own workspace, even through the raw API.
+test("an engineer can't add a track to another workspace's project through the raw API", async ({ page }) => {
+  const foreign = await adminCreateTrack(DEV2, `dev2 project ${Date.now()}`);
   await signIn(page, DEV);
   const token = decodeSession(await page.context().cookies())?.access_token;
   expect(token).toBeTruthy();
@@ -238,5 +230,5 @@ test("an engineer can't add a song to another workspace's project through the ra
     });
     expect(res.ok, `insert with workspace ${workspace_id === mine ? "mine" : "theirs"}`).toBe(false);
   }
-  expect(await adminCountSongs(title)).toBe(0);
+  expect(await adminCountTracks(title)).toBe(0);
 });

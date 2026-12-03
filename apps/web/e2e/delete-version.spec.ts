@@ -4,7 +4,7 @@ import { signIn } from "./mailpit";
 import { clientPage, engineerShares, wav } from "./share";
 import { adminSql, captureAction, expectOriginRefused, postedTo, replayAction } from "./tamper";
 import { DEV2 } from "./users";
-import { songIdOf, uploadNextVersion } from "./projects";
+import { trackIdOf, uploadNextVersion } from "./projects";
 
 // Delete one version (#138, ADR 0016): from the Manage versions dialog (the track's ⋯ menu or the version picker), a
 // plain confirm, database first, then the version's one object in storage (RustFS locally). The database refuses a
@@ -18,31 +18,31 @@ const s3 = new S3Client({
   credentials: { accessKeyId: "mixdown-dev", secretAccessKey: "mixdown-dev-secret" },
 });
 
-/** Keys stored for a song (`{workspace}/{song}/…`). */
-async function songObjects(songId: string): Promise<string[]> {
+/** Keys stored for a track (`{workspace}/{track}/…`). */
+async function trackObjects(trackId: string): Promise<string[]> {
   const keys: string[] = [];
   let token: string | undefined;
   do {
     const page = await s3.send(new ListObjectsV2Command({ Bucket: "mixdown-local", ContinuationToken: token }));
-    for (const o of page.Contents ?? []) if (o.Key?.includes(`/${songId}/`)) keys.push(o.Key);
+    for (const o of page.Contents ?? []) if (o.Key?.includes(`/${trackId}/`)) keys.push(o.Key);
     token = page.IsTruncated ? page.NextContinuationToken : undefined;
   } while (token);
   return keys;
 }
 
-const mixRegion = (page: Page) => page.getByRole("region", { name: "Mix" });
+const versionRegion = (page: Page) => page.getByRole("region", { name: "Mix" });
 const picker = (page: Page) => page.getByRole("button", { name: /^Mix version/ });
 const dialog = (page: Page) => page.getByRole("dialog");
 const row = (page: Page, n: number) => dialog(page).getByRole("listitem", { name: `v${n}`, exact: true });
 
 async function uploadVersion(page: Page, n: number) {
   await uploadNextVersion(page, n, { name: `mix v${n}.wav`, mimeType: "audio/wav", buffer: wav(3 + n) });
-  await expect(mixRegion(page)).toContainText(`mix v${n}.wav`, { timeout: 30_000 });
+  await expect(versionRegion(page)).toContainText(`mix v${n}.wav`, { timeout: 30_000 });
 }
 
-const versionIds = (songId: string) =>
+const versionIds = (trackId: string) =>
   Object.fromEntries(
-    adminSql(`select version_number || '=' || id from public.versions where track_id = '${songId}'`)
+    adminSql(`select version_number || '=' || id from public.versions where track_id = '${trackId}'`)
       .split("\n")
       .filter(Boolean)
       .map((l) => l.split("=") as [string, string]),
@@ -50,22 +50,22 @@ const versionIds = (songId: string) =>
 
 test("the engineer deletes the wrong upload: its audio goes, the latest is current, and its number isn't reused", async ({ page, browser }) => {
   const title = `Delete a version ${Date.now()}`;
-  const { songUrl, sharePath } = await engineerShares(page, title);
-  const songId = songIdOf(songUrl);
+  const { trackUrl, sharePath } = await engineerShares(page, title);
+  const trackId = trackIdOf(trackUrl);
   await uploadVersion(page, 2);
   await uploadVersion(page, 3);
-  const ids = versionIds(songId);
+  const ids = versionIds(trackId);
   // Someone commented on v1, so it stays.
   adminSql(
     `insert into public.comments (track_id, version_id, at_ms, body, author_user_id, author_name)
-     select '${songId}', '${ids["1"]}', 1000, 'Kick is loud', created_by, 'R.G.' from public.tracks where id = '${songId}'`,
+     select '${trackId}', '${ids["1"]}', 1000, 'Kick is loud', created_by, 'R.G.' from public.tracks where id = '${trackId}'`,
   );
   await page.reload();
-  const before = await songObjects(songId);
+  const before = await trackObjects(trackId);
   expect(before.filter((k) => k.includes("/v3-"))).toHaveLength(1);
 
   // From the track's ⋯ menu.
-  await mixRegion(page).getByRole("button", { name: `Actions for ${title}` }).click();
+  await versionRegion(page).getByRole("button", { name: `Actions for ${title}` }).click();
   await page.getByRole("menuitem", { name: "Manage versions…" }).click();
   await expect(dialog(page).getByRole("heading", { name: `Versions of ${title}` })).toBeVisible();
   await expect(row(page, 3)).toContainText("Current");
@@ -83,8 +83,8 @@ test("the engineer deletes the wrong upload: its audio goes, the latest is curre
   await dialog(page).getByRole("button", { name: "Cancel" }).click();
 
   // Its object is gone from storage; the others stay.
-  await expect.poll(async () => (await songObjects(songId)).filter((k) => k.includes("/v3-"))).toHaveLength(0);
-  expect((await songObjects(songId)).length).toBe(before.length - 1);
+  await expect.poll(async () => (await trackObjects(trackId)).filter((k) => k.includes("/v3-"))).toHaveLength(0);
+  expect((await trackObjects(trackId)).length).toBe(before.length - 1);
 
   // The picker opens on v2, the current one, and lists v2 and v1.
   await page.reload();
@@ -97,7 +97,7 @@ test("the engineer deletes the wrong upload: its audio goes, the latest is curre
   await dialog(page).getByRole("button", { name: "Cancel" }).click();
 
   // The next upload is v4, not v3 again.
-  await expect(mixRegion(page).getByRole("button", { name: `Upload v4 of ${title}` })).toBeVisible();
+  await expect(versionRegion(page).getByRole("button", { name: `Upload v4 of ${title}` })).toBeVisible();
   await uploadVersion(page, 4);
   await expect(picker(page)).toHaveAccessibleName(/^Mix version: v4\b/);
 
@@ -115,13 +115,13 @@ test("the engineer deletes the wrong upload: its audio goes, the latest is curre
 
 test("a client, another studio and a cross-origin request can't delete a version", async ({ page, browser }) => {
   const title = `Keep my versions ${Date.now()}`;
-  const { songUrl, sharePath } = await engineerShares(page, title);
-  const songId = songIdOf(songUrl);
+  const { trackUrl, sharePath } = await engineerShares(page, title);
+  const trackId = trackIdOf(trackUrl);
   await uploadVersion(page, 2);
-  const v2 = versionIds(songId)["2"];
-  const objects = await songObjects(songId);
+  const v2 = versionIds(trackId)["2"];
+  const objects = await trackObjects(trackId);
   // The owner's delete of v2, captured (never sent), to replay with other sessions and versions.
-  await mixRegion(page).getByRole("button", { name: `Actions for ${title}` }).click();
+  await versionRegion(page).getByRole("button", { name: `Actions for ${title}` }).click();
   await page.getByRole("menuitem", { name: "Manage versions…" }).click();
   await row(page, 2).getByRole("button", { name: "Delete v2" }).click();
   const call = await captureAction(page, () => dialog(page).getByRole("button", { name: "Delete v2" }).click());
@@ -149,11 +149,11 @@ test("a client, another studio and a cross-origin request can't delete a version
 
   // The owner can't delete the only version either, once v2 is gone.
   expect(await callDelete(page, v2)).toBe("ok");
-  expect(await callDelete(page, versionIds(songId)["1"])).toBe("This is the track's only version. Delete the track instead.");
+  expect(await callDelete(page, versionIds(trackId)["1"])).toBe("This is the track's only version. Delete the track instead.");
 
   // Only the owner's own delete of v2 happened: v1 and its audio are still there.
-  expect(Object.keys(versionIds(songId))).toEqual(["1"]);
-  await expect.poll(async () => (await songObjects(songId)).length).toBe(objects.length - 1);
+  expect(Object.keys(versionIds(trackId))).toEqual(["1"]);
+  await expect.poll(async () => (await trackObjects(trackId)).length).toBe(objects.length - 1);
   await ctx.close();
   await ctx2.close();
 });

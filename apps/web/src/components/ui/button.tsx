@@ -14,7 +14,7 @@ const variants: Record<ButtonVariant, string> = {
   primary: "rounded-control bg-primary text-on-primary hover:bg-primary-hover",
   secondary:
     "rounded-control bg-surface text-foreground ring-1 ring-line-strong ring-inset hover:bg-surface-raised hover:ring-line-active",
-  // Confirms a destructive action (delete a comment #122, delete a song #25): tinted, never a solid red block.
+  // Confirms a destructive action (delete a comment #122, delete a track #25): tinted, never a solid red block.
   danger:
     "rounded-control bg-danger-surface text-danger-strong ring-1 ring-danger-line ring-inset hover:ring-danger",
   ghost: "rounded-control text-muted hover:bg-surface-raised hover:text-foreground",
