@@ -3,24 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, ErrorText, Field, Input, PageHeader, cx } from "@/components/ui";
-import {
-  UploadStatus,
-  callAction,
-  checkPickedFile,
-  createMixUploader,
-  isBusy,
-  pickNote,
-  useUnloadWarning,
-  type MixUploader,
-  type UploadPhase,
-} from "@/components/mix-upload";
+import { callAction, useUnloadWarning } from "@/components/mix-upload";
 import { DropFeedback, filesLabel, takeHandedOverFiles, useFileDrop } from "@/components/file-drop";
 import { StudioOnly } from "@/components/studio-only";
-import { createProject, createTrack } from "../actions";
-import { moveItem, parseTitle, trackCount, trackHref, trackNumber } from "@/lib/project-rules";
+import { createProject } from "../actions";
+import { useUploadQueue, type NewTrack } from "../track-uploads";
+import { moveItem, trackHref } from "@/lib/project-rules";
 import { ACCEPT_ATTR, formatBytes, FORMATS_TEXT, MAX_UPLOAD_BYTES } from "@/lib/upload-rules";
-import { addFiles, leftOutReason, startUploads, uploadSummary, type QueueState } from "@/lib/track-file-rules";
-import { readAudioTags } from "@/lib/audio-tags";
+import { addFiles, badTitleMessage } from "@/lib/track-file-rules";
 import { LEAVE_SAVING_MESSAGE } from "@/lib/drop-rules";
 import {
   byTrackNumber,
@@ -31,14 +21,16 @@ import {
   trackNumberFromTag,
 } from "@/lib/tag-rules";
 import { TagListBox } from "@/components/tag-list";
-import { TrackFileList, fileListRow, rowTitle, type FileListRow } from "@/components/track-file-list";
+import { LeftOutNote, TrackFileList, rowTitle, useFileRows, type FileListRow } from "@/components/track-file-list";
 
 /**
  * New project (#199), started from the files (#328, mockup A): drop or pick one or more mixes and each becomes a track,
  * titled from its file name and in file-name order, which the engineer can change before creating. Files come first,
  * then Title, Artist (shown to clients) and Client (studio only). One file is a single: no list, and the track takes the
- * project's title, filled from the file name. Creating makes the project and all its tracks, then uploads the files one
- * at a time in order, each with its own progress and Try again (`UploadQueue`). With no file it opens the empty project.
+ * project's title, filled from the file name. Creating makes the project, then hands the files to the upload queue
+ * (#351, ADR 0022), which makes the tracks in order and uploads them as a drop on the project does; the project opens on
+ * its first track, with each file's progress and Try again in its row, and the uploads carry on wherever the engineer
+ * goes in /projects. With no file it opens the empty project.
  *
  * Tags (#253, mockup A): each file's tags are read as it's added. A title tag replaces the file-name title, typed text
  * replaces both, and clearing a title brings the tag (else the file name) back (`displayedTitle`). Each row says where
@@ -52,10 +44,9 @@ type Row = FileListRow;
 type Order = "track-number" | "file-name" | "engineer";
 /** A project field: what the engineer typed, or null to show what the tags fill in. */
 type Typed = string | null;
-type Track = { songId: string | null; title: string; file: File };
-type Created = { projectId: string; title: string; artist: string; tracks: Track[] };
+/** Kept once the project is made, so "Try again" makes only the tracks still missing, never a second project. */
+type Created = { projectId: string; tracks: NewTrack[]; made: string[] };
 type Failure = { message: string; retryable: boolean };
-
 
 const TITLE_HINT = "The single or album name your client sees.";
 const ARTIST_HINT = "Shown to your client.";
@@ -92,36 +83,28 @@ function projectFields(rows: Row[], title: Typed, artist: Typed) {
 
 export function NewProjectForm() {
   const router = useRouter();
+  const uploads = useUploadQueue();
   const fileInput = useRef<HTMLInputElement>(null);
 
   // Read synchronously by the handlers (after awaits), so each has a ref beside its state.
-  const [rows, setRowsState] = useState<Row[]>([]);
-  const rowsRef = useRef(rows);
+  const { rows, rowsRef, setRows, checking, leftOut, check, update, remove } = useFileRows({
+    onChange: (next) => next.length === 0 && arrange("file-name"), // an emptied list starts over
+  });
   const [order, setOrder] = useState<Order>("file-name");
   const orderRef = useRef(order);
   // The project title and artist the engineer typed; until then (null) they follow the files (`projectFields`).
   const [title, setTitle] = useState<Typed>(null);
   const [artist, setArtist] = useState<Typed>(null);
 
-  const [leftOut, setLeftOut] = useState<{ name: string; reason: string }[]>([]);
-  const [checking, setChecking] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<Failure | null>(null);
-  // Kept once created, so "Try again" carries on instead of creating a second project or track.
   const [created, setCreated] = useState<Created | null>(null);
-  const [uploads, setUploads] = useState<{ projectId: string; tracks: { songId: string; title: string; file: File }[] } | null>(null);
 
   const fields = projectFields(rows, title, artist);
   const filled = projectFields(rows, null, null); // what clearing a field goes back to
   const locked = saving || created !== null;
   // Leaving while the tracks are being made would leave a part-made project that Try again can't finish.
   useUnloadWarning(saving, { message: LEAVE_SAVING_MESSAGE });
-
-  function setRows(next: Row[]) {
-    rowsRef.current = next;
-    setRowsState(next);
-    if (next.length === 0) arrange("file-name"); // an emptied list starts over
-  }
 
   function arrange(o: Order) {
     orderRef.current = o;
@@ -130,18 +113,7 @@ export function NewProjectForm() {
 
   async function add(files: File[]) {
     if (locked || files.length === 0) return;
-    setChecking((n) => n + 1);
-    const checked = await Promise.all(
-      files.map(async (file) => {
-        const err = await checkPickedFile(file);
-        if (err) return { file, err, note: null, tags: {} };
-        const [note, tags] = await Promise.all([pickNote(file), readAudioTags(file)]);
-        return { file, err, note, tags };
-      }),
-    );
-    setChecking((n) => n - 1);
-    setLeftOut(checked.flatMap((c) => (c.err ? [{ name: c.file.name, reason: leftOutReason(c.err) }] : [])));
-    const fresh: Row[] = checked.filter((c) => !c.err).map(({ file, note, tags }) => fileListRow(file, tags, note));
+    const fresh = await check(files);
     if (fresh.length === 0) return;
     const before = rowsRef.current;
     const list = addFiles(before, fresh);
@@ -152,8 +124,6 @@ export function NewProjectForm() {
     else arrange("engineer"); // the new ones after the listed ones: no longer one order the legend can name
     setRows(numbered ?? list);
   }
-
-  const updateRow = (key: string, change: Partial<Row>) => setRows(rowsRef.current.map((x) => (x.key === key ? { ...x, ...change } : x)));
 
   // Files dropped on the Projects page arrive with the page (#328); this page takes drops too.
   useEffect(() => {
@@ -166,61 +136,40 @@ export function NewProjectForm() {
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (checking > 0 || saving) return;
+    if (checking || saving) return;
     const form = new FormData(e.currentTarget);
     setError(null);
     let c = created;
     if (!c) {
       const list = rowsRef.current;
       const projectTitle = fields.title.value;
-      const titles = list.map(rowTitle);
-      // Each track's title is checked before anything is made, so a bad one can still be fixed.
-      if (list.length > 1) {
-        const bad = titles.findIndex((t) => !parseTitle(t).ok);
-        if (bad >= 0) return setError({ message: `Track ${trackNumber(bad)}: the title must be 1–200 characters.`, retryable: false });
-      }
+      const titles = list.map((r) => rowTitle(r).trim());
+      // Each track's title is checked before anything is made, so a bad one can still be fixed. A single's track takes
+      // the project's title (#199), which the server checks.
+      const bad = list.length > 1 ? badTitleMessage(titles) : null;
+      if (bad) return setError({ message: bad, retryable: false });
       setSaving(true);
-      const artist = fields.artist.value;
-      const p = await callAction(() => createProject({ title: projectTitle, artist, clientName: String(form.get("client_name") ?? "") }));
+      const p = await callAction(() =>
+        createProject({ title: projectTitle, artist: fields.artist.value, clientName: String(form.get("client_name") ?? "") }),
+      );
       if (!p.ok) {
         setSaving(false);
         return setError({ message: p.error, retryable: p.retryable });
       }
-      // A single's track takes the project's title (#199); several keep their own.
-      const tracks = list.map((r, i) => ({ songId: null, title: list.length === 1 ? projectTitle.trim() : titles[i].trim(), file: r.file }));
-      c = { projectId: p.projectId, title: projectTitle.trim(), artist: artist.trim(), tracks };
+      const tracks = list.map((r, i) => ({ title: list.length === 1 ? projectTitle.trim() : titles[i], file: r.file }));
+      c = { projectId: p.projectId, tracks, made: [] };
       setCreated(c);
     } else setSaving(true);
     if (c.tracks.length === 0) return router.push(`/projects/${c.projectId}`);
 
-    // All the tracks first, in order (their positions come from the database), then the uploads.
-    for (let i = 0; i < c.tracks.length; i++) {
-      const cur: Created = c;
-      if (cur.tracks[i].songId) continue;
-      const t = await callAction(() => createTrack({ projectId: cur.projectId, title: cur.tracks[i].title }));
-      if (!t.ok) {
-        setSaving(false);
-        return setError({ message: t.error, retryable: t.retryable });
-      }
-      const songId: string = t.songId;
-      c = { ...cur, tracks: cur.tracks.map((x, j) => (j === i ? { ...x, songId } : x)) };
-      setCreated(c);
-    }
+    // The queue makes the tracks still missing, in order (their positions come from the database), and uploads them.
+    const r = await uploads.addTracks(c.projectId, c.tracks.slice(c.made.length));
+    c = { ...c, made: [...c.made, ...r.songIds] };
+    setCreated(c);
     setSaving(false);
-    setUploads({ projectId: c.projectId, tracks: c.tracks.map((t) => ({ songId: t.songId!, title: t.title, file: t.file })) });
-  }
-
-  if (uploads && created) {
-    return (
-      <main className="flex flex-col gap-6">
-        <PageHeader
-          title={created.title}
-          back={{ href: "/projects", label: "Projects" }}
-          meta={[created.artist, trackCount(uploads.tracks.length)].filter(Boolean).join(" · ")}
-        />
-        <UploadQueue projectId={uploads.projectId} tracks={uploads.tracks} />
-      </main>
-    );
+    if (r.error) return setError({ message: r.error, retryable: true });
+    uploads.clearNote(c.projectId); // a failed try's note, now made good
+    router.push(trackHref(c.projectId, c.made[0]));
   }
 
   const n = rows.length;
@@ -272,8 +221,8 @@ export function NewProjectForm() {
               arrange("engineer");
               setRows(moveItem(rowsRef.current, from, to));
             }}
-            onChange={updateRow}
-            onRemove={(key) => setRows(rowsRef.current.filter((x) => x.key !== key))}
+            onChange={update}
+            onRemove={remove}
           />
         ) : (
           <Field
@@ -321,17 +270,8 @@ export function NewProjectForm() {
           </Field>
         )}
 
-        {checking > 0 && <p className="text-sm text-muted">Checking the files…</p>}
-        {leftOut.length > 0 && (
-          <div role="status" className="flex flex-col gap-1 rounded-control border border-line-strong bg-surface-sunken px-4 py-3 text-sm text-muted">
-            {leftOut.map((l, i) => (
-              <p key={i}>
-                Left out <span className="font-mono text-foreground">{l.name}</span>
-                {l.reason}
-              </p>
-            ))}
-          </div>
-        )}
+        {checking && <p className="text-sm text-muted">Checking the files…</p>}
+        <LeftOutNote leftOut={leftOut} />
 
         <fieldset disabled={locked} className="flex flex-col gap-4">
           <Field label="Title" htmlFor="title" hint={fields.title.hint}>
@@ -375,149 +315,12 @@ export function NewProjectForm() {
         )}
 
         {!created && (
-          <Button type="submit" variant="primary" size="md" disabled={saving || checking > 0} className="w-fit max-sm:w-full">
+          <Button type="submit" variant="primary" size="md" disabled={saving || checking} className="w-fit max-sm:w-full">
             {saving ? "Creating…" : n > 1 ? `Create project and upload ${n} tracks` : "Create project"}
           </Button>
         )}
         {created && saving && <p className="text-sm text-muted">Creating the tracks…</p>}
       </form>
     </main>
-  );
-}
-
-/** One mount's uploads: whether it's still mounted, how many are uploading now (#338), the rows waiting, their uploaders. */
-type Session = { live: boolean; running: number; queue: number[]; uploaders: MixUploader[] };
-type RowState = UploadPhase | { name: "waiting" } | { name: "done" };
-
-function queueState(s: RowState): QueueState {
-  if (s.name === "waiting" || s.name === "idle") return "waiting";
-  if (s.name === "done") return "done";
-  if (s.name === "error") return s.retryable ? "retry" : "failed";
-  return "uploading";
-}
-
-/**
- * The new project's files uploading up to 3 at a time, started in order (#328 mockup "Creating", #338). A failed file keeps its row and
- * its own Try again, which re-sends to the same track; the others carry on. When every file is in, it opens the project
- * page on the first track. Leaving stops the uploads still running; their tracks wait with "No mix yet".
- */
-function UploadQueue({ projectId, tracks }: { projectId: string; tracks: { songId: string; title: string; file: File }[] }) {
-  const router = useRouter();
-  const [states, setStates] = useState<RowState[]>(() => tracks.map(() => ({ name: "waiting" })));
-  const statesRef = useRef(states);
-  const done = useRef(tracks.map(() => false));
-  // One session per mount (React mounts twice in development): its uploaders and its queue of row indices.
-  const session = useRef<Session | null>(null);
-  const busy = states.some((s) => s.name === "waiting" || isBusy(s as UploadPhase));
-  useUnloadWarning(busy);
-
-  const set = (i: number, s: RowState) => {
-    statesRef.current = statesRef.current.map((x, j) => (j === i ? s : x));
-    setStates(statesRef.current);
-  };
-
-  // Up to 3 rows at a time, started in track order (#338); each one that ends starts the next. Once all are in, open
-  // the project.
-  function run(s: Session) {
-    if (!s.live) return;
-    const { start, rest } = startUploads(s.queue, s.running);
-    s.queue = rest;
-    for (const i of start) {
-      s.running++;
-      void s.uploaders[i]
-        .upload(tracks[i].songId, tracks[i].file)
-        .then((ok) => {
-          if (!ok) return;
-          done.current[i] = true;
-          set(i, { name: "done" });
-        })
-        .finally(() => {
-          s.running--;
-          run(s);
-          if (s.live && s.running === 0 && done.current.every(Boolean)) router.push(trackHref(projectId, tracks[0].songId));
-        });
-    }
-  }
-
-  useEffect(() => {
-    const s: Session = {
-      live: true,
-      running: 0,
-      queue: tracks.flatMap((_, i) => (done.current[i] ? [] : [i])),
-      uploaders: tracks.map((_, i) => createMixUploader({ setPhase: (p) => set(i, p), alive: () => s.live })),
-    };
-    session.current = s;
-    run(s);
-    return () => {
-      s.live = false;
-      s.uploaders.forEach((u) => u.abort());
-    };
-    // The tracks are fixed once created.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  function retry(i: number) {
-    const s = session.current;
-    if (!s) return;
-    set(i, { name: "waiting" });
-    s.queue.push(i);
-    run(s);
-  }
-
-  return (
-    <div className="flex max-w-2xl flex-col gap-3">
-      <div className="overflow-hidden rounded-card border border-line bg-surface">
-        <ol aria-label="Uploads">
-          {tracks.map((t, i) => {
-            const st = states[i];
-            return (
-              <li
-                key={t.songId}
-                aria-label={t.title}
-                className="grid grid-cols-[2rem_1fr] gap-x-3 gap-y-2 border-t border-line px-4 py-3 first:border-t-0 sm:grid-cols-[2rem_1fr_18rem] sm:items-center"
-              >
-                <span className="font-mono text-sm text-subtle">{trackNumber(i)}</span>
-                <div className="min-w-0">
-                  <p className="truncate font-medium">{t.title}</p>
-                  <p className="truncate font-mono text-xs text-subtle">{t.file.name}</p>
-                </div>
-                <div className="col-start-2 min-w-0 sm:col-start-3" data-testid="upload-state">
-                  {st.name === "waiting" || st.name === "idle" ? (
-                    <p className="text-sm text-subtle">Waiting</p>
-                  ) : st.name === "done" ? (
-                    <p className="flex items-center gap-1.5 text-sm text-muted">
-                      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" className="text-success">
-                        <path d="M2.5 7.5l3 3 6-7" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                      Uploaded
-                    </p>
-                  ) : st.name === "error" ? (
-                    <div className="flex flex-col items-start gap-2">
-                      <ErrorText>{st.message}</ErrorText>
-                      {st.retryable && (
-                        <Button size="sm" onClick={() => retry(i)}>
-                          Try again
-                        </Button>
-                      )}
-                    </div>
-                  ) : (
-                    <UploadStatus phase={st} compact />
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-      </div>
-      <p className="text-sm text-subtle" role="status">
-        {uploadSummary(states.map(queueState))}
-      </p>
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Button variant="link" onClick={() => router.push(`/projects/${projectId}`)}>
-          Go to the project
-        </Button>
-        {busy && <span className="text-xs text-subtle">Uploads still running stop if you leave.</span>}
-      </p>
-    </div>
   );
 }

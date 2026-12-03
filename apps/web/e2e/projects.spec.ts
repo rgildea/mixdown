@@ -92,7 +92,7 @@ test("a single in one form: New project with a first track opens its song page",
   await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
   await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible(); // the track takes the project title
   await expect(page.getByText("Mira Sol · 1 track")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Mix" })).toContainText("gold leaf.wav");
+  await expect(page.getByRole("region", { name: "Mix" })).toContainText("gold leaf.wav", { timeout: 30_000 }); // uploads in place (#351)
 });
 
 test("a whitespace-only project title is rejected by the server", async ({ page }) => {

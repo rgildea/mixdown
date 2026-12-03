@@ -1,14 +1,14 @@
 // Starting a project from files (#328): track titles from file names, file-name order, the left-out note and the
-// uploading summary. E2E (new-project-files.spec.ts) drops files and uploads them; these cover the edge cases.
+// list's title check. E2E (new-project-files.spec.ts) drops files and uploads them; these cover the edge cases.
 import { expect, test } from "@playwright/test";
 import {
   MAX_UPLOADS_AT_ONCE,
   addFiles,
+  badTitleMessage,
   compareFileNames,
   leftOutReason,
   startUploads,
   titleFromFileName,
-  uploadSummary,
 } from "../src/lib/track-file-rules";
 
 test("only the last extension is removed; a name without one stays whole", () => {
@@ -93,14 +93,15 @@ test("a left-out file says why: not audio, or the upload rules' own sentence", (
   expect(leftOutReason("That file is empty.")).toBe(". That file is empty.");
 });
 
-test("the uploading summary counts uploaded, to try again and failed, and asks to keep the tab open while running", () => {
-  expect(uploadSummary(["done", "retry", "uploading", "waiting"])).toBe(
-    "1 of 4 uploaded, 1 to try again. Keep this tab open until they're done.",
-  );
-  expect(uploadSummary(["waiting", "waiting"])).toBe("0 of 2 uploaded. Keep this tab open until they're done.");
-  expect(uploadSummary(["done", "retry", "done"])).toBe("2 of 3 uploaded, 1 to try again.");
-  expect(uploadSummary(["done", "failed"])).toBe("1 of 2 uploaded, 1 couldn't be uploaded.");
-  expect(uploadSummary(["done", "done"])).toBe("2 of 2 uploaded.");
+test("the list's title check names the first bad title by its track number, counting from `first`", () => {
+  expect(badTitleMessage(["Headlights", "Overpass"])).toBeNull();
+  expect(badTitleMessage([])).toBeNull();
+  expect(badTitleMessage(["Headlights", "", "  "])).toBe("Track 02: the title must be 1–200 characters.");
+  expect(badTitleMessage(["   "])).toBe("Track 01: the title must be 1–200 characters."); // spaces only
+  expect(badTitleMessage(["x".repeat(200)])).toBeNull();
+  expect(badTitleMessage(["ok", "x".repeat(201)])).toBe("Track 02: the title must be 1–200 characters.");
+  // Add track numbers the list after the project's tracks.
+  expect(badTitleMessage(["Coda", ""], 3)).toBe("Track 05: the title must be 1–200 characters.");
 });
 
 // Up to 3 uploads at once (#338).

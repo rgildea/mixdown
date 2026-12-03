@@ -38,7 +38,7 @@ export function ProjectsDrop({ projects, children }: { projects: { id: string; t
         router.push(`/projects/${p.id}`);
         return;
       }
-      handOverFiles(files, null);
+      handOverFiles(files);
       router.push("/projects/new");
     },
   });
