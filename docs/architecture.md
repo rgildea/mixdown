@@ -89,7 +89,8 @@ Old URLs (`/songs/*`, `/listen/*`) only redirect to these.
   shows the dropped order while it saves (`useOptimistic`). Delete project returns to Projects instead (#397).
 - **Review:** the `submitReview` Server Action (`app/review-actions.ts`) → `submit_review()` validates, saves and
   recomputes approvals in one transaction → `refresh()`, so every status on the page re-renders from the server (ADR
-  0022, #396). `recordReview` (the studio, for a client) and `withdrawApproval` work the same way.
+  0022, #396). `recordReview` (the studio, for a client) and `withdrawApproval` work the same way; `submit_review()` and
+  `record_review_for_client()` share one writer, `private.write_review()` (ADR 0023, #373).
   [Diagram](database.md#submitting-a-review).
 - **Email:** triggers (a client comment, a review, a new version) write `private.email_outbox`; pg_cron calls `/api/email/drain` every minute;
   `email_claim_batch()` decides who gets what; the app renders and sends. A client gets new-version emails only if they
