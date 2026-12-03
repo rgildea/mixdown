@@ -1,0 +1,115 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { createClient } from "@/lib/supabase/server";
+import { getSessionUser } from "@/lib/auth";
+import { isUuid } from "@/lib/comment-rules";
+import { songIds, parseReview, parseRecordedReview, STALE_VERSION } from "@/lib/review-rules";
+
+// Submitting a review, recording one for a client and withdrawing an approval (ADR 0020), as Server Actions that save
+// and call refresh() (ADR 0022, #396): the response carries the re-rendered page, so every status on it comes from the
+// database. The playing <audio> keeps playing through it (#393).
+//
+// Server Actions are public endpoints and their arguments are untrusted (anyone can call them). Each one checks the
+// session and validates its input with the same `review-rules.ts` checks; the definer functions (submit_review,
+// record_review_for_client, withdraw_approval) decide who may, and these only turn their refusals into messages. Next
+// checks the Origin.
+
+/** Saved, or why nothing changed. */
+export type ReviewResult =
+  | { ok: true }
+  | { ok: false; error: string; staleSongId?: string; /** Tracks whose Request changes has no reason (#292). */ unexplained?: string[] };
+
+const INVALID: ReviewResult = { ok: false, error: "Invalid request." };
+
+/**
+ * A guest submits a review of a project (#93): `{ verdicts, note, name }`. submit_review allows a guest with a live
+ * grant on the project, never a studio member.
+ */
+export async function submitReview(projectId: unknown, input: unknown): Promise<ReviewResult> {
+  if (typeof projectId !== "string" || !isUuid(projectId)) return INVALID;
+  const user = await getSessionUser();
+  if (!user) return { ok: false, error: "Your session ended. Open the share link again." };
+  const parsed = parseReview(input);
+  if (!parsed.ok) return { ok: false, error: parsed.error };
+  const { verdicts, note, name } = parsed.value;
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("submit_review", {
+    p_project_id: projectId,
+    p_verdicts: verdicts.map((v) => ({ song_id: v.songId, version_id: v.versionId, verdict: v.verdict })),
+    p_note: note ?? "",
+    p_display_name: name,
+  });
+  if (error) {
+    if (error.code === STALE_VERSION) {
+      return { ok: false, error: "A track has a new mix since you opened the page, so nothing was sent.", staleSongId: error.details ?? undefined };
+    }
+    if (error.code === "42501") return { ok: false, error: "You can't review this project any more. Ask the engineer for a new link." };
+    if (error.code === "22023") return { ok: false, error: `${error.message}.`, unexplained: songIds(error.details) };
+    console.error("submitReview:", error.code, error.message);
+    return { ok: false, error: "Couldn't send your review. Try again." };
+  }
+
+  // Remember the name for comments and the next review. Best effort: the review is saved.
+  if (user.is_anonymous && user.user_metadata?.display_name !== name) {
+    const { error: nameError } = await supabase.auth.updateUser({ data: { display_name: name } });
+    if (nameError) console.error("submitReview: saving display name:", nameError.message);
+  }
+  refresh();
+  return { ok: true };
+}
+
+/**
+ * A studio member records a review their client gave outside Mixdown (#178): `{ verdicts, note, clientName,
+ * arrivedVia }`. record_review_for_client allows only members of the project's studio and stores the caller as
+ * recorded_by.
+ */
+export async function recordReview(projectId: unknown, input: unknown): Promise<ReviewResult> {
+  if (typeof projectId !== "string" || !isUuid(projectId)) return INVALID;
+  const user = await getSessionUser();
+  if (!user || user.is_anonymous) return { ok: false, error: "Sign in to record a review." };
+  const parsed = parseRecordedReview(input);
+  if (!parsed.ok) return { ok: false, error: parsed.error };
+  const { verdicts, note, name, arrivedVia } = parsed.value;
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("record_review_for_client", {
+    p_project_id: projectId,
+    p_verdicts: verdicts.map((v) => ({ song_id: v.songId, version_id: v.versionId, verdict: v.verdict })),
+    p_note: note ?? "",
+    p_client_name: name,
+    p_arrived_via: arrivedVia ?? "",
+  });
+  if (error) {
+    if (error.code === STALE_VERSION) {
+      return { ok: false, error: "A track has a new mix since you opened the page, so nothing was recorded.", staleSongId: error.details ?? undefined };
+    }
+    if (error.code === "42501") return { ok: false, error: "You can't record a review for this project." };
+    if (error.code === "22023") return { ok: false, error: `${error.message}.`, unexplained: songIds(error.details) };
+    console.error("recordReview:", error.code, error.message);
+    return { ok: false, error: "Couldn't record the review. Try again." };
+  }
+  refresh();
+  return { ok: true };
+}
+
+/**
+ * Withdraws one approval (a `review_actions` id). withdraw_approval allows only the guest who approved (with a live
+ * grant) or a studio member of the song.
+ */
+export async function withdrawApproval(actionId: unknown): Promise<ReviewResult> {
+  if (typeof actionId !== "string" || !isUuid(actionId)) return INVALID;
+  if (!(await getSessionUser())) return { ok: false, error: "Your session ended. Open the share link again." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("withdraw_approval", { p_action_id: actionId });
+  if (error) {
+    if (error.code === "42501") return { ok: false, error: "You can't withdraw this approval." };
+    if (error.code === "22023") return { ok: false, error: "That approval is already withdrawn." };
+    console.error("withdrawApproval:", error.code, error.message);
+    return { ok: false, error: "Couldn't withdraw. Try again." };
+  }
+  refresh();
+  return { ok: true };
+}

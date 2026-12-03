@@ -1,4 +1,4 @@
-// Submitted reviews (ADR 0020, #93): the rules shared by the review sheet, the review Route Handler and the studio's
+// Submitted reviews (ADR 0020, #93): the rules shared by the review sheet, the review Server Actions and the studio's
 // pages. The database enforces the same rules again (submit_review); these give the reviewer the error first.
 
 import { isUuid } from "@/lib/comment-rules";

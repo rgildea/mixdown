@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { clientPage, wav } from "./share";
 import { newProject, TRACK_URL } from "./projects";
-import { adminAddVersion, adminCreateSong, decodeSession, publicAuth } from "./tamper";
+import { adminAddVersion, adminCreateSong, captureAction, decodeSession, publicAuth, replayAction } from "./tamper";
 import { DEV } from "./users";
 
 // Record a review on the client's behalf (#178, ADR 0020, mockup A): the studio records what the client said outside
@@ -98,8 +98,9 @@ test("the studio records a client's review, the client sees it, and the studio w
   await guest.ctx.close();
 });
 
-test("tamper: a guest with the link can't record a review for the client (raw API)", async ({ page, browser }) => {
-  const shared = await adminCreateSong(DEV, `Tamper record ${Date.now()}`);
+test("tamper: a guest with the link can't record a review for the client (raw API and Server Action)", async ({ page, browser }) => {
+  const title = `Tamper record ${Date.now()}`;
+  const shared = await adminCreateSong(DEV, title);
   await adminAddVersion(DEV, shared.id, 1);
   await signIn(page, DEV);
   await page.goto(`/projects/${shared.project_id}`);
@@ -132,5 +133,18 @@ test("tamper: a guest with the link can't record a review for the client (raw AP
   // Positive control: the engineer's session reaches it (a made-up version is stale, not denied).
   const asStudio = await record(decodeSession(await page.context().cookies())?.access_token);
   expect(((await asStudio.json()) as { code: string }).code).toBe("MX409");
+
+  // The same through the Server Action (#396): captured from the studio's dialog (never sent), replayed with the
+  // guest's session, then the studio's, for a made-up version.
+  await page.getByRole("button", { name: "Record client review…" }).click();
+  await page.getByRole("group", { name: `Client's review of ${title}` }).getByRole("button", { name: "Approve", exact: true }).click();
+  await page.getByRole("button", { name: "Next" }).click();
+  const confirm = page.getByRole("dialog", { name: "Record this review for your client?" });
+  await confirm.getByLabel("Client's name").fill("J.M.");
+  await confirm.getByLabel(/gave this review outside Mixdown/).check();
+  const call = await captureAction(page, () => confirm.getByRole("button", { name: "Record review" }).click());
+  const args = [shared.project_id, { verdicts: [{ songId: shared.id, versionId: crypto.randomUUID(), verdict: "approve" }], note: "", clientName: "J.M." }];
+  expect(await replayAction(ctx.request, call, args)).toEqual({ ok: false, error: "Sign in to record a review." });
+  expect(await replayAction(page.request, call, args)).toMatchObject({ ok: false, error: expect.stringContaining("new mix since you opened") });
   await ctx.close();
 });
