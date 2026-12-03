@@ -230,7 +230,10 @@ deliveries (id, project_id, payment check (payment in ('free','required')),
             withdrawn_at null, withdrawn_by null,
             replaced_by null → deliveries)                    -- one active per project (partial unique index)
 
-delivery_items (id, delivery_id, version_id null, delivery_file_id null,  -- exactly one (check)
+delivery_items (id, delivery_id, kind check (kind in ('version','file')),
+                version_id null on delete set null,                       -- required at release when kind = 'version'
+                delivery_file_id null on delete set null,                 -- required at release when kind = 'file'
+                -- check: never the other kind's reference; null only after the file is deleted
                 filename, size_bytes, sha256,                             -- copied at release
                 approved_version_id null on delete set null,              -- what the approval named, if different,
                 approved_filename null, approved_sha256 null)             -- with its name and hash copied too

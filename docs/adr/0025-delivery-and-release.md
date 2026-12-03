@@ -47,15 +47,16 @@ Details:
   `original` on `open` and `listen` projects and for versions in the active, paid-or-free delivery; `preview`
   otherwise. Playback and download routes sign only what it returns. A client **download** additionally needs either
   `open` (the current version, #92), or the version in the active delivery **with the delivery free or paid**: a
-  delivered version downloads through the same definer function as every delivery item (below), so there is one gate
-  and every delivered download is logged. Streaming stays as the mode says: on `listen`, an unpaid client still
+  delivered version downloads through the same definer function as every delivery item (below), so there is one gate.
+  While a delivery is active, #92's route also goes through that function when the current version is in it, so every
+  download of a delivered file is logged, whatever the mode. Streaming stays as the mode says: on `listen`, an unpaid client still
   streams lossless, which is what Listen only means. The rule lives in Postgres (ADR 0023). pgTAP: a client on a
   `listen` project with an active, required, unpaid delivery gets no download of a delivered version.
 - **Delivery:** `delivery_files` (extras: any type, up to 2 GB each, 20 GB per project, replaced not versioned,
   downloaded only, `Content-Disposition: attachment`, uploaded resumably, #21), `deliveries` (payment `free` |
   `required` chosen explicitly, no default; `released_by/at`, `paid_at`, `paid_marked_by`, `withdrawn_at/by`,
-  `replaced_by`; one active per project by a partial unique index), `delivery_items` (exactly one of a version or a
-  delivery file; the file name, size and SHA-256 copied at release; and, when it stands for a different approved
+  `replaced_by`; one active per project by a partial unique index), `delivery_items` (a `kind`, `version` or `file`, and
+  the matching reference: required at release, `on delete set null` afterwards, never the other kind's; the file name, size and SHA-256 copied at release; and, when it stands for a different approved
   version, that version's id (`on delete set null`) with its name and SHA-256 copied too, so the record keeps both
   hashes whatever is deleted later). Writes only through definer functions (`release_delivery`, `withdraw_delivery`, `mark_delivery_paid`).
 - **Which versions (amends ADR 0020):** each track defaults to its newest version with a counting approval, else its
@@ -132,3 +133,4 @@ Details:
 | 2026-12-03 | Added: deletes of delivered versions refused while the delivery is active (amends ADR 0016); no preview copy means `none`, never the original; Require payment and Preview enforced by the functions; costs stated gross. | Claude review of PR #450 (2 medium, 2 low). |
 | 2026-12-03 | Accepted with Ryan's answers: option C, Open by default (Listen only later for studios with a payment account), 192 kbit/s, MP3 fallback, previews on a server if #451's cost fits #143, approved by default with studio overrides at release or upload (`delivers_for_version_id`), resumable uploads (#21) for extras, Infrequent Access for archived projects later; Require payment allowed on Listen only or Preview; project deletes refused while a delivery is active, by trigger; DRM and lossless copies recorded as rejected. | Ryan's answers in the #357 thread; the project-delete gap was a low on the second Claude review of PR #450. PR #450 |
 | 2026-12-03 | Delivered-version downloads need the delivery free or paid and go through the delivery-item function; the project-delete refusal is a trigger on `projects`; a project delete after withdraw removes its deliveries; the approved version's name and hash are copied onto the item; `delivers_for_version_id` and `approved_version_id` are `on delete set null`. | Third Claude review of PR #450 (2 medium, 1 low), after Require payment was allowed on Listen only. PR #450 |
+| 2026-12-03 | `delivery_items` keeps a `kind` so its reference can go null after a delete without breaking the check; #92's route logs downloads of a delivered current version too. | Fourth Claude review of PR #450 (1 medium, 1 low). PR #450 |
