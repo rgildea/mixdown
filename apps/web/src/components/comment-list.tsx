@@ -2,6 +2,7 @@ import "client-only";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Button, Card, cx, ErrorText, Switch } from "@/components/ui";
 import { CommentItem } from "@/components/comment-item";
+import { changeComment } from "@/app/comment-actions";
 import {
   commentActions,
   commentGroups,
@@ -9,7 +10,6 @@ import {
   elsewhereNote,
   formatTimecode,
   openComments,
-  type CommentResult,
   type CommentRow,
   type CommentView,
   type ViewVersion,
@@ -39,7 +39,6 @@ export function CommentList({
   onShowResolved,
   activeId,
   onSelect,
-  onChanged,
   onDeleted,
 }: {
   versions: readonly Version[];
@@ -53,8 +52,7 @@ export function CommentList({
   onShowResolved: (on: boolean) => void;
   activeId: string | null;
   onSelect: (c: CommentRow) => void;
-  onChanged: (versionId: string, row: CommentRow) => void;
-  onDeleted: (versionId: string, id: string) => void;
+  onDeleted: (id: string) => void;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<CommentView>("version");
@@ -116,11 +114,10 @@ export function CommentList({
         active={c.id === activeId}
         actions={commentActions(c, viewer, versionId === currentId)}
         onSelect={() => onSelect(c)}
-        onChanged={(row) => {
-          onChanged(versionId, row);
-          if (view === "open" && row.resolved_at !== null) linger(row.id);
+        onResolved={() => {
+          if (view === "open") linger(c.id);
         }}
-        onDeleted={() => onDeleted(versionId, c.id)}
+        onDeleted={() => onDeleted(c.id)}
         versionTag={versionTag}
       />
     );
@@ -207,10 +204,7 @@ export function CommentList({
                   versionTag={`v${version.version_number}`}
                   fading={state === "fading"}
                   onHold={() => hold(c.id)}
-                  onUndone={(row) => {
-                    onChanged(version.id, row);
-                    forget(c.id);
-                  }}
+                  onUndone={() => forget(c.id)}
                 />
               ) : (
                 item(version.id, c, `v${version.version_number}`)
@@ -311,7 +305,7 @@ function Resolved({
   versionTag: string;
   fading: boolean;
   onHold: () => void;
-  onUndone: (row: CommentRow) => void;
+  onUndone: () => void;
 }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -321,13 +315,8 @@ function Resolved({
     start(async () => {
       setError(null);
       try {
-        const res = await fetch(`/api/comments/${c.id}`, {
-          method: "PATCH",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ action: "reopen" }),
-        });
-        const r = (await res.json()) as CommentResult;
-        if (r.ok) onUndone(r.comment);
+        const r = await changeComment({ commentId: c.id, action: "reopen" });
+        if (r.ok) onUndone();
         else setError(r.error);
       } catch {
         setError("Couldn't reach the server. Try again.");

@@ -31,7 +31,7 @@ import {
 import type { ReviewResult } from "@/lib/reviews";
 import { StatusCell, WithdrawnLine } from "@/components/review-status";
 import { VerdictToggle } from "@/components/verdict-toggle";
-import { COMPOSER_ATTR, COMMENT_COUNTS_EVENT, type CommentCounts } from "@/components/mix-review";
+import { COMPOSER_ATTR } from "@/components/mix-review";
 import { VersionEmailCard, VersionEmailPrompt, type VersionEmailState } from "./version-emails";
 
 export type ReviewTrack = {
@@ -167,7 +167,7 @@ export function ReviewSheet({
   studio: string | null;
   /** Comments off for the link (#230): reasons point at the note only. */
   commentsOff?: boolean;
-  /** The reviewer's own comments on each track's current version (#292), by song id; kept live as they comment. */
+  /** The reviewer's own comments on each track's current version (#292), by song id; fresh after each comment (ADR 0022). */
   myComments: Record<string, number>;
   /** False for a studio member previewing the client view: they see status, and review only through #178. */
   canReview: boolean;
@@ -209,17 +209,6 @@ export function ReviewSheet({
     }
     save({ picks: out, note: draft.note });
   };
-  // The reviewer's comments per track (current version): from the server, then from the player as they post (#292).
-  const [commented, setCommented] = useState(myComments);
-  useEffect(() => {
-    const on = (e: Event) => {
-      const { songId, mine: counts } = (e as CustomEvent<CommentCounts>).detail;
-      const cur = current[songId];
-      if (cur) setCommented((c) => (c[songId] === (counts[cur] ?? 0) ? c : { ...c, [songId]: counts[cur] ?? 0 }));
-    };
-    window.addEventListener(COMMENT_COUNTS_EVENT, on);
-    return () => window.removeEventListener(COMMENT_COUNTS_EVENT, on);
-  }, [current]);
   // Undo for Approve all: the picks it replaced, until the reviewer changes a track themselves.
   const [undo, setUndo] = useState<Draft["picks"] | null>(null);
   const pick = (id: string, v: Verdict | undefined) => {
@@ -233,7 +222,7 @@ export function ReviewSheet({
   const forget = (ids: string[]) =>
     setMissing((m) => (ids.some((id) => m.has(id)) ? new Set([...m].filter((id) => !ids.includes(id))) : m));
   const unexplained = (id: string) =>
-    missing.has(id) && picks[id] === "request_changes" && !(commented[id] > 0) && !draft.note.trim();
+    missing.has(id) && picks[id] === "request_changes" && !(myComments[id] > 0) && !draft.note.trim();
 
   const [sent, setSent] = useState<string | null>(null); // the name it went out under, once submitted
   const [error, setError] = useState<string | null>(null);
@@ -263,7 +252,7 @@ export function ReviewSheet({
 
   function submit() {
     setError(null);
-    const gaps = requestsWithoutReason(chosen.map((t) => ({ songId: t.id, verdict: picks[t.id]! })), commented, draft.note);
+    const gaps = requestsWithoutReason(chosen.map((t) => ({ songId: t.id, verdict: picks[t.id]! })), myComments, draft.note);
     setMissing(new Set(gaps));
     if (gaps.length) {
       // Say it where it's heard: the comment box when the open track is one of them, else the note to the studio.
@@ -481,7 +470,7 @@ export function ReviewSheet({
                 <tr aria-label={`Why changes on ${t.title}`} className={cx(isOpen && "bg-accent-surface shadow-[inset_3px_0_0_var(--primary)]")}>
                   <td className="max-sm:hidden" />
                   <td colSpan={3} className="px-4 pb-3 max-sm:pl-4">
-                    <Reason id={reasonId(t.id)} title={t.title} count={commented[t.id] ?? 0} missing={unexplained(t.id)} commentsOff={commentsOff} />
+                    <Reason id={reasonId(t.id)} title={t.title} count={myComments[t.id] ?? 0} missing={unexplained(t.id)} commentsOff={commentsOff} />
                   </td>
                 </tr>
               )}
@@ -560,7 +549,7 @@ export function ReviewSheet({
             <Reason
               id={reasonId(singleTrack.id)}
               title={singleTrack.title}
-              count={commented[singleTrack.id] ?? 0}
+              count={myComments[singleTrack.id] ?? 0}
               missing={unexplained(singleTrack.id)}
               commentsOff={commentsOff}
             />
@@ -669,7 +658,7 @@ export function ReviewSheet({
                     {picks[t.id] === "approve" ? <Tag tone="success">Approve</Tag> : <Tag tone="danger">Request changes</Tag>}
                     {picks[t.id] === "request_changes" && (
                       <span className="col-start-2 col-end-4 text-xs text-muted">
-                        {(commented[t.id] ?? 0) > 0 ? `${commentsFromYou(commented[t.id])} say what should change.` : "Your note says what should change."}
+                        {(myComments[t.id] ?? 0) > 0 ? `${commentsFromYou(myComments[t.id])} say what should change.` : "Your note says what should change."}
                       </span>
                     )}
                   </li>

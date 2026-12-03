@@ -3,6 +3,7 @@ import { signIn } from "./mailpit";
 import { createProjectLink, revokeProjectLink } from "./share";
 import { DEV, DEV2 } from "./users";
 import { openAddTrack, TRACK_URL, songIdOf } from "./projects";
+import { recordActions, replayAction, tamperAction } from "./tamper";
 
 // Timestamped comments (issue #46): a client comments at a moment, the engineer sees it there.
 
@@ -144,7 +145,7 @@ test("the draft's time: seeks move it, the × clears it, a seek brings it back, 
   await expect(page.getByTestId("comment-pin")).toHaveCount(0); // whole-mix comments have no pin
 });
 
-test("posting a comment doesn't reload the page: playback keeps going (#72)", async ({ page, browser }) => {
+test("posting a comment refreshes the page from the server, and the same <audio> keeps playing (#72, ADR 0022)", async ({ page, browser }) => {
   const { sharePath } = await engineerShares(page, `Playback ${Date.now()}`);
 
   const ctx = await browser.newContext();
@@ -170,29 +171,25 @@ test("posting a comment doesn't reload the page: playback keeps going (#72)", as
   await client.getByLabel("Your name").fill("C.S.");
   await client.getByLabel("Comment", { exact: true }).fill("Love the intro");
   const before = await audioTime(client);
-  // Any re-render of the page (a Server Action's refresh, router.refresh) is an RSC request.
-  const rsc: string[] = [];
-  client.on("request", (r) => {
-    const h = r.headers();
-    if (h["rsc"] || h["next-action"] || r.url().includes("_rsc=")) rsc.push(r.url());
-  });
-  const posted = client.waitForResponse((r) => r.url().endsWith("/api/comments") && r.request().method() === "POST");
+  // Posting is a Server Action that refreshes the page (ADR 0022): the comment comes back in the server's render.
+  const actions = recordActions(client);
+  const posted = client.waitForResponse((r) => r.request().method() === "POST" && !!r.request().headers()["next-action"]);
   await client.getByRole("button", { name: "Post comment" }).click();
-  expect((await posted).status()).toBe(201);
+  expect((await posted).status()).toBe(200);
 
   const list = client.getByRole("region", { name: "Comments" });
   await expect(list).toContainText("Love the intro");
   await expect(client.getByTestId("comment-pin")).toHaveCount(1);
   await expect(client.getByText("Posting as C.S.")).toHaveCount(0); // composer reset
 
-  // Give any refresh time to land, then check nothing was reloaded and the audio never stopped.
+  // Give the refresh time to land, then check nothing was reloaded and the same audio never stopped.
   await client.waitForTimeout(1500);
   expect(await client.evaluate(() => (window as unknown as { __probe?: boolean }).__probe)).toBe(true);
   expect(await audio.evaluate((a: HTMLAudioElement) => a.dataset.probe)).toBe("same");
   expect(await audio.evaluate((a: HTMLAudioElement) => a.currentSrc)).toBe(src);
   expect(await audioPaused(client)).toBe(false);
   expect(await audioTime(client)).toBeGreaterThan(before + 1);
-  expect(rsc).toEqual([]);
+  expect(actions).toHaveLength(1);
 
   // A second post (the name is saved now) keeps playing too.
   await client.getByLabel("Comment", { exact: true }).focus();
@@ -200,31 +197,44 @@ test("posting a comment doesn't reload the page: playback keeps going (#72)", as
   await client.getByRole("button", { name: "Post comment" }).click();
   await expect(list.getByRole("listitem")).toHaveCount(2);
   await client.waitForTimeout(1000);
+  expect(await audio.evaluate((a: HTMLAudioElement) => a.dataset.probe)).toBe("same");
   expect(await audio.evaluate((a: HTMLAudioElement) => a.currentSrc)).toBe(src);
   expect(await audioPaused(client)).toBe(false);
-  expect(rsc).toEqual([]);
+  expect(actions).toHaveLength(2);
   await ctx.close();
 });
 
-test("POST /api/comments refuses cross-site requests and requests without a session (#72)", async ({ request }) => {
-  const body = { songId: crypto.randomUUID(), versionId: crypto.randomUUID(), atMs: 0, body: "x", authorName: "x" };
-  const crossSite = await request.post("/api/comments", { data: body, headers: { origin: "https://evil.example" } });
-  expect(crossSite.status()).toBe(403);
-  const asForm = await request.post("/api/comments", {
-    form: { body: "x" },
-    headers: { origin: "http://localhost:3000" },
+test("postComment refuses calls from another site and calls without a session (#72)", async ({ page, browser }) => {
+  const { songUrl, sharePath } = await engineerShares(page, `Refuse post ${Date.now()}`);
+  const { ctx, client } = await clientListens(browser, sharePath);
+  const actions = recordActions(client);
+  await client.getByLabel("Comment", { exact: true }).focus();
+  await client.getByLabel("Your name").fill("C.S.");
+  await client.getByLabel("Comment", { exact: true }).fill("The real one");
+  await client.getByRole("button", { name: "Post comment" }).click();
+  const list = client.getByRole("region", { name: "Comments" });
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  const versionId = (await client.getByRole("region", { name: "Mix" }).getAttribute("data-version-id"))!;
+  const args = [{ songId: songIdOf(songUrl), versionId, atMs: 0, body: "Replayed", authorName: "C.S." }];
+
+  // Positive control: the replay works with the client's own session.
+  expect(await replayAction(client.request, actions[0], args)).toMatchObject({ ok: true });
+
+  // Without a session (no cookies).
+  const stranger = await browser.newContext();
+  expect(await replayAction(stranger.request, actions[0], args)).toEqual({
+    ok: false,
+    error: "Your session ended. Open the share link again.",
   });
-  expect(asForm.status()).toBe(403);
-  const noSession = await request.post("/api/comments", { data: body, headers: { origin: "http://localhost:3000" } });
-  expect(noSession.status()).toBe(401);
-  // Same origin at another hostname (127.0.0.1, a LAN IP) passes the check: it compares with the Host header.
-  const otherHost = await request.post("http://127.0.0.1:3000/api/comments", {
-    data: body,
-    headers: { origin: "http://127.0.0.1:3000" },
-  });
-  expect(otherHost.status()).toBe(401);
-  const missing = await request.post("/api/comments", { data: body });
-  expect(missing.status()).toBe(403);
+  await stranger.close();
+
+  // From another site (CSRF): Next refuses an action whose Origin isn't the page's host.
+  const crossSite = { ...actions[0], headers: { ...actions[0].headers, origin: "https://evil.example" } };
+  await expect(replayAction(client.request, crossSite, args)).rejects.toThrow();
+
+  await client.reload();
+  await expect(list.getByRole("listitem")).toHaveCount(2); // the real one and the control
+  await ctx.close();
 });
 
 /** Opens the client's listen page for a fresh share link, with the player loaded. */
@@ -399,14 +409,13 @@ test("only the studio's comments get the Studio tag, whatever name a client type
   await expect(clientList.getByRole("listitem").filter({ hasText: "Bumped the vocal" }).getByText("Studio", { exact: true })).toBeVisible();
   await expect(spoof.getByText("Studio", { exact: true })).toHaveCount(0);
 
-  // Sending author_is_studio to the API changes nothing.
-  const versionId = (await client.getByRole("region", { name: "Mix" }).getAttribute("data-version-id"))!;
-  const songId = songIdOf(songUrl);
-  const res = await client.request.post("/api/comments", {
-    headers: { origin: new URL(client.url()).origin },
-    data: { songId, versionId, atMs: null, body: "Sneaky", authorName: "R.G.", author_is_studio: true },
-  });
-  expect(res.status()).toBe(201);
-  expect((await res.json()).comment.author_is_studio).toBe(false);
+  // Sending author_is_studio with the comment (a tampered Server Action call) changes nothing.
+  await tamperAction(client, (a) => a.body === "Sneaky", (a) => ({ ...a, author_is_studio: true }));
+  await client.getByLabel("Comment", { exact: true }).focus();
+  await client.getByLabel("Comment", { exact: true }).fill("Sneaky");
+  await client.getByRole("button", { name: "Post comment" }).click();
+  const sneaky = clientList.getByRole("listitem").filter({ hasText: "Sneaky" });
+  await expect(sneaky).toContainText("R.G.");
+  await expect(sneaky.getByText("Studio", { exact: true })).toHaveCount(0);
   await ctx.close();
 });

@@ -1,4 +1,4 @@
-// Comment rules (#46), shared by the composer and POST /api/comments.
+// Comment rules (#46), shared by the composer and the comment Server Actions (app/comment-actions.ts).
 import { expect, test } from "@playwright/test";
 import {
   byTimeline,

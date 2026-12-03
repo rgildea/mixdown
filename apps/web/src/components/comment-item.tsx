@@ -1,7 +1,8 @@
 import "client-only";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Button, cx, ErrorText } from "@/components/ui";
-import { checkBody, formatTimecode, MAX_BODY, type CommentResult, type CommentRow } from "@/lib/comment-rules";
+import { changeComment, deleteComment } from "@/app/comment-actions";
+import { checkBody, formatTimecode, MAX_BODY, type CommentRow } from "@/lib/comment-rules";
 
 type Actions = { edit: boolean; resolve: boolean; delete: boolean };
 
@@ -13,15 +14,15 @@ function localDateTime(iso: string) {
 /**
  * One comment in the list (#46), with its actions (ADR 0013; mockup A, #121/#122/#115): Edit · Resolve (or Reopen)
  * · Delete as link buttons under the body, only where `actions` allows. Edit swaps the body for a box in place
- * (Save / Cancel, ⌘/Ctrl+Enter saves, Esc cancels); Delete asks in the row, no dialog. Each change is a fetch to
- * /api/comments/:id (#72), so the player keeps playing.
+ * (Save / Cancel, ⌘/Ctrl+Enter saves, Esc cancels); Delete asks in the row, no dialog. Each change is a Server Action
+ * that refreshes the page (ADR 0022), so the row comes back from the server; the player keeps playing through it.
  */
 export function CommentItem({
   c,
   active,
   actions,
   onSelect,
-  onChanged,
+  onResolved,
   onDeleted,
   versionTag,
 }: {
@@ -29,7 +30,8 @@ export function CommentItem({
   active: boolean;
   actions: Actions;
   onSelect: () => void;
-  onChanged: (row: CommentRow) => void;
+  /** Resolved here (not reopened): the Open view keeps it a moment, with Undo (#102). */
+  onResolved: () => void;
   onDeleted: () => void;
   /** The comment's version ("v2"), shown first where the list mixes versions (Open, #102). */
   versionTag?: string;
@@ -59,19 +61,14 @@ export function CommentItem({
     setError(null);
   }
 
-  /** Sends one change; `then` runs with the server's answer when it worked. */
-  function send(method: "PATCH" | "DELETE", body: object | null, then: (r: CommentResult | { ok: true }) => void) {
+  /** Runs one change; `then` runs when it worked (the page has already refreshed with it). */
+  function send(change: () => Promise<{ ok: true } | { ok: false; error: string }>, then: () => void) {
     start(async () => {
       setError(null);
       try {
-        const res = await fetch(`/api/comments/${c.id}`, {
-          method,
-          headers: { "content-type": "application/json" },
-          body: body ? JSON.stringify(body) : undefined,
-        });
-        const r = (await res.json()) as CommentResult | { ok: true } | { ok: false; error: string };
+        const r = await change();
         if (!r.ok) setError(r.error);
-        else then(r);
+        else then();
       } catch {
         setError("Couldn't reach the server. Try again.");
       }
@@ -81,20 +78,17 @@ export function CommentItem({
   function save() {
     const checked = checkBody(draft);
     if ("error" in checked || checked.body === c.body || pending) return;
-    send("PATCH", { action: "edit", body: checked.body }, (r) => {
-      if ("comment" in r) onChanged(r.comment);
-      setMode("view");
-    });
+    send(() => changeComment({ commentId: c.id, action: "edit", body: checked.body }), () => setMode("view"));
   }
 
   function toggleResolved() {
-    send("PATCH", { action: resolved ? "reopen" : "resolve" }, (r) => {
-      if ("comment" in r) onChanged(r.comment);
+    send(() => changeComment({ commentId: c.id, action: resolved ? "reopen" : "resolve" }), () => {
+      if (!resolved) onResolved();
     });
   }
 
   function remove() {
-    send("DELETE", null, () => onDeleted());
+    send(() => deleteComment({ commentId: c.id }), onDeleted);
   }
 
   const trimmed = draft.trim();

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, ErrorText, Input, Tag, cx } from "@/components/ui";
 import { VerdictToggle } from "@/components/verdict-toggle";
@@ -18,7 +18,6 @@ import {
 import type { ReviewResult } from "@/lib/reviews";
 import { trackNumber } from "@/lib/project-rules";
 import { useTrackOrder } from "./track-order";
-import { COMMENT_COUNTS_EVENT, type CommentCounts } from "@/components/mix-review";
 
 export type RecordTrack = { id: string; title: string; versionId: string; versionNumber: number };
 
@@ -40,7 +39,7 @@ export function RecordReview({
   clientName,
   myComments,
 }: {
-  /** This member's own comments on each track's current version (#292), by song id; kept live as they comment. */
+  /** This member's own comments on each track's current version (#292), by song id; fresh after each comment. */
   myComments: Record<string, number>;
   projectId: string;
   /** Tracks with a mix, at their current version. */
@@ -57,16 +56,6 @@ export function RecordReview({
   const ids = { title: useId(), note: useId(), name: useId(), tick: useId() };
   const [step, setStep] = useState<"picks" | "confirm">("picks");
   const [picks, setPicks] = useState<Record<string, Verdict | undefined>>({});
-  const [commented, setCommented] = useState(myComments);
-  useEffect(() => {
-    const on = (e: Event) => {
-      const { songId, mine: counts } = (e as CustomEvent<CommentCounts>).detail;
-      const cur = unordered.find((t) => t.id === songId)?.versionId;
-      if (cur) setCommented((c) => (c[songId] === (counts[cur] ?? 0) ? c : { ...c, [songId]: counts[cur] ?? 0 }));
-    };
-    window.addEventListener(COMMENT_COUNTS_EVENT, on);
-    return () => window.removeEventListener(COMMENT_COUNTS_EVENT, on);
-  }, [unordered]);
   const [shown, setShown] = useState(false); // Next was pressed with a reason missing
   const [note, setNote] = useState("");
   const [name, setName] = useState(clientName ?? "");
@@ -81,7 +70,7 @@ export function RecordReview({
     versionId: t.versionId,
     verdict: picks[t.id]!,
   }));
-  const missing = requestsWithoutReason(verdicts, commented, note);
+  const missing = requestsWithoutReason(verdicts, myComments, note);
   const counts = reviewCounts(tracks.map((t) => t.id), picks);
   const clientLabel = name.trim() || "Your client";
 
@@ -173,9 +162,9 @@ export function RecordReview({
                     />
                   </div>
                   {picks[t.id] === "request_changes" &&
-                    ((commented[t.id] ?? 0) > 0 ? (
+                    ((myComments[t.id] ?? 0) > 0 ? (
                       <p className="text-xs text-muted">
-                        <span className="font-medium text-foreground">{commentsFromYou(commented[t.id])}</span> on v{t.versionNumber} say
+                        <span className="font-medium text-foreground">{commentsFromYou(myComments[t.id])}</span> on v{t.versionNumber} say
                         what should change.
                       </p>
                     ) : (

@@ -2,7 +2,8 @@
 // reject tampered arguments. Next sends action arguments as a JSON array (text/plain).
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import type { BrowserContext, Page } from "@playwright/test";
+import { expect } from "@playwright/test";
+import type { APIRequestContext, BrowserContext, Locator, Page, Route } from "@playwright/test";
 
 type Args = Record<string, unknown>;
 
@@ -22,6 +23,80 @@ export async function tamperAction(page: Page, matches: (a: Args) => boolean, mu
     }
     return route.fallback();
   });
+}
+
+/** A Server Action request the page made, to replay with other arguments or another session. */
+export type ActionCall = { url: string; headers: Record<string, string> };
+
+/**
+ * Runs `trigger` (a UI step that calls a Server Action) and aborts that call instead of sending it, so nothing changes.
+ * Returns the call, for `replayAction`. The UI then shows its "couldn't reach the server" message.
+ */
+export async function captureAction(page: Page, trigger: () => Promise<unknown>): Promise<ActionCall> {
+  let call: ActionCall | null = null;
+  const handler = async (route: Route) => {
+    const req = route.request();
+    if (call || req.method() !== "POST" || !req.headers()["next-action"]) return route.fallback();
+    call = { url: req.url(), headers: req.headers() };
+    return route.abort();
+  };
+  await page.route("**/*", handler);
+  await trigger();
+  await expect.poll(() => call !== null, { message: "the step called no Server Action" }).toBe(true);
+  await page.unroute("**/*", handler);
+  return call!;
+}
+
+/**
+ * Calls a captured Server Action with `args` and the session of `request` (a page's or a context's), as a tampering
+ * browser could. Returns what the action returned, read from the response's RSC payload.
+ */
+export async function replayAction(request: APIRequestContext, call: ActionCall, args: unknown[]): Promise<unknown> {
+  const headers = Object.fromEntries(
+    Object.entries(call.headers).filter(([k]) => !["cookie", "content-length"].includes(k.toLowerCase())),
+  );
+  const res = await request.post(call.url, { headers, data: JSON.stringify(args) });
+  const text = await res.text();
+  // Row 0 is `{"a":"$@<row>", ...}`: the action's result is that row (a plain value is inlined).
+  const rows = new Map(
+    text.split("\n").flatMap((line) => {
+      const m = /^([0-9a-f]+):(.*)$/.exec(line);
+      return m ? [[m[1], m[2]] as const] : [];
+    }),
+  );
+  const head = rows.get("0");
+  if (!head) throw new Error(`no action result (HTTP ${res.status()}): ${text.slice(0, 200)}`);
+  const a = (JSON.parse(head) as { a: unknown }).a;
+  if (typeof a === "string" && a.startsWith("$@")) return JSON.parse(rows.get(a.slice(2))!);
+  return a;
+}
+
+/** Records the Server Action calls `page` makes (sent as usual), newest last, for `replayAction`. */
+export function recordActions(page: Page): ActionCall[] {
+  const calls: ActionCall[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.headers()["next-action"]) calls.push({ url: r.url(), headers: r.headers() });
+  });
+  return calls;
+}
+
+/**
+ * The change and delete Server Actions, captured from `page`'s own comment `mine` (edited and deleted in the UI, but
+ * never sent). Reloads the page after, which clears the "couldn't reach the server" messages.
+ */
+export async function commentActionCalls(page: Page, mine: Locator) {
+  const change = await captureAction(page, async () => {
+    await mine.getByRole("button", { name: "Edit" }).click();
+    await mine.getByLabel("Comment text").fill("captured, never sent");
+    await mine.getByRole("button", { name: "Save" }).click();
+  });
+  await page.reload();
+  const remove = await captureAction(page, async () => {
+    await mine.getByRole("button", { name: "Delete" }).click();
+    await mine.getByRole("button", { name: "Delete" }).click(); // the confirm strip's button
+  });
+  await page.reload();
+  return { change, remove };
 }
 
 export const isCreateUploadUrl = (a: Args) => "filename" in a && !("key" in a);

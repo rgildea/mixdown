@@ -22,20 +22,13 @@ import {
   MAX_BODY,
   MAX_NAME,
   type Commenter,
-  type CommentResult,
   type CommentRow,
 } from "@/lib/comment-rules";
+import { postComment } from "@/app/comment-actions";
 
 /** Fired on `window` when the studio makes a version current (#90), for the parts of the page outside the player. */
 export const CURRENT_VERSION_EVENT = "mixdown:current-version";
 export type CurrentVersionChange = { songId: string; versionId: string; versionNumber: number };
-/**
- * Fired on `window` whenever this song's comments change here (posted, deleted, resolved, reopened), with counts per
- * version: the viewer's own (`mine`, for Request changes on the review sheet, #292) and the open ones (`open`, the
- * studio's fix list). Posting doesn't re-render the page (#72), so the sheets outside the player hear it this way.
- */
-export const COMMENT_COUNTS_EVENT = "mixdown:comment-counts";
-export type CommentCounts = { songId: string; mine: Record<string, number>; open: Record<string, number> };
 /** Marks the comment box, so the review sheet can send the reviewer there to say what should change (#292). */
 export const COMPOSER_ATTR = "data-comment-composer";
 /** Opens a track's Manage versions dialog (#138) from the version picker, which sits in the player, not with the dialog. */
@@ -250,21 +243,12 @@ export function MixReview({
   // What's playing (#227): the picked version's tag, beside its version line, and the studio's clip note.
   const playing = playbackLabel(mix);
   const clipped = clipNote(mix);
-  const [byVersion, setByVersion] = useState(() =>
-    Object.fromEntries(Object.entries(initial).map(([id, cs]) => [id, cs.toSorted(byTimeline)])),
+  // The server's comments: each change is a Server Action that refreshes the page (ADR 0022), so new props bring it.
+  const byVersion = useMemo(
+    () => Object.fromEntries(Object.entries(initial).map(([id, cs]) => [id, cs.toSorted(byTimeline)])),
+    [initial],
   );
   const allComments = byVersion[mix.id] ?? [];
-  // Comment counts per version for the sheets outside the player (#292). Sent on every change, including the first
-  // render, and again on Make current, so a sheet that missed the first one can count the new current version.
-  const commentCounts = useMemo((): CommentCounts => {
-    const count = (keep: (c: CommentRow) => boolean) =>
-      Object.fromEntries(Object.entries(byVersion).map(([id, cs]) => [id, cs.filter(keep).length]));
-    return {
-      songId,
-      mine: count((c) => commenter.id !== null && c.author_user_id === commenter.id),
-      open: count((c) => c.resolved_at === null),
-    };
-  }, [byVersion, commenter.id, songId]);
   // "Show resolved" (#115): on by default; off hides resolved comments (in This version and All versions, #102) and
   // their pins for this page view.
   const [showResolved, setShowResolved] = useState(true);
@@ -299,9 +283,6 @@ export function MixReview({
     window.addEventListener(CURRENT_VERSION_EVENT, on);
     return () => window.removeEventListener(CURRENT_VERSION_EVENT, on);
   }, [songId, versions, currentVersionId]);
-  useEffect(() => {
-    window.dispatchEvent(new CustomEvent<CommentCounts>(COMMENT_COUNTS_EVENT, { detail: commentCounts }));
-  }, [commentCounts, currentId]);
   const [currentError, setCurrentError] = useState<string | null>(null);
   const current = versions.find((v) => v.id === currentId) ?? null;
   const [downloading, setDownloading] = useState(false);
@@ -386,7 +367,7 @@ export function MixReview({
     showVersion(id);
   }
 
-  /** Makes the version on screen the song's current one (#90). A fetch, like posting a comment (#72). */
+  /** Makes the version on screen the song's current one (#90). A fetch to a Route Handler until #395 makes it a Server Action. */
   function makeCurrent() {
     const versionId = mix.id;
     startSettingCurrent(async () => {
@@ -400,8 +381,7 @@ export function MixReview({
         const r = (await res.json()) as { ok: true } | { ok: false; error: string };
         if (r.ok) {
           setMadeCurrent({ over: currentVersionId, id: versionId });
-          // Nothing re-renders the page (a refresh would re-sign the audio URL and restart playback), so the project
-          // page's track sheet hears about the new current version this way (#246).
+          // The project page's track sheet hears about the new current version this way (#246), until #395.
           window.dispatchEvent(
             new CustomEvent<CurrentVersionChange>(CURRENT_VERSION_EVENT, { detail: { songId, versionId, versionNumber: mix.version_number } }),
           );
@@ -441,18 +421,13 @@ export function MixReview({
     start(async () => {
       setError(null);
       try {
-        // A plain fetch, not a Server Action: nothing re-renders the page, so playback carries on (#72).
-        const res = await fetch("/api/comments", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ songId, versionId: onVersion, atMs: draftAt, body, authorName: name }),
-        });
-        const r = (await res.json()) as CommentResult;
+        // A Server Action that refreshes the page (ADR 0022): the new comment arrives in the server's props, and the
+        // playing <audio> carries on through the re-render (#393).
+        const r = await postComment({ songId, versionId: onVersion, atMs: draftAt, body, authorName: name });
         if (!r.ok) {
           setError(r.error);
           return;
         }
-        setByVersion((all) => ({ ...all, [onVersion]: [...(all[onVersion] ?? []), r.comment].toSorted(byTimeline) }));
         setActiveId(r.comment.id);
         setName(r.comment.author_name);
         setEditingName(false);
@@ -463,13 +438,7 @@ export function MixReview({
     });
   }
 
-  /** Puts a changed comment (edited, resolved, reopened) back in its version's list. */
-  function replaceComment(onVersion: string, row: CommentRow) {
-    setByVersion((all) => ({ ...all, [onVersion]: (all[onVersion] ?? []).map((c) => (c.id === row.id ? row : c)) }));
-  }
-
-  function removeComment(onVersion: string, id: string) {
-    setByVersion((all) => ({ ...all, [onVersion]: (all[onVersion] ?? []).filter((c) => c.id !== id) }));
+  function removeComment(id: string) {
     setActiveId((a) => (a === id ? null : a));
   }
 
@@ -828,7 +797,6 @@ export function MixReview({
         onShowResolved={setShowResolved}
         activeId={activeId}
         onSelect={select}
-        onChanged={replaceComment}
         onDeleted={removeComment}
       />
     </>
