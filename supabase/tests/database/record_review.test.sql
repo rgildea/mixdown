@@ -1,7 +1,7 @@
 -- Recording a review on the client's behalf (ADR 0020, #178). Run: npm run db:test
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(24);
+select plan(25);
 
 select public.invite_user('alice@example.test');
 select public.invite_user('bob@example.test');
@@ -157,6 +157,11 @@ reset role;
 select throws_ok($$ insert into public.review_submissions (project_id, actor_id, display_name, note, arrived_via)
   values ('70000000-0000-0000-0000-000000000001', 'c3333333-3333-3333-3333-333333333333', 'Carol', 'x', 'email') $$,
   '23514', null, 'a client''s own review has no arrived_via');
+
+-- The shared writer trusts its caller for who acts (#373): only the two public review functions may call it.
+select ok(not has_function_privilege('anon', 'private.write_review(uuid, jsonb, text, text, uuid, uuid, text)', 'execute')
+      and not has_function_privilege('authenticated', 'private.write_review(uuid, jsonb, text, text, uuid, uuid, text)', 'execute'),
+  'write_review can''t be called from the API');
 
 select * from finish();
 rollback;
