@@ -594,3 +594,43 @@ test("a new version waits its turn behind 3 uploads, then opens its track on tha
 /** Overpass's track id, from its title link (shown while another track is selected). */
 const overpassId = async (page: Page) =>
   new URL((await trackRows(page).filter({ hasText: "Overpass" }).getByRole("link", { name: "Overpass" }).getAttribute("href"))!, "http://x").searchParams.get("song");
+
+test("Cancel all on one project leaves another project's uploading and waiting files alone (#365)", async ({ page }) => {
+  test.setTimeout(120_000);
+  await signIn(page, DEV);
+  const a = `Shoal ${Date.now()}`;
+  const b = `Reef ${Date.now()}`;
+  await projectWith(page, b, ["01 Headlights.wav", "02 Overpass.wav"]);
+  await projectWith(page, a, ["01 Away.wav", "02 Back.wav"]);
+  const gate = await storageGate(page);
+  // A: four files, three uploading (held in storage) and one waiting.
+  const four = await dragFiles(page, page.locator("main h1"), ["03 A.wav", "04 B.wav", "05 C.wav", "06 D.wav"].map((n) => audio(n)));
+  await page.locator("main h1").dispatchEvent("drop", { dataTransfer: four });
+  await expect(page.getByTestId("pending-uploads")).toContainText("Adding 4 tracks · 3 uploading, 1 waiting", { timeout: 15_000 });
+  await expect.poll(gate.held, { timeout: 15_000 }).toBe(3);
+  // B: two files, both waiting behind A's (the cap of 3 is across projects); then Cancel all on B.
+  await toProjects(page);
+  await openProject(page, b);
+  let two: Awaited<ReturnType<typeof dragFiles>> | undefined;
+  await expect(async () => {
+    two = await dragFiles(page, page.locator("main h1"), ["03 E.wav", "04 F.wav"].map((n) => audio(n)));
+    await expect(badge(page)).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  await page.locator("main h1").dispatchEvent("drop", { dataTransfer: two });
+  const pending = page.getByTestId("pending-uploads");
+  await expect(pending).toContainText("Adding 2 tracks · 2 waiting", { timeout: 15_000 });
+  await pending.getByRole("button", { name: "Cancel all" }).click();
+  await expect(page.getByText("Cancelled 2 uploads and removed their tracks.")).toBeVisible({ timeout: 15_000 });
+  await expect(trackRows(page)).toHaveCount(2);
+  // A's are untouched: still 3 uploading and 1 waiting, in the header too.
+  await expect(indicator(page)).toContainText("Uploading 4 tracks");
+  await toProjects(page);
+  await openProject(page, a);
+  await expect(page.getByTestId("pending-uploads")).toContainText("Adding 4 tracks · 3 uploading, 1 waiting");
+  expect(gate.puts()).toBe(3);
+  // Let them through: all four of A's upload.
+  await gate.release();
+  await expect(page.getByTestId("pending-uploads")).toHaveCount(0, { timeout: 30_000 });
+  await expect(trackRows(page)).toHaveCount(6);
+  await expect(page.getByRole("button", { name: /^Upload mix of / })).toHaveCount(0);
+});
