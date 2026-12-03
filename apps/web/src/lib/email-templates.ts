@@ -21,7 +21,7 @@ export type EmailComment = {
  * comments on the reviewed version (#292): they say what should change. */
 export type EmailVerdict = {
   n: number;
-  song_id: string;
+  track_id: string;
   title: string;
   version_number: number;
   verdict: "approve" | "request_changes";
@@ -44,7 +44,7 @@ export type EmailReview = {
 /** One track's new version in a version email (#286): the newest per track, numbered as on the project page. */
 export type EmailVersion = {
   n: number;
-  song_id: string;
+  track_id: string;
   title: string;
   version_number: number;
   name: string;
@@ -62,8 +62,8 @@ export type EmailGroup = {
   kind: string;
   recipient_user_id: string | null;
   to: string | null;
-  song_id: string | null;
-  song_title: string | null;
+  track_id: string | null;
+  track_title: string | null;
   project_id: string | null;
   project_title: string | null;
   studio: string | null;
@@ -142,8 +142,8 @@ const bar = (h: number, c: string) =>
 const WORDMARK = `${bar(7, L.fg)}${bar(16, L.fg)}${bar(11, L.primary)}${bar(5, L.fg)}&nbsp;`;
 
 /** Renders the "client commented" email for one group. `songUrl` is the old song page, which redirects to the track on its project page (sign-in needed, #246). */
-export function renderClientCommentEmail(group: Pick<EmailGroup, "song_title" | "studio" | "comments">, songUrl: string): RenderedEmail {
-  const song = group.song_title ?? "Your song";
+export function renderClientCommentEmail(group: Pick<EmailGroup, "track_title" | "studio" | "comments">, songUrl: string): RenderedEmail {
+  const song = group.track_title ?? "Your song";
   const studio = group.studio ?? "your studio";
   const comments = group.comments.toSorted(emailOrder);
   const one = comments.length === 1;
@@ -306,7 +306,7 @@ export const trackUrl = (projectUrl: string, songId: string, fragment: string = 
   `${projectUrl}${projectUrl.includes("?") ? "&" : "?"}song=${encodeURIComponent(songId)}${fragment}`;
 const openLine = (n: number) => (n === 0 ? "No open comments" : `${n} open ${n === 1 ? "comment" : "comments"}`);
 const detailOf = (v: EmailVerdict, projectUrl: string): Detail | null =>
-  v.verdict === "request_changes" ? { text: openLine(v.open_comments), link: { label: `Open ${v.title}`, url: trackUrl(projectUrl, v.song_id) } } : null;
+  v.verdict === "request_changes" ? { text: openLine(v.open_comments), link: { label: `Open ${v.title}`, url: trackUrl(projectUrl, v.track_id) } } : null;
 const verdictText = (v: EmailVerdict, projectUrl: string) => {
   const d = detailOf(v, projectUrl);
   return [
@@ -443,7 +443,7 @@ export function renderVersionEmail(group: Pick<EmailGroup, "project_title" | "st
   const subject = versionSubject(project, versions);
   const heading = one ? oneVersionHeading(one) : `${versions.length} new versions in ${project}`;
   const sub = one ? project : `Uploaded by ${uploaderNames(versions)}`;
-  const url = one ? trackUrl(projectUrl, one.song_id, "") : projectUrl;
+  const url = one ? trackUrl(projectUrl, one.track_id, "") : projectUrl;
   const cta = `Open ${one ? one.title : project}`;
   const footer = [
     memberLine(group.studio),

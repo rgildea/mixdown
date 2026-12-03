@@ -44,27 +44,27 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   const { data: project, error } = await supabase
     .from("projects")
     .select(
-      "id, title, artist, workspace_id, songs!songs_project_fkey (id, title, position, created_at, current_version_id, mix_versions!mix_versions_song_id_fkey (id, version_number, position, name, object_key, playback_object_key, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, mime_type, playback_kind, source_sample_format, source_bits, created_at), comments!comments_song_id_fkey (count))",
+      "id, title, artist, workspace_id, tracks!tracks_project_fkey (id, title, position, created_at, current_version_id, versions!versions_track_id_fkey (id, version_number, position, name, object_key, playback_object_key, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, mime_type, playback_kind, source_sample_format, source_bits, created_at), comments!comments_track_id_fkey (count))",
     )
     .eq("id", projectId)
     .maybeSingle();
   if (error) throw error;
   if (!project) notFound();
 
-  const tracks = sortTracks(project.songs);
+  const tracks = sortTracks(project.tracks);
   const open = pickTrack(
-    tracks.map((t) => ({ id: t.id, playable: t.mix_versions.length > 0 })),
+    tracks.map((t) => ({ id: t.id, playable: t.versions.length > 0 })),
     songParam,
   );
   const song = open === -1 ? null : tracks[open];
   const album = tracks.length > 1;
   // The player's Previous / Next (#105): the nearest tracks with a mix, on an album.
-  const near = neighbourTracks(tracks.map((t) => ({ playable: t.mix_versions.length > 0 })), open);
+  const near = neighbourTracks(tracks.map((t) => ({ playable: t.versions.length > 0 })), open);
   const trackLink = (i: number | null) => (i === null ? null : { title: tracks[i].title, href: `/review/${project.id}?song=${tracks[i].id}` });
 
   // Clients see every version (ADR 0003). `?v=N` opens that one (#87), else the current version the studio picked (#90).
-  const mix = song ? pickVersion(song.mix_versions, v, song.current_version_id) : null;
-  const current = song ? currentVersion(song.mix_versions, song.current_version_id) : null;
+  const mix = song ? pickVersion(song.versions, v, song.current_version_id) : null;
+  const current = song ? currentVersion(song.versions, song.current_version_id) : null;
   const audioUrl = mix ? await presignPlayback(playbackObjectKey(mix)) : null;
   const comments = song && mix ? await getSongComments(song.id) : {};
 
@@ -105,7 +105,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
       studio={studio}
       versionEmail={!membership.data && emailStatus.data ? { email: emailStatus.data.email, atCap: emailStatus.data.at_cap } : null}
       tracks={tracks.map((t) => {
-        const cur = currentVersion(t.mix_versions, t.current_version_id);
+        const cur = currentVersion(t.versions, t.current_version_id);
         return {
           id: t.id,
           title: t.title,
@@ -180,7 +180,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
             // A new track starts a fresh player and composer.
             key={song.id}
             songId={song.id}
-            versions={song.mix_versions}
+            versions={song.versions}
             initialVersionId={mix.id}
             currentVersionId={current?.id ?? mix.id}
             canSetCurrent={false}

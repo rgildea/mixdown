@@ -12,7 +12,7 @@ import {
 
 const ver = (n: number, version_number: number, over: Partial<EmailVersion> = {}): EmailVersion => ({
   n,
-  song_id: `71000000-0000-4000-8000-00000000000${n}`,
+  track_id: `71000000-0000-4000-8000-00000000000${n}`,
   title: ["Headlights", "Overpass", "Long way round", "Coastline"][n - 1],
   version_number,
   name: ["Vocal up", "Snare down", "Wider", "Coastline_mix1"][n - 1],

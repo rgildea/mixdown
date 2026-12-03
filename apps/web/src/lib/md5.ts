@@ -92,5 +92,5 @@ export class Md5 {
   }
 }
 
-/** 32 lowercase hex characters: the only form stored (`mix_versions.pcm_md5` CHECK). */
+/** 32 lowercase hex characters: the only form stored (`versions.pcm_md5` CHECK). */
 export const isMd5Hex = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{32}$/.test(value);

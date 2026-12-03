@@ -45,7 +45,7 @@ async function threeTracks(page: Page) {
   const shared = await engineerShares(page, "Opener");
   for (const title of ["Middle", "Closer"]) {
     adminSql(
-      `insert into public.songs (workspace_id, created_by, title, project_id)
+      `insert into public.tracks (workspace_id, created_by, title, project_id)
        select workspace_id, created_by, '${title}', id from public.projects where id = '${shared.projectId}'`,
     );
   }

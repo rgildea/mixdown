@@ -25,7 +25,7 @@ test("a client's comments reach the engineer as one email after the window", asy
   const songId = songIdOf(songUrl);
 
   // Nothing else in the outbox may go out in this test (other songs' rows from earlier runs).
-  adminSql(`update private.email_outbox set sent_at = now(), last_error = 'e2e' where sent_at is null and song_id is distinct from '${songId}';
+  adminSql(`update private.email_outbox set sent_at = now(), last_error = 'e2e' where sent_at is null and track_id is distinct from '${songId}';
             delete from private.email_sends;`);
 
   // A studio comment adds nothing.
@@ -36,7 +36,7 @@ test("a client's comments reach the engineer as one email after the window", asy
   await page.getByLabel("Comment", { exact: true }).fill("Studio note");
   await page.getByRole("button", { name: "Post comment" }).click();
   await expect(page.getByText("Studio note")).toBeVisible();
-  expect(adminSql(`select count(*) from private.email_outbox where song_id = '${songId}'`)).toBe("0");
+  expect(adminSql(`select count(*) from private.email_outbox where track_id = '${songId}'`)).toBe("0");
 
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
@@ -55,7 +55,7 @@ test("a client's comments reach the engineer as one email after the window", asy
   await post(1, "Vocal a touch loud");
   await post(4, `Try <b>this</b> & "that"`);
   await post(null, "Love it overall");
-  expect(adminSql(`select count(*) from private.email_outbox where song_id = '${songId}' and sent_at is null`)).toBe("3");
+  expect(adminSql(`select count(*) from private.email_outbox where track_id = '${songId}' and sent_at is null`)).toBe("3");
 
   // Inside the window: a drain sends nothing.
   const drain = (key?: string) =>
@@ -65,11 +65,11 @@ test("a client's comments reach the engineer as one email after the window", asy
   expect(await mailTo(DEV, title)).toHaveLength(0);
 
   // Past the window. A missing or wrong key: 401, and nothing is sent.
-  adminSql(`update private.email_outbox set created_at = now() - interval '11 minutes' where song_id = '${songId}'`);
+  adminSql(`update private.email_outbox set created_at = now() - interval '11 minutes' where track_id = '${songId}'`);
   expect((await drain()).status()).toBe(401);
   expect((await drain("wrong-key")).status()).toBe(401);
   await page.waitForTimeout(1_000);
-  expect(adminSql(`select count(*) from private.email_outbox where song_id = '${songId}' and sent_at is null`)).toBe("3");
+  expect(adminSql(`select count(*) from private.email_outbox where track_id = '${songId}' and sent_at is null`)).toBe("3");
   expect(await mailTo(DEV, title)).toHaveLength(0);
 
   // The right key: one email with all three.
@@ -87,6 +87,6 @@ test("a client's comments reach the engineer as one email after the window", asy
   for (const body of [mail.Text, mail.HTML]) {
     expect(body).not.toMatch(/\/s\/|\/listen\/|\/review\/|X-Amz-|127\.0\.0\.1:55340|r2\.cloudflarestorage/);
   }
-  expect(adminSql(`select count(*) from private.email_outbox where song_id = '${songId}' and sent_at is null`)).toBe("0");
+  expect(adminSql(`select count(*) from private.email_outbox where track_id = '${songId}' and sent_at is null`)).toBe("0");
   await ctx.close();
 });

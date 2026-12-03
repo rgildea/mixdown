@@ -20,16 +20,16 @@ export default async function StudioRecordPage({ params }: PageProps<"/projects/
   const supabase = await createClient();
   const { data: project, error } = await supabase
     .from("projects")
-    .select("id, title, artist, songs!songs_project_fkey (id, title, position, created_at, current_version_id)")
+    .select("id, title, artist, tracks!tracks_project_fkey (id, title, position, created_at, current_version_id)")
     .eq("id", id)
     .eq("workspace_id", workspace.id)
     .maybeSingle();
   if (error) throw error;
   if (!project) notFound();
 
-  const tracks = sortTracks(project.songs);
+  const tracks = sortTracks(project.tracks);
   const [status, rows, studio] = await Promise.all([getReviewStatus(project.id), getApprovalRecord(project.id), getProjectStudioName(project.id)]);
-  const approved = approvedCount(tracks.map((t) => trackStatus(status.find((r) => r.song_id === t.id))));
+  const approved = approvedCount(tracks.map((t) => trackStatus(status.find((r) => r.track_id === t.id))));
   const counts = [trackCount(tracks.length), approved];
 
   return (

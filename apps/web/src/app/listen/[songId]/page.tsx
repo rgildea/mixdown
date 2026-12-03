@@ -17,7 +17,7 @@ export default async function ListenPage({ params, searchParams }: PageProps<"/l
   if (!user) notFound();
 
   const supabase = await createClient();
-  const { data: song, error } = await supabase.from("songs").select("id, project_id").eq("id", songId).maybeSingle();
+  const { data: song, error } = await supabase.from("tracks").select("id, project_id").eq("id", songId).maybeSingle();
   if (error) throw error;
   if (!song) notFound();
   const query = new URLSearchParams({ song: song.id });

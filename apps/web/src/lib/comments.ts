@@ -23,7 +23,7 @@ export async function getSongComments(songId: string): Promise<Record<string, Co
     const { data, error, count } = await supabase
       .from("comments")
       .select(`version_id, ${COMMENT_COLUMNS}`, from === 0 ? { count: "exact" } : undefined)
-      .eq("song_id", songId)
+      .eq("track_id", songId)
       .order("at_ms", { ascending: true, nullsFirst: true })
       .order("created_at", { ascending: true })
       // A unique last key, so the order is stable from page to page.
@@ -62,9 +62,9 @@ export async function getCurrentVersionCommentCounts(
   if (!currentVersionIds.length) return { open, mine };
   const supabase = await createClient();
   const { data, error } = await supabase
-    .from("mix_versions")
+    .from("versions")
     .select(
-      "song_id, open:comments!comments_song_id_version_id_fkey (count), mine:comments!comments_song_id_version_id_fkey (count)",
+      "track_id, open:comments!comments_track_id_version_id_fkey (count), mine:comments!comments_track_id_version_id_fkey (count)",
     )
     .in("id", currentVersionIds)
     .is("open.resolved_at", null)
@@ -74,8 +74,8 @@ export async function getCurrentVersionCommentCounts(
   for (const v of data) {
     const o = v.open[0]?.count ?? 0;
     const m = v.mine[0]?.count ?? 0;
-    if (o) open[v.song_id] = o;
-    if (m) mine[v.song_id] = m;
+    if (o) open[v.track_id] = o;
+    if (m) mine[v.track_id] = m;
   }
   return { open, mine };
 }

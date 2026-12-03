@@ -23,7 +23,7 @@ insert into public.projects (id, workspace_id, created_by, title) values
   ('70000000-0000-0000-0000-000000000001', (select v from fx where k = 'alice_ws'), 'a1111111-1111-1111-1111-111111111111', 'Night drive'),
   ('70000000-0000-0000-0000-000000000002', (select v from fx where k = 'alice_ws'), 'a1111111-1111-1111-1111-111111111111', 'Other'),
   ('70000000-0000-0000-0000-000000000003', (select v from fx where k = 'bob_ws'),   'b2222222-2222-2222-2222-222222222222', 'Bob');
-insert into public.songs (id, workspace_id, created_by, title, project_id)
+insert into public.tracks (id, workspace_id, created_by, title, project_id)
   select s.id::uuid, p.workspace_id, p.created_by, s.t, p.id
   from (values ('71000000-0000-0000-0000-00000000000a', 'A', '70000000-0000-0000-0000-000000000001'),
                ('71000000-0000-0000-0000-00000000000b', 'B', '70000000-0000-0000-0000-000000000001'),
@@ -31,16 +31,16 @@ insert into public.songs (id, workspace_id, created_by, title, project_id)
                ('71000000-0000-0000-0000-00000000000d', 'Q1', '70000000-0000-0000-0000-000000000002'),
                ('71000000-0000-0000-0000-00000000000e', 'R1', '70000000-0000-0000-0000-000000000003')) s(id, t, pid)
   join public.projects p on p.id = s.pid::uuid;
--- Version n of a song with a fixed id; inserting makes it current (#90). Inserted as the song's owner (#138: the
+-- Version n of a track with a fixed id; inserting makes it current (#90). Inserted as the track's owner (#138: the
 -- version-number trigger checks membership), then the caller's claims come back.
-create function pg_temp.add_version(id uuid, song uuid, n int) returns void language plpgsql as $$
+create function pg_temp.add_version(id uuid, track uuid, n int) returns void language plpgsql as $$
 declare
   prev text := current_setting('request.jwt.claims', true);
-  owner uuid := (select s.created_by from public.songs s where s.id = song);
+  owner uuid := (select s.created_by from public.tracks s where s.id = track);
 begin
   perform set_config('request.jwt.claims', json_build_object('sub', owner, 'role', 'authenticated')::text, true);
-  insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, name, mime_type, size_bytes, created_by)
-  values (id, song, n, song || '/v' || n || '-' || gen_random_uuid() || '.wav', 'a.wav', 'a', 'audio/wav', 10, owner);
+  insert into public.versions (id, track_id, version_number, object_key, original_filename, name, mime_type, size_bytes, created_by)
+  values (id, track, n, track || '/v' || n || '-' || gen_random_uuid() || '.wav', 'a.wav', 'a', 'audio/wav', 10, owner);
   perform set_config('request.jwt.claims', coalesce(prev, ''), true);
 end;
 $$;
@@ -62,33 +62,33 @@ create function pg_temp.login_as(uid uuid) returns void language sql as $$
          set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);
 $$;
 -- A one-verdict list.
-create function pg_temp.v1(song text, ver text, verdict text) returns jsonb language sql as $$
-  select jsonb_build_array(jsonb_build_object('song_id', song, 'version_id', ver, 'verdict', verdict));
+create function pg_temp.v1(track text, ver text, verdict text) returns jsonb language sql as $$
+  select jsonb_build_array(jsonb_build_object('track_id', track, 'version_id', ver, 'verdict', verdict));
 $$;
 -- A comment by `who` on a version (#292: a change request's reason), written past RLS; returns its id.
-create function pg_temp.comment(who uuid, song uuid, ver uuid) returns uuid language sql security definer as $$
-  insert into public.comments (song_id, version_id, at_ms, body, author_user_id, author_name)
-  values (song, ver, 1000, 'Vocal too quiet here', who, 'X') returning id;
+create function pg_temp.comment(who uuid, track uuid, ver uuid) returns uuid language sql security definer as $$
+  insert into public.comments (track_id, version_id, at_ms, body, author_user_id, author_name)
+  values (track, ver, 1000, 'Vocal too quiet here', who, 'X') returning id;
 $$;
 create function pg_temp.resolve(c uuid) returns void language sql security definer as $$
   update public.comments set resolved_at = now(), resolved_by_name = 'Alice' where id = c;
 $$;
--- Status row of a song, as the logged-in user.
-create function pg_temp.approved_by(song uuid) returns text language sql as $$
-  select approved_by from public.project_review_status((select project_id from public.songs where id = song)) where song_id = song;
+-- Status row of a track, as the logged-in user.
+create function pg_temp.approved_by(track uuid) returns text language sql as $$
+  select approved_by from public.project_review_status((select project_id from public.tracks where id = track)) where track_id = track;
 $$;
-create function pg_temp.requested(song uuid) returns text[] language sql as $$
-  select requested_by from public.project_review_status((select project_id from public.songs where id = song)) where song_id = song;
+create function pg_temp.requested(track uuid) returns text[] language sql as $$
+  select requested_by from public.project_review_status((select project_id from public.tracks where id = track)) where track_id = track;
 $$;
 -- The newest version with a live approval, as the logged-in user sees it.
-create function pg_temp.approved_version(song uuid) returns int language sql as $$
-  select approved_version_number from public.project_review_status((select project_id from public.songs where id = song)) where song_id = song;
+create function pg_temp.approved_version(track uuid) returns int language sql as $$
+  select approved_version_number from public.project_review_status((select project_id from public.tracks where id = track)) where track_id = track;
 $$;
 create function pg_temp.n_submissions() returns int language sql security definer as $$
   select count(*)::int from public.review_submissions;
 $$;
-create function pg_temp.action_id(song uuid, ver uuid, who uuid) returns uuid language sql security definer as $$
-  select id from public.review_actions where song_id = song and version_id = ver and actor_id = who and action = 'approve'
+create function pg_temp.action_id(track uuid, ver uuid, who uuid) returns uuid language sql security definer as $$
+  select id from public.review_actions where track_id = track and version_id = ver and actor_id = who and action = 'approve'
   order by created_at desc limit 1;
 $$;
 
@@ -105,14 +105,14 @@ select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 -- Carol says what should change on B in a comment (#292), then requests changes on it.
 insert into fx values ('carol_b1', pg_temp.comment('c3333333-3333-3333-3333-333333333333', '71000000-0000-0000-0000-00000000000b', '72000000-0000-0000-0000-0000000000b1'));
 select lives_ok($$ select public.submit_review('70000000-0000-0000-0000-000000000001',
-  '[{"song_id":"71000000-0000-0000-0000-00000000000a","version_id":"72000000-0000-0000-0000-0000000000a1","verdict":"approve"},
-    {"song_id":"71000000-0000-0000-0000-00000000000b","version_id":"72000000-0000-0000-0000-0000000000b1","verdict":"request_changes"}]',
+  '[{"track_id":"71000000-0000-0000-0000-00000000000a","version_id":"72000000-0000-0000-0000-0000000000a1","verdict":"approve"},
+    {"track_id":"71000000-0000-0000-0000-00000000000b","version_id":"72000000-0000-0000-0000-0000000000b1","verdict":"request_changes"}]',
   null, 'Carol') $$, 'a guest with a live grant submits a review approving the current version');
 select is(pg_temp.approved_by('71000000-0000-0000-0000-00000000000a'), 'Carol', 'A is approved by Carol');
 select is(pg_temp.approved_version('71000000-0000-0000-0000-00000000000a'), 1, 'the newest approved version is v1');
 select is(pg_temp.requested('71000000-0000-0000-0000-00000000000b'), array['Carol'], 'B has Carol''s open request');
 select is((select requests from public.project_review_status('70000000-0000-0000-0000-000000000001')
-           where song_id = '71000000-0000-0000-0000-00000000000b'),
+           where track_id = '71000000-0000-0000-0000-00000000000b'),
   '[{"name":"Carol","recorder":null}]'::jsonb, 'the guest reads the request: a name, no note (#292)');
 select is((select note from public.review_submissions), null, 'a guest reads no submission rows from the table');
 -- Checked at submit only (#292): deleting the reason later leaves the request open.
@@ -132,8 +132,8 @@ select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-0000000
   '22023', 'Say what should change: comment on each track you request changes on, or write a note to the studio',
   'another reviewer''s comment on the track, or a blank note, doesn''t count as the caller''s reason');
 select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-000000000001',
-  '[{"song_id":"71000000-0000-0000-0000-00000000000b","version_id":"72000000-0000-0000-0000-0000000000b1","verdict":"approve"},
-    {"song_id":"71000000-0000-0000-0000-00000000000c","version_id":"72000000-0000-0000-0000-0000000000c1","verdict":"request_changes"}]',
+  '[{"track_id":"71000000-0000-0000-0000-00000000000b","version_id":"72000000-0000-0000-0000-0000000000b1","verdict":"approve"},
+    {"track_id":"71000000-0000-0000-0000-00000000000c","version_id":"72000000-0000-0000-0000-0000000000c1","verdict":"request_changes"}]',
   null, 'Carol') $$,
   '22023', 'Say what should change: comment on each track you request changes on, or write a note to the studio',
   'the caller''s comment on another track doesn''t count, and nothing is written');
@@ -161,8 +161,8 @@ select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-0000000
   pg_temp.v1('71000000-0000-0000-0000-00000000000c', '72000000-0000-0000-0000-0000000000c1', 'approve'), null, '  ') $$,
   '22023', 'Enter your name', 'a review needs a name');
 select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-000000000001',
-  '[{"song_id":"71000000-0000-0000-0000-00000000000c","version_id":"72000000-0000-0000-0000-0000000000c1","verdict":"approve"},
-    {"song_id":"71000000-0000-0000-0000-00000000000C","version_id":"72000000-0000-0000-0000-0000000000c1","verdict":"request_changes"}]',
+  '[{"track_id":"71000000-0000-0000-0000-00000000000c","version_id":"72000000-0000-0000-0000-0000000000c1","verdict":"approve"},
+    {"track_id":"71000000-0000-0000-0000-00000000000C","version_id":"72000000-0000-0000-0000-0000000000c1","verdict":"request_changes"}]',
   'x', 'Carol') $$, '22023', 'One verdict per track', 'the same track twice (ids in different letter case) is refused');
 select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-000000000001',
   pg_temp.v1('------------------------------------', '72000000-0000-0000-0000-0000000000c1', 'approve'), null, 'Carol') $$,
@@ -176,15 +176,15 @@ select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-0000000
   '22023', 'You already approved those tracks', 'a repeat-only approval with no note is refused');
 select is(pg_temp.n_submissions(), 2, '…and writes no submission');
 select is((select also_approved from public.project_review_status('70000000-0000-0000-0000-000000000001')
-  where song_id = '71000000-0000-0000-0000-00000000000a'), '{}'::text[], 'a guest''s second approval of the same version adds no row');
+  where track_id = '71000000-0000-0000-0000-00000000000a'), '{}'::text[], 'a guest''s second approval of the same version adds no row');
 
 -- ---------- Access ----------
 select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-000000000001',
   pg_temp.v1('71000000-0000-0000-0000-00000000000d', '72000000-0000-0000-0000-0000000000d1', 'approve'), null, 'Carol') $$,
-  '42501', 'That track is not in this project', 'a verdict for a song of another project is refused');
+  '42501', 'That track is not in this project', 'a verdict for a track of another project is refused');
 select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-000000000002',
   pg_temp.v1('71000000-0000-0000-0000-00000000000a', '72000000-0000-0000-0000-0000000000a1', 'approve'), null, 'Carol') $$,
-  '42501', 'That track is not in this project', 'a granted song passed with a foreign project_id is refused');
+  '42501', 'That track is not in this project', 'a granted track passed with a foreign project_id is refused');
 select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-000000000003', '[]', 'hi', 'Carol') $$,
   '42501', 'No access to this project', 'a note-only review on a project the caller can''t access is refused');
 select pg_temp.login_as('e5555555-5555-5555-5555-555555555555');
@@ -198,7 +198,7 @@ select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-0000000
   pg_temp.v1('71000000-0000-0000-0000-00000000000a', '72000000-0000-0000-0000-0000000000a1', 'approve'), null, 'Alice') $$,
   '42501', 'Studio members record reviews for the client', 'a member (even one holding a grant) can''t use the guest function');
 select is((select count(*)::int from public.review_submissions), 2, 'members read their project''s submissions');
-select is((select count(*)::int from public.review_actions), 2, 'members read their songs'' actions');
+select is((select count(*)::int from public.review_actions), 2, 'members read their tracks'' actions');
 select hasnt_column('public', 'review_actions', 'note', 'review_actions has no track note column (#292)');
 select is((select count(*)::int from public.project_review_status('70000000-0000-0000-0000-000000000001')), 3,
   'members read status for every track');
@@ -220,7 +220,7 @@ select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select throws_ok($$ insert into public.review_submissions (project_id, actor_id, display_name)
   values ('70000000-0000-0000-0000-000000000001', 'c3333333-3333-3333-3333-333333333333', 'Carol') $$,
   '42501', null, 'guests can''t insert submissions directly');
-select throws_ok($$ insert into public.review_actions (submission_id, song_id, version_id, action, actor_id, display_name)
+select throws_ok($$ insert into public.review_actions (submission_id, track_id, version_id, action, actor_id, display_name)
   values (gen_random_uuid(), '71000000-0000-0000-0000-00000000000c', '72000000-0000-0000-0000-0000000000c1', 'approve',
           'c3333333-3333-3333-3333-333333333333', 'Carol') $$, '42501', null, 'guests can''t insert actions directly');
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
@@ -241,10 +241,10 @@ select pg_temp.add_version('72000000-0000-0000-0000-0000000000a2', '71000000-000
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select is(pg_temp.approved_by('71000000-0000-0000-0000-00000000000a'), null, 'a new upload puts A back in review');
 select is((select approved_version_number from public.project_review_status('70000000-0000-0000-0000-000000000001')
-  where song_id = '71000000-0000-0000-0000-00000000000a'), 1, '…and still reports v1 approved');
+  where track_id = '71000000-0000-0000-0000-00000000000a'), 1, '…and still reports v1 approved');
 select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-000000000001',
-  '[{"song_id":"71000000-0000-0000-0000-00000000000c","version_id":"72000000-0000-0000-0000-0000000000c1","verdict":"approve"},
-    {"song_id":"71000000-0000-0000-0000-00000000000a","version_id":"72000000-0000-0000-0000-0000000000a1","verdict":"approve"}]',
+  '[{"track_id":"71000000-0000-0000-0000-00000000000c","version_id":"72000000-0000-0000-0000-0000000000c1","verdict":"approve"},
+    {"track_id":"71000000-0000-0000-0000-00000000000a","version_id":"72000000-0000-0000-0000-0000000000a1","verdict":"approve"}]',
   null, 'Carol') $$, 'MX409', 'stale_version', 'a submission with a non-current version is refused');
 select is(pg_temp.n_submissions(), 2, '…whole: nothing was written');
 
@@ -252,7 +252,7 @@ select is(pg_temp.n_submissions(), 2, '…whole: nothing was written');
 select public.submit_review('70000000-0000-0000-0000-000000000001',
   pg_temp.v1('71000000-0000-0000-0000-00000000000a', '72000000-0000-0000-0000-0000000000a2', 'approve'), null, 'Carol');
 reset role;
-update public.songs set current_version_id = '72000000-0000-0000-0000-0000000000a1' where id = '71000000-0000-0000-0000-00000000000a';
+update public.tracks set current_version_id = '72000000-0000-0000-0000-0000000000a1' where id = '71000000-0000-0000-0000-00000000000a';
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select is(pg_temp.approved_by('71000000-0000-0000-0000-00000000000a'), 'Carol', 'approve v1, approve v2, make v1 current: approved');
 select is(pg_temp.approved_version('71000000-0000-0000-0000-00000000000a'), 2, '…and the newest approved version is v2');
@@ -283,7 +283,7 @@ select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-0000000
 select public.submit_review('70000000-0000-0000-0000-000000000001',
   pg_temp.v1('71000000-0000-0000-0000-00000000000b', '72000000-0000-0000-0000-0000000000b2', 'request_changes'), 'v2 worse', 'Carol');
 reset role;
-update public.songs set current_version_id = '72000000-0000-0000-0000-0000000000b1' where id = '71000000-0000-0000-0000-00000000000b';
+update public.tracks set current_version_id = '72000000-0000-0000-0000-0000000000b1' where id = '71000000-0000-0000-0000-00000000000b';
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select is(pg_temp.requested('71000000-0000-0000-0000-00000000000b'), array['Carol'],
   'make v1 current: only v1''s own request is open, not v2''s');
@@ -292,7 +292,7 @@ select is(pg_temp.requested('71000000-0000-0000-0000-00000000000b'), array['Caro
 select public.submit_review('70000000-0000-0000-0000-000000000001',
   pg_temp.v1('71000000-0000-0000-0000-00000000000c', '72000000-0000-0000-0000-0000000000c1', 'approve'), null, 'Carol');
 select is((select also_approved from public.project_review_status('70000000-0000-0000-0000-000000000001')
-  where song_id = '71000000-0000-0000-0000-00000000000c'), array['Carol'], 'a second approval of C v1 is "also approved"');
+  where track_id = '71000000-0000-0000-0000-00000000000c'), array['Carol'], 'a second approval of C v1 is "also approved"');
 select throws_ok(format('select public.withdraw_approval(%L)', pg_temp.action_id('71000000-0000-0000-0000-00000000000c',
   '72000000-0000-0000-0000-0000000000c1', 'd4444444-4444-4444-4444-444444444444')), '42501', null,
   'a guest can''t withdraw someone else''s approval');
@@ -312,7 +312,7 @@ select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 select lives_ok(format('select public.withdraw_approval(%L)', pg_temp.action_id('71000000-0000-0000-0000-00000000000c',
   '72000000-0000-0000-0000-0000000000c1', 'c3333333-3333-3333-3333-333333333333')), 'a member withdraws a client''s approval');
 select ok(exists (select 1 from public.project_review_status('70000000-0000-0000-0000-000000000001')
-  where song_id = '71000000-0000-0000-0000-00000000000c'), '…the member still gets C''s status row');
+  where track_id = '71000000-0000-0000-0000-00000000000c'), '…the member still gets C''s status row');
 select is(pg_temp.approved_version('71000000-0000-0000-0000-00000000000c'), null, '…C has no approval left');
 reset role;
 select ok(exists (select 1 from public.review_actions where action = 'withdraw'
@@ -335,10 +335,10 @@ select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-0000000
 select is((select count(*)::int from public.project_review_status('70000000-0000-0000-0000-000000000001')), 0,
   'project_review_status returns nothing to a revoked guest');
 
--- ---------- Deleting a song with actions ----------
+-- ---------- Deleting a track with actions ----------
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
-select lives_ok($$ delete from public.songs where id = '71000000-0000-0000-0000-00000000000c' $$,
-  'deleting a song with review actions succeeds');
+select lives_ok($$ delete from public.tracks where id = '71000000-0000-0000-0000-00000000000c' $$,
+  'deleting a track with review actions succeeds');
 
 select lives_ok($$ delete from public.projects where id = '70000000-0000-0000-0000-000000000001' $$,
   'deleting a project with submissions, approvals and withdraw rows succeeds');
@@ -346,7 +346,7 @@ reset role;
 select is((select count(*)::int from public.projects where id = '70000000-0000-0000-0000-000000000001'), 0, '…the project is gone');
 select is((select count(*)::int from public.review_submissions where project_id = '70000000-0000-0000-0000-000000000001'), 0,
   '…with its submissions');
-select is((select count(*)::int from public.review_actions where song_id in ('71000000-0000-0000-0000-00000000000a',
+select is((select count(*)::int from public.review_actions where track_id in ('71000000-0000-0000-0000-00000000000a',
   '71000000-0000-0000-0000-00000000000b')), 0, '…and every action, withdraw rows included');
 
 select * from finish();

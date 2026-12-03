@@ -92,7 +92,7 @@ test("the studio downloads too, and an AIFF gives the AIFF itself, not its FLAC 
   await page.getByLabel("Mix").setInputFiles(fixture);
   await page.getByRole("button", { name: "Add track and upload" }).click();
   await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
-  const playbackKey = adminSql(`select playback_object_key from public.mix_versions where song_id = '${songIdOf(page.url())}';`);
+  const playbackKey = adminSql(`select playback_object_key from public.versions where track_id = '${songIdOf(page.url())}';`);
   expect(playbackKey).toMatch(/\.play\.flac$/); // a copy exists, and isn't what downloads
 
   const got = await download(page);

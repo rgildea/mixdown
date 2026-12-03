@@ -33,7 +33,7 @@ test("currentAfterDelete: the current one stays, else the latest remaining", () 
 });
 
 test("keyInSongFolder: only a key this song's upload could have had", () => {
-  const row = { workspace_id: WS, song_id: SONG };
+  const row = { workspace_id: WS, track_id: SONG };
   expect(keyInSongFolder(`${WS}/${SONG}/v3-${UUID}.wav`, row)).toBe(true);
   expect(keyInSongFolder(`${WS}/${SONG}/v12-${UUID}.mp3`, row)).toBe(true);
   expect(keyInSongFolder(`${WS}/${UUID}/v3-${UUID}.wav`, row)).toBe(false); // another song
@@ -49,7 +49,7 @@ test("keyInSongFolder: only a key this song's upload could have had", () => {
 });
 
 test("deletableKeys: the object, plus an AIFF's playback copy only at the key its original implies (#305)", () => {
-  const row = { workspace_id: WS, song_id: SONG };
+  const row = { workspace_id: WS, track_id: SONG };
   const aiff = `${WS}/${SONG}/v3-${UUID}.aiff`;
   const copy = `${WS}/${SONG}/v3-${UUID}.play.flac`;
   expect(deletableKeys({ ...row, object_key: `${WS}/${SONG}/v3-${UUID}.wav` })).toEqual([`${WS}/${SONG}/v3-${UUID}.wav`]);
@@ -77,7 +77,7 @@ test("deleteVersionOutcome: maps each refusal, success and an R2 failure", () =>
   });
   const fk = (table: string) =>
     deleteVersionOutcome(
-      { error: { code: "23503", message: `update or delete on table "mix_versions" violates foreign key constraint on table "${table}"` }, row: null },
+      { error: { code: "23503", message: `update or delete on table "versions" violates foreign key constraint on table "${table}"` }, row: null },
       null,
     );
   expect(fk("comments")).toEqual({ ok: false, error: "Someone commented on this version, so it can't be deleted. Delete the track instead." });

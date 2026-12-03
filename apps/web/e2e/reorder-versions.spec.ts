@@ -24,11 +24,11 @@ async function pickerList(page: Page) {
 }
 /** The track's versions top first, read as admin. */
 const dbOrder = (songId: string) =>
-  adminSql(`select 'v' || version_number from public.mix_versions where song_id = '${songId}' order by position desc`)
+  adminSql(`select 'v' || version_number from public.versions where track_id = '${songId}' order by position desc`)
     .split("\n")
     .filter(Boolean);
 const currentOf = (songId: string) =>
-  adminSql(`select 'v' || v.version_number from public.songs s join public.mix_versions v on v.id = s.current_version_id where s.id = '${songId}'`).trim();
+  adminSql(`select 'v' || v.version_number from public.tracks s join public.versions v on v.id = s.current_version_id where s.id = '${songId}'`).trim();
 
 async function uploadVersion(page: Page, n: number) {
   await uploadNextVersion(page, n, { name: `mix v${n}.wav`, mimeType: "audio/wav", buffer: wav(3 + n) });
@@ -140,7 +140,7 @@ test("the engineer reorders versions and stars one current; Cancel drops it, Sav
 test("a client, another studio, a cross-origin request and a stale list can't reorder versions", async ({ page, browser }) => {
   const title = `Keep my order ${Date.now()}`;
   const { songId, sharePath } = await threeVersions(page, title);
-  const ids = adminSql(`select id from public.mix_versions where song_id = '${songId}' order by position desc`)
+  const ids = adminSql(`select id from public.versions where track_id = '${songId}' order by position desc`)
     .split("\n")
     .filter(Boolean);
   const reversed = [...ids].reverse();

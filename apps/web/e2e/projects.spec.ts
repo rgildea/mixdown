@@ -231,7 +231,7 @@ test("an engineer can't add a song to another workspace's project through the ra
 
   const title = `Smuggled ${Date.now()}`;
   for (const workspace_id of [mine, foreign.workspace_id]) {
-    const res = await fetch(`${rest}/songs`, {
+    const res = await fetch(`${rest}/tracks`, {
       method: "POST",
       headers,
       body: JSON.stringify({ workspace_id, title, project_id: foreign.project_id }),

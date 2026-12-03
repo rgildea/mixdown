@@ -38,7 +38,7 @@ export async function submitReview(projectId: unknown, input: unknown): Promise<
   const supabase = await createClient();
   const { error } = await supabase.rpc("submit_review", {
     p_project_id: projectId,
-    p_verdicts: verdicts.map((v) => ({ song_id: v.songId, version_id: v.versionId, verdict: v.verdict })),
+    p_verdicts: verdicts.map((v) => ({ track_id: v.songId, version_id: v.versionId, verdict: v.verdict })),
     p_note: note ?? "",
     p_display_name: name,
   });
@@ -77,7 +77,7 @@ export async function recordReview(projectId: unknown, input: unknown): Promise<
   const supabase = await createClient();
   const { error } = await supabase.rpc("record_review_for_client", {
     p_project_id: projectId,
-    p_verdicts: verdicts.map((v) => ({ song_id: v.songId, version_id: v.versionId, verdict: v.verdict })),
+    p_verdicts: verdicts.map((v) => ({ track_id: v.songId, version_id: v.versionId, verdict: v.verdict })),
     p_note: note ?? "",
     p_client_name: name,
     p_arrived_via: arrivedVia ?? "",

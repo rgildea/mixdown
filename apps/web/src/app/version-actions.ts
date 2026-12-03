@@ -24,7 +24,7 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 /** Makes `versionId` the song's current one. RLS hides other studios' songs; the composite FK refuses another song's version. */
 async function setCurrent(supabase: Supabase, songId: string, versionId: string): Promise<VersionResult> {
-  const { data, error } = await supabase.from("songs").update({ current_version_id: versionId }).eq("id", songId).select("id");
+  const { data, error } = await supabase.from("tracks").update({ current_version_id: versionId }).eq("id", songId).select("id");
   // No row: not this user's song (RLS hides it or refuses the update). 23503: not this song's version.
   // 42501: no update privilege at all. All look the same, so nothing leaks about other studios' songs.
   if ((!error && data.length === 0) || error?.code === "23503" || error?.code === "42501") {
@@ -81,7 +81,7 @@ export async function saveVersions(input: unknown): Promise<VersionResult> {
   // A plain update through RLS (#131): the members-only update policy and the column grant (name only) decide who may and
   // what, and the CHECK refuses an empty or over-long name, whatever the request says.
   for (const { id, name } of renames) {
-    const { data, error } = await supabase.from("mix_versions").update({ name }).eq("id", id).eq("song_id", songId).select("id");
+    const { data, error } = await supabase.from("versions").update({ name }).eq("id", id).eq("track_id", songId).select("id");
     if (error?.code === "23514") return stop({ ok: false, error: "A version needs a name of 1 to 200 characters." });
     if (error) {
       if (error.code !== "42501") console.error("saveVersions: rename:", error.code, error.message);
@@ -95,7 +95,7 @@ export async function saveVersions(input: unknown): Promise<VersionResult> {
   // reorder_versions (#248) refuses non-members and a list that isn't exactly the track's versions (a dialog opened
   // before an upload or a delete).
   if (order) {
-    const { error } = await supabase.rpc("reorder_versions", { song_id: songId, version_ids: order.value });
+    const { error } = await supabase.rpc("reorder_versions", { track_id: songId, version_ids: order.value });
     if (error && error.code !== "42501" && error.code !== "22023") console.error("saveVersions: order:", error.code, error.message);
     const r = reorderVersionsOutcome(error);
     if (!r.ok) return stop(r);
@@ -123,7 +123,7 @@ export async function deleteVersion(input: unknown): Promise<DeleteVersionResult
   const { data, error } = await (await createClient()).rpc("delete_version", { version_id: versionId });
   if (error && !["42501", "23503", "MX422"].includes(error.code)) console.error("deleteVersion:", error.code, error.message);
   const row = !error && data && typeof data === "object" && !Array.isArray(data)
-    ? (data as { workspace_id: string; song_id: string; object_key: string; playback_object_key?: string | null })
+    ? (data as { workspace_id: string; track_id: string; object_key: string; playback_object_key?: string | null })
     : null;
 
   let r2: { ok: boolean } | null = null;

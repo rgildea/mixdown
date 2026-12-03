@@ -2555,3 +2555,20 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
   without a name; my search only covered SQL inserts and `.from("mix_versions")`, so CI's E2E went red (9 tests) and
   the Claude review flagged it (medium). It now sends `name: "concurrent"`.
 - **Fixed:** the #374 entry above said the `reviews.test.sql` plan went from 77 to 76; it stays at 77.
+
+## #352 One vocabulary, PR 1: the database (Sprint 10, 2026-12-03)
+- **Asked:** RG "start 352". ADR 0024 starts it after #375 with no other story branch open, so the prep (inventory,
+  migration, query changes) ran locally while #439 waited; the branch was rebuilt on main once it merged.
+- **Done:** one migration, `20261203050000_rename_tracks_versions`, generated from the catalog (every object whose
+  name or body says `song` or `mix_versions`) and read by hand: tables, `song_id` columns (also on the private email
+  tables), constraints, indexes, triggers and policy names renamed in place; `append_track_position` renamed in place;
+  `is_track_member`, `can_access_track`, `can_comment_on_track` created, their policies repointed, the old ones
+  dropped; `may_moderate_comment`, `reorder_tracks`, `reorder_versions`, `project_review_status` and
+  `project_approval_record` dropped and created (new parameter or output names), with grants and comments re-applied;
+  every other function body re-created with the new names and JSON keys. Types regenerated; every `.from`, embed
+  hint, `rpc` argument and JSON key in the app, E2E and unit tests follows. Identifiers (`songId`), routes and the
+  comment email's `/songs/{id}` link wait for PR 2 (with #417).
+- **Tests:** pgTAP files renamed mechanically (`song_delete` became `track_delete`); `database_rules.test.sql` gains a
+  guard: no relation, column, constraint, policy, trigger, function or parameter in public or private says song or
+  mix. It fails with `tracks` renamed back. An index keeps the column names it was built with (`song_id`), which
+  nothing reads, so index columns are left out of the guard.

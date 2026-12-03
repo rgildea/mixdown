@@ -25,10 +25,10 @@ insert into public.projects (id, workspace_id, created_by, title)
 insert into public.projects (id, workspace_id, created_by, title)
   select '5d000000-0000-0000-0000-00000000000d', workspace_id, user_id, 'Other'
   from public.workspace_members where user_id = 'a1111111-1111-1111-1111-111111111111' and role = 'owner';
-insert into public.songs (id, workspace_id, created_by, title, project_id)
+insert into public.tracks (id, workspace_id, created_by, title, project_id)
   select id, workspace_id, created_by, title, id from public.projects where id = '5a000000-0000-0000-0000-00000000000a';
 select set_config('request.jwt.claims', json_build_object('sub', 'a1111111-1111-1111-1111-111111111111', 'role', 'authenticated')::text, true);
-insert into public.mix_versions (id, song_id, object_key, original_filename, name, mime_type, size_bytes, created_by) values
+insert into public.versions (id, track_id, object_key, original_filename, name, mime_type, size_bytes, created_by) values
   ('7a000000-0000-0000-0000-00000000000a', '5a000000-0000-0000-0000-00000000000a', 'k/a.wav', 'a.wav', 'a', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');
 select set_config('request.jwt.claims', '', true);
 insert into public.share_links (id, project_id, token, created_by) values
@@ -45,7 +45,7 @@ $$;
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select public.redeem_share_link('tok-one-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
 -- Carol's comment from before comments go off.
-insert into public.comments (song_id, version_id, body, author_name) values
+insert into public.comments (track_id, version_id, body, author_name) values
   ('5a000000-0000-0000-0000-00000000000a', '7a000000-0000-0000-0000-00000000000a', 'Intro feels long', 'C.L.');
 reset role;
 create temp table fx (k text primary key, v uuid);
@@ -125,9 +125,9 @@ select lives_ok($$ update public.share_links set clients_can_comment = false whe
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select is((select clients_can_comment from public.review_link_settings('5a000000-0000-0000-0000-00000000000a')), false,
   'the client sees comments are off');
-select is((select count(*)::int from public.comments where song_id = '5a000000-0000-0000-0000-00000000000a'), 1,
+select is((select count(*)::int from public.comments where track_id = '5a000000-0000-0000-0000-00000000000a'), 1,
   'with comments off the client still reads earlier comments');
-select throws_ok($$ insert into public.comments (song_id, version_id, body, author_name) values
+select throws_ok($$ insert into public.comments (track_id, version_id, body, author_name) values
   ('5a000000-0000-0000-0000-00000000000a', '7a000000-0000-0000-0000-00000000000a', 'One more', 'C.L.') $$,
   '42501', null, 'with comments off the client cannot comment');
 select throws_ok($$ select public.edit_comment((select v from fx where k = 'carol_comment'), 'Edited') $$,
@@ -140,7 +140,7 @@ select is((select resolved_at from public.comments where id = (select v from fx 
   '…so it stays as it was');
 
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
-select lives_ok($$ insert into public.comments (song_id, version_id, body, author_name) values
+select lives_ok($$ insert into public.comments (track_id, version_id, body, author_name) values
   ('5a000000-0000-0000-0000-00000000000a', '7a000000-0000-0000-0000-00000000000a', 'Backing vocals up 2 dB', 'A.G.') $$,
   'with comments off a studio member still comments');
 select lives_ok($$ select public.resolve_comment((select v from fx where k = 'carol_comment')) $$,
@@ -156,7 +156,7 @@ select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 update public.share_links set clients_can_comment = true where id = '11000000-0000-0000-0000-000000000001';
 update public.share_links set clients_can_comment = false where token = 'tok-other-aaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
-select lives_ok($$ insert into public.comments (song_id, version_id, body, author_name) values
+select lives_ok($$ insert into public.comments (track_id, version_id, body, author_name) values
   ('5a000000-0000-0000-0000-00000000000a', '7a000000-0000-0000-0000-00000000000a', 'One more', 'C.L.') $$,
   'comments on again (and off only on another project''s link): the client comments');
 select lives_ok($$ select public.edit_comment((select v from fx where k = 'carol_comment'), 'Intro still long') $$,
@@ -179,14 +179,14 @@ select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select public.redeem_share_link('tok-two-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
 select is((select row(client_message, clients_can_comment)::text from public.review_link_settings('5a000000-0000-0000-0000-00000000000a')),
   '(,t)', 'a client on the new link sees its settings, not the old link''s');
-select lives_ok($$ insert into public.comments (song_id, version_id, body, author_name) values
+select lives_ok($$ insert into public.comments (track_id, version_id, body, author_name) values
   ('5a000000-0000-0000-0000-00000000000a', '7a000000-0000-0000-0000-00000000000a', 'On the new link', 'C.L.') $$,
   '…and can comment there, though the old link had comments off');
 
 reset role;
 select set_config('request.jwt.claims', '', true);
-select is(private.can_comment_on_song('5a000000-0000-0000-0000-00000000000a'), false,
-  'can_comment_on_song is false without a session (never null)');
+select is(private.can_comment_on_track('5a000000-0000-0000-0000-00000000000a'), false,
+  'can_comment_on_track is false without a session (never null)');
 
 select * from finish();
 rollback;

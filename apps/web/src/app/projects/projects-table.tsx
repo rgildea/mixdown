@@ -29,17 +29,17 @@ export async function loadProjects(workspaceId: string, archived: boolean): Prom
   const supabase = await createClient();
   const query = supabase
     .from("projects")
-    .select("id, title, artist, created_at, songs!songs_project_fkey (id, created_at)")
+    .select("id, title, artist, created_at, tracks!tracks_project_fkey (id, created_at)")
     .eq("workspace_id", workspaceId);
   const { data, error } = await (archived ? query.not("archived_at", "is", null) : query.is("archived_at", null));
   if (error) throw error;
   const rows = data
-    .map((p) => ({ ...p, updated: lastUpdated(p, p.songs) }))
+    .map((p) => ({ ...p, updated: lastUpdated(p, p.tracks) }))
     .sort((a, b) => b.updated.localeCompare(a.updated));
   const statuses = await Promise.all(
     rows.map(async (p) => projectStatus((await getReviewStatus(p.id)).map((r) => trackStatus(r)))),
   );
-  return rows.map((p, i) => ({ id: p.id, title: p.title, artist: p.artist, tracks: p.songs.length, updated: p.updated, status: statuses[i] }));
+  return rows.map((p, i) => ({ id: p.id, title: p.title, artist: p.artist, tracks: p.tracks.length, updated: p.updated, status: statuses[i] }));
 }
 
 /** The track sheet of projects (#199, mockup "Home 1"); `action` adds a last column (Unarchive on the archived list). */

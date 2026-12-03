@@ -27,8 +27,8 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/api/mixes/[
 
   const supabase = await createClient();
   const { data: mix, error } = await supabase
-    .from("mix_versions")
-    .select("id, song_id, object_key, original_filename")
+    .from("versions")
+    .select("id, track_id, object_key, original_filename")
     .eq("id", versionId)
     .maybeSingle();
   if (error) {
@@ -39,15 +39,15 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/api/mixes/[
 
   // The current version as the pages pick it: the one the song names, else the latest.
   const { data: song, error: songError } = await supabase
-    .from("songs")
-    .select("current_version_id, mix_versions!mix_versions_song_id_fkey (id, version_number)")
-    .eq("id", mix.song_id)
+    .from("tracks")
+    .select("current_version_id, versions!versions_track_id_fkey (id, version_number)")
+    .eq("id", mix.track_id)
     .maybeSingle();
   if (songError || !song) {
     if (songError) console.error("GET download song:", songError.code, songError.message);
     return json({ error: "Couldn't get the file. Try again." }, 500);
   }
-  if (currentVersion(song.mix_versions, song.current_version_id)?.id !== mix.id) return json({ error: NOT_CURRENT }, 409);
+  if (currentVersion(song.versions, song.current_version_id)?.id !== mix.id) return json({ error: NOT_CURRENT }, 409);
 
   return json({ url: await presignDownload(mix.object_key, attachmentDisposition(mix.original_filename)) });
 }

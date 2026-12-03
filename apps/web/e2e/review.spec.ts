@@ -136,8 +136,8 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   // on v2, then v1 made current (its one comment is resolved, and J.M.'s request was on v1), then v2 again.
   // (Posted straight to the database: v2 here has no audio file, so the player never finishes loading it.)
   adminSql(
-    `insert into public.comments (song_id, version_id, at_ms, body, author_user_id, author_name)
-     select id, current_version_id, 0, 'Check the bass on v2.', created_by, 'R.G.' from public.songs where id = '${songB}'`,
+    `insert into public.comments (track_id, version_id, at_ms, body, author_user_id, author_name)
+     select id, current_version_id, 0, 'Check the bass on v2.', created_by, 'R.G.' from public.tracks where id = '${songB}'`,
   );
   await rowB.getByRole("link", { name: b }).click();
   await expect(rowB).toHaveAttribute("aria-current", "true");
@@ -269,7 +269,7 @@ test("tamper: a guest can't submit a review for a song they have no grant on", a
       headers,
       body: JSON.stringify({
         p_project_id: projectId,
-        p_verdicts: [{ song_id: songId, version_id: crypto.randomUUID(), verdict: "approve" }],
+        p_verdicts: [{ track_id: songId, version_id: crypto.randomUUID(), verdict: "approve" }],
         p_note: "",
         p_display_name: "Mallory",
       }),
@@ -304,7 +304,7 @@ test("tamper: Request changes needs the caller's comment on that version, or the
   const rest = auth.replace(/\/auth\/v1$/, "/rest/v1");
   const headers = { apikey: anon, Authorization: `Bearer ${token}`, "content-type": "application/json" };
   const [{ current_version_id: versionId }] = (await (
-    await fetch(`${rest}/songs?select=current_version_id&id=eq.${shared.id}`, { headers })
+    await fetch(`${rest}/tracks?select=current_version_id&id=eq.${shared.id}`, { headers })
   ).json()) as { current_version_id: string }[];
   const submit = (note: string) =>
     fetch(`${rest}/rpc/submit_review`, {
@@ -312,7 +312,7 @@ test("tamper: Request changes needs the caller's comment on that version, or the
       headers,
       body: JSON.stringify({
         p_project_id: shared.project_id,
-        p_verdicts: [{ song_id: shared.id, version_id: versionId, verdict: "request_changes", note: "a track note is ignored" }],
+        p_verdicts: [{ track_id: shared.id, version_id: versionId, verdict: "request_changes", note: "a track note is ignored" }],
         p_note: note,
         p_display_name: "Mallory",
       }),
@@ -325,7 +325,7 @@ test("tamper: Request changes needs the caller's comment on that version, or the
   const posted = await fetch(`${rest}/comments`, {
     method: "POST",
     headers: { ...headers, Prefer: "return=minimal" },
-    body: JSON.stringify({ song_id: shared.id, version_id: versionId, at_ms: null, body: "Too dark", author_name: "Mallory" }),
+    body: JSON.stringify({ track_id: shared.id, version_id: versionId, at_ms: null, body: "Too dark", author_name: "Mallory" }),
   });
   expect(posted.status).toBe(201);
   expect((await submit("")).status).toBe(200);
@@ -343,9 +343,9 @@ test("past one API page of comments, all load and the reviewer's own still count
   await adminAddVersion(DEV, shared.id, 1);
   // 1000 studio comments at 0:00 (PostgREST's max_rows): a page's worth, all ahead of the guest's.
   adminSql(
-    `insert into public.comments (song_id, version_id, at_ms, body, author_user_id, author_name)
+    `insert into public.comments (track_id, version_id, at_ms, body, author_user_id, author_name)
      select s.id, s.current_version_id, 0, 'Studio note ' || g, s.created_by, 'R.G.'
-     from public.songs s, generate_series(1, 1000) g where s.id = '${shared.id}'`,
+     from public.tracks s, generate_series(1, 1000) g where s.id = '${shared.id}'`,
   );
 
   const { ctx, page: client } = await clientPage(browser);

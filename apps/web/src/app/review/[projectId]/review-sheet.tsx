@@ -185,10 +185,10 @@ export function ReviewSheet({
   const raw = useSyncExternalStore(subscribe, () => readRaw(key), () => null);
   const current = useMemo(() => Object.fromEntries(tracks.map((t) => [t.id, t.currentVersionId])), [tracks]);
   const draft = useMemo(() => readDraft(raw, current), [raw, current]);
-  const status = useMemo(() => new Map(rows.map((r) => [r.song_id, r])), [rows]);
+  const status = useMemo(() => new Map(rows.map((r) => [r.track_id, r])), [rows]);
   // Tracks whose current mix this reviewer already approved: nothing more to say there but Withdraw, so they get no
   // toggle and Approve all skips them (submit_review would refuse a repeat-only review).
-  const mine = useMemo(() => new Set(rows.filter((r) => r.my_approval_id).map((r) => r.song_id)), [rows]);
+  const mine = useMemo(() => new Set(rows.filter((r) => r.my_approval_id).map((r) => r.track_id)), [rows]);
   const reviewable = tracks.filter((t) => t.currentVersionId && !mine.has(t.id)).map((t) => t.id);
   const picks = useMemo(
     () =>
