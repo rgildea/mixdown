@@ -1,10 +1,10 @@
 -- Version names (#131, ADR 0016). Run: npm run db:test
--- An insert gets its name from the file name (last extension stripped, trimmed, 200 characters, `v{n}` if empty); a
--- member renames a version; an empty or over-long name is refused; a member can update no other column (the table-wide
+-- An insert keeps the name it sends and is refused without one (#375 dropped the naming trigger); a member renames a
+-- version; an empty or over-long name is refused; a member can update no other column (the table-wide
 -- update grant is revoked); a project guest, another studio and anon rename nothing.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(24);
+select plan(22);
 
 select public.invite_user('alice@example.test'), public.invite_user('bob@example.test');
 insert into auth.users (id, email, aud, role, is_anonymous) values
@@ -24,38 +24,32 @@ create function pg_temp.login_as(uid uuid) returns void language sql as $$
   select set_config('role', 'authenticated', true),
          set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);
 $$;
--- Version n with a fixed id and a file name (as whoever is logged in); no name, so the insert trigger names it.
-create function pg_temp.add_version(id uuid, n int, filename text) returns void language sql as $$
-  insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, mime_type, size_bytes)
+-- Version n with a fixed id, a file name and a name (as whoever is logged in).
+create function pg_temp.add_version(id uuid, n int, filename text, name text) returns void language sql as $$
+  insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, name, mime_type, size_bytes)
   values (id, '8a000000-0000-0000-0000-0000000000a1', n,
-          'k/8a/v' || n || '-' || gen_random_uuid() || '.wav', filename, 'audio/wav', 10);
+          'k/8a/v' || n || '-' || gen_random_uuid() || '.wav', filename, name, 'audio/wav', 10);
 $$;
 -- Read past RLS (as the test runner): a refused or filtered update alone proves nothing.
 create function pg_temp.name_of(vid uuid) returns text language sql security definer as $$
   select name from public.mix_versions where id = vid;
 $$;
 
+-- ---------- The name sent at upload (the app names it from the file: versionNameFromFile, unit-tested) ----------
+-- #375 dropped the trigger that named a version inserted without one: the database stores the name it is sent, and the
+-- CHECK refuses a missing, blank or untrimmed one, as it does on rename.
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
-select pg_temp.add_version('8a000000-0000-0000-0000-0000000000b1', 1, 'Song A mix 3.wav');
-select pg_temp.add_version('8a000000-0000-0000-0000-0000000000b2', 2, '  OVERPASS alt DRY (final).v2.wav ');
-select pg_temp.add_version('8a000000-0000-0000-0000-0000000000b3', 3, '.wav');
-select pg_temp.add_version('8a000000-0000-0000-0000-0000000000b4', 4, 'no extension');
-select pg_temp.add_version('8a000000-0000-0000-0000-0000000000b5', 5, repeat('x', 250) || '.wav');
-insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, mime_type, size_bytes, name)
-  values ('8a000000-0000-0000-0000-0000000000b6', '8a000000-0000-0000-0000-0000000000a1', 6,
-          'k/8a/v6-' || gen_random_uuid() || '.wav', 'take6.wav', 'audio/wav', 10, 'Named at upload');
-select pg_temp.add_version('8a000000-0000-0000-0000-0000000000b7', 7, E'\u00a0Night\u3000drive\u00a0\t.wav');
+select lives_ok($$ select pg_temp.add_version('8a000000-0000-0000-0000-0000000000b1', 1, 'Song A mix 3.wav', 'Song A mix 3') $$,
+  'a member adds a version with a name');
+select is(pg_temp.name_of('8a000000-0000-0000-0000-0000000000b1'), 'Song A mix 3', 'the name sent at insert is kept');
+select throws_ok($$ insert into public.mix_versions (song_id, version_number, object_key, original_filename, mime_type, size_bytes)
+                   values ('8a000000-0000-0000-0000-0000000000a1', 2, 'k/8a/v2-x.wav', 'take2.wav', 'audio/wav', 10) $$,
+  '23514', null, 'an insert without a name is refused (no trigger names it any more)');
+select throws_ok($$ select pg_temp.add_version('8a000000-0000-0000-0000-0000000000b2', 2, 'take2.wav', '   ') $$,
+  '23514', null, 'an insert with a blank name is refused');
+select throws_ok($$ select pg_temp.add_version('8a000000-0000-0000-0000-0000000000b2', 2, 'take2.wav', E'\u00a0take2\t') $$,
+  '23514', null, 'an insert with an untrimmed name is refused');
 reset role;
-
--- ---------- The name from the file name ----------
-select is(pg_temp.name_of('8a000000-0000-0000-0000-0000000000b1'), 'Song A mix 3', 'the extension is stripped');
-select is(pg_temp.name_of('8a000000-0000-0000-0000-0000000000b2'), 'OVERPASS alt DRY (final).v2', 'only the last extension, trimmed');
-select is(pg_temp.name_of('8a000000-0000-0000-0000-0000000000b3'), 'v3', 'only an extension: v{n}');
-select is(pg_temp.name_of('8a000000-0000-0000-0000-0000000000b4'), 'no extension', 'no extension: the file name');
-select is(char_length(pg_temp.name_of('8a000000-0000-0000-0000-0000000000b5')), 200, 'cut to 200 characters');
-select is(pg_temp.name_of('8a000000-0000-0000-0000-0000000000b6'), 'Named at upload', 'a name sent at insert is kept');
-select is(pg_temp.name_of('8a000000-0000-0000-0000-0000000000b7'), E'Night\u3000drive',
-  'Unicode whitespace is trimmed from the ends as JavaScript''s trim() does, and kept inside');
 
 -- ---------- A member renames ----------
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');

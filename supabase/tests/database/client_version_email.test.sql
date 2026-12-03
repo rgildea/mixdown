@@ -43,10 +43,10 @@ create function pg_temp.addr(n int) returns text language sql as $$
 create function pg_temp.upload() returns void language plpgsql as $$
 begin
   perform set_config('request.jwt.claims', json_build_object('sub', 'a1111111-1111-1111-1111-111111111111', 'role', 'authenticated')::text, true);
-  insert into public.mix_versions (song_id, version_number, object_key, original_filename, mime_type, size_bytes, created_by)
+  insert into public.mix_versions (song_id, version_number, object_key, original_filename, name, mime_type, size_bytes, created_by)
   values ('71000000-0000-0000-0000-00000000000a',
           (select coalesce(max(version_number), 0) + 1 from public.mix_versions where song_id = '71000000-0000-0000-0000-00000000000a'),
-          'k/' || gen_random_uuid(), 'mix.wav', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');
+          'k/' || gen_random_uuid(), 'mix.wav', 'mix', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');
   perform set_config('request.jwt.claims', '', true);
 end;
 $$;
@@ -249,8 +249,8 @@ update private.email_outbox set next_attempt_at = null, created_at = now() - int
 insert into public.songs (id, workspace_id, created_by, title, project_id)
   select '71000000-0000-0000-0000-00000000000b', workspace_id, created_by, 'Overpass', id from public.projects;
 select set_config('request.jwt.claims', json_build_object('sub', 'a1111111-1111-1111-1111-111111111111', 'role', 'authenticated')::text, true);
-insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, mime_type, size_bytes, created_by)
-  values ('72000000-0000-0000-0000-00000000000b', '71000000-0000-0000-0000-00000000000b', 1, 'k/overpass', 'mix.wav', 'audio/wav', 10,
+insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, name, mime_type, size_bytes, created_by)
+  values ('72000000-0000-0000-0000-00000000000b', '71000000-0000-0000-0000-00000000000b', 1, 'k/overpass', 'mix.wav', 'mix', 'audio/wav', 10,
           'a1111111-1111-1111-1111-111111111111');
 select set_config('request.jwt.claims', '', true);
 update private.email_outbox set sent_at = now(), last_error = 'test'

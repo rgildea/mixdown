@@ -34,8 +34,8 @@ create function pg_temp.login_as(uid uuid) returns void language sql as $$
 $$;
 -- Insert version n of a song (as whoever is logged in) with a fixed id, so tests can name it.
 create function pg_temp.add_version(id uuid, song uuid, n int) returns void language sql as $$
-  insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, mime_type, size_bytes)
-  values (id, song, n, song || '/v' || n || '-' || gen_random_uuid() || '.wav', 'a.wav', 'audio/wav', 10);
+  insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, name, mime_type, size_bytes)
+  values (id, song, n, song || '/v' || n || '-' || gen_random_uuid() || '.wav', 'a.wav', 'a', 'audio/wav', 10);
 $$;
 -- The current version's number, read past RLS (as the test runner).
 create function pg_temp.current_of(song uuid) returns int language sql security definer as $$

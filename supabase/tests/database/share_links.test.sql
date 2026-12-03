@@ -24,8 +24,8 @@ insert into public.songs (id, workspace_id, created_by, title, project_id)
   where p.created_at = now() and not exists (select 1 from public.songs s where s.id = p.id);
 -- #138: the version-number trigger checks membership with no bypass, so fixtures insert versions as their owner.
 select set_config('request.jwt.claims', json_build_object('sub', 'a1111111-1111-1111-1111-111111111111', 'role', 'authenticated')::text, true);
-insert into public.mix_versions (song_id, object_key, original_filename, mime_type, size_bytes, created_by) values
-  ('5a000000-0000-0000-0000-00000000000a', 'k/a.wav', 'a.wav', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');
+insert into public.mix_versions (song_id, object_key, original_filename, name, mime_type, size_bytes, created_by) values
+  ('5a000000-0000-0000-0000-00000000000a', 'k/a.wav', 'a.wav', 'a', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');
 select set_config('request.jwt.claims', '', true);
 -- Another of Alice's projects, never shared.
 insert into public.projects (id, workspace_id, created_by, title)
@@ -88,8 +88,8 @@ insert into public.songs (id, workspace_id, created_by, title, project_id)
   select '5a000000-0000-0000-0000-0000000000a2', workspace_id, created_by, 'Alice Track 2', id from public.projects
   where id = '5a000000-0000-0000-0000-00000000000a';
 select set_config('request.jwt.claims', json_build_object('sub', 'a1111111-1111-1111-1111-111111111111', 'role', 'authenticated')::text, true);
-insert into public.mix_versions (song_id, object_key, original_filename, mime_type, size_bytes, created_by) values
-  ('5a000000-0000-0000-0000-0000000000a2', 'k/a2.wav', 'a2.wav', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');
+insert into public.mix_versions (song_id, object_key, original_filename, name, mime_type, size_bytes, created_by) values
+  ('5a000000-0000-0000-0000-0000000000a2', 'k/a2.wav', 'a2.wav', 'a2', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');
 select set_config('request.jwt.claims', '', true);
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select is((select count(*)::int from public.songs where project_id = '5a000000-0000-0000-0000-00000000000a'), 2,
@@ -99,8 +99,8 @@ select is((select count(*)::int from public.songs where id = '5c000000-0000-0000
   'a guest of one project cannot read a song in another project of the same studio');
 select throws_ok($$ insert into public.songs (workspace_id, title, project_id) select v, 'x', gen_random_uuid() from fx where k = 'alice_ws' $$,
   '42501', null, 'a client cannot create songs');
-select throws_ok($$ insert into public.mix_versions (song_id, object_key, original_filename, mime_type, size_bytes)
-                   values ('5a000000-0000-0000-0000-00000000000a', 'k/evil.wav', 'e.wav', 'audio/wav', 1) $$,
+select throws_ok($$ insert into public.mix_versions (song_id, object_key, original_filename, name, mime_type, size_bytes)
+                   values ('5a000000-0000-0000-0000-00000000000a', 'k/evil.wav', 'e.wav', 'e', 'audio/wav', 1) $$,
   '42501', null, 'a client cannot add mix versions');
 select throws_ok($$ insert into public.project_access (project_id, user_id, share_link_id)
                    values ('5b000000-0000-0000-0000-00000000000b', 'c3333333-3333-3333-3333-333333333333',

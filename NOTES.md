@@ -2536,4 +2536,19 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
   types. ADR 0020 body and changelog, `docs/database.md`, `docs/architecture.md` updated.
 - **Tests:** the four "pointer" assertions in `reviews.test.sql` and the one in `record_review.test.sql` now read
   `project_review_status` as the signed-in user, proving the same rules; "members can't set approved_version_id" went
-  with the column (plan 77 to 76). pgTAP passes; counting withdrawn approvals in the new subquery fails it.
+  with the column, replaced by a new check, so the plan stays at 77. pgTAP passes; counting withdrawn approvals in the
+  new subquery fails it.
+
+## #375 Drop the version-name trigger (Sprint 10, 2026-12-03)
+- **Asked:** RG "start the next story". #374 had just merged; the epic order says #352 next, but ADR 0024 lists #375
+  among the stories that land before the rename (which starts with no other story branch open), so #375 went first.
+  RG agreed ("I think I had the order wrong").
+- **Done:** migration drops `mix_versions_default_name` and `private.default_version_name()`. The app already names
+  every version (`versionNameFromFile`); a raw-API insert without a name is now refused by the CHECK (23514) instead
+  of named (RG OK'd that change, 2026-12-02). ADR 0016 body and changelog, `docs/database.md`, `docs/architecture.md`
+  updated. No app change.
+- **Tests:** every pgTAP insert into `mix_versions` now sends a name (the file name without its extension, added by a
+  script). `version_names.test.sql` swaps the trigger's seven naming checks for five: a sent name is kept, and an
+  insert with no name, a blank one or an untrimmed one is refused (plan 24 to 22). pgTAP passes; with the trigger put
+  back by hand it fails.
+- **Fixed:** the #374 entry above said the `reviews.test.sql` plan went from 77 to 76; it stays at 77.

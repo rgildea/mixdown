@@ -36,9 +36,9 @@ create function pg_temp.upload(song uuid, who uuid default 'a1111111-1111-1111-1
 language plpgsql as $$
 begin
   perform set_config('request.jwt.claims', json_build_object('sub', who, 'role', 'authenticated')::text, true);
-  insert into public.mix_versions (song_id, version_number, object_key, original_filename, mime_type, size_bytes, created_by)
+  insert into public.mix_versions (song_id, version_number, object_key, original_filename, name, mime_type, size_bytes, created_by)
   values (song, (select coalesce(max(version_number), 0) + 1 from public.mix_versions where song_id = song),
-          'k/' || gen_random_uuid(), 'mix.wav', 'audio/wav', 10, who);
+          'k/' || gen_random_uuid(), 'mix.wav', 'mix', 'audio/wav', 10, who);
   perform set_config('request.jwt.claims', '', true);
 end;
 $$;

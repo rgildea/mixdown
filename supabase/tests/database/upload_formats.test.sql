@@ -19,9 +19,9 @@ select set_config('role', 'authenticated', true),
 
 -- Insert the song's next version with this MIME type.
 create function pg_temp.add_version(mime text) returns void language sql as $$
-  insert into public.mix_versions (song_id, version_number, object_key, original_filename, mime_type, size_bytes)
+  insert into public.mix_versions (song_id, version_number, object_key, original_filename, name, mime_type, size_bytes)
   select '5a000000-0000-0000-0000-00000000000a', next_version_number,
-         'k/v' || next_version_number || '-' || gen_random_uuid(), 'a.x', mime, 10
+         'k/v' || next_version_number || '-' || gen_random_uuid(), 'a.x', 'a', mime, 10
   from public.songs where id = '5a000000-0000-0000-0000-00000000000a';
 $$;
 
