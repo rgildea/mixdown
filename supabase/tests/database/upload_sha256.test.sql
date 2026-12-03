@@ -21,9 +21,9 @@ $$;
 -- The number is the song's next one (#138: any other is refused with 23505 before CHECKs run); `n` only names
 -- the key. A refused insert rolls the counter back, so the accepted ones are numbered 1, 2, 3… in order.
 create function pg_temp.add_version(n int, h text) returns void language sql as $$
-  insert into public.mix_versions (song_id, version_number, object_key, original_filename, mime_type, size_bytes, sha256)
+  insert into public.mix_versions (song_id, version_number, object_key, original_filename, name, mime_type, size_bytes, sha256)
   values ('5a000000-0000-0000-0000-00000000000a',
-          (select s.next_version_number from public.songs s where s.id = '5a000000-0000-0000-0000-00000000000a'), 'k/a-v' || n || '.wav', 'a.wav', 'audio/wav', 10, h);
+          (select s.next_version_number from public.songs s where s.id = '5a000000-0000-0000-0000-00000000000a'), 'k/a-v' || n || '.wav', 'a.wav', 'a', 'audio/wav', 10, h);
 $$;
 
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');

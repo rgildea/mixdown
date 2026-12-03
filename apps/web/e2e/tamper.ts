@@ -341,7 +341,7 @@ export async function adminAddVersion(email: string, songId: string, n?: number)
     headers: { apikey: anon, Authorization: `Bearer ${session.access_token}`, "content-type": "application/json" },
     body: JSON.stringify({
       song_id: songId, version_number: next, object_key: `race/${songId}/v${next}-${crypto.randomUUID()}.wav`,
-      original_filename: "concurrent.wav", mime_type: "audio/wav", size_bytes: 10,
+      original_filename: "concurrent.wav", name: "concurrent", mime_type: "audio/wav", size_bytes: 10,
     }),
   });
   if (!res.ok) throw new Error(`add version failed: ${res.status} ${await res.text()}`);

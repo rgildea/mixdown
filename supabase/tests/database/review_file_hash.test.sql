@@ -17,10 +17,10 @@ insert into public.songs (id, workspace_id, created_by, title, project_id)
 -- A has a hashed version (after #170); B an older one without a hash.
 -- #138: the version-number trigger checks membership with no bypass, so fixtures insert versions as their owner.
 select set_config('request.jwt.claims', json_build_object('sub', 'a1111111-1111-1111-1111-111111111111', 'role', 'authenticated')::text, true);
-insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, mime_type, size_bytes, created_by, sha256) values
-  ('72000000-0000-0000-0000-0000000000a1', '71000000-0000-0000-0000-00000000000a', 1, 'k/a1.wav', 'a.wav', 'audio/wav', 10,
+insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, name, mime_type, size_bytes, created_by, sha256) values
+  ('72000000-0000-0000-0000-0000000000a1', '71000000-0000-0000-0000-00000000000a', 1, 'k/a1.wav', 'a.wav', 'a', 'audio/wav', 10,
    'a1111111-1111-1111-1111-111111111111', 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'),
-  ('72000000-0000-0000-0000-0000000000b1', '71000000-0000-0000-0000-00000000000b', 1, 'k/b1.wav', 'b.wav', 'audio/wav', 10,
+  ('72000000-0000-0000-0000-0000000000b1', '71000000-0000-0000-0000-00000000000b', 1, 'k/b1.wav', 'b.wav', 'b', 'audio/wav', 10,
    'a1111111-1111-1111-1111-111111111111', null);
 select set_config('request.jwt.claims', '', true);
 insert into public.share_links (project_id, token, created_by) values

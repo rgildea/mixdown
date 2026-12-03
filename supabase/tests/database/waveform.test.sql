@@ -27,9 +27,9 @@ $$;
 -- The number is the song's next one (#138: any other is refused with 23505 before CHECKs run); `n` only names
 -- the key. A refused insert rolls the counter back, so the accepted ones are numbered 1, 2, 3… in order.
 create function pg_temp.add_version(n int, dur int, p real[]) returns void language sql as $$
-  insert into public.mix_versions (song_id, version_number, object_key, original_filename, mime_type, size_bytes, duration_ms, peaks)
+  insert into public.mix_versions (song_id, version_number, object_key, original_filename, name, mime_type, size_bytes, duration_ms, peaks)
   values ('5a000000-0000-0000-0000-00000000000a',
-          (select s.next_version_number from public.songs s where s.id = '5a000000-0000-0000-0000-00000000000a'), 'k/a-v' || n || '.wav', 'a.wav', 'audio/wav', 10, dur, p);
+          (select s.next_version_number from public.songs s where s.id = '5a000000-0000-0000-0000-00000000000a'), 'k/a-v' || n || '.wav', 'a.wav', 'a', 'audio/wav', 10, dur, p);
 $$;
 
 -- ---------- Valid values ----------
@@ -55,9 +55,9 @@ select throws_ok($$ select pg_temp.add_version(19, 1000, array[[0.1, 0.2], [0.3,
 
 -- ---------- Loudness (#65): one value per peak, −70…+6 LUFS ----------
 create function pg_temp.add_loud(n int, p real[], l real[]) returns void language sql as $$
-  insert into public.mix_versions (song_id, version_number, object_key, original_filename, mime_type, size_bytes, duration_ms, peaks, loudness)
+  insert into public.mix_versions (song_id, version_number, object_key, original_filename, name, mime_type, size_bytes, duration_ms, peaks, loudness)
   values ('5a000000-0000-0000-0000-00000000000a',
-          (select s.next_version_number from public.songs s where s.id = '5a000000-0000-0000-0000-00000000000a'), 'k/a-v' || n || '.wav', 'a.wav', 'audio/wav', 10, 1000, p, l);
+          (select s.next_version_number from public.songs s where s.id = '5a000000-0000-0000-0000-00000000000a'), 'k/a-v' || n || '.wav', 'a.wav', 'a', 'audio/wav', 10, 1000, p, l);
 $$;
 select lives_ok($$ select pg_temp.add_loud(4, array[0, 0.5, 1]::real[], array[-70, -14.3, 6]::real[]) $$,
   'a member can store loudness with a new version');
@@ -74,9 +74,9 @@ select throws_ok($$ select pg_temp.add_loud(27, array[0.5, 0.5, 0.5, 0.5]::real[
 
 -- ---------- Integrated loudness and sample peak (#114) ----------
 create function pg_temp.add_stats(n int, lufs real, peak real) returns void language sql as $$
-  insert into public.mix_versions (song_id, version_number, object_key, original_filename, mime_type, size_bytes, integrated_lufs, sample_peak_dbfs)
+  insert into public.mix_versions (song_id, version_number, object_key, original_filename, name, mime_type, size_bytes, integrated_lufs, sample_peak_dbfs)
   values ('5a000000-0000-0000-0000-00000000000a',
-          (select s.next_version_number from public.songs s where s.id = '5a000000-0000-0000-0000-00000000000a'), 'k/a-v' || n || '.wav', 'a.wav', 'audio/wav', 10, lufs, peak);
+          (select s.next_version_number from public.songs s where s.id = '5a000000-0000-0000-0000-00000000000a'), 'k/a-v' || n || '.wav', 'a.wav', 'a', 'audio/wav', 10, lufs, peak);
 $$;
 select lives_ok($$ select pg_temp.add_stats(6, -9.4, -0.3) $$, 'a member can store integrated loudness and sample peak');
 select lives_ok($$ select pg_temp.add_stats(7, null, -120) $$, 'a silent version stores a peak and no integrated loudness');

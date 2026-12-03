@@ -67,7 +67,8 @@ Old URLs (`/songs/*`, `/listen/*`) only redirect to these.
 
 - **Upload a version:** pick or drop → `audio-content` checks → `scan-audio` (peaks, loudness, hash) and, for an AIFF,
   the FLAC copy in a Worker → `createUploadUrl` signs PUTs → browser PUTs to R2 → `finishUpload` checks size, type and
-  checksum in R2 → insert `mix_versions` → triggers number it, name it and make it current.
+  checksum in R2 → insert `mix_versions` with the name from `versionNameFromFile` (the CHECK refuses one without, #375)
+  → triggers number it and make it current.
   [Diagram](database.md#uploading-a-version).
 - **Play:** the page signs GETs at render; `playback-deck` opens the version picked; after an hour the player asks
   `/api/mixes/:id/playback` for a fresh URL. Loudness matching uses the numbers stored at upload (ADR 0010, #310).

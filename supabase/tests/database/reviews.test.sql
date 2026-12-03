@@ -39,8 +39,8 @@ declare
   owner uuid := (select s.created_by from public.songs s where s.id = song);
 begin
   perform set_config('request.jwt.claims', json_build_object('sub', owner, 'role', 'authenticated')::text, true);
-  insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, mime_type, size_bytes, created_by)
-  values (id, song, n, song || '/v' || n || '-' || gen_random_uuid() || '.wav', 'a.wav', 'audio/wav', 10, owner);
+  insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, name, mime_type, size_bytes, created_by)
+  values (id, song, n, song || '/v' || n || '-' || gen_random_uuid() || '.wav', 'a.wav', 'a', 'audio/wav', 10, owner);
   perform set_config('request.jwt.claims', coalesce(prev, ''), true);
 end;
 $$;

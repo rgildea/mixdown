@@ -21,9 +21,9 @@ insert into public.songs (id, workspace_id, created_by, title, project_id)
   from (values ('71000000-0000-0000-0000-00000000000a', 'A'), ('71000000-0000-0000-0000-00000000000b', 'B')) s(id, t)
   cross join public.projects p where p.id = '70000000-0000-0000-0000-000000000001';
 select set_config('request.jwt.claims', json_build_object('sub', 'a1111111-1111-1111-1111-111111111111', 'role', 'authenticated')::text, true);
-insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, mime_type, size_bytes, created_by, sha256) values
-  ('72000000-0000-0000-0000-0000000000a1', '71000000-0000-0000-0000-00000000000a', 1, 'k/a1.wav', 'a.wav', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111', repeat('a', 64)),
-  ('72000000-0000-0000-0000-0000000000b1', '71000000-0000-0000-0000-00000000000b', 1, 'k/b1.wav', 'b.wav', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111', null);
+insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, name, mime_type, size_bytes, created_by, sha256) values
+  ('72000000-0000-0000-0000-0000000000a1', '71000000-0000-0000-0000-00000000000a', 1, 'k/a1.wav', 'a.wav', 'a', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111', repeat('a', 64)),
+  ('72000000-0000-0000-0000-0000000000b1', '71000000-0000-0000-0000-00000000000b', 1, 'k/b1.wav', 'b.wav', 'b', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111', null);
 select set_config('request.jwt.claims', '', true);
 insert into public.share_links (project_id, token, created_by) values
   ('70000000-0000-0000-0000-000000000001', 'tok-record-night-xxxxxxxxxxxxxxxxxxxxxxx', 'a1111111-1111-1111-1111-111111111111'),
@@ -116,8 +116,8 @@ select is((select withdrawn_by from public.project_approval_record('70000000-000
 -- A new current version: the line belongs to the old one, so it goes; the record keeps every row.
 reset role;
 select set_config('request.jwt.claims', json_build_object('sub', 'a1111111-1111-1111-1111-111111111111', 'role', 'authenticated')::text, true);
-insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, mime_type, size_bytes, created_by) values
-  ('72000000-0000-0000-0000-0000000000a2', '71000000-0000-0000-0000-00000000000a', 2, 'k/a2.wav', 'a.wav', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');
+insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, name, mime_type, size_bytes, created_by) values
+  ('72000000-0000-0000-0000-0000000000a2', '71000000-0000-0000-0000-00000000000a', 2, 'k/a2.wav', 'a.wav', 'a', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select is((select withdrawn from public.project_review_status('70000000-0000-0000-0000-000000000001')
   where song_id = '71000000-0000-0000-0000-00000000000a'), null, 'a new current version has no withdrawn line');

@@ -40,12 +40,12 @@ create function pg_temp.song_a() returns uuid language sql as $$ select '5a00000
 create function pg_temp.add(mime text, copy_key text, kind text default 'lossless', clipped bigint default 0, md5 text default repeat('a', 32), with_md5 boolean default true,
   fmt text default null, bits int default null)
 returns void language sql as $$
-  insert into public.mix_versions (song_id, version_number, object_key, original_filename, mime_type, size_bytes,
+  insert into public.mix_versions (song_id, version_number, object_key, original_filename, name, mime_type, size_bytes,
     playback_object_key, playback_size_bytes, playback_sha256, pcm_md5, playback_kind, playback_clipped_samples,
     source_sample_format, source_bits)
   select pg_temp.song_a(), pg_temp.next_number(pg_temp.song_a()),
          pg_temp.folder(pg_temp.song_a()) || 'v' || pg_temp.next_number(pg_temp.song_a()) || '-' || gen_random_uuid() || '.aiff',
-         'a.aiff', mime, 10,
+         'a.aiff', 'a', mime, 10,
          copy_key,
          case when copy_key is null then null else 7 end,
          case when copy_key is null then null else repeat('b', 64) end,
@@ -109,17 +109,17 @@ select throws_ok($$ update public.mix_versions set source_bits = 64 where source
 -- An AIFF saved before #227 (a copy, no format), made as the old code did: the insert trigger is what refuses it now.
 reset role;
 alter table public.mix_versions disable trigger mix_versions_claim_number;
-insert into public.mix_versions (id, song_id, version_number, position, object_key, original_filename, mime_type, size_bytes,
+insert into public.mix_versions (id, song_id, version_number, position, object_key, original_filename, name, mime_type, size_bytes,
     playback_object_key, playback_size_bytes, playback_sha256, pcm_md5, playback_kind, playback_clipped_samples)
   select '1e000000-0000-0000-0000-000000000001', '5a000000-0000-0000-0000-00000000000b', 7, 1,
-         pg_temp.folder('5a000000-0000-0000-0000-00000000000b') || 'v7-' || gen_random_uuid() || '.aiff', 'old.aiff', 'audio/aiff', 10,
+         pg_temp.folder('5a000000-0000-0000-0000-00000000000b') || 'v7-' || gen_random_uuid() || '.aiff', 'old.aiff', 'old', 'audio/aiff', 10,
          pg_temp.folder('5a000000-0000-0000-0000-00000000000b') || 'v7-' || gen_random_uuid() || '.play.flac', 7, repeat('b', 64),
          repeat('a', 32), 'preview_24bit', 3;
 alter table public.mix_versions enable trigger mix_versions_claim_number;
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
-insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, mime_type, size_bytes)
+insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, name, mime_type, size_bytes)
   select '1e000000-0000-0000-0000-000000000002', '5a000000-0000-0000-0000-00000000000b', 1,
-         pg_temp.folder('5a000000-0000-0000-0000-00000000000b') || 'v1-' || gen_random_uuid() || '.wav', 'new.wav', 'audio/wav', 10;
+         pg_temp.folder('5a000000-0000-0000-0000-00000000000b') || 'v1-' || gen_random_uuid() || '.wav', 'new.wav', 'new', 'audio/wav', 10;
 select lives_ok($$ update public.mix_versions set name = 'Renamed' where id = '1e000000-0000-0000-0000-000000000001' $$,
   'an AIFF saved before #227 can still be renamed');
 select is((select name from public.mix_versions where id = '1e000000-0000-0000-0000-000000000001'), 'Renamed',

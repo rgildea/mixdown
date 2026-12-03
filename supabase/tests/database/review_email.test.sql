@@ -31,9 +31,9 @@ insert into public.songs (id, workspace_id, created_by, title, project_id)
   cross join public.projects p order by s.id;
 -- #138: the version-number trigger checks membership with no bypass, so fixtures insert versions as their owner.
 select set_config('request.jwt.claims', json_build_object('sub', 'a1111111-1111-1111-1111-111111111111', 'role', 'authenticated')::text, true);
-insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, mime_type, size_bytes, created_by) values
-  ('72000000-0000-0000-0000-0000000000a1', '71000000-0000-0000-0000-00000000000a', 1, 'k/a1.wav', 'a.wav', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111'),
-  ('72000000-0000-0000-0000-0000000000b1', '71000000-0000-0000-0000-00000000000b', 1, 'k/b1.wav', 'b.wav', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');
+insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, name, mime_type, size_bytes, created_by) values
+  ('72000000-0000-0000-0000-0000000000a1', '71000000-0000-0000-0000-00000000000a', 1, 'k/a1.wav', 'a.wav', 'a', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111'),
+  ('72000000-0000-0000-0000-0000000000b1', '71000000-0000-0000-0000-00000000000b', 1, 'k/b1.wav', 'b.wav', 'b', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');
 select set_config('request.jwt.claims', '', true);
 insert into public.share_links (project_id, token, created_by) values
   ('70000000-0000-0000-0000-000000000001', 'tok-revmail-xxxxxxxxxxxxxxxxxxxxxxxxxxx', 'a1111111-1111-1111-1111-111111111111');
@@ -149,8 +149,8 @@ select pg_temp.done();
 
 -- 6. A new mix ends it; approving that mix sends "all approved" again.
 select set_config('request.jwt.claims', json_build_object('sub', 'a1111111-1111-1111-1111-111111111111', 'role', 'authenticated')::text, true);
-insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, mime_type, size_bytes, created_by) values
-  ('72000000-0000-0000-0000-0000000000b2', '71000000-0000-0000-0000-00000000000b', 2, 'k/b2.wav', 'b.wav', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');
+insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, name, mime_type, size_bytes, created_by) values
+  ('72000000-0000-0000-0000-0000000000b2', '71000000-0000-0000-0000-00000000000b', 2, 'k/b2.wav', 'b.wav', 'b', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');
 select set_config('request.jwt.claims', '', true);
 insert into public.comments (song_id, version_id, at_ms, body, author_user_id, author_name) values
   ('71000000-0000-0000-0000-00000000000a', '72000000-0000-0000-0000-0000000000a1', 3000, 'Hats harsh', 'c3333333-3333-3333-3333-333333333333', 'J.M.');

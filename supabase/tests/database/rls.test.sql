@@ -60,12 +60,12 @@ select throws_ok(
   '42501', null, 'a user cannot create a song as someone else');
 
 select lives_ok(
-  $$ insert into public.mix_versions (song_id, object_key, original_filename, mime_type, size_bytes)
-     select id, 'k/alice-v1.wav', 'mix.wav', 'audio/wav', 1000 from public.songs where title = 'Alice Song' $$,
+  $$ insert into public.mix_versions (song_id, object_key, original_filename, name, mime_type, size_bytes)
+     select id, 'k/alice-v1.wav', 'mix.wav', 'mix', 'audio/wav', 1000 from public.songs where title = 'Alice Song' $$,
   'a member can add a version to their song');
 select throws_ok(
-  $$ insert into public.mix_versions (song_id, version_number, object_key, original_filename, mime_type, size_bytes)
-     select id, 2, 'k/alice-v2.ogg', 'mix.ogg', 'audio/ogg', 1000 from public.songs where title = 'Alice Song' $$,
+  $$ insert into public.mix_versions (song_id, version_number, object_key, original_filename, name, mime_type, size_bytes)
+     select id, 2, 'k/alice-v2.ogg', 'mix.ogg', 'mix', 'audio/ogg', 1000 from public.songs where title = 'Alice Song' $$,
   '23514', null, 'unsupported audio types are rejected (upload_formats.test.sql has each one)');
 
 -- Members may update only songs.current_version_id (#90, current_version.test.sql) and title (#137,
@@ -89,8 +89,8 @@ select is((select count(*)::int from public.workspace_members
            where user_id = '11111111-1111-1111-1111-111111111111'), 0,
   'another engineer cannot see Alice''s membership');
 select throws_ok(
-  $$ insert into public.mix_versions (song_id, object_key, original_filename, mime_type, size_bytes)
-     select id, 'k/bob.wav', 'x.wav', 'audio/wav', 1 from alice_song $$,
+  $$ insert into public.mix_versions (song_id, object_key, original_filename, name, mime_type, size_bytes)
+     select id, 'k/bob.wav', 'x.wav', 'x', 'audio/wav', 1 from alice_song $$,
   '42501', null, 'another engineer cannot add a version to Alice''s song, even knowing its id');
 
 -- ---------- Anonymous share-link user and signed-out clients ----------

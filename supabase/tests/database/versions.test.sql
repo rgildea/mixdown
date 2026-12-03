@@ -35,8 +35,8 @@ create function pg_temp.login_as(uid uuid) returns void language sql as $$
 $$;
 -- Insert version n of a song (as whoever is logged in), with a key unique to this call.
 create function pg_temp.add_version(song uuid, n int) returns void language sql as $$
-  insert into public.mix_versions (song_id, version_number, object_key, original_filename, mime_type, size_bytes)
-  values (song, n, song || '/v' || n || '-' || gen_random_uuid() || '.wav', 'a.wav', 'audio/wav', 10);
+  insert into public.mix_versions (song_id, version_number, object_key, original_filename, name, mime_type, size_bytes)
+  values (song, n, song || '/v' || n || '-' || gen_random_uuid() || '.wav', 'a.wav', 'a', 'audio/wav', 10);
 $$;
 
 -- ---------- A member adds versions ----------
