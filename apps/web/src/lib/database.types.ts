@@ -211,23 +211,17 @@ isOneToOne: false
                   ]
                 },"songs": {
                   Row: {
-                    "approved_version_id": string | null,"created_at": string,"created_by": string,"current_version_id": string | null,"id": string,"next_version_number": number,"position": number,"project_id": string,"title": string,"workspace_id": string
+                    "created_at": string,"created_by": string,"current_version_id": string | null,"id": string,"next_version_number": number,"position": number,"project_id": string,"title": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "approved_version_id"?: string | null,"created_at"?: string,"created_by"?: string,"current_version_id"?: string | null,"id"?: string,"next_version_number"?: number,"position"?: number,"project_id": string,"title": string,"workspace_id": string
+                    "created_at"?: string,"created_by"?: string,"current_version_id"?: string | null,"id"?: string,"next_version_number"?: number,"position"?: number,"project_id": string,"title": string,"workspace_id": string
                   }
                   Update: {
-                    "approved_version_id"?: string | null,"created_at"?: string,"created_by"?: string,"current_version_id"?: string | null,"id"?: string,"next_version_number"?: number,"position"?: number,"project_id"?: string,"title"?: string,"workspace_id"?: string
+                    "created_at"?: string,"created_by"?: string,"current_version_id"?: string | null,"id"?: string,"next_version_number"?: number,"position"?: number,"project_id"?: string,"title"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
-      foreignKeyName: "songs_approved_version_fkey"
-      columns: ["id","approved_version_id"]
-isOneToOne: false
-      referencedRelation: "mix_versions"
-      referencedColumns: ["song_id","id"]
-    },{
       foreignKeyName: "songs_current_version_fkey"
       columns: ["id","current_version_id"]
 isOneToOne: false

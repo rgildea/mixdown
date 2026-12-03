@@ -115,8 +115,10 @@ create temp table aid as select id from public.review_actions where action = 'ap
 grant select on aid to authenticated;
 select is((select count(*)::int from public.review_actions where recorded_by = 'a1111111-1111-1111-1111-111111111111' and display_name = 'J.M.'), 2,
   'every action stores recorded_by');
-select is((select approved_version_id from public.songs where id = '71000000-0000-0000-0000-00000000000a'),
-  '72000000-0000-0000-0000-0000000000a1'::uuid, 'the recorded approval approves the track');
+select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
+select is((select approved_version_number from public.project_review_status('70000000-0000-0000-0000-000000000001')
+  where song_id = '71000000-0000-0000-0000-00000000000a'), 1, 'the recorded approval approves the track');
+reset role;
 
 -- Recording the same approval again adds nothing.
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
