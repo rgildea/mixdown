@@ -11,7 +11,7 @@ timestamped comments → I see those comments. Anything beyond that loop waits.
 **Sprint 10 (due Sun Dec 6), Simplify (epic #354, set at the Sprint 10 kickoff 2026-12-02).**
 Goal: **the code reads the way the app works: one way to save a change (a Server Action that refreshes the page), one
 upload queue, one review writer in the database, and the screens' words (track, version) everywhere, with nothing users
-see changing.** First: bug #380 (revoked links), then the gate #393 (playback through a refresh on WebKit and iPhone),
+see changing** (except upload progress while you're on another project: #365, mockup A approved 2026-12-02). First: bug #380 (revoked links), then the gate #393 (playback through a refresh on WebKit and iPhone),
 then #394 to #397 (ADR 0022), #365, #351, #373, #374 (ADR 0023), and the #352 rename last (ADR 0024); stretch #375.
 Alongside, no app code: delivery spike #357, design audit #398, full-width layout #399. Road: Sprint 11 Listening plus
 the light/dark switch (#242), Delivery (sprint set after #357), then the private beta (#145). The first real client
