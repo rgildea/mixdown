@@ -1,7 +1,6 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { Button, ErrorText, Input, Tag, cx } from "@/components/ui";
 import { VerdictToggle } from "@/components/verdict-toggle";
 import {
@@ -15,7 +14,7 @@ import {
   type ArrivedVia,
   type Verdict,
 } from "@/lib/review-rules";
-import type { ReviewResult } from "@/lib/reviews";
+import { recordReview } from "@/app/review-actions";
 import { trackNumber } from "@/lib/project-rules";
 
 export type RecordTrack = { id: string; title: string; versionId: string; versionNumber: number };
@@ -50,7 +49,6 @@ export function RecordReview({
   const order = trackIds;
   const numberOf = (id: string) => trackNumber(Math.max(0, order.indexOf(id)));
   const tracks = [...unordered].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
-  const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const ids = { title: useId(), note: useId(), name: useId(), tick: useId() };
   const [step, setStep] = useState<"picks" | "confirm">("picks");
@@ -97,18 +95,12 @@ export function RecordReview({
     setPending(true);
     setError(null);
     try {
-      const res = await fetch(`/api/projects/${projectId}/review/record`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ verdicts, note, clientName: name, arrivedVia: via }),
-      });
-      const body = (await res.json().catch(() => null)) as ReviewResult | null;
-      if (!res.ok || !body?.ok) {
-        setError(body && !body.ok ? body.error : "Couldn't record the review. Try again.");
+      const body = await recordReview(projectId, { verdicts, note, clientName: name, arrivedVia: via });
+      if (!body.ok) {
+        setError(body.error);
         return;
       }
       dialogRef.current?.close();
-      router.refresh();
     } catch {
       setError("Couldn't record the review. Check your connection and try again.");
     } finally {

@@ -1,9 +1,8 @@
 "use client";
 
 import { forwardRef, useId, useImperativeHandle, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { Button, ErrorText } from "@/components/ui";
-import type { ReviewResult } from "@/lib/reviews";
+import { withdrawApproval } from "@/app/review-actions";
 
 export type WithdrawApprovalHandle = { open: (approval: { id: string; name: string }) => void };
 
@@ -11,9 +10,8 @@ export type WithdrawApprovalHandle = { open: (approval: { id: string; name: stri
  * Withdraw one approval at the client's request (ADR 0020, #178), from a track's ⋯ menu on the project page. The
  * approval stays in the record and the withdrawal is logged as the member's (withdraw_approval decides who may).
  */
-export const WithdrawApprovalDialog = forwardRef<WithdrawApprovalHandle, { projectId: string; title: string }>(
-  function WithdrawApprovalDialog({ projectId, title }, ref) {
-    const router = useRouter();
+export const WithdrawApprovalDialog = forwardRef<WithdrawApprovalHandle, { title: string }>(
+  function WithdrawApprovalDialog({ title }, ref) {
     const dialogRef = useRef<HTMLDialogElement>(null);
     const [approval, setApproval] = useState<{ id: string; name: string } | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -33,18 +31,12 @@ export const WithdrawApprovalDialog = forwardRef<WithdrawApprovalHandle, { proje
       start(async () => {
         setError(null);
         try {
-          const res = await fetch(`/api/projects/${projectId}/review/withdraw`, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ actionId: approval.id }),
-          });
-          const r = (await res.json().catch(() => null)) as ReviewResult | null;
-          if (!r?.ok) {
-            setError(r && !r.ok ? r.error : "Couldn't withdraw. Try again.");
+          const r = await withdrawApproval(approval.id);
+          if (!r.ok) {
+            setError(r.error);
             return;
           }
           dialogRef.current?.close();
-          router.refresh();
         } catch {
           setError("Couldn't reach the server. Try again.");
         }

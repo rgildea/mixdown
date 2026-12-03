@@ -28,7 +28,7 @@ import {
   type TrackStatus,
   type Verdict,
 } from "@/lib/review-rules";
-import type { ReviewResult } from "@/lib/reviews";
+import { submitReview, withdrawApproval } from "@/app/review-actions";
 import { StatusCell, WithdrawnLine } from "@/components/review-status";
 import { VerdictToggle } from "@/components/verdict-toggle";
 import { COMPOSER_ATTR } from "@/components/mix-review";
@@ -150,7 +150,7 @@ export function ReviewSheet({
   projectId,
   tracks,
   open,
-  initialStatus,
+  reviewStatus: rows,
   initialName,
   canReview,
   recordHref,
@@ -176,7 +176,8 @@ export function ReviewSheet({
   projectId: string;
   tracks: ReviewTrack[];
   open: number;
-  initialStatus: ReviewStatusRow[];
+  /** Each track's review status, fresh after every review or withdrawal (ADR 0022). */
+  reviewStatus: ReviewStatusRow[];
   initialName: string;
 }) {
   const single = tracks.length === 1;
@@ -184,7 +185,6 @@ export function ReviewSheet({
   const raw = useSyncExternalStore(subscribe, () => readRaw(key), () => null);
   const current = useMemo(() => Object.fromEntries(tracks.map((t) => [t.id, t.currentVersionId])), [tracks]);
   const draft = useMemo(() => readDraft(raw, current), [raw, current]);
-  const [rows, setRows] = useState(initialStatus);
   const [email, setEmail] = useState(versionEmail);
   const status = useMemo(() => new Map(rows.map((r) => [r.song_id, r])), [rows]);
   // Tracks whose current mix this reviewer already approved: nothing more to say there but Withdraw, so they get no
@@ -274,23 +274,17 @@ export function ReviewSheet({
     if (!name.trim()) return;
     startTransition(async () => {
       try {
-        const res = await fetch(`/api/projects/${projectId}/review`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            verdicts: chosen.map((t) => ({
-              songId: t.id,
-              versionId: draft.picks[t.id].versionId,
-              verdict: picks[t.id],
-            })),
-            note: draft.note,
-            name: name.trim(),
-          }),
+        const body = await submitReview(projectId, {
+          verdicts: chosen.map((t) => ({
+            songId: t.id,
+            versionId: draft.picks[t.id].versionId,
+            verdict: picks[t.id],
+          })),
+          note: draft.note,
+          name: name.trim(),
         });
-        const body = (await res.json()) as ReviewResult;
         dialogRef.current?.close();
         if (body.ok) {
-          setRows(body.status);
           setSent(name.trim());
           setUndo(null);
           writeRaw(key, null);
@@ -314,14 +308,8 @@ export function ReviewSheet({
   function withdraw(actionId: string) {
     startTransition(async () => {
       try {
-        const res = await fetch(`/api/projects/${projectId}/review/withdraw`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ actionId }),
-        });
-        const body = (await res.json()) as ReviewResult;
-        if (body.ok) setRows(body.status);
-        else setError(body.error);
+        const body = await withdrawApproval(actionId);
+        if (!body.ok) setError(body.error);
       } catch {
         setError("Couldn't reach the server. Try again.");
       }

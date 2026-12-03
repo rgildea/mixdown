@@ -2,12 +2,12 @@ import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { clientPage, wav } from "./share";
 import { newProject, TRACK_URL } from "./projects";
-import { adminAddVersion, adminCreateSong, decodeSession, publicAuth } from "./tamper";
-import { DEV } from "./users";
+import { adminAddVersion, adminCreateSong, adminSql, captureAction, decodeSession, publicAuth, replayAction } from "./tamper";
+import { DEV, DEV2 } from "./users";
 
 // Record a review on the client's behalf (#178, ADR 0020, mockup A): the studio records what the client said outside
 // Mixdown, it shows as "recorded by …" to the studio and "recorded by the studio" to the client, and the studio can
-// withdraw an approval at the client's request. The tamper test proves the server refuses a guest.
+// withdraw an approval at the client's request. The tamper test proves the server refuses a guest and another studio.
 
 const sheet = (page: Page) => page.getByRole("table", { name: "Tracks" });
 const studioRow = (page: Page, title: string) => sheet(page).getByRole("row", { name: title, exact: true });
@@ -98,8 +98,9 @@ test("the studio records a client's review, the client sees it, and the studio w
   await guest.ctx.close();
 });
 
-test("tamper: a guest with the link can't record a review for the client (raw API)", async ({ page, browser }) => {
-  const shared = await adminCreateSong(DEV, `Tamper record ${Date.now()}`);
+test("tamper: a guest or another studio can't record a review for the client (raw API and Server Action)", async ({ page, browser }) => {
+  const title = `Tamper record ${Date.now()}`;
+  const shared = await adminCreateSong(DEV, title);
   await adminAddVersion(DEV, shared.id, 1);
   await signIn(page, DEV);
   await page.goto(`/projects/${shared.project_id}`);
@@ -132,5 +133,37 @@ test("tamper: a guest with the link can't record a review for the client (raw AP
   // Positive control: the engineer's session reaches it (a made-up version is stale, not denied).
   const asStudio = await record(decodeSession(await page.context().cookies())?.access_token);
   expect(((await asStudio.json()) as { code: string }).code).toBe("MX409");
+
+  // The same through the Server Action (#396): captured from the studio's dialog (never sent), then replayed.
+  await page.getByRole("button", { name: "Record client review…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Record a review for your client" });
+  await dialog.getByRole("group", { name: `Client's review of ${title}` }).getByRole("button", { name: "Approve", exact: true }).click();
+  await dialog.getByRole("button", { name: "Next" }).click();
+  const confirm = page.getByRole("dialog", { name: "Record this review for your client?" });
+  await confirm.getByLabel("Client's name").fill("J.M.");
+  await confirm.getByLabel(/gave this review outside Mixdown/).check();
+  const call = await captureAction(page, () => confirm.getByRole("button", { name: "Record review" }).click());
+  const args = [shared.project_id, { verdicts: [{ songId: shared.id, versionId: crypto.randomUUID(), verdict: "approve" }], note: "", clientName: "J.M." }];
+  // Another studio replays it with its own session: the action reaches record_review_for_client, which refuses.
+  const other = await browser.newPage();
+  await signIn(other, DEV2);
+  expect(await replayAction(other.request, call, args)).toEqual({ ok: false, error: "You can't record a review for this project." });
+  // Positive control: the studio's own session gets past the refusal (a made-up version is stale).
+  expect(await replayAction(page.request, call, args)).toMatchObject({ ok: false, error: expect.stringContaining("new mix since you opened") });
+  // The guest's session never runs the action: from /projects/* the proxy sends it to sign in (307), and on the guest's
+  // own review page, whose code uses only submit and withdraw, Next answers 200 with `{}` (no action result) instead of
+  // running it. So recordReview's own guest check is defence in depth, proved only by the raw RPC test above.
+  // With the real current version, so a replay that ran would record a review.
+  const current = adminSql(`select current_version_id from public.songs where id = '${shared.id}'`);
+  const real = JSON.stringify([shared.project_id, { verdicts: [{ songId: shared.id, versionId: current, verdict: "approve" }], note: "", clientName: "J.M." }]);
+  const action = { "next-action": call.headers["next-action"], "content-type": "text/plain;charset=UTF-8", origin: call.headers.origin };
+  const fromProjects = await ctx.request.post(call.url, { headers: action, data: real, maxRedirects: 0 });
+  expect(fromProjects.status()).toBe(307);
+  const fromReview = await ctx.request.post(client.url(), { headers: action, data: real, maxRedirects: 0 });
+  expect(fromReview.status()).toBe(200);
+  expect(await fromReview.text()).toBe("{}");
+  // Nothing was recorded by any of the replays.
+  expect(adminSql(`select count(*) from public.review_submissions where project_id = '${shared.project_id}'`)).toBe("0");
+  await other.close();
   await ctx.close();
 });

@@ -166,7 +166,7 @@ export function useTrackActions({
           start(f);
         }}
       />
-      <WithdrawApprovalDialog ref={withdrawRef} projectId={projectId} title={title} />
+      <WithdrawApprovalDialog ref={withdrawRef} title={title} />
       <DeleteTrackDialog
         ref={deleteRef}
         songId={songId}
