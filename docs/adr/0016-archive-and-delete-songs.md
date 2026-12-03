@@ -38,7 +38,7 @@ What a song owns today, and how it goes when the song row goes:
   `'delete_songs'` right, so it can be narrowed to owner/admin without a new ADR.
 - **Order: database first, then R2.** The `deleteTrack` Server Action (first built as the Route Handler `DELETE /api/songs/[songId]`, #72) deletes the row through RLS
   with `returning workspace_id, id`, then deletes every object under `{workspace_id}/{song_id}/`, the prefix built
-  from the **returned row's own columns**, never from the request. `deleteSongObjects(prefix)` in `src/lib/r2.ts`
+  from the **returned row's own columns**, never from the request. `deleteTrackObjects(prefix)` in `src/lib/r2.ts`
   lists and deletes in batches (S3 `ListObjectsV2` + `DeleteObjects`). If R2 fails, the song stays deleted, the
   failure is logged and the engineer sees a plain message. Nothing signs a new URL for a key without a row, so the
   leftover objects stay unreachable except through URLs issued before the delete: a playback GET lasts up to 1 h
