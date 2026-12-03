@@ -2,25 +2,17 @@ import "client-only";
 import { useId, useState, useTransition } from "react";
 import { Button, ErrorText, Input } from "@/components/ui";
 import { checkVersionEmail, senderName, VERSION_EMAIL_FULL, VERSION_EMAIL_MAX } from "@/lib/version-email-rules";
+import { setVersionEmail } from "@/app/review-actions";
 
 // New-version emails on the review link (#262, ADR 0014 point 10, approved mockups 262-a-optin, 262-a-on, 262-b-sent,
 // 262-phone). A: a card under the review, always there for a client. B: a prompt after a review is sent, only while this
-// client has no address and the project is under its cap. Both save through the same route; the sheet holds the state.
+// client has no address and the project is under its cap. Both save through the `setVersionEmail` Server Action, which refreshes the page (ADR 0022, #413): the address and
+// the project's cap come back as props.
 
 export type VersionEmailState = { email: string | null; atCap: boolean };
 
-async function save(projectId: string, email: string | null): Promise<{ ok: true; email: string | null } | { ok: false; error: string; atCap?: boolean }> {
-  try {
-    const res = await fetch(`/api/projects/${projectId}/version-email`, {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email }),
-    });
-    return await res.json();
-  } catch {
-    return { ok: false, error: "Couldn't reach the server. Try again." };
-  }
-}
+const save = (projectId: string, email: string | null) =>
+  setVersionEmail({ projectId, email }).catch(() => ({ ok: false as const, error: "Couldn't reach the server. Try again." }));
 
 /** The address field and "Email me", shared by A and B. Full width on a phone. */
 function EmailForm({
@@ -33,7 +25,7 @@ function EmailForm({
   projectId: string;
   initial?: string;
   label: string;
-  onSaved: (s: VersionEmailState) => void;
+  onSaved?: () => void;
   onCancel?: () => void;
 }) {
   const id = useId();
@@ -50,8 +42,7 @@ function EmailForm({
     start(async () => {
       setError(null);
       const r = await save(projectId, checked.value);
-      if (r.ok) onSaved({ email: r.email, atCap: false });
-      else if (r.atCap) onSaved({ email: null, atCap: true });
+      if (r.ok) onSaved?.();
       else setError(r.error);
     });
   }
@@ -95,12 +86,10 @@ export function VersionEmailCard({
   projectId,
   studio,
   state,
-  onChange,
 }: {
   projectId: string;
   studio: string | null;
   state: VersionEmailState;
-  onChange: (s: VersionEmailState) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [pending, start] = useTransition();
@@ -130,8 +119,7 @@ export function VersionEmailCard({
                 start(async () => {
                   setError(null);
                   const r = await save(projectId, null);
-                  if (r.ok) onChange({ email: null, atCap: false });
-                  else setError(r.error);
+                  if (!r.ok) setError(r.error);
                 })
               }
             >
@@ -159,10 +147,7 @@ export function VersionEmailCard({
           projectId={projectId}
           initial={editing ? (state.email ?? "") : ""}
           label="Email for new versions"
-          onSaved={(s) => {
-            setEditing(false);
-            onChange(s);
-          }}
+          onSaved={() => setEditing(false)}
           onCancel={editing ? () => setEditing(false) : undefined}
         />
       )}
@@ -175,12 +160,10 @@ export function VersionEmailPrompt({
   projectId,
   projectTitle,
   studio,
-  onChange,
 }: {
   projectId: string;
   projectTitle: string;
   studio: string | null;
-  onChange: (s: VersionEmailState) => void;
 }) {
   return (
     <section aria-label="Hear about the next version" className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4">
@@ -190,7 +173,7 @@ export function VersionEmailPrompt({
           We&apos;ll email you when {senderName(studio)} uploads a new version of {projectTitle}.
         </p>
       </div>
-      <EmailForm projectId={projectId} label="Email for the next version" onSaved={onChange} />
+      <EmailForm projectId={projectId} label="Email for the next version" />
     </section>
   );
 }

@@ -185,7 +185,6 @@ export function ReviewSheet({
   const raw = useSyncExternalStore(subscribe, () => readRaw(key), () => null);
   const current = useMemo(() => Object.fromEntries(tracks.map((t) => [t.id, t.currentVersionId])), [tracks]);
   const draft = useMemo(() => readDraft(raw, current), [raw, current]);
-  const [email, setEmail] = useState(versionEmail);
   const status = useMemo(() => new Map(rows.map((r) => [r.song_id, r])), [rows]);
   // Tracks whose current mix this reviewer already approved: nothing more to say there but Withdraw, so they get no
   // toggle and Approve all skips them (submit_review would refuse a repeat-only review).
@@ -586,8 +585,8 @@ export function ReviewSheet({
             </div>
           )}
           {/* B (#262): ask once a review is sent, only while this client has no address and the project has room. */}
-          {email && !email.email && !email.atCap && (
-            <VersionEmailPrompt projectId={projectId} projectTitle={projectTitle} studio={studio} onChange={setEmail} />
+          {versionEmail && !versionEmail.email && !versionEmail.atCap && (
+            <VersionEmailPrompt projectId={projectId} projectTitle={projectTitle} studio={studio} />
           )}
           <section aria-label="Another review" className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface p-4">
             <div className="flex flex-col gap-0.5">
@@ -602,7 +601,7 @@ export function ReviewSheet({
       {single && recordLink}
 
       {/* A (#262): always under the review for a client, so one who only listens can opt in too. */}
-      {email && canReview && <VersionEmailCard projectId={projectId} studio={studio} state={email} onChange={setEmail} />}
+      {versionEmail && canReview && <VersionEmailCard projectId={projectId} studio={studio} state={versionEmail} />}
 
       <dialog
         ref={dialogRef}
