@@ -120,9 +120,9 @@ notes) before working. A change that adds an area, a `window` event or a cross-a
   serial column. New objects start with no privileges (`20261124180000_explicit_table_grants.sql`), so a missing grant
   fails with "permission denied for …" in `db:test`/E2E, as on the preview branch. Grants on the 8 tables created
   before that migration are only proved on a preview branch (they still hold the old defaults locally).
-- RLS select policies must not look up the SAME table by id (e.g. a helper doing `select … from songs where
-  id = …` in the songs policy): the lookup can't see a row inserted in the same statement, so
-  `insert … returning` fails. Check the row's own columns instead. pgTAP covers this for `songs`.
+- RLS select policies must not look up the SAME table by id (e.g. a helper doing `select … from tracks where
+  id = …` in the tracks policy): the lookup can't see a row inserted in the same statement, so
+  `insert … returning` fails. Check the row's own columns instead. pgTAP covers this for `tracks`.
 - Supabase Free plan pauses the project after 7 days idle.
 - UI changes follow `docs/design-system.md` (rules, tokens, components). Check new UI in both themes:
   dark is the default and light follows the OS (`colorScheme: "light"` in Playwright). `Button` defaults
