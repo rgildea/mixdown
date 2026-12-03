@@ -59,9 +59,10 @@ that checks the caller's right itself, changes only its own columns, and returns
 - **Song and version deletes:** today comments cascade with their song and their version (`comments.sql`). Whether
   that changes is decided in #133 (ADR 0016, accepted 2026-11-23: song delete keeps the cascade, version
   delete would be refused for a version with comments).
-- **Route Handlers, not Server Actions (#72):** `PATCH /api/comments/[id]` (edit, resolve, reopen) and
-  `DELETE /api/comments/[id]`, each checking same-origin and the session, then calling the function with the user's
-  session. The UI shows controls only where the matrix allows, but the functions are the boundary.
+- **Server Actions that refresh the page (ADR 0022, #394):** `changeComment` (edit, resolve, reopen) and
+  `deleteComment` in `app/comment-actions.ts`, each checking the session (Next checks the Origin), then calling the
+  function with the user's session. The UI shows controls only where the matrix allows, but the functions are the
+  boundary. (Until #394 these were Route Handlers, `PATCH` and `DELETE /api/comments/[id]`, per #72.)
 - **Later roles:** when #19 introduces `private.has_studio_right(ws, right)` (ADR 0012), delete and resolve switch
   from `is_song_member` to a `'moderate_comments'` right held by all three studio roles, with no change in behaviour.
 
@@ -100,3 +101,4 @@ is checked to FAIL when its rule is loosened (e.g. dropping the `can_access_song
 | 2026-11-23 | Added `resolved_by_name` (set by `resolve_comment`, cleared by `reopen_comment`). Resolving an already-resolved comment keeps the first resolver; saving unchanged text isn't an edit. | Building #115: the approved mockup shows "Resolved by R.G." to clients, who can't read profiles. PR #197. |
 | 2026-11-28 | Display rule: a client is offered Resolve on their own comment only on a non-current version; the studio on any comment. Rights unchanged (`resolve_comment` still lets the author resolve anywhere). | #249 (Ryan's rule and answers on the issue). |
 | 2026-12-01 | Comments off (#230): while a share link's `clients_can_comment` is false, its clients can't add, edit, delete, resolve or reopen comments (`can_comment_on_song` in the insert policy, `edit_comment` and `may_moderate_comment`); earlier comments stay readable. Studio members are unaffected. | RG decided earlier comments stay visible and read only (#230, 2026-12-01). |
+| 2026-12-03 | The changes go through Server Actions that refresh the page (`changeComment`, `deleteComment`) instead of Route Handlers. | ADR 0022 reversed #72; #394, PR #407. |
