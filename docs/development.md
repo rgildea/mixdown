@@ -295,6 +295,9 @@ Run from the repo root.
   `git merge-tree`, checks it gives the same tree, and diffs it against this run's files. So "Update branch" that
   changes no files skips, and `main` moving in code means a full run. A skipped run records its own merge, so `main`
   still skips after the merge. No earlier run, a merge that can't be rebuilt exactly, or a lookup error: the usual rules.
+  Since any output line can become an annotation, the values count only if that run's "Tested tree" step ran, each
+  key has exactly one value, and `tested-head` is the commit the run belongs to; file names in the log are indented
+  so none can start a workflow command.
 - On `main`, runs take turns and only the newest queued run is kept, so a burst of merges runs the first and last.
 - It uses `apps/web/.env.example` as the app's env and needs no secrets. It never reaches the hosted
   projects (ADR 0009).

@@ -29,6 +29,8 @@ permissions:
   contents: read
   # Push to main: look up the merged PR and its green runs' annotations (the "Tested tree" step below).
   checks: read
+  # A PR run reads an earlier run's steps, to trust only annotations from a run whose "Tested tree" step ran (#419).
+  actions: read
   pull-requests: read
 
 jobs:
@@ -85,24 +87,34 @@ jobs:
           docs='(\.md$|^docs/)'
           if [[ "$EVENT" == "pull_request" ]]; then
             # The PR's commits, newest first (the API lists the oldest 100 first: a longer PR may miss its newest
-            # commits here and simply runs in full). The first green run with tested-* annotations decides.
+            # commits here and simply runs in full). The first green run whose "Tested tree" step ran decides.
+            # Any output line can become an annotation (a test's, or a file name echoed below), so the values are
+            # trusted only when: that step ran in that run (the jobs API: a check run's id is its job's id), each key has
+            # exactly ONE value (a forged line next to the real one conflicts, and then there's no skip), and the
+            # tested head is the commit that run belongs to.
             shas=$(gh api "repos/${REPO}/pulls/${PR}/commits?per_page=100" --jq '.[].sha' | tac || true)
             for sha in $shas; do
-              runs=$(gh api "repos/${REPO}/commits/${sha}/check-runs?per_page=100" -f check_name="$CHECK" -X GET \
+              # filter=all: by default the API hides all but the newest run per commit (a re-run would hide the green one).
+              runs=$(gh api "repos/${REPO}/commits/${sha}/check-runs?per_page=100" -f check_name="$CHECK" -f filter=all -X GET \
                 --jq '.check_runs | sort_by(.completed_at) | reverse | .[] | select(.conclusion == "success") | .id' || true)
               for id in $runs; do
+                step=$(gh api "repos/${REPO}/actions/jobs/${id}" --jq '.steps[] | select(.name == "Tested tree") | .conclusion' || true)
+                [[ "$step" == "success" ]] || continue
                 notes=$(gh api "repos/${REPO}/check-runs/${id}/annotations?per_page=100" --jq '.[].message' || true)
-                # sed quits on the first match (no `| head`: under pipefail a SIGPIPE would end the script).
-                old_base=$(sed -n '/^tested-base=[0-9a-f]\{40\}$/{s/^tested-base=//p;q}' <<<"$notes")
-                old_head=$(sed -n '/^tested-head=[0-9a-f]\{40\}$/{s/^tested-head=//p;q}' <<<"$notes")
-                old_tree=$(sed -n '/^tested-tree=[0-9a-f]\{40\}$/{s/^tested-tree=//p;q}' <<<"$notes")
-                [[ -n "$old_base" && -n "$old_head" && -n "$old_tree" ]] || continue
+                old_base=$(grep -E '^tested-base=[0-9a-f]{40}$' <<<"$notes" | sort -u | sed 's/^tested-base=//' || true)
+                old_head=$(grep -E '^tested-head=[0-9a-f]{40}$' <<<"$notes" | sort -u | sed 's/^tested-head=//' || true)
+                old_tree=$(grep -E '^tested-tree=[0-9a-f]{40}$' <<<"$notes" | sort -u | sed 's/^tested-tree=//' || true)
+                if [[ ! "$old_base$old_head$old_tree" =~ ^[0-9a-f]{120}$ || "$old_head" != "$sha" ]]; then
+                  echo "::notice::Check run ${id}'s tested-* annotations aren't one clear set for ${sha:0:7}: the usual rules."
+                  break 2
+                fi
                 # The whole history, for merge-tree's merge base (a few seconds), plus the two commits by id in case
                 # the old head was force-pushed away. Any failure: no skip.
                 if git fetch -q --unshallow origin && git fetch -q origin "$old_base" "$old_head" \
                   && rebuilt=$(git merge-tree --write-tree "$old_base" "$old_head") && [[ "$rebuilt" == "$old_tree" ]] \
                   && changed_since=$(git diff --no-renames --name-only "$old_tree" HEAD); then
-                  echo "Changed since check run ${id}:"; echo "$changed_since"
+                  # Indented, so no file name can start a line with `::` (a workflow command).
+                  echo "Changed since check run ${id}:"; sed 's/^/  /' <<<"$changed_since"
                   other=$(grep -vE "${docs}|^$" <<<"$changed_since" || true)
                   if [[ -z "$other" ]]; then
                     tested=true
@@ -150,7 +162,7 @@ jobs:
           elif [[ "$EVENT" != "workflow_dispatch" && "$parent_ok" == "true" ]]; then
             # --no-renames: a rename then lists both paths, so moving code into docs/ still runs in full.
             changed=$(git diff --no-renames --name-only HEAD^1 HEAD)
-            echo "Changed files:"; echo "$changed"
+            echo "Changed files:"; sed 's/^/  /' <<<"$changed"
             if [[ -n "$changed" ]]; then
               if ! grep -vE "$docs" <<<"$changed" >/dev/null; then
                 full=false; stack=false; e2e=false
