@@ -2457,3 +2457,9 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
   records its own merge, so `main` still skips after the merge. Anything uncertain runs in full.
 - **Recommended (RG's setting):** "Require branches to be up to date before merging" in `main`'s ruleset, so a PR can't
   merge over code on `main` it never tested.
+- **Claude review on PR #420 (2 rounds):** medium: any output line can become an annotation, so a test or an echoed
+  file name could forge `tested-*` values. Fixed: trust a run only if its "Tested tree" step ran (jobs API), each key
+  has one value, `tested-head` is the run's own commit, and `tested-base` is an ancestor of the current base; echoed
+  paths are indented. With those, a forgery needs code that stays in the PR's final diff. A separate job for the
+  annotations (review's option b) wasn't needed. Low: check-runs lookup now uses `filter=all`. Slip: I fixed round
+  one without telling RG in the thread; he had to ask.

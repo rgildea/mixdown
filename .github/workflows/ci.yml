@@ -90,8 +90,10 @@ jobs:
             # commits here and simply runs in full). The first green run whose "Tested tree" step ran decides.
             # Any output line can become an annotation (a test's, or a file name echoed below), so the values are
             # trusted only when: that step ran in that run (the jobs API: a check run's id is its job's id), each key has
-            # exactly ONE value (a forged line next to the real one conflicts, and then there's no skip), and the
-            # tested head is the commit that run belongs to.
+            # exactly ONE value (a forged line next to the real one conflicts, and then there's no skip), the tested
+            # head is the commit that run belongs to, and the tested base is in the current base's history. So even
+            # values forged by code that hid the real ones can only describe "that commit merged with an older main":
+            # the skip then needs this run's code to equal that merge, so the forging code is still in the PR's diff.
             shas=$(gh api "repos/${REPO}/pulls/${PR}/commits?per_page=100" --jq '.[].sha' | tac || true)
             for sha in $shas; do
               # filter=all: by default the API hides all but the newest run per commit (a re-run would hide the green one).
@@ -111,6 +113,7 @@ jobs:
                 # The whole history, for merge-tree's merge base (a few seconds), plus the two commits by id in case
                 # the old head was force-pushed away. Any failure: no skip.
                 if git fetch -q --unshallow origin && git fetch -q origin "$old_base" "$old_head" \
+                  && git merge-base --is-ancestor "$old_base" HEAD^1 \
                   && rebuilt=$(git merge-tree --write-tree "$old_base" "$old_head") && [[ "$rebuilt" == "$old_tree" ]] \
                   && changed_since=$(git diff --no-renames --name-only "$old_tree" HEAD); then
                   # Indented, so no file name can start a line with `::` (a workflow command).
