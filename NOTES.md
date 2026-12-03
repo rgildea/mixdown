@@ -2500,4 +2500,6 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
   headlines; corrected in the doc. Its counts ("seven of nine", "eleven rows") were off and fixed before sending.
 - **Decided (RG):** six `later` stories filed from the doc, no priority: #427 download switch, #428 link password and
   closing date, #429 open notes as pins when Open is selected, #430 marker export (no plugin), #431 client upload
-  link, #432 gapless album playback. The rest stay options for sprint reviews and spike #357.
+  link, #432 gapless album playback. Then #433 for option E (feedback from outside), and a note from the doc on the
+  stories behind the other options (#229, #357, #103, #360, #157, #266, #143, #423, #378, #152). New stories added to
+  theme epics #268, #269, #260. The rest stay options for sprint reviews and spike #357.

@@ -140,10 +140,10 @@ undecided.
 | B. Delivery tied to the approved file | Release sends the approved version by default, names the file by its hash from the record, and asks "Free download" or "Require payment" as one visible choice, with "mark as paid" by hand before any card checkout | Soneam's release follows the current version and hides the free option behind an empty line item; budget clients pay by bank transfer | Approved kept apart from current, SHA-256 on every upload, the record | Large | #357, then #103, #94, #361 |
 | C. One record from first mix to final files | Add release and downloads to the approval record: who approved which file, when it was released, who downloaded it | Soneam has the approval half; nobody in the research joins it to delivery | The approval record | Small once B exists | #360, #235 |
 | D. Several voices, one list | Group notes by person, mark duplicates and opposite asks, let one person rule on them | Solved by policy ("send one email"), not software; Mixrounds and Filepass only partly | Named guests on comments, the Open list across versions | Large, needs a design and an ADR | #157, epic #13 |
-| E. Feedback from outside, brought in | Extend "record a review" to pasted texts and emails becoming timestamped notes | Practitioners still use email, and no other tool here accepts outside reviews | Record a review (#178) | Medium | No issue; near #13 |
+| E. Feedback from outside, brought in | Extend "record a review" to pasted texts and emails becoming timestamped notes | Practitioners still use email, and no other tool here accepts outside reviews | Record a review (#178) | Medium | #433 (later); near #13 |
 | F. The cheap expected set | Download switch, password, expiry, replies, earlier notes as pins, marker export | Each is a row where Mixdown says No and most others say Yes | The link settings card, the Open list | Small each | #266, #427, #428, #429, #430 |
 | G. Say what's already good | Home and marketing pages that lead with one review, the record, lossless, and fair loudness | The five strengths above are invisible to a visitor today | The features themselves | Small | #378, #152 |
-| H. "Hear it as released" previews | Preview a version at a streaming service's level, including a Bandcamp mode (Bandcamp applies no normalization) | Soneam previews streaming targets; none offers a Bandcamp mode | Loudness numbers stored per version | Medium | Part of #190 |
+| H. "Hear it as released" previews | Preview a version at a streaming service's level, including a Bandcamp mode (Bandcamp applies no normalization) | Soneam previews streaming targets; none offers a Bandcamp mode | Loudness numbers stored per version | Medium | Epic #423 (#424 to #426) |
 | I. A per-project pass | Pay per record instead of per month | Not found anywhere; engineers churn between projects | Nothing yet | Part of the pricing spike | #143 |
 
 One caution on B: since every listener streams the original, a lock is only real if clients hear a different copy
@@ -167,7 +167,8 @@ These rows say No on purpose, per the positioning doc's "won't do" list and the 
 
 Options to weigh at a review or in a spike, not decisions. After reading this doc Ryan had six `later` stories filed
 (2026-12-03), none with a priority: #427 download switch, #428 link password and closing date, #429 open notes as pins,
-#430 marker export, #431 client upload link, #432 gapless album playback.
+#430 marker export, #431 client upload link, #432 gapless album playback. Option E became #433; the stories behind the
+other options (#229, #357, #103, #360, #157, #266, #143, #423, #378, #152) each got a note pointing here.
 
 - **Feed gap 1 and options B and C into spike #357**, already in Sprint 10: release the approved file, explicit free
   or paid, manual "mark as paid" first, and the lossless question above.
