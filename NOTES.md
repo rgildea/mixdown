@@ -2506,8 +2506,9 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
 - **Built:** `docs/research/2026-12-feature-gap-comparison.md`. Mixdown's side checked in the code and open issues;
   competitors' side only from the November docs (no site re-read).
 - **Found:** level with the field up to approval, nothing after it (#228, #357). Download of the current original is
-  always on and the link has no password or expiry (`share_links.expires_at` is unused; #230 closed without them, no
-  open issue). A download switch means little until #357 settles lossless streaming.
+  always on and the link has no password or expiry (`share_links.expires_at` exists and the database already honours
+  it, but nothing sets it; #230 closed without them, no open issue). A download switch means little until #357 settles
+  lossless streaming.
 - **Got wrong (Claude):** the second pass first called itself fully independent, though it had seen the first pass's
   headlines; corrected in the doc. Its counts ("seven of nine", "eleven rows") were off and fixed before sending.
 - **Decided (RG):** six `later` stories filed from the doc, no priority: #427 download switch, #428 link password and
