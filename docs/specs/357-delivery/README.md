@@ -14,9 +14,9 @@
    file, not the sound. DRM adds friction but any lossless playback can be recorded bit for bit on the listener's
    machine, and encrypted media can't pass through Web Audio, which loudness matching needs (Ryan agreed: no DRM). So
    each project chooses **what clients get before release**, three settings in one control:
-   - **Open** (today, the default): lossless stream, and Download of the current version (#92).
-   - **Listen only**: lossless stream, no Download. Friction, not a lock, and the UI says so plainly. This is #427's
-     switch.
+   - **Listen only** (the default): lossless stream, no Download. Friction, not a lock, and the UI says so plainly.
+   - **Open** (opt-in, with a caution): lossless stream, and Download of the current version (#92, today's behaviour).
+   - The two are #427's switch.
    - **Preview until release**: clients stream a lossy preview copy, no Download, until the studio releases the files
      (and, with Require payment, marks them paid). The studio always hears lossless. This is the only real lock.
 
@@ -170,8 +170,15 @@ stays private and the routes stay the only signers (ADR 0003).
 | Client, **Preview until release** | Preview stream; no Download | Released versions stream lossless; other versions stay on preview; the delivery as above |
 | Client, Require payment, not yet marked paid | Listen only or Preview, as set; the delivery listed as "Ready once paid" | — |
 
-- **Default for a new project: Open** (today's behaviour). Later, once a studio has a payment account connected
-  (#361), its new projects default to Listen only, with a clear callout of what that does and doesn't stop.
+- **Set up the first time the project is shared** (Ryan, 2026-12-03), in the share card, editable later:
+  1. **"Get paid before files go out?"** No default. Yes → clients hear the preview by default; switching to
+     lossless shows a caution. No → lossless, with a line saying a preview is available.
+  2. **"Allow downloads before release?"** Default **no**, so new projects start on **Listen only**; yes shows a
+     caution. Hidden while clients hear the preview (a download would be the master).
+
+  The answers map onto `client_access` (lossless with downloads = Open, without = Listen only, preview = Preview) and
+  `projects.payment_required` (the intent the release dialog starts from). Until it's shared, a project is a draft,
+  which feeds "whose turn" (#229): draft, in review, changes requested, approved, delivered.
 - **Require payment needs Listen only or Preview, in the database:** releasing with Require payment is refused on an
   Open project, and switching to Open is refused while a required delivery is unpaid. On Listen only the release
   dialog says plainly that clients hear full quality before paying.
@@ -217,8 +224,9 @@ stays private and the routes stay the only signers (ADR 0003).
 ## Data sketch (for the ADR; built by the stories)
 
 ```sql
-projects.client_access text not null default 'open'
+projects.client_access text not null default 'listen'
   check (client_access in ('open', 'listen', 'preview'))     -- before release
+projects.payment_required boolean null                        -- asked at first share; null = not shared yet
 
 versions.preview_object_key, preview_size_bytes, preview_sha256, preview_codec   -- all or none
 versions.delivers_for_version_id null → versions on delete set null   -- a delivery render of that approved version
@@ -252,7 +260,7 @@ Every one that changes what users see needs an approved mockup first.
 | # | Story | Mockup needs |
 |---|---|---|
 | #455 | **Preview copy for every upload** (192 kbit/s AAC, MP3 where AAC can't be encoded, alignment test); browser first, server if #451 is accepted | Upload row while the preview encodes (phone too) |
-| #427 → | **Before release, clients can: Open / Listen only / Preview** on the project's link settings; DB function decides which file signs | The setting in the share card; the client player in each mode, both themes, phone |
+| #427 → | **First-share setup and client access**: "Get paid before files go out?" and "Allow downloads before release?" in the share card (Listen only by default); DB function decides which file signs | The questions in the share card (first share and later), cautions, the client player in each mode, both themes, phone |
 | #103 | **Release files**: pick versions (approved by default, another version by choice, delivery renders marked at upload), Free download or Require payment, release, withdraw, release again; delete refusals | Release dialog (with warnings), "deliver instead of approved vN" at upload, released state on the project page, "newer than delivered" line |
 | #21 | **Resumable uploads** (multipart with presigned parts), for audio and extra files | Upload row when an upload resumes (small) |
 | #358 | **Extra files** on the delivery draft (any type, 2 GB each, 20 GB per project) | Drop zone and list in the release dialog, over-cap error |
@@ -278,8 +286,8 @@ $5/month), for no gain at beta scale. A prebuilt zip in R2 doubles storage.
 
 1. **Client access before release: options A, B or C?** **C.** (Before answering, Ryan asked whether a lossless copy
    or DRM would do; both were ruled out, section 1.)
-2. **Default for a new project?** **Open for now.** Later, a studio with a payment account connected defaults its
-   clients to Listen only, with a clear callout.
+2. **Default for a new project?** First answer: Open for now. **Revised the same day: Listen only**, with
+   downloads before release opt-in, set as two questions the first time the project is shared (section 3).
 3. **Preview bit rate?** **192 kbit/s.**
 4. **Firefox and Linux uploads?** **The MP3 fallback.** Previews move to a server worker (#451) if its cost per studio
    fits the subscription model (#143).

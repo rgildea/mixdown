@@ -21,17 +21,28 @@ a download switch (#427) is honour-system until clients stream something else. L
 Sprint 7 built and what the listening story leans on.
 
 ## Decision
-**Each project chooses what clients get before release: Open (lossless, Download of the current version; the default),
-Listen only (lossless, no Download: friction, said plainly), or Preview until release (a lossy preview copy, no
+**Each project chooses what clients get before release: Listen only (lossless, no Download: friction, said plainly;
+the default), Open (lossless, plus Download of the current version, opted into with a caution), or Preview until release (a lossy preview copy, no
 Download; the only real lock). Require payment works on Listen only or Preview, never Open. A release is a pinned list
 of files, one version per track (the approved one by default, another by the studio's choice) plus extra files, each
 with its SHA-256, recorded as an append-only delivery that can be withdrawn or replaced, never edited.**
 
 Details:
-- **Client access setting:** `projects.client_access` (`open` default | `listen` | `preview`), set by a definer
+- **Client access setting:** `projects.client_access` (`listen` default | `open` | `preview`), set by a definer
   function, members only. It replaces #427's per-link switch: delivery is per project, and every link reaches the same
-  files (ADR 0017). Later, a studio with a payment account connected (#361) gets `listen` as its default, with a clear
-  callout.
+  files (ADR 0017). Defaulting to `listen` changes #92 for new projects: clients download before release only when the
+  studio opts in.
+- **Set up when the project is first shared, not when it's created** (Ryan, 2026-12-03): projects start by dropping
+  files, so the questions come in the share card the first time the studio shares, and stay editable there.
+  1. **"Get paid before files go out?"** No default, asked explicitly (stored as `projects.payment_required`, the
+     intent; the release dialog starts from it). Yes → clients hear the preview by default; the studio can switch to
+     lossless, with a caution. No → lossless, with a line saying a preview is available.
+  2. **"Allow downloads before release?"** Default no; yes shows a caution. Hidden while clients hear the preview,
+     since a download would be the master.
+
+  The answers map onto the three values: lossless with downloads = `open`, lossless without = `listen`, preview =
+  `preview`. A project that hasn't been shared is a draft; this feeds the project stages of "whose turn" (#229:
+  draft, in review, changes requested, approved, delivered).
 - **Preview copy:** one per version, AAC-LC in MP4 at 192 kbit/s, or MP3 at 192 kbit/s where AAC can't be encoded.
   Made by a server worker if #451 is accepted (its cost per studio weighed in the subscription model, #143); until
   then, in the engineer's browser Worker (WebCodecs `AudioEncoder`; a WASM LAME encoder in Firefox and on desktop
@@ -134,3 +145,4 @@ Details:
 | 2026-12-03 | Accepted with Ryan's answers: option C, Open by default (Listen only later for studios with a payment account), 192 kbit/s, MP3 fallback, previews on a server if #451's cost fits #143, approved by default with studio overrides at release or upload (`delivers_for_version_id`), resumable uploads (#21) for extras, Infrequent Access for archived projects later; Require payment allowed on Listen only or Preview; project deletes refused while a delivery is active, by trigger; DRM and lossless copies recorded as rejected. | Ryan's answers in the #357 thread; the project-delete gap was a low on the second Claude review of PR #450. PR #450 |
 | 2026-12-03 | Delivered-version downloads need the delivery free or paid and go through the delivery-item function; the project-delete refusal is a trigger on `projects`; a project delete after withdraw removes its deliveries; the approved version's name and hash are copied onto the item; `delivers_for_version_id` and `approved_version_id` are `on delete set null`. | Third Claude review of PR #450 (2 medium, 1 low), after Require payment was allowed on Listen only. PR #450 |
 | 2026-12-03 | `delivery_items` keeps a `kind` so its reference can go null after a delete without breaking the check; #92's route logs downloads of a delivered current version too. | Fourth Claude review of PR #450 (1 medium, 1 low). PR #450 |
+| 2026-12-03 | Default is Listen only (downloads before release are opt-in), not Open; the choice is made as two questions the first time a project is shared ("Get paid before files go out?", "Allow downloads before release?"), stored as `client_access` and `payment_required`; downloads are hidden while clients hear the preview; an unshared project is a draft (#229). | Ryan reframed the settings as a setup flow and agreed to Listen only by default (#357 thread). PR #450 |
