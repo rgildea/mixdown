@@ -7,7 +7,7 @@
 // scan's chunk size), each read asynchronously, so the page never freezes. The unit tests check it
 // against Node's own SHA-256.
 
-/** 64 lowercase hex characters: the only form stored (`mix_versions.sha256` CHECK). */
+/** 64 lowercase hex characters: the only form stored (`versions.sha256` CHECK). */
 export const SHA256_HEX = /^[0-9a-f]{64}$/;
 
 export function isSha256Hex(value: unknown): value is string {

@@ -14,7 +14,7 @@ const picker = (page: Page) => page.getByRole("button", { name: /^Mix version/ }
 const dialog = (page: Page) => page.getByRole("dialog");
 const nameField = (page: Page, n: number) => dialog(page).getByRole("textbox", { name: `Name of v${n}` });
 const nameOf = (songId: string, n: number) =>
-  adminSql(`select name from public.mix_versions where song_id = '${songId}' and version_number = ${n}`).trim();
+  adminSql(`select name from public.versions where track_id = '${songId}' and version_number = ${n}`).trim();
 
 async function openManage(page: Page, title: string) {
   await mixRegion(page).getByRole("button", { name: `Actions for ${title}` }).click();
@@ -84,7 +84,7 @@ test("a client, another studio, a cross-origin request and a bad name can't rena
   const songId = songIdOf(songUrl);
   await uploadNextVersion(page, 2, { name: "second.wav", mimeType: "audio/wav", buffer: wav(4) }); // Manage versions needs two
   await expect(mixRegion(page)).toContainText("second.wav", { timeout: 30_000 });
-  const versionId = adminSql(`select id from public.mix_versions where song_id = '${songId}' and version_number = 1`).trim();
+  const versionId = adminSql(`select id from public.versions where track_id = '${songId}' and version_number = 1`).trim();
   // The owner's Save, captured (never sent), to replay with other sessions and names.
   await openManage(page, title);
   await nameField(page, 1).fill("captured, never sent");

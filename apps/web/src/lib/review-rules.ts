@@ -150,7 +150,7 @@ export const hasDraft = (d: Draft) => Object.keys(d.picks).length > 0 || d.note.
 // --- Status (from project_review_status) -----------------------------------------------------------------------------
 
 export type ReviewStatusRow = {
-  song_id: string;
+  track_id: string;
   current_version_id: string | null;
   current_version_number: number | null;
   approved_version_number: number | null;
@@ -306,7 +306,7 @@ export function startAt(t: string | string[] | undefined): number | null {
 /** One row of project_approval_record: an approval or a change request, a withdrawal folded into its approval. */
 export type RecordRow = {
   action_id: string;
-  song_id: string;
+  track_id: string;
   version_number: number;
   action: Verdict;
   created_at: string;
@@ -329,7 +329,7 @@ export function withdrawnLine(row: ReviewStatusRow | undefined, currentVersionId
 export function groupRecord(rows: readonly RecordRow[], songIds: readonly string[]): Map<string, RecordRow[]> {
   const out = new Map<string, RecordRow[]>(songIds.map((id) => [id, []]));
   const sorted = [...rows].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.action_id.localeCompare(b.action_id));
-  for (const r of sorted) out.get(r.song_id)?.push(r);
+  for (const r of sorted) out.get(r.track_id)?.push(r);
   return out;
 }
 
@@ -404,7 +404,7 @@ export function recordTracks(
   rows: readonly RecordRow[],
 ): { id: string; title: string; index: number; rows: RecordRow[]; summary: RecordSummary }[] {
   const byTrack = groupRecord(rows, tracks.map((t) => t.id));
-  const statusOf = new Map(status.map((r) => [r.song_id, r]));
+  const statusOf = new Map(status.map((r) => [r.track_id, r]));
   return tracks.flatMap((t, index) => {
     const own = byTrack.get(t.id) ?? [];
     if (!t.hasMix && own.length === 0) return [];

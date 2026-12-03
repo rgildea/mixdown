@@ -22,7 +22,7 @@ for (const size of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) 
     const title = `Lonely ${Date.now()}`;
     const { projectId } = await engineerShares(page, title);
     adminSql(
-      `insert into public.songs (workspace_id, created_by, title, project_id)
+      `insert into public.tracks (workspace_id, created_by, title, project_id)
        select workspace_id, created_by, 'Second', id from public.projects where id = '${projectId}'`,
     );
     await page.reload();
@@ -47,7 +47,7 @@ test("with no room below its button, the menu opens upward and every item can st
   const title = `Up ${Date.now()}`;
   const { projectId } = await engineerShares(page, title);
   adminSql(
-    `insert into public.songs (workspace_id, created_by, title, project_id)
+    `insert into public.tracks (workspace_id, created_by, title, project_id)
      select workspace_id, created_by, 'Second', id from public.projects where id = '${projectId}'`,
   );
   await page.reload();

@@ -12,13 +12,13 @@ export default async function AddTrackPage({ params }: PageProps<"/projects/[id]
   const supabase = await createClient();
   const { data: project, error } = await supabase
     .from("projects")
-    .select("id, title, artist, songs!songs_project_fkey (count)")
+    .select("id, title, artist, tracks!tracks_project_fkey (count)")
     .eq("id", id)
     .eq("workspace_id", workspace.id)
     .maybeSingle();
   if (error) throw error;
   if (!project) notFound();
-  const next = project.songs[0]?.count ?? 0;
+  const next = project.tracks[0]?.count ?? 0;
 
   return (
     <main className="flex flex-col gap-6">

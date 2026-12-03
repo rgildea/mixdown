@@ -53,7 +53,7 @@ export async function createTrack(input: { projectId: string; title: string }): 
   const workspace = await getCurrentWorkspace();
   const supabase = await createClient();
   const { data, error } = await supabase
-    .from("songs")
+    .from("tracks")
     .insert({ workspace_id: workspace.id, project_id: input.projectId, title: title.value })
     .select("id")
     .single();

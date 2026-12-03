@@ -61,7 +61,7 @@ type Outgoing = RenderedEmail & { headers?: Record<string, string> };
  */
 function render(g: EmailGroup): Outgoing | null {
   if (g.kind === "client_commented") {
-    return g.comments.length ? renderClientCommentEmail(g, `${siteUrl()}/songs/${g.song_id}`) : null;
+    return g.comments.length ? renderClientCommentEmail(g, `${siteUrl()}/songs/${g.track_id}`) : null;
   }
   if (!g.project_id) return null;
   const url = `${siteUrl()}/projects/${g.project_id}`;

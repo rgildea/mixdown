@@ -97,7 +97,7 @@ export async function presignDownload(key: string, contentDisposition: string): 
 }
 
 /**
- * Deletes every object under `prefix` (a song's `{workspace_id}/{song_id}/`, ADR 0016). Only call it with a prefix
+ * Deletes every object under `prefix` (a song's `{workspace_id}/{track_id}/`, ADR 0016). Only call it with a prefix
  * built from a row the caller just deleted through RLS. Lists and deletes in pages of up to 1000 (the S3 limit).
  * Returns how many objects were deleted; throws if listing or any delete fails.
  */

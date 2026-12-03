@@ -180,7 +180,7 @@ test("readDraft keeps only picks on a track's current version", () => {
 });
 
 const row = (r: Partial<ReviewStatusRow>): ReviewStatusRow => ({
-  song_id: S1,
+  track_id: S1,
   current_version_id: V2,
   current_version_number: 2,
   approved_version_number: null,
@@ -307,7 +307,7 @@ test("withdrawnLine: only for the current version the page shows", () => {
 let n = 0;
 const rec = (r: Partial<RecordRow>): RecordRow => ({
   action_id: `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`,
-  song_id: S1,
+  track_id: S1,
   version_number: 2,
   action: "approve",
   created_at: "2026-11-29T10:14:00Z",
@@ -323,8 +323,8 @@ const rec = (r: Partial<RecordRow>): RecordRow => ({
 test("groupRecord: per track in the given tracks, oldest first; unknown tracks dropped", () => {
   const late = rec({ created_at: "2026-11-30T00:00:00Z" });
   const early = rec({ created_at: "2026-11-27T00:00:00Z" });
-  const other = rec({ song_id: S2 });
-  const stray = rec({ song_id: "33333333-3333-4333-8333-333333333333" });
+  const other = rec({ track_id: S2 });
+  const stray = rec({ track_id: "33333333-3333-4333-8333-333333333333" });
   const g = groupRecord([late, other, early, stray], [S1, S2]);
   expect(g.get(S1)).toEqual([early, late]);
   expect(g.get(S2)).toEqual([other]);
@@ -410,8 +410,8 @@ test("recordTracks: project order and numbers; tracks with no mix and no reviews
     { id: "33333333-3333-4333-8333-333333333333", title: "Empty", hasMix: false },
     { id: S2, title: "Overpass", hasMix: true },
   ];
-  const r1 = rec({ song_id: S2, action: "request_changes" });
-  const out = recordTracks(tracks, [row({ song_id: S2, requested_by: ["D.K."] }), row({})], [r1]);
+  const r1 = rec({ track_id: S2, action: "request_changes" });
+  const out = recordTracks(tracks, [row({ track_id: S2, requested_by: ["D.K."] }), row({})], [r1]);
   expect(out.map((t) => [t.title, t.index, t.rows.length, t.summary.kind])).toEqual([
     ["Headlights", 0, 0, "review"],
     ["Overpass", 2, 1, "changes"],

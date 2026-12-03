@@ -25,7 +25,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/mixes/[v
   if (!user) return Response.json({ error: "Your session ended." }, { status: 401, headers: noStore });
 
   const supabase = await createClient();
-  const { data: mix, error } = await supabase.from("mix_versions").select("object_key, playback_object_key").eq("id", versionId).maybeSingle();
+  const { data: mix, error } = await supabase.from("versions").select("object_key, playback_object_key").eq("id", versionId).maybeSingle();
   if (error) {
     console.error("GET playback:", error.code, error.message);
     return Response.json({ error: "Couldn't load the mix." }, { status: 500, headers: noStore });

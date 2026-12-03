@@ -11,7 +11,7 @@ export const MAX_COPY_BYTES = MAX_UPLOAD_BYTES + MAX_UPLOAD_BYTES / 100 + 1024 *
 
 /** Canonical MIME type per accepted extension. Browsers disagree on MIME types (audio/wav, audio/x-wav, audio/wave,
  * audio/x-flac, audio/x-m4a, audio/mp4a-latm, or empty), so we go by extension and always store and sign the
- * canonical type. `mix_versions.mime_type` allows these. An AIFF also gets a FLAC playback copy (ADR 0021, #305). */
+ * canonical type. `versions.mime_type` allows these. An AIFF also gets a FLAC playback copy (ADR 0021, #305). */
 const TYPES = {
   wav: "audio/wav",
   aiff: "audio/aiff",

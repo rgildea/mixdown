@@ -123,10 +123,10 @@ test("a project guest can't read a song outside the project through the raw API"
     (await (await fetch(`${rest}/${table}?${query}`, { headers })).json()) as unknown[];
 
   // Positive control: the same session reads the shared project's song, so the empty reads below mean something.
-  expect(await read("songs", `select=id&id=eq.${shared.id}`)).toHaveLength(1);
-  expect(await read("songs", `select=id&id=eq.${outside.id}`)).toEqual([]);
+  expect(await read("tracks", `select=id&id=eq.${shared.id}`)).toHaveLength(1);
+  expect(await read("tracks", `select=id&id=eq.${outside.id}`)).toEqual([]);
   expect(await read("projects", `select=id&id=eq.${outside.project_id}`)).toEqual([]);
-  expect(await read("songs", `select=id&project_id=eq.${outside.project_id}`)).toEqual([]);
+  expect(await read("tracks", `select=id&project_id=eq.${outside.project_id}`)).toEqual([]);
   const res = await client.goto(`/review/${outside.project_id}`);
   expect(res?.status()).toBe(404);
   await ctx.close();

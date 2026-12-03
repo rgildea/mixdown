@@ -28,7 +28,7 @@ const playbackRow = (songId: string) =>
   JSON.parse(
     adminSql(
       `select row_to_json(v) from (select mime_type, object_key, playback_object_key, playback_size_bytes, playback_sha256,
-         pcm_md5, playback_kind, playback_clipped_samples, source_sample_format, source_bits from public.mix_versions where song_id = '${songId}') v;`,
+         pcm_md5, playback_kind, playback_clipped_samples, source_sample_format, source_bits from public.versions where track_id = '${songId}') v;`,
     ),
   ) as {
     mime_type: string;
@@ -196,7 +196,7 @@ test("deleting an AIFF version deletes its playback copy from storage too", asyn
     credentials: { accessKeyId: "mixdown-dev", secretAccessKey: "mixdown-dev-secret" },
   });
   const objects = async (songId: string) =>
-    ((await s3.send(new ListObjectsV2Command({ Bucket: "mixdown-local", Prefix: adminSql(`select workspace_id || '/' || id || '/' from public.songs where id = '${songId}'`) }))).Contents ?? [])
+    ((await s3.send(new ListObjectsV2Command({ Bucket: "mixdown-local", Prefix: adminSql(`select workspace_id || '/' || id || '/' from public.tracks where id = '${songId}'`) }))).Contents ?? [])
       .map((o) => o.Key!.split("/").pop()!.replace(/-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/, "-uuid"))
       .sort();
 
