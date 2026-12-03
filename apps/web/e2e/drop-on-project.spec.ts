@@ -562,3 +562,27 @@ test("Cancel all while a drop's tracks are still being made removes every one of
   await page.reload();
   expect(await rowTitles(page)).toEqual(["Headlights", "Overpass"]);
 });
+
+test("a new version waits its turn behind 3 uploads, then opens its track on that version (#365)", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, DEV);
+  await projectWith(page, `Neap ${Date.now()}`, ["01 Headlights.wav", "02 Overpass.wav"]);
+  const gate = await storageGate(page);
+  const dt = await dragFiles(page, page.locator("main h1"), ["03 A.wav", "04 B.wav", "05 C.wav"].map((n) => audio(n)));
+  await page.locator("main h1").dispatchEvent("drop", { dataTransfer: dt });
+  await expect.poll(gate.held, { timeout: 15_000 }).toBe(3);
+
+  // A fourth upload, a new version, waits: its row says so, and its upload doesn't start.
+  const overpass = trackRows(page).filter({ hasText: "Overpass" });
+  const one = await dragFiles(page, overpass, [audio("Overpass v2.wav")]);
+  await overpass.dispatchEvent("drop", { dataTransfer: one });
+  await expect(overpass.getByText("Waiting")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Upload v2 of Overpass" })).toBeDisabled();
+  expect(gate.puts()).toBe(3);
+
+  await gate.release();
+  await expect(page.getByTestId("pending-uploads")).toHaveCount(0, { timeout: 30_000 });
+  await expect.poll(gate.puts, { timeout: 15_000 }).toBe(4);
+  await expect(page.getByRole("button", { name: "Upload v3 of Overpass" })).toBeVisible({ timeout: 30_000 });
+  await expect(page).toHaveURL(/song=/);
+});

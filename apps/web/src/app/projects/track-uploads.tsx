@@ -80,7 +80,7 @@ type Uploads = {
   run: (projectId: string, opts?: { unseenOnly?: boolean }) => RunFile[];
   /** Projects with something to show in the header's panel: uploading, an unseen failure, or a finished run not yet seen. */
   projects: () => { id: string; title: string; files: RunFile[] }[];
-  /** How many files upload now, across all projects (#338's cap of 3 holds for dropped files; a new version goes at once). */
+  /** How many files upload now, across all projects (#338's cap of 3, for every upload since #365). */
   running: number;
   /** Marks finished runs as seen (the panel closed), so their "uploaded" line goes. */
   seeRuns: () => void;
@@ -136,8 +136,11 @@ export function TrackUploads({ children }: { children: ReactNode }) {
   const pendingIds = useRef(new Map<string, string>());
   const attempted = useRef(new Map<string, number>());
   const mounted = useRef(true);
-  // Tracks added from files (#329), waiting for their turn, and how many of them are uploading now (#338).
-  const queue = useRef<{ projectId: string; songId: string; file: File }[]>([]);
+  // Files waiting for their turn, and how many of them are uploading now (#338): new tracks from files (#329) and, since
+  // #365, new versions too, so the cap of 3 holds for every upload. A new version carries the number its button showed
+  // and where the engineer was when it was picked.
+  type Queued = { projectId: string; songId: string; file: File; version?: { next: number; from: string } };
+  const queue = useRef<Queued[]>([]);
   const running = useRef(0);
   // Every project, the Projects page and Add track keep the uploads (this layout); a link out of /projects asks first (#355).
   useUnloadWarning(Object.values(uploads).some((u) => isBusy(u.phase) || u.queued), { keepWithin: "/projects" });
@@ -291,17 +294,11 @@ export function TrackUploads({ children }: { children: ReactNode }) {
       return;
     }
     attempted.current.set(songId, next);
-    patch(songId, { file, projectId, title, version: next });
-    // Where the engineer was when it started (page and selected track; not ?v or ?t): if they've since moved on, to
+    patch(songId, { file, projectId, title, version: next, queued: true, phase: { name: "idle" } });
+    // Where the engineer was when it was picked (page and selected track; not ?v or ?t): if they've since moved on, to
     // another track or to Add track (also in this layout), a finished upload doesn't pull them back.
-    const from = here();
-    if (!(await upload(songId, file))) return;
-    const u = latest.current[songId];
-    patch(songId, IDLE);
-    if (u) finishRun(projectId, { ...u, version: Math.max(next, u.floor) });
-    // Open the track on its new current version: drop any ?v=N (#87), then re-render with fresh data.
-    if (here() === from && window.location.pathname === `/projects/${projectId}`) router.replace(trackHref(projectId, songId));
-    refreshFor(projectId);
+    queue.current.push({ projectId, songId, file, version: { next, from: here() } });
+    runQueue();
   }
 
   const patchNote = (projectId: string, p: (n: DropNote) => Partial<DropNote>) =>
@@ -367,23 +364,27 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     return { added, error };
   }
 
-  // Up to 3 files at a time, started in order (#338); each one that ends starts the next. A failed one keeps its row's
-  // error and Try again; the rest carry on. Unlike a row's own Upload, a finished one doesn't open its track: the
-  // engineer stays where they are while the rest go up.
+  // Up to 3 files at a time across all projects, started in order (#338, #365); each one that ends starts the next. A
+  // failed one keeps its row's error and Try again; the rest carry on. A new track from a drop doesn't open its track
+  // when it's done (the engineer stays where they are while the rest go up); a new version does, as its Upload always has.
   function runQueue() {
     if (!mounted.current) return;
     const { start, rest } = startUploads(queue.current, running.current);
     queue.current = rest;
-    for (const { projectId, songId, file } of start) {
+    for (const { projectId, songId, file, version } of start) {
       running.current++;
-      attempted.current.set(songId, 1);
+      attempted.current.set(songId, version?.next ?? 1);
       patch(songId, { queued: false });
       void upload(songId, file)
         .then((ok) => {
           if (!ok || !mounted.current) return;
           const u = latest.current[songId];
           patch(songId, IDLE);
-          if (u) finishRun(projectId, u);
+          if (u) finishRun(projectId, version ? { ...u, version: Math.max(version.next, u.floor) } : u);
+          // A new version opens its track on that version, if the engineer is still where they picked it: drop any
+          // ?v=N (#87), then re-render with fresh data.
+          if (version && here() === version.from && window.location.pathname === `/projects/${projectId}`)
+            router.replace(trackHref(projectId, songId));
           refreshFor(projectId);
         })
         .finally(() => {
