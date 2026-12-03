@@ -184,9 +184,12 @@ stays private and the routes stay the only signers (ADR 0003).
 - **Deleting a delivered track or version** (ADR 0016) is refused while the active delivery lists it ("Withdraw or
   replace the delivery first"). After that it deletes as today, and the delivery's item keeps the file name, size and
   SHA-256 it copied at release, so the record still says what was delivered.
-- **Deleting a project with an active delivery** is refused the same way. The project delete function checks first,
-  for a clear message; the refusal itself is a `before delete` trigger on versions, tracks and delivery files, because
-  a cascade from the project skips RLS policies but not triggers.
+- **Deleting a project with an active delivery** is refused the same way, by a `before delete` trigger on `projects`
+  itself (it fires before any cascade, and projects are deleted by a plain RLS delete today). After withdraw, deleting
+  the project removes its deliveries with it, like everything else in the project.
+- **Downloading a delivered version needs the delivery free or paid**, on every mode: on Listen only an unpaid client
+  streams lossless but can't download. Delivered versions download through the same function as every delivery item,
+  so each download is logged (#360).
 - **Release needs no approval** but warns about unapproved tracks (above). Engineers deliver after approvals by phone;
   "record a review" (ADR 0020) covers the record.
 - **The download switch #427 folds into this** as the Open / Listen only setting. The setting is per project, not per
@@ -218,7 +221,7 @@ projects.client_access text not null default 'open'
   check (client_access in ('open', 'listen', 'preview'))     -- before release
 
 versions.preview_object_key, preview_size_bytes, preview_sha256, preview_codec   -- all or none
-versions.delivers_for_version_id null → versions   -- a delivery render of that approved version (same track)
+versions.delivers_for_version_id null → versions on delete set null   -- a delivery render of that approved version
 
 delivery_files (id, project_id, object_key, filename, size_bytes, mime_type, sha256, added_by, created_at)
 
@@ -228,8 +231,9 @@ deliveries (id, project_id, payment check (payment in ('free','required')),
             replaced_by null → deliveries)                    -- one active per project (partial unique index)
 
 delivery_items (id, delivery_id, version_id null, delivery_file_id null,  -- exactly one (check)
-                approved_version_id null,                                 -- what the approval named, if different
-                filename, size_bytes, sha256)                             -- copied at release
+                filename, size_bytes, sha256,                             -- copied at release
+                approved_version_id null on delete set null,              -- what the approval named, if different,
+                approved_filename null, approved_sha256 null)             -- with its name and hash copied too
 
 delivery_downloads (id, delivery_item_id, actor_id, display_name, signed_at)   -- #360, written on sign
 ```
@@ -244,17 +248,17 @@ Every one that changes what users see needs an approved mockup first.
 
 | # | Story | Mockup needs |
 |---|---|---|
-| new | **Preview copy for every upload** (192 kbit/s AAC, MP3 where AAC can't be encoded, alignment test); browser first, server if #451 is accepted | Upload row while the preview encodes (phone too) |
+| #455 | **Preview copy for every upload** (192 kbit/s AAC, MP3 where AAC can't be encoded, alignment test); browser first, server if #451 is accepted | Upload row while the preview encodes (phone too) |
 | #427 → | **Before release, clients can: Open / Listen only / Preview** on the project's link settings; DB function decides which file signs | The setting in the share card; the client player in each mode, both themes, phone |
 | #103 | **Release files**: pick versions (approved by default, another version by choice, delivery renders marked at upload), Free download or Require payment, release, withdraw, release again; delete refusals | Release dialog (with warnings), "deliver instead of approved vN" at upload, released state on the project page, "newer than delivered" line |
 | #21 | **Resumable uploads** (multipart with presigned parts), for audio and extra files | Upload row when an upload resumes (small) |
 | #358 | **Extra files** on the delivery draft (any type, 2 GB each, 20 GB per project) | Drop zone and list in the release dialog, over-cap error |
 | #359 | **Client delivery view**: released files, Download, "Ready once paid", withdrawn | Client view in each state, phone |
 | #384 | **Download all as one zip** (browser-built, stored, ZIP64) | Download all button and progress; phone fallback (per-file list) |
-| new | **"Files are ready" email** + widened opt-in (ADR 0014 amendment) | Email (HTML and plain) and the opt-in wording |
+| #456 | **"Files are ready" email** + widened opt-in (ADR 0014 amendment) | Email (HTML and plain) and the opt-in wording |
 | #94 | **Mark as paid** by hand | Paid toggle, client "Ready once paid" |
 | #360 | **Delivery log** joined to the approval record | Rows on the record page and its print view |
-| new, later | **Archived projects to Infrequent Access** (audio, previews and extras) | None beyond a line in the archive dialog |
+| #457 (later) | **Archived projects to Infrequent Access** (audio, previews and extras) | None beyond a line in the archive dialog |
 
 Related, not in the delivery order: #451 (server worker, priced per studio for #143), #453 (competitor research). #92's
 download stays as shipped and becomes the Open mode.

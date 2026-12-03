@@ -45,34 +45,45 @@ Details:
 - **Which object signs:** a definer function `private.client_audio(version_id)` returns, for the caller, `original`
   (the original, or an AIFF's FLAC copy, as now), `preview`, or `none`. Members always get `original`. Clients get
   `original` on `open` and `listen` projects and for versions in the active, paid-or-free delivery; `preview`
-  otherwise. Playback and download routes sign only what it returns; download additionally needs `open`, or the
-  version in the active delivery. The rule lives in Postgres (ADR 0023).
+  otherwise. Playback and download routes sign only what it returns. A client **download** additionally needs either
+  `open` (the current version, #92), or the version in the active delivery **with the delivery free or paid**: a
+  delivered version downloads through the same definer function as every delivery item (below), so there is one gate
+  and every delivered download is logged. Streaming stays as the mode says: on `listen`, an unpaid client still
+  streams lossless, which is what Listen only means. The rule lives in Postgres (ADR 0023). pgTAP: a client on a
+  `listen` project with an active, required, unpaid delivery gets no download of a delivered version.
 - **Delivery:** `delivery_files` (extras: any type, up to 2 GB each, 20 GB per project, replaced not versioned,
   downloaded only, `Content-Disposition: attachment`, uploaded resumably, #21), `deliveries` (payment `free` |
   `required` chosen explicitly, no default; `released_by/at`, `paid_at`, `paid_marked_by`, `withdrawn_at/by`,
   `replaced_by`; one active per project by a partial unique index), `delivery_items` (exactly one of a version or a
-  delivery file, the approved version it stands for if different, and the file name, size and SHA-256 copied at
-  release). Writes only through definer functions (`release_delivery`, `withdraw_delivery`, `mark_delivery_paid`).
+  delivery file; the file name, size and SHA-256 copied at release; and, when it stands for a different approved
+  version, that version's id (`on delete set null`) with its name and SHA-256 copied too, so the record keeps both
+  hashes whatever is deleted later). Writes only through definer functions (`release_delivery`, `withdraw_delivery`, `mark_delivery_paid`).
 - **Which versions (amends ADR 0020):** each track defaults to its newest version with a counting approval, else its
   current version. The studio can deliver another version instead, at release (any version of the track) or at upload
-  (`versions.delivers_for_version_id` marks a new version as the delivery render of an approved one: a re-render for
+  (`versions.delivers_for_version_id`, `on delete set null`, marks a new version as the delivery render of an approved one: a re-render for
   crossfades or gapless albums, new tags, a conversion); a marked version is that track's default. The record shows the
   approved file and the delivered file, both by hash. Unapproved tracks warn, never block. Whether a delivery render
   becomes the current version is settled with #103's mockup (recommended: it doesn't).
 - **Require payment, in the database:** `release_delivery` with payment `required` refuses on an `open` project, and
   `set_client_access` refuses `open` while the active delivery is required and not yet paid. On `listen` the UI says
   plainly that clients hear full quality before paying. pgTAP covers both refusals.
-- **Deletes (amends ADR 0016):** deleting a track, version or delivery file that the active delivery lists is refused,
-  and so is deleting its project. The refusal is a `before delete` trigger on versions, tracks and delivery files, so
-  a cascade from the project is caught too (cascades skip RLS policies, not triggers); the project and track delete
-  functions check first, so the dialog can say "Withdraw or replace the delivery first". Once that delivery is
-  withdrawn or replaced, deletes go ahead as today; its `delivery_items` keep their rows with `version_id` set null and
-  the copied file name, size and SHA-256, so the record still says what was delivered. pgTAP: deleting a delivered
-  version, and deleting its project, are refused while the delivery is active; after withdraw both succeed and the
-  item keeps its name and hash.
+- **Deletes (amends ADR 0016):** deleting a track, version or delivery file that the active delivery lists is refused
+  by a `before delete` trigger on each of those tables. **Deleting a project with an active delivery is refused by a
+  `before delete` trigger on `projects` itself**, which fires before any cascade, so the order in which Postgres runs
+  the project's cascades (tracks, versions, deliveries) can't matter; projects are deleted by a plain RLS delete today,
+  so only a trigger holds against the raw API. The dialogs check first, so they can say "Withdraw or replace the
+  delivery first". Once the delivery is withdrawn or replaced:
+  - deleting a track, version or delivery file goes ahead as today; the `delivery_items` rows stay, with `version_id`
+    or `delivery_file_id` set null and the copied names and hashes, so the record still says what was delivered;
+  - deleting the project deletes its deliveries, items and download log with it (`on delete cascade`), like
+    everything else in the project (ADR 0016's hard delete).
+
+  pgTAP: with an active delivery, deleting a delivered version, its track, and its project (through the raw API as a
+  member) are each refused; after withdraw, the version delete succeeds and the item keeps its name and hash, and the
+  project delete succeeds and removes the deliveries.
 - **After release:** a new upload changes nothing in the delivery. Releasing again makes a new delivery that replaces
   the active one. Withdrawing stops new downloads at once; the record keeps both events.
-- **Downloads of delivery items** are signed only after a definer function checks the delivery is active (and paid if
+- **Downloads of delivery items** (delivered versions included) are signed only after a definer function checks the delivery is active (and paid if
   required) and writes a `delivery_downloads` row (caller, display name, item, time), so the delivery log (#360) needs
   no other write path.
 - **Email:** one "files are ready" email per release to the addresses clients opted in with (#262), whose opt-in is
@@ -120,3 +131,4 @@ Details:
 | 2026-12-03 | Created (Proposed) from spike #357. | Epic #228 needs a release step that is honest about what it locks (feature comparison, gap 1, options B and C). |
 | 2026-12-03 | Added: deletes of delivered versions refused while the delivery is active (amends ADR 0016); no preview copy means `none`, never the original; Require payment and Preview enforced by the functions; costs stated gross. | Claude review of PR #450 (2 medium, 2 low). |
 | 2026-12-03 | Accepted with Ryan's answers: option C, Open by default (Listen only later for studios with a payment account), 192 kbit/s, MP3 fallback, previews on a server if #451's cost fits #143, approved by default with studio overrides at release or upload (`delivers_for_version_id`), resumable uploads (#21) for extras, Infrequent Access for archived projects later; Require payment allowed on Listen only or Preview; project deletes refused while a delivery is active, by trigger; DRM and lossless copies recorded as rejected. | Ryan's answers in the #357 thread; the project-delete gap was a low on the second Claude review of PR #450. PR #450 |
+| 2026-12-03 | Delivered-version downloads need the delivery free or paid and go through the delivery-item function; the project-delete refusal is a trigger on `projects`; a project delete after withdraw removes its deliveries; the approved version's name and hash are copied onto the item; `delivers_for_version_id` and `approved_version_id` are `on delete set null`. | Third Claude review of PR #450 (2 medium, 1 low), after Require payment was allowed on Listen only. PR #450 |
