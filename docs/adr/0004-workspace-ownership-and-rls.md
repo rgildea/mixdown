@@ -39,7 +39,8 @@ mix_versions      (id, song_id → songs, version_number, object_key, original_f
   (`update (name)` grant + an update policy checking the caller's `owner` row). Clients never read `workspaces`: two
   `security definer` functions return only the name, `project_studio_name(project)` for a member or a guest with a
   live grant, and `share_link_studio_name(token)` for an active link's landing page (anon too; the token is the
-  secret, as for redeeming).
+  secret, as for redeeming). `share_link_active(token)` (#380) tells that page whether the link is live, which the
+  name can't (an unnamed studio reads null too); anon too, for the same reason.
 - v1 UI assumes one workspace per user (their first). Adding members, a workspace switcher, and
   role-based permissions go on the Later list. `role` exists now so no migration is needed later.
 - R2 keys are prefixed by workspace: `{workspace_id}/{song_id}/v{n}-{uuid}.{ext}`.
@@ -96,3 +97,4 @@ mix_versions      (id, song_id → songs, version_number, object_key, original_f
 | 2026-11-22 | Approver invites (ADR 0015) may allowlist before the account exists; safe because the guard trigger refuses passwords. Studio members can allowlist approver-kind emails; approvers get no workspace. | #95 spike: the app holds no service-role key (Ryan chose option A). PR #162. |
 | 2026-11-23 | **Exception withdrawn** (never built): approvers became guests with a personal link (ADR 0015 amended), so the allowlist, `guard_auth_users` and `handle_new_user` stay as before. | Ryan in #85: keep everyone outside the studio login-free. PR #175. |
 | 2026-12-01 | **Studio name (#80):** `workspaces.name` is now nullable and owner-editable (name column only); generated "<email>'s studio" names cleared and new studios start unnamed; clients read only the name through `project_studio_name` and `share_link_studio_name`. | Clients should see who sent a link (mockup A, approved by RG 2026-12-01). The generated name leaked the start of the engineer's email, so nothing shows until the owner types one. PR for #80. |
+| 2026-12-03 | **`share_link_active(token)`** (anon, definer, stable): true for a link that exists and is neither revoked nor expired. | A revoked or expired link's landing page offered Listen and said "no longer active" only after the tap (#380). The token is the secret, so its holder learns nothing new. PR for #380. |

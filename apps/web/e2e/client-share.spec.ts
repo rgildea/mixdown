@@ -76,9 +76,11 @@ test("revoking the link cuts the client off", async ({ page, browser }) => {
   expect(res?.status()).toBe(404);
   await expect(client.getByRole("heading", { name: "This mix isn't available" })).toBeVisible();
   await expect(client.locator("audio")).toHaveCount(0);
+  // The landing page says so on load, with nothing to tap (#380).
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
-  await expect(client.getByText("This link is no longer active. Ask for a new one.")).toBeVisible();
+  await expect(client.getByRole("heading", { name: "This link is no longer active" })).toBeVisible();
+  await expect(client.getByText("Ask for a new one.")).toBeVisible();
+  await expect(client.getByRole("button", { name: "Listen" })).toHaveCount(0);
   await ctx.close();
 });
 
@@ -86,9 +88,9 @@ test("a malformed or unknown link says so", async ({ browser }) => {
   const { ctx, page: client } = await clientPage(browser);
   await client.goto("/s/not-a-token");
   await expect(client.getByRole("heading", { name: "This link isn't valid" })).toBeVisible();
-  await client.goto(`/s/${"x".repeat(32)}`);
-  await client.getByRole("button", { name: "Listen" }).click();
-  await expect(client.getByText("This link is no longer active. Ask for a new one.")).toBeVisible();
+  await client.goto(`/s/${"x".repeat(32)}`); // well formed but unknown: the same as a dead link (#380)
+  await expect(client.getByRole("heading", { name: "This link is no longer active" })).toBeVisible();
+  await expect(client.getByRole("button", { name: "Listen" })).toHaveCount(0);
   await ctx.close();
 });
 

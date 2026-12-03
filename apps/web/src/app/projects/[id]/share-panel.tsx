@@ -84,7 +84,7 @@ export function SharePanel({
               disabled={pending}
               onClick={() => {
                 if (confirm("Revoke this link? It stops working right away for every track; audio someone already has open can keep playing for up to an hour. This can't be undone.")) {
-                  run(() => revokeShareLink(projectId));
+                  run(() => revokeShareLink(projectId, linkId));
                 }
               }}
             >

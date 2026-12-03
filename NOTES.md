@@ -2400,3 +2400,19 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
   line).
 - **AI got wrong:** the first E2E looked for the project title as the client record page's heading (it's "Approval
   record").
+
+### #380 Revoked links: landing page and stale Revoke (2026-12-03)
+- **Asked (RG, project thread):** the first Sprint 10 story, bug #380 (p1), labelled `ready`. The agent bug fixer had
+  stopped on it because problem 1 needs a migration.
+- **Built:** migration `20261203010000_share_link_active` (prod migration on merge): `share_link_active(token)`, anon
+  and authenticated, definer, stable, true for a link that exists and is neither revoked nor expired (the same test as
+  `redeem_share_link`). The `/s/…` landing page asks it with the studio name and, for a dead or unknown link, shows
+  "This link is no longer active" / "Ask for a new one." with no Listen button; the studio's own link page is
+  unchanged. If the check itself errors, the page still offers Listen (the tap refuses a dead link). `revokeShareLink`
+  now takes the card's link id, like the link settings (#230), and answers "This link was already revoked. Reload the
+  page." when that link is no longer active, so a stale card can't revoke a newer link. ADR 0004 changelog,
+  `docs/database.md`, `database_rules.test.sql` updated.
+- **Tests:** pgTAP (`studio_name.test.sql`): active, unnamed-studio active, unknown, expired, revoked, signed-in; checked
+  they fail with the revoked or the expiry condition removed. E2E: the revoked link's landing page and an unknown token
+  show the message on load with no Listen; a stale card's Revoke is refused and the newer link stays live (checked it
+  fails without the link id filter).
