@@ -7,7 +7,9 @@
   rare actions that sit open on the page all the time. Five changes, all small to medium and none touching the data,
   would take the project page to about 60 controls and 1,800 px, with nothing removed from the app. They're options
   below, with a recommended pick for each, for RG to choose.
-- Status: **options for RG.** Nothing is decided; stories get filed for what RG picks.
+- Status: **decided by RG 2026-12-03: every recommendation accepted** (#1 menu, #2 A, #3 A, #4 B, #5, and the small
+  fixes). Stories: #462 (#1), #463 (#2), #464 (#3), #465 (#5), #466 (small fixes, needs a mockup); #4 goes to #399.
+  The placement rule is in `docs/design-system.md` ("What's always visible").
 - Relates to: #399 (full-width layout, next: it decides what goes beside the player, so it builds on whatever is picked
   here), #226 (player facelift, Sprint 11), #405 (player card squeezed on a phone).
 
@@ -257,8 +259,19 @@ button, a menu and a dialog drawn with the design system's tokens), so spacing, 
 script is [`scripts/mock.mjs`](scripts/mock.mjs). Both themes are in [`mockups/`](mockups/) (`*-light.*`); dark is the
 default and the one linked above.
 
-## Next
+## Decided (RG, 2026-12-03)
 
-RG picks a variant for each change (or none). Then: a story per pick with the mockup linked in its `## Design`
-section (that clears `needs-design` once RG approves it), and the "always visible / menu / one way per action" rule
-added to `docs/design-system.md` if RG agrees. #399 (full width) runs next and takes #4 with it.
+RG accepted every recommendation:
+
+| Change | Pick | Story |
+| --- | --- | --- |
+| #1 Project ⋯ menu | as drawn | #462 |
+| #2 Sharing | A, Share button + dialog | #463 |
+| #3 Track rows | A, Upload on the selected row, no row pencils | #464 |
+| #4 Comments beside the composer | B, decided in #399 | comment on #399 |
+| #5 Client page | as drawn (comments where they are today) | #465 |
+| Small fixes | single title once, record note once | #466 (`needs-design`: a small mockup first) |
+| Leftover "song" wording | bug | #460 |
+
+The "always visible / menu / one way per action" rule is added to `docs/design-system.md`. The stories are `later`
+for the Sprint 11 kickoff to place; #399 (full width) runs next.

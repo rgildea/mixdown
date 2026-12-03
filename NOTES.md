@@ -2611,5 +2611,20 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
 - **Finding:** the clutter is on the studio's project page (about 80 controls, 2,500 px): settings and once-per-project
   actions sit open on the page. The client's pages are in good shape. Frequencies are estimates; there's no analytics.
 - **Filed:** bug #460 (leftover "song" in delete, upload, loudness and email messages, after #352).
-- **Left for RG:** a pick per change; then stories with the mockups linked. #4 (comments beside the player) is
-  recommended to be decided in #399.
+- **Decided (RG, 2026-12-03):** every recommendation accepted. Stories #462 (project ⋯ menu), #463 (Share button +
+  dialog), #464 (quieter rows), #465 (client page tidy), #466 (small fixes, needs a mockup); #4 handed to #399 in a
+  comment; the placement rule added to `docs/design-system.md`.
+- **Missed (Claude):** PR #461 was opened as a draft and marked ready through the API, and GitHub started no CI or
+  Claude review; the next push did.
+
+## #408 Docs cleanup: README, PROJECT, AGENTS (Sprint 10, 2026-12-03)
+- **Asked:** RG "it's in" (#352 merged), so #408 started. Docs only, one home per fact, ADR 0016 low from #414 folded in.
+- **Done:** README status points to PROJECT.md, "What works today" rewritten for production now, ADR list replaced by
+  a link, layout table matches the repo, tagline from `docs/positioning.md`. PROJECT.md "Current phase" cut to the
+  current sprint; sprint history stays in `docs/plan.md`. AGENTS.md 142 → 99 lines: commands moved to
+  `docs/development.md` (which already held most of them), design-system detail to PROJECT.md, duplicate Next.js and
+  R2/proxy lines merged. ADR 0016 gets a Server Actions note and a changelog row.
+- **Decided (RG, 2026-12-03):** story order = RG's milestone page, mirrored into the epic checklist at kickoff;
+  sessions read the checklist (`docs/plan.md`).
+- **Missed (Claude):** the "Supabase Free plan pauses after 7 days" gotcha was stale (`mixdown-dev` is on Pro);
+  dropped rather than moved.

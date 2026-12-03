@@ -123,4 +123,7 @@ Input: the milestone (its epic plus what the review pulled in). Output: the spri
      (#87 shipped one that didn't match what Ryan pictured, #142). Bugs and Ryan's direct asks skip this unless
      they change a layout.
    - It fits one session (≈1–3 h).
-4. **Order them** (dependencies first) in the epic's checklist. AI sessions take the first `ready` story in order.
+4. **Order them** (dependencies first). **Story order** has one source: Ryan's manual order on the sprint's
+   milestone page. The API can't read that order, so the kickoff copies it into the epic's checklist, and Ryan keeps
+   the checklist in step when he reorders the milestone (decided 2026-12-03, #408). AI sessions take the first
+   `ready` story in the checklist; if it looks out of step with the milestone, ask Ryan.
