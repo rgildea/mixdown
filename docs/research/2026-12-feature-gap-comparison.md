@@ -43,7 +43,7 @@ find.
 
 | Area | Shipped | Not there |
 |---|---|---|
-| Sharing | One link per project covering every track, no client account, a message to the client, a comments on/off switch, revoke | Password, expiry (`share_links.expires_at` exists, unused), a download switch, hiding a version (#247), per-person roles |
+| Sharing | One link per project covering every track, no client account, a message to the client, a comments on/off switch, revoke | Password, expiry (`share_links.expires_at` exists and the database already honours it, but nothing sets it), a download switch, hiding a version (#247), per-person roles |
 | Listening | Lossless playback of the uploaded file (an AIFF plays from a FLAC copy), seamless version switching at the same playhead, a studio-chosen current version, loudness-matched playback on by default with a panel showing each version's LUFS-I, sample peak and gain, loudness waveform, Previous and Next track, phone layout | Auto-advance or gapless album play, reference tracks (#141), true peak and other mastering stats (#190), live meter (#191) |
 | Comments | Timestamped pins, typed guest name, Studio badge, edit, delete, resolve, three views (This version, All versions, Open as a to-do list) | Replies (#266), ranges (#139), voice notes, earlier versions' open notes as pins on the new waveform, any export |
 | Approval | One review over the whole project: Approve or Request changes per track, Approve all, a note. Approved shown apart from current. Withdraw. A printable approval record with name, time, version and SHA-256, visible to the client. The studio can record a review that arrived by text or email | Public verification link, revision rounds (both ruled out in `docs/positioning.md`) |
@@ -100,14 +100,14 @@ or skip.
 | # | Gap | Who has it | Why it matters | Covered by | Size |
 |---|---|---|---|---|---|
 | 1 | Release, extra files and a payment lock after approval | Soneam, Filepass, Mixrounds, Samply; ClearMix in part; Pibox delivers | "Getting paid" is a top pain in the research. Mixdown stops at approved | Epic #228: spike #357 (Sprint 10), then #103, #358, #359, #384, #94 | Large |
-| 2 | A download switch | Every tool with downloads | A client can always save the current original. That also makes any later lock an honour system, which #357 has to settle | #427 (later), after #357 | Small |
-| 3 | Link password and expiry | Mixrounds; Mixup and Samply on paid plans | Cheap reassurance for unreleased music. #230 was closed with only the message and the comments switch built | #428 (later) | Small |
-| 4 | Replies | Six of the eight closest tools | A studio can't answer "which vocal?" next to the note, so the conversation moves back to text and email | #266 (later, p3) | Small to medium |
+| 2 | A download switch | Every tool with downloads | A client can always save the current original. That also makes any later lock an honour system, which #357 has to settle | #427 (before the private beta, after #357) | Small |
+| 3 | Link password and expiry | Mixrounds; Mixup and Samply on paid plans | Cheap reassurance for unreleased music. #230 was closed with only the message and the comments switch built | #428 (before the private beta) | Small |
+| 4 | Replies | Six of the eight closest tools | A studio can't answer "which vocal?" next to the note, so the conversation moves back to text and email | #266 (later, p2) | Small to medium |
 | 5 | Earlier open notes on the new version's waveform | Soneam, Dropbox Replay | The client can't see at the pin whether last round's note was addressed. Decided as a list in #102; re-pinning wasn't planned | #429 (later) | Small |
 | 6 | Getting notes into the DAW | Soneam, Mixrounds, Opusonix export markers; Pibox, Mixup, Mix Revision have plugins | The engineer retypes or tabs back and forth. A marker (.mid, CSV) or text export is small; a plugin is not | #430 (later) | Small (export) |
-| 7 | Range and voice notes | Soneam, Pibox, Mixrounds (ranges); Soneam, Opusonix (voice) | Clients describe a section, not an instant, and often prefer talking | #139 (ranges); voice sits near epic #13 | Medium each |
-| 8 | Reference tracks and client uploads | ClearMix, Opusonix (reference); Soneam, Samply (upload link) | Clients set expectations with reference songs, and have no way to send a file | #141 (later); upload link #431 (later) | Medium |
-| 9 | An album that plays through | Samply, Mixrounds, Pibox, Opusonix; the feature Gearspace users praise most | Sequence and gaps are part of approving a record; there is no sequence approval either | #432 (later); Sprint 11 Listening is the natural home | Medium |
+| 7 | Range and voice notes | Soneam, Pibox, Mixrounds (ranges); Soneam, Opusonix (voice) | Clients describe a section, not an instant, and often prefer talking | #139 (ranges, before the private beta); voice sits near epic #13 | Medium each |
+| 8 | Reference tracks and client uploads | ClearMix, Opusonix (reference); Soneam, Samply (upload link) | Clients set expectations with reference songs, and have no way to send a file | #141 (before the private beta); upload link #431 (later) | Medium |
+| 9 | An album that plays through | Samply, Mixrounds, Pibox, Opusonix; the feature Gearspace users praise most | Sequence and gaps are part of approving a record; there is no sequence approval either | #432 (before the private beta); Sprint 11 Listening is the natural home | Medium |
 | 10 | Fuller mastering numbers | Soneam, Pibox show true peak; ClearMix an offset | Mastering clients ask for true peak, LRA and streaming previews; we show LUFS-I and sample peak | #190, #191 (Ryan wants them before the private beta) | Medium |
 | 11 | Plans, sign-up and seats | Everyone; the going rate is $8 to $15 a month, Samply $5 | Needed before a public beta, not a private one | #143, #144, #153, #19 | Large |
 
@@ -188,7 +188,8 @@ The first draft of this section listed options for the next sprint reviews. Ryan
 - **Stay later:** voice notes and AI summaries.
 - **"Gaps to leave alone" agreed:** no work on that list.
 
-Stories filed from this doc, all `later` with no priority: #427 download switch, #428 link password and closing date,
+Stories filed from this doc, each filed as `later` with no priority (the decisions above then moved #427, #428 and
+#432 to before the private beta and #434 to before the public beta): #427 download switch, #428 link password and closing date,
 #429 open notes as pins, #430 marker export, #431 client upload link, #432 gapless album playback, and #433 for
 option E, and #434 for reviewer accounts. The stories behind the other options (#229, #357, #103, #360, #157, #266, #143, #423, #378, #152, #19) each
 got a note pointing here, and the pre-beta items are on the private beta epic (#145).
