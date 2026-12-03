@@ -2487,3 +2487,15 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
   paths are indented. With those, a forgery needs code that stays in the PR's final diff. A separate job for the
   annotations (review's option b) wasn't needed. Low: check-runs lookup now uses `filter=all`. Slip: I fixed round
   one without telling RG in the thread; he had to ask.
+
+## #373 One review writer (Sprint 10, 2026-12-03)
+- **Asked:** RG "start the next story"; #351 was already in PR #418, so #373 was next in the epic order. It had no
+  `ready` label yet; RG picked "start #373" on a card and fixed the labels.
+- **Done:** `private.write_review()` holds the steps `submit_review` and `record_review_for_client` shared (verdict
+  checks, song locks, stale version, Request changes reason, skip held approvals, inserts, approval recompute). Each
+  public function keeps who may call, the verdict-list check, the name rule and (record) `arrived_via`, so checks run in
+  the same order with the same codes and words. The two messages and the duplicate-approval rule that differ branch
+  on `p_recorder`. Live function text: ~200 lines to ~150.
+- **Checked:** pgTAP 966 pass; breaking the guest duplicate message fails `reviews` test 23. Gap found: no test noticed
+  if the record path's "same client already approved" match by name broke; added one (another client's approval of the
+  same version is recorded) and confirmed it fails when the match is removed.
