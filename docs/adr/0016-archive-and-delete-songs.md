@@ -36,7 +36,7 @@ What a song owns today, and how it goes when the song row goes:
 - **Who:** decided in ADR 0012: every studio role (owner, admin, member), like upload and rename. Grantees (share-link
   listeners, approvers) and other workspaces can't. When #19 adds `has_studio_right`, this becomes a
   `'delete_songs'` right, so it can be narrowed to owner/admin without a new ADR.
-- **Order: database first, then R2.** `DELETE /api/songs/[songId]` (Route Handler, #72; now the `deleteTrack` Server Action) deletes the row through RLS
+- **Order: database first, then R2.** The `deleteTrack` Server Action (first built as the Route Handler `DELETE /api/songs/[songId]`, #72) deletes the row through RLS
   with `returning workspace_id, id`, then deletes every object under `{workspace_id}/{song_id}/`, the prefix built
   from the **returned row's own columns**, never from the request. `deleteSongObjects(prefix)` in `src/lib/r2.ts`
   lists and deletes in batches (S3 `ListObjectsV2` + `DeleteObjects`). If R2 fails, the song stays deleted, the
@@ -48,7 +48,7 @@ What a song owns today, and how it goes when the song row goes:
   Route Handler. *Since ADR 0022 (#397, #413) the track and project deletes, renames and reorders are Server Actions
   (`src/app/project-actions.ts`), and the version delete is too (#395, `src/app/version-actions.ts`). Next.js checks a
   Server Action's Origin itself, so `same-origin.ts` was deleted (#414). The database rules and the order (database
-  first, then R2) below are unchanged.*
+  first, then R2) above are unchanged.*
 - **Confirm:** a dialog shows the counts of versions, comments and active links, and needs the song's title typed.
   Destructive button style, not the amber primary (#25 mockup).
 - An upload in flight when its song is deleted fails at its finish step (the song row is gone); its object is an
