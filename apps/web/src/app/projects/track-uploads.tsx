@@ -19,7 +19,7 @@ export type TrackUpload = {
   file: File | null;
   /** The number the next try gets after losing a race for one (#113): the label shows at least this. */
   floor: number;
-  /** Added from files dropped on the page (#329): waiting its turn in the queue, up to 3 upload at a time (#338). */
+  /** Waiting its turn in the queue, up to 3 upload at a time across projects (#338, #365): a new track or a new version. */
   queued?: boolean;
   /** The file it came from, shown in its row until it's uploaded (#329 mockup 329-progress). */
   fileName?: string;

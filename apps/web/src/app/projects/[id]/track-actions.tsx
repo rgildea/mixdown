@@ -24,8 +24,9 @@ export type TrackActionsProps = {
 
 /**
  * A track's actions on the studio's project page (#246, mockup A): "Upload vN" (or "Upload mix" for a track with none
- * yet), a ⋯ menu (Upload, Manage versions (#138), Withdraw an approval (#178), Delete track), and the upload's progress. Picking a file starts the upload straight away
- * (#113's flow: the number is claimed by the server); when it's saved, the page opens that track on its new version.
+ * yet), a ⋯ menu (Upload, Manage versions (#138), Withdraw an approval (#178), Delete track), and the upload's progress. Picking a file starts the upload, or waits its
+ * turn while 3 others upload (#365's shared queue); the number is claimed by the server (#113). When it's saved, the
+ * page opens that track on its new version.
  * Returns the pieces so the track sheet's row and a single's player header can place them.
  */
 export function useTrackActions({
@@ -39,7 +40,7 @@ export function useTrackActions({
 }: TrackActionsProps) {
   // The upload itself lives in the project layout (track-uploads.tsx): this row remounts with the player.
   const { phase, file, floor, queued, fileName, removing, send, reset, cancel, stop } = useTrackUpload(songId);
-  // Waiting its turn among files dropped on the page (#329) counts as busy: its upload is already on the way.
+  // Waiting its turn in the shared queue (#338, #365) counts as busy: its upload is already on the way.
   const busy = isBusy(phase) || queued === true;
   const [pickError, setPickError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);

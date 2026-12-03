@@ -573,6 +573,8 @@ test("a new version waits its turn behind 3 uploads, then opens its track on tha
   await expect.poll(gate.held, { timeout: 15_000 }).toBe(3);
 
   // A fourth upload, a new version, waits: its row says so, and its upload doesn't start.
+  const id = await overpassId(page);
+  await expect(page).not.toHaveURL(new RegExp(`song=${id}`)); // on Headlights
   const overpass = trackRows(page).filter({ hasText: "Overpass" });
   const one = await dragFiles(page, overpass, [audio("Overpass v2.wav")]);
   await overpass.dispatchEvent("drop", { dataTransfer: one });
@@ -584,5 +586,11 @@ test("a new version waits its turn behind 3 uploads, then opens its track on tha
   await expect(page.getByTestId("pending-uploads")).toHaveCount(0, { timeout: 30_000 });
   await expect.poll(gate.puts, { timeout: 15_000 }).toBe(4);
   await expect(page.getByRole("button", { name: "Upload v3 of Overpass" })).toBeVisible({ timeout: 30_000 });
-  await expect(page).toHaveURL(/song=/);
+  // Done, it opens Overpass (the page was on Headlights).
+  await expect(page).toHaveURL(new RegExp(`song=${id}`));
+  await expect(page.getByRole("heading", { name: "02 Overpass", level: 2 })).toBeVisible();
 });
+
+/** Overpass's track id, from its title link (shown while another track is selected). */
+const overpassId = async (page: Page) =>
+  new URL((await trackRows(page).filter({ hasText: "Overpass" }).getByRole("link", { name: "Overpass" }).getAttribute("href"))!, "http://x").searchParams.get("song");
