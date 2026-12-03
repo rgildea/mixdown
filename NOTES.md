@@ -2487,3 +2487,15 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
   paths are indented. With those, a forgery needs code that stays in the PR's final diff. A separate job for the
   annotations (review's option b) wasn't needed. Low: check-runs lookup now uses `filter=all`. Slip: I fixed round
   one without telling RG in the thread; he had to ask.
+
+### Feature comparison against the competition (2026-12-03)
+- **Asked (RG, project thread):** compare what Mixdown does today with the competitors in the two November research
+  docs and name the major gaps and opportunities; then a second, independent pass; then one merged doc for the repo.
+- **Built:** `docs/research/2026-12-feature-gap-comparison.md`. Mixdown's side checked in the code and open issues;
+  competitors' side only from the November docs (no site re-read). No issue filed or changed.
+- **Found:** level with the field up to approval, nothing after it (#228, #357). Download of the current original is
+  always on and the link has no password or expiry (`share_links.expires_at` is unused; #230 closed without them, no
+  open issue). A download switch means little until #357 settles lossless streaming.
+- **Got wrong (Claude):** the second pass first called itself fully independent, though it had seen the first pass's
+  headlines; corrected in the doc. Its counts ("seven of nine", "eleven rows") were off and fixed before sending.
+- **Decided:** nothing; the doc lists options for sprint reviews and spike #357.
