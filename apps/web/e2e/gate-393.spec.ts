@@ -50,7 +50,9 @@ function rscRequests(page: Page) {
 async function post(page: Page, text: string, name?: string) {
   const box = page.getByLabel("Comment", { exact: true });
   await box.focus();
-  if (name) await page.getByLabel("Your name").fill(name);
+  // The name field shows until the user's first comment saves it (an engineer's profile outlives the test).
+  const nameField = page.getByLabel("Your name");
+  if (name && (await nameField.isVisible())) await nameField.fill(name);
   await box.fill(text);
   const posted = page.waitForResponse((r) => !!r.request().headers()["next-action"]);
   await page.getByRole("button", { name: "Post comment" }).click();
@@ -104,6 +106,10 @@ test("a client's comment (Server Action + refresh) keeps the same <audio> playin
 });
 
 test("with loudness match on, a comment keeps the same Web Audio graph playing", async ({ page }) => {
+  test.setTimeout(120_000);
+  // Set up at desktop width, where the upload's status shows in the player; listen at the profile's own size.
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 1280, height: 800 });
   await signIn(page, DEV);
   await openAddTrack(page);
   await page.getByLabel("Title").fill(`Gate match ${Date.now()}`);
@@ -112,6 +118,7 @@ test("with loudness match on, a comment keeps the same Web Audio graph playing",
   await expect(page).toHaveURL(TRACK_URL, { timeout: 60_000 });
   await uploadNextVersion(page, 2, { name: "loud.wav", mimeType: "audio/wav", buffer: sineWav(30, -10) });
   await expect(versionPanel(page).getByRole("button", { name: /^Upload v3 of / })).toBeVisible({ timeout: 60_000 });
+  await page.setViewportSize(size);
   await page.reload(); // a fresh page view, as a listener would open it
   await expect(page.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
   await expect(matchSwitch(page)).toBeChecked();
