@@ -36,7 +36,7 @@ What a song owns today, and how it goes when the song row goes:
 - **Who:** decided in ADR 0012: every studio role (owner, admin, member), like upload and rename. Grantees (share-link
   listeners, approvers) and other workspaces can't. When #19 adds `has_studio_right`, this becomes a
   `'delete_songs'` right, so it can be narrowed to owner/admin without a new ADR.
-- **Order: database first, then R2.** `DELETE /api/songs/[songId]` (Route Handler, #72) deletes the row through RLS
+- **Order: database first, then R2.** `DELETE /api/songs/[songId]` (Route Handler, #72; now the `deleteTrack` Server Action) deletes the row through RLS
   with `returning workspace_id, id`, then deletes every object under `{workspace_id}/{song_id}/`, the prefix built
   from the **returned row's own columns**, never from the request. `deleteSongObjects(prefix)` in `src/lib/r2.ts`
   lists and deletes in batches (S3 `ListObjectsV2` + `DeleteObjects`). If R2 fails, the song stays deleted, the
@@ -45,7 +45,10 @@ What a song owns today, and how it goes when the song row goes:
   (ADR 0003), and a presigned PUT issued earlier can still land a new object under the prefix. Both leave orphans for
   the sweep (#134), never a reachable song.
 - **CSRF:** the handler applies the same-origin check (`src/lib/same-origin.ts`) like every cookie-authenticated
-  Route Handler.
+  Route Handler. *Since ADR 0022 (#397, #413) the track and project deletes, renames and reorders are Server Actions
+  (`src/app/project-actions.ts`), and the version delete is too (#395, `src/app/version-actions.ts`). Next.js checks a
+  Server Action's Origin itself, so `same-origin.ts` was deleted (#414). The database rules and the order (database
+  first, then R2) below are unchanged.*
 - **Confirm:** a dialog shows the counts of versions, comments and active links, and needs the song's title typed.
   Destructive button style, not the amber primary (#25 mockup).
 - An upload in flight when its song is deleted fails at its finish step (the song row is gone); its object is an
@@ -123,7 +126,8 @@ A version is shown by its name instead of its file name (`final_FINAL_v3.wav` sa
 - Why a function: supabase-js has no transactions, so n row updates could stop halfway; a column grant would let the
   raw API write any position; and only a function can refuse a stale list.
 - `position` gets no column grant. New tracks still append (max + 1, ADR 0017), and deletes leave gaps, which sort fine.
-- Called from a Route Handler (#72) with the user's session and the same-origin check. The moving rules (up, down,
+- Called from a Route Handler (#72) with the user's session and the same-origin check (now a Server Action, see
+  CSRF above). The moving rules (up, down,
   first, last, to an index) are pure functions in `src/lib/project-rules.ts`.
 - Clients see the same order on the review link; track numbers are the order (1…n), never stored.
 
@@ -146,7 +150,7 @@ A typical mistake: the wrong file uploaded as v3. The rules below refuse every c
 of the record, and point to deleting the track instead.
 - **Who and how:** a `delete` policy on `mix_versions` for members of the song's workspace (the same `exists … songs`
   check as the insert policy; `grant delete` is already in place), the same studio right as deleting a song
-  (`'delete_songs'` at #19). `DELETE /api/mixes/[versionId]` (Route Handler, same-origin check) calls
+  (`'delete_songs'` at #19). `DELETE /api/mixes/[versionId]` (Route Handler, same-origin check; now the `deleteVersion` Server Action, see CSRF above) calls
   `public.delete_version(version_id)` by RPC, then deletes from R2 (below). The function is `security invoker` (so RLS
   and the delete policy still decide), `set search_path = ''`, execute revoked from `public` and `anon` and granted to
   `authenticated`: in one transaction it locks the version's song row `for no key update`, raising 42501 if that finds
@@ -155,7 +159,7 @@ of the record, and point to deleting the track instead.
   `object_key`, raising 42501 if the delete matched no row. The route answers an error and never calls R2 without a
   returned key. The lock relies on the songs update grant (`current_version_id`) and policy; #19 must keep them for
   anyone who may delete versions. pgTAP: a grantee, a non-member and `anon` calling it with a version id captured as
-  the owner get 42501, and the version still exists afterwards, checked as the owner. A Route Handler can't hold a lock across two supabase-js calls, and a
+  the owner get 42501, and the version still exists afterwards, checked as the owner. The app can't hold a lock across two supabase-js calls, and a
   row trigger runs only after the version row is already locked, so the lock order needs the function. The confirm is a plain dialog naming the version; no typed title, since the refusals
   below keep anything a client has touched. Track and project deletes (above) are unchanged.
 
@@ -279,3 +283,4 @@ just deleted through RLS. The bucket token already has Object Read & Write, so n
 | 2026-11-28 | Version names: a `before insert` trigger fills a blank name from the file name (same rule as the upload), so inserts that name no version still pass the CHECK; the client page stops selecting `original_filename`. | Built in #131: admin test setups and any insert from an older deploy name no version. |
 | 2026-11-28 | The name CHECK refuses a name with whitespace at either end (JavaScript's `trim()` set, Unicode spaces included) instead of limiting `btrim(name)`; the backfill and insert trigger trim with the same set. | Claude review on PR #278 (low): the raw API could store a blank-looking or padded name. |
 | 2026-12-03 | The insert trigger that named a version sent without a name is dropped: every insert sends one, and the CHECK refuses one without (a raw-API insert is refused, not named). | #375, ADR 0023 S2: the app already names every version, so the trigger only repeated `trim()` in SQL. |
+| 2026-12-03 | Note added: deletes, renames and reorders are Server Actions now (ADR 0022), Next checks the Origin, and `src/lib/same-origin.ts` is gone. Rules unchanged. | Low finding from the Claude review of PR #414, folded into #408. |
