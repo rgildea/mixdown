@@ -120,9 +120,9 @@ select is((select coalesce(array_agg(tbl || '.' || name order by 1), '{}') from 
 
 -- ---------- One vocabulary (ADR 0024, #352) ----------
 -- The screens say track and version, so the database does too: no table, view, index, sequence, column, constraint,
--- policy, trigger, function, parameter or output column in public or private says song or mix. (JSON keys inside
--- function bodies can't be seen here; the review E2E sends track_id. An index keeps the column names it was built with,
--- which nothing reads, so index columns aren't checked.)
+-- policy, trigger, function, parameter or output column in public or private says song or mix, and no function body
+-- names songs, mix_versions, song_id(s) or song_title. (The review E2E proves the app sends track_id. An index keeps
+-- the column names it was built with, which nothing reads, so index columns aren't checked.)
 select is((select coalesce(array_agg(name order by name), '{}') from (
     select 'relation ' || n.nspname || '.' || c.relname as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
       where n.nspname in ('public', 'private') and c.relname ~* '(song|mix)'
@@ -141,6 +141,10 @@ select is((select coalesce(array_agg(name order by name), '{}') from (
     union all
     select 'function ' || sig from our_functions f join pg_proc p on p.oid = f.oid
       where p.proname ~* '(song|mix)' or array_to_string(p.proargnames, ',') ~* '(song|mix)'
+    union all
+    -- A body is text: a leftover old table, column or JSON key there only fails when the function runs.
+    select 'body ' || sig from our_functions f join pg_proc p on p.oid = f.oid
+      where p.prosrc ~* '\m(songs|mix_versions|song_ids?|song_title)\M'
   ) found),
   '{}'::text[], 'no name in public or private says song or mix: tables, columns, constraints, policies, triggers and functions say track and version');
 

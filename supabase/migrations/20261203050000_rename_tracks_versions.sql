@@ -94,8 +94,8 @@ alter policy "members can delete their workspace's songs" on public.tracks renam
 alter policy "members can update a song" on public.tracks rename to "members can update a track";
 
 -- 7. Functions. Bodies are stored as text, so every function that names songs, mix_versions or song_id is
--- re-created. Bodies aren't checked until the end of the migration (they call each other by their new names).
-set check_function_bodies = off;
+-- re-created. SQL-language bodies are checked as they're created: every function they call already has its new name
+-- (the helpers come first).
 
 -- 7a. Renamed trigger function: the trigger keeps pointing at it, so rename in place and replace the body.
 alter function private.append_song_position() rename to append_track_position;
@@ -1125,7 +1125,6 @@ end;
 $function$;
 comment on function private.write_review(uuid, jsonb, text, text, uuid, uuid, text) is 'Helper: the steps submit_review and record_review_for_client share (verdict checks, track locks in id order, stale version MX409, Request changes needs p_actor''s comment or the note, skip approvals already held and write the submission and its actions). p_recorder null = the client submits. ADR 0023 S1, #373. See docs/database.md.';
 
-reset check_function_bodies;
 
 -- 8. Comments on tables, columns and triggers that use the old words.
 comment on column public.comments.author_is_studio is 'Set by the database: the author was a member of the track''s workspace when they posted (ADR 0011, #69).';
