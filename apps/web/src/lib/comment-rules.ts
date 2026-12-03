@@ -1,4 +1,4 @@
-// Comment rules shared by the browser (the composer) and the server (POST /api/comments). Issue #46.
+// Comment rules shared by the browser (the composer) and the server (the postComment Server Action). Issue #46.
 // The database enforces the same bounds with CHECK constraints.
 
 import { MAX_DURATION_MS } from "./waveform-rules";
@@ -6,7 +6,7 @@ import { MAX_DURATION_MS } from "./waveform-rules";
 export const MAX_BODY = 2000;
 export const MAX_NAME = 80;
 
-/** The columns of a CommentRow, for every comments select (the list and the row POST returns). */
+/** The columns of a CommentRow, for every comments select (the list and the row postComment returns). */
 export const COMMENT_COLUMNS =
   "id, at_ms, body, author_name, author_user_id, author_is_studio, created_at, edited_at, resolved_at, resolved_by_name";
 
@@ -38,7 +38,7 @@ export type Commenter = {
   kind: "engineer" | "client";
 };
 
-/** What POST /api/comments answers: the saved row, or a message to show the commenter. */
+/** What postComment and changeComment answer: the saved row, or a message to show the commenter. */
 export type CommentResult = { ok: true; comment: CommentRow } | { ok: false; error: string };
 
 export type NewComment = { songId: string; versionId: string; atMs: number | null; body: string; authorName: string };
@@ -53,7 +53,7 @@ export function checkBody(body: unknown): { body: string } | { error: string } {
   return { body: text };
 }
 
-/** Validates untrusted input (the POST /api/comments body). Returns a trimmed copy, or an error message. */
+/** Validates untrusted input (postComment's argument). Returns a trimmed copy, or an error message. */
 export function checkComment(input: unknown): NewComment | { error: string } {
   if (typeof input !== "object" || input === null) return { error: "Invalid comment." };
   const { songId, versionId, atMs, body, authorName } = input as Record<string, unknown>;
@@ -71,10 +71,10 @@ export function checkComment(input: unknown): NewComment | { error: string } {
   return { songId, versionId, atMs: atMs as number | null, body: text.body, authorName: name };
 }
 
-/** What PATCH /api/comments/:id may do (ADR 0013). */
+/** What changeComment may do (ADR 0013). */
 export type CommentChange = { action: "edit"; body: string } | { action: "resolve" } | { action: "reopen" };
 
-/** Validates untrusted input (the PATCH /api/comments/:id body). */
+/** Validates untrusted input (changeComment's argument). */
 export function checkCommentChange(input: unknown): CommentChange | { error: string } {
   if (typeof input !== "object" || input === null) return { error: "Invalid request." };
   const { action, body } = input as Record<string, unknown>;

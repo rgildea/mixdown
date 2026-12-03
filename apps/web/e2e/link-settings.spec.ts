@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { clientPage, createProjectLink, engineerShares, revokeProjectLink } from "./share";
 import { songIdOf } from "./projects";
+import { commentActionCalls, recordActions, replayAction } from "./tamper";
 
 // The review link's settings (#230, mockup A): a message to the client and a Comments switch in the share card. The
 // message shows under the project title on the review page; comments off turns the client's composer into a line and
@@ -74,7 +75,8 @@ test("comments off: the client's composer is a line, earlier comments are read o
   const { ctx, page: client } = await clientPage(browser);
   await openAsClient(client, sharePath);
 
-  // A comment from before the switch.
+  // A comment from before the switch: its post is recorded, to replay once comments are off.
+  const posts = recordActions(client);
   const composer = client.getByLabel("Comment", { exact: true });
   await composer.focus();
   await client.getByLabel("Your name").fill("C.S.");
@@ -83,6 +85,9 @@ test("comments off: the client's composer is a line, earlier comments are read o
   const mine = comments(client).filter({ hasText: "Intro feels long" });
   await expect(mine.getByRole("button", { name: "Delete" })).toBeVisible();
   const commentId = (await mine.getAttribute("data-comment-id"))!;
+  const postCall = posts.at(-1)!;
+  // By id: while it's being edited, its text is in a textarea, which hasText doesn't see.
+  const { change, remove } = await commentActionCalls(client, client.locator(`[data-comment-id="${commentId}"]`));
 
   // The studio turns comments off: the switch saves on change.
   const toggle = shareCard(page).getByRole("switch", { name: "Comments" });
@@ -103,17 +108,14 @@ test("comments off: the client's composer is a line, earlier comments are read o
 
   // A tampering browser: posting, editing and deleting are refused by the database.
   const versionId = (await client.getByRole("region", { name: "Mix" }).getAttribute("data-version-id"))!;
-  const origin = new URL(client.url()).origin;
-  const res = await client.request.post("/api/comments", {
-    headers: { origin },
-    data: { songId: songIdOf(songUrl), versionId, atMs: null, body: "Sneaky", authorName: "C.S." },
-  });
-  expect(res.status()).toBe(403);
-  expect((await res.json()).error).toBe("Comments are off for this link. To ask for changes, use the note in your review.");
-  const edit = await client.request.patch(`/api/comments/${commentId}`, { headers: { origin }, data: { action: "edit", body: "Changed" } });
-  expect(edit.status()).toBe(403);
-  const del = await client.request.delete(`/api/comments/${commentId}`, { headers: { origin } });
-  expect(del.status()).toBe(403);
+  const res = await replayAction(client.request, postCall, [
+    { songId: songIdOf(songUrl), versionId, atMs: null, body: "Sneaky", authorName: "C.S." },
+  ]);
+  expect(res).toEqual({ ok: false, error: "Comments are off for this link. To ask for changes, use the note in your review." });
+  const edit = await replayAction(client.request, change, [{ commentId, action: "edit", body: "Changed" }]);
+  expect(edit).toMatchObject({ ok: false });
+  const del = await replayAction(client.request, remove, [{ commentId }]);
+  expect(del).toMatchObject({ ok: false });
   await client.reload();
   await expect(comments(client)).toHaveCount(1);
   await expect(mine).toContainText("Intro feels long");

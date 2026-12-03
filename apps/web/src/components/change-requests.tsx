@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { trackHref } from "@/lib/project-rules";
 import { nameList, openComments } from "@/lib/review-rules";
-import { COMMENT_COUNTS_EVENT, CURRENT_VERSION_EVENT, type CommentCounts, type CurrentVersionChange } from "@/components/mix-review";
+import { CURRENT_VERSION_EVENT, type CurrentVersionChange } from "@/components/mix-review";
 
 /**
  * A track's current version id: the server's, until Make current (#90) changes it in the player, which doesn't re-render
@@ -24,9 +24,9 @@ export function useLiveCurrentVersion(songId: string, server: string | null): st
 }
 
 /**
- * A track's open comments on its current version (#292), following Make current: the server's count, then the
- * player's (per version) as comments are posted, resolved or deleted on this page, which doesn't re-render (#72).
- * `open` is null for a version made current here whose comments this page hasn't counted (not the playing track).
+ * A track's open comments on its current version (#292), as the server counted them: each comment change refreshes the
+ * page (ADR 0022), and so does Make current. `open` is null while a version made current here is waiting for that
+ * refresh.
  */
 export function useOpenComments(
   songId: string,
@@ -34,19 +34,7 @@ export function useOpenComments(
   server: number,
 ): { versionId: string | null; open: number | null } {
   const versionId = useLiveCurrentVersion(songId, serverVersionId);
-  const key = `${serverVersionId}:${server}`;
-  const [live, setLive] = useState<{ over: string; open: Record<string, number> } | null>(null);
-  useEffect(() => {
-    const on = (e: Event) => {
-      const d = (e as CustomEvent<CommentCounts>).detail;
-      if (d.songId === songId) setLive({ over: key, open: d.open });
-    };
-    window.addEventListener(COMMENT_COUNTS_EVENT, on);
-    return () => window.removeEventListener(COMMENT_COUNTS_EVENT, on);
-  }, [songId, key]);
-  if (!versionId) return { versionId, open: null };
-  if (live && live.over === key) return { versionId, open: live.open[versionId] ?? 0 };
-  return { versionId, open: versionId === serverVersionId ? server : null };
+  return { versionId, open: versionId && versionId === serverVersionId ? server : null };
 }
 
 /**

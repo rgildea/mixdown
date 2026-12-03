@@ -1,9 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { clientPage, engineerShares, revokeProjectLink, wav } from "./share";
 import { uploadNextVersion } from "./projects";
+import { commentActionCalls, replayAction, type ActionCall } from "./tamper";
 
 // Comment edit, delete and resolve (ADR 0013; #121, #122, #115). The UI shows links only where the rules allow;
-// the "server refuses" tests call the Route Handler directly, as a tampering browser could.
+// the "server refuses" tests call the Server Actions directly, as a tampering browser could.
 
 /** Opens the share link in a fresh browser and lands on /listen. */
 async function openAsClient(page: Page, sharePath: string) {
@@ -30,19 +31,12 @@ async function post(page: Page, text: string, name = "R.G.") {
 const comments = (page: Page) => page.getByRole("region", { name: "Comments" }).getByRole("listitem");
 const row = (page: Page, text: string) => comments(page).filter({ hasText: text });
 
-/** Calls PATCH or DELETE /api/comments/:id from the page, with its session, as the UI does. */
-async function call(page: Page, id: string, method: "PATCH" | "DELETE", body?: object) {
-  return page.evaluate(
-    async ([id, method, body]) => {
-      const res = await fetch(`/api/comments/${id}`, {
-        method: method as string,
-        headers: { "content-type": "application/json" },
-        body: body ? JSON.stringify(body) : undefined,
-      });
-      return res.status;
-    },
-    [id, method, body] as const,
-  );
+const NOT_ALLOWED = "You can't change this comment any more. It may have been deleted, or your link was revoked.";
+
+/** Replays a captured comment action as `page`'s session and returns its error ("ok" if it worked). */
+async function call(page: Page, action: ActionCall, args: object) {
+  const r = (await replayAction(page.request, action, [args])) as { ok: boolean; error?: string };
+  return r.ok ? "ok" : r.error;
 }
 
 test("a client edits their comment; the engineer sees the new text marked edited", async ({ page, browser }) => {
@@ -175,18 +169,25 @@ test("the server refuses changes the rules don't allow (another client, the stud
   await openAsClient(carol, sharePath);
   const mine = await post(carol, "Carol's note", "C.S.");
   const id = (await mine.getAttribute("data-comment-id"))!;
+  const { change, remove } = await commentActionCalls(carol, mine);
 
   // Another client on the same song: no edit, resolve or delete on Carol's comment.
   const { ctx: ctx2, page: erin } = await clientPage(browser);
   await openAsClient(erin, sharePath);
   await expect(row(erin, "Carol's note").getByRole("button", { name: /^(Edit|Resolve|Delete)$/ })).toHaveCount(0);
-  expect(await call(erin, id, "PATCH", { action: "edit", body: "hijacked" })).toBe(403);
-  expect(await call(erin, id, "PATCH", { action: "resolve" })).toBe(403);
-  expect(await call(erin, id, "DELETE")).toBe(403);
+  expect(await call(erin, change, { commentId: id, action: "edit", body: "hijacked" })).toBe(NOT_ALLOWED);
+  expect(await call(erin, change, { commentId: id, action: "resolve" })).toBe(NOT_ALLOWED);
+  expect(await call(erin, remove, { commentId: id })).toBe(NOT_ALLOWED);
 
   // The studio may not change a client's words.
   await page.goto(songUrl);
-  expect(await call(page, id, "PATCH", { action: "edit", body: "rewritten" })).toBe(403);
+  expect(await call(page, change, { commentId: id, action: "edit", body: "rewritten" })).toBe(NOT_ALLOWED);
+
+  // Positive control: the same replay works as Carol on her own spare comment, so the refusals above are the rules.
+  const spare = await post(carol, "Spare note");
+  expect(await call(carol, remove, { commentId: (await spare.getAttribute("data-comment-id"))! })).toBe("ok");
+  await carol.reload();
+  await expect(row(carol, "Spare note")).toHaveCount(0);
 
   await carol.reload();
   const after = row(carol, "Carol's note");
@@ -196,9 +197,9 @@ test("the server refuses changes the rules don't allow (another client, the stud
 
   // Once the link is revoked, Carol can't change her own comment either.
   await revokeProjectLink(page, projectUrl);
-  expect(await call(carol, id, "PATCH", { action: "edit", body: "after revoke" })).toBe(403);
-  expect(await call(carol, id, "PATCH", { action: "resolve" })).toBe(403);
-  expect(await call(carol, id, "DELETE")).toBe(403);
+  expect(await call(carol, change, { commentId: id, action: "edit", body: "after revoke" })).toBe(NOT_ALLOWED);
+  expect(await call(carol, change, { commentId: id, action: "resolve" })).toBe(NOT_ALLOWED);
+  expect(await call(carol, remove, { commentId: id })).toBe(NOT_ALLOWED);
   await page.goto(songUrl);
   const kept = row(page, "Carol's note");
   await expect(kept).toHaveCount(1);

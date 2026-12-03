@@ -65,4 +65,4 @@ This reverses #72's rule ("anything on a page with a playing mix goes through fe
 |---|---|---|
 | 2026-12-01 | Created (Proposed) from spike #339. | Ryan asked whether a different model would make the code simpler (#339, epic #354). |
 | 2026-12-01 | Decision 1: actions keep the routes' session, validation, RLS and tamper tests. | Claude review of PR #367 (low): "the plumbing goes" could be read as dropping auth checks. |
-| 2026-12-01 | Accepted. | Ryan approved after reading the spike (PR #367). Built by #350, #351 and #365. |
+| 2026-12-01 | Accepted. | Ryan approved after reading the spike (PR #367), accepted in PR #371. Built by #350, #351 and #365. |
