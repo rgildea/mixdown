@@ -11,7 +11,7 @@ import { isMd5Hex } from "@/lib/md5";
 import { isPreview } from "@/lib/pcm-format";
 import { playbackKeyFor, versionFromKey, versionKeyPrefix, versionNameFromFile } from "@/lib/version-rules";
 
-// Uploading a mix to a song: its first version (new-project and Add track forms) or v2, v3… (project page, #113, #246).
+// Uploading a mix to a track: its first version (new-project and Add track forms) or v2, v3… (project page, #113, #246).
 // An AIFF also uploads its FLAC playback copy, made in the browser (ADR 0021, #305): one more presigned PUT beside the
 // original's, and one finishUpload that checks both objects and saves them in one row.
 // Server Actions are public endpoints and their arguments are untrusted (anyone can POST them).
@@ -27,24 +27,24 @@ const fail = (error: string, retryable = false) => ({ ok: false as const, error,
 const failRestart = (error: string) => ({ ok: false as const, error, retryable: true, restart: true });
 
 /**
- * A song the current user may upload to: visible through RLS AND in the user's own workspace.
- * Read access alone isn't enough: share-link clients can read songs (ADR 0005).
+ * A track the current user may upload to: visible through RLS AND in the user's own workspace.
+ * Read access alone isn't enough: share-link clients can read tracks (ADR 0005).
  */
-async function uploadableSong(songId: unknown) {
-  if (typeof songId !== "string") return null;
+async function uploadableTrack(trackId: unknown) {
+  if (typeof trackId !== "string") return null;
   const workspace = await getCurrentWorkspace(); // authenticates (redirects if signed out)
   const supabase = await createClient();
-  const { data } = await supabase.from("tracks").select("id, workspace_id").eq("id", songId).maybeSingle();
+  const { data } = await supabase.from("tracks").select("id, workspace_id").eq("id", trackId).maybeSingle();
   return data && data.workspace_id === workspace.id ? data : null;
 }
 
 /**
- * The number this song's next version gets: its counter (#138), read from the database. Numbers are never reused, so a
+ * The number this track's next version gets: its counter (#138), read from the database. Numbers are never reused, so a
  * deleted top version's number isn't handed out again; the insert trigger refuses any other number (23505).
  */
-async function nextVersion(songId: string): Promise<number | null> {
+async function nextVersion(trackId: string): Promise<number | null> {
   const supabase = await createClient();
-  const { data, error } = await supabase.from("tracks").select("next_version_number").eq("id", songId).maybeSingle();
+  const { data, error } = await supabase.from("tracks").select("next_version_number").eq("id", trackId).maybeSingle();
   if (error || !data) {
     if (error) console.error("nextVersion:", error.code, error.message);
     return null;
@@ -90,7 +90,7 @@ const isCopyFinish = (c: unknown): c is CopyFinish =>
 const COPY_TYPE = "audio/flac";
 
 export async function createUploadUrl(input: {
-  songId: string;
+  trackId: string;
   filename: string;
   size: number;
   /** The file's SHA-256, hashed by the browser before the upload (#170). Signed into the URL: storage checks it. */
@@ -114,20 +114,20 @@ export async function createUploadUrl(input: {
   const copy = needsPlaybackCopy(check.contentType);
   if (copy ? !isCopyFile(input.playback) : input.playback != null) return fail("Invalid upload.");
 
-  const song = await uploadableSong(input.songId);
-  if (!song) return fail("Song not found.");
+  const track = await uploadableTrack(input.trackId);
+  if (!track) return fail("Song not found.");
 
   // The number is claimed here, in the key, and confirmed when the upload finishes (the insert trigger takes the
-  // song's counter and refuses any other number, deciding between two uploads that claimed the same one).
-  const n = await nextVersion(song.id);
+  // track's counter and refuses any other number, deciding between two uploads that claimed the same one).
+  const n = await nextVersion(track.id);
   if (n === null) return fail("Couldn't start the upload. Try again.", true);
 
-  const key = `${versionKeyPrefix(song, n)}${randomUUID()}.${check.ext}`;
+  const key = `${versionKeyPrefix(track, n)}${randomUUID()}.${check.ext}`;
   try {
     const { url, checksum } = await presignUpload(key, check.contentType, input.size, input.sha256);
     let playback;
     if (copy && input.playback) {
-      const copyKey = playbackKeyFor(key, song)!;
+      const copyKey = playbackKeyFor(key, track)!;
       const signed = await presignUpload(copyKey, COPY_TYPE, input.playback.size, input.playback.sha256);
       playback = { url: signed.url, key: copyKey, contentType: COPY_TYPE, checksum: signed.checksum };
     }
@@ -139,7 +139,7 @@ export async function createUploadUrl(input: {
 }
 
 export async function finishUpload(input: {
-  songId: string;
+  trackId: string;
   key: string;
   filename: string;
   size: number;
@@ -155,18 +155,18 @@ export async function finishUpload(input: {
   const copy = needsPlaybackCopy(check.contentType) ? input.playback : null;
   if (needsPlaybackCopy(check.contentType) ? !isCopyFinish(copy) : input.playback != null) return fail("Invalid upload.");
 
-  const song = await uploadableSong(input.songId);
-  if (!song) return fail("Song not found.");
+  const track = await uploadableTrack(input.trackId);
+  if (!track) return fail("Song not found.");
 
-  // Only accept keys we could have issued for this song (no registering arbitrary objects), and only
-  // the song's next number or an earlier one (a retried finish, or a lost race: both handled below).
-  const n = versionFromKey(input.key, song, check.ext);
+  // Only accept keys we could have issued for this track (no registering arbitrary objects), and only
+  // the track's next number or an earlier one (a retried finish, or a lost race: both handled below).
+  const n = versionFromKey(input.key, track, check.ext);
   if (n === null) return fail("Invalid upload.");
-  const next = await nextVersion(song.id);
+  const next = await nextVersion(track.id);
   if (next === null) return fail("Couldn't save the upload. Try again.", true);
   if (n > next) return fail("Invalid upload.");
   // The copy's key is the original's with .play.flac: issued together, never another object.
-  if (copy && copy.key !== playbackKeyFor(input.key, song)) return fail("Invalid upload.");
+  if (copy && copy.key !== playbackKeyFor(input.key, track)) return fail("Invalid upload.");
 
   // The database must never point at a missing or different file.
   let stored;
@@ -199,7 +199,7 @@ export async function finishUpload(input: {
 
   const supabase = await createClient();
   const { error } = await supabase.from("versions").insert({
-    track_id: song.id,
+    track_id: track.id,
     version_number: n,
     object_key: input.key,
     original_filename: input.filename.slice(0, 255),
@@ -233,7 +233,7 @@ export async function finishUpload(input: {
     const { data: saved, error: lookupError } = await supabase
       .from("versions")
       .select("id")
-      .eq("track_id", song.id)
+      .eq("track_id", track.id)
       .eq("object_key", input.key)
       .maybeSingle();
     if (lookupError) {

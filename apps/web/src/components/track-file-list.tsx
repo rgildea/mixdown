@@ -10,7 +10,7 @@ import { TagDisclosure, TagListBox, TitleTagChip } from "@/components/tag-list";
 import { trackNumber } from "@/lib/project-rules";
 import { formatBytes, FORMATS_TEXT, MAX_UPLOAD_BYTES } from "@/lib/upload-rules";
 import { readAudioTags, type AudioTags } from "@/lib/audio-tags";
-import { checkPickedFile, pickNote } from "@/components/mix-upload";
+import { checkPickedFile, pickNote } from "@/components/version-upload";
 import { leftOutReason } from "@/lib/track-file-rules";
 import { displayedTitle, tagList, type TagLine } from "@/lib/tag-rules";
 

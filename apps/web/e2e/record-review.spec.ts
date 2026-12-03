@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { clientPage, wav } from "./share";
 import { newProject, TRACK_URL } from "./projects";
-import { adminAddVersion, adminCreateSong, adminSql, captureAction, decodeSession, publicAuth, replayAction } from "./tamper";
+import { adminAddVersion, adminCreateTrack, adminSql, captureAction, decodeSession, publicAuth, replayAction } from "./tamper";
 import { DEV, DEV2 } from "./users";
 
 // Record a review on the client's behalf (#178, ADR 0020, mockup A): the studio records what the client said outside
@@ -100,7 +100,7 @@ test("the studio records a client's review, the client sees it, and the studio w
 
 test("tamper: a guest or another studio can't record a review for the client (raw API and Server Action)", async ({ page, browser }) => {
   const title = `Tamper record ${Date.now()}`;
-  const shared = await adminCreateSong(DEV, title);
+  const shared = await adminCreateTrack(DEV, title);
   await adminAddVersion(DEV, shared.id, 1);
   await signIn(page, DEV);
   await page.goto(`/projects/${shared.project_id}`);
@@ -143,7 +143,7 @@ test("tamper: a guest or another studio can't record a review for the client (ra
   await confirm.getByLabel("Client's name").fill("J.M.");
   await confirm.getByLabel(/gave this review outside Mixdown/).check();
   const call = await captureAction(page, () => confirm.getByRole("button", { name: "Record review" }).click());
-  const args = [shared.project_id, { verdicts: [{ songId: shared.id, versionId: crypto.randomUUID(), verdict: "approve" }], note: "", clientName: "J.M." }];
+  const args = [shared.project_id, { verdicts: [{ trackId: shared.id, versionId: crypto.randomUUID(), verdict: "approve" }], note: "", clientName: "J.M." }];
   // Another studio replays it with its own session: the action reaches record_review_for_client, which refuses.
   const other = await browser.newPage();
   await signIn(other, DEV2);
@@ -155,7 +155,7 @@ test("tamper: a guest or another studio can't record a review for the client (ra
   // running it. So recordReview's own guest check is defence in depth, proved only by the raw RPC test above.
   // With the real current version, so a replay that ran would record a review.
   const current = adminSql(`select current_version_id from public.tracks where id = '${shared.id}'`);
-  const real = JSON.stringify([shared.project_id, { verdicts: [{ songId: shared.id, versionId: current, verdict: "approve" }], note: "", clientName: "J.M." }]);
+  const real = JSON.stringify([shared.project_id, { verdicts: [{ trackId: shared.id, versionId: current, verdict: "approve" }], note: "", clientName: "J.M." }]);
   const action = { "next-action": call.headers["next-action"], "content-type": "text/plain;charset=UTF-8", origin: call.headers.origin };
   const fromProjects = await ctx.request.post(call.url, { headers: action, data: real, maxRedirects: 0 });
   expect(fromProjects.status()).toBe(307);

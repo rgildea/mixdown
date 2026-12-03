@@ -77,7 +77,7 @@ export const LEAVE_SAVING_MESSAGE = "The project is still being created. Leave t
 
 /**
  * Whether a link to the path `to` leaves the uploads held by the page at `keepWithin` (a path; its sub-paths keep them
- * too, as a project's tracks share its layout). Same path (a ?song= or #hash link) stays.
+ * too, as a project's tracks share its layout). Same path (a ?track= or #hash link) stays.
  */
 export function leavesUploads(to: string, keepWithin: string): boolean {
   const base = keepWithin.replace(/\/+$/, "");

@@ -1,13 +1,13 @@
 import { expect, type Page } from "@playwright/test";
 
-// Shared by the specs that need a project or a track (#199). Every song lives in a project (ADR 0017).
+// Shared by the specs that need a project or a track (#199). Every track lives in a project (ADR 0017).
 
 export const PROJECT_URL = /\/projects\/[0-9a-f-]{36}$/;
-/** A track selected on its project page (#246): where Add track, a new upload and the old song page land. */
-export const TRACK_URL = /\/projects\/([0-9a-f-]{36})\?song=([0-9a-f-]{36})$/;
+/** A track selected on its project page (#246): where Add track, a new upload and the old track page land. */
+export const TRACK_URL = /\/projects\/([0-9a-f-]{36})\?track=([0-9a-f-]{36})$/;
 
-/** The song id in a TRACK_URL. */
-export const songIdOf = (url: string) => new URL(url).searchParams.get("song")!;
+/** The track id in a TRACK_URL. */
+export const trackIdOf = (url: string) => new URL(url).searchParams.get("track")!;
 /** The project page's path (no track selected) for a TRACK_URL. */
 export const projectPathOf = (url: string) => new URL(url).pathname;
 

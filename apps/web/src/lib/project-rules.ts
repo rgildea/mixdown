@@ -65,8 +65,8 @@ export function deleteProjectOutcome(
 }
 
 /**
- * Which track the client's project view opens (#20), as an index into `tracks` (in track order). `?song=<id>` names the
- * song (stable when tracks are added, deleted or reordered; a repeated param uses the first) and opens it if it's in the
+ * Which track the client's project view opens (#20), as an index into `tracks` (in track order). `?track=<id>` names the
+ * track (stable when tracks are added, deleted or reordered; a repeated param uses the first) and opens it if it's in the
  * project and playable (has a mix), else the first playable track. When nothing is playable it opens track 1 (its empty
  * state); -1 only when the project has no tracks.
  */
@@ -95,7 +95,7 @@ export function neighbourTracks(tracks: readonly { playable: boolean }[], open: 
 }
 
 /**
- * Which track the studio's project page selects (#246): like the client's view, `?song=<id>` names the track, but the
+ * Which track the studio's project page selects (#246): like the client's view, `?track=<id>` names the track, but the
  * studio may select one with no mix yet (to upload its first). Unknown or missing: the first playable track, else track 1.
  * -1 only when the project has no tracks.
  */
@@ -105,9 +105,9 @@ export function pickStudioTrack(tracks: readonly { id: string; playable: boolean
   return i !== -1 ? i : pickTrack(tracks, undefined);
 }
 
-/** The project page with a track selected (#246), the studio's place for one track since the song page went away. */
-export function trackHref(projectId: string, songId: string, opts: { v?: string | number; t?: string | number } = {}): string {
-  const q = new URLSearchParams({ song: songId });
+/** The project page with a track selected (#246), the studio's place for one track since the track page went away. */
+export function trackHref(projectId: string, trackId: string, opts: { v?: string | number; t?: string | number } = {}): string {
+  const q = new URLSearchParams({ track: trackId });
   if (opts.v !== undefined && opts.v !== "") q.set("v", String(opts.v));
   if (opts.t !== undefined && opts.t !== "") q.set("t", String(opts.t));
   return `/projects/${projectId}?${q}`;
@@ -138,14 +138,14 @@ export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
   return out;
 }
 
-/** reorderTracks' `{ songIds: [uuid, …] }`: at most 500, each once. */
+/** reorderTracks' `{ trackIds: [uuid, …] }`: at most 500, each once. */
 export function parseTrackOrder(input: unknown): Parsed<string[]> {
   const bad = { ok: false as const, error: "Invalid request." };
   if (typeof input !== "object" || input === null || Array.isArray(input)) return bad;
-  const { songIds } = input as Record<string, unknown>;
-  if (!Array.isArray(songIds) || songIds.length > 500) return bad;
-  if (!songIds.every((id): id is string => typeof id === "string" && isUuid(id))) return bad;
-  const lower = songIds.map((id) => id.toLowerCase());
+  const { trackIds } = input as Record<string, unknown>;
+  if (!Array.isArray(trackIds) || trackIds.length > 500) return bad;
+  if (!trackIds.every((id): id is string => typeof id === "string" && isUuid(id))) return bad;
+  const lower = trackIds.map((id) => id.toLowerCase());
   if (new Set(lower).size !== lower.length) return bad;
   return { ok: true, value: lower };
 }

@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { callAction, createMixUploader, isBusy, useUnloadWarning, type MixUploader, type UploadPhase } from "@/components/mix-upload";
+import { callAction, createVersionUploader, isBusy, useUnloadWarning, type VersionUploader, type UploadPhase } from "@/components/version-upload";
 import { trackHref } from "@/lib/project-rules";
 import type { PendingNew } from "@/lib/drop-rules";
 import { compareFileNames, startUploads } from "@/lib/track-file-rules";
@@ -10,7 +10,7 @@ import { checkFiles, rowTitle, type LeftOut } from "@/components/track-file-list
 import type { RunFile } from "@/lib/upload-progress-rules";
 import { createTrack } from "./actions";
 import { deleteTracks } from "@/app/project-actions";
-import { MAX_TRACKS_PER_DELETE } from "@/lib/song-delete-rules";
+import { MAX_TRACKS_PER_DELETE } from "@/lib/track-delete-rules";
 
 /** One track's upload, as its row (or a single's player) shows it. */
 export type TrackUpload = {
@@ -44,16 +44,16 @@ type Run = { done: RunFile[]; seen: boolean };
 /** A new track to make from a file (#329): its title and the file to upload as its first version. */
 export type NewTrack = { title: string; file: File };
 /** What `addTracks` made: the new tracks' ids, in order, and why it stopped early (and whether trying again can help). */
-export type MadeTracks = { songIds: string[]; error: string | null; retryable: boolean };
+export type MadeTracks = { trackIds: string[]; error: string | null; retryable: boolean };
 
 type Uploads = {
-  get: (songId: string) => TrackUpload;
+  get: (trackId: string) => TrackUpload;
   /**
    * Sends `file` as the track's next version; `next` is the number its button showed, `title` the track's. Resolves true
    * once it's saved, false if it failed (its phase says why) or was cancelled.
    */
-  send: (projectId: string, songId: string, file: File, next: number, title: string) => Promise<boolean>;
-  reset: (songId: string) => void;
+  send: (projectId: string, trackId: string, file: File, next: number, title: string) => Promise<boolean>;
+  reset: (trackId: string) => void;
   /**
    * Makes a track at the end of the project for each file, in order, then uploads them up to 3 at a time (#329, #338).
    * Every way to add tracks from files ends here (#351): a drop, New project, Add track's several files. Resolves once
@@ -74,9 +74,9 @@ type Uploads = {
    * Cancels a track's upload (#344): a waiting one leaves the queue, a running one stops. A new track made from a dropped
    * file (no mix yet) is deleted too. Resolves false if that delete failed (the row says so and keeps Remove track).
    */
-  cancel: (songId: string) => Promise<boolean>;
+  cancel: (trackId: string) => Promise<boolean>;
   /** Stops a track's upload without deleting anything: Delete track… does that itself. */
-  stop: (songId: string) => void;
+  stop: (trackId: string) => void;
   /** Cancels the project's new tracks not uploaded yet, and any of a drop still being made (#344's Cancel all). */
   cancelAll: (projectId: string) => Promise<{ cancelled: number; notRemoved: number }>;
   /** The project's new tracks from dropped files that aren't uploaded yet: uploading, waiting, failed. */
@@ -99,7 +99,7 @@ type Uploads = {
 };
 
 /** The page and its selected track. */
-const here = () => `${window.location.pathname}?song=${new URLSearchParams(window.location.search).get("song") ?? ""}`;
+const here = () => `${window.location.pathname}?track=${new URLSearchParams(window.location.search).get("track") ?? ""}`;
 
 const UploadsContext = createContext<Uploads | null>(null);
 
@@ -130,7 +130,7 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     onScreenRef.current = onScreen;
   });
   // Each uploader with the switch that silences it when its upload is cancelled (#344).
-  const uploaders = useRef(new Map<string, { u: MixUploader; stop: () => void }>());
+  const uploaders = useRef(new Map<string, { u: VersionUploader; stop: () => void }>());
   // Resolves a running upload's wait at once when it's cancelled: an aborted AIFF copy never settles (mix-upload.tsx).
   const stops = useRef(new Map<string, () => void>());
   // New tracks made from dropped files and not uploaded yet, with their project and the Cancel all generation they were
@@ -152,7 +152,7 @@ export function TrackUploads({ children }: { children: ReactNode }) {
   // #365, new versions too, so the cap of 3 holds for every upload. A new version carries the number its button showed
   // and where the engineer was when it was picked.
   // `done` hears how a new version's upload ended (Add track's one file waits for it, #351).
-  type Queued = { projectId: string; songId: string; file: File; version?: { next: number; from: string }; done?: (ok: boolean) => void };
+  type Queued = { projectId: string; trackId: string; file: File; version?: { next: number; from: string }; done?: (ok: boolean) => void };
   const queue = useRef<Queued[]>([]);
   const running = useRef(0);
   // Every project, the Projects page and Add track keep the uploads (this layout); a link out of /projects asks first (#355).
@@ -175,23 +175,23 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const patch = (songId: string, p: Partial<TrackUpload> | ((u: TrackUpload) => Partial<TrackUpload>)) =>
+  const patch = (trackId: string, p: Partial<TrackUpload> | ((u: TrackUpload) => Partial<TrackUpload>)) =>
     setUploads((all) => {
-      const u = all[songId] ?? IDLE;
-      return { ...all, [songId]: { ...u, ...(typeof p === "function" ? p(u) : p) } };
+      const u = all[trackId] ?? IDLE;
+      return { ...all, [trackId]: { ...u, ...(typeof p === "function" ? p(u) : p) } };
     });
 
   const isPending = (u: TrackUpload) => isBusy(u.phase) || u.queued === true;
 
   /** A file of `projectId` starts or joins the queue: a project with nothing pending starts a new run (#365). */
-  function joinRun(projectId: string, songId: string) {
-    const going = [...pendingIds.current].some(([id, p]) => id !== songId && p === projectId);
-    pendingIds.current.set(songId, projectId);
+  function joinRun(projectId: string, trackId: string) {
+    const going = [...pendingIds.current].some(([id, p]) => id !== trackId && p === projectId);
+    pendingIds.current.set(trackId, projectId);
     if (!going) setRuns((r) => ({ ...r, [projectId]: { done: [], seen: false } }));
     setSeenFailures((s) => {
-      if (!s.has(songId)) return s;
+      if (!s.has(trackId)) return s;
       const rest = new Set(s);
-      rest.delete(songId);
+      rest.delete(trackId);
       return rest;
     });
   }
@@ -214,14 +214,14 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     else stale.current.add(projectId);
   }
 
-  function uploaderFor(songId: string) {
-    let e = uploaders.current.get(songId);
+  function uploaderFor(trackId: string) {
+    let e = uploaders.current.get(trackId);
     if (!e) {
       let live = true;
-      const u = createMixUploader({
-        setPhase: (phase) => live && patch(songId, { phase }),
+      const u = createVersionUploader({
+        setPhase: (phase) => live && patch(trackId, { phase }),
         alive: () => live && mounted.current,
-        onRestart: () => patch(songId, { floor: (attempted.current.get(songId) ?? 0) + 1 }),
+        onRestart: () => patch(trackId, { floor: (attempted.current.get(trackId) ?? 0) + 1 }),
       });
       e = {
         u,
@@ -230,7 +230,7 @@ export function TrackUploads({ children }: { children: ReactNode }) {
           u.abort();
         },
       };
-      uploaders.current.set(songId, e);
+      uploaders.current.set(trackId, e);
     }
     return e.u;
   }
@@ -239,51 +239,51 @@ export function TrackUploads({ children }: { children: ReactNode }) {
    * Uploads `file` to the track; false at once if the upload is cancelled meanwhile. Once a mix is saved the track is no
    * longer a new one, whichever way it got there (the queue, Try again, Upload mix), so Cancel all never deletes it.
    */
-  async function upload(songId: string, file: File) {
-    const stopped = new Promise<false>((resolve) => stops.current.set(songId, () => resolve(false)));
-    const ok = await Promise.race([uploaderFor(songId).upload(songId, file), stopped]).finally(() => {
-      stops.current.delete(songId);
-      pendingIds.current.delete(songId);
+  async function upload(trackId: string, file: File) {
+    const stopped = new Promise<false>((resolve) => stops.current.set(trackId, () => resolve(false)));
+    const ok = await Promise.race([uploaderFor(trackId).upload(trackId, file), stopped]).finally(() => {
+      stops.current.delete(trackId);
+      pendingIds.current.delete(trackId);
     });
-    if (ok) fresh.current.delete(songId);
+    if (ok) fresh.current.delete(trackId);
     return ok;
   }
 
   /** Takes the track out of the queue and stops its upload; a later upload to it starts afresh. */
-  function halt(songId: string) {
-    for (const q of queue.current) if (q.songId === songId) q.done?.(false);
-    queue.current = queue.current.filter((q) => q.songId !== songId);
-    pendingIds.current.delete(songId);
-    uploaders.current.get(songId)?.stop();
-    uploaders.current.delete(songId);
-    stops.current.get(songId)?.();
+  function halt(trackId: string) {
+    for (const q of queue.current) if (q.trackId === trackId) q.done?.(false);
+    queue.current = queue.current.filter((q) => q.trackId !== trackId);
+    pendingIds.current.delete(trackId);
+    uploaders.current.get(trackId)?.stop();
+    uploaders.current.delete(trackId);
+    stops.current.get(trackId)?.();
   }
 
-  function stop(songId: string) {
-    halt(songId);
-    fresh.current.delete(songId);
-    patch(songId, IDLE);
+  function stop(trackId: string) {
+    halt(trackId);
+    fresh.current.delete(trackId);
+    patch(trackId, IDLE);
   }
 
   /**
    * Deletes new tracks whose uploads were cancelled, in one Server Action that refreshes the page once (#351; one per
    * track made N requests, each re-rendering the page). Returns the ones that went; the rest keep their row with an error.
    */
-  async function removeNew(songIds: string[]) {
-    for (const id of songIds) {
+  async function removeNew(trackIds: string[]) {
+    for (const id of trackIds) {
       halt(id);
       patch(id, { removing: true, queued: false, phase: { name: "idle" } });
     }
-    const chunks = Array.from({ length: Math.ceil(songIds.length / MAX_TRACKS_PER_DELETE) }, (_, i) =>
-      songIds.slice(i * MAX_TRACKS_PER_DELETE, (i + 1) * MAX_TRACKS_PER_DELETE),
+    const chunks = Array.from({ length: Math.ceil(trackIds.length / MAX_TRACKS_PER_DELETE) }, (_, i) =>
+      trackIds.slice(i * MAX_TRACKS_PER_DELETE, (i + 1) * MAX_TRACKS_PER_DELETE),
     );
-    const results = await Promise.all(chunks.map((ids) => deleteTracks({ songIds: ids }).catch(() => null)));
+    const results = await Promise.all(chunks.map((ids) => deleteTracks({ trackIds: ids }).catch(() => null)));
     const gone = new Set(results.flatMap((r) => (r?.ok ? r.removed : [])));
     if (!mounted.current) return gone;
     for (const id of gone) fresh.current.delete(id);
     setUploads((all) => {
       const rest = { ...all };
-      for (const id of songIds) {
+      for (const id of trackIds) {
         if (gone.has(id)) delete rest[id];
         else
           rest[id] = { ...(rest[id] ?? IDLE), removing: false, phase: { name: "error", message: "Couldn't remove the track. Try again.", retryable: false } };
@@ -293,12 +293,12 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     return gone;
   }
 
-  async function remove(songId: string) {
-    if (!fresh.current.has(songId)) {
-      stop(songId);
+  async function remove(trackId: string) {
+    if (!fresh.current.has(trackId)) {
+      stop(trackId);
       return true;
     }
-    return (await removeNew([songId])).has(songId);
+    return (await removeNew([trackId])).has(trackId);
   }
 
   async function cancelAll(projectId: string) {
@@ -314,23 +314,23 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     return { cancelled: ids.length, notRemoved: ids.length - gone.size };
   }
 
-  function send(projectId: string, songId: string, file: File, next: number, title: string): Promise<boolean> {
-    joinRun(projectId, songId);
+  function send(projectId: string, trackId: string, file: File, next: number, title: string): Promise<boolean> {
+    joinRun(projectId, trackId);
     // A new track from dropped files (Try again, or Upload mix on its row) takes its turn in the queue, so the cap of 3
     // holds for everything the drop uploads (#338).
-    if (fresh.current.has(songId)) {
-      patch(songId, { file, queued: true, phase: { name: "idle" }, projectId, title });
+    if (fresh.current.has(trackId)) {
+      patch(trackId, { file, queued: true, phase: { name: "idle" }, projectId, title });
       return new Promise((done) => {
-        queue.current.push({ projectId, songId, file, done });
+        queue.current.push({ projectId, trackId, file, done });
         runQueue();
       });
     }
-    attempted.current.set(songId, next);
-    patch(songId, { file, projectId, title, version: next, queued: true, phase: { name: "idle" } });
+    attempted.current.set(trackId, next);
+    patch(trackId, { file, projectId, title, version: next, queued: true, phase: { name: "idle" } });
     // Where the engineer was when it was picked (page and selected track; not ?v or ?t): if they've since moved on, to
     // another track or to Add track (also in this layout), a finished upload doesn't pull them back.
     return new Promise((done) => {
-      queue.current.push({ projectId, songId, file, version: { next, from: here() }, done });
+      queue.current.push({ projectId, trackId, file, version: { next, from: here() }, done });
       runQueue();
     });
   }
@@ -352,7 +352,7 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     const r = await run;
     patchNote(projectId, (n) => ({
       adding: n.adding - k,
-      ...(r.error ? { error: r.songIds.length > 0 ? `Added ${r.songIds.length} of ${k} tracks. ${r.error}` : r.error } : {}),
+      ...(r.error ? { error: r.trackIds.length > 0 ? `Added ${r.trackIds.length} of ${k} tracks. ${r.error}` : r.error } : {}),
     }));
     return r;
   }
@@ -368,7 +368,7 @@ export function TrackUploads({ children }: { children: ReactNode }) {
   }
 
   async function makeTracks(projectId: string, tracks: NewTrack[], gen: number, keep: boolean): Promise<MadeTracks> {
-    const songIds: string[] = [];
+    const trackIds: string[] = [];
     let error: string | null = null;
     let retryable = false;
     for (const t of tracks) {
@@ -379,24 +379,24 @@ export function TrackUploads({ children }: { children: ReactNode }) {
         ({ error, retryable } = r);
         break;
       }
-      songIds.push(r.songId);
-      joinRun(projectId, r.songId);
+      trackIds.push(r.trackId);
+      joinRun(projectId, r.trackId);
       if (keep) {
         // Kept tracks upload as a first version: no file name in the row, and Cancel only stops the upload.
-        patch(r.songId, { queued: true, file: t.file, projectId, title: t.title, version: 1, phase: { name: "idle" } });
-        queue.current.push({ projectId, songId: r.songId, file: t.file, version: { next: 1, from: "" } });
+        patch(r.trackId, { queued: true, file: t.file, projectId, title: t.title, version: 1, phase: { name: "idle" } });
+        queue.current.push({ projectId, trackId: r.trackId, file: t.file, version: { next: 1, from: "" } });
         continue;
       }
-      fresh.current.set(r.songId, { projectId, gen });
-      patch(r.songId, { queued: true, file: t.file, fileName: t.file.name, projectId, title: t.title, version: 1 });
+      fresh.current.set(r.trackId, { projectId, gen });
+      patch(r.trackId, { queued: true, file: t.file, fileName: t.file.name, projectId, title: t.title, version: 1 });
       if (genOf(projectId) !== gen) break; // made while Cancel all ran: it removes this one too
-      queue.current.push({ projectId, songId: r.songId, file: t.file });
+      queue.current.push({ projectId, trackId: r.trackId, file: t.file });
     }
-    if (songIds.length > 0) {
+    if (trackIds.length > 0) {
       router.refresh(); // the new rows, at the end
       runQueue();
     }
-    return { songIds, error, retryable };
+    return { trackIds, error, retryable };
   }
 
   // Up to 3 files at a time across all projects, started in order (#338, #365); each one that ends starts the next. A
@@ -406,21 +406,21 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     if (!mounted.current) return;
     const { start, rest } = startUploads(queue.current, running.current);
     queue.current = rest;
-    for (const { projectId, songId, file, version, done } of start) {
+    for (const { projectId, trackId, file, version, done } of start) {
       running.current++;
-      attempted.current.set(songId, version?.next ?? 1);
-      patch(songId, { queued: false });
-      void upload(songId, file)
+      attempted.current.set(trackId, version?.next ?? 1);
+      patch(trackId, { queued: false });
+      void upload(trackId, file)
         .then((ok) => {
           done?.(ok);
           if (!ok || !mounted.current) return;
-          const u = latest.current[songId];
-          patch(songId, IDLE);
+          const u = latest.current[trackId];
+          patch(trackId, IDLE);
           if (u) finishRun(projectId, version ? { ...u, version: Math.max(version.next, u.floor) } : u);
           // A new version opens its track on that version, if the engineer is still where they picked it: drop any
           // ?v=N (#87), then re-render with fresh data.
           if (version && here() === version.from && window.location.pathname === `/projects/${projectId}`)
-            router.replace(trackHref(projectId, songId));
+            router.replace(trackHref(projectId, trackId));
           refreshFor(projectId);
         })
         .finally(() => {
@@ -469,9 +469,9 @@ export function TrackUploads({ children }: { children: ReactNode }) {
   }
 
   const value: Uploads = {
-    get: (songId) => uploads[songId] ?? IDLE,
+    get: (trackId) => uploads[trackId] ?? IDLE,
     send,
-    reset: (songId) => patch(songId, IDLE),
+    reset: (trackId) => patch(trackId, IDLE),
     addTracks,
     addFiles,
     note: (projectId) => notes[projectId] ?? NO_NOTE,
@@ -479,7 +479,7 @@ export function TrackUploads({ children }: { children: ReactNode }) {
       if (notes[projectId] && (notes[projectId].error || notes[projectId].leftOut.length > 0))
         patchNote(projectId, () => ({ error: null, leftOut: [] }));
     },
-    cancel: (songId) => remove(songId),
+    cancel: (trackId) => remove(trackId),
     stop,
     cancelAll,
     pending,
@@ -511,14 +511,14 @@ export function useUploadQueue() {
   return uploads;
 }
 
-export function useTrackUpload(songId: string) {
+export function useTrackUpload(trackId: string) {
   const uploads = useUploadQueue();
   return {
-    ...uploads.get(songId),
-    send: (projectId: string, file: File, next: number, title: string) => uploads.send(projectId, songId, file, next, title),
-    reset: () => uploads.reset(songId),
-    cancel: () => uploads.cancel(songId),
-    stop: () => uploads.stop(songId),
+    ...uploads.get(trackId),
+    send: (projectId: string, file: File, next: number, title: string) => uploads.send(projectId, trackId, file, next, title),
+    reset: () => uploads.reset(trackId),
+    cancel: () => uploads.cancel(trackId),
+    stop: () => uploads.stop(trackId),
   };
 }
 

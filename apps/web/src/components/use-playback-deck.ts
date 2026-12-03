@@ -26,7 +26,7 @@ export function usePlaybackDeck(slot: RefObject<HTMLElement | null>, initialVers
       d.destroy();
       setDeck(null);
     };
-    // One deck per player: a new upload re-mounts the player (MixCard keys it by the latest version).
+    // One deck per player: a new upload re-mounts the player (VersionCard keys it by the latest version).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

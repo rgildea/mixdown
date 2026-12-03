@@ -3,9 +3,9 @@
 import { refresh } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
-import { deleteSongObjects } from "@/lib/r2";
+import { deleteTrackObjects } from "@/lib/r2";
 import { isUuid } from "@/lib/comment-rules";
-import { deleteSongOutcome, parseSongIds, songPrefix, type DeleteSongResult } from "@/lib/song-delete-rules";
+import { deleteTrackOutcome, parseTrackIds, trackPrefix, type DeleteTrackResult } from "@/lib/track-delete-rules";
 import {
   deleteProjectOutcome,
   parseArchive,
@@ -33,7 +33,7 @@ const fields = (input: unknown) => (typeof input === "object" && input !== null 
 const uuid = (v: unknown): v is string => typeof v === "string" && isUuid(v);
 
 /**
- * The project's whole running order (#261): `{ projectId, songIds }`. public.reorder_tracks decides who may and refuses
+ * The project's whole running order (#261): `{ projectId, trackIds }`. public.reorder_tracks decides who may and refuses
  * a list that isn't exactly the project's tracks (a page loaded before a track was added or deleted).
  */
 export async function reorderTracks(input: unknown): Promise<Result> {
@@ -91,9 +91,9 @@ export async function saveProjectDetails(input: unknown): Promise<Result> {
 }
 
 /**
- * Delete a project and every song in it (ADR 0017): `{ projectId }`. Reads the song ids through RLS, deletes the project
- * (the songs, versions, comments, links and notes cascade), then each song's audio in R2. A song added between the read
- * and the delete leaves orphans for the sweep (#134), never a reachable song. No refresh: the dialog leaves the page.
+ * Delete a project and every track in it (ADR 0017): `{ projectId }`. Reads the track ids through RLS, deletes the project
+ * (the tracks, versions, comments, links and notes cascade), then each track's audio in R2. A track added between the read
+ * and the delete leaves orphans for the sweep (#134), never a reachable track. No refresh: the dialog leaves the page.
  */
 export async function deleteProject(input: unknown): Promise<DeleteProjectResult> {
   const { projectId } = fields(input);
@@ -101,10 +101,10 @@ export async function deleteProject(input: unknown): Promise<DeleteProjectResult
   if (!(await getSessionUser())) return ENDED;
 
   const supabase = await createClient();
-  // Without the song ids the audio couldn't be cleaned up after the cascade, so stop before deleting anything.
-  const { data: songs, error: readError } = await supabase.from("tracks").select("id").eq("project_id", projectId);
+  // Without the track ids the audio couldn't be cleaned up after the cascade, so stop before deleting anything.
+  const { data: tracks, error: readError } = await supabase.from("tracks").select("id").eq("project_id", projectId);
   if (readError) {
-    console.error("deleteProject: song read failed:", readError.code, readError.message);
+    console.error("deleteProject: track read failed:", readError.code, readError.message);
     return deleteProjectOutcome({ row: null, error: true }, null);
   }
   const { data, error } = await supabase.from("projects").delete().eq("id", projectId).select("id, workspace_id, title");
@@ -114,27 +114,27 @@ export async function deleteProject(input: unknown): Promise<DeleteProjectResult
   let r2: { ok: boolean } | null = null;
   if (row) {
     const results = await Promise.allSettled(
-      (songs ?? []).map((s) => deleteSongObjects(songPrefix({ workspace_id: row.workspace_id, id: s.id }))),
+      (tracks ?? []).map((s) => deleteTrackObjects(trackPrefix({ workspace_id: row.workspace_id, id: s.id }))),
     );
     const failed = results.filter((r) => r.status === "rejected");
-    if (failed.length) console.error("deleteProject: R2 cleanup failed for", failed.length, "song(s) of", row.id);
+    if (failed.length) console.error("deleteProject: R2 cleanup failed for", failed.length, "track(s) of", row.id);
     r2 = { ok: failed.length === 0 };
   }
   return deleteProjectOutcome({ row, error: Boolean(error) }, r2);
 }
 
 /**
- * Rename a track (#137): `{ songId, title }`. Only `title` and `current_version_id` are granted, and the policy admits
- * members of the song's own workspace, so a guest or another studio updates no row and gets the same refusal as a song
+ * Rename a track (#137): `{ trackId, title }`. Only `title` and `current_version_id` are granted, and the policy admits
+ * members of the track's own workspace, so a guest or another studio updates no row and gets the same refusal as a track
  * that doesn't exist.
  */
 export async function renameTrack(input: unknown): Promise<Result> {
-  const { songId, title: raw } = fields(input);
-  if (!uuid(songId)) return BAD;
+  const { trackId, title: raw } = fields(input);
+  if (!uuid(trackId)) return BAD;
   const title = parseTitle(raw, "Track title");
   if (!title.ok) return { ok: false, error: title.error };
   if (!(await getSessionUser())) return ENDED;
-  const { data, error } = await (await createClient()).from("tracks").update({ title: title.value }).eq("id", songId).select("id");
+  const { data, error } = await (await createClient()).from("tracks").update({ title: title.value }).eq("id", trackId).select("id");
   if (error?.code === "42501" || (!error && data.length === 0)) return { ok: false, error: "You can't rename this track." };
   if (error) {
     console.error("renameTrack:", error.code, error.message);
@@ -145,44 +145,44 @@ export async function renameTrack(input: unknown): Promise<Result> {
 }
 
 /**
- * Delete a track (ADR 0016, #25): `{ songId }`. The row first, through RLS, then its R2 folder: the prefix comes from
+ * Delete a track (ADR 0016, #25): `{ trackId }`. The row first, through RLS, then its R2 folder: the prefix comes from
  * the deleted row's own columns. If R2 fails, the track stays deleted and the leftovers wait for the sweep (#134).
  */
-export async function deleteTrack(input: unknown): Promise<DeleteSongResult> {
-  const { songId } = fields(input);
-  if (!uuid(songId)) return BAD;
+export async function deleteTrack(input: unknown): Promise<DeleteTrackResult> {
+  const { trackId } = fields(input);
+  if (!uuid(trackId)) return BAD;
   if (!(await getSessionUser())) return ENDED;
 
-  const { data, error } = await (await createClient()).from("tracks").delete().eq("id", songId).select("id, workspace_id, title");
+  const { data, error } = await (await createClient()).from("tracks").delete().eq("id", trackId).select("id, workspace_id, title");
   if (error) console.error("deleteTrack:", error.code, error.message);
   const row = data?.[0] ?? null;
 
   let r2: { ok: boolean } | null = null;
   if (row) {
     try {
-      await deleteSongObjects(songPrefix(row));
+      await deleteTrackObjects(trackPrefix(row));
       r2 = { ok: true };
     } catch (e) {
-      console.error("deleteTrack: R2 cleanup failed for", songPrefix(row), e);
+      console.error("deleteTrack: R2 cleanup failed for", trackPrefix(row), e);
       r2 = { ok: false };
     }
     refresh();
   }
-  return deleteSongOutcome({ row, error: Boolean(error) }, r2);
+  return deleteTrackOutcome({ row, error: Boolean(error) }, r2);
 }
 
 /**
- * Cancel all's new tracks (#344), in one request (#351): `{ songIds }`. One delete and one refresh() for them all, where
+ * Cancel all's new tracks (#344), in one request (#351): `{ trackIds }`. One delete and one refresh() for them all, where
  * deleteTrack per track made N requests, each re-rendering the page. RLS decides which the user may delete (the rest
  * are left alone); `removed` names the ones that went. Their audio goes from storage too, as deleteTrack's does (a
  * failure there leaves files for the sweep, #134; nobody can reach them).
  */
 export async function deleteTracks(input: unknown): Promise<{ ok: true; removed: string[] } | { ok: false; error: string }> {
-  const songIds = parseSongIds(fields(input).songIds);
-  if (!songIds) return BAD;
+  const trackIds = parseTrackIds(fields(input).trackIds);
+  if (!trackIds) return BAD;
   if (!(await getSessionUser())) return ENDED;
 
-  const { data, error } = await (await createClient()).from("tracks").delete().in("id", songIds).select("id, workspace_id");
+  const { data, error } = await (await createClient()).from("tracks").delete().in("id", trackIds).select("id, workspace_id");
   if (error) {
     console.error("deleteTracks:", error.code, error.message);
     return { ok: false, error: "Couldn't remove the tracks. Try again." };
@@ -190,7 +190,7 @@ export async function deleteTracks(input: unknown): Promise<{ ok: true; removed:
   const rows = data ?? [];
   await Promise.all(
     rows.map((row) =>
-      deleteSongObjects(songPrefix(row)).catch((e) => console.error("deleteTracks: R2 cleanup failed for", songPrefix(row), e)),
+      deleteTrackObjects(trackPrefix(row)).catch((e) => console.error("deleteTracks: R2 cleanup failed for", trackPrefix(row), e)),
     ),
   );
   if (rows.length > 0) refresh();

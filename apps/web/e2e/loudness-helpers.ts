@@ -3,10 +3,10 @@ import { expect, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { DEV } from "./users";
 import type { MatchedAudio } from "../src/components/use-loudness-match";
-import { openAddTrack, TRACK_URL, songIdOf, uploadNextVersion } from "./projects";
+import { openAddTrack, TRACK_URL, trackIdOf, uploadNextVersion } from "./projects";
 
 export { DEV }; // per-worker user (#163)
-export const SONG_URL = TRACK_URL;
+export { TRACK_URL };
 /** 16-bit stereo 44.1 kHz, a 1 kHz sine at `dbfs`. */
 export function sineWav(seconds: number, dbfs: number): Buffer {
   const rate = 44100, frames = rate * seconds, amp = Math.round(32767 * Math.pow(10, dbfs / 20));
@@ -23,15 +23,15 @@ export function sineWav(seconds: number, dbfs: number): Buffer {
   return b;
 }
 
-export const mixRegion = (page: Page) => page.getByRole("region", { name: "Mix" });
+export const versionRegion = (page: Page) => page.getByRole("region", { name: "Mix" });
 export const matchSwitch = (page: Page) => page.getByRole("switch", { name: /Match loudness/ });
 /** The gain beside the switch: a button that opens the match panel (#310). */
 export const matchReadout = (page: Page) => page.getByTestId("match-readout");
 export const matchPanel = (page: Page) => page.getByRole("dialog", { name: "Loudness match" });
 /** A single's Upload button and its upload's status sit in its player (#246). */
-export const versionPanel = mixRegion;
+export const versionPanel = versionRegion;
 
-export async function songWith(page: Page, files: { name: string; dbfs: number }[]) {
+export async function trackWith(page: Page, files: { name: string; dbfs: number }[]) {
   await signIn(page, DEV);
   await openAddTrack(page);
   await page.getByLabel("Title").fill(`Match ${Date.now()}`);
@@ -43,7 +43,7 @@ export async function songWith(page: Page, files: { name: string; dbfs: number }
     await uploadNextVersion(page, n, { name: f.name, mimeType: "audio/wav", buffer: sineWav(6, f.dbfs) });
     await expect(versionPanel(page).getByRole("button", { name: new RegExp(`^Upload v${n + 1} of `) })).toBeVisible({ timeout: 30_000 });
   }
-  return songIdOf(page.url());
+  return trackIdOf(page.url());
 }
 
 /** The GainNode's value in dB, or null when no Web Audio graph was built. */

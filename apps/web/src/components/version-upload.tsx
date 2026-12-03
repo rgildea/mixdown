@@ -10,7 +10,7 @@ import type { Waveform } from "@/lib/waveform-rules";
 import { Field, cx } from "@/components/ui";
 import { createUploadUrl, finishUpload } from "@/app/projects/upload-actions";
 
-// Uploading a mix to a song, shared by the new-project and Add track forms (v1) and the project page's track actions (v2, v3…, #113, #246).
+// Uploading a mix to a track, shared by the new-project and Add track forms (v1) and the project page's track actions (v2, v3…, #113, #246).
 // Flow: ADR 0003 (hash → create URL → PUT straight to storage → finish). Waveform scan: ADR 0010.
 // SHA-256 (#170): hashed BEFORE the upload, because it is signed into the upload URL and storage checks the bytes
 // against it, so the hash the approval record quotes is storage's, not just the browser's word (ADR 0020).
@@ -74,16 +74,16 @@ export const isBusy = (phase: UploadPhase) =>
   phase.name === "uploading" ||
   phase.name === "finishing";
 
-export type MixUploader = { upload: (songId: string, f: File) => Promise<boolean>; abort: () => void };
+export type VersionUploader = { upload: (trackId: string, f: File) => Promise<boolean>; abort: () => void };
 
 /**
  * One upload slot's logic, without React state: `setPhase` reports progress, `alive` says whether its owner is still
  * there (false stops it quietly), `onRestart` runs when the next try must be a fresh upload (e.g. another upload took
- * this version number). `upload(songId, file)` resolves true once the mix is saved; on failure the phase says why and
+ * this version number). `upload(trackId, file)` resolves true once the mix is saved; on failure the phase says why and
  * whether "Try again" (calling `upload` again) can help. Used by the upload queue (`TrackUploads`, every upload since
  * #351), whose per-track uploads outlive the rows that show them (#246).
  */
-export function createMixUploader({
+export function createVersionUploader({
   setPhase,
   alive,
   onRestart,
@@ -91,7 +91,7 @@ export function createMixUploader({
   setPhase: (p: UploadPhase) => void;
   alive: () => boolean;
   onRestart?: () => void;
-}): MixUploader {
+}): VersionUploader {
   const xhrs = new Set<XMLHttpRequest>();
   // The waveform scan runs alongside the upload, once per file (a retry reuses it). ADR 0010. The hash starts with
   // it but the upload waits for it (#170): hashing 300 MB took ~4 s in Chromium. An AIFF's playback copy (#305) starts
@@ -104,14 +104,14 @@ export function createMixUploader({
   } | null = null;
   // A file that reached storage but whose finish failed: a retry finishes the same key instead of
   // uploading again (a lost finish response must not save the mix twice, as v2 and v3).
-  let putDone: { file: File; songId: string; key: string; copyKey: string | null } | null = null;
+  let putDone: { file: File; trackId: string; key: string; copyKey: string | null } | null = null;
   const report = (p: UploadPhase) => alive() && setPhase(p);
   const fail = (f: Failure) => {
     report({ name: "error", message: f.error, retryable: f.retryable });
     return false;
   };
 
-  async function upload(songId: string, f: File): Promise<boolean> {
+  async function upload(trackId: string, f: File): Promise<boolean> {
     const check = checkUpload(f);
     const aiff = check.ok && needsPlaybackCopy(check.contentType);
     const makeCopy = () =>
@@ -141,12 +141,12 @@ export function createMixUploader({
     let key: string;
     let copyKey: string | null = null;
     const prior = putDone;
-    if (prior && prior.file === f && prior.songId === songId) ({ key, copyKey } = prior);
+    if (prior && prior.file === f && prior.trackId === trackId) ({ key, copyKey } = prior);
     else {
       putDone = null;
       const target = await callAction(() =>
         createUploadUrl({
-          songId,
+          trackId,
           filename: f.name,
           size: f.size,
           sha256,
@@ -184,7 +184,7 @@ export function createMixUploader({
       }
       key = target.key;
       copyKey = target.playback?.key ?? null;
-      putDone = { file: f, songId, key, copyKey };
+      putDone = { file: f, trackId, key, copyKey };
     }
 
     report({ name: "finishing", clipped: made?.clipped });
@@ -194,7 +194,7 @@ export function createMixUploader({
     if (!alive()) return false;
     const done = await callAction(() =>
       finishUpload({
-        songId,
+        trackId,
         key,
         filename: f.name,
         size: f.size,
@@ -303,7 +303,7 @@ export async function pickNote(f: File): Promise<string | null> {
   }
 }
 
-export function MixFileField({
+export function VersionFileField({
   id = "file",
   label = "Mix",
   required = true,

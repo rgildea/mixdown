@@ -202,7 +202,7 @@ Touch targets on a phone are 32 px at least (the review sheet's Approve / Reques
   bars and the dashes still show in the well's padding; the hollow pin is on the rail either way. Hovering the
   composer's time pill turns the draft pin `foreground` and lifts it.
 
-**Comment composer and list** (`src/components/mix-review.tsx`). The composer is one bordered box (focus ring on the
+**Comment composer and list** (`src/components/version-review.tsx`). The composer is one bordered box (focus ring on the
 box, not the textarea). Focusing it starts a draft at the playhead and shows a segmented time pill (`1:23 | ×`,
 mono `accent-text` on `accent-surface`, `accent-line` ring); × makes it a whole-mix comment. Only seeks move the
 draft's time, never playback; clicking the waveform or a comment seeks and never starts playback. "Post comment"
@@ -272,7 +272,7 @@ Components are plain Tailwind and React, with no component library (PROJECT.md).
 
 - **Landing** (`/`): `text-display` title, one `muted` line, a `lg` primary `ButtonLink`.
 - **Login**: `text-title`, `Field` + `Input`, a primary `Button`; `Alert` for the sent link.
-- **Projects** (`/projects`, the engineer's home since #199; `/songs` redirects here): `PageHeader` with a primary
+- **Projects** (`/projects`, the engineer's home since #199): `PageHeader` with a primary
   "New project", then one **track sheet** table with a row per project: a `TrackMeter` (one bar per track, up to 10),
   the title (link to the project page, singles too), artist, track count and last updated. Headers are mono caps
   `text-xs` `subtle` on a `line` rule; numbers and dates in mono. Empty: "No projects yet".
@@ -298,7 +298,7 @@ Components are plain Tailwind and React, with no component library (PROJECT.md).
   also gets `ClientPreviewLine` ("Client preview", sunken bar, accent "Back to project") on the review and record pages.
 - **Profile** (`/profile`): `PageHeader` ("How you appear to clients."), a `Card` with the display name `Field` and a
   primary Save. The engineer header (`SiteHeader`: wordmark, Profile link, mono email, Sign out) is shared by
-  `/projects`, `/songs` and `/profile`, and shown to engineers on the link pages.
+  `/projects` and `/profile`, and shown to engineers on the link pages.
 
 ## Changing the system
 

@@ -142,8 +142,8 @@ function localAdmin() {
   return (admin = { url: status.API_URL, key: status.SERVICE_ROLE_KEY, anon: status.ANON_KEY });
 }
 
-/** Creates a single (a project and its one song) in `email`'s workspace with admin rights (test setup only). Returns ids. */
-export async function adminCreateSong(email: string, title: string) {
+/** Creates a single (a project and its one track) in `email`'s workspace with admin rights (test setup only). Returns ids. */
+export async function adminCreateTrack(email: string, title: string) {
   const { url, key } = localAdmin();
   const h = { apikey: key, Authorization: `Bearer ${key}`, "content-type": "application/json" };
   const users = (await (await fetch(`${url}/auth/v1/admin/users?per_page=1000`, { headers: h })).json()) as {
@@ -161,14 +161,14 @@ export async function adminCreateSong(email: string, title: string) {
       body: JSON.stringify({ workspace_id: member.workspace_id, created_by: user.id, title }),
     })
   ).json()) as { id: string }[];
-  const [song] = (await (
+  const [track] = (await (
     await fetch(`${url}/rest/v1/tracks?select=id,workspace_id,project_id`, {
       method: "POST",
       headers: { ...h, Prefer: "return=representation" },
       body: JSON.stringify({ workspace_id: member.workspace_id, created_by: user.id, title, project_id: project.id }),
     })
   ).json()) as { id: string; workspace_id: string; project_id: string }[];
-  return song;
+  return track;
 }
 
 /** Adds a track with no mix yet to an existing project of `email`'s workspace (test setup only). Returns its id. */
@@ -183,18 +183,18 @@ export async function adminAddTrack(email: string, projectId: string, title: str
   const [project] = (await (await fetch(`${url}/rest/v1/projects?select=workspace_id&id=eq.${projectId}`, { headers: h })).json()) as {
     workspace_id: string;
   }[];
-  const [song] = (await (
+  const [track] = (await (
     await fetch(`${url}/rest/v1/tracks?select=id`, {
       method: "POST",
       headers: { ...h, Prefer: "return=representation" },
       body: JSON.stringify({ workspace_id: project.workspace_id, created_by: user.id, title, project_id: projectId }),
     })
   ).json()) as { id: string }[];
-  return song.id;
+  return track.id;
 }
 
-/** Every song of a project with its position, in track order (admin view; test assertions only). */
-export async function adminProjectSongs(projectId: string) {
+/** Every track of a project with its position, in track order (admin view; test assertions only). */
+export async function adminProjectTracks(projectId: string) {
   const { url, key } = localAdmin();
   const res = await fetch(`${url}/rest/v1/tracks?select=id,title,position&project_id=eq.${projectId}&order=position,created_at`, {
     headers: { apikey: key, Authorization: `Bearer ${key}` },
@@ -202,8 +202,8 @@ export async function adminProjectSongs(projectId: string) {
   return (await res.json()) as { id: string; title: string; position: number }[];
 }
 
-/** Number of songs with this exact title (admin view). */
-export async function adminCountSongs(title: string) {
+/** Number of tracks with this exact title (admin view). */
+export async function adminCountTracks(title: string) {
   const { url, key } = localAdmin();
   const rows = (await (
     await fetch(`${url}/rest/v1/tracks?select=id&title=eq.${encodeURIComponent(title)}`, {
@@ -285,10 +285,10 @@ export async function adminActiveLinkCount(projectId: string) {
   return ((await res.json()) as unknown[]).length;
 }
 
-/** The stored duration, peaks, loudness and loudness stats of a song's v1 mix (admin view; test assertions only). */
-export async function adminMixWaveform(songId: string) {
+/** The stored duration, peaks, loudness and loudness stats of a track's v1 mix (admin view; test assertions only). */
+export async function adminVersionWaveform(trackId: string) {
   const { url, key } = localAdmin();
-  const res = await fetch(`${url}/rest/v1/versions?select=duration_ms,peaks,loudness,integrated_lufs,sample_peak_dbfs&track_id=eq.${songId}`, {
+  const res = await fetch(`${url}/rest/v1/versions?select=duration_ms,peaks,loudness,integrated_lufs,sample_peak_dbfs&track_id=eq.${trackId}`, {
     headers: { apikey: key, Authorization: `Bearer ${key}` },
   });
   const [row] = (await res.json()) as {
@@ -301,29 +301,29 @@ export async function adminMixWaveform(songId: string) {
   return row;
 }
 
-/** The stored SHA-256 of each of a song's versions, oldest first (admin view; test assertions only, #170). */
-export async function adminMixSha256(songId: string) {
+/** The stored SHA-256 of each of a track's versions, oldest first (admin view; test assertions only, #170). */
+export async function adminVersionSha256(trackId: string) {
   const { url, key } = localAdmin();
-  const res = await fetch(`${url}/rest/v1/versions?select=version_number,sha256&track_id=eq.${songId}&order=version_number`, {
+  const res = await fetch(`${url}/rest/v1/versions?select=version_number,sha256&track_id=eq.${trackId}&order=version_number`, {
     headers: { apikey: key, Authorization: `Bearer ${key}` },
   });
   return (await res.json()) as { version_number: number; sha256: string | null }[];
 }
 
 /**
- * Adds the next version of a song as `email`, as a concurrent upload would (test setup only). It goes through the
+ * Adds the next version of a track as `email`, as a concurrent upload would (test setup only). It goes through the
  * member's own session (a magic link minted and verified here), not the service role: the version-number trigger
- * checks membership with no bypass (#138). `n`, when given, must be the song's next number (a guard on the test).
+ * checks membership with no bypass (#138). `n`, when given, must be the track's next number (a guard on the test).
  */
-export async function adminAddVersion(email: string, songId: string, n?: number) {
+export async function adminAddVersion(email: string, trackId: string, n?: number) {
   const { url, key, anon } = localAdmin();
   const h = { apikey: key, Authorization: `Bearer ${key}`, "content-type": "application/json" };
-  const [song] = (await (await fetch(`${url}/rest/v1/tracks?select=next_version_number&id=eq.${songId}`, { headers: h })).json()) as {
+  const [track] = (await (await fetch(`${url}/rest/v1/tracks?select=next_version_number&id=eq.${trackId}`, { headers: h })).json()) as {
     next_version_number: number;
   }[];
-  if (!song) throw new Error(`no song ${songId}`);
-  const next = song.next_version_number;
-  if (n !== undefined && n !== next) throw new Error(`adminAddVersion: v${n} asked, but the song's next is v${next}`);
+  if (!track) throw new Error(`no track ${trackId}`);
+  const next = track.next_version_number;
+  if (n !== undefined && n !== next) throw new Error(`adminAddVersion: v${n} asked, but the track's next is v${next}`);
   const link = (await (
     await fetch(`${url}/auth/v1/admin/generate_link`, { method: "POST", headers: h, body: JSON.stringify({ type: "magiclink", email }) })
   ).json()) as { hashed_token?: string };
@@ -340,7 +340,7 @@ export async function adminAddVersion(email: string, songId: string, n?: number)
     method: "POST",
     headers: { apikey: anon, Authorization: `Bearer ${session.access_token}`, "content-type": "application/json" },
     body: JSON.stringify({
-      track_id: songId, version_number: next, object_key: `race/${songId}/v${next}-${crypto.randomUUID()}.wav`,
+      track_id: trackId, version_number: next, object_key: `race/${trackId}/v${next}-${crypto.randomUUID()}.wav`,
       original_filename: "concurrent.wav", name: "concurrent", mime_type: "audio/wav", size_bytes: 10,
     }),
   });
@@ -401,10 +401,10 @@ export async function adminDeleteUser(id: string) {
 }
 
 /** Every version's loudness numbers, oldest first (#91: what matchGains reads). */
-export async function adminMixLoudness(songId: string) {
+export async function adminVersionLoudness(trackId: string) {
   const { url, key } = localAdmin();
   const res = await fetch(
-    `${url}/rest/v1/versions?select=id,version_number,integrated_lufs,sample_peak_dbfs&track_id=eq.${songId}&order=version_number`,
+    `${url}/rest/v1/versions?select=id,version_number,integrated_lufs,sample_peak_dbfs&track_id=eq.${trackId}&order=version_number`,
     { headers: { apikey: key, Authorization: `Bearer ${key}` } },
   );
   return (await res.json()) as { id: string; version_number: number; integrated_lufs: number | null; sample_peak_dbfs: number | null }[];

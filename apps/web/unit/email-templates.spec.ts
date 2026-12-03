@@ -21,7 +21,7 @@ const c = (over: Partial<EmailComment> = {}): EmailComment => ({
   created_at: "2026-11-23T10:00:00Z",
   ...over,
 });
-const URL = "https://mixdown.example/songs/8c1e0000-0000-4000-8000-000000000000";
+const URL = "https://mixdown.example/projects/7a000000-0000-4000-8000-000000000000?track=8c1e0000-0000-4000-8000-000000000000";
 
 test("escapeHtml escapes every character that matters in text and attributes", () => {
   expect(escapeHtml(`<script>alert("x")</script> & 'y'`)).toBe("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &#39;y&#39;");
@@ -67,7 +67,7 @@ test("emailSubject: one comment names the author and time; several give the coun
   expect(emailSubject("Slow dissolve", [c({ author_name: "K.L." }), c()])).toBe("Slow dissolve: 2 new comments from K.L. and J.M.");
 });
 
-test("the email escapes client-written text everywhere and links only to the song page", () => {
+test("the email escapes client-written text everywhere and links only to the track page", () => {
   const evil = `<img src=x onerror=alert(1)> "quoted" & more`;
   const mail = renderClientCommentEmail(
     { track_title: `<b>Song</b>`, studio: `<i>Studio</i>`, comments: [c({ body: evil, author_name: `<script>x</script>` })] },
@@ -84,7 +84,7 @@ test("the email escapes client-written text everywhere and links only to the son
   expect(mail.text).toContain(evil);
 });
 
-test("the email has every comment (cut to 500), the song link and the footer, in both parts", () => {
+test("the email has every comment (cut to 500), the track link and the footer, in both parts", () => {
   const long = "x".repeat(600);
   const mail = renderClientCommentEmail(
     { track_title: "Slow dissolve", studio: "R.G. Studio", comments: [c(), c({ at_ms: null, body: long, created_at: "2026-11-23T09:00:00Z" })] },

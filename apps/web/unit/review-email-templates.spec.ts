@@ -67,12 +67,12 @@ test("a review email lists the verdicts in track order, each change request with
   expect(lines).toContain("Approved 1 of 4 tracks, requested changes on 1");
   expect(lines).toContain("J.M.'s note:");
   expect(mail.text.indexOf("01 Headlights v2 · Approved")).toBeLessThan(mail.text.indexOf("02 Overpass v3 · Changes requested"));
-  expect(lines).toContain(`2 open comments: ${URL}?song=71000000-0000-4000-8000-000000000002#comments`);
+  expect(lines).toContain(`2 open comments: ${URL}?track=71000000-0000-4000-8000-000000000002#comments`);
   expect(mail.html).toContain("2 open comments · ");
-  expect(mail.html).toContain(`href="${URL}?song=71000000-0000-4000-8000-000000000002#comments"`);
+  expect(mail.html).toContain(`href="${URL}?track=71000000-0000-4000-8000-000000000002#comments"`);
   expect(mail.html).toContain(">Open Overpass</a>");
   // An approval has no comment line.
-  expect(mail.text).not.toContain("?song=71000000-0000-4000-8000-000000000001");
+  expect(mail.text).not.toContain("?track=71000000-0000-4000-8000-000000000001");
   expect(mail.text).toContain(URL);
   expect(mail.html).toContain(`href="${URL}"`);
   expect(mail.text).toContain("member of R.G. Productions");
@@ -144,7 +144,7 @@ test("the all-approved email keeps the completing review's change requests (appr
   const mail = renderProjectApprovedEmail(group(review({ tracks, verdicts, track_count: 2 })), URL);
   expect(mail.text).toContain("J.M. also requested changes:");
   expect(mail.text).toContain("01 Headlights v2 · Changes requested");
-  expect(mail.text).toContain(`1 open comment: ${URL}?song=71000000-0000-4000-8000-000000000001#comments`);
+  expect(mail.text).toContain(`1 open comment: ${URL}?track=71000000-0000-4000-8000-000000000001#comments`);
   expect(mail.html).toContain("J.M. also requested changes");
   // Without change requests there's no such section.
   expect(renderProjectApprovedEmail(group(review({ tracks, verdicts: [v(2, "approve")] })), URL).text).not.toContain("also requested");
@@ -159,6 +159,6 @@ test("change request lines: none, one and many open comments (#292)", () => {
 });
 
 test("trackUrl selects the track on the project page and opens its comments", () => {
-  expect(trackUrl("https://x.test/projects/p", "s1")).toBe("https://x.test/projects/p?song=s1#comments");
-  expect(trackUrl("https://x.test/projects/p?a=1", "s 1")).toBe("https://x.test/projects/p?a=1&song=s%201#comments");
+  expect(trackUrl("https://x.test/projects/p", "s1")).toBe("https://x.test/projects/p?track=s1#comments");
+  expect(trackUrl("https://x.test/projects/p?a=1", "s 1")).toBe("https://x.test/projects/p?a=1&track=s%201#comments");
 });

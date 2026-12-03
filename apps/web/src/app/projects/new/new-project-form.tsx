@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, ErrorText, Field, Input, PageHeader, cx } from "@/components/ui";
-import { callAction, useUnloadWarning } from "@/components/mix-upload";
+import { callAction, useUnloadWarning } from "@/components/version-upload";
 import { DropFeedback, filesLabel, takeHandedOverFiles, useFileDrop } from "@/components/file-drop";
 import { StudioOnly } from "@/components/studio-only";
 import { createProject } from "../actions";
@@ -165,7 +165,7 @@ export function NewProjectForm() {
     // The queue makes the tracks still missing, in order (their positions come from the database), and uploads them.
     // Kept: cancelling one of their uploads leaves the track, as it always did for New project (#351).
     const r = await uploads.addTracks(c.projectId, c.tracks.slice(c.made.length), { keep: true });
-    c = { ...c, made: [...c.made, ...r.songIds] };
+    c = { ...c, made: [...c.made, ...r.trackIds] };
     setCreated(c);
     setSaving(false);
     if (r.error) return setError({ message: r.error, retryable: r.retryable });

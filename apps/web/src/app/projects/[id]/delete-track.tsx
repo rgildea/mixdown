@@ -3,7 +3,7 @@
 import { forwardRef, useId, useImperativeHandle, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button, ErrorText, Input } from "@/components/ui";
-import { DELETED_KEY, plural, titleConfirmed } from "@/lib/song-delete-rules";
+import { DELETED_KEY, plural, titleConfirmed } from "@/lib/track-delete-rules";
 import { deleteTrack } from "@/app/project-actions";
 
 export type DeleteTrackHandle = { open: () => void };
@@ -17,7 +17,7 @@ export type DeleteTrackHandle = { open: () => void };
 export const DeleteTrackDialog = forwardRef<
   DeleteTrackHandle,
   {
-    songId: string;
+    trackId: string;
     projectId: string;
     title: string;
     versionCount: number;
@@ -25,7 +25,7 @@ export const DeleteTrackDialog = forwardRef<
     /** Runs just before the delete: stops the track's upload, if one is running (#344). */
     beforeDelete?: () => void;
   }
->(function DeleteTrackDialog({ songId, projectId, title, versionCount, commentCount, beforeDelete }, ref) {
+>(function DeleteTrackDialog({ trackId, projectId, title, versionCount, commentCount, beforeDelete }, ref) {
   const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [typed, setTyped] = useState("");
@@ -51,12 +51,12 @@ export const DeleteTrackDialog = forwardRef<
     start(async () => {
       setError(null);
       beforeDelete?.();
-      const r = await deleteTrack({ songId }).catch(() => ({ ok: false as const, error: "Couldn't reach the server. Try again." }));
+      const r = await deleteTrack({ trackId }).catch(() => ({ ok: false as const, error: "Couldn't reach the server. Try again." }));
       if (!r.ok) return setError(r.error);
       try {
         sessionStorage.setItem(DELETED_KEY, JSON.stringify({ title: r.title, storageFailed: r.storageFailed }));
       } catch {}
-      // Drop the deleted track's ?song=: the page's alert remounts on the new track count and shows it.
+      // Drop the deleted track's ?track=: the page's alert remounts on the new track count and shows it.
       dialogRef.current?.close();
       router.replace(`/projects/${projectId}`);
     });

@@ -19,25 +19,25 @@ import {
   versionKeyPrefix,
 } from "../src/lib/version-rules";
 
-const song = { id: "5a000000-0000-0000-0000-00000000000a", workspace_id: "a0000000-0000-0000-0000-000000000001" };
+const track = { id: "5a000000-0000-0000-0000-00000000000a", workspace_id: "a0000000-0000-0000-0000-000000000001" };
 const uuid = "0f8fad5b-d9cb-469f-a165-70867728950e";
-const key = (n: string | number, ext = "wav", s = song) => `${s.workspace_id}/${s.id}/v${n}-${uuid}.${ext}`;
+const key = (n: string | number, ext = "wav", s = track) => `${s.workspace_id}/${s.id}/v${n}-${uuid}.${ext}`;
 
-test("the key prefix carries the workspace, the song and the real version number", () => {
-  expect(versionKeyPrefix(song, 3)).toBe(`${song.workspace_id}/${song.id}/v3-`);
-  expect(versionFromKey(versionKeyPrefix(song, 3) + `${uuid}.mp3`, song, "mp3")).toBe(3);
+test("the key prefix carries the workspace, the track and the real version number", () => {
+  expect(versionKeyPrefix(track, 3)).toBe(`${track.workspace_id}/${track.id}/v3-`);
+  expect(versionFromKey(versionKeyPrefix(track, 3) + `${uuid}.mp3`, track, "mp3")).toBe(3);
 });
 
 test("an AIFF version's playback copy sits beside it as .play.flac (#305, ADR 0021)", () => {
-  expect(playbackKeyFor(key(3, "aiff"), song)).toBe(`${song.workspace_id}/${song.id}/v3-${uuid}.play.flac`);
-  expect(playbackKeyFor(key(12, "aif"), song)).toBe(`${song.workspace_id}/${song.id}/v12-${uuid}.play.flac`);
-  // Only AIFF versions have one, and only for this song's keys.
-  for (const ext of ["wav", "flac", "mp3", "aac", "m4a", "play.flac"]) expect(playbackKeyFor(key(3, ext), song), ext).toBeNull();
-  const other = { ...song, id: "5a000000-0000-0000-0000-00000000000b" };
-  expect(playbackKeyFor(key(3, "aiff", other), song)).toBeNull();
-  expect(playbackKeyFor(key(3, "AIFF"), song)).toBeNull(); // keys are issued lower case
-  expect(playbackKeyFor(null, song)).toBeNull();
-  expect(versionFromKey(`${song.workspace_id}/${song.id}/v3-${uuid}.play.flac`, song, "flac")).toBeNull();
+  expect(playbackKeyFor(key(3, "aiff"), track)).toBe(`${track.workspace_id}/${track.id}/v3-${uuid}.play.flac`);
+  expect(playbackKeyFor(key(12, "aif"), track)).toBe(`${track.workspace_id}/${track.id}/v12-${uuid}.play.flac`);
+  // Only AIFF versions have one, and only for this track's keys.
+  for (const ext of ["wav", "flac", "mp3", "aac", "m4a", "play.flac"]) expect(playbackKeyFor(key(3, ext), track), ext).toBeNull();
+  const other = { ...track, id: "5a000000-0000-0000-0000-00000000000b" };
+  expect(playbackKeyFor(key(3, "aiff", other), track)).toBeNull();
+  expect(playbackKeyFor(key(3, "AIFF"), track)).toBeNull(); // keys are issued lower case
+  expect(playbackKeyFor(null, track)).toBeNull();
+  expect(versionFromKey(`${track.workspace_id}/${track.id}/v3-${uuid}.play.flac`, track, "flac")).toBeNull();
 });
 
 test("a version plays its playback copy when it has one, else its original (ADR 0021)", () => {
@@ -46,26 +46,26 @@ test("a version plays its playback copy when it has one, else its original (ADR 
   expect(playbackObjectKey({ object_key: "a.wav" })).toBe("a.wav");
 });
 
-test("a key this song could have been issued gives its version number", () => {
-  expect(versionFromKey(key(1), song, "wav")).toBe(1);
-  expect(versionFromKey(key(12), song, "wav")).toBe(12);
-  expect(versionFromKey(key(MAX_VERSION_NUMBER), song, "wav")).toBe(MAX_VERSION_NUMBER);
+test("a key this track could have been issued gives its version number", () => {
+  expect(versionFromKey(key(1), track, "wav")).toBe(1);
+  expect(versionFromKey(key(12), track, "wav")).toBe(12);
+  expect(versionFromKey(key(MAX_VERSION_NUMBER), track, "wav")).toBe(MAX_VERSION_NUMBER);
 });
 
 test("any other key is refused", () => {
-  const other = { id: "5b000000-0000-0000-0000-00000000000b", workspace_id: song.workspace_id };
-  const otherWs = { id: song.id, workspace_id: "b0000000-0000-0000-0000-000000000002" };
+  const other = { id: "5b000000-0000-0000-0000-00000000000b", workspace_id: track.workspace_id };
+  const otherWs = { id: track.id, workspace_id: "b0000000-0000-0000-0000-000000000002" };
   for (const k of [
-    key(1, "wav", other), // another song
+    key(1, "wav", other), // another track
     key(1, "wav", otherWs), // another workspace
     key(1, "mp3"), // another extension than the file's
     key(0), key("01"), key("1.5"), key(-1), key(""), key("x"), key(10000), // malformed or over the cap
     `${key(1)}.wav`, `../${key(1)}`, key(1).replace(uuid, "not-a-uuid"), key(1).toUpperCase(),
-    `${song.workspace_id}/${song.id}/v1-${uuid}.wav\n`,
+    `${track.workspace_id}/${track.id}/v1-${uuid}.wav\n`,
   ]) {
-    expect(versionFromKey(k, song, "wav"), k).toBeNull();
+    expect(versionFromKey(k, track, "wav"), k).toBeNull();
   }
-  for (const bad of [null, undefined, 1, {}, [key(1)]]) expect(versionFromKey(bad, song, "wav")).toBeNull();
+  for (const bad of [null, undefined, 1, {}, [key(1)]]) expect(versionFromKey(bad, track, "wav")).toBeNull();
 });
 
 // The version a page opens on (#87). E2E (versions.spec.ts) proves the pages use it.
@@ -91,7 +91,7 @@ test("a repeated ?v uses the first", () => {
   expect(pickVersion(three, [], null)).toEqual(v(3));
 });
 
-test("a song with no versions opens none", () => {
+test("a track with no versions opens none", () => {
   expect(pickVersion([], "1", null)).toBeNull();
   expect(pickVersion([], undefined, null)).toBeNull();
   expect(latestVersion([])).toBeNull();
@@ -144,7 +144,7 @@ test("reorderVersionsOutcome maps the database's answer to a message", () => {
   expect(reorderVersionsOutcome({})).toEqual({ ok: false, error: "Couldn't save the new order. Try again." });
 });
 
-// The current version (#90). E2E (versions.spec.ts) proves the pages and song list use it.
+// The current version (#90). E2E (versions.spec.ts) proves the pages and track list use it.
 test("the current version is the one the pointer names, whatever its number", () => {
   expect(currentVersion(three, "id-1")).toEqual(v(1));
   expect(currentVersion(three, "id-3")).toEqual(v(3));

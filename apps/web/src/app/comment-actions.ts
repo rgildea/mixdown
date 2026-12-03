@@ -27,16 +27,16 @@ export async function postComment(input: unknown): Promise<CommentResult> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("comments")
-    .insert({ track_id: c.songId, version_id: c.versionId, at_ms: c.atMs, body: c.body, author_name: c.authorName })
+    .insert({ track_id: c.trackId, version_id: c.versionId, at_ms: c.atMs, body: c.body, author_name: c.authorName })
     .select(COMMENT_COLUMNS)
     .single();
   if (error) {
-    // 42501: RLS refused (no access, or the link was revoked). 23503: the version isn't this song's.
+    // 42501: RLS refused (no access, or the link was revoked). 23503: the version isn't this track's.
     if (error.code === "42501" || error.code === "23503") {
       // Comments off for the link (#230): the client can still read the project, so say so rather than "ended".
-      const { data: song } = await supabase.from("tracks").select("project_id").eq("id", c.songId).maybeSingle();
-      const { data: link } = song
-        ? await supabase.rpc("review_link_settings", { p_project_id: song.project_id }).maybeSingle()
+      const { data: track } = await supabase.from("tracks").select("project_id").eq("id", c.trackId).maybeSingle();
+      const { data: link } = track
+        ? await supabase.rpc("review_link_settings", { p_project_id: track.project_id }).maybeSingle()
         : { data: null };
       if (link?.clients_can_comment === false) {
         return { ok: false, error: "Comments are off for this link. To ask for changes, use the note in your review." };

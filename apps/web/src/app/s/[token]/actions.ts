@@ -6,7 +6,7 @@ import { SHARE_TOKEN } from "@/lib/share-token";
 // Redeem a share link for the CURRENT session (ADR 0005). The anonymous sign-in happens in the
 // browser beforehand (open-button.tsx), so Supabase's per-IP anonymous limit counts each visitor's
 // own IP. This action never creates users, so it can't be used to burn that limit or create junk users.
-export async function redeemSharedMix(token: string): Promise<{ error: string } | { projectId: string }> {
+export async function redeemSharedVersion(token: string): Promise<{ error: string } | { projectId: string }> {
   if (typeof token !== "string" || !SHARE_TOKEN.test(token)) return { error: "This link isn't valid." };
 
   const supabase = await createClient();

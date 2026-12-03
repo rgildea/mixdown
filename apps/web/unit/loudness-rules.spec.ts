@@ -169,13 +169,13 @@ test("bars average ~400 ms of neighbours, so a one-slice dropout doesn't draw as
   expect(heights[50]).toBeLessThan(heights[40]);
 });
 
-test("slices longer than 400 ms (very long songs) are drawn on their own", () => {
+test("slices longer than 400 ms (very long tracks) are drawn on their own", () => {
   const loudness = Array(100).fill(-10);
   loudness[50] = -70;
   expect(barHeights(loudness, 100_000)[50]).toBe(0); // 1 s slices
 });
 
-test("silence inside a song stays at zero; empty input gives no bars", () => {
+test("silence inside a track stays at zero; empty input gives no bars", () => {
   const loudness = [...Array(20).fill(-70), ...Array(80).fill(-12)];
   const heights = barHeights(loudness, 10_000);
   expect(heights.slice(0, 15).every((h) => h === 0)).toBe(true);
@@ -359,7 +359,7 @@ test.describe("matchGains", () => {
     expect(matchGains([])).toEqual({ gains: null, match: null, unmeasured: [], silent: [] });
   });
 
-  test("one unmeasured version turns matching off for the whole song and is named", () => {
+  test("one unmeasured version turns matching off for the whole track and is named", () => {
     expect(matchGains([v(1, null, null), v(2, -9, -1), v(3, -10, -2)])).toEqual({ gains: null, match: null, unmeasured: [1], silent: [] });
     // Loudness without a peak can't be stored (CHECK) but counts as unmeasured.
     expect(matchGains([v(3, -9, null), v(1, null, null), v(2, -9, -1)])).toEqual({ gains: null, match: null, unmeasured: [1, 3], silent: [] });
@@ -374,7 +374,7 @@ test.describe("matchGains", () => {
     expect(matchGains([v(1, Number.NaN, -1), v(2, -9, -1)]).unmeasured).toEqual([1]);
   });
 
-  test("a one-version song with no measurement names it (the studio note shows nothing then: no matching to turn off)", () => {
+  test("a one-version track with no measurement names it (the studio note shows nothing then: no matching to turn off)", () => {
     expect(matchGains([v(1, null, null)])).toEqual({ gains: null, match: null, unmeasured: [1], silent: [] });
   });
 });

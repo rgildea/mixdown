@@ -15,7 +15,7 @@ export type CommentRow = {
   at_ms: number | null;
   body: string;
   author_name: string;
-  /** Set by the database, never from the name: the author is in the song's studio (ADR 0011, #69). */
+  /** Set by the database, never from the name: the author is in the track's studio (ADR 0011, #69). */
   author_is_studio: boolean;
   /** Who wrote it: decides who sees Edit (ADR 0013). Null once the author's account is deleted. */
   author_user_id: string | null;
@@ -41,7 +41,7 @@ export type Commenter = {
 /** What postComment and changeComment answer: the saved row, or a message to show the commenter. */
 export type CommentResult = { ok: true; comment: CommentRow } | { ok: false; error: string };
 
-export type NewComment = { songId: string; versionId: string; atMs: number | null; body: string; authorName: string };
+export type NewComment = { trackId: string; versionId: string; atMs: number | null; body: string; authorName: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -56,8 +56,8 @@ export function checkBody(body: unknown): { body: string } | { error: string } {
 /** Validates untrusted input (postComment's argument). Returns a trimmed copy, or an error message. */
 export function checkComment(input: unknown): NewComment | { error: string } {
   if (typeof input !== "object" || input === null) return { error: "Invalid comment." };
-  const { songId, versionId, atMs, body, authorName } = input as Record<string, unknown>;
-  if (typeof songId !== "string" || !UUID.test(songId) || typeof versionId !== "string" || !UUID.test(versionId)) {
+  const { trackId, versionId, atMs, body, authorName } = input as Record<string, unknown>;
+  if (typeof trackId !== "string" || !UUID.test(trackId) || typeof versionId !== "string" || !UUID.test(versionId)) {
     return { error: "Invalid comment." };
   }
   if (atMs !== null && (!Number.isSafeInteger(atMs) || (atMs as number) < 0 || (atMs as number) > MAX_DURATION_MS)) {
@@ -68,7 +68,7 @@ export function checkComment(input: unknown): NewComment | { error: string } {
   const name = typeof authorName === "string" ? authorName.trim() : "";
   if (name.length < 1) return { error: "Add your name so the engineer knows who's commenting." };
   if (name.length > MAX_NAME) return { error: `Keep your name under ${MAX_NAME} characters.` };
-  return { songId, versionId, atMs: atMs as number | null, body: text.body, authorName: name };
+  return { trackId, versionId, atMs: atMs as number | null, body: text.body, authorName: name };
 }
 
 /** What changeComment may do (ADR 0013). */

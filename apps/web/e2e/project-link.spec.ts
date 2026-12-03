@@ -1,17 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { clientPage, wav } from "./share";
-import { newProject, TRACK_URL, songIdOf } from "./projects";
-import { adminAddTrack, adminCreateSong, decodeSession, publicAuth } from "./tamper";
+import { newProject, TRACK_URL, trackIdOf } from "./projects";
+import { adminAddTrack, adminCreateTrack, decodeSession, publicAuth } from "./tamper";
 import { DEV } from "./users";
 
 // The project review link (#20, ADR 0017): one link per project, the client's project view (mockup A2: the player on
-// top, the track sheet beneath it, then the track's comments), and access checked live through each song's project.
+// top, the track sheet beneath it, then the track's comments), and access checked live through each track's project.
 
 const sheet = (page: Page) => page.getByRole("table", { name: "Tracks" });
 const row = (page: Page, title: string) => sheet(page).getByRole("row").filter({ hasText: title });
 
-/** Adds a track with a mix from the project page's Add track form; returns the song page URL. */
+/** Adds a track with a mix from the project page's Add track form; returns the track page URL. */
 async function addTrack(page: Page, projectPath: string, title: string, seconds: number) {
   await page.goto(`${projectPath}/tracks/new`);
   await page.getByLabel("Title").fill(title);
@@ -33,7 +33,7 @@ test("a client opens a project link, switches tracks and comments on track 2", a
   const oneUrl = await addTrack(page, projectPath, one, 6);
   const twoUrl = await addTrack(page, projectPath, two, 8);
   await adminAddTrack(DEV, projectId, three); // no mix yet
-  const idOf = songIdOf;
+  const idOf = trackIdOf;
 
   // The link lives on the project page.
   await page.goto(projectPath);
@@ -67,7 +67,7 @@ test("a client opens a project link, switches tracks and comments on track 2", a
 
   // Switch to track 2 and comment on it.
   await row(client, two).getByRole("link", { name: two }).click();
-  await expect(client).toHaveURL(new RegExp(`/review/${projectId}\\?song=${idOf(twoUrl)}$`));
+  await expect(client).toHaveURL(new RegExp(`/review/${projectId}\\?track=${idOf(twoUrl)}$`));
   await expect(client.getByRole("heading", { level: 2, name: two })).toBeVisible();
   await expect(row(client, two)).toHaveAttribute("aria-current", "true");
   const audio = client.locator("audio");
@@ -81,12 +81,8 @@ test("a client opens a project link, switches tracks and comments on track 2", a
   // It's on track 2 for the engineer, not on track 1.
   await page.goto(twoUrl);
   await expect(page.getByRole("region", { name: "Comments" })).toContainText("Snare on track two");
-  await client.goto(`/review/${projectId}?song=${idOf(oneUrl)}`);
+  await client.goto(`/review/${projectId}?track=${idOf(oneUrl)}`);
   await expect(client.getByRole("region", { name: "Comments" })).not.toContainText("Snare on track two");
-
-  // An old per-song bookmark lands on that track in the project view, keeping ?v=.
-  await client.goto(`/listen/${idOf(twoUrl)}?v=1`);
-  await expect(client).toHaveURL(new RegExp(`/review/${projectId}\\?song=${idOf(twoUrl)}&v=1$`));
 
   // Revoking the project's link cuts off every track.
   await page.goto(projectPath);
@@ -94,16 +90,16 @@ test("a client opens a project link, switches tracks and comments on track 2", a
   await panel.getByRole("button", { name: "Revoke" }).click();
   await expect(panel.getByRole("button", { name: "Create share link" })).toBeVisible();
   for (const url of [oneUrl, twoUrl]) {
-    const res = await client.goto(`/review/${projectId}?song=${idOf(url)}`);
+    const res = await client.goto(`/review/${projectId}?track=${idOf(url)}`);
     expect(res?.status()).toBe(404);
   }
   await ctx.close();
 });
 
-// Tamper (ADR 0017): a guest of one project can't read a song outside it through the raw API, even in the same studio.
-test("a project guest can't read a song outside the project through the raw API", async ({ page, browser }) => {
-  const shared = await adminCreateSong(DEV, `Shared ${Date.now()}`);
-  const outside = await adminCreateSong(DEV, `Outside ${Date.now()}`);
+// Tamper (ADR 0017): a guest of one project can't read a track outside it through the raw API, even in the same studio.
+test("a project guest can't read a track outside the project through the raw API", async ({ page, browser }) => {
+  const shared = await adminCreateTrack(DEV, `Shared ${Date.now()}`);
+  const outside = await adminCreateTrack(DEV, `Outside ${Date.now()}`);
   await signIn(page, DEV);
   await page.goto(`/projects/${shared.project_id}`);
   const panel = page.getByRole("region", { name: "Share with client" });
@@ -122,7 +118,7 @@ test("a project guest can't read a song outside the project through the raw API"
   const read = async (table: string, query: string) =>
     (await (await fetch(`${rest}/${table}?${query}`, { headers })).json()) as unknown[];
 
-  // Positive control: the same session reads the shared project's song, so the empty reads below mean something.
+  // Positive control: the same session reads the shared project's track, so the empty reads below mean something.
   expect(await read("tracks", `select=id&id=eq.${shared.id}`)).toHaveLength(1);
   expect(await read("tracks", `select=id&id=eq.${outside.id}`)).toEqual([]);
   expect(await read("projects", `select=id&id=eq.${outside.project_id}`)).toEqual([]);

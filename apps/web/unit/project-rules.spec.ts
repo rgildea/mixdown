@@ -90,7 +90,7 @@ test("deleteProjectOutcome: database error, no row, deleted with and without sto
   expect(deleteProjectOutcome({ row: { title: "A" }, error: false }, { ok: true })).toMatchObject({ storageFailed: false });
 });
 
-test("pickTrack: ?song=<id> opens that playable track, else the first playable one", () => {
+test("pickTrack: ?track=<id> opens that playable track, else the first playable one", () => {
   const t = [
     { id: "a", playable: false },
     { id: "b", playable: true },
@@ -111,7 +111,7 @@ test("pickTrack: ?song=<id> opens that playable track, else the first playable o
   expect(pickTrack([{ id: "a", playable: true }], undefined)).toBe(0);
 });
 
-test("pickStudioTrack: ?song=<id> selects any track of the project, even one with no mix yet", () => {
+test("pickStudioTrack: ?track=<id> selects any track of the project, even one with no mix yet", () => {
   const t = [
     { id: "a", playable: false },
     { id: "b", playable: true },
@@ -130,12 +130,12 @@ test("pickStudioTrack: ?song=<id> selects any track of the project, even one wit
 });
 
 test("trackHref: the project page with a track selected, keeping ?v and ?t", () => {
-  expect(trackHref("p", "s")).toBe("/projects/p?song=s");
-  expect(trackHref("p", "s", { v: 2 })).toBe("/projects/p?song=s&v=2");
-  expect(trackHref("p", "s", { t: "81" })).toBe("/projects/p?song=s&t=81");
-  expect(trackHref("p", "s", { v: "1", t: 5 })).toBe("/projects/p?song=s&v=1&t=5");
-  expect(trackHref("p", "s", { v: "", t: "" })).toBe("/projects/p?song=s"); // empty params dropped
-  expect(trackHref("p", "s", { v: "1&x=2" })).toBe("/projects/p?song=s&v=1%26x%3D2"); // encoded, never a new param
+  expect(trackHref("p", "s")).toBe("/projects/p?track=s");
+  expect(trackHref("p", "s", { v: 2 })).toBe("/projects/p?track=s&v=2");
+  expect(trackHref("p", "s", { t: "81" })).toBe("/projects/p?track=s&t=81");
+  expect(trackHref("p", "s", { v: "1", t: 5 })).toBe("/projects/p?track=s&v=1&t=5");
+  expect(trackHref("p", "s", { v: "", t: "" })).toBe("/projects/p?track=s"); // empty params dropped
+  expect(trackHref("p", "s", { v: "1&x=2" })).toBe("/projects/p?track=s&v=1%26x%3D2"); // encoded, never a new param
 });
 
 test("parseArchive: only a boolean archived (#136)", () => {
@@ -173,13 +173,13 @@ test("moveItem: moves one item, clamps out-of-range indexes, never mutates (#261
 test("parseTrackOrder: unique uuids only (#261)", () => {
   const a = "6a000000-0000-0000-0000-0000000000a1";
   const b = "6A000000-0000-0000-0000-0000000000A2";
-  expect(parseTrackOrder({ songIds: [a, b] })).toEqual({ ok: true, value: [a, b.toLowerCase()] });
-  expect(parseTrackOrder({ songIds: [] })).toEqual({ ok: true, value: [] });
-  expect(parseTrackOrder({ songIds: [a, a.toUpperCase()] }).ok).toBe(false);
-  expect(parseTrackOrder({ songIds: [a, "nope"] }).ok).toBe(false);
-  expect(parseTrackOrder({ songIds: [a, 1] }).ok).toBe(false);
-  expect(parseTrackOrder({ songIds: a }).ok).toBe(false);
-  expect(parseTrackOrder({ songIds: Array.from({ length: 501 }, (_, i) => `6a000000-0000-0000-0000-${String(i).padStart(12, "0")}`) }).ok).toBe(false);
+  expect(parseTrackOrder({ trackIds: [a, b] })).toEqual({ ok: true, value: [a, b.toLowerCase()] });
+  expect(parseTrackOrder({ trackIds: [] })).toEqual({ ok: true, value: [] });
+  expect(parseTrackOrder({ trackIds: [a, a.toUpperCase()] }).ok).toBe(false);
+  expect(parseTrackOrder({ trackIds: [a, "nope"] }).ok).toBe(false);
+  expect(parseTrackOrder({ trackIds: [a, 1] }).ok).toBe(false);
+  expect(parseTrackOrder({ trackIds: a }).ok).toBe(false);
+  expect(parseTrackOrder({ trackIds: Array.from({ length: 501 }, (_, i) => `6a000000-0000-0000-0000-${String(i).padStart(12, "0")}`) }).ok).toBe(false);
   expect(parseTrackOrder({}).ok).toBe(false);
   expect(parseTrackOrder([a]).ok).toBe(false);
   expect(parseTrackOrder(null).ok).toBe(false);

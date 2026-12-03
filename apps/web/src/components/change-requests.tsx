@@ -9,13 +9,13 @@ import { nameList, openComments } from "@/lib/review-rules";
  */
 export function ChangeRequests({
   projectId,
-  songId,
+  trackId,
   versionNumber,
   requests,
   open,
 }: {
   projectId: string;
-  songId: string;
+  trackId: string;
   versionNumber: number | null;
   requests: readonly { name: string; recorder?: string | null }[];
   /** Unresolved comments by anyone on the current version, as the server counted them. */
@@ -30,7 +30,7 @@ export function ChangeRequests({
         <>
           <span className="text-foreground">{names}</span> asked for changes in{" "}
           <Link
-            href={`${trackHref(projectId, songId)}#comments`}
+            href={`${trackHref(projectId, trackId)}#comments`}
             className="text-accent-text underline decoration-accent-line underline-offset-4"
           >
             {openComments(open)}

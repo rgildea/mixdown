@@ -1,4 +1,4 @@
-// Upload rules (ADR 0003), shared by the new-song form and the server. E2E (server-checks.spec.ts) proves
+// Upload rules (ADR 0003), shared by the new-track form and the server. E2E (server-checks.spec.ts) proves
 // the server enforces them; these cover the edge cases.
 import { expect, test } from "@playwright/test";
 import { ACCEPT_ATTR, checkUpload, formatBytes, MAX_COPY_BYTES, MAX_UPLOAD_BYTES, needsPlaybackCopy } from "../src/lib/upload-rules";

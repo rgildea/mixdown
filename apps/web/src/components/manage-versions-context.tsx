@@ -15,20 +15,20 @@ export function ManageVersionsProvider({ children }: { children: ReactNode }) {
   return <Context value={openers}>{children}</Context>;
 }
 
-/** `openManageVersions(songId)`, or null outside the studio's project page (the client's page has no dialog). */
-export function useOpenManageVersions(): ((songId: string) => void) | null {
+/** `openManageVersions(trackId)`, or null outside the studio's project page (the client's page has no dialog). */
+export function useOpenManageVersions(): ((trackId: string) => void) | null {
   const openers = useContext(Context);
-  return openers && ((songId: string) => openers.get(songId)?.());
+  return openers && ((trackId: string) => openers.get(trackId)?.());
 }
 
-/** Registers a track's dialog, so `openManageVersions(songId)` opens it. */
-export function useManageVersionsOpener(songId: string, open: () => void) {
+/** Registers a track's dialog, so `openManageVersions(trackId)` opens it. */
+export function useManageVersionsOpener(trackId: string, open: () => void) {
   const openers = useContext(Context);
   useEffect(() => {
     if (!openers) return;
-    openers.set(songId, open);
+    openers.set(trackId, open);
     return () => {
-      if (openers.get(songId) === open) openers.delete(songId);
+      if (openers.get(trackId) === open) openers.delete(trackId);
     };
-  }, [openers, songId, open]);
+  }, [openers, trackId, open]);
 }

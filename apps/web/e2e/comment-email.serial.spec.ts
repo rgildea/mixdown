@@ -2,11 +2,11 @@ import { expect, test } from "@playwright/test";
 import { clientPage, engineerShares } from "./share";
 import { adminSql } from "./tamper";
 import { DEV } from "./users";
-import { songIdOf } from "./projects";
+import { projectPathOf, trackIdOf } from "./projects";
 
 // Email the studio when a client comments (ADR 0014, #116), end to end against Mailpit. Serial: it drains the whole
 // outbox and clears the send log, so no other test may be posting comments meanwhile. The 10-minute window is
-// skipped by backdating this song's rows; locally pg_cron never calls the drain (no email_drain_url), so the test
+// skipped by backdating this track's rows; locally pg_cron never calls the drain (no email_drain_url), so the test
 // calls it itself with the local key from .env.example.
 
 const MAILPIT = process.env.MAILPIT_URL ?? "http://127.0.0.1:55324";
@@ -21,11 +21,11 @@ async function mailTo(email: string, subjectHas: string): Promise<Message[]> {
 
 test("a client's comments reach the engineer as one email after the window", async ({ page, browser }) => {
   const title = `Mail ${Date.now()}`;
-  const { songUrl, sharePath } = await engineerShares(page, title);
-  const songId = songIdOf(songUrl);
+  const { trackUrl, sharePath } = await engineerShares(page, title);
+  const trackId = trackIdOf(trackUrl);
 
-  // Nothing else in the outbox may go out in this test (other songs' rows from earlier runs).
-  adminSql(`update private.email_outbox set sent_at = now(), last_error = 'e2e' where sent_at is null and track_id is distinct from '${songId}';
+  // Nothing else in the outbox may go out in this test (other tracks' rows from earlier runs).
+  adminSql(`update private.email_outbox set sent_at = now(), last_error = 'e2e' where sent_at is null and track_id is distinct from '${trackId}';
             delete from private.email_sends;`);
 
   // A studio comment adds nothing.
@@ -36,7 +36,7 @@ test("a client's comments reach the engineer as one email after the window", asy
   await page.getByLabel("Comment", { exact: true }).fill("Studio note");
   await page.getByRole("button", { name: "Post comment" }).click();
   await expect(page.getByText("Studio note")).toBeVisible();
-  expect(adminSql(`select count(*) from private.email_outbox where track_id = '${songId}'`)).toBe("0");
+  expect(adminSql(`select count(*) from private.email_outbox where track_id = '${trackId}'`)).toBe("0");
 
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
@@ -55,7 +55,7 @@ test("a client's comments reach the engineer as one email after the window", asy
   await post(1, "Vocal a touch loud");
   await post(4, `Try <b>this</b> & "that"`);
   await post(null, "Love it overall");
-  expect(adminSql(`select count(*) from private.email_outbox where track_id = '${songId}' and sent_at is null`)).toBe("3");
+  expect(adminSql(`select count(*) from private.email_outbox where track_id = '${trackId}' and sent_at is null`)).toBe("3");
 
   // Inside the window: a drain sends nothing.
   const drain = (key?: string) =>
@@ -65,11 +65,11 @@ test("a client's comments reach the engineer as one email after the window", asy
   expect(await mailTo(DEV, title)).toHaveLength(0);
 
   // Past the window. A missing or wrong key: 401, and nothing is sent.
-  adminSql(`update private.email_outbox set created_at = now() - interval '11 minutes' where track_id = '${songId}'`);
+  adminSql(`update private.email_outbox set created_at = now() - interval '11 minutes' where track_id = '${trackId}'`);
   expect((await drain()).status()).toBe(401);
   expect((await drain("wrong-key")).status()).toBe(401);
   await page.waitForTimeout(1_000);
-  expect(adminSql(`select count(*) from private.email_outbox where track_id = '${songId}' and sent_at is null`)).toBe("3");
+  expect(adminSql(`select count(*) from private.email_outbox where track_id = '${trackId}' and sent_at is null`)).toBe("3");
   expect(await mailTo(DEV, title)).toHaveLength(0);
 
   // The right key: one email with all three.
@@ -80,13 +80,13 @@ test("a client's comments reach the engineer as one email after the window", asy
   expect(mail.Text).toContain("v1 · Whole mix · C.S.");
   expect(mail.Text).toContain("v1 · 0:01 · C.S.");
   expect(mail.Text).toContain("v1 · 0:04 · C.S.");
-  expect(mail.Text).toContain(`/songs/${songId}`);
+  expect(mail.Text).toContain(`${projectPathOf(trackUrl)}?track=${trackId}`); // the track on its project page (#417)
   expect(mail.HTML).toContain("Try &lt;b&gt;this&lt;/b&gt; &amp; &quot;that&quot;");
   expect(mail.HTML).not.toContain("<b>this</b>");
-  // No share link, no audio URL: a forwarded email can't open the song without signing in.
+  // No share link, no audio URL: a forwarded email can't open the track without signing in.
   for (const body of [mail.Text, mail.HTML]) {
     expect(body).not.toMatch(/\/s\/|\/listen\/|\/review\/|X-Amz-|127\.0\.0\.1:55340|r2\.cloudflarestorage/);
   }
-  expect(adminSql(`select count(*) from private.email_outbox where track_id = '${songId}' and sent_at is null`)).toBe("0");
+  expect(adminSql(`select count(*) from private.email_outbox where track_id = '${trackId}' and sent_at is null`)).toBe("0");
   await ctx.close();
 });

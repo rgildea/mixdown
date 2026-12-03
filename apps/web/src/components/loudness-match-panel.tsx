@@ -5,7 +5,7 @@ import { formatGainDb, formatLevel, type Match } from "@/lib/loudness-rules";
 type Row = { id: string; version_number: number; name: string; integrated_lufs?: number | null; sample_peak_dbfs?: number | null };
 
 /**
- * What loudness matching does on this song (#310, mockup 310-a): the target and what set it, then each version's
+ * What loudness matching does on this track (#310, mockup 310-a): the target and what set it, then each version's
  * LUFS-I, sample peak and gain with its reason, newest first, the one playing in amber. Everything it says comes from
  * `matchGains`, so the words can't drift from the gains the player applies. Clients see it too, numbers included.
  *

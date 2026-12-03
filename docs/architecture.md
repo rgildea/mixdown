@@ -51,17 +51,17 @@ Three rules hold it together:
 |---|---|---|
 | **1. Audio pipeline** | Pure code that reads files: checks the content matches the extension, parses PCM (WAV/AIFF), reads tags, measures peaks and loudness, hashes, writes the AIFF's FLAC copy in a Worker. No React, all unit-tested. | `lib/audio-content.ts`, `lib/pcm-format.ts`, `lib/audio-tags.ts`, `lib/scan-audio.ts`, `lib/loudness-rules.ts`, `lib/sha256.ts`, `lib/md5.ts`, `lib/flac-encoder.ts` (wraps libflac.js WASM in `public/vendor/`), `lib/playback-copy*.ts` |
 | **2. Upload** | The five ways to add audio (new project form, Add track form, drop on a project page, drop on a Projects row, new version of a track) all end the same way (#351, ADR 0022): check the files, make the tracks, then the one upload queue (`addTracks`, or `send` for a new version or Add track's one file). The queue lives in the `/projects` layout, so uploads keep running while you move between projects, the Projects page and the forms (#365): each upload remembers its project, with progress in the project's rows, on the Projects row and, on another project, in a header indicator with a panel. New project and Add track's several files open the project as their uploads start; Add track's one file shows its progress on the form while you stay, then opens the track. New project and Add track share their file list and checks (`useFileRows`, `checkFiles` in `components/track-file-list.tsx`). Only a drop on the Projects page (not on a row) hands its files to New project (`handOverFiles`). A link that leaves `/projects` (Profile, sign out) mid-upload, or the New project form while it creates the project, asks first with the browser's confirm (`useUnloadWarning`, #355). Several files go up to 3 at once (`startUploads`), and tracks made from a drop or from Add track's list can be cancelled and removed until their mix is in (Cancel all removes them with `deleteTracks`, up to 100 per call). New project's tracks are kept: their Cancel only stops the upload. | `components/mix-upload.tsx` (one upload, end to end), `app/projects/track-uploads.tsx` (the queue, in the `/projects` layout), `app/projects/upload-progress.tsx` (row bar, header indicator), `lib/upload-progress-rules.ts`, `app/projects/upload-actions.ts` (`createUploadUrl`, `finishUpload`), `app/projects/actions.ts`, `app/project-actions.ts` (`deleteTracks`), `components/track-file-list.tsx`, `components/file-drop.tsx`, `lib/upload-rules.ts`, `lib/drop-rules.ts`, `lib/track-file-rules.ts` |
-| **3. Playback** | One player card per project page. The deck keeps one `<audio>` per version heard so switching is seamless, and loudness matching sets each version's gain. | `components/mix-card.tsx` → `mix-review.tsx` (player + comments) → `waveform-player.tsx`, `transport.tsx`, `version-switcher.tsx`; `components/playback-deck.ts` (no React) + `use-playback-deck.ts`; `use-loudness-match.ts`; `app/api/mixes/[versionId]/playback/route.ts` (fresh signed GET); `app/api/mixes/[versionId]/download/route.ts` (the current version's original as a file, `lib/download-rules.ts`) |
+| **3. Playback** | One player card per project page. The deck keeps one `<audio>` per version heard so switching is seamless, and loudness matching sets each version's gain. | `components/version-card.tsx` → `version-review.tsx` (player + comments) → `waveform-player.tsx`, `transport.tsx`, `version-switcher.tsx`; `components/playback-deck.ts` (no React) + `use-playback-deck.ts`; `use-loudness-match.ts`; `app/api/versions/[versionId]/playback/route.ts` (fresh signed GET); `app/api/versions/[versionId]/download/route.ts` (the current version's original as a file, `lib/download-rules.ts`) |
 | **4. Review and comments** | Timestamped comments on a version; the client submits a review over the whole project (Approve / Request changes per track); the studio sees status, open comments and can record a review for the client. | `components/mix-review.tsx` (composer), `comment-list.tsx` (This version / All versions / Open, #102), `comment-item.tsx`; `app/review/[projectId]/review-sheet.tsx` (client); `app/projects/[id]/studio-sheet.tsx`, `record-review.tsx`, `manage-versions.tsx` (studio); the approval record (#235): `components/approval-record.tsx` at `app/projects/[id]/record/` (studio) and `app/review/[projectId]/record/` (client); `app/comment-actions.ts`, `app/version-actions.ts`, `app/review-actions.ts`; `lib/comment-rules.ts`, `lib/review-rules.ts` |
 | **5. Access, database rules and email** | Invite-only accounts, workspaces, share links that give an anonymous client a live grant, and all the triggers. Email is queued by the database and sent by the app. | `supabase/migrations/`, [database.md](database.md); `lib/auth.ts`, `lib/workspace.ts`, `lib/supabase/*`, `proxy.ts`; `app/s/[token]/` (redeem a link); `app/api/email/drain/route.ts`, `lib/email.ts`, `lib/email-templates.ts`; `app/unsubscribe/[token]/`, `app/api/unsubscribe/[token]/` (a client's new-version emails, #262); `lib/r2.ts` (the only file that reads R2 keys) |
 
 The two screens that matter are built from the same parts:
 
-- **Studio:** `app/projects/[id]/page.tsx` (the hub; imports ~30 modules) = `MixCard` + `StudioSheet` + `ProjectDrop`
+- **Studio:** `app/projects/[id]/page.tsx` (the hub; imports ~30 modules) = `VersionCard` + `StudioSheet` + `ProjectDrop`
   + `RecordReview`, inside the `/projects` layout (`app/projects/layout.tsx`), which holds `TrackUploads` and the header.
-- **Client:** `app/review/[projectId]/page.tsx` = `MixCard` + `ReviewSheet`.
+- **Client:** `app/review/[projectId]/page.tsx` = `VersionCard` + `ReviewSheet`.
 
-Old URLs (`/songs/*`, `/listen/*`) only redirect to these.
+There are no other studio or client pages: the old `/songs/*` and `/listen/*` addresses were removed (#352, #417).
 
 ## How things move
 
@@ -71,8 +71,8 @@ Old URLs (`/songs/*`, `/listen/*`) only redirect to these.
   → triggers number it and make it current.
   [Diagram](database.md#uploading-a-version).
 - **Play:** the page signs GETs at render; `playback-deck` opens the version picked; after an hour the player asks
-  `/api/mixes/:id/playback` for a fresh URL. Loudness matching uses the numbers stored at upload (ADR 0010, #310).
-- **Download (#92):** the player's Download asks `/api/mixes/:id/download`, which reads the version through RLS, refuses
+  `/api/versions/:id/playback` for a fresh URL. Loudness matching uses the numbers stored at upload (ADR 0010, #310).
+- **Download (#92):** the player's Download asks `/api/versions/:id/download`, which reads the version through RLS, refuses
   any but the track's current version (409: a UX rule, since playback still signs any visible version's original), and
   signs a 5-minute GET for the original's `object_key` (never an AIFF's FLAC copy) with an `attachment` disposition
   naming the original file; the page then opens that URL.
@@ -120,7 +120,7 @@ download, the email drain and unsubscribe.
 
 **Opening Manage versions.** The dialogs sit on the project page outside the player and the sheet (which remount when
 the newest version is deleted). The track's ⋯ menu and the player's version picker open one with
-`openManageVersions(songId)` from a small context on the page (`components/manage-versions-context.tsx`).
+`openManageVersions(trackId)` from a small context on the page (`components/manage-versions-context.tsx`).
 
 ## The specialist parts, in plain words
 
@@ -204,7 +204,7 @@ on each push.
 | A file is refused at pick | `audio-content.ts` (content doesn't match the extension) or `upload-rules.ts` (type, size) | The file's real format, e.g. with `ffprobe` |
 | An AIFF won't finish ("making playback copy") | Console errors from `playback-copy.worker.ts` | `playback-copy.ts` checks; the libFLAC files in `public/vendor/` |
 | No waveform or loudness | `scan-audio.ts` returns null when the browser can't decode a file (by design) | The version row's peaks and loudness columns |
-| A track won't play | The message in the player: it names the cause (`playback-problem-rules.ts`) | `/api/mixes/:id/playback` in the network tab (404 = no access, 410 = file missing); the format on that browser |
+| A track won't play | The message in the player: it names the cause (`playback-problem-rules.ts`) | `/api/versions/:id/playback` in the network tab (404 = no access, 410 = file missing); the format on that browser |
 | Versions sound different loudness when matched | The loudness panel on the player shows the measured LUFS, the gain and the reason | `loudness-rules.ts`, `use-loudness-match.ts` |
 | Someone sees (or can't see) a project they shouldn't (or should) | RLS: the policy and helper for that table in the migrations | pgTAP tests for that table; for a client, is the link still live? |
 | A client's link says not found | The link was revoked or regenerated, or the token is wrong | `share_links` row, `redeem_share_link` |
@@ -216,28 +216,27 @@ on each push.
 
 ## Glossary
 
-The names changed as the product did, so code, database and screens don't always agree.
-ADR 0024 (Accepted, #352) renames `songs` → `tracks` and `mix_versions` → `versions` everywhere in Sprint 10. The database
-has the new names (PR 1); code and URLs follow in PR 2.
+One word per concept on screen, in the database, in code and in URLs (ADR 0024, #352). Older migrations, ADRs, notes
+and closed issues keep the names of their time: the "Formerly" column reads them. Some screen copy still says "song" or
+"mix"; that's left for a design pass (epic #354 changes nothing users see).
 
-| On screen | In the database | In code and URLs | Meaning |
-|---|---|---|---|
-| Studio | `workspaces` | `workspace` | The engineer's account space; owns all data. Members are `workspace_members`. Its `name` is the studio name clients see, null until the owner sets it on Profile (#80). |
-| Project | `projects` | `project` | A release or batch of songs for one client; has one review link. |
-| Track | `tracks` (formerly `songs`) | `song`, `songId`, `track` (newer UI code) | One song in a project. |
-| Version (v1, v2…) | `versions` (formerly `mix_versions`) | `version`, `mix`, `/api/mixes` | One uploaded file of a track. A track has a *current* version and maybe an *approved* one. |
-| Playback copy | `versions.playback_*` | `playbackObjectKey` | The FLAC made from an AIFF; the browser plays it instead of the AIFF. |
-| Review link | `share_links` | `share`, `/s/{token}` | What the studio sends the client. Redeeming it creates a `project_access` grant. |
-| Review | `review_submissions` + `review_actions` | `review` | One client submission with a verdict per track; actions also record withdrawals. |
-| Comment | `comments` | `comment` | Pinned to a version and a time; can be resolved. |
+| On screen | In the database | In code and URLs | Formerly | Meaning |
+|---|---|---|---|---|
+| Studio | `workspaces` | `workspace` | | The engineer's account space; owns all data. Members are `workspace_members`. Its `name` is the studio name clients see, null until the owner sets it on Profile (#80). |
+| Project | `projects` | `project` | | A release or batch of tracks for one client; has one review link. |
+| Track | `tracks` | `track`, `trackId`, `?track=` | `songs`, `song`, `songId`, `?song=`, `/songs/{id}` | One track in a project. |
+| Version (v1, v2…) | `versions` | `version`, `/api/versions` | `mix_versions`, `mix`, `/api/mixes`, `MixCard` | One uploaded file of a track. A track has a *current* version and maybe an *approved* one. |
+| Playback copy | `versions.playback_*` | `playbackObjectKey` | | The FLAC made from an AIFF; the browser plays it instead of the AIFF. |
+| Review link | `share_links` | `share`, `/s/{token}` | `/listen/{songId}` | What the studio sends the client. Redeeming it creates a `project_access` grant. |
+| Review | `review_submissions` + `review_actions` | `review` | | One client submission with a verdict per track; actions also record withdrawals. |
+| Comment | `comments` | `comment` | | Pinned to a version and a time; can be resolved. |
 
 ## Known hotspots
 
 Where the code is hardest to follow, as of 2026-12-01. Candidates for a later simplification pass, not bugs.
 
-- `components/mix-review.tsx` (~770 lines): player wiring and the composer in one component. The comment list moved
+- `components/version-review.tsx` (~770 lines): player wiring and the composer in one component. The comment list moved
   to `comment-list.tsx` (#102).
 - `components/playback-deck.ts` (~680), `app/review/[projectId]/review-sheet.tsx` (~640),
   and `app/projects/[id]/manage-versions.tsx` (~510). New project and Add track now share one queue and their file list
   (#351).
-- The track/song and version/mix name split (glossary). The database is renamed (#352 PR 1); code and URLs are next.

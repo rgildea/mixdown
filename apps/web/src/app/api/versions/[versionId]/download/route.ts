@@ -5,7 +5,7 @@ import { presignDownload } from "@/lib/r2";
 import { attachmentDisposition, NOT_CURRENT } from "@/lib/download-rules";
 import { currentVersion } from "@/lib/version-rules";
 
-// GET /api/mixes/:versionId/download (#92, mockup A): a short-lived signed GET that saves a version's original, exactly
+// GET /api/versions/:versionId/download (#92, mockup A): a short-lived signed GET that saves a version's original, exactly
 // as uploaded, under its original file name (RG, 2026-12-01). The key is the original's `object_key`, never an AIFF's
 // FLAC playback copy (ADR 0021). As for playback (ADR 0003), it is signed only after reading the version with the
 // user's own session: RLS decides (a studio member, or a client whose link is still active), and not visible, missing
@@ -19,14 +19,14 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const noStore = { "cache-control": "no-store" };
 const json = (body: { url: string } | { error: string }, status = 200) => Response.json(body, { status, headers: noStore });
 
-export async function GET(_request: NextRequest, ctx: RouteContext<"/api/mixes/[versionId]/download">) {
+export async function GET(_request: NextRequest, ctx: RouteContext<"/api/versions/[versionId]/download">) {
   const { versionId } = await ctx.params;
   if (!UUID.test(versionId)) return json({ error: "Not found." }, 404);
   const user = await getSessionUser();
   if (!user) return json({ error: "Your session ended. Reload the page." }, 401);
 
   const supabase = await createClient();
-  const { data: mix, error } = await supabase
+  const { data: version, error } = await supabase
     .from("versions")
     .select("id, track_id, object_key, original_filename")
     .eq("id", versionId)
@@ -35,19 +35,19 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/api/mixes/[
     console.error("GET download:", error.code, error.message);
     return json({ error: "Couldn't get the file. Try again." }, 500);
   }
-  if (!mix) return json({ error: "Not found." }, 404);
+  if (!version) return json({ error: "Not found." }, 404);
 
-  // The current version as the pages pick it: the one the song names, else the latest.
-  const { data: song, error: songError } = await supabase
+  // The current version as the pages pick it: the one the track names, else the latest.
+  const { data: track, error: trackError } = await supabase
     .from("tracks")
     .select("current_version_id, versions!versions_track_id_fkey (id, version_number)")
-    .eq("id", mix.track_id)
+    .eq("id", version.track_id)
     .maybeSingle();
-  if (songError || !song) {
-    if (songError) console.error("GET download song:", songError.code, songError.message);
+  if (trackError || !track) {
+    if (trackError) console.error("GET download track:", trackError.code, trackError.message);
     return json({ error: "Couldn't get the file. Try again." }, 500);
   }
-  if (currentVersion(song.versions, song.current_version_id)?.id !== mix.id) return json({ error: NOT_CURRENT }, 409);
+  if (currentVersion(track.versions, track.current_version_id)?.id !== version.id) return json({ error: NOT_CURRENT }, 409);
 
-  return json({ url: await presignDownload(mix.object_key, attachmentDisposition(mix.original_filename)) });
+  return json({ url: await presignDownload(version.object_key, attachmentDisposition(version.original_filename)) });
 }

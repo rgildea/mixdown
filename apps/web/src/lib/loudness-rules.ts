@@ -3,7 +3,7 @@
 //
 // Why loudness and not sample peaks: a limiter keeps a peak near 0 dBFS in almost every slice of a loud
 // master, so peak bars are a flat block. K-weighted loudness (ITU-R BS.1770, the measure behind LUFS)
-// still moves with the song's sections.
+// still moves with the track's sections.
 
 /** Stored per-slice loudness bounds (LUFS). −70 means silence (BS.1770's absolute gate). */
 export const LOUDNESS_MIN = -70;
@@ -203,7 +203,7 @@ function quantile(sorted: number[], q: number): number {
 /**
  * Bar heights (0–1) from stored per-slice loudness, for wavesurfer.
  * 1. Momentary loudness: the energy average of the slices within ~400 ms (the slice alone once slices
- *    are longer than that, i.e. songs over ~13 min).
+ *    are longer than that, i.e. tracks over ~13 min).
  * 2. A dB window anchored at the mix's own 99th percentile (full height) and reaching down by its spread
  *    (99th − 5th percentile), kept between 8 and 24 dB: a squashed master gets a narrow window so its
  *    sections show; the 8 dB minimum stops a steady quiet track's small wobble being stretched into noise.
@@ -249,7 +249,7 @@ export const MATCH_MAX_BOOST_DB = 12;
 
 type Measured = { id: string; version_number: number; integrated_lufs: number | null; sample_peak_dbfs: number | null };
 
-/** What matching does for one song (#310): the target, what set it, and each version's gain with its reason. */
+/** What matching does for one track (#310): the target, what set it, and each version's gain with its reason. */
 export type Match = {
   /** The level every version plays at, LUFS-I. */
   target: number;

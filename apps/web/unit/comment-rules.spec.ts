@@ -18,9 +18,9 @@ import {
 } from "../src/lib/comment-rules";
 import { MAX_DURATION_MS } from "../src/lib/waveform-rules";
 
-const SONG = "0b9a4c1e-2f3d-4e5a-8b6c-7d8e9f0a1b2c";
+const TRACK = "0b9a4c1e-2f3d-4e5a-8b6c-7d8e9f0a1b2c";
 const VERSION = "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
-const ok = { songId: SONG, versionId: VERSION, atMs: 83_000, body: "Vocal is buried here", authorName: "R.G." };
+const ok = { trackId: TRACK, versionId: VERSION, atMs: 83_000, body: "Vocal is buried here", authorName: "R.G." };
 
 test("a valid comment comes back trimmed", () => {
   expect(checkComment({ ...ok, body: "  Vocal is buried here \n", authorName: " R.G. " })).toEqual(ok);
@@ -38,11 +38,11 @@ test("timestamps must be whole milliseconds within the mix-length limit", () => 
   }
 });
 
-test("song and version ids must be UUIDs", () => {
-  for (const bad of [{ songId: "1" }, { versionId: "" }, { songId: `${SONG}x` }, { versionId: 42 }, { songId: undefined }]) {
+test("track and version ids must be UUIDs", () => {
+  for (const bad of [{ trackId: "1" }, { versionId: "" }, { trackId: `${TRACK}x` }, { versionId: 42 }, { trackId: undefined }]) {
     expect(checkComment({ ...ok, ...bad }), JSON.stringify(bad)).toEqual({ error: "Invalid comment." });
   }
-  expect(checkComment({ ...ok, songId: SONG.toUpperCase() })).not.toHaveProperty("error");
+  expect(checkComment({ ...ok, trackId: TRACK.toUpperCase() })).not.toHaveProperty("error");
 });
 
 test("non-objects are refused", () => {
@@ -129,9 +129,9 @@ test("checkCommentChange: edit needs a valid body; resolve and reopen need nothi
 });
 
 test("isUuid", () => {
-  expect(isUuid(SONG)).toBe(true);
-  expect(isUuid(SONG.toUpperCase())).toBe(true);
-  for (const bad of ["", "1", `${SONG}x`, SONG.slice(1)]) expect(isUuid(bad), bad).toBe(false);
+  expect(isUuid(TRACK)).toBe(true);
+  expect(isUuid(TRACK.toUpperCase())).toBe(true);
+  for (const bad of ["", "1", `${TRACK}x`, TRACK.slice(1)]) expect(isUuid(bad), bad).toBe(false);
 });
 
 const ME = "11111111-1111-4111-8111-111111111111";

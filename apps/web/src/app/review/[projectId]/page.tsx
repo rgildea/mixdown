@@ -3,8 +3,8 @@ import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
 import { presignPlayback } from "@/lib/r2";
-import { MixCard } from "@/components/mix-card";
-import { getCommenter, getCurrentVersionCommentCounts, getSongComments } from "@/lib/comments";
+import { VersionCard } from "@/components/version-card";
+import { getCommenter, getCurrentVersionCommentCounts, getTrackComments } from "@/lib/comments";
 import { EmptyState } from "@/components/ui";
 import { ClientPreviewLine, ReviewHeader } from "@/components/review-header";
 import { BetaFooter } from "@/components/terms-note";
@@ -34,7 +34,7 @@ export async function generateMetadata({ params }: PageProps<"/review/[projectId
 // never-granted all look the same (404).
 export default async function ReviewPage({ params, searchParams }: PageProps<"/review/[projectId]">) {
   const { projectId } = await params;
-  const { song: songParam, v } = await searchParams;
+  const { track: trackParam, v } = await searchParams;
   if (!isUuid(projectId)) notFound();
   const user = await getSessionUser();
   if (!user) notFound();
@@ -54,19 +54,19 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   const tracks = sortTracks(project.tracks);
   const open = pickTrack(
     tracks.map((t) => ({ id: t.id, playable: t.versions.length > 0 })),
-    songParam,
+    trackParam,
   );
-  const song = open === -1 ? null : tracks[open];
+  const track = open === -1 ? null : tracks[open];
   const album = tracks.length > 1;
   // The player's Previous / Next (#105): the nearest tracks with a mix, on an album.
   const near = neighbourTracks(tracks.map((t) => ({ playable: t.versions.length > 0 })), open);
-  const trackLink = (i: number | null) => (i === null ? null : { title: tracks[i].title, href: `/review/${project.id}?song=${tracks[i].id}` });
+  const trackLink = (i: number | null) => (i === null ? null : { title: tracks[i].title, href: `/review/${project.id}?track=${tracks[i].id}` });
 
   // Clients see every version (ADR 0003). `?v=N` opens that one (#87), else the current version the studio picked (#90).
-  const mix = song ? pickVersion(song.versions, v, song.current_version_id) : null;
-  const current = song ? currentVersion(song.versions, song.current_version_id) : null;
-  const audioUrl = mix ? await presignPlayback(playbackObjectKey(mix)) : null;
-  const comments = song && mix ? await getSongComments(song.id) : {};
+  const version = track ? pickVersion(track.versions, v, track.current_version_id) : null;
+  const current = track ? currentVersion(track.versions, track.current_version_id) : null;
+  const audioUrl = version ? await presignPlayback(playbackObjectKey(version)) : null;
+  const comments = track && version ? await getTrackComments(track.id) : {};
 
   const currentIds = tracks.flatMap((t) => (t.current_version_id ? [t.current_version_id] : []));
   const [reviewStatus, membership, commenter, counts, studio, linkSettings, emailStatus] = await Promise.all([
@@ -161,11 +161,11 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
         )}
 
         {/* The track's own heading on an album, or on a one-track project whose track has another name. */}
-        {song && (album || song.title !== project.title) && (
+        {track && (album || track.title !== project.title) && (
           <div className="flex items-baseline justify-between gap-4">
             <h2 className="text-heading font-semibold">
               {album && <span className="mr-2.5 font-mono font-medium text-subtle">{trackNumber(open)}</span>}
-              {song.title}
+              {track.title}
             </h2>
             {album && (
               <span className="shrink-0 text-sm text-subtle">
@@ -175,14 +175,14 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
           </div>
         )}
 
-        {song && mix && audioUrl ? (
-          <MixCard
+        {track && version && audioUrl ? (
+          <VersionCard
             // A new track starts a fresh player and composer.
-            key={song.id}
-            songId={song.id}
-            versions={song.versions}
-            initialVersionId={mix.id}
-            currentVersionId={current?.id ?? mix.id}
+            key={track.id}
+            trackId={track.id}
+            versions={track.versions}
+            initialVersionId={version.id}
+            currentVersionId={current?.id ?? version.id}
             canSetCurrent={false}
             audioUrl={audioUrl}
             comments={comments}
@@ -190,14 +190,14 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
             postVariant="secondary"
             commentsOff={commentsOff}
             between={sheet}
-            nowPlaying={{ title: song.title, artist: project.artist || project.title, album: project.title }}
+            nowPlaying={{ title: track.title, artist: project.artist || project.title, album: project.title }}
             tracks={album ? { prev: trackLink(near.prev), next: trackLink(near.next) } : undefined}
           />
         ) : (
           <>
             <EmptyState
               aria-label="Mix"
-              title={song ? "No mix has been uploaded for this track yet." : "No tracks have been shared yet."}
+              title={track ? "No mix has been uploaded for this track yet." : "No tracks have been shared yet."}
             />
             {sheet}
           </>

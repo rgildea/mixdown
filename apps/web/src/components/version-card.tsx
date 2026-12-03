@@ -1,4 +1,4 @@
-import { MixReview, type Mix } from "@/components/mix-review";
+import { VersionReview, type Version } from "@/components/version-review";
 import type { Commenter, CommentRow } from "@/lib/comment-rules";
 import { latestVersion } from "@/lib/version-rules";
 import { matchGains } from "@/lib/loudness-rules";
@@ -8,8 +8,8 @@ import type { TrackLink } from "@/components/transport";
  * The mix on the studio's project page (#246) and the client's project view (#20): the version picker (2+ versions, #87),
  * name, version, length, "Make current" for the studio (#90), the Match loudness switch (#91), the waveform player, and its timestamped comments (#46).
  */
-export function MixCard({
-  songId,
+export function VersionCard({
+  trackId,
   versions,
   initialVersionId,
   currentVersionId,
@@ -25,8 +25,8 @@ export function MixCard({
   nowPlaying,
   tracks,
 }: {
-  songId: string;
-  versions: Mix[];
+  trackId: string;
+  versions: Version[];
   initialVersionId: string;
   currentVersionId: string;
   canSetCurrent: boolean;
@@ -60,9 +60,9 @@ export function MixCard({
   return (
     // Keyed by the latest version: a new upload starts a fresh player and composer on it. Switching between
     // existing versions keeps the player (#87).
-    <MixReview
+    <VersionReview
       key={latestVersion(versions)?.id}
-      songId={songId}
+      trackId={trackId}
       // Only what the player shows: object keys stay on the server.
       versions={versions.map((v) => ({
         id: v.id,

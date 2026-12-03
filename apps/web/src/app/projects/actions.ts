@@ -45,7 +45,7 @@ export async function createProject(input: {
 }
 
 /** A new track at the end of a project of the user's own workspace (position comes from the database). */
-export async function createTrack(input: { projectId: string; title: string }): Promise<Result<{ songId: string }>> {
+export async function createTrack(input: { projectId: string; title: string }): Promise<Result<{ trackId: string }>> {
   const title = parseTitle(input?.title, "Track title");
   if (!title.ok) return fail(title.error);
   if (typeof input?.projectId !== "string" || !isUuid(input.projectId)) return fail("That project doesn't exist.");
@@ -62,5 +62,5 @@ export async function createTrack(input: { projectId: string; title: string }): 
     // 23503: no such project in this workspace (the composite FK).
     return error?.code === "23503" ? fail("That project doesn't exist.") : fail("Couldn't create the track. Try again.", true);
   }
-  return { ok: true, songId: data.id };
+  return { ok: true, trackId: data.id };
 }
