@@ -3,7 +3,8 @@
 //    /tmp/claude-0/audit/audio/ (low-tide, lanterns, glasshouse, northbound, slow-burn .mp3).
 // 2. Seed: copy audit-seed.spec.ts into apps/web/e2e/, run it alone (`npx playwright test e2e/audit-seed.spec.ts
 //    --project chromium --workers 1`) against `npm run dev`, then delete the copy. It writes session states and paths
-//    to /tmp/claude-0/audit/.
+//    to /tmp/claude-0/audit/. Never leave the copy in e2e/: it's slow (15 min timeout) and isn't a test.
+//    Then `node more-comments.mjs` adds J.M.'s four comments on Low Tide v3.
 // 3. `node shots.mjs <out-dir> 1` takes the before screenshots; `node mock.mjs <out-dir>` the mockups: the real pages,
 //    rearranged in the browser with a few injected styles that use the design system's tokens (no app code changes).
 // Paths are absolute to the cloud session that made them; change them to run elsewhere.

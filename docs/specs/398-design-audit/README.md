@@ -17,7 +17,7 @@
 
 The app ran locally (current `main`, after #352 PR 2) with realistic data made through the UI: a 5-track album
 "Paper Lanterns" (3, 2, 1, 1, 1 versions), a single "Slow Burn" with 2 versions, a 3-track project, a share link on
-each, a client (J.M.) who left 8 comments and submitted a review (2 approved, 2 changes requested, with a note), and a
+each, a client (J.M.) who left 9 comments and submitted a review (2 approved, 2 changes requested, with a note), and a
 studio reply. All names are made up. Every main screen was captured as the studio and as the client, at 1280 px
 desktop and iPhone 13 (390 px), in both themes: [`before/`](before/) has the dark set plus light for the two busiest
 pages; the full set (both themes) is in the project's Library under `398-design-audit/`. The scripts that made them are
@@ -244,7 +244,7 @@ to 2,110 px on a phone. The single goes from 1,630 px to 890 px ([before](before
 [after](mockups/A-single-desktop-dark.png)). About 2.5 days of stories in all, without #4. They could go into
 Sprint 11 with #226 (the player card's meta line is #226's and #405's, so it's left to them), or the sprint after.
 
-### Small fixes, no mockup needed
+### Small fixes (#466, a small mockup first)
 
 - **Single: don't repeat the title.** Show a single's status on the project's meta line and drop the track heading row
   when the track title equals the project title. Small.
