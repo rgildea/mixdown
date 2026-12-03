@@ -3,11 +3,11 @@ import { signIn } from "./mailpit";
 import { clientPage, wav } from "./share";
 import { newProject, TRACK_URL } from "./projects";
 import { adminAddVersion, adminCreateSong, captureAction, decodeSession, publicAuth, replayAction } from "./tamper";
-import { DEV } from "./users";
+import { DEV, DEV2 } from "./users";
 
 // Record a review on the client's behalf (#178, ADR 0020, mockup A): the studio records what the client said outside
 // Mixdown, it shows as "recorded by …" to the studio and "recorded by the studio" to the client, and the studio can
-// withdraw an approval at the client's request. The tamper test proves the server refuses a guest.
+// withdraw an approval at the client's request. The tamper test proves the server refuses a guest and another studio.
 
 const sheet = (page: Page) => page.getByRole("table", { name: "Tracks" });
 const studioRow = (page: Page, title: string) => sheet(page).getByRole("row", { name: title, exact: true });
@@ -98,7 +98,7 @@ test("the studio records a client's review, the client sees it, and the studio w
   await guest.ctx.close();
 });
 
-test("tamper: a guest with the link can't record a review for the client (raw API and Server Action)", async ({ page, browser }) => {
+test("tamper: a guest or another studio can't record a review for the client (raw API and Server Action)", async ({ page, browser }) => {
   const title = `Tamper record ${Date.now()}`;
   const shared = await adminCreateSong(DEV, title);
   await adminAddVersion(DEV, shared.id, 1);
@@ -134,17 +134,25 @@ test("tamper: a guest with the link can't record a review for the client (raw AP
   const asStudio = await record(decodeSession(await page.context().cookies())?.access_token);
   expect(((await asStudio.json()) as { code: string }).code).toBe("MX409");
 
-  // The same through the Server Action (#396): captured from the studio's dialog (never sent), replayed with the
-  // guest's session, then the studio's, for a made-up version.
+  // The same through the Server Action (#396): captured from the studio's dialog (never sent), then replayed.
   await page.getByRole("button", { name: "Record client review…" }).click();
-  await page.getByRole("group", { name: `Client's review of ${title}` }).getByRole("button", { name: "Approve", exact: true }).click();
-  await page.getByRole("button", { name: "Next" }).click();
+  const dialog = page.getByRole("dialog", { name: "Record a review for your client" });
+  await dialog.getByRole("group", { name: `Client's review of ${title}` }).getByRole("button", { name: "Approve", exact: true }).click();
+  await dialog.getByRole("button", { name: "Next" }).click();
   const confirm = page.getByRole("dialog", { name: "Record this review for your client?" });
   await confirm.getByLabel("Client's name").fill("J.M.");
   await confirm.getByLabel(/gave this review outside Mixdown/).check();
   const call = await captureAction(page, () => confirm.getByRole("button", { name: "Record review" }).click());
   const args = [shared.project_id, { verdicts: [{ songId: shared.id, versionId: crypto.randomUUID(), verdict: "approve" }], note: "", clientName: "J.M." }];
-  expect(await replayAction(ctx.request, call, args)).toEqual({ ok: false, error: "Sign in to record a review." });
+  // Another studio replays it with its own session: the action reaches record_review_for_client, which refuses.
+  const other = await browser.newPage();
+  await signIn(other, DEV2);
+  expect(await replayAction(other.request, call, args)).toEqual({ ok: false, error: "You can't record a review for this project." });
+  // Positive control: the studio's own session gets past the refusal (a made-up version is stale).
   expect(await replayAction(page.request, call, args)).toMatchObject({ ok: false, error: expect.stringContaining("new mix since you opened") });
+  // The guest's session never reaches the action: the proxy sends it from /projects/* to sign in.
+  const asGuestAction = await ctx.request.post(call.url, { headers: { "next-action": call.headers["next-action"] }, data: JSON.stringify(args), maxRedirects: 0 });
+  expect(asGuestAction.status()).toBe(307);
+  await other.close();
   await ctx.close();
 });
