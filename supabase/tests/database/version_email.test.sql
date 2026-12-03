@@ -23,7 +23,7 @@ insert into public.projects (id, workspace_id, created_by, title)
   cross join (values ('70000000-0000-0000-0000-000000000001', 'Night drive'), ('70000000-0000-0000-0000-000000000002', 'Day drive')) p(id, t)
   where user_id = 'a1111111-1111-1111-1111-111111111111' and role <> 'member';
 -- Position is assigned on insert: Headlights is 01, Overpass 02 (inserted second, listed in that order below anyway).
-insert into public.songs (id, workspace_id, created_by, title, project_id)
+insert into public.tracks (id, workspace_id, created_by, title, project_id)
   select s.id::uuid, p.workspace_id, p.created_by, s.t, s.pid::uuid
   from (values ('71000000-0000-0000-0000-00000000000a', 'Headlights', '70000000-0000-0000-0000-000000000001'),
                ('71000000-0000-0000-0000-00000000000b', 'Overpass',   '70000000-0000-0000-0000-000000000001'),
@@ -32,12 +32,12 @@ insert into public.songs (id, workspace_id, created_by, title, project_id)
 
 -- An upload, as finishUpload inserts it: the next version number, by `who` (the version-number trigger checks
 -- membership with no bypass, so the jwt names the uploader, #138).
-create function pg_temp.upload(song uuid, who uuid default 'a1111111-1111-1111-1111-111111111111') returns void
+create function pg_temp.upload(track uuid, who uuid default 'a1111111-1111-1111-1111-111111111111') returns void
 language plpgsql as $$
 begin
   perform set_config('request.jwt.claims', json_build_object('sub', who, 'role', 'authenticated')::text, true);
-  insert into public.mix_versions (song_id, version_number, object_key, original_filename, name, mime_type, size_bytes, created_by)
-  values (song, (select coalesce(max(version_number), 0) + 1 from public.mix_versions where song_id = song),
+  insert into public.versions (track_id, version_number, object_key, original_filename, name, mime_type, size_bytes, created_by)
+  values (track, (select coalesce(max(version_number), 0) + 1 from public.versions where track_id = track),
           'k/' || gen_random_uuid(), 'mix.wav', 'mix', 'audio/wav', 10, who);
   perform set_config('request.jwt.claims', '', true);
 end;
@@ -74,7 +74,7 @@ select set_config('request.jwt.claims', '', true);
 -- Alice uploaded Headlights v1 above.
 select is(pg_temp.rows(), array['gina@example.test'], 'a new version adds one row per other member: Gina, not Alice (the uploader) or Bob');
 select is((select array[o.version_id, o.project_id] from private.email_outbox o where o.kind = 'version_uploaded' and o.sent_at is null),
-          array[(select id from public.mix_versions where song_id = '71000000-0000-0000-0000-00000000000a'), '70000000-0000-0000-0000-000000000001'::uuid],
+          array[(select id from public.versions where track_id = '71000000-0000-0000-0000-00000000000a'), '70000000-0000-0000-0000-000000000001'::uuid],
           '…naming the version and its project');
 select pg_temp.upload('71000000-0000-0000-0000-00000000000b', 'a7777777-7777-7777-7777-777777777777');
 select is(pg_temp.rows(), array['A.L.', 'gina@example.test'], 'Gina''s upload adds a row for Alice, not for Gina');
@@ -132,8 +132,8 @@ select pg_temp.backdate(11);
 create temp table c2 as select pg_temp.claim() as res;
 select is((select pg_temp.names(res) from c2), array['Headlights v8'], 'two uploads to one track: the email names the newest');
 select is((select jsonb_array_length(res->0->'outbox_ids') from c2), 1, '…and the older version''s row is dropped, not sent');
-select is((select last_error from private.email_outbox o join public.mix_versions v on v.id = o.version_id
-           where v.song_id = '71000000-0000-0000-0000-00000000000a' and v.version_number = 7),
+select is((select last_error from private.email_outbox o join public.versions v on v.id = o.version_id
+           where v.track_id = '71000000-0000-0000-0000-00000000000a' and v.version_number = 7),
           'replaced by a newer version', '…saying why');
 select pg_temp.reset();
 
@@ -148,8 +148,8 @@ select pg_temp.reset();
 
 -- Making an older version current isn't a replacement: the email about the upload still goes (#90).
 select pg_temp.upload('71000000-0000-0000-0000-00000000000a');
-update public.songs set current_version_id =
-  (select id from public.mix_versions where song_id = '71000000-0000-0000-0000-00000000000a' and version_number = 1)
+update public.tracks set current_version_id =
+  (select id from public.versions where track_id = '71000000-0000-0000-0000-00000000000a' and version_number = 1)
   where id = '71000000-0000-0000-0000-00000000000a';
 select pg_temp.backdate(11);
 select is(pg_temp.names(pg_temp.claim()), array['Headlights v10'], 'making an older version current still emails about the new upload');
@@ -172,7 +172,7 @@ update public.projects set archived_at = now() where id = '70000000-0000-0000-00
 select pg_temp.backdate(11);
 select is(pg_temp.claim(), '[]'::jsonb, 'archiving the project before the email goes drops it');
 select is((select last_error from private.email_outbox where version_id =
-             (select id from public.mix_versions where song_id = '71000000-0000-0000-0000-00000000000a' order by version_number desc limit 1)),
+             (select id from public.versions where track_id = '71000000-0000-0000-0000-00000000000a' order by version_number desc limit 1)),
           'project archived', '…saying why');
 select pg_temp.upload('71000000-0000-0000-0000-00000000000b');
 select is(pg_temp.rows(), '{}'::text[], 'a version uploaded to an archived project emails nobody');

@@ -20,13 +20,13 @@ insert into public.projects (id, workspace_id, created_by, title)
   select '6b000000-0000-0000-0000-00000000000b', workspace_id, user_id, 'Bob Single'
   from public.workspace_members where user_id = 'b2222222-2222-2222-2222-222222222222';
 -- Three tracks in order A, B, C (the insert trigger appends: positions 1, 2, 3).
-insert into public.songs (id, workspace_id, created_by, title, project_id)
+insert into public.tracks (id, workspace_id, created_by, title, project_id)
   select '6a000000-0000-0000-0000-0000000000a1'::uuid, workspace_id, created_by, 'A', id from public.projects where id = '6a000000-0000-0000-0000-00000000000a';
-insert into public.songs (id, workspace_id, created_by, title, project_id)
+insert into public.tracks (id, workspace_id, created_by, title, project_id)
   select '6a000000-0000-0000-0000-0000000000a2'::uuid, workspace_id, created_by, 'B', id from public.projects where id = '6a000000-0000-0000-0000-00000000000a';
-insert into public.songs (id, workspace_id, created_by, title, project_id)
+insert into public.tracks (id, workspace_id, created_by, title, project_id)
   select '6a000000-0000-0000-0000-0000000000a3'::uuid, workspace_id, created_by, 'C', id from public.projects where id = '6a000000-0000-0000-0000-00000000000a';
-insert into public.songs (id, workspace_id, created_by, title, project_id)
+insert into public.tracks (id, workspace_id, created_by, title, project_id)
   select '6b000000-0000-0000-0000-0000000000b1'::uuid, workspace_id, created_by, 'X', id from public.projects where id = '6b000000-0000-0000-0000-00000000000b';
 insert into public.share_links (project_id, token, created_by) values
   ('6a000000-0000-0000-0000-00000000000a', 'tok-reorder-xxxxxxxxxxxxxxxxxxxxxxxxxxx', 'a1111111-1111-1111-1111-111111111111');
@@ -37,7 +37,7 @@ create function pg_temp.login_as(uid uuid) returns void language sql as $$
 $$;
 -- The project's titles in position order, read past RLS (as the test runner): a refused call alone proves nothing.
 create function pg_temp.running_order() returns text language sql security definer as $$
-  select string_agg(title, '' order by position, created_at) from public.songs
+  select string_agg(title, '' order by position, created_at) from public.tracks
   where project_id = '6a000000-0000-0000-0000-00000000000a';
 $$;
 
@@ -49,7 +49,7 @@ select lives_ok($$ select public.reorder_tracks('6a000000-0000-0000-0000-0000000
   array['6a000000-0000-0000-0000-0000000000a3', '6a000000-0000-0000-0000-0000000000a1', '6a000000-0000-0000-0000-0000000000a2']::uuid[]) $$,
   'a member reorders the tracks');
 select is(pg_temp.running_order(), 'CAB', 'the new order is saved');
-select is((select array_agg(position order by position) from public.songs where project_id = '6a000000-0000-0000-0000-00000000000a'),
+select is((select array_agg(position order by position) from public.tracks where project_id = '6a000000-0000-0000-0000-00000000000a'),
   array[1, 2, 3], 'positions are 1…n, no gaps');
 
 -- ---------- A stale or wrong list is refused and changes nothing ----------
@@ -73,7 +73,7 @@ select throws_ok($$ select public.reorder_tracks('6a000000-0000-0000-0000-000000
 select is(pg_temp.running_order(), 'CAB', '…and the order is unchanged');
 
 -- ---------- position has no column grant ----------
-select throws_ok($$ update public.songs set position = 9 where id = '6a000000-0000-0000-0000-0000000000a1' $$,
+select throws_ok($$ update public.tracks set position = 9 where id = '6a000000-0000-0000-0000-0000000000a1' $$,
   '42501', null, 'a member cannot write position directly');
 
 -- ---------- Nobody else can ----------
@@ -101,7 +101,7 @@ select is(pg_temp.running_order(), 'CAB', 'the refused calls changed nothing');
 
 -- ---------- A new track still appends after a reorder ----------
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
-insert into public.songs (workspace_id, created_by, title, project_id)
+insert into public.tracks (workspace_id, created_by, title, project_id)
   select workspace_id, 'a1111111-1111-1111-1111-111111111111', 'D', id from public.projects where id = '6a000000-0000-0000-0000-00000000000a';
 reset role;
 select is(pg_temp.running_order(), 'CABD', 'a new track goes to the end');

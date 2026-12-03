@@ -16,12 +16,12 @@ insert into public.projects (id, workspace_id, created_by, title)
   from public.workspace_members
   cross join (values ('70000000-0000-0000-0000-000000000001', 'Night drive'), ('70000000-0000-0000-0000-000000000002', 'Day drive')) s(id, t)
   where user_id = 'a1111111-1111-1111-1111-111111111111';
-insert into public.songs (id, workspace_id, created_by, title, project_id)
+insert into public.tracks (id, workspace_id, created_by, title, project_id)
   select s.id::uuid, p.workspace_id, p.created_by, s.t, p.id
   from (values ('71000000-0000-0000-0000-00000000000a', 'A'), ('71000000-0000-0000-0000-00000000000b', 'B')) s(id, t)
   cross join public.projects p where p.id = '70000000-0000-0000-0000-000000000001';
 select set_config('request.jwt.claims', json_build_object('sub', 'a1111111-1111-1111-1111-111111111111', 'role', 'authenticated')::text, true);
-insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, name, mime_type, size_bytes, created_by, sha256) values
+insert into public.versions (id, track_id, version_number, object_key, original_filename, name, mime_type, size_bytes, created_by, sha256) values
   ('72000000-0000-0000-0000-0000000000a1', '71000000-0000-0000-0000-00000000000a', 1, 'k/a1.wav', 'a.wav', 'a', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111', repeat('a', 64)),
   ('72000000-0000-0000-0000-0000000000b1', '71000000-0000-0000-0000-00000000000b', 1, 'k/b1.wav', 'b.wav', 'b', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111', null);
 select set_config('request.jwt.claims', '', true);
@@ -43,21 +43,21 @@ $$;
 -- J.M.'s approval of A, then withdraws it at the client's request.
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select public.submit_review('70000000-0000-0000-0000-000000000001', '[
-  {"song_id": "71000000-0000-0000-0000-00000000000a", "version_id": "72000000-0000-0000-0000-0000000000a1", "verdict": "approve"},
-  {"song_id": "71000000-0000-0000-0000-00000000000b", "version_id": "72000000-0000-0000-0000-0000000000b1", "verdict": "request_changes"}
+  {"track_id": "71000000-0000-0000-0000-00000000000a", "version_id": "72000000-0000-0000-0000-0000000000a1", "verdict": "approve"},
+  {"track_id": "71000000-0000-0000-0000-00000000000b", "version_id": "72000000-0000-0000-0000-0000000000b1", "verdict": "request_changes"}
 ]', 'Bass is muddy', 'D.K.');
 select public.withdraw_approval((select a.action_id from public.project_approval_record('70000000-0000-0000-0000-000000000001') a
   where a.action = 'approve'));
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 select public.record_review_for_client('70000000-0000-0000-0000-000000000001',
-  '[{"song_id": "71000000-0000-0000-0000-00000000000a", "version_id": "72000000-0000-0000-0000-0000000000a1", "verdict": "approve"}]',
+  '[{"track_id": "71000000-0000-0000-0000-00000000000a", "version_id": "72000000-0000-0000-0000-0000000000a1", "verdict": "approve"}]',
   'Said on the phone', 'J.M.', 'call');
 
 -- ---------- What the record holds (a guest's view) ----------
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select results_eq(
   $$ select s.title, r.version_number, r.action, r.display_name, r.recorder, r.withdrawn_by
-     from public.project_approval_record('70000000-0000-0000-0000-000000000001') r join public.songs s on s.id = r.song_id
+     from public.project_approval_record('70000000-0000-0000-0000-000000000001') r join public.tracks s on s.id = r.track_id
      order by r.created_at, s.title $$,
   $$ values ('A', 1, 'approve', 'D.K.', null::text, 'D.K.'),
             ('B', 1, 'request_changes', 'D.K.', null, null),
@@ -87,11 +87,11 @@ select is((select file_sha256 from public.project_approval_record('70000000-0000
 
 -- ---------- The withdrawn line (project_review_status.withdrawn) ----------
 select is((select withdrawn ->> 'name' from public.project_review_status('70000000-0000-0000-0000-000000000001')
-  where song_id = '71000000-0000-0000-0000-00000000000a'), 'D.K.', 'status names the withdrawn approval''s reviewer');
+  where track_id = '71000000-0000-0000-0000-00000000000a'), 'D.K.', 'status names the withdrawn approval''s reviewer');
 select is((select withdrawn from public.project_review_status('70000000-0000-0000-0000-000000000001')
-  where song_id = '71000000-0000-0000-0000-00000000000b'), null, 'a track with no withdrawn approval has none');
+  where track_id = '71000000-0000-0000-0000-00000000000b'), null, 'a track with no withdrawn approval has none');
 select is((select approved_by from public.project_review_status('70000000-0000-0000-0000-000000000001')
-  where song_id = '71000000-0000-0000-0000-00000000000a'), 'J.M.', 'the recorded approval still stands');
+  where track_id = '71000000-0000-0000-0000-00000000000a'), 'J.M.', 'the recorded approval still stands');
 
 -- The studio withdraws J.M.'s recorded approval: guests see "the studio", members the member's name.
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
@@ -105,10 +105,10 @@ select results_eq(
 select is((select count(*)::int from public.project_approval_record('70000000-0000-0000-0000-000000000001')
   where note = 'Bass is muddy'), 2, 'members see every overall note');
 select is((select withdrawn ->> 'name' from public.project_review_status('70000000-0000-0000-0000-000000000001')
-  where song_id = '71000000-0000-0000-0000-00000000000a'), 'J.M.', 'the line shows the latest withdrawn approval');
+  where track_id = '71000000-0000-0000-0000-00000000000a'), 'J.M.', 'the line shows the latest withdrawn approval');
 select ok((select (withdrawn ->> 'withdrawn_at')::timestamptz > (withdrawn ->> 'approved_at')::timestamptz
   from public.project_review_status('70000000-0000-0000-0000-000000000001')
-  where song_id = '71000000-0000-0000-0000-00000000000a'), 'the line has both times');
+  where track_id = '71000000-0000-0000-0000-00000000000a'), 'the line has both times');
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select is((select withdrawn_by from public.project_approval_record('70000000-0000-0000-0000-000000000001')
   where display_name = 'J.M.'), 'the studio', 'a guest never sees which member withdrew');
@@ -116,11 +116,11 @@ select is((select withdrawn_by from public.project_approval_record('70000000-000
 -- A new current version: the line belongs to the old one, so it goes; the record keeps every row.
 reset role;
 select set_config('request.jwt.claims', json_build_object('sub', 'a1111111-1111-1111-1111-111111111111', 'role', 'authenticated')::text, true);
-insert into public.mix_versions (id, song_id, version_number, object_key, original_filename, name, mime_type, size_bytes, created_by) values
+insert into public.versions (id, track_id, version_number, object_key, original_filename, name, mime_type, size_bytes, created_by) values
   ('72000000-0000-0000-0000-0000000000a2', '71000000-0000-0000-0000-00000000000a', 2, 'k/a2.wav', 'a.wav', 'a', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select is((select withdrawn from public.project_review_status('70000000-0000-0000-0000-000000000001')
-  where song_id = '71000000-0000-0000-0000-00000000000a'), null, 'a new current version has no withdrawn line');
+  where track_id = '71000000-0000-0000-0000-00000000000a'), null, 'a new current version has no withdrawn line');
 select is((select count(*)::int from public.project_approval_record('70000000-0000-0000-0000-000000000001')), 3,
   'the record keeps older versions'' actions');
 

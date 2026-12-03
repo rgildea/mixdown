@@ -7,48 +7,28 @@ export type Database = {
           Tables: {
             "comments": {
                   Row: {
-                    "at_ms": number | null,"author_is_studio": boolean,"author_name": string,"author_user_id": string | null,"body": string,"created_at": string,"edited_at": string | null,"id": string,"resolved_at": string | null,"resolved_by": string | null,"resolved_by_name": string | null,"song_id": string,"version_id": string
+                    "at_ms": number | null,"author_is_studio": boolean,"author_name": string,"author_user_id": string | null,"body": string,"created_at": string,"edited_at": string | null,"id": string,"resolved_at": string | null,"resolved_by": string | null,"resolved_by_name": string | null,"track_id": string,"version_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "at_ms"?: number | null,"author_is_studio"?: boolean,"author_name": string,"author_user_id"?: string | null,"body": string,"created_at"?: string,"edited_at"?: string | null,"id"?: string,"resolved_at"?: string | null,"resolved_by"?: string | null,"resolved_by_name"?: string | null,"song_id": string,"version_id": string
+                    "at_ms"?: number | null,"author_is_studio"?: boolean,"author_name": string,"author_user_id"?: string | null,"body": string,"created_at"?: string,"edited_at"?: string | null,"id"?: string,"resolved_at"?: string | null,"resolved_by"?: string | null,"resolved_by_name"?: string | null,"track_id": string,"version_id": string
                   }
                   Update: {
-                    "at_ms"?: number | null,"author_is_studio"?: boolean,"author_name"?: string,"author_user_id"?: string | null,"body"?: string,"created_at"?: string,"edited_at"?: string | null,"id"?: string,"resolved_at"?: string | null,"resolved_by"?: string | null,"resolved_by_name"?: string | null,"song_id"?: string,"version_id"?: string
+                    "at_ms"?: number | null,"author_is_studio"?: boolean,"author_name"?: string,"author_user_id"?: string | null,"body"?: string,"created_at"?: string,"edited_at"?: string | null,"id"?: string,"resolved_at"?: string | null,"resolved_by"?: string | null,"resolved_by_name"?: string | null,"track_id"?: string,"version_id"?: string
                   }
                   Relationships: [
                     {
-      foreignKeyName: "comments_song_id_fkey"
-      columns: ["song_id"]
+      foreignKeyName: "comments_track_id_fkey"
+      columns: ["track_id"]
 isOneToOne: false
-      referencedRelation: "songs"
+      referencedRelation: "tracks"
       referencedColumns: ["id"]
     },{
-      foreignKeyName: "comments_song_id_version_id_fkey"
-      columns: ["song_id","version_id"]
+      foreignKeyName: "comments_track_id_version_id_fkey"
+      columns: ["track_id","version_id"]
 isOneToOne: false
-      referencedRelation: "mix_versions"
-      referencedColumns: ["song_id","id"]
-    }
-                  ]
-                },"mix_versions": {
-                  Row: {
-                    "created_at": string,"created_by": string,"duration_ms": number | null,"id": string,"integrated_lufs": number | null,"loudness": (number)[] | null,"mime_type": string,"name": string,"object_key": string,"original_filename": string,"pcm_md5": string | null,"peaks": (number)[] | null,"playback_clipped_samples": number | null,"playback_kind": string | null,"playback_object_key": string | null,"playback_sha256": string | null,"playback_size_bytes": number | null,"position": number,"sample_peak_dbfs": number | null,"sha256": string | null,"size_bytes": number,"song_id": string,"source_bits": number | null,"source_sample_format": string | null,"version_number": number
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "created_at"?: string,"created_by"?: string,"duration_ms"?: number | null,"id"?: string,"integrated_lufs"?: number | null,"loudness"?: (number)[] | null,"mime_type": string,"name"?: string,"object_key": string,"original_filename": string,"pcm_md5"?: string | null,"peaks"?: (number)[] | null,"playback_clipped_samples"?: number | null,"playback_kind"?: string | null,"playback_object_key"?: string | null,"playback_sha256"?: string | null,"playback_size_bytes"?: number | null,"position"?: number,"sample_peak_dbfs"?: number | null,"sha256"?: string | null,"size_bytes": number,"song_id": string,"source_bits"?: number | null,"source_sample_format"?: string | null,"version_number"?: number
-                  }
-                  Update: {
-                    "created_at"?: string,"created_by"?: string,"duration_ms"?: number | null,"id"?: string,"integrated_lufs"?: number | null,"loudness"?: (number)[] | null,"mime_type"?: string,"name"?: string,"object_key"?: string,"original_filename"?: string,"pcm_md5"?: string | null,"peaks"?: (number)[] | null,"playback_clipped_samples"?: number | null,"playback_kind"?: string | null,"playback_object_key"?: string | null,"playback_sha256"?: string | null,"playback_size_bytes"?: number | null,"position"?: number,"sample_peak_dbfs"?: number | null,"sha256"?: string | null,"size_bytes"?: number,"song_id"?: string,"source_bits"?: number | null,"source_sample_format"?: string | null,"version_number"?: number
-                  }
-                  Relationships: [
-                    {
-      foreignKeyName: "mix_versions_song_id_fkey"
-      columns: ["song_id"]
-isOneToOne: false
-      referencedRelation: "songs"
-      referencedColumns: ["id"]
+      referencedRelation: "versions"
+      referencedColumns: ["track_id","id"]
     }
                   ]
                 },"profiles": {
@@ -133,34 +113,34 @@ isOneToOne: false
                   ]
                 },"review_actions": {
                   Row: {
-                    "action": string,"actor_id": string,"created_at": string,"display_name": string,"file_sha256": string | null,"id": string,"recorded_by": string | null,"song_id": string,"submission_id": string | null,"version_id": string,"withdraws_action_id": string | null
+                    "action": string,"actor_id": string,"created_at": string,"display_name": string,"file_sha256": string | null,"id": string,"recorded_by": string | null,"submission_id": string | null,"track_id": string,"version_id": string,"withdraws_action_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "action": string,"actor_id": string,"created_at"?: string,"display_name": string,"file_sha256"?: string | null,"id"?: string,"recorded_by"?: string | null,"song_id": string,"submission_id"?: string | null,"version_id": string,"withdraws_action_id"?: string | null
+                    "action": string,"actor_id": string,"created_at"?: string,"display_name": string,"file_sha256"?: string | null,"id"?: string,"recorded_by"?: string | null,"submission_id"?: string | null,"track_id": string,"version_id": string,"withdraws_action_id"?: string | null
                   }
                   Update: {
-                    "action"?: string,"actor_id"?: string,"created_at"?: string,"display_name"?: string,"file_sha256"?: string | null,"id"?: string,"recorded_by"?: string | null,"song_id"?: string,"submission_id"?: string | null,"version_id"?: string,"withdraws_action_id"?: string | null
+                    "action"?: string,"actor_id"?: string,"created_at"?: string,"display_name"?: string,"file_sha256"?: string | null,"id"?: string,"recorded_by"?: string | null,"submission_id"?: string | null,"track_id"?: string,"version_id"?: string,"withdraws_action_id"?: string | null
                   }
                   Relationships: [
                     {
-      foreignKeyName: "review_actions_song_id_fkey"
-      columns: ["song_id"]
-isOneToOne: false
-      referencedRelation: "songs"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "review_actions_song_id_version_id_fkey"
-      columns: ["song_id","version_id"]
-isOneToOne: false
-      referencedRelation: "mix_versions"
-      referencedColumns: ["song_id","id"]
-    },{
       foreignKeyName: "review_actions_submission_id_fkey"
       columns: ["submission_id"]
 isOneToOne: false
       referencedRelation: "review_submissions"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "review_actions_track_id_fkey"
+      columns: ["track_id"]
+isOneToOne: false
+      referencedRelation: "tracks"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "review_actions_track_id_version_id_fkey"
+      columns: ["track_id","version_id"]
+isOneToOne: false
+      referencedRelation: "versions"
+      referencedColumns: ["track_id","id"]
     },{
       foreignKeyName: "review_actions_withdraws_action_id_fkey"
       columns: ["withdraws_action_id"]
@@ -209,7 +189,7 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"songs": {
+                },"tracks": {
                   Row: {
                     "created_at": string,"created_by": string,"current_version_id": string | null,"id": string,"next_version_number": number,"position": number,"project_id": string,"title": string,"workspace_id": string
                   }
@@ -222,22 +202,42 @@ isOneToOne: false
                   }
                   Relationships: [
                     {
-      foreignKeyName: "songs_current_version_fkey"
+      foreignKeyName: "tracks_current_version_fkey"
       columns: ["id","current_version_id"]
 isOneToOne: false
-      referencedRelation: "mix_versions"
-      referencedColumns: ["song_id","id"]
+      referencedRelation: "versions"
+      referencedColumns: ["track_id","id"]
     },{
-      foreignKeyName: "songs_project_fkey"
+      foreignKeyName: "tracks_project_fkey"
       columns: ["project_id","workspace_id"]
 isOneToOne: false
       referencedRelation: "projects"
       referencedColumns: ["id","workspace_id"]
     },{
-      foreignKeyName: "songs_workspace_id_fkey"
+      foreignKeyName: "tracks_workspace_id_fkey"
       columns: ["workspace_id"]
 isOneToOne: false
       referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"versions": {
+                  Row: {
+                    "created_at": string,"created_by": string,"duration_ms": number | null,"id": string,"integrated_lufs": number | null,"loudness": (number)[] | null,"mime_type": string,"name": string,"object_key": string,"original_filename": string,"pcm_md5": string | null,"peaks": (number)[] | null,"playback_clipped_samples": number | null,"playback_kind": string | null,"playback_object_key": string | null,"playback_sha256": string | null,"playback_size_bytes": number | null,"position": number,"sample_peak_dbfs": number | null,"sha256": string | null,"size_bytes": number,"source_bits": number | null,"source_sample_format": string | null,"track_id": string,"version_number": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string,"duration_ms"?: number | null,"id"?: string,"integrated_lufs"?: number | null,"loudness"?: (number)[] | null,"mime_type": string,"name"?: string,"object_key": string,"original_filename": string,"pcm_md5"?: string | null,"peaks"?: (number)[] | null,"playback_clipped_samples"?: number | null,"playback_kind"?: string | null,"playback_object_key"?: string | null,"playback_sha256"?: string | null,"playback_size_bytes"?: number | null,"position"?: number,"sample_peak_dbfs"?: number | null,"sha256"?: string | null,"size_bytes": number,"source_bits"?: number | null,"source_sample_format"?: string | null,"track_id": string,"version_number"?: number
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string,"duration_ms"?: number | null,"id"?: string,"integrated_lufs"?: number | null,"loudness"?: (number)[] | null,"mime_type"?: string,"name"?: string,"object_key"?: string,"original_filename"?: string,"pcm_md5"?: string | null,"peaks"?: (number)[] | null,"playback_clipped_samples"?: number | null,"playback_kind"?: string | null,"playback_object_key"?: string | null,"playback_sha256"?: string | null,"playback_size_bytes"?: number | null,"position"?: number,"sample_peak_dbfs"?: number | null,"sha256"?: string | null,"size_bytes"?: number,"source_bits"?: number | null,"source_sample_format"?: string | null,"track_id"?: string,"version_number"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "versions_track_id_fkey"
+      columns: ["track_id"]
+isOneToOne: false
+      referencedRelation: "tracks"
       referencedColumns: ["id"]
     }
                   ]
@@ -294,7 +294,7 @@ isOneToOne: false
 "resolved_at": string | null,
 "resolved_by": string | null,
 "resolved_by_name": string | null,
-"song_id": string,
+"track_id": string,
 "version_id": string
             }
                           SetofOptions: {
@@ -319,7 +319,7 @@ isOneToOne: false
 "resolved_at": string | null,
 "resolved_by": string | null,
 "resolved_by_name": string | null,
-"song_id": string,
+"track_id": string,
 "version_id": string
             }
                           SetofOptions: {
@@ -345,12 +345,12 @@ isOneToOne: false
                            },
 "project_approval_record":
 { Args: { "p_project_id": string }; Returns: {
-              "action": string,"action_id": string,"created_at": string,"display_name": string,"file_sha256": string,"note": string,"recorder": string,"song_id": string,"version_number": number,"withdrawn_at": string,"withdrawn_by": string
+              "action": string,"action_id": string,"created_at": string,"display_name": string,"file_sha256": string,"note": string,"recorder": string,"track_id": string,"version_number": number,"withdrawn_at": string,"withdrawn_by": string
             }[]
                            },
 "project_review_status":
 { Args: { "p_project_id": string }; Returns: {
-              "also_approved": (string)[],"approved_by": string,"approved_recorder": string,"approved_version_number": number,"current_version_id": string,"current_version_number": number,"live_approvals": Json,"my_approval_id": string,"requested_by": (string)[],"requests": Json,"song_id": string,"withdrawn": Json
+              "also_approved": (string)[],"approved_by": string,"approved_recorder": string,"approved_version_number": number,"current_version_id": string,"current_version_number": number,"live_approvals": Json,"my_approval_id": string,"requested_by": (string)[],"requests": Json,"track_id": string,"withdrawn": Json
             }[]
                            },
 "project_studio_name":
@@ -378,7 +378,7 @@ isOneToOne: false
 "resolved_at": string | null,
 "resolved_by": string | null,
 "resolved_by_name": string | null,
-"song_id": string,
+"track_id": string,
 "version_id": string
             }
                           SetofOptions: {
@@ -388,10 +388,10 @@ isOneToOne: false
         isSetofReturn: false
       } },
 "reorder_tracks":
-{ Args: { "project_id": string,"song_ids": (string)[] }; Returns: undefined
+{ Args: { "project_id": string,"track_ids": (string)[] }; Returns: undefined
                            },
 "reorder_versions":
-{ Args: { "song_id": string,"version_ids": (string)[] }; Returns: undefined
+{ Args: { "track_id": string,"version_ids": (string)[] }; Returns: undefined
                            },
 "resolve_comment":
 { Args: { "comment_id": string }; Returns: {
@@ -406,7 +406,7 @@ isOneToOne: false
 "resolved_at": string | null,
 "resolved_by": string | null,
 "resolved_by_name": string | null,
-"song_id": string,
+"track_id": string,
 "version_id": string
             }
                           SetofOptions: {

@@ -50,7 +50,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const { data: project, error } = await supabase
     .from("projects")
     .select(
-      "id, title, artist, archived_at, project_studio_notes (client_name), songs!songs_project_fkey (id, title, position, created_at, current_version_id, next_version_number, mix_versions!mix_versions_song_id_fkey (id, version_number, position, name, object_key, playback_object_key, original_filename, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, mime_type, playback_kind, source_sample_format, source_bits, playback_clipped_samples, created_at, comments!comments_song_id_version_id_fkey (count), review_actions!review_actions_song_id_version_id_fkey (count)), comments!comments_song_id_fkey (count))",
+      "id, title, artist, archived_at, project_studio_notes (client_name), tracks!tracks_project_fkey (id, title, position, created_at, current_version_id, next_version_number, versions!versions_track_id_fkey (id, version_number, position, name, object_key, playback_object_key, original_filename, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, mime_type, playback_kind, source_sample_format, source_bits, playback_clipped_samples, created_at, comments!comments_track_id_version_id_fkey (count), review_actions!review_actions_track_id_version_id_fkey (count)), comments!comments_track_id_fkey (count))",
     )
     .eq("id", id)
     .eq("workspace_id", workspace.id)
@@ -58,7 +58,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   if (error) throw error;
   if (!project) notFound();
 
-  const tracks = sortTracks(project.songs);
+  const tracks = sortTracks(project.tracks);
   const clientName = project.project_studio_notes[0]?.client_name ?? null;
   // The project's active share link, if any (readable only by studio members, via RLS). #20: one link per project.
   const { data: link, error: linkError } = await supabase
@@ -101,7 +101,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     getReviewStatus(project.id),
     supabase
       .from("review_submissions")
-      .select("id, note, display_name, created_at, recorded_by, arrived_via, review_actions (song_id, action)", { count: "exact" })
+      .select("id, note, display_name, created_at, recorded_by, arrived_via, review_actions (track_id, action)", { count: "exact" })
       .eq("project_id", project.id)
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
@@ -110,11 +110,11 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   ]);
   if (submitted.error) throw submitted.error;
   const openOf = new Map(Object.entries(counts.open));
-  const statusOf = new Map(statusRows.map((r) => [r.song_id, trackStatus(r)]));
-  const requestsOf = new Map(statusRows.map((r) => [r.song_id, r.requests ?? []]));
-  const approvalsOf = new Map(statusRows.map((r) => [r.song_id, r.live_approvals ?? []]));
+  const statusOf = new Map(statusRows.map((r) => [r.track_id, trackStatus(r)]));
+  const requestsOf = new Map(statusRows.map((r) => [r.track_id, r.requests ?? []]));
+  const approvalsOf = new Map(statusRows.map((r) => [r.track_id, r.live_approvals ?? []]));
   // The latest withdrawn approval of each track's current version (#235), linking to its block on the approval record.
-  const rowOf = new Map(statusRows.map((r) => [r.song_id, r]));
+  const rowOf = new Map(statusRows.map((r) => [r.track_id, r]));
   const recordHref = `/projects/${project.id}/record`;
   const withdrawnOf = (t: (typeof tracks)[number]) => {
     const w = withdrawnLine(rowOf.get(t.id), t.current_version_id);
@@ -125,17 +125,17 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
 
   // The selected track (#246): `?song=<id>`, any track of this project, even one with no mix yet; else the first with one.
   const open = pickStudioTrack(
-    tracks.map((t) => ({ id: t.id, playable: t.mix_versions.length > 0 })),
+    tracks.map((t) => ({ id: t.id, playable: t.versions.length > 0 })),
     songParam,
   );
   const song = open === -1 ? null : tracks[open];
   const album = tracks.length > 1;
   // The player's Previous / Next (#105): the nearest tracks with a mix, on an album.
-  const near = neighbourTracks(tracks.map((t) => ({ playable: t.mix_versions.length > 0 })), open);
+  const near = neighbourTracks(tracks.map((t) => ({ playable: t.versions.length > 0 })), open);
   const trackLink = (i: number | null) => (i === null ? null : { title: tracks[i].title, href: trackHref(project.id, tracks[i].id) });
   // `?v=N` opens that version (#87), else the track's current version (#90).
-  const mix = song ? pickVersion(song.mix_versions, v, song.current_version_id) : null;
-  const current = song ? currentVersion(song.mix_versions, song.current_version_id) : null;
+  const mix = song ? pickVersion(song.versions, v, song.current_version_id) : null;
+  const current = song ? currentVersion(song.versions, song.current_version_id) : null;
   // A fresh 1-hour signed URL on every request (ADR 0003): reloading restores playback.
   const [audioUrl, songComments, user] = await Promise.all([
     mix ? presignPlayback(playbackObjectKey(mix)) : null,
@@ -144,7 +144,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   ]);
   // Tracks a recorded review can cover (#178): those with a current version.
   const recordable = tracks.flatMap((t) => {
-    const cur = currentVersion(t.mix_versions, t.current_version_id);
+    const cur = currentVersion(t.versions, t.current_version_id);
     return cur ? [{ id: t.id, title: t.title, versionId: cur.id, versionNumber: cur.version_number }] : [];
   });
   const myComments = counts.mine;
@@ -158,7 +158,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     : null;
   const reviews: ReviewNote[] = submitted.data.map((r) => {
     const titles = (action: string) =>
-      r.review_actions.filter((a) => a.action === action).map((a) => titleOf.get(a.song_id) ?? "a deleted track");
+      r.review_actions.filter((a) => a.action === action).map((a) => titleOf.get(a.track_id) ?? "a deleted track");
     return {
       id: r.id,
       note: r.note,
@@ -172,13 +172,13 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   });
   const actionsFor = (t: (typeof tracks)[number]): Omit<TrackActionsProps, "projectId" | "songId" | "title"> => ({
     nextVersion: t.next_version_number,
-    versionCount: t.mix_versions.length,
+    versionCount: t.versions.length,
     commentCount: comments(t),
     approvals: approvalsOf.get(t.id) ?? [],
   });
   // Manage versions (#138): what would block deleting each version (the database refuses it either way).
   const managedVersions = (t: (typeof tracks)[number]) => ({
-    versions: t.mix_versions.map((m) => ({
+    versions: t.versions.map((m) => ({
       id: m.id,
       version_number: m.version_number,
       position: m.position,
@@ -188,7 +188,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       comments: m.comments[0]?.count ?? 0,
       reviewed: (m.review_actions[0]?.count ?? 0) > 0,
     })),
-    currentId: currentVersion(t.mix_versions, t.current_version_id)?.id ?? null,
+    currentId: currentVersion(t.versions, t.current_version_id)?.id ?? null,
   });
 
   const sheet = album ? (
@@ -197,10 +197,10 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       selected={open}
       footer={reviews.length > 0 ? <ReviewNotes reviews={reviews} total={submitted.count ?? reviews.length} /> : null}
       tracks={tracks.map((t) => {
-        const cur = currentVersion(t.mix_versions, t.current_version_id);
+        const cur = currentVersion(t.versions, t.current_version_id);
         const status = statusOf.get(t.id) ?? trackStatus(undefined);
         const requests = requestsOf.get(t.id) ?? [];
-        const n = t.mix_versions.length;
+        const n = t.versions.length;
         return {
           id: t.id,
           title: t.title,
@@ -325,7 +325,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
               // Another track starts a fresh player and composer.
               key={song.id}
               songId={song.id}
-              versions={song.mix_versions}
+              versions={song.versions}
               initialVersionId={mix.id}
               currentVersionId={current?.id ?? mix.id}
               canSetCurrent={true}
@@ -369,7 +369,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
 
           {/* Outside the player and the sheet, which remount when the newest version is deleted (#138). */}
           {tracks.map((t) =>
-            t.mix_versions.length > 0 ? <ManageVersionsDialog key={t.id} songId={t.id} title={t.title} {...managedVersions(t)} /> : null,
+            t.versions.length > 0 ? <ManageVersionsDialog key={t.id} songId={t.id} title={t.title} {...managedVersions(t)} /> : null,
           )}
 
           <SharePanel
@@ -387,7 +387,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             projectId={project.id}
             title={project.title}
             trackTitles={tracks.map((t) => t.title)}
-            versionCount={tracks.reduce((n, t) => n + t.mix_versions.length, 0)}
+            versionCount={tracks.reduce((n, t) => n + t.versions.length, 0)}
             commentCount={tracks.reduce((n, t) => n + comments(t), 0)}
             activeLinkCount={link ? 1 : 0}
           />

@@ -14,7 +14,7 @@ import {
 
 const v = (n: number, verdict: EmailVerdict["verdict"], open = 0): EmailVerdict => ({
   n,
-  song_id: `71000000-0000-4000-8000-00000000000${n}`,
+  track_id: `71000000-0000-4000-8000-00000000000${n}`,
   title: ["Headlights", "Overpass", "Low tide", "Last exit"][n - 1],
   version_number: n + 1,
   verdict,

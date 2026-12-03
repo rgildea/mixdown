@@ -6,7 +6,7 @@ import { isUuid } from "./comment-rules";
 /** Where a delete dialog leaves its outcome for the next page's alert (read once, then removed). */
 export const DELETED_KEY = "mixdown.deleted";
 
-/** The R2 folder holding every version of a song (ADR 0003 keys: `{workspace_id}/{song_id}/v{n}-{uuid}.{ext}`). */
+/** The R2 folder holding every version of a song (ADR 0003 keys: `{workspace_id}/{track_id}/v{n}-{uuid}.{ext}`). */
 export function songPrefix(row: { workspace_id: string; id: string }): string {
   return `${row.workspace_id}/${row.id}/`;
 }

@@ -42,7 +42,7 @@ async function uploadVersion(page: Page, n: number) {
 
 const versionIds = (songId: string) =>
   Object.fromEntries(
-    adminSql(`select version_number || '=' || id from public.mix_versions where song_id = '${songId}'`)
+    adminSql(`select version_number || '=' || id from public.versions where track_id = '${songId}'`)
       .split("\n")
       .filter(Boolean)
       .map((l) => l.split("=") as [string, string]),
@@ -57,8 +57,8 @@ test("the engineer deletes the wrong upload: its audio goes, the latest is curre
   const ids = versionIds(songId);
   // Someone commented on v1, so it stays.
   adminSql(
-    `insert into public.comments (song_id, version_id, at_ms, body, author_user_id, author_name)
-     select '${songId}', '${ids["1"]}', 1000, 'Kick is loud', created_by, 'R.G.' from public.songs where id = '${songId}'`,
+    `insert into public.comments (track_id, version_id, at_ms, body, author_user_id, author_name)
+     select '${songId}', '${ids["1"]}', 1000, 'Kick is loud', created_by, 'R.G.' from public.tracks where id = '${songId}'`,
   );
   await page.reload();
   const before = await songObjects(songId);

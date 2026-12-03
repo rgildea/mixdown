@@ -34,7 +34,7 @@ async function uploadableSong(songId: unknown) {
   if (typeof songId !== "string") return null;
   const workspace = await getCurrentWorkspace(); // authenticates (redirects if signed out)
   const supabase = await createClient();
-  const { data } = await supabase.from("songs").select("id, workspace_id").eq("id", songId).maybeSingle();
+  const { data } = await supabase.from("tracks").select("id, workspace_id").eq("id", songId).maybeSingle();
   return data && data.workspace_id === workspace.id ? data : null;
 }
 
@@ -44,7 +44,7 @@ async function uploadableSong(songId: unknown) {
  */
 async function nextVersion(songId: string): Promise<number | null> {
   const supabase = await createClient();
-  const { data, error } = await supabase.from("songs").select("next_version_number").eq("id", songId).maybeSingle();
+  const { data, error } = await supabase.from("tracks").select("next_version_number").eq("id", songId).maybeSingle();
   if (error || !data) {
     if (error) console.error("nextVersion:", error.code, error.message);
     return null;
@@ -198,8 +198,8 @@ export async function finishUpload(input: {
   if (input.waveform != null && !waveform) console.warn("finishUpload: ignoring an invalid waveform", { key: input.key });
 
   const supabase = await createClient();
-  const { error } = await supabase.from("mix_versions").insert({
-    song_id: song.id,
+  const { error } = await supabase.from("versions").insert({
+    track_id: song.id,
     version_number: n,
     object_key: input.key,
     original_filename: input.filename.slice(0, 255),
@@ -231,9 +231,9 @@ export async function finishUpload(input: {
     // Either this exact upload is already saved (the first finish succeeded but its response was lost
     // and the user retried: the goal is met), or another upload took this number first (or it was deleted since).
     const { data: saved, error: lookupError } = await supabase
-      .from("mix_versions")
+      .from("versions")
       .select("id")
-      .eq("song_id", song.id)
+      .eq("track_id", song.id)
       .eq("object_key", input.key)
       .maybeSingle();
     if (lookupError) {

@@ -4,8 +4,8 @@
 - Epic: #228 (Delivery). Feeds #103, #358, #359, #384, #427, #360, #94, and new stories (below).
 - Decision: [ADR 0025](../../adr/0025-delivery-and-release.md). Ryan answered the nine open questions on 2026-12-03
   (last section); the sections below are written to those answers.
-- Words: this doc uses the new names from ADR 0024 (**track**, **version**). Today's code still says `songs` and
-  `mix_versions` until #352 lands.
+- Words: this doc uses the new names from ADR 0024 (**track**, **version**). The database uses them since #352 PR 1;
+  routes and code identifiers follow in PR 2.
 
 ## The short version
 

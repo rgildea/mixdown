@@ -41,7 +41,7 @@ export async function reorderTracks(input: unknown): Promise<Result> {
   const order = parseTrackOrder(input);
   if (!uuid(projectId) || !order.ok) return BAD;
   if (!(await getSessionUser())) return ENDED;
-  const { error } = await (await createClient()).rpc("reorder_tracks", { project_id: projectId, song_ids: order.value });
+  const { error } = await (await createClient()).rpc("reorder_tracks", { project_id: projectId, track_ids: order.value });
   if (error && error.code !== "42501" && error.code !== "22023") console.error("reorderTracks:", error.code, error.message);
   const r = reorderTracksOutcome(error);
   if (r.ok) refresh();
@@ -102,7 +102,7 @@ export async function deleteProject(input: unknown): Promise<DeleteProjectResult
 
   const supabase = await createClient();
   // Without the song ids the audio couldn't be cleaned up after the cascade, so stop before deleting anything.
-  const { data: songs, error: readError } = await supabase.from("songs").select("id").eq("project_id", projectId);
+  const { data: songs, error: readError } = await supabase.from("tracks").select("id").eq("project_id", projectId);
   if (readError) {
     console.error("deleteProject: song read failed:", readError.code, readError.message);
     return deleteProjectOutcome({ row: null, error: true }, null);
@@ -134,7 +134,7 @@ export async function renameTrack(input: unknown): Promise<Result> {
   const title = parseTitle(raw, "Track title");
   if (!title.ok) return { ok: false, error: title.error };
   if (!(await getSessionUser())) return ENDED;
-  const { data, error } = await (await createClient()).from("songs").update({ title: title.value }).eq("id", songId).select("id");
+  const { data, error } = await (await createClient()).from("tracks").update({ title: title.value }).eq("id", songId).select("id");
   if (error?.code === "42501" || (!error && data.length === 0)) return { ok: false, error: "You can't rename this track." };
   if (error) {
     console.error("renameTrack:", error.code, error.message);
@@ -153,7 +153,7 @@ export async function deleteTrack(input: unknown): Promise<DeleteSongResult> {
   if (!uuid(songId)) return BAD;
   if (!(await getSessionUser())) return ENDED;
 
-  const { data, error } = await (await createClient()).from("songs").delete().eq("id", songId).select("id, workspace_id, title");
+  const { data, error } = await (await createClient()).from("tracks").delete().eq("id", songId).select("id, workspace_id, title");
   if (error) console.error("deleteTrack:", error.code, error.message);
   const row = data?.[0] ?? null;
 
@@ -182,7 +182,7 @@ export async function deleteTracks(input: unknown): Promise<{ ok: true; removed:
   if (!songIds) return BAD;
   if (!(await getSessionUser())) return ENDED;
 
-  const { data, error } = await (await createClient()).from("songs").delete().in("id", songIds).select("id, workspace_id");
+  const { data, error } = await (await createClient()).from("tracks").delete().in("id", songIds).select("id, workspace_id");
   if (error) {
     console.error("deleteTracks:", error.code, error.message);
     return { ok: false, error: "Couldn't remove the tracks. Try again." };

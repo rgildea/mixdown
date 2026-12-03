@@ -67,7 +67,7 @@ Old URLs (`/songs/*`, `/listen/*`) only redirect to these.
 
 - **Upload a version:** pick or drop → `audio-content` checks → `scan-audio` (peaks, loudness, hash) and, for an AIFF,
   the FLAC copy in a Worker → `createUploadUrl` signs PUTs → browser PUTs to R2 → `finishUpload` checks size, type and
-  checksum in R2 → insert `mix_versions` with the name from `versionNameFromFile` (the CHECK refuses one without, #375)
+  checksum in R2 → insert `versions` with the name from `versionNameFromFile` (the CHECK refuses one without, #375)
   → triggers number it and make it current.
   [Diagram](database.md#uploading-a-version).
 - **Play:** the page signs GETs at render; `playback-deck` opens the version picked; after an hour the player asks
@@ -104,7 +104,7 @@ Old URLs (`/songs/*`, `/listen/*`) only redirect to these.
 
 | Kind of rule | Lives in | Example |
 |---|---|---|
-| Who may see or change what | Postgres: RLS policies, `security definer` functions | `can_access_song`, `submit_review` |
+| Who may see or change what | Postgres: RLS policies, `security definer` functions | `can_access_track`, `submit_review` |
 | Invariants that must hold against the raw API | Postgres: triggers, CHECKs, foreign keys | version numbers, "a track keeps one version" |
 | Shape, wording and early messages | TypeScript `lib/*-rules.ts` (pure, unit-tested, shared by browser and server) | `parseReview`, `upload-rules`, `drop-rules` |
 | Facts about audio files | TypeScript audio pipeline (area 1), browser only | content sniffing, tags, loudness |
@@ -217,15 +217,16 @@ on each push.
 ## Glossary
 
 The names changed as the product did, so code, database and screens don't always agree.
-ADR 0024 (Accepted, #352) renames `songs` → `tracks` and `mix_versions` → `versions` everywhere in Sprint 10.
+ADR 0024 (Accepted, #352) renames `songs` → `tracks` and `mix_versions` → `versions` everywhere in Sprint 10. The database
+has the new names (PR 1); code and URLs follow in PR 2.
 
 | On screen | In the database | In code and URLs | Meaning |
 |---|---|---|---|
 | Studio | `workspaces` | `workspace` | The engineer's account space; owns all data. Members are `workspace_members`. Its `name` is the studio name clients see, null until the owner sets it on Profile (#80). |
 | Project | `projects` | `project` | A release or batch of songs for one client; has one review link. |
-| Track | `songs` | `song`, `songId`, `track` (newer UI code) | One song in a project. |
-| Version (v1, v2…) | `mix_versions` | `version`, `mix`, `/api/mixes` | One uploaded file of a track. A track has a *current* version and maybe an *approved* one. |
-| Playback copy | `mix_versions.playback_*` | `playbackObjectKey` | The FLAC made from an AIFF; the browser plays it instead of the AIFF. |
+| Track | `tracks` (formerly `songs`) | `song`, `songId`, `track` (newer UI code) | One song in a project. |
+| Version (v1, v2…) | `versions` (formerly `mix_versions`) | `version`, `mix`, `/api/mixes` | One uploaded file of a track. A track has a *current* version and maybe an *approved* one. |
+| Playback copy | `versions.playback_*` | `playbackObjectKey` | The FLAC made from an AIFF; the browser plays it instead of the AIFF. |
 | Review link | `share_links` | `share`, `/s/{token}` | What the studio sends the client. Redeeming it creates a `project_access` grant. |
 | Review | `review_submissions` + `review_actions` | `review` | One client submission with a verdict per track; actions also record withdrawals. |
 | Comment | `comments` | `comment` | Pinned to a version and a time; can be resolved. |
@@ -239,5 +240,4 @@ Where the code is hardest to follow, as of 2026-12-01. Candidates for a later si
 - `components/playback-deck.ts` (~680), `app/review/[projectId]/review-sheet.tsx` (~640),
   and `app/projects/[id]/manage-versions.tsx` (~510). New project and Add track now share one queue and their file list
   (#351).
-- The track/song and version/mix name split (glossary). Renaming tables is cheapest before the private beta, while
-  production data is test data.
+- The track/song and version/mix name split (glossary). The database is renamed (#352 PR 1); code and URLs are next.

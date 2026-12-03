@@ -1,4 +1,4 @@
--- Upload formats (#24, ADR 0003): mix_versions.mime_type takes one canonical type per accepted extension
+-- Upload formats (#24, ADR 0003): versions.mime_type takes one canonical type per accepted extension
 -- (upload-rules.ts), plus the legacy audio/x-wav. An AIFF needs its playback copy (aiff_playback.test.sql, #305). Run: npm run db:test
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -11,18 +11,18 @@ insert into auth.users (id, email, aud, role, is_anonymous) values
 insert into public.projects (id, workspace_id, created_by, title)
   select '5a000000-0000-0000-0000-00000000000a', workspace_id, user_id, 'Formats'
   from public.workspace_members where user_id = 'a1111111-1111-1111-1111-111111111111';
-insert into public.songs (id, workspace_id, created_by, title, project_id)
+insert into public.tracks (id, workspace_id, created_by, title, project_id)
   select id, workspace_id, created_by, title, id from public.projects where id = '5a000000-0000-0000-0000-00000000000a';
 
 select set_config('role', 'authenticated', true),
        set_config('request.jwt.claims', json_build_object('sub', 'a1111111-1111-1111-1111-111111111111', 'role', 'authenticated')::text, true);
 
--- Insert the song's next version with this MIME type.
+-- Insert the track's next version with this MIME type.
 create function pg_temp.add_version(mime text) returns void language sql as $$
-  insert into public.mix_versions (song_id, version_number, object_key, original_filename, name, mime_type, size_bytes)
+  insert into public.versions (track_id, version_number, object_key, original_filename, name, mime_type, size_bytes)
   select '5a000000-0000-0000-0000-00000000000a', next_version_number,
          'k/v' || next_version_number || '-' || gen_random_uuid(), 'a.x', 'a', mime, 10
-  from public.songs where id = '5a000000-0000-0000-0000-00000000000a';
+  from public.tracks where id = '5a000000-0000-0000-0000-00000000000a';
 $$;
 
 select lives_ok($$ select pg_temp.add_version('audio/wav') $$, 'WAV is accepted');

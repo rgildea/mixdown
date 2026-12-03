@@ -162,7 +162,7 @@ export async function adminCreateSong(email: string, title: string) {
     })
   ).json()) as { id: string }[];
   const [song] = (await (
-    await fetch(`${url}/rest/v1/songs?select=id,workspace_id,project_id`, {
+    await fetch(`${url}/rest/v1/tracks?select=id,workspace_id,project_id`, {
       method: "POST",
       headers: { ...h, Prefer: "return=representation" },
       body: JSON.stringify({ workspace_id: member.workspace_id, created_by: user.id, title, project_id: project.id }),
@@ -184,7 +184,7 @@ export async function adminAddTrack(email: string, projectId: string, title: str
     workspace_id: string;
   }[];
   const [song] = (await (
-    await fetch(`${url}/rest/v1/songs?select=id`, {
+    await fetch(`${url}/rest/v1/tracks?select=id`, {
       method: "POST",
       headers: { ...h, Prefer: "return=representation" },
       body: JSON.stringify({ workspace_id: project.workspace_id, created_by: user.id, title, project_id: projectId }),
@@ -196,7 +196,7 @@ export async function adminAddTrack(email: string, projectId: string, title: str
 /** Every song of a project with its position, in track order (admin view; test assertions only). */
 export async function adminProjectSongs(projectId: string) {
   const { url, key } = localAdmin();
-  const res = await fetch(`${url}/rest/v1/songs?select=id,title,position&project_id=eq.${projectId}&order=position,created_at`, {
+  const res = await fetch(`${url}/rest/v1/tracks?select=id,title,position&project_id=eq.${projectId}&order=position,created_at`, {
     headers: { apikey: key, Authorization: `Bearer ${key}` },
   });
   return (await res.json()) as { id: string; title: string; position: number }[];
@@ -206,7 +206,7 @@ export async function adminProjectSongs(projectId: string) {
 export async function adminCountSongs(title: string) {
   const { url, key } = localAdmin();
   const rows = (await (
-    await fetch(`${url}/rest/v1/songs?select=id&title=eq.${encodeURIComponent(title)}`, {
+    await fetch(`${url}/rest/v1/tracks?select=id&title=eq.${encodeURIComponent(title)}`, {
       headers: { apikey: key, Authorization: `Bearer ${key}` },
     })
   ).json()) as unknown[];
@@ -288,7 +288,7 @@ export async function adminActiveLinkCount(projectId: string) {
 /** The stored duration, peaks, loudness and loudness stats of a song's v1 mix (admin view; test assertions only). */
 export async function adminMixWaveform(songId: string) {
   const { url, key } = localAdmin();
-  const res = await fetch(`${url}/rest/v1/mix_versions?select=duration_ms,peaks,loudness,integrated_lufs,sample_peak_dbfs&song_id=eq.${songId}`, {
+  const res = await fetch(`${url}/rest/v1/versions?select=duration_ms,peaks,loudness,integrated_lufs,sample_peak_dbfs&track_id=eq.${songId}`, {
     headers: { apikey: key, Authorization: `Bearer ${key}` },
   });
   const [row] = (await res.json()) as {
@@ -304,7 +304,7 @@ export async function adminMixWaveform(songId: string) {
 /** The stored SHA-256 of each of a song's versions, oldest first (admin view; test assertions only, #170). */
 export async function adminMixSha256(songId: string) {
   const { url, key } = localAdmin();
-  const res = await fetch(`${url}/rest/v1/mix_versions?select=version_number,sha256&song_id=eq.${songId}&order=version_number`, {
+  const res = await fetch(`${url}/rest/v1/versions?select=version_number,sha256&track_id=eq.${songId}&order=version_number`, {
     headers: { apikey: key, Authorization: `Bearer ${key}` },
   });
   return (await res.json()) as { version_number: number; sha256: string | null }[];
@@ -318,7 +318,7 @@ export async function adminMixSha256(songId: string) {
 export async function adminAddVersion(email: string, songId: string, n?: number) {
   const { url, key, anon } = localAdmin();
   const h = { apikey: key, Authorization: `Bearer ${key}`, "content-type": "application/json" };
-  const [song] = (await (await fetch(`${url}/rest/v1/songs?select=next_version_number&id=eq.${songId}`, { headers: h })).json()) as {
+  const [song] = (await (await fetch(`${url}/rest/v1/tracks?select=next_version_number&id=eq.${songId}`, { headers: h })).json()) as {
     next_version_number: number;
   }[];
   if (!song) throw new Error(`no song ${songId}`);
@@ -336,11 +336,11 @@ export async function adminAddVersion(email: string, songId: string, n?: number)
     })
   ).json()) as { access_token?: string };
   if (!session.access_token) throw new Error(`couldn't sign in ${email}`);
-  const res = await fetch(`${url}/rest/v1/mix_versions`, {
+  const res = await fetch(`${url}/rest/v1/versions`, {
     method: "POST",
     headers: { apikey: anon, Authorization: `Bearer ${session.access_token}`, "content-type": "application/json" },
     body: JSON.stringify({
-      song_id: songId, version_number: next, object_key: `race/${songId}/v${next}-${crypto.randomUUID()}.wav`,
+      track_id: songId, version_number: next, object_key: `race/${songId}/v${next}-${crypto.randomUUID()}.wav`,
       original_filename: "concurrent.wav", name: "concurrent", mime_type: "audio/wav", size_bytes: 10,
     }),
   });
@@ -404,7 +404,7 @@ export async function adminDeleteUser(id: string) {
 export async function adminMixLoudness(songId: string) {
   const { url, key } = localAdmin();
   const res = await fetch(
-    `${url}/rest/v1/mix_versions?select=id,version_number,integrated_lufs,sample_peak_dbfs&song_id=eq.${songId}&order=version_number`,
+    `${url}/rest/v1/versions?select=id,version_number,integrated_lufs,sample_peak_dbfs&track_id=eq.${songId}&order=version_number`,
     { headers: { apikey: key, Authorization: `Bearer ${key}` } },
   );
   return (await res.json()) as { id: string; version_number: number; integrated_lufs: number | null; sample_peak_dbfs: number | null }[];

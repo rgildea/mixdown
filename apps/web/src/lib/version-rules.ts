@@ -7,7 +7,7 @@ export const MAX_VERSION_NUMBER = 9999;
 
 type SongRef = { id: string; workspace_id: string };
 
-/** `{workspace_id}/{song_id}/v{n}-`: the key prefix for version n of a song. The upload adds `{uuid}.{ext}`. */
+/** `{workspace_id}/{track_id}/v{n}-`: the key prefix for version n of a song. The upload adds `{uuid}.{ext}`. */
 export function versionKeyPrefix(song: SongRef, n: number): string {
   return `${song.workspace_id}/${song.id}/v${n}-`;
 }
@@ -30,7 +30,7 @@ export function versionFromKey(key: unknown, song: SongRef, ext: string): number
 
 /**
  * The key of an AIFF version's FLAC playback copy (ADR 0021): the original's key with `.play.flac` for its extension,
- * `{workspace_id}/{song_id}/v{n}-{uuid}.play.flac`. Null for a key that isn't one this song could have been issued for
+ * `{workspace_id}/{track_id}/v{n}-{uuid}.play.flac`. Null for a key that isn't one this song could have been issued for
  * an AIFF.
  */
 export function playbackKeyFor(key: unknown, song: SongRef): string | null {

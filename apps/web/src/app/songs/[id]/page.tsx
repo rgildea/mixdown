@@ -16,7 +16,7 @@ export default async function SongPage({ params, searchParams }: PageProps<"/son
   const workspace = await getCurrentWorkspace();
   const supabase = await createClient();
   const { data: song, error } = await supabase
-    .from("songs")
+    .from("tracks")
     .select("id, project_id")
     .eq("id", id)
     .eq("workspace_id", workspace.id)

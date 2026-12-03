@@ -116,9 +116,9 @@ test("tamper: another studio can't read a project's approval record", async ({ p
       insert into public.review_submissions (project_id, actor_id, display_name, recorded_by)
       select '${song.project_id}', u.id, 'J.M.', u.id from u returning id, actor_id
     )
-    insert into public.review_actions (submission_id, song_id, version_id, action, actor_id, display_name, recorded_by)
+    insert into public.review_actions (submission_id, track_id, version_id, action, actor_id, display_name, recorded_by)
     select s.id, so.id, so.current_version_id, 'approve', s.actor_id, 'J.M.', s.actor_id
-    from s, public.songs so where so.id = '${song.id}';`);
+    from s, public.tracks so where so.id = '${song.id}';`);
   await page.goto(`/projects/${song.project_id}/record`);
   await expect(page.getByTestId("record-entry")).toHaveCount(1); // positive control: the studio sees it
 

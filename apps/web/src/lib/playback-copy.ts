@@ -24,14 +24,14 @@ export type PlaybackCopy =
       ok: true;
       parts: Uint8Array[];
       bytes: number;
-      /** `mix_versions.pcm_md5`: the AIFF's PCM (lossless) or the 24-bit preview's (ADR 0021). */
+      /** `versions.pcm_md5`: the AIFF's PCM (lossless) or the 24-bit preview's (ADR 0021). */
       md5: string;
       /** The copy's SHA-256, signed into its upload URL as for the original (#170). */
       sha256: string;
       kind: PlaybackKind;
       /** Samples clipped making a 24-bit preview; always 0 for a lossless copy. */
       clipped: number;
-      /** The AIFF's own sample format, from its header (#227): `mix_versions.source_sample_format` / `source_bits`. */
+      /** The AIFF's own sample format, from its header (#227): `versions.source_sample_format` / `source_bits`. */
       source: SourceFormat;
     }
   | { ok: false; reason: "unreadable" | "check-failed" };

@@ -7,7 +7,7 @@ select plan(61);
 delete from vault.secrets where name in ('email_worker_key', 'email_drain_url');
 select vault.create_secret('test-key', 'email_worker_key');
 
--- Alice and Gina: studio A. Bob: studio B. Carol: a client with an active grant on Alice's song.
+-- Alice and Gina: studio A. Bob: studio B. Carol: a client with an active grant on Alice's track.
 select public.invite_user('alice@example.test'), public.invite_user('gina@example.test'), public.invite_user('bob@example.test');
 insert into auth.users (id, email, aud, role, is_anonymous) values
   ('a1111111-1111-1111-1111-111111111111', 'alice@example.test', 'authenticated', 'authenticated', false),
@@ -17,18 +17,18 @@ insert into auth.users (id, email, aud, role, is_anonymous) values
 insert into public.workspace_members (workspace_id, user_id, role)
 select workspace_id, 'a7777777-7777-7777-7777-777777777777', 'member'
 from public.workspace_members where user_id = 'a1111111-1111-1111-1111-111111111111';
--- Each fixture song is a single: its project shares its id (ADR 0017).
+-- Each fixture track is a single: its project shares its id (ADR 0017).
 insert into public.projects (id, workspace_id, created_by, title)
 select s.id, m.workspace_id, m.user_id, s.title
 from public.workspace_members m,
-     (values ('5a000000-0000-0000-0000-00000000000a'::uuid, 'Song A'), ('5a000000-0000-0000-0000-0000000000a2'::uuid, 'Song A2')) s(id, title)
+     (values ('5a000000-0000-0000-0000-00000000000a'::uuid, 'Track A'), ('5a000000-0000-0000-0000-0000000000a2'::uuid, 'Track A2')) s(id, title)
 where m.user_id = 'a1111111-1111-1111-1111-111111111111';
-insert into public.songs (id, workspace_id, created_by, title, project_id)
+insert into public.tracks (id, workspace_id, created_by, title, project_id)
   select id, workspace_id, created_by, title, id from public.projects p
-  where p.created_at = now() and not exists (select 1 from public.songs s where s.id = p.id);
+  where p.created_at = now() and not exists (select 1 from public.tracks s where s.id = p.id);
 -- #138: the version-number trigger checks membership with no bypass, so fixtures insert versions as their owner.
 select set_config('request.jwt.claims', json_build_object('sub', 'a1111111-1111-1111-1111-111111111111', 'role', 'authenticated')::text, true);
-insert into public.mix_versions (id, song_id, object_key, original_filename, name, mime_type, size_bytes, created_by) values
+insert into public.versions (id, track_id, object_key, original_filename, name, mime_type, size_bytes, created_by) values
   ('7a000000-0000-0000-0000-00000000000a', '5a000000-0000-0000-0000-00000000000a', 'k/a.wav', 'a.wav', 'a', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111'),
   ('7a000000-0000-0000-0000-0000000000a2', '5a000000-0000-0000-0000-0000000000a2', 'k/a2.wav', 'a.wav', 'a', 'audio/wav', 10, 'a1111111-1111-1111-1111-111111111111');
 select set_config('request.jwt.claims', '', true);
@@ -40,9 +40,9 @@ create function pg_temp.login_as(uid uuid) returns void language sql as $$
          set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);
 $$;
 -- A comment as the test runner (the triggers still run). Returns its id.
-create function pg_temp.comment(author uuid, body text, song uuid default '5a000000-0000-0000-0000-00000000000a') returns uuid language sql as $$
-  insert into public.comments (song_id, version_id, at_ms, body, author_user_id, author_name)
-  values (song, case song when '5a000000-0000-0000-0000-00000000000a' then '7a000000-0000-0000-0000-00000000000a'::uuid
+create function pg_temp.comment(author uuid, body text, track uuid default '5a000000-0000-0000-0000-00000000000a') returns uuid language sql as $$
+  insert into public.comments (track_id, version_id, at_ms, body, author_user_id, author_name)
+  values (track, case track when '5a000000-0000-0000-0000-00000000000a' then '7a000000-0000-0000-0000-00000000000a'::uuid
                           else '7a000000-0000-0000-0000-0000000000a2'::uuid end, 42000, body, author, 'C')
   returning id
 $$;
@@ -62,7 +62,7 @@ create function pg_temp.for_user(res jsonb, uid uuid) returns jsonb language sql
   select coalesce(jsonb_agg(g), '[]'::jsonb) from jsonb_array_elements(res) g where g->>'recipient_user_id' = uid::text $$;
 -- Fake past emails in the send log.
 create function pg_temp.sent(n int, uid uuid, ago interval default interval '1 hour') returns void language sql as $$
-  insert into private.email_sends (kind, recipient_user_id, song_id, claim_id, sent_at)
+  insert into private.email_sends (kind, recipient_user_id, track_id, claim_id, sent_at)
   select 'client_commented', uid, gen_random_uuid(), gen_random_uuid(), now() - ago from generate_series(1, n) $$;
 
 -- The fixture's versions queued new-version emails for the other member (#286, tested in version_email.test.sql).
@@ -78,7 +78,7 @@ select throws_ok($$ select count(*) from private.email_outbox $$, '42501', null,
 select throws_ok($$ select count(*) from private.email_sends $$, '42501', null, 'an active grantee cannot read the send log');
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 select throws_ok($$ select count(*) from private.email_outbox $$, '42501', null, 'a studio member cannot read the outbox');
-select throws_ok($$ insert into private.email_outbox (kind, recipient_email, song_id) values ('client_commented', 'x@example.test', '5a000000-0000-0000-0000-00000000000a') $$,
+select throws_ok($$ insert into private.email_outbox (kind, recipient_email, track_id) values ('client_commented', 'x@example.test', '5a000000-0000-0000-0000-00000000000a') $$,
   '42501', null, 'a studio member cannot write the outbox');
 reset role;
 set local role anon;
@@ -128,7 +128,7 @@ select is((select count(*)::int from private.email_outbox where sent_at is null 
 -- Stale claim ids change nothing.
 select pg_temp.backdate(11);
 create temp table c2 as select pg_temp.claim() as r;
-select is(c2.r, '[]'::jsonb, 'gap: a recipient and song mailed under 10 minutes ago is held, even with the window closed') from c2;
+select is(c2.r, '[]'::jsonb, 'gap: a recipient and track mailed under 10 minutes ago is held, even with the window closed') from c2;
 update private.email_sends set sent_at = now() - interval '11 minutes';
 create temp table c3 as select pg_temp.claim() as r;
 select is(jsonb_array_length((select r from c3)), 2, 'after the gap, the late comment goes out');
@@ -204,7 +204,7 @@ select pg_temp.sent(19, 'a1111111-1111-1111-1111-111111111111');
 select pg_temp.sent(20, 'a7777777-7777-7777-7777-777777777777');
 create temp table cap as select pg_temp.claim() as r;
 select is(jsonb_array_length(pg_temp.for_user((select r from cap), 'a1111111-1111-1111-1111-111111111111')), 1,
-  'a recipient with 19 emails in 24 h gets exactly one more, with two songs waiting');
+  'a recipient with 19 emails in 24 h gets exactly one more, with two tracks waiting');
 select is(jsonb_array_length(pg_temp.for_user((select r from cap), 'a7777777-7777-7777-7777-777777777777')), 0,
   'a recipient at 20 gets none');
 select is((select max(attempts) from private.email_outbox where recipient_user_id = 'a7777777-7777-7777-7777-777777777777'), 0,
@@ -254,16 +254,16 @@ select is(jsonb_array_length((select r from c9)), 1, 'a recipient who left the w
 select is((select count(*)::int from private.email_outbox where recipient_user_id = 'a7777777-7777-7777-7777-777777777777' and sent_at is null), 0,
   '…and their rows are dropped');
 select is((select r from c9)->0->'comments'->0->>'body', 'edited text', 'the email has the comment''s current text');
-select is((select r from c9)->0->>'song_title', 'Song A', 'and the song''s title');
+select is((select r from c9)->0->>'track_title', 'Track A', 'and the track''s title');
 
--- ================================ song delete (ADR 0016) ================================
+-- ================================ track delete (ADR 0016) ================================
 select pg_temp.comment('c3333333-3333-3333-3333-333333333333', 'pending at delete');
-select is((select count(*)::int from private.email_sends where song_id = '5a000000-0000-0000-0000-00000000000a') > 0, true,
-  'before: the song has a send log entry');
-delete from public.songs where id = '5a000000-0000-0000-0000-00000000000a';
-select is((select count(*)::int from private.email_outbox where song_id = '5a000000-0000-0000-0000-00000000000a'), 0,
-  'deleting a song drops its pending rows');
-select is((select count(*)::int from private.email_sends where song_id = '5a000000-0000-0000-0000-00000000000a') > 0, true,
+select is((select count(*)::int from private.email_sends where track_id = '5a000000-0000-0000-0000-00000000000a') > 0, true,
+  'before: the track has a send log entry');
+delete from public.tracks where id = '5a000000-0000-0000-0000-00000000000a';
+select is((select count(*)::int from private.email_outbox where track_id = '5a000000-0000-0000-0000-00000000000a'), 0,
+  'deleting a track drops its pending rows');
+select is((select count(*)::int from private.email_sends where track_id = '5a000000-0000-0000-0000-00000000000a') > 0, true,
   '…and keeps its send log entries (the caps stay)');
 
 -- ================================ pg_net ================================

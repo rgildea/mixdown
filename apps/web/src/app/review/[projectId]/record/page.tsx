@@ -25,13 +25,13 @@ export default async function ClientRecordPage({ params }: PageProps<"/review/[p
   // Never project_studio_notes: the studio's client name isn't for clients.
   const { data: project, error } = await supabase
     .from("projects")
-    .select("id, title, artist, workspace_id, songs!songs_project_fkey (id, title, position, created_at, current_version_id)")
+    .select("id, title, artist, workspace_id, tracks!tracks_project_fkey (id, title, position, created_at, current_version_id)")
     .eq("id", projectId)
     .maybeSingle();
   if (error) throw error;
   if (!project) notFound();
 
-  const tracks = sortTracks(project.songs);
+  const tracks = sortTracks(project.tracks);
   const [status, rows, studio, membership] = await Promise.all([
     getReviewStatus(project.id),
     getApprovalRecord(project.id),
@@ -40,7 +40,7 @@ export default async function ClientRecordPage({ params }: PageProps<"/review/[p
     supabase.from("workspace_members").select("user_id").eq("workspace_id", project.workspace_id).eq("user_id", user.id).maybeSingle(),
   ]);
   if (membership.error) throw membership.error;
-  const approved = approvedCount(tracks.map((t) => trackStatus(status.find((r) => r.song_id === t.id))));
+  const approved = approvedCount(tracks.map((t) => trackStatus(status.find((r) => r.track_id === t.id))));
   const counts = [trackCount(tracks.length), approved];
 
   return (
