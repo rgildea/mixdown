@@ -1,7 +1,7 @@
 # #365 Uploads keep going while you move between projects: mockups
 
 Control room mockups, both themes. `mock.html` renders every frame (`?theme=dark|light`, styles and helpers copied
-from `344-cancel-uploads/mock.html`); each PNG is one frame, `<shot>-<theme>.png`. Status: **waiting for RG's pick.**
+from `344-cancel-uploads/mock.html`); each PNG is one frame, `<shot>-<theme>.png`. Status: **A approved by RG (2026-12-02)**; see the Design section on #365.
 
 The question from #365: where does upload progress show while you're somewhere else in `/projects`?
 
