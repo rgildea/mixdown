@@ -2511,3 +2511,5 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
   into "plans, sign-up and seats") and reviewers registering an account so their feedback and grants follow them
   across sessions (not there at all; the report only checked what competitors list). Added to the report; #19 got
   the detail, and #434 was filed (needs the "client accounts" ADR that ADR 0012 calls for).
+- **Decided (RG):** reviewer accounts (#434) are wanted before the public beta. The public beta removes the invite;
+  that is the main difference between the private and the public beta (noted on #146).

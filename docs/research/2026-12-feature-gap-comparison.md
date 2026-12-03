@@ -119,7 +119,7 @@ says little about either, so the "who has it" cells are thin.
 | Gap | Who has it | Why it matters | Covered by | Size |
 |---|---|---|---|---|
 | Inviting engineers to a workspace | Pibox, Mixup and Dropbox Replay, per seat; the small flat-priced tools' pages don't say | Every Mixdown studio is one person, so a two-person studio shares a login. Roles are already decided (ADR 0012); the invite path needs an ADR amendment because accounts are invite-only | #19 (later) | Large |
-| Reviewers registering an account | Opusonix in part (an account is made behind the scenes); no tool in the research verifies who approved | A guest is one browser session: on another device their comments, review and project access are gone. An account would also let the approval record name a verified reviewer | #434 (later, needs an ADR), with #188 | Large |
+| Reviewers registering an account | Opusonix in part (an account is made behind the scenes); no tool in the research verifies who approved | A guest is one browser session: on another device their comments, review and project access are gone. An account would also let the approval record name a verified reviewer | #434 (later, needs an ADR), with #188; before the public beta (#146) | Large |
 
 ## Where Mixdown is level or ahead
 
@@ -183,6 +183,8 @@ The first draft of this section listed options for the next sprint reviews. Ryan
 - **Replies (#266) promoted** from p3 to p2.
 - **#229 (whose turn) comes after the Delivery work**, not before or with it.
 - **Before the private beta too:** range comments (#139), reference compare (#141) and gapless album playback (#432).
+- **Before the public beta:** reviewer accounts (#434). The public beta removes the invite, which is the main
+  difference between the private and the public beta, so #434's ADR is decided with the open signups ADR (#146).
 - **Stay later:** voice notes and AI summaries.
 - **"Gaps to leave alone" agreed:** no work on that list.
 
