@@ -152,7 +152,7 @@ the download switch (gap 2) is built. Password and expiry don't depend on it.
 
 ## Gaps to leave alone
 
-These rows say No on purpose, per the positioning doc's "won't do" list and the landscape doc's de-prioritise list.
+Ryan agreed with this list on 2026-12-03, so no work is planned on it. These rows say No on purpose, per the positioning doc's "won't do" list and the landscape doc's de-prioritise list.
 
 - **DAW plugin and native apps.** Costly to build and keep working; the app-based tools have the worst reviews. A
   marker export covers most of the need.
