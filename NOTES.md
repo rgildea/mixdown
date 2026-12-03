@@ -2507,3 +2507,7 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
   after #357); replies #266 to p2; #229 after the Delivery work; range comments #139, reference compare #141 and
   gapless playback #432 are pre-private-beta features (added to #145); the "gaps to leave alone" list is agreed.
   `docs/plan.md`'s road is not updated here: that belongs to the next sprint check-in.
+- **Missed (Claude):** RG named two gaps the report didn't have: inviting engineers to a workspace (it was folded
+  into "plans, sign-up and seats") and reviewers registering an account so their feedback and grants follow them
+  across sessions (not there at all; the report only checked what competitors list). Added to the report; #19 got
+  the detail, and #434 was filed (needs the "client accounts" ADR that ADR 0012 calls for).

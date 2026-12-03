@@ -50,7 +50,7 @@ find.
 | Email | To the studio: batched comments, each review, all approved. To the client: opt-in new-version emails with unsubscribe | Preferences (#186), withdrawn-approval email (#349), "files are ready" |
 | Files | WAV, AIFF, FLAC, MP3, AAC, M4A up to 500 MB; drop several files, three upload at once and keep going across pages; tags prefill titles; clients can download the current version's original | Release step, extra files, zip, payment lock (all #228), client upload link, resumable uploads (#21) |
 | Organising | Projects with ordered tracks, archive, delete, a status per project (In review, Changes requested, 3 of 5 approved, Approved) | Stage and "your turn" sorting (#229), cover art (#187), folders |
-| Account | Invite-only sign-in, studio name on client pages | Team members (#19), self-signup (#153), plans and billing (#143, #144), DAW plugin, native app, AI |
+| Account | Invite-only sign-in, studio name on client pages | Team members (#19), reviewer accounts (#434), self-signup (#153), plans and billing (#143, #144), DAW plugin, native app, AI |
 
 ## Feature matrix
 
@@ -110,6 +110,16 @@ or skip.
 | 9 | An album that plays through | Samply, Mixrounds, Pibox, Opusonix; the feature Gearspace users praise most | Sequence and gaps are part of approving a record; there is no sequence approval either | #432 (later); Sprint 11 Listening is the natural home | Medium |
 | 10 | Fuller mastering numbers | Soneam, Pibox show true peak; ClearMix an offset | Mastering clients ask for true peak, LRA and streaming previews; we show LUFS-I and sample peak | #190, #191 (Ryan wants them before the private beta) | Medium |
 | 11 | Plans, sign-up and seats | Everyone; the going rate is $8 to $15 a month, Samply $5 | Needed before a public beta, not a private one | #143, #144, #153, #19 | Large |
+
+### Two gaps added after the first draft (Ryan, 2026-12-03)
+
+Neither was ranked in the table above; the first was folded into gap 11 and the second was missed. The research
+says little about either, so the "who has it" cells are thin.
+
+| Gap | Who has it | Why it matters | Covered by | Size |
+|---|---|---|---|---|
+| Inviting engineers to a workspace | Pibox, Mixup and Dropbox Replay, per seat; the small flat-priced tools' pages don't say | Every Mixdown studio is one person, so a two-person studio shares a login. Roles are already decided (ADR 0012); the invite path needs an ADR amendment because accounts are invite-only | #19 (later) | Large |
+| Reviewers registering an account | Opusonix in part (an account is made behind the scenes); no tool in the research verifies who approved | A guest is one browser session: on another device their comments, review and project access are gone. An account would also let the approval record name a verified reviewer | #434 (later, needs an ADR), with #188 | Large |
 
 ## Where Mixdown is level or ahead
 
@@ -178,5 +188,5 @@ The first draft of this section listed options for the next sprint reviews. Ryan
 
 Stories filed from this doc, all `later` with no priority: #427 download switch, #428 link password and closing date,
 #429 open notes as pins, #430 marker export, #431 client upload link, #432 gapless album playback, and #433 for
-option E. The stories behind the other options (#229, #357, #103, #360, #157, #266, #143, #423, #378, #152) each got
-a note pointing here, and the pre-beta items are on the private beta epic (#145).
+option E, and #434 for reviewer accounts. The stories behind the other options (#229, #357, #103, #360, #157, #266, #143, #423, #378, #152, #19) each
+got a note pointing here, and the pre-beta items are on the private beta epic (#145).
