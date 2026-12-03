@@ -6,7 +6,7 @@ import { UploadStatus, checkPickedFile, isBusy } from "@/components/mix-upload";
 import { ACCEPT_ATTR } from "@/lib/upload-rules";
 import { DeleteTrackDialog, type DeleteTrackHandle } from "./delete-track";
 import { WithdrawApprovalDialog, type WithdrawApprovalHandle } from "./withdraw-approval";
-import { MANAGE_VERSIONS_EVENT } from "@/components/mix-review";
+import { useOpenManageVersions } from "@/components/manage-versions-context";
 import { useTrackUpload } from "./track-uploads";
 import { UploadIcon } from "@/components/upload-icon";
 
@@ -47,6 +47,7 @@ export function useTrackActions({
   const pickSeq = useRef(0);
   const deleteRef = useRef<DeleteTrackHandle>(null);
   const withdrawRef = useRef<WithdrawApprovalHandle>(null);
+  const openManageVersions = useOpenManageVersions();
   // After losing a race for v{n}, the button shows the number "Try again" will get; fresh data catches up with it.
   const next = Math.max(nextVersion, floor);
   const label = next === 1 ? "Upload mix" : `Upload v${next}`;
@@ -72,8 +73,8 @@ export function useTrackActions({
       items={[
         { label: `${label}…`, onSelect: pick, disabled: busy },
         // The dialog sits on the page, outside the player, so a delete that remounts the player keeps it open (#138).
-        ...(versionCount > 1
-          ? [{ label: "Manage versions…", onSelect: () => window.dispatchEvent(new CustomEvent(MANAGE_VERSIONS_EVENT, { detail: { songId } })) }]
+        ...(versionCount > 1 && openManageVersions
+          ? [{ label: "Manage versions…", onSelect: () => openManageVersions(songId) }]
           : []),
         ...approvals.map((a) => ({ label: `Withdraw ${a.name}'s approval…`, onSelect: () => withdrawRef.current?.open(a) })),
         // Open during an upload too (#344): deleting stops it first.

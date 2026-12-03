@@ -9,7 +9,8 @@ import { Button, ErrorText, Input, cx } from "@/components/ui";
 import { CurrentTag } from "@/components/version-switcher";
 import { GripIcon } from "@/components/grip-icon";
 import { LocalDate } from "@/components/local-date";
-import { CURRENT_VERSION_EVENT, MANAGE_VERSIONS_EVENT, type CurrentVersionChange } from "@/components/mix-review";
+import { useManageVersionsOpener } from "@/components/manage-versions-context";
+import { saveVersions } from "@/app/version-actions";
 import { moveItem } from "@/lib/project-rules";
 import {
   DragHandle,
@@ -47,38 +48,27 @@ const StarIcon = ({ filled }: { filled: boolean }) => (
   </svg>
 );
 
-type Result = { ok: true } | { ok: false; error: string };
-
-async function send(url: string, method: "PUT" | "POST" | "PATCH", body: unknown): Promise<Result> {
-  try {
-    const res = await fetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-    return (await res.json()) as Result;
-  } catch {
-    return { ok: false, error: "Couldn't reach the server. Try again." };
-  }
-}
-
 /**
  * Manage versions (#138, #248, #131, approved mockup): a track's versions in the picker's order, top first, each with its
  * name in a text field (the file name and date under it, for the studio only), a Current tag, and a trash icon.
  *
  * Rename (#131), reorder and make current (#248) are edits the dialog holds until Save: type a new name, drag a row's handle
  * (the row lifts and an empty slot moves through the list, see `sortable.tsx`; from the keyboard Space picks it up, the
- * arrows move it, Space drops, Escape cancels), or press an outlined star to make that version current. Save sends each changed name (PATCH /api/mixes/:id),
- * then the whole order (PUT /api/songs/:id/order), then the new current version (POST /api/songs/:id/current-version);
- * Cancel or Escape drops the edits. The
- * database decides who may and refuses a stale list.
+ * arrows move it, Space drops, Escape cancels), or press an outlined star to make that version current. Save is one
+ * Server Action (`saveVersions`, ADR 0022) that saves the changed names, then the whole order, then the new current
+ * version, and refreshes the page; Cancel or Escape drops the edits. The database decides who may and refuses a stale
+ * list.
  *
  * Delete stays immediate (#138): the icon is disabled with the reason beside it when the database would refuse the
  * delete (comments, a review, the only version), and a plain confirm names the version and what becomes current.
- * Opened from the track's ⋯ menu or the version picker through a window event, and rendered by the page outside the
- * player.
+ * Opened from the track's ⋯ menu or the version picker through `openManageVersions(songId)`
+ * (manage-versions-context.tsx), and rendered by the page outside the player.
  */
 export function ManageVersionsDialog({
   songId,
   title,
   versions,
-  currentId: serverCurrentId,
+  currentId: savedCurrentId,
 }: {
   songId: string;
   title: string;
@@ -100,19 +90,6 @@ export function ManageVersionsDialog({
   const headingId = useId();
   const helpId = useId();
   const byId = new Map(versions.map((v) => [v.id, v]));
-
-  // Make current in the player (#90) doesn't re-render the page: hear about it, as the track sheet does.
-  const [made, setMade] = useState<{ over: string | null; number: number } | null>(null);
-  useEffect(() => {
-    const on = (e: Event) => {
-      const d = (e as CustomEvent<CurrentVersionChange>).detail;
-      if (d.songId === songId) setMade({ over: serverCurrentId, number: d.versionNumber });
-    };
-    window.addEventListener(CURRENT_VERSION_EVENT, on);
-    return () => window.removeEventListener(CURRENT_VERSION_EVENT, on);
-  }, [songId, serverCurrentId]);
-  const madeId = made && made.over === serverCurrentId ? versions.find((v) => v.version_number === made.number)?.id : undefined;
-  const savedCurrentId = madeId ?? serverCurrentId;
 
   // The saved order, and the edits made since the dialog opened (kept until Save or Cancel).
   const savedIds = pickerOrder(versions).map((v) => v.id);
@@ -145,14 +122,7 @@ export function ManageVersionsDialog({
     dialogRef.current?.showModal();
   }, []);
 
-  // The version picker lives in the player, away from this dialog: it asks through a window event.
-  useEffect(() => {
-    const on = (e: Event) => {
-      if ((e as CustomEvent<{ songId: string }>).detail?.songId === songId) open();
-    };
-    window.addEventListener(MANAGE_VERSIONS_EVENT, on);
-    return () => window.removeEventListener(MANAGE_VERSIONS_EVENT, on);
-  }, [songId, open]);
+  useManageVersionsOpener(songId, open);
 
   function close() {
     if (pending) return;
@@ -164,40 +134,19 @@ export function ManageVersionsDialog({
     if (pending) return;
     if (nameErrors.size > 0) return setError("Fix the highlighted name first.");
     if (renamed.length === 0 && !orderChanged && !currentChanged) return close();
-    const order = ids;
-    const current = draftCurrent;
-    const renames = renamed.map((v) => ({ id: v.id, name: names[v.id].trim() }));
+    const changes = {
+      songId,
+      names: renamed.map((v) => ({ versionId: v.id, name: names[v.id].trim() })),
+      ...(orderChanged ? { versionIds: ids } : {}),
+      ...(currentChanged && draftCurrent ? { currentId: draftCurrent } : {}),
+    };
     start(async () => {
       setError(null);
-      // Each step that worked stays saved; say so when a later one fails, and refresh so the dialog shows it.
-      let saved = false;
-      const fail = (message: string) => {
-        setError(saved ? `Some changes are saved, but: ${message}` : message);
-        if (saved) router.refresh();
-      };
-      for (const { id, name } of renames) {
-        const r = await send(`/api/mixes/${id}`, "PATCH", { name });
-        if (!r.ok) return fail(r.error);
-        saved = true;
-      }
-      if (orderChanged) {
-        const r = await send(`/api/songs/${songId}/order`, "PUT", { versionIds: order });
-        if (!r.ok) return fail(r.error);
-        saved = true;
-      }
-      if (currentChanged && current) {
-        const r = await send(`/api/songs/${songId}/current-version`, "POST", { versionId: current });
-        if (!r.ok) return fail(r.error);
-        const v = byId.get(current);
-        if (v) {
-          window.dispatchEvent(
-            new CustomEvent<CurrentVersionChange>(CURRENT_VERSION_EVENT, { detail: { songId, versionId: v.id, versionNumber: v.version_number } }),
-          );
-        }
-      }
+      // What saved before a refusal stays saved (the action says so), and the refreshed page shows it.
+      const r = await saveVersions(changes).catch(() => ({ ok: false as const, error: "Couldn't reach the server. Try again." }));
+      if (!r.ok) return setError(r.error);
       setDraft(null);
       dialogRef.current?.close();
-      router.refresh();
     });
   }
 

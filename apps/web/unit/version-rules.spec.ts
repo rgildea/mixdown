@@ -136,15 +136,12 @@ test("parseVersionOrder takes the whole list as unique uuids, lowercased", () =>
   expect(parseVersionOrder("x").ok).toBe(false);
 });
 
-test("reorderVersionsOutcome maps the database's answer to a status and a message", () => {
-  expect(reorderVersionsOutcome(null)).toEqual({ status: 200, body: { ok: true } });
-  expect(reorderVersionsOutcome({ code: "42501" })).toEqual({
-    status: 403,
-    body: { ok: false, error: "You can't reorder this track's versions." },
-  });
-  expect(reorderVersionsOutcome({ code: "22023" })).toEqual({ status: 409, body: { ok: false, error: VERSIONS_STALE } });
-  expect(reorderVersionsOutcome({ code: "XX000" }).status).toBe(500);
-  expect(reorderVersionsOutcome({}).status).toBe(500);
+test("reorderVersionsOutcome maps the database's answer to a message", () => {
+  expect(reorderVersionsOutcome(null)).toEqual({ ok: true });
+  expect(reorderVersionsOutcome({ code: "42501" })).toEqual({ ok: false, error: "You can't reorder this track's versions." });
+  expect(reorderVersionsOutcome({ code: "22023" })).toEqual({ ok: false, error: VERSIONS_STALE });
+  expect(reorderVersionsOutcome({ code: "XX000" })).toEqual({ ok: false, error: "Couldn't save the new order. Try again." });
+  expect(reorderVersionsOutcome({})).toEqual({ ok: false, error: "Couldn't save the new order. Try again." });
 });
 
 // The current version (#90). E2E (versions.spec.ts) proves the pages and song list use it.

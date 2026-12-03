@@ -2425,3 +2425,21 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
   in at the review. #351 (`ready`) builds on #365, so it waits too.
 - **Decided (RG):** mockups for #365 now (`docs/specs/365-uploads-elsewhere/`, A recommended), and a needs-design
   check in kickoff step 2: list every `needs-design` issue in the milestone and plan one mockup pass first.
+
+### #395 Current version and Manage versions as Server Actions (2026-12-03)
+- **Asked (RG, project thread):** the next Sprint 10 story after #394 (`ready`, part of #350, ADR 0022), plus the low
+  finding carried from PR #407: OPEN CMTS showed "—" after Make current until a refresh.
+- **Built:** `app/version-actions.ts`: `makeCurrent` (the player) and `saveVersions` (Manage versions' Save: renames,
+  then the order, then the current version, stopping at the first refusal, "Some changes are saved, but: …"), each
+  calling `refresh()`. `CURRENT_VERSION_EVENT`, `MANAGE_VERSIONS_EVENT` and their overlays are gone; the player, track
+  sheet, Manage versions and change requests read the current version from props, so OPEN CMTS and the change requests
+  show the new version's at once. Manage versions opens through `components/manage-versions-context.tsx`. Routes gone:
+  `POST /api/songs/:id/current-version`, `PUT /api/songs/:id/order`, `PATCH /api/mixes/:id` (DELETE stays until #397).
+  Also moved version rename and order (not named in #395 or #397) because they share the dialog's Save. No migration.
+- **Tests:** tamper tests replay the actions (`captureAction` / `recordActions` + `replayAction`). Learned: Next only
+  runs an action posted to a page whose code uses it (otherwise it answers `{}`), and the proxy sends a client away
+  from the studio's page, so a client can't reach `saveVersions` at all; pgTAP still proves the database refuses them.
+  `review.spec` now checks OPEN CMTS reads "0" right after Make current, and the change requests line follows it.
+- **Review low (RG: fix as recommended):** cross-site tamper cases accepted any error. `expectOriginRefused` (tamper.ts)
+  now checks Next's Origin refusal: HTTP 500 and an error row, "Invalid Server Actions request." in dev (redacted in a
+  production build). Checked it fails (200) when the Origin is ours. Also used for `postComment` in `comments.spec`.

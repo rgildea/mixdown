@@ -17,8 +17,7 @@ import {
   slotClass,
   useReorderSensors,
 } from "@/components/sortable";
-import { CURRENT_VERSION_EVENT, type CurrentVersionChange } from "@/components/mix-review";
-import { ChangeRequests, useOpenComments } from "@/components/change-requests";
+import { ChangeRequests } from "@/components/change-requests";
 import { useTrackActions, type TrackActionsProps } from "./track-actions";
 import { useTrackUpload } from "./track-uploads";
 import { TrackTitle } from "./track-title";
@@ -304,11 +303,8 @@ function TrackRow({
   const drop = useRowDrop(t.id);
   // A track made from a dropped file shows the file's name in place of "No mix yet" until it's uploaded (329-progress).
   const { fileName } = useTrackUpload(t.id);
-  const version = useCurrentVersion(t.id, t.version);
-  // OPEN CMTS and the change requests follow Make current (#90), which doesn't re-render the page: requests are on the
-  // server's current version, so they hide while another version is current here, until fresh data says otherwise.
-  const { versionId: liveVersion, open } = useOpenComments(t.id, t.currentVersionId, t.openComments);
-  const requestsShown = t.requests.length > 0 && liveVersion === t.currentVersionId;
+  // VERSION, OPEN CMTS and the change requests are the server's: Make current refreshes the page (ADR 0022).
+  const { version, openComments: open } = t;
   const sortable = useSortable({ id: t.id });
   const { setNodeRef, transform, transition, isDragging } = sortable;
   // Cells carry the slide (not the <tbody>: every browser transforms table cells).
@@ -363,14 +359,14 @@ function TrackRow({
                   ),
             )}
             below={
-              fileName && !t.playable ? undefined : t.withdrawn && liveVersion === t.currentVersionId ? (
-                t.withdrawn
-              ) : (
-                <p className={cx("truncate text-xs", t.playable ? "text-subtle" : "text-faint")}>
-                  <span className="sm:hidden">{t.version && `${t.version} · `}</span>
-                  {t.sub}
-                </p>
-              )
+              fileName && !t.playable
+                ? undefined
+                : (t.withdrawn ?? (
+                    <p className={cx("truncate text-xs", t.playable ? "text-subtle" : "text-faint")}>
+                      <span className="sm:hidden">{t.version && `${t.version} · `}</span>
+                      {t.sub}
+                    </p>
+                  ))
             }
           />
           {t.status && <div className="mt-1 flex flex-wrap items-center gap-1.5 sm:hidden">{t.status}</div>}
@@ -383,7 +379,7 @@ function TrackRow({
           <span className="flex flex-wrap items-center gap-1.5">{t.status}</span>
         </td>
         <td className={cx("px-4 py-2.5 font-mono text-sm", phoneCollapsed, open ? "font-medium text-accent-text" : "text-subtle")}>
-          {liveVersion ? (open === null ? "—" : open > 0 ? `${open} open` : 0) : ""}
+          {t.currentVersionId ? (open > 0 ? `${open} open` : 0) : ""}
         </td>
         <td className="py-2.5 pr-3">
           <div className="flex items-center justify-end gap-1">
@@ -411,7 +407,7 @@ function TrackRow({
           {hidden}
         </td>
       </tr>
-      {requestsShown && (
+      {t.requests.length > 0 && (
         // Who asked for changes on this version, and a link to the open comments that say what (#292).
         <tr
           aria-label={`Change requests on ${t.title}`}
@@ -423,7 +419,6 @@ function TrackRow({
             <ChangeRequests
               projectId={projectId}
               songId={t.id}
-              versionId={t.currentVersionId}
               versionNumber={t.currentVersionNumber}
               requests={t.requests}
               open={t.openComments}
@@ -433,21 +428,4 @@ function TrackRow({
       )}
     </tbody>
   );
-}
-
-/**
- * The track's current version label: the server's, until Make current (#90) changes it in the player, which doesn't
- * re-render the page. Fresh server data (a different `server` label) wins again.
- */
-function useCurrentVersion(songId: string, server: string | null) {
-  const [made, setMade] = useState<{ over: string | null; label: string } | null>(null);
-  useEffect(() => {
-    const on = (e: Event) => {
-      const d = (e as CustomEvent<CurrentVersionChange>).detail;
-      if (d.songId === songId) setMade({ over: server, label: `v${d.versionNumber}` });
-    };
-    window.addEventListener(CURRENT_VERSION_EVENT, on);
-    return () => window.removeEventListener(CURRENT_VERSION_EVENT, on);
-  }, [songId, server]);
-  return made && made.over === server ? made.label : server;
 }

@@ -3,7 +3,7 @@ import { signIn } from "./mailpit";
 import { createProjectLink, revokeProjectLink } from "./share";
 import { DEV, DEV2 } from "./users";
 import { openAddTrack, TRACK_URL, songIdOf } from "./projects";
-import { recordActions, replayAction, tamperAction } from "./tamper";
+import { expectOriginRefused, recordActions, replayAction, tamperAction } from "./tamper";
 
 // Timestamped comments (issue #46): a client comments at a moment, the engineer sees it there.
 
@@ -229,8 +229,7 @@ test("postComment refuses calls from another site and calls without a session (#
   await stranger.close();
 
   // From another site (CSRF): Next refuses an action whose Origin isn't the page's host.
-  const crossSite = { ...actions[0], headers: { ...actions[0].headers, origin: "https://evil.example" } };
-  await expect(replayAction(client.request, crossSite, args)).rejects.toThrow();
+  await expectOriginRefused(client.request, actions[0], args);
 
   await client.reload();
   await expect(list.getByRole("listitem")).toHaveCount(2); // the real one and the control
