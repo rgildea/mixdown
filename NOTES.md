@@ -2624,4 +2624,6 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
 - **Decided:** no points, no velocity; the review counts what closed by label. Labels not created or applied until RG
   approves the set. RG: heavy work is ADRs, mockup reviews with visual options and long spikes;
   PR spot-checks and review fixes are light but many, so `ryan:decides` split into `ryan:adr` and `ryan:design`.
-
+- **Decided (RG, 2026-12-03):** labels created and Sprint 10 backfilled; no points matrix, the labels plus judgment set
+  each sprint's cut line; throughput tracked centrally (`docs/throughput.md`, one row per sprint review) with a short
+  retro on misses that lowered it.

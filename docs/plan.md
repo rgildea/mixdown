@@ -91,9 +91,11 @@ milestone; the **kickoff** opens a sprint and sets its goal and how to get there
 that comes up there becomes a `later` issue and waits for the next review.
 
 ## Sprint review (end of the sprint, 15–20 min, appended to NOTES.md as the sprint's check-in)
-1. What did I ship? (link) Count what closed by type and shape label ([how-we-work.md](how-we-work.md#counting-the-work)).
+1. What did I ship? (link) Add the sprint's row to [throughput.md](throughput.md): what closed, by type and shape
+   label, and PRs merged. Note any trend or outlier against earlier rows.
 2. What did I cut or move to Later?
-3. What slowed me down?
+3. What slowed me down? A short retro on the misses that lowered throughput: one line each in the throughput row,
+   and the rule that would have caught it goes in the right doc.
 4. **Triage.** Work through the three "needs" filters above until all are empty (type first, so an untyped bug gets
    a severity), then the backlog filter:
    - Close what no longer matters (reason "not planned"), and merge duplicates.
@@ -137,7 +139,9 @@ Input: the milestone (its epic plus what the review pulled in). Output: the spri
      (#87 shipped one that didn't match what Ryan pictured, #142). Bugs and Ryan's direct asks skip this unless
      they change a layout.
    - It fits one PR Ryan can review in one sitting.
-4. **Order them** (dependencies first). **Story order** has one source: Ryan's manual order on the sprint's
+4. **Draw the cut line** with the shape labels and judgment, not points: only a few heavy items (`type:spike`,
+   `ryan:adr`, `ryan:design`) per sprint ([how-we-work.md](how-we-work.md#counting-the-work-and-where-the-sprints-cut-line-goes)).
+   **Order them** (dependencies first). **Story order** has one source: Ryan's manual order on the sprint's
    milestone page. The API can't read that order, so the kickoff copies it into the epic's checklist, and Ryan keeps
    the checklist in step when he reorders the milestone (decided 2026-12-03, #408). AI sessions take the first
    `ready` story in the checklist; if it looks out of step with the milestone, ask Ryan.

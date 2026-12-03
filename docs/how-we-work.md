@@ -85,7 +85,11 @@ updates its doc in the same PR.
 Each process rule above names the miss that caused it, and none was added "just in case". When something slips, the
 sprint review asks what rule would have caught it, adds one line in the right doc, and moves on. No new meetings.
 
-## Counting the work
-No points and no velocity. At each sprint review, count what closed in the milestone, by label: stories, spikes,
-`unplanned`, `ryan:adr`, `ryan:design`, `ryan:checks`, `radius:migration`, `radius:wide`. Add the number of PRs merged as the light-work count. Over a few sprints
-that shows where Ryan's time went and how much unclear work each sprint absorbed. The labels are in `docs/plan.md`.
+## Counting the work, and where the sprint's cut line goes
+No points, no estimate matrix, no velocity (Ryan, 2026-12-03). At kickoff, the shape labels and judgment set the cut
+line: a sprint takes only a few heavy items (`type:spike`, `ryan:adr`, `ryan:design`), and anything that would push
+past them waits or becomes a stretch. At each sprint review, count what closed in the milestone, by label: stories,
+spikes, `unplanned`, `ryan:adr`, `ryan:design`, `ryan:checks`, `radius:migration`, `radius:wide`, plus the number of
+PRs merged as the light-work count, into one row of [throughput.md](throughput.md). Over a few sprints that shows
+where Ryan's time went, how much unclear work each sprint absorbed, and the outliers worth a look. The review's retro
+names the misses that lowered throughput (habit 11). The labels are in `docs/plan.md`.
