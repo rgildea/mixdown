@@ -2472,5 +2472,6 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
   public function keeps who may call, the verdict-list check, the name rule and (record) `arrived_via`, so checks run in
   the same order with the same codes and words. The two messages and the duplicate-approval rule that differ branch
   on `p_recorder`. Live function text: ~200 lines to ~150.
-- **Checked:** pgTAP 965 pass; mutating the guest duplicate message fails test 23. Gap found, not fixed (out of scope):
-  no pgTAP test notices if the record path's "same client already approved" match (by name) breaks.
+- **Checked:** pgTAP 966 pass; breaking the guest duplicate message fails `reviews` test 23. Gap found: no test noticed
+  if the record path's "same client already approved" match by name broke; added one (another client's approval of the
+  same version is recorded) and confirmed it fails when the match is removed.
