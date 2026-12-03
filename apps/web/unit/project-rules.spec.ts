@@ -82,21 +82,12 @@ test("lastUpdated: the newest of the project and its tracks", () => {
 
 test("deleteProjectOutcome: database error, no row, deleted with and without storage trouble", async () => {
   const { deleteProjectOutcome, PROJECT_NOT_ALLOWED } = await import("../src/lib/project-rules");
-  expect(deleteProjectOutcome({ row: null, error: true }, null)).toEqual({
-    status: 500,
-    body: { ok: false, error: "Couldn't delete the project. Try again." },
-  });
-  expect(deleteProjectOutcome({ row: null, error: false }, null)).toEqual({ status: 403, body: { ok: false, error: PROJECT_NOT_ALLOWED } });
-  expect(deleteProjectOutcome({ row: { title: "A" }, error: false }, { ok: true })).toEqual({
-    status: 200,
-    body: { ok: true, title: "A", storageFailed: false },
-  });
-  expect(deleteProjectOutcome({ row: { title: "A" }, error: false }, { ok: false })).toEqual({
-    status: 200,
-    body: { ok: true, title: "A", storageFailed: true },
-  });
+  expect(deleteProjectOutcome({ row: null, error: true }, null)).toEqual({ ok: false, error: "Couldn't delete the project. Try again." });
+  expect(deleteProjectOutcome({ row: null, error: false }, null)).toEqual({ ok: false, error: PROJECT_NOT_ALLOWED });
+  expect(deleteProjectOutcome({ row: { title: "A" }, error: false }, { ok: true })).toEqual({ ok: true, title: "A", storageFailed: false });
+  expect(deleteProjectOutcome({ row: { title: "A" }, error: false }, { ok: false })).toEqual({ ok: true, title: "A", storageFailed: true });
   // An empty project deletes no audio: nothing failed.
-  expect(deleteProjectOutcome({ row: { title: "A" }, error: false }, { ok: true }).body).toMatchObject({ storageFailed: false });
+  expect(deleteProjectOutcome({ row: { title: "A" }, error: false }, { ok: true })).toMatchObject({ storageFailed: false });
 });
 
 test("pickTrack: ?song=<id> opens that playable track, else the first playable one", () => {
@@ -195,11 +186,11 @@ test("parseTrackOrder: unique uuids only (#261)", () => {
 });
 
 test("reorderTracksOutcome: not allowed, stale list, other errors (#261)", () => {
-  expect(reorderTracksOutcome(null)).toEqual({ status: 200, body: { ok: true } });
-  expect(reorderTracksOutcome({ code: "42501" }).status).toBe(403);
-  expect(reorderTracksOutcome({ code: "22023" })).toEqual({ status: 409, body: { ok: false, error: REORDER_STALE } });
-  expect(reorderTracksOutcome({ code: "XX000" }).status).toBe(500);
-  expect(reorderTracksOutcome({}).status).toBe(500);
+  expect(reorderTracksOutcome(null)).toEqual({ ok: true });
+  expect(reorderTracksOutcome({ code: "42501" }).ok).toBe(false);
+  expect(reorderTracksOutcome({ code: "22023" })).toEqual({ ok: false, error: REORDER_STALE });
+  expect(reorderTracksOutcome({ code: "XX000" }).ok).toBe(false);
+  expect(reorderTracksOutcome({}).ok).toBe(false);
 });
 
 test("neighbourTracks: the nearest playable track either side, skipping tracks with no mix (#105)", () => {

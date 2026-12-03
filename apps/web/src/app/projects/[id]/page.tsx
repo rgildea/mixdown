@@ -5,7 +5,7 @@ import { getCurrentWorkspace } from "@/lib/workspace";
 import { formatDuration } from "@/lib/waveform-rules";
 import { currentVersion, pickVersion, playbackObjectKey } from "@/lib/version-rules";
 import { isUuid } from "@/lib/comment-rules";
-import { neighbourTracks, pickStudioTrack, sortTracks, trackCount, trackHref } from "@/lib/project-rules";
+import { neighbourTracks, pickStudioTrack, sortTracks, trackCount, trackHref, trackNumber } from "@/lib/project-rules";
 import { getSessionUser } from "@/lib/auth";
 import { presignPlayback } from "@/lib/r2";
 import { MixCard } from "@/components/mix-card";
@@ -27,7 +27,6 @@ import { getReviewStatus } from "@/lib/reviews";
 import { approvedCount, startAt, trackStatus, withdrawnLine } from "@/lib/review-rules";
 import { ReviewNotes, type ReviewNote } from "./review-notes";
 import { RecordReview } from "./record-review";
-import { TrackPlace } from "./track-order";
 import { StatusCell, WithdrawnLine } from "@/components/review-status";
 import { ChangeRequests } from "@/components/change-requests";
 import { DropNotices, NewTracksSlot, ProjectDrop } from "./project-drop";
@@ -279,21 +278,13 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                   title={song.title}
                   heading
                   prefix={
-                    album && (
-                      <TrackPlace
-                        projectId={project.id}
-                        trackIds={trackIds}
-                        songId={song.id}
-                        format="number"
-                        className="mr-2.5 shrink-0 font-mono font-medium text-subtle"
-                      />
-                    )
+                    album && <span className="mr-2.5 shrink-0 font-mono font-medium text-subtle">{trackNumber(open)}</span>
                   }
                   inputClassName="h-9 text-base font-normal"
                 />
               </div>
               {album ? (
-                <TrackPlace projectId={project.id} trackIds={trackIds} songId={song.id} format="of" className="shrink-0 text-sm text-subtle" />
+                <span className="shrink-0 text-sm text-subtle">{`Track ${open + 1} of ${tracks.length}`}</span>
               ) : (
                 singleStatus &&
                 singleStatus.kind !== "none" && (

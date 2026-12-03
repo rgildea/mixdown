@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useOptimistic, useRef, useState, useTransition, type CSSProperties, type ReactNode } from "react";
 import { DndContext, DragOverlay, closestCenter, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -21,7 +21,7 @@ import { ChangeRequests } from "@/components/change-requests";
 import { useTrackActions, type TrackActionsProps } from "./track-actions";
 import { useTrackUpload } from "./track-uploads";
 import { TrackTitle } from "./track-title";
-import { announceTrackOrder } from "./track-order";
+import { reorderTracks } from "@/app/project-actions";
 import { DropNotices, NewTracksSlot, trackTarget, useRowDrop } from "./project-drop";
 import { UploadIcon } from "@/components/upload-icon";
 
@@ -75,8 +75,9 @@ const phoneCollapsed = "max-sm:invisible max-sm:w-0 max-sm:overflow-hidden max-s
  * lives in the menu and the status moves under the title.
  *
  * Reorder (#261; lift and placeholder, approved prototype): every row has a drag handle (see `sortable.tsx`). A drop
- * saves at once (PUT /api/projects/:id/order with the whole list, #72) in the background, with no page refresh, so the
- * player keeps playing; the numbers follow, the moved row glows, and a short notice offers Undo. The database decides
+ * saves the whole list at once (`reorderTracks`, a Server Action that refreshes the page, ADR 0022); the dropped order
+ * shows meanwhile (`useOptimistic`) and the player keeps playing. The numbers follow, the moved row glows, and a short
+ * notice offers Undo. The database decides
  * who may and refuses a stale list. Each track is its own `<tbody>` (its row and its change requests move together).
  */
 export function StudioSheet({
@@ -91,11 +92,8 @@ export function StudioSheet({
   /** The sheet's last row: the client's overall review notes (#290), rendered on the server. */
   footer?: ReactNode;
 }) {
-  const serverIds = tracks.map((t) => t.id);
-  const serverKey = serverIds.join(",");
-  // The order shown: ours from a drop until the server sends a different one (the next page load).
-  const [local, setLocal] = useState<{ over: string; ids: string[] } | null>(null);
-  const ids = local && local.over === serverKey ? local.ids : serverIds;
+  // The order shown: the server's, or a drop's while it saves (then the refreshed page has it).
+  const [ids, showOrder] = useOptimistic(tracks.map((t) => t.id));
   const byId = new Map(tracks.map((t) => [t.id, t]));
   const selectedId = tracks[selected]?.id;
 
@@ -105,7 +103,8 @@ export function StudioSheet({
   const [glow, setGlow] = useState<{ id: string; n: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [announce, setAnnounce] = useState("");
-  const [busy, setBusy] = useState(false);
+  // Saves never overlap: the handles are busy meanwhile.
+  const [busy, startSaving] = useTransition();
   const helpId = useId();
   const sensors = useReorderSensors();
   const titleOf = (id: string) => byId.get(id)?.title ?? "";
@@ -118,34 +117,20 @@ export function StudioSheet({
     return () => clearTimeout(t);
   }, [moved]);
 
-  async function save(next: string[], onSaved: () => void) {
-    // The order to fall back to if this save fails: the last one saved (the page isn't refreshed after a save, so the
-    // server's order is still the one the page loaded with). Saves never overlap: the handles are busy meanwhile.
-    const saved = ids;
-    setLocal({ over: serverKey, ids: next });
-    setBusy(true);
+  /** Saves `next`; if the server refuses, the saved order comes back with its error. */
+  function save(next: string[], onSaved: () => void) {
     setError(null);
-    let r: { ok: true } | { ok: false; error: string };
-    try {
-      const res = await fetch(`/api/projects/${projectId}/order`, {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ songIds: next }),
-      });
-      r = (await res.json()) as typeof r;
-    } catch {
-      r = { ok: false, error: "Couldn't reach the server. Try again." };
-    }
-    setBusy(false);
-    if (!r.ok) {
-      setLocal({ over: serverKey, ids: saved });
-      setMoved(null);
-      setError(r.error);
-      setAnnounce(r.error);
-      return;
-    }
-    announceTrackOrder({ projectId, ids: next });
-    onSaved();
+    startSaving(async () => {
+      showOrder(next);
+      const r = await reorderTracks({ projectId, songIds: next }).catch(() => ({ ok: false as const, error: "Couldn't reach the server. Try again." }));
+      if (!r.ok) {
+        setMoved(null);
+        setError(r.error);
+        setAnnounce(r.error);
+        return;
+      }
+      onSaved();
+    });
   }
 
   function onDragEnd({ active, over }: DragEndEvent) {
@@ -159,7 +144,7 @@ export function StudioSheet({
     const title = titleOf(id);
     setMoved(null);
     setGlow((g) => ({ id, n: (g?.n ?? 0) + 1 }));
-    void save(moveItem(ids, from, to), () => {
+    save(moveItem(ids, from, to), () => {
       setMoved({ id, title, toNumber: trackNumber(to), previous });
       setAnnounce(`Moved ${title} to ${trackNumber(to)}.`);
     });
@@ -169,7 +154,7 @@ export function StudioSheet({
     if (!moved || busy) return;
     const { previous, title, id } = moved;
     setGlow((g) => ({ id, n: (g?.n ?? 0) + 1 }));
-    void save(previous, () => {
+    save(previous, () => {
       setMoved(null);
       setAnnounce(`Moved ${title} back.`);
     });

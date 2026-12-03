@@ -5,8 +5,10 @@ import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
 import { isUuid } from "@/lib/comment-rules";
 import { parseVersionName, parseVersionOrder, reorderVersionsOutcome } from "@/lib/version-rules";
+import { deleteVersionObject } from "@/lib/r2";
+import { deletableKeys, deleteVersionOutcome, type DeleteVersionResult } from "@/lib/version-delete-rules";
 
-// Make current (#90) and Manage versions' Save (#131, #248), as Server Actions that save and call refresh() (ADR 0022,
+// Make current (#90), Manage versions' Save (#131, #248) and its delete (#138), as Server Actions that save and call refresh() (ADR 0022,
 // #395): the response carries the re-rendered page, so the player, the track sheet and the dialog all show the
 // database's current version, names and order. The playing <audio> keeps playing through it (#393).
 //
@@ -16,8 +18,8 @@ import { parseVersionName, parseVersionOrder, reorderVersionsOutcome } from "@/l
 
 export type VersionResult = { ok: true } | { ok: false; error: string };
 
-const BAD: VersionResult = { ok: false, error: "Invalid request." };
-const ENDED: VersionResult = { ok: false, error: "Your session ended. Sign in again." };
+const BAD = { ok: false as const, error: "Invalid request." };
+const ENDED = { ok: false as const, error: "Your session ended. Sign in again." };
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 /** Makes `versionId` the song's current one. RLS hides other studios' songs; the composite FK refuses another song's version. */
@@ -106,4 +108,40 @@ export async function saveVersions(input: unknown): Promise<VersionResult> {
     saved = true;
   }
   return stop({ ok: true });
+}
+
+/**
+ * Delete one version (#138, ADR 0016): `{ versionId }`. delete_version locks the song, deletes the row (members only;
+ * comments, the review log and a track's only version refuse it) and returns it. Database first, then R2, and only keys
+ * inside the returned row's own song folder. If R2 fails, the version stays deleted and its audio waits for the sweep (#134).
+ */
+export async function deleteVersion(input: unknown): Promise<DeleteVersionResult> {
+  const { versionId } = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
+  if (typeof versionId !== "string" || !isUuid(versionId)) return BAD;
+  if (!(await getSessionUser())) return ENDED;
+
+  const { data, error } = await (await createClient()).rpc("delete_version", { version_id: versionId });
+  if (error && !["42501", "23503", "MX422"].includes(error.code)) console.error("deleteVersion:", error.code, error.message);
+  const row = !error && data && typeof data === "object" && !Array.isArray(data)
+    ? (data as { workspace_id: string; song_id: string; object_key: string; playback_object_key?: string | null })
+    : null;
+
+  let r2: { ok: boolean } | null = null;
+  if (row) {
+    // An AIFF's playback copy goes with it (ADR 0021, #305), only at the key its original implies.
+    const keys = deletableKeys(row);
+    if (!keys) {
+      console.error("deleteVersion: key outside its song folder, not deleted from storage:", row.object_key, row.playback_object_key);
+    } else {
+      try {
+        await Promise.all(keys.map((k) => deleteVersionObject(k)));
+        r2 = { ok: true };
+      } catch (e) {
+        console.error("deleteVersion: R2 delete failed for", keys, e);
+        r2 = { ok: false };
+      }
+    }
+    refresh();
+  }
+  return deleteVersionOutcome({ error: error ?? null, row }, r2);
 }

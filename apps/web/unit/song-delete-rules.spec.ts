@@ -21,32 +21,23 @@ test("titleConfirmed: exact and case-sensitive, ignoring spaces around what was 
 });
 
 test("deleteSongOutcome: deleted and R2 cleaned", () => {
-  expect(deleteSongOutcome({ row: { title: "T" }, error: false }, { ok: true })).toEqual({
-    status: 200,
-    body: { ok: true, title: "T", storageFailed: false },
-  });
+  expect(deleteSongOutcome({ row: { title: "T" }, error: false }, { ok: true })).toEqual({ ok: true, title: "T", storageFailed: false });
 });
 
 test("deleteSongOutcome: deleted but R2 failed is still a deleted song, with storageFailed", () => {
-  expect(deleteSongOutcome({ row: { title: "T" }, error: false }, { ok: false })).toEqual({
-    status: 200,
-    body: { ok: true, title: "T", storageFailed: true },
-  });
+  expect(deleteSongOutcome({ row: { title: "T" }, error: false }, { ok: false })).toEqual({ ok: true, title: "T", storageFailed: true });
   // R2 never tried (shouldn't happen with a row) counts as not cleaned, never as cleaned.
-  expect(deleteSongOutcome({ row: { title: "T" }, error: false }, null).body).toEqual({ ok: true, title: "T", storageFailed: true });
+  expect(deleteSongOutcome({ row: { title: "T" }, error: false }, null)).toEqual({ ok: true, title: "T", storageFailed: true });
 });
 
 test("deleteSongOutcome: no row (not yours, or already gone) is refused, whatever R2 says", () => {
-  expect(deleteSongOutcome({ row: null, error: false }, null)).toEqual({ status: 403, body: { ok: false, error: NOT_ALLOWED } });
-  expect(deleteSongOutcome({ row: null, error: false }, { ok: true }).status).toBe(403);
+  expect(deleteSongOutcome({ row: null, error: false }, null)).toEqual({ ok: false, error: NOT_ALLOWED });
+  expect(deleteSongOutcome({ row: null, error: false }, { ok: true }).ok).toBe(false);
 });
 
-test("deleteSongOutcome: a database error is a 500 and never says deleted", () => {
-  expect(deleteSongOutcome({ row: null, error: true }, null)).toEqual({
-    status: 500,
-    body: { ok: false, error: "Couldn't delete the song. Try again." },
-  });
-  expect(deleteSongOutcome({ row: { title: "T" }, error: true }, { ok: true }).status).toBe(500);
+test("deleteSongOutcome: a database error never says deleted", () => {
+  expect(deleteSongOutcome({ row: null, error: true }, null)).toEqual({ ok: false, error: "Couldn't delete the song. Try again." });
+  expect(deleteSongOutcome({ row: { title: "T" }, error: true }, { ok: true }).ok).toBe(false);
 });
 
 test("deletedMessage", () => {

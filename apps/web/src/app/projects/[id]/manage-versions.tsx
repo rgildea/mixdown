@@ -4,13 +4,12 @@ import { useCallback, useEffect, useId, useRef, useState, useTransition, type CS
 import { DndContext, DragOverlay, closestCenter, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { useRouter } from "next/navigation";
 import { Button, ErrorText, Input, cx } from "@/components/ui";
 import { CurrentTag } from "@/components/version-switcher";
 import { GripIcon } from "@/components/grip-icon";
 import { LocalDate } from "@/components/local-date";
 import { useManageVersionsOpener } from "@/components/manage-versions-context";
-import { saveVersions } from "@/app/version-actions";
+import { deleteVersion, saveVersions } from "@/app/version-actions";
 import { moveItem } from "@/lib/project-rules";
 import {
   DragHandle,
@@ -23,7 +22,7 @@ import {
   useReorderSensors,
 } from "@/components/sortable";
 import { VERSION_NAME_MAX, pickerOrder, versionNameError } from "@/lib/version-rules";
-import { currentAfterDelete, deleteBlocker, type DeleteVersionResult } from "@/lib/version-delete-rules";
+import { currentAfterDelete, deleteBlocker } from "@/lib/version-delete-rules";
 
 export type ManagedVersion = {
   id: string;
@@ -60,7 +59,8 @@ const StarIcon = ({ filled }: { filled: boolean }) => (
  * list.
  *
  * Delete stays immediate (#138): the icon is disabled with the reason beside it when the database would refuse the
- * delete (comments, a review, the only version), and a plain confirm names the version and what becomes current.
+ * delete (comments, a review, the only version), and a plain confirm names the version and what becomes current. The
+ * delete is a Server Action (`deleteVersion`) that refreshes the page.
  * Opened from the track's ⋯ menu or the version picker through `openManageVersions(songId)`
  * (manage-versions-context.tsx), and rendered by the page outside the player.
  */
@@ -75,7 +75,6 @@ export function ManageVersionsDialog({
   versions: ManagedVersion[];
   currentId: string | null;
 }) {
-  const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
   // True while a row is lifted (and a moment after), so Escape cancels the drag, not the dialog.
   const dragging = useRef(false);
@@ -154,13 +153,7 @@ export function ManageVersionsDialog({
     if (pending) return;
     start(async () => {
       setError(null);
-      let r: DeleteVersionResult;
-      try {
-        const res = await fetch(`/api/mixes/${v.id}`, { method: "DELETE", headers: { "content-type": "application/json" } });
-        r = (await res.json()) as DeleteVersionResult;
-      } catch {
-        r = { ok: false, error: "Couldn't reach the server. Try again." };
-      }
+      const r = await deleteVersion({ versionId: v.id }).catch(() => ({ ok: false as const, error: "Couldn't reach the server. Try again." }));
       if (!r.ok) return setError(r.error);
       setConfirming(null);
       setNotice(
@@ -168,7 +161,6 @@ export function ManageVersionsDialog({
           ? `Deleted v${v.version_number}. Its audio file couldn't be removed from storage yet. Nobody can reach it, and it'll be cleaned up later.`
           : `Deleted v${v.version_number}.`,
       );
-      router.refresh();
     });
   }
 

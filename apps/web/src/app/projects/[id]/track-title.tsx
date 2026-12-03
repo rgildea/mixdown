@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useId, useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
+import { renameTrack } from "@/app/project-actions";
 import { cx } from "@/components/ui";
 import { parseTitle, TEXT_MAX } from "@/lib/project-rules";
 
@@ -14,12 +14,13 @@ const pencil = (
 
 /**
  * A track's name with a pencil to its right (#137, approved mockup): the pencil turns the name into an input; clicking
- * away or Enter saves (PATCH /api/songs/:id, #72), Esc cancels, and an empty or unchanged name just reverts. The new
- * name shows at once and the page refreshes behind it; if the server refuses, the old name comes back with its error.
+ * away or Enter saves (a Server Action that refreshes the page, ADR 0022), Esc cancels, and an empty or unchanged name
+ * just reverts. The new name shows at once (`useOptimistic`) until the refreshed page brings it; if the server refuses,
+ * the old name comes back with its error.
  * `href` makes the name a link (another track's row in the sheet); `inputClassName` sizes the input to its context;
  * `below` (the row's duration line) hides while editing, where the hint takes its place. `heading` puts the name (after
  * `prefix`, the track number) in an <h2>, with the pencil beside it rather than inside, so the heading reads as the name.
- * One save at a time: the pencil waits for the last PATCH to answer, so responses can't land out of order.
+ * One save at a time: the pencil waits for the last save to answer, so they can't land out of order.
  */
 export function TrackTitle({
   songId,
@@ -40,14 +41,11 @@ export function TrackTitle({
   heading?: boolean;
   prefix?: ReactNode;
 }) {
-  const router = useRouter();
-  // The name just saved, shown until the server's `title` changes (the refresh lands, or someone else renames).
-  const [saved, setSaved] = useState<{ over: string; value: string } | null>(null);
-  const shown = saved && saved.over === title ? saved.value : title;
+  const [shown, setShown] = useOptimistic(title);
+  const [saving, startSaving] = useTransition();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(title);
   const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const pencilRef = useRef<HTMLButtonElement>(null);
   const cancelled = useRef(false);
@@ -69,30 +67,16 @@ export function TrackTitle({
     if (focusPencil) requestAnimationFrame(() => pencilRef.current?.focus());
   }
 
-  async function save() {
+  function save() {
     if (cancelled.current) return;
     const parsed = parseTitle(draft, "Track title");
     if (!parsed.ok || parsed.value === shown) return finish(false);
-    setSaved({ over: title, value: parsed.value });
     finish(false);
-    let r: { ok: true } | { ok: false; error: string };
-    setSaving(true);
-    try {
-      const res = await fetch(`/api/songs/${songId}`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ title: parsed.value }),
-      });
-      r = (await res.json()) as typeof r;
-    } catch {
-      r = { ok: false, error: "Couldn't reach the server. Try again." };
-    }
-    setSaving(false);
-    if (!r.ok) {
-      setSaved(null);
-      return setError(r.error);
-    }
-    router.refresh();
+    startSaving(async () => {
+      setShown(parsed.value);
+      const r = await renameTrack({ songId, title: parsed.value }).catch(() => ({ ok: false as const, error: "Couldn't reach the server. Try again." }));
+      if (!r.ok) setError(r.error);
+    });
   }
 
   if (editing) {

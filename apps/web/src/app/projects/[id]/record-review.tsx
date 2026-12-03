@@ -17,7 +17,6 @@ import {
 } from "@/lib/review-rules";
 import type { ReviewResult } from "@/lib/reviews";
 import { trackNumber } from "@/lib/project-rules";
-import { useTrackOrder } from "./track-order";
 
 export type RecordTrack = { id: string; title: string; versionId: string; versionNumber: number };
 
@@ -44,11 +43,11 @@ export function RecordReview({
   projectId: string;
   /** Tracks with a mix, at their current version. */
   tracks: RecordTrack[];
-  /** Every track in the project, in order: the numbers, which follow a reorder without a refresh (#288). */
+  /** Every track in the project, in order: the numbers (a reorder refreshes the page, ADR 0022). */
   trackIds: string[];
   clientName: string | null;
 }) {
-  const order = useTrackOrder(projectId, trackIds);
+  const order = trackIds;
   const numberOf = (id: string) => trackNumber(Math.max(0, order.indexOf(id)));
   const tracks = [...unordered].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   const router = useRouter();
