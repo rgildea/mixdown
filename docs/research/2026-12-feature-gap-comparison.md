@@ -23,7 +23,7 @@ those are what the research calls the strongest workflow idea in the category.
 1. **Nothing happens after approval.** No release step, no extra files, no payment lock. Five of the eight closest
    tools have one. Covered by epic #228; spike #357 is in Sprint 10.
 2. **The studio can't control the link.** Download of the current original is always on, and there is no password or
-   expiry. Most tools offer at least a download switch. No open issue covers this.
+   expiry. Most tools offer at least a download switch. Filed from this doc as #427 and #428.
 3. **Feedback is one-way and stays in Mixdown.** No replies (#266), no range or voice notes (#139), and no way to get
    notes into a DAW. Six of the eight closest tools have replies; three export markers.
 
@@ -101,14 +101,14 @@ or skip.
 | # | Gap | Who has it | Why it matters | Covered by | Size |
 |---|---|---|---|---|---|
 | 1 | Release, extra files and a payment lock after approval | Soneam, Filepass, Mixrounds, Samply; ClearMix in part; Pibox delivers | "Getting paid" is a top pain in the research. Mixdown stops at approved | Epic #228: spike #357 (Sprint 10), then #103, #358, #359, #384, #94 | Large |
-| 2 | A download switch | Every tool with downloads | A client can always save the current original. That also makes any later lock an honour system, which #357 has to settle | #357 in part; no story for a plain switch | Small |
-| 3 | Link password and expiry | Mixrounds; Mixup and Samply on paid plans | Cheap reassurance for unreleased music. #230 was closed with only the message and the comments switch built | No open issue | Small |
+| 2 | A download switch | Every tool with downloads | A client can always save the current original. That also makes any later lock an honour system, which #357 has to settle | #427 (later), after #357 | Small |
+| 3 | Link password and expiry | Mixrounds; Mixup and Samply on paid plans | Cheap reassurance for unreleased music. #230 was closed with only the message and the comments switch built | #428 (later) | Small |
 | 4 | Replies | Six of the eight closest tools | A studio can't answer "which vocal?" next to the note, so the conversation moves back to text and email | #266 (later, p3) | Small to medium |
-| 5 | Earlier open notes on the new version's waveform | Soneam, Dropbox Replay | The client can't see at the pin whether last round's note was addressed. Decided as a list in #102; re-pinning isn't planned | No open issue | Small |
-| 6 | Getting notes into the DAW | Soneam, Mixrounds, Opusonix export markers; Pibox, Mixup, Mix Revision have plugins | The engineer retypes or tabs back and forth. A marker (.mid, CSV) or text export is small; a plugin is not | No open issue | Small (export) |
+| 5 | Earlier open notes on the new version's waveform | Soneam, Dropbox Replay | The client can't see at the pin whether last round's note was addressed. Decided as a list in #102; re-pinning wasn't planned | #429 (later) | Small |
+| 6 | Getting notes into the DAW | Soneam, Mixrounds, Opusonix export markers; Pibox, Mixup, Mix Revision have plugins | The engineer retypes or tabs back and forth. A marker (.mid, CSV) or text export is small; a plugin is not | #430 (later) | Small (export) |
 | 7 | Range and voice notes | Soneam, Pibox, Mixrounds (ranges); Soneam, Opusonix (voice) | Clients describe a section, not an instant, and often prefer talking | #139 (ranges); voice sits near epic #13 | Medium each |
-| 8 | Reference tracks and client uploads | ClearMix, Opusonix (reference); Soneam, Samply (upload link) | Clients set expectations with reference songs, and have no way to send a file | #141 (later); upload link has no issue | Medium |
-| 9 | An album that plays through | Samply, Mixrounds, Pibox, Opusonix; the feature Gearspace users praise most | Sequence and gaps are part of approving a record; there is no sequence approval either | No open issue; Sprint 11 Listening is the natural home | Medium |
+| 8 | Reference tracks and client uploads | ClearMix, Opusonix (reference); Soneam, Samply (upload link) | Clients set expectations with reference songs, and have no way to send a file | #141 (later); upload link #431 (later) | Medium |
+| 9 | An album that plays through | Samply, Mixrounds, Pibox, Opusonix; the feature Gearspace users praise most | Sequence and gaps are part of approving a record; there is no sequence approval either | #432 (later); Sprint 11 Listening is the natural home | Medium |
 | 10 | Fuller mastering numbers | Soneam, Pibox show true peak; ClearMix an offset | Mastering clients ask for true peak, LRA and streaming previews; we show LUFS-I and sample peak | #190, #191 (Ryan wants them before the private beta) | Medium |
 | 11 | Plans, sign-up and seats | Everyone; the going rate is $8 to $15 a month, Samply $5 | Needed before a public beta, not a private one | #143, #144, #153, #19 | Large |
 
@@ -141,7 +141,7 @@ undecided.
 | C. One record from first mix to final files | Add release and downloads to the approval record: who approved which file, when it was released, who downloaded it | Soneam has the approval half; nobody in the research joins it to delivery | The approval record | Small once B exists | #360, #235 |
 | D. Several voices, one list | Group notes by person, mark duplicates and opposite asks, let one person rule on them | Solved by policy ("send one email"), not software; Mixrounds and Filepass only partly | Named guests on comments, the Open list across versions | Large, needs a design and an ADR | #157, epic #13 |
 | E. Feedback from outside, brought in | Extend "record a review" to pasted texts and emails becoming timestamped notes | Practitioners still use email, and no other tool here accepts outside reviews | Record a review (#178) | Medium | No issue; near #13 |
-| F. The cheap expected set | Download switch, password, expiry, replies, earlier notes as pins, marker export | Each is a row where Mixdown says No and most others say Yes | The link settings card, the Open list | Small each | #266; the rest need issues |
+| F. The cheap expected set | Download switch, password, expiry, replies, earlier notes as pins, marker export | Each is a row where Mixdown says No and most others say Yes | The link settings card, the Open list | Small each | #266, #427, #428, #429, #430 |
 | G. Say what's already good | Home and marketing pages that lead with one review, the record, lossless, and fair loudness | The five strengths above are invisible to a visitor today | The features themselves | Small | #378, #152 |
 | H. "Hear it as released" previews | Preview a version at a streaming service's level, including a Bandcamp mode (Bandcamp applies no normalization) | Soneam previews streaming targets; none offers a Bandcamp mode | Loudness numbers stored per version | Medium | Part of #190 |
 | I. A per-project pass | Pay per record instead of per month | Not found anywhere; engineers churn between projects | Nothing yet | Part of the pricing spike | #143 |
@@ -165,7 +165,9 @@ These rows say No on purpose, per the positioning doc's "won't do" list and the 
 
 ## Options for the next sprint reviews
 
-Options to weigh at a review or in a spike, not decisions. No issue was filed or changed for this doc.
+Options to weigh at a review or in a spike, not decisions. After reading this doc Ryan had six `later` stories filed
+(2026-12-03), none with a priority: #427 download switch, #428 link password and closing date, #429 open notes as pins,
+#430 marker export, #431 client upload link, #432 gapless album playback.
 
 - **Feed gap 1 and options B and C into spike #357**, already in Sprint 10: release the approved file, explicit free
   or paid, manual "mark as paid" first, and the lossless question above.
