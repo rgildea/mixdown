@@ -37,6 +37,9 @@ notes) before working. A change that adds an area, a `window` event or a cross-a
 - Open a PR as a **draft** and mark it ready once the work is done and `npm run check` / `npm run build` pass
   locally (#341). Drafts get no CI and no Claude review; each push to a ready PR reruns CI and the review, so batch
   fixes into one push.
+- Watch your PR until Ryan merges it. Fix every high and medium finding from the Claude review (and red CI) without
+  asking, in one push (a fix that needs an ADR still stops for Ryan). For each low finding, tell Ryan in your chat
+  thread whether it should be fixed and, if not, why.
 - A migration that adds, changes or drops a trigger or function (in `public` or `private`) also, in the same PR:
   updates its row in `docs/database.md` (and the data flows or "Where does this rule live?" if they change), gives it a
   `comment on function` / `comment on trigger`, and updates the lists in `supabase/tests/database/database_rules.test.sql`.
