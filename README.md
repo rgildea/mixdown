@@ -90,6 +90,8 @@ Supabase preview branch, so its migrations are tested before merge ([#11](../../
 | `docs/architecture.md` | One-page map: areas, key files, flows, where rules live, glossary, hotspots |
 | `docs/database.md` | Every trigger and database function, data flows, where each rule lives |
 | `docs/plan.md` | Plan and every sprint, ground rules, how work is tracked, sprint review and kickoff |
+| `docs/how-we-work.md` | The habits behind the rules, each with the miss that taught it; how work is counted |
+| `docs/throughput.md` | Stories closed per sprint by label, and the misses that lowered throughput |
 | `docs/positioning.md` | Who it's for and why |
 | `docs/design-system.md` | "Control room" design system: rules, tokens, components |
 | `docs/adr/` | Architecture decision records |

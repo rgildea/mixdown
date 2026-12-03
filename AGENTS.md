@@ -37,6 +37,8 @@ know: read `node_modules/next/dist/docs/` before an API you're unsure of). Comma
   updates its row in `docs/database.md` (and its flows or "Where does this rule live?"), gives it a `comment on`, and
   updates the lists in `supabase/tests/database/database_rules.test.sql`, which fails on a missing or uncommented one
   but not a stale comment: a `create or replace` that changes behaviour re-runs `comment on`.
+- Why these rules exist, and the shape labels (`ryan:*`, `radius:*`, `unplanned`, `type:spike`) to add when you
+  file or build a story: `docs/how-we-work.md`.
 - After a session, append what you asked, what you got wrong, and what was decided to `NOTES.md`.
 
 ## Tests
