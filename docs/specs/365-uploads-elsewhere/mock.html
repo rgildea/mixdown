@@ -1,0 +1,232 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Uploads elsewhere mockups</title>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"><style>
+.t-dark{--background:#141311;--surface:#1b1a17;--surface-raised:#24221e;--surface-sunken:#0f0e0c;--foreground:#ece7de;--muted:#b5aea3;--subtle:#9a9388;--faint:#77716a;--line:#2b2925;--line-strong:#3d3a34;--line-active:#6b655c;--primary:#e8a54b;--on-primary:#1a1206;--accent-text:#e8a54b;--accent-surface:#2a2114;--accent-line:#5c4321;--waveform-played:#ece7de;--waveform-rest:#4a463f;--playhead:#e8a54b;--success:#9fd4b3;--success-surface:#15241b;--success-line:#2f5c42;--danger:#f08473;--danger-strong:#f7a99c;--danger-surface:#2c1714;--danger-line:#6b2e26;--ctl:#3a3833;--scrim:rgba(15,14,12,.72);--shadow:0 8px 24px rgba(0,0,0,.5)}
+.t-light{--background:#f6f3ee;--surface:#fff;--surface-raised:#fff;--surface-sunken:#ede9e2;--foreground:#1a1815;--muted:#4f4a43;--subtle:#655f56;--faint:#8a8378;--line:#e3ded5;--line-strong:#cbc4b8;--line-active:#8f887d;--primary:#e39a3b;--on-primary:#1a1206;--accent-text:#985910;--accent-surface:#fbefdc;--accent-line:#ecc78f;--waveform-played:#1a1815;--waveform-rest:#b3ab9e;--playhead:#b86e16;--success:#245a3c;--success-surface:#e6f2ea;--success-line:#a9d3b8;--danger:#b3261e;--danger-strong:#8c1d17;--danger-surface:#fbeae7;--danger-line:#eba79d;--ctl:#ece9e4;--scrim:rgba(246,243,238,.78);--shadow:0 8px 24px rgba(26,24,21,.12)}
+*{box-sizing:border-box}body{margin:0;background:#888;font-family:"Hanken Grotesk",system-ui,sans-serif;font-size:15px;line-height:22px;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column;gap:24px;padding:24px;align-items:flex-start}
+p{margin:0}
+.mono{font-family:"JetBrains Mono",monospace;font-variant-numeric:tabular-nums}
+.frame{width:880px;background:var(--background);color:var(--foreground);padding:24px 32px 32px;display:flex;flex-direction:column;gap:16px;position:relative}
+.frame.phone{width:390px;padding:20px 16px 28px}
+.label{font-size:12px;line-height:16px;font-weight:500;color:var(--subtle);border-bottom:1px solid var(--line);padding-bottom:12px;display:flex;justify-content:space-between;gap:12px}
+.label b{color:var(--foreground);font-weight:600;font-size:13px}
+.hdr{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--muted);padding-bottom:12px;border-bottom:1px solid var(--line)}
+.hdr .wm{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:600;color:var(--muted)}
+.hdr .wm i{display:inline-block;width:3px;border-radius:1px;background:var(--foreground)}.hdr .wm i.a{background:var(--primary)}
+.back{font-size:13px;color:var(--subtle)}
+.title{margin:2px 0 0;font-size:28px;line-height:34px;font-weight:600;letter-spacing:-.015em}
+.ph{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.small{font-size:13px;line-height:18px;color:var(--subtle)}
+.xs{font-size:12px;line-height:16px;color:var(--subtle)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.card{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 14px;border-radius:6px;font-size:13px;font-weight:500;white-space:nowrap;background:var(--surface);color:var(--foreground);box-shadow:inset 0 0 0 1px var(--line-strong);width:fit-content}
+.btn.primary{background:var(--primary);color:var(--on-primary);box-shadow:none}
+.btn.lg{height:44px;padding:0 20px;font-size:15px}
+.btn.sm{height:32px;padding:0 12px;font-size:12px}
+.btn.dis{opacity:.5}
+.link{color:var(--muted);font-size:13px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--line-active);white-space:nowrap}
+.note{font-size:13px;line-height:18px;color:var(--subtle);border-left:2px solid var(--line-strong);padding-left:10px}
+.note b{color:var(--foreground);font-weight:500}
+.caption{font-size:12px;line-height:17px;color:var(--subtle);border-top:1px dashed var(--line);padding-top:10px}
+.caption b{color:var(--foreground);font-weight:500}
+.err{color:var(--danger);font-size:13px;line-height:18px}
+.fl{display:flex;flex-direction:column;gap:4px}.fl>label{font-size:15px;font-weight:500}.fl>label .o{font-weight:400;color:var(--subtle)}
+.input{height:36px;border:1px solid var(--line-strong);border-radius:6px;padding:0 12px;display:flex;align-items:center;font-size:15px;background:var(--surface);min-width:0;white-space:nowrap;overflow:hidden}
+.input.empty{color:var(--faint)}
+.input.focus{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary)}
+.hint{font-size:12px;line-height:16px;color:var(--subtle)}
+.hint .src{color:var(--muted)}
+.dz{border:1px dashed var(--line-active);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:8px;background:var(--surface)}
+.pick{display:flex;align-items:center;gap:12px;font-size:13px;color:var(--muted);flex-wrap:wrap}
+.pick .b{height:36px;display:inline-flex;align-items:center;padding:0 16px;border-radius:6px;background:var(--surface-raised);box-shadow:inset 0 0 0 1px var(--line-strong);color:var(--foreground);font-weight:500;font-size:13px}
+.prog{height:6px;border-radius:2px;background:var(--line);overflow:hidden}.prog i{display:block;height:100%;background:var(--primary)}
+.tag{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px;border-radius:6px;font-size:12px;line-height:16px;font-weight:500;white-space:nowrap;background:var(--surface-raised);color:var(--subtle);box-shadow:inset 0 0 0 1px var(--line)}
+.ok{display:inline-flex;height:20px;align-items:center;padding:0 6px;border-radius:6px;font-size:12px;font-weight:500;background:var(--success-surface);color:var(--success);box-shadow:inset 0 0 0 1px var(--success-line)}
+.bad{display:inline-flex;height:20px;align-items:center;padding:0 6px;border-radius:6px;font-size:12px;font-weight:500;background:var(--danger-surface);color:var(--danger);box-shadow:inset 0 0 0 1px var(--danger-line)}
+.rev{display:inline-flex;height:20px;align-items:center;padding:0 6px;border-radius:6px;font-size:12px;font-weight:500;background:var(--surface-raised);color:var(--subtle);box-shadow:inset 0 0 0 1px var(--line)}
+.alert{padding:10px 14px;border-radius:6px;font-size:13px;line-height:18px;background:var(--surface-sunken);color:var(--muted);box-shadow:inset 0 0 0 1px var(--line-strong)}
+.alert.danger{background:var(--danger-surface);color:var(--danger-strong);box-shadow:inset 0 0 0 1px var(--danger-line)}
+.alert b{font-weight:500;color:var(--foreground)}.alert.danger b{color:var(--danger-strong)}
+.fn{font-family:"JetBrains Mono",monospace;font-size:12px;line-height:16px;color:var(--faint)}
+/* tables */
+.tbl{border:1px solid var(--line);border-radius:10px;background:var(--surface);overflow:hidden;position:relative}
+.th,.tr{display:grid;gap:12px;padding:10px 16px;align-items:center}
+.th{background:var(--surface-sunken);font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.08em;color:var(--subtle)}
+.tr{border-top:1px solid var(--line);font-size:13px;padding:12px 16px;position:relative}
+.tr .t{font-size:15px;font-weight:500}
+.tr .n{font-family:"JetBrains Mono",monospace;color:var(--subtle);font-size:13px}
+.tr.sel{background:var(--accent-surface);box-shadow:inset 3px 0 0 var(--primary)}
+.grip{color:var(--faint);font-size:14px;letter-spacing:-3px;cursor:grab;user-select:none}
+.x{color:var(--faint);font-size:16px;text-align:center}
+.g-home{grid-template-columns:44px 1fr 80px 130px}
+.g-sheet{grid-template-columns:36px 1fr 56px 170px 40px 112px 24px}
+.g-new{grid-template-columns:16px 28px 1fr 24px}
+.g-up{grid-template-columns:28px 1fr 300px}
+.meter{display:flex;align-items:flex-end;gap:2px;height:16px}.meter i{width:3px;background:var(--line-active);border-radius:1px}
+/* drag states */
+.over{position:absolute;inset:0;background:var(--scrim);z-index:5;display:flex;align-items:center;justify-content:center;padding:24px}
+.drop{border:2px dashed var(--primary);border-radius:12px;background:color-mix(in srgb,var(--accent-surface) 88%,transparent);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;color:var(--foreground)}
+.drop .h{font-size:18px;line-height:26px;font-weight:600}
+.drop .s{font-size:13px;color:var(--muted)}
+.dropicon{width:36px;height:36px;border-radius:999px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--accent-line);display:flex;align-items:center;justify-content:center;color:var(--accent-text)}
+.cursor{position:absolute;z-index:9;display:flex;align-items:flex-start;gap:2px;pointer-events:none}
+.cursor .badge{margin-top:14px;background:var(--surface-raised);border:1px solid var(--line-strong);border-radius:6px;padding:3px 8px;font-size:12px;line-height:16px;box-shadow:var(--shadow);white-space:nowrap;color:var(--foreground)}
+.cursor .badge.no{border-color:var(--danger-line);color:var(--danger)}
+.strip{border:1px dashed var(--line-active);border-radius:10px;padding:14px 16px;display:flex;align-items:center;gap:12px;font-size:13px;color:var(--muted);background:var(--surface)}
+.strip.hot{border:2px dashed var(--primary);background:var(--accent-surface);color:var(--foreground);padding:13px 15px}
+.pageout{position:absolute;inset:8px;border:2px dashed var(--line-active);border-radius:14px;pointer-events:none;z-index:3}
+.pageout.hot{border-color:var(--primary)}
+.rowdrop{outline:2px dashed var(--primary);outline-offset:-2px;background:var(--accent-surface)!important}
+.rowlabel{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:6px;font-size:12px;font-weight:500;background:var(--primary);color:var(--on-primary);white-space:nowrap}
+.rowlabel.no{background:var(--danger-surface);color:var(--danger-strong);box-shadow:inset 0 0 0 1px var(--danger-line)}
+.endslot{border-top:1px dashed var(--line-active);padding:12px 16px;display:flex;align-items:center;gap:10px;font-size:13px;color:var(--subtle)}
+.endslot.hot{border:2px dashed var(--primary);background:var(--accent-surface);color:var(--foreground);padding:11px 15px}
+/* tags */
+.tags{background:var(--surface-sunken);border-radius:6px;padding:10px 12px;display:grid;grid-template-columns:110px 1fr;gap:4px 12px;font-size:13px;line-height:18px}
+.tags dt{color:var(--subtle);font-size:12px}
+.tags dd{margin:0;color:var(--foreground);overflow-wrap:anywhere}
+.tags .m{font-family:"JetBrains Mono",monospace;font-size:12px}
+.disc{font-family:"Hanken Grotesk",system-ui,sans-serif;font-size:12px;color:var(--muted);display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.disc .c{display:inline-block;width:10px;color:var(--subtle)}
+.from{font-family:"Hanken Grotesk",system-ui,sans-serif;display:inline-flex;align-items:center;height:18px;padding:0 5px;border-radius:4px;font-size:11px;font-weight:500;color:var(--subtle);box-shadow:inset 0 0 0 1px var(--line);background:var(--surface-raised);white-space:nowrap;vertical-align:1px}
+.pop{position:absolute;z-index:6;width:320px;background:var(--surface-raised);border:1px solid var(--line-strong);border-radius:10px;box-shadow:var(--shadow);padding:12px;display:flex;flex-direction:column;gap:8px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.spin{width:12px;height:12px;border-radius:999px;border:2px solid var(--line-strong);border-top-color:var(--primary);display:inline-block}
+.stat{display:flex;flex-direction:column;gap:4px;font-size:12px;line-height:16px;color:var(--subtle)}
+.stat .l{display:flex;justify-content:space-between;gap:8px}
+</style></head><body>
+<script>
+const ICON_UP = '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 10V2.5M3.8 5.6L7 2.4l3.2 3.2M2 12h10" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const ICON_UP_L = '<svg width="18" height="18" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 10V2.5M3.8 5.6L7 2.4l3.2 3.2M2 12h10" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const CURSOR = '<svg width="16" height="22" viewBox="0 0 16 22"><path d="M1 1v17l4.5-4 3 7 2.6-1.1-3-6.9H14z" fill="#fff" stroke="#000" stroke-width="1.2" stroke-linejoin="round"/></svg>';
+const CHECK = '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 7.5l3 3 6-7" stroke="var(--success)" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const WARN = '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8l6.6 12H1.4z" fill="none" stroke="var(--danger)" stroke-width="1.4" stroke-linejoin="round"/><path d="M8 6.2v3.6" stroke="var(--danger)" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="11.8" r=".85" fill="var(--danger)"/></svg>';
+const here = (html) => document.currentScript.insertAdjacentHTML("afterend", html);
+const hdr = (phone) => `<div class="hdr"><span class="wm"><span style="display:flex;gap:2px;align-items:center"><i style="height:10px"></i><i style="height:18px"></i><i class="a" style="height:14px"></i><i style="height:8px"></i></span>Mixdown</span>${phone ? '<span>☰</span>' : '<span style="display:flex;gap:16px"><span>Profile</span><span class="mono">rg@studio.test</span><span class="link">Sign out</span></span>'}</div>`;
+const meter = (hs) => `<span class="meter">${hs.map((h) => `<i style="height:${h}px"></i>`).join("")}</span>`;
+// opts: drop (row index being dragged over), n (file count), end (html after the rows)
+function home(opts = {}) {
+  const rows = [["Night drive", "The Lanterns", 4, "Nov 29", [10, 16, 12, 6]], ["Gold leaf", "Mira Sol", 1, "Nov 28", [8]], ["Harbour lights", "Low Tide Club", 2, "Nov 26", [12, 16]], ["Undertow", "", 1, "Nov 20", [6]]];
+  return `<div class="tbl"><div class="th g-home"><span></span><span>PROJECT</span><span>TRACKS</span><span>UPDATED</span></div>${rows.map(([t, a, n, d, m], i) => `<div class="tr g-home${opts.drop === i ? " rowdrop" : ""}"><span>${meter(m)}</span><span><span class="t">${t}</span>${a ? `<br><span class="small">${a}</span>` : ""}</span><span class="n">${n}</span>${opts.drop === i ? `<span class="rowlabel" style="justify-self:end">${ICON_UP} Add ${opts.n} ${opts.n === 1 ? "track" : "tracks"}</span>` : `<span class="small">${d}</span>`}</div>`).join("")}${opts.end || ""}</div>`;
+}
+// The project page's track sheet. opts: sel (index), drop (index), no (index refused), extra rows html, end slot html
+function sheet(opts = {}) {
+  const rows = [
+    ["01", "Headlights", "3:41 · 3 versions", "v3", '<span class="ok">Approved</span> <span class="small">J.M.</span>', 5, "Upload v4"],
+    ["02", "Overpass", "4:12 · 2 versions", "v2", '<span class="bad">Changes requested</span>', 3, "Upload v3"],
+    ["03", "Long way round", "3:58", "v1", '<span class="rev">In review</span>', 0, "Upload v2"],
+  ];
+  return `<div class="tbl">${opts.noHead ? "" : `<div class="th g-sheet"><span>TRK</span><span>TITLE</span><span>VERSION</span><span>STATUS</span><span>CMTS</span><span></span><span></span></div>`}${rows.map(([n, t, s, v, st, c, up], i) => {
+    const drop = opts.drop === i, no = opts.no === i;
+    const action = drop ? `<span class="rowlabel">${ICON_UP} Drop for ${up.replace("Upload ", "")}</span>` : no ? `<span class="rowlabel no">One file per version</span>` : `<span class="btn sm">${ICON_UP} ${up}</span>`;
+    return `<div class="tr g-sheet${opts.sel === i ? " sel" : ""}${drop ? " rowdrop" : ""}${no ? " rowdrop" : ""}"${no ? ' style="outline-color:var(--danger)"' : ""}><span class="n">${n}</span><span><span class="t">${t}</span><br><span class="small">${s}</span></span><span class="n">${v}</span><span>${st}</span><span class="n">${c}</span><span style="justify-self:end">${action}</span><span class="x">⋯</span></div>`;
+  }).join("")}${opts.extra || ""}${opts.end || ""}</div>`;
+}
+const projHead = (btn = true) => `<div class="ph"><div><p class="back">← Projects</p><p class="title">Night drive</p><p class="small">The Lanterns · 3 tracks · 1 of 3 approved</p></div>${btn ? '<span class="btn primary">Add track</span>' : ""}</div>`;
+const player = () => `<div class="card" style="gap:10px"><div class="row"><span style="font-weight:600">02 Overpass</span><span class="small">v2 · 4:12 · 48.2 MB</span></div><div style="height:72px;background:var(--surface-sunken);border-radius:6px"></div><div style="height:40px;border-radius:999px;background:var(--ctl)"></div></div>`;
+// New project track row
+function newRow(n, title, file, opts = {}) {
+  return `<div class="tr g-new" style="align-items:start"><span class="grip" style="padding-top:8px">⋮⋮</span><span class="n" style="padding-top:8px">${n}</span><div style="display:flex;flex-direction:column;gap:4px;min-width:0"><div class="input${opts.focus ? " focus" : ""}">${title}</div><span class="fn">${file}${opts.from ? ` · <span class="from">${opts.from}</span>` : ""}${opts.tags ? ` · <span class="disc"><span class="c">${opts.open ? "▾" : "▸"}</span>${opts.tags}</span>` : ""}</span>${opts.below || ""}</div><span class="x" style="padding-top:6px" title="Remove">×</span></div>`;
+}
+function upRow(n, title, file, status) {
+  return `<div class="tr g-up"><span class="n">${n}</span><span style="min-width:0"><span class="t">${title}</span><br><span class="fn">${file}</span></span>${status}</div>`;
+}
+const waiting = '<span class="small">Waiting</span>';
+const done = `<span class="small" style="display:flex;align-items:center;gap:6px">${CHECK} Uploaded</span>`;
+const going = (pct, of) => `<div class="stat"><div class="prog"><i style="width:${pct}%"></i></div><span class="l"><span style="color:var(--muted)">Uploading… ${of} (${pct}%)</span></span></div>`;
+const failed = (msg) => `<div style="display:flex;flex-direction:column;gap:6px"><span class="err" style="display:flex;gap:6px;align-items:flex-start">${WARN}<span>${msg}</span></span><span class="btn sm" style="width:fit-content">Try again</span></div>`;
+</script>
+<style>
+.cx{color:var(--muted);font-size:12px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--line-active);white-space:nowrap}
+.batch{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border-radius:6px;background:var(--surface-sunken);box-shadow:inset 0 0 0 1px var(--line-strong);font-size:13px;color:var(--muted)}
+.batch b{color:var(--foreground);font-weight:500}
+/* #365: the header's upload indicator and its panel */
+.tray{display:inline-flex;align-items:center;gap:8px;height:28px;padding:0 10px;border-radius:6px;font-size:12px;font-weight:500;color:var(--foreground);background:var(--surface-raised);box-shadow:inset 0 0 0 1px var(--line-strong);white-space:nowrap}
+.tray .mini{width:44px;height:4px;border-radius:2px;background:var(--line);overflow:hidden}.tray .mini i{display:block;height:100%;background:var(--primary)}
+.tray.open{box-shadow:inset 0 0 0 1px var(--line-active);background:var(--surface-sunken)}
+.tray.bad{color:var(--danger-strong);background:var(--danger-surface);box-shadow:inset 0 0 0 1px var(--danger-line)}
+.tray.ok{color:var(--success);background:var(--success-surface);box-shadow:inset 0 0 0 1px var(--success-line)}
+.panel{position:absolute;z-index:6;width:340px;background:var(--surface-raised);border:1px solid var(--line-strong);border-radius:10px;box-shadow:var(--shadow);display:flex;flex-direction:column}
+.panel .ph2{padding:10px 14px;font-size:12px;color:var(--subtle);border-bottom:1px solid var(--line);display:flex;justify-content:space-between}
+.panel .it{padding:12px 14px;display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line)}
+.panel .it:first-of-type{border-top:0}
+.panel .it .row{flex-wrap:nowrap}
+.panel .it .t{font-size:13px;font-weight:600}
+.panel .ft{padding:10px 14px;border-top:1px solid var(--line);font-size:12px;color:var(--subtle)}
+.g-proj .meter{width:28px}
+.g-proj{grid-template-columns:1fr 60px 190px 90px}
+.status-up{display:flex;flex-direction:column;gap:4px;font-size:12px;line-height:16px;color:var(--muted)}
+</style>
+<script>
+const ICON_UP_S = '<svg width="12" height="12" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 10V2.5M3.8 5.6L7 2.4l3.2 3.2M2 12h10" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const WM = '<span class="wm"><span style="display:flex;gap:2px;align-items:center"><i style="height:10px"></i><i style="height:18px"></i><i class="a" style="height:14px"></i><i style="height:8px"></i></span>Mixdown</span>';
+// The engineer's header (site-header.tsx) with the #365 indicator before Profile. On a phone the account links wrap to a second line, as today.
+const hdr2 = (tray = "", phone = false) => phone
+  ? `<div class="hdr" style="flex-wrap:wrap;row-gap:8px">${WM}${tray}<span style="display:flex;gap:16px;width:100%"><span>Profile</span><span class="mono" style="font-size:12px">rg@studio.test</span><span class="link">Sign out</span></span></div>`
+  : `<div class="hdr">${WM}<span style="display:flex;gap:16px;align-items:center">${tray}<span>Profile</span><span class="mono">rg@studio.test</span><span class="link">Sign out</span></span></div>`;
+const trayUp = (txt, pct, cls = "") => `<span class="tray ${cls}">${ICON_UP_S}${txt}${pct != null ? `<span class="mini"><i style="width:${pct}%"></i></span>` : ""}<span style="color:var(--subtle)">▾</span></span>`;
+// The Projects page (projects-table.tsx): PROJECT, TRACKS, STATUS, UPDATED. `up` replaces one row's status cell.
+function projects(up = {}) {
+  const rows = [["Night drive", "The Lanterns", 9, '<span class="rev">In review</span>', "Today", [10, 16, 12, 6]], ["Gold leaf", "Mira Sol", 1, '<span class="ok">Approved</span>', "Nov 28", [8]], ["Harbour lights", "Low Tide Club", 2, '<span class="bad">Changes requested</span>', "Nov 26", [12, 16]], ["Undertow", "", 1, '<span class="rev">In review</span>', "Nov 20", [6]]];
+  return `<div class="ph"><div><p class="title">Projects</p></div><span class="btn primary">New project</span></div><div class="tbl"><div class="th g-proj"><span>PROJECT</span><span>TRACKS</span><span>STATUS</span><span>UPDATED</span></div>${rows.map(([t, a, n, st, d, m], i) => `<div class="tr g-proj"><span style="display:flex;gap:12px;align-items:center">${meter(m)}<span><span class="t" style="text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:4px">${t}</span>${a ? `<br><span class="small">${a}</span>` : ""}</span></span><span class="n">${n}</span><span>${up[i] || st}</span><span class="small">${d}</span></div>`).join("")}</div>`;
+}
+const rowUp = (txt, pct) => `<div class="status-up"><div class="prog"><i style="width:${pct}%"></i></div><span>${ICON_UP_S} ${txt}</span></div>`;
+// Another project's page, as today (Gold leaf, one track).
+const goldLeaf = () => `<div class="ph"><div><p class="back">← Projects</p><p class="title">Gold leaf</p><p class="small">Mira Sol · 1 track · approved</p></div><span class="btn primary">Add track</span></div><div class="card" style="gap:10px"><div class="row"><span style="font-weight:600">01 Gold leaf</span><span class="small">v2 · 3:22 · 41.0 MB</span></div><div style="height:72px;background:var(--surface-sunken);border-radius:6px"></div><div style="height:40px;border-radius:999px;background:var(--ctl)"></div></div>`;
+</script>
+
+<div class="frame" data-shot="365-a-projects">
+  <div class="label"><span><b>#365 · A</b> · Back on the Projects page while Night drive's 5 new tracks upload</span><span>desktop</span></div>
+  <script>here(hdr2())</script>
+  <script>here(projects({ 0: rowUp("Uploading 2 of 5 tracks · 38%", 38) }))</script>
+  <p class="caption">The uploading project's row swaps its status for a thin bar and "Uploading 2 of 5 tracks" (overall %, by bytes). The row is where you'd look, so the header shows nothing here. A file dropped on any row joins the same queue (#338's cap of 3 counts across projects). When the last file finishes, the status comes back.</p>
+</div>
+
+<div class="frame" data-shot="365-a-elsewhere">
+  <div class="label"><span><b>#365 · A</b> · On another project (Gold leaf) while Night drive uploads</span><span>desktop</span></div>
+  <script>here(hdr2(trayUp("Uploading 5 tracks", 38)))</script>
+  <script>here(goldLeaf())</script>
+  <p class="caption">A small, secondary indicator sits in the header, before Profile, only while files for a project <b>other than the one on screen</b> are uploading. (The project on screen keeps its own "Adding 5 tracks" line and row statuses from #344, so nothing is counted twice.) No toast, no sound, nothing that moves except the bar.</p>
+</div>
+
+<div class="frame" data-shot="365-a-panel">
+  <div class="label"><span><b>#365 · A</b> · The indicator opened</span><span>desktop</span></div>
+  <script>here(hdr2(trayUp("Uploading 5 tracks", 38, "open")))</script>
+  <script>here(goldLeaf())</script>
+  <div class="panel" style="top:110px;right:150px">
+    <div class="ph2"><span>Uploading in other projects</span><span class="mono">2 of 3 at once</span></div>
+    <div class="it"><div class="row"><span class="t">Night drive</span><span class="link">Open</span></div><div class="prog"><i style="width:38%"></i></div><span class="xs">2 uploading, 3 waiting · 58.1 of 152.6 MB</span></div>
+    <div class="it"><div class="row"><span class="t">Harbour lights</span><span class="link">Open</span></div><span class="small" style="display:flex;align-items:center;gap:6px"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 7.5l3 3 6-7" stroke="var(--success)" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> v3 of Tidewater uploaded</span></div>
+    <div class="ft">Leaving Projects (Profile, Sign out) or closing the tab stops these uploads.</div>
+  </div>
+  <p class="caption">One line per project with a link to it. Cancelling stays on that project's page (#344: Cancel all, or Cancel per row), so this panel has no buttons of its own beyond Open. A finished project shows a check until you open it or the panel closes. The footer says plainly what still ends uploads.</p>
+</div>
+
+<div class="frame" data-shot="365-a-failed">
+  <div class="label"><span><b>#365 · A</b> · An upload elsewhere failed</span><span>desktop</span></div>
+  <script>here(hdr2(trayUp("1 upload failed", null, "bad")))</script>
+  <script>here(goldLeaf())</script>
+  <p class="caption">If any file elsewhere fails, the indicator turns red and says so, and stays until you open that project, where the row's Try again / Remove track (#344) live. All done with no failures: the indicator shows "✓ Uploaded" for a few seconds, then goes.</p>
+</div>
+
+<div class="frame phone" data-shot="365-a-phone">
+  <div class="label"><span><b>#365 · A</b> · iPhone, on another project</span><span>phone</span></div>
+  <script>here(hdr2(trayUp("Uploading 5", 38), true))</script>
+  <div><p class="back">← Projects</p><p class="title">Gold leaf</p><p class="small">Mira Sol · 1 track</p></div>
+  <div class="card" style="gap:10px"><div style="height:56px;background:var(--surface-sunken);border-radius:6px"></div><div style="height:40px;border-radius:999px;background:var(--ctl)"></div></div>
+  <p class="caption">On a phone the indicator sits on the mark's line, right-aligned; the account links wrap below as they do today. It opens the same panel, full width.</p>
+</div>
+
+<div class="frame" data-shot="365-b-row-only">
+  <div class="label"><span><b>#365 · B</b> · Row only: nothing in the header</span><span>desktop</span></div>
+  <script>here(hdr2())</script>
+  <script>here(goldLeaf())</script>
+  <p class="caption">B keeps the header as it is. While you're on another project, nothing shows that Night drive is still uploading; you see it on the Projects page (frame A-projects) or when you go back. Simplest, and nothing new in the header (#398 is asking whether the UI is busy), but a failure elsewhere stays hidden until you look. Recommended: <b>A</b>, because the whole point of #365 is moving around while an album uploads, and a quiet indicator is what tells you it's still going.</p>
+</div>
+
+<script>
+const p = new URLSearchParams(location.search);
+const theme = p.get("theme") || "dark";
+document.querySelectorAll(".frame").forEach((f) => f.classList.add("t-" + theme));
+</script>
+</body></html>
