@@ -37,3 +37,4 @@ supersedes the old one, which keeps its changelog.
 | [0022](0022-server-actions-refresh-and-app-wide-uploads.md) | Changes are Server Actions that `refresh()` the page (no `window` events); the upload queue lives in the `/projects` layout | Accepted |
 | [0023](0023-rules-that-must-hold-stay-in-postgres.md) | Rules that must hold against the API stay in Postgres; no move to the app before the beta; simplify the SQL in place | Accepted |
 | [0024](0024-one-vocabulary-tracks-and-versions.md) | One vocabulary: `songs` → `tracks`, `mix_versions` → `versions` in database, code and URLs; built last in Sprint 10, no redirects | Accepted |
+| [0025](0025-delivery-and-release.md) | Delivery: a pinned release (approved version by default, extra files, free or paid chosen); per project, clients hear Open, Listen only or a preview until release | Proposed |
