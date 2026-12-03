@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { clientPage, engineerShares, wav } from "./share";
-import { adminSql, captureAction, replayAction } from "./tamper";
+import { adminSql, captureAction, expectOriginRefused, replayAction } from "./tamper";
 import { DEV2 } from "./users";
 import { songIdOf, uploadNextVersion } from "./projects";
 
@@ -107,8 +107,7 @@ test("a client, another studio, a cross-origin request and a bad name can't rena
   await signIn(other, DEV2);
   expect(await rename(other, "Other studio")).toBe("This version isn't yours to rename, or it was deleted.");
 
-  const crossSite = { ...save, headers: { ...save.headers, origin: "https://evil.example" } };
-  await expect(replayAction(page.request, crossSite, [{ songId, names: [{ versionId, name: "Cross origin" }] }])).rejects.toThrow();
+  await expectOriginRefused(page.request, save, [{ songId, names: [{ versionId, name: "Cross origin" }] }]);
   expect(await rename(page, "   ")).toBe("A version needs a name.");
   expect(await rename(page, "x".repeat(201))).toBe("Keep the name to 200 characters.");
   expect(await rename(page, 42)).toBe("Invalid request.");

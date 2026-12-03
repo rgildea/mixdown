@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { clientPage, engineerShares, wav } from "./share";
-import { adminSql, captureAction, replayAction } from "./tamper";
+import { adminSql, captureAction, expectOriginRefused, replayAction } from "./tamper";
 import { DEV2 } from "./users";
 import { songIdOf, uploadNextVersion } from "./projects";
 
@@ -166,8 +166,7 @@ test("a client, another studio, a cross-origin request and a stale list can't re
   await signIn(other, DEV2);
   expect(await put(other, reversed)).toBe("You can't reorder this track's versions.");
 
-  const crossSite = { ...save, headers: { ...save.headers, origin: "https://evil.example" } };
-  await expect(replayAction(page.request, crossSite, [{ songId, versionIds: reversed }])).rejects.toThrow();
+  await expectOriginRefused(page.request, save, [{ songId, versionIds: reversed }]);
   // A list missing a version (a dialog opened before an upload) is refused.
   expect(await put(page, reversed.slice(1))).toBe("The version list changed. Reload and try again.");
   expect(await put(page, ["nope"])).toBe("Invalid request.");

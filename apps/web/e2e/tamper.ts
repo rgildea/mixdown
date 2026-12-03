@@ -52,10 +52,7 @@ export async function captureAction(page: Page, trigger: () => Promise<unknown>)
  * browser could. Returns what the action returned, read from the response's RSC payload.
  */
 export async function replayAction(request: APIRequestContext, call: ActionCall, args: unknown[]): Promise<unknown> {
-  const headers = Object.fromEntries(
-    Object.entries(call.headers).filter(([k]) => !["cookie", "content-length"].includes(k.toLowerCase())),
-  );
-  const res = await request.post(call.url, { headers, data: JSON.stringify(args) });
+  const res = await post(request, call, args);
   const text = await res.text();
   // Row 0 is `{"a":"$@<row>", ...}`: the action's result is that row (a plain value is inlined).
   const rows = new Map(
@@ -69,6 +66,29 @@ export async function replayAction(request: APIRequestContext, call: ActionCall,
   const a = (JSON.parse(head) as { a: unknown }).a;
   if (typeof a === "string" && a.startsWith("$@")) return JSON.parse(rows.get(a.slice(2))!);
   return a;
+}
+
+/** Posts a captured action call with `args` and the session of `request` (not the capturing page's cookies). */
+function post(request: APIRequestContext, call: ActionCall, args: unknown[]) {
+  const headers = Object.fromEntries(
+    Object.entries(call.headers).filter(([k]) => !["cookie", "content-length"].includes(k.toLowerCase())),
+  );
+  return request.post(call.url, { headers, data: JSON.stringify(args) });
+}
+
+/**
+ * Replays `call` as if from another site (CSRF) and expects Next's Origin check to refuse it: HTTP 500 and an error
+ * row ("Invalid Server Actions request.", which a production build redacts) instead of the action's result. Pair it with
+ * the same call from our own origin working, so the Origin is what was refused.
+ */
+export async function expectOriginRefused(request: APIRequestContext, call: ActionCall, args: unknown[]) {
+  const res = await post(request, { ...call, headers: { ...call.headers, origin: "https://evil.example" } }, args);
+  expect(res.status()).toBe(500);
+  const text = await res.text();
+  const head = JSON.parse(/^0:(.*)$/m.exec(text)![1]) as { a: string; b: string };
+  const error = new RegExp(`^${head.a.slice(2)}:E(.*)$`, "m").exec(text);
+  expect(error, "the action's result is an error").not.toBeNull();
+  if (head.b === "development") expect(JSON.parse(error![1]).message).toBe("Invalid Server Actions request.");
 }
 
 /**

@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { createProjectLink, unscannableMp3 } from "./share";
-import { adminAddVersion, tamperAction, isFinishUpload, recordActions, replayAction, postedTo } from "./tamper";
+import { adminAddVersion, tamperAction, isFinishUpload, recordActions, replayAction, postedTo, expectOriginRefused } from "./tamper";
 import { DEV } from "./users";
 import { openAddTrack, TRACK_URL, songIdOf, uploadNextVersion } from "./projects";
 
@@ -690,8 +690,7 @@ test("uploading v2 makes it current; making v1 current makes the project page an
   const stranger = await browser.newContext();
   expect(await replayAction(stranger.request, onClientPage, args)).toEqual({ ok: false, error: "Your session ended. Sign in again." });
   await stranger.close();
-  const crossSite = { ...makeCurrent, headers: { ...makeCurrent.headers, origin: "https://evil.example" } };
-  await expect(replayAction(page.request, crossSite, args)).rejects.toThrow();
+  await expectOriginRefused(page.request, makeCurrent, args);
   expect(await replayAction(page.request, makeCurrent, [{ songId, versionId: "nope" }])).toEqual({ ok: false, error: "Invalid request." });
   await client.goto(new URL(client.url()).pathname); // no ?v
   await expect(mixRegion(client)).toContainText("first mix");

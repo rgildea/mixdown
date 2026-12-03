@@ -2440,3 +2440,6 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
   runs an action posted to a page whose code uses it (otherwise it answers `{}`), and the proxy sends a client away
   from the studio's page, so a client can't reach `saveVersions` at all; pgTAP still proves the database refuses them.
   `review.spec` now checks OPEN CMTS reads "0" right after Make current, and the change requests line follows it.
+- **Review low (RG: fix as recommended):** cross-site tamper cases accepted any error. `expectOriginRefused` (tamper.ts)
+  now checks Next's Origin refusal: HTTP 500 and an error row, "Invalid Server Actions request." in dev (redacted in a
+  production build). Checked it fails (200) when the Origin is ours. Also used for `postComment` in `comments.spec`.
