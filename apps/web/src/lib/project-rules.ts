@@ -49,7 +49,7 @@ export function lastUpdated(project: { created_at: string }, tracks: readonly { 
   return tracks.reduce((latest, t) => (t.created_at > latest ? t.created_at : latest), project.created_at);
 }
 
-/** What DELETE /api/projects/:id answers. `storageFailed`: the project is gone but some audio waits for the sweep. */
+/** What deleteProject answers. `storageFailed`: the project is gone but some audio waits for the sweep. */
 export type DeleteProjectResult = { ok: true; title: string; storageFailed: boolean } | { ok: false; error: string };
 
 export const PROJECT_NOT_ALLOWED = "You can't delete this project. It may already be deleted.";
@@ -58,10 +58,10 @@ export const PROJECT_NOT_ALLOWED = "You can't delete this project. It may alread
 export function deleteProjectOutcome(
   db: { row: { title: string } | null; error: boolean },
   r2: { ok: boolean } | null,
-): { status: number; body: DeleteProjectResult } {
-  if (db.error) return { status: 500, body: { ok: false, error: "Couldn't delete the project. Try again." } };
-  if (!db.row) return { status: 403, body: { ok: false, error: PROJECT_NOT_ALLOWED } };
-  return { status: 200, body: { ok: true, title: db.row.title, storageFailed: !r2?.ok } };
+): DeleteProjectResult {
+  if (db.error) return { ok: false, error: "Couldn't delete the project. Try again." };
+  if (!db.row) return { ok: false, error: PROJECT_NOT_ALLOWED };
+  return { ok: true, title: db.row.title, storageFailed: !r2?.ok };
 }
 
 /**
@@ -113,7 +113,7 @@ export function trackHref(projectId: string, songId: string, opts: { v?: string 
   return `/projects/${projectId}?${q}`;
 }
 
-/** The body of PUT /api/projects/:id/archive (#136): `{ archived: true | false }`, nothing else. */
+/** setArchived's `archived` (#136): true or false, nothing else. */
 export function parseArchive(input: unknown): Parsed<boolean> {
   if (typeof input !== "object" || input === null || Array.isArray(input)) return { ok: false, error: "Invalid request." };
   const { archived } = input as Record<string, unknown>;
@@ -138,7 +138,7 @@ export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
   return out;
 }
 
-/** The body of PUT /api/projects/:id/order: `{ songIds: [uuid, …] }`, at most 500, each once. */
+/** reorderTracks' `{ songIds: [uuid, …] }`: at most 500, each once. */
 export function parseTrackOrder(input: unknown): Parsed<string[]> {
   const bad = { ok: false as const, error: "Invalid request." };
   if (typeof input !== "object" || input === null || Array.isArray(input)) return bad;
@@ -153,10 +153,10 @@ export function parseTrackOrder(input: unknown): Parsed<string[]> {
 export type ReorderResult = { ok: true } | { ok: false; error: string };
 export const REORDER_STALE = "The track list changed. Reload and try again.";
 
-/** The reorder_tracks RPC's outcome as the route's status and body: 42501 → 403, 22023 (stale list) → 409. */
-export function reorderTracksOutcome(error: { code?: string } | null): { status: number; body: ReorderResult } {
-  if (!error) return { status: 200, body: { ok: true } };
-  if (error.code === "42501") return { status: 403, body: { ok: false, error: "You can't reorder this project's tracks." } };
-  if (error.code === "22023") return { status: 409, body: { ok: false, error: REORDER_STALE } };
-  return { status: 500, body: { ok: false, error: "Couldn't save the new order. Try again." } };
+/** The reorder_tracks RPC's outcome as a message: 42501 (not allowed), 22023 (a stale list). */
+export function reorderTracksOutcome(error: { code?: string } | null): ReorderResult {
+  if (!error) return { ok: true };
+  if (error.code === "42501") return { ok: false, error: "You can't reorder this project's tracks." };
+  if (error.code === "22023") return { ok: false, error: REORDER_STALE };
+  return { ok: false, error: "Couldn't save the new order. Try again." };
 }

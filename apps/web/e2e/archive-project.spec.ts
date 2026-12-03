@@ -1,12 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { clientPage, engineerShares } from "./share";
-import { adminSql } from "./tamper";
+import { adminSql, captureAction, expectOriginRefused, replayAction } from "./tamper";
 import { DEV2 } from "./users";
 
 // Archive and unarchive a project (#136, ADR 0016): engineer-side only. An archived project leaves the Projects list
 // for "Archived (n)", its page shows a banner with Unarchive, and the client's link keeps working. The refused test
-// calls the Route Handler directly.
+// replays the setArchived Server Action (ADR 0022).
 
 const projectRow = (page: Page, title: string) => page.getByRole("table", { name: "Projects" }).getByRole("row", { name: title });
 const archivedRow = (page: Page, title: string) =>
@@ -70,40 +70,35 @@ test("the engineer archives a project: it leaves the list, the client's link sti
 });
 
 test("a client, another studio and a cross-origin request can't archive a project", async ({ page, browser }) => {
-  const { projectId, sharePath } = await engineerShares(page, `Keep me listed ${Date.now()}`);
-  const put = (p: Page, archived: boolean) =>
-    p.evaluate(
-      async ({ id, archived }) =>
-        (
-          await fetch(`/api/projects/${id}/archive`, {
-            method: "PUT",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ archived }),
-          })
-        ).status,
-      { id: projectId, archived },
-    );
+  const { projectId, projectUrl, sharePath } = await engineerShares(page, `Keep me listed ${Date.now()}`);
+  // The owner's Archive, captured (never sent), to replay with other sessions and arguments.
+  await page.goto(projectUrl);
+  const call = await captureAction(page, () =>
+    page.getByRole("region", { name: "Archive this project" }).getByRole("button", { name: "Archive" }).click(),
+  );
+  const put = async (p: Page, archived: unknown) => {
+    const r = (await replayAction(p.request, call, [{ projectId, archived }])) as { ok: boolean; error?: string };
+    return r.ok ? "ok" : r.error;
+  };
 
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(/\/review\//);
-  expect(await put(client, true)).toBe(403);
+  // A client can't reach the action: only studio pages use project-actions.ts, and the proxy sends a client
+  // from them to /login (posted to their own review page, Next answers `{}`). This proves the proxy; the database's refusal is in pgTAP.
+  await expect(put(client, true)).rejects.toThrow();
 
   const { ctx: ctx2, page: other } = await clientPage(browser);
   await signIn(other, DEV2);
-  expect(await put(other, true)).toBe(403);
+  expect(await put(other, true)).toBe("You can't change this project.");
 
-  const res = await page.request.put(`/api/projects/${projectId}/archive`, {
-    headers: { origin: "https://evil.example", "content-type": "application/json" },
-    data: { archived: true },
-  });
-  expect(res.status()).toBe(403);
-  expect(await put(page, "yes" as unknown as boolean)).toBe(400);
+  await expectOriginRefused(page.request, call, [{ projectId, archived: true }]);
+  expect(await put(page, "yes")).toBe("Invalid request.");
   expect(archivedAt(projectId)).toBe("null");
 
   // The owner can (the same call, so the refusals above weren't the request's fault).
-  expect(await put(page, true)).toBe(200);
+  expect(await put(page, true)).toBe("ok");
   expect(archivedAt(projectId)).not.toBe("null");
   await ctx.close();
   await ctx2.close();

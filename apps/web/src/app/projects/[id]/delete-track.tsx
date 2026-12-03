@@ -3,15 +3,16 @@
 import { forwardRef, useId, useImperativeHandle, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button, ErrorText, Input } from "@/components/ui";
-import { DELETED_KEY, plural, titleConfirmed, type DeleteSongResult } from "@/lib/song-delete-rules";
+import { DELETED_KEY, plural, titleConfirmed } from "@/lib/song-delete-rules";
+import { deleteTrack } from "@/app/project-actions";
 
 export type DeleteTrackHandle = { open: () => void };
 
 /**
  * Delete a track (ADR 0016, #25 mockup A; on the project page since #246, opened from the track's ⋯ menu): a confirm
  * dialog that shows what goes and needs the title typed. On a phone it's a bottom sheet with stacked buttons. The delete
- * is a fetch to DELETE /api/songs/:id (#72); the server decides who may. Afterwards the project page re-renders without
- * it: its "deleted" alert shows and the first track is selected.
+ * is a Server Action that refreshes the page (ADR 0022); the server decides who may. Afterwards the project page shows
+ * without it: its "deleted" alert shows and the first track is selected.
  */
 export const DeleteTrackDialog = forwardRef<
   DeleteTrackHandle,
@@ -50,23 +51,14 @@ export const DeleteTrackDialog = forwardRef<
     start(async () => {
       setError(null);
       beforeDelete?.();
+      const r = await deleteTrack({ songId }).catch(() => ({ ok: false as const, error: "Couldn't reach the server. Try again." }));
+      if (!r.ok) return setError(r.error);
       try {
-        const res = await fetch(`/api/songs/${songId}`, { method: "DELETE", headers: { "content-type": "application/json" } });
-        const r = (await res.json()) as DeleteSongResult;
-        if (!r.ok) {
-          setError(r.error);
-          return;
-        }
-        try {
-          sessionStorage.setItem(DELETED_KEY, JSON.stringify({ title: r.title, storageFailed: r.storageFailed }));
-        } catch {}
-        // Drop the deleted track's ?song= and re-render: the page's alert remounts on the new track count and shows it.
-        dialogRef.current?.close();
-        router.replace(`/projects/${projectId}`);
-        router.refresh();
-      } catch {
-        setError("Couldn't reach the server. Try again.");
-      }
+        sessionStorage.setItem(DELETED_KEY, JSON.stringify({ title: r.title, storageFailed: r.storageFailed }));
+      } catch {}
+      // Drop the deleted track's ?song=: the page's alert remounts on the new track count and shows it.
+      dialogRef.current?.close();
+      router.replace(`/projects/${projectId}`);
     });
   }
 

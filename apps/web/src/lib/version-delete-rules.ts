@@ -1,4 +1,4 @@
-// Delete one version (#138, ADR 0016): the rules shared by the Manage versions dialog and DELETE /api/mixes/:id.
+// Delete one version (#138, ADR 0016): the rules shared by the Manage versions dialog and the deleteVersion Server Action.
 // The database enforces every refusal; these only explain them and map its answers.
 
 import { playbackKeyFor, versionFromKey } from "./version-rules";
@@ -32,7 +32,7 @@ export function currentAfterDelete<V extends { id: string; version_number: numbe
 /**
  * Whether a deleted row's object key sits in that row's own song folder, as an upload of this song would have been
  * named (`{workspace_id}/{song_id}/v{n}-{uuid}.{ext}`, any extension `upload-rules.ts` accepts). The database doesn't constrain keys of rows inserted through
- * the API, so the route checks before deleting anything from storage.
+ * the API, so the action checks before deleting anything from storage.
  */
 export function keyInSongFolder(key: unknown, row: { workspace_id: string; song_id: string }): boolean {
   const song = { id: row.song_id, workspace_id: row.workspace_id };
@@ -57,35 +57,32 @@ export function deletableKeys(row: {
   return copy !== null && row.playback_object_key === copy ? [key, copy] : null;
 }
 
-/** What DELETE /api/mixes/:id answers. `storageFailed`: the version is gone but its audio waits for the sweep (#134). */
+/** What deleteVersion answers. `storageFailed`: the version is gone but its audio waits for the sweep (#134). */
 export type DeleteVersionResult = { ok: true; storageFailed: boolean } | { ok: false; error: string };
 
 export const VERSION_NOT_ALLOWED = "You can't delete this version. It may already be deleted.";
 
-/** The database's answer (an error code and message, or the deleted row) and the R2 delete, mapped to the response. */
+/** The database's answer (an error code and message, or the deleted row) and the R2 delete, mapped to a message. */
 export function deleteVersionOutcome(
   db: { error: { code?: string; message?: string } | null; row: { object_key: string } | null },
   r2: { ok: boolean } | null,
-): { status: number; body: DeleteVersionResult } {
+): DeleteVersionResult {
   const e = db.error;
   if (e) {
-    if (e.code === "42501") return { status: 403, body: { ok: false, error: VERSION_NOT_ALLOWED } };
+    if (e.code === "42501") return { ok: false, error: VERSION_NOT_ALLOWED };
     if (e.code === "MX422") {
-      return { status: 409, body: { ok: false, error: "This is the track's only version. Delete the track instead." } };
+      return { ok: false, error: "This is the track's only version. Delete the track instead." };
     }
     if (e.code === "23503") {
       return {
-        status: 409,
-        body: {
-          ok: false,
-          error: /comments/.test(e.message ?? "")
-            ? "Someone commented on this version, so it can't be deleted. Delete the track instead."
-            : "This version is in a review, so it can't be deleted. Delete the track instead.",
-        },
+        ok: false,
+        error: /comments/.test(e.message ?? "")
+          ? "Someone commented on this version, so it can't be deleted. Delete the track instead."
+          : "This version is in a review, so it can't be deleted. Delete the track instead.",
       };
     }
-    return { status: 500, body: { ok: false, error: "Couldn't delete the version. Try again." } };
+    return { ok: false, error: "Couldn't delete the version. Try again." };
   }
-  if (!db.row) return { status: 403, body: { ok: false, error: VERSION_NOT_ALLOWED } };
-  return { status: 200, body: { ok: true, storageFailed: !r2?.ok } };
+  if (!db.row) return { ok: false, error: VERSION_NOT_ALLOWED };
+  return { ok: true, storageFailed: !r2?.ok };
 }

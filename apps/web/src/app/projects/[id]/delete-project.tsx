@@ -4,12 +4,12 @@ import { useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, ErrorText, Input } from "@/components/ui";
 import { DELETED_KEY, plural, titleConfirmed } from "@/lib/song-delete-rules";
-import type { DeleteProjectResult } from "@/lib/project-rules";
+import { deleteProject } from "@/app/project-actions";
 
 /**
  * "Delete this project" (ADR 0017, #199): the song delete's row and dialog (ADR 0016, #25) for a whole project. The
- * dialog counts what goes and needs the title typed; on a phone it's a bottom sheet. A fetch to
- * DELETE /api/projects/:id (#72); the server decides who may.
+ * dialog counts what goes and needs the title typed; on a phone it's a bottom sheet. A Server Action
+ * (`deleteProject`); the server decides who may.
  */
 export function DeleteProject({
   projectId,
@@ -46,17 +46,12 @@ export function DeleteProject({
     if (!confirmed || pending) return;
     start(async () => {
       setError(null);
+      const r = await deleteProject({ projectId }).catch(() => ({ ok: false as const, error: "Couldn't reach the server. Try again." }));
+      if (!r.ok) return setError(r.error);
       try {
-        const res = await fetch(`/api/projects/${projectId}`, { method: "DELETE", headers: { "content-type": "application/json" } });
-        const r = (await res.json()) as DeleteProjectResult;
-        if (!r.ok) return setError(r.error);
-        try {
-          sessionStorage.setItem(DELETED_KEY, JSON.stringify({ title: r.title, storageFailed: r.storageFailed }));
-        } catch {}
-        router.replace("/projects");
-      } catch {
-        setError("Couldn't reach the server. Try again.");
-      }
+        sessionStorage.setItem(DELETED_KEY, JSON.stringify({ title: r.title, storageFailed: r.storageFailed }));
+      } catch {}
+      router.replace("/projects");
     });
   }
 

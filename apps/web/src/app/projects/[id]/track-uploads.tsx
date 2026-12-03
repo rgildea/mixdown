@@ -7,6 +7,7 @@ import { trackHref } from "@/lib/project-rules";
 import type { PendingNew } from "@/lib/drop-rules";
 import { startUploads } from "@/lib/track-file-rules";
 import { createTrack } from "../actions";
+import { deleteTrack } from "@/app/project-actions";
 
 /** One track's upload, as its row (or a single's player) shows it. */
 export type TrackUpload = {
@@ -144,14 +145,15 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     patch(songId, IDLE);
   }
 
-  async function remove(songId: string, refresh: boolean) {
+  async function remove(songId: string) {
     if (!fresh.current.has(songId)) {
       stop(songId);
       return true;
     }
     halt(songId);
     patch(songId, { removing: true, queued: false, phase: { name: "idle" } });
-    const ok = await deleteTrack(songId);
+    // Delete track's Server Action (ADR 0016), which refreshes the page; true once it's gone.
+    const ok = (await deleteTrack({ songId }).catch(() => null))?.ok === true;
     if (!mounted.current) return ok;
     if (ok) {
       fresh.current.delete(songId);
@@ -160,7 +162,6 @@ export function TrackUploads({ children }: { children: ReactNode }) {
         delete rest[songId];
         return rest;
       });
-      if (refresh) router.refresh();
     } else {
       patch(songId, { removing: false, phase: { name: "error", message: "Couldn't remove the track. Try again.", retryable: false } });
     }
@@ -173,7 +174,7 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     for (const id of fresh.current.keys()) halt(id);
     await making.current;
     const ids = [...fresh.current].filter(([, g]) => g < before).map(([id]) => id);
-    const done = await Promise.all(ids.map((id) => remove(id, false)));
+    const done = await Promise.all(ids.map((id) => remove(id)));
     if (mounted.current) router.refresh();
     return { cancelled: ids.length, notRemoved: done.filter((ok) => !ok).length };
   }
@@ -267,7 +268,7 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     send: (projectId, songId, file, next) => void send(projectId, songId, file, next),
     reset: (songId) => patch(songId, IDLE),
     addTracks,
-    cancel: (songId) => remove(songId, true),
+    cancel: (songId) => remove(songId),
     stop,
     cancelAll,
     pending,
@@ -292,12 +293,3 @@ export function useTrackUpload(songId: string) {
   };
 }
 
-/** Deletes a track through DELETE /api/songs/:id (ADR 0016), as Delete track does; true once it's gone. */
-async function deleteTrack(songId: string): Promise<boolean> {
-  try {
-    const res = await fetch(`/api/songs/${songId}`, { method: "DELETE", headers: { "content-type": "application/json" } });
-    return ((await res.json()) as { ok: boolean }).ok;
-  } catch {
-    return false;
-  }
-}

@@ -1,14 +1,14 @@
 "use client";
 
 import { useId, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { saveProjectDetails } from "@/app/project-actions";
 import { Button, ErrorText, Field, Input } from "@/components/ui";
 import { StudioOnly } from "@/components/studio-only";
 
 /**
  * "Edit details" on the project page (#199, approved as a modal): title, artist (shown to clients) and client (studio
  * only) in a native dialog over the page, like the delete dialog. Save is the dialog's one primary action; Esc or
- * Cancel closes without saving. Saves with a fetch to PATCH /api/projects/:id (#72); the server decides who may.
+ * Cancel closes without saving. Saves with a Server Action that refreshes the page (ADR 0022); the server decides who may.
  */
 export function EditDetails({
   projectId,
@@ -21,7 +21,6 @@ export function EditDetails({
   artist: string | null;
   clientName: string | null;
 }) {
-  const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [form, setForm] = useState({ title, artist: artist ?? "", clientName: clientName ?? "" });
   const [error, setError] = useState<string | null>(null);
@@ -38,19 +37,9 @@ export function EditDetails({
     if (pending) return;
     start(async () => {
       setError(null);
-      try {
-        const res = await fetch(`/api/projects/${projectId}`, {
-          method: "PATCH",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(form),
-        });
-        const r = (await res.json()) as { ok: true } | { ok: false; error: string };
-        if (!r.ok) return setError(r.error);
-        dialogRef.current?.close();
-        router.refresh();
-      } catch {
-        setError("Couldn't reach the server. Try again.");
-      }
+      const r = await saveProjectDetails({ projectId, ...form }).catch(() => ({ ok: false as const, error: "Couldn't reach the server. Try again." }));
+      if (!r.ok) return setError(r.error);
+      dialogRef.current?.close();
     });
   }
 

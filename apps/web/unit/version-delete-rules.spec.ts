@@ -65,13 +65,13 @@ test("deletableKeys: the object, plus an AIFF's playback copy only at the key it
 
 test("deleteVersionOutcome: maps each refusal, success and an R2 failure", () => {
   const row = { object_key: "k" };
-  expect(deleteVersionOutcome({ error: null, row }, { ok: true })).toEqual({ status: 200, body: { ok: true, storageFailed: false } });
-  expect(deleteVersionOutcome({ error: null, row }, { ok: false })).toEqual({ status: 200, body: { ok: true, storageFailed: true } });
+  expect(deleteVersionOutcome({ error: null, row }, { ok: true })).toEqual({ ok: true, storageFailed: false });
+  expect(deleteVersionOutcome({ error: null, row }, { ok: false })).toEqual({ ok: true, storageFailed: true });
   // A row whose key was outside its folder: deleted, R2 never called.
-  expect(deleteVersionOutcome({ error: null, row }, null).body).toEqual({ ok: true, storageFailed: true });
-  expect(deleteVersionOutcome({ error: { code: "42501" }, row: null }, null)).toEqual({ status: 403, body: { ok: false, error: VERSION_NOT_ALLOWED } });
-  expect(deleteVersionOutcome({ error: null, row: null }, null).status).toBe(403);
-  expect(deleteVersionOutcome({ error: { code: "MX422" }, row: null }, null).body).toEqual({
+  expect(deleteVersionOutcome({ error: null, row }, null)).toEqual({ ok: true, storageFailed: true });
+  expect(deleteVersionOutcome({ error: { code: "42501" }, row: null }, null)).toEqual({ ok: false, error: VERSION_NOT_ALLOWED });
+  expect(deleteVersionOutcome({ error: null, row: null }, null).ok).toBe(false);
+  expect(deleteVersionOutcome({ error: { code: "MX422" }, row: null }, null)).toEqual({
     ok: false,
     error: "This is the track's only version. Delete the track instead.",
   });
@@ -80,10 +80,7 @@ test("deleteVersionOutcome: maps each refusal, success and an R2 failure", () =>
       { error: { code: "23503", message: `update or delete on table "mix_versions" violates foreign key constraint on table "${table}"` }, row: null },
       null,
     );
-  expect(fk("comments")).toEqual({ status: 409, body: { ok: false, error: "Someone commented on this version, so it can't be deleted. Delete the track instead." } });
-  expect(fk("review_actions").body).toEqual({ ok: false, error: "This version is in a review, so it can't be deleted. Delete the track instead." });
-  expect(deleteVersionOutcome({ error: { code: "XX000" }, row: null }, null)).toEqual({
-    status: 500,
-    body: { ok: false, error: "Couldn't delete the version. Try again." },
-  });
+  expect(fk("comments")).toEqual({ ok: false, error: "Someone commented on this version, so it can't be deleted. Delete the track instead." });
+  expect(fk("review_actions")).toEqual({ ok: false, error: "This version is in a review, so it can't be deleted. Delete the track instead." });
+  expect(deleteVersionOutcome({ error: { code: "XX000" }, row: null }, null)).toEqual({ ok: false, error: "Couldn't delete the version. Try again." });
 });

@@ -209,8 +209,12 @@ test("deleting an AIFF version deletes its playback copy from storage too", asyn
   await expect(page.getByRole("region", { name: "Mix" })).toContainText("mix v2.wav", { timeout: 30_000 });
   expect(await objects(songId)).toEqual(["v1-uuid.aiff", "v1-uuid.play.flac", "v2-uuid.wav"]);
 
-  const v1 = adminSql(`select id from public.mix_versions where song_id = '${songId}' and version_number = 1`);
-  const status = await page.evaluate(async (id) => (await fetch(`/api/mixes/${id}`, { method: "DELETE", headers: { "content-type": "application/json" } })).status, v1);
-  expect(status).toBe(200);
+  // Delete v1 from Manage versions (the deleteVersion Server Action).
+  await page.getByRole("button", { name: /^Mix version/ }).click();
+  await page.getByRole("button", { name: "Manage versions…" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("listitem", { name: "v1", exact: true }).getByRole("button", { name: "Delete v1" }).click();
+  await dialog.getByRole("button", { name: "Delete v1" }).click();
+  await expect(dialog.getByText("Deleted v1.", { exact: true })).toBeVisible();
   expect(await objects(songId)).toEqual(["v2-uuid.wav"]);
 });
