@@ -1,6 +1,6 @@
 // Starting a project from files (#328): one track per file. Pure rules shared by the New project form and its tests.
 
-import { TEXT_MAX } from "./project-rules";
+import { parseTitle, TEXT_MAX, trackNumber } from "./project-rules";
 
 /** The characters of `s` (code points, as Postgres counts them), cut to `max` and trimmed. */
 const cut = (s: string, max: number) => Array.from(s).slice(0, max).join("").trim();
@@ -53,20 +53,13 @@ export function leftOutReason(error: string): string {
   return NOT_AUDIO.test(error) ? ": not an audio file we can play." : `. ${error}`;
 }
 
-/** A track's state while the new project's files upload, as far as the summary line needs it. */
-export type QueueState = "waiting" | "uploading" | "done" | "retry" | "failed";
-
 /**
- * The line under the uploading list (#328 mockup "Creating"): "1 of 4 uploaded, 1 to try again. Keep this tab open
- * until they're done." The last sentence only while files are still waiting or uploading.
+ * Why the list can't be added yet (#328, #329), or null: the first title that isn't 1–200 characters, named by its track
+ * number. `first` is the index of the list's first track (0 in a new project; the project's track count in Add track).
  */
-export function uploadSummary(states: readonly QueueState[]): string {
-  const count = (s: QueueState) => states.filter((x) => x === s).length;
-  const parts = [`${count("done")} of ${states.length} uploaded`];
-  if (count("retry")) parts.push(`${count("retry")} to try again`);
-  if (count("failed")) parts.push(`${count("failed")} couldn't be uploaded`);
-  const going = count("waiting") + count("uploading") > 0;
-  return `${parts.join(", ")}.${going ? " Keep this tab open until they're done." : ""}`;
+export function badTitleMessage(titles: readonly string[], first = 0): string | null {
+  const bad = titles.findIndex((t) => !parseTitle(t).ok);
+  return bad < 0 ? null : `Track ${trackNumber(first + bad)}: the title must be 1–200 characters.`;
 }
 
 /** At most this many files upload at once (#338, RG 2026-11-30): easy on memory and CPU (hash, waveform scan, AIFF copy). */

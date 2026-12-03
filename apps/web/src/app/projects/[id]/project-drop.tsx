@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { DropFeedback, takeHandedOver, useFileDrop, type FileDrag } from "@/components/file-drop";
+import { DropFeedback, useFileDrop, type FileDrag } from "@/components/file-drop";
 import { checkPickedFile, isBusy } from "@/components/mix-upload";
 import { Alert, Button, cx } from "@/components/ui";
 import { UploadIcon } from "@/components/upload-icon";
@@ -16,6 +16,7 @@ import {
   type RowDrop,
 } from "@/lib/drop-rules";
 import { useProjectUploads } from "../track-uploads";
+import { LeftOutNote } from "@/components/track-file-list";
 
 /** A track as a drop on its row needs it: its title and the version the next upload becomes. */
 export type DropTrack = { id: string; title: string; nextVersion: number };
@@ -77,6 +78,7 @@ export function ProjectDrop({
   const note = uploads?.note(projectId);
   useEffect(() => {
     uploads?.nameProject(projectId, title);
+    uploads?.freshen(projectId); // an upload that finished on the way here (#351)
   });
 
   function addNew(files: File[]) {
@@ -107,19 +109,6 @@ export function ProjectDrop({
     setError(null);
     uploads.send(projectId, t.id, f, nextFor(t), t.title);
   }
-
-  // Add track's several files come with the page, already checked and titled by the engineer (329-phone).
-  useEffect(() => {
-    // Taken once (a second mount in development finds none).
-    const handed = takeHandedOver(projectId);
-    if (handed && uploads) {
-      const { files, titles } = handed;
-      queueMicrotask(() =>
-        titles ? void uploads.addTracks(projectId, files.map((file, i) => ({ file, title: titles[i] }))) : addNew(files),
-      );
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
-  }, [projectId]);
 
   const drag = useFileDrop({ enabled: uploads !== null, onDrop: (files, target) => void onDrop(files, target) });
   // A message stays until the next drag (set while rendering, as React suggests for state that follows other state).
@@ -239,16 +228,7 @@ export function DropNotices({ className }: { className?: string }) {
           Adding {ctx.adding === 1 ? "the track" : `${ctx.adding} tracks`}…
         </p>
       )}
-      {ctx.leftOut.length > 0 && (
-        <div role="status" className="flex flex-col gap-1 rounded-control border border-line-strong bg-surface-sunken px-4 py-3 text-sm text-muted">
-          {ctx.leftOut.map((l, i) => (
-            <p key={i}>
-              Left out <span className="font-mono text-foreground">{l.name}</span>
-              {l.reason}
-            </p>
-          ))}
-        </div>
-      )}
+      <LeftOutNote leftOut={ctx.leftOut} />
       {ctx.error && <Alert tone="danger">{ctx.error}</Alert>}
     </div>
   );

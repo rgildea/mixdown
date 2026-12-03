@@ -1,5 +1,5 @@
 import "client-only";
-import { useId, useState, type CSSProperties } from "react";
+import { useId, useRef, useState, type CSSProperties } from "react";
 import { DndContext, DragOverlay, closestCenter, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -9,7 +9,9 @@ import { GripIcon } from "@/components/grip-icon";
 import { TagDisclosure, TagListBox, TitleTagChip } from "@/components/tag-list";
 import { trackNumber } from "@/lib/project-rules";
 import { formatBytes, FORMATS_TEXT, MAX_UPLOAD_BYTES } from "@/lib/upload-rules";
-import type { AudioTags } from "@/lib/audio-tags";
+import { readAudioTags, type AudioTags } from "@/lib/audio-tags";
+import { checkPickedFile, pickNote } from "@/components/mix-upload";
+import { leftOutReason } from "@/lib/track-file-rules";
 import { displayedTitle, tagList, type TagLine } from "@/lib/tag-rules";
 
 // The list of files that become tracks, one each (#328, mockup 328-form-a; tags #253): grip to reorder, number, editable
@@ -51,6 +53,80 @@ export function fileListRow(file: File, tags: AudioTags, note: string | null): F
 
 /** A track's title as shown and created: typed text, else its title tag, else its file name. */
 export const rowTitle = (r: FileListRow) => displayedTitle(r.name, r.tags.title, r.typed).title;
+
+/** A file that can't be uploaded, and why ("Left out notes.txt: not an audio file we can play."). */
+export type LeftOut = { name: string; reason: string };
+
+/**
+ * Checks files for a list (#328, #329): the ones that can be uploaded become rows, with their tags and pick note; the
+ * rest are left out, with why. In the order given.
+ */
+export async function checkFiles(files: File[]): Promise<{ rows: FileListRow[]; leftOut: LeftOut[] }> {
+  const checked = await Promise.all(
+    files.map(async (file) => {
+      const err = await checkPickedFile(file);
+      if (err) return { file, err, note: null, tags: {} };
+      const [note, tags] = await Promise.all([pickNote(file), readAudioTags(file)]);
+      return { file, err, note, tags };
+    }),
+  );
+  return {
+    rows: checked.flatMap(({ file, err, note, tags }) => (err ? [] : [fileListRow(file, tags, note)])),
+    leftOut: checked.flatMap((c) => (c.err ? [{ name: c.file.name, reason: leftOutReason(c.err) }] : [])),
+  };
+}
+
+/**
+ * The list's rows as New project and Add track's several files keep them (#351: one copy of what both did). `rowsRef`
+ * reads the latest rows after an await. `check` checks added files (`checking` counts the checks running) and says
+ * which were left out; it returns the new rows for the form to place.
+ */
+export function useFileRows({ onChange }: { onChange?: (rows: FileListRow[]) => void } = {}) {
+  const [rows, setRowsState] = useState<FileListRow[]>([]);
+  const rowsRef = useRef(rows);
+  const [checking, setChecking] = useState(0);
+  const [leftOut, setLeftOut] = useState<LeftOut[]>([]);
+
+  function setRows(next: FileListRow[]) {
+    rowsRef.current = next;
+    setRowsState(next);
+    onChange?.(next);
+  }
+
+  async function check(files: File[]) {
+    setChecking((n) => n + 1);
+    const r = await checkFiles(files);
+    setChecking((n) => n - 1);
+    setLeftOut(r.leftOut);
+    return r.rows;
+  }
+
+  return {
+    rows,
+    rowsRef,
+    setRows,
+    checking: checking > 0,
+    leftOut,
+    check,
+    update: (key: string, change: Partial<FileListRow>) => setRows(rowsRef.current.map((x) => (x.key === key ? { ...x, ...change } : x))),
+    remove: (key: string) => setRows(rowsRef.current.filter((x) => x.key !== key)),
+  };
+}
+
+/** The files a check or a drop left out, each with why. */
+export function LeftOutNote({ leftOut }: { leftOut: LeftOut[] }) {
+  if (leftOut.length === 0) return null;
+  return (
+    <div role="status" className="flex flex-col gap-1 rounded-control border border-line-strong bg-surface-sunken px-4 py-3 text-sm text-muted">
+      {leftOut.map((l, i) => (
+        <p key={i}>
+          Left out <span className="font-mono text-foreground">{l.name}</span>
+          {l.reason}
+        </p>
+      ))}
+    </div>
+  );
+}
 
 /**
  * The track list: `first` is the index of its first track (0 in a new project; the track count when adding to one), so

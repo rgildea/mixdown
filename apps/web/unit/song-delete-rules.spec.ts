@@ -1,6 +1,15 @@
 // Song delete rules (ADR 0016, #25).
 import { expect, test } from "@playwright/test";
-import { deletedMessage, deleteSongOutcome, NOT_ALLOWED, plural, songPrefix, titleConfirmed } from "../src/lib/song-delete-rules";
+import {
+  deletedMessage,
+  deleteSongOutcome,
+  MAX_TRACKS_PER_DELETE,
+  NOT_ALLOWED,
+  parseSongIds,
+  plural,
+  songPrefix,
+  titleConfirmed,
+} from "../src/lib/song-delete-rules";
 
 const WS = "0b9a4c1e-2f3d-4e5a-8b6c-7d8e9f0a1b2c";
 const SONG = "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
@@ -53,4 +62,22 @@ test("plural", () => {
   expect(plural(12, "comment")).toBe("12 comments");
   expect(plural(1, "active share link", "active share links")).toBe("1 active share link");
   expect(plural(2, "active share link", "active share links")).toBe("2 active share links");
+});
+
+test("parseSongIds: 1 or more uuids, repeats dropped, in order", () => {
+  const other = "2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f6a";
+  expect(parseSongIds([SONG])).toEqual([SONG]);
+  expect(parseSongIds([SONG, other, SONG])).toEqual([SONG, other]);
+  expect(parseSongIds(Array.from({ length: MAX_TRACKS_PER_DELETE }, () => SONG))).toEqual([SONG]);
+});
+
+test("parseSongIds: anything else is refused whole, so a bad request deletes nothing", () => {
+  expect(parseSongIds([])).toBeNull();
+  expect(parseSongIds(Array.from({ length: MAX_TRACKS_PER_DELETE + 1 }, () => SONG))).toBeNull();
+  expect(parseSongIds([SONG, "not-a-uuid"])).toBeNull();
+  expect(parseSongIds([SONG, 7])).toBeNull();
+  expect(parseSongIds([SONG, null])).toBeNull();
+  expect(parseSongIds(SONG)).toBeNull(); // one id, not a list
+  expect(parseSongIds(undefined)).toBeNull();
+  expect(parseSongIds({ 0: SONG, length: 1 })).toBeNull();
 });
