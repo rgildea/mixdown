@@ -2601,3 +2601,15 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
   both. The second Claude review caught the project-delete cascade.
 - **Checked on the web (2026-12-03):** R2 prices unchanged ($0.015/GB-month, 10 GB free); MDN says AAC encoding is
   missing in Firefox and on desktop Linux, hence the MP3 fallback option.
+
+## #398 Design audit spike (Sprint 10, alongside, 2026-12-03)
+- **Asked:** RG "do 398 before doing 399". Docs and screenshots only, no app code.
+- **Done:** `docs/specs/398-design-audit/README.md`: every main screen captured as studio and client, desktop and
+  phone, both themes, from a local stack seeded through the UI (a 5-track album with a client review); an inventory per
+  screen (control, who, how often, proposal); five changes with variants, costs and recommendations; mockups made by
+  rearranging the real pages in the browser (`scripts/mock.mjs`), so they use the app's own spacing and tokens.
+- **Finding:** the clutter is on the studio's project page (about 80 controls, 2,500 px): settings and once-per-project
+  actions sit open on the page. The client's pages are in good shape. Frequencies are estimates; there's no analytics.
+- **Filed:** bug #460 (leftover "song" in delete, upload, loudness and email messages, after #352).
+- **Left for RG:** a pick per change; then stories with the mockups linked. #4 (comments beside the player) is
+  recommended to be decided in #399.
