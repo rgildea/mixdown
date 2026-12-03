@@ -2562,6 +2562,11 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
   download lock is honour-system while clients stream the original (ADR 0021); the draft offers a per-project choice
   (Open, Listen only, Preview until release), a pinned delivery (approved version by default, SHA-256 per item), extra
   files, and room for the log (#360) and mark as paid (#94). Nine open questions for RG, each with a recommendation.
-- **Not done until RG decides:** rewriting #103, #358, #359, #384, #427, #94, #360 and the ADR amendments it lists.
+- **Decided (RG, 2026-12-03):** all nine questions answered (spike's last section); ADR 0025 Accepted. RG's
+  challenges changed it: no DRM and no lossless copies (they hide the file, not the sound); Require payment allowed on
+  Listen only; delivery renders marked at upload; resumable uploads (#21) needed for extras; Infrequent Access for
+  archived projects later. Filed #451 (server worker, priced per studio for #143) and #453 (competitor research).
+- **Missed (Claude):** agreed to a server encoder without weighing it, and left "no new service" in the doc; RG caught
+  both. The second Claude review caught the project-delete cascade.
 - **Checked on the web (2026-12-03):** R2 prices unchanged ($0.015/GB-month, 10 GB free); MDN says AAC encoding is
   missing in Firefox and on desktop Linux, hence the MP3 fallback option.
