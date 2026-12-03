@@ -10,6 +10,7 @@ import { checkFiles, rowTitle, type LeftOut } from "@/components/track-file-list
 import type { RunFile } from "@/lib/upload-progress-rules";
 import { createTrack } from "./actions";
 import { deleteTracks } from "@/app/project-actions";
+import { MAX_TRACKS_PER_DELETE } from "@/lib/song-delete-rules";
 
 /** One track's upload, as its row (or a single's player) shows it. */
 export type TrackUpload = {
@@ -42,8 +43,8 @@ type Run = { done: RunFile[]; seen: boolean };
 
 /** A new track to make from a file (#329): its title and the file to upload as its first version. */
 export type NewTrack = { title: string; file: File };
-/** What `addTracks` made: the new tracks' ids, in order, and why it stopped early, if it did. */
-export type MadeTracks = { songIds: string[]; error: string | null };
+/** What `addTracks` made: the new tracks' ids, in order, and why it stopped early (and whether trying again can help). */
+export type MadeTracks = { songIds: string[]; error: string | null; retryable: boolean };
 
 type Uploads = {
   get: (songId: string) => TrackUpload;
@@ -57,8 +58,10 @@ type Uploads = {
    * Makes a track at the end of the project for each file, in order, then uploads them up to 3 at a time (#329, #338).
    * Every way to add tracks from files ends here (#351): a drop, New project, Add track's several files. Resolves once
    * the tracks are made (or one couldn't be: the ones before it still upload), with their ids and the error if any.
+   * `keep` (New project): the tracks stay if their uploads are cancelled, as before #351 (Cancel only stops the upload,
+   * as for a new version); otherwise they're new tracks that Cancel and Cancel all remove (#344).
    */
-  addTracks: (projectId: string, tracks: NewTrack[]) => Promise<MadeTracks>;
+  addTracks: (projectId: string, tracks: NewTrack[], opts?: { keep?: boolean }) => Promise<MadeTracks>;
   /**
    * Checks dropped files, titles each from its title tag or else its file name, and adds them as new tracks in file-name
    * order (#329). What it left out, and any error, go in the project's note.
@@ -271,8 +274,11 @@ export function TrackUploads({ children }: { children: ReactNode }) {
       halt(id);
       patch(id, { removing: true, queued: false, phase: { name: "idle" } });
     }
-    const r = await deleteTracks({ songIds }).catch(() => null);
-    const gone = new Set(r?.ok ? r.removed : []);
+    const chunks = Array.from({ length: Math.ceil(songIds.length / MAX_TRACKS_PER_DELETE) }, (_, i) =>
+      songIds.slice(i * MAX_TRACKS_PER_DELETE, (i + 1) * MAX_TRACKS_PER_DELETE),
+    );
+    const results = await Promise.all(chunks.map((ids) => deleteTracks({ songIds: ids }).catch(() => null)));
+    const gone = new Set(results.flatMap((r) => (r?.ok ? r.removed : [])));
     if (!mounted.current) return gone;
     for (const id of gone) fresh.current.delete(id);
     setUploads((all) => {
@@ -336,12 +342,12 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     });
 
   /** Makes the tracks (counted in the project's note while they're made) and queues their uploads. */
-  async function addTracks(projectId: string, tracks: NewTrack[]) {
+  async function addTracks(projectId: string, tracks: NewTrack[], { keep = false } = {}) {
     const gen = genOf(projectId);
     const k = tracks.length;
     // Counted per drop: drops overlap, and the note says "Adding…" until the last one's tracks are made.
     patchNote(projectId, (n) => ({ adding: n.adding + k }));
-    const run = (making.current.get(projectId) ?? Promise.resolve()).then(() => makeTracks(projectId, tracks, gen));
+    const run = (making.current.get(projectId) ?? Promise.resolve()).then(() => makeTracks(projectId, tracks, gen, keep));
     making.current.set(projectId, run);
     const r = await run;
     patchNote(projectId, (n) => ({
@@ -361,20 +367,27 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     if (tracks.length > 0) await addTracks(projectId, tracks);
   }
 
-  async function makeTracks(projectId: string, tracks: NewTrack[], gen: number): Promise<MadeTracks> {
+  async function makeTracks(projectId: string, tracks: NewTrack[], gen: number, keep: boolean): Promise<MadeTracks> {
     const songIds: string[] = [];
     let error: string | null = null;
+    let retryable = false;
     for (const t of tracks) {
       if (!mounted.current) break; // left /projects: make no more tracks that nothing would upload
       if (genOf(projectId) !== gen) break; // Cancel all (#344)
       const r = await callAction(() => createTrack({ projectId, title: t.title }));
       if (!r.ok) {
-        error = r.error;
+        ({ error, retryable } = r);
         break;
       }
       songIds.push(r.songId);
-      fresh.current.set(r.songId, { projectId, gen });
       joinRun(projectId, r.songId);
+      if (keep) {
+        // Kept tracks upload as a first version: no file name in the row, and Cancel only stops the upload.
+        patch(r.songId, { queued: true, file: t.file, projectId, title: t.title, version: 1, phase: { name: "idle" } });
+        queue.current.push({ projectId, songId: r.songId, file: t.file, version: { next: 1, from: "" } });
+        continue;
+      }
+      fresh.current.set(r.songId, { projectId, gen });
       patch(r.songId, { queued: true, file: t.file, fileName: t.file.name, projectId, title: t.title, version: 1 });
       if (genOf(projectId) !== gen) break; // made while Cancel all ran: it removes this one too
       queue.current.push({ projectId, songId: r.songId, file: t.file });
@@ -383,7 +396,7 @@ export function TrackUploads({ children }: { children: ReactNode }) {
       router.refresh(); // the new rows, at the end
       runQueue();
     }
-    return { songIds, error };
+    return { songIds, error, retryable };
   }
 
   // Up to 3 files at a time across all projects, started in order (#338, #365); each one that ends starts the next. A

@@ -46,8 +46,11 @@ export function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-/** The most tracks one Cancel all removes in one request (#351): more than any drop makes, so never a real limit. */
-export const MAX_TRACKS_PER_DELETE = 500;
+/**
+ * The most tracks one deleteTracks request removes (#351). The ids go in the database request's URL, so it stays short;
+ * Cancel all sends more in several requests.
+ */
+export const MAX_TRACKS_PER_DELETE = 100;
 
 /**
  * deleteTracks' `songIds` (#351, Cancel all's new tracks in one request): 1 to MAX_TRACKS_PER_DELETE uuids, repeats

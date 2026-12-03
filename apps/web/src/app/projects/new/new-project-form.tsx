@@ -163,11 +163,12 @@ export function NewProjectForm() {
     if (c.tracks.length === 0) return router.push(`/projects/${c.projectId}`);
 
     // The queue makes the tracks still missing, in order (their positions come from the database), and uploads them.
-    const r = await uploads.addTracks(c.projectId, c.tracks.slice(c.made.length));
+    // Kept: cancelling one of their uploads leaves the track, as it always did for New project (#351).
+    const r = await uploads.addTracks(c.projectId, c.tracks.slice(c.made.length), { keep: true });
     c = { ...c, made: [...c.made, ...r.songIds] };
     setCreated(c);
     setSaving(false);
-    if (r.error) return setError({ message: r.error, retryable: true });
+    if (r.error) return setError({ message: r.error, retryable: r.retryable });
     uploads.clearNote(c.projectId); // a failed try's note, now made good
     router.push(trackHref(c.projectId, c.made[0]));
   }

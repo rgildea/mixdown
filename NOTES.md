@@ -2459,6 +2459,11 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
   navigation behind in-flight Server Actions; the page arrived without the mix and nothing refreshed it. The queue now
   marks a project stale when an upload finishes while another page shows, and the project page refreshes as it opens
   (`freshen`).
+- **Review (PR #418):** medium: New project's tracks had become "new" tracks that Cancel / Cancel all delete, a change
+  users would see. Fixed: `addTracks(…, { keep: true })` queues them as first versions, so Cancel only stops the upload
+  and the track stays, as before. Lows fixed in the same push: New project's Try again follows `createTrack`'s own
+  `retryable`; `deleteTracks` takes at most 100 ids (they go in the database request's URL) and Cancel all sends more in
+  several requests.
 - **Tests:** unit for `parseSongIds` and `badTitleMessage`; E2E: New project's failed file and Try again now asserted
   in the project's rows; a tamper test for `deleteTracks` (another workspace removes nothing, bad lists refused whole,
   cross-site refused, the owner's call works).

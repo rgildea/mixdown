@@ -104,6 +104,7 @@ test("several files: reorder and rename, create, they upload; a failed file retr
 
   // The project opens on track 01 at once (#351); the files upload in its rows, up to 3 at a time.
   await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+  const opened = page.url();
   await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
   await expect(page.getByText("The Lanterns · 3 tracks")).toBeVisible();
   const sheet = page.getByRole("table", { name: "Tracks" });
@@ -112,13 +113,16 @@ test("several files: reorder and rename, create, they upload; a failed file retr
   // The queue moves on past the failed file.
   await expect(row("Overpass (mix 4)")).toContainText("v1", { timeout: 30_000 });
   await expect(row("Long way round")).toContainText("v1", { timeout: 30_000 });
-  await expect(page.getByTestId("pending-uploads")).toHaveCount(0);
 
+  // New project's tracks stay if an upload fails or is cancelled: no Remove track, unlike a dropped file's (#344).
+  await expect(row("Headlights").getByRole("button", { name: /^Remove track/ })).toHaveCount(0);
+  await expect(page.getByTestId("pending-uploads")).toHaveCount(0); // and no Cancel all
   await row("Headlights").getByRole("button", { name: "Try again" }).click();
   await expect(row("Headlights")).toContainText("v1", { timeout: 30_000 });
 
-  // One project, three tracks in the order given, each with its mix: no duplicate from the retry.
-  await page.reload();
+  // One project, three tracks in the order given, each with its mix: no duplicate from the retry. (Try again opened
+  // Headlights, as a row's retry does; the project opened on track 01.)
+  await page.goto(opened);
   await expect(sheet.locator("tr[data-track-row]")).toHaveCount(3);
   expect(await sheet.locator("tr[data-track-row]").evaluateAll((rows) => rows.map((r) => r.getAttribute("aria-label")))).toEqual([
     "Long way round",

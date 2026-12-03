@@ -47,7 +47,7 @@ async function projectWith(page: Page, title: string, names: string[]) {
   await page.getByRole("button", { name: names.length > 1 ? `Create project and upload ${names.length} tracks` : "Create project" }).click();
   await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
   // The files upload in the project's rows (#351): wait until every track has its mix.
-  await expect(page.getByTestId("pending-uploads")).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.getByTestId("track-upload-status")).toHaveCount(0, { timeout: 30_000 });
   await expect(page.getByRole("button", { name: /^Upload mix of / })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Mix" })).not.toContainText("No mix uploaded yet", { timeout: 30_000 });
   return new URL(page.url()).pathname;
