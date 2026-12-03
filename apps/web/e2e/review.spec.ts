@@ -132,8 +132,8 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await adminAddVersion(DEV, songB, 2);
   await page.reload();
   await expect(sheet(page).getByRole("row", { name: b, exact: true }).getByTestId("track-status")).toHaveText("In review");
-  // OPEN CMTS follows Make current, which doesn't refresh the page: a studio comment on v2, then v1 made current (its
-  // one comment is resolved), then v2 again. J.M.'s request was on v1, so it shows only after a refresh with v1 current.
+  // OPEN CMTS and the change requests follow Make current, which refreshes the page (ADR 0022, #395): a studio comment
+  // on v2, then v1 made current (its one comment is resolved, and J.M.'s request was on v1), then v2 again.
   // (Posted straight to the database: v2 here has no audio file, so the player never finishes loading it.)
   adminSql(
     `insert into public.comments (song_id, version_id, at_ms, body, author_user_id, author_name)
@@ -145,14 +145,16 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await page.getByRole("button", { name: /^Mix version/ }).click();
   await page.getByRole("listbox", { name: "Mix version" }).getByRole("option", { name: /^v1\b/ }).click();
   await page.getByRole("button", { name: "Make v1 current" }).click();
+  // Cells: Move handle, number, title, VERSION, status, OPEN CMTS. The count is v1's at once, never "—" (#395).
   await expect(rowB.getByRole("cell").nth(3)).toHaveText("v1");
-  await expect(rowB).not.toContainText("1 open");
-  await expect(requestsB).toHaveCount(0);
+  await expect(rowB.getByRole("cell").nth(5)).toHaveText("0");
+  await expect(requestsB).toHaveText("J.M. asked for changes on v1, and no comments are open. Ask what should change.");
   await page.getByRole("button", { name: /^Mix version/ }).click();
   await page.getByRole("listbox", { name: "Mix version" }).getByRole("option", { name: /^v2\b/ }).click();
   await page.getByRole("button", { name: "Make v2 current" }).click();
   await expect(rowB.getByRole("cell").nth(3)).toHaveText("v2");
-  await expect(rowB).toContainText("1 open");
+  await expect(rowB.getByRole("cell").nth(5)).toHaveText("1 open");
+  await expect(requestsB).toHaveCount(0);
 
   // Guest 2: Approve all. A is already approved, so theirs is "also approved".
   const g2 = await clientPage(browser);

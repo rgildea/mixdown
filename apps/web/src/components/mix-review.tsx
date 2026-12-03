@@ -25,14 +25,11 @@ import {
   type CommentRow,
 } from "@/lib/comment-rules";
 import { postComment } from "@/app/comment-actions";
+import { makeCurrent as saveCurrent } from "@/app/version-actions";
+import { useOpenManageVersions } from "@/components/manage-versions-context";
 
-/** Fired on `window` when the studio makes a version current (#90), for the parts of the page outside the player. */
-export const CURRENT_VERSION_EVENT = "mixdown:current-version";
-export type CurrentVersionChange = { songId: string; versionId: string; versionNumber: number };
 /** Marks the comment box, so the review sheet can send the reviewer there to say what should change (#292). */
 export const COMPOSER_ATTR = "data-comment-composer";
-/** Opens a track's Manage versions dialog (#138) from the version picker, which sits in the player, not with the dialog. */
-export const MANAGE_VERSIONS_EVENT = "mixdown:manage-versions";
 
 export type Mix = {
   id: string;
@@ -270,21 +267,9 @@ export function MixReview({
   const [activeId, setActiveId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  // Ours after Make current, until the server's (a refresh, e.g. after Manage versions' Save, #248) changes.
-  const [madeCurrent, setMadeCurrent] = useState<{ over: string; id: string } | null>(null);
-  const currentId = madeCurrent && madeCurrent.over === currentVersionId ? madeCurrent.id : currentVersionId;
-  // Manage versions' Save (#248) changes it too, and may set it back to the server's value, which no refresh shows.
-  useEffect(() => {
-    const on = (e: Event) => {
-      const d = (e as CustomEvent<CurrentVersionChange>).detail;
-      const v = d.songId === songId ? versions.find((x) => x.version_number === d.versionNumber) : undefined;
-      if (v) setMadeCurrent({ over: currentVersionId, id: v.id });
-    };
-    window.addEventListener(CURRENT_VERSION_EVENT, on);
-    return () => window.removeEventListener(CURRENT_VERSION_EVENT, on);
-  }, [songId, versions, currentVersionId]);
+  const openManageVersions = useOpenManageVersions();
   const [currentError, setCurrentError] = useState<string | null>(null);
-  const current = versions.find((v) => v.id === currentId) ?? null;
+  const current = versions.find((v) => v.id === currentVersionId) ?? null;
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [settingCurrent, startSettingCurrent] = useTransition();
@@ -367,29 +352,16 @@ export function MixReview({
     showVersion(id);
   }
 
-  /** Makes the version on screen the song's current one (#90). A fetch to a Route Handler until #395 makes it a Server Action. */
+  /**
+   * Makes the version on screen the song's current one (#90): a Server Action that refreshes the page (ADR 0022), so
+   * the player, the track sheet and Manage versions all show it from the server's props.
+   */
   function makeCurrent() {
     const versionId = mix.id;
     startSettingCurrent(async () => {
       setCurrentError(null);
-      try {
-        const res = await fetch(`/api/songs/${songId}/current-version`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ versionId }),
-        });
-        const r = (await res.json()) as { ok: true } | { ok: false; error: string };
-        if (r.ok) {
-          setMadeCurrent({ over: currentVersionId, id: versionId });
-          // The project page's track sheet hears about the new current version this way (#246), until #395.
-          window.dispatchEvent(
-            new CustomEvent<CurrentVersionChange>(CURRENT_VERSION_EVENT, { detail: { songId, versionId, versionNumber: mix.version_number } }),
-          );
-        }
-        else setCurrentError(r.error);
-      } catch {
-        setCurrentError("Couldn't reach the server. Try again.");
-      }
+      const r = await saveCurrent({ songId, versionId }).catch(() => ({ ok: false as const, error: "Couldn't reach the server. Try again." }));
+      if (!r.ok) setCurrentError(r.error);
     });
   }
 
@@ -509,13 +481,9 @@ export function MixReview({
                 <VersionSwitcher
                   versions={versions}
                   value={mix.id}
-                  currentId={currentId}
+                  currentId={currentVersionId}
                   onChange={switchTo}
-                  onManage={
-                    canSetCurrent
-                      ? () => window.dispatchEvent(new CustomEvent<{ songId: string }>(MANAGE_VERSIONS_EVENT, { detail: { songId } }))
-                      : undefined
-                  }
+                  onManage={canSetCurrent && openManageVersions ? () => openManageVersions(songId) : undefined}
                 />
               </div>
             )}
@@ -554,7 +522,7 @@ export function MixReview({
                 client gets a line that switches to the current one instead; the studio has Make current there. On a
                 phone a track with one version has it at the end of the transport row (mockup 92-phone), but one with
                 several keeps it here: Match fills that row (#105), and the picker leaves this one room. */}
-            {mix.id === currentId ? (
+            {mix.id === currentVersionId ? (
               <Button
                 size="sm"
                 onClick={download}
@@ -581,7 +549,7 @@ export function MixReview({
                 </p>
               )
             )}
-            {canSetCurrent && mix.id !== currentId && (
+            {canSetCurrent && mix.id !== currentVersionId && (
               <Button size="sm" onClick={makeCurrent} disabled={settingCurrent}>
                 {/* The version number is beside it already: a phone keeps the room for the name. No aria-label, so the
                     name is what's shown ("Make current" on a phone; WCAG 2.5.3 Label in Name). */}
@@ -791,7 +759,7 @@ export function MixReview({
         versions={versions}
         byVersion={byVersion}
         playerVersionId={mix.id}
-        currentId={currentId}
+        currentId={currentVersionId}
         viewer={viewer}
         showResolved={showResolved}
         onShowResolved={setShowResolved}

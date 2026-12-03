@@ -87,7 +87,7 @@ export function pickerOrder<V extends { version_number: number; position: number
   return versions.toSorted((a, b) => b.position - a.position || b.version_number - a.version_number);
 }
 
-/** `PUT /api/songs/:id/order`'s body (#248): `{ versionIds }`, the whole list top first, unique uuids, lowercased. */
+/** The new order in Manage versions' Save (#248): `{ versionIds }`, the whole list top first, unique uuids, lowercased. */
 export function parseVersionOrder(input: unknown): { ok: true; value: string[] } | { ok: false; error: string } {
   const bad = { ok: false as const, error: "Invalid request." };
   if (typeof input !== "object" || input === null || Array.isArray(input)) return bad;
@@ -102,12 +102,12 @@ export function parseVersionOrder(input: unknown): { ok: true; value: string[] }
 export type ReorderVersionsResult = { ok: true } | { ok: false; error: string };
 export const VERSIONS_STALE = "The version list changed. Reload and try again.";
 
-/** The reorder_versions RPC's outcome as the route's status and body: 42501 → 403, 22023 (stale list) → 409. */
-export function reorderVersionsOutcome(error: { code?: string } | null): { status: number; body: ReorderVersionsResult } {
-  if (!error) return { status: 200, body: { ok: true } };
-  if (error.code === "42501") return { status: 403, body: { ok: false, error: "You can't reorder this track's versions." } };
-  if (error.code === "22023") return { status: 409, body: { ok: false, error: VERSIONS_STALE } };
-  return { status: 500, body: { ok: false, error: "Couldn't save the new order. Try again." } };
+/** The reorder_versions RPC's outcome as a message: 42501 (not a member), 22023 (a stale list), or anything else. */
+export function reorderVersionsOutcome(error: { code?: string } | null): ReorderVersionsResult {
+  if (!error) return { ok: true };
+  if (error.code === "42501") return { ok: false, error: "You can't reorder this track's versions." };
+  if (error.code === "22023") return { ok: false, error: VERSIONS_STALE };
+  return { ok: false, error: "Couldn't save the new order. Try again." };
 }
 
 // ---------- Version names (#131, ADR 0016) ----------
@@ -133,7 +133,7 @@ export function parseVersionName(input: unknown): { ok: true; value: string } | 
   return versionNameError(name) ?? { ok: true, value: name.trim() };
 }
 
-/** Why a typed name can't be saved, or null if it can (shared by the dialog and the route). */
+/** Why a typed name can't be saved, or null if it can (shared by the dialog and saveVersions). */
 export function versionNameError(name: string): { ok: false; error: string } | null {
   const n = Array.from(name.trim()).length;
   if (n === 0) return { ok: false, error: "A version needs a name." };
