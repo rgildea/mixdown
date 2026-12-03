@@ -283,6 +283,8 @@ Run from the repo root.
     the stack and pgTAP only if `supabase/` changed; no E2E.
   - Anything else, `ci.yml` itself, and manual runs: everything.
 - Draft PRs don't run CI; marking the PR ready starts it.
+- `main`'s ruleset requires branches to be up to date before merging (since 2026-12-03, #419): after another PR merges,
+  click "Update branch". Its CI run skips when that brings in only docs, or no change to the files.
 - A green full PR run leaves a "Tested tree" annotation (the git tree of the merge commit it tested). On a push to
   `main`, if main's files are exactly a tree that a green run of the merged PR tested, the run skips everything: the
   same files were just tested. That's the case whenever main didn't move between the PR's last CI run and its merge.
