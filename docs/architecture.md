@@ -15,7 +15,7 @@ flowchart LR
     end
     subgraph Next["Next.js (Vercel)"]
         PG[Pages<br/>read through RLS]
-        SA[Server Actions<br/>create project, track, upload URLs]
+        SA[Server Actions<br/>create project, track, upload URLs,<br/>comments, reviews]
         RH[Route Handlers<br/>/api/*]
     end
     DB[(Postgres<br/>RLS, triggers, functions)]
@@ -25,6 +25,7 @@ flowchart LR
     UP -- presigned PUT --> R2
     PL -- presigned GET --> R2
     UP --> SA
+    RV --> SA
     RV --> RH
     PL --> RH
     PG --> DB
@@ -52,7 +53,7 @@ Three rules hold it together:
 | **1. Audio pipeline** | Pure code that reads files: checks the content matches the extension, parses PCM (WAV/AIFF), reads tags, measures peaks and loudness, hashes, writes the AIFF's FLAC copy in a Worker. No React, all unit-tested. | `lib/audio-content.ts`, `lib/pcm-format.ts`, `lib/audio-tags.ts`, `lib/scan-audio.ts`, `lib/loudness-rules.ts`, `lib/sha256.ts`, `lib/md5.ts`, `lib/flac-encoder.ts` (wraps libflac.js WASM in `public/vendor/`), `lib/playback-copy*.ts` |
 | **2. Upload** | The five ways to add audio (new project form, Add track form, drop on a project page, drop on a Projects row, new version of a track) all end in one uploader. Uploads keep running while you move around a project; a link that leaves it (or the New project form) mid-upload asks first with the browser's confirm (`useUnloadWarning`, #355). Several files go up to 3 at once (`startUploads`), and tracks made from a drop can be cancelled and removed until their mix is in. | `components/mix-upload.tsx` (one file, end to end), `app/projects/[id]/track-uploads.tsx` (queue in the project layout), `app/songs/upload-actions.ts` (`createUploadUrl`, `finishUpload`), `app/projects/actions.ts`, `components/file-drop.tsx`, `lib/upload-rules.ts`, `lib/drop-rules.ts`, `lib/track-file-rules.ts` |
 | **3. Playback** | One player card per project page. The deck keeps one `<audio>` per version heard so switching is seamless, and loudness matching sets each version's gain. | `components/mix-card.tsx` → `mix-review.tsx` (player + comments) → `waveform-player.tsx`, `transport.tsx`, `version-switcher.tsx`; `components/playback-deck.ts` (no React) + `use-playback-deck.ts`; `use-loudness-match.ts`; `app/api/mixes/[versionId]/playback/route.ts` (fresh signed GET); `app/api/mixes/[versionId]/download/route.ts` (the current version's original as a file, `lib/download-rules.ts`) |
-| **4. Review and comments** | Timestamped comments on a version; the client submits a review over the whole project (Approve / Request changes per track); the studio sees status, open comments and can record a review for the client. | `components/mix-review.tsx` (composer), `comment-list.tsx` (This version / All versions / Open, #102), `comment-item.tsx`; `app/review/[projectId]/review-sheet.tsx` (client); `app/projects/[id]/studio-sheet.tsx`, `record-review.tsx`, `manage-versions.tsx` (studio); the approval record (#235): `components/approval-record.tsx` at `app/projects/[id]/record/` (studio) and `app/review/[projectId]/record/` (client); `app/comment-actions.ts`, `app/version-actions.ts`, `app/api/projects/[projectId]/review/*`; `lib/comment-rules.ts`, `lib/review-rules.ts` |
+| **4. Review and comments** | Timestamped comments on a version; the client submits a review over the whole project (Approve / Request changes per track); the studio sees status, open comments and can record a review for the client. | `components/mix-review.tsx` (composer), `comment-list.tsx` (This version / All versions / Open, #102), `comment-item.tsx`; `app/review/[projectId]/review-sheet.tsx` (client); `app/projects/[id]/studio-sheet.tsx`, `record-review.tsx`, `manage-versions.tsx` (studio); the approval record (#235): `components/approval-record.tsx` at `app/projects/[id]/record/` (studio) and `app/review/[projectId]/record/` (client); `app/comment-actions.ts`, `app/version-actions.ts`, `app/review-actions.ts`; `lib/comment-rules.ts`, `lib/review-rules.ts` |
 | **5. Access, database rules and email** | Invite-only accounts, workspaces, share links that give an anonymous client a live grant, and all the triggers. Email is queued by the database and sent by the app. | `supabase/migrations/`, [database.md](database.md); `lib/auth.ts`, `lib/workspace.ts`, `lib/supabase/*`, `proxy.ts`; `app/s/[token]/` (redeem a link); `app/api/email/drain/route.ts`, `lib/email.ts`, `lib/email-templates.ts`; `app/unsubscribe/[token]/`, `app/api/unsubscribe/[token]/` (a client's new-version emails, #262); `lib/r2.ts` (the only file that reads R2 keys) |
 
 The two screens that matter are built from the same parts:
@@ -83,8 +84,10 @@ Old URLs (`/songs/*`, `/listen/*`) only redirect to these.
   Manage versions' Save is `saveVersions` (renames, then `reorder_versions()`, then the current version). Both refresh
   the page, so the picker, the track sheet's VERSION and OPEN CMTS, and the change requests read the new current version
   from props (ADR 0022, #395).
-- **Review:** `POST /api/projects/:id/review` → `submit_review()` validates, saves and recomputes approvals in one
-  transaction. [Diagram](database.md#submitting-a-review).
+- **Review:** the `submitReview` Server Action (`app/review-actions.ts`) → `submit_review()` validates, saves and
+  recomputes approvals in one transaction → `refresh()`, so every status on the page re-renders from the server (ADR
+  0022, #396). `recordReview` (the studio, for a client) and `withdrawApproval` work the same way.
+  [Diagram](database.md#submitting-a-review).
 - **Email:** triggers (a client comment, a review, a new version) write `private.email_outbox`; pg_cron calls `/api/email/drain` every minute;
   `email_claim_batch()` decides who gets what; the app renders and sends. A client gets new-version emails only if they
   gave an address on the review link (#262), kept on their grant (`project_access.notify_email`). [Diagram](database.md#review-comment-and-version-emails).

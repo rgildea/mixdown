@@ -67,9 +67,9 @@ what refuses deleting a version that has comments or reviews (#138).
 | `delete_comment(comment_id)` | `authenticated` · definer | The author (while they may comment: `can_comment_on_song`, #230) or a studio member hard-deletes a comment. Its pending email goes with it (FK cascade). | `app/comment-actions.ts` (`deleteComment`) | ADR 0013, #122 |
 | `resolve_comment(comment_id)` | `authenticated` · definer | The author (while they may comment, #230) or a studio member sets `resolved_at/by/by_name`; keeps the first resolver. | `app/comment-actions.ts` (`changeComment`) | ADR 0013, #115 |
 | `reopen_comment(comment_id)` | `authenticated` · definer | The author (while they may comment, #230) or a studio member clears the resolution. | `app/comment-actions.ts` (`changeComment`) | ADR 0013, #115 |
-| `submit_review(p_project_id, p_verdicts, p_note, p_display_name)` | `authenticated` · definer | A guest with a live grant (never a studio member) submits verdicts. Validates everything, locks the named songs in id order, refuses a stale version (MX409), refuses a Request changes with neither the caller's comment on that version nor the overall note (22023, detail = the song ids; checked at submit only, #292), skips approvals the caller already holds, writes one `review_submissions` row and its `review_actions`, and recomputes `songs.approved_version_id`. | `api/projects/[projectId]/review` | ADR 0020, #93, #292; `20261129000000_comments_carry_feedback` |
-| `record_review_for_client(p_project_id, p_verdicts, p_note, p_client_name, p_arrived_via)` | `authenticated` · definer | The same as `submit_review`, for a studio member recording what a client said elsewhere: rows carry `recorded_by` and `arrived_via`. A Request changes needs the recording member's own comment on that version, or the client's note. | `api/projects/[projectId]/review/record` | ADR 0020, #178, #292; `20261129000000_comments_carry_feedback` |
-| `withdraw_approval(p_action_id)` | `authenticated` · definer | The guest who approved (with a live grant) or a studio member appends a `withdraw` row for a live approval and recomputes the approval cache. | `api/projects/[projectId]/review/withdraw` | ADR 0020, #93 |
+| `submit_review(p_project_id, p_verdicts, p_note, p_display_name)` | `authenticated` · definer | A guest with a live grant (never a studio member) submits verdicts. Validates everything, locks the named songs in id order, refuses a stale version (MX409), refuses a Request changes with neither the caller's comment on that version nor the overall note (22023, detail = the song ids; checked at submit only, #292), skips approvals the caller already holds, writes one `review_submissions` row and its `review_actions`, and recomputes `songs.approved_version_id`. | `app/review-actions.ts` (`submitReview`) | ADR 0020, #93, #292; `20261129000000_comments_carry_feedback` |
+| `record_review_for_client(p_project_id, p_verdicts, p_note, p_client_name, p_arrived_via)` | `authenticated` · definer | The same as `submit_review`, for a studio member recording what a client said elsewhere: rows carry `recorded_by` and `arrived_via`. A Request changes needs the recording member's own comment on that version, or the client's note. | `app/review-actions.ts` (`recordReview`) | ADR 0020, #178, #292; `20261129000000_comments_carry_feedback` |
+| `withdraw_approval(p_action_id)` | `authenticated` · definer | The guest who approved (with a live grant) or a studio member appends a `withdraw` row for a live approval and recomputes the approval cache. | `app/review-actions.ts` (`withdrawApproval`) | ADR 0020, #93 |
 | `project_studio_name(p_project_id)` | `authenticated` · definer, stable | The project's studio name (`workspaces.name`) for a member of its studio or a guest with a live grant; null for anyone else, or when the studio has no name. Nothing else from the workspace. | `lib/workspace.ts` (review page and its tab title) | ADR 0004 amended, #80, `20261201010000_studio_name` |
 | `review_link_settings(p_project_id)` | `authenticated` · definer, stable | The review link's message, who wrote it and the Comments switch: the caller's own live grant's link, or the active link for a studio member. No row for anyone else. Never the token. | `app/review/[projectId]/page.tsx`, `app/comment-actions.ts` (`postComment`) | #230, `20261201020000_review_link_settings` |
 | `share_link_active(link_token)` | `anon`, `authenticated` · definer, stable | Is this link live (exists, not revoked, not expired)? For its landing page, which shows "no longer active" instead of Listen when it isn't. Nothing else about the link. | `app/s/[token]/page.tsx` | ADR 0004 amended, #380, `20261203010000_share_link_active` |
@@ -166,10 +166,10 @@ sequenceDiagram
 sequenceDiagram
     autonumber
     participant B as Browser (client on the review link)
-    participant A as Next.js (review route)
+    participant A as Next.js (submitReview action)
     participant DB as Postgres
     B->>A: POST verdicts, note, name
-    A->>A: same-origin, session, parseReview (review-rules.ts)
+    A->>A: Origin (Next), session, parseReview (review-rules.ts)
     A->>DB: rpc submit_review(...)
     Note over DB: definer: not a member, live grant, validate,<br/>lock songs in id order, current version (else MX409),<br/>each Request changes has the caller's comment or the note (else 22023)
     DB->>DB: insert review_submissions
@@ -179,8 +179,7 @@ sequenceDiagram
     DB->>DB: recompute_approved_version (songs.approved_version_id)
     Note over DB: COMMIT: enqueue_review_email adds outbox rows
     DB-->>A: submission id, or 42501 / 22023 / MX409
-    A->>DB: rpc project_review_status
-    A-->>B: 201 with fresh status
+    A-->>B: { ok } and the re-rendered page (refresh(), fresh status)
 ```
 
 Recording a review for the client (`record_review_for_client`) follows the same path, from the studio's project page.

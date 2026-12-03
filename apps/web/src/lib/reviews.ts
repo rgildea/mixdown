@@ -2,11 +2,6 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import type { RecordRow, ReviewStatusRow } from "@/lib/review-rules";
 
-/** The answer of the review Route Handlers: the project's fresh status, or why nothing changed. */
-export type ReviewResult =
-  | { ok: true; status: ReviewStatusRow[] }
-  | { ok: false; error: string; staleSongId?: string; /** Tracks whose Request changes has no reason (#292). */ unexplained?: string[] };
-
 /**
  * Review status of every track of a project the current user can access (project_review_status, ADR 0020): members
  * and guests with a live grant. Display names only. Empty for anyone else.
