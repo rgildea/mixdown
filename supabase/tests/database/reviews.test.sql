@@ -3,7 +3,7 @@
 -- counts per version; Approved wins over an open request; withdraw; members-only table reads; definer-only writes.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(76);
+select plan(77);
 
 -- Fixtures: engineers Alice and Bob (separate studios); anonymous guests Carol, Dave (Night drive) and Erin (Bob's).
 select public.invite_user('alice@example.test'), public.invite_user('bob@example.test');
@@ -311,6 +311,8 @@ insert into public.profiles (user_id, display_name) values ('a1111111-1111-1111-
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 select lives_ok(format('select public.withdraw_approval(%L)', pg_temp.action_id('71000000-0000-0000-0000-00000000000c',
   '72000000-0000-0000-0000-0000000000c1', 'c3333333-3333-3333-3333-333333333333')), 'a member withdraws a client''s approval');
+select ok(exists (select 1 from public.project_review_status('70000000-0000-0000-0000-000000000001')
+  where song_id = '71000000-0000-0000-0000-00000000000c'), '…the member still gets C''s status row');
 select is(pg_temp.approved_version('71000000-0000-0000-0000-00000000000c'), null, '…C has no approval left');
 reset role;
 select ok(exists (select 1 from public.review_actions where action = 'withdraw'
