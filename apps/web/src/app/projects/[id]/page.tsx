@@ -231,7 +231,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       {/* Files dropped on the page become new tracks; on a track row, its next version (#329). */}
       {/* Manage versions opens from the track's ⋯ menu or the player's version picker (#138, ADR 0022). */}
       <ManageVersionsProvider>
-        <ProjectDrop projectId={project.id} tracks={tracks.map((t) => ({ id: t.id, title: t.title, nextVersion: t.next_version_number }))}>
+        <ProjectDrop projectId={project.id} title={project.title} tracks={tracks.map((t) => ({ id: t.id, title: t.title, nextVersion: t.next_version_number }))}>
           {project.archived_at && <ArchivedBanner projectId={project.id} archivedAt={project.archived_at} clientName={clientName} />}
           {/* Keyed by the track count: deleting a track from its ⋯ menu re-renders this page, and the alert reads on mount. */}
           <DeletedAlert key={tracks.length} />
