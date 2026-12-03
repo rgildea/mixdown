@@ -2450,8 +2450,10 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
   differs between what the branch's last green full run tested and what would be tested now, `main` included, skip.
 - **Got wrong (Claude):** first proposed an extra merge-base check; RG pointed out a back-merge that brings code shows
   up on the branch side anyway, so it was dropped.
-- **Built:** green full PR runs annotate `tested-base`/`tested-head` (the merge commit's parents) beside `tested-tree`.
-  A PR run finds the PR's newest green run with them and skips if both sides moved only in docs; a skipped run passes
-  them on and marks its own tree as tested, so `main` still skips after the merge. Anything uncertain runs in full.
+- **Built:** green PR runs annotate `tested-base`/`tested-head` (the merge commit's parents) beside `tested-tree`.
+  A PR run finds the PR's newest such run, rebuilds its merge with `git merge-tree` (must equal `tested-tree`; checked
+  it matches GitHub's merge on PRs #418 and #420) and skips if only docs differ from now. RG picked this over comparing
+  `main` and the branch separately: it's exact, and "Update branch" that changes no files skips too. A skipped run
+  records its own merge, so `main` still skips after the merge. Anything uncertain runs in full.
 - **Recommended (RG's setting):** "Require branches to be up to date before merging" in `main`'s ruleset, so a PR can't
   merge over code on `main` it never tested.

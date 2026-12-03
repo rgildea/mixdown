@@ -289,11 +289,12 @@ Run from the repo root.
   Otherwise `main` uses the same rules as a PR, against the previous `main`, but only when the push is one commit and
   the previous commit's own run on `main` was green; else it runs everything (so a dropped or red run is never covered
   by a docs-only merge after it). Helpers in `apps/web/unit/` (not `*.spec.ts`) count as app code: E2E imports some.
-- On a PR, a later push skips everything when docs are the only thing that changed since the PR's newest green full
-  run, on both sides: `main` (what the PR merges into) and the branch (#419). That run's annotations name the two commits
-  it merged (`tested-base`, `tested-head`). A code change on `main`, or a back-merge that brings code into the branch,
-  means a full run. A run skipped this way passes those commits on and marks its own tree as tested, so `main` still
-  skips after the merge. No earlier green full run, a commit that can't be fetched, or a lookup error: the usual rules.
+- On a PR, a later push skips everything when docs are the only files that differ from what the PR's newest green run
+  tested (#419). That run's annotations name the `main` and branch commits GitHub merged (`tested-base`,
+  `tested-head`) and the result (`tested-tree`). GitHub doesn't keep old merge commits, so CI rebuilds that merge with
+  `git merge-tree`, checks it gives the same tree, and diffs it against this run's files. So "Update branch" that
+  changes no files skips, and `main` moving in code means a full run. A skipped run records its own merge, so `main`
+  still skips after the merge. No earlier run, a merge that can't be rebuilt exactly, or a lookup error: the usual rules.
 - On `main`, runs take turns and only the newest queued run is kept, so a burst of merges runs the first and last.
 - It uses `apps/web/.env.example` as the app's env and needs no secrets. It never reaches the hosted
   projects (ADR 0009).
