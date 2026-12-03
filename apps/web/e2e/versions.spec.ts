@@ -507,7 +507,7 @@ test("switching while playing has no gap and the playhead stays put; a version h
   const v2El = await page.locator("audio").elementHandle();
 
   let signs = 0;
-  page.on("request", (r) => /\/api\/mixes\/[0-9a-f-]{36}\/playback(\?|$)/.test(r.url()) && signs++);
+  page.on("request", (r) => /\/api\/versions\/[0-9a-f-]{36}\/playback(\?|$)/.test(r.url()) && signs++);
   // Switch to v1, a version the page hasn't loaded: v2 plays on until v1 is ready at the same time.
   await startSampling(page);
   await choose(page, 1);
