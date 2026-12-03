@@ -1,0 +1,45 @@
+name: Gate 393 (WebKit playback through refresh)
+
+# GATE #393, not for merge: runs e2e/gate-393.spec.ts in WebKit (desktop Safari and iPhone 13 profiles) and Chromium.
+# Only on pushes to this story's branch. The cloud session can't download WebKit, so it runs here.
+on:
+  push:
+    branches: ["s10/393-*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reserve local stack ports
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=55320-55349
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: cp apps/web/.env.example apps/web/.env.local
+      - run: npm run build
+      - run: npm run db:start
+      - name: Install WebKit and Chromium
+        working-directory: apps/web
+        run: npx playwright install --with-deps webkit chromium
+      - name: Gate tests
+        working-directory: apps/web
+        env:
+          E2E_SERVER: start
+          CI: "1"
+        run: npx playwright test --config playwright.gate-393.config.ts --reporter=list
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gate-393-report
+          path: |
+            apps/web/playwright-report/
+            apps/web/test-results/
+          retention-days: 14
