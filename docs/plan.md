@@ -41,7 +41,8 @@ re-dated to Mon Nov 23. If you know in advance a day will be lost (Thanksgiving 
 - **Milestones** = sprints (Weeks 1–3 before that). **Issues** = one story: one PR Ryan can review in one sitting, with a
   "Done when" checklist. Issue template: *What / Out of scope / Done when*.
 - **Labels**, by group (one from each group that applies):
-  - **Type:** `type:feature`, `type:bug`, `type:chore`, `type:docs`, `epic`. Every issue has one.
+  - **Type:** `type:feature`, `type:bug`, `type:chore`, `type:docs`, `type:spike` (a question answered in a doc or
+    ADR, not shipped code), `epic`. Every issue has one.
   - **Priority:** every open issue except epics, set at triage.
     - `p1`: next up. The next milestone or the first real client depends on it.
     - `p2`: soon, within ~2–3 weeks.
@@ -54,19 +55,17 @@ re-dated to Mon Nov 23. If you know in advance a day will be lost (Thanksgiving 
   - **State:** `later` (parked: no milestone), `needs-adr`, `needs-design` (changes the UI: needs a mockup Ryan
     approved), `blocked`, `ready` (passed the Definition of Ready
     at kickoff; only Ryan adds it).
-  - **Shape** (kept after the issue closes, so the sprint review can count them; any that apply): `type:spike` is
-    the type for a question answered in a doc or ADR, not shipped code.
+  - **Shape** (any that apply; kept after the issue closes, so the sprint review can count them). The kickoff sets
+    them on each story; whoever files or builds one mid-sprint adds what it learns. `type:spike`, `ryan:adr` and
+    `ryan:design` are Ryan's heavy work; every PR's spot-check is light work, counted as PRs merged. Why and how
+    they're counted: [how-we-work.md](how-we-work.md).
     - `ryan:adr`: Ryan decided an ADR or ADR amendment for it. Added with `needs-adr`, and stays after it's removed.
     - `ryan:design`: Ryan reviewed a mockup for it, usually choosing between visual options. Added with
       `needs-design`, and stays after it's removed.
-    (`type:spike`, `ryan:adr` and `ryan:design` are Ryan's heavy work; every PR's spot-check is light work, counted
-    as PRs merged.)
     - `ryan:checks`: done only after a check CI can't do (an iPhone, a real email client, a hosted dashboard).
     - `radius:migration`: ships a migration, which applies to production on merge.
     - `radius:wide`: cuts across three or more areas of `docs/architecture.md`, or renames a concept.
     - `unplanned`: joined the sprint after kickoff (a bug, a follow-up, Ryan's ask).
-    The kickoff sets them on each story; whoever files or builds one mid-sprint adds what it learns. Why and how
-    they're counted: [how-we-work.md](how-we-work.md).
   - **Agent bug fixer (ADR 0019):** `agent:go` (only Ryan adds it, on a triaged `type:bug` with a priority and a
     Sprint milestone) starts the workflow; it sets `agent:working`, then `agent:needs-review` (a draft PR) or
     `agent:blocked` (a comment says why). Re-add `agent:go` to retry. Before adding it to an issue with text from
