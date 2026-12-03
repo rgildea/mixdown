@@ -2613,3 +2613,14 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
   sessions read the checklist (`docs/plan.md`).
 - **Missed (Claude):** the "Supabase Free plan pauses after 7 days" gotcha was stale (`mixdown-dev` is on Pro);
   dropped rather than moved.
+
+## #467 How we size and run stories (Sprint 10, unplanned, 2026-12-03)
+- **Asked (RG):** after reading about estimating AI-written stories: capture the unclear work (spikes, mockup and spec
+  reviews) with labels, no new process or ceremony, and write our implicit habits down for agents and humans (also as
+  key learnings for interviews).
+- **Done:** `docs/how-we-work.md` (11 habits, each with the miss that taught it, plus how work is counted); shape
+  labels proposed in `docs/plan.md` (`type:spike`, `ryan:decides`, `ryan:checks`, `radius:migration`, `radius:wide`,
+  `unplanned`); hour sizes (≈1–3 h) replaced by "one PR Ryan can review in one sitting"; one pointer line in AGENTS.md.
+- **Decided:** no points, no velocity; the review counts what closed by label. Labels not created or applied until RG
+  approves the set.
+

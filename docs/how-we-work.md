@@ -1,0 +1,82 @@
+# How we work
+
+The habits behind the rules in `AGENTS.md` and `docs/plan.md`, each with the incident that taught it. Rules say
+what to do; this file says why, so a new person (or a new AI session) can tell when a rule still applies. Agents
+follow the **Agents** lines; Ryan follows the **Ryan** lines. Add a habit only when a real miss taught it, and name
+the miss.
+
+## 1. Ryan's attention is the bottleneck, not build time
+AI sessions build fast and in parallel; what limits a sprint is how many decisions, reviews and hands-on checks
+Ryan has to do (about 6 hours in Week 2, about 9 in Sprint 9, mostly "short check-ins on parallel work"). Hour
+estimates of the code tell us little, so we don't make them.
+- **Agents:** size a story by what it asks of Ryan: decisions, a PR to read, a manual check. Batch questions into one
+  decision with a recommendation; don't drip them.
+- **Ryan:** a story is the right size when its PR can be reviewed in one sitting. Bigger: split it.
+
+## 2. Unclear work becomes a spike, and spikes end in a decision
+When a product or technical question is open, a spike answers it before any story depends on it: docs only, ending
+in a short list of questions, each with a recommendation, and usually an ADR for Ryan to accept. Examples: #156
+(playback, ADR 0021), #339 (client state, ADR 0022), #353 (where rules live, ADR 0023), #357 (delivery, ADR 0025).
+Spikes are real work and get counted (`type:spike`); before Sprint 10 they hid under `type:chore`.
+- **Agents:** a spike changes no app code. Probe before recommending (run the thing; don't trust memory). Say what
+  you didn't check.
+- **Ryan:** challenge the recommendations; Ryan's challenges to #357 changed ADR 0025 in several places.
+
+## 3. Decide what it looks like before building it
+A story that changes the screen needs a mockup Ryan approved first. **Why:** #87 shipped a segmented row where Ryan
+pictured a dropdown (#142); a design-system component on its own is not a mockup. #365 reached Sprint 10 with
+`needs-design` and no mockup pass planned, so the kickoff now lists every `needs-design` issue and starts with one
+mockup pass for all of them.
+- **Agents:** make mockups before the story is `ready`; show the change on the real screen, in dark and light. If the
+  build has to depart from the mockup, stop and ask.
+
+## 4. Keep the blast radius small and visible
+One story per branch and PR. A risky change goes behind a gate first (#393 proved iPhone playback survives a refresh
+before #350 moved every save to Server Actions). A big rename ships in two PRs, database then code (#352). Migrations
+apply to production on merge, so the story says so (`radius:migration`), and so does a story that cuts across areas
+(`radius:wide`).
+- **Agents:** stay inside the story; anything else becomes a `later` issue. A change to the data model, security
+  policies or upload approach stops for an ADR.
+
+## 5. Parallelise by area, not by person
+Stories run in separate threads at once when they touch different areas (`docs/architecture.md`). Spikes and mockups
+run "alongside, no app code", so they never conflict with the build. Dependencies set the order; Ryan's milestone
+page holds it.
+
+## 6. Rules live in the database, and tests prove the server enforces them
+The UI is not a security boundary: anyone can call the API with the public key. Rules that must always hold live in
+Postgres (ADR 0023), with pgTAP tests, and E2E keeps one tamper test per rule. **Why:** invite-only had to survive
+the raw Auth API (ADR 0004), and a second update policy would have let a member un-revoke a link (#230).
+- **Agents:** a test that never failed proves nothing. Loosen the policy and watch the test fail (#5: the first
+  isolation test selected through RLS, got zero rows and could never fail).
+
+## 7. A second reader catches what the author missed
+Every ready PR gets a Claude review, and some get an independent one. Both Sprint 9 permission bugs (#230, #262) were
+caught by review, not by the author. PR #34's independent review found issues the review action called clean.
+- **Agents:** watch your PR; fix confirmed high and medium findings in one push and tell Ryan what you fixed; report
+  each low with a recommendation. A review that didn't complete isn't clean.
+
+## 8. Say what you did not verify
+CI can't check an iPhone, a real email in Gmail, Safari's print or a hosted dashboard. Those checks fall to Ryan, so
+the story says so (`ryan:checks`) and the PR lists them. Sprint 9's slowdown was this list growing unseen.
+
+## 9. Small decisions fast, and cut scope, not the date
+A technical choice that would take over 30 minutes takes the common default, with one line on why. A slipping sprint
+loses scope, not days. **Why:** six earlier attempts stalled on infrastructure and polish before the core loop
+(`docs/lessons-from-earlier-attempts.md`).
+- **Agents:** before recommending anything paid, state every recurring cost, add-ons included (a ~$100/month Vercel
+  add-on was once recommended without its price).
+
+## 10. Write it down where the next session will read it
+Sessions start with no memory, so the repo is the memory: one home per fact (#408), `AGENTS.md` short with detail in
+`docs/`, a `NOTES.md` entry per session (asked, got wrong, decided), and a check-in per sprint. A rule that changes
+updates its doc in the same PR.
+
+## 11. Fix the process at the miss, once
+Each process rule above names the miss that caused it, and none was added "just in case". When something slips, the
+sprint review asks what rule would have caught it, adds one line in the right doc, and moves on. No new meetings.
+
+## Counting the work
+No points and no velocity. At each sprint review, count what closed in the milestone, by label: stories, spikes,
+`unplanned`, `ryan:decides`, `ryan:checks`, `radius:migration`, `radius:wide`. Over a few sprints that shows where
+Ryan's time went and how much unclear work each sprint absorbed. The labels are in `docs/plan.md`.

@@ -38,7 +38,7 @@ planned at ~2 days each (decided 2026-11-22). Weeks 1–3 keep their names; Week
 re-dated to Mon Nov 23. If you know in advance a day will be lost (Thanksgiving is Thu Nov 26, in Sprint 5), move the dates now, not later.
 
 ## How work is tracked
-- **Milestones** = sprints (Weeks 1–3 before that). **Issues** = one session-sized task (≈1–3 h) with a
+- **Milestones** = sprints (Weeks 1–3 before that). **Issues** = one story: one PR Ryan can review in one sitting, with a
   "Done when" checklist. Issue template: *What / Out of scope / Done when*.
 - **Labels**, by group (one from each group that applies):
   - **Type:** `type:feature`, `type:bug`, `type:chore`, `type:docs`, `epic`. Every issue has one.
@@ -54,6 +54,16 @@ re-dated to Mon Nov 23. If you know in advance a day will be lost (Thanksgiving 
   - **State:** `later` (parked: no milestone), `needs-adr`, `needs-design` (changes the UI: needs a mockup Ryan
     approved), `blocked`, `ready` (passed the Definition of Ready
     at kickoff; only Ryan adds it).
+  - **Shape** (kept after the issue closes, so the sprint review can count them; any that apply): `type:spike` is
+    the type for a question answered in a doc or ADR, not shipped code.
+    - `ryan:decides`: Ryan makes a call in it: spike questions, a mockup pick, an ADR, a review finding to judge.
+      Stays after `needs-design` or `needs-adr` is removed.
+    - `ryan:checks`: done only after a check CI can't do (an iPhone, a real email client, a hosted dashboard).
+    - `radius:migration`: ships a migration, which applies to production on merge.
+    - `radius:wide`: cuts across three or more areas of `docs/architecture.md`, or renames a concept.
+    - `unplanned`: joined the sprint after kickoff (a bug, a follow-up, Ryan's ask).
+    The kickoff sets them on each story; whoever files or builds one mid-sprint adds what it learns. Why and how
+    they're counted: [how-we-work.md](how-we-work.md).
   - **Agent bug fixer (ADR 0019):** `agent:go` (only Ryan adds it, on a triaged `type:bug` with a priority and a
     Sprint milestone) starts the workflow; it sets `agent:working`, then `agent:needs-review` (a draft PR) or
     `agent:blocked` (a comment says why). Re-add `agent:go` to retry. Before adding it to an issue with text from
@@ -78,7 +88,7 @@ milestone; the **kickoff** opens a sprint and sets its goal and how to get there
 that comes up there becomes a `later` issue and waits for the next review.
 
 ## Sprint review (end of the sprint, 15–20 min, appended to NOTES.md as the sprint's check-in)
-1. What did I ship? (link)
+1. What did I ship? (link) Count what closed by type and shape label ([how-we-work.md](how-we-work.md#counting-the-work)).
 2. What did I cut or move to Later?
 3. What slowed me down?
 4. **Triage.** Work through the three "needs" filters above until all are empty (type first, so an untyped bug gets
@@ -100,9 +110,10 @@ Input: the milestone (its epic plus what the review pulled in). Output: the spri
    - Every `needs-adr` issue they depend on gets an ADR drafted (status Proposed) and decided by Ryan, or its
      stories wait for a later sprint.
    - Re-read the accepted ADRs they touch. If the sprint's work changes one, amend it now (body + changelog row).
-2. **Break the epic into stories.** One issue per session-sized story (≈1–3 h), from the Feature / task template,
+2. **Break the epic into stories.** One issue per story, from the Feature / task template,
    in the sprint's milestone, linked from the epic's checklist. A spike comes first wherever a product or technical
-   question is still open. Bigger than ~3 h: split it.
+   question is still open (`type:spike`). Too big for one PR Ryan can review in one sitting: split it. Set the
+   shape labels.
    - **Design review.** A story that changes what a user sees gets `needs-design`, and a mockup or wireframe
      is linked in its *Design* section (see the Definition of Ready). Ryan approves it in an issue comment and
      removes the label, or the story waits. Making the mockup is prep work: a session can do it before the story
@@ -122,7 +133,7 @@ Input: the milestone (its epic plus what the review pulled in). Output: the spri
      or a sketch or annotated screenshot for a small change. A design-system component on its own doesn't count
      (#87 shipped one that didn't match what Ryan pictured, #142). Bugs and Ryan's direct asks skip this unless
      they change a layout.
-   - It fits one session (≈1–3 h).
+   - It fits one PR Ryan can review in one sitting.
 4. **Order them** (dependencies first). **Story order** has one source: Ryan's manual order on the sprint's
    milestone page. The API can't read that order, so the kickoff copies it into the epic's checklist, and Ryan keeps
    the checklist in step when he reorders the milestone (decided 2026-12-03, #408). AI sessions take the first

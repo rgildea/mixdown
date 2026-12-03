@@ -1,6 +1,6 @@
 ---
 name: Feature / task
-about: A session-sized piece of work (≈1–3 h). The body is the spec for the AI tool.
+about: One story: one PR Ryan can review in one sitting. The body is the spec for the AI tool.
 labels: type:feature
 ---
 
