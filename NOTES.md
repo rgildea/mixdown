@@ -2572,3 +2572,18 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
   guard: no relation, column, constraint, policy, trigger, function or parameter in public or private says song or
   mix. It fails with `tracks` renamed back. An index keeps the column names it was built with (`song_id`), which
   nothing reads, so index columns are left out of the guard.
+
+## #357 Delivery spike (Sprint 10, alongside, 2026-12-03)
+- **Asked:** RG "start 357". Docs only, using the ADR 0024 names (track, version) while #352 runs in another thread.
+- **Done:** write-up `docs/specs/357-delivery/README.md` and ADR 0025 (Proposed). Main finding: a release, payment or
+  download lock is honour-system while clients stream the original (ADR 0021); the draft offers a per-project choice
+  (Open, Listen only, Preview until release), a pinned delivery (approved version by default, SHA-256 per item), extra
+  files, and room for the log (#360) and mark as paid (#94). Nine open questions for RG, each with a recommendation.
+- **Decided (RG, 2026-12-03):** all nine questions answered (spike's last section); ADR 0025 Accepted. RG's
+  challenges changed it: no DRM and no lossless copies (they hide the file, not the sound); Require payment allowed on
+  Listen only; delivery renders marked at upload; resumable uploads (#21) needed for extras; Infrequent Access for
+  archived projects later. Filed #451 (server worker, priced per studio for #143) and #453 (competitor research).
+- **Missed (Claude):** agreed to a server encoder without weighing it, and left "no new service" in the doc; RG caught
+  both. The second Claude review caught the project-delete cascade.
+- **Checked on the web (2026-12-03):** R2 prices unchanged ($0.015/GB-month, 10 GB free); MDN says AAC encoding is
+  missing in Firefox and on desktop Linux, hence the MP3 fallback option.

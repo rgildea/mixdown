@@ -1,0 +1,158 @@
+# 0025. Delivery: a pinned release of files, and a per-project choice of what clients hear before it
+
+- Status: Accepted
+- Date: 2026-12-03
+- Decided by: Ryan (2026-12-03, answers to the nine questions in spike #357; drafted by AI)
+- Spike: [#357](https://github.com/rgildea/mixdown/issues/357), write-up in `docs/specs/357-delivery/README.md`
+- Amends (each with the story that builds it): ADR 0003 (preview copies, extra files, which object a client may have
+  signed), ADR 0012 (the Download row), ADR 0014 (a "files are ready" email under the client opt-in), ADR 0016
+  (deletes refused while an active delivery lists the file), ADR 0020 ("Delivery sends current versions"), ADR 0021
+  (a lossy copy per version now, not "later")
+
+## Context
+Epic #228 needs a delivery step after approval, for the private beta (#145). Its principles (approvals product review,
+2026-11-25): delivery is its own step, the engineer releases; free is an explicit choice, never an empty price field;
+payment is opt-in per project; Mixdown takes no fee. The feature comparison (2026-12-03) adds: release the **approved**
+version, not the current one, and name the file by its hash from the approval record (#235).
+
+The hard part: since ADR 0021 every listener streams the original file. The playback route signs it for anyone with an
+active grant, so a client can save the master whatever a download button says. A release gate, a payment gate (#94) or
+a download switch (#427) is honour-system until clients stream something else. Lossless listening for clients is what
+Sprint 7 built and what the listening story leans on.
+
+## Decision
+**Each project chooses what clients get before release: Listen only (lossless, no Download: friction, said plainly;
+the default), Open (lossless, plus Download of the current version, opted into with a caution), or Preview until release (a lossy preview copy, no
+Download; the only real lock). Require payment works on Listen only or Preview, never Open. A release is a pinned list
+of files, one version per track (the approved one by default, another by the studio's choice) plus extra files, each
+with its SHA-256, recorded as an append-only delivery that can be withdrawn or replaced, never edited.**
+
+Details:
+- **Client access setting:** `projects.client_access` (`listen` default | `open` | `preview`), set by a definer
+  function, members only. It replaces #427's per-link switch: delivery is per project, and every link reaches the same
+  files (ADR 0017). Defaulting to `listen` changes #92: clients download before release only when the studio opts in.
+  No backfill: existing projects are pre-beta test data (Ryan, 2026-12-03), so they take the column defaults.
+- **Set up when the project is first shared, not when it's created** (Ryan, 2026-12-03): projects start by dropping
+  files, so the questions come in the share card the first time the studio shares, and stay editable there.
+  1. **"Get paid before files go out?"** No preselected answer in the card (stored as `projects.payment_required
+     boolean not null default false`, the intent; the release dialog starts from it). Yes → clients hear the preview by default; the studio can switch to
+     lossless, with a caution. No → lossless, with a line saying a preview is available.
+  2. **"Allow downloads before release?"** Default no; yes shows a caution. The switch is disabled whenever
+     question 1 is Yes (Require payment never pairs with Open), with a quiet hint that turning off "Get paid" allows
+     downloads (copy settled in #427's mockup); hidden while clients hear the preview.
+
+  The answers map onto the three values: lossless with downloads = `open`, lossless without = `listen`, preview =
+  `preview`. The database refuses the pair `payment_required` with `open` (a check constraint). A project that has never
+  had a share link is a draft: `projects.first_shared_at` is set by a trigger when its first link is inserted, by any
+  path (the raw API included), and never cleared, so revoking every link doesn't make it a draft again. Members have no
+  update grant on `projects.first_shared_at`, `payment_required` or `client_access`, so the trigger function is
+  `security definer` (pinned `search_path`, fills only a null), and one definer function (members only) writes
+  `payment_required` and `client_access` together, so the check never sees half a change. pgTAP proves a member's link
+  insert sets `first_shared_at` and a member's direct update of these columns is refused. This feeds the project stages of "whose turn" (#229:
+  draft, in review, changes requested, approved, delivered).
+- **Preview copy:** one per version, AAC-LC in MP4 at 192 kbit/s, or MP3 at 192 kbit/s where AAC can't be encoded.
+  Made by a server worker if #451 is accepted (its cost per studio weighed in the subscription model, #143); until
+  then, in the engineer's browser Worker (WebCodecs `AudioEncoder`; a WASM LAME encoder in Firefox and on desktop
+  Linux). Columns `preview_object_key`, `preview_size_bytes`, `preview_sha256`, `preview_codec` on `versions` (all or
+  none; key in the version's own folder, `….preview.m4a` / `.mp3`). The copy's timeline must line up with the
+  original's (encoder delay written as an edit list, or offset by the player) so a switch at the same spot (#159) holds.
+  Loudness matching is unchanged: the copy plays through the same `GainNode` with the original's measured gain.
+- **The lock never falls back to the master:** setting `preview` is refused while any current version lacks a copy; on
+  a `preview` project a version without a copy plays for members only, and a client asking for it gets `none`, never
+  `original`. pgTAP: a client on a `preview` project asking for a version without `preview_object_key` gets `none`.
+- **Which object signs:** a definer function `private.client_audio(version_id)` returns, for the caller, `original`
+  (the original, or an AIFF's FLAC copy, as now), `preview`, or `none`. Members always get `original`. Clients get
+  `original` on `open` and `listen` projects and for versions in the active, paid-or-free delivery; `preview`
+  otherwise. Playback and download routes sign only what it returns. A client **download** additionally needs either
+  `open` (the current version, #92), or the version in the active delivery **with the delivery free or paid**: a
+  delivered version downloads through the same definer function as every delivery item (below), so there is one gate.
+  While a delivery is active, #92's route also goes through that function when the current version is in it, so every
+  download of a delivered file is logged, whatever the mode. Streaming stays as the mode says: on `listen`, an unpaid client still
+  streams lossless, which is what Listen only means. The rule lives in Postgres (ADR 0023). pgTAP: a client on a
+  `listen` project with an active, required, unpaid delivery gets no download of a delivered version.
+- **Delivery:** `delivery_files` (extras: any type, up to 2 GB each, 20 GB per project, replaced not versioned,
+  downloaded only, `Content-Disposition: attachment`, uploaded resumably, #21), `deliveries` (payment `free` |
+  `required` chosen explicitly, no default; `released_by/at`, `paid_at`, `paid_marked_by`, `withdrawn_at/by`,
+  `replaced_by`; one active per project by a partial unique index), `delivery_items` (a `kind`, `version` or `file`, and
+  the matching reference: required at release, `on delete set null` afterwards, never the other kind's; the file name, size and SHA-256 copied at release; and, when it stands for a different approved
+  version, that version's id (`on delete set null`) with its name and SHA-256 copied too, so the record keeps both
+  hashes whatever is deleted later). Writes only through definer functions (`release_delivery`, `withdraw_delivery`, `mark_delivery_paid`).
+- **Which versions (amends ADR 0020):** each track defaults to its newest version with a counting approval, else its
+  current version. The studio can deliver another version instead, at release (any version of the track) or at upload
+  (`versions.delivers_for_version_id`, `on delete set null`, marks a new version as the delivery render of an approved one: a re-render for
+  crossfades or gapless albums, new tags, a conversion); a marked version is that track's default. The record shows the
+  approved file and the delivered file, both by hash. Unapproved tracks warn, never block. Whether a delivery render
+  becomes the current version is settled with #103's mockup (recommended: it doesn't).
+- **Require payment, in the database:** `release_delivery` with payment `required` refuses on an `open` project, and
+  `set_client_access` refuses `open` while the active delivery is required and not yet paid; the check constraint
+  above refuses `open` while `payment_required` is set. On `listen` the UI says
+  plainly that clients hear full quality before paying. pgTAP covers all three refusals.
+- **Deletes (amends ADR 0016):** deleting a track, version or delivery file that the active delivery lists is refused
+  by a `before delete` trigger on each of those tables. **Deleting a project with an active delivery is refused by a
+  `before delete` trigger on `projects` itself**, which fires before any cascade, so the order in which Postgres runs
+  the project's cascades (tracks, versions, deliveries) can't matter; projects are deleted by a plain RLS delete today,
+  so only a trigger holds against the raw API. The dialogs check first, so they can say "Withdraw or replace the
+  delivery first". Once the delivery is withdrawn or replaced:
+  - deleting a track, version or delivery file goes ahead as today; the `delivery_items` rows stay, with `version_id`
+    or `delivery_file_id` set null and the copied names and hashes, so the record still says what was delivered;
+  - deleting the project deletes its deliveries, items and download log with it (`on delete cascade`), like
+    everything else in the project (ADR 0016's hard delete).
+
+  pgTAP: with an active delivery, deleting a delivered version, its track, and its project (through the raw API as a
+  member) are each refused; after withdraw, the version delete succeeds and the item keeps its name and hash, and the
+  project delete succeeds and removes the deliveries.
+- **After release:** a new upload changes nothing in the delivery. Releasing again makes a new delivery that replaces
+  the active one. Withdrawing stops new downloads at once; the record keeps both events.
+- **Downloads of delivery items** (delivered versions included) are signed only after a definer function checks the delivery is active (and paid if
+  required) and writes a `delivery_downloads` row (caller, display name, item, time), so the delivery log (#360) needs
+  no other write path.
+- **Email:** one "files are ready" email per release to the addresses clients opted in with (#262), whose opt-in is
+  widened to "new versions and delivered files" (ADR 0014 amendment with the email story).
+- **Zip (#384):** built in the browser from presigned GETs, stored entries, ZIP64; per-file downloads on phones.
+- **Archived projects** may later move their audio, previews and extras to R2 Infrequent Access (a later story).
+
+## Alternatives considered
+- **Social gate only (lossless for everyone, release as a convenience):** $0 and keeps lossless everywhere, but no
+  studio could keep the master back. Kept as the Open and Listen only modes.
+- **Preview for every client on every project until release:** a real lock everywhere, but every client loses lossless
+  listening, which most studios never asked to trade.
+- **Preview until approval, lossless after:** approval would unlock the master, against "approval doesn't release
+  files" (#228).
+- **A lossless copy of every file:** the same audio in another file; it hides the original's name, tags and hash, and
+  stops nothing.
+- **DRM (Widevine, FairPlay, PlayReady):** more friction, but decoded audio can still be captured on the listener's
+  machine; encrypted media can't pass through Web Audio, so loudness matching breaks; it needs segmented streaming
+  (rejected in ADR 0021), a paid licence service and Apple approval for FairPlay (Ryan agreed: no DRM, 2026-12-03).
+- **A 16-bit/44.1 lossless preview, an audible watermark, or 30-second clips:** CD quality is a releasable master; the
+  other two get in the way of judging a mix.
+- **Require payment forcing Preview** (the first draft): an honest lock, but Ryan expects paid studios on Listen only
+  by default; Listen only plus a plain callout is the friction other tools sell.
+- **A Cloudflare Worker for zips:** a deployed service with its own monthly cost (a Workers paid plan is $5/month) for
+  what browsers already do at beta scale.
+
+## Consequences
+- Lossless listening stays the default. A studio that locks a project trades its clients' listening quality on that
+  project, until release, knowingly.
+- A preview copy doesn't stop a client recording the music; it keeps the master-quality file back. The UI says so.
+- Every upload makes a second copy: in the browser, a few seconds on a desktop and longer on a phone (the AIFF encode
+  ran at 3.7 MB/s on an iPhone), shown on the upload row; on a server, a short wait before Preview clients can play it.
+- The same copy can later serve the "data saver" switch for weak connections (ADR 0021).
+- Resumable uploads (#21) stop being `later`: extra files need them.
+- **Recurring cost:** R2 storage, $0.015/GB-month; the first 10 GB per account each month are free, and the figures
+  here are gross, before that. Previews ~7 MB per 5-minute version (~$0.11/month per 1,000 versions); extra files
+  about $0.17/month for an album with stems (~11 GB). Class A/B operations stay within the free monthly allowances at
+  beta scale. A server worker (#451) would be a new monthly cost, priced per studio before it's adopted.
+- #92's download stays as the Open mode. #427 folds into the setting. #103, #358, #359, #384, #94, #360 and #21 are
+  rewritten from this ADR.
+
+## Changelog
+| Date | Change | Why |
+|---|---|---|
+| 2026-12-03 | Created (Proposed) from spike #357. | Epic #228 needs a release step that is honest about what it locks (feature comparison, gap 1, options B and C). |
+| 2026-12-03 | Added: deletes of delivered versions refused while the delivery is active (amends ADR 0016); no preview copy means `none`, never the original; Require payment and Preview enforced by the functions; costs stated gross. | Claude review of PR #450 (2 medium, 2 low). |
+| 2026-12-03 | Accepted with Ryan's answers: option C, Open by default (Listen only later for studios with a payment account), 192 kbit/s, MP3 fallback, previews on a server if #451's cost fits #143, approved by default with studio overrides at release or upload (`delivers_for_version_id`), resumable uploads (#21) for extras, Infrequent Access for archived projects later; Require payment allowed on Listen only or Preview; project deletes refused while a delivery is active, by trigger; DRM and lossless copies recorded as rejected. | Ryan's answers in the #357 thread; the project-delete gap was a low on the second Claude review of PR #450. PR #450 |
+| 2026-12-03 | Delivered-version downloads need the delivery free or paid and go through the delivery-item function; the project-delete refusal is a trigger on `projects`; a project delete after withdraw removes its deliveries; the approved version's name and hash are copied onto the item; `delivers_for_version_id` and `approved_version_id` are `on delete set null`. | Third Claude review of PR #450 (2 medium, 1 low), after Require payment was allowed on Listen only. PR #450 |
+| 2026-12-03 | `delivery_items` keeps a `kind` so its reference can go null after a delete without breaking the check; #92's route logs downloads of a delivered current version too. | Fourth Claude review of PR #450 (1 medium, 1 low). PR #450 |
+| 2026-12-03 | Default is Listen only (downloads before release are opt-in), not Open; the choice is made as two questions the first time a project is shared ("Get paid before files go out?", "Allow downloads before release?"), stored as `client_access` and `payment_required`; downloads are hidden while clients hear the preview; an unshared project is a draft (#229). | Ryan reframed the settings as a setup flow and agreed to Listen only by default (#357 thread). PR #450 |
+| 2026-12-03 | Existing projects keep `open` when `client_access` lands; `payment_required` is not null (default false) and can't pair with `open` (check constraint; the downloads question hides when it's Yes); draft = no link ever, from `first_shared_at` set by a share-link trigger. | Fifth Claude review on PR #450: two mediums (backfill, payment with Open) and a low (draft vs links made by the raw API). PR #450 |
+| 2026-12-03 | No backfill (existing projects are test data); the downloads switch is disabled, with a hint, while Get paid is Yes; the `first_shared_at` trigger and the `payment_required`/`client_access` writer are security definer. | Ryan's answer to the fifth review, and the sixth review's two lows. PR #450 |
