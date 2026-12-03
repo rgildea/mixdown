@@ -39,7 +39,7 @@ For work against the hosted project (`mixdown-dev`, which is production: see [En
 | App | http://localhost:3000 | `npm run dev` |
 | Supabase API | http://127.0.0.1:55321 | Ports are 553xx to avoid clashes on 54321 |
 | Mailpit | http://127.0.0.1:55324 | Catches all email; API at `/api/v1`. SMTP on 55325 for the app's notification email |
-| Studio | http://127.0.0.1:55323 | Local dashboard. Bypasses RLS: never evidence of what a user can see |
+| Studio | http://127.0.0.1:55323 | Local dashboard (off in cloud sessions unless `MIXDOWN_STUDIO=1`). Bypasses RLS: never evidence of what a user can see |
 | RustFS | http://127.0.0.1:55340 | S3-compatible storage, bucket `mixdown-local` |
 
 Dev users: `dev@example.test` and `dev2@example.test`. Sign in at the app, then click the magic link
@@ -253,7 +253,7 @@ Run from the repo root.
 | Command | What |
 |---|---|
 | `npm install` | Install all workspaces |
-| `npm run db:start` | Start local Supabase + Mailpit + RustFS, apply pending migrations, seed dev users |
+| `npm run db:start` | Start local Supabase + Mailpit + RustFS (and dockerd in cloud sessions), apply pending migrations, seed dev users |
 | `npm run db:stop` | Stop the local stack |
 | `npm run db:reset` | Rebuild the local DB from migrations and re-seed dev users |
 | `npm run db:users -- a@example.test` | Create extra local users |
@@ -261,6 +261,7 @@ Run from the repo root.
 | `npm run db:types` | Regenerate `apps/web/src/lib/database.types.ts` |
 | `npm run dev` | App on http://localhost:3000 against the local stack |
 | `npm run check` | Lint, Next plugin check, typecheck and unit tests (no stack needed) |
+| `npm run lint:next` | Next's TypeScript plugin: the warnings the editor shows that `tsc` and ESLint miss (#299; part of `check`) |
 | `npm run build` / `lint` / `typecheck` | Production build, ESLint, TypeScript |
 | `npm run test:unit` | Pure-function tests in `apps/web/unit/` (no browser, stack or dev server) |
 | `npm run test:e2e` | Playwright tests (local stack must be running; starts the app itself) |
@@ -313,7 +314,7 @@ Run from the repo root.
   first visit, which made E2E about twice as slow). Locally it's still `next dev`; `E2E_SERVER=start` after
   `npm run build` runs it the CI way (the workflow sets it on the E2E step; `CI` alone doesn't switch). The env file is copied before the build, since `NEXT_PUBLIC_*` is inlined then.
 - E2E runs with 3 workers. Each worker uses its own pair of users (`dev-w0@example.test`, `dev2-w0@example.test`, …),
-  created by the E2E global setup, so parallel tests don't share sessions, songs or the one-email-per-second limit.
+  created by the E2E global setup, so parallel tests don't share sessions, tracks or the one-email-per-second limit.
   Tests that must count ALL anonymous users, or measure a timing budget, go in `*.serial.spec.ts`: the `serial` Playwright project runs them
   after every parallel test has finished. `signIn()` signs each user in by magic link once per worker and reuses that
   session afterwards (it signs in again if a test signed the user out). Supabase Realtime isn't started (the app

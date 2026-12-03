@@ -2601,3 +2601,15 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
   both. The second Claude review caught the project-delete cascade.
 - **Checked on the web (2026-12-03):** R2 prices unchanged ($0.015/GB-month, 10 GB free); MDN says AAC encoding is
   missing in Firefox and on desktop Linux, hence the MP3 fallback option.
+
+## #408 Docs cleanup: README, PROJECT, AGENTS (Sprint 10, 2026-12-03)
+- **Asked:** RG "it's in" (#352 merged), so #408 started. Docs only, one home per fact, ADR 0016 low from #414 folded in.
+- **Done:** README status points to PROJECT.md, "What works today" rewritten for production now, ADR list replaced by
+  a link, layout table matches the repo, tagline from `docs/positioning.md`. PROJECT.md "Current phase" cut to the
+  current sprint; sprint history stays in `docs/plan.md`. AGENTS.md 142 → 99 lines: commands moved to
+  `docs/development.md` (which already held most of them), design-system detail to PROJECT.md, duplicate Next.js and
+  R2/proxy lines merged. ADR 0016 gets a Server Actions note and a changelog row.
+- **Decided (RG, 2026-12-03):** story order = RG's milestone page, mirrored into the epic checklist at kickoff;
+  sessions read the checklist (`docs/plan.md`).
+- **Missed (Claude):** the "Supabase Free plan pauses after 7 days" gotcha was stale (`mixdown-dev` is on Pro);
+  dropped rather than moved.
