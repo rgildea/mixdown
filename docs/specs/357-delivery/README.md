@@ -174,13 +174,14 @@ stays private and the routes stay the only signers (ADR 0003).
   1. **"Get paid before files go out?"** No preselected answer. Yes → clients hear the preview by default; switching to
      lossless shows a caution. No → lossless, with a line saying a preview is available.
   2. **"Allow downloads before release?"** Default **no**, so new projects start on **Listen only**; yes shows a
-     caution. Hidden whenever question 1 is Yes (Require payment never pairs with Open), so also while clients hear
-     the preview (a download would be the master).
+     caution. Disabled whenever question 1 is Yes (Require payment never pairs with Open), with a quiet hint that
+     turning off "Get paid" allows downloads (copy TBD); hidden while clients hear the preview (a download would be
+     the master).
 
   The answers map onto `client_access` (lossless with downloads = Open, without = Listen only, preview = Preview) and
   `projects.payment_required` (the intent the release dialog starts from; the database refuses it with Open). Until
   its first share link, a project is a draft (`first_shared_at`, set by a trigger on the link insert, never
-  cleared), which feeds "whose turn" (#229): draft, in review, changes requested, approved, delivered.
+  cleared; a `security definer` trigger, since members can't update `projects` directly), which feeds "whose turn" (#229): draft, in review, changes requested, approved, delivered.
 - **Require payment needs Listen only or Preview, in the database:** releasing with Require payment is refused on an
   Open project, and switching to Open is refused while a required delivery is unpaid. On Listen only the release
   dialog says plainly that clients hear full quality before paying.
@@ -227,11 +228,12 @@ stays private and the routes stay the only signers (ADR 0003).
 
 ```sql
 projects.client_access text not null default 'listen'
-  check (client_access in ('open', 'listen', 'preview'))     -- before release; existing projects backfilled 'open'
-projects.payment_required boolean not null default false     -- asked at first share
+  check (client_access in ('open', 'listen', 'preview'))     -- before release; no backfill (test data)
+projects.payment_required boolean not null default false     -- asked at first share; written with client_access
+                                                              -- by one definer function (no update grants)
   check (not (payment_required and client_access = 'open'))
-projects.first_shared_at timestamptz null                     -- set by a share_links insert trigger; null = draft;
-                                                              -- existing projects: their oldest link's created_at
+projects.first_shared_at timestamptz null                     -- set by a definer trigger on share_links insert;
+                                                              -- null = draft; never cleared
 
 versions.preview_object_key, preview_size_bytes, preview_sha256, preview_codec   -- all or none
 versions.delivers_for_version_id null → versions on delete set null   -- a delivery render of that approved version
