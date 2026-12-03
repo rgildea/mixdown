@@ -8,14 +8,15 @@ comments pinned to exact timestamps on the waveform and approve versions.
 timestamped comments → I see those comments. Anything beyond that loop waits.
 
 ## Current phase
-**Sprint 9 (due Sat Dec 5), What clients expect from a review tool (epic #362, set at the Sprint 9 kickoff 2026-12-01).**
-Goal: **a client gets what they expect from a review tool: a note from the engineer on the link, an email when a new
-version is ready, every version's comments in one list, a record of who approved what, the studio's name, and the mix
-to download.** First: #326 (license, pre-public checklist) and one mockup pass for #80, #230, #102, #235 and #92, with an
-ADR 0014 amendment for #262/#286 alongside. Stories: #80, #230, #102, #235, #92, then #286 and #262 after a second mockup
-pass. Alongside, the Simplify deep dives (epic #354: spike #339, assessment #353, #352 ADR draft) decide Sprint 10. Road:
-Sprint 10 Simplify, Sprint 11 Listening, then the private beta (#145); delivery (#228) is needed for the beta, sprint set
-at the Sprint 9 review. The first real client (#223) is RG's call, not a sprint item (road in `docs/plan.md`).
+**Sprint 10 (due Sun Dec 6), Simplify (epic #354, set at the Sprint 10 kickoff 2026-12-02).**
+Goal: **the code reads the way the app works: one way to save a change (a Server Action that refreshes the page), one
+upload queue, one review writer in the database, and the screens' words (track, version) everywhere, with nothing users
+see changing.** First: bug #380 (revoked links), then the gate #393 (playback through a refresh on WebKit and iPhone),
+then #394 to #397 (ADR 0022), #365, #351, #373, #374 (ADR 0023), and the #352 rename last (ADR 0024); stretch #375.
+Alongside, no app code: delivery spike #357, design audit #398, full-width layout #399. Road: Sprint 11 Listening plus
+the light/dark switch (#242), Delivery (sprint set after #357), then the private beta (#145). The first real client
+(#223) is RG's call, not a sprint item (road in `docs/plan.md`).
+Sprint 9 (what clients expect, epic #362) closed 2026-12-02, three days early: every story shipped, stretch #83 too.
 Sprint 8 (upload first, epic #330) closed 2026-12-01, two days early: every story shipped, plus #344, #338, #341, #346.
 Sprint 7 (lossless, seamless listening, epic #306) closed 2026-11-30, a day early: every story shipped, stretch too.
 Sprint 6 (organise projects, epic #263) closed 2026-11-29: every story shipped, plus ADR 0021.
