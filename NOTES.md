@@ -2443,3 +2443,15 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
 - **Review low (RG: fix as recommended):** cross-site tamper cases accepted any error. `expectOriginRefused` (tamper.ts)
   now checks Next's Origin refusal: HTTP 500 and an error row, "Invalid Server Actions request." in dev (redacted in a
   production build). Checked it fails (200) when the Origin is ours. Also used for `postComment` in `comments.spec`.
+
+### #419 Skip full PR CI when only docs changed (2026-12-03)
+- **Asked (RG, project thread):** a docs-only push to a PR that already touched code reran the full job (~10 min),
+  because CI diffs the PR's merge commit against `main` (the whole PR). RG's rule: if docs are the only thing that
+  differs between what the branch's last green full run tested and what would be tested now, `main` included, skip.
+- **Got wrong (Claude):** first proposed an extra merge-base check; RG pointed out a back-merge that brings code shows
+  up on the branch side anyway, so it was dropped.
+- **Built:** green full PR runs annotate `tested-base`/`tested-head` (the merge commit's parents) beside `tested-tree`.
+  A PR run finds the PR's newest green run with them and skips if both sides moved only in docs; a skipped run passes
+  them on and marks its own tree as tested, so `main` still skips after the merge. Anything uncertain runs in full.
+- **Recommended (RG's setting):** "Require branches to be up to date before merging" in `main`'s ruleset, so a PR can't
+  merge over code on `main` it never tested.

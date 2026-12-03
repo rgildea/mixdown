@@ -54,6 +54,13 @@ jobs:
       # merge. These are skips INSIDE the job, not a `paths` filter on the trigger: with a trigger filter the required
       # check would never report, and those PRs could never merge.
       #
+      # On a PR, first (#419): if docs are the only thing that differs between what this PR's newest green full run
+      # tested and what this run would test, on BOTH sides (main, and the branch), everything is skipped. That run's
+      # "Tested tree" annotations name the two commits it merged (tested-base, tested-head); a code change on main or a
+      # back-merge that brings code into the branch shows up in one of the two diffs and means a full run. A run skipped
+      # this way passes the same tested-base/tested-head on, plus its own tree, so main's tree-skip below still applies
+      # after the merge. No earlier green full run, a commit that can't be fetched, or any lookup failure: normal rules.
+      #
       # On main, first: if main's files are exactly the files a green full PR run already tested (that run's "Tested
       # tree" annotation, below), the run would test the same thing again, so everything is skipped. That's the usual
       # case when a PR is merged without main moving since its last CI run. Any lookup failure means a normal run.
@@ -67,11 +74,45 @@ jobs:
           BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
           CHECK: Checks, build, pgTAP and E2E
         run: |
           full=true; stack=true; e2e=true
           tree=$(git rev-parse 'HEAD^{tree}')
           tested=false
+          docs='(\.md$|^docs/)'
+          # Tested base and head this run passes on: its own merge parents after a full run, the earlier run's if skipped.
+          tested_base=$(git rev-parse HEAD^1); tested_head=$(git rev-parse HEAD^2 2>/dev/null || true)
+          if [[ "$EVENT" == "pull_request" ]]; then
+            # The PR's commits, newest first (the API lists the oldest 100 first: a longer PR may miss its newest
+            # commits here and simply runs in full). The first green run with tested-base/-head annotations decides.
+            shas=$(gh api "repos/${REPO}/pulls/${PR}/commits?per_page=100" --jq '.[].sha' | tac || true)
+            for sha in $shas; do
+              runs=$(gh api "repos/${REPO}/commits/${sha}/check-runs?per_page=100" -f check_name="$CHECK" -X GET \
+                --jq '.check_runs | sort_by(.completed_at) | reverse | .[] | select(.conclusion == "success") | .id' || true)
+              for id in $runs; do
+                notes=$(gh api "repos/${REPO}/check-runs/${id}/annotations?per_page=100" --jq '.[].message' || true)
+                # sed quits on the first match (no `| head`: under pipefail a SIGPIPE would end the script).
+                old_base=$(sed -n '/^tested-base=[0-9a-f]\{40\}$/{s/^tested-base=//p;q}' <<<"$notes")
+                old_head=$(sed -n '/^tested-head=[0-9a-f]\{40\}$/{s/^tested-head=//p;q}' <<<"$notes")
+                [[ -n "$old_base" && -n "$old_head" ]] || continue
+                if git fetch -q --depth=1 origin "$old_base" "$old_head"; then
+                  # Into variables first: a failed diff must not look like "nothing changed".
+                  if base_diff=$(git diff --no-renames --name-only "$old_base" HEAD^1) \
+                    && head_diff=$(git diff --no-renames --name-only "$old_head" HEAD^2); then
+                    echo "Changed since check run ${id} (main side):"; echo "$base_diff"
+                    echo "Changed since check run ${id} (branch side):"; echo "$head_diff"
+                    other=$(grep -vE "${docs}|^$" <<<"$base_diff"$'\n'"$head_diff" || true)
+                    if [[ -z "$other" ]]; then
+                      tested=true; tested_base=$old_base; tested_head=$old_head
+                      echo "::notice::Only docs changed on main and on this branch since check run ${id} tested them in full: skipping."
+                    fi
+                  fi
+                fi
+                break 2
+              done
+            done
+          fi
           if [[ "$EVENT" == "push" ]]; then
             # The PR(s) this commit came from, then their green runs of this job, then those runs' tested trees.
             heads=$(gh api "repos/${REPO}/commits/${GITHUB_SHA}/pulls" --jq '.[] | select(.merged_at) | .head.sha' || true)
@@ -101,14 +142,15 @@ jobs:
             fi
             [[ "$parent_ok" == "true" ]] || echo "::notice::Main's previous commit wasn't checked green here (${last:-no run}), or this push has several commits: running everything."
           fi
+          covered=false
           if [[ "$tested" == "true" ]]; then
-            full=false; stack=false; e2e=false
+            full=false; stack=false; e2e=false; covered=true
           elif [[ "$EVENT" != "workflow_dispatch" && "$parent_ok" == "true" ]]; then
             # --no-renames: a rename then lists both paths, so moving code into docs/ still runs in full.
             changed=$(git diff --no-renames --name-only HEAD^1 HEAD)
             echo "Changed files:"; echo "$changed"
             if [[ -n "$changed" ]]; then
-              if ! grep -vE '(\.md$|^docs/)' <<<"$changed" >/dev/null; then
+              if ! grep -vE "$docs" <<<"$changed" >/dev/null; then
                 full=false; stack=false; e2e=false
                 echo "::notice::Docs-only change: skipping checks, build, pgTAP and E2E"
               elif ! grep -vE '(\.md$|^docs/|^apps/web/unit/[^/]+\.spec\.ts$|^supabase/tests/|^\.github/)' <<<"$changed" >/dev/null \
@@ -120,7 +162,9 @@ jobs:
             fi
           fi
           echo "full=$full stack=$stack e2e=$e2e"
-          { echo "full=$full"; echo "stack=$stack"; echo "e2e=$e2e"; echo "tree=$tree"; } >> "$GITHUB_OUTPUT"
+          if [[ "$e2e" == "true" ]]; then covered=true; fi
+          { echo "full=$full"; echo "stack=$stack"; echo "e2e=$e2e"; echo "covered=$covered"; echo "tree=$tree"
+            echo "tested_base=$tested_base"; echo "tested_head=$tested_head"; } >> "$GITHUB_OUTPUT"
 
       # The local stack's ports (553xx, supabase/config.toml and RustFS) are inside Linux's ephemeral range
       # (32768-60999), so an outgoing connection could hold one when Docker binds it ("address already in
@@ -201,9 +245,18 @@ jobs:
             apps/web/test-results/
           retention-days: 14
 
-      # Last step, so it's only reached when everything above passed, and only when everything ran (a docs-only or
-      # no-app run tested less). On a PR this marks the merge commit's files as tested in full; when that PR is merged
-      # without main moving, main has the same files and its run skips (the "What changed?" step).
+      # Last step, so it's only reached when everything above passed, and only when everything ran, or a full run
+      # already covered this code (a docs-only or no-app run tested less). On a PR this marks the merge commit's files
+      # as tested; when that PR is merged without main moving, main has the same files and its run skips. tested-base
+      # and tested-head are the main and branch commits the full run merged, for the PR skip (#419). One annotation
+      # each, so each message is one line.
       - name: Tested tree
-        if: github.event_name == 'pull_request' && steps.changes.outputs.e2e == 'true'
-        run: echo "::notice title=Tested tree::tested-tree=${{ steps.changes.outputs.tree }}"
+        if: github.event_name == 'pull_request' && steps.changes.outputs.covered == 'true'
+        env:
+          TREE: ${{ steps.changes.outputs.tree }}
+          BASE: ${{ steps.changes.outputs.tested_base }}
+          HEAD_SHA: ${{ steps.changes.outputs.tested_head }}
+        run: |
+          echo "::notice title=Tested tree::tested-tree=${TREE}"
+          echo "::notice title=Tested tree::tested-base=${BASE}"
+          echo "::notice title=Tested tree::tested-head=${HEAD_SHA}"
