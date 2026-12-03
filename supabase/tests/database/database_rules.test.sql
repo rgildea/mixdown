@@ -61,6 +61,7 @@ insert into documented_functions values
   ('private.start_version_counter()'),
   ('private.touch_updated_at()'),
   ('private.trim_ws(t text)'),
+  ('private.write_review(p_project_id uuid, p_verdicts jsonb, p_note text, p_name text, p_actor uuid, p_recorder uuid, p_arrived_via text)'),
   ('public.delete_comment(comment_id uuid)'),
   ('public.delete_version(version_id uuid)'),
   ('public.edit_comment(comment_id uuid, new_body text)'),

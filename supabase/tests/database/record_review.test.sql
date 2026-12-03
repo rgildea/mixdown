@@ -1,7 +1,7 @@
 -- Recording a review on the client's behalf (ADR 0020, #178). Run: npm run db:test
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(23);
+select plan(25);
 
 select public.invite_user('alice@example.test');
 select public.invite_user('bob@example.test');
@@ -123,6 +123,16 @@ select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 select throws_ok($$ select public.record_review_for_client('70000000-0000-0000-0000-000000000001',
   '[{"song_id": "71000000-0000-0000-0000-00000000000a", "version_id": "72000000-0000-0000-0000-0000000000a1", "verdict": "approve"}]',
   null, 'J.M.', null) $$, '22023', null, 'the same client''s live recorded approval isn''t recorded twice');
+-- Matched by the client's name (#373): another client's approval of the same version is still recorded.
+reset role;
+savepoint other_client;
+select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
+select lives_ok($$ select public.record_review_for_client('70000000-0000-0000-0000-000000000001',
+  '[{"song_id": "71000000-0000-0000-0000-00000000000a", "version_id": "72000000-0000-0000-0000-0000000000a1", "verdict": "approve"}]',
+  null, 'K.L.', null) $$, 'a different client''s approval of the same version is recorded');
+reset role;
+rollback to savepoint other_client;
+select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 
 -- What each side reads.
 select is((select approved_recorder from public.project_review_status('70000000-0000-0000-0000-000000000001')
@@ -147,6 +157,11 @@ reset role;
 select throws_ok($$ insert into public.review_submissions (project_id, actor_id, display_name, note, arrived_via)
   values ('70000000-0000-0000-0000-000000000001', 'c3333333-3333-3333-3333-333333333333', 'Carol', 'x', 'email') $$,
   '23514', null, 'a client''s own review has no arrived_via');
+
+-- The shared writer trusts its caller for who acts (#373): only the two public review functions may call it.
+select ok(not has_function_privilege('anon', 'private.write_review(uuid, jsonb, text, text, uuid, uuid, text)', 'execute')
+      and not has_function_privilege('authenticated', 'private.write_review(uuid, jsonb, text, text, uuid, uuid, text)', 'execute'),
+  'write_review can''t be called from the API');
 
 select * from finish();
 rollback;
