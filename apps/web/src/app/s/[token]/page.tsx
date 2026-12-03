@@ -17,14 +17,30 @@ function Shell({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * The studio behind an active link (#80, decided: yes), before it is redeemed: only its name, never the project. Null for
- * an unknown, revoked or expired link, or a studio with no name. The function is open to anon: the token is the secret.
+ * What the landing page may say about a link before it is redeemed (#80, #380): whether it is live (exists, not revoked,
+ * not expired) and, if so, its studio's name (null when the studio has none). Both functions are open to anon: the token
+ * is the secret. Neither has side effects.
  */
-async function linkStudioName(token: string): Promise<string | null> {
+async function linkLanding(token: string): Promise<{ active: boolean; studio: string | null }> {
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("share_link_studio_name", { link_token: token });
-  if (error) console.error("share_link_studio_name:", error.code, error.message);
-  return data ?? null;
+  const [active, studio] = await Promise.all([
+    supabase.rpc("share_link_active", { link_token: token }),
+    supabase.rpc("share_link_studio_name", { link_token: token }),
+  ]);
+  if (active.error) console.error("share_link_active:", active.error.code, active.error.message);
+  if (studio.error) console.error("share_link_studio_name:", studio.error.code, studio.error.message);
+  // A failed check offers Listen as before: the tap still refuses a dead link, so failing open only costs a tap.
+  return { active: active.error ? true : active.data === true, studio: studio.data ?? null };
+}
+
+// A revoked, expired or unknown link says so on load, with nothing to tap (#380): the words the Listen tap used to show.
+function InactiveLink() {
+  return (
+    <Shell>
+      <h1 className="text-title font-semibold">This link is no longer active</h1>
+      <p className="text-muted">Ask for a new one.</p>
+    </Shell>
+  );
 }
 
 // "Northside Studio shared mixes with you" (#80, 80-landing); the generic line when the studio has no name.
@@ -79,7 +95,8 @@ export default async function SharePage({ params }: PageProps<"/s/[token]">) {
       );
     }
 
-    const studio = await linkStudioName(token);
+    const { active, studio } = await linkLanding(token);
+    if (!active) return <InactiveLink />;
     return (
       <Shell>
         <SharedHeading studio={studio} />
@@ -93,7 +110,8 @@ export default async function SharePage({ params }: PageProps<"/s/[token]">) {
     );
   }
 
-  const studio = await linkStudioName(token);
+  const { active, studio } = await linkLanding(token);
+  if (!active) return <InactiveLink />;
   return (
     <Shell>
       <SharedHeading studio={studio} />

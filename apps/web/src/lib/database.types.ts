@@ -429,6 +429,9 @@ isOneToOne: false
 "set_version_email":
 { Args: { "p_email": string,"p_project_id": string }; Returns: string
                            },
+"share_link_active":
+{ Args: { "link_token": string }; Returns: boolean
+                           },
 "share_link_studio_name":
 { Args: { "link_token": string }; Returns: string
                            },

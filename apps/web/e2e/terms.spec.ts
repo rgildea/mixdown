@@ -22,15 +22,18 @@ test("/terms loads signed out, with a version and a last-updated date", async ({
   await expect(page.getByRole("heading", { level: 2, name: "Privacy" })).toBeVisible();
 });
 
-test("the share page and the sign-in page link to the terms", async ({ page }) => {
-  // A well-formed token: the landing page reads nothing for a signed-out visitor, so it needn't exist.
-  await page.goto(`/s/${"a".repeat(32)}`);
-  await expect(page.getByText("By listening you agree to the")).toBeVisible();
-  await followsToTerms(page, "beta terms and privacy notice");
+test("the share page and the sign-in page link to the terms", async ({ page, browser }) => {
+  // A live link: a dead or unknown one shows "no longer active" and no Listen, so no terms line either (#380).
+  const { sharePath } = await engineerShares(page, `Terms landing ${Date.now()}`);
+  const { ctx, page: client } = await clientPage(browser);
+  await client.goto(sharePath);
+  await expect(client.getByText("By listening you agree to the")).toBeVisible();
+  await followsToTerms(client, "beta terms and privacy notice");
 
-  await page.goto("/login");
-  await expect(page.getByText("By signing in you agree to the")).toBeVisible();
-  await followsToTerms(page, "beta terms and privacy notice");
+  await client.goto("/login");
+  await expect(client.getByText("By signing in you agree to the")).toBeVisible();
+  await followsToTerms(client, "beta terms and privacy notice");
+  await ctx.close();
 });
 
 test("the client's review page has a terms footer", async ({ page, browser }) => {

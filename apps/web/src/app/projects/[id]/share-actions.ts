@@ -41,19 +41,25 @@ export async function createShareLink(projectId: string): Promise<Result> {
   return { ok: true };
 }
 
-export async function revokeShareLink(projectId: string): Promise<Result> {
+export async function revokeShareLink(projectId: string, linkId: unknown): Promise<Result> {
+  if (typeof linkId !== "string" || !isUuid(linkId)) return { ok: false, error: "Invalid request." };
   const own = await ownProject(projectId);
   if (!own) return { ok: false, error: "Project not found." };
 
-  const { error } = await own.supabase
+  // The link the card shows, not whichever is active now (#380): if it was revoked and replaced meanwhile (another tab,
+  // another member), revoking "the active link" would cut off the client the new link was just sent to. Final (ADR 0005).
+  const { data, error } = await own.supabase
     .from("share_links")
     .update({ revoked_at: new Date().toISOString() })
+    .eq("id", linkId)
     .eq("project_id", own.projectId)
-    .is("revoked_at", null);
+    .is("revoked_at", null)
+    .select("id");
   if (error) {
     console.error("revokeShareLink:", error.code, error.message);
     return { ok: false, error: "Couldn't revoke the link. Try again." };
   }
+  if (data.length === 0) return { ok: false, error: "This link was already revoked. Reload the page." };
   revalidatePath(`/projects/${own.projectId}`);
   return { ok: true };
 }
