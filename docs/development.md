@@ -283,12 +283,23 @@ Run from the repo root.
     the stack and pgTAP only if `supabase/` changed; no E2E.
   - Anything else, `ci.yml` itself, and manual runs: everything.
 - Draft PRs don't run CI; marking the PR ready starts it.
+- `main`'s ruleset requires branches to be up to date before merging (since 2026-12-03, #419): after another PR merges,
+  click "Update branch". Its CI run skips when that brings in only docs, or no change to the files.
 - A green full PR run leaves a "Tested tree" annotation (the git tree of the merge commit it tested). On a push to
   `main`, if main's files are exactly a tree that a green run of the merged PR tested, the run skips everything: the
   same files were just tested. That's the case whenever main didn't move between the PR's last CI run and its merge.
   Otherwise `main` uses the same rules as a PR, against the previous `main`, but only when the push is one commit and
   the previous commit's own run on `main` was green; else it runs everything (so a dropped or red run is never covered
   by a docs-only merge after it). Helpers in `apps/web/unit/` (not `*.spec.ts`) count as app code: E2E imports some.
+- On a PR, a later push skips everything when docs are the only files that differ from what the PR's newest green run
+  tested (#419). That run's annotations name the `main` and branch commits GitHub merged (`tested-base`,
+  `tested-head`) and the result (`tested-tree`). GitHub doesn't keep old merge commits, so CI rebuilds that merge with
+  `git merge-tree`, checks it gives the same tree, and diffs it against this run's files. So "Update branch" that
+  changes no files skips, and `main` moving in code means a full run. A skipped run records its own merge, so `main`
+  still skips after the merge. No earlier run, a merge that can't be rebuilt exactly, or a lookup error: the usual rules.
+  Since any output line can become an annotation, the values count only if that run's "Tested tree" step ran, each
+  key has exactly one value, `tested-head` is the commit the run belongs to, and `tested-base` is an earlier `main`; file names in the log are indented
+  so none can start a workflow command.
 - On `main`, runs take turns and only the newest queued run is kept, so a burst of merges runs the first and last.
 - It uses `apps/web/.env.example` as the app's env and needs no secrets. It never reaches the hosted
   projects (ADR 0009).
