@@ -219,36 +219,42 @@ test("Cancel on a row and Cancel all stop dropped files and delete their new tra
   expect(await rowTitles(page)).toEqual(["Headlights", "Overpass"]);
 });
 
-test("a link that leaves the project while uploads run asks first; one within it doesn't (#355)", async ({ page }) => {
+test("a link within /projects keeps the uploads going; one out of it asks first (#355, #365)", async ({ page }) => {
   test.setTimeout(90_000);
   await signIn(page, DEV);
-  await projectWith(page, `Low tide ${Date.now()}`, ["01 Headlights.wav", "02 Overpass.wav"]);
-  const project = new URL(page.url()).pathname;
+  const title = `Low tide ${Date.now()}`;
+  await projectWith(page, title, ["01 Headlights.wav", "02 Overpass.wav"]);
   await holdUploads(page);
   const dt = await dragFiles(page, page.locator("main h1"), [audio("03 Static bloom.wav")]);
   await page.locator("main h1").dispatchEvent("drop", { dataTransfer: dt });
   await expect(page.getByTestId("pending-uploads")).toContainText("1 uploading", { timeout: 15_000 });
 
   const asked: string[] = [];
-  // Another track of the same project keeps the uploads: no confirm.
+  // Another track, and the Projects page, keep the uploads: no confirm.
   page.on("dialog", (d) => void (asked.push(d.message()), d.dismiss())); // dismissed, so a wrong ask fails below
   await trackRows(page).filter({ hasText: "Overpass" }).getByRole("link", { name: "Overpass" }).click();
   await expect(page).toHaveURL(/song=/);
+  await page.locator("main").getByRole("link", { name: "Projects" }).click();
+  await expect(page).toHaveURL(/\/projects$/);
   expect(asked).toEqual([]);
   page.removeAllListeners("dialog");
+  // The project's row shows its upload in place of its status (365-a-projects); the header doesn't, on a desktop.
+  await expect(page.getByRole("row", { name: title }).getByTestId("row-uploads")).toContainText("Uploading 1 of 1 track");
+  await expect(page.getByTestId("uploads-indicator")).toBeHidden();
 
-  // Projects: the browser's confirm. Staying keeps the page and its upload.
+  // Profile leaves /projects: the browser's confirm. Staying keeps the page and its upload.
+  const profile = page.getByRole("navigation", { name: "Account" }).getByRole("link", { name: "Profile" });
   page.once("dialog", (d) => void (asked.push(d.message()), d.dismiss()));
-  await page.locator("main").getByRole("link", { name: "Projects" }).click();
+  await profile.click();
   await expect.poll(() => asked.length).toBe(1);
   expect(asked[0]).toBe(LEAVE_UPLOADS_MESSAGE);
-  expect(new URL(page.url()).pathname).toBe(project);
-  await expect(page.getByTestId("pending-uploads")).toContainText("1 uploading");
+  await expect(page).toHaveURL(/\/projects$/);
+  await expect(page.getByRole("row", { name: title }).getByTestId("row-uploads")).toBeVisible();
 
   // Leaving anyway goes.
   page.once("dialog", (d) => void d.accept());
-  await page.locator("main").getByRole("link", { name: "Projects" }).click();
-  await expect(page).toHaveURL(/\/projects$/);
+  await profile.click();
+  await expect(page).toHaveURL(/\/profile$/);
 });
 
 test("Cancel upload stops a new version and keeps the track; a failed new track can be removed", async ({ page }) => {
@@ -400,4 +406,131 @@ test("Try again on a dropped file waits its turn: still at most 3 uploads at onc
   await expect(pending).toHaveCount(0, { timeout: 30_000 });
   await page.reload();
   for (const t of ["Static bloom", "Paper moon", "Outro", "Coda"]) await expect(trackRows(page).filter({ hasText: t })).toContainText("v1");
+});
+
+// Uploads keep going while the engineer moves between projects (#365, mockup A): the queue lives in the /projects layout.
+// On another project, the header shows an indicator with a panel; on the Projects page, the project's row shows them.
+
+/** Holds every PUT to storage until `release` lets them through (or fails them), counting them. */
+async function storageGate(page: Page) {
+  const held: { continue: () => Promise<void>; abort: () => Promise<void> }[] = [];
+  const gate = { puts: 0, fail: false, open: false, held };
+  await page.route(/127\.0\.0\.1:55340\//, (route) => {
+    if (route.request().method() !== "PUT") return route.continue();
+    gate.puts++;
+    if (gate.open) return gate.fail ? route.abort() : route.continue();
+    held.push(route);
+  });
+  return {
+    puts: () => gate.puts,
+    held: () => held.length,
+    /** Lets the held PUTs (and later ones) through, or fails them. */
+    release: async (fail = false) => {
+      gate.open = true;
+      gate.fail = fail;
+      for (const r of held.splice(0)) await (fail ? r.abort() : r.continue());
+    },
+    hold: () => void (gate.open = false),
+  };
+}
+
+const indicator = (page: Page) => page.getByTestId("uploads-indicator");
+const toProjects = (page: Page) => page.locator("main").getByRole("link", { name: "Projects" }).click();
+async function openProject(page: Page, title: string) {
+  await page.getByRole("link", { name: title, exact: true }).first().click();
+  await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
+}
+
+test("an upload keeps going on another project, shown in the header and its panel, and finishes back on its page", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, DEV);
+  const elsewhere = `Elsewhere ${Date.now()}`;
+  const night = `Night drive ${Date.now()}`;
+  await projectWith(page, elsewhere, ["01 Away.wav"]);
+  await projectWith(page, night, ["01 Headlights.wav"]);
+  const gate = await storageGate(page);
+  const dt = await dragFiles(page, page.locator("main h1"), [audio("02 Tunnel lights.wav"), audio("03 Overpass.wav")]);
+  await page.locator("main h1").dispatchEvent("drop", { dataTransfer: dt });
+  await expect(page.getByTestId("pending-uploads")).toContainText("2 uploading", { timeout: 15_000 });
+  await expect.poll(gate.held).toBe(2);
+  await expect(indicator(page)).toHaveCount(0); // its own uploads show in its rows, not the header
+
+  // The Projects page: the row's bar; then another project: the header's indicator, without asking.
+  const asked: string[] = [];
+  page.on("dialog", (d) => void (asked.push(d.message()), d.dismiss()));
+  await toProjects(page);
+  await expect(page.getByRole("row", { name: night }).getByTestId("row-uploads")).toContainText("Uploading 2 of 2 tracks · 0%");
+  await openProject(page, elsewhere);
+  await expect(page.getByTestId("pending-uploads")).toHaveCount(0); // another project's count doesn't show here
+  await expect(indicator(page)).toContainText("Uploading 2 tracks");
+
+  // The panel: a line per project with Open, and what still stops the uploads. No Cancel.
+  await indicator(page).getByRole("button", { name: "Uploading 2 tracks" }).click();
+  const panel = page.getByRole("dialog", { name: "Uploads in other projects" });
+  await expect(panel).toContainText("2 of 3 at once");
+  const line = panel.getByRole("listitem", { name: night });
+  await expect(line).toContainText("2 uploading · ");
+  await expect(panel).toContainText("Leaving Projects (Profile, Sign out) or closing the tab stops these uploads.");
+  await expect(panel.getByRole("button")).toHaveCount(0);
+  await line.getByRole("link", { name: "Open" }).click();
+  await expect(page.getByRole("heading", { name: night, level: 1 })).toBeVisible();
+  expect(asked).toEqual([]);
+
+  // Back on the project: the same uploads, still running, never restarted. Let them through and they finish.
+  await expect(indicator(page)).toHaveCount(0);
+  await expect(page.getByTestId("pending-uploads")).toContainText("2 uploading");
+  expect(gate.puts()).toBe(2);
+  await gate.release();
+  await expect(page.getByTestId("pending-uploads")).toHaveCount(0, { timeout: 30_000 });
+  await expect(trackRows(page)).toHaveCount(3);
+  for (const t of ["Tunnel lights", "Overpass"]) await expect(trackRows(page).filter({ hasText: t })).toContainText("v1");
+});
+
+test("finished uploads elsewhere say Uploaded, then go; a failed one stays red until its project is opened", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, DEV);
+  const elsewhere = `Harbour ${Date.now()}`;
+  const tide = `Tidewater ${Date.now()}`;
+  await projectWith(page, elsewhere, ["01 Away.wav"]);
+  await projectWith(page, tide, ["01 Tidewater.wav", "02 Reef.wav"]);
+  const gate = await storageGate(page);
+  const tidewater = trackRows(page).filter({ hasText: "Tidewater" });
+
+  // A new version, finished while on another project: "Uploaded", then nothing.
+  const one = await dragFiles(page, tidewater, [audio("Tidewater v2.wav")]);
+  await tidewater.dispatchEvent("drop", { dataTransfer: one });
+  await expect.poll(gate.held, { timeout: 15_000 }).toBe(1);
+  await toProjects(page);
+  await expect(page.getByRole("row", { name: tide }).getByTestId("row-uploads")).toContainText("Uploading 1 of 1 track");
+  await openProject(page, elsewhere);
+  await expect(indicator(page)).toContainText("Uploading 1 track");
+  await gate.release();
+  await expect(indicator(page)).toContainText("Uploaded", { timeout: 30_000 });
+  await expect(indicator(page)).toHaveCount(0, { timeout: 10_000 });
+
+  // A new track whose upload fails while away: red until its project is opened, where its row has Try again.
+  gate.hold();
+  await toProjects(page);
+  await openProject(page, tide);
+  const dt = await dragFiles(page, page.locator("main h1"), [audio("02 Static bloom.wav")]);
+  await page.locator("main h1").dispatchEvent("drop", { dataTransfer: dt });
+  await expect.poll(gate.held, { timeout: 15_000 }).toBe(1);
+  await toProjects(page);
+  await openProject(page, elsewhere);
+  await gate.release(true);
+  await expect(indicator(page)).toContainText("1 upload failed", { timeout: 30_000 });
+  await indicator(page).getByRole("button", { name: "1 upload failed" }).click();
+  await expect(page.getByRole("dialog", { name: "Uploads in other projects" }).getByRole("listitem", { name: tide })).toContainText("1 upload failed");
+  // The Projects page shows the failure too (its row is back to its status).
+  await page.keyboard.press("Escape");
+  await toProjects(page);
+  await expect(indicator(page)).toContainText("1 upload failed");
+  await expect(page.getByRole("row", { name: tide }).getByTestId("row-uploads")).toHaveCount(0);
+  await openProject(page, tide);
+  await expect(page.getByText("The upload failed. Check your connection.")).toBeVisible();
+  await expect(indicator(page)).toHaveCount(0);
+  // Seen: it doesn't come back on another page.
+  await toProjects(page);
+  await openProject(page, elsewhere);
+  await expect(indicator(page)).toHaveCount(0);
 });

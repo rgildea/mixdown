@@ -19,7 +19,7 @@ import {
 } from "@/components/sortable";
 import { ChangeRequests } from "@/components/change-requests";
 import { useTrackActions, type TrackActionsProps } from "./track-actions";
-import { useTrackUpload } from "./track-uploads";
+import { useTrackUpload } from "../track-uploads";
 import { TrackTitle } from "./track-title";
 import { reorderTracks } from "@/app/project-actions";
 import { DropNotices, NewTracksSlot, trackTarget, useRowDrop } from "./project-drop";

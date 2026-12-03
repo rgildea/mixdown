@@ -9,6 +9,7 @@ import { projectStatus, trackStatus, type ProjectStatus } from "@/lib/review-rul
 import { ProjectStatusTag } from "@/components/review-status";
 import { cx } from "@/components/ui";
 import { ProjectDropRow, ProjectUpdatedCell } from "./projects-drop";
+import { RowUploadStatus } from "./upload-progress";
 
 export type ProjectRow = {
   id: string;
@@ -87,7 +88,10 @@ export function ProjectsTable({
               </td>
               <td className={cx("px-4 py-2.5 font-mono text-sm text-subtle", action && "max-sm:hidden")}>{p.tracks || "—"}</td>
               <td className="px-4 py-2.5 max-sm:hidden">
-                <ProjectStatusTag status={p.status} />
+                {/* While the project uploads, its progress in place of the status (#365). */}
+                <RowUploadStatus id={p.id} title={p.title}>
+                  <ProjectStatusTag status={p.status} />
+                </RowUploadStatus>
               </td>
               <td className="px-4 py-2.5 text-sm text-subtle max-sm:hidden">
                 <ProjectUpdatedCell id={p.id}>

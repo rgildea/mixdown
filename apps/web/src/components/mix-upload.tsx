@@ -408,7 +408,8 @@ export function MixFileField({
   );
 }
 
-const barClass =
+/** The thin amber progress bar of every upload (rows, the Projects row and the header indicator, #365). */
+export const barClass =
   "h-1.5 w-full appearance-none overflow-hidden rounded-marker bg-line [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-line [&::-webkit-progress-value]:bg-primary";
 
 /** The clip note under the bar once a 24-bit preview is made (#305 mockup A), in our own words. */

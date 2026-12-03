@@ -5,9 +5,6 @@ import { DropFeedback, takeHandedOver, useFileDrop, type FileDrag } from "@/comp
 import { checkPickedFile, isBusy } from "@/components/mix-upload";
 import { Alert, Button, cx } from "@/components/ui";
 import { UploadIcon } from "@/components/upload-icon";
-import { readAudioTags } from "@/lib/audio-tags";
-import { displayedTitle } from "@/lib/tag-rules";
-import { compareFileNames, leftOutReason } from "@/lib/track-file-rules";
 import {
   cancelledNotice,
   dropBadge,
@@ -18,7 +15,7 @@ import {
   type PendingNew,
   type RowDrop,
 } from "@/lib/drop-rules";
-import { useProjectUploads, type NewTrack } from "./track-uploads";
+import { useProjectUploads } from "../track-uploads";
 
 /** A track as a drop on its row needs it: its title and the version the next upload becomes. */
 export type DropTrack = { id: string; title: string; nextVersion: number };
@@ -47,15 +44,25 @@ export const trackTarget = (songId: string) => `track:${songId}`;
  * (the same upload as its Upload vN button); several are refused with a message. Dropped anywhere else (header, player,
  * comments), each file becomes a new track at the end, titled from its title tag, else its file name (title tag only:
  * the project has its artist, and new tracks go at the end whatever their track number tags say, #253), made at once
- * and uploaded up to 3 at a time (#338) with progress in its row (`TrackUploads.addTracks`). Files dropped on this project's row
- * on the Projects page arrive here too. While files are dragged, the page's edge (amber for new tracks, grey over a
+ * and uploaded up to 3 at a time (#338) with progress in its row (`TrackUploads.addFiles`). Files dropped on this project's
+ * row on the Projects page join the same queue there (#365), and their note shows here. While files are dragged, the page's edge (amber for new tracks, grey over a
  * row), the row, and a badge by the pointer say what a drop does. Studio members only: the page authorizes itself, and
  * the actions it calls check membership again.
  */
-export function ProjectDrop({ projectId, tracks, children }: { projectId: string; tracks: DropTrack[]; children: ReactNode }) {
+export function ProjectDrop({
+  projectId,
+  title,
+  tracks,
+  children,
+}: {
+  projectId: string;
+  /** The project's title, for the header's upload panel on other pages (#365). */
+  title: string;
+  tracks: DropTrack[];
+  children: ReactNode;
+}) {
   const uploads = useProjectUploads();
-  const [adding, setAdding] = useState(0);
-  const [leftOut, setLeftOut] = useState<{ name: string; reason: string }[]>([]);
+  // A drop on a row refused, or a file that failed its check: the queue's note holds what a drop of new tracks did.
   const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [notice, setNotice] = useState<Ctx["notice"]>(null);
@@ -67,39 +74,22 @@ export function ProjectDrop({ projectId, tracks, children }: { projectId: string
   };
   const nextFor = (t: DropTrack) => Math.max(t.nextVersion, uploads?.get(t.id).floor ?? 0);
 
-  async function addNew(files: File[]) {
+  const note = uploads?.note(projectId);
+  useEffect(() => {
+    uploads?.nameProject(projectId, title);
+  });
+
+  function addNew(files: File[]) {
     if (!uploads) return;
     setError(null);
-    setLeftOut([]);
-    const checked = await Promise.all(
-      files.map(async (file) => {
-        const err = await checkPickedFile(file);
-        return { file, err, tags: err ? {} : await readAudioTags(file) };
-      }),
-    );
-    setLeftOut(checked.flatMap((c) => (c.err ? [{ name: c.file.name, reason: leftOutReason(c.err) }] : [])));
-    const fresh: NewTrack[] = checked
-      .filter((c) => !c.err)
-      .sort((a, b) => compareFileNames(a.file.name, b.file.name))
-      .map((c) => ({ file: c.file, title: displayedTitle(c.file.name, c.tags.title, null).title }));
-    await add(fresh);
-  }
-
-  async function add(fresh: NewTrack[]) {
-    if (!uploads) return;
-    // Counted per drop: drops overlap, and the notice stays until the last one's tracks are made.
-    const k = fresh.length;
-    setAdding((n) => n + k);
-    const r = k > 0 ? await uploads.addTracks(projectId, fresh) : { added: 0, error: null };
-    setAdding((n) => n - k);
-    if (r.error) setError(r.added > 0 ? `Added ${r.added} of ${fresh.length} tracks. ${r.error}` : r.error);
+    void uploads.addFiles(projectId, files);
   }
 
   async function cancelAll() {
     if (!uploads || cancelling) return;
     setCancelling(true);
     setNotice(null);
-    const r = await uploads.cancelAll();
+    const r = await uploads.cancelAll(projectId);
     setCancelling(false);
     if (r.cancelled > 0) setNotice(cancelledNotice(r.cancelled, r.notRemoved));
   }
@@ -108,24 +98,25 @@ export function ProjectDrop({ projectId, tracks, children }: { projectId: string
     if (!uploads) return;
     const t = trackOf(target);
     if (!t) return addNew(files);
-    setLeftOut([]);
+    uploads.clearNote(projectId);
     if (busyRow(t.id)) return setError(`${t.title} is still uploading. Drop the file again when it's done.`);
     if (files.length > 1) return setError(refusedMessage(t.title, files.length));
     const f = files[0];
     const err = await checkPickedFile(f);
     if (err) return setError(`${f.name}: ${err}`);
     setError(null);
-    uploads.send(projectId, t.id, f, nextFor(t));
+    uploads.send(projectId, t.id, f, nextFor(t), t.title);
   }
 
-  // Files dropped on this project's row on the Projects page (#329, 328-drop-a-row) come with the page, as do Add
-  // track's several files, already checked and titled by the engineer (329-phone).
+  // Add track's several files come with the page, already checked and titled by the engineer (329-phone).
   useEffect(() => {
     // Taken once (a second mount in development finds none).
     const handed = takeHandedOver(projectId);
-    if (handed) {
+    if (handed && uploads) {
       const { files, titles } = handed;
-      queueMicrotask(() => void (titles ? add(files.map((file, i) => ({ file, title: titles[i] }))) : addNew(files)));
+      queueMicrotask(() =>
+        titles ? void uploads.addTracks(projectId, files.map((file, i) => ({ file, title: titles[i] }))) : addNew(files),
+      );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
   }, [projectId]);
@@ -138,7 +129,7 @@ export function ProjectDrop({ projectId, tracks, children }: { projectId: string
     setWasDragging(dragging);
     if (dragging) {
       setError(null);
-      setLeftOut([]);
+      uploads?.clearNote(projectId);
       setNotice(null);
     }
   }
@@ -153,10 +144,10 @@ export function ProjectDrop({ projectId, tracks, children }: { projectId: string
       value={{
         drag,
         row,
-        adding,
-        leftOut,
-        error,
-        pending: uploads?.pending ?? { uploading: 0, waiting: 0, failed: 0 },
+        adding: note?.adding ?? 0,
+        leftOut: note?.leftOut ?? [],
+        error: error ?? note?.error ?? null,
+        pending: uploads?.pending(projectId) ?? { uploading: 0, waiting: 0, failed: 0 },
         cancelling,
         cancelAll: () => void cancelAll(),
         notice,

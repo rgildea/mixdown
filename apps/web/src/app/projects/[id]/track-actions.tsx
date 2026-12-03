@@ -7,7 +7,7 @@ import { ACCEPT_ATTR } from "@/lib/upload-rules";
 import { DeleteTrackDialog, type DeleteTrackHandle } from "./delete-track";
 import { WithdrawApprovalDialog, type WithdrawApprovalHandle } from "./withdraw-approval";
 import { useOpenManageVersions } from "@/components/manage-versions-context";
-import { useTrackUpload } from "./track-uploads";
+import { useTrackUpload } from "../track-uploads";
 import { UploadIcon } from "@/components/upload-icon";
 
 export type TrackActionsProps = {
@@ -54,7 +54,7 @@ export function useTrackActions({
 
   function start(f: File) {
     setPickError(null);
-    send(projectId, f, next);
+    send(projectId, f, next, title);
   }
 
   const pick = () => inputRef.current?.click();
