@@ -85,7 +85,8 @@ test("a client, another studio and a cross-origin request can't archive a projec
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(/\/review\//);
-  // A client can't reach the action: Next serves it only on studio pages, which send a client to /login.
+  // A client can't reach the action: only studio pages use project-actions.ts, and the proxy sends a client
+  // from them to /login (posted to their own review page, Next answers `{}`). This proves the proxy; the database's refusal is in pgTAP.
   await expect(put(client, true)).rejects.toThrow();
 
   const { ctx: ctx2, page: other } = await clientPage(browser);

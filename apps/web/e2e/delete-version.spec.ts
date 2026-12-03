@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
 import { signIn } from "./mailpit";
 import { clientPage, engineerShares, wav } from "./share";
-import { adminSql, captureAction, expectOriginRefused, replayAction } from "./tamper";
+import { adminSql, captureAction, expectOriginRefused, postedTo, replayAction } from "./tamper";
 import { DEV2 } from "./users";
 import { songIdOf, uploadNextVersion } from "./projects";
 
@@ -135,8 +135,11 @@ test("a client, another studio and a cross-origin request can't delete a version
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(/\/review\//);
-  // A client can't reach the action: Next serves it only on the studio's project page, which sends a client to /login.
+  // Posted to the studio's project page, the proxy sends a client to /login. Their own review page imports
+  // version-actions.ts for Make current, but Next serves only the actions a page uses, so it answers `{}` there.
+  // delete_version refuses a guest too (pgTAP, delete_version.test.sql).
   await expect(callDelete(client, v2)).rejects.toThrow();
+  await expect(replayAction(client.request, postedTo(call, client.url()), [{ versionId: v2 }])).rejects.toThrow(/no action result \(HTTP 200\): \{\}/);
 
   const { ctx: ctx2, page: other } = await clientPage(browser);
   await signIn(other, DEV2);

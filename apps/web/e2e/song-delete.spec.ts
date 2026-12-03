@@ -117,7 +117,8 @@ test("a client, another workspace and a cross-origin request can't delete a song
     return r.ok ? "ok" : r.error;
   };
 
-  // A client with the link can't reach the action: Next serves it only on studio pages, which send a client to /login.
+  // A client with the link can't reach the action: only studio pages use project-actions.ts, and the proxy sends a client
+  // from them to /login (posted to their own review page, Next answers `{}`). This proves the proxy; the database's refusal is in pgTAP.
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();

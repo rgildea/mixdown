@@ -203,8 +203,8 @@ test("a client, another studio, a cross-origin request and a stale list can't re
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(/\/review\//);
-  // A client can't reach the action: Next serves it only on the studio's project page, which sends a client to /login.
-  // reorder_tracks refuses them too (pgTAP).
+  // A client can't reach the action: only studio pages use project-actions.ts, and the proxy sends a client
+  // from them to /login (posted to their own review page, Next answers `{}`). This proves the proxy; the database's refusal is in pgTAP.
   await expect(put(client, reversed)).rejects.toThrow();
 
   const { ctx: ctx2, page: other } = await clientPage(browser);
