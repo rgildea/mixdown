@@ -268,6 +268,18 @@ prop instead; `className` is for layout (`w-fit`, margins).
 
 Components are plain Tailwind and React, with no component library (PROJECT.md).
 
+## What's always visible (#398)
+
+Where a control goes is decided by how often it's used, not by when it was added (design audit #398, RG 2026-12-03):
+
+- **Always on the page:** what someone does or checks on every visit: listening, commenting, each track's status, the
+  view's one primary action.
+- **Behind a ⋯ menu, opening a dialog when it has fields:** what's done once or twice per project: details, sharing
+  settings, recording a review, archive, delete. One ⋯ per object (the project, a track, a version); destructive items
+  last, after a divider, in danger text.
+- **One way per action on screen:** an action may also sit in a menu or take a drop, but the page shows its button
+  once (one Rename, one Upload).
+
 ## Screens
 
 - **Landing** (`/`): `text-display` title, one `muted` line, a `lg` primary `ButtonLink`.
