@@ -26,7 +26,6 @@ flowchart LR
     PL -- presigned GET --> R2
     UP --> SA
     RV --> SA
-    RV --> RH
     PL --> RH
     PG --> DB
     SA --> DB
@@ -114,7 +113,7 @@ by rule: [database.md, "Where does this rule live?"](database.md#where-does-this
 `refresh()`, so every part of the page reads the database's new state from props, and the playing `<audio>` keeps
 playing (it lives outside React, #159; [ADR 0022](adr/0022-server-actions-refresh-and-app-wide-uploads.md)). There are
 no `window` events between components. Route Handlers are left for what isn't a page change: the player's fresh URL and
-download, the email drain and unsubscribe, and (until it moves) the client's new-version email address.
+download, the email drain and unsubscribe.
 
 **Opening Manage versions.** The dialogs sit on the project page outside the player and the sheet (which remount when
 the newest version is deleted). The track's ⋯ menu and the player's version picker open one with

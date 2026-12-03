@@ -5,15 +5,16 @@ import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
 import { isUuid } from "@/lib/comment-rules";
 import { songIds, parseReview, parseRecordedReview, STALE_VERSION } from "@/lib/review-rules";
+import { checkVersionEmail, VERSION_EMAIL_CAP_CODE, VERSION_EMAIL_FULL, VERSION_EMAIL_INVALID } from "@/lib/version-email-rules";
 
-// Submitting a review, recording one for a client and withdrawing an approval (ADR 0020), as Server Actions that save
-// and call refresh() (ADR 0022, #396): the response carries the re-rendered page, so every status on it comes from the
-// database. The playing <audio> keeps playing through it (#393).
+// Submitting a review, recording one for a client, withdrawing an approval (ADR 0020) and a client's new-version email
+// (#262, #413), as Server Actions that save and call refresh() (ADR 0022, #396): the response carries the re-rendered
+// page, so every status on it comes from the database. The playing <audio> keeps playing through it (#393).
 //
 // Server Actions are public endpoints and their arguments are untrusted (anyone can call them). Each one checks the
-// session and validates its input with the same `review-rules.ts` checks; the definer functions (submit_review,
-// record_review_for_client, withdraw_approval) decide who may, and these only turn their refusals into messages. Next
-// checks the Origin.
+// session and validates its input with the same `*-rules.ts` checks; the definer functions (submit_review,
+// record_review_for_client, withdraw_approval, set_version_email) decide who may, and these only turn their refusals
+// into messages. Next checks the Origin.
 
 /** Saved, or why nothing changed. */
 export type ReviewResult =
@@ -109,6 +110,34 @@ export async function withdrawApproval(actionId: unknown): Promise<ReviewResult>
     if (error.code === "22023") return { ok: false, error: "That approval is already withdrawn." };
     console.error("withdrawApproval:", error.code, error.message);
     return { ok: false, error: "Couldn't withdraw. Try again." };
+  }
+  refresh();
+  return { ok: true };
+}
+
+/**
+ * A client sets, changes or (with null or "") turns off their own new-version email address (#262, ADR 0014 point 10):
+ * `{ projectId, email }`. set_version_email (security definer) checks the caller's live grant, the address and the
+ * project's cap of 5; turning off always works. A full project refreshes too, so the card says so.
+ */
+export async function setVersionEmail(input: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { projectId, email } = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
+  if (typeof projectId !== "string" || !isUuid(projectId)) return INVALID;
+  if (!(await getSessionUser())) return { ok: false, error: "Your session ended. Open the share link again." };
+  const checked = checkVersionEmail(email ?? null);
+  if (!checked.ok) return { ok: false, error: checked.error };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_version_email", { p_project_id: projectId, p_email: checked.value ?? "" });
+  if (error?.code === VERSION_EMAIL_CAP_CODE) {
+    refresh();
+    return { ok: false, error: VERSION_EMAIL_FULL };
+  }
+  if (error?.code === "22023") return { ok: false, error: VERSION_EMAIL_INVALID };
+  if (error?.code === "42501") return { ok: false, error: "This link no longer works. Ask the engineer for a new one." };
+  if (error) {
+    console.error("setVersionEmail:", error.code, error.message);
+    return { ok: false, error: "Couldn't save. Try again." };
   }
   refresh();
   return { ok: true };
