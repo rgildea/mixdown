@@ -33,8 +33,8 @@
 6. **Later layers fit**: download events are written by the same function that approves signing, so the delivery log
    (#360) is a read of existing rows, and "mark as paid" (#94) is two columns on the delivery.
 
-**New recurring cost:** R2 storage only. Preview copies are ~7 MB per 5-minute version at 192 kbit/s (~$0.11/month per
-1,000 versions past the free tier); extra files as above. No new service, no compute bill: browsers encode, as for the AIFF
+**New recurring cost:** R2 storage only, gross figures (the first 10 GB a month are free). Preview copies are ~7 MB
+per 5-minute version at 192 kbit/s (~$0.11/month per 1,000 versions); extra files as above. No new service, no compute bill: browsers encode, as for the AIFF
 copy. Class A writes ($4.50 per million past 1 million a month free) and Class B reads ($0.36 per million past 10
 million free) stay far inside the free allowances at beta scale. Prices from Cloudflare's R2 pricing page, read
 2026-12-03.
@@ -71,7 +71,9 @@ original, not the music. The copy says so to the studio: "Clients hear a preview
 - **Made at every upload, in the engineer's browser**, beside the AIFF copy (ADR 0021), so turning Preview on later
   needs no backfill and the same file can later be the "data saver" copy for weak connections (ADR 0021, "later").
   Prod data is test data and is wiped before the private beta, so versions uploaded before the story need no backfill
-  either; turning Preview on is refused while any current version lacks a copy.
+  either; turning Preview on is refused while any current version lacks a copy. On a Preview project an upload without
+  a copy is refused, and a client asking for any version with no copy gets nothing, never the original: the lock
+  never falls back to the master.
 - **Format: AAC-LC in MP4 (M4A)**, the only lossy format that played through the `GainNode` on the iPhone in the #156
   probe. Encoded with WebCodecs `AudioEncoder` (`mp4a.40.2`) and muxed in the Worker with a small MIT muxer.
   **Gap:** MDN says AAC encoding isn't available in Firefox on any platform or in any browser on desktop Linux
@@ -86,7 +88,7 @@ original, not the music. The copy says so to the studio: "Clients hear a preview
   edit list (or the player must offset). A test in the story proves a switch lands within 10 ms.
 - **Loudness matching** keeps using the original's measured LUFS (ADR 0010); the copy's level is within a fraction of
   a dB.
-- **Storage:** 192 kbit/s × 5 minutes ≈ 7 MB; 1,000 versions ≈ 7 GB, about $0.11 a month past the free 10 GB. One extra Class A PUT per upload.
+- **Storage:** 192 kbit/s × 5 minutes ≈ 7 MB; 1,000 versions ≈ 7 GB, about $0.11 a month gross. One extra Class A PUT per upload.
 
 ### Where the rule lives
 
@@ -116,14 +118,15 @@ stays private and the routes stay the only signers (ADR 0003).
     object, adding a new one adds a row. A released delivery keeps its own copy of each item's name and hash, and its
     objects aren't deleted while a delivery that lists them is active.
   - Uploads join the app-wide upload queue (ADR 0022, #351) with their own row type.
-- **Storage cost, stated per month** ($0.015/GB-month past the free 10 GB; egress free):
+- **Storage cost, stated per month**, gross ($0.015/GB-month; the first 10 GB per account each month are free, so
+  the first few deliveries cost nothing; egress free):
 
   | Delivery | Size | Per month while kept |
   |---|---|---|
   | Single: 1 master + artwork + PDF | ~0.1 GB | under $0.01 |
   | EP: 5 masters + stems (5 × 400 MB) | ~2.3 GB | ~$0.03 |
   | Album: 10 masters + stems (10 × 1 GB) + DDP | ~11 GB | ~$0.17 |
-  | 20 albums kept for a year | ~220 GB | ~$3.15 |
+  | 20 albums kept for a year | ~220 GB | ~$3.30 ($3.15 after the free 10 GB) |
 
   Masters and versions are already stored; only extras and previews are new. Files are kept until the project is
   deleted. A "remove extras N days after release" setting is a later story if storage grows.
@@ -144,6 +147,11 @@ stays private and the routes stay the only signers (ADR 0003).
 - **A new version after release** changes nothing in the delivery: it's pinned. The studio sees "v5 is newer than the
   delivered v4" and can **release again**, which makes a new delivery that replaces the first (one active delivery per
   project; earlier ones stay in the record).
+- **Require payment needs Preview, in the database:** releasing with Require payment is refused unless the project is
+  on Preview, and leaving Preview is refused while a required delivery is unpaid.
+- **Deleting a delivered track or version** (ADR 0016) is refused while the active delivery lists it ("Withdraw or
+  replace the delivery first"). After that it deletes as today, and the delivery's item keeps the file name, size and
+  SHA-256 it copied at release, so the record still says what was delivered.
 - **Release needs no approval** but warns about unapproved tracks (above). Engineers deliver after approvals by phone;
   "record a review" (ADR 0020) covers the record.
 - **The download switch #427 folds into this** as the Open / Listen only setting. Its open question (default for a

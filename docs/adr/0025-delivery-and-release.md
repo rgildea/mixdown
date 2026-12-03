@@ -5,7 +5,7 @@
 - Decided by: not yet (drafted by AI from spike #357 for Ryan to decide; open questions in the spike)
 - Spike: [#357](https://github.com/rgildea/mixdown/issues/357), write-up in `docs/specs/357-delivery/README.md`
 - Amends, if accepted: ADR 0003 (preview copies, extra files, which object a client may have signed), ADR 0012
-  (the Download row), ADR 0014 (a "files are ready" email under the client opt-in), ADR 0020 ("Delivery sends current
+  (the Download row), ADR 0016 (deletes refused while an active delivery lists the version), ADR 0014 (a "files are ready" email under the client opt-in), ADR 0020 ("Delivery sends current
   versions"), ADR 0021 (a lossy copy per version now, not "later")
 
 ## Context
@@ -35,7 +35,10 @@ Details:
   Linux). Columns `preview_object_key`, `preview_size_bytes`, `preview_sha256`, `preview_codec` on `versions` (all or
   none; key in the version's own folder, `….preview.m4a` / `.mp3`). The copy's timeline must line up with the
   original's (encoder delay written as an edit list, or offset by the player) so a switch at the same spot (#159) holds.
-  Setting `preview` is refused while any current version lacks a copy.
+  Setting `preview` is refused while any current version lacks a copy. On a `preview` project, inserting a version
+  without a copy is refused (whatever the browser or a raw API call sends), and a client asking for any version with
+  no copy (an older one, say) gets `none`, never `original`: the lock never falls back to the master. pgTAP: a client
+  on a `preview` project asking for a version without `preview_object_key` gets `none`.
 - **Which object signs:** a definer function `private.client_audio(version_id)` returns, for the caller, `original`
   (the original, or an AIFF's FLAC copy, as now), `preview`, or `none`. Members always get `original`. Clients get
   `original` on `open` and `listen` projects and for versions in the active, paid-or-free delivery; `preview`
@@ -49,6 +52,15 @@ Details:
   `mark_delivery_paid`).
 - **Which versions:** each track defaults to its newest version with a counting approval (ADR 0020), else its current
   version; the studio can pick any version or leave a track out. Unapproved picks warn, never block.
+- **Require payment and Preview, in the database:** `release_delivery` with payment `required` refuses unless the
+  project is on `preview`, and `set_client_access` refuses to leave `preview` while the active delivery is required and
+  not yet paid. Otherwise "Ready once paid" could sit over a lossless stream. pgTAP covers both refusals.
+- **Deletes (amends ADR 0016):** deleting a track or version that the active delivery lists is refused by the delete
+  functions and policies, and the dialog says why ("Withdraw or replace the delivery first"). Once that delivery is
+  withdrawn or replaced, the delete goes ahead as today; its `delivery_items` keep their rows with `version_id` set
+  null and the copied file name, size and SHA-256, so the record still says what was delivered. Extra files follow the
+  same rule. pgTAP: deleting a delivered version is refused while its delivery is active, and allowed after withdraw,
+  leaving the item's name and hash.
 - **After release:** a new upload changes nothing in the delivery. Releasing again makes a new delivery that replaces
   the active one. Withdrawing stops new downloads at once; the record keeps both events.
 - **Downloads of delivery items** are signed only after a definer function checks the delivery is active (and paid if
@@ -77,9 +89,9 @@ Details:
 - Every upload encodes a second copy: a few seconds on a desktop, longer on a phone (the AIFF encode ran at 3.7 MB/s on
   an iPhone); the upload row shows it.
 - The same copy can later serve the "data saver" switch for weak connections (ADR 0021).
-- **Recurring cost:** R2 storage only, $0.015/GB-month past the free 10 GB. Previews ~7 MB per 5-minute version
-  (~$0.11/month per 1,000 versions past the free tier); extra files about $0.17/month for an album with stems
-  (~11 GB). Class A/B operations stay within the free monthly allowances at beta scale. No new service.
+- **Recurring cost:** R2 storage only, $0.015/GB-month; the first 10 GB per account each month are free, and the
+  figures here are gross, before that. Previews ~7 MB per 5-minute version (~$0.11/month per 1,000 versions); extra
+  files about $0.17/month for an album with stems (~11 GB). Class A/B operations stay within the free monthly allowances at beta scale. No new service.
 - #92's download stays as the Open mode. #427 folds into the setting. #103, #358, #359, #384, #94 and #360 are rewritten
   from this ADR once it's accepted.
 
@@ -87,3 +99,4 @@ Details:
 | Date | Change | Why |
 |---|---|---|
 | 2026-12-03 | Created (Proposed) from spike #357. | Epic #228 needs a release step that is honest about what it locks (feature comparison, gap 1, options B and C). |
+| 2026-12-03 | Added: deletes of delivered versions refused while the delivery is active (amends ADR 0016); no preview copy means `none`, never the original; Require payment and Preview enforced by the functions; costs stated gross. | Claude review of PR #450 (2 medium, 2 low). |
