@@ -56,8 +56,11 @@ re-dated to Mon Nov 23. If you know in advance a day will be lost (Thanksgiving 
     at kickoff; only Ryan adds it).
   - **Shape** (kept after the issue closes, so the sprint review can count them; any that apply): `type:spike` is
     the type for a question answered in a doc or ADR, not shipped code.
-    - `ryan:decides`: Ryan makes a call in it: spike questions, a mockup pick, an ADR, a review finding to judge.
-      Stays after `needs-design` or `needs-adr` is removed.
+    - `ryan:adr`: Ryan decided an ADR or ADR amendment for it. Added with `needs-adr`, and stays after it's removed.
+    - `ryan:design`: Ryan reviewed a mockup for it, usually choosing between visual options. Added with
+      `needs-design`, and stays after it's removed.
+    (`type:spike`, `ryan:adr` and `ryan:design` are Ryan's heavy work; every PR's spot-check is light work, counted
+    as PRs merged.)
     - `ryan:checks`: done only after a check CI can't do (an iPhone, a real email client, a hosted dashboard).
     - `radius:migration`: ships a migration, which applies to production on merge.
     - `radius:wide`: cuts across three or more areas of `docs/architecture.md`, or renames a concept.

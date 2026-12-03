@@ -6,12 +6,19 @@ follow the **Agents** lines; Ryan follows the **Ryan** lines. Add a habit only w
 the miss.
 
 ## 1. Ryan's attention is the bottleneck, not build time
-AI sessions build fast and in parallel; what limits a sprint is how many decisions, reviews and hands-on checks
-Ryan has to do (about 6 hours in Week 2, about 9 in Sprint 9, mostly "short check-ins on parallel work"). Hour
-estimates of the code tell us little, so we don't make them.
-- **Agents:** size a story by what it asks of Ryan: decisions, a PR to read, a manual check. Batch questions into one
-  decision with a recommendation; don't drip them.
-- **Ryan:** a story is the right size when its PR can be reviewed in one sitting. Bigger: split it.
+AI sessions build fast and in parallel; what limits a sprint is Ryan's time (about 6 hours in Week 2, about 9 in
+Sprint 9). Hour estimates of the code tell us little, so we don't make them. Ryan's time falls into two kinds (Ryan,
+2026-12-03):
+- **Heavy, few:** deciding an ADR, choosing between visual options in a mockup review, and reading a long spike
+  skeptically and answering it. These need deep thinking, and comparing visual options takes the longest.
+  `needs-adr`, `needs-design` and `type:spike` mark them before the work; `ryan:adr` and `ryan:design` keep the
+  record after the gate label comes off.
+- **Light, many:** spot-checking the code on each PR, reading the Claude review's findings and the fixes pushed for
+  them. Easy, but one or more per story, so the count of PRs and review rounds is the measure, not a label.
+- **Agents:** size a story by what it asks of Ryan, heaviest first. Batch questions into one decision with a
+  recommendation; don't drip them. Keep review-fix pushes to one per review, with a short note of what changed.
+- **Ryan:** a story is the right size when its PR can be reviewed in one sitting. Bigger: split it. A sprint holds
+  only a few heavy items; plan them, don't let them pile up.
 
 ## 2. Unclear work becomes a spike, and spikes end in a decision
 When a product or technical question is open, a spike answers it before any story depends on it: docs only, ending
@@ -19,7 +26,8 @@ in a short list of questions, each with a recommendation, and usually an ADR for
 (playback, ADR 0021), #339 (client state, ADR 0022), #353 (where rules live, ADR 0023), #357 (delivery, ADR 0025).
 Spikes are real work and get counted (`type:spike`); before Sprint 10 they hid under `type:chore`.
 - **Agents:** a spike changes no app code. Probe before recommending (run the thing; don't trust memory). Say what
-  you didn't check.
+  you didn't check. Reading it is Ryan's heavy work: lead with the questions and your recommendations, keep the
+  evidence below them, and cut what doesn't change a decision.
 - **Ryan:** challenge the recommendations; Ryan's challenges to #357 changed ADR 0025 in several places.
 
 ## 3. Decide what it looks like before building it
@@ -27,8 +35,9 @@ A story that changes the screen needs a mockup Ryan approved first. **Why:** #87
 pictured a dropdown (#142); a design-system component on its own is not a mockup. #365 reached Sprint 10 with
 `needs-design` and no mockup pass planned, so the kickoff now lists every `needs-design` issue and starts with one
 mockup pass for all of them.
-- **Agents:** make mockups before the story is `ready`; show the change on the real screen, in dark and light. If the
-  build has to depart from the mockup, stop and ask.
+- **Agents:** make mockups before the story is `ready`; show the change on the real screen, in dark and light.
+  Comparing visual options is the slowest review Ryan does: show variants side by side on the same screen, name what
+  differs between them, and recommend one. If the build has to depart from the mockup, stop and ask.
 
 ## 4. Keep the blast radius small and visible
 One story per branch and PR. A risky change goes behind a gate first (#393 proved iPhone playback survives a refresh
@@ -78,5 +87,5 @@ sprint review asks what rule would have caught it, adds one line in the right do
 
 ## Counting the work
 No points and no velocity. At each sprint review, count what closed in the milestone, by label: stories, spikes,
-`unplanned`, `ryan:decides`, `ryan:checks`, `radius:migration`, `radius:wide`. Over a few sprints that shows where
-Ryan's time went and how much unclear work each sprint absorbed. The labels are in `docs/plan.md`.
+`unplanned`, `ryan:adr`, `ryan:design`, `ryan:checks`, `radius:migration`, `radius:wide`. Add the number of PRs merged as the light-work count. Over a few sprints
+that shows where Ryan's time went and how much unclear work each sprint absorbed. The labels are in `docs/plan.md`.
