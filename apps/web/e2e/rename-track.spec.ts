@@ -89,7 +89,7 @@ test("a client, another studio and a cross-origin request can't rename a track",
   const { songUrl, projectId, sharePath } = await engineerShares(page, title);
   const songId = songIdOf(songUrl);
   // The owner's rename, captured (never sent), to replay with other sessions and titles.
-  await sheet(page).getByRole("row", { name: title }).getByRole("button", { name: `Rename ${title}` }).click();
+  await page.getByRole("button", { name: `Rename ${title}` }).first().click();
   await nameInput(page).fill("Captured, never sent");
   const call = await captureAction(page, () => nameInput(page).press("Enter"));
   await page.reload();
