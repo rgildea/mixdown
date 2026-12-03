@@ -25,8 +25,7 @@ export function useLiveCurrentVersion(songId: string, server: string | null): st
 
 /**
  * A track's open comments on its current version (#292), as the server counted them: each comment change refreshes the
- * page (ADR 0022), and so does Make current. `open` is null while a version made current here is waiting for that
- * refresh.
+ * page (ADR 0022). `open` is null for a version made current here (Make current doesn't refresh the page until #395).
  */
 export function useOpenComments(
   songId: string,

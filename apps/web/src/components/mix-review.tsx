@@ -25,7 +25,6 @@ import {
   type CommentRow,
 } from "@/lib/comment-rules";
 import { postComment } from "@/app/comment-actions";
-import { useRouter } from "next/navigation";
 
 /** Fired on `window` when the studio makes a version current (#90), for the parts of the page outside the player. */
 export const CURRENT_VERSION_EVENT = "mixdown:current-version";
@@ -184,7 +183,6 @@ export function MixReview({
   nowPlaying,
   tracks,
 }: Props) {
-  const router = useRouter();
   const slotRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
   // Each server render signs a new audio URL. Keep the first one for this page view (a new src from a
@@ -387,9 +385,6 @@ export function MixReview({
           window.dispatchEvent(
             new CustomEvent<CurrentVersionChange>(CURRENT_VERSION_EVENT, { detail: { songId, versionId, versionNumber: mix.version_number } }),
           );
-          // The comment counts on the sheets come from the server since #394: refresh, so OPEN CMTS counts the new
-          // current version. The playing <audio> carries on through it (#393).
-          router.refresh();
         }
         else setCurrentError(r.error);
       } catch {
