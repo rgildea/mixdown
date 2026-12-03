@@ -107,6 +107,10 @@ Input: the milestone (its epic plus what the review pulled in). Output: the spri
      is linked in its *Design* section (see the Definition of Ready). Ryan approves it in an issue comment and
      removes the label, or the story waits. Making the mockup is prep work: a session can do it before the story
      is `ready`.
+   - **Needs-design check.** List every issue in the milestone with `needs-design`, including the ones the review
+     pulled in, not only the stories made here. If there are any, the sprint starts with one mockup pass for all of
+     them, named in the kickoff's order before the first story that needs it, and the goal doesn't promise that
+     nothing users see changes. (#365 was pulled into Sprint 10 with the label, but no mockup pass was planned.)
 3. **Review the stories and mark them ready.** Ryan reads each one and adds `ready` when it meets the
    Definition of Ready:
    - *What*, *Out of scope* and *Done when* are filled in, and every *Done when* box can be checked by a test or
