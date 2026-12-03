@@ -2499,3 +2499,14 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
 - **Checked:** pgTAP 966 pass; breaking the guest duplicate message fails `reviews` test 23. Gap found: no test noticed
   if the record path's "same client already approved" match by name broke; added one (another client's approval of the
   same version is recorded) and confirmed it fails when the match is removed.
+
+## #374 Drop the approval cache (Sprint 10, 2026-12-03)
+- **Asked:** RG "start the next Sprint 10 story". #373 and #351 had merged; #374 is next in the epic #354 order and
+  labelled `ready` (the milestone page's manual order can't be read from the API).
+- **Done:** `project_review_status` computes `approved_version_number` (highest version number with a live approval)
+  from `review_actions` on read. Dropped `songs.approved_version_id`, its FK, `private.recompute_approved_version` and
+  its calls in `write_review` and `withdraw_approval`. Same columns and values, so no app change beyond the regenerated
+  types. ADR 0020 body and changelog, `docs/database.md`, `docs/architecture.md` updated.
+- **Tests:** the four "pointer" assertions in `reviews.test.sql` and the one in `record_review.test.sql` now read
+  `project_review_status` as the signed-in user, proving the same rules; "members can't set approved_version_id" went
+  with the column (plan 77 to 76). pgTAP passes; counting withdrawn approvals in the new subquery fails it.

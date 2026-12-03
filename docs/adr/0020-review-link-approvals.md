@@ -100,12 +100,12 @@ post live (ADR 0013); only the verdicts and the note wait for Submit.
   current version writes no log row and needs no recompute: approve v3, approve v4, make v3 current → approved (v3).
 - **Withdraw names its target:** `withdraw_approval(action_id)` takes the id of one `approve` row and writes a
   `withdraw` row pointing at it (`withdraws_action_id`). An approval counts while it has no withdraw row.
-- **Pointer rule:** `songs.approved_version_id` is a display cache: the **newest** version (highest version number,
-  #113) that has a counting approval, or null if none does. It feeds labels like "Approved v3 · v4 in review" and is
-  never used to decide status. Every function that writes the log first locks the song row (`select … from songs where id = … for
-  update`), then reads the log and recomputes the pointer in the same transaction, so it is a cache of the log,
-  never set any other way. Examples: A approves v3, B approves v4, B withdraws → back to v3 (A's). A then B
-  approve v4 → A counts, B is "also approved"; A withdraws → B counts, pointer still v4.
+- **Newest approved version:** the **newest** version (highest version number, #113) that has a counting approval, or
+  null if none does. It feeds labels like "Approved v3 · v4 in review" and is never used to decide status.
+  `project_review_status` computes it from the log on every read; nothing stores it (until #374 it was a cache,
+  `songs.approved_version_id`, that every log writer had to recompute). Examples: A approves v3, B approves v4, B
+  withdraws → back to v3 (A's). A then B approve v4 → A counts, B is "also approved"; A withdraws → B counts, still v4.
+  Every function that writes the log still locks the song row (`select … from songs where id = … for update`) first.
 - **Request changes** on a track is open while the version it named is the track's **current** version (the same rule
   as approval, so a version switch never leaves a stale request open); the reason is in the comments and the review's
   note. If the current version has both a counting approval and an open request (two reviewers disagree), the
@@ -137,7 +137,6 @@ review_actions (id, submission_id null → review_submissions (on delete cascade
                 file_sha256 null,           -- the version's hash at the time, copied by a trigger (#250)
                 created_at,
                 foreign key (song_id, version_id) references mix_versions (song_id, id))  -- NO ACTION, as ADR 0015
-songs.approved_version_id   -- nullable, composite FK to mix_versions (song_id, id); written only by the functions
 mix_versions.sha256         -- hex; hashed in the browser before upload, signed into the upload URL and checked by storage when written by finishUpload (#170)
 ```
 - `review_submissions` and `review_actions` are **append-only** and written only by `security definer` functions
@@ -206,7 +205,7 @@ mix_versions.sha256         -- hex; hashed in the browser before upload, signed 
 - pgTAP proves: a guest with an active grant submits a review approving the current version; a submission with any
   stale or non-current version is refused whole; a note-only review on a project the caller can't access, a verdict for a
   song of another project, and a granted song passed with a foreign `project_id` are refused; approve v3, approve v4,
-  make v3 current → the track is approved and the pointer is v4; approve v3, request changes on v4, make v3 current → approved,
+  make v3 current → the track is approved and the newest approved version is v4; approve v3, request changes on v4, make v3 current → approved,
   with no open request; with v4 current, A approves v4 and B requests changes on v4 (and in the other order) →
   Approved, with B's request still reported open; a request_changes verdict with no comment by the caller on that version and no overall note, and an empty review, are
   refused (a comment by someone else, or on another version, doesn't count; the caller's resolved comment does);
@@ -214,8 +213,8 @@ mix_versions.sha256         -- hex; hashed in the browser before upload, signed 
   a guest of another song, a revoked guest and `anon` can't act; a member can't submit a review without the record path, and
   the record path stores `recorded_by`; withdraw of a named approval works for the guest who made it and for a member, and for no one else; with two
   approvals of one version, the earlier counts and withdrawing it promotes the later one, and withdrawing the newer of two versions' approvals moves the
-  pointer back; a member who also holds a `song_access` grant can't use the guest functions;
-  direct writes to `review_submissions`, `review_actions` and `songs.approved_version_id` are refused; guests can't read other people's
+  newest approved version back; a member who also holds a `song_access` grant can't use the guest functions;
+  direct writes to `review_submissions` and `review_actions` are refused; guests can't read other people's
   `actor_id`; `project_review_status` returns nothing to a guest of another song or a revoked guest (fails when its access check
   is removed), raises permission denied (42501) for `anon` (proves execute is revoked), and never returns `actor_id`
   or `recorded_by`; deleting a song with actions succeeds. Each fails when its check is loosened. E2E keeps one tamper test:
@@ -245,3 +244,4 @@ mix_versions.sha256         -- hex; hashed in the browser before upload, signed 
 | 2026-11-27 | Built (#171): one email per review, or one "all approved" email when the review approves the last track (once per transition, again after a new mix or a withdrawal); no review email to the member who recorded it. | Approved #171 mockups (Ryan, 2026-11-27). |
 | 2026-11-29 | Track notes removed: comments are the one channel for what should change, and a review is the verdict per track plus the optional overall note. `review_actions.note` is dropped (no data migration: production holds test data). A Request changes verdict needs a comment by the caller on that track's current version, or the overall note, checked at submit only (a comment deleted later can leave a request with no reason; accepted). `project_review_status` returns each open request's name and recorder, with no note. Open comments = unresolved comments by anyone on the current version; emails show each change request's open comment count instead of its note. | Ryan (2026-11-28): track notes with times duplicated comments; reviewers couldn't tell which to use, and the engineer's fix list was split, only half of it resolvable. Reverses the 2026-11-26 track-note row (option Y). #292. |
 | 2026-12-02 | `project_approval_record` added as a guest read path; overall notes in it: members see all, a guest only their own. | #235 approval record; RG chose "own notes only" (PR #382 review). |
+| 2026-12-03 | The newest approved version is computed by `project_review_status` on read; `songs.approved_version_id` and `recompute_approved_version` are dropped. Status rules unchanged. | ADR 0023 S3 (#374): a stored copy every writer had to remember to recompute, read by one function. |

@@ -53,7 +53,6 @@ insert into documented_functions values
   ('private.make_new_version_current()'),
   ('private.may_moderate_comment(c_song_id uuid, c_author uuid)'),
   ('private.project_approved_versions(p_project_id uuid)'),
-  ('private.recompute_approved_version(sid uuid)'),
   ('private.recorder_label(p_recorded_by uuid, p_member boolean)'),
   ('private.review_action_file_sha256()'),
   ('private.stamp_client_message()'),

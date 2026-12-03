@@ -3,7 +3,7 @@
 -- counts per version; Approved wins over an open request; withdraw; members-only table reads; definer-only writes.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(77);
+select plan(76);
 
 -- Fixtures: engineers Alice and Bob (separate studios); anonymous guests Carol, Dave (Night drive) and Erin (Bob's).
 select public.invite_user('alice@example.test'), public.invite_user('bob@example.test');
@@ -80,9 +80,9 @@ $$;
 create function pg_temp.requested(song uuid) returns text[] language sql as $$
   select requested_by from public.project_review_status((select project_id from public.songs where id = song)) where song_id = song;
 $$;
--- The pointer cache's version number, read past RLS.
-create function pg_temp.pointer(song uuid) returns int language sql security definer as $$
-  select v.version_number from public.songs s join public.mix_versions v on v.id = s.approved_version_id where s.id = song;
+-- The newest version with a live approval, as the logged-in user sees it.
+create function pg_temp.approved_version(song uuid) returns int language sql as $$
+  select approved_version_number from public.project_review_status((select project_id from public.songs where id = song)) where song_id = song;
 $$;
 create function pg_temp.n_submissions() returns int language sql security definer as $$
   select count(*)::int from public.review_submissions;
@@ -109,7 +109,7 @@ select lives_ok($$ select public.submit_review('70000000-0000-0000-0000-00000000
     {"song_id":"71000000-0000-0000-0000-00000000000b","version_id":"72000000-0000-0000-0000-0000000000b1","verdict":"request_changes"}]',
   null, 'Carol') $$, 'a guest with a live grant submits a review approving the current version');
 select is(pg_temp.approved_by('71000000-0000-0000-0000-00000000000a'), 'Carol', 'A is approved by Carol');
-select is(pg_temp.pointer('71000000-0000-0000-0000-00000000000a'), 1, 'the pointer cache is v1');
+select is(pg_temp.approved_version('71000000-0000-0000-0000-00000000000a'), 1, 'the newest approved version is v1');
 select is(pg_temp.requested('71000000-0000-0000-0000-00000000000b'), array['Carol'], 'B has Carol''s open request');
 select is((select requests from public.project_review_status('70000000-0000-0000-0000-000000000001')
            where song_id = '71000000-0000-0000-0000-00000000000b'),
@@ -224,8 +224,6 @@ select throws_ok($$ insert into public.review_actions (submission_id, song_id, v
   values (gen_random_uuid(), '71000000-0000-0000-0000-00000000000c', '72000000-0000-0000-0000-0000000000c1', 'approve',
           'c3333333-3333-3333-3333-333333333333', 'Carol') $$, '42501', null, 'guests can''t insert actions directly');
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
-select throws_ok($$ update public.songs set approved_version_id = '72000000-0000-0000-0000-0000000000c1'
-  where id = '71000000-0000-0000-0000-00000000000c' $$, '42501', null, 'members can''t set approved_version_id');
 select throws_ok($$ delete from public.review_actions $$, '42501', null, 'members can''t delete actions');
 select throws_ok($$ update public.review_submissions set note = 'x' $$, '42501', null, 'members can''t edit submissions');
 reset role;
@@ -250,14 +248,14 @@ select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-0000000
   null, 'Carol') $$, 'MX409', 'stale_version', 'a submission with a non-current version is refused');
 select is(pg_temp.n_submissions(), 2, '…whole: nothing was written');
 
--- Approve v1, approve v2, make v1 current → approved, and the pointer is v2.
+-- Approve v1, approve v2, make v1 current → approved, and the newest approved version is v2.
 select public.submit_review('70000000-0000-0000-0000-000000000001',
   pg_temp.v1('71000000-0000-0000-0000-00000000000a', '72000000-0000-0000-0000-0000000000a2', 'approve'), null, 'Carol');
 reset role;
 update public.songs set current_version_id = '72000000-0000-0000-0000-0000000000a1' where id = '71000000-0000-0000-0000-00000000000a';
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select is(pg_temp.approved_by('71000000-0000-0000-0000-00000000000a'), 'Carol', 'approve v1, approve v2, make v1 current: approved');
-select is(pg_temp.pointer('71000000-0000-0000-0000-00000000000a'), 2, '…and the pointer is v2');
+select is(pg_temp.approved_version('71000000-0000-0000-0000-00000000000a'), 2, '…and the newest approved version is v2');
 
 -- ---------- Disagreement: Approved wins, the request stays open beside it ----------
 select pg_temp.login_as('d4444444-4444-4444-4444-444444444444');
@@ -313,18 +311,18 @@ insert into public.profiles (user_id, display_name) values ('a1111111-1111-1111-
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 select lives_ok(format('select public.withdraw_approval(%L)', pg_temp.action_id('71000000-0000-0000-0000-00000000000c',
   '72000000-0000-0000-0000-0000000000c1', 'c3333333-3333-3333-3333-333333333333')), 'a member withdraws a client''s approval');
-select is(pg_temp.pointer('71000000-0000-0000-0000-00000000000c'), null, '…C has no approval left');
+select is(pg_temp.approved_version('71000000-0000-0000-0000-00000000000c'), null, '…C has no approval left');
 reset role;
 select ok(exists (select 1 from public.review_actions where action = 'withdraw'
   and actor_id = 'a1111111-1111-1111-1111-111111111111' and recorded_by = 'a1111111-1111-1111-1111-111111111111'
   and display_name = 'Ann'),
   '…logged as the member''s, under their profile name trimmed of the line break');
 
--- Withdrawing the newer of two versions' approvals moves the pointer back (A: v1 and v2 approved by Carol).
+-- Withdrawing the newer of two versions' approvals moves the newest approved version back (A: v1 and v2 approved by Carol).
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select public.withdraw_approval(pg_temp.action_id('71000000-0000-0000-0000-00000000000a',
   '72000000-0000-0000-0000-0000000000a2', 'c3333333-3333-3333-3333-333333333333'));
-select is(pg_temp.pointer('71000000-0000-0000-0000-00000000000a'), 1, 'withdrawing v2''s approval moves the pointer back to v1');
+select is(pg_temp.approved_version('71000000-0000-0000-0000-00000000000a'), 1, 'withdrawing v2''s approval moves the newest approved version back to v1');
 
 -- ---------- Revoked guests ----------
 reset role;
