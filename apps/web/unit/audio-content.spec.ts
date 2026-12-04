@@ -72,6 +72,8 @@ test("a file whose content is another format is refused, with the extension's na
     expect(await check(ext, fixture(name)), `${name} as .${ext}`).toEqual({ ok: false, error: mismatchError(ext) });
   }
   expect(mismatchError("flac")).toBe("This doesn't look like a FLAC file inside. Export it again as WAV, AIFF, FLAC, MP3, AAC or M4A.");
+  // An MP3's empty ID3 tag and junk, renamed .flac (moved from E2E, #443).
+  expect(await check("flac", Buffer.from("ID3\u0004\0\0\0\0\0\0junk"))).toEqual({ ok: false, error: mismatchError("flac") });
 });
 
 test("an AAC (ADTS) file is not an MP3 frame, and the other way round", async () => {
@@ -207,6 +209,7 @@ test("AIFF and AIFF-C with plain PCM pass, as .aiff or .aif (#305)", async () =>
 
 test("compressed AIFF-C is refused with its compression type; other formats as .aiff don't look like AIFF", async () => {
   expect(await check("aif", fixture("tone-1s-ima4.aif"))).toEqual({ ok: false, error: compressedAiffError("ima4") });
+  expect(await check("aiff", fixture("tone-1s-ima4.aif"))).toEqual({ ok: false, error: compressedAiffError("ima4") });
   expect(compressedAiffError("ima4")).toBe("Compressed AIFF-C (ima4) can't be uploaded. Export it as AIFF, WAV or FLAC.");
   expect(await check("aiff", fixture("tone-5s.flac"))).toEqual({ ok: false, error: mismatchError("aiff") });
   expect(mismatchError("mp3")).toMatch(/^This doesn't look like an MP3 file/);

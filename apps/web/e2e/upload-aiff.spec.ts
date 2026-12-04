@@ -149,14 +149,6 @@ test("if the encoder can't start, Try again makes the copy again and the upload 
   await playsCopy(page, 3);
 });
 
-test("a compressed AIFF-C is refused when picked, with what to export instead", async ({ page }) => {
-  await signIn(page, DEV);
-  await openAddTrack(page);
-  await page.getByLabel("Mix").setInputFiles(path.join(FIXTURES, "tone-1s-ima4.aif"));
-  await expect(page.getByText("Compressed AIFF-C (ima4) can't be uploaded. Export it as AIFF, WAV or FLAC.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add track and upload" })).toBeDisabled();
-});
-
 test("the server refuses an AIFF without its playback copy, a copy at another key, or a wrong format", async ({ page }) => {
   await signIn(page, DEV);
   await tamperAction(page, isFinishUpload, (a) => {

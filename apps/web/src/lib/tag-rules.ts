@@ -6,7 +6,7 @@
 
 import type { AudioTags } from "./audio-tags";
 import { TEXT_MAX } from "./project-rules";
-import { compareFileNames, titleFromFileName } from "./track-file-rules";
+import { addFiles, compareFileNames, titleFromFileName, type FileLike } from "./track-file-rules";
 
 /** The characters of `s` (code points, as Postgres counts them), trimmed, cut to TEXT_MAX and trimmed again. */
 const fit = (s: string) => Array.from(s.trim()).slice(0, TEXT_MAX).join("").trim();
@@ -148,3 +148,75 @@ export function projectArtistFromTags(list: readonly AudioTags[]): FieldPrefill 
 
 /** "Low Tide Club (2), Low Tide Club feat. Ana (1)". */
 export const foundList = (f: { value: string; count: number }[]) => f.map((x) => `${x.value} (${x.count})`).join(", ");
+
+/** How the New project list is ordered, for its legend: by tags, by file name, or as the engineer arranged it. */
+export type ListOrder = "track-number" | "file-name" | "engineer";
+
+/**
+ * The New project list after adding files, and its order. Track number order (RG, 2026-11-30) when every file has a
+ * usable track number tag, unless the engineer has arranged the listed ones; else the new files go after the listed
+ * ones (`addFiles`). An empty list starts over: how an earlier list was arranged doesn't carry over to the next files.
+ */
+export function addInOrder<T extends Tagged & FileLike>(order: ListOrder, listed: readonly T[], added: readonly T[]): { list: T[]; order: ListOrder } {
+  const list = addFiles(listed, added);
+  const arranged = order === "engineer" && listed.length > 0;
+  const numbered = arranged ? null : byTrackNumber(list);
+  if (numbered) return { list: numbered, order: "track-number" };
+  // The new ones after the listed ones: no longer one order the legend can name.
+  return { list, order: listed.length === 0 ? "file-name" : "engineer" };
+}
+
+/**
+ * What the New project list says about its order (mockups 253-a, 253-a-mixed, 253-a-notags): the end of its legend
+ * ("3 files, ordered by file name"), and the line under it. File-name order is named only when some file has tags.
+ */
+export function listOrderText(order: ListOrder, list: readonly { tags: AudioTags }[]): { legend: string | null; hint: string | null } {
+  const anyTags = list.some((f) => hasTags(f.tags));
+  const numbered = list.filter((f) => trackNumberFromTag(f.tags.trackNumber) !== null).length;
+  const legend =
+    order === "track-number" ? "ordered by their track number tags" : order === "file-name" && anyTags ? "ordered by file name" : null;
+  const hint =
+    list.length > 1 && !anyTags
+      ? "No tags in these files. Titles come from the file names."
+      : order === "file-name" && numbered > 0 && numbered < list.length
+        ? "Not every file has a track number tag, so they're in file-name order."
+        : null;
+  return { legend, hint };
+}
+
+const TITLE_HINT = "The single or album name your client sees.";
+const ARTIST_HINT = "Shown to your client.";
+
+/** A project field's value and the hint under it. */
+export type ProjectField = { value: string; hint: string };
+
+/**
+ * The New project Title and Artist fields: what was typed (null: nothing typed), else what the files' tags fill in,
+ * with a hint saying where a value came from or, when the files disagree, what they say (mockups 253-a, 253-a-mixed).
+ * One file is a single: its title is the track's (title tag, else file name). Several: the album tag they share.
+ * Artist: the album artist tag they share, else the artist tag. With no tags at all there's nothing to say beyond the
+ * usual hint (253-a-notags).
+ */
+export function projectFields(list: readonly Tagged[], title: string | null, artist: string | null): { title: ProjectField; artist: ProjectField } {
+  const n = list.length;
+  const tags = list.map((f) => f.tags);
+  let t = { value: "", hint: TITLE_HINT };
+  if (n === 1) {
+    const d = displayedTitle(list[0].name, list[0].tags.title, null);
+    t = { value: d.title, hint: `${d.source === "tag" ? "From the file's title tag." : "From the file name."} ${TITLE_HINT}` };
+  } else if (n > 1) {
+    const p = projectTitleFromTags(tags);
+    if (p.kind === "agreed") t = { value: p.value, hint: `From the album tag, the same on all ${n} files.` };
+    else if (p.kind === "disagree") t.hint = `${TITLE_HINT} The files don't share an album tag.`;
+  }
+  let a = { value: "", hint: ARTIST_HINT };
+  if (n > 0) {
+    const p = projectArtistFromTags(tags);
+    if (p.kind === "agreed") a = { value: p.value, hint: `From the ${p.tag} tag${n > 1 ? `, the same on all ${n} files` : ""}. ${ARTIST_HINT}` };
+    else if (p.kind === "disagree") a.hint = `${ARTIST_HINT} The files name different artists: ${foundList(p.found)}.`;
+  }
+  return {
+    title: title === null ? t : { value: title, hint: TITLE_HINT },
+    artist: artist === null ? a : { value: artist, hint: ARTIST_HINT },
+  };
+}
