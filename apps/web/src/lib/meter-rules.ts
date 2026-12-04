@@ -68,6 +68,31 @@ export function settle(bar: Bar, peakDb: number, dtMs: number): Bar {
   return { level, hold, heldMs, over: bar.over || Math.round(peak * 10) / 10 > OVER_DBTP };
 }
 
+/**
+ * The Peak readout: the highest true peak (dBTP) of the last HOLD_MS, whatever its level. Unlike the bars' tick it isn't
+ * cut off at the bottom of the scale, so a −50 dBTP fade-out reads −50, and "−∞" means only that nothing but digital
+ * silence came in that time. Fed once per frame with that frame's peak (−Infinity when nothing new came).
+ */
+export class PeakWindow {
+  private frames: { at: number; db: number }[] = [];
+
+  push(at: number, db: number) {
+    if (!Number.isNaN(db) && db !== -Infinity) this.frames.push({ at, db });
+    while (this.frames.length > 0 && this.frames[0].at < at - HOLD_MS) this.frames.shift();
+  }
+
+  /** The highest peak of the last HOLD_MS before `at`; −Infinity if there was none (digital silence). */
+  value(at: number): number {
+    let best = -Infinity;
+    for (const f of this.frames) if (f.at >= at - HOLD_MS && f.db > best) best = f.db;
+    return best;
+  }
+
+  clear() {
+    this.frames = [];
+  }
+}
+
 /** Linear amplitude → dB; −Infinity for silence. */
 export const toDb = (linear: number) => (linear > 0 ? 20 * Math.log10(linear) : -Infinity);
 

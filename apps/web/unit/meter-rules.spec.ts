@@ -7,6 +7,7 @@ import {
   formatReadout,
   HOLD_MS,
   LiveMeter,
+  PeakWindow,
   PHONE_TICKS,
   REST,
   scalePosition,
@@ -159,4 +160,28 @@ test("readouts: one decimal, a real minus sign, a dash before a value, −∞ fo
   expect(formatReadout(null)).toBe("—");
   expect(formatReadout(NaN)).toBe("—");
   expect(formatReadout(-Infinity)).toBe("−∞");
+});
+
+test.describe("Peak readout window", () => {
+  test("the highest of the last 1.5 s, below the scale too; frames with nothing new don't count", () => {
+    const w = new PeakWindow();
+    w.push(0, -50);
+    w.push(16, -Infinity);
+    expect(w.value(16)).toBe(-50); // a quiet fade-out reads its level, not silence
+    w.push(100, -20);
+    w.push(1000, -30);
+    expect(w.value(1000)).toBe(-20);
+    w.push(1700, -Infinity);
+    expect(w.value(1700)).toBe(-30); // −20 is older than 1.5 s
+  });
+
+  test("−∞ only after 1.5 s of nothing but silence; clear forgets", () => {
+    const w = new PeakWindow();
+    w.push(0, -12);
+    for (let t = 16; t <= 1600; t += 16) w.push(t, -Infinity);
+    expect(w.value(1600)).toBe(-Infinity);
+    w.push(1616, -6);
+    w.clear();
+    expect(w.value(1616)).toBe(-Infinity);
+  });
 });

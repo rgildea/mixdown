@@ -180,12 +180,12 @@ LUFS-S), shown to engineers and clients alike (Ryan, 2026-12-04), every number l
   exposes nothing, and showing the stats but not the meter would be an odd split in the same card (#226 B: meter bridge
   beside the waveform for everyone). It meters the version as uploaded, before the match gain, so its peak agrees with
   the Stats panel. How it's built (AnalyserNode or AudioWorklet, ballistics) is #191's own call.
-  **As built (#191):** each element's source also feeds a send (1 for the audible element, 0 for the rest) into one
-  bus, read by an `AudioWorklet` that only copies blocks of 1,024 frames to the page; the maths runs on the page
+  **As built (#191):** each element's source also feeds a send, and only the audible element's send is connected to one
+  bus (so a stereo element heard earlier can't make a mono one read as two channels), read by an `AudioWorklet` that only copies blocks of 1,024 frames to the page; the maths runs on the page
   (`meter-rules.ts`, the #190 true-peak filter and K-weighting) and the bars move without React re-renders. The worklet
   is loaded from source text (a Blob URL) so no bundler setting is needed. Bars: true peak per channel, instant rise,
   20 dB fall in 1.5 s, a 1.5 s peak hold, red over when it would read above 0.0 dBTP (as the Stats panel), cleared on
-  the next play. Readouts: the held peak, short-term (3 s) and momentary (400 ms) LUFS, ungated, 10 times a second.
+  the next play. Readouts: the highest true peak of the last 1.5 s (below the bars' −48 floor too), short-term (3 s) and momentary (400 ms) LUFS, ungated, 10 times a second.
 - **Help links (#492):** each label in the Stats panel links to its entry (`/help/stats#true-peak`, …) and the panel's
   foot links the page; they open in a new tab so playback isn't cut. The page is #492's, and so are the links: until it
   ships the labels are plain text (Ryan, 2026-12-04, at the build), so no client meets a page that isn't there.

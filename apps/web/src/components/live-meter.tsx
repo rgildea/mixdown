@@ -2,28 +2,39 @@ import "client-only";
 import { useEffect, useRef } from "react";
 import { cx } from "@/components/ui";
 import type { MeterTap } from "@/components/use-loudness-match";
-import { DESKTOP_TICKS, formatReadout, LiveMeter as Signal, PHONE_TICKS, REST, scalePosition, settle, type Bar } from "@/lib/meter-rules";
+import { DESKTOP_TICKS, formatReadout, LiveMeter as Signal, PeakWindow, PHONE_TICKS, REST, scalePosition, settle, type Bar } from "@/lib/meter-rules";
 
 /**
  * The audio thread's side, as source text so no bundler has to know about worklets: it copies what it hears into blocks
- * of 1,024 frames (about 21 ms) and posts them to the page, which does the maths (`src/lib/meter-rules.ts`). Up to two
+ * of 1,024 frames (about 21 ms) and posts them to the page (a silent block as its length only), only while the page
+ * says the track is playing, which does the maths (`src/lib/meter-rules.ts`). Up to two
  * channels; a mono file is one.
  */
 const TAP_SOURCE = `
 class MixdownMeterTap extends AudioWorkletProcessor {
-  constructor() { super(); this.buf = null; this.n = 0; }
+  constructor() {
+    super(); this.buf = null; this.n = 0; this.sound = false; this.on = false;
+    // The page turns it on while the track plays: paused, it neither copies nor posts.
+    this.port.onmessage = (e) => { this.on = e.data === true; this.n = 0; this.sound = false; };
+  }
   process(inputs) {
+    if (!this.on) return true;
     const input = inputs[0];
     if (!input || input.length === 0) return true;
     const ch = Math.min(2, input.length);
     const len = input[0].length;
     if (!this.buf || this.buf.length !== ch) { this.buf = Array.from({ length: ch }, () => new Float32Array(1024)); this.n = 0; }
     for (let c = 0; c < ch; c++) this.buf[c].set(input[c], this.n);
+    for (let c = 0; c < ch && !this.sound; c++) for (let i = 0; i < len; i++) if (input[c][i] !== 0) { this.sound = true; break; }
     this.n += len;
     if (this.n + len > 1024) {
-      const out = this.buf.map((b) => b.slice(0, this.n));
-      this.port.postMessage(out, out.map((b) => b.buffer));
+      // Digital silence (paused, or a silent stretch) is posted as its length only: no copies, nothing to filter.
+      if (this.sound) {
+        const out = this.buf.map((b) => b.slice(0, this.n));
+        this.port.postMessage(out, out.map((b) => b.buffer));
+      } else this.port.postMessage(this.n);
       this.n = 0;
+      this.sound = false;
     }
     return true;
   }
@@ -64,9 +75,11 @@ export function LiveMeter({ tap, audio }: { tap: MeterTap | null; audio: HTMLAud
   const root = useRef<HTMLDivElement>(null);
   const signal = useRef<Signal | null>(null);
   const bars = useRef<Bar[]>([REST, REST]);
+  const peak = useRef(new PeakWindow());
   const draw = useRef<(() => void) | null>(null);
   // While paused the element sends silence, which mustn't fill the windows: a resumed track reads as if never stopped.
   const paused = useRef(true);
+  const tapNode = useRef<AudioWorkletNode | null>(null);
 
   // The tap: a worklet node on the player's bus. Its blocks feed the signal side; a new channel count starts it over.
   useEffect(() => {
@@ -78,20 +91,29 @@ export function LiveMeter({ tap, audio }: { tap: MeterTap | null; audio: HTMLAud
       .then(() => {
         if (cancelled || context.state === "closed") return;
         node = new AudioWorkletNode(context, "mixdown-meter-tap", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
-        node.port.onmessage = (e: MessageEvent<Float32Array[]>) => {
+        node.port.onmessage = (e: MessageEvent<Float32Array[] | number>) => {
           const data = e.data;
           if (paused.current) return;
-          if (!signal.current || signal.current.channels !== data.length) signal.current = new Signal(context.sampleRate, data.length);
-          signal.current.push(data);
+          if (typeof data === "number") {
+            // Silence while playing: the windows still move (a silent stretch reads −∞, not the last loud value).
+            if (!signal.current) return;
+            signal.current.push(Array.from({ length: signal.current.channels }, () => new Float32Array(data)));
+          } else {
+            if (!signal.current || signal.current.channels !== data.length) signal.current = new Signal(context.sampleRate, data.length);
+            signal.current.push(data);
+          }
           draw.current?.();
         };
         bus.connect(node);
+        tapNode.current = node;
+        node.port.postMessage(!paused.current);
         // It outputs silence; connected so every browser keeps pulling it.
         node.connect(context.destination);
       })
       .catch(() => {}); // no worklets (old browsers): the meter rests
     return () => {
       cancelled = true;
+      tapNode.current = null;
       if (node) {
         node.port.onmessage = null;
         try {
@@ -115,6 +137,7 @@ export function LiveMeter({ tap, audio }: { tap: MeterTap | null; audio: HTMLAud
 
     const clear = () => {
       signal.current?.reset();
+      peak.current.clear();
       bars.current = [REST, REST];
       for (const part of ["peak", "short", "momentary"]) text(part, formatReadout(null));
       paint();
@@ -139,13 +162,14 @@ export function LiveMeter({ tap, audio }: { tap: MeterTap | null; audio: HTMLAud
       const pl = peaks[0] ?? -Infinity;
       const pr = peaks.length > 1 ? peaks[1] : pl; // mono: both bars
       bars.current = [settle(bars.current[0], pl, dt), settle(bars.current[1], pr, dt)];
+      peak.current.push(now, Math.max(pl, pr));
       paint();
       // Paused: the readouts keep their last values (dimmed), the ones to read.
       if (s && audio?.paused === false && now - lastReadout >= READOUT_MS) {
         lastReadout = now;
         const { momentary, shortTerm } = s.loudness();
-        // Peak follows the louder tick; "—" until the first blocks have come.
-        const held = Math.max(bars.current[0].hold, bars.current[1].hold);
+        // Peak: the louder channel's highest of the last 1.5 s, below the scale too; "—" until the first blocks have come.
+        const held = peak.current.value(now);
         text("peak", formatReadout(held === -Infinity && momentary === null ? null : held));
         text("short", formatReadout(shortTerm));
         text("momentary", formatReadout(momentary));
@@ -161,18 +185,21 @@ export function LiveMeter({ tap, audio }: { tap: MeterTap | null; audio: HTMLAud
 
     const onPlay = () => {
       paused.current = false;
+      tapNode.current?.port.postMessage(true);
       el.removeAttribute("data-paused");
       bars.current = bars.current.map((b) => ({ ...b, over: false }));
       start();
     };
     const onPause = () => {
       paused.current = true;
+      tapNode.current?.port.postMessage(false);
       el.setAttribute("data-paused", "");
       start();
     };
     // A new element (a version switch) or a seek: what came before isn't what plays now.
     clear();
     paused.current = audio?.paused !== false;
+    tapNode.current?.port.postMessage(!paused.current);
     el.toggleAttribute("data-paused", paused.current);
     audio?.addEventListener("play", onPlay);
     audio?.addEventListener("pause", onPause);

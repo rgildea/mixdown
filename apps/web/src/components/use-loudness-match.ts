@@ -7,7 +7,7 @@ import { canSetVolume, type PlaybackDeck } from "@/components/playback-deck";
 const RAMP_S = 0.03;
 
 /** Per element: its fade (the deck's crossfade at a switch, #159), then its matched gain; and its send to the meter. */
-type Graph = { fade: GainNode; match: GainNode; send: GainNode };
+type Graph = { fade: GainNode; match: GainNode; send: GainNode; heard: boolean };
 
 /**
  * Where the live meter (#191) listens: the audible element's audio as the file has it, before the fade, the match gain
@@ -34,8 +34,8 @@ function rampTo(p: AudioParam, ctx: BaseAudioContext, to: number) {
  * Loudness-matched playback (#91, ADR 0010) and the live meter's tap (#191). Each of the deck's audio elements plays
  * through MediaElementAudioSourceNode → fade GainNode → matched GainNode → speakers, at its own version's gain from
  * `gains` (dB by version id); with null (one version, or an unmeasured one) the matched gain stays at 0 dB. Since #191
- * the graph is built on every track, matched or not, because the meter needs the samples: each source also feeds a send
- * (1 for the audible element, 0 for the rest) into one bus that the meter reads (`tap`).
+ * the graph is built on every track, matched or not, because the meter needs the samples: each source also feeds a send,
+ * and only the audible element's send is connected to the one bus that the meter reads (`tap`).
  *
  * The deck (#159) keeps one element per version heard, so each has its own source node (an element can only be
  * connected once) and the gain of the version it holds: a switch needs no gain change at all, only the deck's
@@ -124,7 +124,15 @@ export function useLoudnessMatch(deck: PlaybackDeck | null, gains: Record<string
     /** The meter hears the audible element only (during a switch's crossfade, two play). */
     function follow() {
       const audible = deck?.getSnapshot().audio;
-      for (const [el, g] of graphs.current) g.send.gain.value = el === audible ? 1 : 0;
+      // Only the audible element's send is connected to the bus: a disconnected one isn't an input, so a stereo element
+      // heard earlier can't widen the bus and make a mono version read as two channels (+3 LU).
+      for (const [el, g] of graphs.current) {
+        const heard = el === audible;
+        if (heard === g.heard || !bus.current) continue;
+        if (heard) g.send.connect(bus.current);
+        else g.send.disconnect();
+        g.heard = heard;
+      }
     }
 
     /** Routes every element through its gains, once the context is actually running. */
@@ -155,8 +163,8 @@ export function useLoudnessMatch(deck: PlaybackDeck | null, gains: Record<string
         const source = ctx.createMediaElementSource(audio);
         source.connect(fade).connect(match).connect(ctx.destination);
         const send = ctx.createGain();
-        source.connect(send).connect(bus.current);
-        graphs.current.set(audio, { fade, match, send });
+        source.connect(send);
+        graphs.current.set(audio, { fade, match, send, heard: false });
         audio.__mixdownGain = match;
         audio.__mixdownFade = fade;
         added++;
