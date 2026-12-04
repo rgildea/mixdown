@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Tag, Wordmark } from "@/components/ui";
+import { ThemeSwitch } from "@/components/theme-switch";
 import { TERMS_UPDATED, TERMS_VERSION } from "@/lib/terms";
 
 // The basic beta Terms and privacy notice (#222), text approved by RG on 2026-11-27; new-version email lines added by #262. Public: no sign-in, no data.
@@ -57,7 +58,11 @@ const STORED: [who: string, what: string][] = [
 export default function TermsPage() {
   return (
     <main className="mx-auto flex w-full max-w-[680px] flex-col gap-7 px-4 py-10 sm:px-6">
-      <Wordmark href="/" />
+      {/* The theme switch (#242 A) beside the mark, as in every header. */}
+      <div className="flex items-center justify-between gap-4 print:hidden">
+        <Wordmark href="/" />
+        <ThemeSwitch />
+      </div>
       <header className="flex flex-col gap-1.5">
         <h1 className="text-title font-semibold">Terms and privacy</h1>
         <p className="flex flex-wrap items-center gap-2 text-sm text-subtle">

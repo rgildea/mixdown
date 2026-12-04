@@ -3,7 +3,8 @@
 /*
  * Design tokens: the "Control room" system (see docs/design-system.md). Pages and components use these
  * semantic names (`bg-primary`, `text-muted`, `border-line`, `rounded-control`…), never raw palette shades.
- * Dark is the default theme; light follows the OS setting and redefines the same names, nothing else.
+ * Dark is the default theme, whatever the device (#242); Light (picked, or System on a light device) redefines the same
+ * names, nothing else.
  */
 :root {
   color-scheme: dark;
@@ -52,8 +53,52 @@
   --scrim: rgba(0, 0, 0, 0.6); /* behind a modal dialog (#25) */
 }
 
+/* Light (#242): picked in the header's theme switch, or System on a device set to light. The two blocks must stay the
+   same (unit/theme-rules.spec.ts checks); `data-theme` comes from the theme cookie, on <html>. */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --background: #f6f3ee;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-sunken: #ede9e2;
+  --foreground: #1a1815;
+  --muted: #4f4a43;
+  --subtle: #655f56;
+  --faint: #8a8378;
+
+  --line: #e3ded5;
+  --line-strong: #cbc4b8;
+  --line-active: #8f887d;
+
+  --primary: #e39a3b;
+  --primary-hover: #d38a2a;
+  --on-primary: #1a1206;
+  --accent-text: #985910; /* darker than primary so amber text reaches 4.5:1 */
+  --accent-surface: #fbefdc;
+  --accent-line: #ecc78f;
+  --focus-ring: #b86e16;
+
+  --waveform-played: #1a1815;
+  --waveform-rest: #b3ab9e;
+  --playhead: #b86e16;
+  --marker: #b86e16;
+  --marker-resolved: #a39b8e;
+
+  --danger: #b3261e;
+  --danger-strong: #8c1d17;
+  --danger-surface: #fbeae7;
+  --danger-line: #eba79d;
+  --success: #245a3c;
+  --success-surface: #e6f2ea;
+  --success-line: #a9d3b8;
+
+  --shadow-popover: 0 8px 24px rgba(26, 24, 21, 0.12);
+  --scrim: rgba(26, 24, 21, 0.35);
+}
+
 @media (prefers-color-scheme: light) {
-  :root {
+  :root[data-theme="system"] {
     color-scheme: light;
 
     --background: #f6f3ee;
@@ -99,7 +144,9 @@
 /* Paper (#235): printing (or Save as PDF) is black on white in both themes. Only the tokens a printed page uses are
    redefined; elements with `print:hidden` (headers, buttons, links) aren't printed at all. */
 @media print {
-  :root {
+  /* `[data-theme]` too, so paper wins over a picked Light theme (#242). */
+  :root,
+  :root[data-theme] {
     color-scheme: light;
 
     --background: #ffffff;
