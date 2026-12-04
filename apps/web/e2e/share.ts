@@ -1,4 +1,4 @@
-import { expect, type Browser, type Page } from "@playwright/test";
+import { expect, type Browser, type Page, type Request } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { DEV } from "./users";
 import { createHash } from "node:crypto";
@@ -85,8 +85,10 @@ export async function engineerShares(page: Page, title: string, file: MixFile = 
   if (seedCalls.size < 5 || !waveforms.has(fileKey)) {
     const recorded = recordSeedCalls(page);
     const shared = await engineerSharesByHand(page, title, file);
+    recorded.stop();
     for (const [name, call] of recorded.calls) seedCalls.set(name, call);
-    waveforms.set(fileKey, recorded.waveform);
+    // Only a measured waveform: a scan that didn't finish in time records by hand again next call.
+    if (recorded.waveform != null) waveforms.set(fileKey, recorded.waveform);
     return shared;
   }
   await signIn(page, DEV);
@@ -142,8 +144,9 @@ const waveforms = new Map<string, unknown>();
 
 /** Records the seed's Server Action calls `page` makes from here on (sent as usual), told apart by their arguments. */
 function recordSeedCalls(page: Page) {
-  const recorded = { calls: new Map<SeedAction, ActionCall>(), waveform: undefined as unknown };
-  page.on("request", (r) => {
+  const calls = new Map<SeedAction, ActionCall>();
+  const recorded = { calls, waveform: undefined as unknown, stop: () => page.off("request", onRequest) };
+  const onRequest = (r: Request) => {
     if (r.method() !== "POST" || !r.headers()["next-action"]) return;
     let args: unknown;
     try {
@@ -164,7 +167,8 @@ function recordSeedCalls(page: Page) {
     if (!name) return;
     recorded.calls.set(name, { url: r.url(), headers: r.headers() });
     if (name === "finishUpload") recorded.waveform = a.waveform;
-  });
+  };
+  page.on("request", onRequest);
   return recorded;
 }
 
