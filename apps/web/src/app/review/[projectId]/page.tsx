@@ -6,7 +6,7 @@ import { getSessionUser } from "@/lib/auth";
 import { presignPlayback } from "@/lib/r2";
 import { VersionCard } from "@/components/version-card";
 import { getCommenter, getCurrentVersionCommentCounts, getTrackComments } from "@/lib/comments";
-import { EmptyState } from "@/components/ui";
+import { cx, EmptyState } from "@/components/ui";
 import { ClientPreviewLine, ReviewHeader } from "@/components/review-header";
 import { BetaFooter } from "@/components/terms-note";
 import { currentVersion, pickVersion, playbackObjectKey } from "@/lib/version-rules";
@@ -14,6 +14,7 @@ import { neighbourTracks, pickTrack, sortTracks, trackCount, trackNumber } from 
 import { isUuid } from "@/lib/comment-rules";
 import { ReviewSheet } from "./review-sheet";
 import { getReviewStatus } from "@/lib/reviews";
+import { CommentCountProvider, CommentsLink } from "@/components/comments-link";
 import { getProjectStudioName } from "@/lib/workspace";
 
 // The browser tab names the project and its studio once the studio has a name (#80): "Night drive · Northside Studio".
@@ -119,105 +120,116 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
     />
   );
 
+  // The "N comments ↓" link to the Comments card in one column (#471): on the track's heading, or, for a single with
+  // none, at the end of the meta line.
+  const commentsLink = !!(track && version && audioUrl);
+  const linkInMeta = commentsLink && !album && track?.title === project.title;
+
   return (
-    <div className="mx-auto flex w-full max-w-shell flex-col gap-6 px-4 py-8 sm:px-6">
+    <div className="mx-auto flex w-full max-w-wide flex-col gap-6 px-4 py-8 sm:px-6">
       {/* #83, mockup A: an engineer's own header, a client's mark; a studio member also sees it's the client's page. */}
       <ReviewHeader user={user} />
       {membership.data && <ClientPreviewLine projectId={project.id} />}
       <main className="flex flex-col gap-6">
-        <div className="flex flex-col gap-1">
-          {/* Who sent it (#80, mockup A): one quiet line once the studio has a name; none until then. */}
-          {studio && (
-            <p className="break-words text-sm text-subtle">
-              From <span className="font-medium text-foreground">{studio}</span>
-            </p>
-          )}
-          <h1 className="text-title font-semibold">{project.title}</h1>
-          {/* The project's artist (ADR 0017), never the studio's client name; then the Approval record once there's a mix to
-              review (mockup 398 client-review-B, #465). */}
-          {(project.artist || album || hasRecord) && (
-            <p className="text-sm text-subtle">
-              {[project.artist, album && trackCount(tracks.length)].filter(Boolean).join(" · ")}
-              {hasRecord && (
-                <>
-                  {(project.artist || album) && " · "}
-                  <Link
-                    href={`/review/${project.id}/record`}
-                    className="text-foreground underline decoration-line-active underline-offset-4 hover:decoration-foreground"
-                  >
-                    Approval record
-                  </Link>
-                </>
-              )}
-            </p>
-          )}
-        </div>
-
-        {/* The studio's message to the client (#230, mockup 230-client): under the title on every track, with who it's
-            from and a grey bar (it isn't an action). Plain text, line breaks kept. No message, no card. */}
-        {link?.client_message && (
-          <section
-            aria-label="Message from the studio"
-            className="flex flex-col gap-1.5 rounded-card border border-line bg-surface px-4 py-3.5 shadow-[inset_3px_0_0_var(--line-active)]"
-          >
-            <p className="flex items-center gap-1.5 text-xs text-subtle">
-              <SpeechIcon />
-              {link.client_message_from || studio ? (
-                <span className="break-words">
-                  {link.client_message_from && <b className="font-medium text-foreground">{link.client_message_from}</b>}
-                  {link.client_message_from && studio && " · "}
-                  {studio}
-                </span>
-              ) : (
-                <span>From your engineer</span>
-              )}
-            </p>
-            <p className="whitespace-pre-wrap break-words">{link.client_message}</p>
-          </section>
-        )}
-
-        {/* The track's own heading on an album, or on a one-track project whose track has another name. */}
-        {track && (album || track.title !== project.title) && (
-          <div className="flex items-baseline justify-between gap-4">
-            <h2 className="text-heading font-semibold">
-              {album && <span className="mr-2.5 font-mono font-medium text-subtle">{trackNumber(open)}</span>}
-              {track.title}
-            </h2>
-            {album && (
-              <span className="shrink-0 text-sm text-subtle">
-                Track {open + 1} of {tracks.length}
-              </span>
+        <CommentCountProvider initial={version ? (comments[version.id]?.length ?? 0) : 0}>
+          <div className="flex flex-col gap-1">
+            {/* Who sent it (#80, mockup A): one quiet line once the studio has a name; none until then. */}
+            {studio && (
+              <p className="break-words text-sm text-subtle">
+                From <span className="font-medium text-foreground">{studio}</span>
+              </p>
+            )}
+            <h1 className="text-title font-semibold">{project.title}</h1>
+            {/* The project's artist (ADR 0017), never the studio's client name; then the Approval record once there's a mix to
+                review (mockup 398 client-review-B, #465). */}
+            {(project.artist || album || hasRecord || linkInMeta) && (
+              // Only the link, which hides in two panes: the line goes with it.
+              <p className={cx("text-sm text-subtle", !(project.artist || album || hasRecord) && "xl:hidden")}>
+                {[project.artist, album && trackCount(tracks.length)].filter(Boolean).join(" · ")}
+                {hasRecord && (
+                  <>
+                    {(project.artist || album) && " · "}
+                    <Link
+                      href={`/review/${project.id}/record`}
+                      className="text-foreground underline decoration-line-active underline-offset-4 hover:decoration-foreground"
+                    >
+                      Approval record
+                    </Link>
+                  </>
+                )}
+                {/* A single with no heading: the link ends the meta line (#471). */}
+                {linkInMeta && <CommentsLink separator={!!(project.artist || album || hasRecord)} />}
+              </p>
             )}
           </div>
-        )}
 
-        {track && version && audioUrl ? (
-          <VersionCard
-            // A new track starts a fresh player and composer.
-            key={track.id}
-            trackId={track.id}
-            versions={track.versions}
-            initialVersionId={version.id}
-            currentVersionId={current?.id ?? version.id}
-            canSetCurrent={false}
-            audioUrl={audioUrl}
-            comments={comments}
-            commenter={commenter}
-            postVariant="secondary"
-            commentsOff={commentsOff}
-            between={sheet}
-            nowPlaying={{ title: track.title, artist: project.artist || project.title, album: project.title }}
-            tracks={album ? { prev: trackLink(near.prev), next: trackLink(near.next) } : undefined}
-          />
-        ) : (
-          <>
-            <EmptyState
-              aria-label="Mix"
-              title={track ? "No mix has been uploaded for this track yet." : "No tracks have been shared yet."}
+          {/* The studio's message to the client (#230, mockup 230-client): under the title on every track, with who it's
+              from and a grey bar (it isn't an action). Plain text, line breaks kept. No message, no card. */}
+          {link?.client_message && (
+            <section
+              aria-label="Message from the studio"
+              className="flex flex-col gap-1.5 rounded-card border border-line bg-surface px-4 py-3.5 shadow-[inset_3px_0_0_var(--line-active)]"
+            >
+              <p className="flex items-center gap-1.5 text-xs text-subtle">
+                <SpeechIcon />
+                {link.client_message_from || studio ? (
+                  <span className="break-words">
+                    {link.client_message_from && <b className="font-medium text-foreground">{link.client_message_from}</b>}
+                    {link.client_message_from && studio && " · "}
+                    {studio}
+                  </span>
+                ) : (
+                  <span>From your engineer</span>
+                )}
+              </p>
+              <p className="whitespace-pre-wrap break-words">{link.client_message}</p>
+            </section>
+          )}
+
+          {/* The track's own heading on an album, or on a one-track project whose track has another name. */}
+          {track && (album || track.title !== project.title) && (
+            <div className="flex items-baseline justify-between gap-4">
+              <h2 className="text-heading font-semibold">
+                {album && <span className="mr-2.5 font-mono font-medium text-subtle">{trackNumber(open)}</span>}
+                {track.title}
+              </h2>
+              {(album || commentsLink) && (
+                <span className="shrink-0 text-sm text-subtle">
+                  {album && `Track ${open + 1} of ${tracks.length}`}
+                  {commentsLink && <CommentsLink separator={album} />}
+                </span>
+              )}
+            </div>
+          )}
+
+          {track && version && audioUrl ? (
+            <VersionCard
+              // A new track starts a fresh player and composer.
+              key={track.id}
+              trackId={track.id}
+              versions={track.versions}
+              initialVersionId={version.id}
+              currentVersionId={current?.id ?? version.id}
+              canSetCurrent={false}
+              audioUrl={audioUrl}
+              comments={comments}
+              commenter={commenter}
+              postVariant="secondary"
+              commentsOff={commentsOff}
+              between={sheet}
+              nowPlaying={{ title: track.title, artist: project.artist || project.title, album: project.title }}
+              tracks={album ? { prev: trackLink(near.prev), next: trackLink(near.next) } : undefined}
             />
-            {sheet}
-          </>
-        )}
+          ) : (
+            <>
+              <EmptyState
+                aria-label="Mix"
+                title={track ? "No mix has been uploaded for this track yet." : "No tracks have been shared yet."}
+              />
+              {sheet}
+            </>
+          )}
+        </CommentCountProvider>
         <BetaFooter />
       </main>
     </div>
