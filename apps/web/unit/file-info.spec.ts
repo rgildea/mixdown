@@ -240,9 +240,12 @@ test("HE-AAC v2 codes a mono core and plays in stereo: never shown as Mono when 
   expect(await asc(esds([0x13, 0x88]))).toEqual({ sampleRate: undefined, channels: undefined });
   // Type 2, mono, 48 kHz: plain mono AAC-LC.
   expect(await asc(esds([0x11, 0x88]))).toEqual({ sampleRate: 48000, channels: 1 });
-  // M4A: the sample entry's 2 wins over an ASC's mono core.
-  expect(await readHeaderInfo("m4a", reader(m4a(0, { rate: 48000, channels: 2, children: [box("esds", esds([0x11, 0x88]))] })))).toMatchObject({ channels: 2 });
-  expect(await readHeaderInfo("m4a", reader(m4a(0, { rate: 48000, channels: 1, children: [box("esds", esds([0x11, 0x88]))] })))).toMatchObject({ channels: 1 });
+  // M4A: a decided ASC wins (48 kHz mono stays Mono, whatever the sample entry's default 2 says).
+  const m4aMono = (core: number[], channels: number) => reader(m4a(0, { rate: 48000, channels, children: [box("esds", esds(core))] }));
+  expect(await readHeaderInfo("m4a", m4aMono([0x11, 0x88], 2))).toMatchObject({ channels: 1 });
+  // An ambiguous mono core: the sample entry's 2 is believed, its 1 isn't (it may be the same core).
+  expect(await readHeaderInfo("m4a", m4aMono([0x13, 0x88], 2))).toMatchObject({ channels: 2 });
+  expect(await readHeaderInfo("m4a", m4aMono([0x13, 0x88], 1))).toMatchObject({ channels: undefined });
   // ADTS mono: at 22.05 kHz it may be HE-AAC v2; at 44.1 kHz it's mono.
   const adtsMono = (index: number) => Buffer.from([0xff, 0xf1, 0x50 | (index << 2), 0x40, 0, 0x1f, 0xfc]);
   expect(await readHeaderInfo("aac", reader(adtsMono(7)))).toMatchObject({ sampleRate: undefined, channels: undefined });

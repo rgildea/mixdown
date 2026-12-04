@@ -208,8 +208,9 @@ async function readM4a(file: ByteReader): Promise<HeaderInfo | null> {
   if (asc === "unreadable" || asc === null) sampleRate = unambiguous(sampleRate); // SBR unknown: only a rate it can't halve
   else {
     sampleRate = asc.sampleRate;
-    // An ASC's 1 may be an HE-AAC v2 mono core: the sample entry's 2 is the output.
-    channels = asc.channels === 1 && channels === 2 ? 2 : (asc.channels ?? channels);
+    // The ASC decides when it can. When it can't (a mono core that may be HE-AAC v2), the sample entry's count is
+    // believed only if it isn't 1: a 1 there may be that same core.
+    channels = asc.channels ?? (channels === 1 ? undefined : channels);
   }
   const mdat = (await boxes(file, 0, file.size)).filter((x) => x.type === "mdat");
   const audioBytes = mdat.reduce((n, x) => n + (x.end - x.body), 0) || undefined;

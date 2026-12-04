@@ -13,7 +13,7 @@ import { playbackMessage } from "@/lib/playback-problem-rules";
 import { escapeHtml } from "@/lib/deck-rules";
 import { formatDuration } from "@/lib/waveform-rules";
 import { formatGainDb, masteringStats, unmeasuredNote, type Match } from "@/lib/loudness-rules";
-import { fileInfoRows } from "@/lib/file-info-rules";
+import { fileDetailsUnread, fileInfoRows } from "@/lib/file-info-rules";
 import { showsFileName, splitFileName } from "@/lib/version-rules";
 import { LoudnessMatchPanel } from "@/components/loudness-match-panel";
 import { useLoudnessMatch } from "@/components/use-loudness-match";
@@ -836,7 +836,7 @@ function VersionStats({ version }: { version: Version }) {
   // Uploaded before #190: the rows say "Not measured", and one note says why.
   const older = stats?.older ?? false;
   // Rate or channels missing: uploaded before #505, or a header the reader can't read (or an ambiguous HE-AAC one).
-  const fileUnread = file !== null && file.some((r) => (r.key === "sample-rate" || r.key === "channels") && r.value === null);
+  const fileUnread = fileDetailsUnread(file);
   return (
     <div className="flex flex-col gap-2" data-testid="loudness-stats">
       <div className="flex items-baseline justify-between gap-3">

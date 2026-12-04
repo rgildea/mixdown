@@ -1,6 +1,6 @@
 // File info rules (#505, ADR 0010 "File info"): what finishUpload keeps, and how the Stats panel words it.
 import { expect, test } from "@playwright/test";
-import { averageKbps, checkDepth, checkFileInfo, fileInfoRows, formatChannels, formatSampleRate, type StoredFileInfo } from "../src/lib/file-info-rules";
+import { averageKbps, checkDepth, checkFileInfo, fileDetailsUnread, fileInfoRows, formatChannels, formatSampleRate, type StoredFileInfo } from "../src/lib/file-info-rules";
 
 test("checkFileInfo keeps depth only for lossless types and bit rate only for lossy ones", () => {
   const all = { sampleRate: 48000, channels: 2, sampleFormat: "int", bits: 24, bitRateKbps: 320 };
@@ -107,4 +107,16 @@ test("the FILE group: depth for lossless, average bit rate for lossy, Not measur
   // A malformed stored depth isn't shown.
   expect(values({ source_sample_format: "float", source_bits: 16 })?.[2][2]).toBeNull();
   expect(fileInfoRows(stored({ mime_type: "audio/ogg" }))).toBeNull();
+});
+
+test("the FILE group's \"weren't read\" note: only when the rate or channels is missing", () => {
+  const rows = (v: Partial<StoredFileInfo>) => fileInfoRows(stored(v));
+  expect(fileDetailsUnread(rows({ mime_type: "audio/wav", sample_rate: 48000, channels: 2, source_sample_format: "int", source_bits: 24 }))).toBe(false);
+  // Lossy with no bit rate (no scan) but rate and channels read: no note.
+  expect(fileDetailsUnread(rows({ mime_type: "audio/mpeg", sample_rate: 44100, channels: 2 }))).toBe(false);
+  // An AIFF from before #505: depth known from its playback copy, rate and channels not.
+  expect(fileDetailsUnread(rows({ mime_type: "audio/aiff", source_sample_format: "int", source_bits: 24 }))).toBe(true);
+  // A header that doesn't say the channels (an ambiguous HE-AAC core).
+  expect(fileDetailsUnread(rows({ mime_type: "audio/mp4", sample_rate: 48000 }))).toBe(true);
+  expect(fileDetailsUnread(null)).toBe(false);
 });

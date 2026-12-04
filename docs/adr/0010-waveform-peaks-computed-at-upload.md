@@ -222,7 +222,7 @@ Stats panel, so engineers and clients can check they got the right export. Mocku
   An RF64/BW64 WAV, or a header we can't read, stores nulls ("Not measured"). HE-AAC's sample entry can state the core
   rate (half the output rate); the reader checks the AudioSpecificConfig in `esds` for SBR and, where it can't tell,
   stores null rather than a wrong rate. HE-AAC v2 codes a mono core and plays in stereo, so a mono AAC that may be
-  HE-AAC stores no channel count (type 29 stores 2, and an M4A sample entry's 2 wins over a mono core).
+  HE-AAC stores no channel count (type 29 stores 2; in an M4A whose config can't tell, the sample entry's count is used unless it is 1).
 - **Bit rate (MP3, AAC, M4A):** the audio's bytes × 8 over the duration, rounded to whole kbps: the file minus its
   ID3v2 (front) and ID3v1/APE (end) tags for MP3 and AAC, the `mdat` box for M4A. VBR reads true, and artwork doesn't
   inflate it. Labelled "average". Null when the duration is null (no scan).

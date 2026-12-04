@@ -129,3 +129,11 @@ export function fileInfoRows(v: StoredFileInfo): FileInfoRow[] | null {
     { key: "channels", label: "Channels", measure: null, value: v.channels ? formatChannels(v.channels) : null },
   ];
 }
+
+/**
+ * Whether the FILE group needs its "weren't read" note: the sample rate or channel count is missing (uploaded before
+ * #505, or a header that doesn't say). Format and depth/bit rate have their own reasons to be blank.
+ */
+export function fileDetailsUnread(rows: FileInfoRow[] | null): boolean {
+  return rows !== null && rows.some((r) => (r.key === "sample-rate" || r.key === "channels") && r.value === null);
+}
