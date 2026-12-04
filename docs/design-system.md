@@ -300,7 +300,9 @@ Where a control goes is decided by how often it's used, not by when it was added
   Client (studio only), primary Save, Esc cancels), the recorded review, **Archive** (the confirm dialog's layout,
   "Archive {title}?", one muted line, secondary Cancel and Archive) and **Delete** (the confirm dialog, with track,
   version, comment and link counts, the title typed). Then the selected track's player, the track sheet (an album) or a
-  dashed empty state "No tracks yet".
+  dashed empty state "No tracks yet". Track rows stay quiet (#464): only the selected row shows its secondary "Upload
+  v{n}"; no row has a pencil (the heading's pencil renames the selected track); each row's ⋯ has Upload v{n}… and
+  Rename…, which selects that track and opens the heading's rename field. Any row still takes a dropped file.
   **Share** opens a modal `<dialog>` (bottom sheet under 640px) with the whole share card: "Share with your client" and
   its line, then the link (read-only mono `Input`), secondary Copy link, `danger-link` Revoke, new-version emails, the
   message to the client and the Comments switch, each part under a `line` rule, and a secondary Done. With no link yet

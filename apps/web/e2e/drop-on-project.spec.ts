@@ -303,11 +303,12 @@ test("Cancel upload stops a new version and keeps the track; a failed new track 
   await holdUploads(page);
   const overpass = trackRows(page).filter({ hasText: "Overpass" });
 
-  // A new version dropped on a row: Cancel upload, and the track stays on v1 with Upload v2 back.
+  // A new version dropped on a row: Cancel upload, and the track stays on v1. (Overpass isn't the selected row, so it
+  // shows no Upload button, #464.)
   const one = await dragFiles(page, overpass, [audio("Overpass v2.wav")]);
   await overpass.dispatchEvent("drop", { dataTransfer: one });
   await page.getByRole("button", { name: "Cancel upload: Overpass" }).click();
-  await expect(page.getByRole("button", { name: "Upload v2 of Overpass" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Cancel upload: Overpass" })).toHaveCount(0);
   await expect(page.getByTestId("track-upload-status")).toHaveCount(0);
   await page.reload();
   await expect(trackRows(page)).toHaveCount(2);
@@ -618,7 +619,6 @@ test("a new version waits its turn behind 3 uploads, then opens its track on tha
   const one = await dragFiles(page, overpass, [audio("Overpass v2.wav")]);
   await overpass.dispatchEvent("drop", { dataTransfer: one });
   await expect(overpass.getByText("Waiting")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Upload v2 of Overpass" })).toBeDisabled();
   expect(gate.puts()).toBe(3);
 
   await gate.release();

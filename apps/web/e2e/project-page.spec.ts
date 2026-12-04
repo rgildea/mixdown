@@ -153,6 +153,9 @@ test("an album: select a track in the sheet to hear it and see its comments; upl
   await expect(page.getByText("Note on Alpha")).toHaveCount(0);
   await expect(audio(page)).toHaveCount(1); // one player on the page
 
+  // Only the selected row shows Upload (#464): A's is in its ⋯ menu, which the helper falls back to.
+  await expect(sheet(page).getByRole("button", { name: `Upload v2 of ${a}` })).toHaveCount(0);
+  await expect(sheet(page).getByRole("button", { name: `Upload v2 of ${b}` })).toBeVisible();
   // Upload v2 of A from its row while B plays: the page then opens A on its new version.
   await uploadNextVersion(page, 2, { name: "alpha v2.wav", mimeType: "audio/wav", buffer: wav(2) }, a);
   await expect(page).toHaveURL(`${path}?track=${trackA}`, { timeout: 30_000 });

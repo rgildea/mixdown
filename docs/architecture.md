@@ -115,8 +115,9 @@ by rule: [database.md, "Where does this rule live?"](database.md#where-does-this
 
 **One way to save a change.** Every change made on a page is a Server Action that saves through RLS and calls
 `refresh()`, so every part of the page reads the database's new state from props, and the playing `<audio>` keeps
-playing (it lives outside React, #159; [ADR 0022](adr/0022-server-actions-refresh-and-app-wide-uploads.md)). There are
-no `window` events between components. Route Handlers are left for what isn't a page change: the player's fresh URL and
+playing (it lives outside React, #159; [ADR 0022](adr/0022-server-actions-refresh-and-app-wide-uploads.md)). The one
+`window` event between components is `mixdown:rename-track` (`track-title.tsx`, #464): a track row's ⋯ Rename… asks the
+player's heading to open its rename field, for a track that may only be selected on the next render. Route Handlers are left for what isn't a page change: the player's fresh URL and
 download, the email drain and unsubscribe.
 
 **Opening Manage versions.** The dialogs sit on the project page outside the player and the sheet (which remount when
