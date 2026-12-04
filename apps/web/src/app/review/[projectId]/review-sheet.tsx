@@ -228,6 +228,13 @@ export function ReviewSheet({
   const [noteError, setNoteError] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
   const [name, setName] = useState(initialName);
+  // The name saved elsewhere on the page (a comment, #513) arrives as a new initialName after refresh(): take it, unless
+  // the reviewer has typed their own here. Adjusted during render, as React's docs advise for a prop change.
+  const [savedName, setSavedName] = useState(initialName);
+  if (initialName !== savedName) {
+    setSavedName(initialName);
+    if (name === savedName) setName(initialName);
+  }
   const [pending, startTransition] = useTransition();
   // The dialog's form is rendered only while it's open, so its "Your name" never clashes with the composer's.
   const [confirming, setConfirming] = useState(false);
