@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
+import { projectMenu } from "./projects";
 import { clientPage, createProjectLink, revokeProjectLink } from "./share";
 import { adminAddTrack, adminAddVersion, adminCreateTrack, adminSql, decodeSession, publicAuth } from "./tamper";
 import { DEV, DEV2 } from "./users";
@@ -32,8 +33,11 @@ test("the record lists every review, withdrawn approvals kept, for the studio an
   test.slow(); // two browsers and several page loads
   const stamp = Date.now();
   const { a, b, trackA, projectId, sharePath } = await setUp(page, stamp);
-  // No review yet: no "Approval record" link under the title.
-  await expect(page.getByRole("link", { name: "Approval record" })).toHaveCount(0);
+  // No review yet: no "Approval record" in the ⋯ menu (#462).
+  await page.getByRole("button", { name: "Project actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Edit details…" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Approval record" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
 
   // The guest approves A and requests changes on B (the note says why), then withdraws A.
   // The guest's browser is in New York while the server runs in UTC: times must be the viewer's (#235 review).
@@ -88,9 +92,12 @@ test("the record lists every review, withdrawn approvals kept, for the studio an
   await expect(g.page.getByRole("cell", { name: /Approved, withdrawn .* by D\.K\./ })).toBeVisible();
   await g.page.emulateMedia({ media: "screen" });
 
-  // The studio: the link under the title, the withdrawn line on A's row leading to A's block.
+  // The studio: Approval record in the ⋯ menu (#462) opens the record; the withdrawn line on A's row leads to A's block.
   await page.goto(`/projects/${projectId}`);
-  await page.getByRole("link", { name: "Approval record" }).waitFor();
+  await projectMenu(page, "Approval record");
+  await expect(page).toHaveURL(`/projects/${projectId}/record`);
+  await expect(page.getByRole("heading", { level: 1, name: "Approval record" })).toBeVisible();
+  await page.goBack();
   const studioLine = row(page, a).getByTestId("withdrawn-line");
   await expect(studioLine).toContainText("Approved by D.K.");
   await studioLine.click();

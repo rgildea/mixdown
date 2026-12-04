@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { clientPage, wav } from "./share";
-import { newProject, TRACK_URL } from "./projects";
+import { newProject, projectMenu, TRACK_URL } from "./projects";
 import { adminSql } from "./tamper";
 import { DEV } from "./users";
 
@@ -83,7 +83,7 @@ test("a client's review emails the studio; the review that approves the last tra
   // The studio records J.M.'s approval of B, which approves every track: one "all approved" email, even to the member
   // who recorded it, and no review email.
   await page.goto(projectPath);
-  await page.getByRole("button", { name: "Record client review…" }).click();
+  await projectMenu(page, "Record client review…");
   const record = page.getByRole("dialog", { name: "Record a review for your client" });
   await record.getByRole("group", { name: `Client's review of ${b}` }).getByRole("button", { name: "Approve", exact: true }).click();
   await record.getByRole("button", { name: "Next" }).click();

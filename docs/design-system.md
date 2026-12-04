@@ -158,7 +158,7 @@ replacing it.
 | `Tag` | `tone`: `neutral` (default), `success`, `danger`, `accent` | Small status label: In review, Approved, Changes requested (#93). `tagClasses(tone)` gives the look to another element (the what's-playing tag is a `Tooltip` button: Lossless and 24-bit preview in `foreground`, a codec in `subtle` on a `line` ring, #227). |
 | `Tooltip` | `title`, `text`, `className` (the trigger's, e.g. `tagClasses()`), children (the trigger's content) | A short explanation behind a small button (#227: the what's-playing tag). Menu look (`surface-raised`, `line-strong` ring, `shadow-popover`), under the trigger and right-aligned to it, over what's below (never moves it). Opens after a 300 ms hover, on keyboard focus, or on a tap; Esc, a tap elsewhere or blur closes it; the pointer can move onto it. The trigger is `aria-describedby` the tooltip. Never the browser's `title`. |
 | `Popover` | `label` (the panel's name), `trigger`, children, `triggerClassName`, `panelClassName`, `aria-label` | A panel of details behind a small button (#310: the loudness match readout). Menu look, `position: fixed` under the trigger and right-aligned to it (above when there's no room), inside the page gutter, so it floats over the player and never changes its height. The trigger has `aria-expanded`; opening moves focus to the panel (`tabIndex={-1}`, so the keyboard can scroll it when capped, even in Safari); Esc (focus back to the trigger), a click outside or a second press closes it. A non-modal `dialog`; a scroll area inside it takes focus too (`tabIndex={0}`). Use `Tooltip` for one line of text, `Popover` for a table or more. |
-| `Menu` | `label`, `items` (`label`, `onSelect`, `danger`, `disabled`) | A ⋯ actions menu (#246): icon button, list right-aligned below it, WAI-ARIA menu button keys. Destructive items last, in danger text, after a divider. |
+| `Menu` | `label`, `items` (`label`, `onSelect` or `href`, `hint`, `danger`, `divider`, `disabled`), `variant` (`ghost`, the default, or `secondary`) | A ⋯ actions menu (#246): icon button, list right-aligned below it, WAI-ARIA menu button keys. Destructive items last, in danger text, after a divider (above the first `danger` item, or the item marked `divider`, #462). An `href` item is a link to another page; a `hint` is a muted second line, not part of the item's name. `secondary` draws the trigger as a 36 px secondary button, for a page header (the project's ⋯, #462). |
 | `Card` | `<section>` props | `surface` with a `line` border. Give it an `aria-label`. |
 | `EmptyState` | `title`, `description`, `<section>` props | Dashed placeholder |
 | `PageHeader` | `title`, `back`, `meta`, `actions` | Page title block; actions align to the title's baseline row |
@@ -291,12 +291,16 @@ Where a control goes is decided by how often it's used, not by when it was added
   "New project", then one **track sheet** table with a row per project: a `TrackMeter` (one bar per track, up to 10),
   the title (link to the project page, singles too), artist, track count and last updated. Headers are mono caps
   `text-xs` `subtle` on a `line` rule; numbers and dates in mono. Empty: "No projects yet".
-- **Project** (`/projects/[id]`): back "← Projects", the title, a meta line `artist · N tracks`, then `Client: …` with
-  the `StudioOnly` mark (lock + "Studio only", `text-xs subtle`) and an **Edit details** `link` button; a primary
-  "Add track". The tracks table (TRK / TITLE / VERSION / COMMENTS, `TRK` as two-digit mono) or a dashed empty state
-  "No tracks yet", then the delete row (the confirm dialog, with track, version, comment and link counts).
-  **Edit details** is a modal `<dialog>` like the confirm dialog (bottom sheet under 640px): Title, Artist (shown
-  to clients), Client (studio only), primary Save, Esc cancels.
+- **Project** (`/projects/[id]`): back "← Projects", the title, a meta line `artist · N tracks · N of M approved`, then
+  `Client: …` with the `StudioOnly` mark (lock + "Studio only", `text-xs subtle`); on the right a primary "Add track"
+  and the project's ⋯ `Menu` (`secondary` trigger, "Project actions", #462): Edit details…, Approval record (once the
+  project has a review), Record client review… (hint "A review the client sent by email or call"; once a track has a
+  mix), a divider, Archive project… (until archived: Unarchive is on the archived banner) and Delete project… in danger
+  text. Each opens a modal `<dialog>` (bottom sheet under 640px): **Edit details** (Title, Artist (shown to clients),
+  Client (studio only), primary Save, Esc cancels), the recorded review, **Archive** (the confirm dialog's layout,
+  "Archive {title}?", one muted line, secondary Cancel and Archive) and **Delete** (the confirm dialog, with track,
+  version, comment and link counts, the title typed). Then the selected track's player, the track sheet (an album) or a
+  dashed empty state "No tracks yet", and the share panel.
 - **New project**: `Field`s for Title, Artist and Client (studio only), an optional "First track" drop zone (with a file,
   it's a single: the track takes the project's title and the form goes on to its song page), one primary
   "Create project".

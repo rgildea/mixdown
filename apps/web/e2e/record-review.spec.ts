@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { clientPage, wav } from "./share";
-import { newProject, TRACK_URL } from "./projects";
+import { newProject, projectMenu, TRACK_URL } from "./projects";
 import { adminAddVersion, adminCreateTrack, adminSql, captureAction, decodeSession, publicAuth, replayAction } from "./tamper";
 import { DEV, DEV2 } from "./users";
 
@@ -33,7 +33,7 @@ test("the studio records a client's review, the client sees it, and the studio w
 
   // Step 1: the client's verdicts. A change request needs a reason before Next (#292): the member's comment on that
   // mix, or the client's note.
-  await page.getByRole("button", { name: "Record client review…" }).click();
+  await projectMenu(page, "Record client review…");
   const dialog = page.getByRole("dialog", { name: "Record a review for your client" });
   await dialog.getByRole("group", { name: `Client's review of ${a}` }).getByRole("button", { name: "Approve", exact: true }).click();
   await dialog.getByRole("group", { name: `Client's review of ${b}` }).getByRole("button", { name: "Request changes" }).click();
@@ -135,7 +135,7 @@ test("tamper: a guest or another studio can't record a review for the client (ra
   expect(((await asStudio.json()) as { code: string }).code).toBe("MX409");
 
   // The same through the Server Action (#396): captured from the studio's dialog (never sent), then replayed.
-  await page.getByRole("button", { name: "Record client review…" }).click();
+  await projectMenu(page, "Record client review…");
   const dialog = page.getByRole("dialog", { name: "Record a review for your client" });
   await dialog.getByRole("group", { name: `Client's review of ${title}` }).getByRole("button", { name: "Approve", exact: true }).click();
   await dialog.getByRole("button", { name: "Next" }).click();
