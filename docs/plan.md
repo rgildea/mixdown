@@ -90,7 +90,7 @@ Two meetings, kept separate: the **review** closes a sprint, triages the backlog
 milestone; the **kickoff** opens a sprint and sets its goal and how to get there (ADRs, stories, ready). Kickoff doesn't reopen the Later list: an idea
 that comes up there becomes a `later` issue and waits for the next review.
 
-## Sprint review (end of the sprint, 15–20 min, appended to NOTES.md as the sprint's check-in)
+## Sprint review (end of the sprint, 15–20 min, written up as the sprint's `notes/s<N>/README.md`)
 1. What did I ship? (link) Add the sprint's row to [throughput.md](throughput.md): what closed, by type and shape
    label, and PRs merged. Note any trend or outlier against earlier rows.
 2. What did I cut or move to Later?
@@ -104,7 +104,10 @@ that comes up there becomes a `later` issue and waits for the next review.
    - Give every issue a priority, and every bug a severity. Anything the next milestone depends on is `p1`,
      whatever its age.
    - Pull into the next sprint what fits alongside its epic: give it the next milestone and drop
-     `later`. No fixed limit. Record what was pulled in and why in the check-in.
+     `later`. No fixed limit. Record what was pulled in and why in the sprint summary.
+5. **Notes.** Write `notes/s<N>/README.md` from steps 1 to 4 and the sprint's story notes (link the ones worth
+   reading; leave them in place), add the sprint's row to the index in `notes/README.md`, and fold any new kind of
+   AI mistake into its "What the AI got wrong" list with the rule it taught.
 
 The review doesn't set the next sprint's goal; the kickoff does.
 

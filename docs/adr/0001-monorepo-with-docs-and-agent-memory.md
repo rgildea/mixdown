@@ -17,7 +17,7 @@ One GitHub repo, npm workspaces:
 - `docs/`: plan, specs, ADRs. `PROJECT.md` is the project doc (stack, conventions, layout).
 - **Agent memory is tool-neutral:** `AGENTS.md` at the root holds the working rules (read by
   Cursor, Codex and others); `CLAUDE.md` just imports `AGENTS.md` + `PROJECT.md` for Claude Code.
-- `NOTES.md`: log of working with AI.
+- `notes/`: log of working with AI, one file per story and a summary per sprint (`notes/README.md`).
 
 ## Alternatives considered
 - Single-package repo with the app at root: slightly simpler now, but an AI worker
@@ -37,3 +37,4 @@ One GitHub repo, npm workspaces:
 |---|---|---|
 | 2026-11-19 | Drafted by AI from the pre-project plan (`fb84f29`). | Initial setup. |
 | 2026-11-19 | Reviewed and accepted. Agent rules moved to a tool-neutral `AGENTS.md`; `CLAUDE.md` now only imports it (`52e185f`). | Ryan may use Cursor or Zed agents as well as Claude Code; `CLAUDE.md` is Claude-only. |
+| 2026-12-04 | `NOTES.md` split into `notes/`: a note per story, a summary per sprint (#478). | Every story appended to one file, so parallel PRs conflicted there, and it had grown to ~2,700 lines. |
