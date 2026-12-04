@@ -46,8 +46,8 @@ know: read `node_modules/next/dist/docs/` before an API you're unsure of). Comma
   file or build a story: `docs/how-we-work.md`.
 - After a session, write its note in `notes/s<sprint>/<issue>.md` (asked, got wrong, decided; format in
   `notes/README.md`), in the story's PR.
-  `NOTES.md` is gone (#478): if merging `main` gives a modify/delete conflict on it, move your entry into that
-  file and delete `NOTES.md`. (Temporary: remove once no open branch touches `NOTES.md`.)
+  `NOTES.md` is gone (#478): if merging `main` gives a modify/delete conflict on it, move your entry into
+  `notes/s<sprint>/<issue>.md` and delete `NOTES.md`. (Temporary: remove once no open branch touches `NOTES.md`.)
 
 ## Tests
 - Every edge case of a pure function in `src/lib` (the `*-rules.ts` modules, `safe-next.ts`, …) gets a unit test in
