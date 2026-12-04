@@ -181,7 +181,7 @@ export default function TermsPage() {
         </Section>
         <Section n="05" title="Deleting your data">
           <p>
-            Engineers can delete songs and projects themselves. To delete your account, or anything you left through a
+            Engineers can delete tracks and projects themselves. To delete your account, or anything you left through a
             review link, email <Mono>{CONTACT}</Mono>. A new-version email address is removed when you turn it off on the
             review link or unsubscribe from an email, when the studio removes it or revokes the link, or when the project is
             deleted. While a link is expired, its addresses are kept but get no email. Copies in provider backups expire on

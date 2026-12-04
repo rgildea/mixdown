@@ -396,14 +396,14 @@ test("formatGainDb uses a real minus, a plus for boosts, and one decimal", () =>
 test("unmeasuredNote names the versions keeping matching off", () => {
   const note = (unmeasured: number[], silent: number[] = []) => unmeasuredNote({ unmeasured, silent });
   expect(note([])).toBeNull();
-  expect(note([1])).toBe("Loudness matching is off for this song: v1 has no loudness measurement.");
-  expect(note([1, 2])).toBe("Loudness matching is off for this song: v1 and v2 have no loudness measurement.");
+  expect(note([1])).toBe("Loudness matching is off for this track: v1 has no loudness measurement.");
+  expect(note([1, 2])).toBe("Loudness matching is off for this track: v1 and v2 have no loudness measurement.");
   expect(note([1, 2, 4])).toContain("v1, v2 and v4 have");
   // Silent versions: re-uploading won't help, so the note doesn't say to.
-  expect(note([], [3])).toBe("Loudness matching is off for this song: v3 is silent or too short to measure.");
+  expect(note([], [3])).toBe("Loudness matching is off for this track: v3 is silent or too short to measure.");
   expect(note([], [2, 3])).toContain("v2 and v3 are silent");
   expect(note([1], [3])).toBe(
-    "Loudness matching is off for this song: v1 has no loudness measurement. v3 is silent or too short to measure.",
+    "Loudness matching is off for this track: v1 has no loudness measurement. v3 is silent or too short to measure.",
   );
 });
 
