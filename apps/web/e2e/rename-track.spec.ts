@@ -5,7 +5,8 @@ import { adminProjectTracks, captureAction, expectOriginRefused, replayAction } 
 import { DEV2 } from "./users";
 import { trackIdOf, TRACK_URL } from "./projects";
 
-// Rename a track (#137, ADR 0016): a pencil to the right of the name, in the track sheet and the player's heading.
+// Rename a track (#137, ADR 0016): a pencil to the right of the player's heading; a track sheet row has none and renames
+// through its ⋯ menu's Rename…, which opens the heading's field (#464).
 // Clicking away or Enter saves, Esc cancels. The refused test replays the renameTrack Server Action (ADR 0022).
 
 const sheet = (page: Page) => page.getByRole("table", { name: "Tracks" });
@@ -33,18 +34,30 @@ async function album(page: Page, stamp: number) {
 
 test("the engineer renames tracks inline, and the client's link shows the new names", async ({ page, browser }) => {
   const stamp = Date.now();
-  const { first, second, projectId, sharePath } = await album(page, stamp);
+  const { first, second, firstId, secondId, projectId, sharePath } = await album(page, stamp);
 
-  // Another track's row: the pencil turns its name into an input; Enter saves.
+  // Rows have no pencil (#464). Another track's row: its ⋯ menu's Rename… selects that track and opens its heading's
+  // rename field; Enter saves.
   const row = sheet(page).getByRole("row", { name: first });
-  await row.getByRole("button", { name: `Rename ${first}` }).click();
+  await expect(row.getByRole("button", { name: /^Rename / })).toHaveCount(0);
+  await row.getByRole("button", { name: `Actions for ${first}` }).click();
+  await page.getByRole("menuitem", { name: "Rename…" }).click();
+  await expect(page).toHaveURL(new RegExp(`track=${firstId}`));
   await expect(nameInput(page)).toHaveValue(first);
   await expect(page.getByText("Saves when you click away or press Enter · Esc cancels")).toBeVisible();
   await nameInput(page).fill(`  Night drive (alt) ${stamp} `);
   await saved(page, () => nameInput(page).press("Enter"));
-  await expect(sheet(page).getByRole("link", { name: `Night drive (alt) ${stamp}` })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: `Night drive (alt) ${stamp}` })).toBeVisible();
 
-  // Esc cancels.
+  // Back to the second track. The selected row's Rename… opens the heading's field too; Esc cancels.
+  await sheet(page).getByRole("link", { name: second }).click();
+  await expect(page).toHaveURL(new RegExp(`track=${secondId}`));
+  await sheet(page).getByRole("button", { name: `Actions for ${second}` }).click();
+  await page.getByRole("menuitem", { name: "Rename…" }).click();
+  await expect(nameInput(page)).toHaveValue(second);
+  await nameInput(page).press("Escape");
+  await expect(nameInput(page)).toHaveCount(0);
+
   // The heading reads as the number and name only; its pencil sits beside it.
   const heading = page.getByRole("heading", { level: 2, name: second });
   const headPencil = heading.locator("xpath=following-sibling::button");
