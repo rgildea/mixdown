@@ -214,7 +214,8 @@ export function LiveMeter({ tap, audio }: { tap: MeterTap | null; audio: HTMLAud
   }, [audio]);
 
   return (
-    <div ref={root} data-testid="live-meter" data-paused="" className="group/meter">
+    // shrink-0, and every readout a fixed width: values arriving mustn't move the meter or narrow the waveform (#510).
+    <div ref={root} data-testid="live-meter" data-paused="" className="group/meter shrink-0">
       {/* Desktop: the meter bridge beside the well (96 px, the well's height), scale, L/R, readouts. */}
       <div className="hidden h-24 gap-3 sm:flex">
         <div aria-hidden="true" className="flex gap-1.5">
@@ -230,7 +231,7 @@ export function LiveMeter({ tap, audio }: { tap: MeterTap | null; audio: HTMLAud
             </div>
           </div>
         </div>
-        <dl className="flex flex-col justify-between">
+        <dl className="flex w-28 flex-col justify-between">
           <Readout label="Peak" part="peak" unit="dBTP" />
           <Readout label="Short-term" part="short" unit="LUFS" />
           <Readout label="Momentary" part="momentary" unit="LUFS" />
@@ -260,7 +261,9 @@ function Readout({ label, part, unit, inline = false }: { label: string; part: s
     <div className={cx("flex", inline ? "items-baseline gap-1.5" : "flex-col")}>
       <dt className="text-sm leading-4 text-subtle">{label}</dt>
       <dd className="font-mono text-sm leading-5 font-medium tabular-nums transition-opacity group-data-[paused]/meter:opacity-60">
-        <span data-readout={part}>—</span> <span className={cx(inline && unit === "LUFS" && "sr-only")}>{unit}</span>
+        <span data-readout={part} className="inline-block min-w-[6ch] text-right">
+          —
+        </span> <span className={cx(inline && unit === "LUFS" && "sr-only")}>{unit}</span>
       </dd>
     </div>
   );
