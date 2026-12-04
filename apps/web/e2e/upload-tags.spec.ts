@@ -4,6 +4,7 @@ import { wav as plainWav } from "./share";
 import { openAddTrack, TRACK_URL } from "./projects";
 import { DEV } from "./users";
 import { bytes, id3Frames, riffChunk, textBody, wav, wavFmt } from "../unit/tag-builders";
+import { pickedUp } from "./reorder";
 
 // Show a file's tags and prefill from them (#253, mockup A). The rules' edge cases are in unit/tag-rules.spec.ts; these
 // prove the New project and Add track forms read the tags in the browser and use them as the mockups say.
@@ -149,7 +150,7 @@ test("after a reordered list is emptied, the next files are put in track number 
   await page.getByLabel("Mix").setInputFiles([file("a.wav"), file("b.wav")]);
   await page.getByRole("button", { name: "Move b", exact: true }).focus();
   await page.keyboard.press("Space");
-  await expect(page.getByText("b: 02 of 02.", { exact: true })).toBeAttached();
+  await pickedUp(page, "b: 02 of 02."); // an arrow before that is ignored (#438)
   await page.keyboard.press("ArrowUp");
   await expect(page.getByText("b: 01 of 02.", { exact: true })).toBeAttached();
   await page.keyboard.press("Space");

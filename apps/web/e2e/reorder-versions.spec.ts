@@ -4,6 +4,7 @@ import { clientPage, engineerShares, wav } from "./share";
 import { adminSql, captureAction, expectOriginRefused, replayAction } from "./tamper";
 import { DEV2 } from "./users";
 import { trackIdOf, uploadNextVersion } from "./projects";
+import { pickedUp } from "./reorder";
 
 // Reorder versions and make one current from Manage versions (#248, ADR 0016, approved mockup): drag a handle (or
 // Space / arrows / Space), press a star; nothing changes until Save, Cancel drops it. The picker lists the saved order
@@ -84,11 +85,10 @@ test("the engineer reorders versions and stars one current; Cancel drops it, Sav
   await dragAbove(page, 1, 3);
   // Each step is read out (and waited for: the next key acts on the moved row).
   const said = (text: string) => expect(dialog(page).getByText(text, { exact: true })).toBeAttached();
-  // An arrow pressed before the lifted row has been measured is ignored, so wait for it (and a frame) after Space.
+  // An arrow pressed before the row is lifted and the arrows work is ignored, so wait for that after Space.
   const lifted = async (text: string) => {
-    await said(text);
     await expect(page.locator("[data-lifted]")).toHaveCount(1);
-    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await pickedUp(page, text);
   };
   await row(page, 3).getByRole("button", { name: "Move v3" }).focus();
   await page.keyboard.press("Space");
