@@ -6,6 +6,18 @@ import { renameTrack } from "@/app/project-actions";
 import { cx } from "@/components/ui";
 import { parseTitle, TEXT_MAX } from "@/lib/project-rules";
 
+/**
+ * "Rename…" in a track row's ⋯ menu (#464): rows have no pencil, so the selected track's heading opens its rename field.
+ * The row first selects its track (a navigation), so the request waits here until that track's heading mounts; for the
+ * track already selected, the `mixdown:rename-track` window event reaches the heading at once.
+ */
+let pendingRename: string | null = null;
+const RENAME_EVENT = "mixdown:rename-track";
+export function requestRename(trackId: string) {
+  pendingRename = trackId;
+  window.dispatchEvent(new CustomEvent<string>(RENAME_EVENT, { detail: trackId }));
+}
+
 const pencil = (
   <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M11 2.5l2.5 2.5L6 12.5 3 13l.5-3z" />
@@ -21,6 +33,7 @@ const pencil = (
  * `below` (the row's duration line) hides while editing, where the hint takes its place. `heading` puts the name (after
  * `prefix`, the track number) in an <h2>, with the pencil beside it rather than inside, so the heading reads as the name.
  * One save at a time: the pencil waits for the last save to answer, so they can't land out of order.
+ * The track sheet's rows pass `pencil={false}` (#464): they rename through their ⋯ menu, which opens the heading's.
  */
 export function TrackTitle({
   trackId,
@@ -31,6 +44,7 @@ export function TrackTitle({
   below,
   heading = false,
   prefix,
+  pencil: showPencil = true,
 }: {
   trackId: string;
   title: string;
@@ -40,6 +54,7 @@ export function TrackTitle({
   below?: ReactNode;
   heading?: boolean;
   prefix?: ReactNode;
+  pencil?: boolean;
 }) {
   const [shown, setShown] = useOptimistic(title);
   const [saving, startSaving] = useTransition();
@@ -61,6 +76,27 @@ export function TrackTitle({
     cancelled.current = false;
     setEditing(true);
   }
+
+  // The heading answers a row's "Rename…" (#464): at once for this track, or once it mounts after the row selected it.
+  const startRef = useRef(start);
+  useEffect(() => {
+    startRef.current = start;
+  });
+  useEffect(() => {
+    if (!heading) return;
+    const open = () => {
+      if (pendingRename !== trackId) return;
+      pendingRename = null;
+      startRef.current();
+    };
+    // A request for another track that never got selected (the user went elsewhere first) is dropped, so it can't open
+    // that track's field unasked later.
+    if (pendingRename && pendingRename !== trackId) pendingRename = null;
+    open();
+    const onEvent = () => open();
+    window.addEventListener(RENAME_EVENT, onEvent);
+    return () => window.removeEventListener(RENAME_EVENT, onEvent);
+  }, [heading, trackId]);
 
   function finish(focusPencil: boolean) {
     setEditing(false);
@@ -130,6 +166,7 @@ export function TrackTitle({
         ) : (
           <span className={cx("truncate", className)}>{shown}</span>
         )}
+        {showPencil && (
         <button
           ref={pencilRef}
           type="button"
@@ -141,6 +178,7 @@ export function TrackTitle({
         >
           {pencil}
         </button>
+        )}
       </span>
       {below}
       {error && <span role="status" className="mt-1 block text-xs text-danger">{error}</span>}

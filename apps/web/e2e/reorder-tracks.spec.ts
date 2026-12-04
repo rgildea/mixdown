@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
+import { projectMenu } from "./projects";
 import { clientPage, engineerShares } from "./share";
 import { adminProjectTracks, adminSql, captureAction, expectOriginRefused, replayAction } from "./tamper";
 import { DEV2 } from "./users";
@@ -51,6 +52,8 @@ async function threeTracks(page: Page) {
   }
   await page.reload();
   await expect.poll(() => order(page)).toEqual(["Opener", "Middle", "Closer"]);
+  // Bring the rows into view for the mouse: nothing scrolls there by itself since sharing moved to the header (#463).
+  await sheet(page).evaluate((el) => el.scrollIntoView({ block: "start" }));
   return shared;
 }
 
@@ -78,7 +81,7 @@ test("the engineer drags a track to a new place, undoes it, and moves one with t
   // The page refreshes from the server, so the open track's heading and Record client review follow: Opener is now 02.
   await expect(page.getByText("Track 2 of 3", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: /^02\s*Opener/ })).toBeVisible();
-  await page.getByRole("button", { name: "Record client review…" }).click();
+  await projectMenu(page, "Record client review…");
   await expect(page.getByRole("dialog").getByRole("list", { name: "Tracks" })).toContainText(/02\s*Opener/);
   await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
 

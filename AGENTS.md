@@ -64,8 +64,9 @@ know: read `node_modules/next/dist/docs/` before an API you're unsure of). Comma
   `e2e/users.ts`): never hardcode `dev@`, never assert global counts (all users, all anonymous users), scope
   assertions to the test's own track or browser. A rule only a global count or a timing budget can prove goes in a
   `*.serial.spec.ts` file (runs alone, after the rest). `signIn()` reuses each user's first session in a worker;
-  tests of the sign-in flow itself use `requestMagicLink()`. Light theme: `colorScheme: "light"`. `getByRole("alert")`
-  also matches Next's route announcer; use text locators.
+  tests of the sign-in flow itself use `requestMagicLink()`. Light theme: the `mixdown-theme=light` cookie
+  (`colorScheme` only matters under System, #242). `getByRole("alert")` also matches Next's route announcer; use
+  text locators.
 - Develop and test against the LOCAL stack (ADR 0009), never the hosted project. Studio (the local dashboard)
   bypasses RLS: never evidence of what a user can see. Read dev users' email in Mailpit (API at `/api/v1`); local
   Supabase allows 1 email per user per second.

@@ -7,6 +7,9 @@ import {
   parseVersionOrder,
   versionNameError,
   versionNameFromFile,
+  showsFileName,
+  splitFileName,
+  FILE_NAME_TAIL,
   pickerOrder,
   reorderVersionsOutcome,
   VERSIONS_STALE,
@@ -196,4 +199,29 @@ test("a rename's name is 1 to 200 characters after trimming", () => {
   expect(parseVersionName(null).ok).toBe(false);
   expect(parseVersionName(["x"]).ok).toBe(false);
   expect(versionNameError("ok")).toBeNull();
+});
+
+test("showsFileName: only when the version's name isn't its file name without the extension (#405)", () => {
+  expect(showsFileName("low_tide_mix3.wav", "low_tide_mix3", 3)).toBe(false); // the default name
+  expect(showsFileName("low_tide_mix3.wav", "Final, vocal up", 3)).toBe(true); // renamed
+  expect(showsFileName("low_tide_mix3.wav", "low_tide_mix3.wav", 3)).toBe(true); // named with its extension
+  expect(showsFileName(".wav", "v2", 2)).toBe(false); // nothing but an extension: named v{n}
+  expect(showsFileName(" spaced .mp3", "spaced", 1)).toBe(false); // trimmed like an upload's name
+  expect(showsFileName(undefined, "Night Drive", 1)).toBe(false); // the client's page has no file names
+  expect(showsFileName(null, "Night Drive", 1)).toBe(false);
+  expect(showsFileName("", "Night Drive", 1)).toBe(false);
+});
+
+test("splitFileName keeps the last characters whole, so the extension and the part that differs never cut (#405)", () => {
+  expect(splitFileName("glasshouse_mix1_final_vocal_up_master.mp3")).toEqual({
+    start: "glasshouse_mix1_final_voca",
+    end: "l_up_master.mp3",
+  });
+  expect(splitFileName("glasshouse_mix1_final_vocal_up_master.mp3").end).toHaveLength(FILE_NAME_TAIL);
+  expect(splitFileName("short.wav")).toEqual({ start: "", end: "short.wav" });
+  expect(splitFileName("x".repeat(FILE_NAME_TAIL))).toEqual({ start: "", end: "x".repeat(FILE_NAME_TAIL) });
+  expect(splitFileName("abcdef.wav", 4)).toEqual({ start: "abcdef", end: ".wav" });
+  // Characters, not UTF-16 units: an emoji is never split in two.
+  expect(splitFileName("🎛🎛🎛.wav", 5)).toEqual({ start: "🎛🎛", end: "🎛.wav" });
+  expect(splitFileName("")).toEqual({ start: "", end: "" });
 });

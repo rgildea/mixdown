@@ -56,7 +56,7 @@ test("two measured versions: matched by default, the loudest stays at 0 dB, audi
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(/\/review\//);
   await expect(matchReadout(client)).toContainText(formatGainDb(gains![v2.id]));
-  await expect(client.getByTestId("loudness-stats")).toHaveCount(0); // the line under the name stays the studio's
+  await expect(client.getByTestId("version-stats")).toHaveCount(0); // the line under the name stays the studio's
   await matchReadout(client).click();
   await expect(matchPanel(client).getByTestId("match-reason")).toHaveText(["Loudest version: plays as uploaded.", "Raised to the target."]);
   await expect(matchPanel(client).getByTestId("match-row").first()).toContainText(formatLevel(v2.integrated_lufs!));

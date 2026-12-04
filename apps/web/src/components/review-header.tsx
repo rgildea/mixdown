@@ -2,6 +2,7 @@ import type { User } from "@supabase/supabase-js";
 import Link from "next/link";
 import { Wordmark } from "@/components/ui";
 import { SiteHeader } from "@/components/site-header";
+import { ThemeSwitch } from "@/components/theme-switch";
 import { getSessionUser } from "@/lib/auth";
 import { cx } from "@/components/ui";
 
@@ -9,13 +10,15 @@ import { cx } from "@/components/ui";
  * The header of the pages a share link reaches (#83, mockup A): the review page, its approval record, the link's landing
  * page and the not-available pages. A signed-in engineer gets their usual SiteHeader; anyone else (an anonymous link
  * client, or a visitor with no session) gets the mark alone, not a link, with the same rule under it. Never an email for a
- * client, and no sign out: it would end the client's link session and their comments would stop being theirs.
+ * client, and no sign out: it would end the client's link session and their comments would stop being theirs. Both
+ * have the theme switch (#242 A), top right.
  */
 export function ReviewHeader({ user }: { user: User | null }) {
   if (user && !user.is_anonymous) return <SiteHeader user={{ id: user.id, email: user.email ?? null }} />;
   return (
-    <header className="border-b border-line pb-4 print:hidden">
+    <header className="flex items-center justify-between gap-4 border-b border-line pb-4 print:hidden">
       <Wordmark />
+      <ThemeSwitch />
     </header>
   );
 }

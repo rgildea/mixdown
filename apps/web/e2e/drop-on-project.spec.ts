@@ -303,11 +303,15 @@ test("Cancel upload stops a new version and keeps the track; a failed new track 
   await holdUploads(page);
   const overpass = trackRows(page).filter({ hasText: "Overpass" });
 
-  // A new version dropped on a row: Cancel upload, and the track stays on v1 with Upload v2 back.
+  // A new version dropped on a row: Cancel upload, and the track stays on v1. (Overpass isn't the selected row, so it
+  // shows no Upload button, #464.)
   const one = await dragFiles(page, overpass, [audio("Overpass v2.wav")]);
   await overpass.dispatchEvent("drop", { dataTransfer: one });
   await page.getByRole("button", { name: "Cancel upload: Overpass" }).click();
-  await expect(page.getByRole("button", { name: "Upload v2 of Overpass" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Cancel upload: Overpass" })).toHaveCount(0);
+  await overpass.getByRole("button", { name: "Actions for Overpass" }).click();
+  await expect(page.getByRole("menuitem", { name: "Upload v2…" })).toBeEnabled(); // back to idle
+  await page.keyboard.press("Escape");
   await expect(page.getByTestId("track-upload-status")).toHaveCount(0);
   await page.reload();
   await expect(trackRows(page)).toHaveCount(2);
@@ -369,7 +373,7 @@ test("up to 3 dropped files upload at once, the rest wait and can be cancelled, 
   await page.reload();
   await expect(trackRows(page)).toHaveCount(6);
   for (const t of ["Static bloom", "Paper moon", "Outro", "Coda"]) await expect(trackRows(page).filter({ hasText: t })).toContainText("v1");
-  await expect(page.getByRole("button", { name: /^Upload v3 of / })).toHaveCount(0); // no track got a second version
+  await expect(page.getByRole("button", { name: /^Upload v3 of / })).toHaveCount(0); // the selected track has no v2 (the rows' "v1" checks cover the rest)
 });
 
 test("a dropped track saved by Try again is no longer new: a later Cancel all leaves it", async ({ page }) => {
@@ -618,7 +622,10 @@ test("a new version waits its turn behind 3 uploads, then opens its track on tha
   const one = await dragFiles(page, overpass, [audio("Overpass v2.wav")]);
   await overpass.dispatchEvent("drop", { dataTransfer: one });
   await expect(overpass.getByText("Waiting")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Upload v2 of Overpass" })).toBeDisabled();
+  // A waiting track can't start a second upload: its ⋯ Upload is disabled (the row has no Upload button, #464).
+  await overpass.getByRole("button", { name: "Actions for Overpass" }).click();
+  await expect(page.getByRole("menuitem", { name: "Upload v2…" })).toBeDisabled();
+  await page.keyboard.press("Escape");
   expect(gate.puts()).toBe(3);
 
   await gate.release();
