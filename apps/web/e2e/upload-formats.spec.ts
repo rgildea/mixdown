@@ -1,5 +1,4 @@
 import { expect, test, type Page } from "@playwright/test";
-import { readFileSync } from "node:fs";
 import path from "node:path";
 import { signIn } from "./mailpit";
 import { clientPage, createProjectLink } from "./share";
@@ -56,14 +55,9 @@ for (const file of ["tone-5s.flac", "tone-5s.aac", "tone-5s.m4a"]) {
   });
 }
 
-test("an Apple Lossless M4A is refused when picked, with what to export instead", async ({ page }) => {
-  await signIn(page, DEV);
-  await openAddTrack(page);
-  await page.getByLabel("Mix").setInputFiles(path.join(FIXTURES, "tone-1s-alac.m4a"));
-  await expect(page.getByText("This M4A is Apple Lossless. Export it as WAV, FLAC or AIFF, or as AAC.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add track and upload" })).toBeDisabled();
-});
-
+// The one pick-time refusal on Add track (#443): every refusal goes through checkPickedFile, whose rules (wrong
+// extension, over 500 MB, content, Apple Lossless, ID3 before FLAC, compressed AIFF-C) are unit tests in
+// unit/upload-rules.spec.ts and unit/audio-content.spec.ts. New project's is in new-project-files.spec.ts.
 test("a file whose content doesn't match its extension is refused when picked", async ({ page }) => {
   await signIn(page, DEV);
   await openAddTrack(page);
@@ -75,14 +69,4 @@ test("a file whose content doesn't match its extension is refused when picked", 
   await page.getByLabel("Mix").setInputFiles(path.join(FIXTURES, "tone-5s.flac"));
   await expect(page.getByText("Ready to upload: tone-5s.flac")).toBeVisible();
   await expect(page.getByRole("button", { name: "Add track and upload" })).toBeEnabled();
-});
-
-test("a FLAC with an ID3 tag in front is refused when picked: Firefox can't play it (#318)", async ({ page }) => {
-  await signIn(page, DEV);
-  await openAddTrack(page);
-  const tag = Buffer.concat([Buffer.from([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 1, 0]), Buffer.alloc(128)]); // ID3v2.4, 128 bytes
-  const flac = Buffer.concat([tag, readFileSync(path.join(FIXTURES, "tone-5s.flac"))]);
-  await page.getByLabel("Mix").setInputFiles({ name: "tagged.flac", mimeType: "audio/flac", buffer: flac });
-  await expect(page.getByText("This FLAC has an ID3 tag in front of the audio, which Firefox can't play.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add track and upload" })).toBeDisabled();
 });

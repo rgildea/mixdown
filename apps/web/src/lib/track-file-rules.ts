@@ -28,7 +28,7 @@ export function compareFileNames(a: string, b: string): number {
   return a.localeCompare(b, "en", { numeric: true, sensitivity: "base" }) || (a < b ? -1 : a > b ? 1 : 0);
 }
 
-type FileLike = { name: string; size: number; lastModified: number };
+export type FileLike = { name: string; size: number; lastModified: number };
 
 const sameFile = (a: FileLike, b: FileLike) => a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
 
