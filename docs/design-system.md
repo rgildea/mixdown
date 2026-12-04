@@ -308,6 +308,12 @@ Where a control goes is decided by how often it's used, not by when it was added
 - **Share redeem** (`/s/[token]`): the link pages' header (below), then centered `text-title`, one `muted` line, a `lg`
   primary "Listen". The not-available pages use the same layout.
 - **Review** (`/review/[projectId]`, and its approval record): the link pages' header, title, the project's artist (never the client), the mix `Card` (version switcher with 2+ versions and Match loudness where it applies, a primary "Post comment"), the Comments `Card`.
+- **Approval record** (`/projects/[id]/record`, `/review/[projectId]/record`, #235, #466 B): a **Reviews** card first
+  (each review once, newest first: the time in mono, who with `guest` or "recorded by", what it decided across the
+  tracks ("4 tracks: 2 approved, 2 changes requested"), and its note as a quote with a 2 px `line-strong` left rule),
+  then one card per track with its verdicts, without the note. Print has the same order.
+- **A single's title once** (#466): when a single's track has the project's title there's no track heading row; its
+  status tag joins the project's meta line, and Rename is in the player's ⋯ menu ("Rename track…", a small dialog).
 - **Link pages' header** (`ReviewHeader`, #83): a signed-in engineer gets `SiteHeader`; a client (or no session) gets
   the `Wordmark` alone, not a link, with the same rule under it: no email, no Sign out. A studio member of the project
   also gets `ClientPreviewLine` ("Client preview", sunken bar, accent "Back to project") on the review and record pages.

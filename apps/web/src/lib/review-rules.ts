@@ -317,6 +317,8 @@ export type RecordRow = {
   file_sha256: string | null;
   withdrawn_at: string | null;
   withdrawn_by: string | null;
+  /** The review it came in (#466): one review's rows share it. Null only for an action from before reviews had ids. */
+  submission_id: string | null;
 };
 
 /** The withdrawn line for a track (#235): only while the status row's current version is the one shown. */
@@ -410,4 +412,53 @@ export function recordTracks(
     if (!t.hasVersion && own.length === 0) return [];
     return [{ id: t.id, title: t.title, index, rows: own, summary: recordSummary(statusOf.get(t.id), own) }];
   });
+}
+
+/** One review on the record's Reviews block (#466 B): its verdicts counted per track, and its note, once. */
+export type RecordReview = {
+  id: string;
+  /** When it was sent: its first action's time. */
+  at: string;
+  name: string;
+  /** Who recorded it for the client (#178), or null when the reviewer sent it. */
+  recorder: string | null;
+  approved: number;
+  changes: number;
+  note: string | null;
+};
+
+/**
+ * The record's reviews (#466 B), newest first: each review once, from its rows (grouped by `submission_id`; a row
+ * without one is a review of its own). Verdicts count tracks; a withdrawn approval still counts, as the record still
+ * lists it. The note is the review's (every row of a review carries the same one, or none for a guest who didn't write it).
+ */
+export function recordReviews(rows: readonly RecordRow[]): RecordReview[] {
+  const groups = new Map<string, RecordRow[]>();
+  for (const r of rows) {
+    const key = r.submission_id ?? `action:${r.action_id}`;
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  const out = [...groups.entries()].map(([id, rs]): RecordReview => {
+    const sorted = [...rs].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.action_id.localeCompare(b.action_id));
+    const first = sorted[0];
+    const tracks = (action: Verdict) => new Set(rs.filter((r) => r.action === action).map((r) => r.track_id)).size;
+    return {
+      id,
+      at: first.created_at,
+      name: first.display_name,
+      recorder: first.recorder,
+      approved: tracks("approve"),
+      changes: tracks("request_changes"),
+      note: rs.find((r) => r.note)?.note ?? null,
+    };
+  });
+  return out.sort((a, b) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id));
+}
+
+/** "4 tracks: 2 approved, 2 changes requested"; one track says only what it decided ("Approved"). */
+export function reviewDecided(r: Pick<RecordReview, "approved" | "changes">): string {
+  const n = r.approved + r.changes;
+  if (n === 1) return r.approved ? "Approved" : "Changes requested";
+  const parts = [r.approved && `${r.approved} approved`, r.changes && `${r.changes} changes requested`].filter(Boolean);
+  return `${n} tracks: ${parts.join(", ")}`;
 }

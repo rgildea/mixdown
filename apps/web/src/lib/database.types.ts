@@ -345,7 +345,7 @@ isOneToOne: false
                            },
 "project_approval_record":
 { Args: { "p_project_id": string }; Returns: {
-              "action": string,"action_id": string,"created_at": string,"display_name": string,"file_sha256": string,"note": string,"recorder": string,"track_id": string,"version_number": number,"withdrawn_at": string,"withdrawn_by": string
+              "action": string,"action_id": string,"created_at": string,"display_name": string,"file_sha256": string,"note": string,"recorder": string,"submission_id": string,"track_id": string,"version_number": number,"withdrawn_at": string,"withdrawn_by": string
             }[]
                            },
 "project_review_status":

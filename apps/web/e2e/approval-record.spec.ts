@@ -67,11 +67,17 @@ test("the record lists every review, withdrawn approvals kept, for the studio an
   await expect(ga.getByTestId("record-entry")).toContainText(/Approved · withdrawn/);
   await expect(ga.getByTestId("record-entry")).toContainText("Withdrawn by D.K.");
   await expect(ga.getByTestId("record-entry")).toContainText("D.K.guest");
-  await expect(ga.getByTestId("record-entry")).toContainText("Bass is muddy under the bridge.");
+  // The review's note once, in the Reviews block above the tracks (#466 B), not under each track it covered.
+  const reviews = g.page.getByRole("region", { name: "Reviews" });
+  await expect(reviews.getByTestId("record-review")).toHaveCount(1);
+  await expect(reviews.getByTestId("record-review")).toContainText("D.K.guest");
+  await expect(reviews.getByTestId("record-review")).toContainText("2 tracks: 1 approved, 1 changes requested");
+  await expect(reviews.getByTestId("record-review")).toContainText("“Bass is muddy under the bridge.”");
+  await expect(g.page.getByText("Bass is muddy under the bridge.").filter({ visible: true })).toHaveCount(1);
   const gb = block(g.page, b);
   await expect(gb).toContainText("Changes requested");
   await expect(gb).toContainText("on v1");
-  await expect(gb.getByTestId("record-entry")).toContainText("“Bass is muddy under the bridge.”");
+  await expect(gb.getByTestId("record-entry")).not.toContainText("Bass is muddy");
   await expect(g.page.getByRole("button", { name: "Print or save as PDF" })).toBeVisible();
   // After a full load, each time reads in New York time (what the browser itself formats from the stored instant).
   await g.page.reload();
@@ -86,6 +92,7 @@ test("the record lists every review, withdrawn approvals kept, for the studio an
   await expect(g.page.getByRole("heading", { level: 1, name: /approval record$/ })).toBeVisible();
   await expect(g.page.getByText(/^Printed /)).toBeVisible();
   await expect(g.page.getByRole("cell", { name: /Approved, withdrawn .* by D\.K\./ })).toBeVisible();
+  await expect(g.page.getByText("“Bass is muddy under the bridge.”").filter({ visible: true })).toHaveCount(1); // once in print too (#466)
   await g.page.emulateMedia({ media: "screen" });
 
   // The studio: the link under the title, the withdrawn line on A's row leading to A's block.

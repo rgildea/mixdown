@@ -31,6 +31,8 @@ import {
   shortHash,
   withdrawnLine,
   type RecordRow,
+  recordReviews,
+  reviewDecided,
   type ReviewStatusRow,
 } from "../src/lib/review-rules";
 
@@ -317,6 +319,7 @@ const rec = (r: Partial<RecordRow>): RecordRow => ({
   file_sha256: null,
   withdrawn_at: null,
   withdrawn_by: null,
+  submission_id: null,
   ...r,
 });
 
@@ -416,4 +419,34 @@ test("recordTracks: project order and numbers; tracks with no mix and no reviews
     ["Headlights", 0, 0, "review"],
     ["Overpass", 2, 1, "changes"],
   ]);
+});
+
+test("recordReviews: each review once, newest first, its tracks counted per verdict and its note once (#466)", () => {
+  const A = "aaaaaaaa-0000-4000-8000-000000000001";
+  const B = "bbbbbbbb-0000-4000-8000-000000000002";
+  const note = "Really close now.";
+  const rows = [
+    rec({ submission_id: A, track_id: S1, action: "request_changes", note, created_at: "2026-12-04T01:39:00Z" }),
+    rec({ submission_id: A, track_id: S2, action: "approve", note, created_at: "2026-12-04T01:39:00Z", withdrawn_at: "2026-12-04T02:00:00Z" }),
+    rec({ submission_id: B, display_name: "J.M.", recorder: "R.G.", created_at: "2026-12-04T03:00:00Z" }),
+    rec({ submission_id: null, display_name: "K.", created_at: "2026-11-01T00:00:00Z", action_id: "00000000-0000-4000-8000-0000000000ff" }),
+  ];
+  const out = recordReviews(rows);
+  expect(out.map((r) => r.id)).toEqual([B, A, "action:00000000-0000-4000-8000-0000000000ff"]); // newest first
+  expect(out[1]).toEqual({ id: A, at: "2026-12-04T01:39:00Z", name: "J.M.", recorder: null, approved: 1, changes: 1, note });
+  expect(out[0]).toMatchObject({ name: "J.M.", recorder: "R.G.", approved: 1, changes: 0, note: null });
+  expect(out[2]).toMatchObject({ name: "K.", approved: 1, changes: 0 });
+  expect(recordReviews([])).toEqual([]);
+  // The same track twice in one review counts once.
+  expect(recordReviews([rec({ submission_id: A }), rec({ submission_id: A })])[0]).toMatchObject({ approved: 1 });
+  // A guest who can't see the note: none.
+  expect(recordReviews([rec({ submission_id: A })])[0].note).toBeNull();
+});
+
+test("reviewDecided: the tracks and what the review decided", () => {
+  expect(reviewDecided({ approved: 2, changes: 2 })).toBe("4 tracks: 2 approved, 2 changes requested");
+  expect(reviewDecided({ approved: 3, changes: 0 })).toBe("3 tracks: 3 approved");
+  expect(reviewDecided({ approved: 0, changes: 2 })).toBe("2 tracks: 2 changes requested");
+  expect(reviewDecided({ approved: 1, changes: 0 })).toBe("Approved");
+  expect(reviewDecided({ approved: 0, changes: 1 })).toBe("Changes requested");
 });

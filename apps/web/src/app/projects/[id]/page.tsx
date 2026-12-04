@@ -225,6 +225,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   // A single has no sheet: its status and change requests go above the player, its actions into the player (mockup A).
   const singleStatus = !album && track ? (statusOf.get(track.id) ?? trackStatus(undefined)) : null;
   const singleRequests = !album && track ? (requestsOf.get(track.id) ?? []) : [];
+  // A single whose title is the project's shows it once (#466).
+  const singleTitled = !album && !!track && track.title === project.title;
 
   return (
     <main className="flex flex-col gap-6">
@@ -245,7 +247,13 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
               <p className="text-sm text-subtle">
                 <span>{[project.artist, trackCount(tracks.length)].filter(Boolean).join(" · ")}</span>
                 {approved && <span className="text-foreground"> · {approved}</span>}
+                {singleTitled && singleStatus && singleStatus.kind !== "none" && (
+                  <span className="ml-2 inline-flex flex-wrap items-center gap-1.5 align-middle" data-testid="track-status">
+                    <StatusCell status={singleStatus} />
+                  </span>
+                )}
               </p>
+              {singleTitled && track && withdrawnOf(track)}
               <div className="flex flex-wrap items-baseline gap-x-3 text-sm text-subtle">
                 {clientName && (
                   <span>
@@ -270,7 +278,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             </div>
           </div>
 
-          {track && (album || track.title !== project.title || (singleStatus && singleStatus.kind !== "none")) && (
+          {/* A single named like its project has no heading row (#466): its status is on the meta line, Rename in its ⋯. */}
+          {track && (album || !singleTitled) && (
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <div className="min-w-0 text-heading font-semibold">
                 <TrackTitle
@@ -334,7 +343,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
               commenter={await getCommenter(user)}
               postVariant="secondary"
               between={sheet}
-              actions={album ? undefined : <TrackActionsBar projectId={project.id} trackId={track.id} title={track.title} {...actionsFor(track)} />}
+              actions={album ? undefined : <TrackActionsBar projectId={project.id} trackId={track.id} title={track.title} {...actionsFor(track)} rename={singleTitled} />}
               startMs={startAt(at)} // `?t=81` opens at 1:21: times in a change request link here (#93)
               nowPlaying={{ title: track.title, artist: project.artist || project.title, album: project.title }}
               tracks={album ? { prev: trackLink(near.prev), next: trackLink(near.next) } : undefined}
