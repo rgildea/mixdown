@@ -335,7 +335,12 @@ Where a control goes is decided by how often it's used, not by when it was added
   `Card` (link in a read-only mono `Input`, secondary Copy link, `danger-link` Revoke).
 - **Share redeem** (`/s/[token]`): the link pages' header (below), then centered `text-title`, one `muted` line, a `lg`
   primary "Listen". The not-available pages use the same layout.
-- **Review** (`/review/[projectId]`, and its approval record): the link pages' header, title, the project's artist (never the client), the mix `Card` (version switcher with 2+ versions and Match loudness where it applies, a primary "Post comment"), the Comments `Card`.
+- **Review** (`/review/[projectId]`, and its approval record): the link pages' header, title, then one meta line: the
+  project's artist (never the client), the track count and, once a track has a mix, an "Approval record" link (#465).
+  The mix `Card` (version switcher with 2+ versions and Match loudness where it applies, a primary "Post comment"), the
+  track sheet and Your review, then one muted line "Want to hear when there's a new version? Email me": Email me opens
+  the address field and its Email me button in place, with Cancel (#465; once on, the card with Change and Turn off),
+  then the Comments `Card`.
 - **Link pages' header** (`ReviewHeader`, #83): a signed-in engineer gets `SiteHeader`; a client (or no session) gets
   the `Wordmark` alone, not a link, with the same rule under it: no email, no Sign out. A studio member of the project
   also gets `ClientPreviewLine` ("Client preview", sunken bar, accent "Back to project") on the review and record pages.
