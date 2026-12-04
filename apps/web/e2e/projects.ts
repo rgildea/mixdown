@@ -11,6 +11,13 @@ export const trackIdOf = (url: string) => new URL(url).searchParams.get("track")
 /** The project page's path (no track selected) for a TRACK_URL. */
 export const projectPathOf = (url: string) => new URL(url).pathname;
 
+/** Opens an item of the project page's ⋯ menu (#462): Edit details…, Approval record, Record client review…, Archive
+ * project… or Delete project…. */
+export async function projectMenu(page: Page, item: string) {
+  await page.getByRole("button", { name: "Project actions" }).click();
+  await page.getByRole("menuitem", { name: item, exact: true }).click();
+}
+
 /** New project from the form, without a first track; returns the project page's path. */
 export async function newProject(page: Page, title: string, opts: { artist?: string; client?: string } = {}) {
   await page.goto("/projects/new");
