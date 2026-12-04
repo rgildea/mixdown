@@ -157,7 +157,7 @@ function card({ studio, phone, pop }) {
   <div><p class="title">Night drive</p><p class="small">Shared by R.G.</p></div>
   <p class="tt"><span class="n">01</span>Headlights</p>
   <script>document.currentScript.insertAdjacentHTML("afterend", card({ studio: false, pop: true }))</script>
-  <p class="caption" style="margin-top:150px">The client's card gets the Stats button on the same details line, and the meter bridge (recommended in the ADR: clients see #191 too). No file name and no Upload, as today. Nothing in the panel says "you" or "your", so one text serves both.</p>
+  <p class="caption" style="margin-top:150px">The client's card gets the Stats button on the same details line, and the meter bridge (decided 2026-12-04: clients see #191 too). No file name and no Upload, as today. Nothing in the panel says "you" or "your", so one text serves both.</p>
 </div>
 
 <div class="frame phone" data-shot="190-client-phone">
@@ -201,7 +201,7 @@ function card({ studio, phone, pop }) {
   </div>
   <div class="caption" style="display:flex;flex-direction:column;gap:8px">
     <span><b>What changes in the #310 panel:</b> the PEAK column becomes TRUE PEAK (dBTP), the ceiling is −1 dBTP, and the footnote names true peak.</span>
-    <span><b>Older versions</b> (no true peak, recommended option A in the ADR): the version's sample peak stands in, marked with an asterisk and a footnote, so matching keeps working on existing tracks without a backfill. With option B (no stand-in) the panel would instead show today's "matching is off: v1 wasn't measured" note.</span>
+    <span><b>Older versions</b> (no true peak, option A, decided 2026-12-04): the version's sample peak stands in, marked with an asterisk and a footnote, so matching keeps working on existing tracks without a backfill.</span>
     <span>Same panel for the studio and clients, as today.</span>
   </div>
   </div>
