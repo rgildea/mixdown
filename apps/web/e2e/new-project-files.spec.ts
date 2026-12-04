@@ -3,6 +3,7 @@ import { signIn } from "./mailpit";
 import { wav } from "./share";
 import { TRACK_URL } from "./projects";
 import { DEV } from "./users";
+import { pickedUp } from "./reorder";
 
 // Drop files to start a project (#328, mockup A): one track per file, titled from the file name, in file-name order,
 // reorderable, then uploaded in the project's rows (#351) with a Try again per file. Title rules' edge cases: unit/track-file-rules.
@@ -78,7 +79,7 @@ test("several files: reorder and rename, create, they upload; a failed file retr
   await page.getByRole("button", { name: "Move Long way round" }).focus();
   const said = (text: string) => expect(page.getByText(text, { exact: true })).toBeAttached();
   await page.keyboard.press("Space");
-  await said("Long way round: 03 of 03."); // lifted and measured: an arrow before that is ignored
+  await pickedUp(page, "Long way round: 03 of 03."); // an arrow before that is ignored
   await page.keyboard.press("ArrowUp");
   await said("Long way round: 02 of 03.");
   await page.keyboard.press("ArrowUp");

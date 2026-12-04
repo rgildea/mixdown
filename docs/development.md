@@ -309,9 +309,11 @@ Run from the repo root.
 - npm packages and Playwright's Chromium are cached (keyed on `package-lock.json`). Supabase's Docker
   images are pulled each run: caching them was measured slower than pulling (PR #126). A full run took ~4 minutes on
   the public repo's 4-core runners (~9 on the 2-core runners while it was private, 2026-11-25 to 2026-12-01).
-- When a step fails, the Playwright HTML report and test results are uploaded as the `playwright-report`
-  artifact on the run (Actions → the run → Artifacts). Open it with `npx playwright show-report <folder>`.
-  A test that fails once is retried, and the retry records a trace.
+- When a step fails, or an E2E test is flaky (fails, then passes on its retry, which leaves the run green), the
+  Playwright HTML report and test results are uploaded as the `playwright-report-<attempt>` artifact on the run
+  (Actions → the run → Artifacts; a flaky run also gets a "Flaky E2E" warning). Open it with
+  `npx playwright show-report <folder>`. A failed attempt saves a screenshot of the page; the retry records a trace
+  (#421).
 - E2E runs against the production build from the step before (`next start`; `next dev` compiles each route on its
   first visit, which made E2E about twice as slow). Locally it's still `next dev`; `E2E_SERVER=start` after
   `npm run build` runs it the CI way (the workflow sets it on the E2E step; `CI` alone doesn't switch). The env file is copied before the build, since `NEXT_PUBLIC_*` is inlined then.

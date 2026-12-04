@@ -4,6 +4,7 @@ import { projectMenu } from "./projects";
 import { clientPage, engineerShares } from "./share";
 import { adminProjectTracks, adminSql, captureAction, expectOriginRefused, replayAction } from "./tamper";
 import { DEV2 } from "./users";
+import { pickedUp } from "./reorder";
 
 // Reorder the tracks of a project (#261, ADR 0016): a drag handle on every row (no mode) lifts the row and leaves an
 // empty slot; a drop saves the whole order at once, the numbers follow, and Undo puts it back. The keyboard picks up with Space, moves with the arrows and drops
@@ -15,11 +16,10 @@ const order = (page: Page) =>
   sheet(page)
     .locator("tbody > tr")
     .evaluateAll((rows) => rows.map((r) => r.getAttribute("aria-label")).filter((l) => l && !l.startsWith("Change requests on ")));
-/** Space has picked a row up: wait until it's lifted and measured (an arrow pressed before that is ignored). */
+/** Space has picked a row up: wait until it's lifted and the arrows work (an arrow pressed before that is ignored). */
 async function lifted(page: Page, text: string) {
-  await expect(page.getByText(text, { exact: true })).toBeAttached();
   await expect(page.locator("[data-lifted]")).toHaveCount(1);
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await pickedUp(page, text);
 }
 /** Holds back (or with `abort`, fails) every Server Action call `page` makes until `unrouteAll`. */
 const onActions = (page: Page, act: "hold" | "abort") =>
