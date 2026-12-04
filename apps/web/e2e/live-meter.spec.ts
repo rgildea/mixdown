@@ -16,7 +16,7 @@ const readout = (page: Page, part: "peak" | "short" | "momentary") =>
 test("one version: the meter reads the playing sine's true peak and loudness, and rests at a dash before play", async ({ page }) => {
   await trackWith(page, [{ name: "only.wav", dbfs: -6 }]);
   for (const part of ["peak", "short", "momentary"] as const) await expect(meter(page).locator(`[data-readout="${part}"]:visible`)).toHaveText("—");
-  const widths = () => Promise.all([page.getByTestId("waveform").boundingBox(), meter(page).boundingBox()]).then((b) => b.map((x) => x?.width));
+  const widths = () => Promise.all([versionRegion(page).getByTestId("waveform").boundingBox(), meter(page).boundingBox()]).then((b) => b.map((x) => x?.width));
   const before = await widths();
   await play(page);
   // A stereo 1 kHz sine: its true peak is its sample peak (±0.1) and it reads about its level in LUFS (BS.1770).
