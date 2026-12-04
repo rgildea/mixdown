@@ -5,7 +5,7 @@ import { checkVersionEmail, senderName, VERSION_EMAIL_FULL, VERSION_EMAIL_MAX } 
 import { setVersionEmail } from "@/app/review-actions";
 
 // New-version emails on the review link (#262, ADR 0014 point 10, approved mockups 262-a-optin, 262-a-on, 262-b-sent,
-// 262-phone). A: a card under the review, always there for a client. B: a prompt after a review is sent, only while this
+// 262-phone). A: under the review, always there for a client: one line until Email me opens the field (#465); a card once on. B: a prompt after a review is sent, only while this
 // client has no address and the project is under its cap. Both save through the `setVersionEmail` Server Action, which refreshes the page (ADR 0022, #413): the address and
 // the project's cap come back as props.
 
@@ -19,12 +19,14 @@ function EmailForm({
   projectId,
   initial = "",
   label,
+  autoFocus,
   onSaved,
   onCancel,
 }: {
   projectId: string;
   initial?: string;
   label: string;
+  autoFocus?: boolean;
   onSaved?: () => void;
   onCancel?: () => void;
 }) {
@@ -54,6 +56,7 @@ function EmailForm({
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <Input
           id={id}
+          autoFocus={autoFocus}
           type="email"
           autoComplete="email"
           inputMode="email"
@@ -92,6 +95,7 @@ export function VersionEmailCard({
   state: VersionEmailState;
 }) {
   const [editing, setEditing] = useState(false);
+  const [opening, setOpening] = useState(false);
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const sender = senderName(studio);
@@ -132,25 +136,44 @@ export function VersionEmailCard({
     );
   }
 
+  // Not opted in (#465, mockup 398 client-review-B): one line, and Email me opens today's field in its place.
+  if (!opening && !editing) {
+    return (
+      <section aria-label="New-version emails" className="text-sm text-subtle">
+        {state.atCap ? (
+          <p>{VERSION_EMAIL_FULL}</p>
+        ) : (
+          <p>
+            Want to hear when there&apos;s a new version?{" "}
+            <Button variant="link" size="sm" onClick={() => setOpening(true)}>
+              Email me
+            </Button>
+          </p>
+        )}
+      </section>
+    );
+  }
+
   return (
-    <section aria-label="New-version emails" className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4">
-      <div>
-        <h2 className="font-semibold">Get an email when there&apos;s a new version</h2>
-        <p className="text-sm text-subtle">
-          {state.atCap && !state.email
-            ? VERSION_EMAIL_FULL
-            : `Optional. ${Sender} sees this address, and you can turn it off here or from any email.`}
-        </p>
-      </div>
-      {(!state.atCap || state.email) && (
-        <EmailForm
-          projectId={projectId}
-          initial={editing ? (state.email ?? "") : ""}
-          label="Email for new versions"
-          onSaved={() => setEditing(false)}
-          onCancel={editing ? () => setEditing(false) : undefined}
-        />
-      )}
+    <section aria-label="New-version emails" className="flex flex-col gap-2">
+      <p className="text-sm text-subtle">
+        {editing ? "Change the address for new versions." : "Want to hear when there’s a new version?"} {Sender} sees
+        this address, and you can turn it off here or from any email.
+      </p>
+      <EmailForm
+        projectId={projectId}
+        initial={editing ? (state.email ?? "") : ""}
+        label="Email for new versions"
+        autoFocus
+        onSaved={() => {
+          setEditing(false);
+          setOpening(false);
+        }}
+        onCancel={() => {
+          setEditing(false);
+          setOpening(false);
+        }}
+      />
     </section>
   );
 }

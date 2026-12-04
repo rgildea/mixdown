@@ -42,11 +42,12 @@ test("a client who opts in gets one email with their review link, and the mail a
   const email = `jm-${stamp}@example.test`;
   const { trackUrl, projectUrl, projectId, sharePath } = await engineerShares(page, title);
 
-  // A: the card under the review, for a client who only listens.
+  // A: one line under the review, for a client who only listens (#465); Email me opens the field.
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
-  await expect(optIn(client)).toContainText("Get an email when there's a new version");
+  await expect(optIn(client)).toContainText("Want to hear when there's a new version? Email me");
+  await optIn(client).getByRole("button", { name: "Email me" }).click(); // opens the field (#465)
   await optIn(client).getByLabel("Email for new versions").fill("not an address");
   await optIn(client).getByRole("button", { name: "Email me" }).click();
   await expect(optIn(client)).toContainText("Enter an email address like name@example.com.");
@@ -134,9 +135,10 @@ test("B asks after a review; the studio removes the address; the unsubscribe pag
   await expect(list).toContainText("No client has asked for new-version emails yet.");
   expect(addressOf(projectId)).toBe("");
   await client.reload();
-  await expect(optIn(client)).toContainText("Get an email when there's a new version");
+  await expect(optIn(client)).toContainText("Want to hear when there's a new version? Email me");
 
   // Opted in again, then off with the unsubscribe page's button.
+  await optIn(client).getByRole("button", { name: "Email me" }).click(); // opens the field (#465)
   await optIn(client).getByLabel("Email for new versions").fill(email);
   await optIn(client).getByRole("button", { name: "Email me" }).click();
   await expect(optIn(client)).toContainText(`At ${email}.`);
@@ -149,10 +151,11 @@ test("B asks after a review; the studio removes the address; the unsubscribe pag
   // Turn off on the card: opt in once more, then Turn off.
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
+  await optIn(client).getByRole("button", { name: "Email me" }).click(); // opens the field (#465)
   await optIn(client).getByLabel("Email for new versions").fill(email);
   await optIn(client).getByRole("button", { name: "Email me" }).click();
   await optIn(client).getByRole("button", { name: "Turn off" }).click();
-  await expect(optIn(client)).toContainText("Get an email when there's a new version");
+  await expect(optIn(client)).toContainText("Want to hear when there's a new version? Email me");
   expect(addressOf(projectId)).toBe("");
   await ctx.close();
 });

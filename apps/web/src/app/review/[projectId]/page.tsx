@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
@@ -58,6 +59,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   );
   const track = open === -1 ? null : tracks[open];
   const album = tracks.length > 1;
+  const hasRecord = tracks.some((t) => t.current_version_id);
   // The player's Previous / Next (#105): the nearest tracks with a mix, on an album.
   const near = neighbourTracks(tracks.map((t) => ({ playable: t.versions.length > 0 })), open);
   const trackLink = (i: number | null) => (i === null ? null : { title: tracks[i].title, href: `/review/${project.id}?track=${tracks[i].id}` });
@@ -131,9 +133,23 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
             </p>
           )}
           <h1 className="text-title font-semibold">{project.title}</h1>
-          {/* The project's artist (ADR 0017). Never the studio's client name. */}
-          {(project.artist || album) && (
-            <p className="text-sm text-subtle">{[project.artist, album && trackCount(tracks.length)].filter(Boolean).join(" · ")}</p>
+          {/* The project's artist (ADR 0017), never the studio's client name; then the Approval record once there's a mix to
+              review (mockup 398 client-review-B, #465). */}
+          {(project.artist || album || hasRecord) && (
+            <p className="text-sm text-subtle">
+              {[project.artist, album && trackCount(tracks.length)].filter(Boolean).join(" · ")}
+              {hasRecord && (
+                <>
+                  {(project.artist || album) && " · "}
+                  <Link
+                    href={`/review/${project.id}/record`}
+                    className="text-foreground underline decoration-line-active underline-offset-4 hover:decoration-foreground"
+                  >
+                    Approval record
+                  </Link>
+                </>
+              )}
+            </p>
           )}
         </div>
 
