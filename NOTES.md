@@ -2670,3 +2670,6 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
 - **Kickoff:** Sprint 11 Listening, due Tue Dec 8, epic #472 (goal and order). Four heavy items: one mockup pass
   (#226 + #405, #242, #466), ADR 0010 amendment for #190, spikes #441 and #469. Road: Sprint 12 Delivery, Sprint 13
   review features (#428, #139, #141, #432), then the private beta.
+- **Missed (Claude):** on this PR I read Actions runs that started about 5 minutes late as "session events don't
+  start CI" and asked RG twice to toggle draft/ready; he never did, and the delayed runs came anyway. Habit 7 and
+  AGENTS.md now say to wait about 10 minutes before calling a run missing.

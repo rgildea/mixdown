@@ -27,7 +27,8 @@ know: read `node_modules/next/dist/docs/` before an API you're unsure of). Comma
   commit) and `npm run build`, plus `db:test` / `test:e2e` when the change touches what they cover. Say plainly what
   you did not verify. CI runs all of these on every ready PR and push to `main`; red CI means not done.
 - Open a PR as a **draft**; mark it ready once the work is done and `check` / `build` pass locally (#341). Drafts get
-  no CI or Claude review; each push to a ready PR reruns both, so batch fixes into one push.
+  no CI or Claude review; each push to a ready PR reruns both (runs can start minutes late: check they did), so batch
+  fixes into one push.
 - Watch your PR until Ryan merges it. Fix red CI and every high and medium Claude review finding you've confirmed is
   real and in scope without asking, in one push (one that needs an ADR still stops for Ryan; out of scope: suggest a
   `later` issue). For each low finding, and each high or medium one you judged not real, tell Ryan in your chat
