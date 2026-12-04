@@ -200,7 +200,10 @@ export class LoudnessMeter {
   shortTermMax(): number | null {
     const st = this.shortTerm();
     if (st.length === 0) return null;
-    const lufs = toLufs(Math.max(...st));
+    // A loop, not Math.max(...st): one window per 100 ms is over 65,536 arguments past ~1 h 49 min, which Safari refuses.
+    let top = 0;
+    for (const e of st) if (e > top) top = e;
+    const lufs = toLufs(top);
     return lufs > LOUDNESS_MIN ? roundLoudness(lufs) : null;
   }
 
@@ -404,6 +407,8 @@ export type StatsInput = {
   short_term_max_lufs: number | null;
   loudness_range_lu: number | null;
   dr: number | null;
+  /** The version's length: tells "Too short" from "Silent" (a long file whose loudness never passes the −70 LUFS gate). */
+  duration_ms?: number | null;
 };
 
 /** In tenths, so 0.1-step inputs give exact 0.1-step differences. */
@@ -437,7 +442,9 @@ export type StatGroup = { title: "Loudness" | "Peaks" | "Dynamics"; rows: StatRo
  * minus sign, DR written DR8. Null when the version was never measured (no sample peak: a file the browser couldn't
  * scan). A silent version says "Silent" on every row; one uploaded before #190 (a sample peak but no true peak) keeps
  * every label and says "Not measured" on the new rows (`older`); a version too short for a figure says "Too short"
- * (LUFS-S max, LRA and PSR need 3 s, DR 6 s, LUFS-I 400 ms).
+ * (LUFS-S max, LRA and PSR need 3 s, DR 6 s, LUFS-I 400 ms). A figure missing from a version long enough for it is
+ * "Silent": its loudness never passed the −70 LUFS gate (room tone), as `matchGains` counts it too. Without a known
+ * length, "Too short".
  */
 export function masteringStats(v: StatsInput): { groups: StatGroup[]; older: boolean } | null {
   const sample = v.sample_peak_dbfs;
@@ -445,9 +452,18 @@ export function masteringStats(v: StatsInput): { groups: StatGroup[]; older: boo
   const silent = sample <= PEAK_DBFS_MIN;
   const older = !silent && v.true_peak_dbtp === null;
   const { plr, psr } = peakRatios(v.true_peak_dbtp, v.integrated_lufs, v.short_term_max_lufs);
-  /** A new (#190) figure: its value, or why there's none. */
-  const shown = (n: number | null, show: (n: number) => string, isNew = true) =>
-    silent ? "Silent" : n !== null ? show(n) : older && isNew ? "Not measured" : "Too short";
+  const length = v.duration_ms ?? null;
+  /** A figure: its value, or why there's none. `needsMs` is the least audio it can be measured on. */
+  const shown = (n: number | null, show: (n: number) => string, needsMs: number, isNew = true) =>
+    silent
+      ? "Silent"
+      : n !== null
+        ? show(n)
+        : older && isNew
+          ? "Not measured"
+          : length !== null && length >= needsMs
+            ? "Silent"
+            : "Too short";
   const tp = v.true_peak_dbtp;
   return {
     older,
@@ -455,24 +471,24 @@ export function masteringStats(v: StatsInput): { groups: StatGroup[]; older: boo
       {
         title: "Loudness",
         rows: [
-          { key: "integrated", label: "Integrated", measure: "LUFS-I", value: shown(v.integrated_lufs, (n) => `${formatLevel(n)} LUFS`, false) },
-          { key: "short-term-max", label: "Short-term max", measure: "LUFS-S", value: shown(v.short_term_max_lufs, (n) => `${formatLevel(n)} LUFS`) },
-          { key: "loudness-range", label: "Loudness range", measure: "LRA", value: shown(v.loudness_range_lu, (n) => `${formatLevel(n)} LU`) },
+          { key: "integrated", label: "Integrated", measure: "LUFS-I", value: shown(v.integrated_lufs, (n) => `${formatLevel(n)} LUFS`, 400, false) },
+          { key: "short-term-max", label: "Short-term max", measure: "LUFS-S", value: shown(v.short_term_max_lufs, (n) => `${formatLevel(n)} LUFS`, 3000) },
+          { key: "loudness-range", label: "Loudness range", measure: "LRA", value: shown(v.loudness_range_lu, (n) => `${formatLevel(n)} LU`, 3000) },
         ],
       },
       {
         title: "Peaks",
         rows: [
-          { key: "true-peak", label: "True peak", value: shown(tp, (n) => `${formatLevel(n)} dBTP`), over: !silent && tp !== null && tp > 0 },
+          { key: "true-peak", label: "True peak", value: shown(tp, (n) => `${formatLevel(n)} dBTP`, 0), over: !silent && tp !== null && tp > 0 },
           { key: "sample-peak", label: "Sample peak", value: silent ? "Silent" : `${formatLevel(sample)} dBFS`, over: !silent && sample > 0 },
         ],
       },
       {
         title: "Dynamics",
         rows: [
-          { key: "plr", label: "Peak to loudness", measure: "PLR", value: shown(plr, (n) => `${formatLevel(n)} dB`) },
-          { key: "psr", label: "Peak to short-term", measure: "PSR", value: shown(psr, (n) => `${formatLevel(n)} dB`) },
-          { key: "dr", label: "Dynamic range", measure: "DR", value: shown(v.dr, (n) => `DR${n}`.replace("-", "−")) },
+          { key: "plr", label: "Peak to loudness", measure: "PLR", value: shown(plr, (n) => `${formatLevel(n)} dB`, 400) },
+          { key: "psr", label: "Peak to short-term", measure: "PSR", value: shown(psr, (n) => `${formatLevel(n)} dB`, 3000) },
+          { key: "dr", label: "Dynamic range", measure: "DR", value: shown(v.dr, (n) => `DR${n}`.replace("-", "−"), 6000) },
         ],
       },
     ],

@@ -31,6 +31,18 @@ function loudness(signal: Float32Array, rate = 48000): LoudnessMeter {
 }
 
 test.describe("short-term max and loudness range (EBU Tech 3341, 3342)", () => {
+  test("LUFS-S max of a very long file (over 65,536 short-term windows) doesn't throw", () => {
+    // 2 h: 72,000 windows of 100 ms, a quiet tone with a louder last 3 s. A 4 kHz rate keeps it quick (the K-weighting
+    // shelf, at ~1.7 kHz, needs a Nyquist above it).
+    const rate = 4000;
+    const x = tone(rate, 7200, 0.01, 400);
+    x.set(tone(rate, 3, 0.5, 400), x.length - 3 * rate);
+    const m = new LoudnessMeter(rate, 1, x.length, 100);
+    for (let f = 0; f < x.length; f += 65536) m.push(x.subarray(f, f + 65536), f);
+    expect(m.shortTermMax()).not.toBeNull();
+    expect(m.loudnessRange()).not.toBeNull();
+  });
+
   // A 1 kHz sine at −20 dBFS in both channels is −20 LUFS (BS.1770's own check), so its every 3 s window is too.
   const amp20 = Math.pow(10, -20 / 20);
   const amp30 = Math.pow(10, -30 / 20);
@@ -267,6 +279,17 @@ test.describe("masteringStats: what the panel says (approved mockup's cases)", (
       psr: "Too short",
       dr: "Too short",
     });
+  });
+
+  test("a long version whose loudness never passes the −70 LUFS gate (room tone) says Silent, not Too short", () => {
+    const quiet = { integrated_lufs: null, short_term_max_lufs: null, loudness_range_lu: null, true_peak_dbtp: -58, sample_peak_dbfs: -60, dr: 22 };
+    const v = values({ ...quiet, duration_ms: 180_000 });
+    expect(v).toMatchObject({ integrated: "Silent", "short-term-max": "Silent", "loudness-range": "Silent", plr: "Silent", psr: "Silent", dr: "DR22" });
+    expect(v["true-peak"]).toBe("−58.0 dBTP");
+    // Long enough for LUFS-I but not for the 3 s figures.
+    expect(values({ ...quiet, dr: null, duration_ms: 2000 })).toMatchObject({ integrated: "Silent", "short-term-max": "Too short", psr: "Too short", dr: "Too short" });
+    // Length unknown: Too short, as before.
+    expect(values(quiet).integrated).toBe("Too short");
   });
 
   test("silence says Silent on every row", () => {

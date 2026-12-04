@@ -805,6 +805,7 @@ function VersionStats({ version }: { version: Version }) {
     short_term_max_lufs: version.short_term_max_lufs ?? null,
     loudness_range_lu: version.loudness_range_lu ?? null,
     dr: version.dr ?? null,
+    duration_ms: version.duration_ms,
   });
   return (
     <div className="flex flex-col gap-2" data-testid="loudness-stats">
