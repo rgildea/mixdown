@@ -83,7 +83,7 @@ loses scope, not days. **Why:** six earlier attempts stalled on infrastructure a
 
 ## 10. Write it down where the next session will read it
 Sessions start with no memory, so the repo is the memory: one home per fact (#408), `AGENTS.md` short with detail in
-`docs/`, a `NOTES.md` entry per session (asked, got wrong, decided), and a check-in per sprint. A rule that changes
+`docs/`, a note per story in `notes/` (asked, got wrong, decided), and a summary per sprint. A rule that changes
 updates its doc in the same PR.
 
 ## 11. Fix the process at the miss, once
