@@ -2628,3 +2628,10 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
   sessions read the checklist (`docs/plan.md`).
 - **Missed (Claude):** the "Supabase Free plan pauses after 7 days" gotcha was stale (`mixdown-dev` is on Pro);
   dropped rather than moved.
+
+## #399 Spike: full-width layout (Sprint 10, 2026-12-04)
+- **Asked:** RG said yes to #399; the audit (#398) left where the Comments card sits to this spike.
+- **Done:** `docs/specs/399-full-width/`: today's 960 px column, A (two panes, 1280 px cap) and B (two panes, full
+  width) side by side at 1280, 1440 and 1920 px in both themes, plus phone, on top of the audit's accepted changes.
+  Recommended A: comments beside the player, pages about a third shorter, one layout from 1280 px up.
+- **Open for RG:** the four decisions at the top of the spike doc.
