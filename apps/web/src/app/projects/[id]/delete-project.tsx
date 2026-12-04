@@ -63,7 +63,7 @@ export function DeleteProject({
           <p className="text-sm text-subtle">
             {tracks === 0
               ? "Deletes the project. It has no tracks."
-              : `Deletes ${tracks === 1 ? "its song" : `all ${tracks} songs`}, with every version, comment and share link. This can't be undone.`}
+              : `Deletes ${tracks === 1 ? "its track" : `all ${tracks} tracks`}, with every version, comment and share link. This can't be undone.`}
           </p>
         </div>
         <Button variant="danger" onClick={open}>
@@ -89,7 +89,7 @@ export function DeleteProject({
           <h2 id={ids.title} className="text-heading font-semibold">
             Delete {title}?
           </h2>
-          <p className="text-muted">This deletes the project and every song in it, for you and your client. It can&apos;t be undone.</p>
+          <p className="text-muted">This deletes the project and every track in it, for you and your client. It can&apos;t be undone.</p>
           <ul className="flex flex-col rounded-control border border-line text-sm" data-testid="delete-counts">
             <li className="flex justify-between gap-4 px-3 py-2.5">
               <span>{plural(tracks, "track")}</span>

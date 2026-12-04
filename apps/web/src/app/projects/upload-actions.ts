@@ -115,7 +115,7 @@ export async function createUploadUrl(input: {
   if (copy ? !isCopyFile(input.playback) : input.playback != null) return fail("Invalid upload.");
 
   const track = await uploadableTrack(input.trackId);
-  if (!track) return fail("Song not found.");
+  if (!track) return fail("Track not found.");
 
   // The number is claimed here, in the key, and confirmed when the upload finishes (the insert trigger takes the
   // track's counter and refuses any other number, deciding between two uploads that claimed the same one).
@@ -156,7 +156,7 @@ export async function finishUpload(input: {
   if (needsPlaybackCopy(check.contentType) ? !isCopyFinish(copy) : input.playback != null) return fail("Invalid upload.");
 
   const track = await uploadableTrack(input.trackId);
-  if (!track) return fail("Song not found.");
+  if (!track) return fail("Track not found.");
 
   // Only accept keys we could have issued for this track (no registering arbitrary objects), and only
   // the track's next number or an earlier one (a retried finish, or a lost race: both handled below).
@@ -244,7 +244,7 @@ export async function finishUpload(input: {
     if (saved) return { ok: true };
     // Lost the race. "Try again" starts over with a fresh number; this object is an orphan
     // (cleanup: Later list), like any abandoned upload.
-    return failRestart(`Another version of this song was saved as v${n} at the same time. Try again to upload this one as the next version.`);
+    return failRestart(`Another version of this track was saved as v${n} at the same time. Try again to upload this one as the next version.`);
   }
   if (error) {
     console.error("finishUpload:", error.code, error.message);

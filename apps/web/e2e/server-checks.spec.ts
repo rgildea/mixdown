@@ -26,7 +26,7 @@ test("can't get an upload URL for another workspace's track", async ({ page }) =
   const foreign = await adminCreateTrack(DEV2, `dev2 track ${Date.now()}`);
   await tamperAction(page, isCreateUploadUrl, (a) => ({ ...a, trackId: foreign.id }));
   await submitNewTrack(page);
-  await expect(page.getByText("Song not found.")).toBeVisible();
+  await expect(page.getByText("Track not found.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0); // not retryable
 });
 

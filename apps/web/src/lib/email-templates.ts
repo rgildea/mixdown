@@ -143,7 +143,7 @@ const WORDMARK = `${bar(7, L.fg)}${bar(16, L.fg)}${bar(11, L.primary)}${bar(5, L
 
 /** Renders the "client commented" email for one group. `pageUrl` is the track on its project page (sign-in needed, #246, #417). */
 export function renderClientCommentEmail(group: Pick<EmailGroup, "track_title" | "studio" | "comments">, pageUrl: string): RenderedEmail {
-  const track = group.track_title ?? "Your song";
+  const track = group.track_title ?? "Your track";
   const studio = group.studio ?? "your studio";
   const comments = group.comments.toSorted(emailOrder);
   const one = comments.length === 1;
@@ -152,7 +152,7 @@ export function renderClientCommentEmail(group: Pick<EmailGroup, "track_title" |
   const from = one ? null : `From ${joinNames(group.comments.toSorted((a, b) => a.created_at.localeCompare(b.created_at)).map((c) => c.author_name))}`;
   const footer = [
     `You're getting this because you're a member of ${studio} on Mixdown.`,
-    "Email settings are coming. Until then, every client comment is emailed, at most once per 10 minutes per song.",
+    "Email settings are coming. Until then, every client comment is emailed, at most once per 10 minutes per track.",
   ];
   const signIn = "You'll be asked to sign in. Reply in Mixdown; replies to this email aren't read.";
 

@@ -235,14 +235,27 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
 
+      # The browser comes from the cache above (or a download on a miss), but its system libraries came from
+      # `playwright install-deps`, which ALSO installs fonts (CJK, Unifont…) and Mesa that no test needs: 35 MB from the
+      # Ubuntu mirror, which sometimes runs at ~50 kB/s and turned 7-min runs into 17-min ones (#440). ubuntu-latest
+      # already ships every library headless Chromium needs (it has Chrome installed), so: launch Chromium once; if it
+      # starts, install nothing. Only if it can't start (a runner image that dropped a library) fall back to
+      # install-deps, with a warning on the run so the slow path is visible. A library still missing after that fails
+      # here, or at the E2E step's first launch, with Playwright's "Host system is missing dependencies" error naming it.
       - name: Install Chromium
         if: steps.changes.outputs.e2e == 'true'
         working-directory: apps/web
         run: |
-          if [[ "${{ steps.playwright.outputs.cache-hit }}" == "true" ]]; then
-            npx playwright install-deps chromium
+          if [[ "${{ steps.playwright.outputs.cache-hit }}" != "true" ]]; then
+            npx playwright install chromium
+          fi
+          launch='require("@playwright/test").chromium.launch().then((b) => b.close())'
+          if node -e "$launch"; then
+            echo "Chromium starts with the runner's own libraries: nothing to install."
           else
-            npx playwright install --with-deps chromium
+            echo "::warning title=Install Chromium::Chromium could not start with the runner's libraries; running playwright install-deps (slow when the Ubuntu mirror is, #440)."
+            npx playwright install-deps chromium
+            node -e "$launch"
           fi
 
       # Against the build from the Build step (`next start`), not `next dev`, which compiles each route on first visit.

@@ -378,5 +378,5 @@ export function unmeasuredNote({ unmeasured, silent }: { unmeasured: readonly nu
     const one = silent.length === 1;
     parts.push(`${listVersions(silent)} ${one ? "is" : "are"} silent or too short to measure.`);
   }
-  return parts.length === 0 ? null : `Loudness matching is off for this song: ${parts.join(" ")}`;
+  return parts.length === 0 ? null : `Loudness matching is off for this track: ${parts.join(" ")}`;
 }

@@ -1,6 +1,6 @@
 // Sprint 11 mockup pass (#226 + #405, #242, #466): shared helpers. Not app code, not a test: run by hand.
 // Data and setup: the design audit's (docs/specs/398-design-audit/scripts/: audio, audit-seed.spec.ts, more-comments.mjs),
-// then `node player.mjs <out>`, `node theme.mjs <out>`, `node single-record.mjs <out>` and `node compare.mjs <shots> <out>`.
+// then `node player.mjs <out>`, `node theme-single-record.mjs <out>` and `node compare.mjs <shots> <out>`.
 // Each shot is the real page (local stack, `npm run dev`) rearranged in the browser with a few injected styles that use
 // the design system's tokens: no app code changes. Paths are absolute to the cloud session that made them.
 import { chromium, devices } from "/home/user/mixdown/node_modules/playwright/index.mjs";

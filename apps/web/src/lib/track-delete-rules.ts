@@ -19,7 +19,7 @@ export function titleConfirmed(typed: string, title: string): boolean {
 /** What deleteTrack answers. `storageFailed`: the track is gone but some audio is left for the sweep (#134). */
 export type DeleteTrackResult = { ok: true; title: string; storageFailed: boolean } | { ok: false; error: string };
 
-export const NOT_ALLOWED = "You can't delete this song. It may already be deleted.";
+export const NOT_ALLOWED = "You can't delete this track. It may already be deleted.";
 
 /**
  * Maps the database delete and the R2 cleanup to the answer (database first, then R2). No row: not this user's
@@ -29,7 +29,7 @@ export function deleteTrackOutcome(
   db: { row: { title: string } | null; error: boolean },
   r2: { ok: boolean } | null,
 ): DeleteTrackResult {
-  if (db.error) return { ok: false, error: "Couldn't delete the song. Try again." };
+  if (db.error) return { ok: false, error: "Couldn't delete the track. Try again." };
   if (!db.row) return { ok: false, error: NOT_ALLOWED };
   return { ok: true, title: db.row.title, storageFailed: !r2?.ok };
 }

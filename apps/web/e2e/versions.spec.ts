@@ -99,7 +99,7 @@ test("two uploads that claim the same number: the second is told, and Try again 
     return route.fallback();
   });
   await uploadVersion(page, 2, "mine.wav", 3);
-  await expect(page.getByText("Another version of this song was saved as v2 at the same time.")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Another version of this track was saved as v2 at the same time.")).toBeVisible({ timeout: 30_000 });
   await expect(versionPanel(page).getByRole("button", { name: /^Upload v3 of / })).toBeVisible(); // the number it will get
   await versionPanel(page).getByRole("button", { name: "Try again" }).click();
   await expect(versionRegion(page)).toContainText("mine.wav", { timeout: 30_000 });
@@ -689,7 +689,7 @@ test("uploading v2 makes it current; making v1 current makes the project page an
   // or from another site (Next refuses an action whose Origin isn't the page's host).
   const args = [{ trackId, versionId: v2Id }];
   const onClientPage = postedTo(makeCurrent, client.url());
-  expect(await replayAction(client.request, onClientPage, args)).toEqual({ ok: false, error: "You can't change this song's current version." });
+  expect(await replayAction(client.request, onClientPage, args)).toEqual({ ok: false, error: "You can't change this track's current version." });
   const stranger = await browser.newContext();
   expect(await replayAction(stranger.request, onClientPage, args)).toEqual({ ok: false, error: "Your session ended. Sign in again." });
   await stranger.close();
