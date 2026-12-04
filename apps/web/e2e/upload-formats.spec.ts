@@ -31,7 +31,7 @@ for (const file of ["tone-5s.flac", "tone-5s.aac", "tone-5s.m4a"]) {
     await expect(page.getByText(`Ready to upload: ${file}`)).toBeVisible();
     await page.getByRole("button", { name: "Add track and upload" }).click();
     await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
-    await expect(page.getByRole("region", { name: "Mix" })).toContainText(file);
+    await expect(page.getByRole("region", { name: "Mix" })).toContainText(path.parse(file).name); // the name; the file is the same (#405)
     await expect(page.getByTestId("playback-tag")).toHaveText(TAG[file]);
 
     const stored = await adminVersionWaveform(trackIdOf(page.url()));

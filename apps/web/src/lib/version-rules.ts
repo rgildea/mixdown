@@ -140,3 +140,24 @@ export function versionNameError(name: string): { ok: false; error: string } | n
   if (n > VERSION_NAME_MAX) return { ok: false, error: `Keep the name to ${VERSION_NAME_MAX} characters.` };
   return null;
 }
+
+/**
+ * The player's details line (#405): a version's file name shows only when it says something its name doesn't, that is,
+ * when the name isn't the file name without its extension (what an upload names a version by default).
+ */
+export function showsFileName(filename: string | null | undefined, name: string, versionNumber: number): filename is string {
+  return typeof filename === "string" && filename !== "" && versionNameFromFile(filename, versionNumber) !== name.trim();
+}
+
+/** How many characters a cut file name keeps at its end (#405): the part that tells files apart, and the extension. */
+export const FILE_NAME_TAIL = 15;
+
+/**
+ * A file name split for a middle cut (#405): the start, which the page cuts with an ellipsis when the line is too narrow,
+ * and the last `tail` characters (code points), which always show. A name no longer than `tail` is all tail.
+ */
+export function splitFileName(filename: string, tail = FILE_NAME_TAIL): { start: string; end: string } {
+  const chars = Array.from(filename);
+  if (chars.length <= tail) return { start: "", end: filename };
+  return { start: chars.slice(0, -tail).join(""), end: chars.slice(-tail).join("") };
+}

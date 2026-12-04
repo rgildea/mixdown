@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
-import { PROJECT_URL, uploadNextVersion } from "./projects";
+import { PROJECT_URL, projectMenu, uploadNextVersion } from "./projects";
 import { clientPage, engineerShares, wav } from "./share";
 import { DEV } from "./users";
 
@@ -48,7 +48,7 @@ test("on a phone, no text field is small enough for iOS to zoom into, and Edit d
   await page.goto(projectPage);
   await expect(page).toHaveURL(PROJECT_URL);
   expect(await zoomingFields(page)).toEqual([]); // the project page: comment composer
-  await page.getByRole("button", { name: "Edit details" }).click();
+  await projectMenu(page, "Edit details…");
   const dialog = page.getByRole("dialog", { name: "Edit details" });
   await expect(dialog.getByLabel("Title")).toBeFocused();
   expect(await zoomingFields(page)).toEqual([]);
@@ -63,8 +63,8 @@ test("on a phone, no text field is small enough for iOS to zoom into, and Edit d
 
   // The other dialogs with fields. Manage versions' names and the inline rename set their own (smaller) sizes.
   const dialogs: [string, string][] = [
-    ["Record client review…", ""],
-    ["Delete project…", ""],
+    ["Project actions", "Record client review…"],
+    ["Project actions", "Delete project…"],
     [`Actions for ${title}`, "Manage versions…"],
     [`Actions for ${title}`, "Delete track…"],
   ];

@@ -56,7 +56,7 @@ test("an AIFF uploads with its lossless FLAC copy, and the engineer and the clie
   await expect(page.getByText("listeners will hear a 24-bit preview")).toHaveCount(0); // 16-bit: no line
   await page.getByRole("button", { name: "Add track and upload" }).click();
   await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
-  await expect(page.getByRole("region", { name: "Mix" })).toContainText("tone-3s.aiff");
+  await expect(page.getByRole("region", { name: "Mix" })).toContainText("tone-3s");
 
   const trackId = trackIdOf(page.url());
   const row = playbackRow(trackId);
@@ -206,7 +206,7 @@ test("deleting an AIFF version deletes its playback copy from storage too", asyn
   await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
   const trackId = trackIdOf(page.url());
   await uploadNextVersion(page, 2, { name: "mix v2.wav", mimeType: "audio/wav", buffer: wav(3) });
-  await expect(page.getByRole("region", { name: "Mix" })).toContainText("mix v2.wav", { timeout: 30_000 });
+  await expect(page.getByRole("region", { name: "Mix" })).toContainText("mix v2", { timeout: 30_000 });
   expect(await objects(trackId)).toEqual(["v1-uuid.aiff", "v1-uuid.play.flac", "v2-uuid.wav"]);
 
   // Delete v1 from Manage versions (the deleteVersion Server Action).

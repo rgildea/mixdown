@@ -32,7 +32,7 @@ async function twoVersions(page: Page, title: string) {
   await row(page, "Intro feels long").getByRole("button", { name: "Resolve" }).click();
   await expect(row(page, "Intro feels long").getByTestId("resolved-flag")).toBeVisible();
   await uploadNextVersion(page, 2, { name: "vocal up.wav", mimeType: "audio/wav", buffer: wav(6) });
-  await expect(page.getByRole("region", { name: "Mix" })).toContainText("vocal up.wav", { timeout: 30_000 });
+  await expect(page.getByRole("region", { name: "Mix" })).toContainText("vocal up", { timeout: 30_000 });
   return shared;
 }
 
@@ -79,7 +79,7 @@ test("All versions: grouped newest first; Show resolved works there; an older co
 
   // An older comment's time seeks the version in the player: it stays on v2.
   await row(page, "Bass is muddy").getByRole("button", { name: /^Seek to / }).click();
-  await expect(page.getByRole("region", { name: "Mix" })).toContainText("vocal up.wav");
+  await expect(page.getByRole("region", { name: "Mix" })).toContainText("vocal up");
   await expect(page).not.toHaveURL(/[?&]v=1\b/);
 });
 

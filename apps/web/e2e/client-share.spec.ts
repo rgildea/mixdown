@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
-import { clientPage, engineerShares, revokeProjectLink, withoutCookie } from "./share";
+import { clientPage, engineerShares, revokeProjectLink, withoutCookie, openShare } from "./share";
 import { adminActiveLinkCount, adminDeleteUser, adminGrantCount, adminProjectGrants, sessionUserId } from "./tamper";
 import { DEV2 } from "./users";
 
@@ -44,7 +44,7 @@ test("a client opens the link, clicks Listen and the mix plays, with no account"
   expect(errors).toEqual([]);
   await expect(client.getByText("The Testers")).toBeVisible(); // the project's artist (ADR 0017)
   await expect(client.getByText("C.S.")).toHaveCount(0); // never the studio's client name
-  await expect(client.getByTestId("loudness-stats")).toHaveCount(0); // engineer-only numbers (#114)
+  await expect(client.getByTestId("version-stats")).toHaveCount(0); // engineer-only numbers (#114)
   const audio = client.locator("audio");
   await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.duration), { timeout: 15_000 }).toBeCloseTo(6, 0);
   await audio.evaluate((a: HTMLAudioElement) => { a.muted = true; return a.play(); });
@@ -167,7 +167,7 @@ test("engineer Server Actions refuse an anonymous session (with a positive contr
     }
   });
   await page.goto(projectUrl);
-  const panel = page.getByRole("region", { name: "Share with client" });
+  const panel = await openShare(page);
   page.once("dialog", (d) => d.accept());
   await panel.getByRole("button", { name: "Revoke" }).click();
   await panel.getByRole("button", { name: "Create share link" }).click();
