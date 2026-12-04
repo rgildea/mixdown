@@ -2,11 +2,18 @@ import "client-only";
 import { cx } from "@/components/ui";
 import { formatGainDb, formatLevel, type Match } from "@/lib/loudness-rules";
 
-type Row = { id: string; version_number: number; name: string; integrated_lufs?: number | null; sample_peak_dbfs?: number | null };
+type Row = {
+  id: string;
+  version_number: number;
+  name: string;
+  integrated_lufs?: number | null;
+  sample_peak_dbfs?: number | null;
+  true_peak_dbtp?: number | null;
+};
 
 /**
  * What loudness matching does on this track (#310, mockup 310-a): the target and what set it, then each version's
- * LUFS-I, sample peak and gain with its reason, newest first, the one playing in amber. Everything it says comes from
+ * LUFS-I, true peak (#190; the sample peak with an asterisk on a version uploaded before it) and gain with its reason, newest first, the one playing in amber. Everything it says comes from
  * `matchGains`, so the words can't drift from the gains the player applies. Clients see it too, numbers included.
  *
  * Shown inside the readout's Popover; past 6 versions the table scrolls inside the panel.
@@ -61,8 +68,8 @@ export function LoudnessMatchPanel({
                 </abbr>
               </th>
               <th scope="col" className="border-b border-line pb-1 pl-3.5 text-right font-normal">
-                <abbr title="Sample peak, dBFS (not true peak)" className="no-underline">
-                  PEAK
+                <abbr title="True peak, dBTP (BS.1770-4)" className="no-underline">
+                  TRUE PEAK
                 </abbr>
               </th>
               <th scope="col" className="border-b border-line pb-1 pl-3.5 text-right font-normal">
@@ -86,7 +93,11 @@ export function LoudnessMatchPanel({
                     {typeof v.integrated_lufs === "number" ? formatLevel(v.integrated_lufs) : "–"}
                   </td>
                   <td className="pt-2 pl-3.5 text-right font-mono text-xs text-muted">
-                    {typeof v.sample_peak_dbfs === "number" ? formatLevel(v.sample_peak_dbfs) : "–"}
+                    {typeof v.true_peak_dbtp === "number"
+                      ? formatLevel(v.true_peak_dbtp)
+                      : typeof v.sample_peak_dbfs === "number"
+                        ? `${formatLevel(v.sample_peak_dbfs)}*`
+                        : "–"}
                   </td>
                   <td
                     className={cx("pt-2 pl-3.5 text-right font-mono text-xs font-medium whitespace-nowrap", now ? "text-accent-text" : "text-foreground")}
@@ -107,8 +118,18 @@ export function LoudnessMatchPanel({
       </div>
       <p className="border-t border-line pt-2 text-xs text-faint">
         The loudest version stays as uploaded unless a quieter one can&apos;t be raised to meet it. Boosts keep 1 dB of
-        room under 0 dBFS (sample peak, not true peak) and stop at +12 dB. Loudness is integrated, per BS.1770-4.
+        room under 0 dBTP (true peak, BS.1770-4) and stop at +12 dB.
       </p>
+      {match.standIn.length > 0 && <p className="-mt-1.5 text-xs text-faint" data-testid="match-stand-in">{standInNote(match.standIn)}</p>}
     </div>
   );
+}
+
+/** "* v1 was uploaded before true peak was measured: its sample peak (dBFS) stands in." (#190, ADR 0010 option A) */
+function standInNote(ns: readonly number[]): string {
+  const names = ns.map((n) => `v${n}`);
+  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return names.length === 1
+    ? `* ${list} was uploaded before true peak was measured: its sample peak (dBFS) stands in.`
+    : `* ${list} were uploaded before true peak was measured: their sample peaks (dBFS) stand in.`;
 }

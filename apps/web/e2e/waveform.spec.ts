@@ -63,11 +63,15 @@ test("upload measures the duration and peaks, and the track page draws the wavef
 
   const version = page.getByRole("region", { name: "Mix" });
   await expect(version).toContainText("0:10");
-  // The engineer sees the numbers (#114), in the stored form, behind Stats (#226 B).
+  // The numbers (#114, #190), in the stored form, behind Stats (#226 B).
   await page.getByTestId("version-stats").click();
   const stats = page.getByRole("dialog", { name: "This version's stats" });
-  await expect(stats.getByRole("row", { name: "LUFS-I" })).toHaveText(`LUFS-I${stored.integrated_lufs!.toFixed(1).replace("-", "−")}`);
-  await expect(stats.getByRole("row", { name: "Sample peak" })).toHaveText("Sample peak−6.0 dBFS");
+  await expect(stats.getByTestId("stat-integrated")).toHaveText(`IntegratedLUFS-I${stored.integrated_lufs!.toFixed(1).replace("-", "−")} LUFS`);
+  await expect(stats.getByTestId("stat-sample-peak")).toHaveText("Sample peak−6.0 dBFS");
+  // A square wave rings between its samples, so its true peak (−4.0 dBTP) is above its sample peak; its DR is about −3 (TT method,
+  // ADR 0010): the 5 s of silence leave three 3 s blocks, the loudest all tone.
+  await expect(stats.getByTestId("stat-true-peak")).toHaveText("True peak−4.0 dBTP");
+  await expect(stats.getByTestId("stat-dr")).toHaveText("Dynamic rangeDRDR−3");
   await expect(page.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
 });
 
@@ -104,7 +108,7 @@ test("a file the browser can't scan still uploads, with the plain player", async
   // sits in that well (#38).
   await expect(page.getByTestId("waveform-missing").getByTestId("playback-problem")).toContainText("v1's file can't be played.");
   await page.getByTestId("version-stats").click();
-  await expect(page.getByTestId("loudness-stats")).toHaveText("Not measured");
+  await expect(page.getByTestId("loudness-stats")).toContainText("Not measured");
 });
 
 test("a tampered waveform is dropped by the server, and the upload still succeeds", async ({ page }) => {

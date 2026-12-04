@@ -67,6 +67,70 @@ test("a bad integrated loudness or sample peak drops the pair, never the wavefor
   }
 });
 
+test.describe("mastering stats (#190)", () => {
+  const base = { durationMs: 1000, peaks: [0.5], integratedLufs: -9.4, samplePeakDbfs: -1.1 };
+  const stats = { shortTermMaxLufs: -7.24, loudnessRangeLu: 4.76, truePeakDbtp: -0.63, dr: 8 };
+
+  test("come back rounded to 0.1 (DR whole), beside the pair", () => {
+    expect(checkWaveform({ ...base, ...stats })).toEqual({ ...base, shortTermMaxLufs: -7.2, loudnessRangeLu: 4.8, truePeakDbtp: -0.6, dr: 8 });
+  });
+
+  test("null means too short or silent and is kept; the bounds themselves are accepted", () => {
+    expect(checkWaveform({ ...base, shortTermMaxLufs: null, loudnessRangeLu: null, truePeakDbtp: -1.1, dr: null })).toEqual({
+      ...base,
+      shortTermMaxLufs: null,
+      loudnessRangeLu: null,
+      truePeakDbtp: -1.1,
+      dr: null,
+    });
+    const edges = { shortTermMaxLufs: 6, loudnessRangeLu: 70, truePeakDbtp: 30, dr: 60 };
+    expect(checkWaveform({ ...base, ...edges })).toEqual({ ...base, ...edges });
+    expect(checkWaveform({ ...base, samplePeakDbfs: -120, integratedLufs: null, shortTermMaxLufs: -70, loudnessRangeLu: 0, truePeakDbtp: -120, dr: -10 })).toEqual({
+      ...base,
+      samplePeakDbfs: -120,
+      integratedLufs: null,
+      shortTermMaxLufs: -70,
+      loudnessRangeLu: 0,
+      truePeakDbtp: -120,
+      dr: -10,
+    });
+  });
+
+  test("each bad figure is dropped alone, never the waveform or the others", () => {
+    const bad: [keyof typeof stats, unknown][] = [
+      ["shortTermMaxLufs", -70.1],
+      ["shortTermMaxLufs", 6.1],
+      ["loudnessRangeLu", -0.1],
+      ["loudnessRangeLu", 70.1],
+      ["truePeakDbtp", 30.1],
+      ["truePeakDbtp", -120.1],
+      ["truePeakDbtp", null],
+      ["dr", 8.5],
+      ["dr", -11],
+      ["dr", 61],
+      ["dr", "8"],
+      ["loudnessRangeLu", Number.NaN],
+    ];
+    for (const [key, value] of bad) {
+      const rest: Record<string, number> = { shortTermMaxLufs: -7.2, loudnessRangeLu: 4.8, truePeakDbtp: -0.6, dr: 8 };
+      delete rest[key];
+      expect(checkWaveform({ ...base, ...stats, [key]: value }), `${key} ${value}`).toEqual({ ...base, ...rest });
+    }
+  });
+
+  test("a true peak below the sample peak is dropped alone (the database's CHECK would refuse it)", () => {
+    expect(checkWaveform({ ...base, ...stats, truePeakDbtp: -1.2 })).toEqual({ ...base, shortTermMaxLufs: -7.2, loudnessRangeLu: 4.8, dr: 8 });
+    // Equal after rounding is fine.
+    expect(checkWaveform({ ...base, ...stats, truePeakDbtp: -1.14 })).toMatchObject({ truePeakDbtp: -1.1 });
+  });
+
+  test("without a valid sample peak, all four are dropped with the pair", () => {
+    expect(checkWaveform({ ...base, ...stats, samplePeakDbfs: 99 })).toEqual({ durationMs: 1000, peaks: [0.5] });
+    expect(checkWaveform({ ...base, ...stats, integratedLufs: "x" })).toEqual({ durationMs: 1000, peaks: [0.5] });
+    expect(checkWaveform({ durationMs: 1000, peaks: [0.5], ...stats })).toEqual({ durationMs: 1000, peaks: [0.5] });
+  });
+});
+
 test("non-objects are refused", () => {
   for (const input of [null, undefined, [], "waveform"]) expect(checkWaveform(input)).toBeNull();
 });

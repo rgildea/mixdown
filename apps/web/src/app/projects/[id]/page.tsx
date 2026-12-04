@@ -48,7 +48,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const { data: project, error } = await supabase
     .from("projects")
     .select(
-      "id, title, artist, archived_at, project_studio_notes (client_name), tracks!tracks_project_fkey (id, title, position, created_at, current_version_id, next_version_number, versions!versions_track_id_fkey (id, version_number, position, name, object_key, playback_object_key, original_filename, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, mime_type, playback_kind, source_sample_format, source_bits, playback_clipped_samples, created_at, comments!comments_track_id_version_id_fkey (count), review_actions!review_actions_track_id_version_id_fkey (count)), comments!comments_track_id_fkey (count))",
+      "id, title, artist, archived_at, project_studio_notes (client_name), tracks!tracks_project_fkey (id, title, position, created_at, current_version_id, next_version_number, versions!versions_track_id_fkey (id, version_number, position, name, object_key, playback_object_key, original_filename, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, short_term_max_lufs, loudness_range_lu, true_peak_dbtp, dr, mime_type, playback_kind, source_sample_format, source_bits, playback_clipped_samples, created_at, comments!comments_track_id_version_id_fkey (count), review_actions!review_actions_track_id_version_id_fkey (count)), comments!comments_track_id_fkey (count))",
     )
     .eq("id", id)
     .eq("workspace_id", workspace.id)

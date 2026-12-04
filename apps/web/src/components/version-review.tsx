@@ -12,7 +12,7 @@ import { clipNote, playbackLabel } from "@/lib/playback-label-rules";
 import { playbackMessage } from "@/lib/playback-problem-rules";
 import { escapeHtml } from "@/lib/deck-rules";
 import { formatDuration } from "@/lib/waveform-rules";
-import { formatGainDb, loudnessStatRows, unmeasuredNote, type Match } from "@/lib/loudness-rules";
+import { formatGainDb, masteringStats, unmeasuredNote, type Match } from "@/lib/loudness-rules";
 import { showsFileName, splitFileName } from "@/lib/version-rules";
 import { LoudnessMatchPanel } from "@/components/loudness-match-panel";
 import { useLoudnessMatch } from "@/components/use-loudness-match";
@@ -45,9 +45,14 @@ export type Version = {
   peaks: number[] | null;
   /** Per-slice loudness (LUFS), drawn instead of peaks when present (#65). */
   loudness: number[] | null;
-  /** The version's loudness and sample peak (#114): the studio's line under the name, and everyone's match panel (#310). */
+  /** The version's loudness and sample peak (#114): everyone's Stats panel (#190) and match panel (#310). */
   integrated_lufs?: number | null;
   sample_peak_dbfs?: number | null;
+  /** Mastering stats (#190, ADR 0010): null when too short, silent, or uploaded before #190. */
+  short_term_max_lufs?: number | null;
+  loudness_range_lu?: number | null;
+  true_peak_dbtp?: number | null;
+  dr?: number | null;
   /** The stored type and, for an AIFF, its copy's kind (#305): the what's-playing tag (#227). */
   mime_type: string;
   playback_kind?: string | null;
@@ -530,7 +535,7 @@ export function VersionReview({
           {actions}
         </div>
         {/* One details line (#405): the file name (studio only, and only when the version's name isn't it already), the
-            length, the size and the what's-playing tag (#227), then the studio's Stats (#226 B). On a phone the file name
+            length, the size and the what's-playing tag (#227), then Stats (#226 B, everyone's since #190). On a phone the file name
             has a line of its own, cut in the middle when it's long, so its end and extension stay. */}
         <div className="-mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-subtle" data-testid="version-details">
           {showFile && <FileName name={version.original_filename!} />}
@@ -553,19 +558,17 @@ export function VersionReview({
               {playing.tag}
             </Tooltip>
           )}
-          {/* Studio only (#114): the version's numbers, which loudness-matched playback (#91) levels by. #190 adds the
-              rest of the mastering stats here. */}
-          {canSetCurrent && (
-            <Popover
-              label="This version's stats"
-              data-testid="version-stats"
-              triggerClassName="inline-flex h-6 items-center rounded-control bg-surface px-2 text-xs font-medium text-foreground ring-1 ring-line-strong ring-inset hover:bg-surface-raised aria-expanded:ring-line-active"
-              panelClassName="w-[18.75rem] p-3"
-              trigger="Stats"
-            >
-              <VersionStats lufs={version.integrated_lufs ?? null} peak={version.sample_peak_dbfs ?? null} />
-            </Popover>
-          )}
+          {/* The version's mastering stats (#190): the same panel and words for the studio and clients (ADR 0010). */}
+          <Popover
+            label="This version's stats"
+            data-testid="version-stats"
+            align="start"
+            triggerClassName="inline-flex h-6 items-center rounded-control bg-surface px-2 text-xs font-medium text-foreground ring-1 ring-line-strong ring-inset hover:bg-surface-raised aria-expanded:ring-line-active"
+            panelClassName="w-[21.25rem] p-3.5"
+            trigger="Stats"
+          >
+            <VersionStats version={version} />
+          </Popover>
         </div>
         {/* Studio only (#227): a 24-bit preview that clipped. The client sees the tag, never this. */}
         {canSetCurrent && clipped && (
@@ -790,31 +793,66 @@ function FileName({ name }: { name: string }) {
   );
 }
 
-/** The Stats panel (#226 B): the version's numbers, measured at upload. #190 adds rows. */
-function VersionStats({ lufs, peak }: { lufs: number | null; peak: number | null }) {
-  const rows = loudnessStatRows(lufs, peak);
+/**
+ * The Stats panel (#226 B, #190 approved mockup): eight figures in three groups, each label naming its measure, the
+ * values in mono with their units. Plain labels for now: the help page and its links are #492 (RG, 2026-12-04).
+ */
+function VersionStats({ version }: { version: Version }) {
+  const stats = masteringStats({
+    integrated_lufs: version.integrated_lufs ?? null,
+    sample_peak_dbfs: version.sample_peak_dbfs ?? null,
+    true_peak_dbtp: version.true_peak_dbtp ?? null,
+    short_term_max_lufs: version.short_term_max_lufs ?? null,
+    loudness_range_lu: version.loudness_range_lu ?? null,
+    dr: version.dr ?? null,
+    duration_ms: version.duration_ms,
+  });
   return (
-    <div className="flex flex-col gap-2">
-      <h3 className="text-sm font-semibold">This version</h3>
-      {rows ? (
-        <table className="w-full border-collapse text-xs text-subtle" data-testid="loudness-stats">
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.label} className="border-t border-line">
-                <th scope="row" className="py-1 text-left font-normal">
-                  {r.label}
-                </th>
-                <td className="py-1 pl-3 text-right font-mono text-sm whitespace-nowrap text-foreground">{r.value}</td>
-              </tr>
+    <div className="flex flex-col gap-2" data-testid="loudness-stats">
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 className="text-sm font-semibold">This version</h3>
+        <span className="font-mono text-xs font-medium text-accent-text">v{version.version_number}</span>
+      </div>
+      {stats ? (
+        <>
+          <table className="w-full border-collapse text-sm">
+            {stats.groups.map((g) => (
+              <tbody key={g.title}>
+                <tr>
+                  <th scope="rowgroup" colSpan={2} className="pt-2 pb-1 text-left font-mono text-[11px] font-normal tracking-[0.08em] text-faint uppercase">
+                    {g.title}
+                  </th>
+                </tr>
+                {g.rows.map((r) => (
+                  <tr key={r.key} className="border-t border-line" data-testid={`stat-${r.key}`}>
+                    <th scope="row" className="py-1.5 text-left font-normal text-subtle">
+                      {r.label}
+                      {r.measure && <span className="ml-1.5 font-mono text-xs text-faint">{r.measure}</span>}
+                    </th>
+                    <td className="py-1.5 pl-3 text-right whitespace-nowrap">
+                      {r.over && <span className={tagClasses("danger", "mr-2")}>Over 0</span>}
+                      <span className={cx("font-mono", /\d/.test(r.value) ? "text-foreground" : "text-subtle")} data-testid="stat-value">
+                        {r.value}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
             ))}
-          </tbody>
-        </table>
+          </table>
+          {stats.older && (
+            <p className="border-l-2 border-line-strong pl-2.5 text-xs text-subtle" data-testid="stats-older">
+              Uploaded before these were measured. A new upload of the file measures everything.
+            </p>
+          )}
+          <p className="border-t border-line pt-2 text-xs text-subtle">Measured from the uploaded file. PLR and PSR are worked out from true peak.</p>
+        </>
       ) : (
-        <p className="text-sm text-subtle" data-testid="loudness-stats">
-          Not measured
-        </p>
+        <>
+          <p className="text-sm text-foreground">Not measured</p>
+          <p className="text-xs text-subtle">This file couldn&apos;t be read in the browser when it was uploaded, so there are no figures for it.</p>
+        </>
       )}
-      {rows && <p className="text-xs text-subtle">Measured at upload, from the file you uploaded.</p>}
     </div>
   );
 }

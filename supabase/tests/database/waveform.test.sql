@@ -1,7 +1,7 @@
 -- Waveform peaks + duration on versions (ADR 0010, issue #45). Run: npm run db:test
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(44);
+select plan(68);
 
 -- Fixtures: engineers Alice and Bob (separate studios), anonymous client Carol.
 select public.invite_user('alice@example.test'), public.invite_user('bob@example.test');
@@ -88,6 +88,41 @@ select throws_ok($$ select pg_temp.add_stats(33, -9, -120.1) $$, '23514', null, 
 select throws_ok($$ select pg_temp.add_stats(34, -9, 24.1) $$, '23514', null, 'a sample peak above +24 dBFS is rejected');
 select throws_ok($$ select pg_temp.add_stats(35, -9, null) $$, '23514', null, 'integrated loudness without a sample peak is rejected');
 
+-- ---------- Mastering stats (#190): LUFS-S max, LRA, true peak, DR ----------
+create function pg_temp.add_master(n int, peak real, st real, lra real, tp real, d smallint) returns void language sql as $$
+  insert into public.versions (track_id, version_number, object_key, original_filename, name, mime_type, size_bytes,
+                               integrated_lufs, sample_peak_dbfs, short_term_max_lufs, loudness_range_lu, true_peak_dbtp, dr)
+  values ('5a000000-0000-0000-0000-00000000000a',
+          (select s.next_version_number from public.tracks s where s.id = '5a000000-0000-0000-0000-00000000000a'), 'k/a-v' || n || '.wav', 'a.wav', 'a', 'audio/wav', 10,
+          case when peak is null then null else -9.4 end, peak, st, lra, tp, d);
+$$;
+select lives_ok($$ select pg_temp.add_master(40, -1.1, -7.2, 4.8, -0.6, 8::smallint) $$, 'a member can store the four mastering stats');
+select lives_ok($$ select pg_temp.add_master(41, -1.7, null, null, null, null) $$,
+  'they are optional (too short, silent, or uploaded before #190)');
+select lives_ok($$ select pg_temp.add_master(42, -120, -70, 0, -120, (-10)::smallint) $$, 'the low bounds are accepted');
+select lives_ok($$ select pg_temp.add_master(43, 24, 6, 70, 30, 60::smallint) $$, 'the high bounds are accepted');
+select lives_ok($$ select pg_temp.add_master(44, -1.1, null, null, -1.1, null) $$, 'a true peak equal to the sample peak is accepted');
+select throws_ok($$ select pg_temp.add_master(50, -1, -70.1, null, null, null) $$, '23514', null, 'LUFS-S max below −70 is rejected');
+select throws_ok($$ select pg_temp.add_master(51, -1, 6.1, null, null, null) $$, '23514', null, 'LUFS-S max above +6 is rejected');
+select throws_ok($$ select pg_temp.add_master(52, -1, null, -0.1, null, null) $$, '23514', null, 'a negative LRA is rejected');
+select throws_ok($$ select pg_temp.add_master(53, -1, null, 70.1, null, null) $$, '23514', null, 'an LRA above 70 LU is rejected');
+select throws_ok($$ select pg_temp.add_master(54, -1, null, 'NaN', null, null) $$, '23514', null, 'a NaN LRA is rejected');
+select throws_ok($$ select pg_temp.add_master(55, -120, null, null, -120.1, null) $$, '23514', null, 'a true peak below −120 dBTP is rejected');
+select throws_ok($$ select pg_temp.add_master(56, -1, null, null, 30.1, null) $$, '23514', null, 'a true peak above +30 dBTP is rejected');
+select throws_ok($$ select pg_temp.add_master(57, -1, null, null, 'NaN', null) $$, '23514', null, 'a NaN true peak is rejected');
+select throws_ok($$ select pg_temp.add_master(58, -1, null, null, null, (-11)::smallint) $$, '23514', null, 'a DR below −10 is rejected');
+select throws_ok($$ select pg_temp.add_master(59, -1, null, null, null, 61::smallint) $$, '23514', null, 'a DR above 60 is rejected');
+select throws_ok($$ select pg_temp.add_master(60, -1.0, null, null, -1.1, null) $$, '23514', null,
+  'a true peak below the sample peak is rejected');
+select throws_ok($$ select pg_temp.add_master(61, null, null, null, -1, null) $$, '23514', null, 'a true peak without a sample peak is rejected');
+select throws_ok($$ select pg_temp.add_master(62, null, -8, null, null, null) $$, '23514', null, 'LUFS-S max without a sample peak is rejected');
+select throws_ok($$ select pg_temp.add_master(63, null, null, 3, null, null) $$, '23514', null, 'an LRA without a sample peak is rejected');
+select throws_ok($$ select pg_temp.add_master(64, null, null, null, null, 8::smallint) $$, '23514', null, 'a DR without a sample peak is rejected');
+select throws_ok($$ update public.versions set true_peak_dbtp = -3, dr = 12 where true_peak_dbtp = -0.6::real $$,
+  '42501', null, 'a member has no update grant on the mastering stats');
+select throws_ok($$ update public.versions set short_term_max_lufs = 0, loudness_range_lu = 1 where true_peak_dbtp = -0.6::real $$,
+  '42501', null, '…nor on LUFS-S max or LRA');
+
 -- ---------- Written once: no one can change them afterwards ----------
 select throws_ok($$ update public.versions set peaks = array[1]::real[], duration_ms = 1 where version_number = 1 $$,
   '42501', null, 'a member has no update grant on duration or peaks (only the name, #131)');
@@ -114,8 +149,14 @@ select is((select duration_ms from public.versions where version_number = 1), 21
 select is((select loudness from public.versions where version_number = 4), array[-70, -14.3, 6]::real[],
   'a client with a grant reads the loudness');
 
+select results_eq(
+  $$ select short_term_max_lufs, loudness_range_lu, true_peak_dbtp, dr from public.versions where true_peak_dbtp = -0.6::real $$,
+  $$ values (-7.2::real, 4.8::real, -0.6::real, 8::smallint) $$,
+  'a client with a grant reads the mastering stats (#190: clients see the same Stats panel)');
 select throws_ok($$ update public.versions set peaks = array[0]::real[] where version_number = 1 $$,
   '42501', null, 'a client has no update grant on the peaks');
+select throws_ok($$ update public.versions set true_peak_dbtp = 0 where true_peak_dbtp = -0.6::real $$,
+  '42501', null, 'a client has no update grant on the mastering stats');
 reset role;
 select is((select peaks from public.versions where version_number = 1), array[0, 0.5, 1]::real[],
   'a client cannot change the peaks');

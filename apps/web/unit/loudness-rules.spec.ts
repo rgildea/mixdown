@@ -1,7 +1,7 @@
 // Loudness for the waveform (#65, ADR 0010 loudness amendment): the K-weighted meter the upload scanner
 // runs, and the bar heights the player draws from what it stored.
 import { expect, test } from "@playwright/test";
-import { barHeights, dbToGain, formatGainDb, formatLevel, loudnessStatRows, LoudnessMeter, matchGains, roundLoudness, toPeakDbfs, unmeasuredNote } from "../src/lib/loudness-rules";
+import { barHeights, dbToGain, formatGainDb, formatLevel, LoudnessMeter, matchGains, roundLoudness, toPeakDbfs, unmeasuredNote } from "../src/lib/loudness-rules";
 
 /** Interleaved stereo (or mono) sine at `dbfs`, `seconds` long. */
 function sine(sampleRate: number, seconds: number, dbfs: number, channels = 2, hz = 1000): Float32Array {
@@ -77,23 +77,6 @@ test("toPeakDbfs: a known sample peak is exact to 0.1 dB, clamped to −120…+2
   expect(toPeakDbfs(1e-9)).toBe(-120);
   expect(toPeakDbfs(1e6)).toBe(24);
   expect(toPeakDbfs(Infinity)).toBe(24);
-});
-
-test("loudnessStatRows: real minus signs, a silent version, and no rows when it wasn't measured", () => {
-  expect(loudnessStatRows(-9.4, -0.3)).toEqual([
-    { label: "LUFS-I", value: "−9.4" },
-    { label: "Sample peak", value: "−0.3 dBFS" },
-  ]);
-  expect(loudnessStatRows(-14, 0)).toEqual([
-    { label: "LUFS-I", value: "−14.0" },
-    { label: "Sample peak", value: "0.0 dBFS" },
-  ]);
-  expect(loudnessStatRows(null, -120)).toEqual([
-    { label: "LUFS-I", value: "Silent" },
-    { label: "Sample peak", value: "−120.0 dBFS" },
-  ]);
-  expect(loudnessStatRows(null, null)).toBeNull();
-  expect(loudnessStatRows(-9.4, null)).toBeNull();
 });
 
 test("mono counts one channel, so the same sine reads 3 LU quieter (BS.1770 sums channels)", () => {
@@ -206,6 +189,8 @@ test.describe("matchGains", () => {
     version_number: n,
     integrated_lufs: lufs,
     sample_peak_dbfs: peak,
+    // Measured since #190: the true peak is what matching reads. Equal to the sample peak here, to keep the cases simple.
+    true_peak_dbtp: peak,
   });
 
   /** "v2 −1.3 dB · reason" per version, newest first (as the panel lists them), plus the target line. */
@@ -228,22 +213,22 @@ test.describe("matchGains", () => {
 
   test("a quieter version with some room: raised by all of it, and the louder one lowered to meet it", () => {
     expect(said([v(1, -11, -1.7), v(2, -9, -0.2)])).toEqual([
-      "Target -10.3 · As loud as v1 can be raised before its peak passes −1 dBFS.",
+      "Target -10.3 · As loud as v1 can be raised before its true peak passes −1 dBTP.",
       "v2 -1.3 · Lowered to meet v1, which has only 0.7 dB of headroom.",
-      "v1 0.7 · Raised by all its headroom: its peak now sits at −1.0 dBFS.",
+      "v1 0.7 · Raised by all its headroom: its true peak now sits at −1.0 dBTP.",
     ]);
   });
 
   test("a quieter version with no room (peak above −1 dBFS) plays as uploaded and the louder one comes down to it", () => {
     expect(said([v(1, -11, -0.4), v(2, -9, -0.2)])).toEqual([
-      "Target -11 · v1's level: it already peaks above −1 dBFS, so it can't be raised.",
+      "Target -11 · v1's level: it already peaks above −1 dBTP, so it can't be raised.",
       "v2 -2 · Lowered to meet v1, which has no headroom.",
       "v1 0 · Plays as uploaded: no headroom to raise it.",
     ]);
   });
 
   test("a peak at exactly −1 dBFS has no room either, and the target line says 'at'", () => {
-    expect(said([v(1, -11, -1), v(2, -9, -0.2)])[0]).toBe("Target -11 · v1's level: it already peaks at −1 dBFS, so it can't be raised.");
+    expect(said([v(1, -11, -1), v(2, -9, -0.2)])[0]).toBe("Target -11 · v1's level: it already peaks at −1 dBTP, so it can't be raised.");
   });
 
   test("a peak over 0 dBFS (float WAV) counts as no room, not negative room", () => {
@@ -274,7 +259,7 @@ test.describe("matchGains", () => {
     expect(said([v(1, -11, -3), v(2, -9, -0.2)])).toEqual([
       "Target -9 · The loudest version's level.",
       "v2 0 · Loudest version: plays as uploaded.",
-      "v1 2 · Raised by all its headroom: its peak now sits at −1.0 dBFS.",
+      "v1 2 · Raised by all its headroom: its true peak now sits at −1.0 dBTP.",
     ]);
   });
 
@@ -294,29 +279,29 @@ test.describe("matchGains", () => {
       "Target -9 · The loudest version's level.",
       "v3 0 · Loudest version: plays as uploaded.",
       "v2 0 · Loudest version: plays as uploaded.",
-      "v1 3 · Raised by all its headroom: its peak now sits at −1.0 dBFS.",
+      "v1 3 · Raised by all its headroom: its true peak now sits at −1.0 dBTP.",
     ]);
   });
 
   test("3+ versions: the version holding the target down is named, the middle one can be raised or lowered", () => {
     // v1 −14 peak −4 (room 3 → −11); v2 −12 peak −6 (room 5 → −7); v3 −8 peak −0.1 (no room).
     expect(said([v(1, -14, -4), v(2, -12, -6), v(3, -8, -0.1)])).toEqual([
-      "Target -11 · As loud as v1 can be raised before its peak passes −1 dBFS.",
+      "Target -11 · As loud as v1 can be raised before its true peak passes −1 dBTP.",
       "v3 -3 · Lowered to meet v1, which has only 3.0 dB of headroom.",
       "v2 1 · Raised to the target.",
-      "v1 3 · Raised by all its headroom: its peak now sits at −1.0 dBFS.",
+      "v1 3 · Raised by all its headroom: its true peak now sits at −1.0 dBTP.",
     ]);
     // v2 louder than the target, v1 still the limit: v2 is lowered too.
     expect(said([v(1, -14, -4), v(2, -10, -6), v(3, -8, -0.1)]).slice(1)).toEqual([
       "v3 -3 · Lowered to meet v1, which has only 3.0 dB of headroom.",
       "v2 -1 · Lowered to meet v1, which has only 3.0 dB of headroom.",
-      "v1 3 · Raised by all its headroom: its peak now sits at −1.0 dBFS.",
+      "v1 3 · Raised by all its headroom: its true peak now sits at −1.0 dBTP.",
     ]);
   });
 
   test("when two versions hold the target down equally, the oldest is named", () => {
     expect(said([v(1, -11, -0.4), v(2, -11, -0.6), v(3, -9, -0.2)])).toEqual([
-      "Target -11 · v1's level: it already peaks above −1 dBFS, so it can't be raised.",
+      "Target -11 · v1's level: it already peaks above −1 dBTP, so it can't be raised.",
       "v3 -2 · Lowered to meet v1, which has no headroom.",
       "v2 0 · Plays as uploaded: no headroom to raise it.",
       "v1 0 · Plays as uploaded: no headroom to raise it.",
@@ -325,7 +310,7 @@ test.describe("matchGains", () => {
 
   test("a version already at a target another version holds down, with headroom of its own, is 'already at the target'", () => {
     expect(said([v(1, -11, -0.4), v(2, -11, -5), v(3, -9, -0.2)])).toEqual([
-      "Target -11 · v1's level: it already peaks above −1 dBFS, so it can't be raised.",
+      "Target -11 · v1's level: it already peaks above −1 dBTP, so it can't be raised.",
       "v3 -2 · Lowered to meet v1, which has no headroom.",
       "v2 0 · Already at the target.",
       "v1 0 · Plays as uploaded: no headroom to raise it.",

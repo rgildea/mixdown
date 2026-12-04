@@ -154,7 +154,9 @@ LUFS-S), shown to engineers and clients alike (Ryan, 2026-12-04), every number l
   - **Not now:** momentary max (the live meter, #191, shows momentary), file info (sample rate, bit depth, channels,
     format; second priority on #190): its own story, #505, since `source_sample_format`, `source_bits` and
     `mime_type` already cover most of it.
-- **Cost of true peak in the browser.** Oversampling is ~48 multiply-adds per sample per channel, several times the
+- **Cost of true peak in the browser.** *(As built: true peak and DR add ~20–30 ms to a 2 MB chunk of 24-bit stereo, so the
+  scan stays on the main thread; decoded files yield every 2^17 frames instead of 2^19. The Annex table's worst-case
+  gain is ~2.02, so a stretch is skipped only when nothing it reads is within ~6 dB of the best so far.)* Oversampling is ~48 multiply-adds per sample per channel, several times the
   K-weighting. The scanner skips a stretch exactly (no approximation) when `max|x|` over the stretch **plus the 11 samples either
   side** (the filter's reach) times the filter's worst-case gain, the **largest Σ|h| over its 4 phases** (not its DC
   gain), can't beat the true peak found so far, which leaves most of a song unoversampled. The build measures the 300 MB WAV
@@ -179,7 +181,8 @@ LUFS-S), shown to engineers and clients alike (Ryan, 2026-12-04), every number l
   beside the waveform for everyone). It meters the version as uploaded, before the match gain, so its peak agrees with
   the Stats panel. How it's built (AnalyserNode or AudioWorklet, ballistics) is #191's own call.
 - **Help links (#492):** each label in the Stats panel links to its entry (`/help/stats#true-peak`, …) and the panel's
-  foot links the page; they open in a new tab so playback isn't cut. The page is #492's.
+  foot links the page; they open in a new tab so playback isn't cut. The page is #492's, and so are the links: until it
+  ships the labels are plain text (Ryan, 2026-12-04, at the build), so no client meets a page that isn't there.
 - **Loudness match switches to true peak** (Ryan, 2026-12-01, #310): the ceiling becomes `C = −1 dBTP`, with
   `P_v = true_peak_dbtp`; the panel's PEAK column becomes TRUE PEAK and its footnote names true peak. Everything else in
   the rule is unchanged.
@@ -246,3 +249,4 @@ LUFS-S), shown to engineers and clients alike (Ryan, 2026-12-04), every number l
 | 2026-12-04 | Proposed: mastering stats (#190). Measured at upload in the same scan: LUFS-S max, LRA (EBU Tech 3342), true peak (BS.1770-4 Annex 2, 4× oversampling) and DR (TT method), four nullable insert-only columns; PLR and PSR worked out when read; studio and clients see the same Stats panel and the #191 meter; the match ceiling becomes −1 dBTP; older versions: sample peak stands in, no backfill (options for Ryan). | #190 (Ryan's first-priority set, 2026-11-25), clients see the stats (2026-12-04), match on true peak (2026-12-01). PR (this one). |
 | 2026-12-04 | Proposed amendment tightened: DR bound −10…60, its blocks and "Too short" under 6 s spelled out; validation applies the cross-column CHECK rules; the true-peak skip bound stated exactly (±11 samples, largest per-phase Σ\|h\|); one 4× filter below 176.4 kHz. | Claude review of PR #504 (3 lows), fixed at Ryan's OK. |
 | 2026-12-04 | Mastering stats amendment ACCEPTED by Ryan with every recommendation: the eight figures (file info its own story), TT DR, older versions option A (no backfill, sample peak stands in), clients see the #191 meter, a help link on each label, "Over 0" only above 0.0 dBTP. | Ryan's review of PR #504. |
+| 2026-12-04 | Built (#190): as accepted, plus: help links wait for #492 (labels plain until then, RG); the scan stays on the main thread (~20–30 ms per 2 MB chunk for true peak and DR); a silent channel is left out of DR's mean; a version under 400 ms says "Too short" for LUFS-I, not "Silent". | Build of #190. PR (this one). |

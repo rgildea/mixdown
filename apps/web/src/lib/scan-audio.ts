@@ -1,13 +1,18 @@
 // Browser-only: measure a mix's duration, waveform peaks, per-slice loudness (#65), integrated loudness and
-// sample peak (#114) from the local file at upload (ADR 0010 and its loudness amendment).
+// sample peak (#114), and the mastering stats (#190: LUFS-S max, LRA, true peak, DR) from the local file at upload,
+// in one pass (ADR 0010, its loudness and mastering stats amendments).
 // Never throws and never blocks the upload: anything we can't scan returns null, and the mix is
 // stored without a waveform (the page then shows the plain player).
-import { LoudnessMeter, toPeakDbfs } from "./loudness-rules";
+import { DrMeter, LoudnessMeter, toPeakDbfs, TruePeakMeter } from "./loudness-rules";
 import { MAX_DURATION_MS, PEAK_COUNT, type Waveform } from "./waveform-rules";
 import { blobReader, headerChannels } from "./audio-content";
 import { readAiffFormat, readWavFormat, toSamples, type PcmFormat } from "./pcm-format";
 
-/** 2 MB, not 4 MB, since the loudness filters roughly doubled the work per chunk (spike #73: 50–60 ms at 4 MB). */
+/**
+ * 2 MB, not 4 MB, since the loudness filters roughly doubled the work per chunk (spike #73: 50–60 ms at 4 MB). True
+ * peak and DR (#190) add ~20–30 ms to a 2 MB chunk of 24-bit stereo (measured in Node on the cloud container), so a
+ * chunk stays under ~50 ms and the scan stays on the main thread (ADR 0010: a Worker only past that).
+ */
 const CHUNK_BYTES = 2 * 1024 * 1024;
 /**
  * decodeAudioData holds the whole file as float32 PCM, resampled to 44.1 kHz, in every channel: about
@@ -26,8 +31,8 @@ const MAX_DECODE_BYTES: Record<"mp3" | "aac" | "m4a" | "flac", number> = {
   flac: 200 * 1024 * 1024,
 };
 const DECODE_RATE = 44100;
-/** Frames per slice of the decoded-audio peak loop, between yields (~1M samples, a few ms). */
-const DECODED_SLICE_FRAMES = 1 << 19;
+/** Frames per slice of the decoded-audio loop, between yields: ~260k samples of stereo, ~30–40 ms with true peak (#190). */
+const DECODED_SLICE_FRAMES = 1 << 17;
 
 export async function scanAudio(file: File): Promise<Waveform | null> {
   try {
@@ -62,9 +67,13 @@ async function scanPcm(fmt: PcmFormat | null, file: File): Promise<Waveform | nu
   if (frames < 1) return null;
 
   const meter = new LoudnessMeter(fmt.sampleRate, fmt.channels, frames, PEAK_COUNT);
+  const truePeak = new TruePeakMeter(fmt.sampleRate, fmt.channels);
+  const dr = new DrMeter(fmt.sampleRate, fmt.channels);
   const buckets = meter.slices;
   const peaks = new Float32Array(buckets);
   const chunk = CHUNK_BYTES - (CHUNK_BYTES % frameBytes);
+  // Each channel's samples of the current chunk, for true peak and DR, which run per channel.
+  const perChannel = Array.from({ length: fmt.channels }, () => new Float32Array(chunk / frameBytes));
   const end = fmt.dataStart + fmt.dataBytes;
   let frame = 0;
 
@@ -72,11 +81,13 @@ async function scanPcm(fmt: PcmFormat | null, file: File): Promise<Waveform | nu
     const buf = await file.slice(at, Math.min(at + chunk, end)).arrayBuffer();
     const samples = toSamples(buf, fmt);
     const n = samples.length;
-    for (let i = 0; i < n; i += fmt.channels, frame++) {
+    const chunkFrames = n / fmt.channels;
+    for (let i = 0, j = 0; i < n; i += fmt.channels, frame++, j++) {
       let max = 0;
       let energy = 0;
       for (let c = 0; c < fmt.channels; c++) {
         const x = samples.get(i + c);
+        perChannel[c][j] = x;
         const v = Math.abs(x);
         if (v > max) max = v;
         energy += meter.sample(c, x);
@@ -85,9 +96,14 @@ async function scanPcm(fmt: PcmFormat | null, file: File): Promise<Waveform | nu
       if (max > peaks[b]) peaks[b] = max;
       meter.add(b, frame, energy);
     }
+    for (let c = 0; c < fmt.channels; c++) {
+      const part = perChannel[c].subarray(0, chunkFrames);
+      truePeak.push(c, part);
+      dr.push(c, part);
+    }
     await new Promise((r) => setTimeout(r, 0));
   }
-  return { durationMs: Math.round((frames / fmt.sampleRate) * 1000), ...measured(peaks, meter) };
+  return { durationMs: Math.round((frames / fmt.sampleRate) * 1000), ...measured(peaks, meter, truePeak, dr) };
 }
 
 /**
@@ -104,6 +120,9 @@ async function scanDecoded(file: File, maxBytes: number, headerChannelCount: num
   if (frames < 1) return null;
   // Decoded at 44.1 kHz, so the K-weighting is derived for that rate, not the file's own.
   const meter = new LoudnessMeter(audio.sampleRate, audio.numberOfChannels, frames, PEAK_COUNT);
+  // True peak at the decoded rate: the browser's resampler has already interpolated, so this is the decoded audio's true peak.
+  const truePeak = new TruePeakMeter(audio.sampleRate, audio.numberOfChannels);
+  const dr = new DrMeter(audio.sampleRate, audio.numberOfChannels);
   const buckets = meter.slices;
   const peaks = new Float32Array(buckets);
   const channels = Array.from({ length: audio.numberOfChannels }, (_, c) => audio.getChannelData(c));
@@ -118,10 +137,13 @@ async function scanDecoded(file: File, maxBytes: number, headerChannelCount: num
         if (v > peaks[b]) peaks[b] = v;
         meter.add(b, i, meter.sample(c, x));
       }
+      const part = data.subarray(start, end);
+      truePeak.push(c, part);
+      dr.push(c, part);
     });
     await new Promise((r) => setTimeout(r, 0)); // same as scanWav: never freeze the tab
   }
-  return { durationMs: Math.round(audio.duration * 1000), ...measured(peaks, meter) };
+  return { durationMs: Math.round(audio.duration * 1000), ...measured(peaks, meter, truePeak, dr) };
 }
 
 /** What decodeAudioData holds: float32 samples at 44.1 kHz in every channel (at least 2, as MP3 can be). Exported for tests. */
@@ -149,11 +171,12 @@ function metadataDuration(file: File): Promise<number | null> {
 }
 
 /**
- * Peaks, per-slice loudness (#65), and the version's integrated loudness and sample peak (#114). The sample
- * peak is the largest raw slice peak, before clamping (float WAVs can exceed 0 dBFS); an Infinity sample
- * (a broken float WAV) is ignored rather than reported as +24 dBFS.
+ * Peaks, per-slice loudness (#65), the version's integrated loudness and sample peak (#114), and its mastering stats
+ * (#190). The sample peak is the largest raw slice peak, before clamping (float WAVs can exceed 0 dBFS); an Infinity
+ * sample (a broken float WAV) is ignored rather than reported as +24 dBFS. True peak counts such a sample as silence
+ * and is never below the sample peak, so the database's `true_peak_dbtp >= sample_peak_dbfs` holds.
  */
-function measured(peaks: Float32Array, meter: LoudnessMeter) {
+function measured(peaks: Float32Array, meter: LoudnessMeter, truePeak: TruePeakMeter, dr: DrMeter) {
   let top = 0;
   for (const p of peaks) if (p > top && p !== Infinity) top = p;
   return {
@@ -161,6 +184,10 @@ function measured(peaks: Float32Array, meter: LoudnessMeter) {
     loudness: meter.finish(),
     integratedLufs: meter.integrated(),
     samplePeakDbfs: toPeakDbfs(top),
+    shortTermMaxLufs: meter.shortTermMax(),
+    loudnessRangeLu: meter.loudnessRange(),
+    truePeakDbtp: truePeak.finish(),
+    dr: dr.finish(),
   };
 }
 
