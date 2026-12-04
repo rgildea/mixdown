@@ -28,7 +28,7 @@ async function setCurrent(supabase: Supabase, trackId: string, versionId: string
   // No row: not this user's track (RLS hides it or refuses the update). 23503: not this track's version.
   // 42501: no update privilege at all. All look the same, so nothing leaks about other studios' tracks.
   if ((!error && data.length === 0) || error?.code === "23503" || error?.code === "42501") {
-    return { ok: false, error: "You can't change this song's current version." };
+    return { ok: false, error: "You can't change this track's current version." };
   }
   if (error) {
     console.error("setCurrent:", error.code, error.message);

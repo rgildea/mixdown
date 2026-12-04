@@ -128,7 +128,7 @@ test("a client, another workspace and a cross-origin request can't delete a trac
   // Another workspace's engineer.
   const { ctx: ctx2, page: other } = await clientPage(browser);
   await signIn(other, DEV2);
-  expect(await callDelete(other)).toBe("You can't delete this song. It may already be deleted.");
+  expect(await callDelete(other)).toBe("You can't delete this track. It may already be deleted.");
 
   // The owner, from another site.
   await expectOriginRefused(page.request, call, [{ trackId }]);

@@ -45,7 +45,7 @@ test("deleteTrackOutcome: no row (not yours, or already gone) is refused, whatev
 });
 
 test("deleteTrackOutcome: a database error never says deleted", () => {
-  expect(deleteTrackOutcome({ row: null, error: true }, null)).toEqual({ ok: false, error: "Couldn't delete the song. Try again." });
+  expect(deleteTrackOutcome({ row: null, error: true }, null)).toEqual({ ok: false, error: "Couldn't delete the track. Try again." });
   expect(deleteTrackOutcome({ row: { title: "T" }, error: true }, { ok: true }).ok).toBe(false);
 });
 
