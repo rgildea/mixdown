@@ -3,13 +3,17 @@
 - Date: 2026-12-04 (Sprint 10; no app code)
 - Question: should the app leave the centred 960 px column for a wider, more app-like layout, and where do the comments
   go relative to the comment box (audit #398, change #4)?
-- Status: **options for RG.** Nothing changes until RG picks.
+- Status: **decided by RG 2026-12-04: A, with the recommended defaults** (questions 2 to 4 as below). Build story
+  #471 (`later`, after #226). The rules are in `docs/design-system.md` ("Shape, space and size").
+- RG on B: it wasn't a real full-width design, only A without the cap, moving the empty space from the margins into
+  the content. A true full-width layout uses the width for more content (as Soneam and Mixup feel), and RG may ask to
+  revisit that once a few more sprints of features have landed. B is kept below as drawn, with that caveat.
 
 ## Decisions for RG
 
 | # | Question | Recommendation |
 | --- | --- | --- |
-| 1 | Which layout? Today's column, **A** two panes capped at 1280 px, or **B** two panes at full width | **A** |
+| 1 | Which layout? Today's column, **A** two panes capped at 1280 px, or **B** two panes at full width | **A** (picked) |
 | 2 | Which pages? | Two panes on the studio's project page and the client's review page. Every page moves to the same 1280 px shell so the header doesn't jump; forms keep their narrow column; the approval record stays a 960 px reading column (it's printed) |
 | 3 | Where do the comments go? | Beside the player, in a 384 px pane that stays in view (sticky, scrolls on its own). The comment box stays in the player (it writes at the playhead). Below 1280 px, tablet and phone, today's order: player, sheet, then comments, as the audit recommended |
 | 4 | When? | One `later` story, placed at the Sprint 11 kickoff **after #226** (player facelift): both change the player card, so doing them in a row avoids a merge fight. Medium |
@@ -73,7 +77,7 @@ Line length is estimated from the text's width and size, not counted.
 - Not checked: a real tablet in landscape at 1280 px or wider (it would get two panes), and print of the project page
   (no one prints it today; `print:` styles would drop to one column).
 
-If RG picks A, the design-system amendment is: *"Size: `max-w-wide` (1280 px) for the signed-in app and the client's
+The design-system amendment (applied in this PR): *"Size: `max-w-wide` (1280 px) for the signed-in app and the client's
 pages; `max-w-shell` (960 px) for reading pages that print (the approval record). From `xl` (1280 px) the project page
 and the review page split into two panes: the player and track sheet on the left, the Comments card on the right
 (24rem, sticky, scrolling on its own). Below `xl` they're one column in source order: player, sheet, comments."*

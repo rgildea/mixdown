@@ -37,7 +37,10 @@ pictured a dropdown (#142); a design-system component on its own is not a mockup
 mockup pass for all of them.
 - **Agents:** make mockups before the story is `ready`; show the change on the real screen, in dark and light.
   Comparing visual options is the slowest review Ryan does: show variants side by side on the same screen, name what
-  differs between them, and recommend one. If the build has to depart from the mockup, stop and ask.
+  differs between them, and recommend one. Show only options that are materially different: no filler variant
+  drawn to lose (#399's "full width" was the recommended layout without its max width, not a real full-width design;
+  RG: no "hairy arms"). One option plus "why not the others" in a line is fine. If the build has to depart from the
+  mockup, stop and ask.
 
 ## 4. Keep the blast radius small and visible
 One story per branch and PR. A risky change goes behind a gate first (#393 proved iPhone playback survives a refresh

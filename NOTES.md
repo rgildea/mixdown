@@ -2648,4 +2648,7 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
 - **Done:** `docs/specs/399-full-width/`: today's 960 px column, A (two panes, 1280 px cap) and B (two panes, full
   width) side by side at 1280, 1440 and 1920 px in both themes, plus phone, on top of the audit's accepted changes.
   Recommended A: comments beside the player, pages about a third shorter, one layout from 1280 px up.
-- **Open for RG:** the four decisions at the top of the spike doc.
+- **Decided (RG, 2026-12-04):** A with the recommended defaults; build story #471 (`later`, after #226);
+  design-system "Size" rule amended. RG may revisit true full width after more features land.
+- **Missed (Claude):** B was A without the cap, a filler option, not a real full-width design ("hairy arms"). Rule
+  added to `docs/how-we-work.md` habit 3: present only materially different options.
