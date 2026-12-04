@@ -52,6 +52,8 @@ async function threeTracks(page: Page) {
   }
   await page.reload();
   await expect.poll(() => order(page)).toEqual(["Opener", "Middle", "Closer"]);
+  // Bring the rows into view for the mouse: nothing scrolls there by itself since sharing moved to the header (#463).
+  await sheet(page).scrollIntoViewIfNeeded();
   return shared;
 }
 
