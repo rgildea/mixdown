@@ -473,20 +473,9 @@ export function ReviewSheet({
   );
 
   const singleTrack = single ? tracks[0] : null;
-  // Under the sheet (an album) or the review card (a single), once there's a mix to review (mockup 235-line-client).
-  const recordLink = tracks.some((t) => t.currentVersionId) && (
-    <p className="text-sm text-subtle">
-      Every review, with withdrawn approvals:{" "}
-      <Link href={recordHref} className="text-foreground underline decoration-line-active underline-offset-4 hover:decoration-foreground">
-        Approval record
-      </Link>
-    </p>
-  );
-
   return (
     <>
       {sheet}
-      {!single && recordLink}
       {error && (
         <div className="flex flex-col gap-2">
           <Alert tone="danger">{error}</Alert>
@@ -597,8 +586,6 @@ export function ReviewSheet({
           </section>
         </>
       )}
-
-      {single && recordLink}
 
       {/* A (#262): always under the review for a client, so one who only listens can opt in too. */}
       {versionEmail && canReview && <VersionEmailCard projectId={projectId} studio={studio} state={versionEmail} />}

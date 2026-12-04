@@ -4,6 +4,7 @@ import { useEffect, useId, useOptimistic, useRef, useState, useTransition, type 
 import { DndContext, DragOverlay, closestCenter, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { useRouter } from "next/navigation";
 import { Button, ErrorText, buttonClasses, cx } from "@/components/ui";
 import { moveItem, trackNumber } from "@/lib/project-rules";
 import { GripIcon } from "@/components/grip-icon";
@@ -20,7 +21,7 @@ import {
 import { ChangeRequests } from "@/components/change-requests";
 import { useTrackActions, type TrackActionsProps } from "./track-actions";
 import { useTrackUpload } from "../track-uploads";
-import { TrackTitle } from "./track-title";
+import { TrackTitle, requestRename } from "./track-title";
 import { reorderTracks } from "@/app/project-actions";
 import { DropNotices, NewTracksSlot, trackTarget, useRowDrop } from "./project-drop";
 import { UploadIcon } from "@/components/upload-icon";
@@ -71,8 +72,8 @@ const phoneCollapsed = "max-sm:invisible max-sm:w-0 max-sm:overflow-hidden max-s
 /**
  * The studio's track sheet on the project page (#246, mockup A), between the player and the comments: every track in
  * order, the selected one highlighted. Another track's title selects it (`?track=<id>`, a page load, as on the client's
- * view), and the pencil beside every title renames it (#137). Each row has Upload vN and a ⋯ menu; on a phone, Upload
- * lives in the menu and the status moves under the title.
+ * view). Since #464 the selected row alone shows Upload vN, and rows have no rename pencil: every row's ⋯ menu has Upload
+ * and Rename… (which opens the heading's rename field). On a phone the status moves under the title.
  *
  * Reorder (#261; lift and placeholder, approved prototype): every row has a drag handle (see `sortable.tsx`). A drop
  * saves the whole list at once (`reorderTracks`, a Server Action that refreshes the page, ADR 0022); the dropped order
@@ -283,7 +284,13 @@ function TrackRow({
   helpId: string;
   glow: number;
 }) {
-  const { uploadButton, menu, status, hidden } = useTrackActions({ projectId, trackId: t.id, title: t.title, ...t.actions });
+  const router = useRouter();
+  // Rename… (#464): rows have no pencil; it selects the track (if it isn't) and opens its heading's rename field.
+  const rename = () => {
+    requestRename(t.id);
+    if (!selected) router.push(t.href, { scroll: false });
+  };
+  const { uploadButton, menu, status, hidden } = useTrackActions({ projectId, trackId: t.id, title: t.title, ...t.actions }, rename);
   // Files dragged from the desktop over this row (#329): its next version, or refused.
   const drop = useRowDrop(t.id);
   // A track made from a dropped file shows the file's name in place of "No mix yet" until it's uploaded (329-progress).
@@ -330,8 +337,9 @@ function TrackRow({
           )}
         </td>
         <td className="min-w-0 px-4 py-2.5">
-          {/* The name and its rename pencil (#137); another track's name still selects it. */}
+          {/* The name (#137); another track's name selects it. Rename is in the ⋯ menu (#464), no pencil. */}
           <TrackTitle
+            pencil={false}
             trackId={t.id}
             title={t.title}
             href={selected ? undefined : t.href}
@@ -384,7 +392,8 @@ function TrackRow({
                   {drop.label}
                 </span>
               ) : (
-                uploadButton
+                // Upload vN on the selected row only (#464); the others have it in ⋯ and still take a dropped file.
+                selected && uploadButton
               )}
             </span>
             {menu}

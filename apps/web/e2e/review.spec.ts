@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
-import { clientPage, wav } from "./share";
+import { clientPage, wav, openShare, closeShare } from "./share";
 import { newProject, TRACK_URL, trackIdOf } from "./projects";
 import { adminAddVersion, adminCreateTrack, adminSql, decodeSession, publicAuth } from "./tamper";
 import { DEV } from "./users";
@@ -55,9 +55,10 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await addTrack(page, projectPath, a);
   const trackB = await addTrack(page, projectPath, b);
   await page.goto(projectPath);
-  const panel = page.getByRole("region", { name: "Share with client" });
+  const panel = await openShare(page);
   await panel.getByRole("button", { name: "Create share link" }).click();
   const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
+  await closeShare(page);
 
   // Guest 1: approve A, request changes on B. B needs a reason (#292): with none, Submit stops and says where to give
   // it; a comment on B counts as it's posted (no reload); picks survive a reload.
@@ -217,9 +218,10 @@ test("a single shows the overall note above its player, without change requests 
   const projectPath = await newProject(page, title);
   await addTrack(page, projectPath, title);
   await page.goto(projectPath);
-  const panel = page.getByRole("region", { name: "Share with client" });
+  const panel = await openShare(page);
   await panel.getByRole("button", { name: "Create share link" }).click();
   const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
+  await closeShare(page);
 
   const g = await clientPage(browser);
   await g.page.goto(sharePath);
@@ -249,9 +251,10 @@ test("tamper: a guest can't submit a review for a track they have no grant on", 
   const outside = await adminCreateTrack(DEV, `Outside review ${Date.now()}`);
   await signIn(page, DEV);
   await page.goto(`/projects/${shared.project_id}`);
-  const panel = page.getByRole("region", { name: "Share with client" });
+  const panel = await openShare(page);
   await panel.getByRole("button", { name: "Create share link" }).click();
   const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
+  await closeShare(page);
   await adminAddVersion(DEV, shared.id, 1);
   await adminAddVersion(DEV, outside.id, 1);
 
@@ -290,9 +293,10 @@ test("tamper: Request changes needs the caller's comment on that version, or the
   const shared = await adminCreateTrack(DEV, `Reason review ${Date.now()}`);
   await signIn(page, DEV);
   await page.goto(`/projects/${shared.project_id}`);
-  const panel = page.getByRole("region", { name: "Share with client" });
+  const panel = await openShare(page);
   await panel.getByRole("button", { name: "Create share link" }).click();
   const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
+  await closeShare(page);
   await adminAddVersion(DEV, shared.id, 1);
 
   const { ctx, page: client } = await clientPage(browser);
@@ -337,9 +341,10 @@ test("past one API page of comments, all load and the reviewer's own still count
   const shared = await adminCreateTrack(DEV, title);
   await signIn(page, DEV);
   await page.goto(`/projects/${shared.project_id}`);
-  const panel = page.getByRole("region", { name: "Share with client" });
+  const panel = await openShare(page);
   await panel.getByRole("button", { name: "Create share link" }).click();
   const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
+  await closeShare(page);
   await adminAddVersion(DEV, shared.id, 1);
   // 1000 studio comments at 0:00 (PostgREST's max_rows): a page's worth, all ahead of the guest's.
   adminSql(

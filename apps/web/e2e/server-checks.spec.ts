@@ -87,7 +87,7 @@ test("a failed upload can be retried without creating a second track", async ({ 
   await expect(page.getByText("The upload failed. Check your connection.")).toBeVisible();
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page).toHaveURL(TRACK_URL);
-  await expect(page.getByRole("region", { name: "Mix" })).toContainText("mix.mp3");
+  await expect(page.getByRole("region", { name: "Mix" })).toContainText("mix");
   expect(await adminCountTracks(title)).toBe(1);
 });
 
@@ -108,5 +108,5 @@ test("a lost finishUpload response can be retried (idempotent)", async ({ page }
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page).toHaveURL(TRACK_URL);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Mix" })).toContainText("mix.mp3");
+  await expect(page.getByRole("region", { name: "Mix" })).toContainText("mix");
 });

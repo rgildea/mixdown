@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
+import { projectMenu } from "./projects";
 import { clientPage, engineerShares } from "./share";
 import { adminSql, captureAction, expectOriginRefused, replayAction } from "./tamper";
 import { DEV2 } from "./users";
@@ -21,17 +22,29 @@ test("the engineer archives a project: it leaves the list, the client's link sti
   await page.goto("/projects");
   await expect(projectRow(page, title)).toBeVisible();
 
-  // Archive, from the row above Delete.
+  // Archive, from the ⋯ menu (#462), after a confirm. Cancel changes nothing.
   await page.goto(projectUrl);
-  const card = page.getByRole("region", { name: "Archive this project" });
-  await expect(card).toContainText("Your client’s link, comments and reviews keep working.");
-  await card.getByRole("button", { name: "Archive" }).click();
+  await projectMenu(page, "Archive project…");
+  const confirm = page.getByRole("dialog", { name: `Archive ${title}?` });
+  await expect(confirm).toContainText("Your client’s link, comments and reviews keep working.");
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await expect(confirm).toBeHidden();
+  // Focus goes back to the ⋯ button, not the top of the page.
+  await expect(page.getByRole("button", { name: "Project actions" })).toBeFocused();
+  expect(archivedAt(projectId)).toBe("null");
+  await projectMenu(page, "Archive project…");
+  await confirm.getByRole("button", { name: "Archive" }).click();
+  await expect(confirm).toBeHidden();
   const banner = page.getByRole("region", { name: "Archived", exact: true });
   await expect(banner).toContainText("Hidden from your Projects list. C.S.’s link still works.");
-  await expect(page.getByRole("region", { name: "This project is archived" })).toBeVisible();
-  // The page still works in full: the player and the share panel are there.
+  // Once archived, the menu has no Archive: Unarchive is on the banner.
+  await page.getByRole("button", { name: "Project actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Delete project…" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Archive project…" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  // The page still works in full: the player and the Share button are there.
   await expect(page.getByRole("region", { name: "Mix" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Share with client" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Share, link on" })).toBeVisible();
 
   // It leaves the Projects list for Archived (n).
   await page.goto("/projects");
@@ -62,10 +75,13 @@ test("the engineer archives a project: it leaves the list, the client's link sti
 
   // And the banner's Unarchive works too.
   await page.goto(projectUrl);
-  await page.getByRole("region", { name: "Archive this project" }).getByRole("button", { name: "Archive" }).click();
+  await projectMenu(page, "Archive project…");
+  await page.getByRole("dialog", { name: `Archive ${title}?` }).getByRole("button", { name: "Archive" }).click();
   await page.getByRole("region", { name: "Archived", exact: true }).getByRole("button", { name: "Unarchive" }).click();
-  await expect(page.getByRole("region", { name: "Archive this project" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Archived", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Project actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Archive project…" })).toBeVisible();
+  await page.keyboard.press("Escape");
   expect(archivedAt(projectId)).toBe("null");
 });
 
@@ -73,9 +89,8 @@ test("a client, another studio and a cross-origin request can't archive a projec
   const { projectId, projectUrl, sharePath } = await engineerShares(page, `Keep me listed ${Date.now()}`);
   // The owner's Archive, captured (never sent), to replay with other sessions and arguments.
   await page.goto(projectUrl);
-  const call = await captureAction(page, () =>
-    page.getByRole("region", { name: "Archive this project" }).getByRole("button", { name: "Archive" }).click(),
-  );
+  await projectMenu(page, "Archive project…");
+  const call = await captureAction(page, () => page.getByRole("dialog", { name: /^Archive / }).getByRole("button", { name: "Archive" }).click());
   const put = async (p: Page, archived: unknown) => {
     const r = (await replayAction(p.request, call, [{ projectId, archived }])) as { ok: boolean; error?: string };
     return r.ok ? "ok" : r.error;

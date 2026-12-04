@@ -27,7 +27,9 @@ test("a version is named from its file, renamed in Manage versions, and the clie
   const { trackUrl, sharePath } = await engineerShares(page, title);
   const trackId = trackIdOf(trackUrl);
   await uploadNextVersion(page, 2, { name: "Night Drive_v2_FINAL.wav", mimeType: "audio/wav", buffer: wav(4) });
-  await expect(versionRegion(page)).toContainText("Night Drive_v2_FINAL.wav", { timeout: 30_000 });
+  await expect(versionRegion(page)).toContainText("Night Drive_v2_FINAL", { timeout: 30_000 });
+  // Named after its file, so the details line doesn't repeat the file name (#405).
+  await expect(versionRegion(page).getByTestId("version-file")).toHaveCount(0);
   expect(nameOf(trackId, 1)).toBe("client mix");
   expect(nameOf(trackId, 2)).toBe("Night Drive_v2_FINAL");
   // The studio's picker shows the name, and the file name small under it.
@@ -60,6 +62,8 @@ test("a version is named from its file, renamed in Manage versions, and the clie
   expect(nameOf(trackId, 1)).toBe("Rough");
   await expect(picker(page)).toHaveAccessibleName(/^Mix version: v2 Vocal up 1 dB Current/);
   await expect(versionRegion(page)).toContainText("Vocal up 1 dB");
+  // Renamed, so the details line names its file (#405).
+  await expect(versionRegion(page).getByTestId("version-file")).toHaveText("Night Drive_v2_FINAL.wav");
 
   // The client sees the names and never a file name.
   const { ctx, page: client } = await clientPage(browser);
@@ -83,7 +87,7 @@ test("a client, another studio, a cross-origin request and a bad name can't rena
   const { trackUrl, sharePath } = await engineerShares(page, title);
   const trackId = trackIdOf(trackUrl);
   await uploadNextVersion(page, 2, { name: "second.wav", mimeType: "audio/wav", buffer: wav(4) }); // Manage versions needs two
-  await expect(versionRegion(page)).toContainText("second.wav", { timeout: 30_000 });
+  await expect(versionRegion(page)).toContainText("second", { timeout: 30_000 });
   const versionId = adminSql(`select id from public.versions where track_id = '${trackId}' and version_number = 1`).trim();
   // The owner's Save, captured (never sent), to replay with other sessions and names.
   await openManage(page, title);

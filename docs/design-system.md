@@ -22,8 +22,9 @@ usually means a new token or a component prop, added here too.
    share links and file names are set in mono.
 4. **Lines, not depth.** Surfaces separate with 1px `line` borders. The only shadow is
    `shadow-popover`, for menus that float above the page.
-5. **Dark first, light equal.** Dark is the studio default; light is the same system in daylight,
-   for clients reviewing at an office. Both themes pass the same contrast checks.
+5. **Dark first, light equal.** Dark is the default for everyone, whatever their device (#242); light is the same
+   system in daylight, for clients reviewing at an office, one pick away in every header. Both themes pass the same
+   contrast checks.
 
 ## Voice
 
@@ -33,8 +34,15 @@ happened, then what to do ("That's a project file. Bounce a WAV or MP3.").
 
 ## Tokens (`apps/web/src/app/globals.css`)
 
-Colours are CSS variables on `:root` (dark) and redefined under `@media (prefers-color-scheme: light)`
-(light). `@theme inline` exposes them to Tailwind v4, so each is a utility (`bg-surface`,
+Colours are CSS variables on `:root` (dark) and redefined for light under `:root[data-theme="light"]` and, inside
+`@media (prefers-color-scheme: light)`, `:root[data-theme="system"]` (two copies of one block; a unit test keeps them the
+same). The root layout sets `data-theme` from the `mixdown-theme` cookie (Dark without one), so the server renders the
+picked theme with no flash. **Theme switch** (`theme-switch.tsx`, #242 A): a 32 px button with a half-filled circle at the
+end of every header's first line (the studio's, the client's, Terms), opening a menu: "Theme", then Dark, Light, System
+("Follows your device"), the current one checked on `accent-surface`. A pick applies at once and writes the cookie: it
+follows the browser, not the person, and nothing is stored in the database. What CSS can't follow (the waveform's canvas)
+repaints through `onThemeChange` (`theme-events.ts`). E2E tests pick a theme with the cookie; `colorScheme` only matters
+under System. `@theme inline` exposes them to Tailwind v4, so each is a utility (`bg-surface`,
 `text-subtle`, `border-line`, `ring-line-strong`…). A theme only ever redefines values; components never
 check the theme.
 
@@ -158,7 +166,7 @@ replacing it.
 | `Tag` | `tone`: `neutral` (default), `success`, `danger`, `accent` | Small status label: In review, Approved, Changes requested (#93). `tagClasses(tone)` gives the look to another element (the what's-playing tag is a `Tooltip` button: Lossless and 24-bit preview in `foreground`, a codec in `subtle` on a `line` ring, #227). |
 | `Tooltip` | `title`, `text`, `className` (the trigger's, e.g. `tagClasses()`), children (the trigger's content) | A short explanation behind a small button (#227: the what's-playing tag). Menu look (`surface-raised`, `line-strong` ring, `shadow-popover`), under the trigger and right-aligned to it, over what's below (never moves it). Opens after a 300 ms hover, on keyboard focus, or on a tap; Esc, a tap elsewhere or blur closes it; the pointer can move onto it. The trigger is `aria-describedby` the tooltip. Never the browser's `title`. |
 | `Popover` | `label` (the panel's name), `trigger`, children, `triggerClassName`, `panelClassName`, `aria-label` | A panel of details behind a small button (#310: the loudness match readout). Menu look, `position: fixed` under the trigger and right-aligned to it (above when there's no room), inside the page gutter, so it floats over the player and never changes its height. The trigger has `aria-expanded`; opening moves focus to the panel (`tabIndex={-1}`, so the keyboard can scroll it when capped, even in Safari); Esc (focus back to the trigger), a click outside or a second press closes it. A non-modal `dialog`; a scroll area inside it takes focus too (`tabIndex={0}`). Use `Tooltip` for one line of text, `Popover` for a table or more. |
-| `Menu` | `label`, `items` (`label`, `onSelect`, `danger`, `disabled`) | A ⋯ actions menu (#246): icon button, list right-aligned below it, WAI-ARIA menu button keys. Destructive items last, in danger text, after a divider. |
+| `Menu` | `label`, `items` (`label`, `onSelect` or `href`, `hint`, `danger`, `divider`, `disabled`), `variant` (`ghost`, the default, or `secondary`) | A ⋯ actions menu (#246): icon button, list right-aligned below it, WAI-ARIA menu button keys. Destructive items last, in danger text, after a divider (above the first `danger` item, or the item marked `divider`, #462). An `href` item is a link to another page; a `hint` is a muted second line, not part of the item's name. `secondary` draws the trigger as a 36 px secondary button, for a page header (the project's ⋯, #462). |
 | `Card` | `<section>` props | `surface` with a `line` border. Give it an `aria-label`. |
 | `EmptyState` | `title`, `description`, `<section>` props | Dashed placeholder |
 | `PageHeader` | `title`, `back`, `meta`, `actions` | Page title block; actions align to the title's baseline row |
@@ -191,7 +199,17 @@ time in `foreground`), a Mute button and volume slider (`accent-foreground`), an
 the volume slider goes (the phone's buttons set it); the row wraps Match to its own line only below ~375 px. The well is
 the keyboard's seek slider (`role="slider"`: ← → 5 s, Page Up/Down 30 s, Home/End, Space plays). The lock screen gets
 the track, artist and project, with play/pause, seek and Previous / Next (Media Session). On a phone the version picker
-spans the player's top row, the version's name shows only in it, and a single's Upload is its ⋯ menu's first item.
+spans the player's top row, and a single's Upload is its ⋯ menu's first item.
+
+**Player card head and details** (`version-review.tsx`, #226 B and #405). The version's name shows once: in the picker,
+or with one version as the head's label (`v1` in mono `accent-text`, then the name), so there's never a blank row.
+Download ends the head row (an icon-only 36 px button on a phone, still named "Download"), or Make current on an older
+version (studio), or "Download the current version (v3)" (client); a single's Upload and ⋯ follow. Under it one `text-sm`
+`subtle` details line: the file name in mono `text-xs` (studio only, and only when the version's name isn't the file name
+without its extension), the length, the size, the what's-playing tag, and the studio's **Stats** (a 24 px `Popover`
+trigger: "This version", a table of the version's numbers in mono, "Measured at upload"). On a phone the file name has
+its own line and a long one is cut in the middle: its start ellipsed, its last 15 characters (the extension, and what
+tells two mixes apart) always shown. The live meter (#191) goes beside the waveform well, and #190 adds rows to Stats.
 Touch targets on a phone are 32 px at least (the review sheet's Approve / Request changes, the comment field).
 
 **Comment marks on the waveform** (#46). Three marks, told apart by shape rather than a new colour:
@@ -291,12 +309,22 @@ Where a control goes is decided by how often it's used, not by when it was added
   "New project", then one **track sheet** table with a row per project: a `TrackMeter` (one bar per track, up to 10),
   the title (link to the project page, singles too), artist, track count and last updated. Headers are mono caps
   `text-xs` `subtle` on a `line` rule; numbers and dates in mono. Empty: "No projects yet".
-- **Project** (`/projects/[id]`): back "← Projects", the title, a meta line `artist · N tracks`, then `Client: …` with
-  the `StudioOnly` mark (lock + "Studio only", `text-xs subtle`) and an **Edit details** `link` button; a primary
-  "Add track". The tracks table (TRK / TITLE / VERSION / COMMENTS, `TRK` as two-digit mono) or a dashed empty state
-  "No tracks yet", then the delete row (the confirm dialog, with track, version, comment and link counts).
-  **Edit details** is a modal `<dialog>` like the confirm dialog (bottom sheet under 640px): Title, Artist (shown
-  to clients), Client (studio only), primary Save, Esc cancels.
+- **Project** (`/projects/[id]`): back "← Projects", the title, a meta line `artist · N tracks · N of M approved`, then
+  `Client: …` with the `StudioOnly` mark (lock + "Studio only", `text-xs subtle`); on the right a secondary **Share**
+  (a `success` dot while a link is live, named "Share, link on", #463), a primary "Add track" and the project's ⋯ `Menu` (`secondary` trigger, "Project actions", #462): Edit details…, Approval record (once the
+  project has a review), Record client review… (hint "A review the client sent by email or call"; once a track has a
+  mix), a divider, Archive project… (until archived: Unarchive is on the archived banner) and Delete project… in danger
+  text. Each opens a modal `<dialog>` (bottom sheet under 640px): **Edit details** (Title, Artist (shown to clients),
+  Client (studio only), primary Save, Esc cancels), the recorded review, **Archive** (the confirm dialog's layout,
+  "Archive {title}?", one muted line, secondary Cancel and Archive) and **Delete** (the confirm dialog, with track,
+  version, comment and link counts, the title typed). Then the selected track's player, the track sheet (an album) or a
+  dashed empty state "No tracks yet". Track rows stay quiet (#464): only the selected row shows its secondary "Upload
+  v{n}"; no row has a pencil (the heading's pencil renames the selected track); each row's ⋯ has Upload v{n}… and
+  Rename…, which selects that track and opens the heading's rename field. Any row still takes a dropped file.
+  **Share** opens a modal `<dialog>` (bottom sheet under 640px) with the whole share card: "Share with your client" and
+  its line, then the link (read-only mono `Input`), secondary Copy link, `danger-link` Revoke, new-version emails, the
+  message to the client and the Comments switch, each part under a `line` rule, and a secondary Done. With no link yet
+  it shows a primary "Create share link". Esc or Done closes it.
 - **New project**: `Field`s for Title, Artist and Client (studio only), an optional "First track" drop zone (with a file,
   it's a single: the track takes the project's title and the form goes on to its song page), one primary
   "Create project".
@@ -307,7 +335,12 @@ Where a control goes is decided by how often it's used, not by when it was added
   `Card` (link in a read-only mono `Input`, secondary Copy link, `danger-link` Revoke).
 - **Share redeem** (`/s/[token]`): the link pages' header (below), then centered `text-title`, one `muted` line, a `lg`
   primary "Listen". The not-available pages use the same layout.
-- **Review** (`/review/[projectId]`, and its approval record): the link pages' header, title, the project's artist (never the client), the mix `Card` (version switcher with 2+ versions and Match loudness where it applies, a primary "Post comment"), the Comments `Card`.
+- **Review** (`/review/[projectId]`, and its approval record): the link pages' header, title, then one meta line: the
+  project's artist (never the client), the track count and, once a track has a mix, an "Approval record" link (#465).
+  The mix `Card` (version switcher with 2+ versions and Match loudness where it applies, a primary "Post comment"), the
+  track sheet and Your review, then one muted line "Want to hear when there's a new version? Email me": Email me opens
+  the address field and its Email me button in place, with Cancel (#465; once on, the card with Change and Turn off),
+  then the Comments `Card`.
 - **Approval record** (`/projects/[id]/record`, `/review/[projectId]/record`, #235, #466 B): a **Reviews** card first
   (each review once, newest first: the time in mono, who with `guest` or "recorded by", what it decided across the
   tracks ("4 tracks: 2 approved, 2 changes requested"), and its note as a quote with a 2 px `line-strong` left rule),

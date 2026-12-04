@@ -27,7 +27,7 @@ export type TrackActionsProps = {
 
 /**
  * A track's actions on the studio's project page (#246, mockup A): "Upload vN" (or "Upload mix" for a track with none
- * yet), a ⋯ menu (Upload, Manage versions (#138), Withdraw an approval (#178), Delete track), and the upload's progress. Picking a file starts the upload, or waits its
+ * yet), a ⋯ menu (Upload, Rename (a sheet row's, #464), Manage versions (#138), Withdraw an approval (#178), Delete track), and the upload's progress. Picking a file starts the upload, or waits its
  * turn while 3 others upload (#365's shared queue); the number is claimed by the server (#113). When it's saved, the
  * page opens that track on its new version.
  * Returns the pieces so the track sheet's row and a single's player header can place them.
@@ -41,7 +41,10 @@ export function useTrackActions({
   commentCount,
   approvals = [],
   rename = false,
-}: TrackActionsProps) {
+}: TrackActionsProps,
+  /** "Rename…" in the ⋯ menu (#464): a track sheet row's, which has no pencil. Not a prop: the page passes none. */
+  onRename?: () => void,
+) {
   // The upload itself lives in the project layout (track-uploads.tsx): this row remounts with the player.
   const { phase, file, floor, queued, fileName, removing, send, reset, cancel, stop } = useTrackUpload(trackId);
   // Waiting its turn in the shared queue (#338, #365) counts as busy: its upload is already on the way.
@@ -79,6 +82,7 @@ export function useTrackActions({
       items={[
         { label: `${label}…`, onSelect: pick, disabled: busy },
         ...(rename ? [{ label: "Rename track…", onSelect: () => renameRef.current?.open() }] : []),
+        ...(onRename ? [{ label: "Rename…", onSelect: onRename }] : []),
         // The dialog sits on the page, outside the player, so a delete that remounts the player keeps it open (#138).
         ...(versionCount > 1 && openManageVersions
           ? [{ label: "Manage versions…", onSelect: () => openManageVersions(trackId) }]
@@ -195,7 +199,7 @@ export function TrackActionsBar(props: TrackActionsProps) {
   const { uploadButton, menu, status, hidden } = useTrackActions(props);
   return (
     <>
-      <div className="ml-auto flex items-center gap-1">
+      <div className="flex items-center gap-1">
         {/* On a phone Upload is the ⋯ menu's first item (mockup 105-b), so the version picker keeps the row. */}
         <span className="max-sm:hidden">{uploadButton}</span>
         {menu}

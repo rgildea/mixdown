@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
 import { signIn } from "./mailpit";
 import { wav } from "./share";
-import { newProject, TRACK_URL } from "./projects";
+import { newProject, projectMenu, TRACK_URL } from "./projects";
 import { adminCountTracks, adminCreateTrack, adminProjectTracks, captureAction, decodeSession, expectOriginRefused, publicAuth, replayAction } from "./tamper";
 import { DEV, DEV2 } from "./users";
 
@@ -53,8 +53,8 @@ test("create a project, add two tracks in order, and edit its details", async ({
     ["Overpass", 2],
   ]);
 
-  // Edit details: a modal over the page. Clearing the artist removes it; the client changes.
-  await page.getByRole("button", { name: "Edit details" }).click();
+  // Edit details, from the ⋯ menu (#462): a modal over the page. Clearing the artist removes it; the client changes.
+  await projectMenu(page, "Edit details…");
   const dialog = page.getByRole("dialog", { name: "Edit details" });
   await expect(dialog.getByLabel("Title")).toHaveValue(title);
   await dialog.getByLabel("Artist").fill("");
@@ -66,7 +66,7 @@ test("create a project, add two tracks in order, and edit its details", async ({
   await expect(page.getByText("The Vales")).toHaveCount(0);
 
   // Esc closes without saving.
-  await page.getByRole("button", { name: "Edit details" }).click();
+  await projectMenu(page, "Edit details…");
   await dialog.getByLabel(/^Client/).fill("Not saved");
   await dialog.getByLabel(/^Client/).press("Escape");
   await expect(dialog).toBeHidden();
@@ -92,7 +92,7 @@ test("a single in one form: New project with a first track opens its track page"
   await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
   await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible(); // the track takes the project title
   await expect(page.getByText("Mira Sol · 1 track")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Mix" })).toContainText("gold leaf.wav", { timeout: 30_000 }); // uploads in place (#351)
+  await expect(page.getByRole("region", { name: "Mix" })).toContainText("gold leaf", { timeout: 30_000 }); // uploads in place (#351)
 });
 
 test("a whitespace-only project title is rejected by the server", async ({ page }) => {
@@ -149,7 +149,7 @@ test("delete a project: its tracks and their audio go too", async ({ page }) => 
   expect(trackIds).toHaveLength(2);
   for (const id of trackIds) expect((await trackObjects(id)).length).toBeGreaterThan(0);
 
-  await page.getByRole("button", { name: "Delete project…" }).click();
+  await projectMenu(page, "Delete project…");
   const dialog = page.getByRole("dialog", { name: `Delete ${title}?` });
   await expect(dialog.getByTestId("delete-counts")).toContainText("2 tracks");
   await expect(dialog.getByTestId("delete-counts")).toContainText("One, Two");
@@ -174,11 +174,11 @@ test("another workspace and a cross-origin request can't edit or delete a projec
   const path = await newProject(page, title);
   const projectId = path.split("/").pop()!;
   // The owner's Save and Delete, captured (never sent), to replay with another session and site.
-  await page.getByRole("button", { name: "Edit details" }).click();
+  await projectMenu(page, "Edit details…");
   await page.getByRole("dialog", { name: "Edit details" }).getByLabel("Title").fill("Captured, never sent");
   const edit = await captureAction(page, () => page.getByRole("dialog", { name: "Edit details" }).getByRole("button", { name: "Save" }).click());
   await page.reload();
-  await page.getByRole("button", { name: "Delete project…" }).click();
+  await projectMenu(page, "Delete project…");
   const confirm = page.getByRole("dialog", { name: `Delete ${title}?` });
   await confirm.getByLabel(/^Type .* to confirm$/).fill(title);
   const remove = await captureAction(page, () => confirm.getByRole("button", { name: "Delete project" }).click());

@@ -35,7 +35,7 @@ Next.js 16 App Router + TypeScript, Tailwind v4, Supabase (Auth + Postgres with 
   `globals.css` and our own components in `src/components/ui/`, never raw palette shades, hex values or one-off
   button styles. One amber `primary` action per view (`Button` defaults to `secondary`; pass `variant="primary"`);
   timecodes, links and file names in mono; lines, not shadows; every colour token defined for both dark (the
-  default) and light (follows the OS), and new UI checked in both.
+  default, whatever the device) and light (picked in the header's theme switch, #242), and new UI checked in both.
 - Words: the screens say **track** and **version**, and so do the code, the database and the URLs (ADR 0024).
 
 ## Later list
