@@ -6,7 +6,7 @@ Leaner CI stories (epic #449). Measured 2026-12-04. Nothing in CI was changed by
 ## Sources
 - **Step times:** the jobs API for every CI run from Nov 28 to Dec 4 (505 jobs; 180 green full runs, 42 of them since
   Dec 3, after the 17-minute Chromium installs were fixed by #440).
-- **Per-test times:** the Playwright HTML reports of the three newest failed runs, the only runs that keep one
+- **Per-test times:** the Playwright HTML reports of the three newest failed runs, the only runs that kept one when this was measured
   (artifacts of runs 47257395819, 47191695177 and 47090282443, Dec 3 and 4; about 200 passing tests each). Read with
   [scripts/report-timings.py](scripts/report-timings.py).
 - **Not measured: the serial tests.** In all three reports a chromium test had failed, so the `serial` project (which
@@ -101,6 +101,6 @@ and is outside E2E.
 **Decided (RG, 2026-12-04): A then B.** #446 next, then #445; #448 parked as `later` until the serial time is measured.
 
 ## Keeping per-test times
-#496 (open) adds a JSON reporter and uploads the report when a test fails or is flaky. Uploading the JSON on every run
+#496 (merged) uploads the report and JSON results when a test fails or is flaky. Uploading the JSON on every run
 as well (a few MB, a few hundred kB zipped) would measure the serial tests and give every Leaner CI PR its
-before/after numbers. That is a small change to `ci.yml` after #496 merges.
+before/after numbers: #499, kept out of this spike so it changed no CI.
