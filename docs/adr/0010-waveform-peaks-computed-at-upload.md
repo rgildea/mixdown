@@ -1,8 +1,8 @@
 # 0010. Waveform peaks, loudness and duration computed in the browser at upload, stored on the mix version
 
-- Status: Accepted (mastering stats amendment for #190 accepted 2026-12-04; file info amendment for #505 Proposed 2026-12-04)
+- Status: Accepted (mastering stats amendment for #190 accepted 2026-12-04; file info amendment for #505 accepted 2026-12-04)
 - Date: 2026-11-21
-- Decided by: Ryan (accepted as drafted, 2026-11-21; loudness amendment decided at the Week 3 kickoff, 2026-11-22; mastering stats amendment accepted 2026-12-04)
+- Decided by: Ryan (accepted as drafted, 2026-11-21; loudness amendment decided at the Week 3 kickoff, 2026-11-22; mastering stats amendment accepted 2026-12-04; file info amendment accepted 2026-12-04)
 
 ## Context
 Week 2 needs a waveform on the song page and on the client's listen page (#45), and Week 2 S5 pins
@@ -203,8 +203,8 @@ LUFS-S), shown to engineers and clients alike (Ryan, 2026-12-04), every number l
   between samples for true peak; EBU Tech 3341/3342 test-signal shapes for LUFS-S and LRA; an intersample peak that straddles a 2 MB chunk and a skipped stretch, so the skip bound is proved exact; DR on a sine and a
   square), pgTAP for the new constraints and the absent update grant, E2E as above.
 
-### File info (amendment, Sprint 11: #505, Proposed 2026-12-04)
-**Proposed, for Ryan.** #505 shows each version's format, sample rate, bit depth (or bit rate) and channels in the
+### File info (amendment, Sprint 11: #505, accepted 2026-12-04)
+**Accepted by Ryan, 2026-12-04, with every recommendation below** (shown in a FILE group at the top of the Stats panel, mockup A). #505 shows each version's format, sample rate, bit depth (or bit rate) and channels in the
 Stats panel, so engineers and clients can check they got the right export. Mockups and the options:
 `docs/specs/505-file-info/`.
 
@@ -293,3 +293,4 @@ Stats panel, so engineers and clients can check they got the right export. Mocku
 | 2026-12-04 | Built (#190): as accepted, plus: help links wait for #492 (labels plain until then, RG); the scan stays on the main thread (~20–30 ms per 2 MB chunk for true peak and DR); a silent channel is left out of DR's mean; a version under 400 ms says "Too short" for LUFS-I, not "Silent". | Build of #190. PR (this one). |
 | 2026-12-04 | Live meter built (#191): the Web Audio graph is now built on every song (0 dB where matching doesn't apply), since the meter taps it; an `AudioWorklet` copies the audible element's samples (before the match gain) to the page, which runs the #190 true-peak filter and K-weighting; ballistics as in the #191 Design section. | Build of #191: the meter needs the samples on singles too, and an `AnalyserNode` can't promise every sample for exact true peak and loudness windows. PR (this one). |
 | 2026-12-04 | Proposed: file info (#505). Format, sample rate, bit depth or average bit rate, and channels read from the header in the browser at upload; `source_*` widened to every lossless upload, plus `sample_rate`, `channels`, `bit_rate_kbps`; shown in the Stats panel to everyone; no backfill. | #505 pulled into Sprint 11 at Ryan's ask (2026-12-04). PR (this one). |
+| 2026-12-04 | File info amendment ACCEPTED by Ryan: mockup A (FILE group in the Stats panel), storage "widen", average bit rate for lossy files. | Ryan's picks on PR #512. |

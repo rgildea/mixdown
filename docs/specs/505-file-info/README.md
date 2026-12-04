@@ -1,13 +1,13 @@
 # #505 File info: format, sample rate, bit depth, channels
 
 - Date: 2026-12-04 (Sprint 11, epic #472, pulled in at Ryan's ask; ADR note and mockups only, no app code)
-- Status: **decision 1: A, picked by RG 2026-12-04**; decisions 2 and 3 open
+- Status: **approved by RG 2026-12-04**: every recommendation (A, widen, bit rate)
 - Builds on: the Stats panel as built in #190 (plain labels until #492), the #226 B card, #227's what's-playing tag,
   and `docs/design-system.md`. Both themes, desktop and phone (390 px).
 
 ## Decisions for RG
 
-| # | Question | Options | Recommended |
+| # | Question | Options | Decided (RG, 2026-12-04) |
 | --- | --- | --- | --- |
 | 1 | Where does it show? | **A** a FILE group at the top of the Stats panel; **B** a file line on the details row (`48 kHz · 24-bit · Stereo`), always visible | **A**: one click away is fine for a check you make once per version, and the card stays as calm as #398 left it. B makes every card, for every listener, a line taller on a phone. |
 | 2 | How is it stored? | **Widen** `source_sample_format` / `source_bits` to every WAV, AIFF and FLAC, and add `sample_rate` and `channels` for every format, plus `bit_rate_kbps` for MP3, AAC and M4A; or **four new columns** beside them, leaving `source_*` to the AIFF copy | **Widen**: one place says a file's depth, and the AIFF copy's checks keep reading it. Details in ADR 0010, "File info". |
