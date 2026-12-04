@@ -29,6 +29,8 @@ test("the engineer archives a project: it leaves the list, the client's link sti
   await expect(confirm).toContainText("Your client’s link, comments and reviews keep working.");
   await confirm.getByRole("button", { name: "Cancel" }).click();
   await expect(confirm).toBeHidden();
+  // Focus goes back to the ⋯ button, not the top of the page.
+  await expect(page.getByRole("button", { name: "Project actions" })).toBeFocused();
   expect(archivedAt(projectId)).toBe("null");
   await projectMenu(page, "Archive project…");
   await confirm.getByRole("button", { name: "Archive" }).click();
