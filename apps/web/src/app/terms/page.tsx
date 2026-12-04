@@ -51,7 +51,7 @@ const STORED: [who: string, what: string][] = [
     "Anyone with a review link",
     "An anonymous session (no email or password); the name you type when you comment or submit a review; your comments, notes and approvals, with the time and version. If you ask for new-version emails, the address you give and when you gave it.",
   ],
-  ["Your browser", "Sign-in cookies, an unsent review draft and your loudness-match setting. No ad or analytics trackers."],
+  ["Your browser", "Sign-in cookies, an unsent review draft, your loudness-match setting and your theme (dark, light or your device's). No ad or analytics trackers."],
   ["Logs", "Our providers keep standard request logs (IP address, browser, time) for a limited time, for security and fixing problems."],
 ];
 
