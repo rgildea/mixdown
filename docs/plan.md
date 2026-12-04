@@ -157,5 +157,9 @@ Input: the milestone (its epic plus what the review pulled in). Output: the spri
 
    ```sh
    gh api 'repos/rgildea/mixdown/issues/<epic>/sub_issues?per_page=100' --jq '[.[] | select(.state=="open"
-     and any(.labels[]; .name=="ready") and all(.labels[]; .name!="watching"))][0] | "\(.number) \(.title)"'
+     and any(.labels[]; .name=="ready") and all(.labels[]; .name!="watching"))][0]
+     | if . then "\(.number) \(.title)" else "none ready: ask Ryan" end'
    ```
+
+   If it prints `none ready: ask Ryan`, don't pick a story yourself: tell Ryan the sprint's ready stories are done
+   (or the epic number is wrong) and wait for him.
