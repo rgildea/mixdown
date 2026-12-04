@@ -40,6 +40,7 @@ export function CommentList({
   activeId,
   onSelect,
   onDeleted,
+  className,
 }: {
   versions: readonly Version[];
   byVersion: Readonly<Record<string, readonly CommentRow[]>>;
@@ -53,6 +54,8 @@ export function CommentList({
   activeId: string | null;
   onSelect: (c: CommentRow) => void;
   onDeleted: (id: string) => void;
+  /** The two-pane layout's sticky, scrolling pane (#471). */
+  className?: string;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<CommentView>("version");
@@ -217,7 +220,7 @@ export function CommentList({
   }
 
   return (
-    <Card aria-label="Comments" id="comments" className="scroll-mt-4">
+    <Card aria-label="Comments" id="comments" className={cx("scroll-mt-4", className)}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-heading font-semibold">Comments</h2>
         {counts.all > 0 && <ViewSwitch view={view} counts={counts} onPick={pick} />}

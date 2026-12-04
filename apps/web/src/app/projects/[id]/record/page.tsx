@@ -32,8 +32,9 @@ export default async function StudioRecordPage({ params }: PageProps<"/projects/
   const approved = approvedCount(tracks.map((t) => trackStatus(status.find((r) => r.track_id === t.id))));
   const counts = [trackCount(tracks.length), approved];
 
+  // A 960 px reading column inside the 1280 px shell (#471): the record prints, and the header keeps its width.
   return (
-    <main className="flex flex-col gap-6">
+    <main className="mx-auto flex w-full max-w-shell flex-col gap-6">
       <ApprovalRecord
         back={{ href: `/projects/${project.id}`, label: project.title }}
         title={project.title}
