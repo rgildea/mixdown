@@ -89,6 +89,9 @@ export function TrackTitle({
       pendingRename = null;
       startRef.current();
     };
+    // A request for another track that never got selected (the user went elsewhere first) is dropped, so it can't open
+    // that track's field unasked later.
+    if (pendingRename && pendingRename !== trackId) pendingRename = null;
     open();
     const onEvent = () => open();
     window.addEventListener(RENAME_EVENT, onEvent);

@@ -176,6 +176,8 @@ test("an album: select a track in the sheet to hear it and see its comments; upl
   await page.keyboard.press("Enter");
   await expect(page.getByRole("menuitem", { name: "Upload v2…" })).toBeFocused();
   await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("menuitem", { name: "Rename…" })).toBeFocused(); // #464
+  await page.keyboard.press("ArrowDown");
   await expect(page.getByRole("menuitem", { name: "Delete track…" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
