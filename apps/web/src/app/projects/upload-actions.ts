@@ -211,6 +211,10 @@ export async function finishUpload(input: {
     loudness: waveform?.loudness ?? null,
     integrated_lufs: waveform?.integratedLufs ?? null,
     sample_peak_dbfs: waveform?.samplePeakDbfs ?? null,
+    short_term_max_lufs: waveform?.shortTermMaxLufs ?? null,
+    loudness_range_lu: waveform?.loudnessRangeLu ?? null,
+    true_peak_dbtp: waveform?.truePeakDbtp ?? null,
+    dr: waveform?.dr ?? null,
     sha256: stored.sha256,
     // ADR 0021: storage's checksum for the copy; the PCM MD5 and kind are the engineer's browser's word, as the peaks are.
     ...(copy && storedCopy?.sha256

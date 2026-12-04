@@ -48,13 +48,15 @@ export function VersionCard({
   tracks?: { prev: TrackLink | null; next: TrackLink | null };
 }) {
   // Loudness matching (#91, #310): computed here on the server from every version's numbers. Clients get the same
-  // panel as the studio (target, each version's LUFS-I, sample peak, gain and reason), so they get the numbers too.
+  // panel as the studio (target, each version's LUFS-I, true peak, gain and reason), so they get the numbers too. Since
+  // #190 the ceiling is on true peak; a version uploaded before #190 has none, and its sample peak stands in.
   const { gains, match, unmeasured, silent } = matchGains(
     versions.map((v) => ({
       id: v.id,
       version_number: v.version_number,
       integrated_lufs: v.integrated_lufs ?? null,
       sample_peak_dbfs: v.sample_peak_dbfs ?? null,
+      true_peak_dbtp: v.true_peak_dbtp ?? null,
     })),
   );
   return (
@@ -75,9 +77,13 @@ export function VersionCard({
         duration_ms: v.duration_ms,
         peaks: v.peaks,
         loudness: v.loudness,
-        // Measured loudness (#114): the studio's line under the name, and the match panel for everyone (#310).
+        // Measured at upload (#114, #190): the Stats panel and the match panel, the same for the studio and clients.
         integrated_lufs: v.integrated_lufs ?? null,
         sample_peak_dbfs: v.sample_peak_dbfs ?? null,
+        short_term_max_lufs: v.short_term_max_lufs ?? null,
+        loudness_range_lu: v.loudness_range_lu ?? null,
+        true_peak_dbtp: v.true_peak_dbtp ?? null,
+        dr: v.dr ?? null,
         // What's playing (#227): the tag. The clip count is the studio's (the client sees the tag only).
         mime_type: v.mime_type,
         playback_kind: v.playback_kind ?? null,

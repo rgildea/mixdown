@@ -157,10 +157,8 @@ export class LoudnessMeter {
    * nothing passes the gate (digital silence, or a file shorter than 400 ms).
    */
   integrated(): number | null {
-    const { blocks, blockFrames, frames } = this;
-    const n = blocks.length;
-    // Mean square per 100 ms block (the last one may be short).
-    const mean = Array.from(blocks, (e, i) => e / Math.min(blockFrames, frames - i * blockFrames));
+    const mean = this.blockMeans();
+    const n = mean.length;
     const windows: number[] = [];
     for (let i = 0; i + 4 <= n; i++) windows.push((mean[i] + mean[i + 1] + mean[i + 2] + mean[i + 3]) / 4);
     const absolute = windows.filter((e) => toLufs(e) > LOUDNESS_MIN);
@@ -170,7 +168,64 @@ export class LoudnessMeter {
     const lufs = toLufs(relative.reduce((a, e) => a + e, 0) / relative.length);
     return lufs > LOUDNESS_MIN ? roundLoudness(lufs) : null;
   }
+
+  /** Mean square per 100 ms block (the last one may be short). */
+  private blockMeans(): number[] {
+    const { blocks, blockFrames, frames } = this;
+    return Array.from(blocks, (e, i) => e / Math.min(blockFrames, frames - i * blockFrames));
+  }
+
+  /**
+   * Short-term loudness (EBU Tech 3341): the mean energy of every 3 s window (30 of the 100 ms blocks), one every
+   * 100 ms, ungated. Empty when the version is under 3 s.
+   */
+  private shortTerm(): number[] {
+    if (this.frames < SHORT_TERM_BLOCKS * this.blockFrames) return [];
+    const mean = this.blockMeans();
+    const out: number[] = [];
+    let sum = 0;
+    for (let i = 0; i < mean.length; i++) {
+      sum += mean[i];
+      if (i >= SHORT_TERM_BLOCKS) sum -= mean[i - SHORT_TERM_BLOCKS];
+      // max(): float drift in the running sum can't make silence negative.
+      if (i >= SHORT_TERM_BLOCKS - 1) out.push(Math.max(0, sum) / SHORT_TERM_BLOCKS);
+    }
+    return out;
+  }
+
+  /**
+   * The loudest short-term window, LUFS-S max (#190), stored form. Null under 3 s ("Too short") or when every window is
+   * at or below −70 LUFS (silent).
+   */
+  shortTermMax(): number | null {
+    const st = this.shortTerm();
+    if (st.length === 0) return null;
+    const lufs = toLufs(Math.max(...st));
+    return lufs > LOUDNESS_MIN ? roundLoudness(lufs) : null;
+  }
+
+  /**
+   * Loudness range, LRA (EBU Tech 3342, #190): the short-term windows above −70 LUFS, then those above 20 LU under their
+   * energy mean; LRA is the 95th minus the 10th percentile of what's left, in LU. Rounded to 0.1, at most 70. Null under
+   * 3 s or when silent, like LUFS-S max.
+   */
+  loudnessRange(): number | null {
+    const absolute = this.shortTerm().filter((e) => toLufs(e) > LOUDNESS_MIN);
+    if (absolute.length === 0) return null;
+    const threshold = toLufs(absolute.reduce((a, e) => a + e, 0) / absolute.length) - 20;
+    const gated = absolute
+      .map(toLufs)
+      .filter((l) => l > threshold)
+      .sort((a, b) => a - b);
+    const lra = quantile(gated, 0.95) - quantile(gated, 0.1);
+    return Math.round(Math.min(LRA_MAX, Math.max(0, lra)) * 10) / 10;
+  }
 }
+
+/** Short-term loudness's window, in 100 ms blocks (3 s, EBU Tech 3341). */
+const SHORT_TERM_BLOCKS = 30;
+/** Stored loudness range bounds (LU, ADR 0010 mastering stats). */
+export const LRA_MAX = 70;
 
 /** A whole version's sample peak (max |sample|, linear) → stored dBFS: −120…+24, 0.1 steps; silence is −120. */
 export function toPeakDbfs(peak: number): number {
@@ -179,20 +234,249 @@ export function toPeakDbfs(peak: number): number {
   return Math.round(clamped * 10) / 10;
 }
 
+/** Stored true peak bounds (dBTP, ADR 0010 mastering stats); −120 = silence, like the sample peak. */
+export const TRUE_PEAK_MIN = -120;
+export const TRUE_PEAK_MAX = 30;
+/** Stored DR bounds (TT method; clipped audio reads below 0, a square wave about −3). */
+export const DR_MIN = -10;
+export const DR_MAX = 60;
+
+/**
+ * BS.1770-4 Annex 2's interpolating filter for 4× oversampling: 48 taps as 4 phases of 12. Phase p's output at input
+ * sample n is Σ_k TP_PHASES[p][k] · x[n − k]. Exported for the unit tests' unskipped reference.
+ */
+export const TP_PHASES: readonly (readonly number[])[] = [
+  [0.001708984375, 0.010986328125, -0.0196533203125, 0.033203125, -0.0594482421875, 0.1373291015625, 0.97216796875, -0.102294921875, 0.047607421875, -0.026611328125, 0.0148925781250, -0.00830078125],
+  [-0.0291748046875, 0.029296875, -0.0517578125, 0.089111328125, -0.166503906250, 0.465087890625, 0.77978515625, -0.2003173828125, 0.1015625, -0.0582275390625, 0.0330810546875, -0.0189208984375],
+  [-0.0189208984375, 0.0330810546875, -0.0582275390625, 0.1015625, -0.2003173828125, 0.77978515625, 0.465087890625, -0.166503906250, 0.089111328125, -0.0517578125, 0.029296875, -0.0291748046875],
+  [-0.00830078125, 0.0148925781250, -0.026611328125, 0.047607421875, -0.102294921875, 0.97216796875, 0.1373291015625, -0.0594482421875, 0.033203125, -0.0196533203125, 0.010986328125, 0.001708984375],
+];
+const TP_TAPS = 12;
+/** The filter's worst-case gain: the largest Σ|h| over its phases. No output can exceed this × the largest |x| it reads. */
+export const TP_MAX_GAIN = Math.max(...TP_PHASES.map((h) => h.reduce((a, c) => a + Math.abs(c), 0)));
+/** Samples per stretch the skip test covers: short enough to skip most of a song, long enough to be cheap. */
+const TP_STRETCH = 64;
+/** From this rate up, BS.1770-4 asks for no oversampling (ADR 0010). */
+const TP_NO_OVERSAMPLE_RATE = 176400;
+
+/**
+ * True peak (BS.1770-4 Annex 2, #190): each channel oversampled 4× and the largest absolute value kept, never below the
+ * sample peak. Fed one channel's samples at a time, in any chunking; each channel keeps its last 11 samples so a peak
+ * between two chunks is found. `finish()` runs the filter out over 11 zeros, so the end of the file is interpolated too.
+ *
+ * Exact shortcut (ADR 0010): an output reads only the 12 samples before it, so a stretch whose outputs read nothing
+ * louder than `best / TP_MAX_GAIN` can't beat `best`, and is skipped without filtering. On a mastered song that's most of it.
+ */
+export class TruePeakMeter {
+  private readonly history: Float64Array[];
+  private readonly oversample: boolean;
+  /** Largest |value| found so far, linear: oversampled outputs and the samples themselves. */
+  private best = 0;
+  private finished = false;
+
+  constructor(sampleRate: number, channels: number) {
+    this.oversample = sampleRate < TP_NO_OVERSAMPLE_RATE;
+    this.history = Array.from({ length: channels }, () => new Float64Array(TP_TAPS - 1));
+  }
+
+  /** One channel's next samples (−1…1, float files can go past). NaN and ±Infinity count as silence, as in the meter. */
+  push(channel: number, samples: ArrayLike<number>) {
+    const hist = this.history[channel];
+    const n = samples.length;
+    if (n === 0) return;
+    // x[-11..-1] are the history, x[0..n-1] the new samples.
+    const x = new Float64Array(TP_TAPS - 1 + n);
+    x.set(hist);
+    for (let i = 0; i < n; i++) {
+      const v = samples[i];
+      x[TP_TAPS - 1 + i] = Number.isFinite(v) ? v : 0;
+    }
+    this.scan(x);
+    hist.set(x.subarray(x.length - (TP_TAPS - 1)));
+  }
+
+  /** `x` = 11 samples of history, then new ones; finds the peak of the outputs at each new sample. */
+  private scan(x: Float64Array) {
+    const first = TP_TAPS - 1;
+    for (let a = first; a < x.length; a += TP_STRETCH) {
+      const b = Math.min(a + TP_STRETCH, x.length);
+      // The stretch's own samples count as they are (true peak is never below the sample peak), and the outputs read
+      // x[a − 11 .. b − 1].
+      let reach = 0;
+      for (let i = a - first; i < b; i++) {
+        const v = x[i] < 0 ? -x[i] : x[i];
+        if (v > reach) reach = v;
+        if (i >= a && v > this.best) this.best = v;
+      }
+      if (!this.oversample || reach * TP_MAX_GAIN <= this.best) continue;
+      for (let i = a; i < b; i++) {
+        for (let p = 0; p < 4; p++) {
+          const h = TP_PHASES[p];
+          let y = 0;
+          for (let k = 0; k < TP_TAPS; k++) y += h[k] * x[i - k];
+          if (y < 0) y = -y;
+          if (y > this.best) this.best = y;
+        }
+      }
+    }
+  }
+
+  /** The true peak in dBTP, stored form (−120…+30, 0.1 steps); −120 for silence. */
+  finish(): number {
+    if (!this.finished) {
+      this.finished = true;
+      // Run the filter out: the last samples' interpolations reach 11 samples past the end.
+      for (let c = 0; c < this.history.length; c++) this.push(c, new Float64Array(TP_TAPS - 1));
+    }
+    const db = this.best > 0 ? 20 * Math.log10(this.best) : -Infinity;
+    const clamped = Number.isFinite(db) ? Math.min(TRUE_PEAK_MAX, Math.max(TRUE_PEAK_MIN, db)) : TRUE_PEAK_MIN;
+    return Math.round(clamped * 10) / 10;
+  }
+}
+
+/**
+ * Dynamic range by the "TT DR" method engineers know from DR meters (#190, ADR 0010), written DR8: per channel, 3 s
+ * blocks of the raw samples (not K-weighted, not oversampled), each block's RMS (× √2, so a full-scale sine reads 0 dB)
+ * and peak. A channel's DR is its second-highest block peak over all full blocks, over the RMS of its loudest 20 % of
+ * blocks, in dB; the version's DR is the channels' mean, rounded. The partial last block doesn't count.
+ */
+export class DrMeter {
+  private readonly blockFrames: number;
+  /** Per channel: finished blocks' RMS² (× 2) and peaks, and the running block. */
+  private readonly ch: { rms2: number[]; peaks: number[]; sum: number; peak: number; count: number }[];
+
+  constructor(sampleRate: number, channels: number) {
+    this.blockFrames = Math.max(1, Math.round(sampleRate * 3));
+    this.ch = Array.from({ length: channels }, () => ({ rms2: [], peaks: [], sum: 0, peak: 0, count: 0 }));
+  }
+
+  /** One channel's next samples, in order. */
+  push(channel: number, samples: ArrayLike<number>) {
+    const c = this.ch[channel];
+    const n = samples.length;
+    const full = this.blockFrames;
+    let { sum, peak, count } = c;
+    for (let i = 0; i < n; i++) {
+      let x = samples[i];
+      if (!Number.isFinite(x)) x = 0;
+      sum += x * x;
+      const v = x < 0 ? -x : x;
+      if (v > peak) peak = v;
+      if (++count === full) {
+        c.rms2.push((2 * sum) / full);
+        c.peaks.push(peak);
+        sum = 0;
+        peak = 0;
+        count = 0;
+      }
+    }
+    c.sum = sum;
+    c.peak = peak;
+    c.count = count;
+  }
+
+  /** DR as a whole number within −10…60, or null under 6 s (fewer than 2 full blocks) or when silent. */
+  finish(): number | null {
+    const drs: number[] = [];
+    for (const c of this.ch) {
+      const n = c.rms2.length;
+      if (n < 2) return null;
+      const loudest = c.rms2.toSorted((a, b) => b - a).slice(0, Math.max(1, Math.round(n * 0.2)));
+      const rms = Math.sqrt(loudest.reduce((a, e) => a + e, 0) / loudest.length);
+      const second = c.peaks.toSorted((a, b) => b - a)[1];
+      if (!(rms > 0) || !(second > 0)) continue; // a silent channel says nothing about dynamics
+      drs.push(20 * Math.log10(second / rms));
+    }
+    if (drs.length === 0) return null;
+    const dr = Math.round(drs.reduce((a, d) => a + d, 0) / drs.length);
+    return Math.min(DR_MAX, Math.max(DR_MIN, dr)) + 0;
+  }
+}
+
 /** "−9.4", "0.0": a level in LUFS or dBFS to one decimal, with a real minus sign like the design's timecodes. */
 export const formatLevel = (v: number) => (Math.round(v * 10) / 10 + 0).toFixed(1).replace("-", "−");
 
+/** The stored figures the Stats panel reads (#114, #190). Every one can be null: an older upload, or a file not measured. */
+export type StatsInput = {
+  integrated_lufs: number | null;
+  sample_peak_dbfs: number | null;
+  true_peak_dbtp: number | null;
+  short_term_max_lufs: number | null;
+  loudness_range_lu: number | null;
+  dr: number | null;
+};
+
+/** In tenths, so 0.1-step inputs give exact 0.1-step differences. */
+const minusTenths = (a: number, b: number) => (Math.round(a * 10) - Math.round(b * 10)) / 10 + 0;
+
 /**
- * The version's numbers in the player's Stats panel (#226, members only as #114's line was): integrated loudness and
- * sample peak, with real minus signs like the design's timecodes. Null when the version wasn't measured (an older upload,
- * a file the browser couldn't scan); a silent one has a peak but no loudness.
+ * PLR (peak to loudness) and PSR (peak to short-term), worked out when read, never stored (ADR 0010, #190): true peak
+ * minus LUFS-I, and true peak minus LUFS-S max. Null where an input is.
  */
-export function loudnessStatRows(integratedLufs: number | null, samplePeakDbfs: number | null): { label: string; value: string }[] | null {
-  if (samplePeakDbfs === null) return null;
-  return [
-    { label: "LUFS-I", value: integratedLufs === null ? "Silent" : formatLevel(integratedLufs) },
-    { label: "Sample peak", value: `${formatLevel(samplePeakDbfs)} dBFS` },
-  ];
+export function peakRatios(truePeak: number | null, integrated: number | null, shortTermMax: number | null) {
+  return {
+    plr: truePeak !== null && integrated !== null ? minusTenths(truePeak, integrated) : null,
+    psr: truePeak !== null && shortTermMax !== null ? minusTenths(truePeak, shortTermMax) : null,
+  };
+}
+
+export type StatRow = {
+  /** Stable name, for tests and the help page's anchors later (#492). */
+  key: string;
+  label: string;
+  /** The measure's short name after the label (LUFS-I, PLR…), or none. */
+  measure?: string;
+  value: string;
+  /** "Over 0": a true peak above 0.0 dBTP, or a sample peak above 0.0 dBFS (only float files have one). */
+  over?: boolean;
+};
+export type StatGroup = { title: "Loudness" | "Peaks" | "Dynamics"; rows: StatRow[] };
+
+/**
+ * The Stats panel's rows (#190, approved mockup): eight figures in three groups, every value with its unit and a real
+ * minus sign, DR written DR8. Null when the version was never measured (no sample peak: a file the browser couldn't
+ * scan). A silent version says "Silent" on every row; one uploaded before #190 (a sample peak but no true peak) keeps
+ * every label and says "Not measured" on the new rows (`older`); a version too short for a figure says "Too short"
+ * (LUFS-S max, LRA and PSR need 3 s, DR 6 s, LUFS-I 400 ms).
+ */
+export function masteringStats(v: StatsInput): { groups: StatGroup[]; older: boolean } | null {
+  const sample = v.sample_peak_dbfs;
+  if (sample === null) return null;
+  const silent = sample <= PEAK_DBFS_MIN;
+  const older = !silent && v.true_peak_dbtp === null;
+  const { plr, psr } = peakRatios(v.true_peak_dbtp, v.integrated_lufs, v.short_term_max_lufs);
+  /** A new (#190) figure: its value, or why there's none. */
+  const shown = (n: number | null, show: (n: number) => string, isNew = true) =>
+    silent ? "Silent" : n !== null ? show(n) : older && isNew ? "Not measured" : "Too short";
+  const tp = v.true_peak_dbtp;
+  return {
+    older,
+    groups: [
+      {
+        title: "Loudness",
+        rows: [
+          { key: "integrated", label: "Integrated", measure: "LUFS-I", value: shown(v.integrated_lufs, (n) => `${formatLevel(n)} LUFS`, false) },
+          { key: "short-term-max", label: "Short-term max", measure: "LUFS-S", value: shown(v.short_term_max_lufs, (n) => `${formatLevel(n)} LUFS`) },
+          { key: "loudness-range", label: "Loudness range", measure: "LRA", value: shown(v.loudness_range_lu, (n) => `${formatLevel(n)} LU`) },
+        ],
+      },
+      {
+        title: "Peaks",
+        rows: [
+          { key: "true-peak", label: "True peak", value: shown(tp, (n) => `${formatLevel(n)} dBTP`), over: !silent && tp !== null && tp > 0 },
+          { key: "sample-peak", label: "Sample peak", value: silent ? "Silent" : `${formatLevel(sample)} dBFS`, over: !silent && sample > 0 },
+        ],
+      },
+      {
+        title: "Dynamics",
+        rows: [
+          { key: "plr", label: "Peak to loudness", measure: "PLR", value: shown(plr, (n) => `${formatLevel(n)} dB`) },
+          { key: "psr", label: "Peak to short-term", measure: "PSR", value: shown(psr, (n) => `${formatLevel(n)} dB`) },
+          { key: "dr", label: "Dynamic range", measure: "DR", value: shown(v.dr, (n) => `DR${n}`.replace("-", "−")) },
+        ],
+      },
+    ],
+  };
 }
 
 /** Display constants (ADR 0010): ~400 ms (momentary) window, 8–24 dB adaptive range, 12 % floor. */
@@ -248,11 +532,18 @@ export function barHeights(loudness: readonly number[], durationMs: number): num
   });
 }
 
-/** Loudness-matched playback (#91, #310, ADR 0010): a boost keeps the peak at or under −1 dBFS and stops at +12 dB. */
+/** Loudness-matched playback (#91, #310, ADR 0010): a boost keeps the true peak at or under −1 dBTP and stops at +12 dB. */
 export const MATCH_CEILING_DB = -1;
 export const MATCH_MAX_BOOST_DB = 12;
 
-type Measured = { id: string; version_number: number; integrated_lufs: number | null; sample_peak_dbfs: number | null };
+type Measured = {
+  id: string;
+  version_number: number;
+  integrated_lufs: number | null;
+  sample_peak_dbfs: number | null;
+  /** Absent or null on a version uploaded before #190: its sample peak stands in (ADR 0010, option A). */
+  true_peak_dbtp?: number | null;
+};
 
 /** What matching does for one track (#310): the target, what set it, and each version's gain with its reason. */
 export type Match = {
@@ -262,11 +553,13 @@ export type Match = {
   targetNote: string;
   /** By version id: the gain (dB, 0.1 steps) and why, in plain words. */
   versions: Record<string, { gain: number; reason: string }>;
+  /** Versions whose sample peak stood in for a true peak they don't have (uploaded before #190), by number, oldest first. */
+  standIn: number[];
 };
 
 /** "−1.0", "+0.7", "0.0" with a real minus sign (as on the timecodes). */
 const signed = (tenths: number) => `${tenths > 0 ? "+" : tenths < 0 ? "−" : ""}${(Math.abs(tenths) / 10).toFixed(1)}`;
-const CEILING = `${signed(MATCH_CEILING_DB * 10).replace(".0", "")} dBFS`; // "−1 dBFS"
+const CEILING = `${signed(MATCH_CEILING_DB * 10).replace(".0", "")} dBTP`; // "−1 dBTP"
 const CAP = `+${MATCH_MAX_BOOST_DB} dB`; // "+12 dB"
 
 /**
@@ -274,8 +567,9 @@ const CAP = `+${MATCH_MAX_BOOST_DB} dB`; // "+12 dB"
  * target and a reason per version for the player's panel (#310), so the words can't drift from the numbers.
  *
  * The rule (#310, RG 2026-11-29): the loudest version plays at 0 dB; each quieter one is raised to meet it, but only as
- * far as its headroom allows (sample peak at or under C = −1 dBFS, at most B = +12 dB); if one can't come all the way
- * up, the louder ones are lowered to meet it. With L = integrated loudness and P = sample peak, a version's headroom is
+ * far as its headroom allows (true peak at or under C = −1 dBTP, at most B = +12 dB; #190 moved the ceiling from sample
+ * peak to true peak); if one can't come all the way up, the louder ones are lowered to meet it. With L = integrated
+ * loudness and P = true peak (the sample peak standing in on a version uploaded before #190), a version's headroom is
  * `h = min(max(0, C − P), B)` and the target `T = min(max L, min over versions of (L + h))`; each version plays at
  * `T − L`. The ceiling only limits boosts: a version played at 0 dB or lower can't clip from our gain.
  *
@@ -307,8 +601,10 @@ export function matchGains(versions: readonly Measured[]): {
   const vs = versions
     .map((v) => {
       const level = Math.round(v.integrated_lufs! * 10);
-      const room = Math.min(Math.max(0, MATCH_CEILING_DB * 10 - Math.round(v.sample_peak_dbfs! * 10)), MATCH_MAX_BOOST_DB * 10);
-      return { id: v.id, n: v.version_number, level, room, peak: Math.round(v.sample_peak_dbfs! * 10) };
+      const standIn = !ok(v.true_peak_dbtp ?? null);
+      const peak = Math.round((standIn ? v.sample_peak_dbfs! : v.true_peak_dbtp!) * 10);
+      const room = Math.min(Math.max(0, MATCH_CEILING_DB * 10 - peak), MATCH_MAX_BOOST_DB * 10);
+      return { id: v.id, n: v.version_number, level, room, peak, standIn };
     })
     .toSorted((a, b) => a.n - b.n);
   const loudest = Math.max(...vs.map((v) => v.level));
@@ -325,7 +621,7 @@ export function matchGains(versions: readonly Measured[]): {
   else if (limiter.room === 0)
     targetNote = `v${limiter.n}'s level: it already peaks ${limiter.peak > MATCH_CEILING_DB * 10 ? "above" : "at"} ${CEILING}, so it can't be raised.`;
   else if (capped(limiter)) targetNote = `v${limiter.n} raised by the most we boost, ${CAP}.`;
-  else targetNote = `As loud as v${limiter.n} can be raised before its peak passes ${CEILING}.`;
+  else targetNote = `As loud as v${limiter.n} can be raised before its true peak passes ${CEILING}.`;
 
   const reasonFor = (v: (typeof vs)[number], gain: number): string => {
     if (gain < 0) {
@@ -337,7 +633,9 @@ export function matchGains(versions: readonly Measured[]): {
     if (gain > 0) {
       if (gain < v.room) return "Raised to the target.";
       if (capped(v)) return "Raised by the most we boost.";
-      return `Raised by all its headroom: its peak now sits at ${signed(v.peak + gain)} dBFS.`;
+      return v.standIn
+        ? `Raised by all its headroom: its sample peak now sits at ${signed(v.peak + gain)} dBFS.`
+        : `Raised by all its headroom: its true peak now sits at ${signed(v.peak + gain)} dBTP.`;
     }
     if (allEqual) return "Already at the target.";
     if (v.level === loudest) return "Loudest version: plays as uploaded.";
@@ -353,7 +651,8 @@ export function matchGains(versions: readonly Measured[]): {
     gains[v.id] = g / 10 + 0;
     byId[v.id] = { gain: gains[v.id], reason: reasonFor(v, g) };
   }
-  return { gains, match: { target: target / 10, targetNote, versions: byId }, unmeasured, silent };
+  const standIn = vs.filter((v) => v.standIn).map((v) => v.n);
+  return { gains, match: { target: target / 10, targetNote, versions: byId, standIn }, unmeasured, silent };
 }
 
 /** dB → linear amplitude, for a GainNode. */
