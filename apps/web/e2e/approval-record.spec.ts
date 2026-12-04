@@ -96,7 +96,10 @@ test("the record lists every review, withdrawn approvals kept, for the studio an
   // Opened with the keyboard: Space activates the link item too.
   await page.getByRole("button", { name: "Project actions" }).focus();
   await page.keyboard.press("Enter");
-  await page.getByRole("menuitem", { name: "Approval record" }).focus();
+  // The menu focuses its first item once it opens; wait for that before moving, or it takes focus back.
+  await expect(page.getByRole("menuitem", { name: "Edit details…" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("menuitem", { name: "Approval record" })).toBeFocused();
   await page.keyboard.press(" ");
   await expect(page).toHaveURL(`/projects/${projectId}/record`);
   await expect(page.getByRole("heading", { level: 1, name: "Approval record" })).toBeVisible();
