@@ -178,7 +178,7 @@ function card({ studio, phone, pop }) {
     <div class="cell"><span class="who">Never measured (a file the browser couldn't scan)</span><div class="pop static"><div class="hd"><b>This version</b><span>v1</span></div><p style="color:var(--foreground);font-size:13px;line-height:18px">Not measured</p><p>This file couldn't be read in the browser when it was uploaded, so there are no figures for it.</p><div class="ft"><a href="/help/stats#not-measured">Why some files aren't measured<svg width="10" height="10" viewBox="0 0 10 10" style="margin-left:3px"><path d="M4 1.5h4.5V6M8.5 1.5L3 7M1.5 3.5v5h5" stroke="currentColor" fill="none" stroke-width="1.1"/></svg></a></div></div></div>
     <div class="cell"><span class="who">Rules</span><div class="caption" style="display:flex;flex-direction:column;gap:6px">
       <span><b>Over 0</b> flags a true peak above 0.0 dBTP (and a sample peak above 0.0 dBFS, which only float files can have). A word, not just a colour. Not flagged between −1 and 0: plenty of masters sit there on purpose, and −1 dBTP is explained on the help page.</span>
-      <span><b>Too short</b>: short-term max, LRA, PSR and DR use 3-second windows.</span>
+      <span><b>Too short</b>: short-term max, LRA and PSR need 3 s of audio; DR needs 6 s (two full 3-second blocks).</span>
       <span><b>Silent</b> replaces today's "−120.0 dBFS" for a silent file.</span>
       <span><b>Not measured</b> rows keep their labels, so a version uploaded before #190 still says which figures exist.</span>
       <span>Values: one decimal, real minus signs, the unit after the value; DR is a whole number written <span class="mono">DR8</span>, as DR meters write it.</span></div></div>

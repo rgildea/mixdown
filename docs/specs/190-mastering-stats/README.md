@@ -29,7 +29,7 @@ The measurement details (standards, columns, constraints, who reads what) are in
   words, with the meter bridge (decision 4).
 - **Client, phone** ([dark](190-client-phone-dark.png), [light](190-client-phone-light.png)): the panel takes the
   card's width and, where it doesn't fit, scrolls inside (the Popover's rule today).
-- **Every case** ([dark](190-states-dark.png), [light](190-states-light.png)): Over 0, Too short (under 3 s), Silent,
+- **Every case** ([dark](190-states-dark.png), [light](190-states-light.png)): Over 0, Too short (under 3 s; DR under 6 s), Silent,
   uploaded before #190 (new rows "Not measured", one note), never measured.
 - **#310's panel after the switch to true peak** ([dark](190-match-panel-dark.png), [light](190-match-panel-light.png)):
   TRUE PEAK column, −1 dBTP in the target note and footnote, and option A's stand-in marked with an asterisk.
