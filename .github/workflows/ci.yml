@@ -265,11 +265,29 @@ jobs:
           E2E_SERVER: start
         run: npm run test:e2e
 
+      # A flaky test (failed, then passed on its retry) leaves the job green, so on its own `failure()` would never
+      # upload its evidence (#421). Playwright's JSON results count them; any flaky test gets a warning on the run and
+      # the report below.
+      - name: Flaky E2E tests
+        id: flaky
+        if: ${{ !cancelled() && steps.changes.outputs.e2e == 'true' }}
+        working-directory: apps/web
+        run: |
+          results=test-results/results.json
+          if [[ ! -f "$results" ]]; then echo "No E2E results file."; exit 0; fi
+          n=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).stats.flaky ?? 0)' "$results")
+          echo "Flaky tests: $n"
+          if [[ "$n" -gt 0 ]]; then
+            echo "::warning title=Flaky E2E::$n test(s) failed, then passed on retry. Their screenshots and the report are in this run's playwright-report artifact."
+            echo "flaky=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Upload Playwright report
-        if: failure() && steps.changes.outputs.e2e == 'true'
+        if: ${{ !cancelled() && steps.changes.outputs.e2e == 'true' && (failure() || steps.flaky.outputs.flaky == 'true') }}
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          # One per attempt: a re-run can't upload a second artifact with the same name.
+          name: playwright-report-${{ github.run_attempt }}
           path: |
             apps/web/playwright-report/
             apps/web/test-results/

@@ -9,13 +9,19 @@ export default defineConfig({
   // one-email-per-second limit. Mailpit is shared, but tests look mail up by recipient. CI runners have 4 vCPUs.
   workers: 3,
   retries: process.env.CI ? 1 : 0,
-  // CI: annotations on the PR, plus an HTML report the workflow uploads when a test fails.
-  reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
+  // CI: annotations on the PR, plus an HTML report the workflow uploads when a test fails or is flaky (fails, then
+  // passes on its retry). The JSON results are how the workflow tells a flaky run apart (#421).
+  reporter: process.env.CI
+    ? [["github"], ["html", { open: "never" }], ["json", { outputFile: "test-results/results.json" }]]
+    : "list",
   globalSetup: "./e2e/global-setup.ts",
   use: {
     baseURL: "http://localhost:3000",
     // A trace only for a test that failed once in CI (the retry records it), for the uploaded report.
     trace: process.env.CI ? "on-first-retry" : "off",
+    // The page as it was when a test failed, in CI. The trace above is of the retry, which passes when a test is flaky,
+    // so this screenshot is the only picture of the failure itself (#421).
+    screenshot: process.env.CI ? "only-on-failure" : "off",
   },
   projects: [
     { name: "chromium", testIgnore: /\.(serial|phone)\.spec\.ts$/, use: { ...devices["Desktop Chrome"] } },
