@@ -3,7 +3,7 @@
 Usage: python3 report-timings.py <playwright-report/index.html>
 Reads the report's embedded data (report.json plus one JSON per spec file). Counts passed first attempts only.
 """
-import base64, io, json, re, statistics as st, sys, zipfile
+import base64, io, json, os, re, statistics as st, sys, zipfile
 from collections import defaultdict
 from datetime import datetime
 
@@ -16,7 +16,7 @@ html = open(sys.argv[1]).read()
 z = zipfile.ZipFile(io.BytesIO(base64.b64decode(re.search(r"data:application/zip;base64,([A-Za-z0-9+/=]+)", html).group(1))))
 report = json.loads(z.read("report.json"))
 t0 = ts(report["startTime"])
-loc = lambda s: (s.get("location") or {}).get("file")
+loc = lambda s: os.path.basename((s.get("location") or {}).get("file") or "")
 per_file, spans, setup = defaultdict(float), [], defaultdict(list)
 
 for name in z.namelist():
@@ -42,7 +42,9 @@ for name in z.namelist():
             while end + 1 < len(steps) and loc(steps[end + 1]) == "share.ts":
                 end += 1
             u = upload[0] - 1  # the title's Fill
-            m = next(i for i in range(u, end + 1) if loc(steps[i]) == "share.ts" and steps[i]["title"] == 'Expect "toMatch"')
+            m = next((i for i in range(u, end + 1) if loc(steps[i]) == "share.ts" and steps[i]["title"] == 'Expect "toMatch"'), None)
+            if m is None:
+                continue
             secs = lambda part: sum(s["duration"] for s in part) / 1000
             setup["whole"].append(secs(steps[: end + 1]))
             setup["sign in"].append(secs([s for s in steps[:u] if loc(s) == "mailpit.ts"]))
@@ -57,5 +59,5 @@ print("\nfiles, worker seconds:")
 for f, v in sorted(per_file.items(), key=lambda x: -x[1])[:15]:
     print(f"  {v:6.1f}  {f}")
 print(f"\nshare setup: {len(setup['whole'])} tests, {sum(setup['whole']):.0f} worker seconds")
-for k, v in setup.items():
+for k, v in setup.items() if setup["whole"] else ():
     print(f"  {k}: median {st.median(v):.2f}s")

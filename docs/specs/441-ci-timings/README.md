@@ -53,7 +53,7 @@ setup takes a median **1.9 s** per test (p90 2.7 s), **142 worker-seconds per ru
 | Fill, upload, wait for the track page | 0.70 s |
 | Create the share link | 0.22 s |
 
-**3. Serial tests: estimated, not measured.** 10 tests in six `*.serial.spec.ts` files run after chromium on one
+**3. Serial tests: estimated, not measured.** 8 tests in six `*.serial.spec.ts` files run after chromium on one
 worker. The E2E step on green runs (258 s) against the three failed runs that skipped them (236 to 254 s, with
 retries) puts them somewhere around 15 to 40 s.
 
@@ -97,6 +97,8 @@ the serial time above, less the slowdown).
 **Recommendation:** A first (cheapest and safest, and it works with or without B), then B; park C (`later`) until the
 serial time is measured. The stack alongside check and build (#442, 45 to 60 s) is still the largest single saving
 and is outside E2E.
+
+**Decided (RG, 2026-12-04): A then B.** #446 next, then #445; #448 parked as `later` until the serial time is measured.
 
 ## Keeping per-test times
 #496 (open) adds a JSON reporter and uploads the report when a test fails or is flaky. Uploading the JSON on every run
