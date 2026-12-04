@@ -4,6 +4,8 @@ import { ACCEPT_ATTR, checkUpload, formatBytes, FORMATS_TEXT, MAX_UPLOAD_BYTES, 
 import { blobReader, checkAudioContent, previewNote } from "@/lib/audio-content";
 import { startPlaybackCopy, type CopyResult } from "@/lib/playback-copy-client";
 import { scanAudio } from "@/lib/scan-audio";
+import { readHeaderInfo, type HeaderInfo } from "@/lib/file-info";
+import { averageKbps } from "@/lib/file-info-rules";
 import { hashFile } from "@/lib/hash-file";
 import { LEAVE_UPLOADS_MESSAGE, leavesUploads } from "@/lib/drop-rules";
 import type { Waveform } from "@/lib/waveform-rules";
@@ -99,6 +101,8 @@ export function createVersionUploader({
   let scanned: {
     file: File;
     result: Promise<Waveform | null>;
+    /** The file's own format from its header (#505). Never rejects. */
+    info: Promise<HeaderInfo>;
     sha256: Promise<string | null>;
     copy: { result: Promise<CopyResult>; cancel: () => void } | null;
   } | null = null;
@@ -118,11 +122,17 @@ export function createVersionUploader({
       startPlaybackCopy(f, (p) => report({ name: "copying", fraction: p.fraction, secondsLeft: p.secondsLeft }));
     if (scanned?.file !== f) {
       scanned?.copy?.cancel();
-      scanned = { file: f, result: scanAudio(f), sha256: hashFile(f), copy: aiff ? makeCopy() : null };
+      scanned = {
+        file: f,
+        result: scanAudio(f),
+        info: check.ok ? readHeaderInfo(check.ext, blobReader(f)) : Promise.resolve({}),
+        sha256: hashFile(f),
+        copy: aiff ? makeCopy() : null,
+      };
     } else if (aiff && !scanned.copy) {
       scanned = { ...scanned, copy: makeCopy() }; // the last copy failed in a way Try again can fix
     }
-    const { result: scan, sha256: hash, copy: copying } = scanned;
+    const { result: scan, info: headerInfo, sha256: hash, copy: copying } = scanned;
     if (copying) report({ name: "copying", fraction: 0, secondsLeft: null });
     const copy = copying ? await copying.result : null;
     if (!alive()) return false;
@@ -191,6 +201,8 @@ export function createVersionUploader({
     // Never rejects, and is usually done long before the upload. If it isn't within SCAN_GRACE_MS (a
     // slow machine, or a decoder that never settles), finish without a waveform rather than hang.
     const waveform = await Promise.race([scan, new Promise<null>((r) => setTimeout(() => r(null), SCAN_GRACE_MS))]);
+    // A few small reads, long done; the bit rate needs the scan's length (#505).
+    const { audioBytes, ...header } = await headerInfo;
     if (!alive()) return false;
     const done = await callAction(() =>
       finishUpload({
@@ -199,6 +211,7 @@ export function createVersionUploader({
         filename: f.name,
         size: f.size,
         waveform: waveform ?? undefined,
+        fileInfo: { ...header, bitRateKbps: averageKbps(audioBytes, waveform?.durationMs) },
         sha256,
         ...(made && copyKey
           ? {

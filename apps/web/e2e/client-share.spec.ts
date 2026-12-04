@@ -52,12 +52,15 @@ test("a client opens the link, clicks Listen and the mix plays, with no account"
   for (const key of ["integrated", "short-term-max", "loudness-range", "true-peak", "sample-peak", "plr", "psr", "dr"]) {
     await expect(stats.getByTestId(`stat-${key}`).getByTestId("stat-value")).toHaveText("Silent");
   }
+  // File info (#505): the same FILE group as the studio's, read from the WAV's header.
+  await expect(stats.getByTestId("stat-format").getByTestId("stat-value")).toHaveText("WAV");
+  await expect(stats.getByTestId("stat-sample-rate").getByTestId("stat-value")).toHaveText(/kHz$/);
   await client.keyboard.press("Escape");
   // …and the page sends only what the player shows: the stats, never the studio's own fields (file name, storage keys,
   // hashes, the preview's clip count). The version payload rides in the page's flight data, so load the page whole.
   const html = await (await client.request.get(client.url())).text();
   // Keys as they appear in the flight data (quoted, the quotes escaped), so "dr" can't match "drop".
-  for (const field of ["integrated_lufs", "sample_peak_dbfs", "short_term_max_lufs", "loudness_range_lu", "true_peak_dbtp", "dr"]) {
+  for (const field of ["integrated_lufs", "sample_peak_dbfs", "short_term_max_lufs", "loudness_range_lu", "true_peak_dbtp", "dr", "sample_rate", "channels", "bit_rate_kbps"]) {
     expect(html, field).toMatch(new RegExp(`\\\\?"${field}\\\\?":`));
   }
   for (const field of ["original_filename", "object_key", "playback_clipped_samples", "sha256", "pcm_md5", "created_by"]) {

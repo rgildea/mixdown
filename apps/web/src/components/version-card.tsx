@@ -89,6 +89,10 @@ export function VersionCard({
         playback_kind: v.playback_kind ?? null,
         source_sample_format: v.source_sample_format ?? null,
         source_bits: v.source_bits ?? null,
+        // The file's own format (#505): the Stats panel's FILE group, the same for the studio and clients.
+        sample_rate: v.sample_rate ?? null,
+        channels: v.channels ?? null,
+        bit_rate_kbps: v.bit_rate_kbps ?? null,
         ...(canSetCurrent && { playback_clipped_samples: v.playback_clipped_samples ?? null }),
         created_at: v.created_at,
         gain_db: gains?.[v.id] ?? null,

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import path from "node:path";
 import { signIn } from "./mailpit";
-import { adminVersionWaveform, isFinishUpload, tamperAction } from "./tamper";
+import { adminVersionFileInfo, adminVersionWaveform, isFinishUpload, tamperAction } from "./tamper";
 import { createProjectLink, unscannableMp3, wavHeader } from "./share";
 import { DEV } from "./users";
 import { openAddTrack, TRACK_URL, trackIdOf } from "./projects";
@@ -72,6 +72,11 @@ test("upload measures the duration and peaks, and the track page draws the wavef
   // ADR 0010): the 5 s of silence leave three 3 s blocks, the loudest all tone.
   await expect(stats.getByTestId("stat-true-peak")).toHaveText("True peak−4.0 dBTP");
   await expect(stats.getByTestId("stat-dr")).toHaveText("Dynamic rangeDRDR−3");
+  // File info (#505): read from the WAV's header, the FILE group first.
+  expect(await adminVersionFileInfo(trackId)).toEqual({
+    sample_rate: 48000, channels: 2, source_sample_format: "int", source_bits: 24, bit_rate_kbps: null,
+  });
+  await expect(stats.getByTestId("stats-group-file")).toHaveText("FileFormatWAVSample rate48 kHzBit depth24-bitChannelsStereo");
   await expect(page.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
 });
 
@@ -141,7 +146,27 @@ test("an MP3 gets a waveform too", async ({ page }) => {
   expect(stored.duration_ms).toBeLessThan(5200);
   expect(stored.peaks).toHaveLength(2000);
   expect(stored.loudness).toHaveLength(2000);
+  // File info (#505): the MP3's own rate from its first frame, and its average bit rate (ffprobe: 32 kbps), no depth.
+  const info = await adminVersionFileInfo(trackId);
+  expect(info).toMatchObject({ sample_rate: 44100, channels: 2, source_sample_format: null, source_bits: null });
+  expect(info.bit_rate_kbps).toBeGreaterThanOrEqual(31);
+  expect(info.bit_rate_kbps).toBeLessThanOrEqual(34);
+  await page.getByTestId("version-stats").click();
+  await expect(page.getByTestId("stat-bit-rate")).toHaveText(`Bit rateaverage${info.bit_rate_kbps} kbps`);
   await expect(page.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
+});
+
+test("tampered file info is dropped field by field, and the upload still succeeds", async ({ page }) => {
+  await signIn(page, DEV);
+  // An 8 Hz rate, a 16-bit float, and a bit rate on a WAV: each is refused alone (#505); the channels stay.
+  await tamperAction(page, isFinishUpload, (a) => ({
+    ...a,
+    fileInfo: { sampleRate: 8, channels: 2, sampleFormat: "float", bits: 16, bitRateKbps: 320 },
+  }));
+  const trackId = await upload(page, `Tampered info ${Date.now()}`, { name: "ti.wav", mimeType: "audio/wav", buffer: quietThenLoudWav() });
+  expect(await adminVersionFileInfo(trackId)).toEqual({
+    sample_rate: null, channels: 2, source_sample_format: null, source_bits: null, bit_rate_kbps: null,
+  });
 });
 
 test("tampered loudness is dropped, and the waveform falls back to the peaks", async ({ page }) => {

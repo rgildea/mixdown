@@ -6,6 +6,7 @@ import { getCurrentWorkspace } from "@/lib/workspace";
 import { checkUpload, MAX_COPY_BYTES, needsPlaybackCopy } from "@/lib/upload-rules";
 import { presignUpload, statObject } from "@/lib/r2";
 import { checkWaveform } from "@/lib/waveform-rules";
+import { checkFileInfo } from "@/lib/file-info-rules";
 import { isSha256Hex } from "@/lib/sha256";
 import { isMd5Hex } from "@/lib/md5";
 import { isPreview } from "@/lib/pcm-format";
@@ -149,6 +150,8 @@ export async function finishUpload(input: {
   sha256: string;
   /** An AIFF's playback copy (#305): its key from createUploadUrl, size, SHA-256 and the browser's checks. */
   playback?: CopyFinish;
+  /** Read from the file's header by the browser (#505, ADR 0010 "File info"). Optional; each bad field is dropped. */
+  fileInfo?: unknown;
 }): Promise<Result<object>> {
   const check = checkUpload({ name: input?.filename, size: input?.size });
   if (!check.ok) return fail(check.error);
@@ -197,6 +200,9 @@ export async function finishUpload(input: {
   const waveform = input.waveform == null ? null : checkWaveform(input.waveform);
   if (input.waveform != null && !waveform) console.warn("finishUpload: ignoring an invalid waveform", { key: input.key });
 
+  // Like the waveform, the engineer's browser's word: kept field by field within the CHECKs' bounds (#505).
+  const info = checkFileInfo(input.fileInfo, check.contentType);
+
   const supabase = await createClient();
   const { error } = await supabase.from("versions").insert({
     track_id: track.id,
@@ -216,6 +222,12 @@ export async function finishUpload(input: {
     true_peak_dbtp: waveform?.truePeakDbtp ?? null,
     dr: waveform?.dr ?? null,
     sha256: stored.sha256,
+    sample_rate: info.sampleRate ?? null,
+    channels: info.channels ?? null,
+    bit_rate_kbps: info.bitRateKbps ?? null,
+    // A lossless file's own depth (#505); an AIFF's copy below states it too, and the copy's is what's kept.
+    source_sample_format: info.sampleFormat ?? null,
+    source_bits: info.bits ?? null,
     // ADR 0021: storage's checksum for the copy; the PCM MD5 and kind are the engineer's browser's word, as the peaks are.
     ...(copy && storedCopy?.sha256
       ? {

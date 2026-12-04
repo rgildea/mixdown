@@ -1,8 +1,8 @@
 # 0010. Waveform peaks, loudness and duration computed in the browser at upload, stored on the mix version
 
-- Status: Accepted (mastering stats amendment for #190 accepted 2026-12-04)
+- Status: Accepted (mastering stats amendment for #190 accepted 2026-12-04; file info amendment for #505 accepted 2026-12-04)
 - Date: 2026-11-21
-- Decided by: Ryan (accepted as drafted, 2026-11-21; loudness amendment decided at the Week 3 kickoff, 2026-11-22; mastering stats amendment accepted 2026-12-04)
+- Decided by: Ryan (accepted as drafted, 2026-11-21; loudness amendment decided at the Week 3 kickoff, 2026-11-22; mastering stats amendment accepted 2026-12-04; file info amendment accepted 2026-12-04)
 
 ## Context
 Week 2 needs a waveform on the song page and on the client's listen page (#45), and Week 2 S5 pins
@@ -203,6 +203,44 @@ LUFS-S), shown to engineers and clients alike (Ryan, 2026-12-04), every number l
   between samples for true peak; EBU Tech 3341/3342 test-signal shapes for LUFS-S and LRA; an intersample peak that straddles a 2 MB chunk and a skipped stretch, so the skip bound is proved exact; DR on a sine and a
   square), pgTAP for the new constraints and the absent update grant, E2E as above.
 
+### File info (amendment, Sprint 11: #505, accepted 2026-12-04)
+**Accepted by Ryan, 2026-12-04, with every recommendation below** (shown in a FILE group at the top of the Stats panel, mockup A). #505 shows each version's format, sample rate, bit depth (or bit rate) and channels in the
+Stats panel, so engineers and clients can check they got the right export. Mockups and the options:
+`docs/specs/505-file-info/`.
+
+- **Read from the file's header in the engineer's browser at upload**, beside the scan (no server, $0). The scan
+  can't supply it: FLAC, MP3, AAC and M4A are decoded at 44.1 kHz, so the file's own rate must come from its header.
+  A pure reader in `src/lib/file-info.ts` (beside `audio-content.ts`'s `headerChannels`), with unit tests on byte buffers:
+  | Format | Sample rate, channels | Depth / rate |
+  |---|---|---|
+  | WAV | `fmt ` chunk (as `readWavFormat`) | bits, int or float (`WAVE_FORMAT_EXTENSIBLE` too: its valid bits, e.g. 24 in 32-bit slots) |
+  | AIFF | `COMM` (as `readAiffFormat`) | bits, int or float (as today) |
+  | FLAC | `STREAMINFO`: 20 bits of rate, 3 of channels − 1 | 5 bits of bits per sample − 1; always int |
+  | MP3 | the first frame header after any ID3v2 tag: rate from version and index, mono or not from the channel mode | bit rate (below) |
+  | AAC (ADTS) | the first frame: sampling-frequency index, channel configuration | bit rate (below) |
+  | M4A | the sound sample entry (rate 16.16, channel count, as `headerChannels`) | bit rate (below) |
+  An RF64/BW64 WAV, or a header we can't read, stores nulls ("Not measured"). HE-AAC's sample entry can state the core
+  rate (half the output rate); the reader checks the AudioSpecificConfig in `esds` for SBR and, where it can't tell,
+  stores null rather than a wrong rate. HE-AAC v2 codes a mono core and plays in stereo, so a mono AAC that may be
+  HE-AAC stores no channel count (type 29 stores 2; in an M4A whose config can't tell, the sample entry's count is used unless it is 1).
+- **Bit rate (MP3, AAC, M4A):** the audio's bytes × 8 over the duration, rounded to whole kbps: the file minus its
+  ID3v2 (front) and ID3v1/APE (end) tags for MP3 and AAC, the `mdat` box for M4A. VBR reads true, and artwork doesn't
+  inflate it. Labelled "average". Null when the duration is null (no scan).
+- **Schema (one migration), option "widen" (recommended):** `source_sample_format` and `source_bits` describe every
+  WAV, AIFF and FLAC upload, not only the AIFF with a copy: the "only with a copy" and copy-kind CHECKs apply only where
+  `playback_object_key` is set, and `claim_version_number`'s "an AIFF needs its sample format" rule stays. New nullable
+  columns: `sample_rate integer` (8000…768000), `channels smallint` (1…32), `bit_rate_kbps smallint` (8…3200, only for
+  `audio/mpeg`, `audio/aac`, `audio/mp4`; `source_*` only for the lossless types). Insert-only like the stats (no update
+  grant), validated in `finishUpload` and dropped when invalid, never failing the upload. `comment on` each; pgTAP for
+  the CHECKs; `docs/database.md` and `database_rules.test.sql` for the changed trigger rules if any; `db:types`.
+  Not recommended: four new columns beside `source_*`, which would leave an AIFF's depth in two places.
+- **Format** comes from `mime_type` (every version has it): WAV, AIFF, FLAC, MP3, AAC, "M4A (AAC)".
+- **Who sees it:** everyone who can play the version, in the same Stats panel (as #190); the review page's explicit
+  select gains the new columns. A file's format says nothing a client can't learn by downloading it.
+- **Older versions:** no backfill (as #190's option A); their rows say "Not measured", with the panel's existing note.
+  When only the rate or channels is missing (an AIFF from before #505, or a header that doesn't say), a note says
+  either may be why.
+
 ## Alternatives considered
 - **Decode in the browser on every view** (cut-list fallback in #9): the viewer downloads all 300 MB
   before the waveform appears, and decoded 18 min stereo float audio is ~400 MB of RAM, enough to kill a
@@ -257,3 +295,6 @@ LUFS-S), shown to engineers and clients alike (Ryan, 2026-12-04), every number l
 | 2026-12-04 | Mastering stats amendment ACCEPTED by Ryan with every recommendation: the eight figures (file info its own story), TT DR, older versions option A (no backfill, sample peak stands in), clients see the #191 meter, a help link on each label, "Over 0" only above 0.0 dBTP. | Ryan's review of PR #504. |
 | 2026-12-04 | Built (#190): as accepted, plus: help links wait for #492 (labels plain until then, RG); the scan stays on the main thread (~20–30 ms per 2 MB chunk for true peak and DR); a silent channel is left out of DR's mean; a version under 400 ms says "Too short" for LUFS-I, not "Silent". | Build of #190. PR (this one). |
 | 2026-12-04 | Live meter built (#191): the Web Audio graph is now built on every song (0 dB where matching doesn't apply), since the meter taps it; an `AudioWorklet` copies the audible element's samples (before the match gain) to the page, which runs the #190 true-peak filter and K-weighting; ballistics as in the #191 Design section. | Build of #191: the meter needs the samples on singles too, and an `AnalyserNode` can't promise every sample for exact true peak and loudness windows. PR (this one). |
+| 2026-12-04 | Proposed: file info (#505). Format, sample rate, bit depth or average bit rate, and channels read from the header in the browser at upload; `source_*` widened to every lossless upload, plus `sample_rate`, `channels`, `bit_rate_kbps`; shown in the Stats panel to everyone; no backfill. | #505 pulled into Sprint 11 at Ryan's ask (2026-12-04). PR (this one). |
+| 2026-12-04 | File info amendment ACCEPTED by Ryan: mockup A (FILE group in the Stats panel), storage "widen", average bit rate for lossy files. | Ryan's picks on PR #512. |
+| 2026-12-04 | Built (#505): as accepted. The reader is `file-info.ts` (pure apart from its reader); the rules and wording `file-info-rules.ts`. A float WAV now stores its format too (no copy needed). AAC with a core rate of 24 kHz or below and no explicit SBR (any ADTS file, implicit SBR in M4A, an M4A without a readable `esds`) stores no rate, since it may be HE-AAC at twice that (Claude review, medium). When the loudness scan can't read a file, the panel still shows the FILE group, and its message says "Loudness not measured". A mono AAC that may be HE-AAC v2 stores no channel count, and a missing rate or channel count gets its own note (Claude review, lows, Ryan OK). | Build of #505. PR #512. |
