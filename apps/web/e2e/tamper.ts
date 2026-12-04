@@ -297,6 +297,23 @@ export async function adminShareToken(projectId: string) {
 }
 
 /** The stored duration, peaks, loudness and loudness stats of a track's v1 mix (admin view; test assertions only). */
+/** The version's file info (#505) as stored, read past RLS. */
+export async function adminVersionFileInfo(trackId: string) {
+  const { url, key } = localAdmin();
+  const res = await fetch(
+    `${url}/rest/v1/versions?select=sample_rate,channels,source_sample_format,source_bits,bit_rate_kbps&track_id=eq.${trackId}`,
+    { headers: { apikey: key, Authorization: `Bearer ${key}` } },
+  );
+  const [row] = (await res.json()) as {
+    sample_rate: number | null;
+    channels: number | null;
+    source_sample_format: string | null;
+    source_bits: number | null;
+    bit_rate_kbps: number | null;
+  }[];
+  return row;
+}
+
 export async function adminVersionWaveform(trackId: string) {
   const { url, key } = localAdmin();
   const res = await fetch(`${url}/rest/v1/versions?select=duration_ms,peaks,loudness,integrated_lufs,sample_peak_dbfs&track_id=eq.${trackId}`, {

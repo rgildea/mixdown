@@ -91,8 +91,8 @@ select lives_ok($$ select pg_temp.add('audio/aiff', pg_temp.good_key(), 'lossles
   'a 24-bit AIFF is lossless');
 select throws_ok($$ select pg_temp.add('audio/aiff', pg_temp.good_key(), fmt => 'none') $$, '23514', null,
   'a new AIFF without its format is refused');
-select throws_ok($$ select pg_temp.add('audio/wav', null, fmt => 'int', bits => 16) $$, '23514', null,
-  'a WAV with an AIFF format is refused');
+select throws_ok($$ select pg_temp.add('audio/mpeg', null, fmt => 'int', bits => 16) $$, '23514', null,
+  'an MP3 with a sample format is refused (only lossless files have one, #505)');
 select throws_ok($$ select pg_temp.add('audio/aiff', pg_temp.good_key(), 'lossless', fmt => 'float', bits => 32) $$, '23514', null,
   'a float AIFF can''t be called lossless');
 select throws_ok($$ select pg_temp.add('audio/aiff', pg_temp.good_key(), 'lossless', fmt => 'int', bits => 32) $$, '23514', null,

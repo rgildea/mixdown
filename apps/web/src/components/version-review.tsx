@@ -13,6 +13,7 @@ import { playbackMessage } from "@/lib/playback-problem-rules";
 import { escapeHtml } from "@/lib/deck-rules";
 import { formatDuration } from "@/lib/waveform-rules";
 import { formatGainDb, masteringStats, unmeasuredNote, type Match } from "@/lib/loudness-rules";
+import { fileInfoRows } from "@/lib/file-info-rules";
 import { showsFileName, splitFileName } from "@/lib/version-rules";
 import { LoudnessMatchPanel } from "@/components/loudness-match-panel";
 import { useLoudnessMatch } from "@/components/use-loudness-match";
@@ -60,6 +61,10 @@ export type Version = {
   /** An AIFF's own format (#227), named in the 24-bit preview's tooltip and the clip note. */
   source_sample_format?: string | null;
   source_bits?: number | null;
+  /** File info (#505, ADR 0010): the file's own sample rate, channels and, for MP3/AAC/M4A, average bit rate. */
+  sample_rate?: number | null;
+  channels?: number | null;
+  bit_rate_kbps?: number | null;
   /** Samples clipped making a 24-bit preview (#305): only sent for the studio's own project page. */
   playback_clipped_samples?: number | null;
   created_at: string;
@@ -800,6 +805,9 @@ function FileName({ name }: { name: string }) {
  * The Stats panel (#226 B, #190 approved mockup): eight figures in three groups, each label naming its measure, the
  * values in mono with their units. Plain labels for now: the help page and its links are #492 (RG, 2026-12-04).
  */
+/** A row with no figure: quieter than one with a value. */
+const NO_VALUE = new Set(["Not measured", "Too short", "Silent"]);
+
 function VersionStats({ version }: { version: Version }) {
   const stats = masteringStats({
     integrated_lufs: version.integrated_lufs ?? null,
@@ -810,50 +818,71 @@ function VersionStats({ version }: { version: Version }) {
     dr: version.dr ?? null,
     duration_ms: version.duration_ms,
   });
+  // The FILE group first (#505 mockup A): you check you got the right export before reading its loudness.
+  const file = fileInfoRows({
+    mime_type: version.mime_type,
+    sample_rate: version.sample_rate ?? null,
+    channels: version.channels ?? null,
+    source_sample_format: version.source_sample_format ?? null,
+    source_bits: version.source_bits ?? null,
+    bit_rate_kbps: version.bit_rate_kbps ?? null,
+  });
+  const groups = [
+    ...(file
+      ? [{ title: "File", rows: file.map((r) => ({ key: r.key, label: r.label, measure: r.measure, value: r.value ?? "Not measured", over: false })) }]
+      : []),
+    ...(stats?.groups ?? []),
+  ];
+  // Uploaded before #505 (or #190): the rows say "Not measured", and one note says why.
+  const older = stats?.older || (file !== null && file.slice(1).every((r) => r.value === null));
   return (
     <div className="flex flex-col gap-2" data-testid="loudness-stats">
       <div className="flex items-baseline justify-between gap-3">
         <h3 className="text-sm font-semibold">This version</h3>
         <span className="font-mono text-xs font-medium text-accent-text">v{version.version_number}</span>
       </div>
+      {groups.length > 0 && (
+        <table className="w-full border-collapse text-sm">
+          {groups.map((g) => (
+            <tbody key={g.title} data-testid={`stats-group-${g.title.toLowerCase()}`}>
+              <tr>
+                <th scope="rowgroup" colSpan={2} className="pt-2 pb-1 text-left font-mono text-[11px] font-normal tracking-[0.08em] text-faint uppercase">
+                  {g.title}
+                </th>
+              </tr>
+              {g.rows.map((r) => (
+                <tr key={r.key} className="border-t border-line" data-testid={`stat-${r.key}`}>
+                  <th scope="row" className="py-1.5 text-left font-normal text-subtle">
+                    {r.label}
+                    {r.measure && <span className="ml-1.5 font-mono text-xs text-faint">{r.measure}</span>}
+                  </th>
+                  <td className="py-1.5 pl-3 text-right whitespace-nowrap">
+                    {r.over && <span className={tagClasses("danger", "mr-2")}>Over 0</span>}
+                    <span className={cx("font-mono", NO_VALUE.has(r.value) ? "text-subtle" : "text-foreground")} data-testid="stat-value">
+                      {r.value}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          ))}
+        </table>
+      )}
       {stats ? (
         <>
-          <table className="w-full border-collapse text-sm">
-            {stats.groups.map((g) => (
-              <tbody key={g.title}>
-                <tr>
-                  <th scope="rowgroup" colSpan={2} className="pt-2 pb-1 text-left font-mono text-[11px] font-normal tracking-[0.08em] text-faint uppercase">
-                    {g.title}
-                  </th>
-                </tr>
-                {g.rows.map((r) => (
-                  <tr key={r.key} className="border-t border-line" data-testid={`stat-${r.key}`}>
-                    <th scope="row" className="py-1.5 text-left font-normal text-subtle">
-                      {r.label}
-                      {r.measure && <span className="ml-1.5 font-mono text-xs text-faint">{r.measure}</span>}
-                    </th>
-                    <td className="py-1.5 pl-3 text-right whitespace-nowrap">
-                      {r.over && <span className={tagClasses("danger", "mr-2")}>Over 0</span>}
-                      <span className={cx("font-mono", /\d/.test(r.value) ? "text-foreground" : "text-subtle")} data-testid="stat-value">
-                        {r.value}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            ))}
-          </table>
-          {stats.older && (
+          {older && (
             <p className="border-l-2 border-line-strong pl-2.5 text-xs text-subtle" data-testid="stats-older">
               Uploaded before these were measured. A new upload of the file measures everything.
             </p>
           )}
-          <p className="border-t border-line pt-2 text-xs text-subtle">Measured from the uploaded file. PLR and PSR are worked out from true peak.</p>
+          <p className="border-t border-line pt-2 text-xs text-subtle">
+            {file && "Format, rate, depth and channels are read from the file\u2019s header. "}Measured from the uploaded file. PLR and PSR are worked out from true peak.
+          </p>
         </>
       ) : (
         <>
-          <p className="text-sm text-foreground">Not measured</p>
-          <p className="text-xs text-subtle">This file couldn&apos;t be read in the browser when it was uploaded, so there are no figures for it.</p>
+          <p className="text-sm text-foreground">Loudness not measured</p>
+          <p className="text-xs text-subtle">This file couldn&apos;t be read in the browser when it was uploaded, so there are no loudness figures for it.</p>
         </>
       )}
     </div>
