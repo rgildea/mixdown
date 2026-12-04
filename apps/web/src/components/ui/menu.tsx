@@ -23,7 +23,7 @@ export type MenuItem = {
  *
  * The list is `position: fixed`, placed from the trigger, so a container that clips its overflow (the track sheet's
  * rounded table) can't cut it off, and above the reorder notice (z-40). It opens below, or above when there's no room
- * below, and follows on scroll.
+ * below, and follows on scroll. It's right-aligned to the trigger, shifted right when that would cross the left edge.
  */
 export function Menu({
   label,
@@ -50,12 +50,15 @@ export function Menu({
     const put = () => {
       const t = triggerRef.current?.getBoundingClientRect();
       const h = listRef.current?.offsetHeight ?? 0;
+      const w = listRef.current?.offsetWidth ?? 0;
+      const vw = document.documentElement.clientWidth;
       if (!t) return;
       const gap = 4;
       const below = t.bottom + gap + h <= window.innerHeight - 8 || t.top - gap - h < 8;
       setPlace({
         top: below ? t.bottom + gap : t.top - gap - h,
-        right: Math.max(8, document.documentElement.clientWidth - t.right),
+        // Right-aligned to the trigger, but never past the left edge (the project's ⋯ sits at the left on a phone, #462).
+        right: Math.max(8, Math.min(vw - t.right, vw - 8 - w)),
       });
     };
     put();
