@@ -44,10 +44,11 @@ export default async function ClientRecordPage({ params }: PageProps<"/review/[p
   const counts = [trackCount(tracks.length), approved];
 
   return (
-    <div className="mx-auto flex w-full max-w-shell flex-col gap-6 px-4 py-8 sm:px-6 print:p-0">
+    <div className="mx-auto flex w-full max-w-wide flex-col gap-6 px-4 py-8 sm:px-6 print:p-0">
       <ReviewHeader user={user} />
       {membership.data && <ClientPreviewLine projectId={project.id} />}
-      <main className="flex flex-col gap-6">
+      {/* A 960 px reading column inside the 1280 px shell (#471): the record prints, and the header keeps its width. */}
+      <main className="mx-auto flex w-full max-w-shell flex-col gap-6">
         <ApprovalRecord
           back={{ href: `/review/${project.id}`, label: "Back to the mixes" }}
           title={project.title}

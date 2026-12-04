@@ -46,7 +46,7 @@ export function ClientPreviewLine({ projectId }: { projectId: string }) {
 export async function ReviewMessagePage({ children, className }: { children: React.ReactNode; className?: string }) {
   const user = await getSessionUser();
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-shell flex-col px-4 py-8 sm:px-6">
+    <div className="mx-auto flex min-h-screen w-full max-w-wide flex-col px-4 py-8 sm:px-6">
       <ReviewHeader user={user} />
       <main className={cx("mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center py-10 text-center", className)}>
         {children}

@@ -60,10 +60,11 @@ test("a client opens a project link, switches tracks and comments on track 2", a
   // A track with no mix yet is listed but not a link.
   await expect(row(client, three)).toContainText("No mix yet");
   await expect(row(client, three).getByRole("link")).toHaveCount(0);
-  // Player first, then the track sheet, then the comments (mockup A2).
-  const top = async (name: string) => (await client.getByRole(name === "Tracks" ? "table" : "region", { name }).boundingBox())!.y;
-  expect(await top("Mix")).toBeLessThan(await top("Tracks"));
-  expect(await top("Tracks")).toBeLessThan(await top("Comments"));
+  // Player first, then the track sheet under it (mockup A2); at 1280 px the comments are beside them (#471).
+  const box = async (name: string) => (await client.getByRole(name === "Tracks" ? "table" : "region", { name }).boundingBox())!;
+  const [mix, tracks, comments] = [await box("Mix"), await box("Tracks"), await box("Comments")];
+  expect(mix.y).toBeLessThan(tracks.y);
+  expect(comments.x).toBeGreaterThanOrEqual(mix.x + mix.width);
 
   // Switch to track 2 and comment on it.
   await row(client, two).getByRole("link", { name: two }).click();

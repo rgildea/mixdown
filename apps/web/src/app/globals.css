@@ -227,7 +227,8 @@
   --text-xs: 12px;
   --text-xs--line-height: 16px;
 
-  --container-shell: 960px; /* app shell (max-w-shell): room for the waveform */
+  --container-wide: 1280px; /* app shell (max-w-wide, #471): two panes from xl, one column below */
+  --container-shell: 960px; /* reading column (max-w-shell): the approval record, which prints */
   --spacing-control: 36px; /* h-control: buttons and inputs */
   --spacing-control-lg: 44px; /* h-control-lg: large buttons */
 }

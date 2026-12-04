@@ -44,6 +44,9 @@ test("with loudness matching on, the meter reads the file, not the matched level
   ]);
   // v1 plays about 8 dB louder to match v2 (loudness-match.spec.ts); the meter still says −10.
   await choose(page, 1);
+  // Wait for the switch to finish (the readout shows v1's own gain, about +8 dB) before playing: play() during a switch
+  // lands on v2's outgoing element, and the switched-in v1 then stays paused (#521).
+  await expect(page.getByTestId("match-readout")).toContainText(/\+[5-9]\.\d dB/);
   await play(page);
   await expect.poll(() => readout(page, "peak"), { timeout: 10_000 }).toBeCloseTo(-10, 0);
   // Switching versions follows the audible one.

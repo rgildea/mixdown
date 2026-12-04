@@ -19,6 +19,7 @@ import { LoudnessMatchPanel } from "@/components/loudness-match-panel";
 import { useLoudnessMatch } from "@/components/use-loudness-match";
 import { LiveMeter } from "@/components/live-meter";
 import { CommentList } from "@/components/comment-list";
+import { useReportCommentCount } from "@/components/comments-link";
 import {
   byTimeline,
   formatTimecode,
@@ -260,6 +261,8 @@ export function VersionReview({
     [initial],
   );
   const allComments = byVersion[version.id] ?? [];
+  // The "N comments ↓" link above the player (#471): the This version count, resolved comments included.
+  useReportCommentCount(allComments.length);
   // "Show resolved" (#115): on by default; off hides resolved comments (in This version and All versions, #102) and
   // their pins for this page view.
   const [showResolved, setShowResolved] = useState(true);
@@ -474,294 +477,299 @@ export function VersionReview({
               </div>
             );
   return (
-    <>
-      <Card aria-label="Mix" data-version-id={version.id}>
-        <MediaSession audio={audio} playing={isPlaying} durationMs={version.duration_ms} {...nowPlaying} tracks={tracks} />
-        {/* The head (#226 B, #405): the version once, in the picker or, with one version, as this label, so there's no
-            blank row; then Download (or Make current, or the client's way to the current version) and a single's Upload
-            and ⋯ (#246). Always the height of a button (#311), so switching versions doesn't move the player. */}
-        <div className="flex min-h-control flex-wrap items-center gap-x-2 gap-y-3">
-          {versions.length > 1 ? (
-            <div className="mr-auto min-w-0 max-sm:flex-1">
-              <VersionSwitcher
-                versions={versions}
-                value={version.id}
-                currentId={currentVersionId}
-                onChange={switchTo}
-                onManage={canSetCurrent && openManageVersions ? () => openManageVersions(trackId) : undefined}
-              />
-            </div>
-          ) : (
-            <p className="mr-auto flex min-w-0 flex-1 items-baseline gap-2" data-testid="version-label">
-              <span className="font-mono text-sm font-medium text-accent-text">v{version.version_number}</span>
-              <span className="truncate font-medium">{version.name}</span>
-            </p>
-          )}
-          <div className="flex shrink-0 items-center gap-2">
-            {/* Download (#92 A): the original of the current version. An icon button on a phone (mockup 226-B), named
-                "Download" all the same. On an older version a client gets a line that switches to the current one
-                instead; the studio has Make current there. */}
-            {version.id === currentVersionId ? (
-              <Button
-                size="sm"
-                onClick={download}
-                disabled={downloading}
-                className="max-sm:w-control max-sm:px-0"
-                data-testid="download"
-              >
-                <DownloadIcon />
-                <span className="max-sm:sr-only">Download</span>
-              </Button>
-            ) : (
-              !canSetCurrent &&
-              current && (
-                // "Download v3" on a phone, where the row is narrow.
-                <p className="text-sm text-subtle" data-testid="download-current">
-                  Download <span className="max-sm:hidden">the </span>
-                  <Button variant="subtle-link" onClick={() => switchTo(current.id)}>
-                    {/* One flex item, so the button's gap doesn't split the words. */}
-                    <span>
-                      <span className="max-sm:hidden">current version (</span>v{current.version_number}
-                      <span className="max-sm:hidden">)</span>
-                    </span>
-                  </Button>
-                </p>
-              )
-            )}
-            {canSetCurrent && version.id !== currentVersionId && (
-              <Button size="sm" onClick={makeCurrent} disabled={settingCurrent}>
-                {/* The version number is in the picker: a phone keeps the room for it. No aria-label, so the name is
-                    what's shown ("Make current" on a phone; WCAG 2.5.3 Label in Name). */}
-                <span>
-                  Make <span className="max-sm:hidden">v{version.version_number} </span>current
-                </span>
-              </Button>
-            )}
-          </div>
-          {actions}
-        </div>
-        {/* One details line (#405): the file name (studio only, and only when the version's name isn't it already), the
-            length, the size and the what's-playing tag (#227), then Stats (#226 B, everyone's since #190). On a phone the file name
-            has a line of its own, cut in the middle when it's long, so its end and extension stay. */}
-        <div className="-mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-subtle" data-testid="version-details">
-          {showFile && <FileName name={version.original_filename!} />}
-          {showFile && <Dot className="max-sm:hidden" />}
-          {version.duration_ms !== null && (
-            <>
-              <span>{formatDuration(version.duration_ms)}</span>
-              <Dot />
-            </>
-          )}
-          <span>{formatBytes(version.size_bytes)}</span>
-          {playing && (
-            <Tooltip
-              title={playing.title}
-              text={playing.text}
-              data-testid="playback-tag"
-              // Lossless and 24-bit preview in the stronger text; a codec stays quiet (#227 A).
-              className={tagClasses("neutral", playing.strong ? "text-foreground" : "text-subtle ring-line")}
-            >
-              {playing.tag}
-            </Tooltip>
-          )}
-          {/* The version's mastering stats (#190): the same panel and words for the studio and clients (ADR 0010). */}
-          <Popover
-            label="This version's stats"
-            data-testid="version-stats"
-            align="start"
-            triggerClassName="inline-flex h-6 items-center rounded-control bg-surface px-2 text-xs font-medium text-foreground ring-1 ring-line-strong ring-inset hover:bg-surface-raised aria-expanded:ring-line-active"
-            panelClassName="w-[21.25rem] p-3.5"
-            trigger="Stats"
-          >
-            <VersionStats version={version} />
-          </Popover>
-        </div>
-        {/* Studio only (#227): a 24-bit preview that clipped. The client sees the tag, never this. */}
-        {canSetCurrent && clipped && (
-          <p className="border-l-2 border-line-strong pl-2.5 text-sm text-subtle" data-testid="clip-note">
-            <b className="font-medium text-foreground">Listeners hear a 24-bit preview</b> of {clipped.file}.{" "}
-            <b className="font-medium text-foreground">{clipped.clipped}</b> in the preview because the mix goes above 0
-            dBFS; your uploaded file is untouched. For a clean preview, export with a little headroom.
-          </p>
-        )}
-        {note && (
-          <p className="border-l-2 border-line-strong pl-2.5 text-sm text-subtle" data-testid="match-unmeasured">
-            {note}
-          </p>
-        )}
-        {currentError && <ErrorText>{currentError}</ErrorText>}
-        {downloadError && <ErrorText>{downloadError}</ErrorText>}
-        <WaveformPlayer
-          // Raw HTML so React never re-renders the element: the deck owns it once hydrated, and swaps in others.
-          slot={<div ref={slotRef} className="hidden" dangerouslySetInnerHTML={{ __html: slotHtml }} />}
-          transport={
-            <Transport
-              audio={audio}
-              deck={deck}
-              playing={isPlaying}
-              durationMs={version.duration_ms}
-              label={`v${version.version_number}, ${version.name}`}
-              tracks={tracks}
-              trailing={matchControl}
-              failed={message !== null}
-            />
-          }
-          // The live meter (#191): everyone's, like the Stats panel (ADR 0010).
-          meter={<LiveMeter tap={tap} audio={audio} />}
-          peaks={version.peaks}
-          loudness={version.loudness}
-          durationMs={version.duration_ms}
-          audio={audio}
-          markers={markers}
-          draftMs={drafting ? draftAt : null}
-          draftHighlighted={pillHot}
-          activeMarkerId={activeId}
-          onMarkerClick={(id) => {
-            const c = comments.find((x) => x.id === id);
-            if (c) select(c);
-          }}
-          problem={
-            message && {
-              headline: message.headline,
-              detail: message.detail,
-              // Secondary: Post comment stays the view's one primary (mockup 38-a).
-              action: message.retry ? (
-                <Button size="sm" onClick={() => deck?.retry()} className="shrink-0">
-                  Try again
-                </Button>
-              ) : undefined,
-            }
-          }
-        />
-
-        {commentsOff ? (
-          <p className="text-sm text-subtle" data-testid="comments-off">
-            Comments are off for this link. To ask for changes, use the note in your review below.
-          </p>
-        ) : (
-          <form
-            aria-label="New comment"
-            className="flex flex-col gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              post();
-            }}
-          >
-            {drafting && editingName && (
-              <div className="flex flex-col gap-1">
-                <label htmlFor={ids.name} className="text-sm font-medium">
-                  Your name
-                </label>
-                <Input
-                  id={ids.name}
-                  value={name}
-                  maxLength={MAX_NAME}
-                  autoComplete="name"
-                  onChange={(e) => setName(e.target.value)}
-                  className="w-full max-w-xs"
+    // Two panes from xl (#471, spike #399 A): the player and what's `between` (the track sheet) on the left, the Comments
+    // card on the right, sticky and scrolling on its own. Below xl one column in source order: player, sheet, comments.
+    <div className="flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,1fr)_24rem] xl:items-start" data-testid="panes">
+      <div className="flex min-w-0 flex-col gap-6">
+        <Card aria-label="Mix" data-version-id={version.id}>
+          <MediaSession audio={audio} playing={isPlaying} durationMs={version.duration_ms} {...nowPlaying} tracks={tracks} />
+          {/* The head (#226 B, #405): the version once, in the picker or, with one version, as this label, so there's no
+              blank row; then Download (or Make current, or the client's way to the current version) and a single's Upload
+              and ⋯ (#246). Always the height of a button (#311), so switching versions doesn't move the player. */}
+          <div className="flex min-h-control flex-wrap items-center gap-x-2 gap-y-3">
+            {versions.length > 1 ? (
+              <div className="mr-auto min-w-0 max-sm:flex-1">
+                <VersionSwitcher
+                  versions={versions}
+                  value={version.id}
+                  currentId={currentVersionId}
+                  onChange={switchTo}
+                  onManage={canSetCurrent && openManageVersions ? () => openManageVersions(trackId) : undefined}
                 />
               </div>
-            )}
-            {drafting && !editingName && (
-              <p className="text-sm text-subtle">
-                Posting as <span className="font-medium text-foreground">{name}</span> ·{" "}
-                {commenter.kind === "engineer" ? (
-                  // An engineer's name is their profile's (ADR 0011): change it there, not per comment.
-                  <ButtonLink href="/profile" variant="link" size="sm">
-                    Change in profile
-                  </ButtonLink>
-                ) : (
-                  <Button variant="link" size="sm" onClick={() => setEditingName(true)}>
-                    Change name
-                  </Button>
-                )}
+            ) : (
+              <p className="mr-auto flex min-w-0 flex-1 items-baseline gap-2" data-testid="version-label">
+                <span className="font-mono text-sm font-medium text-accent-text">v{version.version_number}</span>
+                <span className="truncate font-medium">{version.name}</span>
               </p>
             )}
-
-            {/* On a phone the field itself is 32 px tall (#105), so a tap anywhere in the box lands in it. */}
-            <div className="flex flex-col gap-1.5 rounded-control border border-line-strong bg-surface p-3 focus-within:border-focus-ring max-sm:py-2">
-              {drafting && (
-                <div className="flex items-center gap-2" id={ids.hint}>
-                  {draftAt !== null ? (
-                    // The segmented pill: time | ×. Hovering or focusing it lights up the draft pin.
-                    <span
-                      data-testid="draft-time"
-                      className="inline-flex items-stretch rounded-marker bg-accent-surface font-mono text-xs font-medium leading-4 text-accent-text ring-1 ring-accent-line ring-inset"
-                      onMouseEnter={() => setPillHot(true)}
-                      onMouseLeave={() => setPillHot(false)}
-                      onFocus={() => setPillHot(true)}
-                      onBlur={() => setPillHot(false)}
-                    >
-                      <span className="px-1.5 py-0.5">
-                        <span className="sr-only">Comment at </span>
-                        {formatTimecode(draftAt)}
+            <div className="flex shrink-0 items-center gap-2">
+              {/* Download (#92 A): the original of the current version. An icon button on a phone (mockup 226-B), named
+                  "Download" all the same. On an older version a client gets a line that switches to the current one
+                  instead; the studio has Make current there. */}
+              {version.id === currentVersionId ? (
+                <Button
+                  size="sm"
+                  onClick={download}
+                  disabled={downloading}
+                  className="max-sm:w-control max-sm:px-0"
+                  data-testid="download"
+                >
+                  <DownloadIcon />
+                  <span className="max-sm:sr-only">Download</span>
+                </Button>
+              ) : (
+                !canSetCurrent &&
+                current && (
+                  // "Download v3" on a phone, where the row is narrow.
+                  <p className="text-sm text-subtle" data-testid="download-current">
+                    Download <span className="max-sm:hidden">the </span>
+                    <Button variant="subtle-link" onClick={() => switchTo(current.id)}>
+                      {/* One flex item, so the button's gap doesn't split the words. */}
+                      <span>
+                        <span className="max-sm:hidden">current version (</span>v{current.version_number}
+                        <span className="max-sm:hidden">)</span>
                       </span>
-                      <button
-                        type="button"
-                        aria-label={`Remove timestamp ${formatTimecode(draftAt)}`}
-                        onClick={() => {
-                          setDraftAt(null);
-                          setPillHot(false);
-                          textRef.current?.focus();
-                        }}
-                        className="cursor-pointer border-l border-accent-line px-1.5 hover:bg-accent-line/40"
-                      >
-                        ×
-                      </button>
-                    </span>
-                  ) : (
-                    <span data-testid="draft-time" className="text-xs text-subtle">
-                      On the whole mix · seek to pin it to a time
-                    </span>
-                  )}
+                    </Button>
+                  </p>
+                )
+              )}
+              {canSetCurrent && version.id !== currentVersionId && (
+                <Button size="sm" onClick={makeCurrent} disabled={settingCurrent}>
+                  {/* The version number is in the picker: a phone keeps the room for it. No aria-label, so the name is
+                      what's shown ("Make current" on a phone; WCAG 2.5.3 Label in Name). */}
+                  <span>
+                    Make <span className="max-sm:hidden">v{version.version_number} </span>current
+                  </span>
+                </Button>
+              )}
+            </div>
+            {actions}
+          </div>
+          {/* One details line (#405): the file name (studio only, and only when the version's name isn't it already), the
+              length, the size and the what's-playing tag (#227), then Stats (#226 B, everyone's since #190). On a phone the file name
+              has a line of its own, cut in the middle when it's long, so its end and extension stay. */}
+          <div className="-mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-subtle" data-testid="version-details">
+            {showFile && <FileName name={version.original_filename!} />}
+            {showFile && <Dot className="max-sm:hidden" />}
+            {version.duration_ms !== null && (
+              <>
+                <span>{formatDuration(version.duration_ms)}</span>
+                <Dot />
+              </>
+            )}
+            <span>{formatBytes(version.size_bytes)}</span>
+            {playing && (
+              <Tooltip
+                title={playing.title}
+                text={playing.text}
+                data-testid="playback-tag"
+                // Lossless and 24-bit preview in the stronger text; a codec stays quiet (#227 A).
+                className={tagClasses("neutral", playing.strong ? "text-foreground" : "text-subtle ring-line")}
+              >
+                {playing.tag}
+              </Tooltip>
+            )}
+            {/* The version's mastering stats (#190): the same panel and words for the studio and clients (ADR 0010). */}
+            <Popover
+              label="This version's stats"
+              data-testid="version-stats"
+              align="start"
+              triggerClassName="inline-flex h-6 items-center rounded-control bg-surface px-2 text-xs font-medium text-foreground ring-1 ring-line-strong ring-inset hover:bg-surface-raised aria-expanded:ring-line-active"
+              panelClassName="w-[21.25rem] p-3.5"
+              trigger="Stats"
+            >
+              <VersionStats version={version} />
+            </Popover>
+          </div>
+          {/* Studio only (#227): a 24-bit preview that clipped. The client sees the tag, never this. */}
+          {canSetCurrent && clipped && (
+            <p className="border-l-2 border-line-strong pl-2.5 text-sm text-subtle" data-testid="clip-note">
+              <b className="font-medium text-foreground">Listeners hear a 24-bit preview</b> of {clipped.file}.{" "}
+              <b className="font-medium text-foreground">{clipped.clipped}</b> in the preview because the mix goes above 0
+              dBFS; your uploaded file is untouched. For a clean preview, export with a little headroom.
+            </p>
+          )}
+          {note && (
+            <p className="border-l-2 border-line-strong pl-2.5 text-sm text-subtle" data-testid="match-unmeasured">
+              {note}
+            </p>
+          )}
+          {currentError && <ErrorText>{currentError}</ErrorText>}
+          {downloadError && <ErrorText>{downloadError}</ErrorText>}
+          <WaveformPlayer
+            // Raw HTML so React never re-renders the element: the deck owns it once hydrated, and swaps in others.
+            slot={<div ref={slotRef} className="hidden" dangerouslySetInnerHTML={{ __html: slotHtml }} />}
+            transport={
+              <Transport
+                audio={audio}
+                deck={deck}
+                playing={isPlaying}
+                durationMs={version.duration_ms}
+                label={`v${version.version_number}, ${version.name}`}
+                tracks={tracks}
+                trailing={matchControl}
+                failed={message !== null}
+              />
+            }
+            // The live meter (#191): everyone's, like the Stats panel (ADR 0010).
+            meter={<LiveMeter tap={tap} audio={audio} />}
+            peaks={version.peaks}
+            loudness={version.loudness}
+            durationMs={version.duration_ms}
+            audio={audio}
+            markers={markers}
+            draftMs={drafting ? draftAt : null}
+            draftHighlighted={pillHot}
+            activeMarkerId={activeId}
+            onMarkerClick={(id) => {
+              const c = comments.find((x) => x.id === id);
+              if (c) select(c);
+            }}
+            problem={
+              message && {
+                headline: message.headline,
+                detail: message.detail,
+                // Secondary: Post comment stays the view's one primary (mockup 38-a).
+                action: message.retry ? (
+                  <Button size="sm" onClick={() => deck?.retry()} className="shrink-0">
+                    Try again
+                  </Button>
+                ) : undefined,
+              }
+            }
+          />
+
+          {commentsOff ? (
+            <p className="text-sm text-subtle" data-testid="comments-off">
+              Comments are off for this link. To ask for changes, use the note in your review below.
+            </p>
+          ) : (
+            <form
+              aria-label="New comment"
+              className="flex flex-col gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                post();
+              }}
+            >
+              {drafting && editingName && (
+                <div className="flex flex-col gap-1">
+                  <label htmlFor={ids.name} className="text-sm font-medium">
+                    Your name
+                  </label>
+                  <Input
+                    id={ids.name}
+                    value={name}
+                    maxLength={MAX_NAME}
+                    autoComplete="name"
+                    onChange={(e) => setName(e.target.value)}
+                    className="w-full max-w-xs"
+                  />
                 </div>
               )}
-              <textarea
-                ref={textRef}
-                id={ids.text}
-                {...{ [COMPOSER_ATTR]: "" }}
-                aria-label="Comment"
-                aria-describedby={drafting ? ids.hint : undefined}
-                rows={drafting ? 3 : 1}
-                maxLength={MAX_BODY}
-                placeholder="Comment at the playhead…"
-                value={body}
-                onFocus={startDraft}
-                onChange={(e) => setBody(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-                    e.preventDefault();
-                    post();
-                  } else if (e.key === "Escape") {
-                    e.preventDefault();
-                    reset();
-                    e.currentTarget.blur();
-                  }
-                }}
-                data-composer
-                className="resize-y bg-transparent text-foreground placeholder:text-faint max-sm:min-h-8 max-sm:py-1"
-              />
-            </div>
+              {drafting && !editingName && (
+                <p className="text-sm text-subtle">
+                  Posting as <span className="font-medium text-foreground">{name}</span> ·{" "}
+                  {commenter.kind === "engineer" ? (
+                    // An engineer's name is their profile's (ADR 0011): change it there, not per comment.
+                    <ButtonLink href="/profile" variant="link" size="sm">
+                      Change in profile
+                    </ButtonLink>
+                  ) : (
+                    <Button variant="link" size="sm" onClick={() => setEditingName(true)}>
+                      Change name
+                    </Button>
+                  )}
+                </p>
+              )}
 
-            {drafting && (
-              <div className="flex items-center gap-3">
-                <Button type="submit" variant={postVariant} disabled={pending || switching || body.trim() === "" || name.trim() === ""}>
-                  {pending ? "Posting…" : "Post comment"}
-                </Button>
-                <Button variant="link" size="sm" onClick={reset} disabled={pending}>
-                  Cancel
-                </Button>
-                <span className="ml-auto hidden text-xs text-subtle sm:inline">⌘/Ctrl+Enter to post</span>
+              {/* On a phone the field itself is 32 px tall (#105), so a tap anywhere in the box lands in it. */}
+              <div className="flex flex-col gap-1.5 rounded-control border border-line-strong bg-surface p-3 focus-within:border-focus-ring max-sm:py-2">
+                {drafting && (
+                  <div className="flex items-center gap-2" id={ids.hint}>
+                    {draftAt !== null ? (
+                      // The segmented pill: time | ×. Hovering or focusing it lights up the draft pin.
+                      <span
+                        data-testid="draft-time"
+                        className="inline-flex items-stretch rounded-marker bg-accent-surface font-mono text-xs font-medium leading-4 text-accent-text ring-1 ring-accent-line ring-inset"
+                        onMouseEnter={() => setPillHot(true)}
+                        onMouseLeave={() => setPillHot(false)}
+                        onFocus={() => setPillHot(true)}
+                        onBlur={() => setPillHot(false)}
+                      >
+                        <span className="px-1.5 py-0.5">
+                          <span className="sr-only">Comment at </span>
+                          {formatTimecode(draftAt)}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label={`Remove timestamp ${formatTimecode(draftAt)}`}
+                          onClick={() => {
+                            setDraftAt(null);
+                            setPillHot(false);
+                            textRef.current?.focus();
+                          }}
+                          className="cursor-pointer border-l border-accent-line px-1.5 hover:bg-accent-line/40"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ) : (
+                      <span data-testid="draft-time" className="text-xs text-subtle">
+                        On the whole mix · seek to pin it to a time
+                      </span>
+                    )}
+                  </div>
+                )}
+                <textarea
+                  ref={textRef}
+                  id={ids.text}
+                  {...{ [COMPOSER_ATTR]: "" }}
+                  aria-label="Comment"
+                  aria-describedby={drafting ? ids.hint : undefined}
+                  rows={drafting ? 3 : 1}
+                  maxLength={MAX_BODY}
+                  placeholder="Comment at the playhead…"
+                  value={body}
+                  onFocus={startDraft}
+                  onChange={(e) => setBody(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                      e.preventDefault();
+                      post();
+                    } else if (e.key === "Escape") {
+                      e.preventDefault();
+                      reset();
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  data-composer
+                  className="resize-y bg-transparent text-foreground placeholder:text-faint max-sm:min-h-8 max-sm:py-1"
+                />
               </div>
-            )}
-            {error && <ErrorText>{error}</ErrorText>}
-          </form>
-        )}
-      </Card>
 
-      {between && <PlayheadContext value={playhead}>{between}</PlayheadContext>}
+              {drafting && (
+                <div className="flex items-center gap-3">
+                  <Button type="submit" variant={postVariant} disabled={pending || switching || body.trim() === "" || name.trim() === ""}>
+                    {pending ? "Posting…" : "Post comment"}
+                  </Button>
+                  <Button variant="link" size="sm" onClick={reset} disabled={pending}>
+                    Cancel
+                  </Button>
+                  <span className="ml-auto hidden text-xs text-subtle sm:inline">⌘/Ctrl+Enter to post</span>
+                </div>
+              )}
+              {error && <ErrorText>{error}</ErrorText>}
+            </form>
+          )}
+        </Card>
+
+        {between && <PlayheadContext value={playhead}>{between}</PlayheadContext>}
+      </div>
 
       <CommentList
+        className="xl:sticky xl:top-4 xl:max-h-[calc(100dvh-2rem)] xl:overflow-y-auto"
         versions={versions}
         byVersion={byVersion}
         playerVersionId={version.id}
@@ -773,7 +781,7 @@ export function VersionReview({
         onSelect={select}
         onDeleted={removeComment}
       />
-    </>
+    </div>
   );
 }
 
