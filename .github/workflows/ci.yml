@@ -321,13 +321,16 @@ jobs:
 
       # Per-test times from every E2E run, green ones included: a failed chromium test skips the serial project, so only
       # those measure it (#499). Each project's wall time goes on the run as a notice; the JSON results alone (a few
-      # hundred kB zipped) are uploaded for per-test times, read with the same script.
+      # hundred kB zipped) are uploaded for per-test times, read with the same script. Both only measure, so neither can
+      # turn a run red (the script is under docs/, so a PR changing only it runs no E2E to catch a mistake).
       - name: E2E timings
         if: ${{ !cancelled() && steps.changes.outputs.e2e == 'true' && hashFiles('apps/web/test-results/results.json') != '' }}
+        continue-on-error: true
         run: python3 docs/specs/441-ci-timings/scripts/results-timings.py --github apps/web/test-results/results.json
 
       - name: Upload E2E results
         if: ${{ !cancelled() && steps.changes.outputs.e2e == 'true' }}
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: e2e-results-${{ github.run_attempt }}
