@@ -6,8 +6,14 @@ import { canSetVolume, type PlaybackDeck } from "@/components/playback-deck";
 /** Long enough that a gain change can't click, short enough to sound instant (#91). */
 const RAMP_S = 0.03;
 
-/** Per element: its fade (the deck's crossfade at a switch, #159), then its matched gain. */
-type Graph = { fade: GainNode; match: GainNode };
+/** Per element: its fade (the deck's crossfade at a switch, #159), then its matched gain; and its send to the meter. */
+type Graph = { fade: GainNode; match: GainNode; send: GainNode };
+
+/**
+ * Where the live meter (#191) listens: the audible element's audio as the file has it, before the fade, the match gain
+ * and the volume. Null until the context runs.
+ */
+export type MeterTap = { context: AudioContext; bus: GainNode };
 
 /** Test hook: the e2e suite reads the GainNode from the element to check its value and tap it for signal. */
 export type MatchedAudio = HTMLAudioElement & { __mixdownGain?: GainNode };
@@ -22,9 +28,11 @@ function rampTo(p: AudioParam, ctx: BaseAudioContext, to: number) {
 }
 
 /**
- * Loudness-matched playback (#91, ADR 0010). With `gains` (dB by version id), each of the deck's audio elements plays
- * through MediaElementAudioSourceNode → fade GainNode → matched GainNode → speakers, at its own version's gain; with
- * null (one version, or an unmeasured one) the elements play as they are, and no Web Audio graph is ever built.
+ * Loudness-matched playback (#91, ADR 0010) and the live meter's tap (#191). Each of the deck's audio elements plays
+ * through MediaElementAudioSourceNode → fade GainNode → matched GainNode → speakers, at its own version's gain from
+ * `gains` (dB by version id); with null (one version, or an unmeasured one) the matched gain stays at 0 dB. Since #191
+ * the graph is built on every track, matched or not, because the meter needs the samples: each source also feeds a send
+ * (1 for the audible element, 0 for the rest) into one bus that the meter reads (`tap`).
  *
  * The deck (#159) keeps one element per version heard, so each has its own source node (an element can only be
  * connected once) and the gain of the version it holds: a switch needs no gain change at all, only the deck's
@@ -54,6 +62,8 @@ export function useLoudnessMatch(deck: PlaybackDeck | null, gains: Record<string
   // listener outlives effect runs.
   const triedHidden = useRef(false);
   const applies = gains !== null;
+  const [tap, setTap] = useState<MeterTap | null>(null);
+  const bus = useRef<GainNode | null>(null);
   const snap = useSyncExternalStore(deck?.subscribe ?? noDeck, () => deck?.getSnapshot() ?? null, () => null);
   const [routed, setRouted] = useState<ReadonlySet<HTMLAudioElement>>(() => new Set());
   const [playing, setPlaying] = useState(false);
@@ -71,7 +81,7 @@ export function useLoudnessMatch(deck: PlaybackDeck | null, gains: Record<string
   });
 
   useEffect(() => {
-    if (!deck || !applies) return;
+    if (!deck) return;
     let cancelled = false;
     const known = new Set<HTMLAudioElement>();
 
@@ -108,10 +118,20 @@ export function useLoudnessMatch(deck: PlaybackDeck | null, gains: Record<string
       return ctx;
     }
 
+    /** The meter hears the audible element only (during a switch's crossfade, two play). */
+    function follow() {
+      const audible = deck?.getSnapshot().audio;
+      for (const [el, g] of graphs.current) g.send.gain.value = el === audible ? 1 : 0;
+    }
+
     /** Routes every element through its gains, once the context is actually running. */
     function route() {
       const ctx = ctxRef.current;
       if (cancelled || !deck || !ctx || ctx.state !== "running") return;
+      if (!bus.current || bus.current.context !== ctx) {
+        bus.current = ctx.createGain();
+        setTap({ context: ctx, bus: bus.current });
+      }
       let added = 0;
       for (const audio of deck.getSnapshot().elements as MatchedAudio[]) {
         if (graphs.current.has(audio)) continue;
@@ -129,11 +149,15 @@ export function useLoudnessMatch(deck: PlaybackDeck | null, gains: Record<string
         // listener's volume.
         fade.gain.value = audio.paused && canSetVolume() ? audio.volume : deck.volume;
         audio.volume = 1;
-        ctx.createMediaElementSource(audio).connect(fade).connect(match).connect(ctx.destination);
-        graphs.current.set(audio, { fade, match });
+        const source = ctx.createMediaElementSource(audio);
+        source.connect(fade).connect(match).connect(ctx.destination);
+        const send = ctx.createGain();
+        source.connect(send).connect(bus.current);
+        graphs.current.set(audio, { fade, match, send });
         audio.__mixdownGain = match;
         added++;
       }
+      follow();
       if (added) setRouted(new Set(graphs.current.keys()));
     }
 
@@ -173,6 +197,7 @@ export function useLoudnessMatch(deck: PlaybackDeck | null, gains: Record<string
           const g = graphs.current.get(el);
           if (g) {
             g.match.disconnect();
+            g.send.disconnect();
             graphs.current.delete(el);
             delete (el as MatchedAudio).__mixdownGain;
             setRouted(new Set(graphs.current.keys()));
@@ -208,7 +233,7 @@ export function useLoudnessMatch(deck: PlaybackDeck | null, gains: Record<string
     };
     // gainOf reads refs only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deck, applies]);
+  }, [deck]);
 
   // Close the context with the player; the elements go with it.
   useEffect(() => {
@@ -216,6 +241,8 @@ export function useLoudnessMatch(deck: PlaybackDeck | null, gains: Record<string
     return () => {
       ctxRef.current?.close().catch(() => {});
       ctxRef.current = null;
+      bus.current = null;
+      setTap(null);
       for (const el of all.keys()) delete (el as MatchedAudio).__mixdownGain;
       all.clear();
       setRouted(new Set());
@@ -223,5 +250,5 @@ export function useLoudnessMatch(deck: PlaybackDeck | null, gains: Record<string
   }, [deck]);
 
   const audio = snap?.audio;
-  return { unmatched: applies && playing && !(audio && routed.has(audio)) };
+  return { unmatched: applies && playing && !(audio && routed.has(audio)), tap };
 }

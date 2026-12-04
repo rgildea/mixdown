@@ -64,7 +64,8 @@ export function settle(bar: Bar, peakDb: number, dtMs: number): Bar {
   // Below the scale there's nothing to draw; rest, so it doesn't fall forever.
   if (level <= METER_FLOOR_DB) level = -Infinity;
   if (hold <= METER_FLOOR_DB) hold = -Infinity;
-  return { level, hold, heldMs, over: bar.over || peak > OVER_DBTP };
+  // As the Stats panel rounds it: over when it would read 0.1 dBTP or more, never at "0.0".
+  return { level, hold, heldMs, over: bar.over || Math.round(peak * 10) / 10 > OVER_DBTP };
 }
 
 /** Linear amplitude → dB; −Infinity for silence. */

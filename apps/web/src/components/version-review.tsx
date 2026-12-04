@@ -16,6 +16,7 @@ import { formatGainDb, masteringStats, unmeasuredNote, type Match } from "@/lib/
 import { showsFileName, splitFileName } from "@/lib/version-rules";
 import { LoudnessMatchPanel } from "@/components/loudness-match-panel";
 import { useLoudnessMatch } from "@/components/use-loudness-match";
+import { LiveMeter } from "@/components/live-meter";
 import { CommentList } from "@/components/comment-list";
 import {
   byTimeline,
@@ -239,7 +240,7 @@ export function VersionReview({
     () => (matchApplies ? Object.fromEntries(versions.map((v) => [v.id, matchOn ? (v.gain_db ?? 0) : 0])) : null),
     [matchApplies, matchOn, versions],
   );
-  const { unmatched } = useLoudnessMatch(deck, gains);
+  const { unmatched, tap } = useLoudnessMatch(deck, gains);
   // The browser hasn't let the audio through the gain yet (no tap on the player): say what's heard, not the gain.
   const readout = matchOn && !unmatched ? formatGainDb(playingGain) : "real level";
   const note = unmeasured ? unmeasuredNote(unmeasured) : null;
@@ -600,6 +601,8 @@ export function VersionReview({
               failed={message !== null}
             />
           }
+          // The live meter (#191): everyone's, like the Stats panel (ADR 0010).
+          meter={<LiveMeter tap={tap} audio={audio} />}
           peaks={version.peaks}
           loudness={version.loudness}
           durationMs={version.duration_ms}

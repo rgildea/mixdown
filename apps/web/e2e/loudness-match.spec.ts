@@ -139,12 +139,13 @@ test("the readout opens a panel over the player with the target and each version
   await expect(footnote).toBeInViewport({ ratio: 1 });
 });
 
-test("one version: no switch, no Web Audio graph, and it still plays with crossorigin set", async ({ page }) => {
+test("one version: no switch, and it plays through the graph at 0 dB (the live meter's tap, #191) with crossorigin set", async ({ page }) => {
   await trackWith(page, [{ name: "only.wav", dbfs: -12 }]);
   await expect(page.locator("audio")).toHaveAttribute("crossorigin", "anonymous");
   await expect(matchSwitch(page)).toHaveCount(0);
   await play(page);
-  expect(await nodeGainDb(page)).toBeNull();
+  await expect.poll(() => nodeGainDb(page)).toBeCloseTo(0, 1);
+  expect(await outputRms(page)).toBeGreaterThan(0.01);
   await expect(page.getByTestId("match-unmeasured")).toHaveCount(0);
 });
 
@@ -167,7 +168,7 @@ test("an unmeasured version turns matching off for the track, and the studio is 
   await expect(matchSwitch(page)).toHaveCount(0);
   await expect(versionRegion(page).getByTestId("match-unmeasured")).toContainText("v1 has no loudness measurement");
   await play(page);
-  expect(await nodeGainDb(page)).toBeNull();
+  await expect.poll(() => nodeGainDb(page)).toBeCloseTo(0, 1); // routed for the meter, not matched
 });
 
 test("a context the browser suspends mid-track is resumed while playing, and left alone while paused", async ({ page }) => {

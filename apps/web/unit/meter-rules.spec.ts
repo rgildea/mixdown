@@ -76,9 +76,10 @@ test.describe("bar movement", () => {
     expect(b).toMatchObject({ level: -Infinity, hold: -Infinity });
   });
 
-  test("over above 0.0 dBTP only, and it sticks", () => {
+  test("over only when it reads above 0.0 dBTP (as the Stats panel rounds), and it sticks", () => {
     expect(settle(REST, 0, 16).over).toBe(false);
-    const over = settle(REST, 0.1, 16);
+    expect(settle(REST, 0.04, 16).over).toBe(false);
+    const over = settle(REST, 0.05, 16);
     expect(over.over).toBe(true);
     expect(settle(over, -20, 5000).over).toBe(true);
   });
