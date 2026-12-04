@@ -10,7 +10,8 @@ know: read `node_modules/next/dist/docs/` before an API you're unsure of). Comma
   its body AND adds a row to its `## Changelog` (date, change, why, PR); see `docs/adr/README.md`.
 - Each session starts from one GitHub issue or spec and works only on that. A story must be labelled `ready`; if it
   isn't, say so and don't start it (a bug, or Ryan asking for it directly, is enough). Which story is next:
-  `docs/plan.md`. Out of scope: suggest a `later` issue; don't build it.
+  the first open `ready` sub-issue of the sprint epic that isn't `watching` (command: `docs/plan.md`, kickoff step 4).
+  Out of scope: suggest a `later` issue; don't build it.
 - One story per branch and PR, closing its issue. Branch `s<sprint>/<issue>-<slug>` (e.g. `s4/169-invite-approver`;
   Weeks 1–3 used `w<week>/`). Create and push it at the start and commit there, so Ryan can check it out. Never work
   on a tool-generated branch (e.g. `claude/...`); if the story branch can't be pushed, say so.

@@ -7,7 +7,8 @@
   rule applies: "If sessions can't read the order, drop the board."
 - Recommendation: **make the sprint epic's sub-issues the story order instead.** They are part of the repository, a
   session read and reordered them in this spike, and Ryan reorders them by dragging in the epic. They replace both the
-  milestone's manual order and the checklist copy. Needs Ryan's yes, then one small docs story.
+  milestone's manual order and the checklist copy. Ryan agreed 2026-12-04; #515 made it the rule in `docs/plan.md`
+  (kickoff step 4) and `AGENTS.md`, with a `watching` label the next-story command skips.
 
 ## What a session can reach
 

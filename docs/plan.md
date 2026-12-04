@@ -55,7 +55,8 @@ re-dated to Mon Nov 23. If you know in advance a day will be lost (Thanksgiving 
     - `sev:low`: cosmetic or rare.
   - **State:** `later` (parked: no milestone), `needs-adr`, `needs-design` (changes the UI: needs a mockup Ryan
     approved), `blocked`, `ready` (passed the Definition of Ready
-    at kickoff; only Ryan adds it).
+    at kickoff; only Ryan adds it), `watching` (kept open only to catch evidence, such as a flaky test with a logging
+    step merged; not a story to build, so the next-story command skips it).
   - **Shape** (any that apply; kept after the issue closes, so the sprint review can count them). The kickoff sets
     them on each story; whoever files or builds one mid-sprint adds what it learns. `type:spike`, `ryan:adr` and
     `ryan:design` are Ryan's heavy work; every PR's spot-check is light work, counted as PRs merged. Why and how
@@ -121,7 +122,7 @@ Input: the milestone (its epic plus what the review pulled in). Output: the spri
      stories wait for a later sprint.
    - Re-read the accepted ADRs they touch. If the sprint's work changes one, amend it now (body + changelog row).
 2. **Break the epic into stories.** One issue per story, from the Feature / task template,
-   in the sprint's milestone, linked from the epic's checklist. A spike comes first wherever a product or technical
+   in the sprint's milestone, added to the epic as a sub-issue. A spike comes first wherever a product or technical
    question is still open (`type:spike`). Too big for one PR Ryan can review in one sitting: split it. Set the
    shape labels.
    - **Design review.** A story that changes what a user sees gets `needs-design`, and a mockup or wireframe
@@ -146,7 +147,19 @@ Input: the milestone (its epic plus what the review pulled in). Output: the spri
    - It fits one PR Ryan can review in one sitting.
 4. **Draw the cut line** with the shape labels and judgment, not points: only a few heavy items (`type:spike`,
    `ryan:adr`, `ryan:design`) per sprint ([how-we-work.md](how-we-work.md#counting-the-work-and-where-the-sprints-cut-line-goes)).
-   **Order them** (dependencies first). **Story order** has one source: Ryan's manual order on the sprint's
-   milestone page. The API can't read that order, so the kickoff copies it into the epic's checklist, and Ryan keeps
-   the checklist in step when he reorders the milestone (decided 2026-12-03, #408). AI sessions take the first
-   `ready` story in the checklist; if it looks out of step with the milestone, ask Ryan.
+   **Order them** (dependencies first). **Story order** has one source: the order of the sprint epic's
+   **sub-issues** (decided 2026-12-04, spike #469, #515). The kickoff adds the sprint's stories to the epic as
+   sub-issues in order; Ryan reorders them by dragging in the epic. A story pulled in mid-sprint is added as a
+   sub-issue where Ryan wants it. The milestone stays for the due date and holds everything in the sprint; it has no
+   order of its own, and the epic's description keeps the goal and heavy items but no ordered checklist. Only the
+   sprint epic uses sub-issues (an issue has one parent): theme epics (#449, #228, #145) keep their checklists.
+   AI sessions take the first open `ready` sub-issue that isn't `watching`:
+
+   ```sh
+   gh api 'repos/rgildea/mixdown/issues/<epic>/sub_issues?per_page=100' --jq '[.[] | select(.state=="open"
+     and any(.labels[]; .name=="ready") and all(.labels[]; .name!="watching"))][0]
+     | if . then "\(.number) \(.title)" else "none ready: ask Ryan" end'
+   ```
+
+   If it prints `none ready: ask Ryan`, don't pick a story yourself: tell Ryan the sprint's ready stories are done
+   (or the epic number is wrong) and wait for him.
