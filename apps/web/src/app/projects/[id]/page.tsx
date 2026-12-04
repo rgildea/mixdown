@@ -232,7 +232,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
 
   return (
     <main className="flex flex-col gap-6">
-      <CommentCountProvider initial={version ? (byVersion[version.id]?.length ?? 0) : 0}>
+      <CommentCountProvider initial={version ? (byVersion[version.id]?.length ?? 0) : 0} versionId={version?.id ?? null}>
         {/* Files dropped on the page become new tracks; on a track row, its next version (#329). */}
         {/* Manage versions opens from the track's ⋯ menu or the player's version picker (#138, ADR 0022). */}
         <ManageVersionsProvider>

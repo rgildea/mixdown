@@ -131,7 +131,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
       <ReviewHeader user={user} />
       {membership.data && <ClientPreviewLine projectId={project.id} />}
       <main className="flex flex-col gap-6">
-        <CommentCountProvider initial={version ? (comments[version.id]?.length ?? 0) : 0}>
+        <CommentCountProvider initial={version ? (comments[version.id]?.length ?? 0) : 0} versionId={version?.id ?? null}>
           <div className="flex flex-col gap-1">
             {/* Who sent it (#80, mockup A): one quiet line once the studio has a name; none until then. */}
             {studio && (

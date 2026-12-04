@@ -14,8 +14,24 @@ import { cx } from "@/components/ui";
  */
 const CountContext = createContext<{ count: number; setCount: (n: number) => void } | null>(null);
 
-export function CommentCountProvider({ initial, children }: { initial: number; children: React.ReactNode }) {
+export function CommentCountProvider({
+  initial,
+  versionId,
+  children,
+}: {
+  initial: number;
+  /** The version the page opened on: another one (a new track or `?v=`) takes the server's count again. */
+  versionId: string | null;
+  children: React.ReactNode;
+}) {
   const [count, setCount] = useState(initial);
+  // Moving to another track keeps this provider (and its state), so the server's count for it is taken during render,
+  // not after the player's effect: the link never shows the previous track's count (Claude review low, PR #520).
+  const [opened, setOpened] = useState(versionId);
+  if (opened !== versionId) {
+    setOpened(versionId);
+    setCount(initial);
+  }
   return <CountContext value={{ count, setCount }}>{children}</CountContext>;
 }
 
