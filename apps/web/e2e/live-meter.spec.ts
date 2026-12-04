@@ -16,11 +16,15 @@ const readout = (page: Page, part: "peak" | "short" | "momentary") =>
 test("one version: the meter reads the playing sine's true peak and loudness, and rests at a dash before play", async ({ page }) => {
   await trackWith(page, [{ name: "only.wav", dbfs: -6 }]);
   for (const part of ["peak", "short", "momentary"] as const) await expect(meter(page).locator(`[data-readout="${part}"]:visible`)).toHaveText("—");
+  const widths = () => Promise.all([page.getByTestId("waveform").boundingBox(), meter(page).boundingBox()]).then((b) => b.map((x) => x?.width));
+  const before = await widths();
   await play(page);
   // A stereo 1 kHz sine: its true peak is its sample peak (±0.1) and it reads about its level in LUFS (BS.1770).
   await expect.poll(() => readout(page, "peak"), { timeout: 10_000 }).toBeCloseTo(-6, 0);
   await expect.poll(() => readout(page, "momentary")).toBeCloseTo(-6, 0);
   await expect.poll(() => readout(page, "short"), { timeout: 10_000 }).toBeCloseTo(-6, 0);
+  // Numbers arriving don't move anything: the waveform and the meter keep their widths (#510).
+  expect(await widths()).toEqual(before);
   // The bars move: the left bar's length is on the scale (−6 is three quarters up the desktop meter).
   await expect.poll(() => meter(page).evaluate((m) => Number(getComputedStyle(m).getPropertyValue("--meter-l-d")))).toBeCloseTo(0.75, 1);
 
