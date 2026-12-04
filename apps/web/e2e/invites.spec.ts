@@ -21,8 +21,8 @@ test("an uninvited email gets the same message but no account and no email", asy
   await page.goto("/login");
   await page.getByLabel("Email").fill(email);
   await page.getByRole("button", { name: "Send magic link" }).click();
+  // The form answers only once Supabase has (or hasn't) made the account and sent the email: no wait (#447).
   await expect(page.getByRole("status")).toContainText(email);
-  await page.waitForTimeout(1500);
   expect(await messagesTo(email)).toHaveLength(0);
   expect(await adminUserExists(email)).toBe(false);
 });
@@ -33,8 +33,8 @@ test("the login form never creates accounts, even for an allowlisted email", asy
   await page.goto("/login");
   await page.getByLabel("Email").fill(email);
   await page.getByRole("button", { name: "Send magic link" }).click();
+  // The form answers only once Supabase has (or hasn't) made the account and sent the email: no wait (#447).
   await expect(page.getByRole("status")).toContainText(email);
-  await page.waitForTimeout(1500);
   expect(await adminUserExists(email)).toBe(false);
 });
 

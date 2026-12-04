@@ -61,14 +61,14 @@ test("a client's comments reach the engineer as one email after the window", asy
   const drain = (key?: string) =>
     page.request.post("/api/email/drain", { headers: key ? { "x-email-worker-key": key } : {}, data: {} });
   expect((await drain(KEY)).status()).toBe(202);
+  // The drain runs after its 202 and says nothing when done, and this proves it sent NOTHING: only time can show it.
   await page.waitForTimeout(2_000);
   expect(await mailTo(DEV, title)).toHaveLength(0);
 
   // Past the window. A missing or wrong key: 401, and nothing is sent.
   adminSql(`update private.email_outbox set created_at = now() - interval '11 minutes' where track_id = '${trackId}'`);
   expect((await drain()).status()).toBe(401);
-  expect((await drain("wrong-key")).status()).toBe(401);
-  await page.waitForTimeout(1_000);
+  expect((await drain("wrong-key")).status()).toBe(401); // refused before anything is queued: nothing to wait for
   expect(adminSql(`select count(*) from private.email_outbox where track_id = '${trackId}' and sent_at is null`)).toBe("3");
   expect(await mailTo(DEV, title)).toHaveLength(0);
 

@@ -222,9 +222,14 @@ test("a scan that never finishes doesn't hold up the upload", async ({ page }) =
   await page.addInitScript(() => {
     OfflineAudioContext.prototype.decodeAudioData = () => new Promise<AudioBuffer>(() => {});
   });
+  // The 10 s grace (SCAN_GRACE_MS) is real for users; here the page's clock jumps over it once the upload is done (#447).
+  await page.clock.install();
   await signIn(page, DEV);
   // A real MP3, so the scan gets past the metadata read to the decoder.
-  const trackId = await upload(page, `Stuck scan ${Date.now()}`, path.join(FIXTURES, "tone-5s.mp3"));
+  const uploaded = upload(page, `Stuck scan ${Date.now()}`, path.join(FIXTURES, "tone-5s.mp3"));
+  await expect(page.getByText("Finishing…")).toBeVisible({ timeout: 30_000 });
+  await page.clock.fastForward(10_000);
+  const trackId = await uploaded;
   expect(await adminVersionWaveform(trackId)).toEqual({ duration_ms: null, peaks: null, loudness: null, integrated_lufs: null, sample_peak_dbfs: null });
 });
 

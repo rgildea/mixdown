@@ -2,7 +2,7 @@ import { expect, test, type Browser, type Locator, type Page } from "@playwright
 import { signIn } from "./mailpit";
 import { engineerShares as seedShare, revokeProjectLink } from "./share";
 import { DEV2 } from "./users";
-import { trackIdOf } from "./projects";
+import { trackIdOf, untilNextSigningSecond } from "./projects";
 import { expectOriginRefused, recordActions, replayAction, tamperAction } from "./tamper";
 
 // Timestamped comments (issue #46): a client comments at a moment, the engineer sees it there.
@@ -177,21 +177,22 @@ test("posting a comment refreshes the page from the server, and the same <audio>
   await expect(client.getByTestId("comment-pin")).toHaveCount(1);
   await expect(client.getByText("Posting as C.S.")).toHaveCount(0); // composer reset
 
-  // Give the refresh time to land, then check nothing was reloaded and the same audio never stopped.
-  await client.waitForTimeout(1500);
+  // The comment above came back in the server's render, so the refresh has landed. The audio playing on for a
+  // second past the click shows nothing reloaded (a reload would stop it at 0); then check it's the same element.
+  await expect.poll(() => audioTime(client)).toBeGreaterThan(before + 1);
   expect(await client.evaluate(() => (window as unknown as { __probe?: boolean }).__probe)).toBe(true);
   expect(await audio.evaluate((a: HTMLAudioElement) => a.dataset.probe)).toBe("same");
   expect(await audio.evaluate((a: HTMLAudioElement) => a.currentSrc)).toBe(src);
   expect(await audioPaused(client)).toBe(false);
-  expect(await audioTime(client)).toBeGreaterThan(before + 1);
   expect(actions).toHaveLength(1);
 
   // A second post (the name is saved now) keeps playing too.
   await client.getByLabel("Comment", { exact: true }).focus();
   await client.getByLabel("Comment", { exact: true }).fill("Chorus lift is great");
+  const again = await audioTime(client);
   await client.getByRole("button", { name: "Post comment" }).click();
   await expect(list.getByRole("listitem")).toHaveCount(2);
-  await client.waitForTimeout(1000);
+  await expect.poll(() => audioTime(client)).toBeGreaterThan(again + 0.5);
   expect(await audio.evaluate((a: HTMLAudioElement) => a.dataset.probe)).toBe("same");
   expect(await audio.evaluate((a: HTMLAudioElement) => a.currentSrc)).toBe(src);
   expect(await audioPaused(client)).toBe(false);
@@ -258,9 +259,9 @@ test("an expired audio URL is re-signed in place: playback resumes where it was,
   await expect(client.getByTestId("draft-time")).toContainText("0:40");
 
   // 51 minutes later the URL is about to expire: pressing play re-signs it first. The browser's clock is fake
-  // but the server signs with real time, to the second: let a second pass so the new URL differs from the first
+  // but the server signs with real time, to the second: let that second pass so the new URL differs from the first
   // (against the fast production build both signings can land in the same second).
-  await client.waitForTimeout(1_100);
+  await untilNextSigningSecond(client, first);
   await client.clock.setFixedTime(new Date(t0.getTime() + 51 * 60_000));
   const resigned = client.waitForResponse((r) => /\/api\/versions\/[0-9a-f-]{36}\/playback$/.test(r.url()));
   await audio.evaluate((a: HTMLAudioElement) => a.play());
@@ -305,6 +306,7 @@ test("if a fresh audio URL fails too, the player says so instead of retrying, an
   const problem = client.getByTestId("playback-problem");
   await expect(problem).toContainText("Couldn't load v1.");
   await expect(problem).toContainText("Check your connection, then try again.");
+  // Proves a retry loop did NOT start, so only time can show it (#447): a loop would add requests within this second.
   await client.waitForTimeout(1000);
   expect(resigns).toBe(1);
   expect(refusals).toBe(3); // the page's URL, the fresh one, and the bytes probe: no loop

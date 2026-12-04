@@ -441,7 +441,7 @@ test("Try again on a dropped file waits its turn: still at most 3 uploads at onc
   await expect(bloom.getByText("Waiting")).toBeVisible();
   const pending = page.getByTestId("pending-uploads");
   await expect(pending).toContainText("3 uploading, 1 waiting");
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(500); // proves a 4th upload did NOT start: only time can show it
   expect(held.length).toBe(3);
 
   // One finishes: Static bloom starts in its slot.

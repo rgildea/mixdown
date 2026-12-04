@@ -33,7 +33,7 @@ test("playback while the context can't run stays at real level instead of going 
   await page.evaluate(() => ((window as unknown as { __audioAllowed: boolean }).__audioAllowed = true));
   await page.getByLabel("Comment", { exact: true }).click();
   await page.keyboard.type("x");
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(300); // proves the press did NOT route the audio: only time can show it
   expect(await nodeGainDb(page)).toBeNull();
   await page.getByTestId("waveform").click();
   await expect.poll(() => nodeGainDb(page)).not.toBeNull();

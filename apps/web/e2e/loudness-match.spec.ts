@@ -190,7 +190,7 @@ test("a context the browser suspends mid-track is resumed while playing, and lef
   // Paused: nothing to keep audible, so it isn't resumed.
   await page.locator("audio").evaluate((a: HTMLAudioElement) => a.pause());
   await suspend();
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(300); // proves it was NOT resumed: only time can show it
   expect(await ctxState()).toBe("suspended");
 });
 
@@ -214,7 +214,7 @@ test("while the page is hidden (a locked phone), a suspended context is resumed 
   await suspend();
   await expect.poll(ctxState).toBe("running"); // first suspension while hidden: asked back
   await suspend();
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(300); // proves it was NOT resumed: only time can show it
   expect(await ctxState()).toBe("suspended"); // second: left alone until the page is visible
   await setVisibility("visible");
   await expect.poll(ctxState).toBe("running"); // visible again: resumed
