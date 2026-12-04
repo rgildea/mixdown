@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
-import { clientPage, engineerShares, revokeProjectLink, withoutCookie } from "./share";
+import { clientPage, engineerShares, revokeProjectLink, withoutCookie, openShare } from "./share";
 import { adminActiveLinkCount, adminDeleteUser, adminGrantCount, adminProjectGrants, sessionUserId } from "./tamper";
 import { DEV2 } from "./users";
 
@@ -167,7 +167,7 @@ test("engineer Server Actions refuse an anonymous session (with a positive contr
     }
   });
   await page.goto(projectUrl);
-  const panel = page.getByRole("region", { name: "Share with client" });
+  const panel = await openShare(page);
   page.once("dialog", (d) => d.accept());
   await panel.getByRole("button", { name: "Revoke" }).click();
   await panel.getByRole("button", { name: "Create share link" }).click();

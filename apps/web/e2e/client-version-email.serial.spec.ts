@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { clientPage, engineerShares } from "./share";
+import { clientPage, engineerShares, openShare } from "./share";
 import { trackIdOf } from "./projects";
 import { adminAddVersion, adminSql } from "./tamper";
 import { DEV } from "./users";
@@ -58,7 +58,7 @@ test("a client who opts in gets one email with their review link, and the mail a
 
   // The studio sees it in the share card.
   await page.goto(projectUrl);
-  const list = page.getByRole("region", { name: "Share with client" }).getByRole("region", { name: "New-version emails" });
+  const list = (await openShare(page)).getByRole("region", { name: "New-version emails" });
   await expect(list).toContainText(email);
   await expect(list).toContainText(/since \w+ \d+/);
 
@@ -129,7 +129,7 @@ test("B asks after a review; the studio removes the address; the unsubscribe pag
 
   // The studio removes it (no confirm); the client's card offers the field again.
   await page.goto(projectUrl);
-  const list = page.getByRole("region", { name: "Share with client" }).getByRole("region", { name: "New-version emails" });
+  const list = (await openShare(page)).getByRole("region", { name: "New-version emails" });
   await list.getByRole("button", { name: `Remove ${email}` }).click();
   await expect(list).toContainText("No client has asked for new-version emails yet.");
   expect(addressOf(projectId)).toBe("");

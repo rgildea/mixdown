@@ -18,22 +18,20 @@ import { TrackActionsBar, type TrackActionsProps } from "./track-actions";
 import { DeletedAlert } from "@/components/deleted-alert";
 import { StudioOnly } from "@/components/studio-only";
 import { ButtonLink } from "@/components/ui";
-import { EditDetails } from "./edit-details";
-import { DeleteProject } from "./delete-project";
-import { ArchiveProject, ArchivedBanner } from "./archive-project";
-import { SharePanel } from "./share-panel";
+import { ArchivedBanner } from "./archive-project";
+import { ProjectMenu } from "./project-menu";
+import { ShareButton } from "./share-panel";
 import { siteUrl } from "@/lib/site-url";
 import { getReviewStatus } from "@/lib/reviews";
 import { approvedCount, startAt, trackStatus, withdrawnLine } from "@/lib/review-rules";
 import { ReviewNotes, type ReviewNote } from "./review-notes";
-import { RecordReview } from "./record-review";
 import { StatusCell, WithdrawnLine } from "@/components/review-status";
 import { ChangeRequests } from "@/components/change-requests";
 import { DropNotices, NewTracksSlot, ProjectDrop } from "./project-drop";
 
 // A project and its tracks (#199), reworked around one player (#246, mockup A): the selected track's player, the track
-// sheet beneath it (Upload vN and ⋯ on every row; its last row the review notes, #290), then that track's comments,
-// sharing and Delete.
+// sheet beneath it (Upload vN and ⋯ on every row; its last row the review notes, #290), then that track's comments.
+// Sharing (#463) and the project's rare actions (#462) are in the header.
 // `?track=<id>` selects a track, `?v=N` a version of it (#87) and `?t=` a start time (#93); the old track page redirects
 // here. Add track stays the page's one primary action. Studio members only: scoped to the user's own workspace, not
 // just RLS, because a track guest can read a project too (ADR 0017); a foreign project is simply not found.
@@ -235,7 +233,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           {project.archived_at && <ArchivedBanner projectId={project.id} archivedAt={project.archived_at} clientName={clientName} />}
           {/* Keyed by the track count: deleting a track from its ⋯ menu re-renders this page, and the alert reads on mount. */}
           <DeletedAlert key={tracks.length} />
-          {/* PageHeader's layout, written out: Edit details opens a <dialog>, which can't sit inside its meta <p>. */}
+          {/* PageHeader's layout, written out: the client line carries a Studio only tag. */}
           <div className="flex items-end justify-between gap-4 max-sm:flex-col max-sm:items-start">
             <div className="flex flex-col gap-1">
               <Link href="/projects" className="text-sm text-subtle hover:text-foreground">
@@ -246,27 +244,43 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                 <span>{[project.artist, trackCount(tracks.length)].filter(Boolean).join(" · ")}</span>
                 {approved && <span className="text-foreground"> · {approved}</span>}
               </p>
-              <div className="flex flex-wrap items-baseline gap-x-3 text-sm text-subtle">
-                {clientName && (
-                  <span>
-                    Client: {clientName}
-                    <StudioOnly />
-                  </span>
-                )}
-                <EditDetails projectId={project.id} title={project.title} artist={project.artist} clientName={clientName} />
-                {/* Every review, withdrawn approvals too (#235), once the project has any. */}
-                {(submitted.count ?? 0) > 0 && (
-                  <ButtonLink href={recordHref} variant="link">
-                    Approval record
-                  </ButtonLink>
-                )}
-              </div>
+              {clientName && (
+                <p className="text-sm text-subtle">
+                  Client: {clientName}
+                  <StudioOnly />
+                </p>
+              )}
             </div>
-            <div className="flex flex-wrap gap-2">
-              {recordable.length > 0 && <RecordReview projectId={project.id} tracks={recordable} trackIds={trackIds} clientName={clientName} myComments={myComments} />}
+            {/* Share (#463), then Add track, the one primary; the rare actions are in the ⋯ menu (#462). Design audit #398. */}
+            <div className="flex gap-2">
+              <ShareButton
+                projectId={project.id}
+                projectTitle={project.title}
+                url={shareUrl}
+                linkId={link?.id ?? null}
+                message={link?.client_message ?? null}
+                clientsCanComment={link?.clients_can_comment ?? true}
+                versionEmails={versionEmails}
+              />
               <ButtonLink href={`/projects/${project.id}/tracks/new`} variant="primary">
                 Add track
               </ButtonLink>
+              <ProjectMenu
+                projectId={project.id}
+                title={project.title}
+                artist={project.artist}
+                clientName={clientName}
+                archived={project.archived_at !== null}
+                // Every review, withdrawn approvals too (#235), once the project has any.
+                recordHref={(submitted.count ?? 0) > 0 ? recordHref : null}
+                record={{ tracks: recordable, trackIds, myComments }}
+                remove={{
+                  trackTitles: tracks.map((t) => t.title),
+                  versionCount: tracks.reduce((n, t) => n + t.versions.length, 0),
+                  commentCount: tracks.reduce((n, t) => n + comments(t), 0),
+                  activeLinkCount: link ? 1 : 0,
+                }}
+              />
             </div>
           </div>
 
@@ -371,26 +385,6 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           {tracks.map((t) =>
             t.versions.length > 0 ? <ManageVersionsDialog key={t.id} trackId={t.id} title={t.title} {...managedVersions(t)} /> : null,
           )}
-
-          <SharePanel
-            projectId={project.id}
-            projectTitle={project.title}
-            url={shareUrl}
-            linkId={link?.id ?? null}
-            message={link?.client_message ?? null}
-            clientsCanComment={link?.clients_can_comment ?? true}
-            versionEmails={versionEmails}
-          />
-
-          <ArchiveProject projectId={project.id} archived={project.archived_at !== null} />
-          <DeleteProject
-            projectId={project.id}
-            title={project.title}
-            trackTitles={tracks.map((t) => t.title)}
-            versionCount={tracks.reduce((n, t) => n + t.versions.length, 0)}
-            commentCount={tracks.reduce((n, t) => n + comments(t), 0)}
-            activeLinkCount={link ? 1 : 0}
-          />
         </ProjectDrop>
       </ManageVersionsProvider>
     </main>
