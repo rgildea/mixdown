@@ -246,6 +246,45 @@ test("a single shows the overall note above its player, without change requests 
   expect(above).toBe(true);
 });
 
+test("a guest gives their name once: a comment's name fills Submit review, and the review's fills the comment box (#513)", async ({ page, browser }) => {
+  const stamp = Date.now();
+  const title = `Name once ${stamp}`;
+  await signIn(page, DEV);
+  const projectPath = await newProject(page, title);
+  await addTrack(page, projectPath, title);
+  await page.goto(projectPath);
+  const panel = await openShare(page);
+  await panel.getByRole("button", { name: "Create share link" }).click();
+  const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
+  await closeShare(page);
+  const approve = (p: Page) =>
+    p.getByRole("group", { name: `Your review of ${title}` }).getByRole("button", { name: "Approve", exact: true });
+
+  // Comment first, then review, with no reload between: the dialog already holds the comment's name.
+  const g1 = await clientPage(browser);
+  await g1.page.goto(sharePath);
+  await g1.page.getByRole("button", { name: "Listen" }).click();
+  await comment(g1.page, "Vocal sits nicely.", "A.B.");
+  await approve(g1.page).click();
+  await reviewCard(g1.page).getByRole("button", { name: "Submit review" }).click();
+  const dialog = g1.page.getByRole("dialog", { name: "Submit your review?" });
+  await expect(dialog.getByLabel("Your name")).toHaveValue("A.B.");
+  await dialog.getByRole("button", { name: "Submit review" }).click();
+  await expect(g1.page.getByText("Review sent to the studio. Thanks, A.B.")).toBeVisible();
+  await g1.ctx.close();
+
+  // Review first, then comment: the comment box posts as the review's name without asking.
+  const g2 = await clientPage(browser);
+  await g2.page.goto(sharePath);
+  await g2.page.getByRole("button", { name: "Listen" }).click();
+  await approve(g2.page).click();
+  await submitAs(g2.page, "C.D.");
+  await g2.page.getByLabel("Comment", { exact: true }).focus();
+  await expect(g2.page.getByText("Posting as C.D.")).toBeVisible();
+  await expect(g2.page.getByLabel("Your name")).toHaveCount(0);
+  await g2.ctx.close();
+});
+
 test("tamper: a guest can't submit a review for a track they have no grant on", async ({ page, browser }) => {
   const shared = await adminCreateTrack(DEV, `Shared review ${Date.now()}`);
   const outside = await adminCreateTrack(DEV, `Outside review ${Date.now()}`);
