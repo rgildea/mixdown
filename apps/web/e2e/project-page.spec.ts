@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { requestMagicLink, signIn } from "./mailpit";
 import { adminCreateTrack } from "./tamper";
 import { DEV, DEV2 } from "./users";
-import { newProject, openAddTrack, projectPathOf, trackIdOf, TRACK_URL, uploadNextVersion } from "./projects";
+import { newProject, openAddTrack, projectPathOf, trackIdOf, TRACK_URL, untilNextSigningSecond, uploadNextVersion } from "./projects";
 
 // The studio's project page around one player (#246, mockup A): the selected track plays on top, the track sheet sits
 // beneath it, then that track's comments.
@@ -77,7 +77,7 @@ test("playback uses a short-lived signed URL that supports seeking, fresh on eve
   const unsigned = await page.request.get(`${signed.origin}${signed.pathname}`);
   expect(unsigned.status()).toBe(403);
 
-  await page.waitForTimeout(1100); // signatures are timestamped to the second
+  await untilNextSigningSecond(page, src1);
   await page.goto(url);
   const src2 = (await audio(page).getAttribute("src"))!;
   expect(src2).not.toBe(src1);
@@ -280,7 +280,8 @@ test("a row's upload that finishes while the engineer is on Add track leaves the
   const saved = page.waitForResponse((r) => r.request().method() === "POST" && r.url().includes(path), { timeout: 30_000 });
   release();
   await saved;
-  await page.waitForTimeout(1_000); // a navigation would start right after the save
+  // Proves a navigation did NOT happen, so only time can show it (#447): one would start right after the save.
+  await page.waitForTimeout(1_000);
   await expect(page).toHaveURL(`${path}/tracks/new`);
   await expect(page.getByLabel("Title")).toHaveValue(`Charlie ${stamp}`);
   await page.unroute("http://127.0.0.1:55340/**");

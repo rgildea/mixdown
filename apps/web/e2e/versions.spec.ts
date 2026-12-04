@@ -409,7 +409,7 @@ test("a quick second switch that fails keeps its message when the first's audio 
   });
   release();
   await expect.poll(() => aborted).toBe(true);
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(500); // proves v2's failure did NOT reach the screen: only time can show it
   // v2 is off screen: its failure doesn't replace what v3's player says.
   await expect(versionRegion(page).getByTestId("playback-problem")).toContainText("Couldn't load v3.");
   await expect(picker(page)).toHaveAccessibleName(/^Mix version: v3\b/);
@@ -522,7 +522,7 @@ test("switching while playing has no gap and the playhead stays put; a version h
   await startSampling(page);
   await choose(page, 1);
   await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(40, 0);
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(300); // samples a stretch after the switch: the stretch is the point
   let samples = await stopSampling(page);
   expect(signs).toBe(1);
   expect(samples.length).toBeGreaterThan(10);
@@ -544,7 +544,7 @@ test("switching while playing has no gap and the playhead stays put; a version h
     await startSampling(page);
     await choose(page, n);
     await expect.poll(() => page.evaluate((e) => document.querySelector("audio") === e, el)).toBe(true);
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(300); // samples a stretch after the switch: the stretch is the point
     samples = await stopSampling(page);
     expect(samples.every((s) => s.audible >= 1)).toBe(true);
     expect(Math.min(...samples.map((s) => s.at))).toBeGreaterThan(before - 0.2);
@@ -577,7 +577,7 @@ test("switching while playing has no gap and the playhead stays put; a version h
   );
   expect(overlapMs).toBeLessThan(35); // picked while the re-sign was still fading in
   await expect.poll(() => page.evaluate((e) => document.querySelector("audio") === e, v2El)).toBe(true);
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(300); // lets the crossfade end; then proves the old v1 did NOT stay held
   await expect(page.locator("audio")).toHaveCount(1);
   expect(await audibleNow(page)).toBe(1);
   expect((await audioState(page)).paused).toBe(false);
@@ -605,7 +605,7 @@ test("switching while playing has no gap and the playhead stays put; a version h
   await startSampling(page);
   await choose(page, 1);
   await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(40, 0);
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(300); // samples a stretch after the switch: the stretch is the point
   samples = await stopSampling(page);
   expect(Math.min(...samples.map((s) => s.at))).toBeGreaterThan(39.9);
   expect((await audioState(page)).at).toBeCloseTo(40, 0);

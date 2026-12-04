@@ -97,6 +97,7 @@ test("a client who opts in gets one email with their review link, and the mail a
 
   // No more emails, and the old link no longer works.
   await uploadAndDrain(page, trackIdOf(trackUrl), projectId);
+  // The drain runs after its 202 and says nothing when done, and this proves it sent NOTHING: only time can show it.
   await page.waitForTimeout(2_000);
   expect(await mailTo(email)).toHaveLength(1);
   await client.goto(`/unsubscribe/${token}`);

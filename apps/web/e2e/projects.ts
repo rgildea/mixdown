@@ -57,3 +57,14 @@ export async function uploadNextVersion(
   }
   await (await chooser).setFiles(file);
 }
+
+/**
+ * Waits until the clock has passed the second a presigned URL was signed in (its X-Amz-Date), so the next signing
+ * gives a different URL. Usually no wait at all: the page was signed a while ago (#447).
+ */
+export async function untilNextSigningSecond(page: Page, signedUrl: string) {
+  const d = new URL(signedUrl).searchParams.get("X-Amz-Date")!; // e.g. 20261204T212727Z
+  const signedAt = Date.parse(`${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 11)}:${d.slice(11, 13)}:${d.slice(13)}`);
+  const left = signedAt + 1_000 - Date.now();
+  if (left > 0) await page.waitForTimeout(left + 50); // signatures are timestamped to the second
+}
