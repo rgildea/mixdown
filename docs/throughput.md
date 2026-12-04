@@ -11,7 +11,7 @@ throughput, from the review's retro (step 3), one line each with its issue; the 
 
 | Sprint | Closed | Spikes | Unpl. | ADR | Design | Checks | Migr. | Wide | PRs | Misses |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 10 (so far, Dec 3) | 17 | 2 | 3 | 2 | 1 | 1 | 5 | 4 | 20 | #365 reached the sprint without its mockup pass, and #351 waited on it |
+| 10 | 20 | 4 | 4 | 2 | 3 | 1 | 5 | 4 | 22 | #365 reached the sprint without its mockup pass, and #351 waited on it; flaky E2E #421, #438 hid behind retries; 3 of 12 CI runs on Dec 3 took 14-19 min on a slow Ubuntu mirror (#440); PR #461 marked ready through the API started no CI |
 
 Labels started in Sprint 10 (#467) and were backfilled for it only. Earlier milestones, issues closed (epic
 included, no breakdown): Week 1: 7, Week 2: 9, Week 3: 18, Sprint 4: 13, Sprint 5: 14, Sprint 6: 14, Sprint 7: 10,
