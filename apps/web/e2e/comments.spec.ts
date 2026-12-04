@@ -1,8 +1,8 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
-import { createProjectLink, revokeProjectLink } from "./share";
-import { DEV, DEV2 } from "./users";
-import { openAddTrack, TRACK_URL, trackIdOf } from "./projects";
+import { engineerShares as seedShare, revokeProjectLink } from "./share";
+import { DEV2 } from "./users";
+import { trackIdOf } from "./projects";
 import { expectOriginRefused, recordActions, replayAction, tamperAction } from "./tamper";
 
 // Timestamped comments (issue #46): a client comments at a moment, the engineer sees it there.
@@ -23,16 +23,8 @@ function wav(seconds: number): Buffer {
 }
 
 /** Engineer uploads a 100 s mix and creates a share link. 100 s makes waveform x% = x seconds. */
-async function engineerShares(page: Page, title: string) {
-  await signIn(page, DEV);
-  await openAddTrack(page);
-  await page.getByLabel("Title").fill(title);
-  await page.getByLabel("Mix").setInputFiles({ name: "comment mix.wav", mimeType: "audio/wav", buffer: wav(100) });
-  await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(TRACK_URL, { timeout: 60_000 });
-  const trackUrl = page.url();
-  return { trackUrl, ...(await createProjectLink(page)) };
-}
+const engineerShares = (page: Page, title: string) =>
+  seedShare(page, title, { name: "comment mix.wav", mimeType: "audio/wav", buffer: wav(100) });
 
 const audioTime = (page: Page) => page.locator("audio").evaluate((a: HTMLAudioElement) => a.currentTime);
 const audioPaused = (page: Page) => page.locator("audio").evaluate((a: HTMLAudioElement) => a.paused);

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
-import { clientPage, engineerShares, revokeProjectLink, withoutCookie, openShare } from "./share";
+import { clientPage, engineerShares, engineerSharesByHand, revokeProjectLink, withoutCookie, openShare } from "./share";
 import { adminActiveLinkCount, adminDeleteUser, adminGrantCount, adminProjectGrants, sessionUserId } from "./tamper";
 import { DEV2 } from "./users";
 
@@ -25,7 +25,8 @@ async function watchErrorFlash(page: Page) {
 
 test("a client opens the link, clicks Listen and the mix plays, with no account", async ({ page, browser }) => {
   const title = `Client listen ${Date.now()}`;
-  const { projectId, sharePath } = await engineerShares(page, title);
+  // The whole share by hand (New project, Add track, upload, Share dialog); other tests seed it (#445).
+  const { projectId, sharePath } = await engineerSharesByHand(page, title);
 
   // Assertions are scoped to this browser and this track (not global user counts), so they hold while
   // other workers create anonymous clients in parallel (#163).
