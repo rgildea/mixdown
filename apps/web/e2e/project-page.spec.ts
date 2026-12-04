@@ -201,6 +201,10 @@ test("an album: select a track in the sheet to hear it and see its comments; upl
   await expect(highlighted).toHaveAccessibleName("Delete track…");
   await page.mouse.move(0, 0);
   await expect(highlighted).toHaveCount(0);
+  // Enter with nothing highlighted only highlights the focused item; it doesn't run it.
+  await page.keyboard.press("Enter");
+  await expect(highlighted).toHaveAccessibleName("Delete track…");
+  await expect(page.getByRole("dialog", { name: `Delete ${b}?` })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
   // Delete B from its menu: the page stays on the project, now a single.

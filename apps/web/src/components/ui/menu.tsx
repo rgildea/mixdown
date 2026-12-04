@@ -27,7 +27,8 @@ export type MenuItem = {
  *
  * One item at a time is highlighted (`data-active`, #495), whatever moved there: the pointer or the keys. Hovering an
  * item focuses it, so the keys carry on from it; leaving the list clears the highlight. Opened with a click, focus still
- * goes to the first item but nothing is highlighted until the pointer or a key moves. The highlight is the keyboard's
+ * goes to the first item but nothing is highlighted until the pointer or a key moves; Enter or Space then highlights
+ * the focused item rather than running it. The highlight is the keyboard's
  * focus indicator too, so items skip the global focus ring (globals.css).
  */
 export function Menu({
@@ -81,7 +82,10 @@ export function Menu({
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+      if (!rootRef.current?.contains(e.target as Node)) {
+        setOpen(false);
+        setActive(-1);
+      }
     };
     document.addEventListener("pointerdown", away);
     return () => document.removeEventListener("pointerdown", away);
@@ -119,8 +123,15 @@ export function Menu({
       e.preventDefault();
       focusItem(enabled[(to + enabled.length) % enabled.length]);
     };
-    // Nothing highlighted yet (opened with a click, or the pointer left): the first arrow highlights the focused item.
-    const step = active === -1 && at !== -1 ? 0 : 1;
+    // Nothing highlighted yet (opened with a click, or the pointer left): the first arrow highlights the focused item,
+    // and Enter or Space only highlights it too, so the keys never run an item that doesn't look picked (#495).
+    const unpicked = active === -1 && at !== -1;
+    if (unpicked && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      focusItem(enabled[at]);
+      return;
+    }
+    const step = unpicked ? 0 : 1;
     if (e.key === "ArrowDown") move(at + step);
     else if (e.key === "ArrowUp") move(at - step);
     else if (e.key === "Home") move(0);
