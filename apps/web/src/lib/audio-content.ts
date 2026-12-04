@@ -33,7 +33,7 @@ export function blobReader(file: Blob): ByteReader {
   };
 }
 
-const ascii = (b: Uint8Array, at: number, n = 4) =>
+export const ascii = (b: Uint8Array, at: number, n = 4) =>
   at + n <= b.length ? String.fromCharCode(...b.subarray(at, at + n)) : "";
 
 /** An AIFF or AIFF-C (`FORM…AIFF` / `FORM…AIFC`) whose samples the playback copy can read: plain PCM only (#305). */
@@ -81,7 +81,7 @@ const CHECKS: Record<UploadExt, (file: ByteReader) => Promise<ContentCheck>> = {
  * A Blob-shaped view of a ByteReader (only `size` and `slice(…).arrayBuffer()`), so the AIFF parser shared with the
  * scanner and the encoder can run on the content check's reader.
  */
-function byteBlob(file: ByteReader): Blob {
+export function byteBlob(file: ByteReader): Blob {
   const view = (start: number, end: number) => ({
     arrayBuffer: async () => {
       const b = await file.read(start, Math.max(0, end - start));
@@ -207,7 +207,7 @@ export async function headerChannels(ext: UploadExt, file: ByteReader): Promise<
 }
 
 /** The first sample entry of each sound track (moov › trak › mdia › minf › stbl › stsd), or null if there's no moov. */
-async function soundEntries(file: ByteReader): Promise<Box[] | null> {
+export async function soundEntries(file: ByteReader): Promise<Box[] | null> {
   const moov = (await boxes(file, 0, file.size)).find((b) => b.type === "moov");
   if (!moov) return null;
   const entries: Box[] = [];
