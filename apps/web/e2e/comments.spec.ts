@@ -6,6 +6,9 @@ import { openAddTrack, TRACK_URL, trackIdOf } from "./projects";
 import { expectOriginRefused, recordActions, replayAction, tamperAction } from "./tamper";
 
 // Timestamped comments (issue #46): a client comments at a moment, the engineer sees it there.
+// Each test here sets up its own tracks, so none depends on another: Playwright spreads them over the workers
+// instead of running the whole file on one, which would leave that worker finishing alone (#446).
+test.describe.configure({ mode: "parallel" });
 
 /** Mono 8 kHz 16-bit WAV, a quiet square wave (so the waveform has bars). Small even at 100 s. */
 function wav(seconds: number): Buffer {

@@ -7,6 +7,9 @@ import { openAddTrack, TRACK_URL, trackIdOf, uploadNextVersion } from "./project
 
 // Uploading v2, v3… of a track (#113). The latest version plays on the track page and the share link, and
 // the version picker switches between them (#87).
+// Each test here sets up its own tracks, so none depends on another: Playwright spreads them over the workers
+// instead of running the whole file on one, which would leave that worker finishing alone (#446).
+test.describe.configure({ mode: "parallel" });
 
 function wav(seconds: number): Buffer {
   const data = 44100 * 4 * seconds;

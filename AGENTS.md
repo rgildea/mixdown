@@ -63,8 +63,9 @@ know: read `node_modules/next/dist/docs/` before an API you're unsure of). Comma
 - E2E runs 3 workers in parallel, each signed in as its own users (`dev-w<N>@` / `dev2-w<N>@example.test`,
   `e2e/users.ts`): never hardcode `dev@`, never assert global counts (all users, all anonymous users), scope
   assertions to the test's own track or browser. A rule only a global count or a timing budget can prove goes in a
-  `*.serial.spec.ts` file (runs alone, after the rest). `signIn()` reuses each user's first session in a worker;
-  tests of the sign-in flow itself use `requestMagicLink()`. Light theme: the `mixdown-theme=light` cookie
+  `*.serial.spec.ts` file (runs alone, after the rest). A file whose tests each set up their own data and add up to
+  over ~30 s opts into `test.describe.configure({ mode: "parallel" })`, so they spread over the workers (#446).
+  `signIn()` reuses each user's first session in a worker; tests of the sign-in flow itself use `requestMagicLink()`. Light theme: the `mixdown-theme=light` cookie
   (`colorScheme` only matters under System, #242). `getByRole("alert")` also matches Next's route announcer; use
   text locators.
 - Develop and test against the LOCAL stack (ADR 0009), never the hosted project. Studio (the local dashboard)

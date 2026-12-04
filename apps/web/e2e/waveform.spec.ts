@@ -7,6 +7,9 @@ import { DEV } from "./users";
 import { openAddTrack, TRACK_URL, trackIdOf } from "./projects";
 
 // Waveform peaks + duration measured in the browser at upload (ADR 0010, issue #45).
+// Each test here sets up its own tracks, so none depends on another: Playwright spreads them over the workers
+// instead of running the whole file on one, which would leave that worker finishing alone (#446).
+test.describe.configure({ mode: "parallel" });
 const FIXTURES = path.join(__dirname, "fixtures");
 
 /**
