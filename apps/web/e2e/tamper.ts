@@ -285,6 +285,17 @@ export async function adminActiveLinkCount(projectId: string) {
   return ((await res.json()) as unknown[]).length;
 }
 
+/** The token of a project's active share link (admin view; test setup only, #445). */
+export async function adminShareToken(projectId: string) {
+  const { url, key } = localAdmin();
+  const res = await fetch(`${url}/rest/v1/share_links?select=token&project_id=eq.${projectId}&revoked_at=is.null`, {
+    headers: { apikey: key, Authorization: `Bearer ${key}` },
+  });
+  const [link] = (await res.json()) as { token: string }[];
+  if (!link) throw new Error(`no active share link on ${projectId}`);
+  return link.token;
+}
+
 /** The stored duration, peaks, loudness and loudness stats of a track's v1 mix (admin view; test assertions only). */
 export async function adminVersionWaveform(trackId: string) {
   const { url, key } = localAdmin();

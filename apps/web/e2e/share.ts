@@ -1,7 +1,9 @@
 import { expect, type Browser, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { DEV } from "./users";
+import { createHash } from "node:crypto";
 import { openAddTrack, PROJECT_URL, TRACK_URL } from "./projects";
+import { adminShareToken, isCreateUploadUrl, isFinishUpload, replayAction, type ActionCall } from "./tamper";
 
 // Shared by the share-link specs (client-share.spec.ts and client-share.serial.spec.ts).
 
@@ -66,19 +68,104 @@ export async function revokeProjectLink(page: Page, projectUrl: string) {
   await expect(page.getByTestId("share-dot")).toHaveCount(0);
 }
 
+type MixFile = { name: string; mimeType: string; buffer: Buffer };
+const CLIENT_MIX: MixFile = { name: "client mix.wav", mimeType: "audio/wav", buffer: wav(6) };
+
 /**
  * Engineer adds a track (in a new project) and creates the project's share link. Returns the track's URL (its project
  * page with it selected, #246), the project page URL and id, and the share path. Leaves the engineer on the track.
+ *
+ * A seed (#445): the same Server Actions the forms call, with the same arguments, and the same PUT to storage, but
+ * without the forms (about 1 s less per test). The first call in a worker for each file goes through the forms
+ * (`engineerSharesByHand`) and records those calls: their ids (which change with each build) and the waveform the
+ * browser measured for that file. The upload itself is tested through the forms in upload*.spec.ts and others.
  */
-export async function engineerShares(page: Page, title: string) {
+export async function engineerShares(page: Page, title: string, file: MixFile = CLIENT_MIX) {
+  const fileKey = `${file.name}:${file.buffer.length}`;
+  if (seedCalls.size < 5 || !waveforms.has(fileKey)) {
+    const recorded = recordSeedCalls(page);
+    const shared = await engineerSharesByHand(page, title, file);
+    for (const [name, call] of recorded.calls) seedCalls.set(name, call);
+    waveforms.set(fileKey, recorded.waveform);
+    return shared;
+  }
+  await signIn(page, DEV);
+  const origin = new URL(page.url()).origin;
+  const act = async <T>(name: SeedAction, args: unknown[]) => {
+    const result = (await replayAction(page.request, seedCalls.get(name)!, args)) as { ok: boolean; error?: string } & T;
+    if (!result?.ok) throw new Error(`seed: ${name} failed: ${JSON.stringify(result)}`);
+    return result;
+  };
+  const { projectId } = await act<{ projectId: string }>("createProject", [
+    { title: `Project ${Date.now()}`, artist: "The Testers", clientName: "C.S." },
+  ]);
+  const { trackId } = await act<{ trackId: string }>("createTrack", [{ projectId, title }]);
+  const size = file.buffer.length;
+  const sha256 = createHash("sha256").update(file.buffer).digest("hex");
+  const target = await act<{ url: string; key: string; contentType: string; checksum: string }>("createUploadUrl", [
+    { trackId, filename: file.name, size, sha256 },
+  ]);
+  const put = await fetch(target.url, {
+    method: "PUT",
+    headers: { "content-type": target.contentType, "x-amz-checksum-sha256": target.checksum },
+    body: new Uint8Array(file.buffer),
+  });
+  if (!put.ok) throw new Error(`seed: PUT failed: ${put.status} ${await put.text()}`);
+  await act("finishUpload", [
+    { trackId, key: target.key, filename: file.name, size, sha256, waveform: waveforms.get(fileKey) ?? undefined },
+  ]);
+  await act("createShareLink", [projectId]);
+  const sharePath = `/s/${await adminShareToken(projectId)}`;
+  const projectUrl = `${origin}/projects/${projectId}`;
+  const trackUrl = `${projectUrl}?track=${trackId}`;
+  await page.goto(trackUrl);
+  await expect(page.getByRole("button", { name: "Share, link on" })).toBeVisible();
+  return { trackUrl, projectUrl, projectId, sharePath };
+}
+
+/** `engineerShares` through the forms: New project, Add track with its upload, and the Share dialog. */
+export async function engineerSharesByHand(page: Page, title: string, file: MixFile = CLIENT_MIX) {
   await signIn(page, DEV);
   await openAddTrack(page, { artist: "The Testers", client: "C.S." });
   await page.getByLabel("Title").fill(title);
-  await page.getByLabel("Mix").setInputFiles({ name: "client mix.wav", mimeType: "audio/wav", buffer: wav(6) });
+  await page.getByLabel("Mix").setInputFiles(file);
   await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+  await expect(page).toHaveURL(TRACK_URL, { timeout: 60_000 });
   const trackUrl = page.url();
   return { trackUrl, ...(await createProjectLink(page)) };
+}
+
+type SeedAction = "createProject" | "createTrack" | "createUploadUrl" | "finishUpload" | "createShareLink";
+/** This worker's recorded calls of the seed's Server Actions, and each file's measured waveform (`engineerShares`). */
+const seedCalls = new Map<SeedAction, ActionCall>();
+const waveforms = new Map<string, unknown>();
+
+/** Records the seed's Server Action calls `page` makes from here on (sent as usual), told apart by their arguments. */
+function recordSeedCalls(page: Page) {
+  const recorded = { calls: new Map<SeedAction, ActionCall>(), waveform: undefined as unknown };
+  page.on("request", (r) => {
+    if (r.method() !== "POST" || !r.headers()["next-action"]) return;
+    let args: unknown;
+    try {
+      args = JSON.parse(r.postData() ?? "");
+    } catch {
+      return;
+    }
+    if (!Array.isArray(args)) return;
+    const a = args[0] as Record<string, unknown>;
+    const name: SeedAction | null =
+      typeof a === "string" ? "createShareLink"
+      : !a || typeof a !== "object" ? null
+      : "clientName" in a ? "createProject"
+      : isFinishUpload(a) ? "finishUpload"
+      : isCreateUploadUrl(a) ? "createUploadUrl"
+      : "projectId" in a && "title" in a ? "createTrack"
+      : null;
+    if (!name) return;
+    recorded.calls.set(name, { url: r.url(), headers: r.headers() });
+    if (name === "finishUpload") recorded.waveform = a.waveform;
+  });
+  return recorded;
 }
 
 export async function clientPage(browser: Browser) {
