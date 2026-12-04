@@ -274,8 +274,14 @@ Run from the repo root.
 
 ## CI
 `.github/workflows/ci.yml` runs on every pull request that isn't a draft and every push to `main`, in one job: `npm ci`,
-`npm run check`, `npm run build`, then `npm run db:start` (the same local stack, in Docker on the runner),
-`npm run db:test` and `npm run test:e2e` (Chromium). The stack-free steps come first so they fail fast.
+`npm run check`, `npm run build`, `npm run db:test` and `npm run test:e2e` (Chromium). The stack-free steps come first
+so they fail fast.
+- `npm run db:start` (the same local stack, in Docker on the runner, ~65 s) starts in the background right after
+  `npm ci` and runs alongside check and build (#442). "Wait for local stack" joins it before pgTAP: it prints the
+  stack's whole output and fails the job if `db:start` failed, or hasn't finished 5 minutes after check and build
+  did.
+- In CI, E2E stops after 5 tests have failed (Playwright's `maxFailures`; a test counts once its retry has failed too,
+  so flaky tests don't), so a broken run ends early. Locally every test runs.
 - Right after the "What changed?" step, the job reserves ports 55320–55349 (`net.ipv4.ip_local_reserved_ports`) so the runner's outgoing
   connections can't take a port the stack needs (#233).
 - It runs only what the change needs (#341, for faster feedback; minutes were billed while the repo was private). These
