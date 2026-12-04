@@ -475,7 +475,9 @@ async function startSampling(page: Page) {
       const a = document.querySelector("audio");
       const playhead = document.querySelector<HTMLElement>('[data-testid="playhead"]');
       if (!a || !playhead) return;
-      const audible = [...w.__audios].filter((e) => !e.paused && e.readyState >= 3 && e.volume > 0).length;
+      // Routed through Web Audio (every track since #191), the fade node carries the level; otherwise `volume`.
+      const level = (e: HTMLAudioElement & { __mixdownFade?: GainNode }) => e.__mixdownFade?.gain.value ?? e.volume;
+      const audible = [...w.__audios].filter((e) => !e.paused && e.readyState >= 3 && level(e) > 0).length;
       w.__samples.push({ at: a.currentTime, left: parseFloat(playhead.style.left), audible });
     }, 10);
   });
@@ -491,7 +493,11 @@ async function stopSampling(page: Page): Promise<Sample[]> {
 const heldElements = (page: Page) =>
   page.evaluate(() => [...(window as unknown as { __audios: Set<HTMLAudioElement> }).__audios].filter((a) => a.getAttribute("src")).length);
 const audibleNow = (page: Page) =>
-  page.evaluate(() => [...(window as unknown as { __audios: Set<HTMLAudioElement> }).__audios].filter((a) => !a.paused && a.volume > 0).length);
+  page.evaluate(() =>
+    [...(window as unknown as { __audios: Set<HTMLAudioElement & { __mixdownFade?: GainNode }> }).__audios].filter(
+      (a) => !a.paused && (a.__mixdownFade?.gain.value ?? a.volume) > 0,
+    ).length,
+  );
 
 test("switching while playing has no gap and the playhead stays put; a version heard before is reused (#159)", async ({ page }) => {
   await recordAudioElements(page);
@@ -500,7 +506,8 @@ test("switching while playing has no gap and the playhead stays put; a version h
   await expect(versionRegion(page)).toContainText("second mix", { timeout: 30_000 });
   await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(45, 0);
   await expect(page.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
-  // Silent test files: no loudness matching, so fades are on `volume`, which the samples below can see.
+  // Silent test files: no loudness matching, but since #191 the graph is built anyway (the live meter), so fades are on
+  // the fade node, which the samples below read.
   await expect(page.getByTestId("match-loudness")).toHaveCount(0);
   await resetRecorded(page);
   await page.evaluate(() => ((window as unknown as { marker: number }).marker = 1)); // gone if the page reloads
@@ -552,11 +559,12 @@ test("switching while playing has no gap and the playhead stays put; a version h
   // lock (a swap holds it through its fade) instead of committing on top of it.
   const overlapMs = await page.evaluate(
     async ([v1, v2]) => {
-      const w = window as unknown as { __audios: Set<HTMLAudioElement> };
+      const w = window as unknown as { __audios: Set<HTMLAudioElement & { __mixdownFade?: GainNode }> };
       v1.dispatchEvent(new Event("error"));
-      // Fading in (volume above 0): the deck has just made the fresh element the audible one.
+      // Fading in (its level above 0): the deck has just made the fresh element the audible one.
       const until = performance.now() + 10_000;
-      while (![...w.__audios].some((a) => a !== v1 && a !== v2 && !a.isConnected && !a.paused && a.volume > 0) && performance.now() < until)
+      const level = (a: HTMLAudioElement & { __mixdownFade?: GainNode }) => a.__mixdownFade?.gain.value ?? a.volume;
+      while (![...w.__audios].some((a) => a !== v1 && a !== v2 && !a.isConnected && !a.paused && level(a) > 0) && performance.now() < until)
         await new Promise((r) => setTimeout(r, 1));
       const started = performance.now();
       document.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!.click();

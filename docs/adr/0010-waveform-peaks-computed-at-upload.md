@@ -114,8 +114,8 @@ the rest was decided at the Week 3 kickoff.
   - Gain is applied with **Web Audio**: `MediaElementAudioSourceNode` → `GainNode` → destination, because
     `volume` can't exceed 1 and iOS ignores it. The player keeps one element per version heard (#159), so each has its
     own source node and the gain of its own version; a second GainNode before it carries the ~20 ms crossfade at a
-    switch. The graph is built only on songs where matching applies
-    (others keep the plain element), and the `AudioContext` starts or resumes on the first press in the player
+    switch. Since #191 the graph is built on **every** song, matched or not (at 0 dB where matching doesn't
+    apply), because the live meter reads its samples (below); until then only matched songs had it. The `AudioContext` starts or resumes on the first press in the player
     (waveform or native controls: autoplay rules need the gesture itself, and the `play` event can come too late on
     Safari). The element is routed into it only once it is running; until then it plays at its real level, and the
     toggle says "real level" rather than a gain it isn't applying. A context the browser suspends mid-song (iOS on
@@ -180,6 +180,12 @@ LUFS-S), shown to engineers and clients alike (Ryan, 2026-12-04), every number l
   exposes nothing, and showing the stats but not the meter would be an odd split in the same card (#226 B: meter bridge
   beside the waveform for everyone). It meters the version as uploaded, before the match gain, so its peak agrees with
   the Stats panel. How it's built (AnalyserNode or AudioWorklet, ballistics) is #191's own call.
+  **As built (#191):** each element's source also feeds a send, and only the audible element's send is connected to one
+  bus (so a stereo element heard earlier can't make a mono one read as two channels), read by an `AudioWorklet` that only copies blocks of 1,024 frames to the page; the maths runs on the page
+  (`meter-rules.ts`, the #190 true-peak filter and K-weighting) and the bars move without React re-renders. The worklet
+  is loaded from source text (a Blob URL) so no bundler setting is needed. Bars: true peak per channel, instant rise,
+  20 dB fall in 1.5 s, a 1.5 s peak hold, red over when it would read above 0.0 dBTP (as the Stats panel), cleared on
+  the next play. Readouts: the highest true peak of the last 1.5 s (below the bars' −48 floor too), short-term (3 s) and momentary (400 ms) LUFS, ungated, 10 times a second.
 - **Help links (#492):** each label in the Stats panel links to its entry (`/help/stats#true-peak`, …) and the panel's
   foot links the page; they open in a new tab so playback isn't cut. The page is #492's, and so are the links: until it
   ships the labels are plain text (Ryan, 2026-12-04, at the build), so no client meets a page that isn't there.
@@ -250,3 +256,4 @@ LUFS-S), shown to engineers and clients alike (Ryan, 2026-12-04), every number l
 | 2026-12-04 | Proposed amendment tightened: DR bound −10…60, its blocks and "Too short" under 6 s spelled out; validation applies the cross-column CHECK rules; the true-peak skip bound stated exactly (±11 samples, largest per-phase Σ\|h\|); one 4× filter below 176.4 kHz. | Claude review of PR #504 (3 lows), fixed at Ryan's OK. |
 | 2026-12-04 | Mastering stats amendment ACCEPTED by Ryan with every recommendation: the eight figures (file info its own story), TT DR, older versions option A (no backfill, sample peak stands in), clients see the #191 meter, a help link on each label, "Over 0" only above 0.0 dBTP. | Ryan's review of PR #504. |
 | 2026-12-04 | Built (#190): as accepted, plus: help links wait for #492 (labels plain until then, RG); the scan stays on the main thread (~20–30 ms per 2 MB chunk for true peak and DR); a silent channel is left out of DR's mean; a version under 400 ms says "Too short" for LUFS-I, not "Silent". | Build of #190. PR (this one). |
+| 2026-12-04 | Live meter built (#191): the Web Audio graph is now built on every song (0 dB where matching doesn't apply), since the meter taps it; an `AudioWorklet` copies the audible element's samples (before the match gain) to the page, which runs the #190 true-peak filter and K-weighting; ballistics as in the #191 Design section. | Build of #191: the meter needs the samples on singles too, and an `AnalyserNode` can't promise every sample for exact true peak and loudness windows. PR (this one). |
