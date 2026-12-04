@@ -4,7 +4,7 @@
 // Never throws: anything it can't read is left out, and the version shows "Not measured". Pure apart from the reader
 // it's given, so unit/file-info.spec.ts feeds it byte buffers.
 import { afterId3, ascii, boxes, byteBlob, soundEntries, type ByteReader } from "./audio-content";
-import { readAiffFormat, readWavFormat } from "./pcm-format";
+import { chunks, readAiffFormat, readWavFormat, type Read } from "./pcm-format";
 import type { UploadExt } from "./upload-rules";
 
 export type HeaderInfo = {
@@ -29,7 +29,9 @@ const READERS: Record<UploadExt, (file: ByteReader) => Promise<HeaderInfo | null
   wav: async (file) => {
     // RIFF only: an RF64/BW64 WAV gets nothing (as the scan).
     const f = await readWavFormat(byteBlob(file));
-    return f && { sampleRate: f.sampleRate, channels: f.channels, sampleFormat: f.kind, bits: f.bytes * 8 };
+    if (!f) return null;
+    const bits = f.kind === "int" ? ((await wavValidBits(file)) ?? f.bytes * 8) : f.bytes * 8;
+    return { sampleRate: f.sampleRate, channels: f.channels, sampleFormat: f.kind, bits };
   },
   aiff: readAiff,
   aif: readAiff,
@@ -48,6 +50,26 @@ const READERS: Record<UploadExt, (file: ByteReader) => Promise<HeaderInfo | null
   m4a: readM4a,
 };
 
+/**
+ * A WAVE_FORMAT_EXTENSIBLE fmt chunk's valid bits per sample (e.g. 24 in 32-bit slots), when it states fewer than the
+ * container; else null. The container size is what the samples are read with, the valid bits what the file holds.
+ */
+async function wavValidBits(file: ByteReader): Promise<number | null> {
+  const read: Read = async (start, length) => {
+    const b = await file.read(start, length);
+    return new DataView(b.buffer, b.byteOffset, b.byteLength);
+  };
+  for await (const { id, body } of chunks(read, 12, file.size, true)) {
+    if (id !== "fmt ") continue;
+    const f = await read(body, 20);
+    // format tag 0xFFFE, cbSize (offset 16) at least 22, then wValidBitsPerSample at 18.
+    if (f.byteLength < 20 || f.getUint16(0, true) !== 0xfffe || f.getUint16(16, true) < 22) return null;
+    const valid = f.getUint16(18, true);
+    return valid > 0 && valid < f.getUint16(14, true) ? valid : null;
+  }
+  return null;
+}
+
 async function readAiff(file: ByteReader): Promise<HeaderInfo | null> {
   const read = await readAiffFormat(byteBlob(file));
   if (!read.ok) return null;
@@ -58,16 +80,25 @@ async function readAiff(file: ByteReader): Promise<HeaderInfo | null> {
 // ---------- MP3 ----------
 
 const MPEG1_RATES = [44100, 48000, 32000];
-// Bit rates (kbps) by index for layer III: MPEG-1, then MPEG-2/2.5. Layers I and II are rare enough in uploads that
-// only the sample rate and channels are read for them.
-const L3_KBPS = [
-  [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320],
-  [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
-];
+// Bit rates (kbps) by index (ISO 11172-3, 13818-3): [MPEG-1, MPEG-2/2.5] for each layer.
+const KBPS: Record<1 | 2 | 3, [number[], number[]]> = {
+  3: [
+    [0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448],
+    [0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256],
+  ], // layer I
+  2: [
+    [0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384],
+    [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
+  ], // layer II
+  1: [
+    [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320],
+    [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
+  ], // layer III
+};
 
 type MpegFrame = { sampleRate: number; channels: number; length: number | null };
 
-/** An MPEG audio frame header at `at`, or null. `length` (layer III only) is where the next frame starts. */
+/** An MPEG audio frame header at `at`, or null. `length` is where the next frame starts (null for "free" bit rate). */
 export function mpegFrame(b: Uint8Array, at: number): MpegFrame | null {
   if (at + 4 > b.length || b[at] !== 0xff || (b[at + 1] & 0xe0) !== 0xe0) return null;
   const version = (b[at + 1] >> 3) & 3; // 3 MPEG-1, 2 MPEG-2, 0 MPEG-2.5, 1 reserved
@@ -75,14 +106,17 @@ export function mpegFrame(b: Uint8Array, at: number): MpegFrame | null {
   const rateIndex = (b[at + 2] >> 2) & 3;
   const bitIndex = b[at + 2] >> 4;
   if (version === 1 || layer === 0 || rateIndex === 3 || bitIndex === 15) return null;
-  const sampleRate = MPEG1_RATES[rateIndex] / (version === 3 ? 1 : version === 2 ? 2 : 4);
+  const mpeg1 = version === 3;
+  const sampleRate = MPEG1_RATES[rateIndex] / (mpeg1 ? 1 : version === 2 ? 2 : 4);
   const channels = b[at + 3] >> 6 === 3 ? 1 : 2;
-  let length: number | null = null;
-  if (layer === 1 && bitIndex !== 0) {
-    const kbps = L3_KBPS[version === 3 ? 0 : 1][bitIndex];
-    const padding = (b[at + 2] >> 1) & 1;
-    length = Math.floor(((version === 3 ? 144 : 72) * kbps * 1000) / sampleRate) + padding;
-  }
+  const kbps = KBPS[layer as 1 | 2 | 3][mpeg1 ? 0 : 1][bitIndex];
+  const padding = (b[at + 2] >> 1) & 1;
+  const length =
+    kbps === 0
+      ? null
+      : layer === 3
+        ? (Math.floor((12 * kbps * 1000) / sampleRate) + padding) * 4
+        : Math.floor(((layer === 1 && !mpeg1 ? 72 : 144) * kbps * 1000) / sampleRate) + padding;
   return { sampleRate, channels, length };
 }
 
@@ -95,7 +129,7 @@ async function readMp3(file: ByteReader): Promise<HeaderInfo | null> {
   for (let i = 0; i + 4 <= Math.min(b.length, SYNC_SEARCH); i++) {
     const f = mpegFrame(b, i);
     if (!f) continue;
-    // A layer III frame must be followed by another, so a stray 0xFF in padding isn't taken for one.
+    // A frame must be followed by another, so a stray 0xFF in padding isn't taken for one.
     if (f.length !== null && i + f.length + 4 <= b.length && !mpegFrame(b, i + f.length)) continue;
     return { sampleRate: f.sampleRate, channels: f.channels, audioBytes: await audioBytesAfter(file, start + i) };
   }

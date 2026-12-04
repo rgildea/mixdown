@@ -150,3 +150,85 @@ test("HE-AAC can't be ruled out at a core rate of 24 kHz or below without explic
   expect(await readHeaderInfo("aac", reader(adts(4)))).toEqual({ sampleRate: 44100, channels: 2, audioBytes: 7 });
   expect(await readHeaderInfo("aac", reader(adts(13)))).toMatchObject({ sampleRate: undefined }); // reserved index
 });
+
+test("extensible WAV: the valid bits (24 in 32-bit slots), not the container", async () => {
+  const f = fmt(0xfffe, 2, 48000, 32);
+  f.writeUInt16LE(1, 8 + 24); // SubFormat: PCM integer
+  f.writeUInt16LE(24, 8 + 18); // wValidBitsPerSample
+  expect(await readHeaderInfo("wav", reader(wav(f, riffChunk("data", Buffer.alloc(16)))))).toEqual({
+    sampleRate: 48000, channels: 2, sampleFormat: "int", bits: 24,
+  });
+  f.writeUInt16LE(0, 8 + 18); // 0: not stated, so the container
+  expect(await readHeaderInfo("wav", reader(wav(f, riffChunk("data", Buffer.alloc(16)))))).toMatchObject({ bits: 32 });
+});
+
+test("FLAC whose first block isn't STREAMINFO gives nothing", async () => {
+  const flac = Buffer.concat([Buffer.from("fLaC"), flacBlock(4, Buffer.alloc(34), true)]);
+  expect(await readHeaderInfo("flac", reader(flac))).toEqual({});
+});
+
+test("MP3 layer II: a stray header in the padding isn't taken for the first frame", async () => {
+  // MPEG-1 layer II, 192 kbps, 48 kHz, stereo: 576 bytes per frame.
+  const l2 = () => {
+    const b = Buffer.alloc(576);
+    b.set([0xff, 0xfd, 0xa4, 0x04]);
+    return b;
+  };
+  expect(mpegFrame(l2(), 0)).toEqual({ sampleRate: 48000, channels: 2, length: 576 });
+  const frames = Buffer.concat([l2(), l2()]);
+  const stray = Buffer.from([0, 0xff, 0xfd, 0xa4, 0x04, 0, 0, 0]);
+  expect(await readHeaderInfo("mp3", reader(Buffer.concat([stray, frames])))).toEqual({
+    sampleRate: 48000, channels: 2, audioBytes: frames.length,
+  });
+  // Layer I, MPEG-1, 384 kbps at 44.1 kHz: (12 × 384000 / 44100) × 4 = 416 bytes.
+  expect(mpegFrame(new Uint8Array([0xff, 0xff, 0xc0, 0x00]), 0)).toMatchObject({ sampleRate: 44100, length: 416 });
+});
+
+test("an APEv2 tag without a header is left out of the audio bytes", async () => {
+  const frames = Buffer.concat([l3Frame(), l3Frame()]);
+  const footer = Buffer.alloc(32);
+  footer.write("APETAGEX", 0);
+  footer.writeUInt32LE(2000, 8);
+  footer.writeUInt32LE(32 + 20, 12); // items + footer, no header flag
+  const file = Buffer.concat([frames, Buffer.alloc(20), footer]);
+  expect(await readHeaderInfo("mp3", reader(file))).toMatchObject({ audioBytes: frames.length });
+});
+
+/** An MP4 box: 4-byte size, 4-byte type, body. */
+function box(type: string, ...body: Buffer[]): Buffer {
+  const b = Buffer.concat(body);
+  const h = Buffer.alloc(8);
+  h.writeUInt32BE(8 + b.length, 0);
+  h.write(type, 4, "latin1");
+  return Buffer.concat([h, b]);
+}
+/** An M4A with one mp4a sample entry (`version` 0, 1 or 2), these header fields, optional children, and an mdat. */
+function m4a(version: 0 | 1 | 2, { rate = 44100, channels = 2, children = [] as Buffer[], mdat = 1000 } = {}): Buffer {
+  const fields = Buffer.alloc(28 + (version === 1 ? 16 : version === 2 ? 36 : 0));
+  fields.writeUInt16BE(version, 8);
+  fields.writeUInt16BE(version === 2 ? 3 : channels, 16);
+  fields.writeUInt16BE(version === 2 ? 1 : rate, 24);
+  const entry = box("mp4a", fields, ...children);
+  const hdlr = box("hdlr", Buffer.alloc(8), Buffer.from("soun", "latin1"), Buffer.alloc(12));
+  const stsd = box("stsd", Buffer.from([0, 0, 0, 0, 0, 0, 0, 1]), entry);
+  const moov = box("moov", box("trak", box("mdia", hdlr, box("minf", box("stbl", stsd)))));
+  return Buffer.concat([box("ftyp", Buffer.from("M4A \0\0\0\0", "latin1")), moov, box("mdat", Buffer.alloc(mdat))]);
+}
+
+test("M4A sample entries: v0 and v1 headers, v2 through its esds, and a low rate with no esds", async () => {
+  const lc48 = box("esds", esds([0x11, 0x90]));
+  expect(await readHeaderInfo("m4a", reader(m4a(0, { rate: 44100, children: [box("esds", esds([0x12, 0x10]))] })))).toEqual({
+    sampleRate: 44100, channels: 2, audioBytes: 1000,
+  });
+  expect(await readHeaderInfo("m4a", reader(m4a(1, { rate: 48000, children: [lc48] })))).toEqual({ sampleRate: 48000, channels: 2, audioBytes: 1000 });
+  // v2: the header holds placeholders (3 channels, rate 1); only the esds is believed.
+  expect(await readHeaderInfo("m4a", reader(m4a(2, { children: [lc48] })))).toEqual({ sampleRate: 48000, channels: 2, audioBytes: 1000 });
+  expect(await readHeaderInfo("m4a", reader(m4a(2)))).toEqual({ sampleRate: undefined, channels: undefined, audioBytes: 1000 });
+  // No esds: a 48 kHz header rate stands; a 22.05 kHz one might be HE-AAC's core, so none.
+  expect(await readHeaderInfo("m4a", reader(m4a(0, { rate: 48000 })))).toMatchObject({ sampleRate: 48000 });
+  expect(await readHeaderInfo("m4a", reader(m4a(0, { rate: 22050 })))).toMatchObject({ sampleRate: undefined });
+  // An esds that doesn't parse: same rule.
+  const junk = box("esds", Buffer.from([0, 0, 0, 0, 0x99, 0, 0]));
+  expect(await readHeaderInfo("m4a", reader(m4a(0, { rate: 22050, children: [junk] })))).toMatchObject({ sampleRate: undefined });
+  expect(await readHeaderInfo("m4a", reader(m4a(0, { rate: 44100, children: [junk] })))).toMatchObject({ sampleRate: 44100 });
+});

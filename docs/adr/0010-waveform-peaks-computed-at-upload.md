@@ -210,10 +210,10 @@ Stats panel, so engineers and clients can check they got the right export. Mocku
 
 - **Read from the file's header in the engineer's browser at upload**, beside the scan (no server, $0). The scan
   can't supply it: FLAC, MP3, AAC and M4A are decoded at 44.1 kHz, so the file's own rate must come from its header.
-  A pure reader in `src/lib/audio-content.ts`, next to `headerChannels`, with unit tests on byte buffers:
+  A pure reader in `src/lib/file-info.ts` (beside `audio-content.ts`'s `headerChannels`), with unit tests on byte buffers:
   | Format | Sample rate, channels | Depth / rate |
   |---|---|---|
-  | WAV | `fmt ` chunk (as `readWavFormat`) | bits, int or float (`WAVE_FORMAT_EXTENSIBLE` too) |
+  | WAV | `fmt ` chunk (as `readWavFormat`) | bits, int or float (`WAVE_FORMAT_EXTENSIBLE` too: its valid bits, e.g. 24 in 32-bit slots) |
   | AIFF | `COMM` (as `readAiffFormat`) | bits, int or float (as today) |
   | FLAC | `STREAMINFO`: 20 bits of rate, 3 of channels − 1 | 5 bits of bits per sample − 1; always int |
   | MP3 | the first frame header after any ID3v2 tag: rate from version and index, mono or not from the channel mode | bit rate (below) |
@@ -224,7 +224,7 @@ Stats panel, so engineers and clients can check they got the right export. Mocku
   stores null rather than a wrong rate.
 - **Bit rate (MP3, AAC, M4A):** the audio's bytes × 8 over the duration, rounded to whole kbps: the file minus its
   ID3v2 (front) and ID3v1/APE (end) tags for MP3 and AAC, the `mdat` box for M4A. VBR reads true, and artwork doesn't
-  inflate it. Labelled "average". Null when the duration is (no scan).
+  inflate it. Labelled "average". Null when the duration is null (no scan).
 - **Schema (one migration), option "widen" (recommended):** `source_sample_format` and `source_bits` describe every
   WAV, AIFF and FLAC upload, not only the AIFF with a copy: the "only with a copy" and copy-kind CHECKs apply only where
   `playback_object_key` is set, and `claim_version_number`'s "an AIFF needs its sample format" rule stays. New nullable
