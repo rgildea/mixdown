@@ -1,7 +1,7 @@
 # #505 File info: format, sample rate, bit depth, channels
 
 - Date: 2026-12-04 (Sprint 11, epic #472, pulled in at Ryan's ask; ADR note and mockups only, no app code)
-- Status: **proposed**, for RG to pick
+- Status: **decision 1: A, picked by RG 2026-12-04**; decisions 2 and 3 open
 - Builds on: the Stats panel as built in #190 (plain labels until #492), the #226 B card, #227's what's-playing tag,
   and `docs/design-system.md`. Both themes, desktop and phone (390 px).
 
