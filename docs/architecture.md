@@ -145,7 +145,10 @@ retyped title. Low risk.
 Audio API and measures two things. *Peaks* are the shape you see. *Loudness* is how loud it sounds, in LUFS (the
 broadcast standard ITU BS.1770, which weights frequencies the way ears do). Loudness matching uses these numbers to
 turn louder versions down (or quieter ones up, within limits) so that comparing v1 with v2 isn't fooled by volume (rule
-in ADR 0010, #310). *Trust:* tested against BS.1770's own reference tone. *Check by ear:* that matched versions really
+in ADR 0010, #310). The same scan measures the *mastering stats* in the Stats panel (#190): short-term max and loudness
+range (EBU Tech 3341/3342), true peak (the level between samples, BS.1770's 4× oversampling, which the match's −1 dBTP
+ceiling uses) and DR (the "TT" method). Studio and clients see the same panel. *Trust:* tested against BS.1770's own
+reference tone, EBU-shaped test signals and an unshortcut copy of the true-peak filter. *Check by ear:* that matched versions really
 sound equally loud.
 
 **The FLAC copy of an AIFF** (`flac-encoder.ts`, `playback-copy*.ts`, ADR 0021). Most browsers can't play AIFF, so at

@@ -45,7 +45,23 @@ test("a client opens the link, clicks Listen and the mix plays, with no account"
   expect(errors).toEqual([]);
   await expect(client.getByText("The Testers")).toBeVisible(); // the project's artist (ADR 0017)
   await expect(client.getByText("C.S.")).toHaveCount(0); // never the studio's client name
-  await expect(client.getByTestId("version-stats")).toHaveCount(0); // engineer-only numbers (#114)
+  // Mastering stats (#190, ADR 0010): the client sees the same Stats panel as the studio, figures included.
+  await client.getByTestId("version-stats").click();
+  const stats = client.getByTestId("loudness-stats");
+  // This fixture is digital silence, so every figure says so; the figures themselves are checked in waveform.spec.ts.
+  for (const key of ["integrated", "short-term-max", "loudness-range", "true-peak", "sample-peak", "plr", "psr", "dr"]) {
+    await expect(stats.getByTestId(`stat-${key}`).getByTestId("stat-value")).toHaveText("Silent");
+  }
+  await client.keyboard.press("Escape");
+  // …and the page sends only what the player shows: the stats, never the studio's own fields (file name, storage keys,
+  // hashes, the preview's clip count). The version payload rides in the page's flight data, so load the page whole.
+  const html = await (await client.request.get(client.url())).text();
+  for (const field of ["integrated_lufs", "sample_peak_dbfs", "short_term_max_lufs", "loudness_range_lu", "true_peak_dbtp", '"dr"']) {
+    expect(html, field).toContain(field.replaceAll('"', ""));
+  }
+  for (const field of ["original_filename", "object_key", "playback_clipped_samples", "sha256", "pcm_md5", "created_by"]) {
+    expect(html, field).not.toContain(field);
+  }
   const audio = client.locator("audio");
   await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.duration), { timeout: 15_000 }).toBeCloseTo(6, 0);
   await audio.evaluate((a: HTMLAudioElement) => { a.muted = true; return a.play(); });

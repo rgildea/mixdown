@@ -562,6 +562,7 @@ export function VersionReview({
           <Popover
             label="This version's stats"
             data-testid="version-stats"
+            align="start"
             triggerClassName="inline-flex h-6 items-center rounded-control bg-surface px-2 text-xs font-medium text-foreground ring-1 ring-line-strong ring-inset hover:bg-surface-raised aria-expanded:ring-line-active"
             panelClassName="w-[21.25rem] p-3.5"
             trigger="Stats"

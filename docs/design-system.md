@@ -165,7 +165,7 @@ replacing it.
 | `Alert` | `tone`: `danger` or `success` | Boxed page-level message (`alert` or `status` role) |
 | `Tag` | `tone`: `neutral` (default), `success`, `danger`, `accent` | Small status label: In review, Approved, Changes requested (#93). `tagClasses(tone)` gives the look to another element (the what's-playing tag is a `Tooltip` button: Lossless and 24-bit preview in `foreground`, a codec in `subtle` on a `line` ring, #227). |
 | `Tooltip` | `title`, `text`, `className` (the trigger's, e.g. `tagClasses()`), children (the trigger's content) | A short explanation behind a small button (#227: the what's-playing tag). Menu look (`surface-raised`, `line-strong` ring, `shadow-popover`), under the trigger and right-aligned to it, over what's below (never moves it). Opens after a 300 ms hover, on keyboard focus, or on a tap; Esc, a tap elsewhere or blur closes it; the pointer can move onto it. The trigger is `aria-describedby` the tooltip. Never the browser's `title`. |
-| `Popover` | `label` (the panel's name), `trigger`, children, `triggerClassName`, `panelClassName`, `aria-label` | A panel of details behind a small button (#310: the loudness match readout). Menu look, `position: fixed` under the trigger and right-aligned to it (above when there's no room), inside the page gutter, so it floats over the player and never changes its height. The trigger has `aria-expanded`; opening moves focus to the panel (`tabIndex={-1}`, so the keyboard can scroll it when capped, even in Safari); Esc (focus back to the trigger), a click outside or a second press closes it. A non-modal `dialog`; a scroll area inside it takes focus too (`tabIndex={0}`). Use `Tooltip` for one line of text, `Popover` for a table or more. |
+| `Popover` | `label` (the panel's name), `trigger`, children, `triggerClassName`, `panelClassName`, `aria-label`, `align` | A panel of details behind a small button (#310: the loudness match readout). Menu look, `position: fixed` under the trigger and right-aligned to it (`align="start"`: left-aligned, #190's Stats) (above when there's no room), inside the page gutter, so it floats over the player and never changes its height. The trigger has `aria-expanded`; opening moves focus to the panel (`tabIndex={-1}`, so the keyboard can scroll it when capped, even in Safari); Esc (focus back to the trigger), a click outside or a second press closes it. A non-modal `dialog`; a scroll area inside it takes focus too (`tabIndex={0}`). Use `Tooltip` for one line of text, `Popover` for a table or more. |
 | `Menu` | `label`, `items` (`label`, `onSelect` or `href`, `hint`, `danger`, `divider`, `disabled`), `variant` (`ghost`, the default, or `secondary`) | A ⋯ actions menu (#246): icon button, list right-aligned below it, WAI-ARIA menu button keys. Destructive items last, in danger text, after a divider (above the first `danger` item, or the item marked `divider`, #462). An `href` item is a link to another page; a `hint` is a muted second line, not part of the item's name. `secondary` draws the trigger as a 36 px secondary button, for a page header (the project's ⋯, #462). |
 | `Card` | `<section>` props | `surface` with a `line` border. Give it an `aria-label`. |
 | `EmptyState` | `title`, `description`, `<section>` props | Dashed placeholder |
@@ -206,10 +206,13 @@ or with one version as the head's label (`v1` in mono `accent-text`, then the na
 Download ends the head row (an icon-only 36 px button on a phone, still named "Download"), or Make current on an older
 version (studio), or "Download the current version (v3)" (client); a single's Upload and ⋯ follow. Under it one `text-sm`
 `subtle` details line: the file name in mono `text-xs` (studio only, and only when the version's name isn't the file name
-without its extension), the length, the size, the what's-playing tag, and the studio's **Stats** (a 24 px `Popover`
-trigger: "This version", a table of the version's numbers in mono, "Measured at upload"). On a phone the file name has
+without its extension), the length, the size, the what's-playing tag, and **Stats** for everyone (#190: a 24 px
+`Popover` trigger, `align="start"`, a 340 px panel: "This version" and the version number in amber, then Loudness, Peaks
+and Dynamics, each a mono `faint` caps heading over rows of label + measure in mono `faint` (LUFS-I, PLR…) and the value
+in mono with its unit; a `danger` "Over 0" tag before a true peak above 0.0 dBTP; "Too short", "Silent" and "Not
+measured" in `subtle`; a foot line on how the figures were made). On a phone the file name has
 its own line and a long one is cut in the middle: its start ellipsed, its last 15 characters (the extension, and what
-tells two mixes apart) always shown. The live meter (#191) goes beside the waveform well, and #190 adds rows to Stats.
+tells two mixes apart) always shown. The live meter (#191) goes beside the waveform well.
 Touch targets on a phone are 32 px at least (the review sheet's Approve / Request changes, the comment field).
 
 **Comment marks on the waveform** (#46). Three marks, told apart by shape rather than a new colour:

@@ -415,10 +415,16 @@ export async function adminDeleteUser(id: string) {
 export async function adminVersionLoudness(trackId: string) {
   const { url, key } = localAdmin();
   const res = await fetch(
-    `${url}/rest/v1/versions?select=id,version_number,integrated_lufs,sample_peak_dbfs&track_id=eq.${trackId}&order=version_number`,
+    `${url}/rest/v1/versions?select=id,version_number,integrated_lufs,sample_peak_dbfs,true_peak_dbtp&track_id=eq.${trackId}&order=version_number`,
     { headers: { apikey: key, Authorization: `Bearer ${key}` } },
   );
-  return (await res.json()) as { id: string; version_number: number; integrated_lufs: number | null; sample_peak_dbfs: number | null }[];
+  return (await res.json()) as {
+    id: string;
+    version_number: number;
+    integrated_lufs: number | null;
+    sample_peak_dbfs: number | null;
+    true_peak_dbtp: number | null;
+  }[];
 }
 
 /**

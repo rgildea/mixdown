@@ -13,7 +13,8 @@ import { cx } from "./cx";
  *
  * Menu look (`surface-raised`, `line-strong` ring, `shadow-popover`). It's `position: fixed`, placed from the trigger,
  * so it floats over the player and never changes its height (#311), and a container that clips its overflow can't
- * cut it off. It opens below the trigger and right-aligned to it, kept inside the page gutter, or above when
+ * cut it off. It opens below the trigger and right-aligned to it (`align="start"`: left-aligned, for a trigger at the
+ * start of a line, like Stats, #190), kept inside the page gutter, or above when
  * there's no room below; it follows on scroll and resize. Where it fits neither way (a short window, a phone in landscape)
  * it goes on the roomier side, capped to it, and scrolls inside.
  */
@@ -25,6 +26,7 @@ export function Popover({
   panelClassName,
   "aria-label": ariaLabel,
   "data-testid": testId,
+  align = "end",
 }: {
   /** The panel's accessible name. */
   label: string;
@@ -37,6 +39,8 @@ export function Popover({
   /** The trigger's accessible name, when its text alone doesn't say what it opens (it must contain that text). */
   "aria-label"?: string;
   "data-testid"?: string;
+  /** Which edge of the trigger the panel lines up with: its right (`end`, the default) or its left (`start`). */
+  align?: "start" | "end";
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLSpanElement>(null);
@@ -62,9 +66,12 @@ export function Popover({
       const room = below ? roomBelow : roomAbove;
       const shown = Math.min(h, room);
       const vw = document.documentElement.clientWidth;
-      // Right-aligned to the trigger, but kept 16 px (the page gutter) inside the viewport on both sides.
-      const right = Math.max(16, Math.min(vw - t.right, vw - 16 - p.offsetWidth));
-      setPlace({ top: below ? t.bottom + gap : t.top - gap - shown, right, maxHeight: room });
+      // Lined up with the trigger's right (or left) edge, but kept 16 px (the page gutter) inside the viewport on both sides.
+      const edge =
+        align === "start"
+          ? { left: Math.max(16, Math.min(t.left, vw - 16 - p.offsetWidth)) }
+          : { right: Math.max(16, Math.min(vw - t.right, vw - 16 - p.offsetWidth)) };
+      setPlace({ top: below ? t.bottom + gap : t.top - gap - shown, ...edge, maxHeight: room });
     };
     put();
     window.addEventListener("scroll", put, true);
@@ -74,7 +81,7 @@ export function Popover({
       window.removeEventListener("resize", put);
       setPlace({ visibility: "hidden" });
     };
-  }, [open]);
+  }, [open, align]);
 
   // Focus the panel once it's open and placed (a hidden element can't take focus), once per opening, without scrolling
   // the page to it.

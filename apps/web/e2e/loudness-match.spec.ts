@@ -56,7 +56,6 @@ test("two measured versions: matched by default, the loudest stays at 0 dB, audi
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(/\/review\//);
   await expect(matchReadout(client)).toContainText(formatGainDb(gains![v2.id]));
-  await expect(client.getByTestId("version-stats")).toHaveCount(0); // the line under the name stays the studio's
   await matchReadout(client).click();
   await expect(matchPanel(client).getByTestId("match-reason")).toHaveText(["Loudest version: plays as uploaded.", "Raised to the target."]);
   await expect(matchPanel(client).getByTestId("match-row").first()).toContainText(formatLevel(v2.integrated_lufs!));
@@ -90,15 +89,15 @@ test("the readout opens a panel over the player with the target and each version
   await expect(panel).toBeVisible();
   await expect(matchReadout(page)).toHaveAttribute("aria-expanded", "true");
   await expect(panel.getByTestId("match-target")).toHaveText(`Target ${formatLevel(match!.target)} LUFS`);
-  await expect(panel.getByTestId("match-target-note")).toHaveText("As loud as v1 can be raised before its peak passes −1 dBFS.");
+  await expect(panel.getByTestId("match-target-note")).toHaveText("As loud as v1 can be raised before its true peak passes −1 dBTP.");
   // Newest first; the version playing (v2) is marked.
   await expect(panel.getByTestId("match-row").first()).toHaveAttribute("data-version", "2");
   await expect(panel.getByTestId("match-row").first()).toHaveAttribute("aria-current", "true");
   await expect(panel.getByTestId("match-reason")).toHaveText([
     "Lowered to meet v1, which has only 9.0 dB of headroom.",
-    "Raised by all its headroom: its peak now sits at −1.0 dBFS.",
+    "Raised by all its headroom: its true peak now sits at −1.0 dBTP.",
   ]);
-  await expect(panel.getByTestId("match-row").nth(1)).toContainText("−10.0"); // v1's sample peak
+  await expect(panel.getByTestId("match-row").nth(1)).toContainText("−10.0"); // v1's true peak (#190; a 1 kHz sine's equals its sample peak)
   await expect(panel.getByTestId("match-row").nth(1)).toContainText("+9.0 dB");
   // It floats: the player keeps its height (#311).
   expect((await player.boundingBox())!.height).toBe(before!.height);
