@@ -150,8 +150,9 @@ test("reordering tracks refreshes the page, and the same <audio> keeps playing (
   expect((await saved).status()).toBe(200);
   await expect.poll(() => dbOrder(projectId)).toEqual(["Opener", "Closer", "Middle"]);
   // The audio playing on for a second past the save shows nothing reloaded (a reload would stop it at 0); then
-  // check it's the same element and page (#447: this replaces a fixed 1.5 s wait).
-  await expect.poll(async () => (await state()).at).toBeGreaterThan(before.at + 1);
+  // check it's the same element and page (#447: this replaces a fixed 1.5 s wait). Counted from after the save.
+  const savedAt = (await state()).at;
+  await expect.poll(async () => (await state()).at).toBeGreaterThan(savedAt + 1);
   const after = await state();
   expect(await page.evaluate(() => (window as unknown as { __probe?: boolean }).__probe)).toBe(true);
   expect(after).toMatchObject({ paused: false, src: before.src, probe: "same" });
