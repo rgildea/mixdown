@@ -11,6 +11,9 @@ export default defineConfig({
   // one-email-per-second limit. Mailpit is shared, but tests look mail up by recipient. CI runners have 4 vCPUs.
   workers: 3,
   retries: process.env.CI ? 1 : 0,
+  // CI: a broken run stops after 5 tests have failed (after their retry; flaky tests don't count) instead of running all
+  // ~215 and their retries (#442). Locally every test runs, so one run shows everything that fails.
+  maxFailures: process.env.CI ? 5 : 0,
   // CI: annotations on the PR, plus an HTML report the workflow uploads when a test fails or is flaky (fails, then
   // passes on its retry). The JSON results are how the workflow tells a flaky run apart (#421).
   reporter: process.env.CI

@@ -1,7 +1,7 @@
 name: CI
 
-# Lint, typecheck, unit tests and build, then the local stack (Supabase + Mailpit + RustFS in Docker on
-# the runner) for pgTAP and Playwright. Issue #71.
+# Lint, typecheck, unit tests and build, while the local stack (Supabase + Mailpit + RustFS in Docker on
+# the runner) starts in the background (#442); then pgTAP and Playwright against it. Issue #71.
 #
 # Runs on every pull request (each push to a PR branch) and on every push to main. Not on every branch
 # push as well: that would run the same commit twice for each PR push.
@@ -203,6 +203,18 @@ jobs:
         if: steps.changes.outputs.full == 'true'
         run: npm ci
 
+      # The stack takes ~65 s, mostly pulling Supabase's images (caching them was measured slower: restoring and loading
+      # the 1.8 GB tarball took ~60 s, plus ~70 s to save it on every cache miss, PR #126). It needs node_modules (the
+      # Supabase CLI and the seed scripts), so it starts right after `npm ci` and runs in the background while check and
+      # build do, and "Wait for local stack" below joins it before pgTAP (#442). Its exit code goes to a file, since a
+      # background process can't fail the step. setsid: its own session, so nothing ends it when this step's shell does.
+      - name: Start local stack (background)
+        if: steps.changes.outputs.stack == 'true'
+        run: |
+          setsid bash -c 'npm run db:start > "$RUNNER_TEMP/db-start.log" 2>&1; echo $? > "$RUNNER_TEMP/db-start.exit"' \
+            < /dev/null > /dev/null 2>&1 &
+          echo "Started in the background; its output is printed by \"Wait for local stack\"."
+
       # Stack-free steps first, so they fail fast.
       - name: Lint, typecheck, unit tests
         if: steps.changes.outputs.full == 'true'
@@ -217,11 +229,25 @@ jobs:
         if: steps.changes.outputs.full == 'true'
         run: npm run build
 
-      # Supabase's images are pulled fresh each run (~50 s). Caching them was measured slower: restoring
-      # and loading the 1.8 GB tarball took ~60 s, plus ~70 s to save it on every cache miss (PR #126).
-      - name: Start local stack
+      # Joins the background start above: waits for it to finish (5 minutes at most), prints its whole output, and fails
+      # with its exit code. Only reached when check and build passed; if they failed, the stack's log doesn't matter.
+      - name: Wait for local stack
         if: steps.changes.outputs.stack == 'true'
-        run: npm run db:start
+        run: |
+          log="$RUNNER_TEMP/db-start.log"; exit_file="$RUNNER_TEMP/db-start.exit"
+          start=$SECONDS
+          for _ in $(seq 1 300); do [[ -s "$exit_file" ]] && break; sleep 1; done
+          echo "Waited $((SECONDS - start)) s for the stack."
+          echo "::group::db:start output"; cat "$log" || true; echo "::endgroup::"
+          if [[ ! -s "$exit_file" ]]; then
+            echo "::error title=Local stack::npm run db:start didn't finish within 5 minutes (output above)."
+            exit 1
+          fi
+          code=$(cat "$exit_file")
+          if [[ "$code" != "0" ]]; then
+            echo "::error title=Local stack::npm run db:start failed with exit code $code (output above)."
+            exit "$code"
+          fi
 
       - name: pgTAP
         if: steps.changes.outputs.stack == 'true'
