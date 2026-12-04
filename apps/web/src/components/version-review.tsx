@@ -833,8 +833,10 @@ function VersionStats({ version }: { version: Version }) {
       : []),
     ...(stats?.groups ?? []),
   ];
-  // Uploaded before #505 (or #190): the rows say "Not measured", and one note says why.
-  const older = stats?.older || (file !== null && file.slice(1).every((r) => r.value === null));
+  // Uploaded before #190: the rows say "Not measured", and one note says why.
+  const older = stats?.older ?? false;
+  // Rate or channels missing: uploaded before #505, or a header the reader can't read (or an ambiguous HE-AAC one).
+  const fileUnread = file !== null && file.some((r) => (r.key === "sample-rate" || r.key === "channels") && r.value === null);
   return (
     <div className="flex flex-col gap-2" data-testid="loudness-stats">
       <div className="flex items-baseline justify-between gap-3">
@@ -873,6 +875,11 @@ function VersionStats({ version }: { version: Version }) {
           {older && (
             <p className="border-l-2 border-line-strong pl-2.5 text-xs text-subtle" data-testid="stats-older">
               Uploaded before these were measured. A new upload of the file measures everything.
+            </p>
+          )}
+          {fileUnread && !older && (
+            <p className="border-l-2 border-line-strong pl-2.5 text-xs text-subtle" data-testid="stats-file-unread">
+              Some file details weren&apos;t read: the version was uploaded before they were, or its header doesn&apos;t say.
             </p>
           )}
           <p className="border-t border-line pt-2 text-xs text-subtle">

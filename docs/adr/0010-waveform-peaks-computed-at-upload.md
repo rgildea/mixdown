@@ -221,7 +221,8 @@ Stats panel, so engineers and clients can check they got the right export. Mocku
   | M4A | the sound sample entry (rate 16.16, channel count, as `headerChannels`) | bit rate (below) |
   An RF64/BW64 WAV, or a header we can't read, stores nulls ("Not measured"). HE-AAC's sample entry can state the core
   rate (half the output rate); the reader checks the AudioSpecificConfig in `esds` for SBR and, where it can't tell,
-  stores null rather than a wrong rate.
+  stores null rather than a wrong rate. HE-AAC v2 codes a mono core and plays in stereo, so a mono AAC that may be
+  HE-AAC stores no channel count (type 29 stores 2, and an M4A sample entry's 2 wins over a mono core).
 - **Bit rate (MP3, AAC, M4A):** the audio's bytes × 8 over the duration, rounded to whole kbps: the file minus its
   ID3v2 (front) and ID3v1/APE (end) tags for MP3 and AAC, the `mdat` box for M4A. VBR reads true, and artwork doesn't
   inflate it. Labelled "average". Null when the duration is null (no scan).
@@ -237,6 +238,8 @@ Stats panel, so engineers and clients can check they got the right export. Mocku
 - **Who sees it:** everyone who can play the version, in the same Stats panel (as #190); the review page's explicit
   select gains the new columns. A file's format says nothing a client can't learn by downloading it.
 - **Older versions:** no backfill (as #190's option A); their rows say "Not measured", with the panel's existing note.
+  When only the rate or channels is missing (an AIFF from before #505, or a header that doesn't say), a note says
+  either may be why.
 
 ## Alternatives considered
 - **Decode in the browser on every view** (cut-list fallback in #9): the viewer downloads all 300 MB
@@ -294,4 +297,4 @@ Stats panel, so engineers and clients can check they got the right export. Mocku
 | 2026-12-04 | Live meter built (#191): the Web Audio graph is now built on every song (0 dB where matching doesn't apply), since the meter taps it; an `AudioWorklet` copies the audible element's samples (before the match gain) to the page, which runs the #190 true-peak filter and K-weighting; ballistics as in the #191 Design section. | Build of #191: the meter needs the samples on singles too, and an `AnalyserNode` can't promise every sample for exact true peak and loudness windows. PR (this one). |
 | 2026-12-04 | Proposed: file info (#505). Format, sample rate, bit depth or average bit rate, and channels read from the header in the browser at upload; `source_*` widened to every lossless upload, plus `sample_rate`, `channels`, `bit_rate_kbps`; shown in the Stats panel to everyone; no backfill. | #505 pulled into Sprint 11 at Ryan's ask (2026-12-04). PR (this one). |
 | 2026-12-04 | File info amendment ACCEPTED by Ryan: mockup A (FILE group in the Stats panel), storage "widen", average bit rate for lossy files. | Ryan's picks on PR #512. |
-| 2026-12-04 | Built (#505): as accepted. The reader is `file-info.ts` (pure apart from its reader); the rules and wording `file-info-rules.ts`. A float WAV now stores its format too (no copy needed). AAC with a core rate of 24 kHz or below and no explicit SBR (any ADTS file, implicit SBR in M4A, an M4A without a readable `esds`) stores no rate, since it may be HE-AAC at twice that (Claude review, medium). When the loudness scan can't read a file, the panel still shows the FILE group, and its message says "Loudness not measured". | Build of #505. PR #512. |
+| 2026-12-04 | Built (#505): as accepted. The reader is `file-info.ts` (pure apart from its reader); the rules and wording `file-info-rules.ts`. A float WAV now stores its format too (no copy needed). AAC with a core rate of 24 kHz or below and no explicit SBR (any ADTS file, implicit SBR in M4A, an M4A without a readable `esds`) stores no rate, since it may be HE-AAC at twice that (Claude review, medium). When the loudness scan can't read a file, the panel still shows the FILE group, and its message says "Loudness not measured". A mono AAC that may be HE-AAC v2 stores no channel count, and a missing rate or channel count gets its own note (Claude review, lows, Ryan OK). | Build of #505. PR #512. |

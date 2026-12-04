@@ -168,13 +168,22 @@ const unambiguous = (rate: number | undefined) => (rate !== undefined && rate > 
 /** 1–6 as numbered, 7 is 7.1 (8 channels); 0 means "in the stream" (unknown). */
 const aacChannels = (config: number) => (config === 0 ? undefined : config === 7 ? 8 : config <= 6 ? config : undefined);
 
+/**
+ * HE-AAC v2 (parametric stereo) codes a mono core and plays in stereo. Object type 29 says so; otherwise a mono
+ * config at a core rate that may be HE-AAC (24 kHz or below, or HE-AAC signalled implicitly) may be stereo, so it's
+ * left out rather than shown as Mono.
+ */
+const psChannels = (channels: number | undefined, type: number, core: number) =>
+  channels !== 1 ? channels : type === 29 ? 2 : type === 5 || core <= HE_AAC_MAX_CORE ? undefined : 1;
+
 async function readAdts(file: ByteReader): Promise<HeaderInfo | null> {
   const start = await afterId3(file);
   const b = await file.read(start, 7);
   if (b.length < 7 || b[0] !== 0xff || (b[1] & 0xf6) !== 0xf0) return null;
   // ADTS can't signal HE-AAC, whose output rate is twice the rate here: a low rate may be half the real one.
-  const sampleRate = unambiguous(AAC_RATES[(b[2] >> 2) & 15]);
-  const channels = aacChannels(((b[2] & 1) << 2) | (b[3] >> 6));
+  const core = AAC_RATES[(b[2] >> 2) & 15] ?? 0;
+  const sampleRate = unambiguous(core || undefined);
+  const channels = psChannels(aacChannels(((b[2] & 1) << 2) | (b[3] >> 6)), 2, core);
   return { sampleRate, channels, audioBytes: await audioBytesAfter(file, start) };
 }
 
@@ -199,7 +208,8 @@ async function readM4a(file: ByteReader): Promise<HeaderInfo | null> {
   if (asc === "unreadable" || asc === null) sampleRate = unambiguous(sampleRate); // SBR unknown: only a rate it can't halve
   else {
     sampleRate = asc.sampleRate;
-    channels = asc.channels ?? channels;
+    // An ASC's 1 may be an HE-AAC v2 mono core: the sample entry's 2 is the output.
+    channels = asc.channels === 1 && channels === 2 ? 2 : (asc.channels ?? channels);
   }
   const mdat = (await boxes(file, 0, file.size)).filter((x) => x.type === "mdat");
   const audioBytes = mdat.reduce((n, x) => n + (x.end - x.body), 0) || undefined;
@@ -255,8 +265,9 @@ export async function audioSpecificConfig(
   };
   const type = objectType();
   const core = rate();
-  const channels = aacChannels(take(4));
+  const config = aacChannels(take(4));
   if (!core) return "unreadable";
+  const channels = psChannels(config, type, core);
   // Explicit SBR: the extension rate is the output rate. Otherwise a low core rate may be implicit HE-AAC.
   const sampleRate = type === 5 || type === 29 ? rate() || undefined : unambiguous(core);
   return { sampleRate, channels };
