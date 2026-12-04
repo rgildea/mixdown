@@ -22,7 +22,7 @@ know: read `node_modules/next/dist/docs/` before an API you're unsure of). Comma
 - Small steps: list the files you'll create or change, then one feature → show the diff → run it → commit. A
   technical choice that would take over ~30 minutes: take the common default, say why in one line in the PR or ADR.
 - Never commit secrets (env vars: `apps/web/.env.example`). The repo is public: no client names, emails, or details of
-  unreleased music in code, issues, commits, or `NOTES.md`. Use initials.
+  unreleased music in code, issues, commits, or `notes/`. Use initials.
 - Verify before saying it's done: `npm run check` (lint, Next plugin check, typecheck, unit tests; before every
   commit) and `npm run build`, plus `db:test` / `test:e2e` when the change touches what they cover. Say plainly what
   you did not verify. CI runs all of these on every ready PR and push to `main`; red CI means not done.
@@ -33,6 +33,10 @@ know: read `node_modules/next/dist/docs/` before an API you're unsure of). Comma
   real and in scope without asking, in one push (one that needs an ADR still stops for Ryan; out of scope: suggest a
   `later` issue). For each low finding, and each high or medium one you judged not real, tell Ryan in your chat
   thread whether it should be fixed and, if not, why. A review that did not complete isn't clean: tell Ryan.
+- Keep your open PR current with `main` without being asked (`main` requires up-to-date branches): each time you
+  wake on it, before marking it ready, and before telling Ryan it's ready, merge `origin/main` in if it's behind
+  (merge, never rebase or force-push), resolve conflicts, run `check`, push once. Ask Ryan only about a conflict whose
+  resolution changes behaviour.
 - Keep the docs true in the same PR: a new area, `window` event or cross-area flow, or a renamed concept, updates
   `docs/architecture.md`. A migration that adds, changes or drops a trigger or function (`public` or `private`)
   updates its row in `docs/database.md` (and its flows or "Where does this rule live?"), gives it a `comment on`, and
@@ -40,7 +44,10 @@ know: read `node_modules/next/dist/docs/` before an API you're unsure of). Comma
   but not a stale comment: a `create or replace` that changes behaviour re-runs `comment on`.
 - Why these rules exist, and the shape labels (`ryan:*`, `radius:*`, `unplanned`, `type:spike`) to add when you
   file or build a story: `docs/how-we-work.md`.
-- After a session, append what you asked, what you got wrong, and what was decided to `NOTES.md`.
+- After a session, write its note in `notes/s<sprint>/<issue>.md` (asked, got wrong, decided; format in
+  `notes/README.md`), in the story's PR.
+  `NOTES.md` is gone (#478): if merging `main` gives a modify/delete conflict on it, move your entry into
+  `notes/s<sprint>/<issue>.md` and delete `NOTES.md`. (Temporary: remove once no open branch touches `NOTES.md`.)
 
 ## Tests
 - Every edge case of a pure function in `src/lib` (the `*-rules.ts` modules, `safe-next.ts`, …) gets a unit test in

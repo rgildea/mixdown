@@ -111,6 +111,11 @@ export function Menu({
       e.preventDefault();
       close();
     } else if (e.key === "Tab") close(false);
+    else if (e.key === " " && document.activeElement instanceof HTMLAnchorElement) {
+      // A link item activates on Space too, like a button item (WAI-ARIA menu keys).
+      e.preventDefault();
+      document.activeElement.click();
+    }
   }
 
   return (
@@ -189,7 +194,8 @@ export function Menu({
                 {...a11y}
                 disabled={it.disabled}
                 onClick={() => {
-                  close(false);
+                  // Focus goes back to the trigger first, so a dialog the item opens returns focus there on close.
+                  close();
                   it.onSelect();
                 }}
                 className={className}
