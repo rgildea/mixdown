@@ -182,12 +182,17 @@ export function toPeakDbfs(peak: number): number {
 /** "−9.4", "0.0": a level in LUFS or dBFS to one decimal, with a real minus sign like the design's timecodes. */
 export const formatLevel = (v: number) => (Math.round(v * 10) / 10 + 0).toFixed(1).replace("-", "−");
 
-/** "−9.4 LUFS · −0.3 dBFS" (project page, members only, #114). Real minus signs, like the design's timecodes. */
-export function formatLoudnessStats(integratedLufs: number | null, samplePeakDbfs: number | null): string {
-  if (samplePeakDbfs === null) return "Not measured";
-  const n = formatLevel;
-  const level = integratedLufs === null ? "Silent" : `${n(integratedLufs)} LUFS`;
-  return `${level} · ${n(samplePeakDbfs)} dBFS`;
+/**
+ * The version's numbers in the player's Stats panel (#226, members only as #114's line was): integrated loudness and
+ * sample peak, with real minus signs like the design's timecodes. Null when the version wasn't measured (an older upload,
+ * a file the browser couldn't scan); a silent one has a peak but no loudness.
+ */
+export function loudnessStatRows(integratedLufs: number | null, samplePeakDbfs: number | null): { label: string; value: string }[] | null {
+  if (samplePeakDbfs === null) return null;
+  return [
+    { label: "LUFS-I", value: integratedLufs === null ? "Silent" : formatLevel(integratedLufs) },
+    { label: "Sample peak", value: `${formatLevel(samplePeakDbfs)} dBFS` },
+  ];
 }
 
 /** Display constants (ADR 0010): ~400 ms (momentary) window, 8–24 dB adaptive range, 12 % floor. */

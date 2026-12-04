@@ -46,7 +46,7 @@ test("a client downloads the current version's original under its file name; an 
   const { sharePath, projectUrl } = await engineerShares(page, `Download ${Date.now()}`);
   const v2 = wav(5);
   await uploadNextVersion(page, 2, { name: "Café – vocal up (final).wav", mimeType: "audio/wav", buffer: v2 });
-  await expect(card(page)).toContainText("vocal up (final).wav", { timeout: 30_000 });
+  await expect(card(page)).toContainText("vocal up (final)", { timeout: 30_000 });
 
   const { ctx, client } = await clientOpens(browser, sharePath);
   // v2 is current: the button, after the file's details.

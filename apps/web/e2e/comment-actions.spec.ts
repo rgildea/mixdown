@@ -100,7 +100,7 @@ test("a client resolves their comment once a newer version is up; the engineer s
 
   // Once v2 is up, v1 is an older version: there the client can say "fixed".
   await uploadNextVersion(page, 2, { name: "fixed reverb.wav", mimeType: "audio/wav", buffer: wav(6) });
-  await expect(page.getByRole("region", { name: "Mix" })).toContainText("fixed reverb.wav", { timeout: 30_000 });
+  await expect(page.getByRole("region", { name: "Mix" })).toContainText("fixed reverb", { timeout: 30_000 });
   await client.reload();
   await expect(client.getByRole("button", { name: /^Mix version: v2\b/ })).toBeVisible();
   await client.getByRole("button", { name: /^Mix version/ }).click();

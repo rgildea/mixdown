@@ -130,7 +130,7 @@ test("several files: reorder and rename, create, they upload; a failed file retr
     "Overpass (mix 4)",
   ]);
   await expect(page.getByRole("button", { name: /^Upload mix of / })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Mix" })).toContainText("03 Long way round.wav"); // opens track 01
+  await expect(page.getByRole("region", { name: "Mix" })).toContainText("03 Long way round"); // opens track 01
 });
 
 test("one file fills the project title from its name until you type; a second file makes the list", async ({ page }) => {

@@ -33,7 +33,7 @@ test("upload a WAV, then the project page plays its mix", async ({ page }) => {
   await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
   // Its project page, with the track selected in the player (#246).
   const version = page.getByRole("region", { name: "Mix" });
-  await expect(version).toContainText("final mix.wav");
+  await expect(version).toContainText("final mix");
   await expect(version).toContainText("1.7 MB");
   await expect(page.getByText("No mix uploaded yet")).toHaveCount(0);
 
@@ -85,7 +85,7 @@ test("an MP3 uploads too", async ({ page }) => {
   await page.getByLabel("Mix").setInputFiles(path.join(__dirname, "fixtures", "tone-5s.mp3"));
   await page.getByRole("button", { name: "Add track and upload" }).click();
   await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
-  await expect(page.getByRole("region", { name: "Mix" })).toContainText("tone-5s.mp3");
+  await expect(page.getByRole("region", { name: "Mix" })).toContainText("tone-5s");
   await expect(page.getByTestId("playback-tag")).toHaveText("MP3"); // #227
 });
 

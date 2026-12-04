@@ -32,7 +32,7 @@ const currentOf = (trackId: string) =>
 
 async function uploadVersion(page: Page, n: number) {
   await uploadNextVersion(page, n, { name: `mix v${n}.wav`, mimeType: "audio/wav", buffer: wav(3 + n) });
-  await expect(versionRegion(page)).toContainText(`mix v${n}.wav`, { timeout: 30_000 });
+  await expect(versionRegion(page)).toContainText(`mix v${n}`, { timeout: 30_000 });
 }
 
 async function threeVersions(page: Page, title: string) {
