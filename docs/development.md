@@ -78,8 +78,10 @@ Each piece of work starts from a GitHub issue.
    ```bash
    npm run check && npm run build      # check = lint + Next plugin check + typecheck + unit tests (no stack needed)
    npm run db:test
-   npm run test:e2e
+   npx playwright test e2e/<file>.spec.ts   # from apps/web: only the specs you changed, if quick
    ```
+   The full `npm run test:e2e` runs in CI on the ready PR. Agents never run it in their own container (AGENTS.md);
+   a person can run it locally.
 6. **Open a PR** that closes the issue (template in `.github/pull_request_template.md`). The Claude
    review comments on every push. Check the change on the Vercel preview (login required). If the PR changes
    `supabase/`, its preview runs on its own database with the PR's migrations ([below](#testing-a-migration-on-a-preview)).
