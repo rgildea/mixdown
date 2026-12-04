@@ -22,8 +22,9 @@ usually means a new token or a component prop, added here too.
    share links and file names are set in mono.
 4. **Lines, not depth.** Surfaces separate with 1px `line` borders. The only shadow is
    `shadow-popover`, for menus that float above the page.
-5. **Dark first, light equal.** Dark is the studio default; light is the same system in daylight,
-   for clients reviewing at an office. Both themes pass the same contrast checks.
+5. **Dark first, light equal.** Dark is the default for everyone, whatever their device (#242); light is the same
+   system in daylight, for clients reviewing at an office, one pick away in every header. Both themes pass the same
+   contrast checks.
 
 ## Voice
 
@@ -33,8 +34,15 @@ happened, then what to do ("That's a project file. Bounce a WAV or MP3.").
 
 ## Tokens (`apps/web/src/app/globals.css`)
 
-Colours are CSS variables on `:root` (dark) and redefined under `@media (prefers-color-scheme: light)`
-(light). `@theme inline` exposes them to Tailwind v4, so each is a utility (`bg-surface`,
+Colours are CSS variables on `:root` (dark) and redefined for light under `:root[data-theme="light"]` and, inside
+`@media (prefers-color-scheme: light)`, `:root[data-theme="system"]` (two copies of one block; a unit test keeps them the
+same). The root layout sets `data-theme` from the `mixdown-theme` cookie (Dark without one), so the server renders the
+picked theme with no flash. **Theme switch** (`theme-switch.tsx`, #242 A): a 32 px button with a half-filled circle at the
+end of every header's first line (the studio's, the client's, Terms), opening a menu: "Theme", then Dark, Light, System
+("Follows your device"), the current one checked on `accent-surface`. A pick applies at once and writes the cookie: it
+follows the browser, not the person, and nothing is stored in the database. What CSS can't follow (the waveform's canvas)
+repaints through `onThemeChange` (`theme-events.ts`). E2E tests pick a theme with the cookie; `colorScheme` only matters
+under System. `@theme inline` exposes them to Tailwind v4, so each is a utility (`bg-surface`,
 `text-subtle`, `border-line`, `ring-line-strong`…). A theme only ever redefines values; components never
 check the theme.
 

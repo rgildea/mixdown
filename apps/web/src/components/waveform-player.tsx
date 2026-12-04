@@ -5,6 +5,7 @@ import { cx } from "@/components/ui";
 import { formatTimecode } from "@/lib/comment-rules";
 import { barHeights } from "@/lib/loudness-rules";
 import { seekTo, skip, togglePlay, TimeReadout, useMediaTime } from "@/components/transport";
+import { onThemeChange } from "@/components/theme-events";
 
 /** What the player says when the version on screen can't play (#38), and Try again where a retry can help. */
 export type PlayerProblem = { headline: string; detail: string; action?: ReactNode };
@@ -198,11 +199,19 @@ export function WaveformPlayer({
     };
   }, [hasWaveform, audio, durationMs]);
 
+  // The bars' colours, read from the tokens: again when the version can't play (#38), and when the theme changes
+  // (#242: the switch, or the device with System picked), since the canvas doesn't follow CSS by itself.
   useEffect(() => {
     const ws = wsRef.current;
     const container = waveRef.current;
     if (!ws || !container || !ready) return;
-    ws.setOptions({ progressColor: token(container, failed ? "--waveform-rest" : "--waveform-played") });
+    const paint = () =>
+      ws.setOptions({
+        waveColor: token(container, "--waveform-rest"),
+        progressColor: token(container, failed ? "--waveform-rest" : "--waveform-played"),
+      });
+    paint();
+    return onThemeChange(paint);
   }, [failed, ready]);
 
   // The well is the seek slider for keyboards and screen readers (#105: the native controls carried this before).
