@@ -24,8 +24,8 @@ know: read `node_modules/next/dist/docs/` before an API you're unsure of). Comma
 - Never commit secrets (env vars: `apps/web/.env.example`). The repo is public: no client names, emails, or details of
   unreleased music in code, issues, commits, or `notes/`. Use initials.
 - Verify before saying it's done: `npm run check` (lint, Next plugin check, typecheck, unit tests; before every
-  commit) and `npm run build`, plus `db:test` / `test:e2e` when the change touches what they cover. Say plainly what
-  you did not verify. CI runs all of these on every ready PR and push to `main`; red CI means not done.
+  commit) and `npm run build`, plus `db:test` and the E2E specs you changed when the change touches what they cover
+  (the full suite runs in CI, see below). Say plainly what you did not verify. CI runs all of these on every ready PR and push to `main`; red CI means not done.
 - **Never run the full E2E suite (or any run over a few minutes) in your own container** (#484): it blocks you from
   Ryan's messages and PR reviews. Push and let CI on GitHub run it; locally run only the few specs you changed, if
   quick. Between steps, check for messages and review comments and answer Ryan before going on.
