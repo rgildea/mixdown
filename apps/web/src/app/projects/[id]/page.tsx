@@ -315,7 +315,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                 </div>
                 {album ? (
                   <span className="shrink-0 text-sm text-subtle">
-                    {`Track ${open + 1} of ${tracks.length}`}
+                    {/* Its own element, so "Track 2 of 3" is findable as it stands. */}
+                    <span>{`Track ${open + 1} of ${tracks.length}`}</span>
                     {commentsLink && <CommentsLink separator />}
                   </span>
                 ) : (
