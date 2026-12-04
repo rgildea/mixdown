@@ -1,8 +1,8 @@
 # 0010. Waveform peaks, loudness and duration computed in the browser at upload, stored on the mix version
 
-- Status: Accepted
+- Status: Accepted (mastering stats amendment for #190 accepted 2026-12-04)
 - Date: 2026-11-21
-- Decided by: Ryan (accepted as drafted, 2026-11-21; loudness amendment decided at the Week 3 kickoff, 2026-11-22)
+- Decided by: Ryan (accepted as drafted, 2026-11-21; loudness amendment decided at the Week 3 kickoff, 2026-11-22; mastering stats amendment accepted 2026-12-04)
 
 ## Context
 Week 2 needs a waveform on the song page and on the client's listen page (#45), and Week 2 S5 pins
@@ -72,7 +72,8 @@ the rest was decided at the Week 3 kickoff.
   coefficients are derived per sample rate as libebur128 does. WAV chunks drop from 4 MB to **2 MB**, so no
   chunk passes ~50 ms (the spike measured 50–60 ms at 4 MB). No Web Worker yet. MP3s are measured from the
   decoded audio, within the same ~14 min cap.
-- **Sample peak, not true peak.** True peak (4× oversampling) costs several times the scan and would need
+- **Sample peak, not true peak** (replaced by the mastering stats amendment below, #190: true peak is now measured in
+  the browser). True peak (4× oversampling) costs several times the scan and would need
   a Worker. The −1 dB ceiling below covers typical intersample overs. True peak comes with server-side
   analysis (#63, `ffmpeg ebur128`), in a new column, without changing this one.
 - **Schema (new migration):** three nullable columns on `mix_versions`, `CHECK`-bounded like `peaks`,
@@ -90,7 +91,7 @@ the rest was decided at the Week 3 kickoff.
   and `/listen`.
 - **Loudness-matched playback:** gains are computed at read time from the stored numbers, never stored,
   because they change whenever a version is added:
-  - Ceiling `C = −1 dB` (sample peak), boost cap `B = +12 dB`, both **for boosts only** (#310): a version played at
+  - Ceiling `C = −1 dB` (sample peak; −1 dBTP on true peak since the mastering stats amendment below), boost cap `B = +12 dB`, both **for boosts only** (#310): a version played at
     0 dB or lower can't clip from our gain. Each version's headroom is `h_v = min(max(0, C − P_v), B)`, where `L_v` is
     `integrated_lufs` and `P_v` is `sample_peak_dbfs`. Target `T = min(max over versions of L_v, min over versions of
     (L_v + h_v))`; gain `g_v = T − L_v`, rounded to 0.1 dB. So the **loudest version plays at 0 dB**, each quieter one
@@ -126,6 +127,72 @@ the rest was decided at the Week 3 kickoff.
   - The audio element gets `crossorigin="anonymous"` on **every** song, matched or not, so there's one playback
     path: Web Audio only receives a cross-origin file's samples when it was fetched with CORS (otherwise the
     graph outputs silence, with no error). See ADR 0003.
+
+### Mastering stats (amendment, Sprint 11: #190, accepted 2026-12-04)
+**Accepted by Ryan, 2026-12-04, with every recommendation below.** It replaces the "Sample peak, not true peak"
+bullet and the match rule's ceiling above (each marked). #190 asks for a fuller
+set of figures per version (Ryan's first priority: LUFS-I, true peak, sample peak, DR, PLR, PSR; he also asked to consider
+LUFS-S), shown to engineers and clients alike (Ryan, 2026-12-04), every number labelled with the measure it is
+(2026-11-29 note), each linking to the help page (#492). Mockups: `docs/specs/190-mastering-stats/`.
+
+- **What is measured at upload, in the same browser scan** (no new pass over the file, no server):
+  | Figure (label in the UI) | Stored as | How |
+  |---|---|---|
+  | Integrated (LUFS-I) | `integrated_lufs` (exists) | As above: BS.1770-4, gated. |
+  | Short-term max (LUFS-S) | `short_term_max_lufs real`, −70…+6 | Loudest 3 s window: the mean of 30 consecutive 100 ms blocks the meter already keeps (EBU Tech 3341), every 100 ms, no gate. |
+  | Loudness range (LRA) | `loudness_range_lu real`, 0…70 | EBU Tech 3342 on the same 3 s windows: absolute gate −70 LUFS, relative gate −20 LU, then the 95th minus the 10th percentile. |
+  | True peak (dBTP) | `true_peak_dbtp real`, −120…+30 | BS.1770-4 Annex 2: each channel oversampled 4× with the Annex's 48-tap interpolating filter (4 phases of 12 taps) at every rate below 176.4 kHz, and not oversampled from 176.4 kHz up. One filter for every rate: at 88.2/96 kHz 4× is more than the Annex asks (it allows 2×), costs more only on rare hi-res files, and needs no second filter; the largest absolute value, and never below the sample peak (`max(oversampled, sample)`, so the CHECK below holds). |
+  | Sample peak (dBFS) | `sample_peak_dbfs` (exists) | Unchanged. |
+  | Dynamic range (DR) | `dr smallint`, −10…60 | The "TT DR" method of the DR meters engineers know (integer, written `DR8`): per channel, 3 s blocks of unweighted samples; each block's RMS (×√2, so a full-scale sine reads 0 dB) and peak; the loudest 20 % of blocks by RMS; DR = the second-highest block peak over **all** full blocks minus the RMS of the loudest 20 %, in dB; the channels' mean, rounded. The partial last block doesn't count. Clipped audio can go below 0 (a square wave reads about −3), hence the bound. Null with fewer than 2 full blocks (under 6 s). Not K-weighted, not oversampled. |
+  - Each is rounded to 0.1 (DR to a whole number). `short_term_max_lufs` and `loudness_range_lu` are null for a version under 3 s,
+    and `dr` under 6 s (each shown "Too short"); all three are null when silent ("Silent"); `true_peak_dbtp` is −120 for silence, like the sample peak.
+  - **Worked out when read, never stored:** PLR (peak to loudness) = true peak − LUFS-I; PSR (peak to short-term) =
+    true peak − LUFS-S max. They change if either input does, so they live in one pure function beside `matchGains`.
+  - **DR's definition is a choice** (#190 asked for one): TT DR because it is the number engineers and mastering forums
+    already quote; crest factor (peak − RMS over the whole file) is one line but no meter shows it that way, and LRA
+    already covers loudness spread. The label says `DR` and the help page names the method.
+  - **Not now:** momentary max (the live meter, #191, shows momentary), file info (sample rate, bit depth, channels,
+    format; second priority on #190): its own story, #505, since `source_sample_format`, `source_bits` and
+    `mime_type` already cover most of it.
+- **Cost of true peak in the browser.** Oversampling is ~48 multiply-adds per sample per channel, several times the
+  K-weighting. The scanner skips a stretch exactly (no approximation) when `max|x|` over the stretch **plus the 11 samples either
+  side** (the filter's reach) times the filter's worst-case gain, the **largest Σ|h| over its 4 phases** (not its DC
+  gain), can't beat the true peak found so far, which leaves most of a song unoversampled. The build measures the 300 MB WAV
+  from the original spike: if any 2 MB chunk passes ~50 ms, the scan moves into a Web Worker (the playback copy's
+  Worker, ADR 0021, is the pattern; decoded MP3/AAC/M4A/FLAC channels are transferred to it). That move is a build detail,
+  not a new decision. $0: no server, no new service.
+- **Schema (one new migration):** the four columns above on `versions`, nullable, `CHECK`-bounded, each with a
+  `comment on` naming its measure and standard. Plus `true_peak_dbtp is null or (sample_peak_dbfs is not null and
+  true_peak_dbtp >= sample_peak_dbfs)`, and the other three need `sample_peak_dbfs` (same scan). Written only at insert,
+  like the others: no update grant, so a member can't rewrite them later. Same RLS as the row. `finishUpload`'s
+  `waveform` argument gains `shortTermMaxLufs`, `loudnessRangeLu`, `truePeakDbtp` and `dr`, each validated (type, range)
+  and dropped when invalid, never failing the upload. Validation also applies the cross-column rules, so a payload the
+  CHECKs would refuse never reaches the insert: when the sample peak is dropped (today `checkWaveform` drops it with an
+  invalid LUFS-I), all four new fields are dropped too, and a true peak below the sample peak is dropped alone. Unit
+  tests in `apps/web/unit/` cover both cases, beside the pgTAP tests of the CHECKs. `npm run db:types` after.
+- **Who sees them: everyone who can play the version.** Studio and clients get the same Stats panel with the same labels
+  (Ryan, 2026-12-04); the client's review page adds the four columns to its explicit select. Nothing new leaves the
+  studio: the figures describe audio the client already streams and can download. E2E: an anonymous review-link session
+  sees the stats, and the review page's version payload has exactly the listed fields.
+- **The live meter (#191): clients see it too.** It reads the audio the client's own browser is already playing, so it
+  exposes nothing, and showing the stats but not the meter would be an odd split in the same card (#226 B: meter bridge
+  beside the waveform for everyone). It meters the version as uploaded, before the match gain, so its peak agrees with
+  the Stats panel. How it's built (AnalyserNode or AudioWorklet, ballistics) is #191's own call.
+- **Help links (#492):** each label in the Stats panel links to its entry (`/help/stats#true-peak`, …) and the panel's
+  foot links the page; they open in a new tab so playback isn't cut. The page is #492's.
+- **Loudness match switches to true peak** (Ryan, 2026-12-01, #310): the ceiling becomes `C = −1 dBTP`, with
+  `P_v = true_peak_dbtp`; the panel's PEAK column becomes TRUE PEAK and its footnote names true peak. Everything else in
+  the rule is unchanged.
+- **Versions uploaded before this amendment** have no true peak (or the other three). Decided (option A): **no
+  backfill now**, because production holds only test data and is wiped before the private beta; in the match rule such a
+  version's **sample peak stands in** for its true peak, marked in the panel ("* sample peak, dBFS"), so matching keeps
+  working on existing tracks; its Stats panel says "Not measured" on the new rows. The backfill stays #166 (later).
+  Not chosen: option B, no stand-in, such a version counts as unmeasured and matching turns off for its track (today's note).
+  Not chosen: option C, backfill in this story (the engineer's browser re-reads the original from R2 and a definer function fills
+  null columns once): a second write path and roughly a second PR.
+- **Tests:** the pure parts in `src/lib/loudness-rules.ts` with unit tests on generated signals (a sine whose peak falls
+  between samples for true peak; EBU Tech 3341/3342 test-signal shapes for LUFS-S and LRA; an intersample peak that straddles a 2 MB chunk and a skipped stretch, so the skip bound is proved exact; DR on a sine and a
+  square), pgTAP for the new constraints and the absent update grant, E2E as above.
 
 ## Alternatives considered
 - **Decode in the browser on every view** (cut-list fallback in #9): the viewer downloads all 300 MB
@@ -176,3 +243,6 @@ the rest was decided at the Week 3 kickoff.
 | 2026-11-30 | AIFF is scanned like WAV (shared IFF chunk walker, big-endian samples), and its PCM MD5 is computed for the playback copy's checks (#305). | ADR 0021 said this ADR would cover the scanner hashing AIFF PCM. The MD5 runs in the copy's Worker, beside the encoder, so the file is read once for both. PR (this one) |
 | 2026-11-30 | FLAC, AAC and M4A are measured like MP3 (`decodeAudioData`), with a 200 MB file cap for FLAC (40 MB for the others) under the same 300 MB decoded cap, which now counts the channels in the file's header (#24, PR #316). | The 40 MB MP3 cap would skip almost every FLAC; a streaming WASM FLAC decoder is more code and a dependency for the same 14-minute limit. |
 | 2026-11-30 | Loudness match rule (#310): the ceiling and cap apply to boosts only; the loudest version stays at 0 dB, quieter ones are raised within their headroom, and louder ones are lowered only when a quieter one can't come up. `matchGains` returns the target and a reason per version, shown in a panel that clients see too (with LUFS-I and sample peak). Decided by Ryan 2026-11-29, mockup A (PR #312). | On a preview with two versions, matching turned both down: the old shared target kept every version under −1 dBFS, including the ones being lowered, so masters peaking near 0 dBFS were always cut, and nothing said why. PR (this one) |
+| 2026-12-04 | Proposed: mastering stats (#190). Measured at upload in the same scan: LUFS-S max, LRA (EBU Tech 3342), true peak (BS.1770-4 Annex 2, 4× oversampling) and DR (TT method), four nullable insert-only columns; PLR and PSR worked out when read; studio and clients see the same Stats panel and the #191 meter; the match ceiling becomes −1 dBTP; older versions: sample peak stands in, no backfill (options for Ryan). | #190 (Ryan's first-priority set, 2026-11-25), clients see the stats (2026-12-04), match on true peak (2026-12-01). PR (this one). |
+| 2026-12-04 | Proposed amendment tightened: DR bound −10…60, its blocks and "Too short" under 6 s spelled out; validation applies the cross-column CHECK rules; the true-peak skip bound stated exactly (±11 samples, largest per-phase Σ\|h\|); one 4× filter below 176.4 kHz. | Claude review of PR #504 (3 lows), fixed at Ryan's OK. |
+| 2026-12-04 | Mastering stats amendment ACCEPTED by Ryan with every recommendation: the eight figures (file info its own story), TT DR, older versions option A (no backfill, sample peak stands in), clients see the #191 meter, a help link on each label, "Over 0" only above 0.0 dBTP. | Ryan's review of PR #504. |
