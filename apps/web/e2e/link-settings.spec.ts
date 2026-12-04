@@ -20,8 +20,11 @@ async function openAsClient(page: Page, sharePath: string) {
 async function saveMessage(page: Page, text: string) {
   const card = await shareCard(page);
   await card.getByLabel("Message to your client").fill(text);
+  // Done doesn't save it, so the dialog says so until it's saved (#463).
+  await expect(card.getByText("Not saved", { exact: true })).toBeVisible();
   await card.getByRole("button", { name: "Save message" }).click();
   await expect(card.getByRole("status")).toHaveText(text.trim() ? "Saved" : "Message removed");
+  await expect(card.getByText("Not saved", { exact: true })).toHaveCount(0);
 }
 
 test("the studio's message shows to the client under the title, belongs to its link, and can be removed", async ({

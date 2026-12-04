@@ -49,6 +49,7 @@ export async function createProjectLink(page: Page) {
   const sharePath = new URL(await field.inputValue()).pathname;
   await closeShare(page);
   await expect(page.getByRole("button", { name: "Share, link on" })).toBeVisible();
+  await expect(page.getByTestId("share-dot")).toHaveCount(1);
   return { projectUrl, projectId: projectUrl.split("/").pop()!, sharePath };
 }
 
@@ -60,6 +61,9 @@ export async function revokeProjectLink(page: Page, projectUrl: string) {
   await panel.getByRole("button", { name: "Revoke" }).click();
   await expect(panel.getByRole("button", { name: "Create share link" })).toBeVisible();
   await closeShare(page);
+  // The button no longer says a link is live, in its name or with the dot.
+  await expect(page.getByRole("button", { name: "Share", exact: true })).toBeVisible();
+  await expect(page.getByTestId("share-dot")).toHaveCount(0);
 }
 
 /**

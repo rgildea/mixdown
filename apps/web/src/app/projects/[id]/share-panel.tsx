@@ -77,6 +77,10 @@ export function ShareButton({
       <dialog
         ref={dialogRef}
         aria-labelledby={titleId}
+        onCancel={(e) => {
+          // Like the page's other dialogs: an action's error shows here, so it stays open until the action ends.
+          if (pending) e.preventDefault();
+        }}
         className="m-auto w-[560px] max-w-[calc(100%-2rem)] rounded-card border border-line-strong bg-surface-raised p-5 text-foreground shadow-popover backdrop:bg-scrim max-sm:mb-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none"
       >
         <div className="flex flex-col gap-3">
@@ -126,7 +130,7 @@ export function ShareButton({
 
           {error && <ErrorText>{error}</ErrorText>}
           <div className="flex justify-end">
-            <Button onClick={() => dialogRef.current?.close()} className="max-sm:w-full">
+            <Button onClick={() => dialogRef.current?.close()} disabled={pending} className="max-sm:w-full">
               Done
             </Button>
           </div>
@@ -288,6 +292,8 @@ function LinkSettings({
             {draft.trim() ? "Saved" : "Message removed"}
           </span>
         )}
+        {/* Done doesn't save it (#463 review): say so while the draft differs from what's saved. */}
+        {!unchanged && !saving && <span className="text-sm text-subtle">Not saved</span>}
       </div>
       <div className="flex items-start justify-between gap-4">
         <div>
