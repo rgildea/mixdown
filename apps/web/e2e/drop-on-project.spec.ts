@@ -11,6 +11,9 @@ import { bytes, id3Frames, riffChunk, textBody, wav as taggedWavOf, wavFmt } fro
 // with progress in their rows; on a track row, one file is its next version and several are refused; on a project row
 // of the Projects page, they're added to that project. Add track takes several files too (329-phone). The labels' edge
 // cases are in unit/drop-rules.spec.ts. The server checks membership as for any upload (server-checks.spec.ts).
+// Each test here sets up its own tracks, so none depends on another: Playwright spreads them over the workers
+// instead of running the whole file on one, which would leave that worker finishing alone (#446).
+test.describe.configure({ mode: "parallel" });
 
 type Drop = { name: string; type: string; base64: string };
 const audio = (name: string, buffer = wav(1)): Drop => ({ name, type: "audio/wav", base64: buffer.toString("base64") });
