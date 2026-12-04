@@ -15,8 +15,11 @@ type Graph = { fade: GainNode; match: GainNode; send: GainNode };
  */
 export type MeterTap = { context: AudioContext; bus: GainNode };
 
-/** Test hook: the e2e suite reads the GainNode from the element to check its value and tap it for signal. */
-export type MatchedAudio = HTMLAudioElement & { __mixdownGain?: GainNode };
+/**
+ * Test hooks: the e2e suite reads the matched GainNode from the element to check its value and tap it for signal, and the
+ * fade node to tell which elements are audible (a routed element's `volume` stays 1: the fade carries the level).
+ */
+export type MatchedAudio = HTMLAudioElement & { __mixdownGain?: GainNode; __mixdownFade?: GainNode };
 
 const noDeck = () => () => {};
 
@@ -155,6 +158,7 @@ export function useLoudnessMatch(deck: PlaybackDeck | null, gains: Record<string
         source.connect(send).connect(bus.current);
         graphs.current.set(audio, { fade, match, send });
         audio.__mixdownGain = match;
+        audio.__mixdownFade = fade;
         added++;
       }
       follow();
@@ -200,6 +204,7 @@ export function useLoudnessMatch(deck: PlaybackDeck | null, gains: Record<string
             g.send.disconnect();
             graphs.current.delete(el);
             delete (el as MatchedAudio).__mixdownGain;
+            delete (el as MatchedAudio).__mixdownFade;
             setRouted(new Set(graphs.current.keys()));
           }
         }
@@ -243,7 +248,10 @@ export function useLoudnessMatch(deck: PlaybackDeck | null, gains: Record<string
       ctxRef.current = null;
       bus.current = null;
       setTap(null);
-      for (const el of all.keys()) delete (el as MatchedAudio).__mixdownGain;
+      for (const el of all.keys()) {
+        delete (el as MatchedAudio).__mixdownGain;
+        delete (el as MatchedAudio).__mixdownFade;
+      }
       all.clear();
       setRouted(new Set());
     };
