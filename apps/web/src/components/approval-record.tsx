@@ -7,7 +7,10 @@ import {
   actionLabel,
   nameList,
   recordedFor,
+  recordReviews,
+  reviewDecided,
   shortHash,
+  type RecordReview,
   type RecordRow,
   type RecordSummary,
 } from "@/lib/review-rules";
@@ -17,9 +20,9 @@ export type RecordTrack = { id: string; title: string; index: number; rows: Reco
 const GRID = "sm:grid sm:grid-cols-[104px_44px_minmax(0,1fr)_140px_116px] sm:gap-x-4";
 
 /**
- * The approval record (#235, mockup A): one block per track in project order, its summary in the header (the project
- * page's status), then every approval and change request, oldest first: when, version, what (with the review's note),
- * who ("guest" marks a typed, unverified name) and the file's SHA-256. A withdrawn approval stays in place, greyed.
+ * The approval record (#235, mockup A): a Reviews block with each review once, newest first, and its note (#466 B), then
+ * one block per track in project order, its summary in the header (the project page's status), then every approval and
+ * change request, oldest first: when, version, what, who ("guest" marks a typed, unverified name) and the file's SHA-256. A withdrawn approval stays in place, greyed.
  * Shared by the studio's page and the client's; the print stylesheet swaps the screen blocks for a plain paper layout
  * (full hashes, printed time and time zone). Times are the viewer's own (client components).
  */
@@ -39,6 +42,7 @@ export function ApprovalRecord({
   tracks: RecordTrack[];
 }) {
   const any = tracks.some((t) => t.rows.length > 0);
+  const reviews = recordReviews(tracks.flatMap((t) => t.rows));
   return (
     <>
       <div className="flex flex-col gap-6 print:hidden">
@@ -56,6 +60,7 @@ export function ApprovalRecord({
           <EmptyState title="No reviews yet." description="Every approval and change request on this project is listed here." />
         ) : (
           <>
+            <ReviewsBlock reviews={reviews} />
             {tracks.map((t) => (
               <TrackBlock key={t.id} track={t} />
             ))}
@@ -66,7 +71,7 @@ export function ApprovalRecord({
           </>
         )}
       </div>
-      {any && <PrintedRecord title={title} meta={printMeta} tracks={tracks} />}
+      {any && <PrintedRecord title={title} meta={printMeta} tracks={tracks} reviews={reviews} />}
     </>
   );
 }
@@ -114,6 +119,45 @@ function Summary({ s, paper = false }: { s: RecordSummary; paper?: boolean }) {
       <Tag tone={tag.tone}>{tag.text}</Tag>
       <span>{words}</span>
     </span>
+  );
+}
+
+/** Each review once, newest first (#466 B): when, who, what it decided across the tracks, and its note. */
+function ReviewsBlock({ reviews }: { reviews: RecordReview[] }) {
+  return (
+    <section aria-label="Reviews" className="overflow-hidden rounded-card border border-line bg-surface">
+      <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line px-4 py-3">
+        <h2 className="font-semibold">Reviews</h2>
+        <span className="text-sm text-subtle">
+          {reviews.length === 1 ? "1 review" : `${reviews.length} reviews`} · newest first
+        </span>
+      </header>
+      <ol aria-label="Reviews, newest first">
+        {reviews.map((r) => (
+          <li key={r.id} data-testid="record-review" className="flex flex-col gap-1.5 border-t border-line px-4 py-3 first:border-t-0">
+            <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-subtle">
+              <span className="font-mono">
+                <LocalDate iso={r.at} format="dayTime" />
+              </span>
+              <span>
+                <span className="text-foreground">{r.name}</span>
+                {r.recorder ? (
+                  <span className="ml-1">recorded by {r.recorder}</span>
+                ) : (
+                  <span className="ml-1 text-xs text-faint">guest</span>
+                )}
+              </span>
+              <span>{reviewDecided(r)}</span>
+            </p>
+            {r.note && (
+              <p className="border-l-2 border-line-strong pl-2.5 whitespace-pre-wrap break-words text-foreground">
+                &ldquo;{r.note}&rdquo;
+              </p>
+            )}
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
@@ -187,13 +231,8 @@ function Entry({ r }: { r: RecordRow }) {
         ) : (
           <span className={r.action === "approve" ? "text-success" : "text-danger"}>{actionLabel(r.action)}</span>
         )}
-        {(recorded || r.note) && (
-          <span className={cx("block whitespace-pre-wrap", withdrawn ? "text-subtle" : "text-muted")}>
-            {recorded}
-            {recorded && r.note && ": "}
-            {r.note && <>&ldquo;{r.note}&rdquo;</>}
-          </span>
-        )}
+        {/* The review's note is in the Reviews block, once (#466 B). */}
+        {recorded && <span className={cx("block", withdrawn ? "text-subtle" : "text-muted")}>{recorded}</span>}
       </span>
       <span className="min-w-0 break-words text-sm">
         <span className={withdrawn ? undefined : "text-foreground"}>{r.display_name}</span>
@@ -207,7 +246,7 @@ function Entry({ r }: { r: RecordRow }) {
 }
 
 /** The paper layout (mockup 235-print): shown only when printing. */
-function PrintedRecord({ title, meta, tracks }: { title: string; meta: string; tracks: RecordTrack[] }) {
+function PrintedRecord({ title, meta, tracks, reviews }: { title: string; meta: string; tracks: RecordTrack[]; reviews: RecordReview[] }) {
   return (
     <div className="hidden text-sm print:block">
       <div className="mb-6 flex items-start justify-between gap-6">
@@ -219,6 +258,18 @@ function PrintedRecord({ title, meta, tracks }: { title: string; meta: string; t
           <PrintedAt />
         </p>
       </div>
+      <section className="mb-6 break-inside-avoid">
+        <h2 className="mb-1 font-semibold">Reviews</h2>
+        {reviews.map((r) => (
+          <div key={r.id} className="border-b border-line py-1.5">
+            <p>
+              <LocalDate iso={r.at} format="dayTime" /> · {r.name}
+              {r.recorder ? `, recorded by ${r.recorder}` : " (guest)"} · {reviewDecided(r)}
+            </p>
+            {r.note && <p className="whitespace-pre-wrap break-words">&ldquo;{r.note}&rdquo;</p>}
+          </div>
+        ))}
+      </section>
       {tracks.map((t) => (
         <section key={t.id} className="mb-6 break-inside-avoid">
           <h2 className="font-semibold">
@@ -257,7 +308,6 @@ function PrintedRecord({ title, meta, tracks }: { title: string; meta: string; t
                           </>
                         )}
                         {recorded && `, ${recorded[0].toLowerCase()}${recorded.slice(1)}`}
-                        {r.note && <>: &ldquo;{r.note}&rdquo;</>}
                       </td>
                       <td className="break-words py-2 pr-3">
                         {r.display_name}

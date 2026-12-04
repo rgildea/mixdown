@@ -6,6 +6,7 @@ import { UploadStatus, checkPickedFile, isBusy } from "@/components/version-uplo
 import { ACCEPT_ATTR } from "@/lib/upload-rules";
 import { DeleteTrackDialog, type DeleteTrackHandle } from "./delete-track";
 import { WithdrawApprovalDialog, type WithdrawApprovalHandle } from "./withdraw-approval";
+import { RenameTrackDialog, type RenameTrackHandle } from "./rename-track";
 import { useOpenManageVersions } from "@/components/manage-versions-context";
 import { useTrackUpload } from "../track-uploads";
 import { UploadIcon } from "@/components/upload-icon";
@@ -20,6 +21,8 @@ export type TrackActionsProps = {
   commentCount: number;
   /** Live approvals of the current version, to withdraw one at the client's request (#178). */
   approvals?: { id: string; name: string }[];
+  /** A single with no heading row (#466): Rename is in its ⋯ menu, since there's no pencil. */
+  rename?: boolean;
 };
 
 /**
@@ -37,6 +40,7 @@ export function useTrackActions({
   versionCount,
   commentCount,
   approvals = [],
+  rename = false,
 }: TrackActionsProps,
   /** "Rename…" in the ⋯ menu (#464): a track sheet row's, which has no pencil. Not a prop: the page passes none. */
   onRename?: () => void,
@@ -51,6 +55,7 @@ export function useTrackActions({
   const pickSeq = useRef(0);
   const deleteRef = useRef<DeleteTrackHandle>(null);
   const withdrawRef = useRef<WithdrawApprovalHandle>(null);
+  const renameRef = useRef<RenameTrackHandle>(null);
   const openManageVersions = useOpenManageVersions();
   // After losing a race for v{n}, the button shows the number "Try again" will get; fresh data catches up with it.
   const next = Math.max(nextVersion, floor);
@@ -76,6 +81,7 @@ export function useTrackActions({
       label={`Actions for ${title}`}
       items={[
         { label: `${label}…`, onSelect: pick, disabled: busy },
+        ...(rename ? [{ label: "Rename track…", onSelect: () => renameRef.current?.open() }] : []),
         ...(onRename ? [{ label: "Rename…", onSelect: onRename }] : []),
         // The dialog sits on the page, outside the player, so a delete that remounts the player keeps it open (#138).
         ...(versionCount > 1 && openManageVersions
@@ -172,6 +178,7 @@ export function useTrackActions({
         }}
       />
       <WithdrawApprovalDialog ref={withdrawRef} title={title} />
+      {rename && <RenameTrackDialog ref={renameRef} trackId={trackId} title={title} />}
       <DeleteTrackDialog
         ref={deleteRef}
         trackId={trackId}

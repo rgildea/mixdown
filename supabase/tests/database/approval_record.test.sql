@@ -1,7 +1,7 @@
 -- The approval record and the withdrawn-approval line (#235). Run: npm run db:test
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(27);
+select plan(28);
 
 select public.invite_user('alice@example.test');
 select public.invite_user('bob@example.test');
@@ -69,6 +69,11 @@ select is((select array_agg(note order by created_at) from public.project_approv
   where display_name = 'D.K.'), array['Bass is muddy', 'Bass is muddy'], 'the overall note shows on each action it was sent with');
 select is((select file_sha256 from public.project_approval_record('70000000-0000-0000-0000-000000000001')
   where display_name = 'J.M.'), repeat('a', 64), 'each action carries the reviewed file''s SHA-256');
+select results_eq(
+  $$ select count(distinct submission_id)::int, count(*)::int from public.project_approval_record('70000000-0000-0000-0000-000000000001')
+     group by display_name order by display_name $$,
+  $$ values (1, 2), (1, 1) $$,
+  'each action names its review (#466): D.K.''s two verdicts share one, J.M.''s recorded review has its own');
 -- Another guest of the same project: every row, but not D.K.'s note to the studio, nor the studio's recorded note.
 reset role;
 insert into auth.users (id, email, aud, role, is_anonymous) values
