@@ -24,6 +24,11 @@ export type MenuItem = {
  * The list is `position: fixed`, placed from the trigger, so a container that clips its overflow (the track sheet's
  * rounded table) can't cut it off, and above the reorder notice (z-40). It opens below, or above when there's no room
  * below, and follows on scroll. It's right-aligned to the trigger, shifted right when that would cross the left edge.
+ *
+ * One item at a time is highlighted (`data-active`, #495), whatever moved there: the pointer or the keys. Hovering an
+ * item focuses it, so the keys carry on from it; leaving the list clears the highlight. Opened with a click, focus still
+ * goes to the first item but nothing is highlighted until the pointer or a key moves. The highlight is the keyboard's
+ * focus indicator too, so items skip the global focus ring (globals.css).
  */
 export function Menu({
   label,
@@ -37,6 +42,8 @@ export function Menu({
   variant?: "ghost" | "secondary";
 }) {
   const [open, setOpen] = useState(false);
+  // The highlighted item's index, or -1 for none.
+  const [active, setActive] = useState(-1);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const itemRefs = useRef<(HTMLElement | null)[]>([]);
@@ -81,19 +88,28 @@ export function Menu({
   }, [open]);
 
   const enabled = items.map((it, i) => (it.disabled ? -1 : i)).filter((i) => i !== -1);
-  const focusItem = (i: number) => itemRefs.current[i]?.focus();
+  const focusItem = (i: number) => {
+    setActive(i);
+    itemRefs.current[i]?.focus();
+  };
   // The divider goes above the first item of the last group: the first marked `divider`, else the first destructive one.
   const marked = items.findIndex((it) => it.divider);
   const dividerAt = marked !== -1 ? marked : items.findIndex((it) => it.danger);
 
-  function openAt(which: "first" | "last") {
+  /** Opens on the first or last item; `highlight` is false when a pointer opened it, so nothing looks picked yet. */
+  function openAt(which: "first" | "last", highlight = true) {
     setOpen(true);
     // After the list renders.
-    requestAnimationFrame(() => focusItem(which === "first" ? enabled[0] : enabled[enabled.length - 1]));
+    requestAnimationFrame(() => {
+      const i = which === "first" ? enabled[0] : enabled[enabled.length - 1];
+      itemRefs.current[i]?.focus();
+      setActive(highlight ? i : -1);
+    });
   }
 
   function close(refocus = true) {
     setOpen(false);
+    setActive(-1);
     if (refocus) triggerRef.current?.focus();
   }
 
@@ -103,8 +119,10 @@ export function Menu({
       e.preventDefault();
       focusItem(enabled[(to + enabled.length) % enabled.length]);
     };
-    if (e.key === "ArrowDown") move(at + 1);
-    else if (e.key === "ArrowUp") move(at - 1);
+    // Nothing highlighted yet (opened with a click, or the pointer left): the first arrow highlights the focused item.
+    const step = active === -1 && at !== -1 ? 0 : 1;
+    if (e.key === "ArrowDown") move(at + step);
+    else if (e.key === "ArrowUp") move(at - step);
     else if (e.key === "Home") move(0);
     else if (e.key === "End") move(enabled.length - 1);
     else if (e.key === "Escape") {
@@ -127,7 +145,8 @@ export function Menu({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
-        onClick={() => (open ? close() : openAt("first"))}
+        // A click from Enter or Space has no pointer press (detail 0): that one opens highlighted, like ArrowDown.
+        onClick={(e) => (open ? close() : openAt("first", e.detail === 0))}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") {
             e.preventDefault();
@@ -158,6 +177,7 @@ export function Menu({
           style={place}
           aria-label={label}
           onKeyDown={onListKeyDown}
+          onPointerLeave={() => setActive(-1)}
           className="fixed z-50 flex min-w-52 flex-col rounded-card bg-surface-raised p-1 shadow-popover ring-1 ring-line-strong"
         >
           {items.map((it, i) => {
@@ -166,7 +186,7 @@ export function Menu({
             };
             const hintId = it.hint ? `${id}-${i}-hint` : undefined;
             const className = cx(
-              "flex cursor-pointer flex-col items-start rounded-control px-2.5 py-1.5 text-left text-sm whitespace-nowrap hover:bg-surface focus:bg-surface focus:outline-none disabled:cursor-default disabled:opacity-50",
+              "flex cursor-pointer flex-col items-start rounded-control px-2.5 py-1.5 text-left text-sm whitespace-nowrap data-active:bg-surface disabled:cursor-default disabled:opacity-50",
               it.danger ? "text-danger" : "text-foreground",
               i === dividerAt && i > 0 && "mt-1 border-t border-line pt-2",
             );
@@ -182,8 +202,13 @@ export function Menu({
             );
             // The hint describes the item rather than naming it: the item's name stays its label.
             const a11y = { role: "menuitem", tabIndex: -1, "aria-label": it.hint ? it.label : undefined, "aria-describedby": hintId };
+            const highlight = {
+              "data-active": active === i || undefined,
+              // Hovering moves the highlight and focus here, so the keys carry on from this item (#495).
+              onPointerMove: active === i ? undefined : () => (it.disabled ? setActive(-1) : focusItem(i)),
+            };
             return it.href !== undefined ? (
-              <Link key={it.label} ref={ref} href={it.href} {...a11y} onClick={() => close(false)} className={className}>
+              <Link key={it.label} ref={ref} href={it.href} {...a11y} {...highlight} onClick={() => close(false)} className={className}>
                 {body}
               </Link>
             ) : (
@@ -192,6 +217,7 @@ export function Menu({
                 ref={ref}
                 type="button"
                 {...a11y}
+                {...highlight}
                 disabled={it.disabled}
                 onClick={() => {
                   // Focus goes back to the trigger first, so a dialog the item opens returns focus there on close.

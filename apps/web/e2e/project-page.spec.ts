@@ -174,14 +174,34 @@ test("an album: select a track in the sheet to hear it and see its comments; upl
   const menuB = sheet(page).getByRole("button", { name: `Actions for ${b}` });
   await menuB.focus();
   await page.keyboard.press("Enter");
+  // One item is highlighted at a time (#495): the focused one, from the keys.
+  const highlighted = page.getByRole("menu").locator("[data-active]");
   await expect(page.getByRole("menuitem", { name: "Upload v2…" })).toBeFocused();
+  await expect(highlighted).toHaveAccessibleName("Upload v2…");
   await page.keyboard.press("ArrowDown");
   await expect(page.getByRole("menuitem", { name: "Rename…" })).toBeFocused(); // #464
   await page.keyboard.press("ArrowDown");
   await expect(page.getByRole("menuitem", { name: "Delete track…" })).toBeFocused();
+  await expect(highlighted).toHaveAccessibleName("Delete track…");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
   await expect(menuB).toBeFocused();
+
+  // Opened with a click, nothing is highlighted though the first item has focus; hovering highlights and focuses one
+  // item only, and leaving the list clears it (#495).
+  await menuB.click();
+  await expect(page.getByRole("menuitem", { name: "Upload v2…" })).toBeFocused();
+  await expect(highlighted).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Rename…" }).hover();
+  await expect(highlighted).toHaveCount(1);
+  await expect(highlighted).toHaveAccessibleName("Rename…");
+  await expect(page.getByRole("menuitem", { name: "Rename…" })).toBeFocused();
+  await page.getByRole("menuitem", { name: "Delete track…" }).hover();
+  await expect(highlighted).toHaveCount(1);
+  await expect(highlighted).toHaveAccessibleName("Delete track…");
+  await page.mouse.move(0, 0);
+  await expect(highlighted).toHaveCount(0);
+  await page.keyboard.press("Escape");
 
   // Delete B from its menu: the page stays on the project, now a single.
   await menuB.click();
