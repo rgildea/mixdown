@@ -1,15 +1,15 @@
 # #190 Mastering stats: the Stats panel, for the studio and clients
 
 - Date: 2026-12-04 (Sprint 11, epic #472; ADR and mockups only, no app code)
-- Status: **waiting for RG** (the decisions below, and the ADR 0010 amendment in the same PR)
+- Status: **approved by RG 2026-12-04**: every recommendation below (ADR 0010 amendment accepted in the same PR)
 - Builds on: #226 option B as approved (Stats button on the details line, the existing `Popover`; meter bridge beside
   the waveform), #310's match panel, and `docs/design-system.md`. Both themes, desktop and phone (390 px).
 
 ## Decisions for RG
 
-| # | Question | Options | Recommendation |
+| # | Question | Options | Decided (RG, 2026-12-04) |
 | --- | --- | --- | --- |
-| 1 | Which figures? | The eight drawn: LUFS-I, LUFS-S max, LRA, true peak, sample peak, PLR, PSR, DR | All eight; file info as its own story |
+| 1 | Which figures? | The eight drawn: LUFS-I, LUFS-S max, LRA, true peak, sample peak, PLR, PSR, DR | All eight; file info is #505 |
 | 2 | Which DR? | **TT DR** (the DR meters' integer, `DR8`); crest factor; leave DR out | **TT DR** |
 | 3 | Versions uploaded before this | **A** no backfill, sample peak stands in for the match rule; **B** no stand-in (matching off on those tracks); **C** backfill in this story | **A** (prod is wiped before the beta; #166 keeps the backfill) |
 | 4 | Do clients see the #191 live meter? | Yes, like the stats; no, studio only | **Yes** |
