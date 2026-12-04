@@ -324,6 +324,16 @@ export class TruePeakMeter {
     }
   }
 
+  /**
+   * The live meter's read (#191): the largest |value| since the last take, linear, then starts over. The history is
+   * kept, so a peak between two reads is still found.
+   */
+  take(): number {
+    const best = this.best;
+    this.best = 0;
+    return best;
+  }
+
   /** The true peak in dBTP, stored form (−120…+30, 0.1 steps); −120 for silence. */
   finish(): number {
     if (!this.finished) {
