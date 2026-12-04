@@ -1,7 +1,7 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
-import { Button, Card, ErrorText, Input, Switch } from "@/components/ui";
+import { useId, useRef, useState, useTransition } from "react";
+import { Button, ErrorText, Input, Switch } from "@/components/ui";
 import { CLIENT_MESSAGE_MAX } from "@/lib/link-rules";
 import { LocalDate } from "@/components/local-date";
 import { createShareLink, removeVersionEmail, revokeShareLink, saveClientMessage, setClientsCanComment } from "./share-actions";
@@ -12,7 +12,9 @@ export type VersionEmailRow = { userId: string; email: string; since: string };
 // The project's one share link (#20): it covers every track, including ones added later. Its settings (#230, mockup A)
 // sit under a line once the link exists: the message to the client and the Comments switch. Each link has its own: a
 // new link starts with no message and comments on.
-export function SharePanel({
+// Since #462/#463 (design audit #398, change #2 A) it's a Share button in the page header, with a green dot while a link
+// is live (its name says so too), opening all of it in a dialog (a bottom sheet under 640 px). Esc or Done closes it.
+export function ShareButton({
   projectId,
   projectTitle,
   url,
@@ -31,9 +33,18 @@ export function SharePanel({
   message: string | null;
   clientsCanComment: boolean;
 }) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const live = Boolean(url && linkId);
+
+  function open() {
+    setError(null);
+    setCopied(false);
+    dialogRef.current?.showModal();
+  }
 
   const run = (action: () => Promise<{ ok: boolean; error?: string }>) =>
     start(async () => {
@@ -58,51 +69,70 @@ export function SharePanel({
   }
 
   return (
-    <Card aria-label="Share with client">
-      <div>
-        <h2 className="text-heading font-semibold">Share with your client</h2>
-        <p className="text-sm text-subtle">
-          One link for every track in {projectTitle}, including tracks you add later. Anyone with it can listen and
-          leave comments without an account. Revoking it cuts off every track (audio already open can keep playing for
-          up to an hour).
-        </p>
-      </div>
+    <>
+      <Button onClick={open} aria-label={live ? "Share, link on" : "Share"} aria-haspopup="dialog">
+        {live && <span aria-hidden="true" className="size-2 rounded-full bg-success" data-testid="share-dot" />}
+        Share
+      </Button>
+      <dialog
+        ref={dialogRef}
+        aria-labelledby={titleId}
+        className="m-auto w-[560px] max-w-[calc(100%-2rem)] rounded-card border border-line-strong bg-surface-raised p-5 text-foreground shadow-popover backdrop:bg-scrim max-sm:mb-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none"
+      >
+        <div className="flex flex-col gap-3">
+          <div>
+            <h2 id={titleId} className="text-heading font-semibold">
+              Share with your client
+            </h2>
+            <p className="text-sm text-subtle">
+              One link for every track in {projectTitle}, including tracks you add later. Anyone with it can listen and
+              leave comments without an account. Revoking it cuts off every track (audio already open can keep playing
+              for up to an hour).
+            </p>
+          </div>
 
-      {url && linkId ? (
-        <>
-          <Input
-            readOnly
-            value={url}
-            aria-label="Share link"
-            onFocus={(e) => e.currentTarget.select()}
-            className="w-full font-mono text-sm"
-          />
-          <div className="flex items-center gap-3">
-            <Button onClick={copy}>{copied ? "Copied" : "Copy link"}</Button>
-            <Button
-              variant="danger-link"
-              disabled={pending}
-              onClick={() => {
-                if (confirm("Revoke this link? It stops working right away for every track; audio someone already has open can keep playing for up to an hour. This can't be undone.")) {
-                  run(() => revokeShareLink(projectId, linkId));
-                }
-              }}
-            >
-              Revoke
+          {url && linkId ? (
+            <>
+              <Input
+                readOnly
+                value={url}
+                aria-label="Share link"
+                onFocus={(e) => e.currentTarget.select()}
+                className="w-full font-mono text-sm"
+              />
+              <div className="flex items-center gap-3">
+                <Button onClick={copy}>{copied ? "Copied" : "Copy link"}</Button>
+                <Button
+                  variant="danger-link"
+                  disabled={pending}
+                  onClick={() => {
+                    if (confirm("Revoke this link? It stops working right away for every track; audio someone already has open can keep playing for up to an hour. This can't be undone.")) {
+                      run(() => revokeShareLink(projectId, linkId));
+                    }
+                  }}
+                >
+                  Revoke
+                </Button>
+              </div>
+              <VersionEmails projectId={projectId} rows={versionEmails} />
+              {/* Keyed by the link: a new link starts from its own (empty) settings, not the old link's draft. */}
+              <LinkSettings key={linkId} projectId={projectId} linkId={linkId} message={message} clientsCanComment={clientsCanComment} />
+            </>
+          ) : (
+            <Button variant="primary" disabled={pending} onClick={() => run(() => createShareLink(projectId))} className="w-fit">
+              {pending ? "Creating…" : "Create share link"}
+            </Button>
+          )}
+
+          {error && <ErrorText>{error}</ErrorText>}
+          <div className="flex justify-end">
+            <Button onClick={() => dialogRef.current?.close()} className="max-sm:w-full">
+              Done
             </Button>
           </div>
-          <VersionEmails projectId={projectId} rows={versionEmails} />
-          {/* Keyed by the link: a new link starts from its own (empty) settings, not the old link's draft. */}
-          <LinkSettings key={linkId} projectId={projectId} linkId={linkId} message={message} clientsCanComment={clientsCanComment} />
-        </>
-      ) : (
-        <Button variant="primary" disabled={pending} onClick={() => run(() => createShareLink(projectId))} className="w-fit">
-          {pending ? "Creating…" : "Create share link"}
-        </Button>
-      )}
-
-      {error && <ErrorText>{error}</ErrorText>}
-    </Card>
+        </div>
+      </dialog>
+    </>
   );
 }
 
@@ -113,7 +143,7 @@ function VersionEmails({ projectId, rows }: { projectId: string; rows: VersionEm
   const [error, setError] = useState<string | null>(null);
   return (
     <>
-      <div className="-mx-4 mt-1 border-t border-line" />
+      <div className="-mx-5 mt-1 border-t border-line" />
       <section aria-label="New-version emails" className="flex flex-col gap-2">
         <div>
           <h3 className="text-sm font-medium">New-version emails</h3>
@@ -220,7 +250,7 @@ function LinkSettings({
 
   return (
     <>
-      <div className="-mx-4 mt-1 border-t border-line" />
+      <div className="-mx-5 mt-1 border-t border-line" />
       <div className="flex flex-col gap-1">
         <label htmlFor={ids.message} className="text-sm font-medium">
           Message to your client <span className="font-normal text-subtle">(optional)</span>

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
-import { clientPage } from "./share";
+import { clientPage, openShare, closeShare } from "./share";
 import { adminCreateTrack, adminSql, decodeSession, publicAuth } from "./tamper";
 import { DEV2 } from "./users";
 
@@ -31,9 +31,10 @@ test("the owner names the studio, and clients see it on the link and the review 
 
     const track = await adminCreateTrack(DEV2, title);
     await page.goto(`/projects/${track.project_id}`);
-    const panel = page.getByRole("region", { name: "Share with client" });
+    const panel = await openShare(page);
     await panel.getByRole("button", { name: "Create share link" }).click();
     const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
+    await closeShare(page);
 
     // The landing page names the studio, never the project (decided on #80).
     const { ctx, page: client } = await clientPage(browser);

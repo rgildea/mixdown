@@ -292,15 +292,19 @@ Where a control goes is decided by how often it's used, not by when it was added
   the title (link to the project page, singles too), artist, track count and last updated. Headers are mono caps
   `text-xs` `subtle` on a `line` rule; numbers and dates in mono. Empty: "No projects yet".
 - **Project** (`/projects/[id]`): back "← Projects", the title, a meta line `artist · N tracks · N of M approved`, then
-  `Client: …` with the `StudioOnly` mark (lock + "Studio only", `text-xs subtle`); on the right a primary "Add track"
-  and the project's ⋯ `Menu` (`secondary` trigger, "Project actions", #462): Edit details…, Approval record (once the
+  `Client: …` with the `StudioOnly` mark (lock + "Studio only", `text-xs subtle`); on the right a secondary **Share**
+  (a `success` dot while a link is live, named "Share, link on", #463), a primary "Add track" and the project's ⋯ `Menu` (`secondary` trigger, "Project actions", #462): Edit details…, Approval record (once the
   project has a review), Record client review… (hint "A review the client sent by email or call"; once a track has a
   mix), a divider, Archive project… (until archived: Unarchive is on the archived banner) and Delete project… in danger
   text. Each opens a modal `<dialog>` (bottom sheet under 640px): **Edit details** (Title, Artist (shown to clients),
   Client (studio only), primary Save, Esc cancels), the recorded review, **Archive** (the confirm dialog's layout,
   "Archive {title}?", one muted line, secondary Cancel and Archive) and **Delete** (the confirm dialog, with track,
   version, comment and link counts, the title typed). Then the selected track's player, the track sheet (an album) or a
-  dashed empty state "No tracks yet", and the share panel.
+  dashed empty state "No tracks yet".
+  **Share** opens a modal `<dialog>` (bottom sheet under 640px) with the whole share card: "Share with your client" and
+  its line, then the link (read-only mono `Input`), secondary Copy link, `danger-link` Revoke, new-version emails, the
+  message to the client and the Comments switch, each part under a `line` rule, and a secondary Done. With no link yet
+  it shows a primary "Create share link". Esc or Done closes it.
 - **New project**: `Field`s for Title, Artist and Client (studio only), an optional "First track" drop zone (with a file,
   it's a single: the track takes the project's title and the form goes on to its song page), one primary
   "Create project".

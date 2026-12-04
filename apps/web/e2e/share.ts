@@ -19,29 +19,47 @@ export function wav(seconds: number): Buffer {
   return b;
 }
 
+/** The project page's Share dialog (#463), opened from the header's Share button if it isn't open already. */
+export async function openShare(page: Page) {
+  const dialog = page.getByRole("dialog", { name: "Share with your client" });
+  if (!(await dialog.isVisible())) await page.getByRole("button", { name: /^Share(, link on)?$/ }).click();
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+/** Closes the Share dialog with Done. */
+export async function closeShare(page: Page) {
+  const dialog = page.getByRole("dialog", { name: "Share with your client" });
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(dialog).toBeHidden();
+}
+
 /**
  * On a project page (a track selected or not): create the project's share link (#20: links belong to projects), and
- * stay on that page. Returns the project page's URL (no track selected) and id, and the share path.
+ * stay on that page, the Share dialog closed. Returns the project page's URL (no track selected) and id, and the share path.
  */
 export async function createProjectLink(page: Page) {
   const here = page.url();
   const projectUrl = new URL(here).origin + new URL(here).pathname;
   expect(projectUrl).toMatch(PROJECT_URL);
-  const panel = page.getByRole("region", { name: "Share with client" });
+  const panel = await openShare(page);
   await panel.getByRole("button", { name: "Create share link" }).click();
   const field = panel.getByLabel("Share link");
   await expect(field).toHaveValue(/\/s\//);
   const sharePath = new URL(await field.inputValue()).pathname;
+  await closeShare(page);
+  await expect(page.getByRole("button", { name: "Share, link on" })).toBeVisible();
   return { projectUrl, projectId: projectUrl.split("/").pop()!, sharePath };
 }
 
 /** Opens the project page and revokes its share link (accepting the confirm). */
 export async function revokeProjectLink(page: Page, projectUrl: string) {
   await page.goto(projectUrl);
-  const panel = page.getByRole("region", { name: "Share with client" });
+  const panel = await openShare(page);
   page.once("dialog", (d) => d.accept());
   await panel.getByRole("button", { name: "Revoke" }).click();
   await expect(panel.getByRole("button", { name: "Create share link" })).toBeVisible();
+  await closeShare(page);
 }
 
 /**

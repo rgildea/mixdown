@@ -40,9 +40,9 @@ test("the engineer archives a project: it leaves the list, the client's link sti
   await expect(page.getByRole("menuitem", { name: "Delete project…" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Archive project…" })).toHaveCount(0);
   await page.keyboard.press("Escape");
-  // The page still works in full: the player and the share panel are there.
+  // The page still works in full: the player and the Share button are there.
   await expect(page.getByRole("region", { name: "Mix" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Share with client" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Share, link on" })).toBeVisible();
 
   // It leaves the Projects list for Archived (n).
   await page.goto("/projects");

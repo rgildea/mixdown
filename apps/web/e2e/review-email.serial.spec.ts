@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
-import { clientPage, wav } from "./share";
+import { clientPage, wav, openShare, closeShare } from "./share";
 import { newProject, projectMenu, TRACK_URL } from "./projects";
 import { adminSql } from "./tamper";
 import { DEV } from "./users";
@@ -41,9 +41,10 @@ test("a client's review emails the studio; the review that approves the last tra
   await addTrack(page, projectPath, a);
   await addTrack(page, projectPath, b);
   await page.goto(projectPath);
-  const panel = page.getByRole("region", { name: "Share with client" });
+  const panel = await openShare(page);
   await panel.getByRole("button", { name: "Create share link" }).click();
   const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
+  await closeShare(page);
 
   // Nothing else in the outbox may go out in this test (rows from earlier tests and runs).
   adminSql(`update private.email_outbox set sent_at = now(), last_error = 'e2e' where sent_at is null;
