@@ -70,8 +70,8 @@ test("uninvited emails see the same message and get no email", async ({ page }) 
   await page.goto("/login");
   await page.getByLabel("Email").fill(stranger);
   await page.getByRole("button", { name: "Send magic link" }).click();
+  // The form answers only once Supabase has (or hasn't) sent the email, and Mailpit stores it as it arrives: no wait (#447).
   await expect(page.getByRole("status")).toContainText(stranger);
-  await page.waitForTimeout(1500);
   expect(await messagesTo(stranger)).toHaveLength(0);
 });
 

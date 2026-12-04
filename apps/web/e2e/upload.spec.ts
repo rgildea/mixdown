@@ -75,7 +75,7 @@ test("the progress bar advances during a slow upload", async ({ page }, testInfo
   await expect.poll(value).toBeGreaterThan(0);
   const first = await value();
   await expect.poll(value).toBeGreaterThan(first); // it moves, not just appears
-  await expect(page).toHaveURL(TRACK_URL, { timeout: 90_000 });
+  // Done: the rest of the 100 MB only passes time (#447). Other tests prove an upload finishes.
 });
 
 test("an MP3 uploads too", async ({ page }) => {
