@@ -320,6 +320,10 @@ so they fail fast.
   (Actions → the run → Artifacts; a flaky run also gets a "Flaky E2E" warning). Open it with
   `npx playwright show-report <folder>`. A failed attempt saves a screenshot of the page; the retry records a trace
   (#421).
+- Every run with E2E, green or not, also uploads Playwright's JSON results (per-test times) as the
+  `e2e-results-<attempt>` artifact, kept 14 days. `python3 docs/specs/441-ci-timings/scripts/results-timings.py
+  <results.json>...` prints each project's wall time (`serial` included), the slowest files and tests, and the median
+  over several runs: the before/after numbers a Leaner CI PR quotes (#499).
 - E2E runs against the production build from the step before (`next start`; `next dev` compiles each route on its
   first visit, which made E2E about twice as slow). Locally it's still `next dev`; `E2E_SERVER=start` after
   `npm run build` runs it the CI way (the workflow sets it on the E2E step; `CI` alone doesn't switch). The env file is copied before the build, since `NEXT_PUBLIC_*` is inlined then.

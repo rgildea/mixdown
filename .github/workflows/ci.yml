@@ -319,6 +319,18 @@ jobs:
             apps/web/test-results/
           retention-days: 14
 
+      # Per-test times from every E2E run, green ones included: a failed chromium test skips the serial project, so only
+      # those measure it (#499). The JSON results alone, a few hundred kB zipped. Read with
+      # docs/specs/441-ci-timings/scripts/results-timings.py.
+      - name: Upload E2E results
+        if: ${{ !cancelled() && steps.changes.outputs.e2e == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results-${{ github.run_attempt }}
+          path: apps/web/test-results/results.json
+          if-no-files-found: ignore
+          retention-days: 14
+
       # Last step, so it's only reached when everything above passed, and only when everything ran, or a full run
       # already covered this code (a docs-only or no-app run tested less). On a PR this marks the merge commit's files
       # as tested; when that PR is merged without main moving, main has the same files and its run skips. tested-base
