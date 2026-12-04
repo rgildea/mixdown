@@ -52,8 +52,8 @@ apply to production on merge, so the story says so (`radius:migration`), and so 
 
 ## 5. Parallelise by area, not by person
 Stories run in separate threads at once when they touch different areas (`docs/architecture.md`). Spikes and mockups
-run "alongside, no app code", so they never conflict with the build. Dependencies set the order; Ryan's milestone
-page holds it.
+run "alongside, no app code", so they never conflict with the build. Dependencies set the order; the sprint epic's
+sub-issues hold it (Ryan drags to reorder).
 
 ## 6. Rules live in the database, and tests prove the server enforces them
 The UI is not a security boundary: anyone can call the API with the public key. Rules that must always hold live in
