@@ -29,8 +29,7 @@ know: read `node_modules/next/dist/docs/` before an API you're unsure of). Comma
 - **Never run the full E2E suite (or any run over a few minutes) in your own container** (#484): it blocks you from
   Ryan's messages and PR reviews. Push and let CI on GitHub run it; locally run only the few specs you changed, if
   quick. Between steps, check for messages and review comments and answer Ryan before going on.
-- The PR that finishes a story says `Closes #N` for that story, so merging closes it (a spike's PR finishes the
-  spike). Closing keywords (`close`, `fix`, `resolve` and their forms) before `#N` close that issue on merge, even
+- The PR that finishes an issue (story, spike, bug or chore) says `Closes #N` for it, so merging closes it. Closing keywords (`close`, `fix`, `resolve` and their forms) before `#N` close that issue on merge, even
   negated ("doesn't close #226" closed it, PR #477), so never put any other issue's number next to one: write
   `Refs #N` or `Part of #N` (mockups, ADRs, partial work, issues kept open on purpose). This covers PR bodies, titles
   and commit messages.
