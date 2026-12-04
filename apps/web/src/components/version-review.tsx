@@ -12,7 +12,8 @@ import { clipNote, playbackLabel } from "@/lib/playback-label-rules";
 import { playbackMessage } from "@/lib/playback-problem-rules";
 import { escapeHtml } from "@/lib/deck-rules";
 import { formatDuration } from "@/lib/waveform-rules";
-import { formatGainDb, formatLoudnessStats, unmeasuredNote, type Match } from "@/lib/loudness-rules";
+import { formatGainDb, loudnessStatRows, unmeasuredNote, type Match } from "@/lib/loudness-rules";
+import { showsFileName, splitFileName } from "@/lib/version-rules";
 import { LoudnessMatchPanel } from "@/components/loudness-match-panel";
 import { useLoudnessMatch } from "@/components/use-loudness-match";
 import { CommentList } from "@/components/comment-list";
@@ -240,6 +241,8 @@ export function VersionReview({
   // What's playing (#227): the picked version's tag, beside its version line, and the studio's clip note.
   const playing = playbackLabel(version);
   const clipped = clipNote(version);
+  // The file name, studio only (the client's page has none), when the version's name doesn't say it already (#405).
+  const showFile = showsFileName(version.original_filename, version.name, version.version_number);
   // The server's comments: each change is a Server Action that refreshes the page (ADR 0022), so new props bring it.
   const byVersion = useMemo(
     () => Object.fromEntries(Object.entries(initial).map(([id, cs]) => [id, cs.toSorted(byTimeline)])),
@@ -459,79 +462,44 @@ export function VersionReview({
                 )}
               </div>
             );
-  // Download on a phone for a track with one version (#92, mockup 92-phone): its details row holds the name, so it ends
-  // the transport row, which has no Match then. A track with several versions keeps it in the details row.
-  const phoneDownload = versions.length === 1 && (
-    <Button size="sm" onClick={download} disabled={downloading} className="sm:hidden" data-testid="download-phone">
-      <DownloadIcon />
-      Download
-    </Button>
-  );
-
   return (
     <>
       <Card aria-label="Mix" data-version-id={version.id}>
         <MediaSession audio={audio} playing={isPlaying} durationMs={version.duration_ms} {...nowPlaying} tracks={tracks} />
-        {(versions.length > 1 || actions) && (
-          // Picker, then a single's Upload and ⋯ (#246). On a phone the picker spans the row and Upload is in the ⋯ menu
-          // (mockup 105-b), so they share one line whatever the version's name.
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-            {versions.length > 1 && (
-              <div className="min-w-0 max-sm:flex-1">
-                <VersionSwitcher
-                  versions={versions}
-                  value={version.id}
-                  currentId={currentVersionId}
-                  onChange={switchTo}
-                  onManage={canSetCurrent && openManageVersions ? () => openManageVersions(trackId) : undefined}
-                />
-              </div>
-            )}
-            {actions}
-          </div>
-        )}
-        {/* Always the height of the Make current button (#311), so switching between the current version and an
-            older one doesn't move the player. */}
-        <div className="flex min-h-control items-center justify-between gap-4">
-          {/* On a phone the picker names the version already (mockup 105-b): its name shows once. */}
-          <p className={cx("min-w-0 truncate", versions.length > 1 && "max-sm:hidden")}>
-            <span className="font-medium">{version.name}</span>
-            {version.original_filename && <span className="ml-2 font-mono text-xs text-faint">{version.original_filename}</span>}
-          </p>
-          <div className={cx("flex shrink-0 items-center gap-4", versions.length > 1 && "max-sm:flex-1 max-sm:justify-between")}>
-            <div className="flex items-center gap-2.5">
-              <p className="text-sm text-subtle">
-                v{version.version_number}
-                {version.duration_ms !== null && ` · ${formatDuration(version.duration_ms)}`}
-                {/* A phone keeps the room for the name and the tag (mockup 227-a-phone). */}
-                <span className="max-sm:hidden"> · {formatBytes(version.size_bytes)}</span>
-              </p>
-              {playing && (
-                <Tooltip
-                  title={playing.title}
-                  text={playing.text}
-                  data-testid="playback-tag"
-                  // Lossless and 24-bit preview in the stronger text; a codec stays quiet (#227 A).
-                  className={tagClasses("neutral", playing.strong ? "text-foreground" : "text-subtle ring-line")}
-                >
-                  {playing.tag}
-                </Tooltip>
-              )}
+        {/* The head (#226 B, #405): the version once, in the picker or, with one version, as this label, so there's no
+            blank row; then Download (or Make current, or the client's way to the current version) and a single's Upload
+            and ⋯ (#246). Always the height of a button (#311), so switching versions doesn't move the player. */}
+        <div className="flex min-h-control flex-wrap items-center gap-x-2 gap-y-3">
+          {versions.length > 1 ? (
+            <div className="mr-auto min-w-0 max-sm:flex-1">
+              <VersionSwitcher
+                versions={versions}
+                value={version.id}
+                currentId={currentVersionId}
+                onChange={switchTo}
+                onManage={canSetCurrent && openManageVersions ? () => openManageVersions(trackId) : undefined}
+              />
             </div>
-            {/* Download (#92 A): the original of the current version, after the file's details. On an older version a
-                client gets a line that switches to the current one instead; the studio has Make current there. On a
-                phone a track with one version has it at the end of the transport row (mockup 92-phone), but one with
-                several keeps it here: Match fills that row (#105), and the picker leaves this one room. */}
+          ) : (
+            <p className="mr-auto flex min-w-0 flex-1 items-baseline gap-2" data-testid="version-label">
+              <span className="font-mono text-sm font-medium text-accent-text">v{version.version_number}</span>
+              <span className="truncate font-medium">{version.name}</span>
+            </p>
+          )}
+          <div className="flex shrink-0 items-center gap-2">
+            {/* Download (#92 A): the original of the current version. An icon button on a phone (mockup 226-B), named
+                "Download" all the same. On an older version a client gets a line that switches to the current one
+                instead; the studio has Make current there. */}
             {version.id === currentVersionId ? (
               <Button
                 size="sm"
                 onClick={download}
                 disabled={downloading}
-                className={cx(versions.length === 1 && "max-sm:hidden")}
+                className="max-sm:w-control max-sm:px-0"
                 data-testid="download"
               >
                 <DownloadIcon />
-                Download
+                <span className="max-sm:sr-only">Download</span>
               </Button>
             ) : (
               !canSetCurrent &&
@@ -551,22 +519,54 @@ export function VersionReview({
             )}
             {canSetCurrent && version.id !== currentVersionId && (
               <Button size="sm" onClick={makeCurrent} disabled={settingCurrent}>
-                {/* The version number is beside it already: a phone keeps the room for the name. No aria-label, so the
-                    name is what's shown ("Make current" on a phone; WCAG 2.5.3 Label in Name). */}
+                {/* The version number is in the picker: a phone keeps the room for it. No aria-label, so the name is
+                    what's shown ("Make current" on a phone; WCAG 2.5.3 Label in Name). */}
                 <span>
                   Make <span className="max-sm:hidden">v{version.version_number} </span>current
                 </span>
               </Button>
             )}
           </div>
+          {actions}
         </div>
-        {/* Studio only (#114): what loudness-matched playback (#91) will level to. Its own line, so the file name
-            keeps its room on a phone. */}
-        {canSetCurrent && (
-          <p className="-mt-2 font-mono text-xs text-subtle" data-testid="loudness-stats">
-            {formatLoudnessStats(version.integrated_lufs ?? null, version.sample_peak_dbfs ?? null)}
-          </p>
-        )}
+        {/* One details line (#405): the file name (studio only, and only when the version's name isn't it already), the
+            length, the size and the what's-playing tag (#227), then the studio's Stats (#226 B). On a phone the file name
+            has a line of its own, cut in the middle when it's long, so its end and extension stay. */}
+        <div className="-mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-subtle" data-testid="version-details">
+          {showFile && <FileName name={version.original_filename!} />}
+          {showFile && <Dot className="max-sm:hidden" />}
+          {version.duration_ms !== null && (
+            <>
+              <span>{formatDuration(version.duration_ms)}</span>
+              <Dot />
+            </>
+          )}
+          <span>{formatBytes(version.size_bytes)}</span>
+          {playing && (
+            <Tooltip
+              title={playing.title}
+              text={playing.text}
+              data-testid="playback-tag"
+              // Lossless and 24-bit preview in the stronger text; a codec stays quiet (#227 A).
+              className={tagClasses("neutral", playing.strong ? "text-foreground" : "text-subtle ring-line")}
+            >
+              {playing.tag}
+            </Tooltip>
+          )}
+          {/* Studio only (#114): the version's numbers, which loudness-matched playback (#91) levels by. #190 adds the
+              rest of the mastering stats here. */}
+          {canSetCurrent && (
+            <Popover
+              label="This version's stats"
+              data-testid="version-stats"
+              triggerClassName="inline-flex h-6 items-center rounded-control bg-surface px-2 text-xs font-medium text-foreground ring-1 ring-line-strong ring-inset hover:bg-surface-raised aria-expanded:ring-line-active"
+              panelClassName="w-[18.75rem] p-3"
+              trigger="Stats"
+            >
+              <VersionStats lufs={version.integrated_lufs ?? null} peak={version.sample_peak_dbfs ?? null} />
+            </Popover>
+          )}
+        </div>
         {/* Studio only (#227): a 24-bit preview that clipped. The client sees the tag, never this. */}
         {canSetCurrent && clipped && (
           <p className="border-l-2 border-line-strong pl-2.5 text-sm text-subtle" data-testid="clip-note">
@@ -593,12 +593,7 @@ export function VersionReview({
               durationMs={version.duration_ms}
               label={`v${version.version_number}, ${version.name}`}
               tracks={tracks}
-              trailing={
-                <>
-                  {matchControl}
-                  {phoneDownload}
-                </>
-              }
+              trailing={matchControl}
               failed={message !== null}
             />
           }
@@ -768,6 +763,59 @@ export function VersionReview({
         onDeleted={removeComment}
       />
     </>
+  );
+}
+
+/** The separator between the details line's parts. */
+function Dot({ className }: { className?: string }) {
+  return (
+    <span aria-hidden="true" className={className}>
+      ·
+    </span>
+  );
+}
+
+/**
+ * A file name in the details line (#405), in mono. When the line is too narrow its start is cut with an ellipsis, so its
+ * last characters (what tells two mixes apart, and the extension) always show. The whole name is its tooltip; a screen
+ * reader reads it whole.
+ */
+function FileName({ name }: { name: string }) {
+  const { start, end } = splitFileName(name);
+  return (
+    <span className="flex min-w-0 font-mono text-xs max-sm:basis-full" title={name} data-testid="version-file">
+      {start && <span className="truncate">{start}</span>}
+      <span className="shrink-0 whitespace-pre">{end}</span>
+    </span>
+  );
+}
+
+/** The Stats panel (#226 B): the version's numbers, measured at upload. #190 adds rows. */
+function VersionStats({ lufs, peak }: { lufs: number | null; peak: number | null }) {
+  const rows = loudnessStatRows(lufs, peak);
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="text-sm font-semibold">This version</h3>
+      {rows ? (
+        <table className="w-full border-collapse text-xs text-subtle" data-testid="loudness-stats">
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.label} className="border-t border-line">
+                <th scope="row" className="py-1 text-left font-normal">
+                  {r.label}
+                </th>
+                <td className="py-1 pl-3 text-right font-mono text-sm whitespace-nowrap text-foreground">{r.value}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="text-sm text-subtle" data-testid="loudness-stats">
+          Not measured
+        </p>
+      )}
+      {rows && <p className="text-xs text-subtle">Measured at upload, from the file you uploaded.</p>}
+    </div>
   );
 }
 

@@ -85,10 +85,14 @@ test("a client's album on a phone: one-row transport, tap to play and seek, Next
   expect(await height(client.getByTestId("next-track"))).toBe(36);
   expect(await height(client.getByTestId("match-loudness"))).toBe(36);
   expect(await height(client.getByTestId("match-readout"))).toBe(36);
-  // Download (#92): with two versions, after the details (Match fills the transport row), and finger-sized.
-  await expect(version(client).getByTestId("download")).toBeVisible();
-  await expect(version(client).getByTestId("download-phone")).toHaveCount(0);
-  expect(await height(version(client).getByTestId("download"))).toBe(36);
+  // Download (#92): an icon button on the head row, beside the picker (#226 B), finger-sized, still named Download.
+  const download = version(client).getByTestId("download");
+  await expect(download).toBeVisible();
+  await expect(download).toHaveAccessibleName("Download");
+  expect(await download.boundingBox()).toMatchObject({ width: 36, height: 36 });
+  const picker = (await version(client).getByRole("button", { name: /^Mix version/ }).boundingBox())!;
+  const dl = (await download.boundingBox())!;
+  expect(Math.abs(picker.y + picker.height / 2 - (dl.y + dl.height / 2))).toBeLessThan(2);
   expect(await height(client.getByLabel("Comment", { exact: true }))).toBeGreaterThanOrEqual(32);
   for (const b of await client.getByRole("group", { name: /^Your review of / }).getByRole("button").all()) {
     expect(await height(b)).toBeGreaterThanOrEqual(32);
@@ -109,11 +113,11 @@ test("a client's album on a phone: one-row transport, tap to play and seek, Next
   await expect.poll(async () => (await audioState(client)).paused, { timeout: 10_000 }).toBe(false);
   await expect(client.getByRole("button", { name: "Next track" })).toBeDisabled(); // the last track
   await expect(client.getByTestId("prev-track")).toHaveAccessibleName(`Previous track: Headlights ${stamp}`);
-  // One version: Download ends the transport row, beside Play (mockup 92-phone), and the details one is hidden.
-  const phoneDownload = (await version(client).getByTestId("download-phone").boundingBox())!;
-  const play = (await playButton(client).boundingBox())!;
-  expect(Math.abs(play.y + play.height / 2 - (phoneDownload.y + phoneDownload.height / 2))).toBeLessThan(2);
-  await expect(version(client).getByTestId("download")).toBeHidden();
+  // One version (#405): no picker, so the head's label names it once, with Download beside it; no blank row.
+  const label = (await version(client).getByTestId("version-label").boundingBox())!;
+  const oneDownload = (await version(client).getByTestId("download").boundingBox())!;
+  expect(Math.abs(label.y + label.height / 2 - (oneDownload.y + oneDownload.height / 2))).toBeLessThan(2);
+  await expect(version(client).getByTestId("version-label")).toContainText("v1");
   await expectFits(client);
 
   // The lock screen's names (Media Session): track, artist, project.

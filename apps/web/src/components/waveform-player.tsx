@@ -326,11 +326,12 @@ export function WaveformPlayer({
         </div>
       )}
       {/* No waveform (the browser couldn't scan the file at upload): an empty well the same height as the rail and
-          waveform, so switching to or from this version doesn't move the player (#311). */}
+          waveform, so switching to or from this version doesn't move the player (#311). `isolate`, like the waveform's
+          well: its message and slider layer inside it, so the version picker's menu (z-20) covers them. */}
       {!hasWaveform && (
         <div
           data-testid="waveform-missing"
-          className="relative mt-5 box-content flex h-20 items-center justify-center rounded-control bg-surface-sunken py-2 text-sm text-subtle"
+          className="relative isolate mt-5 box-content flex h-20 items-center justify-center rounded-control bg-surface-sunken py-2 text-sm text-subtle"
         >
           {problem ? <ProblemMessage problem={problem} /> : "No waveform for this version"}
           {/* The seek slider over the well, beside its text rather than around it (a slider's content is hidden from

@@ -1,7 +1,7 @@
 // Loudness for the waveform (#65, ADR 0010 loudness amendment): the K-weighted meter the upload scanner
 // runs, and the bar heights the player draws from what it stored.
 import { expect, test } from "@playwright/test";
-import { barHeights, dbToGain, formatGainDb, formatLevel, formatLoudnessStats, LoudnessMeter, matchGains, roundLoudness, toPeakDbfs, unmeasuredNote } from "../src/lib/loudness-rules";
+import { barHeights, dbToGain, formatGainDb, formatLevel, loudnessStatRows, LoudnessMeter, matchGains, roundLoudness, toPeakDbfs, unmeasuredNote } from "../src/lib/loudness-rules";
 
 /** Interleaved stereo (or mono) sine at `dbfs`, `seconds` long. */
 function sine(sampleRate: number, seconds: number, dbfs: number, channels = 2, hz = 1000): Float32Array {
@@ -79,12 +79,21 @@ test("toPeakDbfs: a known sample peak is exact to 0.1 dB, clamped to −120…+2
   expect(toPeakDbfs(Infinity)).toBe(24);
 });
 
-test("formatLoudnessStats: mono-friendly numbers with real minus signs, and the older-version and silence cases", () => {
-  expect(formatLoudnessStats(-9.4, -0.3)).toBe("−9.4 LUFS · −0.3 dBFS");
-  expect(formatLoudnessStats(-14, 0)).toBe("−14.0 LUFS · 0.0 dBFS");
-  expect(formatLoudnessStats(null, -120)).toBe("Silent · −120.0 dBFS");
-  expect(formatLoudnessStats(null, null)).toBe("Not measured");
-  expect(formatLoudnessStats(-9.4, null)).toBe("Not measured");
+test("loudnessStatRows: real minus signs, a silent version, and no rows when it wasn't measured", () => {
+  expect(loudnessStatRows(-9.4, -0.3)).toEqual([
+    { label: "LUFS-I", value: "−9.4" },
+    { label: "Sample peak", value: "−0.3 dBFS" },
+  ]);
+  expect(loudnessStatRows(-14, 0)).toEqual([
+    { label: "LUFS-I", value: "−14.0" },
+    { label: "Sample peak", value: "0.0 dBFS" },
+  ]);
+  expect(loudnessStatRows(null, -120)).toEqual([
+    { label: "LUFS-I", value: "Silent" },
+    { label: "Sample peak", value: "−120.0 dBFS" },
+  ]);
+  expect(loudnessStatRows(null, null)).toBeNull();
+  expect(loudnessStatRows(-9.4, null)).toBeNull();
 });
 
 test("mono counts one channel, so the same sine reads 3 LU quieter (BS.1770 sums channels)", () => {

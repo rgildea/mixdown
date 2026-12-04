@@ -191,7 +191,17 @@ time in `foreground`), a Mute button and volume slider (`accent-foreground`), an
 the volume slider goes (the phone's buttons set it); the row wraps Match to its own line only below ~375 px. The well is
 the keyboard's seek slider (`role="slider"`: ← → 5 s, Page Up/Down 30 s, Home/End, Space plays). The lock screen gets
 the track, artist and project, with play/pause, seek and Previous / Next (Media Session). On a phone the version picker
-spans the player's top row, the version's name shows only in it, and a single's Upload is its ⋯ menu's first item.
+spans the player's top row, and a single's Upload is its ⋯ menu's first item.
+
+**Player card head and details** (`version-review.tsx`, #226 B and #405). The version's name shows once: in the picker,
+or with one version as the head's label (`v1` in mono `accent-text`, then the name), so there's never a blank row.
+Download ends the head row (an icon-only 36 px button on a phone, still named "Download"), or Make current on an older
+version (studio), or "Download the current version (v3)" (client); a single's Upload and ⋯ follow. Under it one `text-sm`
+`subtle` details line: the file name in mono `text-xs` (studio only, and only when the version's name isn't the file name
+without its extension), the length, the size, the what's-playing tag, and the studio's **Stats** (a 24 px `Popover`
+trigger: "This version", a table of the version's numbers in mono, "Measured at upload"). On a phone the file name has
+its own line and a long one is cut in the middle: its start ellipsed, its last 15 characters (the extension, and what
+tells two mixes apart) always shown. The live meter (#191) goes beside the waveform well, and #190 adds rows to Stats.
 Touch targets on a phone are 32 px at least (the review sheet's Approve / Request changes, the comment field).
 
 **Comment marks on the waveform** (#46). Three marks, told apart by shape rather than a new colour:

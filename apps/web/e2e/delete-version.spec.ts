@@ -37,7 +37,7 @@ const row = (page: Page, n: number) => dialog(page).getByRole("listitem", { name
 
 async function uploadVersion(page: Page, n: number) {
   await uploadNextVersion(page, n, { name: `mix v${n}.wav`, mimeType: "audio/wav", buffer: wav(3 + n) });
-  await expect(versionRegion(page)).toContainText(`mix v${n}.wav`, { timeout: 30_000 });
+  await expect(versionRegion(page)).toContainText(`mix v${n}`, { timeout: 30_000 });
 }
 
 const versionIds = (trackId: string) =>

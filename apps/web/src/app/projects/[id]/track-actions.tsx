@@ -192,7 +192,7 @@ export function TrackActionsBar(props: TrackActionsProps) {
   const { uploadButton, menu, status, hidden } = useTrackActions(props);
   return (
     <>
-      <div className="ml-auto flex items-center gap-1">
+      <div className="flex items-center gap-1">
         {/* On a phone Upload is the ⋯ menu's first item (mockup 105-b), so the version picker keeps the row. */}
         <span className="max-sm:hidden">{uploadButton}</span>
         {menu}

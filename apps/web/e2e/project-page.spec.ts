@@ -49,7 +49,7 @@ test("after upload, the project page plays the mix", async ({ page }) => {
 
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
   await expect(page.getByText(/P\.B\. · 1 track/)).toBeVisible();
-  await expect(versionRegion(page)).toContainText("playback test.wav");
+  await expect(versionRegion(page)).toContainText("playback test");
   // A single has no track sheet: its Upload and ⋯ sit in the player.
   await expect(sheet(page)).toHaveCount(0);
   await expect(versionRegion(page).getByRole("button", { name: `Upload v2 of ${title}` })).toBeVisible();
@@ -92,7 +92,7 @@ test("a track without a mix says so, and its first mix uploads from there", asyn
   await expect(audio(page)).toHaveCount(0);
 
   await uploadNextVersion(page, 1, { name: "first.wav", mimeType: "audio/wav", buffer: wav(2) }, title);
-  await expect(versionRegion(page)).toContainText("first.wav", { timeout: 30_000 });
+  await expect(versionRegion(page)).toContainText("first", { timeout: 30_000 });
   await expect(audio(page)).toHaveCount(1);
   await expect(page.getByRole("button", { name: `Upload v2 of ${title}` })).toBeVisible();
 });
@@ -148,7 +148,7 @@ test("an album: select a track in the sheet to hear it and see its comments; upl
   await expect(page).toHaveURL(`${path}?track=${trackB}`);
   await expect(page.getByText("Track 2 of 2")).toBeVisible();
   await expect(sheet(page).getByRole("row", { name: b, exact: true })).toHaveAttribute("aria-current", "true");
-  await expect(versionRegion(page)).toContainText(`${b}.wav`);
+  await expect(versionRegion(page)).toContainText(`${b}`);
   await expect.poll(() => duration(page), { timeout: 15_000 }).toBeCloseTo(5, 0);
   await expect(page.getByText("Note on Alpha")).toHaveCount(0);
   await expect(audio(page)).toHaveCount(1); // one player on the page
@@ -159,7 +159,7 @@ test("an album: select a track in the sheet to hear it and see its comments; upl
   // Upload v2 of A from its row while B plays: the page then opens A on its new version.
   await uploadNextVersion(page, 2, { name: "alpha v2.wav", mimeType: "audio/wav", buffer: wav(2) }, a);
   await expect(page).toHaveURL(`${path}?track=${trackA}`, { timeout: 30_000 });
-  await expect(versionRegion(page)).toContainText("alpha v2.wav");
+  await expect(versionRegion(page)).toContainText("alpha v2");
   await expect(sheet(page).getByRole("row", { name: a, exact: true })).toContainText("v2");
   await expect(sheet(page).getByRole("button", { name: `Upload v3 of ${a}` })).toBeVisible();
 
@@ -192,7 +192,7 @@ test("an album: select a track in the sheet to hear it and see its comments; upl
   await expect(page).toHaveURL(path);
   await expect(page.getByText(`Deleted ${b}.`, { exact: true })).toBeVisible();
   await expect(sheet(page)).toHaveCount(0);
-  await expect(versionRegion(page)).toContainText(`${a}.wav`); // v1, current again
+  await expect(versionRegion(page)).toContainText(`${a}`); // v1, current again
 });
 
 test("a row's upload keeps its progress, error and Try again while the engineer switches tracks", async ({ page }) => {
@@ -226,7 +226,7 @@ test("a row's upload keeps its progress, error and Try again while the engineer 
   await expect(rowB).toContainText("The upload failed. Check your connection.");
   await page.unroute("http://127.0.0.1:55340/**");
   await rowB.getByRole("button", { name: "Try again" }).click();
-  await expect(versionRegion(page)).toContainText("bravo v2.wav", { timeout: 30_000 });
+  await expect(versionRegion(page)).toContainText("bravo v2", { timeout: 30_000 });
   await expect(rowB.getByRole("button", { name: `Upload v3 of ${b}` })).toBeVisible();
 });
 
