@@ -2657,7 +2657,7 @@ Sprint 9). Order: #380, #393 (gate: WebKit and iPhone keep playing through a ref
 - **Asked:** RG "yes" to running the Sprint 10 review and Sprint 11 kickoff with the new throughput row and shape
   labels (#467); proposal shown first as a Claude Doc, then RG "Looks great, go".
 - **Shipped:** Sprint 10 met 2026-12-04, two days early: every kickoff item (#380, gate #393, #394-#397, #365, #351,
-  #373, #374, #352 in two PRs), stretch #375, spikes #357, #398, #399 alongside; unplanned #408, #413, #419, #467.
+  #373, #374, #352 in two PRs), stretch #375, gate spike #393, spikes #357, #398, #399 alongside; unplanned #408, #413, #419, #467.
   20 issues closed, 22 PRs merged (#401-#470). First full row in `docs/throughput.md`; #399 got `ryan:design`.
 - **Cut:** nothing from the kickoff.
 - **Slowed us (retro):** #365's late mockup (fixed by #406); flaky E2E #421 and #438 hidden by retries (rule in

@@ -65,8 +65,8 @@ the raw Auth API (ADR 0004), and a second update policy would have let a member 
 ## 7. A second reader catches what the author missed
 Every ready PR gets a Claude review, and some get an independent one. Both Sprint 9 permission bugs (#230, #262) were
 caught by review, not by the author. PR #34's independent review found issues the review action called clean.
-- **Agents:** after marking a PR ready, check that its CI run started; if not, tell Ryan in the thread (PR #461 was
-  marked ready through the API and nothing ran until the next push).
+- **Agents:** after marking a PR ready, check that its CI run started; if not, ask Ryan to click "Convert to draft"
+  then "Ready for review". A ready made through the API started no run on #461 or #473; Ryan's click and a push do.
 - **Agents:** watch your PR; fix confirmed high and medium findings in one push and tell Ryan what you fixed; report
   each low with a recommendation. A review that didn't complete isn't clean.
 

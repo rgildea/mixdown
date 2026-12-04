@@ -9,7 +9,7 @@ today: [README.md](README.md#what-works-today).
 ## Current sprint
 **Sprint 11 (due Tue Dec 8), Listening (epic #472).** Goal: engineers and clients play versions in our own player
 (#226), engineers see true peak and mastering stats beside it (#190, #191), everyone picks dark or light (#242), and
-the project page is calmer (#462-#466). One mockup pass first; Leaner CI (#449) runs alongside. Stories and their
+the project page is calmer (#460, #462-#466). One mockup pass first; Leaner CI (#449) runs alongside. Stories and their
 order: epic #472 and the Sprint 11 milestone. Next: Sprint 12 Delivery (#228), Sprint 13 review features (#428, #139,
 #141, #432), then the private beta (#145). Every sprint so far, the road and how a sprint is run:
 [docs/plan.md](docs/plan.md); check-ins in [NOTES.md](NOTES.md).
