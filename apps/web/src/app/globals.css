@@ -271,6 +271,11 @@ textarea[data-composer]:focus-visible {
   outline: none;
 }
 
+/* A ⋯ menu's highlighted item (its data-active background) is its focus indicator, so items draw no ring as well (#495). */
+[role="menuitem"]:focus-visible {
+  outline: none;
+}
+
 /* Drag to reorder (#261, #248, approved lift-and-placeholder prototype). The empty slot a lifted row leaves keeps
    the row's height (its contents are hidden) and shows a sunken hatch. */
 .reorder-slot {
