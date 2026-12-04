@@ -280,6 +280,16 @@ export function VersionReview({
   const [name, setName] = useState(commenter.name);
   // The name field shows until a name is saved; after that "Posting as … · Change" reopens it.
   const [editingName, setEditingName] = useState(commenter.name === "");
+  // A name saved elsewhere on the page (Submit review, #513) arrives after refresh(): take it unless the reviewer has
+  // typed their own here, and close the field if it was open only because there was no name yet.
+  const [savedName, setSavedName] = useState(commenter.name);
+  if (commenter.name !== savedName) {
+    setSavedName(commenter.name);
+    if (name === savedName) {
+      setName(commenter.name);
+      if (savedName === "" && commenter.name !== "") setEditingName(false);
+    }
+  }
   const [pillHot, setPillHot] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
