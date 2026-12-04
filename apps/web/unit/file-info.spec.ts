@@ -137,3 +137,16 @@ test("AudioSpecificConfig: AAC-LC, HE-AAC's output rate, 5.1, and unreadable des
   expect(await asc(esds([0x11, 0xb0]))).toEqual({ sampleRate: 48000, channels: 6 });
   expect(await asc(Buffer.from([0, 0, 0, 0, 0x99, 0, 0]))).toBe("unreadable");
 });
+
+test("HE-AAC can't be ruled out at a core rate of 24 kHz or below without explicit SBR: no rate, never half the real one", async () => {
+  // Implicit SBR: AAC-LC (2) at 22.05 kHz (index 7), stereo: 00010 0111 0010 000
+  expect(await asc(esds([0x13, 0x90]))).toEqual({ sampleRate: undefined, channels: 2 });
+  // LC at 24 kHz (index 6) is ambiguous too; 32 kHz (index 5) isn't.
+  expect(await asc(esds([0x13, 0x10]))).toEqual({ sampleRate: undefined, channels: 2 });
+  expect(await asc(esds([0x12, 0x90]))).toEqual({ sampleRate: 32000, channels: 2 });
+  // ADTS can't signal SBR at all: 22.05 kHz gives no rate, 44.1 kHz does.
+  const adts = (index: number) => Buffer.from([0xff, 0xf1, 0x50 | (index << 2), 0x80, 0, 0x1f, 0xfc]);
+  expect(await readHeaderInfo("aac", reader(adts(7)))).toEqual({ sampleRate: undefined, channels: 2, audioBytes: 7 });
+  expect(await readHeaderInfo("aac", reader(adts(4)))).toEqual({ sampleRate: 44100, channels: 2, audioBytes: 7 });
+  expect(await readHeaderInfo("aac", reader(adts(13)))).toMatchObject({ sampleRate: undefined }); // reserved index
+});

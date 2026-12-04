@@ -123,6 +123,14 @@ async function audioBytesAfter(file: ByteReader, start: number): Promise<number 
 /** The sampling-frequency index's rates (ISO 14496-3); 13 and 14 are reserved, 15 is "explicit". */
 const AAC_RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
 
+/**
+ * HE-AAC plays at twice the rate its core states. When nothing says SBR is present (ADTS, or an AudioSpecificConfig
+ * without the explicit extension), a core rate of 24 kHz or below may be half the real one, so it's left out rather
+ * than shown wrong (ADR 0010 "File info"). LC files at those rates are rare in mix deliveries.
+ */
+const HE_AAC_MAX_CORE = 24000;
+const unambiguous = (rate: number | undefined) => (rate !== undefined && rate > HE_AAC_MAX_CORE ? rate : undefined);
+
 /** 1–6 as numbered, 7 is 7.1 (8 channels); 0 means "in the stream" (unknown). */
 const aacChannels = (config: number) => (config === 0 ? undefined : config === 7 ? 8 : config <= 6 ? config : undefined);
 
@@ -130,8 +138,8 @@ async function readAdts(file: ByteReader): Promise<HeaderInfo | null> {
   const start = await afterId3(file);
   const b = await file.read(start, 7);
   if (b.length < 7 || b[0] !== 0xff || (b[1] & 0xf6) !== 0xf0) return null;
-  // ADTS can't signal HE-AAC, whose output rate is twice the rate here; uploads of HE-AAC in ADTS are rare.
-  const sampleRate = AAC_RATES[(b[2] >> 2) & 15];
+  // ADTS can't signal HE-AAC, whose output rate is twice the rate here: a low rate may be half the real one.
+  const sampleRate = unambiguous(AAC_RATES[(b[2] >> 2) & 15]);
   const channels = aacChannels(((b[2] & 1) << 2) | (b[3] >> 6));
   return { sampleRate, channels, audioBytes: await audioBytesAfter(file, start) };
 }
@@ -154,9 +162,9 @@ async function readM4a(file: ByteReader): Promise<HeaderInfo | null> {
   const childStart = entry.body + 28 + (version === 1 ? 16 : version === 2 ? 36 : 0);
   const esds = (await boxes(file, childStart, entry.end)).find((x) => x.type === "esds");
   const asc = esds ? await audioSpecificConfig(file, esds.body, esds.end) : null;
-  if (asc === "unreadable") sampleRate = undefined; // HE-AAC can't be ruled out: no rate rather than half the real one
-  else if (asc) {
-    sampleRate = asc.sampleRate ?? sampleRate;
+  if (asc === "unreadable" || asc === null) sampleRate = unambiguous(sampleRate); // SBR unknown: only a rate it can't halve
+  else {
+    sampleRate = asc.sampleRate;
     channels = asc.channels ?? channels;
   }
   const mdat = (await boxes(file, 0, file.size)).filter((x) => x.type === "mdat");
@@ -172,7 +180,7 @@ export async function audioSpecificConfig(
   file: ByteReader,
   start: number,
   end: number,
-): Promise<{ sampleRate?: number; channels?: number } | "unreadable"> {
+): Promise<{ sampleRate: number | undefined; channels: number | undefined } | "unreadable"> {
   const b = await file.read(start, Math.min(end - start, 256));
   let at = 4; // version and flags
   const descriptor = (tag: number): number | null => {
@@ -212,9 +220,10 @@ export async function audioSpecificConfig(
     return i === 15 ? take(24) : AAC_RATES[i];
   };
   const type = objectType();
-  let sampleRate = rate();
+  const core = rate();
   const channels = aacChannels(take(4));
-  if (type === 5 || type === 29) sampleRate = rate(); // explicit SBR: the extension rate is the output rate
-  if (!sampleRate) return "unreadable";
+  if (!core) return "unreadable";
+  // Explicit SBR: the extension rate is the output rate. Otherwise a low core rate may be implicit HE-AAC.
+  const sampleRate = type === 5 || type === 29 ? rate() || undefined : unambiguous(core);
   return { sampleRate, channels };
 }
