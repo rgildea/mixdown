@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { clientPage, createProjectLink, engineerShares, revokeProjectLink } from "./share";
+import { clientPage, createProjectLink, engineerShares, openShare, revokeProjectLink } from "./share";
 import { trackIdOf } from "./projects";
 import { commentActionCalls, recordActions, replayAction } from "./tamper";
 
@@ -7,7 +7,8 @@ import { commentActionCalls, recordActions, replayAction } from "./tamper";
 // message shows under the project title on the review page; comments off turns the client's composer into a line and
 // leaves earlier comments read only. The server refuses a client's comment (tamper test).
 
-const shareCard = (page: Page) => page.getByRole("region", { name: "Share with client" });
+/** The Share dialog (#463), opened if it isn't already. */
+const shareCard = (page: Page) => openShare(page);
 const comments = (page: Page) => page.getByRole("region", { name: "Comments" }).getByRole("listitem");
 
 async function openAsClient(page: Page, sharePath: string) {
@@ -17,10 +18,13 @@ async function openAsClient(page: Page, sharePath: string) {
 }
 
 async function saveMessage(page: Page, text: string) {
-  const card = shareCard(page);
+  const card = await shareCard(page);
   await card.getByLabel("Message to your client").fill(text);
+  // Done doesn't save it, so the dialog says so until it's saved (#463).
+  await expect(card.getByText("Not saved", { exact: true })).toBeVisible();
   await card.getByRole("button", { name: "Save message" }).click();
   await expect(card.getByRole("status")).toHaveText(text.trim() ? "Saved" : "Message removed");
+  await expect(card.getByText("Not saved", { exact: true })).toHaveCount(0);
 }
 
 test("the studio's message shows to the client under the title, belongs to its link, and can be removed", async ({
@@ -29,10 +33,11 @@ test("the studio's message shows to the client under the title, belongs to its l
 }) => {
   const title = `Message ${Date.now()}`;
   const { projectUrl, sharePath } = await engineerShares(page, title);
-  const card = shareCard(page);
+  const card = await shareCard(page);
   await expect(card.getByTestId("message-count")).toHaveText("0 / 500");
   await saveMessage(page, "  J., one review for the band please.\nHeadphones first.  ");
   await page.reload();
+  await shareCard(page);
   await expect(card.getByLabel("Message to your client")).toHaveValue("J., one review for the band please.\nHeadphones first.");
 
   const { ctx, page: client } = await clientPage(browser);
@@ -52,12 +57,12 @@ test("the studio's message shows to the client under the title, belongs to its l
 
   // Each link has its own (RG): a new link starts with no message and comments on.
   await saveMessage(page, "For the old link only");
-  await shareCard(page).getByRole("switch", { name: "Comments" }).click();
-  await expect(shareCard(page).getByRole("switch", { name: "Comments" })).toHaveAttribute("aria-checked", "false");
+  await (await shareCard(page)).getByRole("switch", { name: "Comments" }).click();
+  await expect((await shareCard(page)).getByRole("switch", { name: "Comments" })).toHaveAttribute("aria-checked", "false");
   await revokeProjectLink(page, projectUrl);
   const next = await createProjectLink(page);
-  await expect(shareCard(page).getByLabel("Message to your client")).toHaveValue("");
-  await expect(shareCard(page).getByRole("switch", { name: "Comments" })).toHaveAttribute("aria-checked", "true");
+  await expect((await shareCard(page)).getByLabel("Message to your client")).toHaveValue("");
+  await expect((await shareCard(page)).getByRole("switch", { name: "Comments" })).toHaveAttribute("aria-checked", "true");
   const { ctx: ctx2, page: second } = await clientPage(browser);
   await openAsClient(second, next.sharePath);
   await expect(second.getByRole("heading", { name: title })).toBeVisible();
@@ -90,13 +95,13 @@ test("comments off: the client's composer is a line, earlier comments are read o
   const { change, remove } = await commentActionCalls(client, client.locator(`[data-comment-id="${commentId}"]`));
 
   // The studio turns comments off: the switch saves on change.
-  const toggle = shareCard(page).getByRole("switch", { name: "Comments" });
+  const toggle = (await shareCard(page)).getByRole("switch", { name: "Comments" });
   await expect(toggle).toHaveAttribute("aria-checked", "true");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-checked", "false");
   await expect(toggle).toBeEnabled();
   await page.reload();
-  await expect(shareCard(page).getByRole("switch", { name: "Comments" })).toHaveAttribute("aria-checked", "false");
+  await expect((await shareCard(page)).getByRole("switch", { name: "Comments" })).toHaveAttribute("aria-checked", "false");
 
   await client.reload();
   await expect(client.getByTestId("comments-off")).toHaveText(
@@ -132,9 +137,9 @@ test("comments off: the client's composer is a line, earlier comments are read o
   await expect(comments(client).filter({ hasText: "Backing vocals up 2 dB" })).toBeVisible();
 
   // On again: the composer and the client's own actions are back.
-  await shareCard(page).getByRole("switch", { name: "Comments" }).click();
-  await expect(shareCard(page).getByRole("switch", { name: "Comments" })).toHaveAttribute("aria-checked", "true");
-  await expect(shareCard(page).getByRole("switch", { name: "Comments" })).toBeEnabled();
+  await (await shareCard(page)).getByRole("switch", { name: "Comments" }).click();
+  await expect((await shareCard(page)).getByRole("switch", { name: "Comments" })).toHaveAttribute("aria-checked", "true");
+  await expect((await shareCard(page)).getByRole("switch", { name: "Comments" })).toBeEnabled();
   await client.reload();
   await expect(client.getByLabel("Comment", { exact: true })).toBeVisible();
   await expect(mine.getByRole("button", { name: "Delete" })).toBeVisible();

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
-import { clientPage, wav } from "./share";
+import { clientPage, wav, openShare, closeShare } from "./share";
 import { newProject, TRACK_URL, trackIdOf } from "./projects";
 import { adminAddTrack, adminCreateTrack, decodeSession, publicAuth } from "./tamper";
 import { DEV } from "./users";
@@ -37,7 +37,7 @@ test("a client opens a project link, switches tracks and comments on track 2", a
 
   // The link lives on the project page.
   await page.goto(projectPath);
-  const panel = page.getByRole("region", { name: "Share with client" });
+  const panel = await openShare(page);
   await expect(panel).toContainText(`One link for every track in ${title}`);
   await panel.getByRole("button", { name: "Create share link" }).click();
   const field = panel.getByLabel("Share link");
@@ -86,6 +86,7 @@ test("a client opens a project link, switches tracks and comments on track 2", a
 
   // Revoking the project's link cuts off every track.
   await page.goto(projectPath);
+  await openShare(page);
   page.once("dialog", (d) => d.accept());
   await panel.getByRole("button", { name: "Revoke" }).click();
   await expect(panel.getByRole("button", { name: "Create share link" })).toBeVisible();
@@ -102,9 +103,10 @@ test("a project guest can't read a track outside the project through the raw API
   const outside = await adminCreateTrack(DEV, `Outside ${Date.now()}`);
   await signIn(page, DEV);
   await page.goto(`/projects/${shared.project_id}`);
-  const panel = page.getByRole("region", { name: "Share with client" });
+  const panel = await openShare(page);
   await panel.getByRole("button", { name: "Create share link" }).click();
   const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
+  await closeShare(page);
 
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);

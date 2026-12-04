@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { adminCreateTrack } from "./tamper";
 import { DEV } from "./users";
-import { clientPage } from "./share";
+import { clientPage, openShare } from "./share";
 
 
 test("create, copy, re-copy after reload, revoke, and recreate a share link", async ({ page, context }) => {
@@ -11,7 +11,7 @@ test("create, copy, re-copy after reload, revoke, and recreate a share link", as
   const track = await adminCreateTrack(DEV, `Shared ${Date.now()}`);
   await page.goto(`/projects/${track.project_id}`); // the link lives on the project page (#20)
 
-  const panel = page.getByRole("region", { name: "Share with client" });
+  const panel = await openShare(page);
   await panel.getByRole("button", { name: "Create share link" }).click();
   const field = panel.getByLabel("Share link");
   await expect(field).toHaveValue(/\/s\/[A-Za-z0-9_-]{32}$/);
@@ -22,6 +22,7 @@ test("create, copy, re-copy after reload, revoke, and recreate a share link", as
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url1);
 
   await page.reload(); // the engineer can come back and copy the same link later
+  await openShare(page);
   await expect(panel.getByLabel("Share link")).toHaveValue(url1);
 
   page.once("dialog", (d) => d.accept());
@@ -37,13 +38,14 @@ test("cancelling the revoke confirmation keeps the link", async ({ page }) => {
   await signIn(page, DEV);
   const track = await adminCreateTrack(DEV, `Keep ${Date.now()}`);
   await page.goto(`/projects/${track.project_id}`); // the link lives on the project page (#20)
-  const panel = page.getByRole("region", { name: "Share with client" });
+  const panel = await openShare(page);
   await panel.getByRole("button", { name: "Create share link" }).click();
   const url = await panel.getByLabel("Share link").inputValue();
 
   page.once("dialog", (d) => d.dismiss());
   await panel.getByRole("button", { name: "Revoke" }).click();
   await page.reload();
+  await openShare(page);
   await expect(panel.getByLabel("Share link")).toHaveValue(url);
 });
 
@@ -52,7 +54,7 @@ test("Revoke on a stale card revokes only the link it shows, never a newer one (
   const track = await adminCreateTrack(DEV, `Stale revoke ${Date.now()}`);
   const projectUrl = `/projects/${track.project_id}`;
   await page.goto(projectUrl);
-  const panel = page.getByRole("region", { name: "Share with client" });
+  const panel = await openShare(page);
   await panel.getByRole("button", { name: "Create share link" }).click();
   await expect(panel.getByLabel("Share link")).toHaveValue(/\/s\//);
   const url1 = await panel.getByLabel("Share link").inputValue();
@@ -60,7 +62,7 @@ test("Revoke on a stale card revokes only the link it shows, never a newer one (
   // Another tab revokes that link and makes a new one, which goes to the client.
   const other = await context.newPage();
   await other.goto(projectUrl);
-  const otherPanel = other.getByRole("region", { name: "Share with client" });
+  const otherPanel = await openShare(other);
   other.once("dialog", (d) => d.accept());
   await otherPanel.getByRole("button", { name: "Revoke" }).click();
   await otherPanel.getByRole("button", { name: "Create share link" }).click();
@@ -74,6 +76,7 @@ test("Revoke on a stale card revokes only the link it shows, never a newer one (
   await panel.getByRole("button", { name: "Revoke" }).click();
   await expect(panel.getByText("This link was already revoked. Reload the page.")).toBeVisible();
   await page.reload();
+  await openShare(page);
   await expect(panel.getByLabel("Share link")).toHaveValue(url2);
 
   const { ctx, page: client } = await clientPage(browser);

@@ -20,7 +20,7 @@ import { StudioOnly } from "@/components/studio-only";
 import { ButtonLink } from "@/components/ui";
 import { ArchivedBanner } from "./archive-project";
 import { ProjectMenu } from "./project-menu";
-import { SharePanel } from "./share-panel";
+import { ShareButton } from "./share-panel";
 import { siteUrl } from "@/lib/site-url";
 import { getReviewStatus } from "@/lib/reviews";
 import { approvedCount, startAt, trackStatus, withdrawnLine } from "@/lib/review-rules";
@@ -30,8 +30,8 @@ import { ChangeRequests } from "@/components/change-requests";
 import { DropNotices, NewTracksSlot, ProjectDrop } from "./project-drop";
 
 // A project and its tracks (#199), reworked around one player (#246, mockup A): the selected track's player, the track
-// sheet beneath it (Upload vN and ⋯ on every row; its last row the review notes, #290), then that track's comments and
-// sharing. The project's rare actions are in the header's ⋯ menu (#462).
+// sheet beneath it (Upload vN and ⋯ on every row; its last row the review notes, #290), then that track's comments.
+// Sharing (#463) and the project's rare actions (#462) are in the header.
 // `?track=<id>` selects a track, `?v=N` a version of it (#87) and `?t=` a start time (#93); the old track page redirects
 // here. Add track stays the page's one primary action. Studio members only: scoped to the user's own workspace, not
 // just RLS, because a track guest can read a project too (ADR 0017); a foreign project is simply not found.
@@ -251,8 +251,17 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                 </p>
               )}
             </div>
-            {/* Add track stays the one primary; the rare actions are in the ⋯ menu (#462, design audit #398 change #1). */}
+            {/* Share (#463), then Add track, the one primary; the rare actions are in the ⋯ menu (#462). Design audit #398. */}
             <div className="flex gap-2">
+              <ShareButton
+                projectId={project.id}
+                projectTitle={project.title}
+                url={shareUrl}
+                linkId={link?.id ?? null}
+                message={link?.client_message ?? null}
+                clientsCanComment={link?.clients_can_comment ?? true}
+                versionEmails={versionEmails}
+              />
               <ButtonLink href={`/projects/${project.id}/tracks/new`} variant="primary">
                 Add track
               </ButtonLink>
@@ -376,16 +385,6 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           {tracks.map((t) =>
             t.versions.length > 0 ? <ManageVersionsDialog key={t.id} trackId={t.id} title={t.title} {...managedVersions(t)} /> : null,
           )}
-
-          <SharePanel
-            projectId={project.id}
-            projectTitle={project.title}
-            url={shareUrl}
-            linkId={link?.id ?? null}
-            message={link?.client_message ?? null}
-            clientsCanComment={link?.clients_can_comment ?? true}
-            versionEmails={versionEmails}
-          />
         </ProjectDrop>
       </ManageVersionsProvider>
     </main>
