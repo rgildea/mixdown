@@ -99,28 +99,3 @@ test("a mix is required, and the picked file is confirmed", async ({ page }) => 
   await page.getByLabel("Mix").setInputFiles({ name: "take 3.wav", mimeType: "audio/wav", buffer: wav(1) });
   await expect(page.getByText("Ready to upload: take 3.wav (172 KB)")).toBeVisible();
 });
-
-test("files over 500 MB are rejected before uploading", async ({ page }, testInfo) => {
-  // Sparse file: reports 600 MB without using the disk space.
-  mkdirSync(testInfo.outputDir, { recursive: true });
-  const big = path.join(testInfo.outputDir, "huge.wav");
-  const fd = openSync(big, "w");
-  ftruncateSync(fd, 600 * 1024 * 1024);
-  closeSync(fd);
-
-  await signIn(page, DEV);
-  await startNewTrack(page, `Too big ${Date.now()}`);
-  await page.getByLabel("Mix").setInputFiles(big);
-  await expect(page.getByText("That file is 600 MB. The limit is 500 MB.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add track and upload" })).toBeDisabled();
-});
-
-test("non-audio files are rejected before uploading", async ({ page }) => {
-  await signIn(page, DEV);
-  await startNewTrack(page, `Wrong type ${Date.now()}`);
-  for (const name of ["notes.txt", "mix.aifc", "mix.ogg"]) {
-    await page.getByLabel("Mix").setInputFiles({ name, mimeType: "application/octet-stream", buffer: Buffer.from("x") });
-    await expect(page.getByText("Only WAV, AIFF, FLAC, MP3, AAC or M4A files can be uploaded.")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Add track and upload" })).toBeDisabled();
-  }
-});

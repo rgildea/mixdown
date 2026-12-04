@@ -10,18 +10,11 @@ import { createProject } from "../actions";
 import { useUploadQueue, type NewTrack } from "../track-uploads";
 import { moveItem, trackHref } from "@/lib/project-rules";
 import { ACCEPT_ATTR, formatBytes, FORMATS_TEXT, MAX_UPLOAD_BYTES } from "@/lib/upload-rules";
-import { addFiles, badTitleMessage } from "@/lib/track-file-rules";
+import { badTitleMessage } from "@/lib/track-file-rules";
 import { LEAVE_SAVING_MESSAGE } from "@/lib/drop-rules";
-import {
-  byTrackNumber,
-  displayedTitle,
-  foundList,
-  projectArtistFromTags,
-  projectTitleFromTags,
-  trackNumberFromTag,
-} from "@/lib/tag-rules";
+import { addInOrder, listOrderText, projectFields, type ListOrder } from "@/lib/tag-rules";
 import { TagListBox } from "@/components/tag-list";
-import { LeftOutNote, TrackFileList, rowTitle, useFileRows, type FileListRow } from "@/components/track-file-list";
+import { LeftOutNote, TrackFileList, rowTitle, useFileRows } from "@/components/track-file-list";
 
 /**
  * New project (#199), started from the files (#328, mockup A): drop or pick one or more mixes and each becomes a track,
@@ -39,47 +32,11 @@ import { LeftOutNote, TrackFileList, rowTitle, useFileRows, type FileListRow } f
  * hint lists what the files say. Nothing typed is ever overwritten. Tags are only shown here, never stored (#335).
  */
 
-type Row = FileListRow;
-/** How the track list is ordered, for its legend: by tags, by file name, or as the engineer arranged it. */
-type Order = "track-number" | "file-name" | "engineer";
 /** A project field: what the engineer typed, or null to show what the tags fill in. */
 type Typed = string | null;
 /** Kept once the project is made, so "Try again" makes only the tracks still missing, never a second project. */
 type Created = { projectId: string; tracks: NewTrack[]; made: string[] };
 type Failure = { message: string; retryable: boolean };
-
-const TITLE_HINT = "The single or album name your client sees.";
-const ARTIST_HINT = "Shown to your client.";
-
-/**
- * The project Title and Artist fields: what was typed, else what the files' tags fill in, with a hint saying where a
- * value came from or, when the files disagree, what they say (mockups 253-a, 253-a-mixed). One file is a single: its
- * title is the track's (title tag, else file name). Several: the album tag they share. Artist: the album artist tag
- * they share, else the artist tag. With no tags at all there's nothing to say beyond the usual hint (253-a-notags).
- */
-function projectFields(rows: Row[], title: Typed, artist: Typed) {
-  const n = rows.length;
-  const tags = rows.map((r) => r.tags);
-  let t = { value: "", hint: TITLE_HINT };
-  if (n === 1) {
-    const d = displayedTitle(rows[0].name, rows[0].tags.title, null);
-    t = { value: d.title, hint: `${d.source === "tag" ? "From the file's title tag." : "From the file name."} ${TITLE_HINT}` };
-  } else if (n > 1) {
-    const p = projectTitleFromTags(tags);
-    if (p.kind === "agreed") t = { value: p.value, hint: `From the album tag, the same on all ${n} files.` };
-    else if (p.kind === "disagree") t.hint = `${TITLE_HINT} The files don't share an album tag.`;
-  }
-  let a = { value: "", hint: ARTIST_HINT };
-  if (n > 0) {
-    const p = projectArtistFromTags(tags);
-    if (p.kind === "agreed") a = { value: p.value, hint: `From the ${p.tag} tag${n > 1 ? `, the same on all ${n} files` : ""}. ${ARTIST_HINT}` };
-    else if (p.kind === "disagree") a.hint = `${ARTIST_HINT} The files name different artists: ${foundList(p.found)}.`;
-  }
-  return {
-    title: title === null ? t : { value: title, hint: TITLE_HINT },
-    artist: artist === null ? a : { value: artist, hint: ARTIST_HINT },
-  };
-}
 
 export function NewProjectForm() {
   const router = useRouter();
@@ -90,7 +47,7 @@ export function NewProjectForm() {
   const { rows, rowsRef, setRows, checking, leftOut, check, update, remove } = useFileRows({
     onChange: (next) => next.length === 0 && arrange("file-name"), // an emptied list starts over
   });
-  const [order, setOrder] = useState<Order>("file-name");
+  const [order, setOrder] = useState<ListOrder>("file-name");
   const orderRef = useRef(order);
   // The project title and artist the engineer typed; until then (null) they follow the files (`projectFields`).
   const [title, setTitle] = useState<Typed>(null);
@@ -106,7 +63,7 @@ export function NewProjectForm() {
   // Leaving while the tracks are being made would leave a part-made project that Try again can't finish.
   useUnloadWarning(saving, { message: LEAVE_SAVING_MESSAGE });
 
-  function arrange(o: Order) {
+  function arrange(o: ListOrder) {
     orderRef.current = o;
     setOrder(o);
   }
@@ -115,14 +72,9 @@ export function NewProjectForm() {
     if (locked || files.length === 0) return;
     const fresh = await check(files);
     if (fresh.length === 0) return;
-    const before = rowsRef.current;
-    const list = addFiles(before, fresh);
-    // Track number order when every file has a track number tag (RG, 2026-11-30), unless the engineer has arranged them.
-    const numbered = orderRef.current === "engineer" ? null : byTrackNumber(list);
-    if (numbered) arrange("track-number");
-    else if (before.length === 0) arrange("file-name");
-    else arrange("engineer"); // the new ones after the listed ones: no longer one order the legend can name
-    setRows(numbered ?? list);
+    const next = addInOrder(orderRef.current, rowsRef.current, fresh);
+    arrange(next.order);
+    setRows(next.list);
   }
 
   // Files dropped on the Projects page arrive with the page (#328); this page takes drops too.
@@ -177,16 +129,7 @@ export function NewProjectForm() {
   const single = n === 1 ? rows[0] : null;
   const pick = () => fileInput.current?.click();
   const dragLabel = drag ? filesLabel(drag.count) : "";
-  const anyTags = rows.some((r) => r.lines.length > 0);
-  const numberedCount = rows.filter((r) => trackNumberFromTag(r.tags.trackNumber) !== null).length;
-  const legend =
-    order === "track-number" ? "ordered by their track number tags" : order === "file-name" && anyTags ? "ordered by file name" : null;
-  const listHint =
-    n > 1 && !anyTags
-      ? "No tags in these files. Titles come from the file names."
-      : order === "file-name" && numberedCount > 0 && numberedCount < n
-        ? "Not every file has a track number tag, so they're in file-name order."
-        : null;
+  const { legend, hint: listHint } = listOrderText(order, rows);
 
   return (
     <main className="flex flex-col gap-6">

@@ -1,12 +1,16 @@
 // Showing tags and prefilling from them (#253): title precedence (file name < title tag < typed, clearing restores),
-// track number order, the tag list, and the project title and artist when files agree or disagree. E2E
-// (upload-tags.spec.ts) proves the forms use these; the edge cases are here.
+// track number order, the tag list, and the project title and artist when files agree or disagree, with the New
+// project list's order, legend and field hints (#443: moved here from E2E). E2E (upload-tags.spec.ts) proves the
+// forms use these, once per form; the edge cases are here.
 import { expect, test } from "@playwright/test";
 import {
+  addInOrder,
   byTrackNumber,
   displayedTitle,
   foundList,
   hasTags,
+  listOrderText,
+  projectFields,
   projectArtistFromTags,
   projectTitleFromTags,
   tagCountLabel,
@@ -162,4 +166,115 @@ test("project artist: disagreeing files list each file's album artist, else its 
   });
   if (p.kind === "disagree") expect(foundList(p.found)).toBe("Low Tide Club (2), Low Tide Club feat. Ana (1)");
   expect(projectArtistFromTags([{}, { genre: "Indie" }])).toEqual({ kind: "none" });
+});
+
+// New project list (#253, #328): the order files are put in, its legend and hint, and the project fields' hints.
+type Listed = { name: string; size: number; lastModified: number; tags: Record<string, string> };
+const file = (name: string, tags: Record<string, string> = {}): Listed => ({ name, size: 1, lastModified: 1, tags });
+const names = (r: { list: Listed[] }) => r.list.map((x) => x.name);
+
+test("list order: files with every track number go in that order; otherwise file-name order", () => {
+  const numbered = addInOrder("file-name", [], [file("a.wav", { trackNumber: "3" }), file("b.wav", { trackNumber: "1/3" }), file("c.wav", { trackNumber: "2" })]);
+  expect(numbered.order).toBe("track-number");
+  expect(names(numbered)).toEqual(["b.wav", "c.wav", "a.wav"]);
+  const mixed = addInOrder("file-name", [], [file("C_last.wav"), file("A_harbour.wav", { trackNumber: "1" }), file("B_tide.wav")]);
+  expect(mixed.order).toBe("file-name");
+  expect(names(mixed)).toEqual(["A_harbour.wav", "B_tide.wav", "C_last.wav"]);
+});
+
+test("list order: files added to a list go after it unless every file, old and new, has a track number", () => {
+  const listed = [file("x.wav", { trackNumber: "2" })];
+  const resorted = addInOrder("track-number", listed, [file("y.wav", { trackNumber: "1" })]);
+  expect(resorted.order).toBe("track-number");
+  expect(names(resorted)).toEqual(["y.wav", "x.wav"]);
+  const after = addInOrder("track-number", listed, [file("a.wav")]);
+  expect(after.order).toBe("engineer"); // no one order the legend can name
+  expect(names(after)).toEqual(["x.wav", "a.wav"]);
+  expect(names(addInOrder("file-name", [file("b.wav")], [file("a.wav")]))).toEqual(["b.wav", "a.wav"]);
+});
+
+test("list order: once the engineer arranges the list, new files never re-sort it", () => {
+  const arranged = [file("y.wav", { trackNumber: "2" }), file("x.wav", { trackNumber: "1" })];
+  const r = addInOrder("engineer", arranged, [file("z.wav", { trackNumber: "3" })]);
+  expect(r.order).toBe("engineer");
+  expect(names(r)).toEqual(["y.wav", "x.wav", "z.wav"]);
+});
+
+test("list order: an emptied list starts over, so the next files are put in track number order again", () => {
+  // The flaky E2E this replaces (upload-tags.spec.ts, #438): arrange two files, remove both, pick two numbered ones.
+  const r = addInOrder("engineer", [], [file("x.wav", { title: "Two", trackNumber: "2" }), file("y.wav", { title: "One", trackNumber: "1" })]);
+  expect(r.order).toBe("track-number");
+  expect(names(r)).toEqual(["y.wav", "x.wav"]);
+  expect(addInOrder("engineer", [], [file("b.wav"), file("a.wav")])).toEqual({ list: [file("a.wav"), file("b.wav")], order: "file-name" });
+});
+
+test("list order: a file already listed is left out, and the list keeps its order", () => {
+  const listed = [file("b.wav"), file("a.wav")];
+  expect(names(addInOrder("engineer", listed, [file("a.wav")]))).toEqual(["b.wav", "a.wav"]);
+});
+
+test("list legend and hint: track number order, file-name order only named when some file has tags", () => {
+  const n = (t: string) => file("x.wav", { trackNumber: t });
+  expect(listOrderText("track-number", [n("1"), n("2")])).toEqual({ legend: "ordered by their track number tags", hint: null });
+  expect(listOrderText("file-name", [n("1"), file("b.wav"), file("c.wav")])).toEqual({
+    legend: "ordered by file name",
+    hint: "Not every file has a track number tag, so they're in file-name order.",
+  });
+  // Tags, but no track numbers: file-name order is named, nothing to explain.
+  expect(listOrderText("file-name", [file("a.wav", { title: "A" }), file("b.wav")])).toEqual({ legend: "ordered by file name", hint: null });
+  expect(listOrderText("file-name", [file("a.wav"), file("b.wav")])).toEqual({
+    legend: null,
+    hint: "No tags in these files. Titles come from the file names.",
+  });
+  expect(listOrderText("file-name", [file("a.wav")]).hint).toBeNull(); // one file is a single: no list
+  expect(listOrderText("engineer", [n("1"), file("b.wav")])).toEqual({ legend: null, hint: null });
+  expect(listOrderText("engineer", [file("a.wav"), file("b.wav")]).hint).toBe("No tags in these files. Titles come from the file names.");
+});
+
+test("project fields: several files that agree fill title and artist, saying where from", () => {
+  const common = { album: "Night drive", albumArtist: "The Lanterns", artist: "The Lanterns" };
+  const f = projectFields([file("a.wav", common), file("b.wav", common), file("c.wav", common)], null, null);
+  expect(f.title).toEqual({ value: "Night drive", hint: "From the album tag, the same on all 3 files." });
+  expect(f.artist).toEqual({ value: "The Lanterns", hint: "From the album artist tag, the same on all 3 files. Shown to your client." });
+});
+
+test("project fields: files that disagree leave both empty and list what was found", () => {
+  const f = projectFields(
+    [
+      file("C_last_light.wav"),
+      file("A_harbour.wav", { title: "Harbour lights", artist: "Low Tide Club", album: "Harbour", trackNumber: "1" }),
+      file("B_tide.wav", { title: "Tide song", artist: "Low Tide Club feat. Ana", album: "Tide" }),
+    ],
+    null,
+    null,
+  );
+  expect(f.title).toEqual({ value: "", hint: "The single or album name your client sees. The files don't share an album tag." });
+  expect(f.artist).toEqual({
+    value: "",
+    hint: "Shown to your client. The files name different artists: Low Tide Club (1), Low Tide Club feat. Ana (1).",
+  });
+});
+
+test("project fields: no tags is the usual hint only; nothing for an empty list", () => {
+  const f = projectFields([file("01 Headlights.wav"), file("02 Overpass.wav")], null, null);
+  expect(f.title).toEqual({ value: "", hint: "The single or album name your client sees." });
+  expect(f.artist).toEqual({ value: "", hint: "Shown to your client." });
+  expect(projectFields([], null, null)).toEqual(f);
+});
+
+test("project fields: one file is a single, titled by its title tag (cut to 200) else its file name", () => {
+  const tagged = projectFields([file("gl_master.wav", { title: "Gold leaf", artist: "R. G." })], null, null);
+  expect(tagged.title).toEqual({ value: "Gold leaf", hint: "From the file's title tag. The single or album name your client sees." });
+  expect(tagged.artist).toEqual({ value: "R. G.", hint: "From the artist tag. Shown to your client." });
+  expect(projectFields([file("long.wav", { title: "x".repeat(300) })], null, null).title.value).toBe("x".repeat(200));
+  expect(projectFields([file("01 Headlights.wav")], null, null).title).toEqual({
+    value: "Headlights",
+    hint: "From the file name. The single or album name your client sees.",
+  });
+});
+
+test("project fields: typed text wins, as typed, with the usual hint", () => {
+  const f = projectFields([file("gl_master.wav", { title: "Gold leaf", artist: "R. G." })], "My single", "");
+  expect(f.title).toEqual({ value: "My single", hint: "The single or album name your client sees." });
+  expect(f.artist).toEqual({ value: "", hint: "Shown to your client." });
 });

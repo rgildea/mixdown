@@ -4,10 +4,11 @@ import { wav as plainWav } from "./share";
 import { openAddTrack, TRACK_URL } from "./projects";
 import { DEV } from "./users";
 import { bytes, id3Frames, riffChunk, textBody, wav, wavFmt } from "../unit/tag-builders";
-import { pickedUp } from "./reorder";
 
-// Show a file's tags and prefill from them (#253, mockup A). The rules' edge cases are in unit/tag-rules.spec.ts; these
-// prove the New project and Add track forms read the tags in the browser and use them as the mockups say.
+// Show a file's tags and prefill from them (#253, mockup A). The rules' edge cases are in unit/tag-rules.spec.ts: track
+// order (an emptied list starting over too), the list's legend and hint, and the project fields when files agree,
+// disagree, have no tags or are one single (#443 moved those there). These prove the New project and Add track forms
+// read the tags in the browser and use them as the mockups say, once per form.
 
 type Tags = { title?: string; artist?: string; album?: string; albumArtist?: string; track?: string; isrc?: string };
 const FRAME: Record<keyof Tags, string> = { title: "TIT2", artist: "TPE1", album: "TALB", albumArtist: "TPE2", track: "TRCK", isrc: "TSRC" };
@@ -74,53 +75,6 @@ test("several tagged files: track number order, tag titles, album and album arti
   ]);
 });
 
-test("files that disagree: project fields stay empty, the hints list what was found; file-name order", async ({ page }) => {
-  await signIn(page, DEV);
-  await page.goto("/projects/new");
-  await page.getByLabel("Mix").setInputFiles([
-    file("C_last_light.wav"),
-    file("A_harbour.wav", { title: "Harbour lights", artist: "Low Tide Club", album: "Harbour", track: "1" }),
-    file("B_tide.wav", { title: "Tide song", artist: "Low Tide Club feat. Ana", album: "Tide" }),
-  ]);
-  await expect(fileRows(page)).toHaveCount(3);
-  await expect(page.getByText("3 files, ordered by file name")).toBeVisible();
-  expect(await values(page)).toEqual(["Harbour lights", "Tide song", "C_last_light"]);
-  await expect(page.getByText("Not every file has a track number tag, so they're in file-name order.")).toBeVisible();
-  await expect(rowOf(page, "C_last_light.wav").getByText("No tags", { exact: true })).toBeVisible();
-
-  await expect(page.getByLabel("Title", { exact: true })).toHaveValue("");
-  await expect(page.getByText("The single or album name your client sees. The files don't share an album tag.")).toBeVisible();
-  await expect(page.getByLabel("Artist")).toHaveValue("");
-  await expect(page.getByText("Shown to your client. The files name different artists: Low Tide Club (1), Low Tide Club feat. Ana (1).")).toBeVisible();
-});
-
-test("no file has tags: one quiet line, nothing per row", async ({ page }) => {
-  await signIn(page, DEV);
-  await page.goto("/projects/new");
-  await page.getByLabel("Mix").setInputFiles([file("01 Headlights.wav"), file("02 Overpass.wav")]);
-  await expect(fileRows(page)).toHaveCount(2);
-  await expect(page.getByText("No tags in these files. Titles come from the file names.")).toBeVisible();
-  await expect(page.getByText("Title tag", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("No tags", { exact: false })).toHaveCount(1); // only the line under the list
-  await expect(page.getByText("The single or album name your client sees.", { exact: true })).toBeVisible();
-});
-
-test("one file: its title tag names the single, its tags show under the picker; a long tag is cut to 200", async ({ page }) => {
-  await signIn(page, DEV);
-  await page.goto("/projects/new");
-  await page.getByLabel("Mix").setInputFiles(file("gl_master.wav", { title: "Gold leaf", artist: "R. G." }));
-  await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Gold leaf");
-  await expect(page.getByText("From the file's title tag. The single or album name your client sees.")).toBeVisible();
-  await expect(page.getByLabel("Artist")).toHaveValue("R. G.");
-  await expect(page.getByText("From the artist tag. Shown to your client.")).toBeVisible();
-  await expect(page.getByLabel("Tags in gl_master.wav")).toContainText("Gold leaf");
-
-  // Prefilled values meet the same limits as typed ones.
-  await page.getByRole("button", { name: "Remove gl_master.wav" }).click();
-  await page.getByLabel("Mix").setInputFiles(file("long.wav", { title: "x".repeat(300) }));
-  await expect(page.getByLabel("Title", { exact: true })).toHaveValue("x".repeat(200));
-});
-
 test("Add track: the title tag fills the title (no artist, no order), typed text is kept, clearing goes back", async ({ page }) => {
   await signIn(page, DEV);
   await openAddTrack(page);
@@ -142,23 +96,4 @@ test("Add track: the title tag fills the title (no artist, no order), typed text
   await expect(title).toHaveValue("Plain mix");
   await expect(page.getByText("From the file name. Type to change it; clear it to go back to the file name.")).toBeVisible();
   await expect(page.getByLabel(/^Tags in /)).toHaveCount(0);
-});
-
-test("after a reordered list is emptied, the next files are put in track number order again", async ({ page }) => {
-  await signIn(page, DEV);
-  await page.goto("/projects/new");
-  await page.getByLabel("Mix").setInputFiles([file("a.wav"), file("b.wav")]);
-  await page.getByRole("button", { name: "Move b", exact: true }).focus();
-  await page.keyboard.press("Space");
-  await pickedUp(page, "b: 02 of 02."); // an arrow before that is ignored (#438)
-  await page.keyboard.press("ArrowUp");
-  await expect(page.getByText("b: 01 of 02.", { exact: true })).toBeAttached();
-  await page.keyboard.press("Space");
-  await expect(fileRows(page).first()).toHaveAttribute("aria-label", "b.wav");
-  await page.getByRole("button", { name: "Remove a.wav" }).click();
-  await page.getByRole("button", { name: "Remove b.wav" }).click();
-
-  await page.getByLabel("Mix").setInputFiles([file("x.wav", { title: "Two", track: "2" }), file("y.wav", { title: "One", track: "1" })]);
-  await expect(page.getByText("2 files, ordered by their track number tags")).toBeVisible();
-  expect(await values(page)).toEqual(["One", "Two"]);
 });
