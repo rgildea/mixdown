@@ -1,11 +1,14 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
 import { isUuid } from "@/lib/comment-rules";
 import { parseVersionName, parseVersionOrder, reorderVersionsOutcome } from "@/lib/version-rules";
 import { deleteVersionObject } from "@/lib/r2";
+import { runAudioWorkLogged } from "@/lib/audio-worker";
+import { PREVIEW_TEXT } from "@/lib/audio-job-rules";
 import { deletableKeys, deleteVersionOutcome, type DeleteVersionResult } from "@/lib/version-delete-rules";
 
 // Make current (#90), Manage versions' Save (#131, #248) and its delete (#138), as Server Actions that save and call refresh() (ADR 0022,
@@ -128,7 +131,7 @@ export async function deleteVersion(input: unknown): Promise<DeleteVersionResult
 
   let r2: { ok: boolean } | null = null;
   if (row) {
-    // An AIFF's playback copy (ADR 0021, #305) and the preview copy (#455) go with it, only at the keys its original implies.
+    // An AIFF's playback copy (ADR 0021, #305) and the client preview (#455) go with it, only at the keys its original implies.
     const keys = deletableKeys(row);
     if (!keys) {
       console.error("deleteVersion: key outside its track folder, not deleted from storage:", row.object_key, row.playback_object_key, row.preview_object_key);
@@ -144,4 +147,24 @@ export async function deleteVersion(input: unknown): Promise<DeleteVersionResult
     refresh();
   }
   return deleteVersionOutcome({ error: error ?? null, row }, r2);
+}
+
+/**
+ * "Try again" on a version whose client preview gave up (ADR 0026, #455): `retry_preview` starts its job again (members
+ * only; it does nothing for a version that has a preview or a job still trying), then the worker runs after the
+ * response, as after an upload.
+ */
+export async function retryPreview(input: unknown): Promise<VersionResult> {
+  const { versionId } = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
+  if (typeof versionId !== "string" || !isUuid(versionId)) return BAD;
+  if (!(await getSessionUser())) return ENDED;
+  const { error } = await (await createClient()).rpc("retry_preview", { p_version_id: versionId });
+  if (error?.code === "42501") return { ok: false, error: "Version not found." };
+  if (error) {
+    console.error("retryPreview:", error.code, error.message);
+    return { ok: false, error: PREVIEW_TEXT.retryFailed };
+  }
+  after(() => runAudioWorkLogged("retry"));
+  refresh();
+  return { ok: true };
 }

@@ -8,6 +8,7 @@ import {
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
+import { createReadStream } from "node:fs";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { sha256Base64ToHex, sha256HexToBase64 } from "./sha256";
 
@@ -145,3 +146,26 @@ export async function deleteVersionObject(key: string): Promise<void> {
   if (!/^[0-9a-f-]{36}\/[0-9a-f-]{36}\/v[1-9][0-9]*-[^/]+$/i.test(key)) throw new Error(`Refusing to delete ${key}`);
   await s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }));
 }
+
+/**
+ * The audio worker's write (ADR 0026, #455): a client preview from the function's /tmp, at the key the database built
+ * (`audio_claim_job`). Storage checks the bytes against the SHA-256 (#170) and `If-None-Match: *` means it never
+ * overwrites: a PUT to a key that already holds an object fails with 412, which the worker treats as already done.
+ */
+export async function putPreviewObject(key: string, filePath: string, size: number, sha256Hex: string): Promise<void> {
+  if (!/^[0-9a-f-]{36}\/[0-9a-f-]{36}\/v[1-9][0-9]*-[0-9a-f-]{36}\.preview\.m4a$/i.test(key)) {
+    throw new Error(`Refusing to write ${key}`);
+  }
+  await s3().send(
+    new PutObjectCommand({
+      Bucket: bucket(),
+      Key: key,
+      Body: createReadStream(filePath),
+      ContentLength: size,
+      ContentType: "audio/mp4",
+      ChecksumSHA256: sha256HexToBase64(sha256Hex),
+      IfNoneMatch: "*",
+    }),
+  );
+}
+
