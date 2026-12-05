@@ -11,7 +11,9 @@ export const RETRY_DELAYS_MS = [1_000, 3_000] as const;
  * What a PUT's HTTP status (0: no response, a network error) means for the upload. `retry`: trying again might work
  * (a network error or a 5xx). `stored`: a re-signed PUT (`ifNoneMatch`) found an object at its key, so it arrived on an
  * earlier try whose response was lost (412). `refused`: storage turned it down (a bad signature, an expired URL, bytes
- * that don't match the signed SHA-256), and sending the same request again can't help.
+ * that don't match the signed SHA-256), and sending the same request again can't help. On R2 a signature-error 403
+ * (a bad signature, an expired URL) carries no CORS header, so the browser sees status 0 and it is retried after all
+ * (ADR 0003 step 3); an expired URL gets a fresh one that way.
  */
 export function putFailure(status: number, ifNoneMatch: boolean): "retry" | "stored" | "refused" {
   if (status === 0 || status >= 500) return "retry";
