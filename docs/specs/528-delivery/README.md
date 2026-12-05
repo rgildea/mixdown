@@ -38,7 +38,8 @@ On a Listen only project, Require payment says that clients already hear full qu
 **Why B.** Extra files can be gigabytes and take minutes (resumable, #21): a page can stay open while they upload, has
 room for the per-track list on a phone (the dialog becomes a sheet taller than the screen), and is where the delivery
 lives afterwards (released state, withdraw, release again, and later the download log #360). It also gives the
-delivery a URL to come back to. **What B costs:** one more route and a step away from the tracks; A keeps everything on
+delivery a URL to come back to. B is drawn in the one-column 960 px layout, header included (RG's rule for a dense
+page that isn't two panes, #533). **What B costs:** one more route and a step away from the tracks; A keeps everything on
 the project page. Either way, uploads keep going if the studio leaves (the app-wide queue, #365).
 
 **Extra files (#358), the same in A and B.** A drop zone ("any type, up to 2 GB each"), the project's total against

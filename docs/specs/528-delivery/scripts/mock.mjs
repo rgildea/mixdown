@@ -118,10 +118,12 @@ for (const [n, o] of Object.entries(releaseVariants)) {
   frame(`103-release-B-page-${n}`, { state: S, url: P.album, phones: n !== "picker", full: true }, async (p) => {
     await p.evaluate(({ body }) => {
       const main = document.querySelector("main");
+      // A dense page that isn't two panes: the one-column 960 px layout, header included (RG's rule, #533).
+      document.querySelectorAll('[class*="max-w-wide"]').forEach((el) => { el.style.maxWidth = "960px"; });
       main.innerHTML = `<div class="mk-col" style="gap:4px"><a class="mk-sub" style="font-size:14px">← Paper Lanterns</a>
         <h1 class="text-title font-semibold">Release files</h1>
         <p class="mk-sub">The Hollow Pines · for J.M. · what they can download from the review link once you release. 4 of 5 tracks are approved.</p></div>
-        <div class="mk-card mk-col" style="gap:14px;padding:20px;max-width:760px;margin-top:20px">${body}</div>`;
+        <div class="mk-card mk-col" style="gap:14px;padding:20px;margin-top:20px">${body}</div>`;
     }, { body: F.releaseBody(o) });
   });
 }
@@ -133,9 +135,10 @@ frame(`103-released-A-dialog`, { state: S, url: P.album, phones: true }, async (
 frame(`103-released-B-page`, { state: S, url: P.album, phones: true, full: true }, async (p) => {
   await p.evaluate(({ body }) => {
     const main = document.querySelector("main");
+    document.querySelectorAll('[class*="max-w-wide"]').forEach((el) => { el.style.maxWidth = "960px"; });
     main.innerHTML = `<div class="mk-col" style="gap:4px"><a class="mk-sub" style="font-size:14px">← Paper Lanterns</a>
       <h1 class="text-title font-semibold">Delivery</h1><p class="mk-sub">The Hollow Pines · for J.M.</p></div>
-      <div class="mk-card mk-col" style="gap:14px;padding:20px;max-width:760px;margin-top:20px">${body}</div>`;
+      <div class="mk-card mk-col" style="gap:14px;padding:20px;margin-top:20px">${body}</div>`;
   }, { body: F.releasedBody() });
 });
 
