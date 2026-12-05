@@ -40,6 +40,7 @@ ffmpeg inside a Vercel function, reading a 500 MB WAV from R2, within time and m
 [What isn't measured](#what-isnt-measured)).
 
 **3. Should the hash and the waveform scan move too? Not now. Move them off the main thread instead.**
+*RG picked this on 2026-12-05: encodes now, analysis later.*
 The SHA-256 has to be known before the upload starts, because storage checks the file against it (ADR 0003 as amended
 on 2026-12-05), so it stays in the browser whatever else moves. The scan is fast on a desktop (1.5 s for a
 five-minute WAV), and moving it means the waveform appears some seconds after the upload instead of with it. But both
