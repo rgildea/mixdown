@@ -41,8 +41,8 @@ export function keyInTrackFolder(key: unknown, row: { workspace_id: string; trac
 }
 
 /**
- * The storage keys to delete for a deleted row: its object, an AIFF's playback copy (ADR 0021, #305) and its preview copy
- * (ADR 0025, #455), each only when its key is exactly the one its original implies. Null when any key isn't one this
+ * The storage keys to delete for a deleted row: its object, an AIFF's playback copy (ADR 0021, #305) and its client
+ * preview (ADR 0025, #455), each only when its key is exactly the one its original implies. Null when any key isn't one this
  * track's upload could have had: then nothing is deleted and the audio waits for the sweep (#134).
  */
 export function deletableKeys(row: {
@@ -62,8 +62,7 @@ export function deletableKeys(row: {
     keys.push(copy);
   }
   if (row.preview_object_key != null) {
-    const ok = (["aac", "mp3"] as const).some((c) => previewKeyFor(key, track, c) === row.preview_object_key);
-    if (!ok) return null;
+    if (previewKeyFor(key, track) !== row.preview_object_key) return null;
     keys.push(row.preview_object_key as string);
   }
   return keys;

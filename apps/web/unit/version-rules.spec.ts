@@ -32,18 +32,15 @@ test("the key prefix carries the workspace, the track and the real version numbe
   expect(versionFromKey(versionKeyPrefix(track, 3) + `${uuid}.mp3`, track, "mp3")).toBe(3);
 });
 
-test("a version's preview copy sits beside it as .preview.m4a (AAC) or .preview.mp3 (#455, ADR 0025)", () => {
+test("a version's client preview sits beside it as .preview.m4a (#455, ADR 0025)", () => {
   const stem = `${track.workspace_id}/${track.id}/v3-${uuid}`;
-  for (const ext of ["wav", "aiff", "aif", "flac", "mp3", "aac", "m4a"]) {
-    expect(previewKeyFor(key(3, ext), track, "aac"), ext).toBe(`${stem}.preview.m4a`);
-    expect(previewKeyFor(key(3, ext), track, "mp3"), ext).toBe(`${stem}.preview.mp3`);
-  }
+  for (const ext of ["wav", "aiff", "aif", "flac", "mp3", "aac", "m4a"]) expect(previewKeyFor(key(3, ext), track), ext).toBe(`${stem}.preview.m4a`);
   // Only for keys this track could have been issued.
   const other = { ...track, id: "5a000000-0000-0000-0000-00000000000b" };
-  expect(previewKeyFor(key(3, "wav", other), track, "aac")).toBeNull();
-  for (const ext of ["play.flac", "preview.m4a", "ogg", "WAV"]) expect(previewKeyFor(key(3, ext), track, "aac"), ext).toBeNull();
-  expect(previewKeyFor(key(0), track, "aac")).toBeNull();
-  expect(previewKeyFor(undefined, track, "mp3")).toBeNull();
+  expect(previewKeyFor(key(3, "wav", other), track)).toBeNull();
+  for (const ext of ["play.flac", "preview.m4a", "ogg", "WAV"]) expect(previewKeyFor(key(3, ext), track), ext).toBeNull();
+  expect(previewKeyFor(key(0), track)).toBeNull();
+  expect(previewKeyFor(undefined, track)).toBeNull();
 });
 
 test("an AIFF version's playback copy sits beside it as .play.flac (#305, ADR 0021)", () => {

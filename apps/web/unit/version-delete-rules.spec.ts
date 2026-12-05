@@ -64,14 +64,13 @@ test("deletableKeys: the object, plus an AIFF's playback copy only at the key it
   expect(deletableKeys({ ...row, object_key: `${UUID}/${TRACK}/v3-${UUID}.aiff`, playback_object_key: copy })).toBeNull();
 });
 
-test("deletableKeys: the preview copy (#455) goes too, only at a key its original implies", () => {
+test("deletableKeys: the client preview (#455) goes too, only at a key its original implies", () => {
   const row = { workspace_id: WS, track_id: TRACK };
   const wav = `${WS}/${TRACK}/v3-${UUID}.wav`;
   const aiff = `${WS}/${TRACK}/v3-${UUID}.aiff`;
   const m4a = `${WS}/${TRACK}/v3-${UUID}.preview.m4a`;
-  const mp3 = `${WS}/${TRACK}/v3-${UUID}.preview.mp3`;
   expect(deletableKeys({ ...row, object_key: wav, preview_object_key: m4a })).toEqual([wav, m4a]);
-  expect(deletableKeys({ ...row, object_key: wav, preview_object_key: mp3 })).toEqual([wav, mp3]);
+  expect(deletableKeys({ ...row, object_key: wav, preview_object_key: `${WS}/${TRACK}/v3-${UUID}.preview.mp3` })).toBeNull();
   expect(deletableKeys({ ...row, object_key: aiff, playback_object_key: `${WS}/${TRACK}/v3-${UUID}.play.flac`, preview_object_key: m4a }))
     .toEqual([aiff, `${WS}/${TRACK}/v3-${UUID}.play.flac`, m4a]);
   expect(deletableKeys({ ...row, object_key: wav, preview_object_key: null })).toEqual([wav]);

@@ -1,11 +1,14 @@
--- Preview copies (#455, ADR 0025). Run: npm run db:test
--- A member adds a version's preview copy after the version is saved (mockup B); the four columns are all set or all
--- null; the key must be the version's own file with .preview.m4a / .preview.mp3, matching the codec, in its own track
--- folder; a saved copy can't be changed or cleared; nobody else can set one; no other column opens up; delete_version
--- returns the copy's key.
+-- Client previews made by the audio worker (#455, ADR 0026). Run: npm run db:test
+-- Every new version queues a preview job; only the worker, with its key, claims it (15-minute lease, two at once) and
+-- saves the preview (the only writer; set once; key beside the original); failures back off and give up after 5
+-- attempts; members see the state and can retry; members can't write the preview columns; delete_version returns the
+-- preview's key.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(18);
+select plan(41);
+
+delete from vault.secrets where name in ('audio_worker_key', 'audio_work_url');
+select vault.create_secret('test-key', 'audio_worker_key');
 
 select public.invite_user('alice@example.test');
 select public.invite_user('bob@example.test');
@@ -33,81 +36,163 @@ $$;
 create function pg_temp.track_a() returns uuid language sql as $$ select '5a000000-0000-0000-0000-00000000000a'::uuid $$;
 create function pg_temp.track_b() returns uuid language sql as $$ select '5a000000-0000-0000-0000-00000000000b'::uuid $$;
 -- Saves the track's next version (a WAV) with this file stem, and no preview unless one is given.
-create function pg_temp.add(track uuid, stem text, preview_key text default null, codec text default 'aac')
+create function pg_temp.add(track uuid, stem text, preview_key text default null)
 returns uuid language sql as $$
   insert into public.versions (track_id, version_number, object_key, original_filename, name, mime_type, size_bytes,
-    preview_object_key, preview_size_bytes, preview_sha256, preview_codec)
+    preview_object_key, preview_size_bytes, preview_sha256)
   values (track, pg_temp.next_number(track), stem || '.wav', 'a.wav', 'a', 'audio/wav', 10,
     preview_key, case when preview_key is null then null else 7 end,
-    case when preview_key is null then null else repeat('c', 64) end,
-    case when preview_key is null then null else codec end)
+    case when preview_key is null then null else repeat('c', 64) end)
   returning id;
 $$;
 create function pg_temp.stem(track uuid) returns text language sql as $$
   select pg_temp.folder(track) || 'v' || pg_temp.next_number(track) || '-' || gen_random_uuid();
 $$;
-create function pg_temp.set_preview(vid uuid, k text, codec text, sha text default repeat('d', 64)) returns int language sql as $$
-  with u as (
-    update public.versions set preview_object_key = k, preview_size_bytes = 9, preview_sha256 = sha, preview_codec = codec
-    where id = vid returning 1)
-  select count(*)::int from u;
+-- The job row, read past RLS (the test runs as the owner between logins).
+create function pg_temp.job(vid uuid) returns private.audio_jobs language sql security definer as $$
+  select * from private.audio_jobs where version_id = vid;
 $$;
 
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 create temp table v (name text primary key, id uuid, stem text) on commit drop;
-grant all on v to authenticated;
+grant all on v to authenticated, anon;
+create function pg_temp.vid(n text) returns uuid language sql as $$ select id from v where name = n $$;
 insert into v select 'one', pg_temp.add(pg_temp.track_a(), s), s from (select pg_temp.stem(pg_temp.track_a()) s) x;
 insert into v select 'two', pg_temp.add(pg_temp.track_a(), s), s from (select pg_temp.stem(pg_temp.track_a()) s) x;
+insert into v select 'three', pg_temp.add(pg_temp.track_a(), s), s from (select pg_temp.stem(pg_temp.track_a()) s) x;
 insert into v select 'keep', pg_temp.add(pg_temp.track_a(), s), s from (select pg_temp.stem(pg_temp.track_a()) s) x;
 insert into v select 'other', pg_temp.add(pg_temp.track_b(), s), s from (select pg_temp.stem(pg_temp.track_b()) s) x;
+reset role;
 
--- ---------- Added after the save, beside the original ----------
-select is((select preview_object_key from public.versions where id = (select id from v where name = 'one')), null,
-  'a version is saved without a preview copy');
-select is(pg_temp.set_preview((select id from v where name = 'one'), (select stem from v where name = 'one') || '.preview.m4a', 'aac'), 1,
-  'a member adds an AAC preview copy beside the original');
-select is((select preview_codec from public.versions where id = (select id from v where name = 'one')), 'aac', 'and reads it back');
-select is(pg_temp.set_preview((select id from v where name = 'two'), (select stem from v where name = 'two') || '.preview.mp3', 'mp3'), 1,
-  'an MP3 copy too');
+-- ---------- Every version is queued ----------
+select is((select count(*)::int from private.audio_jobs where version_id in (select id from v)), 5,
+  'every new version gets a preview job in its own transaction');
+select is((select preview_object_key from public.versions where id = pg_temp.vid('one')), null,
+  'and is saved without a preview');
 
--- ---------- Set once ----------
-select throws_ok($$ select pg_temp.set_preview((select id from v where name = 'one'), (select stem from v where name = 'one') || '.preview.mp3', 'mp3') $$,
-  'MX409', null, 'a saved copy can''t be replaced');
-select throws_ok($$ update public.versions set preview_object_key = null, preview_size_bytes = null, preview_sha256 = null, preview_codec = null
-  where id = (select id from v where name = 'one') $$, 'MX409', null, 'or cleared');
-select lives_ok($$ select pg_temp.set_preview((select id from v where name = 'one'), (select stem from v where name = 'one') || '.preview.m4a', 'aac') $$,
-  'writing the same copy again changes nothing and passes');
-
--- ---------- Only its own file's key ----------
-select throws_ok($$ select pg_temp.set_preview((select id from v where name = 'other'), (select stem from v where name = 'one') || '.preview.m4a', 'aac') $$,
-  '23514', null, 'another version''s copy key is refused');
-select throws_ok($$ select pg_temp.set_preview((select id from v where name = 'other'), pg_temp.folder(pg_temp.track_b()) || 'v1-' || gen_random_uuid() || '.preview.m4a', 'aac') $$,
-  '23514', null, 'a key in the right folder and number but another file''s stem is refused');
-select throws_ok($$ select pg_temp.set_preview((select id from v where name = 'other'), replace((select stem from v where name = 'other'), pg_temp.folder(pg_temp.track_b()), pg_temp.folder(pg_temp.track_a())) || '.preview.m4a', 'aac') $$,
-  '23514', null, 'a key in another track''s folder is refused');
-select throws_ok($$ select pg_temp.set_preview((select id from v where name = 'other'), (select stem from v where name = 'other') || '.preview.mp3', 'aac') $$,
-  '23514', null, 'an AAC copy must be .m4a');
-select throws_ok($$ select pg_temp.set_preview((select id from v where name = 'other'), (select stem from v where name = 'other') || '.preview.ogg', 'aac') $$,
-  '23514', null, 'no other extension');
-select throws_ok($$ update public.versions set preview_object_key = (select stem from v where name = 'other') || '.preview.m4a'
-  where id = (select id from v where name = 'other') $$, '23514', null, 'a key alone (all or none) is refused');
-select throws_ok($$ select pg_temp.add(pg_temp.track_a(), pg_temp.stem(pg_temp.track_a()), pg_temp.folder(pg_temp.track_b()) || 'v9-' || gen_random_uuid() || '.preview.m4a') $$,
-  '23514', null, 'an insert with a copy outside its folder is refused too');
-
--- ---------- Nothing else opens up ----------
-select throws_ok($$ update public.versions set object_key = 'x' where id = (select id from v where name = 'other') $$,
-  '42501', null, 'the original''s key still can''t be changed');
-
-select pg_temp.login_as('b2222222-2222-2222-2222-222222222222');
-select is(pg_temp.set_preview((select id from v where name = 'other'), (select stem from v where name = 'other') || '.preview.m4a', 'aac'), 0,
-  'a member of another workspace can''t add a copy');
-
--- ---------- Deleting returns the key ----------
+-- ---------- Members can't write the preview ----------
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
-select is((public.delete_version((select id from v where name = 'two')))->>'preview_object_key',
-  (select stem from v where name = 'two') || '.preview.mp3', 'delete_version returns the preview copy''s key');
-select is((public.delete_version((select id from v where name = 'one')))->>'preview_object_key',
-  (select stem from v where name = 'one') || '.preview.m4a', 'for an AAC copy too');
+select throws_ok($$ update public.versions set preview_object_key = (select stem from v where name = 'one') || '.preview.m4a',
+  preview_size_bytes = 9, preview_sha256 = repeat('d', 64) where id = pg_temp.vid('one') $$,
+  '42501', null, 'a member can''t set a preview: no update grant on the preview columns');
+select throws_ok($$ select count(*) from private.audio_jobs $$, '42501', null, 'members can''t read the queue');
+reset role;
+set local role anon;
+select is(public.audio_claim_job('wrong-key'), null, 'a wrong key claims nothing');
+select is(public.audio_finish_preview('wrong-key', gen_random_uuid(), (pg_temp.job(pg_temp.vid('one'))).id, 9, repeat('d', 64)), false,
+  'a wrong key saves nothing');
+reset role;
+
+-- ---------- Claims: oldest first, 15 minutes, two at once ----------
+set local role anon;
+create temp table c (n int primary key, j jsonb) on commit drop;
+reset role;
+grant all on c to anon;
+set local role anon;
+insert into c values (1, public.audio_claim_job('test-key'));
+reset role;
+select is((select j->>'version_id' from c where n = 1)::uuid, pg_temp.vid('one'), 'the worker claims the oldest job');
+select is((select j->>'preview_key' from c where n = 1), (select stem from v where name = 'one') || '.preview.m4a',
+  'with the preview key the database built beside the original');
+select is((select j->>'object_key' from c where n = 1), (select stem from v where name = 'one') || '.wav', 'and the original to read');
+select is((select j->>'mime_type' from c where n = 1), 'audio/wav', 'and its format');
+select ok((pg_temp.job(pg_temp.vid('one'))).claimed_until between now() + interval '14 minutes' and now() + interval '16 minutes',
+  'leased for 15 minutes');
+select is((pg_temp.job(pg_temp.vid('one'))).attempts, 1, 'the claim counts as an attempt');
+set local role anon;
+insert into c values (2, public.audio_claim_job('test-key'));
+insert into c values (3, public.audio_claim_job('test-key'));
+reset role;
+select is((select j->>'version_id' from c where n = 2)::uuid, pg_temp.vid('two'), 'a second job runs alongside');
+select is((select j from c where n = 3), null, 'but not a third: at most two leases at once');
+
+-- ---------- Finishing: the only writer ----------
+set local role anon;
+select is(public.audio_finish_preview('test-key', gen_random_uuid(), ((select j->>'job_id' from c where n = 1))::uuid, 9, repeat('d', 64)), false,
+  'another claim can''t finish the job');
+select is(public.audio_finish_preview('test-key', (select j->>'claim_id' from c where n = 1)::uuid,
+  (select j->>'job_id' from c where n = 1)::uuid, 9, repeat('d', 64), 1000), true, 'the claim finishes it');
+reset role;
+select is((select preview_object_key from public.versions where id = pg_temp.vid('one')), (select stem from v where name = 'one') || '.preview.m4a',
+  'and the preview is saved beside the original');
+select ok((pg_temp.job(pg_temp.vid('one'))).done_at is not null and (pg_temp.job(pg_temp.vid('one'))).input_bytes = 1000,
+  'the job is done, with its input size');
+set local role anon;
+select is(public.audio_finish_preview('test-key', (select j->>'claim_id' from c where n = 1)::uuid,
+  (select j->>'job_id' from c where n = 1)::uuid, 9, repeat('e', 64)), false, 'a finished job can''t be finished again');
+reset role;
+
+-- ---------- The guard: set once, beside the original ----------
+select throws_ok($$ update public.versions set preview_sha256 = repeat('e', 64) where id = pg_temp.vid('one') $$,
+  'MX409', null, 'a saved preview can''t be replaced, even past the grants');
+select throws_ok($$ update public.versions set preview_object_key = null, preview_size_bytes = null, preview_sha256 = null
+  where id = pg_temp.vid('one') $$, 'MX409', null, 'or cleared');
+select throws_ok($$ update public.versions set preview_object_key = (select stem from v where name = 'three') || '.preview.m4a',
+  preview_size_bytes = 9, preview_sha256 = repeat('d', 64) where id = pg_temp.vid('two') $$,
+  '23514', null, 'a preview must sit beside its own version''s file');
+select throws_ok($$ update public.versions set preview_object_key = (select stem from v where name = 'two') || '.preview.mp3',
+  preview_size_bytes = 9, preview_sha256 = repeat('d', 64) where id = pg_temp.vid('two') $$,
+  '23514', null, 'and be an .m4a');
+select throws_ok($$ update public.versions set preview_object_key = (select stem from v where name = 'two') || '.preview.m4a'
+  where id = pg_temp.vid('two') $$, '23514', null, 'the three columns are all set or all null');
+
+-- ---------- Failing: back off, then give up ----------
+set local role anon;
+select lives_ok($$ select public.audio_fail_job('test-key', (select j->>'claim_id' from c where n = 2)::uuid,
+  (select j->>'job_id' from c where n = 2)::uuid, 'ffmpeg exited 1') $$, 'the worker gives a failed job back');
+reset role;
+select ok((pg_temp.job(pg_temp.vid('two'))).claimed_until is null and (pg_temp.job(pg_temp.vid('two'))).last_error = 'ffmpeg exited 1',
+  'with its error, unleased');
+select ok((pg_temp.job(pg_temp.vid('two'))).next_attempt_at between now() + interval '1 minute 50 seconds' and now() + interval '2 minutes 10 seconds',
+  'retried after 2 minutes');
+set local role anon;
+select is(public.audio_claim_job('test-key')->>'version_id', (pg_temp.vid('three'))::text,
+  'a job waiting to retry is skipped');
+reset role;
+-- Five attempts used up, the last lease expired: given up.
+update private.audio_jobs set attempts = 5, next_attempt_at = null, claimed_until = null, claim_id = null where version_id = pg_temp.vid('two');
+-- An expired lease frees its job (the run died) and counts as an attempt.
+update private.audio_jobs set claimed_until = now() - interval '1 second' where version_id = pg_temp.vid('three');
+set local role anon;
+select is(public.audio_claim_job('test-key')->>'version_id', (pg_temp.vid('three'))::text,
+  'an expired lease is claimed again; a job that gave up is not');
+reset role;
+select is((pg_temp.job(pg_temp.vid('three'))).attempts, 2, 'the dead run counted as an attempt');
+
+-- ---------- What members see, and retry ----------
+select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
+select set_eq($$ select version_id, state from public.version_preview_states(array[pg_temp.vid('one'), pg_temp.vid('two'), pg_temp.vid('three')]) $$,
+  $$ values (pg_temp.vid('two'), 'gave_up'), (pg_temp.vid('three'), 'making') $$,
+  'a member sees which previews are still being made and which gave up');
+select lives_ok($$ select public.retry_preview(pg_temp.vid('two')) $$, 'a member retries a preview that gave up');
+reset role;
+select ok((pg_temp.job(pg_temp.vid('two'))).attempts = 0 and (pg_temp.job(pg_temp.vid('two'))).next_attempt_at is null,
+  'its attempts start again, due now');
+update private.audio_jobs set attempts = 3, next_attempt_at = now() + interval '4 minutes' where version_id = pg_temp.vid('two');
+select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
+select public.retry_preview(pg_temp.vid('two'));
+reset role;
+select is((pg_temp.job(pg_temp.vid('two'))).attempts, 3, 'retry does nothing to a job still trying');
+select pg_temp.login_as('b2222222-2222-2222-2222-222222222222');
+select throws_ok($$ select public.retry_preview(pg_temp.vid('two')) $$, '42501', null, 'a non-member can''t retry');
+select is((select count(*)::int from public.version_preview_states(array[pg_temp.vid('two'), pg_temp.vid('three')])), 0,
+  'or see the state');
+reset role;
+
+-- ---------- Deleting returns the preview's key ----------
+select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
+select is(public.delete_version(pg_temp.vid('one'))->>'preview_object_key', (select stem from v where name = 'one') || '.preview.m4a',
+  'delete_version returns the preview''s key for the R2 delete');
+reset role;
+select is((select count(*)::int from private.audio_jobs where version_id = pg_temp.vid('one')), 0, 'and its job goes with it');
+
+-- ---------- Grants ----------
+select ok(not has_function_privilege('anon', 'private.audio_work_tick()', 'execute')
+  and not has_function_privilege('authenticated', 'private.audio_work_tick()', 'execute'), 'no API role can fire the tick');
+select ok(not has_function_privilege('anon', 'public.retry_preview(uuid)', 'execute')
+  and not has_function_privilege('anon', 'public.version_preview_states(uuid[])', 'execute'), 'anonymous clients can''t retry or read state');
+select ok(not has_column_privilege('authenticated', 'public.versions', 'preview_object_key', 'update'),
+  'members have no update grant on the preview');
 
 select * from finish();
 rollback;
