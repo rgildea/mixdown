@@ -10,7 +10,7 @@ today: [README.md](README.md#what-works-today).
 **Sprint 12 (due Thu Dec 10), Delivery (epic #527).** Goal: an engineer releases a project's approved files to the
 client, free or marked as needing payment, and the client downloads them from the review link, with each project
 choosing what clients hear before release (ADR 0025: #455, #427, #103, #21, #358, #359). One mockup pass (#528) and the
-ADR 0003 amendment for resumable uploads (#529) first. Stories and their order: epic #527's sub-issues. Next: Sprint 13
+ADR 0003 amendment on large uploads (#529: single PUT with automatic retry, #21) first. Stories and their order: epic #527's sub-issues. Next: Sprint 13
 review features (#428, #139, #141, #432), then the private beta (#145). Every sprint so far, the road and how a sprint
 is run: [docs/plan.md](docs/plan.md); sprint summaries and story notes in [notes/](notes/README.md).
 

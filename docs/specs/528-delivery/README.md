@@ -35,10 +35,10 @@ disabled with "To require payment, turn off “Allow downloads before release”
 | Ready to release | [desktop dark](frames/103-release-A-dialog-ready-desktop-dark.png), [light](frames/103-release-A-dialog-ready-desktop-light.png), [phone](frames/103-release-A-dialog-ready-phone-dark.png) | [desktop dark](frames/103-release-B-page-ready-desktop-dark.png), [light](frames/103-release-B-page-ready-desktop-light.png), [phone](frames/103-release-B-page-ready-phone-dark.png) |
 | No payment choice yet | [desktop](frames/103-release-A-dialog-nochoice-desktop-dark.png), [phone](frames/103-release-A-dialog-nochoice-phone-dark.png) | [desktop](frames/103-release-B-page-nochoice-desktop-dark.png), [phone](frames/103-release-B-page-nochoice-phone-dark.png) |
 | Version menu open | [desktop](frames/103-release-A-dialog-picker-desktop-dark.png) | [desktop](frames/103-release-B-page-picker-desktop-dark.png) |
-| Extras uploading, paused, too big (#358) | [desktop](frames/103-release-A-dialog-uploading-desktop-dark.png), [phone](frames/103-release-A-dialog-uploading-phone-dark.png) | [desktop](frames/103-release-B-page-uploading-desktop-dark.png), [phone](frames/103-release-B-page-uploading-phone-dark.png) |
+| Extras uploading, retrying, too big (#358) | [desktop](frames/103-release-A-dialog-uploading-desktop-dark.png), [phone](frames/103-release-A-dialog-uploading-phone-dark.png) | [desktop](frames/103-release-B-page-uploading-desktop-dark.png), [phone](frames/103-release-B-page-uploading-phone-dark.png) |
 | After release: withdraw, release again | [desktop](frames/103-released-A-dialog-desktop-dark.png), [phone](frames/103-released-A-dialog-phone-dark.png) | [desktop](frames/103-released-B-page-desktop-dark.png), [phone](frames/103-released-B-page-phone-dark.png) |
 
-**Why B.** Extra files can be gigabytes and take minutes (resumable, #21): a page can stay open while they upload, has
+**Why B.** Extra files can be gigabytes and take minutes (#21 retries a failed upload by itself): a page can stay open while they upload, has
 room for the per-track list on a phone (the dialog becomes a sheet taller than the screen), and is where the delivery
 lives afterwards (released state, withdraw, release again, and later the download log #360). It also gives the
 delivery a URL to come back to. B is drawn in the one-column 960 px layout, header included (RG's rule for a dense
@@ -46,8 +46,9 @@ page that isn't two panes, #533). **What B costs:** one more route and a step aw
 the project page. Either way, uploads keep going if the studio leaves (the app-wide queue, #365).
 
 **Extra files (#358), the same in A and B.** A drop zone ("any type, up to 2 GB each"), the project's total against
-20 GB, and one row per file: uploading (bar, bytes, time left, Cancel), paused when the connection drops (Resume picks
-up where it stopped), done (size and SHA-256, Remove), and refused when over 2 GB (the error names the file and the
+20 GB, and one row per file: uploading (bar, bytes, time left, Cancel), retrying when the connection drops ("Retrying (1 of 2)", the
+file starts again; after two failed retries "Upload failed" with Try again; ADR 0003, Ryan OK 2026-12-05, replacing
+the approved Paused/Resume row), done (size and SHA-256, Remove), and refused when over 2 GB (the error names the file and the
 cap; going over the 20 GB total gets the same kind of line). Release waits until every upload has finished.
 
 **On the project page (both options).**
