@@ -53,6 +53,7 @@ insert into documented_functions values
   ('private.may_moderate_comment(c_track_id uuid, c_author uuid)'),
   ('private.project_approved_versions(p_project_id uuid)'),
   ('private.recorder_label(p_recorded_by uuid, p_member boolean)'),
+  ('private.refuse_delivered_delete()'),
   ('private.review_action_file_sha256()'),
   ('private.stamp_client_message()'),
   ('private.stamp_comment_author()'),
@@ -68,11 +69,13 @@ insert into documented_functions values
   ('public.email_mark_sent(p_key text, p_claim_id uuid, p_ids uuid[])'),
   ('public.email_release(p_key text, p_claim_id uuid, p_ids uuid[], p_send_id uuid)'),
   ('public.invite_user(email text)'),
+  ('public.mark_delivery_render(p_version_id uuid, p_for_version_id uuid)'),
   ('public.project_approval_record(p_project_id uuid)'),
   ('public.project_review_status(p_project_id uuid)'),
   ('public.project_studio_name(p_project_id uuid)'),
   ('public.record_review_for_client(p_project_id uuid, p_verdicts jsonb, p_note text, p_client_name text, p_arrived_via text)'),
   ('public.redeem_share_link(link_token text)'),
+  ('public.release_delivery(p_project_id uuid, p_payment text, p_versions jsonb)'),
   ('public.remove_version_email(p_project_id uuid, p_user_id uuid)'),
   ('public.reopen_comment(comment_id uuid)'),
   ('public.reorder_tracks(project_id uuid, track_ids uuid[])'),
@@ -86,6 +89,7 @@ insert into documented_functions values
   ('public.unsubscribe_version_email(p_token uuid)'),
   ('public.version_email_by_token(p_token uuid)'),
   ('public.version_email_status(p_project_id uuid)'),
+  ('public.withdraw_delivery(p_delivery_id uuid)'),
   ('public.withdraw_approval(p_action_id uuid)');
 create temp table documented_triggers (tbl text, name text);
 insert into documented_triggers values
@@ -97,14 +101,17 @@ insert into documented_triggers values
   ('public.versions', 'versions_claim_number'),
   ('public.versions', 'versions_enqueue_email'),
   ('public.versions', 'versions_make_current'),
+  ('public.versions', 'versions_refuse_delivered_delete'),
   ('public.profiles', 'profiles_touch_updated_at'),
   ('public.projects', 'projects_create_studio_notes'),
+  ('public.projects', 'projects_refuse_delivered_delete'),
   ('public.review_actions', 'review_actions_file_sha256'),
   ('public.review_actions', 'review_actions_forget_approval'),
   ('public.review_submissions', 'review_submissions_enqueue_email'),
   ('public.share_links', 'share_links_clear_version_emails'),
   ('public.share_links', 'share_links_stamp_client_message'),
   ('public.tracks', 'tracks_append_position'),
+  ('public.tracks', 'tracks_refuse_delivered_delete'),
   ('public.tracks', 'tracks_start_version_counter');
 
 select set_eq('select sig from our_functions', 'select sig from documented_functions',
