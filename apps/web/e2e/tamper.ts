@@ -25,19 +25,6 @@ export async function tamperAction(page: Page, matches: (a: Args) => boolean, mu
   });
 }
 
-/**
- * A preview copy's createPreviewUrl or finishPreview (#455): made in the background a few seconds after each upload is
- * saved, so `captureAction` and `recordActions` pass them by (they'd otherwise take the step's place).
- */
-export function isPreviewCall(body: string | null): boolean {
-  try {
-    const args = JSON.parse(body ?? "");
-    return Array.isArray(args) && typeof args[0] === "object" && args[0] !== null && "codec" in args[0] && "versionId" in args[0];
-  } catch {
-    return false;
-  }
-}
-
 /** A Server Action request the page made, to replay with other arguments or another session. */
 export type ActionCall = { url: string; headers: Record<string, string> };
 
@@ -51,7 +38,7 @@ export async function captureAction(page: Page, trigger: () => Promise<unknown>)
   let call: ActionCall | null = null;
   const handler = async (route: Route) => {
     const req = route.request();
-    if (call || req.method() !== "POST" || !req.headers()["next-action"] || isPreviewCall(req.postData())) return route.fallback();
+    if (call || req.method() !== "POST" || !req.headers()["next-action"]) return route.fallback();
     call = { url: req.url(), headers: req.headers() };
     return route.abort();
   };
@@ -116,7 +103,7 @@ export const postedTo = (call: ActionCall, url: string): ActionCall => ({ ...cal
 export function recordActions(page: Page): ActionCall[] {
   const calls: ActionCall[] = [];
   page.on("request", (r) => {
-    if (r.method() === "POST" && r.headers()["next-action"] && !isPreviewCall(r.postData())) calls.push({ url: r.url(), headers: r.headers() });
+    if (r.method() === "POST" && r.headers()["next-action"]) calls.push({ url: r.url(), headers: r.headers() });
   });
   return calls;
 }

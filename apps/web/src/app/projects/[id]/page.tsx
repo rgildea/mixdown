@@ -49,7 +49,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const { data: project, error } = await supabase
     .from("projects")
     .select(
-      "id, title, artist, archived_at, project_studio_notes (client_name), tracks!tracks_project_fkey (id, title, position, created_at, current_version_id, next_version_number, versions!versions_track_id_fkey (id, version_number, position, name, object_key, playback_object_key, preview_object_key, original_filename, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, short_term_max_lufs, loudness_range_lu, true_peak_dbtp, dr, mime_type, playback_kind, source_sample_format, source_bits, sample_rate, channels, bit_rate_kbps, playback_clipped_samples, created_at, comments!comments_track_id_version_id_fkey (count), review_actions!review_actions_track_id_version_id_fkey (count)), comments!comments_track_id_fkey (count))",
+      "id, title, artist, archived_at, project_studio_notes (client_name), tracks!tracks_project_fkey (id, title, position, created_at, current_version_id, next_version_number, versions!versions_track_id_fkey (id, version_number, position, name, object_key, playback_object_key, original_filename, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, short_term_max_lufs, loudness_range_lu, true_peak_dbtp, dr, mime_type, playback_kind, source_sample_format, source_bits, sample_rate, channels, bit_rate_kbps, playback_clipped_samples, created_at, comments!comments_track_id_version_id_fkey (count), review_actions!review_actions_track_id_version_id_fkey (count)), comments!comments_track_id_fkey (count))",
     )
     .eq("id", id)
     .eq("workspace_id", workspace.id)
@@ -169,26 +169,12 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       changes: titles("request_changes"),
     };
   });
-  const actionsFor = (t: (typeof tracks)[number]): Omit<TrackActionsProps, "projectId" | "trackId" | "title"> => {
-    // The current version's preview copy (#455): the row shows it being made, or offers Make it now.
-    const cur = currentVersion(t.versions, t.current_version_id);
-    return {
-      nextVersion: t.next_version_number,
-      versionCount: t.versions.length,
-      commentCount: comments(t),
-      approvals: approvalsOf.get(t.id) ?? [],
-      preview: cur
-        ? {
-            versionId: cur.id,
-            versionNumber: cur.version_number,
-            missing: cur.preview_object_key === null,
-            sourceRate: cur.sample_rate,
-            durationMs: cur.duration_ms,
-            channels: cur.channels,
-          }
-        : null,
-    };
-  };
+  const actionsFor = (t: (typeof tracks)[number]): Omit<TrackActionsProps, "projectId" | "trackId" | "title"> => ({
+    nextVersion: t.next_version_number,
+    versionCount: t.versions.length,
+    commentCount: comments(t),
+    approvals: approvalsOf.get(t.id) ?? [],
+  });
   // Manage versions (#138): what would block deleting each version (the database refuses it either way).
   const managedVersions = (t: (typeof tracks)[number]) => ({
     versions: t.versions.map((m) => ({

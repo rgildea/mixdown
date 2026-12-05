@@ -78,12 +78,6 @@ Details:
   choice: lossy encoding in the browser isn't uniform yet (Opus in WebM gave no sound through the `GainNode` on the iPhone in the probe, so iPhones need AAC, the only lossy
   format that played there; WebCodecs Opus is in Chrome, Firefox desktop and Safari 26+;
   AAC encoding is missing in Chromium on Linux and in Firefox), and a server job (#63) costs a monthly host.
-  *(Since #455, ADR 0025 "Preview copy": every version gets a lossy preview copy, AAC-LC in MP4 at 192 kbit/s from
-  WebCodecs, or MP3 at 192 kbit/s where AAC can't be encoded, made in the engineer's browser after the upload is saved.
-  It plays only for clients of a "Preview until release" project (#427); members and every other client still hear
-  the lossless file, so "nothing a listener hears is a lossy copy of a lossless upload" holds outside Preview. The
-  copy's MP4 carries an edit list for the encoder's priming, measured in the browser, so its timeline matches the
-  original's (#159). The data-saver switch can reuse it later.)*
 
 ## Alternatives considered
 - **A FLAC copy for every lossless upload (RG's direction):** one lossless format for playback, 20–30% less data for
@@ -133,4 +127,3 @@ Details:
 | 2026-11-30 | Built (#305): check 1's MD5 is computed in the Worker from the AIFF's bytes, beside the encoder, not by the waveform scanner; check 2 uses libflac.js's decoder and also requires STREAMINFO to state the MD5; the copy's SHA-256 is hashed in the Worker. | The Worker already reads every sample once for the encoder, so the file is read once; a zeroed STREAMINFO MD5 would make libFLAC skip its own check. PR (this one) |
 | 2026-11-30 | Added `source_sample_format` and `source_bits` (the AIFF's own format, from its header at upload) so the #227 tooltip and clip note name it exactly; checked against `playback_kind`; required on insert by `claim_version_number`, so AIFFs saved before keep none (and stay editable). | The stored `preview_24bit` can't tell 32-bit float from 32-bit integer; Ryan chose storing it over saying "above 24 bits" (decision card, 2026-11-30). PR (this one) |
 | 2026-12-04 | `source_sample_format` / `source_bits` widened to every lossless upload (WAV, AIFF, FLAC) by ADR 0010 "File info" (#505); the "only with a copy" CHECK becomes "only lossless types", and the copy-kind CHECK applies only where there's a copy. | One place holds a file's depth for the Stats panel's FILE group (Ryan's pick, 2026-12-04). PR #512 |
-| 2026-12-05 | Every version also gets a lossy preview copy (AAC in MP4, or MP3), made in the browser after the upload (ADR 0025); it plays only for Preview clients, so lossless playback for everyone else is unchanged; the priming is written as an MP4 edit list so a switch at the same spot holds (#455). | ADR 0025's Preview until release needs a copy that isn't the master. PR (this one) |

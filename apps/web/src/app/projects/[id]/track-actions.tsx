@@ -10,7 +10,6 @@ import { RenameTrackDialog, type RenameTrackHandle } from "./rename-track";
 import { useOpenManageVersions } from "@/components/manage-versions-context";
 import { useTrackUpload } from "../track-uploads";
 import { UploadIcon } from "@/components/upload-icon";
-import { PreviewStatus, type PreviewInfo } from "./preview-status";
 
 export type TrackActionsProps = {
   projectId: string;
@@ -24,8 +23,6 @@ export type TrackActionsProps = {
   approvals?: { id: string; name: string }[];
   /** A single with no heading row (#466): Rename is in its ⋯ menu, since there's no pencil. */
   rename?: boolean;
-  /** The current version's preview copy (#455), null with no mix. */
-  preview?: PreviewInfo | null;
 };
 
 /**
@@ -44,7 +41,6 @@ export function useTrackActions({
   commentCount,
   approvals = [],
   rename = false,
-  preview = null,
 }: TrackActionsProps,
   /** "Rename…" in the ⋯ menu (#464): a track sheet row's, which has no pencil. Not a prop: the page passes none. */
   onRename?: () => void,
@@ -195,15 +191,12 @@ export function useTrackActions({
     </>
   );
 
-  // Mockup B (#455): in the STATUS column on a wide screen, under the title on a phone. Not while the next upload runs.
-  const previewStatus = busy ? null : <PreviewStatus projectId={projectId} trackId={trackId} info={preview} />;
-
-  return { uploadButton, menu, status, previewStatus, hidden, busy, label, next };
+  return { uploadButton, menu, status, hidden, busy, label, next };
 }
 
 /** A single's actions, in its player's header (#246): Upload and ⋯, with the upload's progress on its own line. */
 export function TrackActionsBar(props: TrackActionsProps) {
-  const { uploadButton, menu, status, previewStatus, hidden } = useTrackActions(props);
+  const { uploadButton, menu, status, hidden } = useTrackActions(props);
   return (
     <>
       <div className="flex items-center gap-1">
@@ -212,7 +205,6 @@ export function TrackActionsBar(props: TrackActionsProps) {
         {menu}
       </div>
       {status && <div className="basis-full">{status}</div>}
-      {previewStatus && <div className="basis-full empty:hidden">{previewStatus}</div>}
       {hidden}
     </>
   );
