@@ -4,7 +4,10 @@ RG, 2026-12-05: we keep adding work to the engineer's browser, we can't see or c
 uploads are already slower than they could be. #455 (the preview copy, a second encode at upload) is paused on this.
 Measured 2026-12-05. No app code was changed.
 
-**Status: draft.** The cloud numbers, the prices and RG's Mac and iPhone are in.
+**Status: decided, gate test still to run.** RG chose on 2026-12-05: the encodes move to a server (the #455 preview
+copy first, the AIFF copy later), inside the Vercel app; the waveform and loudness analysis stays in the browser for
+now. [ADR 0026](../../adr/0026-audio-worker-in-the-app.md) (Proposed) has the design. The sections below are the
+spike as it was argued, with RG's picks marked.
 
 **The short version.** RG's worry was two things: the browser's work makes uploads slow, and we can't see or control
 it. The measurements don't support the first. On RG's Mac and on his iPhone the browser's work is about 0.6 s for a
@@ -16,6 +19,7 @@ not on speed, and "stay in the browser" is a real option whose cost is chasing e
 ## The questions, and what I recommend
 
 **1. Where should the encodes run (the #455 preview copy, the AIFF's FLAC copy)? On a server.**
+*RG picked this on 2026-12-05.*
 Not because they are slow: the AAC encode is 1 s on RG's Mac, and the FLAC copy about 5 s on both his Mac and his
 iPhone. Because they are the part that differs by browser. Firefox and desktop Linux have no AAC encoder, so #455
 needs a second encoder (WASM MP3) and clients get a different file depending on where the engineer uploaded; on RG's
@@ -30,6 +34,7 @@ fix the iPhone failure (below), ship and maintain the MP3 fallback, keep "keep t
 browser difference shows up as a client not getting a version. Speed is not an argument against it.
 
 **2. Where should the server job run? In the Vercel app we already have, as a second worker beside the email one.**
+*RG picked this on 2026-12-05, over Cloud Run, Cloudflare and staying in the browser (compared further down).*
 The app already has this shape: `pg_cron` pokes `/api/email/drain` with a worker key, the route answers and does the
 work in `after()`, and it writes through key-checked database functions (ADR 0014). An audio worker is the same thing
 with ffmpeg in it. **No new fixed fee**: the team is on Vercel Pro (the $20/month already in ADR 0002; RG confirmed
@@ -69,18 +74,18 @@ live meter, which runs during playback), and test ours against ffmpeg's before s
 - #554 (audio encrypted in the browser) would have been ruled out. RG dropped that idea on 2026-12-05, so nothing is
   lost there.
 
-## If RG agrees
-1. **Gate (half a day):** a throwaway route on a preview deployment that runs ffmpeg on a 500 MB WAV and a 5-minute
-   file in R2, and reports time and memory. Stop and re-price a container if it fails.
-2. **ADR 0026 (new):** the upload worker: where it runs, the job table, how it's triggered and retried, how it
-   writes, what the row shows meanwhile. Amends ADR 0003 (a server now reads audio from R2, never through a request),
-   ADR 0021 and ADR 0025. I'll draft it once the direction is picked.
-3. **#455 resumes** with the server making the copy. Its migration, columns and row states carry over; the browser
-   encoder, the MP4 writer and the MP3 fallback are dropped.
-4. **A small story:** hash and PCM scan in a Worker.
-5. **Later, each its own story:** the AIFF copy on the server; then the scan (#63).
-
-#451 stays the tracking issue for the worker; its open questions are answered by ADR 0026.
+## What happens next
+1. **Gate test (part of this spike):** a throwaway route on a preview deployment that runs ffmpeg on a five-minute
+   file and a file near the 500 MB limit in R2, and reports time, memory and the bundle's size. Never merged. If it
+   fails, the runner becomes a Cloud Run container and ADR 0026 is amended.
+2. **ADR 0026** (Proposed, in this PR): the worker route, the job table, how a job starts and retries, how the worker
+   writes, what the row shows. RG accepts or changes it.
+3. **#455 resumes** with the worker making the copy: its migration, columns and playback rules carry over; the
+   browser encoder, the MP4 writer and the MP3 fallback are dropped. Its row states change (no percentage, no "keep
+   this tab open"), which departs from approved mockup B and needs RG's OK first.
+4. **A small story, filed as `later` (#561):** the hash and the PCM scan in a Web Worker (question 3).
+5. **#451 stays open** as the tracking issue for what moves later, each its own story: the AIFF copy, then the scan
+   (#63).
 
 ## What an upload does in the browser today
 
@@ -205,7 +210,7 @@ has to mean **Cloudflare Containers behind a Worker**: a Worker on its own runs 
 | How a job starts | `pg_cron` pokes a route with the worker key, as the email worker does (ADR 0014) | R2 tells a queue when an object lands; a Worker hands it to the container |
 | How it writes the result | the key-checked database functions, the pattern we have | the same functions, called from Cloudflare: the worker key lives in a second place |
 | Deploy | none new: same repo, same build, same `git push` | `wrangler`, a Dockerfile, an image build in CI (Actions minutes), a second set of secrets and logs |
-| A pull request's preview | each preview deployment has its own worker and its own preview database | one worker for everything; previews share it, skip previews, or need their own setup |
+| A pull request's preview | each preview deployment carries the worker, started by the upload itself (the once-a-minute poke is production only, as for email) | one worker for everything; previews share it, skip previews, or need their own setup |
 | Running it locally | the route runs in `next dev` with a local ffmpeg | a container plus a Worker emulator beside the local stack |
 | Shares a machine with page requests | maybe: Vercel can put several requests on one instance; the gate test should watch for it | no: its own container |
 | What ties us to the provider | nothing: a Node route that starts ffmpeg | the Worker, queue and Durable Object glue; the container image itself runs anywhere |
