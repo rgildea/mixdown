@@ -104,7 +104,7 @@ files by hash. If you'd rather a render became current, say so; nothing else in 
   [phone](frames/427-first-share-paid-lossless-phone-dark.png)
 - **No**, downloads on → a caution that clients can download and pass files on before release.
   [desktop](frames/427-first-share-free-downloads-desktop-dark.png), [phone](frames/427-first-share-free-downloads-phone-dark.png)
-- While a released delivery waits for payment, "Allow downloads before release" is disabled with "Not while the
+- On a project where "Get paid" is No, while a delivery released with Require payment waits for payment, "Allow downloads before release" is disabled with "Not while the
   released files wait for payment. Mark the delivery paid, or withdraw it, first." (the database refuses `open` then).
   [desktop](frames/427-share-live-unpaid-desktop-dark.png), [phone](frames/427-share-live-unpaid-phone-dark.png)
 - Later, the same two questions sit in the live link's dialog under "What clients get before release".

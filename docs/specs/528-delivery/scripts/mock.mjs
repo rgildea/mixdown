@@ -109,7 +109,7 @@ frame(`427-share-live-unpaid`, { state: S, url: P.album, phones: true }, async (
     const emails = d.querySelector('section[aria-label="New-version emails"]');
     emails.previousElementSibling.insertAdjacentHTML("beforebegin", `<div class="mk-rule" style="margin:4px -20px"></div>${html}`);
     d.querySelector('[aria-label="Share link"]')?.blur();
-  }, F.accessBlock({ q1: "yes", lossless: true, unpaid: true, title: "What clients get before release" }));
+  }, F.accessBlock({ q1: "no", unpaid: true, title: "What clients get before release" }));
 });
 
 // #427: the client's player per mode. Open is today's page (Download shown).
