@@ -10,8 +10,8 @@ Measured 2026-12-05. No app code was changed.
 ## The questions, and what I recommend
 
 **1. Where should the encodes run (the #455 preview copy, the AIFF's FLAC copy)? On a server.**
-They are the slowest steps (though on RG's Mac even the AAC encode takes 1 s, so speed on a good desktop is not
-the argument), they are the part that differs by browser (no AAC encoder in Firefox or on desktop Linux), and
+They are the slowest steps (the AIFF copy holds an upload back 5 s even on RG's 14-core Mac; the AAC encode is only
+1 s there, so for the preview speed on a good desktop is not the argument), they are the part that differs by browser (no AAC encoder in Firefox or on desktop Linux), and
 they are the reason for "keep this tab open". On a server one ffmpeg makes the same file for every upload, the upload
 starts at once, and the engineer can leave. Preview copy first (#455 resumes on this), the AIFF copy second.
 
@@ -111,21 +111,30 @@ What this says:
   this file before the upload starts.
 
 ### On RG's devices
-**Mac** (14 cores, 32 GB, Chrome 156 engine inside the Claude desktop app), one 53.5 MB WAV, 2026-12-05:
+**Mac** (14 cores, 32 GB, Chrome 156 engine inside the Claude desktop app), 2026-12-05, one file of each kind:
 
-| Step | Time | Worst freeze |
-|---|---|---|
-| Hash, our JS hasher, main thread | 0.27 s (198 MB/s) | 9 ms |
-| Scan | 0.36 s | 19 ms |
-| As the app runs them: upload can start after | 0.57 s | 24 ms |
-| Everything done | 0.62 s | |
-| #455 preview: decode | 0.07 s | 8 ms |
-| #455 preview: AAC encode in a Worker | 1.02 s (4.6 MB out) | |
+| Step | 53.5 MB WAV | 99.9 MB AIFF | Worst freeze |
+|---|---|---|---|
+| Hash, our JS hasher, main thread | 0.27 s (198 MB/s) | 0.52 s (192 MB/s) | 12 ms |
+| Scan | 0.36 s | 0.96 s | 21 ms |
+| AIFF only: FLAC copy in a Worker | | **5.33 s** (67.4 MB out) | 1 ms |
+| As the app runs them: upload can start after | 0.57 s | **5.42 s** | 25 ms |
+| Everything done | 0.62 s | 5.42 s | |
+| #455 preview: decode | 0.07 s | 0.37 s (from the FLAC copy) | 8 ms |
+| #455 preview: AAC encode in a Worker | 1.02 s (4.6 MB out) | 0.90 s (4.1 MB out) | |
 
-On a machine like this the browser's work is close to nothing, and a server would not make an upload feel faster:
-whatever is slow there is the network. It doesn't weaken the other reasons for question 1 (browsers that can't encode
-AAC, "keep this tab open", one encoder for every upload, slower machines), but it removes "it's slow on the
-engineer's desktop" from the list.
+- **On a machine like this the hash, the scan and even the AAC encode are close to nothing**, and a server would not
+  make a WAV upload feel faster: whatever is slow there is the network.
+- **The AIFF's FLAC copy is the exception, even here:** 5.3 s before the upload can start. The encoder is
+  single-threaded WebAssembly, so more cores don't help, and a phone is several times slower (3.7 MB/s on RG's iPhone
+  in spike #156, about 27 s for this file). It is the one step where moving to a server changes what the engineer
+  waits for, because the upload would start at once.
+- A first attempt at the AIFF showed 17.85 s in "file info". That was the Mac fetching the file from a network drive,
+  not our reader; the bench now times the first read of a file on its own line.
+
+So the Mac doesn't weaken the reasons for question 1 (browsers that can't encode AAC, "keep this tab open", one
+encoder for every upload, slower machines, the AIFF wait), but it removes "the hash and scan are slow on the
+engineer's desktop" from the list, which is question 3's point.
 
 **iPhone:** not run yet.
 
