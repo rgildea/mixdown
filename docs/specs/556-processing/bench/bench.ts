@@ -72,6 +72,10 @@ export async function run(file: File) {
   const mb = file.size / 1048576;
   log({ step: `file: ${file.name}, ${mb.toFixed(1)} MB`, ms: null, note: navigator.userAgent });
 
+  // The first touch of a file can wait on the device (a cloud-synced or external disk); keep that out of our steps.
+  const o = await timed(() => file.slice(0, 1).arrayBuffer());
+  log({ step: "opening the file (first read, the device's own wait)", ms: o.ms, maxBlockMs: o.maxBlockMs });
+
   const h = await timed(() => readHeaderInfo(ext, blobReader(file)));
   const info: any = h.value;
   log({ step: "file info (#505)", ms: h.ms, maxBlockMs: h.maxBlockMs });
