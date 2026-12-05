@@ -1,0 +1,93 @@
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { signIn } from "./mailpit";
+import { CLIENT_MIX, clientPage, engineerShares } from "./share";
+import { adminSql } from "./tamper";
+import { DEV2 } from "./users";
+
+// The client's Files card on the review link (#359, ADR 0025, mockup approved in PR #545): nothing before release; the
+// released files, each downloading exactly what was released under its file name and logged; "Ready once paid" with no
+// downloads; one line once withdrawn. The refusals' edge cases are pgTAP's (client_delivery.test.sql); here, one tamper
+// test that the route itself refuses an unpaid delivery and another studio, whatever the page shows.
+
+const files = (page: Page) => page.getByRole("region", { name: "Files" });
+
+async function clientOpens(browser: Browser, sharePath: string) {
+  const { ctx, page } = await clientPage(browser);
+  await page.goto(sharePath);
+  await page.getByRole("button", { name: "Listen" }).click();
+  await expect(page).toHaveURL(/\/review\//);
+  return { ctx, client: page };
+}
+
+/** The studio releases the project's files from the release page (#103), with the payment choice given. */
+async function release(page: Page, projectUrl: string, payment: RegExp) {
+  await page.goto(`${projectUrl}/delivery`);
+  await page.getByRole("radio", { name: payment }).check();
+  await page.getByRole("button", { name: /^Release (files|to )/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Delivery" })).toBeVisible();
+}
+
+const downloads = (projectId: string) => adminSql(`select count(*) from public.delivery_downloads where project_id = '${projectId}'`);
+
+test("a client sees nothing before release, downloads a released file, and sees it withdrawn (#359)", async ({ page, browser }) => {
+  test.slow(); // two sessions and several page loads
+  const { sharePath, projectUrl, projectId } = await engineerShares(page, `Files ${Date.now()}`);
+  const { ctx, client } = await clientOpens(browser, sharePath);
+  await expect(client.getByRole("region", { name: "Mix" })).toBeVisible();
+  await expect(files(client)).toHaveCount(0);
+
+  await release(page, projectUrl, /Free download/);
+  await client.reload();
+  await expect(files(client)).toContainText("Released");
+  await expect(files(client)).toContainText("1 file");
+  const button = files(client).getByRole("button", { name: `Download ${CLIENT_MIX.name}` });
+  const saved = client.waitForEvent("download");
+  await button.click();
+  const file = await saved;
+  expect(file.suggestedFilename()).toBe(CLIENT_MIX.name);
+  expect((await readFile((await file.path())!)).equals(CLIENT_MIX.buffer)).toBe(true); // byte for byte
+  expect(downloads(projectId)).toBe("1");
+
+  await page.getByRole("button", { name: "Withdraw…" }).click();
+  await page.getByRole("dialog", { name: /Withdraw the delivery/ }).getByRole("button", { name: "Withdraw delivery" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Release files" })).toBeVisible();
+  await client.reload();
+  await expect(files(client)).toContainText("withdrew the files on");
+  await expect(files(client).getByRole("button")).toHaveCount(0);
+  await ctx.close();
+});
+
+test("tamper: the route refuses a file while payment is required, and to another studio (#359)", async ({ page, browser }) => {
+  const { sharePath, projectUrl, projectId } = await engineerShares(page, `Files paid ${Date.now()}`);
+  await release(page, projectUrl, /Require payment/);
+  const { ctx, client } = await clientOpens(browser, sharePath);
+  // The page lists the files with a lock and no Download…
+  await expect(files(client)).toContainText("Ready once paid");
+  await expect(files(client).getByRole("img", { name: "Locked until paid" })).toHaveCount(1);
+  await expect(files(client).getByRole("button")).toHaveCount(0);
+
+  // …and the route refuses the file anyway, logging nothing.
+  const item = adminSql(
+    `select i.id from public.delivery_items i join public.deliveries d on d.id = i.delivery_id
+     where d.project_id = '${projectId}' and d.withdrawn_at is null and d.replaced_by is null`,
+  );
+  const url = `/api/deliveries/items/${item}/download`;
+  const unpaid = await client.request.get(url);
+  expect(unpaid.status()).toBe(409);
+  expect(await unpaid.json()).toEqual({ error: "These files unlock once the studio marks your payment as received." });
+  const other = await browser.newPage();
+  await signIn(other, DEV2);
+  expect((await other.request.get(url)).status()).toBe(404);
+  expect(downloads(projectId)).toBe("0");
+
+  // Positive control: once it's free (as #94's Mark paid will), the same request signs, and is logged.
+  adminSql(`update public.deliveries set payment = 'free' where project_id = '${projectId}'`);
+  const paid = await client.request.get(url);
+  expect(paid.status()).toBe(200);
+  expect((await paid.json()).url).toMatch(/^http:\/\/127\.0\.0\.1:55340\//);
+  expect((await other.request.get(url)).status()).toBe(404);
+  expect(downloads(projectId)).toBe("1");
+  await other.close();
+  await ctx.close();
+});

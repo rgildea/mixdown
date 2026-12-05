@@ -89,7 +89,7 @@ export function DeliveryFiles({ files, studio, recordHref }: { files: Exclude<Cl
             ) : (
               <Button
                 size="sm"
-                className="w-control shrink-0 px-0"
+                className="w-control shrink-0 px-0!"
                 aria-label={`Download ${f.fileName}`}
                 onClick={() => download(f.id)}
                 disabled={busy !== null}
