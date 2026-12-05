@@ -4,7 +4,7 @@ RG, 2026-12-05: we keep adding work to the engineer's browser, we can't see or c
 uploads are already slower than they could be. #455 (the preview copy, a second encode at upload) is paused on this.
 Measured 2026-12-05. No app code was changed.
 
-**Status: decided, gate test still to run.** RG chose on 2026-12-05: the encodes move to a server (the #455 preview
+**Status: decided, and the gate test passed (below).** RG chose on 2026-12-05: the encodes move to a server (the #455 preview
 copy first, the AIFF copy later), inside the Vercel app; the waveform and loudness analysis stays in the browser for
 now. [ADR 0026](../../adr/0026-audio-worker-in-the-app.md) (Proposed) has the design. The sections below are the
 spike as it was argued, with RG's picks marked.
@@ -75,9 +75,8 @@ live meter, which runs during playback), and test ours against ffmpeg's before s
   lost there.
 
 ## What happens next
-1. **Gate test (part of this spike):** a throwaway route on a preview deployment that runs ffmpeg on a five-minute
-   file and a file near the 500 MB limit in R2, and reports time, memory and the bundle's size. Never merged. If it
-   fails, the runner becomes a Cloud Run container and ADR 0026 is amended.
+1. **Gate test: passed on 2026-12-05** ([numbers below](#the-gate-test-ffmpeg-in-a-vercel-function)). ffmpeg runs in
+   a Vercel function and encodes a file at the upload limit in 37 s. The throwaway route (PR #562) was never merged.
 2. **ADR 0026** (Proposed, in this PR): the worker route, the job table, how a job starts and retries, how the worker
    writes, what the row shows. RG accepts or changes it.
 3. **#455 resumes** with the worker making the copy: its migration, columns and playback rules carry over; the
@@ -206,13 +205,13 @@ has to mean **Cloudflare Containers behind a Worker**: a Worker on its own runs 
 | New fixed fee | $0 on top of Pro's $20/month (RG confirmed the team is on Pro) | **$5/month** (Workers Paid), every month, used or not |
 | Per five-minute upload | about $0.0003 | $0 inside the allowance (see the table above), then $0.0004 to $0.002 |
 | Room for the job | 2 vCPU, 4 GB, 800 s (1,800 s in beta); 250 MB bundle | up to 4 vCPU, 12 GiB, 20 GB disk; no time limit |
-| Distance to the audio | reads R2 over the internet from Washington; speed not measured (the gate test) | in Cloudflare's network; R2 is a binding, no keys |
+| Distance to the audio | reads R2 over the internet from Washington at about 80 MB/s (the gate test) | in Cloudflare's network; R2 is a binding, no keys |
 | How a job starts | `pg_cron` pokes a route with the worker key, as the email worker does (ADR 0014) | R2 tells a queue when an object lands; a Worker hands it to the container |
 | How it writes the result | the key-checked database functions, the pattern we have | the same functions, called from Cloudflare: the worker key lives in a second place |
 | Deploy | none new: same repo, same build, same `git push` | `wrangler`, a Dockerfile, an image build in CI (Actions minutes), a second set of secrets and logs |
 | A pull request's preview | each preview deployment carries the worker, started by the upload itself (the once-a-minute poke is production only, as for email) | one worker for everything; previews share it, skip previews, or need their own setup |
 | Running it locally | the route runs in `next dev` with a local ffmpeg | a container plus a Worker emulator beside the local stack |
-| Shares a machine with page requests | maybe: Vercel can put several requests on one instance; the gate test should watch for it | no: its own container |
+| Shares a machine with page requests | maybe: Vercel can put several requests on one instance; in the gate test the function's event loop stalled 8 ms at most while ffmpeg ran | no: its own container |
 | What ties us to the provider | nothing: a Node route that starts ffmpeg | the Worker, queue and Durable Object glue; the container image itself runs anywhere |
 | Maturity for this use | ffmpeg in a function is common, but not tried by us | Containers launched in 2025; cold start 1 to 3 s by their docs; not tried by us |
 
@@ -281,18 +280,39 @@ the same way our email worker is. So the order is: the Vercel function first (no
 fails, **Cloud Run**; Cloudflare only if being next to R2 turns out to matter, which the gate test's read speed will
 show.
 
+## The gate test: ffmpeg in a Vercel function
+
+Run by RG on 2026-12-05 on a preview deployment (Washington, the default 1 vCPU and 2 GB, a 512 MB scratch disk,
+Node 26). A throwaway route (PR #562, never merged) made a 24-bit 48 kHz stereo WAV, stored it in R2, and had a
+static ffmpeg 7.0.2 (`ffmpeg-static` 5.3.0, a 76 MB binary, inside the 250 MB bundle limit) read it back from R2
+through a signed URL, one thread, one job at a time.
+
+| | Five minutes (82 MB) | 28 minutes (461 MB, the most the scratch disk could make) |
+|---|---|---|
+| Read the file from R2, no encode | 0.9 s (89 MB/s) | 5.9 s (79 MB/s) |
+| **The preview job** (AAC-LC 192 kbit/s in MP4) | **7.0 s**, 6.4 CPU-seconds, 41 MB | **37.1 s**, 36.3 CPU-seconds, 30 MB |
+| The same with the loudness and DR filters | 9.2 s, 8.7 CPU-seconds, 31 MB | 48.3 s, 47.5 CPU-seconds, 35 MB |
+| Preview file made | 6.9 MB | 38.8 MB |
+| Longest stall of the function's event loop meanwhile | 8 ms | 4 ms |
+| Writing the test file to R2 from the function | 44 MB/s | 70 MB/s |
+
+- **It passes.** A file at the upload limit takes under 5% of the 800 s limit and under 2% of the memory, on the
+  smallest function size. The worker never needs the scratch disk for the input, only for the copy it makes (39 MB
+  at most).
+- **Cost, from these numbers:** about $0.0003 for a five-minute upload and about $0.0015 for the largest.
+- **Not tested:** compressed inputs and concurrent jobs (see below).
+
 ## What isn't measured
 - **Whether the iPhone failure in #455 is fixable**, and how long the AAC encode takes there once it is.
 - **Machines weaker than RG's.** A 14-core Mac and a recent iPhone are the good case. The slowed-main-thread rows
   above are the only evidence for an old laptop or a budget Android phone, and they don't slow Workers. The
   [bench page](https://claude.ai/artifact/KcudLhDyWxLh5FwvDXPwYL) runs on any device if one turns up.
-- **ffmpeg in a Vercel function.** Not run: this spike changes no app code and has no deployment. Vercel's documented
-  limits fit (800 s, 4 GB, a 250 MB bundle, which a static ffmpeg build should fit well inside; its size wasn't checked), and the job used 66 MB here, but
-  whether a static ffmpeg binary runs there and how fast it reads 500 MB from R2 is what the gate test is for.
+- **Compressed inputs on Vercel.** The gate read WAV. M4A, MP3, FLAC and AIFF read from R2 over HTTPS (an M4A with
+  its index at the end needs ffmpeg to seek) ran here locally but not on Vercel. For #455's tests.
+- **Several jobs on one instance at once.** The gate ran one at a time. ADR 0026 caps it at two.
 - **Real music.** One synthetic file (noise and a tone). Timings depend on length, bit depth and rate, not on the
   music, except FLAC's file size.
-- **Vercel's CPUs against this container's.** The per-upload price assumes similar speed; twice as slow is still
-  under a tenth of a cent.
+- (Measured since: Vercel's CPU did the preview job in 6.4 CPU-seconds, the same as this container's 6.5.)
 
 ## The bench
 [bench/](bench/) holds the page's sources: `bench.ts` (the steps), two small Workers, `page.html`, and `build.mjs`,

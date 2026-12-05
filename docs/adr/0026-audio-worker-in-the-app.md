@@ -20,7 +20,7 @@ have added a second encode there (the preview copy) and was paused for spike #55
 - **A server job is small.** One ffmpeg pass over a five-minute 24-bit file took 6.5 s of one core and 66 MB.
 - **#451 said "not a Vercel function"** (500 MB files, a decoder binary, time limits). What changed: the limits read on
   2026-12-05 are 2 vCPU, 4 GB and 800 s on Pro, which RG is on; and the job never holds the file, because ffmpeg reads
-  it from R2 as a stream. Whether the binary runs there is the gate test below, not yet run.
+  it from R2 as a stream. The gate test (point 11) showed the binary runs there.
 
 RG chose (2026-12-05): **encodes now, analysis later**, and **inside the Vercel app** over Google Cloud Run,
 Cloudflare Containers and staying in the browser.
@@ -79,10 +79,11 @@ what the worker may write.** It is the email worker's shape (ADR 0014) with a di
 10. **Seeing what it does.** The job row is the monitor RG asked for: attempts, the last error, how long the job took
     and how big the input was. `docs/development.md` gets the queries (jobs that gave up, the slowest jobs, the
     queue's age).
-11. **Gate before any of this is built.** A throwaway route on a preview deployment runs ffmpeg against a five-minute
-    file and a file near the 500 MB limit in R2 and reports time and memory. If the binary won't run there, the read
-    from R2 is slow, or a job slows page requests on the same instance, the runner becomes a container on Google
-    Cloud Run (RG has an account; no fixed fee) and this ADR is amended. Points 3 to 10 don't change in that case.
+11. **The gate test passed (2026-12-05).** On a preview deployment, with the default 1 vCPU and 2 GB, a static ffmpeg
+    read a 461 MB WAV from R2 at 79 MB/s and made its preview in 37 s using 30 MB; a five-minute file took 7 s; the
+    function's event loop stalled 8 ms at most while ffmpeg ran (numbers in the spike's write-up). If the worker
+    later fails in a way the gate didn't cover, the runner becomes a container on Google Cloud Run (RG has an
+    account; no fixed fee) and this ADR is amended. Points 3 to 10 don't change in that case.
 
 ## Alternatives considered
 - **Stay in the browser (#455 as built):** $0 and nothing new to run. Needs the iPhone fix, an MP3 fallback for
@@ -109,7 +110,8 @@ what the worker may write.** It is the email worker's shape (ADR 0014) with a di
   the free allowance. ADR 0021's and ADR 0025's "$0 compute" becomes this.
 - **A ceiling per job, not on volume:** 4 GB, 2 vCPU, 800 s. Today's job is far under it. A much heavier job (#555)
   or larger files would be the reason to move the runner; the table and functions stay.
-- The function's bundle grows by the ffmpeg binary (size to be read in the gate test; the limit is 250 MB).
+- The function's bundle grows by the ffmpeg binary (76 MB in the gate test; the limit is 250 MB). The scratch disk is
+  512 MB, far more than the largest copy (39 MB).
 - The binary's licence (GPL or LGPL, by build) covers the binary. We run it as a separate program and don't link it;
   which build, and that reading of its licence, are confirmed when the package is chosen.
 - Each hosted environment stores one more key in Vault by hand, and production one more URL (as for email).
@@ -119,3 +121,4 @@ what the worker may write.** It is the email worker's shape (ADR 0014) with a di
 | Date | Change | Why |
 |---|---|---|
 | 2026-12-05 | Created (Proposed). | Spike #556; RG chose server encodes inside the Vercel app, analysis later. |
+| 2026-12-05 | Gate test result recorded (point 11): passed. | RG ran it on a preview deployment (throwaway PR #562). |
