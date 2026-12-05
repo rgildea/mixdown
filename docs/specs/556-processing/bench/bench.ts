@@ -107,7 +107,7 @@ export async function run(file: File) {
     const p = await timed(() => preview(previewSource, info?.sampleRate ?? null));
     const pr = p.value.r;
     log({ step: "#455 preview: decode", ms: p.value.decodeMs, maxBlockMs: p.maxBlockMs });
-    log({ step: "#455 preview: encode in Worker", ms: p.value.encodeMs, note: pr.ok ? `${pr.codec}, ${(pr.size / 1048576).toFixed(1)} MB` : `failed: ${pr.reason ?? pr.error}` });
+    log({ step: "#455 preview: encode in Worker", ms: p.value.encodeMs, note: pr.ok ? `${pr.codec}, ${(pr.size / 1048576).toFixed(1)} MB` : `failed: ${pr.reason ?? pr.error}${pr.detail ? " (" + pr.detail + ")" : ""}${pr.support ? " [" + pr.support + "]" : ""}` });
   } catch (e) {
     log({ step: "#455 preview", ms: null, note: `failed: ${e}` });
   }
