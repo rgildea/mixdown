@@ -1,7 +1,7 @@
 # Sprint 12 mockup pass: delivery (#455, #427, #103, #358, #359)
 
 - Date: 2026-12-05 (Sprint 12, epic #527; mockups only, no app code). Issue #528.
-- Status: RG picked **B** for 1 and 2 (2026-12-05); 3 to 5 waiting for RG's approval as drawn
+- Status: **approved** (RG, 2026-12-05): B for 1 and 2, 3 to 5 as drawn
 - Follows ADR 0025 (accepted 2026-12-03) and its answers; `docs/design-system.md`; the two panes from 1280 px (#471).
 - Every frame in dark and light, desktop (1280) and phone (iPhone 13). Here: desktop in both themes and phone in dark,
   at half size in `frames/`. All four of each, full size: the project's Library, `528-delivery/`.
