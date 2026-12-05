@@ -4,13 +4,14 @@ RG, 2026-12-05: we keep adding work to the engineer's browser, we can't see or c
 uploads are already slower than they could be. #455 (the preview copy, a second encode at upload) is paused on this.
 Measured 2026-12-05. No app code was changed.
 
-**Status: draft.** The cloud numbers and the prices are in. The numbers from RG's own Mac and iPhone are not (see
-[What isn't measured](#what-isnt-measured)); questions 1 and 2 below could move when they arrive.
+**Status: draft.** The cloud numbers, the prices and RG's Mac are in. His iPhone is not (see
+[What isn't measured](#what-isnt-measured)); question 3 below could move when it is.
 
 ## The questions, and what I recommend
 
 **1. Where should the encodes run (the #455 preview copy, the AIFF's FLAC copy)? On a server.**
-They are the slow part, they are the part that differs by browser (no AAC encoder in Firefox or on desktop Linux), and
+They are the slowest steps (though on RG's Mac even the AAC encode takes 1 s, so speed on a good desktop is not
+the argument), they are the part that differs by browser (no AAC encoder in Firefox or on desktop Linux), and
 they are the reason for "keep this tab open". On a server one ffmpeg makes the same file for every upload, the upload
 starts at once, and the engineer can leave. Preview copy first (#455 resumes on this), the AIFF copy second.
 
@@ -109,6 +110,25 @@ What this says:
 - **Phones:** not measured here. Spike #156 measured the AIFF copy at 3.7 MB/s on RG's iPhone, which is about 23 s for
   this file before the upload starts.
 
+### On RG's devices
+**Mac** (14 cores, 32 GB, Chrome 156 engine inside the Claude desktop app), one 53.5 MB WAV, 2026-12-05:
+
+| Step | Time | Worst freeze |
+|---|---|---|
+| Hash, our JS hasher, main thread | 0.27 s (198 MB/s) | 9 ms |
+| Scan | 0.36 s | 19 ms |
+| As the app runs them: upload can start after | 0.57 s | 24 ms |
+| Everything done | 0.62 s | |
+| #455 preview: decode | 0.07 s | 8 ms |
+| #455 preview: AAC encode in a Worker | 1.02 s (4.6 MB out) | |
+
+On a machine like this the browser's work is close to nothing, and a server would not make an upload feel faster:
+whatever is slow there is the network. It doesn't weaken the other reasons for question 1 (browsers that can't encode
+AAC, "keep this tab open", one encoder for every upload, slower machines), but it removes "it's slow on the
+engineer's desktop" from the list.
+
+**iPhone:** not run yet.
+
 ### The same work on a server
 ffmpeg 6.1, pinned to one core of the same container, reading the same files from disk:
 
@@ -144,10 +164,9 @@ CPU-seconds, 2 GB held for about 15 s) for a five-minute file.
 - Supabase Edge Functions are not on the list: they can't run a native ffmpeg.
 
 ## What isn't measured
-- **RG's devices.** The cloud browser can't encode AAC (Chromium on Linux) and its CPU throttle doesn't reach
-  Workers, so the phone numbers and #455's encode time have to come from real devices. The
-  [bench page](https://claude.ai/artifact/KcudLhDyWxLh5FwvDXPwYL) runs the same steps on files you pick; nothing is
-  uploaded. Results go in this section when RG has run it on his Mac and iPhone.
+- **RG's iPhone.** The cloud browser's CPU throttle doesn't reach Workers, so the phone numbers have to come from a
+  real one. The [bench page](https://claude.ai/artifact/KcudLhDyWxLh5FwvDXPwYL) runs the same steps on files you
+  pick; nothing is uploaded. Results go in "On RG's devices" above when he has run it there, with an AIFF.
 - **ffmpeg in a Vercel function.** Not run: this spike changes no app code and has no deployment. Vercel's documented
   limits fit (800 s, 4 GB, a 250 MB bundle, which a static ffmpeg build should fit well inside; its size wasn't checked), and the job used 66 MB here, but
   whether a static ffmpeg binary runs there and how fast it reads 500 MB from R2 is what the gate test is for.
