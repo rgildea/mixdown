@@ -90,13 +90,13 @@ test("several files: reorder and rename, create, they upload; a failed file retr
   await page.getByLabel("Title", { exact: true }).fill(title);
   await page.getByLabel("Artist").fill("The Lanterns");
 
-  // Headlights' upload to storage fails once.
+  // Headlights' upload to storage fails, and so do both automatic retries (#21).
   const headlights = wav(3).length;
-  let failedOnce = false;
+  let failures = 0;
   await page.route(/127\.0\.0\.1:55340\//, (route) => {
     const r = route.request();
-    if (r.method() === "PUT" && !failedOnce && r.postDataBuffer()?.length === headlights) {
-      failedOnce = true;
+    if (r.method() === "PUT" && failures < 3 && r.postDataBuffer()?.length === headlights) {
+      failures++;
       return route.abort();
     }
     return route.continue();
