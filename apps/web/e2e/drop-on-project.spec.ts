@@ -183,9 +183,9 @@ test("once Add track has made the track, a drop does nothing: a failed upload ke
   const path = await projectWith(page, `Low tide ${Date.now()}`, ["Low tide.wav"]);
   await page.goto(`${path}/tracks/new`);
   await page.getByLabel("Mix file").setInputFiles({ name: "Reprise.wav", mimeType: "audio/wav", buffer: wav(1) });
-  // The upload to storage fails once: the track is made, and the form offers Try again.
+  // The upload to storage fails, and so do both automatic retries (#21): the track is made, and the form offers Try again.
   let puts = 0;
-  await page.route(/127\.0\.0\.1:55340\//, (route) => (route.request().method() === "PUT" && ++puts === 1 ? route.abort() : route.continue()));
+  await page.route(/127\.0\.0\.1:55340\//, (route) => (route.request().method() === "PUT" && ++puts <= 3 ? route.abort() : route.continue()));
   await page.getByRole("button", { name: "Add track and upload" }).click();
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible({ timeout: 30_000 });
 
@@ -390,12 +390,12 @@ test("a dropped track saved by Try again is no longer new: a later Cancel all le
   test.setTimeout(90_000);
   await signIn(page, DEV);
   await projectWith(page, `Backwash ${Date.now()}`, ["01 Headlights.wav", "02 Overpass.wav"]);
-  // The first upload to storage fails, then storage holds uploads once `hold` is set.
+  // The first upload to storage fails (with both automatic retries, #21), then storage holds uploads once `hold` is set.
   let puts = 0;
   let hold = false;
   await page.route(/127\.0\.0\.1:55340\//, (route) => {
     if (route.request().method() !== "PUT") return route.continue();
-    if (++puts === 1) return route.abort();
+    if (++puts <= 3) return route.abort();
     return hold ? undefined : route.continue();
   });
   const first = await dragFiles(page, page.locator("main h1"), [audio("Static bloom.wav")]);
@@ -420,16 +420,17 @@ test("Try again on a dropped file waits its turn: still at most 3 uploads at onc
   test.setTimeout(90_000);
   await signIn(page, DEV);
   await projectWith(page, `Crosswind ${Date.now()}`, ["01 Headlights.wav", "02 Overpass.wav"]);
-  // Static bloom (a little longer, so its upload can be told apart) fails once; storage holds the others.
+  // Static bloom (a little longer, so its upload can be told apart) fails, with both automatic retries (#21); storage
+  // holds the others.
   const bloomSize = wav(2).length;
   const held: { continue: () => Promise<void> }[] = [];
-  let failed = false;
+  let failures = 0;
   let release = false;
   await page.route(/127\.0\.0\.1:55340\//, (route) => {
     const r = route.request();
     if (r.method() !== "PUT") return route.continue();
-    if (!failed && r.postDataBuffer()?.length === bloomSize) {
-      failed = true;
+    if (failures < 3 && r.postDataBuffer()?.length === bloomSize) {
+      failures++;
       return route.abort();
     }
     return release ? route.continue() : void held.push(route);

@@ -46,6 +46,8 @@ export type StudioSheetTrack = {
   requests: readonly { name: string; recorder?: string | null }[];
   /** The latest withdrawn approval of the current version (#235): replaces the length line under the title. */
   withdrawn?: ReactNode;
+  /** A delivery line under the row (#103): "Deliver v3 instead of v2?" or "v3 is newer than delivered v2". */
+  notice?: ReactNode;
   actions: Omit<TrackActionsProps, "projectId" | "trackId" | "title">;
 };
 
@@ -401,6 +403,17 @@ function TrackRow({
           {hidden}
         </td>
       </tr>
+      {t.notice && (
+        <tr
+          aria-label={`Delivery of ${t.title}`}
+          className={cx(isDragging ? slotClass : selected && "bg-accent-surface shadow-[inset_3px_0_0_var(--primary)]")}
+        >
+          <td />
+          <td colSpan={6} className="px-4 pb-3 sm:pl-18">
+            {t.notice}
+          </td>
+        </tr>
+      )}
       {t.requests.length > 0 && (
         // Who asked for changes on this version, and a link to the open comments that say what (#292).
         <tr

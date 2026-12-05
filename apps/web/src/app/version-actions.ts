@@ -121,7 +121,7 @@ export async function deleteVersion(input: unknown): Promise<DeleteVersionResult
   if (!(await getSessionUser())) return ENDED;
 
   const { data, error } = await (await createClient()).rpc("delete_version", { version_id: versionId });
-  if (error && !["42501", "23503", "MX422"].includes(error.code)) console.error("deleteVersion:", error.code, error.message);
+  if (error && !["42501", "23503", "MX422", "MX423"].includes(error.code)) console.error("deleteVersion:", error.code, error.message);
   const row = !error && data && typeof data === "object" && !Array.isArray(data)
     ? (data as { workspace_id: string; track_id: string; object_key: string; playback_object_key?: string | null; preview_object_key?: string | null })
     : null;

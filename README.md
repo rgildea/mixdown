@@ -34,6 +34,10 @@ each track or ask for changes. Who it's for and why: [docs/positioning.md](docs/
 - **Reviews and approvals:** the client submits one review for the whole project, approving each track or asking for
   changes with a note. The approval record (who approved which version, and when) is visible to the studio and the
   client, and prints.
+- **Release files** (studio side): the studio releases one version per track (the approved one, or a re-render it
+  marked to deliver in its place) with Free download or Require payment chosen explicitly, can withdraw or release
+  again, and the record keeps every file's hash. Delivered files can't be deleted while the delivery is active. What
+  the client sees and downloads comes with #359.
 - **Email:** the studio gets client comments batched over a 10-minute window, and new versions reach the studio and
   any client who opted in. Sent from a Postgres outbox with retries and daily caps.
 - **Control room design system:** warm graphite dark theme and an equal light theme, shared tokens and components

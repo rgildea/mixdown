@@ -76,14 +76,17 @@ Details:
   `replaced_by`; one active per project by a partial unique index), `delivery_items` (a `kind`, `version` or `file`, and
   the matching reference: required at release, `on delete set null` afterwards, never the other kind's; the file name, size and SHA-256 copied at release; and, when it stands for a different approved
   version, that version's id (`on delete set null`) with its name and SHA-256 copied too, so the record keeps both
-  hashes whatever is deleted later). Writes only through definer functions (`release_delivery`, `withdraw_delivery`, `mark_delivery_paid`).
+  hashes whatever is deleted later). Writes only through definer functions (`release_delivery`, `withdraw_delivery`, `mark_delivery_paid`; the
+  render mark through `mark_delivery_render`). An item copies the approved version's id, number, name and SHA-256
+  whenever its track has a counting approval, also when that is the delivered version itself.
 - **Which versions (amends ADR 0020):** each track defaults to its newest version with a counting approval, else its
   current version. The studio can deliver another version instead, at release (any version of the track) or at upload
   (`versions.delivers_for_version_id`, `on delete set null`, marks a new version as the delivery render of an approved one: a re-render for
   crossfades or gapless albums, new tags, a conversion); a marked version is that track's default. The record shows the
-  approved file and the delivered file, both by hash. Unapproved tracks warn, never block. Whether a delivery render
-  becomes the current version is settled with #103's mockup (recommended: it doesn't).
-- **Require payment, in the database:** `release_delivery` with payment `required` refuses on an `open` project, and
+  approved file and the delivered file, both by hash. Unapproved tracks warn, never block. A delivery render doesn't
+  become the current version: marking the current version gives "current" back to the version it stands for (#103).
+- **Require payment, in the database:** `release_delivery` with payment `required` refuses on an `open` project (built
+  with `client_access` in #427; #103 ships without it), and
   `set_client_access` refuses `open` while the active delivery is required and not yet paid; the check constraint
   above refuses `open` while `payment_required` is set. On `listen` the UI says
   plainly that clients hear full quality before paying. pgTAP covers all three refusals.
@@ -158,3 +161,4 @@ Details:
 | 2026-12-03 | Existing projects keep `open` when `client_access` lands; `payment_required` is not null (default false) and can't pair with `open` (check constraint; the downloads question hides when it's Yes); draft = no link ever, from `first_shared_at` set by a share-link trigger. | Fifth Claude review on PR #450: two mediums (backfill, payment with Open) and a low (draft vs links made by the raw API). PR #450 |
 | 2026-12-03 | No backfill (existing projects are test data); the downloads switch is disabled, with a hint, while Get paid is Yes; the `first_shared_at` trigger and the `payment_required`/`client_access` writer are security definer. | Ryan's answer to the fifth review, and the sixth review's two lows. PR #450 |
 | 2026-12-05 | Extra files upload with a single PUT that retries by itself, not resumably: resumable multipart uploads rejected (ADR 0003 amendment). | #529: R2 has no full-object SHA-256 for multipart; Ryan kept the storage-checked hash. PR #546 |
+| 2026-12-05 | Built the release (#103): `deliveries`, `delivery_items` (kind `version` only until #358), `release_delivery`, `withdraw_delivery`, `mark_delivery_render` (marking the current version gives "current" back to the version it stands for), deletes refused with MX423; items numbered afresh (track positions can tie). `release_delivery` refusing Require payment on an `open` project moves to #427, with `client_access`. Marking paid (`mark_delivery_paid`) stays with #94. | Ryan, 2026-12-05: build #103 before #427, whose preview wording and Preview mode wait on other work. PR #560 |

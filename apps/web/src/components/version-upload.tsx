@@ -7,10 +7,11 @@ import { scanAudio } from "@/lib/scan-audio";
 import { readHeaderInfo, type HeaderInfo } from "@/lib/file-info";
 import { averageKbps } from "@/lib/file-info-rules";
 import { hashFile } from "@/lib/hash-file";
+import { putFailure, RETRY_DELAYS_MS, retryDelay } from "@/lib/upload-retry-rules";
 import { LEAVE_UPLOADS_MESSAGE, leavesUploads } from "@/lib/drop-rules";
 import type { Waveform } from "@/lib/waveform-rules";
 import { Field, cx } from "@/components/ui";
-import { createUploadUrl, finishUpload } from "@/app/projects/upload-actions";
+import { createUploadUrl, finishUpload, resignUpload, type Resigned } from "@/app/projects/upload-actions";
 
 // Uploading a mix to a track, shared by the new-project and Add track forms (v1) and the project page's track actions (v2, v3…, #113, #246).
 // Flow: ADR 0003 (hash → create URL → PUT straight to storage → finish). Waveform scan: ADR 0010.
@@ -25,8 +26,11 @@ export type UploadPhase =
   | { name: "preparing" }
   /** Making an AIFF's playback copy (#305): 0…1, and the time left once it's worth saying. */
   | { name: "copying"; fraction: number; secondsLeft: number | null }
-  /** `withCopy`: an AIFF and its copy (the total is both); `clipped`: samples clipped in a 24-bit preview. */
-  | { name: "uploading"; loaded: number; total: number; withCopy?: boolean; clipped?: number }
+  /**
+   * `withCopy`: an AIFF and its copy (the total is both); `clipped`: samples clipped in a 24-bit preview; `retry`: which
+   * automatic retry this is (1 or 2) after the PUT failed on the network or with a 5xx (#21).
+   */
+  | { name: "uploading"; loaded: number; total: number; withCopy?: boolean; clipped?: number; retry?: number }
   | { name: "finishing"; clipped?: number }
   | { name: "error"; message: string; retryable: boolean };
 
@@ -45,7 +49,20 @@ export async function callAction<T extends { ok: boolean }>(action: () => Promis
   }
 }
 
-/** PUT the file straight to storage with XHR (fetch can't report upload progress). */
+/** Why a PUT failed (`putFailure`, #21), or `aborted` when it was stopped on purpose. */
+class PutError extends Error {
+  constructor(
+    message: string,
+    readonly kind: "retry" | "stored" | "refused" | "aborted",
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * PUT the file straight to storage with XHR (fetch can't report upload progress). `ifNoneMatch` (a re-signed retry,
+ * #21): the URL signs `If-None-Match: *`, so it must be sent, and storage answers 412 when the object is already there.
+ */
 function putWithProgress(
   url: string,
   file: Blob,
@@ -54,6 +71,7 @@ function putWithProgress(
   checksum: string,
   onProgress: (loaded: number) => void,
   onXhr: (xhr: XMLHttpRequest) => void,
+  ifNoneMatch = false,
 ) {
   return new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
@@ -61,13 +79,17 @@ function putWithProgress(
     xhr.open("PUT", url);
     xhr.setRequestHeader("Content-Type", contentType);
     xhr.setRequestHeader("x-amz-checksum-sha256", checksum);
+    if (ifNoneMatch) xhr.setRequestHeader("If-None-Match", "*");
     xhr.upload.onprogress = (e) => onProgress(e.loaded);
-    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`HTTP ${xhr.status}`)));
-    xhr.onerror = () => reject(new Error("network error"));
-    xhr.onabort = () => reject(new Error("aborted"));
+    xhr.onload = () =>
+      xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new PutError(`HTTP ${xhr.status}`, putFailure(xhr.status, ifNoneMatch)));
+    xhr.onerror = () => reject(new PutError("network error", putFailure(0, ifNoneMatch)));
+    xhr.onabort = () => reject(new PutError("aborted", "aborted"));
     xhr.send(file);
   });
 }
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export const isBusy = (phase: UploadPhase) =>
   phase.name === "saving" ||
@@ -95,6 +117,8 @@ export function createVersionUploader({
   onRestart?: () => void;
 }): VersionUploader {
   const xhrs = new Set<XMLHttpRequest>();
+  /** Set by `abort()` (Cancel), so a PUT it stopped isn't retried by itself. */
+  let aborted = false;
   // The waveform scan runs alongside the upload, once per file (a retry reuses it). ADR 0010. The hash starts with
   // it but the upload waits for it (#170): hashing 300 MB took ~4 s in Chromium. An AIFF's playback copy (#305) starts
   // with them too, and is also reused by a retry once made.
@@ -116,6 +140,7 @@ export function createVersionUploader({
   };
 
   async function upload(trackId: string, f: File): Promise<boolean> {
+    aborted = false;
     const check = checkUpload(f);
     const aiff = check.ok && needsPlaybackCopy(check.contentType);
     const makeCopy = () =>
@@ -168,29 +193,78 @@ export function createVersionUploader({
 
       const total = f.size + (made?.size ?? 0);
       const loaded = [0, 0];
+      let retry: number | undefined;
       const progress = () =>
-        report({ name: "uploading", loaded: loaded[0] + loaded[1], total, withCopy: Boolean(made), clipped: made?.clipped });
-      progress();
-      try {
-        await Promise.all([
-          putWithProgress(target.url, f, target.contentType, target.checksum, (n) => {
-            loaded[0] = n;
-            progress();
-          }, (x) => xhrs.add(x)),
+        report({ name: "uploading", loaded: loaded[0] + loaded[1], total, withCopy: Boolean(made), clipped: made?.clipped, retry });
+      // Each PUT that hasn't reached storage yet, with the URL to send it to. A retry re-signs only these (#21).
+      type Put = { url: string; contentType: string; checksum: string; ifNoneMatch: boolean };
+      const pending: { original: Put | null; copy: Put | null } = {
+        original: { url: target.url, contentType: target.contentType, checksum: target.checksum, ifNoneMatch: false },
+        copy:
           made && target.playback
-            ? putWithProgress(target.playback.url, made.blob, target.playback.contentType, target.playback.checksum, (n) => {
-                loaded[1] = n;
-                progress();
-              }, (x) => xhrs.add(x))
+            ? { url: target.playback.url, contentType: target.playback.contentType, checksum: target.playback.checksum, ifNoneMatch: false }
             : null,
-        ]);
-      } catch (e) {
-        xhrs.forEach((x) => x.abort()); // one failed: stop the other too
-        if (!alive()) return false; // navigated away: aborted on purpose
-        console.warn("upload failed", e);
-        return fail({ ok: false, error: "The upload failed. Check your connection.", retryable: true });
-      } finally {
-        xhrs.clear();
+      };
+      const send = (which: "original" | "copy", i: number, blob: Blob) => {
+        const put = pending[which];
+        if (!put) return null;
+        return putWithProgress(put.url, blob, put.contentType, put.checksum, (n) => {
+          loaded[i] = n;
+          progress();
+        }, (x) => xhrs.add(x), put.ifNoneMatch).then(
+          () => void (pending[which] = null),
+          (e: unknown) => {
+            if (e instanceof PutError && e.kind === "stored") return void (pending[which] = null); // arrived after all
+            throw e;
+          },
+        );
+      };
+      progress();
+      for (;;) {
+        let failure: unknown = null;
+        try {
+          await Promise.all([send("original", 0, f), made ? send("copy", 1, made.blob) : null]);
+        } catch (e) {
+          failure = e;
+          xhrs.forEach((x) => x.abort()); // one failed: stop the other too (a retry re-sends it if it didn't finish)
+        } finally {
+          xhrs.clear();
+        }
+        if (!failure) break;
+        if (!alive() || aborted) return false; // navigated away or cancelled: aborted on purpose
+        console.warn("upload failed", failure);
+        const attempt = (retry ?? 0) + 1;
+        const wait = retryDelay(attempt);
+        if (!(failure instanceof PutError && failure.kind === "retry") || wait === null) {
+          return fail({ ok: false, error: "The upload failed. Check your connection.", retryable: true });
+        }
+        // Retry by itself (#21, ADR 0003 step 3): the same keys, signed again only for the PUTs that didn't arrive.
+        retry = attempt;
+        if (pending.original) loaded[0] = 0;
+        if (pending.copy) loaded[1] = 0;
+        progress();
+        await sleep(wait);
+        if (!alive() || aborted) return false;
+        const again = await callAction(() =>
+          resignUpload({
+            trackId,
+            key: target.key,
+            filename: f.name,
+            size: f.size,
+            sha256,
+            ...(made ? { playback: { size: made.size, sha256: made.sha256 } } : {}),
+            resend: { original: pending.original !== null, copy: pending.copy !== null },
+          }),
+        );
+        if (!alive() || aborted) return false;
+        if (!again.ok) return fail(again);
+        const toPut = (r: Resigned | undefined): Put | null =>
+          r && !("stored" in r) ? { url: r.url, contentType: r.contentType, checksum: r.checksum, ifNoneMatch: true } : null;
+        if (pending.original) pending.original = toPut(again.original);
+        if (pending.copy) pending.copy = toPut(again.playback);
+        if (!pending.original) loaded[0] = f.size;
+        if (!pending.copy && made) loaded[1] = made.size;
+        progress();
       }
       key = target.key;
       copyKey = target.playback?.key ?? null;
@@ -241,6 +315,7 @@ export function createVersionUploader({
   return {
     upload,
     abort: () => {
+      aborted = true;
       xhrs.forEach((x) => x.abort());
       if (scanned?.copy) {
         scanned.copy.cancel(); // its result never settles, so the next upload must make it again
@@ -438,8 +513,8 @@ export function UploadStatus({ phase, compact = false }: { phase: UploadPhase; c
     <div className="flex flex-col gap-1">
       <progress aria-label="Upload progress" value={phase.loaded} max={phase.total} className={barClass} />
       <p className="text-sm text-muted">
-        Uploading… {formatBytes(phase.loaded)} of {formatBytes(phase.total)} (
-        {Math.floor((phase.loaded / phase.total) * 100)}%)
+        {phase.retry ? `Retrying (${phase.retry} of ${RETRY_DELAYS_MS.length})… ` : "Uploading… "}
+        {formatBytes(phase.loaded)} of {formatBytes(phase.total)} ({Math.floor((phase.loaded / phase.total) * 100)}%)
       </p>
       {phase.withCopy && (
         <p className={cx("text-xs text-subtle", compact && "hidden sm:block")}>Your AIFF and its playback copy.</p>

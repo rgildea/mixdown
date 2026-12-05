@@ -1,0 +1,113 @@
+// Release files (#103, ADR 0025).
+import { expect, test } from "@playwright/test";
+import {
+  defaultDeliveryVersion,
+  deliveredLabel,
+  deliveryReason,
+  newerThanDelivered,
+  parseRelease,
+  renderQuestion,
+  unapprovedWarning,
+  type DeliveryVersion,
+} from "../src/lib/delivery-rules";
+import { nameList } from "../src/lib/review-rules";
+
+const P = "11111111-1111-1111-1111-111111111111";
+const T1 = "22222222-2222-2222-2222-222222222221";
+const T2 = "22222222-2222-2222-2222-222222222222";
+const V = (n: number) => `33333333-3333-3333-3333-33333333333${n}`;
+
+const v = (n: number, renderOf: number | null = null): DeliveryVersion => ({
+  id: V(n),
+  version_number: n,
+  name: `mix${n}`,
+  original_filename: `mix${n}.wav`,
+  size_bytes: n * 100,
+  sha256: String(n).repeat(64),
+  delivers_for_version_id: renderOf === null ? null : V(renderOf),
+});
+
+test("defaultDeliveryVersion: the newest render of the approved version, else the approved one, else the current one", () => {
+  expect(defaultDeliveryVersion([v(1), v(2), v(3)], V(3), 2)?.id).toBe(V(2));
+  expect(defaultDeliveryVersion([v(1), v(2), v(3, 2)], V(2), 2)?.id).toBe(V(3));
+  expect(defaultDeliveryVersion([v(1), v(2), v(3, 2), v(4, 2)], V(2), 2)?.id).toBe(V(4));
+  // A render of a version that isn't the approved one doesn't count.
+  expect(defaultDeliveryVersion([v(1), v(2), v(3, 1)], V(3), 2)?.id).toBe(V(2));
+  expect(defaultDeliveryVersion([v(1), v(2)], V(1), null)?.id).toBe(V(1));
+  // No current id (shouldn't happen): the newest.
+  expect(defaultDeliveryVersion([v(1), v(2)], null, null)?.id).toBe(V(2));
+  // An approved number the track no longer has (deleted): the current one.
+  expect(defaultDeliveryVersion([v(1), v(3)], V(3), 2)?.id).toBe(V(3));
+  expect(defaultDeliveryVersion([], null, null)).toBeNull();
+});
+
+test("deliveryReason: approved, a render of the approved version, or unapproved", () => {
+  const vs = [v(1), v(2), v(3, 2), v(4)];
+  const approval = { approvedVersion: 2, approvedBy: "J.M.", changesBy: [] };
+  expect(deliveryReason(vs, vs[1], approval)).toEqual({ kind: "approved", by: "J.M.", version: 2 });
+  expect(deliveryReason(vs, vs[2], approval)).toEqual({ kind: "render", forVersion: 2 });
+  expect(deliveryReason(vs, vs[3], approval)).toEqual({ kind: "unapproved", changesBy: [], approvedVersion: 2 });
+  expect(deliveryReason(vs, vs[0], { approvedVersion: null, approvedBy: null, changesBy: ["J.M."] })).toEqual({
+    kind: "unapproved",
+    changesBy: ["J.M."],
+    approvedVersion: null,
+  });
+});
+
+test("unapprovedWarning: names the approved version, or who asked for changes, and never blocks", () => {
+  expect(unapprovedWarning({ kind: "unapproved", changesBy: ["J.M."], approvedVersion: null }, 1, nameList)).toBe(
+    "Not approved: J.M. asked for changes on v1. It goes out as it is if you release now.",
+  );
+  expect(unapprovedWarning({ kind: "unapproved", changesBy: [], approvedVersion: 2 }, 4, nameList)).toBe(
+    "Not the approved version: v2 is approved, v4 isn't. It goes out as it is if you release now.",
+  );
+  expect(unapprovedWarning({ kind: "unapproved", changesBy: [], approvedVersion: null }, 1, nameList)).toBe(
+    "Not approved yet. It goes out as it is if you release now.",
+  );
+});
+
+test("parseRelease: a project, an explicit payment and one version per track", () => {
+  const versions = [
+    { trackId: T1, versionId: V(1) },
+    { trackId: T2, versionId: V(2) },
+  ];
+  expect(parseRelease({ projectId: P, payment: "free", versions })).toEqual({
+    projectId: P,
+    payment: "free",
+    versions: [
+      { track_id: T1, version_id: V(1) },
+      { track_id: T2, version_id: V(2) },
+    ],
+  });
+  expect(parseRelease({ projectId: P, payment: "required", versions })?.payment).toBe("required");
+  expect(parseRelease({ projectId: P, payment: null, versions })).toBeNull();
+  expect(parseRelease({ projectId: P, payment: "paid", versions })).toBeNull();
+  expect(parseRelease({ projectId: "x", payment: "free", versions })).toBeNull();
+  expect(parseRelease({ projectId: P, payment: "free", versions: [] })).toBeNull();
+  expect(parseRelease({ projectId: P, payment: "free", versions: [versions[0], versions[0]] })).toBeNull();
+  expect(parseRelease({ projectId: P, payment: "free", versions: [{ trackId: T1, versionId: "nope" }] })).toBeNull();
+  expect(parseRelease({ projectId: P, payment: "free", versions: [null] })).toBeNull();
+  expect(parseRelease(null)).toBeNull();
+  expect(parseRelease([])).toBeNull();
+});
+
+test("deliveredLabel and newerThanDelivered", () => {
+  expect(deliveredLabel({ versionNumber: 3, approvedVersion: 2 })).toEqual({ tag: "Delivered v3", note: "for approved v2" });
+  expect(deliveredLabel({ versionNumber: 2, approvedVersion: 2 })).toEqual({ tag: "Delivered v2", note: null });
+  expect(deliveredLabel({ versionNumber: 1, approvedVersion: null })).toEqual({ tag: "Delivered v1", note: null });
+  expect(newerThanDelivered({ versionNumber: 2, approvedVersion: 2 }, { version_number: 3 })).toBe(3);
+  expect(newerThanDelivered({ versionNumber: 3, approvedVersion: 2 }, { version_number: 3 })).toBeNull();
+  expect(newerThanDelivered({ versionNumber: 3, approvedVersion: 2 }, null)).toBeNull();
+});
+
+test("renderQuestion: only for a fresh, unreviewed newest current version of a track with an older approved one", () => {
+  const r = (vs: DeliveryVersion[], reviewed: number[] = []) => vs.map((x) => ({ ...x, reviewed: reviewed.includes(x.version_number) }));
+  expect(renderQuestion(r([v(1), v(2), v(3)]), V(3), 2)).toEqual({ versionId: V(3), forVersionId: V(2), version: 3, forVersion: 2 });
+  expect(renderQuestion(r([v(1), v(2), v(3)]), V(3), null)).toBeNull(); // nothing approved
+  expect(renderQuestion(r([v(1), v(2)]), V(2), 2)).toBeNull(); // the current version is the approved one
+  expect(renderQuestion(r([v(1), v(2), v(3, 2)]), V(3), 2)).toBeNull(); // already marked
+  expect(renderQuestion(r([v(1), v(2), v(3)], [3]), V(3), 2)).toBeNull(); // already reviewed or commented
+  expect(renderQuestion(r([v(1), v(2), v(3)]), V(2), 2)).toBeNull(); // current isn't the newest
+  expect(renderQuestion(r([v(1), v(2), v(3)]), V(2), 3)).toBeNull(); // approved is newer than current
+  expect(renderQuestion(r([v(1), v(3)]), V(3), 2)).toBeNull(); // the approved version is gone
+});

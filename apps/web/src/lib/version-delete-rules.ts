@@ -1,6 +1,7 @@
 // Delete one version (#138, ADR 0016): the rules shared by the Manage versions dialog and the deleteVersion Server Action.
 // The database enforces every refusal; these only explain them and map its answers.
 
+import { DELIVERED_DELETE, DELIVERED_DELETE_MESSAGE } from "./delivery-rules";
 import { playbackKeyFor, previewKeyFor, versionFromKey } from "./version-rules";
 import { UPLOAD_EXTS } from "./upload-rules";
 
@@ -81,6 +82,7 @@ export function deleteVersionOutcome(
   const e = db.error;
   if (e) {
     if (e.code === "42501") return { ok: false, error: VERSION_NOT_ALLOWED };
+    if (e.code === DELIVERED_DELETE) return { ok: false, error: DELIVERED_DELETE_MESSAGE };
     if (e.code === "MX422") {
       return { ok: false, error: "This is the track's only version. Delete the track instead." };
     }

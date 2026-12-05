@@ -1,5 +1,6 @@
 // Delete one version (#138, ADR 0016).
 import { expect, test } from "@playwright/test";
+import { DELIVERED_DELETE, DELIVERED_DELETE_MESSAGE } from "../src/lib/delivery-rules";
 import { currentAfterDelete, deletableKeys, deleteBlocker, deleteVersionOutcome, keyInTrackFolder, VERSION_NOT_ALLOWED } from "../src/lib/version-delete-rules";
 
 const WS = "11111111-1111-1111-1111-111111111111";
@@ -91,6 +92,10 @@ test("deleteVersionOutcome: maps each refusal, success and an R2 failure", () =>
   expect(deleteVersionOutcome({ error: { code: "MX422" }, row: null }, null)).toEqual({
     ok: false,
     error: "This is the track's only version. Delete the track instead.",
+  });
+  expect(deleteVersionOutcome({ error: { code: DELIVERED_DELETE }, row: null }, null)).toEqual({
+    ok: false,
+    error: DELIVERED_DELETE_MESSAGE,
   });
   const fk = (table: string) =>
     deleteVersionOutcome(
