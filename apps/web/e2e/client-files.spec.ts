@@ -2,7 +2,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { signIn } from "./mailpit";
 import { CLIENT_MIX, clientPage, engineerShares } from "./share";
-import { adminSql } from "./tamper";
+import { adminSql, sessionUserId } from "./tamper";
 import { DEV2 } from "./users";
 
 // The client's Files card on the review link (#359, ADR 0025, mockup approved in PR #545): nothing before release; the
@@ -28,6 +28,7 @@ async function release(page: Page, projectUrl: string, payment: RegExp) {
   await expect(page.getByRole("heading", { level: 1, name: "Delivery" })).toBeVisible();
 }
 
+const clientUser = async (p: Page) => (await sessionUserId(p.context()))!;
 const downloads = (projectId: string) => adminSql(`select count(*) from public.delivery_downloads where project_id = '${projectId}'`);
 
 test("a client sees nothing before release, downloads a released file, and sees it withdrawn (#359)", async ({ page, browser }) => {
@@ -48,13 +49,18 @@ test("a client sees nothing before release, downloads a released file, and sees 
   expect(file.suggestedFilename()).toBe(CLIENT_MIX.name);
   expect((await readFile((await file.path())!)).equals(CLIENT_MIX.buffer)).toBe(true); // byte for byte
   expect(downloads(projectId)).toBe("1");
-  // The player's Download of the same (delivered, current) version goes through the delivery too: logged, once a minute
-  // per user and file, so a second save right away adds no row, and the row names who downloaded.
-  const player = client.getByRole("region", { name: "Mix" }).getByTestId("download");
+  // The player's Download of the same (delivered, current) version goes through the delivery too. The client's second
+  // save within a minute adds no row (one per user and file a minute)…
+  const mix = client.getByRole("region", { name: "Mix" });
   const again = client.waitForEvent("download");
-  await player.click();
+  await mix.getByTestId("download").click();
   expect((await again).suggestedFilename()).toBe(CLIENT_MIX.name);
   expect(downloads(projectId)).toBe("1");
+  // …so the studio's own player download proves the version route logs: a new row, under the member.
+  const versionId = await mix.getAttribute("data-version-id");
+  expect((await page.request.get(`/api/versions/${versionId}/download`)).status()).toBe(200);
+  expect(downloads(projectId)).toBe("2");
+  expect(adminSql(`select count(*) from public.delivery_downloads where project_id = '${projectId}' and user_id <> '${await clientUser(client)}'`)).toBe("1");
 
   await page.getByRole("button", { name: "Withdraw…" }).click();
   await page.getByRole("dialog", { name: /Withdraw the delivery/ }).getByRole("button", { name: "Withdraw delivery" }).click();
