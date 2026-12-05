@@ -21,7 +21,8 @@ export function ffmpegPath(): string {
     path.join(process.cwd(), "../../node_modules/ffmpeg-static/ffmpeg"),
     path.join(process.cwd(), "node_modules/ffmpeg-static/ffmpeg"),
   ];
-  for (const p of candidates) if (p && existsSync(p)) return p;
+  // turbopackIgnore: next.config.ts traces the binary itself; without it the build would trace the whole project.
+  for (const p of candidates) if (p && existsSync(/*turbopackIgnore: true*/ p)) return p;
   throw new Error("ffmpeg not found: install ffmpeg-static or set FFMPEG_PATH");
 }
 
@@ -91,7 +92,7 @@ export function encodePreview(o: {
   return new Promise((resolve) => {
     let stderr = "";
     let timedOut = false;
-    const child = spawn(o.bin ?? ffmpegPath(), previewArgs({ ...o, demuxer }), { stdio: ["ignore", "ignore", "pipe"] });
+    const child = spawn(/*turbopackIgnore: true*/ o.bin ?? ffmpegPath(), previewArgs({ ...o, demuxer }), { stdio: ["ignore", "ignore", "pipe"] });
     const timer = setTimeout(() => {
       timedOut = true;
       child.kill("SIGKILL");
