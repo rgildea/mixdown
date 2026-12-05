@@ -1,0 +1,218 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useId, useState, useTransition } from "react";
+import { ButtonLink, Button, ErrorText, Tag, cx } from "@/components/ui";
+import { releaseDelivery } from "@/app/delivery-actions";
+import {
+  deliveryReason,
+  unapprovedWarning,
+  type DeliveryVersion,
+  type Payment,
+  type TrackApproval,
+} from "@/lib/delivery-rules";
+import { nameList, shortHash } from "@/lib/review-rules";
+import { formatBytes } from "@/lib/upload-rules";
+
+/** A track on the release form: its versions (newest first), the default pick and what the review status says. */
+export type ReleaseTrack = {
+  id: string;
+  number: string;
+  title: string;
+  versions: DeliveryVersion[];
+  defaultId: string;
+  approval: TrackApproval;
+};
+
+// The release form (#103, mockup B): Tracks (the version that goes out, picked per track, with its size, SHA-256 and
+// why it's the default; an unapproved track warns, never blocks), then Payment with neither choice picked, so Release
+// stays disabled until the studio picks one (ADR 0025: free is chosen, never a default). Extra files are #358.
+export function ReleaseForm({
+  projectId,
+  tracks,
+  clientName,
+  replaces,
+  cancelHref,
+}: {
+  projectId: string;
+  tracks: ReleaseTrack[];
+  clientName: string | null;
+  /** Releasing again: the new delivery replaces the active one. */
+  replaces: boolean;
+  cancelHref: string;
+}) {
+  const router = useRouter();
+  const [picked, setPicked] = useState<Record<string, string>>(() => Object.fromEntries(tracks.map((t) => [t.id, t.defaultId])));
+  const [payment, setPayment] = useState<Payment | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const paymentId = useId();
+  const who = clientName ?? "Your client";
+
+  function release() {
+    if (!payment || pending) return;
+    start(async () => {
+      setError(null);
+      try {
+        const r = await releaseDelivery({
+          projectId,
+          payment,
+          versions: tracks.map((t) => ({ trackId: t.id, versionId: picked[t.id] })),
+        });
+        if (!r.ok) {
+          setError(r.error);
+          return;
+        }
+        router.replace(`/projects/${projectId}/delivery`);
+      } catch {
+        setError("Couldn't reach the server. Try again.");
+      }
+    });
+  }
+
+  return (
+    <form
+      aria-label="Release files"
+      className="flex flex-col rounded-card border border-line bg-surface"
+      onSubmit={(e) => {
+        e.preventDefault();
+        release();
+      }}
+    >
+      <section aria-labelledby={`${paymentId}-tracks`} className="flex flex-col px-5 pt-5 pb-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line pb-3">
+          <h2 id={`${paymentId}-tracks`} className="font-medium">
+            Tracks
+          </h2>
+          <span className="text-xs text-subtle">The approved version of each, unless you pick another</span>
+        </div>
+        <ol className="flex flex-col">
+          {tracks.map((t) => {
+            const v = t.versions.find((x) => x.id === picked[t.id]) ?? t.versions[0];
+            const reason = deliveryReason(t.versions, v, t.approval);
+            const selectId = `${paymentId}-v-${t.id}`;
+            return (
+              <li key={t.id} className="flex flex-col gap-2 border-b border-line py-3.5 last:border-b-0" data-testid="release-track">
+                <div className="flex items-center gap-4 max-sm:flex-wrap">
+                  <span className="w-6 shrink-0 font-mono text-sm text-subtle">{t.number}</span>
+                  <label htmlFor={selectId} className="min-w-0 flex-1 truncate">
+                    {t.title}
+                  </label>
+                  <select
+                    id={selectId}
+                    value={v.id}
+                    onChange={(e) => setPicked((p) => ({ ...p, [t.id]: e.target.value }))}
+                    disabled={pending}
+                    className="h-control max-w-full cursor-pointer truncate rounded-control border border-line-strong bg-surface px-3 font-mono text-sm text-foreground hover:border-line-active focus-visible:border-focus-ring focus-visible:outline-offset-0 max-sm:ml-10 max-sm:w-[calc(100%-2.5rem)] sm:max-w-[60%]"
+                  >
+                    {t.versions.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        v{x.version_number} {x.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-10 text-xs text-subtle">
+                  {reason.kind === "render" && <Tag tone="accent">Delivery render of approved v{reason.forVersion}</Tag>}
+                  {reason.kind === "approved" && (
+                    <Tag tone="success">{reason.by ? `Approved by ${reason.by}` : `Approved v${reason.version}`}</Tag>
+                  )}
+                  <span className="font-mono">
+                    {formatBytes(v.size_bytes)} · {v.sha256 ? `sha ${shortHash(v.sha256)}` : "no hash"}
+                  </span>
+                </div>
+                {reason.kind === "unapproved" && (
+                  <p className="ml-10 rounded-control border border-accent-line bg-accent-surface px-3 py-2 text-sm text-foreground" data-testid="unapproved-warning">
+                    <span aria-hidden="true" className="mr-2 text-accent-text">
+                      ⚠
+                    </span>
+                    {unapprovedWarning(reason, v.version_number, nameList)}
+                  </p>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+
+      <fieldset className="flex flex-col gap-2 border-t border-line px-5 py-5">
+        <legend className="float-left mb-1 font-medium">Payment</legend>
+        <PaymentChoice
+          name={paymentId}
+          value="free"
+          checked={payment === "free"}
+          onPick={setPayment}
+          disabled={pending}
+          title="Free download"
+          detail={`${who} can download the files as soon as you release them.`}
+        />
+        <PaymentChoice
+          name={paymentId}
+          value="required"
+          checked={payment === "required"}
+          onPick={setPayment}
+          disabled={pending}
+          title="Require payment"
+          detail="The files stay locked until you mark the delivery paid."
+        />
+      </fieldset>
+
+      <div className="flex items-center justify-between gap-4 border-t border-line px-5 py-4 max-sm:flex-col max-sm:items-stretch">
+        <p className="text-xs text-subtle">
+          {replaces ? "This replaces the delivery you released before. " : ""}You can withdraw or release again later.
+        </p>
+        <div className="flex flex-col items-end gap-2">
+          {error && <ErrorText>{error}</ErrorText>}
+          {!payment && <p className="text-xs text-subtle">Choose Free download or Require payment to release.</p>}
+          <div className="flex gap-2 max-sm:w-full max-sm:flex-col-reverse">
+            <ButtonLink href={cancelHref}>Cancel</ButtonLink>
+            <Button type="submit" variant="primary" disabled={!payment || pending}>
+              {pending ? "Releasing…" : clientName ? `Release to ${clientName}` : "Release files"}
+            </Button>
+          </div>
+        </div>
+      </div>
+    </form>
+  );
+}
+
+function PaymentChoice({
+  name,
+  value,
+  checked,
+  onPick,
+  disabled,
+  title,
+  detail,
+}: {
+  name: string;
+  value: Payment;
+  checked: boolean;
+  onPick: (p: Payment) => void;
+  disabled: boolean;
+  title: string;
+  detail: string;
+}) {
+  return (
+    <label
+      className={cx(
+        "flex cursor-pointer gap-3 rounded-control border px-3 py-3",
+        checked ? "border-accent-line bg-accent-surface" : "border-line-strong hover:border-line-active",
+      )}
+    >
+      <input
+        type="radio"
+        name={name}
+        value={value}
+        checked={checked}
+        onChange={() => onPick(value)}
+        disabled={disabled}
+        className="mt-0.5 size-4 shrink-0 accent-primary"
+      />
+      <span className="flex flex-col gap-0.5">
+        <span className="font-medium">{title}</span>
+        <span className="text-sm text-muted">{detail}</span>
+      </span>
+    </label>
+  );
+}

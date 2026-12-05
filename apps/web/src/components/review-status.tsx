@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Tag, cx } from "@/components/ui";
 import { LocalDate } from "@/components/local-date";
 import { nameList, type ProjectStatus, type TrackStatus, type Withdrawn } from "@/lib/review-rules";
+import { deliveredLabel, type DeliveredItem } from "@/lib/delivery-rules";
 
 /** A track's review status (ADR 0020, #93): a tag plus who. The client's sheet after submitting, and the studio's pages. */
 export function StatusCell({ status }: { status: TrackStatus }) {
@@ -37,6 +38,24 @@ export function StatusCell({ status }: { status: TrackStatus }) {
     </>
   ) : (
     <Tag>In review</Tag>
+  );
+}
+
+/**
+ * A delivered track's status (#103, mockup B): "Delivered v3 for approved v2" in place of its approval, then what is
+ * still open on the current version (Changes requested, "v4 in review").
+ */
+export function DeliveredStatus({ item, status }: { item: DeliveredItem; status: TrackStatus }) {
+  const { tag, note } = deliveredLabel(item);
+  return (
+    <>
+      <Tag tone="success">{tag}</Tag>
+      {note && <span className="text-xs text-subtle">{note}</span>}
+      {status.kind === "changes" && <Tag tone="danger">Changes requested</Tag>}
+      {status.kind === "review" && status.currentVersion !== null && status.currentVersion !== item.versionNumber && (
+        <Tag>v{status.currentVersion} in review</Tag>
+      )}
+    </>
   );
 }
 
