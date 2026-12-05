@@ -1,5 +1,6 @@
 "use server";
 
+import { DELIVERED_DELETE, DELIVERED_DELETE_MESSAGE } from "@/lib/delivery-rules";
 import { refresh } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
@@ -108,6 +109,8 @@ export async function deleteProject(input: unknown): Promise<DeleteProjectResult
     return deleteProjectOutcome({ row: null, error: true }, null);
   }
   const { data, error } = await supabase.from("projects").delete().eq("id", projectId).select("id, workspace_id, title");
+  // An active delivery (#103) holds the project.
+  if (error?.code === DELIVERED_DELETE) return { ok: false, error: "This project has a released delivery. Withdraw it first." };
   if (error) console.error("deleteProject:", error.code, error.message);
   const row = data?.[0] ?? null;
 
@@ -154,6 +157,8 @@ export async function deleteTrack(input: unknown): Promise<DeleteTrackResult> {
   if (!(await getSessionUser())) return ENDED;
 
   const { data, error } = await (await createClient()).from("tracks").delete().eq("id", trackId).select("id, workspace_id, title");
+  // The active delivery lists it (#103): say so rather than "try again".
+  if (error?.code === DELIVERED_DELETE) return { ok: false, error: DELIVERED_DELETE_MESSAGE };
   if (error) console.error("deleteTrack:", error.code, error.message);
   const row = data?.[0] ?? null;
 
