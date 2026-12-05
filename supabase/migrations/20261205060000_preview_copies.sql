@@ -253,7 +253,7 @@ grant execute on function public.audio_claim_job(text), public.audio_finish_prev
 /*
   version_preview_states: for the caller's own versions among p_version_ids that have no preview yet, 'making' (a job
   is due or running), 'retrying' (it failed and waits for its next attempt) or 'gave_up' (5 attempts failed). The page
-  refreshes itself every 5 s while one is 'making', every 60 s while one is 'retrying' (for 10 minutes). Versions with a preview, without a job, or not
+  refreshes itself every 5 s while one is 'making', every 60 s while one is 'retrying' (for 20 minutes). Versions with a preview, without a job, or not
   the caller's are left out.
 */
 create function public.version_preview_states(p_version_ids uuid[])

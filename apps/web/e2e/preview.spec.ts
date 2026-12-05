@@ -142,8 +142,8 @@ test("a preview that gave up shows a retry, and Try again starts it again", asyn
   expect(Number(adminSql(`select attempts from private.audio_jobs a join public.versions v on v.id = a.version_id where v.track_id = '${trackId}'`)))
     .toBeLessThan(5);
 
-  // The page refreshes itself while a preview is due or being made (ADR 0022), not while one waits out its backoff:
-  // with the job due again, giving up shows the retry without a reload.
+  // The page refreshes itself every 5 s while a preview is due or being made (ADR 0022; every 60 s while one waits out
+  // its backoff): with the job due again, giving up shows the retry without a reload.
   adminSql(`update private.audio_jobs set attempts = 1, next_attempt_at = null, claimed_until = null, claim_id = null
     where version_id in (select id from public.versions where track_id = '${trackId}')`);
   await page.reload();

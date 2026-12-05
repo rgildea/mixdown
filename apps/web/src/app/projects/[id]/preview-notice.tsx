@@ -58,7 +58,8 @@ export function PreviewNotice({ making, gaveUp }: PreviewNoticeProps) {
 
 /**
  * Refreshes the page while a preview is open (`everyMs` from refreshEveryMs), so its line changes when it's ready or
- * gives up (ADR 0022). Stops REFRESH_FOR_MS after the page loaded; a reload starts it again.
+ * gives up (ADR 0022). Stops REFRESH_FOR_MS (20 minutes) after it starts or its pace last changed; a reload starts it
+ * again.
  */
 export function PreviewRefresh({ everyMs }: { everyMs: number }) {
   const router = useRouter();
