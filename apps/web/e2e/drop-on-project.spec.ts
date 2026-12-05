@@ -199,7 +199,10 @@ test("once Add track has made the track, a drop does nothing: a failed upload ke
 });
 
 // Cancelling uploads of dropped tracks (#344, mockup A). Storage holds every upload, so nothing finishes on its own.
-const holdUploads = (page: Page) => page.route(/127\.0\.0\.1:55340\//, (route) => (route.request().method() === "PUT" ? undefined : route.continue()));
+const storagePut = /127\.0\.0\.1:55340\//;
+const holdUploads = (page: Page) => page.route(storagePut, (route) => (route.request().method() === "PUT" ? undefined : route.continue()));
+/** Resolves once an upload's PUT reaches storage (and is held): its createUploadUrl call is over. */
+const uploadHeld = (page: Page) => page.waitForRequest((r) => r.method() === "PUT" && storagePut.test(r.url()));
 
 test("Cancel on a row and Cancel all stop dropped files and delete their new tracks on the server", async ({ page }) => {
   test.setTimeout(90_000);
@@ -233,10 +236,14 @@ test("Cancel all removes its tracks in one request, which deletes only what the 
   const path = await projectWith(page, `Riptide ${Date.now()}`, ["01 Headlights.wav", "02 Overpass.wav"]);
   const headlights = trackIdOf(page.url()); // track 01, with its mix
   await holdUploads(page);
+  const held = uploadHeld(page);
   const dt = await dragFiles(page, page.locator("main h1"), [audio("03 Undertow.wav")]);
   await page.locator("main h1").dispatchEvent("drop", { dataTransfer: dt });
   const pending = page.getByTestId("pending-uploads");
   await expect(pending).toContainText("Adding 1 track", { timeout: 15_000 });
+  // Only once the upload is past its own Server Action (createUploadUrl): "Adding 1 track" shows while it's still
+  // preparing, and capturing then took that call instead, failing the upload and removing Cancel all (#498).
+  await held;
   // Cancel all's one deleteTracks call, captured (never sent), to replay.
   const call = await captureAction(page, () => pending.getByRole("button", { name: "Cancel all" }).click());
   const invalid = { ok: false, error: "Invalid request." };

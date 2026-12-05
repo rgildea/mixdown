@@ -30,7 +30,9 @@ export type ActionCall = { url: string; headers: Record<string, string> };
 
 /**
  * Runs `trigger` (a UI step that calls a Server Action) and aborts that call instead of sending it, so nothing changes.
- * Returns the call, for `replayAction`. The UI then shows its "couldn't reach the server" message.
+ * Returns the call, for `replayAction`. The UI then shows its "couldn't reach the server" message. It takes the FIRST
+ * Server Action the page calls once it starts, so wait until nothing else on the page (an upload's createUploadUrl or
+ * finishUpload) can call one before `trigger` (#498).
  */
 export async function captureAction(page: Page, trigger: () => Promise<unknown>): Promise<ActionCall> {
   let call: ActionCall | null = null;
