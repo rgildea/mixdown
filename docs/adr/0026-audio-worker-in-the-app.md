@@ -1,8 +1,9 @@
 # 0026. Upload encodes run on a server: an audio worker inside the Next.js app
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
-- Decided by: Ryan, 2026-12-05 (direction, in the #556 thread; drafted by AI). The details below are proposed.
+- Decided by: Ryan, 2026-12-05 (direction in the #556 thread, then accepted as drafted after the gate test; drafted
+  by AI)
 - Spike: #556, `docs/specs/556-processing/README.md` (measurements, prices, the hosts compared).
 - Amends (each with the story that builds it): ADR 0003 (a server process reads and writes audio in R2), ADR 0025
   (the preview copy is made by the worker, always AAC; no MP3 fallback, no browser encoder), ADR 0021 (the AIFF's FLAC
@@ -75,7 +76,7 @@ what the worker may write.** It is the email worker's shape (ADR 0014) with a di
    that a preview is being made, with no percentage and no "keep this tab open", then nothing; a job that gave up
    shows a retry. The page refreshes itself while a job is open (ADR 0022). On a Preview project, clients don't get a
    version until its copy exists (ADR 0025, unchanged). **This departs from #455's approved mockup B** (a percentage
-   bar and the tab line), so #455 needs RG's OK on the new row states before it is built.
+   bar and the tab line); RG approved the new row states when he accepted this ADR (2026-12-05).
 10. **Seeing what it does.** The job row is the monitor RG asked for: attempts, the last error, how long the job took
     and how big the input was. `docs/development.md` gets the queries (jobs that gave up, the slowest jobs, the
     queue's age).
@@ -122,3 +123,4 @@ what the worker may write.** It is the email worker's shape (ADR 0014) with a di
 |---|---|---|
 | 2026-12-05 | Created (Proposed). | Spike #556; RG chose server encodes inside the Vercel app, analysis later. |
 | 2026-12-05 | Gate test result recorded (point 11): passed. | RG ran it on a preview deployment (throwaway PR #562). |
+| 2026-12-05 | Accepted as drafted. | RG accepted it after the gate test passed, including the upload row states that depart from #455's mockup B (PR #558). |

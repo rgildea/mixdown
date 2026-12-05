@@ -6,7 +6,7 @@ Measured 2026-12-05. No app code was changed.
 
 **Status: decided, and the gate test passed (below).** RG chose on 2026-12-05: the encodes move to a server (the #455 preview
 copy first, the AIFF copy later), inside the Vercel app; the waveform and loudness analysis stays in the browser for
-now. [ADR 0026](../../adr/0026-audio-worker-in-the-app.md) (Proposed) has the design. The sections below are the
+now. [ADR 0026](../../adr/0026-audio-worker-in-the-app.md) (Accepted 2026-12-05) has the design. The sections below are the
 spike as it was argued, with RG's picks marked.
 
 **The short version.** RG's worry was two things: the browser's work makes uploads slow, and we can't see or control
@@ -77,11 +77,11 @@ live meter, which runs during playback), and test ours against ffmpeg's before s
 ## What happens next
 1. **Gate test: passed on 2026-12-05** ([numbers below](#the-gate-test-ffmpeg-in-a-vercel-function)). ffmpeg runs in
    a Vercel function and encodes a file at the upload limit in 37 s. The throwaway route (PR #562) was never merged.
-2. **ADR 0026** (Proposed, in this PR): the worker route, the job table, how a job starts and retries, how the worker
-   writes, what the row shows. RG accepts or changes it.
+2. **ADR 0026: accepted by RG on 2026-12-05** (in this PR): the worker route, the job table, how a job starts and
+   retries, how the worker writes, what the row shows.
 3. **#455 resumes** with the worker making the copy: its migration, columns and playback rules carry over; the
    browser encoder, the MP4 writer and the MP3 fallback are dropped. Its row states change (no percentage, no "keep
-   this tab open"), which departs from approved mockup B and needs RG's OK first.
+   this tab open"), which departs from approved mockup B; RG approved that with the ADR.
 4. **A small story, filed as `later` (#561):** the hash and the PCM scan in a Web Worker (question 3).
 5. **#451 stays open** as the tracking issue for what moves later, each its own story: the AIFF copy, then the scan
    (#63).
