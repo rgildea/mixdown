@@ -71,7 +71,7 @@ Details:
   streams lossless, which is what Listen only means. The rule lives in Postgres (ADR 0023). pgTAP: a client on a
   `listen` project with an active, required, unpaid delivery gets no download of a delivered version.
 - **Delivery:** `delivery_files` (extras: any type, up to 2 GB each, 20 GB per project, replaced not versioned,
-  downloaded only, `Content-Disposition: attachment`, uploaded resumably, #21), `deliveries` (payment `free` |
+  downloaded only, `Content-Disposition: attachment`, uploaded with one PUT that retries by itself, ADR 0003), `deliveries` (payment `free` |
   `required` chosen explicitly, no default; `released_by/at`, `paid_at`, `paid_marked_by`, `withdrawn_at/by`,
   `replaced_by`; one active per project by a partial unique index), `delivery_items` (a `kind`, `version` or `file`, and
   the matching reference: required at release, `on delete set null` afterwards, never the other kind's; the file name, size and SHA-256 copied at release; and, when it stands for a different approved
@@ -137,7 +137,8 @@ Details:
 - Every upload makes a second copy: in the browser, a few seconds on a desktop and longer on a phone (the AIFF encode
   ran at 3.7 MB/s on an iPhone), shown on the upload row; on a server, a short wait before Preview clients can play it.
 - The same copy can later serve the "data saver" switch for weak connections (ADR 0021).
-- Resumable uploads (#21) stop being `later`: extra files need them.
+- Extra files upload with ADR 0003's single PUT (up to 5 GiB in R2), which retries a failed upload from zero by
+  itself (#21). Resumable multipart uploads were weighed and rejected (ADR 0003, 2026-12-05).
 - **Recurring cost:** R2 storage, $0.015/GB-month; the first 10 GB per account each month are free, and the figures
   here are gross, before that. Previews ~7 MB per 5-minute version (~$0.11/month per 1,000 versions); extra files
   about $0.17/month for an album with stems (~11 GB). Class A/B operations stay within the free monthly allowances at
@@ -156,3 +157,4 @@ Details:
 | 2026-12-03 | Default is Listen only (downloads before release are opt-in), not Open; the choice is made as two questions the first time a project is shared ("Get paid before files go out?", "Allow downloads before release?"), stored as `client_access` and `payment_required`; downloads are hidden while clients hear the preview; an unshared project is a draft (#229). | Ryan reframed the settings as a setup flow and agreed to Listen only by default (#357 thread). PR #450 |
 | 2026-12-03 | Existing projects keep `open` when `client_access` lands; `payment_required` is not null (default false) and can't pair with `open` (check constraint; the downloads question hides when it's Yes); draft = no link ever, from `first_shared_at` set by a share-link trigger. | Fifth Claude review on PR #450: two mediums (backfill, payment with Open) and a low (draft vs links made by the raw API). PR #450 |
 | 2026-12-03 | No backfill (existing projects are test data); the downloads switch is disabled, with a hint, while Get paid is Yes; the `first_shared_at` trigger and the `payment_required`/`client_access` writer are security definer. | Ryan's answer to the fifth review, and the sixth review's two lows. PR #450 |
+| 2026-12-05 | Extra files upload with a single PUT that retries by itself, not resumably: resumable multipart uploads rejected (ADR 0003 amendment). | #529: R2 has no full-object SHA-256 for multipart; Ryan kept the storage-checked hash. PR #546 |

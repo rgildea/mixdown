@@ -27,7 +27,8 @@
    by its SHA-256. Free download or Require payment is one visible choice with no default. Nothing in a delivery
    follows later uploads.
 3. **Extra files**: any type, up to 2 GB each and 20 GB per project, downloaded only, replaced rather than versioned,
-   uploaded with **resumable uploads** (#21, now needed before #358). A typical album delivery with stems is ~11 GB,
+   uploaded with **resumable uploads** (#21, now needed before #358; superseded 2026-12-05: single PUT with automatic
+   retry, ADR 0003). A typical album delivery with stems is ~11 GB,
    about **$0.17 a month** while kept.
 4. **Release can be withdrawn** (stops new downloads; the record keeps it). A new upload after release changes nothing
    until the studio releases again, which makes a second delivery that replaces the first.
@@ -133,7 +134,8 @@ stays private and the routes stay the only signers (ADR 0003).
     `application/octet-stream` unless the extension maps to a known type.
   - **Up to 2 GB each, 20 GB per project** in total, so one mistake can't run up storage. A DDP image is ~700 MB, a
     stem ~50–500 MB.
-  - **Resumable uploads are a must** for files this size (Ryan): #21 (S3 multipart with presigned parts) moves from
+  - (Superseded 2026-12-05, ADR 0003: Ryan kept single PUT with automatic retry; multipart would lose the
+    storage-checked SHA-256.) **Resumable uploads are a must** for files this size (Ryan): #21 (S3 multipart with presigned parts) moves from
     `later` to a dependency of #358, and audio uploads get it too. R2 takes up to 5 GiB in one PUT and 4.995 TiB in
     up to 10,000 multipart parts (limits page, read 2026-12-03), so 2 GB is a product cap, not R2's.
   - **Replaced, not versioned:** an extra file belongs to the project's delivery draft; removing it deletes the
@@ -269,7 +271,7 @@ Every one that changes what users see needs an approved mockup first.
 | #455 | **Preview copy for every upload** (192 kbit/s AAC, MP3 where AAC can't be encoded, alignment test); browser first, server if #451 is accepted | Upload row while the preview encodes (phone too) |
 | #427 → | **First-share setup and client access**: "Get paid before files go out?" and "Allow downloads before release?" in the share card (Listen only by default); DB function decides which file signs | The questions in the share card (first share and later), cautions, the client player in each mode, both themes, phone |
 | #103 | **Release files**: pick versions (approved by default, another version by choice, delivery renders marked at upload), Free download or Require payment, release, withdraw, release again; delete refusals | Release dialog (with warnings), "deliver instead of approved vN" at upload, released state on the project page, "newer than delivered" line |
-| #21 | **Resumable uploads** (multipart with presigned parts), for audio and extra files | Upload row when an upload resumes (small) |
+| #21 | **Resumable uploads** (multipart with presigned parts), for audio and extra files; now **Retry failed uploads automatically** (single PUT, ADR 0003, 2026-12-05) | None |
 | #358 | **Extra files** on the delivery draft (any type, 2 GB each, 20 GB per project) | Drop zone and list in the release dialog, over-cap error |
 | #359 | **Client delivery view**: released files, Download, "Ready once paid", withdrawn | Client view in each state, phone |
 | #384 | **Download all as one zip** (browser-built, stored, ZIP64) | Download all button and progress; phone fallback (per-file list) |

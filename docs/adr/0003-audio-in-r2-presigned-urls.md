@@ -1,8 +1,8 @@
 # 0003. Audio in Cloudflare R2 via presigned URLs; ownership checked in Supabase
 
-- Status: Accepted
+- Status: Accepted (amended 2026-12-05: single PUT kept, resumable uploads decided against, #529)
 - Date: 2026-11-19
-- Decided by: Ryan (reviewed; replaces an AI-drafted Supabase Storage + TUS design)
+- Decided by: Ryan (reviewed; replaces an AI-drafted Supabase Storage + TUS design; single PUT over multipart decided 2026-12-05)
 
 ## Context
 Mixes are 10–500 MB WAV, AIFF, FLAC, MP3, AAC or M4A files (FLAC, AAC and M4A from #24, AIFF from #305). Unreleased client music must never be publicly reachable.
@@ -23,9 +23,21 @@ Upload:
    through RLS **and requires it to be in the user's own workspace** (read access alone isn't
    enough once share links exist), reads the song's next version number (highest + 1, per song; from #138, the song's
    `next_version_number` counter, so a deleted number is never reused, ADR 0016) and puts it
-   in the key, and returns a **presigned PUT URL** (15 min) with
+   in the key, and returns a **presigned PUT URL** (15 min; 60 min for ADR 0025's extra files, which can take ~30 min
+   on a slow connection: S3 checks the expiry when the request starts, and the #21 build confirms R2 does too) with
    `Content-Type` and `Content-Length` signed in (`signableHeaders`), so storage rejects anything else.
-3. Browser uploads with a **single PUT via XHR** (for `upload.onprogress`), and shows a progress bar.
+3. Browser uploads with a **single PUT via XHR** (for `upload.onprogress`), and shows a progress bar. A PUT that
+   fails on the network or with a 5xx is **retried by itself**, twice with a short backoff, before the row offers
+   "Try again" (#21). A retry first runs `finishUpload` with the keys already issued: storage may have saved the object
+   although the response was lost, and the finish's HEAD finds it (no second upload). Otherwise only the PUTs that
+   failed are signed again **for the same keys** (an AIFF whose original arrived but whose copy failed re-sends only
+   the copy), so a retry neither orphans a stored object nor claims a new uuid. The re-sign action takes a key from
+   the browser, so it checks more than the finish does: the key's track folder in the caller's own workspace, **no
+   `versions` row holding that key** (`object_key` or `playback_object_key`), and no object at it yet (HEAD 404); and
+   it signs `If-None-Match: *` into the PUT, so storage itself refuses to overwrite a stored object (R2 supports
+   conditional PUTs; the #21 build confirms it on a presigned URL). A saved version's bytes, and so its SHA-256, can
+   never be replaced. A tamper E2E test re-signs an existing version's key and must be refused. An object left by an upload that is
+   abandoned altogether is the orphan sweep's (#134).
 4. Server Action `finishUpload({ songId, key, filename, size })`: accepts only a key this song could
    have been issued (its prefix, and a number no higher than the song's next), `HeadObject` to confirm the
    object exists with the expected size and type, then inserts `mix_versions` with the key's number.
@@ -82,13 +94,21 @@ Details:
   elegant, but egress pricing and a 50 MB Free cap. Rejected in ADR 0002.
 - **S3 multipart with presigned parts:** resumable and parallel, about 3× the code. Revisit only if
   real uploads fail on large files or poor connections; the create → upload → finish flow stays the same.
+  Weighed again for #21 and rejected on 2026-12-05 (Ryan): R2 has no full-object SHA-256 for multipart (only a
+  composite of part hashes; CRC-64/NVME is the only full-object checksum), so the storage-checked SHA-256 of #170,
+  which ADR 0025 shows the client at delivery, would become the browser's own statement, or need a Cloudflare
+  Worker re-hashing every object ($5/month minimum). Resuming only saves time after a dropped connection (a 2 GB file
+  is ~27 min on a 10 Mbit/s upload), and no upload has failed on production. R2's 5 GiB single-PUT limit covers
+  ADR 0025's 2 GB extra files. The full proposal and its two reviews are in PR #546's history.
 - **Upload through a Next.js route:** blocked by the body limit, and doubles bandwidth.
 - **Public bucket with unguessable keys:** leaks unreleased music if a URL is forwarded.
 
 ## Consequences
 - A failed upload leaves a song with no version ("No mix uploaded"), which is fine. An upload whose
   `finishUpload` never runs leaves an orphaned object; cleanup goes on the Later list.
-- A dropped connection restarts the upload from zero (single PUT).
+- A dropped connection restarts the upload from zero (single PUT), automatically twice, then by "Try again". On a
+  slow upload a late drop costs the time already spent (up to ~27 min for a 2 GB extra file at 10 Mbit/s), and two
+  failed retries cost up to three times that before "Try again".
 - Week 2 client share pages reuse the same presigned-GET path after validating a share token.
 - Later list: a compressed streaming copy (AAC/MP3) for faster client playback; stored waveform peaks (Week 2 ADR).
 
@@ -108,3 +128,6 @@ Details:
 | 2026-11-30 | FLAC, AAC (ADTS) and M4A (AAC only; Apple Lossless refused) accepted, by extension, with canonical types `audio/flac`, `audio/aac`, `audio/mp4`; the `mime_type` check also allows `audio/aiff` for #305; the browser checks the content matches the extension when the file is picked (#24, PR #316). | Sprint 7: engineers export more than WAV and MP3; ADR 0021 plays these as uploaded. |
 | 2026-11-30 | AIFF (`.aiff`, `.aif`; AIFF-C uncompressed only) accepted as `audio/aiff` with a second object, its FLAC playback copy made in the browser: a second presigned PUT, one finish that checks both, playback signs the copy, a version delete removes both (#305). | ADR 0021: Chrome and Firefox can't play AIFF. PR (this one) |
 | 2026-11-29 | A re-signed URL loads on a second element that cross-fades in, instead of replacing the playing element's `src`; each version picked gets its own element (PR #309). | #159: re-signing or switching on one element left a gap of silence and a jump to 0:00. |
+| 2026-12-05 | Single PUT kept for every upload, including ADR 0025's extra files (up to 2 GB; R2 takes 5 GiB in one PUT); a failed PUT retries from zero by itself twice before "Try again" (#21); resumable multipart uploads rejected. | #529: multipart was drafted in full (PR #546), but R2 can't check a whole-file SHA-256 on a multipart object, and Ryan kept the storage-checked hash over resuming. PR #546 |
+| 2026-12-05 | Retry made precise: a retry first finishes with the issued keys (an object stored behind a lost response), then re-signs only the failed PUTs for the same keys; extra files get a 60-minute PUT URL; minute figures made consistent. | Claude review of PR #546 (3 lows), fixed at Ryan's OK. |
+| 2026-12-05 | The same-key re-sign refuses a key a version already holds or an object that exists, and signs `If-None-Match: *`, so a saved version's bytes can't be overwritten; tamper test for #21. | Claude review of PR #546 (medium). |

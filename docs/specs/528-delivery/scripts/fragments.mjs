@@ -52,7 +52,7 @@ export function tracksBlock({ menu = false } = {}) {
   </section>`;
 }
 
-// Extra files (#358). `state`: "done" (all uploaded) or "busy" (uploading, paused, over the cap).
+// Extra files (#358). `state`: "done" (all uploaded) or "busy" (uploading, retrying, over the cap).
 export function extrasBlock(state = "done") {
   const done = (name, size, sha) =>
     `<div class="mk-xrow">${ICON.file}<span class="mk-ellip mk-mono" style="font-size:13px">${name}</span><a class="mk-a" style="font-size:13px">Remove</a>
@@ -65,8 +65,8 @@ export function extrasBlock(state = "done") {
         done("credits_and_splits.pdf", "180 KB", "2b6d…51c9")
       : `<div class="mk-xrow">${ICON.file}<span class="mk-ellip mk-mono" style="font-size:13px">hollow_pines_stems.zip</span><a class="mk-a" style="font-size:13px">Cancel</a>
           <span class="w mk-col" style="gap:4px"><span class="mk-bar"><i style="width:64%"></i></span><span class="mk-muted" style="font-size:13px">Uploading… 1.15 of 1.8 GB (64%). About 3 min left.</span></span></div>
-         <div class="mk-xrow">${ICON.file}<span class="mk-ellip mk-mono" style="font-size:13px">paper_lanterns_ddp.zip</span><span class="mk-btn sm">Resume</span>
-          <span class="w mk-col" style="gap:4px"><span class="mk-bar paused"><i style="width:41%"></i></span><span class="mk-muted" style="font-size:13px">Paused at 262 of 640 MB: the connection dropped. Resume picks up from there.</span></span></div>
+         <div class="mk-xrow">${ICON.file}<span class="mk-ellip mk-mono" style="font-size:13px">paper_lanterns_ddp.zip</span><a class="mk-a" style="font-size:13px">Cancel</a>
+          <span class="w mk-col" style="gap:4px"><span class="mk-bar"><i style="width:3%"></i></span><span class="mk-muted" style="font-size:13px">Retrying (1 of 2): the connection dropped, so this file is starting again. 18 of 640 MB.</span></span></div>
          ${done("artwork_3000px.jpg", "4.2 MB", "9c1e…a8f7")}
          <div class="mk-xrow" style="align-items:start">${ICON.file}<span class="mk-ellip mk-mono" style="font-size:13px;color:var(--muted)">all_stems_96k.zip</span><a class="mk-a" style="font-size:13px">Dismiss</a>
           <span class="w mk-err">all_stems_96k.zip is 2.4 GB. Each file can be up to 2 GB: split it into smaller zips.</span></div>`;
