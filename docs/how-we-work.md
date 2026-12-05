@@ -73,6 +73,9 @@ caught by review, not by the author. PR #34's independent review found issues th
 ## 8. Say what you did not verify
 CI can't check an iPhone, a real email in Gmail, Safari's print or a hosted dashboard. Those checks fall to Ryan, so
 the story says so (`ryan:checks`) and the PR lists them. Sprint 9's slowdown was this list growing unseen.
+- **Agents:** screenshots show each state a value moves through (before play, playing, paused, an over), not one
+  moment. **Why:** every #191 screenshot was mid-playback, so the readouts' jump from dashes to numbers that moved the
+  waveform (#510) was first seen by Ryan on production.
 
 ## 9. Small decisions fast, and cut scope, not the date
 A technical choice that would take over 30 minutes takes the common default, with one line on why. A slipping sprint

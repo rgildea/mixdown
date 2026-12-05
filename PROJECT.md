@@ -7,12 +7,12 @@ the engineer sees it) has worked on production since Week 2; the goal now is a p
 today: [README.md](README.md#what-works-today).
 
 ## Current sprint
-**Sprint 11 (due Tue Dec 8), Listening (epic #472).** Goal: engineers and clients play versions in our own player
-(#226), engineers see true peak and mastering stats beside it (#190, #191), everyone picks dark or light (#242), and
-the project page is calmer (#460, #462-#466). One mockup pass first; Leaner CI (#449) runs alongside. Stories and their
-order: epic #472 and the Sprint 11 milestone. Next: Sprint 12 Delivery (#228), Sprint 13 review features (#428, #139,
-#141, #432), then the private beta (#145). Every sprint so far, the road and how a sprint is run:
-[docs/plan.md](docs/plan.md); sprint summaries and story notes in [notes/](notes/README.md).
+**Sprint 12 (due Thu Dec 10), Delivery (epic #527).** Goal: an engineer releases a project's approved files to the
+client, free or marked as needing payment, and the client downloads them from the review link, with each project
+choosing what clients hear before release (ADR 0025: #455, #427, #103, #21, #358, #359). One mockup pass (#528) and the
+ADR 0003 amendment for resumable uploads (#529) first. Stories and their order: epic #527's sub-issues. Next: Sprint 13
+review features (#428, #139, #141, #432), then the private beta (#145). Every sprint so far, the road and how a sprint
+is run: [docs/plan.md](docs/plan.md); sprint summaries and story notes in [notes/](notes/README.md).
 
 ## Stack
 Next.js 16 App Router + TypeScript, Tailwind v4, Supabase (Auth + Postgres with RLS), Cloudflare R2 for audio

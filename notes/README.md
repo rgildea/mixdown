@@ -37,9 +37,10 @@ A story note is a few lines. No client names or details of unreleased music: ini
 | [Sprint 8](s8/README.md) Upload first | Dec 1 | Drop files, get a project from their tags; code outgrowing me led to Simplify; ~6 h |
 | [Sprint 9](s9/README.md) What clients expect | Dec 2 | Note, emails, approval record, download; repo public; ADRs 0022-0024; ~9 h |
 | [Sprint 10](s10/README.md) Simplify | Dec 4 | One way to save, one upload queue, tracks and versions everywhere; 20 issues closed |
+| [Sprint 11](s11/README.md) Listening | Dec 4 | Our own player, mastering stats, live meter, theme switch, calmer project page; 32 issues closed |
 
 ## What the AI got wrong, and the rule each taught
-Grouped by kind across Weeks 1 to Sprint 10. Each rule now lives in `AGENTS.md` or `docs/how-we-work.md`.
+Grouped by kind across Weeks 1 to Sprint 11. Each rule now lives in `AGENTS.md` or `docs/how-we-work.md`.
 - **Tests that could never fail.** A pgTAP "attack" that selected through RLS and got zero rows (#5), an insert that
   inserted nothing (#43), counts across the whole database (#44), auth tests with random ids. Rule: loosen the policy
   and watch the test fail (habit 6).
@@ -66,6 +67,11 @@ Grouped by kind across Weeks 1 to Sprint 10. Each rule now lives in `AGENTS.md` 
 - **Costs and process.** A ~$100/month Vercel add-on recommended before its price was known; work on a tool-named
   branch; a PR opened ready instead of draft (#392); late CI runs read as missing (#461, #473); review fixes pushed
   without telling me (#420). Rules: state every recurring cost; branch and draft rules; wait 10 minutes for CI.
+- **Screenshots of one moment.** Every #191 screenshot was mid-playback, so the readouts' width jump (#510) shipped;
+  the first #226 pass wrapped a phone line only some names showed. Rule: screenshot each state a value moves through
+  (habit 8).
+- **Estimates from one assumption.** #442 promised 45-60 s and saved 20-30 s (check and build slow down beside the
+  stack on 4 vCPUs); #446 showed no gain. Rule: measure first (spike #441), quote 3+ runs (#449's rules).
 - **Caught by a second reader, not the author.** The review bot was blind at first and its "No issues found" meant
   nothing until canary-tested (#55: 3 of 3 planted bugs). Since then most permission bugs were found by the Claude
   review or an independent one (habit 7).
