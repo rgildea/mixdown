@@ -23,11 +23,16 @@ Upload:
    through RLS **and requires it to be in the user's own workspace** (read access alone isn't
    enough once share links exist), reads the song's next version number (highest + 1, per song; from #138, the song's
    `next_version_number` counter, so a deleted number is never reused, ADR 0016) and puts it
-   in the key, and returns a **presigned PUT URL** (15 min) with
+   in the key, and returns a **presigned PUT URL** (15 min; 60 min for ADR 0025's extra files, which can take ~30 min
+   on a slow connection: S3 checks the expiry when the request starts, and the #21 build confirms R2 does too) with
    `Content-Type` and `Content-Length` signed in (`signableHeaders`), so storage rejects anything else.
 3. Browser uploads with a **single PUT via XHR** (for `upload.onprogress`), and shows a progress bar. A PUT that
-   fails on the network or with a 5xx is **retried from zero by itself** (a fresh `createUploadUrl`, twice, with a
-   short backoff) before the row offers "Try again" (#21). A failed PUT stores nothing, so a retry leaves no orphan.
+   fails on the network or with a 5xx is **retried by itself**, twice with a short backoff, before the row offers
+   "Try again" (#21). A retry first runs `finishUpload` with the keys already issued: storage may have saved the object
+   although the response was lost, and the finish's HEAD finds it (no second upload). Otherwise only the PUTs that
+   failed are signed again **for the same keys** (an AIFF whose original arrived but whose copy failed re-sends only
+   the copy), so a retry neither orphans a stored object nor claims a new uuid. An object left by an upload that is
+   abandoned altogether is the orphan sweep's (#134).
 4. Server Action `finishUpload({ songId, key, filename, size })`: accepts only a key this song could
    have been issued (its prefix, and a number no higher than the song's next), `HeadObject` to confirm the
    object exists with the expected size and type, then inserts `mix_versions` with the key's number.
@@ -97,7 +102,8 @@ Details:
 - A failed upload leaves a song with no version ("No mix uploaded"), which is fine. An upload whose
   `finishUpload` never runs leaves an orphaned object; cleanup goes on the Later list.
 - A dropped connection restarts the upload from zero (single PUT), automatically twice, then by "Try again". On a
-  slow upload a late drop costs the time already spent (up to ~25 min for a 2 GB extra file at 10 Mbit/s).
+  slow upload a late drop costs the time already spent (up to ~27 min for a 2 GB extra file at 10 Mbit/s), and two
+  failed retries cost up to three times that before "Try again".
 - Week 2 client share pages reuse the same presigned-GET path after validating a share token.
 - Later list: a compressed streaming copy (AAC/MP3) for faster client playback; stored waveform peaks (Week 2 ADR).
 
@@ -118,3 +124,4 @@ Details:
 | 2026-11-30 | AIFF (`.aiff`, `.aif`; AIFF-C uncompressed only) accepted as `audio/aiff` with a second object, its FLAC playback copy made in the browser: a second presigned PUT, one finish that checks both, playback signs the copy, a version delete removes both (#305). | ADR 0021: Chrome and Firefox can't play AIFF. PR (this one) |
 | 2026-11-29 | A re-signed URL loads on a second element that cross-fades in, instead of replacing the playing element's `src`; each version picked gets its own element (PR #309). | #159: re-signing or switching on one element left a gap of silence and a jump to 0:00. |
 | 2026-12-05 | Single PUT kept for every upload, including ADR 0025's extra files (up to 2 GB; R2 takes 5 GiB in one PUT); a failed PUT retries from zero by itself twice before "Try again" (#21); resumable multipart uploads rejected. | #529: multipart was drafted in full (PR #546), but R2 can't check a whole-file SHA-256 on a multipart object, and Ryan kept the storage-checked hash over resuming. PR #546 |
+| 2026-12-05 | Retry made precise: a retry first finishes with the issued keys (an object stored behind a lost response), then re-signs only the failed PUTs for the same keys; extra files get a 60-minute PUT URL; minute figures made consistent. | Claude review of PR #546 (3 lows), fixed at Ryan's OK. |
