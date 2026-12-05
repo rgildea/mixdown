@@ -175,10 +175,12 @@ CPU-seconds, 2 GB held for about 15 s) for a five-minute file.
 | Where | New fixed fee | Per upload | 100 uploads a month | What else it adds |
 |---|---|---|---|---|
 | **A function in the Vercel app** (Pro: up to 2 vCPU, 4 GB, 800 s) | **$0** on top of Pro's $20/month | about $0.0003 ($0.128 per CPU-hour, $0.0106 per GB-hour, Washington region) | $0.03 | nothing: same repo, same deploy, same preview per PR |
-| Cloudflare Containers, beside R2 | **$5/month** (Workers Paid plan) | $0 for roughly the first 3,400 a month (375 vCPU-minutes included), then about $0.0002 | $5.00 | a Worker, a queue, a container image, a second deploy |
+| Cloudflare Containers, beside R2 | **$5/month** (Workers Paid plan) | $0 inside the plan's allowance: about 600 a month on the 1 GiB size, about 100 on the 6 GiB size (memory is billed while the container is awake, 25 GiB-hours included), then $0.0004 to $0.002 | $5.00 | a Worker, a queue, a container image, a second deploy |
 | Fly.io Machine started per job | $0, plus about $0.15/month for the stopped machine's disk | about $0.00005 (1 GB shared CPU, $0.0000022 per second) | $0.16 | a second host and deploy, something to start it |
 | A small always-on host | about $5/month (ADR 0021's estimate, not re-priced) | $0 | $5.00 | a server to patch and watch |
 
+- **The Cloudflare allowance** assumes each upload wakes the container on its own and it stops two minutes after
+  the job (the timeout in Cloudflare's own example). Uploads that arrive together share one awake container and cost less.
 - **R2:** reading the original from R2 costs nothing in egress. Each job adds one read and one or two writes, inside
   the free operations allowance at this scale. Storage for the copies is already priced in ADR 0021 and ADR 0025.
 - **Per studio (for #143):** even 1,000 five-minute uploads a month is about $0.30 on the Vercel route. Compute for
@@ -186,6 +188,39 @@ CPU-seconds, 2 GB held for about 15 s) for a five-minute file.
 - **Not Vercel-only:** it is a Node route that runs ffmpeg. It would run the same on any Node host, so PROJECT.md's
   portability rule holds.
 - Supabase Edge Functions are not on the list: they can't run a native ffmpeg.
+
+## Vercel or Cloudflare, side by side
+
+RG asked for this on 2026-12-05. Limits and prices read that day from each provider's docs. "Cloudflare Workers" here
+has to mean **Cloudflare Containers behind a Worker**: a Worker on its own runs JavaScript and WebAssembly only, in
+128 MB of memory, so it can't run ffmpeg on a 500 MB file.
+
+| | A function in the Vercel app | Cloudflare (Worker + queue + container) |
+|---|---|---|
+| New fixed fee | $0 on top of Pro's $20/month (RG to confirm the team is on Pro) | **$5/month** (Workers Paid), every month, used or not |
+| Per five-minute upload | about $0.0003 | $0 inside the allowance (see the table above), then $0.0004 to $0.002 |
+| Room for the job | 2 vCPU, 4 GB, 800 s (1,800 s in beta); 250 MB bundle | up to 4 vCPU, 12 GiB, 20 GB disk; no time limit |
+| Distance to the audio | reads R2 over the internet from Washington; speed not measured (the gate test) | in Cloudflare's network; R2 is a binding, no keys |
+| How a job starts | `pg_cron` pokes a route with the worker key, as the email worker does (ADR 0014) | R2 tells a queue when an object lands; a Worker hands it to the container |
+| How it writes the result | the key-checked database functions, the pattern we have | the same functions, called from Cloudflare: the worker key lives in a second place |
+| Deploy | none new: same repo, same build, same `git push` | `wrangler`, a Dockerfile, an image build in CI (Actions minutes), a second set of secrets and logs |
+| A pull request's preview | each preview deployment has its own worker and its own preview database | one worker for everything; previews share it, skip previews, or need their own setup |
+| Running it locally | the route runs in `next dev` with a local ffmpeg | a container plus a Worker emulator beside the local stack |
+| Shares a machine with page requests | maybe: Vercel can put several requests on one instance; the gate test should watch for it | no: its own container |
+| What ties us to the provider | nothing: a Node route that starts ffmpeg | the Worker, queue and Durable Object glue; the container image itself runs anywhere |
+| Maturity for this use | ffmpeg in a function is common, but not tried by us | Containers launched in 2025; cold start 1 to 3 s by their docs; not tried by us |
+
+**What it comes to.** Cloudflare is the better home for heavy audio work: more room, no time limit, next to the
+files, and nothing shared with the web app. Vercel is the cheaper and smaller change: no new bill, no new deploy,
+and it reuses a pattern that already runs in production. At today's job (seven CPU-seconds, 66 MB) the extra room
+buys nothing yet.
+
+**What would change the answer:** the gate test failing (the binary doesn't run, reading 500 MB from R2 is slow, or
+an encode slows page requests); files or jobs that outgrow 4 GB or 800 s (multi-gigabyte sessions, or a heavy #555
+comparison); or wanting jobs to start from the upload itself with no app involved.
+
+**What makes a later move cheap:** the job table, its states and the key-checked database functions are the same in
+both. Only "who runs ffmpeg" moves. ADR 0026 should say so, so starting on Vercel doesn't close the Cloudflare door.
 
 ## What isn't measured
 - **Whether the iPhone failure in #455 is fixable**, and how long the AAC encode takes there once it is.
