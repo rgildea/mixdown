@@ -1,7 +1,8 @@
 // Checks two things the upload retry (#21, ADR 0003 step 3) relies on, against the storage the env points at:
 // 1. A presigned PUT that signs `If-None-Match: *` fails its signature without the header, writes once with it, and
-//    is refused (412) once an object is at the key. Each refusal must carry the bucket's CORS header for a browser
-//    Origin: without it, the browser can't read the status (it sees 0, a network error) and would retry it by itself.
+//    is refused (412) once an object is at the key. The 200 and 412 must carry the bucket's CORS header for a browser
+//    Origin (a 412 the browser can't read would look like a network error). R2 sends none on a signature-error 403
+//    (seen 2026-12-05), so the browser retries that one twice before "Try again": reported, not failed (ADR 0003).
 // 2. Storage checks a presigned URL's expiry when the request STARTS: a PUT that begins before expiry and is still
 //    sending after it succeeds (extra files get a 60-minute URL on that basis, ADR 0025).
 // Writes and deletes two small objects (one a few bytes, one 64 KB) under `r2-put-checks/`. Needs R2_ACCOUNT_ID (or R2_ENDPOINT for local
@@ -65,7 +66,9 @@ try {
   const put = (extra) =>
     fetch(url, { method: "PUT", body, headers: { ...headers, origin: ORIGIN, ...extra } }).then(readable);
   const ok = (status) => `HTTP ${status}, readable from ${ORIGIN}`;
-  expect("signed If-None-Match, header left out", await put({}), ok(403));
+  const refused = await put({});
+  expect("signed If-None-Match, header left out", refused.replace(/, (readable|hidden) from .*/, ""), "HTTP 403");
+  console.log(`     (${refused}: hidden means a browser retries it as a network error)`);
   expect("signed If-None-Match, sent, no object yet", await put({ "if-none-match": "*" }), ok(200));
   expect("signed If-None-Match, sent, object exists", await put({ "if-none-match": "*" }), ok(412));
 
