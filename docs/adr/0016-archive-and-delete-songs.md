@@ -60,6 +60,14 @@ What a song owns today, and how it goes when the song row goes:
   title confirm with the counts of tracks, versions, comments and active links, database first, then each song's R2
   prefix (song ids read through RLS before the delete). Deleting a project's last song leaves the empty project.
 
+### Deletes while a delivery is active (ADR 0025, #103)
+- A version, track or project that the project's **active delivery** lists can't be deleted: a `before delete` trigger
+  on each table (`*_refuse_delivered_delete`) refuses with MX423, "Withdraw or replace the delivery first". The
+  project's own trigger fires before any cascade, so the order of the cascades can't matter, and it holds against the
+  raw API (projects and tracks are deleted by plain RLS deletes). The delete actions turn MX423 into that message.
+- Once the delivery is withdrawn or replaced, deletes go ahead as above. The delivery's items keep the file's name, size
+  and SHA-256 with their reference set null; deleting the project deletes its deliveries with it.
+
 ### Archive a project (#136)
 Archive is on the **project**, not the track: the Projects page is the list an engineer tidies, and a project is what
 a client gets a link to.
@@ -284,3 +292,4 @@ just deleted through RLS. The bucket token already has Object Read & Write, so n
 | 2026-11-28 | The name CHECK refuses a name with whitespace at either end (JavaScript's `trim()` set, Unicode spaces included) instead of limiting `btrim(name)`; the backfill and insert trigger trim with the same set. | Claude review on PR #278 (low): the raw API could store a blank-looking or padded name. |
 | 2026-12-03 | The insert trigger that named a version sent without a name is dropped: every insert sends one, and the CHECK refuses one without (a raw-API insert is refused, not named). | #375, ADR 0023 S2: the app already names every version, so the trigger only repeated `trim()` in SQL. |
 | 2026-12-03 | Note added: deletes, renames and reorders are Server Actions now (ADR 0022), Next checks the Origin, and `src/lib/same-origin.ts` is gone. Rules unchanged. | Low finding from the Claude review of PR #414, folded into #408. |
+| 2026-12-05 | Deletes of a version, track or project the active delivery lists are refused by `before delete` triggers (MX423) until the delivery is withdrawn or replaced. | ADR 0025, built in #103. PR #PRNUM |

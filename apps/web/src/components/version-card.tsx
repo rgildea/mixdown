@@ -73,6 +73,8 @@ export function VersionCard({
         name: v.name,
         // The file name is the studio's (#131); the client's page doesn't get it.
         ...(canSetCurrent && { original_filename: v.original_filename }),
+        // A delivery render (#103) is the studio's business too.
+        ...(canSetCurrent && { delivers_for_version_id: v.delivers_for_version_id ?? null }),
         size_bytes: v.size_bytes,
         duration_ms: v.duration_ms,
         peaks: v.peaks,

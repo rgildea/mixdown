@@ -43,6 +43,8 @@ export type Version = {
   name: string;
   /** The studio only (#131): left out of the client's page. */
   original_filename?: string;
+  /** The studio only (#103): this version is the delivery render of that one, tagged "Delivery render" in the picker. */
+  delivers_for_version_id?: string | null;
   size_bytes: number;
   duration_ms: number | null;
   peaks: number[] | null;

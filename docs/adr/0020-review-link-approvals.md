@@ -90,7 +90,7 @@ post live (ADR 0013); only the verdicts and the note wait for Submit.
 ### What counts
 - An approval is a fact about a version. **A track is approved only when its current version is approved**
   (Ryan, 2026-11-25): uploading v4 after v3 was approved puts the track back **in review**, shown as
-  "Approved v3 · v4 in review". Delivery sends current versions; to deliver v3, the engineer makes v3 current again.
+  "Approved v3 · v4 in review". Delivery sends each track's **approved** version by default (the newest with a counting approval), or a delivery render the studio marked for it, never simply the current one; any other version can be picked at release (ADR 0025, #103).
 - **One approval counts per track version** (Ryan, 2026-11-25): the status is authoritative, so several approvals
   never add up to a vote. A version's **counting approval** is its earliest approval with no withdraw row. Any later
   approval of that same version is kept as its own row and shown in the record as **"also approved"**; nothing is
@@ -245,3 +245,4 @@ mix_versions.sha256         -- hex; hashed in the browser before upload, signed 
 | 2026-11-29 | Track notes removed: comments are the one channel for what should change, and a review is the verdict per track plus the optional overall note. `review_actions.note` is dropped (no data migration: production holds test data). A Request changes verdict needs a comment by the caller on that track's current version, or the overall note, checked at submit only (a comment deleted later can leave a request with no reason; accepted). `project_review_status` returns each open request's name and recorder, with no note. Open comments = unresolved comments by anyone on the current version; emails show each change request's open comment count instead of its note. | Ryan (2026-11-28): track notes with times duplicated comments; reviewers couldn't tell which to use, and the engineer's fix list was split, only half of it resolvable. Reverses the 2026-11-26 track-note row (option Y). #292. |
 | 2026-12-02 | `project_approval_record` added as a guest read path; overall notes in it: members see all, a guest only their own. | #235 approval record; RG chose "own notes only" (PR #382 review). |
 | 2026-12-03 | The newest approved version is computed by `project_review_status` on read; `songs.approved_version_id` and `recompute_approved_version` are dropped. Status rules unchanged. | ADR 0023 S3 (#374): a stored copy every writer had to remember to recompute, read by one function. |
+| 2026-12-05 | Delivery sends the approved version (or its marked delivery render) by default, not the current one. | ADR 0025, built in #103. PR #PRNUM |

@@ -1,0 +1,183 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { getCurrentWorkspace } from "@/lib/workspace";
+import { isUuid } from "@/lib/comment-rules";
+import { sortTracks, trackNumber } from "@/lib/project-rules";
+import { getReviewStatus } from "@/lib/reviews";
+import { shortHash } from "@/lib/review-rules";
+import { defaultDeliveryVersion, newerThanDelivered } from "@/lib/delivery-rules";
+import { formatBytes } from "@/lib/upload-rules";
+import { ButtonLink, Tag } from "@/components/ui";
+import { LocalDate } from "@/components/local-date";
+import { ReleaseForm, type ReleaseTrack } from "./release-form";
+import { WithdrawDelivery } from "./withdraw-delivery";
+
+export const metadata: Metadata = { title: "Release files" };
+
+// Release files (#103, ADR 0025, mockup B approved by RG 2026-12-05): its own page in the 960 px column, opened from
+// Release files (or ● Delivered) in the project header. Without an active delivery it's the release form; with one, the
+// delivery (Withdraw…, Release again…), and `?again` shows the form to release again. Studio members only, scoped to the
+// user's own workspace like the project page; release_delivery decides who may release either way.
+// Not here yet: extra files (#358), what the client sees and downloads (#359), marking a delivery paid (#94), the
+// download log (#360), and Require payment refused on an Open project (#427, RG 2026-12-05).
+export default async function DeliveryPage({ params, searchParams }: PageProps<"/projects/[id]/delivery">) {
+  const { id } = await params;
+  const { again } = await searchParams;
+  if (!isUuid(id)) notFound();
+
+  const workspace = await getCurrentWorkspace();
+  const supabase = await createClient();
+  const { data: project, error } = await supabase
+    .from("projects")
+    .select(
+      "id, title, artist, project_studio_notes (client_name), tracks!tracks_project_fkey (id, title, position, created_at, current_version_id, versions!versions_track_id_fkey (id, version_number, name, original_filename, size_bytes, sha256, delivers_for_version_id))",
+    )
+    .eq("id", id)
+    .eq("workspace_id", workspace.id)
+    .maybeSingle();
+  if (error) throw error;
+  if (!project) notFound();
+
+  const tracks = sortTracks(project.tracks);
+  const clientName = project.project_studio_notes[0]?.client_name ?? null;
+  const [status, active] = await Promise.all([
+    getReviewStatus(project.id),
+    supabase
+      .from("deliveries")
+      .select(
+        "id, payment, released_at, delivery_items (position, track_id, track_title, version_number, file_name, size_bytes, sha256, approved_version_number)",
+      )
+      .eq("project_id", project.id)
+      .is("withdrawn_at", null)
+      .is("replaced_by", null)
+      .maybeSingle(),
+  ]);
+  if (active.error) throw active.error;
+  const delivery = active.data;
+  const statusOf = new Map(status.map((r) => [r.track_id, r]));
+  const back = (
+    <Link href={`/projects/${project.id}`} className="text-sm text-subtle hover:text-foreground">
+      ← {project.title}
+    </Link>
+  );
+  const forClient = [project.artist, clientName && `for ${clientName}`].filter(Boolean).join(" · ");
+
+  if (delivery && again === undefined) {
+    const items = [...delivery.delivery_items].sort((a, b) => a.position - b.position);
+    const total = items.reduce((n, i) => n + i.size_bytes, 0);
+    // A track with a newer version than the one delivered: release again to send it.
+    const newer = items.flatMap((i) => {
+      const t = tracks.find((x) => x.id === i.track_id);
+      const newest = t?.versions.reduce<{ version_number: number } | null>((a, b) => (a && a.version_number > b.version_number ? a : b), null);
+      const n = newerThanDelivered({ versionNumber: i.version_number, approvedVersion: i.approved_version_number }, newest ?? null);
+      return n === null ? [] : [{ title: i.track_title, newer: n, delivered: i.version_number }];
+    });
+    return (
+      <main className="mx-auto flex w-full max-w-shell flex-col gap-6">
+        <div className="flex flex-col gap-1">
+          {back}
+          <h1 className="text-title font-semibold">Delivery</h1>
+          {forClient && <p className="text-sm text-subtle">{forClient}</p>}
+        </div>
+        <section aria-label="Delivery" className="flex flex-col rounded-card border border-line bg-surface p-5">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+            <Tag tone="success">Released</Tag>
+            <span>
+              <LocalDate iso={delivery.released_at} format="dayTime" /> ·{" "}
+              {delivery.payment === "free" ? "Free download" : "Require payment, not paid yet"} · {items.length}{" "}
+              {items.length === 1 ? "track" : "tracks"}, {formatBytes(total)}
+            </span>
+          </p>
+          {newer.map((n) => (
+            <p key={n.title} className="mt-3 border-l-2 border-accent-line pl-3 text-sm text-muted">
+              {n.title} has a newer version (v{n.newer}) than the one delivered (v{n.delivered}). Release again to send it.
+            </p>
+          ))}
+          <ol className="mt-3 flex flex-col">
+            {items.map((i, n) => (
+              <li key={i.position} className="flex items-center gap-4 border-t border-line py-3">
+                <span className="w-6 shrink-0 font-mono text-sm text-subtle">{trackNumber(n)}</span>
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span>{i.track_title}</span>
+                  <span className="truncate font-mono text-xs text-subtle">
+                    {i.file_name}
+                    {i.approved_version_number === null
+                      ? " · not approved"
+                      : i.approved_version_number !== i.version_number && ` · stands for approved v${i.approved_version_number}`}
+                  </span>
+                </span>
+                <span className="shrink-0 font-mono text-xs text-subtle max-sm:hidden" title={i.sha256 ?? undefined}>
+                  {i.sha256 ? `sha ${shortHash(i.sha256)}` : "no hash"}
+                </span>
+              </li>
+            ))}
+          </ol>
+          <p className="border-t border-line pt-3 text-xs text-subtle">
+            Withdrawing ends this delivery. Files already downloaded stay with whoever took them; the record keeps both
+            events.
+          </p>
+          <div className="mt-4 flex items-center justify-between gap-3 max-sm:flex-col-reverse max-sm:items-stretch">
+            <WithdrawDelivery deliveryId={delivery.id} projectTitle={project.title} />
+            <div className="flex gap-2 max-sm:flex-col">
+              <ButtonLink href={`/projects/${project.id}`}>Done</ButtonLink>
+              <ButtonLink href={`/projects/${project.id}/delivery?again`}>Release again…</ButtonLink>
+            </div>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
+  const releaseTracks: ReleaseTrack[] = tracks.flatMap((t, i) => {
+    const s = statusOf.get(t.id);
+    const approvedVersion = s?.approved_version_number ?? null;
+    const picked = defaultDeliveryVersion(t.versions, t.current_version_id, approvedVersion);
+    if (!picked) return [];
+    const current = t.versions.find((v) => v.id === t.current_version_id);
+    return [
+      {
+        id: t.id,
+        number: trackNumber(i),
+        title: t.title,
+        versions: [...t.versions].sort((a, b) => b.version_number - a.version_number),
+        defaultId: picked.id,
+        approval: {
+          approvedVersion,
+          // project_review_status names the approver of the current version only.
+          approvedBy: current && current.version_number === approvedVersion ? (s?.approved_by ?? null) : null,
+          changesBy: s?.requested_by ?? [],
+        },
+      },
+    ];
+  });
+  const approvedCount = releaseTracks.filter((t) => t.approval.approvedVersion !== null).length;
+
+  return (
+    <main className="mx-auto flex w-full max-w-shell flex-col gap-6">
+      <div className="flex flex-col gap-1">
+        {back}
+        <h1 className="text-title font-semibold">{delivery ? "Release again" : "Release files"}</h1>
+        <p className="text-sm text-subtle">
+          {[forClient, "what they can download from the review link once you release"].filter(Boolean).join(" · ")}.{" "}
+          {releaseTracks.length > 0 && `${approvedCount} of ${releaseTracks.length} ${releaseTracks.length === 1 ? "track is" : "tracks are"} approved.`}
+        </p>
+      </div>
+      {releaseTracks.length === 0 ? (
+        <section aria-label="Tracks" className="flex flex-col gap-1 rounded-card border border-dashed border-line-strong p-4">
+          <h2 className="font-medium">Nothing to release yet</h2>
+          <p className="text-sm text-subtle">Upload a mix first.</p>
+        </section>
+      ) : (
+        <ReleaseForm
+          projectId={project.id}
+          tracks={releaseTracks}
+          clientName={clientName}
+          replaces={delivery !== null}
+          cancelHref={delivery ? `/projects/${project.id}/delivery` : `/projects/${project.id}`}
+        />
+      )}
+    </main>
+  );
+}
