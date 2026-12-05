@@ -31,7 +31,12 @@ Upload:
    "Try again" (#21). A retry first runs `finishUpload` with the keys already issued: storage may have saved the object
    although the response was lost, and the finish's HEAD finds it (no second upload). Otherwise only the PUTs that
    failed are signed again **for the same keys** (an AIFF whose original arrived but whose copy failed re-sends only
-   the copy), so a retry neither orphans a stored object nor claims a new uuid. An object left by an upload that is
+   the copy), so a retry neither orphans a stored object nor claims a new uuid. The re-sign action takes a key from
+   the browser, so it checks more than the finish does: the key's track folder in the caller's own workspace, **no
+   `versions` row holding that key** (`object_key` or `playback_object_key`), and no object at it yet (HEAD 404); and
+   it signs `If-None-Match: *` into the PUT, so storage itself refuses to overwrite a stored object (R2 supports
+   conditional PUTs; the #21 build confirms it on a presigned URL). A saved version's bytes, and so its SHA-256, can
+   never be replaced. A tamper E2E test re-signs an existing version's key and must be refused. An object left by an upload that is
    abandoned altogether is the orphan sweep's (#134).
 4. Server Action `finishUpload({ songId, key, filename, size })`: accepts only a key this song could
    have been issued (its prefix, and a number no higher than the song's next), `HeadObject` to confirm the
@@ -125,3 +130,4 @@ Details:
 | 2026-11-29 | A re-signed URL loads on a second element that cross-fades in, instead of replacing the playing element's `src`; each version picked gets its own element (PR #309). | #159: re-signing or switching on one element left a gap of silence and a jump to 0:00. |
 | 2026-12-05 | Single PUT kept for every upload, including ADR 0025's extra files (up to 2 GB; R2 takes 5 GiB in one PUT); a failed PUT retries from zero by itself twice before "Try again" (#21); resumable multipart uploads rejected. | #529: multipart was drafted in full (PR #546), but R2 can't check a whole-file SHA-256 on a multipart object, and Ryan kept the storage-checked hash over resuming. PR #546 |
 | 2026-12-05 | Retry made precise: a retry first finishes with the issued keys (an object stored behind a lost response), then re-signs only the failed PUTs for the same keys; extra files get a 60-minute PUT URL; minute figures made consistent. | Claude review of PR #546 (3 lows), fixed at Ryan's OK. |
+| 2026-12-05 | The same-key re-sign refuses a key a version already holds or an object that exists, and signs `If-None-Match: *`, so a saved version's bytes can't be overwritten; tamper test for #21. | Claude review of PR #546 (medium). |
