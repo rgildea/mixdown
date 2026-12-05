@@ -32,8 +32,8 @@ browser difference shows up as a client not getting a version. Speed is not an a
 **2. Where should the server job run? In the Vercel app we already have, as a second worker beside the email one.**
 The app already has this shape: `pg_cron` pokes `/api/email/drain` with a worker key, the route answers and does the
 work in `after()`, and it writes through key-checked database functions (ADR 0014). An audio worker is the same thing
-with ffmpeg in it. **No new fixed fee** if the team is on Vercel Pro (the $20/month already in ADR 0002; RG to
-confirm); usage is about **$0.0003 per five-minute upload**, so about $0.03 a month for a studio uploading 100
+with ffmpeg in it. **No new fixed fee**: the team is on Vercel Pro (the $20/month already in ADR 0002; RG confirmed
+on 2026-12-05); usage is about **$0.0003 per five-minute upload**, so about $0.03 a month for a studio uploading 100
 versions, and it draws on Pro's included usage credit first. The alternatives all add a host and a deploy pipeline
 (prices [below](#what-a-server-costs)). It needs one gate test first, because I could not run it from here:
 ffmpeg inside a Vercel function, reading a 500 MB WAV from R2, within time and memory (see
@@ -197,7 +197,7 @@ has to mean **Cloudflare Containers behind a Worker**: a Worker on its own runs 
 
 | | A function in the Vercel app | Cloudflare (Worker + queue + container) |
 |---|---|---|
-| New fixed fee | $0 on top of Pro's $20/month (RG to confirm the team is on Pro) | **$5/month** (Workers Paid), every month, used or not |
+| New fixed fee | $0 on top of Pro's $20/month (RG confirmed the team is on Pro) | **$5/month** (Workers Paid), every month, used or not |
 | Per five-minute upload | about $0.0003 | $0 inside the allowance (see the table above), then $0.0004 to $0.002 |
 | Room for the job | 2 vCPU, 4 GB, 800 s (1,800 s in beta); 250 MB bundle | up to 4 vCPU, 12 GiB, 20 GB disk; no time limit |
 | Distance to the audio | reads R2 over the internet from Washington; speed not measured (the gate test) | in Cloudflare's network; R2 is a binding, no keys |
@@ -221,6 +221,23 @@ comparison); or wanting jobs to start from the upload itself with no app involve
 
 **What makes a later move cheap:** the job table, its states and the key-checked database functions are the same in
 both. Only "who runs ffmpeg" moves. ADR 0026 should say so, so starting on Vercel doesn't close the Cloudflare door.
+
+### Workflows, Schedules and Daemons in the Vercel dashboard
+
+RG asked about these (2026-12-05); read from Vercel's docs the same day. A Vercel **function** has no entry there
+because it isn't created in the dashboard: every route file in the repo (`app/api/email/drain/route.ts`) becomes one
+at build. The three in the sidebar are separate products:
+
+| | What it is | For this job |
+|---|---|---|
+| **Daemons** (public beta) | an always-on container built from a Dockerfile in the repo; 1 to 8 GiB, up to 4 vCPU; pulls work in a loop | Vercel's own answer to the Cloudflare container: ffmpeg from a package, no 800 s limit, same repo and env vars. But memory is billed for every hour it runs (about **$8/month** for the smallest, 1 GiB, at the $0.0106 per GB-hour read above, if Daemons use that rate; their page only says "see Pricing"), production only in the beta (no PR previews), and `vercel dev` doesn't run it. The fallback to try before leaving Vercel if the function fails the gate. |
+| **Schedules** (beta) | runs a route on a timer; replaces Vercel's Cron Jobs | not needed: runs land within a 1 to 15 minute window, and `pg_cron` already pokes our worker route every minute. |
+| **Workflows** | multi-step jobs that survive crashes, with retries; state kept by Vercel; billed by events and data stored | more than a one-step job needs. The row has to show the job's state from our own database anyway, and rules live in Postgres (ADR 0023). Worth a look if a job grows several steps (#555). Not priced here. |
+
+All three are Vercel services, which PROJECT.md's "no Vercel-only services" rule steers away from (the Workflow SDK
+is open source and can run on Postgres elsewhere; Daemons are a plain Docker image). The recommendation stays a plain
+route plus a job table in Postgres. Vercel can also run a function from a container image that scales to zero; that
+is a second fallback for the gate if a static ffmpeg binary won't fit in the Next route. Not tried.
 
 ## What isn't measured
 - **Whether the iPhone failure in #455 is fixable**, and how long the AAC encode takes there once it is.
