@@ -1,13 +1,18 @@
 // Release files (#103, ADR 0025).
 import { expect, test } from "@playwright/test";
 import {
+  clientFiles,
+  DELIVERY_GONE,
+  DELIVERY_UNPAID,
   defaultDeliveryVersion,
+  downloadRefusal,
   deliveredLabel,
   deliveryReason,
   newerThanDelivered,
   parseRelease,
   renderQuestion,
   unapprovedWarning,
+  type ClientDeliveryRow,
   type DeliveryVersion,
 } from "../src/lib/delivery-rules";
 import { nameList } from "../src/lib/review-rules";
@@ -110,4 +115,62 @@ test("renderQuestion: only for a fresh, unreviewed newest current version of a t
   expect(renderQuestion(r([v(1), v(2), v(3)]), V(2), 2)).toBeNull(); // current isn't the newest
   expect(renderQuestion(r([v(1), v(2), v(3)]), V(2), 3)).toBeNull(); // approved is newer than current
   expect(renderQuestion(r([v(1), v(3)]), V(3), 2)).toBeNull(); // the approved version is gone
+});
+
+// ---------- The client's Files card (#359) ----------
+const row = (over: Partial<ClientDeliveryRow> = {}): ClientDeliveryRow => ({
+  state: "released",
+  released_at: "2026-12-05T10:00:00Z",
+  withdrawn_at: null,
+  item_id: V(1),
+  item_position: 1,
+  title: "A",
+  file_name: "a.wav",
+  size_bytes: 100,
+  is_approved_file: true,
+  ...over,
+});
+
+test("clientFiles: nothing before release, or for a row it doesn't understand", () => {
+  expect(clientFiles([])).toEqual({ state: "none" });
+  expect(clientFiles([row({ state: "paid" })])).toEqual({ state: "none" });
+  expect(clientFiles([row({ item_id: null, item_position: null, file_name: null, size_bytes: null })])).toEqual({ state: "none" });
+  expect(clientFiles([row({ state: "withdrawn", withdrawn_at: null, item_id: null })])).toEqual({ state: "none" });
+});
+
+test("clientFiles: withdrawn is one line with the date", () => {
+  expect(clientFiles([row({ state: "withdrawn", withdrawn_at: "2026-12-06T09:00:00Z", item_id: null, item_position: null })])).toEqual({
+    state: "withdrawn",
+    withdrawnAt: "2026-12-06T09:00:00Z",
+  });
+});
+
+test("clientFiles: released files in delivery order with their total", () => {
+  const f = clientFiles([row({ item_id: V(2), item_position: 2, title: "B", file_name: "b.wav", size_bytes: 50 }), row()]);
+  expect(f).toEqual({
+    state: "released",
+    releasedAt: "2026-12-05T10:00:00Z",
+    files: [
+      { id: V(1), position: 1, title: "A", fileName: "a.wav", sizeBytes: 100 },
+      { id: V(2), position: 2, title: "B", fileName: "b.wav", sizeBytes: 50 },
+    ],
+    totalBytes: 150,
+    checksumsOnRecord: true,
+  });
+});
+
+test("clientFiles: locked keeps the files; the checksum line needs every file to be the approved one", () => {
+  const f = clientFiles([row({ state: "locked" }), row({ state: "locked", item_id: V(2), item_position: 2, is_approved_file: false })]);
+  expect(f.state).toBe("locked");
+  expect(f.state !== "none" && f.state !== "withdrawn" && f.checksumsOnRecord).toBe(false);
+  expect(clientFiles([row({ title: null })])).toMatchObject({ files: [{ title: "a.wav" }] });
+});
+
+test("downloadRefusal: no access is a 404 like any file; withdrawn and unpaid say why; anything else is a retry", () => {
+  expect(downloadRefusal("42501")).toEqual({ status: 404, error: "Not found." });
+  expect(downloadRefusal(DELIVERY_GONE)).toEqual({ status: 409, error: "These files are no longer available. Reload the page." });
+  expect(downloadRefusal(DELIVERY_UNPAID).status).toBe(409);
+  expect(downloadRefusal(DELIVERY_UNPAID).error).toMatch(/payment/);
+  expect(downloadRefusal(undefined)).toEqual({ status: 500, error: "Couldn't get the file. Try again." });
+  expect(downloadRefusal("XX000").status).toBe(500);
 });

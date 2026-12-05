@@ -134,3 +134,67 @@ export function renderQuestion(
   if (approved.version_number > current.version_number) return null;
   return { versionId: current.id, forVersionId: approved.id, version: current.version_number, forVersion: approved.version_number };
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The client's Files card on the review link (#359, mockup approved by RG 2026-12-05 in PR #545)
+
+/** One row of `client_delivery`: an item, or a withdrawn delivery's one row with no item. */
+export type ClientDeliveryRow = {
+  state: string;
+  released_at: string;
+  withdrawn_at: string | null;
+  item_id: string | null;
+  item_position: number | null;
+  title: string | null;
+  file_name: string | null;
+  size_bytes: number | null;
+  is_approved_file: boolean | null;
+};
+
+/** A file on the card. */
+export type ClientFile = { id: string; position: number; title: string; fileName: string; sizeBytes: number };
+
+/** What the Files card shows: nothing before release; the files (downloadable, or locked until paid); or withdrawn. */
+export type ClientFiles =
+  | { state: "none" }
+  | { state: "withdrawn"; withdrawnAt: string }
+  | { state: "released" | "locked"; releasedAt: string; files: ClientFile[]; totalBytes: number; checksumsOnRecord: boolean };
+
+/**
+ * The card from `client_delivery`'s rows. Files in delivery order; the "checksum is on the approval record" line only
+ * when every file is the approved one (a delivery render or an unapproved version has a hash the record doesn't show).
+ * Anything unexpected (an unknown state, a released delivery with no files) shows nothing, like before release.
+ */
+export function clientFiles(rows: readonly ClientDeliveryRow[]): ClientFiles {
+  const first = rows[0];
+  if (!first) return { state: "none" };
+  if (first.state === "withdrawn") return first.withdrawn_at ? { state: "withdrawn", withdrawnAt: first.withdrawn_at } : { state: "none" };
+  if (first.state !== "released" && first.state !== "locked") return { state: "none" };
+  const files = rows
+    .flatMap((r) =>
+      r.item_id && r.item_position !== null && r.file_name !== null && r.size_bytes !== null
+        ? [{ id: r.item_id, position: r.item_position, title: r.title ?? r.file_name, fileName: r.file_name, sizeBytes: r.size_bytes }]
+        : [],
+    )
+    .sort((a, b) => a.position - b.position);
+  if (files.length === 0) return { state: "none" };
+  return {
+    state: first.state,
+    releasedAt: first.released_at,
+    files,
+    totalBytes: files.reduce((n, f) => n + f.sizeBytes, 0),
+    checksumsOnRecord: rows.every((r) => r.is_approved_file === true),
+  };
+}
+
+/** `download_delivery_item`'s refusals: the delivery was withdrawn or replaced, or payment is still required. */
+export const DELIVERY_GONE = "MX410";
+export const DELIVERY_UNPAID = "MX402";
+
+/** The download route's answer to a refusal, by error code: 404 for no access (as for any file), else 409 and why. */
+export function downloadRefusal(code: string | undefined): { status: number; error: string } {
+  if (code === DELIVERY_GONE) return { status: 409, error: "These files are no longer available. Reload the page." };
+  if (code === DELIVERY_UNPAID) return { status: 409, error: "These files unlock once the studio marks your payment as received." };
+  if (code === "42501") return { status: 404, error: "Not found." };
+  return { status: 500, error: "Couldn't get the file. Try again." };
+}

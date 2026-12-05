@@ -57,6 +57,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"delivery_downloads": {
+                  Row: {
+                    "delivery_id": string,"downloaded_at": string,"id": string,"item_id": string,"project_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "delivery_id": string,"downloaded_at"?: string,"id"?: string,"item_id": string,"project_id": string,"user_id": string
+                  }
+                  Update: {
+                    "delivery_id"?: string,"downloaded_at"?: string,"id"?: string,"item_id"?: string,"project_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "delivery_downloads_delivery_id_fkey"
+      columns: ["delivery_id"]
+isOneToOne: false
+      referencedRelation: "deliveries"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "delivery_downloads_item_id_fkey"
+      columns: ["item_id"]
+isOneToOne: false
+      referencedRelation: "delivery_items"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "delivery_downloads_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"delivery_items": {
                   Row: {
                     "approved_file_name": string | null,"approved_sha256": string | null,"approved_version_id": string | null,"approved_version_number": number | null,"delivery_id": string,"file_name": string,"id": string,"kind": string,"position": number,"project_id": string,"sha256": string | null,"size_bytes": number,"track_id": string | null,"track_title": string,"version_id": string | null,"version_name": string,"version_number": number
@@ -357,7 +389,12 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "delete_comment":
+            "client_delivery":
+{ Args: { "p_project_id": string }; Returns: {
+              "delivery_id": string,"file_name": string,"is_approved_file": boolean,"item_id": string,"item_position": number,"kind": string,"released_at": string,"size_bytes": number,"state": string,"title": string,"withdrawn_at": string
+            }[]
+                           },
+"delete_comment":
 { Args: { "comment_id": string }; Returns: {
               "at_ms": number | null,
 "author_is_studio": boolean,
@@ -381,6 +418,11 @@ isOneToOne: false
       } },
 "delete_version":
 { Args: { "version_id": string }; Returns: Json
+                           },
+"download_delivery_item":
+{ Args: { "p_item_id": string }; Returns: {
+              "file_name": string,"object_key": string
+            }[]
                            },
 "edit_comment":
 { Args: { "comment_id": string,"new_body": string }; Returns: {
