@@ -80,7 +80,15 @@ export function extrasBlock(state = "done") {
 }
 
 // Free or Require payment (#103): one visible choice, no default. `choice`: null | "free" | "paid".
-export function paymentBlock(choice) {
+export function paymentBlock(choice, mode = "listen") {
+  if (mode === "open")
+    return `
+  <section class="mk-col" style="gap:8px">
+    <h3 class="mk-h3">Payment</h3>
+    <div class="mk-radio ${choice === "free" ? "on" : ""}"><span class="mk-dot"></span><span class="mk-col" style="gap:2px"><span style="font-size:14px;font-weight:500">Free download</span><span class="mk-sub">J.M. can download the files as soon as you release them.</span></span></div>
+    <div class="mk-radio" style="opacity:.5"><span class="mk-dot"></span><span class="mk-col" style="gap:2px"><span style="font-size:14px;font-weight:500">Require payment</span><span class="mk-sub">Clients can already download every track on this project.</span></span></div>
+    <p class="mk-xs">To require payment, turn off “Allow downloads before release” in <span class="mk-a" style="font-size:12px">Share</span> first.</p>
+  </section>`;
   return `
   <section class="mk-col" style="gap:8px">
     <h3 class="mk-h3">Payment</h3>
@@ -95,10 +103,10 @@ export function releaseFooter({ ready, hint }) {
     <span class="mk-row" style="gap:12px;margin-left:auto"><span class="mk-btn">Cancel</span><span class="mk-btn p ${ready ? "" : "dis"}">Release to J.M.</span></span></div>`;
 }
 
-export function releaseBody({ menu = false, extras = "done", payment = "free" } = {}) {
+export function releaseBody({ menu = false, extras = "done", payment = "free", mode = "listen" } = {}) {
   const ready = extras === "done" && payment;
   const hint = extras !== "done" ? "Release waits for the extra files to finish uploading." : !payment ? "Pick Free download or Require payment." : "J.M. gets an email if they asked for one. You can withdraw or release again later.";
-  return `${tracksBlock({ menu })}<div class="mk-rule"></div>${extrasBlock(extras)}<div class="mk-rule"></div>${paymentBlock(payment)}<div class="mk-rule"></div>${releaseFooter({ ready, hint })}`;
+  return `${tracksBlock({ menu })}<div class="mk-rule"></div>${extrasBlock(extras)}<div class="mk-rule"></div>${paymentBlock(payment, mode)}<div class="mk-rule"></div>${releaseFooter({ ready, hint })}`;
 }
 
 export const releaseIntro = `<div class="mk-col" style="gap:4px"><h2 class="mk-h2">Release files</h2>
@@ -123,7 +131,7 @@ export function releasedBody() {
 }
 
 // #427: the first-share questions. q1: null | "yes" | "no"; lossless: Yes but switched to full quality; dl: downloads on.
-export function accessBlock({ q1 = null, lossless = false, dl = false, title = "Before you share" } = {}) {
+export function accessBlock({ q1 = null, lossless = false, dl = false, unpaid = false, title = "Before you share" } = {}) {
   const preview = q1 === "yes" && !lossless;
   let q1line = "";
   if (q1 === "yes" && !lossless)
@@ -136,8 +144,8 @@ export function accessBlock({ q1 = null, lossless = false, dl = false, title = "
     ? ""
     : `<div class="mk-col" style="gap:6px">
         <div class="mk-row" style="justify-content:space-between;gap:16px"><span class="mk-col" style="gap:2px"><span class="mk-h3">Allow downloads before release?</span>
-          <span class="mk-sub">${q1 === "yes" ? "Turn off “Get paid” to allow downloads." : "Clients can download the current version of each track."}</span></span>
-          <span class="mk-row" style="gap:8px;font-size:14px;${q1 === "yes" ? "color:var(--faint)" : ""}"><span class="mk-sw ${dl ? "on" : ""} ${q1 === "yes" ? "dis" : ""}"></span>${dl ? "On" : "Off"}</span></div>
+          <span class="mk-sub">${unpaid ? "Not while the released files wait for payment. Mark the delivery paid, or withdraw it, first." : q1 === "yes" ? "Turn off “Get paid” to allow downloads." : "Clients can download the current version of each track."}</span></span>
+          <span class="mk-row" style="gap:8px;font-size:14px;${q1 === "yes" || unpaid ? "color:var(--faint)" : ""}"><span class="mk-sw ${dl ? "on" : ""} ${q1 === "yes" || unpaid ? "dis" : ""}"></span>${dl ? "On" : "Off"}</span></div>
         ${dl ? `<div class="mk-warn">${ICON.warn}<span>Clients can download every track's current version now, before you release or get paid, and pass it on.</span></div>` : ""}
       </div>`;
   return `

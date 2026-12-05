@@ -67,6 +67,18 @@ for (const v of ["A", "B"]) {
   });
 }
 
+// #455: a version left without its preview copy (the tab closed before it was made), with the retry on its row.
+frame(`455-copy-missing`, { state: S, url: P.album, phones: true }, async (p) => {
+  await rowSet(p, `
+    const r = row("Low Tide");
+    const status = r.querySelector("td:nth-child(5)");
+    const target = vis(status) ? status : r.querySelector("td:nth-child(3)");
+    const v = r.querySelector("td:nth-child(4)"); if (v) v.textContent = "v4";
+    const html = '<div class="mk-col" style="gap:6px;margin-top:6px"><div class="mk-row" style="gap:8px;flex-wrap:wrap"><span class="mk-tag a">Preview copy missing</span><span class="mk-btn sm">Make it now</span></div><span class="mk-xs">The tab closed before the v4 preview copy was made. Clients on a Preview project cannot play v4 until it is.</span></div>';
+    if (target === status) status.innerHTML = html; else target.insertAdjacentHTML("beforeend", html);
+  `);
+});
+
 // #427: the first-share questions on a project never shared.
 for (const [n, o] of Object.entries({
   unanswered: {},
@@ -86,6 +98,18 @@ frame(`427-share-live`, { state: S, url: P.album, phones: true }, async (p) => {
     emails.previousElementSibling.insertAdjacentHTML("beforebegin", `<div class="mk-rule" style="margin:4px -20px"></div>${html}`);
     d.querySelector('[aria-label="Share link"]')?.blur();
   }, F.accessBlock({ q1: "no", title: "What clients get before release" }));
+});
+
+// #427: downloads can't be turned on while a delivery that needs payment is unpaid (ADR 0025).
+frame(`427-share-live-unpaid`, { state: S, url: P.album, phones: true }, async (p) => {
+  await p.getByRole("button", { name: /^Share/ }).click();
+  await p.waitForTimeout(300);
+  await p.evaluate((html) => {
+    const d = document.querySelector("dialog[open]");
+    const emails = d.querySelector('section[aria-label="New-version emails"]');
+    emails.previousElementSibling.insertAdjacentHTML("beforebegin", `<div class="mk-rule" style="margin:4px -20px"></div>${html}`);
+    d.querySelector('[aria-label="Share link"]')?.blur();
+  }, F.accessBlock({ q1: "yes", lossless: true, unpaid: true, title: "What clients get before release" }));
 });
 
 // #427: the client's player per mode. Open is today's page (Download shown).
@@ -109,13 +133,14 @@ const releaseVariants = {
   nochoice: { extras: "done", payment: null },
   uploading: { extras: "busy", payment: "free" },
   picker: { extras: "done", payment: "free", menu: true },
+  open: { extras: "done", payment: "free", mode: "open" },
 };
 for (const [n, o] of Object.entries(releaseVariants)) {
-  frame(`103-release-A-dialog-${n}`, { state: S, url: P.album, phones: n !== "picker", h: n === "uploading" ? 1300 : 1200 }, async (p) => {
+  if (n !== "open") frame(`103-release-A-dialog-${n}`, { state: S, url: P.album, phones: n !== "picker", h: n === "uploading" ? 1300 : 1200 }, async (p) => {
     await releaseButton(p);
     await dialog(p, F.releaseIntro + `<div class="mk-rule"></div>` + F.releaseBody(o), 680);
   });
-  frame(`103-release-B-page-${n}`, { state: S, url: P.album, phones: n !== "picker", full: true }, async (p) => {
+  frame(`103-release-B-page-${n}`, { state: S, url: P.album, phones: n !== "picker" && n !== "open", full: true }, async (p) => {
     await p.evaluate(({ body }) => {
       const main = document.querySelector("main");
       // A dense page that isn't two panes: the one-column 960 px layout, header included (RG's rule, #533).

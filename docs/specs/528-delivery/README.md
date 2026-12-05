@@ -1,7 +1,7 @@
 # Sprint 12 mockup pass: delivery (#455, #427, #103, #358, #359)
 
 - Date: 2026-12-05 (Sprint 12, epic #527; mockups only, no app code). Issue #528.
-- Status: **waiting for RG** (picks below; approve per issue in an issue comment and remove `needs-design`)
+- Status: RG picked **B** for 1 and 2 (2026-12-05); 3 to 5 waiting for RG's approval as drawn
 - Follows ADR 0025 (accepted 2026-12-03) and its answers; `docs/design-system.md`; the two panes from 1280 px (#471).
 - Every frame in dark and light, desktop (1280) and phone (iPhone 13). Here: desktop in both themes and phone in dark,
   at half size in `frames/`. All four of each, full size: the project's Library, `528-delivery/`.
@@ -26,6 +26,9 @@ menu, its file size and SHA-256 and why it's the default: "Approved by J.M." or 
 unapproved track gets a warning and still goes out, never blocked), **Extra files** (#358), and **Payment**: Free
 download or Require payment, two choices with neither picked, so Release stays disabled until the studio picks one.
 On a Listen only project, Require payment says that clients already hear full quality before they pay (ADR 0025).
+On an Open project (downloads on before release), which the database refuses with Require payment, the choice is
+disabled with "To require payment, turn off “Allow downloads before release” in Share first"
+([desktop dark](frames/103-release-B-page-open-desktop-dark.png), [light](frames/103-release-B-page-open-desktop-light.png)).
 
 | Frame | A · dialog | B · page |
 | --- | --- | --- |
@@ -75,7 +78,12 @@ cap; going over the 20 GB total gets the same kind of line). Release waits until
 
 **Why B.** Most projects aren't on Preview, so they shouldn't wait for a copy they don't use yet; the studio can listen
 while it encodes. **What B costs:** a second step to keep alive ("Keep this tab open"), and on a Preview project the
-version reaches clients a few seconds later. AIFF keeps its FLAC copy first (it can't play without it).
+version reaches clients a few seconds later. If the tab closes before the copy is made, the version stays without one:
+clients on a Preview project can't play it, and a project can't be switched to Preview while a current version lacks a
+copy (ADR 0025). The row then says **Preview copy missing** with **Make it now**, which makes the copy from the
+original in the browser ([desktop dark](frames/455-copy-missing-desktop-dark.png),
+[light](frames/455-copy-missing-desktop-light.png), [phone](frames/455-copy-missing-phone-dark.png)). A server encode
+(#451) would remove this case. AIFF keeps its FLAC copy first (it can't play without it).
 
 ## 3. A delivery render isn't the current version (#103)
 
@@ -96,6 +104,9 @@ files by hash. If you'd rather a render became current, say so; nothing else in 
   [phone](frames/427-first-share-paid-lossless-phone-dark.png)
 - **No**, downloads on → a caution that clients can download and pass files on before release.
   [desktop](frames/427-first-share-free-downloads-desktop-dark.png), [phone](frames/427-first-share-free-downloads-phone-dark.png)
+- While a released delivery waits for payment, "Allow downloads before release" is disabled with "Not while the
+  released files wait for payment. Mark the delivery paid, or withdraw it, first." (the database refuses `open` then).
+  [desktop](frames/427-share-live-unpaid-desktop-dark.png), [phone](frames/427-share-live-unpaid-phone-dark.png)
 - Later, the same two questions sit in the live link's dialog under "What clients get before release".
   [desktop dark](frames/427-share-live-desktop-dark.png), [light](frames/427-share-live-desktop-light.png),
   [phone](frames/427-share-live-phone-dark.png)
