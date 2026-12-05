@@ -29,7 +29,9 @@ Upload:
 3. Browser uploads with a **single PUT via XHR** (for `upload.onprogress`), and shows a progress bar. A PUT that
    fails on the network or with a 5xx is **retried by itself**, twice (after 1 s, then 3 s), before the row offers
    "Try again" (#21; the row reads "Retrying (1 of 2)…"). A 4xx (a bad signature, an expired URL, bytes that don't
-   match the signed hash) isn't retried: the same request can't succeed. A retry asks `resignUpload` for the PUTs that
+   match the signed hash) isn't retried: the same request can't succeed. (On R2 a signature-error 403 carries no CORS
+   header, so the browser sees it as a network error and retries it twice anyway: ~4 s before "Try again", and an
+   expired URL gets a fresh one. `scripts/r2-put-checks.mjs` shows it; the 412 and 200 are readable.) A retry asks `resignUpload` for the PUTs that
    didn't arrive, **for the same keys** (an AIFF whose original arrived but whose copy failed re-sends only the copy),
    so a retry neither orphans a stored object nor claims a new uuid. Storage may have saved an object although its
    response was lost: the re-sign's HEAD finds it and signs nothing for it (`stored`), and the finish follows with the
@@ -134,3 +136,4 @@ Details:
 | 2026-12-05 | Retry made precise: a retry first finishes with the issued keys (an object stored behind a lost response), then re-signs only the failed PUTs for the same keys; extra files get a 60-minute PUT URL; minute figures made consistent. | Claude review of PR #546 (3 lows), fixed at Ryan's OK. |
 | 2026-12-05 | The same-key re-sign refuses a key a version already holds or an object that exists, and signs `If-None-Match: *`, so a saved version's bytes can't be overwritten; tamper test for #21. | Claude review of PR #546 (medium). |
 | 2026-12-05 | Built (#21): the retry's first step is the re-sign, whose HEAD finds an object stored behind a lost response and signs nothing for it (`stored`), instead of a `finishUpload` call first (one round trip, same outcome); waits 1 s then 3 s; a 4xx isn't retried; `If-None-Match` in the bucket CORS; `scripts/r2-put-checks.mjs` checks R2's conditional PUT and expiry-at-start. | Building #21: the re-sign already HEADs every key it is asked for, so a separate finish first only added a call. PR (this one) |
+| 2026-12-05 | Checked on R2 (`scripts/r2-put-checks.mjs`, run by Ryan): a presigned PUT signing `If-None-Match: *` is refused without the header (403), writes once (200), then 412; expiry is checked at the start (a 5 s URL took an 11 s PUT). R2's signature-error 403 has no CORS header, so a browser retries it as a network error. | #21 Done when box 4, and the PR #557 review's low on hidden refusals. PR (this one) |
