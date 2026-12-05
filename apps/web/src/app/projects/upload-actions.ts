@@ -139,6 +139,78 @@ export async function createUploadUrl(input: {
   }
 }
 
+/** A PUT signed again by `resignUpload`, or `stored` when its object already reached storage (nothing to send). */
+export type Resigned = { url: string; contentType: string; checksum: string } | { stored: true };
+
+/**
+ * A failed upload PUT, signed again for the SAME key (#21, ADR 0003 step 3), so the automatic retry neither claims a new
+ * version number nor leaves the first object behind as an orphan. `resend` names the PUTs that failed: the original,
+ * an AIFF's playback copy, or both. The key comes from the browser, so this checks more than `finishUpload` does: the
+ * key's track folder is in the caller's own workspace, no version holds the key, and for each PUT asked for there is
+ * no object at its key yet (one that arrived although its response was lost comes back as `stored`). The URL signs
+ * `If-None-Match: *` as well, so storage itself refuses to write over an object that is there by the time it arrives:
+ * a saved version's bytes, and so its SHA-256, can never be replaced.
+ */
+export async function resignUpload(input: {
+  trackId: string;
+  key: string;
+  filename: string;
+  size: number;
+  sha256: string;
+  playback?: CopyFile;
+  resend: { original: boolean; copy: boolean };
+}): Promise<Result<{ original?: Resigned; playback?: Resigned }>> {
+  const check = checkUpload({ name: input?.filename, size: input?.size });
+  if (!check.ok) return fail(check.error);
+  if (!isSha256Hex(input.sha256)) return fail("Invalid upload.");
+  const copy = needsPlaybackCopy(check.contentType);
+  if (copy ? !isCopyFile(input.playback) : input.playback != null) return fail("Invalid upload.");
+  const resend = input.resend;
+  if (typeof resend !== "object" || resend === null || typeof resend.original !== "boolean" || typeof resend.copy !== "boolean")
+    return fail("Invalid upload.");
+  if (!(resend.original || resend.copy) || (resend.copy && !copy)) return fail("Invalid upload.");
+
+  const track = await uploadableTrack(input.trackId);
+  if (!track) return fail("Track not found.");
+  const n = versionFromKey(input.key, track, check.ext);
+  if (n === null) return fail("Invalid upload.");
+  const next = await nextVersion(track.id);
+  if (next === null) return fail("Couldn't start the upload. Try again.", true);
+  if (n > next) return fail("Invalid upload.");
+  const copyKey = copy ? playbackKeyFor(input.key, track)! : null;
+
+  // A version that holds either key is saved: its objects must never be written again. The keys are validated above
+  // (hex, digits, dashes, slashes and dots only), so quoting them in the filter is safe.
+  const keys = copyKey ? [input.key, copyKey] : [input.key];
+  const supabase = await createClient();
+  const { data: holders, error } = await supabase
+    .from("versions")
+    .select("id")
+    .eq("track_id", track.id)
+    .or(keys.flatMap((k) => [`object_key.eq."${k}"`, `playback_object_key.eq."${k}"`]).join(","))
+    .limit(1);
+  if (error) {
+    console.error("resignUpload: version lookup", error.code, error.message);
+    return fail("Couldn't start the upload. Try again.", true);
+  }
+  if (holders.length > 0) return fail("This upload is already saved.");
+
+  const sign = async (key: string, contentType: string, size: number, sha256: string): Promise<Resigned> =>
+    (await statObject(key))
+      ? { stored: true }
+      : { ...(await presignUpload(key, contentType, size, sha256, { ifNoneMatch: true })), contentType };
+  try {
+    const [original, playback] = await Promise.all([
+      resend.original ? sign(input.key, check.contentType, input.size, input.sha256) : undefined,
+      resend.copy && copyKey && input.playback ? sign(copyKey, COPY_TYPE, input.playback.size, input.playback.sha256) : undefined,
+    ]);
+    return { ok: true, original, playback };
+  } catch (e) {
+    console.error("resignUpload:", e);
+    return fail("Couldn't start the upload. Try again.", true);
+  }
+}
+
 export async function finishUpload(input: {
   trackId: string;
   key: string;

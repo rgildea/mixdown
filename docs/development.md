@@ -135,6 +135,9 @@ $100/month). DNS stays at the current provider (Resend's records are there); don
    a day).
 2. R2 CORS first, or uploads and playback fail on the new origins (ADR 0003):
    `npx wrangler r2 bucket cors set mixdown-dev --file infra/r2-cors.json`
+   (Run it again whenever `infra/r2-cors.json` changes, before merging: #21 added `if-none-match`. To check what R2
+   does with the upload retry's signed PUTs: `node --env-file=<file with R2_ACCOUNT_ID, R2_ACCESS_KEY_ID,
+   R2_SECRET_ACCESS_KEY, R2_BUCKET> scripts/r2-put-checks.mjs`.)
 3. Vercel → `mixdown` → Settings → Domains: add `mixdown.audio` and `www.mixdown.audio` (redirect `www` to the apex).
    Add the DNS records Vercel shows at your DNS provider. Keep `mixdown-three.vercel.app`.
 4. Supabase → `mixdown-dev` → Authentication → URL Configuration: Site URL `https://mixdown.audio/auth/callback`.
