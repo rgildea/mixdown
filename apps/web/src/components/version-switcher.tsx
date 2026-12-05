@@ -13,6 +13,8 @@ export type VersionOption = {
   name: string;
   /** The studio only: the file as uploaded, small and in mono. Left out of the client's page. */
   original_filename?: string;
+  /** The studio only (#103): a delivery render, tagged "Delivery render" where it isn't current. */
+  delivers_for_version_id?: string | null;
 };
 
 /**
@@ -136,7 +138,7 @@ export function VersionSwitcher({
       >
         <span className="font-mono font-medium text-accent-text">v{selected.version_number}</span>
         <span className="max-w-[16rem] min-w-0 truncate max-sm:max-w-none">{selected.name}</span>
-        {selected.id === currentId && <CurrentTag />}
+        {selected.id === currentId ? <CurrentTag /> : selected.delivers_for_version_id && <RenderTag />}
         <Chevron />
       </button>
       {open && (
@@ -192,7 +194,7 @@ export function VersionSwitcher({
                     )}
                   </span>
                   <span className="flex shrink-0 items-center gap-2 text-subtle">
-                    {v.id === currentId && <CurrentTag />}
+                    {v.id === currentId ? <CurrentTag /> : v.delivers_for_version_id && <RenderTag />}
                     <LocalDate iso={v.created_at} />
                   </span>
                 </li>
@@ -227,6 +229,15 @@ export function CurrentTag() {
   return (
     <span className="shrink-0 rounded-control bg-accent-surface px-1.5 py-px text-xs font-medium leading-4 text-accent-text ring-1 ring-accent-line ring-inset">
       Current
+    </span>
+  );
+}
+
+/** "Delivery render" (#103): a version that stands in for an approved one at release, and isn't what clients review. */
+function RenderTag() {
+  return (
+    <span className="shrink-0 rounded-control bg-accent-surface px-1.5 py-px text-xs font-medium leading-4 text-accent-text ring-1 ring-accent-line ring-inset">
+      Delivery render
     </span>
   );
 }

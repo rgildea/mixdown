@@ -1,0 +1,75 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { createClient } from "@/lib/supabase/server";
+import { getSessionUser } from "@/lib/auth";
+import { isUuid } from "@/lib/comment-rules";
+import { parseRelease } from "@/lib/delivery-rules";
+
+// Release files (#103, ADR 0025): release, withdraw, and mark a delivery render, as Server Actions that save through
+// the definer functions and call refresh() (ADR 0022). They are public endpoints with untrusted arguments: each checks
+// the session and the input's shape; release_delivery, withdraw_delivery and mark_delivery_render decide who may
+// (studio members only), and these only turn their refusals into messages. Next checks the Origin.
+
+export type DeliveryResult = { ok: true } | { ok: false; error: string };
+
+const BAD = { ok: false as const, error: "Invalid request." };
+const ENDED = { ok: false as const, error: "Your session ended. Sign in again." };
+
+/** Release (or release again): `{ projectId, payment, versions: [{ trackId, versionId }] }`. */
+export async function releaseDelivery(input: unknown): Promise<DeliveryResult> {
+  const parsed = parseRelease(input);
+  if (!parsed) return BAD;
+  if (!(await getSessionUser())) return ENDED;
+  const { error } = await (await createClient()).rpc("release_delivery", {
+    p_project_id: parsed.projectId,
+    p_payment: parsed.payment,
+    p_versions: parsed.versions,
+  });
+  if (error) {
+    if (error.code === "42501") return { ok: false, error: "You can't release this project's files." };
+    // 22023: the tracks changed since the page loaded (or the payment choice is missing). Its message says which.
+    if (error.code === "22023") return { ok: false, error: error.message };
+    console.error("releaseDelivery:", error.code, error.message);
+    return { ok: false, error: "Couldn't release the files. Try again." };
+  }
+  refresh();
+  return { ok: true };
+}
+
+/** Withdraw the active delivery: `{ deliveryId }`. */
+export async function withdrawDelivery(input: unknown): Promise<DeliveryResult> {
+  const { deliveryId } = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
+  if (typeof deliveryId !== "string" || !isUuid(deliveryId)) return BAD;
+  if (!(await getSessionUser())) return ENDED;
+  const { error } = await (await createClient()).rpc("withdraw_delivery", { p_delivery_id: deliveryId });
+  if (error) {
+    if (error.code === "42501") return { ok: false, error: "You can't withdraw this delivery." };
+    if (error.code === "22023") {
+      refresh();
+      return { ok: false, error: "This delivery was already withdrawn or replaced." };
+    }
+    console.error("withdrawDelivery:", error.code, error.message);
+    return { ok: false, error: "Couldn't withdraw the delivery. Try again." };
+  }
+  refresh();
+  return { ok: true };
+}
+
+/** "Deliver v3 instead of v2": `{ versionId, forVersionId }`. The approved version becomes current again. */
+export async function markDeliveryRender(input: unknown): Promise<DeliveryResult> {
+  const { versionId, forVersionId } = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
+  if (typeof versionId !== "string" || !isUuid(versionId) || typeof forVersionId !== "string" || !isUuid(forVersionId)) return BAD;
+  if (!(await getSessionUser())) return ENDED;
+  const { error } = await (await createClient()).rpc("mark_delivery_render", {
+    p_version_id: versionId,
+    p_for_version_id: forVersionId,
+  });
+  if (error) {
+    if (error.code === "42501" || error.code === "22023") return { ok: false, error: "You can't mark this version." };
+    console.error("markDeliveryRender:", error.code, error.message);
+    return { ok: false, error: "Couldn't save. Try again." };
+  }
+  refresh();
+  return { ok: true };
+}

@@ -99,6 +99,12 @@ There are no other studio or client pages: the old `/songs/*` and `/listen/*` ad
 - **Email:** triggers (a client comment, a review, a new version) write `private.email_outbox`; pg_cron calls `/api/email/drain` every minute;
   `email_claim_batch()` decides who gets what; the app renders and sends. A client gets new-version emails only if they
   gave an address on the review link (#262), kept on their grant (`project_access.notify_email`). [Diagram](database.md#review-comment-and-version-emails).
+- **Release files (#103, ADR 0025):** Release files in the project header opens `/projects/:id/delivery`
+  (`app/projects/[id]/delivery/`), which offers each track's approved version (or its marked delivery render,
+  `lib/delivery-rules.ts`) and an explicit Free download or Require payment; `releaseDelivery` (`app/delivery-actions.ts`)
+  calls `release_delivery()`, which writes an append-only delivery with every file's name and hash. Withdraw and
+  "Deliver v3 instead of v2" (after an upload, `delivery-notices.tsx`) are Server Actions too. While a delivery is
+  active, its versions, tracks and project can't be deleted (triggers). What clients see of it is #359.
 - **Client access:** the studio makes a link → the client opens `/s/{token}` → an anonymous session redeems it into a
   `project_access` grant, checked live on every read (ADR 0005, 0020).
 
