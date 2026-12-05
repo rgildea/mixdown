@@ -179,12 +179,13 @@ export function TrackUploads({ children }: { children: ReactNode }) {
   const [previews, setPreviews] = useState<Record<string, PreviewJob>>({});
   const previewQueue = useRef<{ trackId: string; versionId: string; source: PreviewSource }[]>([]);
   const previewing = useRef<{ trackId: string; cancel: () => void } | null>(null);
-  const previewBusy = Object.values(previews).some((p) => p.phase.name !== "error");
   useEffect(() => {
     latestPreviews.current = previews;
   });
   // Every project, the Projects page and Add track keep the uploads (this layout); a link out of /projects asks first (#355).
-  useUnloadWarning(Object.values(uploads).some((u) => isBusy(u.phase) || u.queued) || previewBusy, { keepWithin: "/projects" });
+  // A preview copy being made doesn't ask: its version is saved and plays, the row says "Keep this tab open", and a copy
+  // that never got made is offered again as Make it now.
+  useUnloadWarning(Object.values(uploads).some((u) => isBusy(u.phase) || u.queued), { keepWithin: "/projects" });
 
   // Opening a project sees its failures (they stay in its rows) and its finished run (set while rendering, as React
   // suggests for state that follows other state).
