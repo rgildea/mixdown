@@ -5,16 +5,16 @@
 -- directly.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(28);
+select plan(36);
 
 -- Alice (engineer, owns the project), Bob (engineer, another studio), Carol (guest with the link), Dave (anonymous,
 -- no grant).
 select public.invite_user('alice@example.test'), public.invite_user('bob@example.test');
-insert into auth.users (id, email, aud, role, is_anonymous) values
-  ('a1111111-1111-1111-1111-111111111111', 'alice@example.test', 'authenticated', 'authenticated', false),
-  ('b2222222-2222-2222-2222-222222222222', 'bob@example.test',   'authenticated', 'authenticated', false),
-  ('c3333333-3333-3333-3333-333333333333', null,                 'authenticated', 'authenticated', true),
-  ('d4444444-4444-4444-4444-444444444444', null,                 'authenticated', 'authenticated', true);
+insert into auth.users (id, email, aud, role, is_anonymous, raw_user_meta_data) values
+  ('a1111111-1111-1111-1111-111111111111', 'alice@example.test', 'authenticated', 'authenticated', false, '{}'),
+  ('b2222222-2222-2222-2222-222222222222', 'bob@example.test',   'authenticated', 'authenticated', false, '{}'),
+  ('c3333333-3333-3333-3333-333333333333', null,                 'authenticated', 'authenticated', true, '{"display_name": " Carol "}'),
+  ('d4444444-4444-4444-4444-444444444444', null,                 'authenticated', 'authenticated', true, '{}');
 insert into public.projects (id, workspace_id, created_by, title)
   select '5e000000-0000-0000-0000-00000000000a', workspace_id, user_id, 'Album'
   from public.workspace_members where user_id = 'a1111111-1111-1111-1111-111111111111';
@@ -85,6 +85,16 @@ select results_eq(
   $$ values ('k/a_mix1.wav', 'a_mix1.wav') $$,
   'a guest downloads a released file: the original''s key under the released file name');
 select is(pg_temp.log_count(), 1, 'the download wrote one log row');
+select lives_ok(format('select * from public.download_delivery_item(%L)', pg_temp.item(1)), 'the guest downloads it again');
+select is(pg_temp.log_count(), 1, 'the same user and file within a minute writes no second row');
+reset role;
+select results_eq($$ select user_id, display_name from public.delivery_downloads $$,
+  $$ values ('c3333333-3333-3333-3333-333333333333'::uuid, 'Carol') $$, 'the log row names the guest as they typed it, trimmed');
+select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
+select is(public.delivery_item_for_version('7e000000-0000-0000-0000-0000000000a1'), pg_temp.item(1),
+  'the player''s Download finds the delivered item for a delivered version');
+select is(public.delivery_item_for_version('7e000000-0000-0000-0000-0000000000b1'), null,
+  'and none for a version the delivery doesn''t list');
 select is_empty($$ select * from public.delivery_downloads $$, 'a guest cannot read the download log');
 select throws_ok(
   format($$ insert into public.delivery_downloads (delivery_id, item_id, project_id, user_id)
@@ -99,6 +109,8 @@ select is_empty($$ select * from public.client_delivery('5e000000-0000-0000-0000
   'another studio sees no delivery');
 select throws_ok(format('select * from public.download_delivery_item(%L)', pg_temp.item(1)), '42501', null,
   'another studio cannot download');
+select is(public.delivery_item_for_version('7e000000-0000-0000-0000-0000000000a1'), null,
+  'another studio finds no delivered item for the version');
 select pg_temp.login_as('d4444444-4444-4444-4444-444444444444');
 select is_empty($$ select * from public.client_delivery('5e000000-0000-0000-0000-00000000000a') $$,
   'an anonymous user without a grant sees no delivery');
@@ -131,6 +143,10 @@ select throws_ok(format('select * from public.download_delivery_item(%L)', pg_te
 select throws_ok(format('select * from public.download_delivery_item(%L)', (select id from old_item)), 'MX410', null,
   'a guest cannot download a file of a replaced delivery');
 select is(pg_temp.log_count(), 2, 'refused downloads write no log row');
+select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
+select results_eq(format('select file_name from public.download_delivery_item(%L)', pg_temp.item(1)),
+  $$ values ('a_mix1.wav') $$, 'the studio''s own files never lock: a member downloads while payment is required');
+select is(pg_temp.log_count(), 3, 'and that download is logged');
 
 -- ---------- Withdrawn ----------
 reset role;

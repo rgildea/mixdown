@@ -7,7 +7,7 @@ import { DEV2 } from "./users";
 
 // The client's Files card on the review link (#359, ADR 0025, mockup approved in PR #545): nothing before release; the
 // released files, each downloading exactly what was released under its file name and logged; "Ready once paid" with no
-// downloads; one line once withdrawn. The refusals' edge cases are pgTAP's (client_delivery.test.sql); here, one tamper
+// downloads; one line once withdrawn. The player's Download of a delivered version goes through the same check and log. The refusals' edge cases are pgTAP's (client_delivery.test.sql); here, one tamper
 // test that the route itself refuses an unpaid delivery and another studio, whatever the page shows.
 
 const files = (page: Page) => page.getByRole("region", { name: "Files" });
@@ -48,6 +48,13 @@ test("a client sees nothing before release, downloads a released file, and sees 
   expect(file.suggestedFilename()).toBe(CLIENT_MIX.name);
   expect((await readFile((await file.path())!)).equals(CLIENT_MIX.buffer)).toBe(true); // byte for byte
   expect(downloads(projectId)).toBe("1");
+  // The player's Download of the same (delivered, current) version goes through the delivery too: logged, once a minute
+  // per user and file, so a second save right away adds no row, and the row names who downloaded.
+  const player = client.getByRole("region", { name: "Mix" }).getByTestId("download");
+  const again = client.waitForEvent("download");
+  await player.click();
+  expect((await again).suggestedFilename()).toBe(CLIENT_MIX.name);
+  expect(downloads(projectId)).toBe("1");
 
   await page.getByRole("button", { name: "Withdraw…" }).click();
   await page.getByRole("dialog", { name: /Withdraw the delivery/ }).getByRole("button", { name: "Withdraw delivery" }).click();
@@ -76,6 +83,11 @@ test("tamper: the route refuses a file while payment is required, and to another
   const unpaid = await client.request.get(url);
   expect(unpaid.status()).toBe(409);
   expect(await unpaid.json()).toEqual({ error: "These files unlock once the studio marks your payment as received." });
+  // The player's Download of the delivered (current) version is held the same way (ADR 0025).
+  const versionId = await client.getByRole("region", { name: "Mix" }).getAttribute("data-version-id");
+  const viaPlayer = await client.request.get(`/api/versions/${versionId}/download`);
+  expect(viaPlayer.status()).toBe(409);
+  expect(await viaPlayer.json()).toEqual({ error: "These files unlock once the studio marks your payment as received." });
   const other = await browser.newPage();
   await signIn(other, DEV2);
   expect((await other.request.get(url)).status()).toBe(404);
@@ -88,6 +100,7 @@ test("tamper: the route refuses a file while payment is required, and to another
   expect((await paid.json()).url).toMatch(/^http:\/\/127\.0\.0\.1:55340\//);
   expect((await other.request.get(url)).status()).toBe(404);
   expect(downloads(projectId)).toBe("1");
+  expect((await client.request.get(`/api/versions/${versionId}/download`)).status()).toBe(200);
   await other.close();
   await ctx.close();
 });

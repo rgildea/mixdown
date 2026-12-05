@@ -64,6 +64,7 @@ insert into documented_functions values
   ('public.client_delivery(p_project_id uuid)'),
   ('public.delete_comment(comment_id uuid)'),
   ('public.delete_version(version_id uuid)'),
+  ('public.delivery_item_for_version(p_version_id uuid)'),
   ('public.download_delivery_item(p_item_id uuid)'),
   ('public.edit_comment(comment_id uuid, new_body text)'),
   ('public.email_claim_batch(p_key text, p_limit integer)'),

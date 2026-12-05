@@ -4,6 +4,7 @@ import { getSessionUser } from "@/lib/auth";
 import { presignDownload } from "@/lib/r2";
 import { attachmentDisposition, NOT_CURRENT } from "@/lib/download-rules";
 import { currentVersion } from "@/lib/version-rules";
+import { downloadRefusal } from "@/lib/delivery-rules";
 
 // GET /api/versions/:versionId/download (#92, mockup A): a short-lived signed GET that saves a version's original, exactly
 // as uploaded, under its original file name (RG, 2026-12-01). The key is the original's `object_key`, never an AIFF's
@@ -13,7 +14,8 @@ import { currentVersion } from "@/lib/version-rules";
 // rule, not a boundary: older versions still stream, and for every format but AIFF (whose playback copy is a FLAC)
 // the playback URL is the original file (ADR 0021). Keeping originals back needs an ADR 0003 amendment with the
 // download switch (Delivery, #357). The player fetches this and then opens the URL, so a refusal shows in the page
-// rather than as a JSON tab.
+// rather than as a JSON tab. A version the active delivery lists downloads through download_delivery_item (#359, ADR
+// 0025): locked for a client while Require payment is unpaid, and logged, as from the Files card.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const noStore = { "cache-control": "no-store" };
@@ -48,6 +50,21 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/api/version
     return json({ error: "Couldn't get the file. Try again." }, 500);
   }
   if (currentVersion(track.versions, track.current_version_id)?.id !== version.id) return json({ error: NOT_CURRENT }, 409);
+
+  const delivered = await supabase.rpc("delivery_item_for_version", { p_version_id: version.id });
+  if (delivered.error) {
+    console.error("GET download delivered:", delivered.error.code, delivered.error.message);
+    return json({ error: "Couldn't get the file. Try again." }, 500);
+  }
+  if (delivered.data) {
+    const { data, error: itemError } = await supabase.rpc("download_delivery_item", { p_item_id: delivered.data }).maybeSingle();
+    if (itemError || !data) {
+      const refusal = downloadRefusal(itemError?.code);
+      if (refusal.status === 500) console.error("GET download delivered item:", itemError?.code, itemError?.message);
+      return json({ error: refusal.error }, refusal.status);
+    }
+    return json({ url: await presignDownload(data.object_key, attachmentDisposition(data.file_name)) });
+  }
 
   return json({ url: await presignDownload(version.object_key, attachmentDisposition(version.original_filename)) });
 }
