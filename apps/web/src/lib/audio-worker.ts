@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { createClient as createSupabase } from "@supabase/supabase-js";
 import { env } from "@/lib/env";
-import { presignPlayback, putPreviewObject, statObject } from "@/lib/r2";
+import { deleteVersionObject, presignPlayback, putPreviewObject, statObject } from "@/lib/r2";
 import { encodePreview, protocolsFor } from "@/lib/ffmpeg";
 import { ENCODE_TIMEOUT_MS, mayStartJob, parseClaim, type AudioClaim } from "@/lib/audio-job-rules";
 import type { Database } from "@/lib/database.types";
@@ -108,8 +108,15 @@ async function finish(
     p_input_bytes: inputBytes,
   });
   if (error) return { error: `finish failed: ${error.code} ${error.message}`, inputBytes };
-  // false: the lease ran out (or the version was deleted) while this run worked. Nothing to give back.
-  if (!data) console.warn("audio worker: finish refused (lease lost)", { job: job.job_id });
+  if (data === "gone") {
+    // The version was deleted while this run worked (its job went with it). Its delete may have run before the PUT
+    // landed, so delete what was just stored: a deleted mix must not stay in storage as a preview.
+    await deleteVersionObject(job.preview_key);
+    console.warn("audio worker: version deleted mid-job; preview removed", { job: job.job_id });
+  } else if (data !== "saved") {
+    // lost: the lease ran out while this run worked. The object stays; the next run adopts it (If-None-Match → 412).
+    console.warn("audio worker: finish refused", { job: job.job_id, answer: data });
+  }
   return { error: null, inputBytes };
 }
 

@@ -39,11 +39,17 @@ export function mayStartJob(runStartedAt: number, now: number, startWindowMs = R
 }
 
 /** A version's preview, as the row shows it while there's none yet (`version_preview_states`). */
-export type PreviewState = "making" | "gave_up";
+export type PreviewState = "making" | "retrying" | "gave_up";
 
 export function isPreviewState(s: unknown): s is PreviewState {
-  return s === "making" || s === "gave_up";
+  return s === "making" || s === "retrying" || s === "gave_up";
 }
+
+/**
+ * The page refreshes itself only while a preview is due or being made, not while a failed one waits minutes for its
+ * retry (nothing would change; and off production nothing retries it until the next upload or Try again).
+ */
+export const shouldRefresh = (states: Iterable<PreviewState>) => [...states].includes("making");
 
 /** The row's words (ADR 0026 point 9; Ryan's rule: no "preview copy" in what the engineer reads). */
 export const PREVIEW_TEXT = {

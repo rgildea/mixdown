@@ -29,7 +29,7 @@ import { DeliveredStatus, StatusCell, WithdrawnLine } from "@/components/review-
 import { newerThanDelivered, renderQuestion } from "@/lib/delivery-rules";
 import { NewerThanDelivered, RenderQuestion } from "./delivery-notices";
 import { PreviewNotice, PreviewRefresh } from "./preview-notice";
-import { isPreviewState } from "@/lib/audio-job-rules";
+import { isPreviewState, shouldRefresh, type PreviewState } from "@/lib/audio-job-rules";
 import { LocalDate } from "@/components/local-date";
 import { Tag } from "@/components/ui";
 import { ChangeRequests } from "@/components/change-requests";
@@ -131,17 +131,18 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   );
   // Client previews still being made, or given up (ADR 0026, #455): only versions without one can be either.
   const waiting = tracks.flatMap((t) => t.versions.filter((v) => !v.preview_object_key).map((v) => v.id));
-  const previewStates = new Map<string, "making" | "gave_up">();
+  const previewStates = new Map<string, PreviewState>();
   if (waiting.length > 0) {
     const { data: states, error: statesError } = await supabase.rpc("version_preview_states", { p_version_ids: waiting });
     // Cosmetic: without the states the rows just don't show the line.
     if (statesError) console.error("project page: preview states:", statesError.code, statesError.message);
     for (const r of states ?? []) if (isPreviewState(r.state)) previewStates.set(r.version_id, r.state);
   }
-  const anyMaking = [...previewStates.values()].includes("making");
+  const anyMaking = shouldRefresh(previewStates.values());
   const previewNotice = (t: (typeof tracks)[number]) => {
     const vs = [...t.versions].sort((a, b) => a.version_number - b.version_number);
-    const making = vs.filter((v) => previewStates.get(v.id) === "making").map((v) => v.version_number);
+    // Waiting to retry reads as still being made: the engineer has nothing to do yet.
+    const making = vs.filter((v) => ["making", "retrying"].includes(previewStates.get(v.id) ?? "")).map((v) => v.version_number);
     const gaveUp = vs.filter((v) => previewStates.get(v.id) === "gave_up").map((v) => ({ versionId: v.id, version: v.version_number }));
     return making.length || gaveUp.length ? <PreviewNotice making={making} gaveUp={gaveUp} /> : null;
   };

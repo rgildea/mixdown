@@ -61,10 +61,11 @@ export function deletableKeys(row: {
     if (copy === null || row.playback_object_key !== copy) return null;
     keys.push(copy);
   }
-  if (row.preview_object_key != null) {
-    if (previewKeyFor(key, track) !== row.preview_object_key) return null;
-    keys.push(row.preview_object_key as string);
-  }
+  // The client preview's key is always deleted, saved or not: a worker run may have stored it and died, or still be
+  // writing it (it then deletes its own object when it finds the version gone). A DELETE of a missing key is a no-op.
+  const preview = previewKeyFor(key, track);
+  if (row.preview_object_key != null && row.preview_object_key !== preview) return null;
+  if (preview !== null) keys.push(preview);
   return keys;
 }
 

@@ -58,8 +58,11 @@ async function uploadTrack(page: Page, file: { name: string; buffer: Buffer }) {
   await signIn(page, DEV);
   await openAddTrack(page);
   await page.getByLabel("Title").fill(`Preview ${file.name} ${Date.now()}`);
-  await page.getByLabel("Mix").setInputFiles({ name: file.name, mimeType: "application/octet-stream", buffer: file.buffer });
-  await expect(page.getByText(`Ready to upload: ${file.name}`)).toBeVisible();
+  // Picked again if the form hadn't hydrated yet (the file input's change went nowhere under a busy dev server).
+  await expect(async () => {
+    await page.getByLabel("Mix").setInputFiles({ name: file.name, mimeType: "application/octet-stream", buffer: file.buffer });
+    await expect(page.getByText(`Ready to upload: ${file.name}`)).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
   await page.getByRole("button", { name: "Add track and upload" }).click();
   await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
   return trackIdOf(page.url());
@@ -139,7 +142,12 @@ test("a preview that gave up shows a retry, and Try again starts it again", asyn
   expect(Number(adminSql(`select attempts from private.audio_jobs a join public.versions v on v.id = a.version_id where v.track_id = '${trackId}'`)))
     .toBeLessThan(5);
 
-  // The page refreshes itself while a preview is being made (ADR 0022): giving up again shows the retry without a reload.
+  // The page refreshes itself while a preview is due or being made (ADR 0022), not while one waits out its backoff:
+  // with the job due again, giving up shows the retry without a reload.
+  adminSql(`update private.audio_jobs set attempts = 1, next_attempt_at = null, claimed_until = null, claim_id = null
+    where version_id in (select id from public.versions where track_id = '${trackId}')`);
+  await page.reload();
+  await expect(notice).toContainText("v1 · Making a 192 kbps preview for clients…");
   giveUp();
   await expect(notice).toContainText("v1 · No client preview yet", { timeout: 15_000 });
 });

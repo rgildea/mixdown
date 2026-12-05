@@ -5,7 +5,7 @@
 -- preview's key.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(41);
+select plan(50);
 
 delete from vault.secrets where name in ('audio_worker_key', 'audio_work_url');
 select vault.create_secret('test-key', 'audio_worker_key');
@@ -13,6 +13,7 @@ select vault.create_secret('test-key', 'audio_worker_key');
 select public.invite_user('alice@example.test');
 select public.invite_user('bob@example.test');
 insert into auth.users (id, email, aud, role, is_anonymous) values
+  ('c3333333-3333-3333-3333-333333333333', null, 'authenticated', 'authenticated', true),
   ('a1111111-1111-1111-1111-111111111111', 'alice@example.test', 'authenticated', 'authenticated', false),
   ('b2222222-2222-2222-2222-222222222222', 'bob@example.test', 'authenticated', 'authenticated', false);
 -- Alice has two singles (a project shares its track's id, ADR 0017).
@@ -22,6 +23,9 @@ insert into public.projects (id, workspace_id, created_by, title)
        public.workspace_members m where m.user_id = 'a1111111-1111-1111-1111-111111111111';
 insert into public.tracks (id, workspace_id, created_by, title, project_id)
   select id, workspace_id, created_by, title, id from public.projects;
+
+insert into public.share_links (project_id, token, created_by) values
+  ('5a000000-0000-0000-0000-00000000000a', 'tok-preview-xxxxxxxxxxxxxxxxxxxxxxxxxx', 'a1111111-1111-1111-1111-111111111111');
 
 create function pg_temp.login_as(uid uuid) returns void language sql as $$
   select set_config('role', 'authenticated', true),
@@ -75,11 +79,15 @@ select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 select throws_ok($$ update public.versions set preview_object_key = (select stem from v where name = 'one') || '.preview.m4a',
   preview_size_bytes = 9, preview_sha256 = repeat('d', 64) where id = pg_temp.vid('one') $$,
   '42501', null, 'a member can''t set a preview: no update grant on the preview columns');
+select throws_ok($$ select pg_temp.add(pg_temp.track_a(), pg_temp.stem(pg_temp.track_a()), 'x') $$, '42501', null,
+  'a member can''t insert a version that already has a preview');
+select throws_ok($$ select pg_temp.add(pg_temp.track_a(), s, s || '.preview.m4a') from (select pg_temp.stem(pg_temp.track_a()) s) x $$,
+  '42501', null, 'not even one beside its own file: only the worker writes a preview');
 select throws_ok($$ select count(*) from private.audio_jobs $$, '42501', null, 'members can''t read the queue');
 reset role;
 set local role anon;
 select is(public.audio_claim_job('wrong-key'), null, 'a wrong key claims nothing');
-select is(public.audio_finish_preview('wrong-key', gen_random_uuid(), (pg_temp.job(pg_temp.vid('one'))).id, 9, repeat('d', 64)), false,
+select is(public.audio_finish_preview('wrong-key', gen_random_uuid(), (pg_temp.job(pg_temp.vid('one'))).id, 9, repeat('d', 64)), null,
   'a wrong key saves nothing');
 reset role;
 
@@ -108,10 +116,10 @@ select is((select j from c where n = 3), null, 'but not a third: at most two lea
 
 -- ---------- Finishing: the only writer ----------
 set local role anon;
-select is(public.audio_finish_preview('test-key', gen_random_uuid(), ((select j->>'job_id' from c where n = 1))::uuid, 9, repeat('d', 64)), false,
+select is(public.audio_finish_preview('test-key', gen_random_uuid(), ((select j->>'job_id' from c where n = 1))::uuid, 9, repeat('d', 64)), 'lost',
   'another claim can''t finish the job');
 select is(public.audio_finish_preview('test-key', (select j->>'claim_id' from c where n = 1)::uuid,
-  (select j->>'job_id' from c where n = 1)::uuid, 9, repeat('d', 64), 1000), true, 'the claim finishes it');
+  (select j->>'job_id' from c where n = 1)::uuid, 9, repeat('d', 64), 1000), 'saved', 'the claim finishes it');
 reset role;
 select is((select preview_object_key from public.versions where id = pg_temp.vid('one')), (select stem from v where name = 'one') || '.preview.m4a',
   'and the preview is saved beside the original');
@@ -119,7 +127,7 @@ select ok((pg_temp.job(pg_temp.vid('one'))).done_at is not null and (pg_temp.job
   'the job is done, with its input size');
 set local role anon;
 select is(public.audio_finish_preview('test-key', (select j->>'claim_id' from c where n = 1)::uuid,
-  (select j->>'job_id' from c where n = 1)::uuid, 9, repeat('e', 64)), false, 'a finished job can''t be finished again');
+  (select j->>'job_id' from c where n = 1)::uuid, 9, repeat('e', 64)), 'lost', 'a finished job can''t be finished again');
 reset role;
 
 -- ---------- The guard: set once, beside the original ----------
@@ -173,6 +181,18 @@ select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 select public.retry_preview(pg_temp.vid('two'));
 reset role;
 select is((pg_temp.job(pg_temp.vid('two'))).attempts, 3, 'retry does nothing to a job still trying');
+select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
+select is((select state from public.version_preview_states(array[pg_temp.vid('two')])), 'retrying',
+  'a job waiting out its backoff reads as retrying (the page doesn''t refresh for it)');
+reset role;
+select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
+select is(public.redeem_share_link('tok-preview-xxxxxxxxxxxxxxxxxxxxxxxxxx'), '5a000000-0000-0000-0000-00000000000a'::uuid,
+  'a client redeems the project''s link');
+select ok((select count(*) from public.versions where id = pg_temp.vid('two')) = 1, 'and can read the version');
+select throws_ok($$ select public.retry_preview(pg_temp.vid('two')) $$, '42501', null, 'but a client with a live grant can''t retry');
+select is((select count(*)::int from public.version_preview_states(array[pg_temp.vid('two'), pg_temp.vid('three')])), 0,
+  'or see the state');
+reset role;
 select pg_temp.login_as('b2222222-2222-2222-2222-222222222222');
 select throws_ok($$ select public.retry_preview(pg_temp.vid('two')) $$, '42501', null, 'a non-member can''t retry');
 select is((select count(*)::int from public.version_preview_states(array[pg_temp.vid('two'), pg_temp.vid('three')])), 0,
@@ -186,11 +206,25 @@ select is(public.delete_version(pg_temp.vid('one'))->>'preview_object_key', (sel
 reset role;
 select is((select count(*)::int from private.audio_jobs where version_id = pg_temp.vid('one')), 0, 'and its job goes with it');
 
+-- A version deleted while the worker encodes it: the job goes with it, and finish says so (the worker then deletes
+-- the object it stored).
+create temp table three_claim on commit drop as
+  select (pg_temp.job(pg_temp.vid('three'))).id as job_id, (pg_temp.job(pg_temp.vid('three'))).claim_id as claim_id;
+select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
+select lives_ok($$ select public.delete_version(pg_temp.vid('three')) $$, 'a member deletes a version mid-encode');
+reset role;
+grant select on three_claim to anon;
+set local role anon;
+select is(public.audio_finish_preview('test-key', (select claim_id from three_claim), (select job_id from three_claim), 9, repeat('d', 64)),
+  'gone', 'finishing a deleted version''s job says gone');
+reset role;
+
 -- ---------- Grants ----------
 select ok(not has_function_privilege('anon', 'private.audio_work_tick()', 'execute')
   and not has_function_privilege('authenticated', 'private.audio_work_tick()', 'execute'), 'no API role can fire the tick');
 select ok(not has_function_privilege('anon', 'public.retry_preview(uuid)', 'execute')
-  and not has_function_privilege('anon', 'public.version_preview_states(uuid[])', 'execute'), 'anonymous clients can''t retry or read state');
+  and not has_function_privilege('anon', 'public.version_preview_states(uuid[])', 'execute'),
+  'the PostgREST anon role (no session) can''t call retry or state; review-link clients are covered above');
 select ok(not has_column_privilege('authenticated', 'public.versions', 'preview_object_key', 'update'),
   'members have no update grant on the preview');
 

@@ -162,7 +162,8 @@ test("delete a project: its tracks and their audio go too", async ({ page }) => 
   await expect(page).toHaveURL("/projects");
   await expect(page.getByText(`Deleted ${title}.`, { exact: true })).toBeVisible();
   await expect(page.getByRole("table", { name: "Projects" }).getByText(title)).toHaveCount(0);
-  for (const id of trackIds) expect(await trackObjects(id)).toEqual([]);
+  // Polled: a client preview the worker stores after the delete is removed by the worker itself (ADR 0026, #455).
+  for (const id of trackIds) await expect.poll(() => trackObjects(id), { timeout: 15_000 }).toEqual([]);
   expect(await adminProjectTracks(path.split("/").pop()!)).toEqual([]);
   await page.goto(path);
   await expect(page.getByRole("heading", { name: "Project not found" })).toBeVisible();

@@ -56,6 +56,11 @@ begin
     end if;
     return new;
   end if;
+  -- A new version never has a preview: members hold the insert grant on versions, so this is what keeps the worker
+  -- the only writer (audio_finish_preview updates; nothing inserts one).
+  if tg_op = 'INSERT' and num_nonnulls(new.preview_object_key, new.preview_size_bytes, new.preview_sha256) > 0 then
+    raise exception 'a new version has no preview yet' using errcode = '42501';
+  end if;
   if new.preview_object_key is null then
     return new;
   end if;
@@ -72,7 +77,7 @@ begin
 end;
 $$;
 comment on function private.guard_version_preview() is
-  'Trigger function for versions_guard_preview: a client preview''s key must be its version''s own file with .preview.m4a for its extension, in its track''s folder under its number (23514), and a saved preview can''t be changed or cleared (MX409). ADR 0026, #455. See docs/database.md.';
+  'Trigger function for versions_guard_preview: a new version carries no preview (42501, so only the worker writes one); a client preview''s key must be its version''s own file with .preview.m4a for its extension, in its track''s folder under its number (23514), and a saved preview can''t be changed or cleared (MX409). ADR 0026, #455. See docs/database.md.';
 
 create trigger versions_guard_preview
   before insert or update of preview_object_key, preview_size_bytes, preview_sha256 on public.versions
@@ -184,24 +189,27 @@ comment on function public.audio_claim_job(text) is
 
 /*
   audio_finish_preview: the only writer of a version's preview columns. The claim must still be this one's and live.
-  Saves the preview (set once; a version that already has one keeps it) and marks the job done. True if the job was
-  this claim's.
+  Saves the preview (set once; a version that already has one keeps it) and marks the job done. Answers 'saved';
+  'gone' when the job no longer exists (its version was deleted: the worker deletes the object it just stored); 'lost'
+  when the lease ran out or another claim holds it (the object stays: the next run adopts it through If-None-Match);
+  null for a wrong key.
 */
 create function public.audio_finish_preview(p_key text, p_claim_id uuid, p_job_id uuid, p_size bigint, p_sha256 text,
   p_input_bytes bigint default null)
-returns boolean language plpgsql security definer set search_path = ''
+returns text language plpgsql security definer set search_path = ''
 as $$
 declare
   j private.audio_jobs;
 begin
   if not private.audio_key_ok(p_key) then
-    return false;
+    return null;
   end if;
-  select * into j from private.audio_jobs
-  where id = p_job_id and claim_id = p_claim_id and claimed_until > now() and done_at is null and kind = 'preview'
-  for update;
+  select * into j from private.audio_jobs where id = p_job_id for update;
   if not found then
-    return false;
+    return 'gone';
+  end if;
+  if j.claim_id is distinct from p_claim_id or not (j.claimed_until > now()) or j.done_at is not null or j.kind <> 'preview' then
+    return 'lost';
   end if;
   update public.versions v
   set preview_object_key = private.preview_key_for(v.object_key), preview_size_bytes = p_size, preview_sha256 = p_sha256
@@ -210,11 +218,11 @@ begin
   set done_at = now(), claimed_until = null, last_error = null, input_bytes = p_input_bytes,
       duration_ms = (extract(epoch from now() - started_at) * 1000)::int
   where id = j.id;
-  return true;
+  return 'saved';
 end;
 $$;
 comment on function public.audio_finish_preview(text, uuid, uuid, bigint, text, bigint) is
-  'Audio worker (key-gated): saves a version''s client preview (the only writer of its preview columns; set once) and marks its live job done. ADR 0026, #455. See docs/database.md.';
+  'Audio worker (key-gated): saves a version''s client preview (the only writer of its preview columns; set once) and marks its live job done: saved, lost (claim not live) or gone (version deleted). ADR 0026, #455. See docs/database.md.';
 
 /* audio_fail_job: gives the job back with its error; it's tried again after 2, 4, 8 and 16 minutes, then gives up. */
 create function public.audio_fail_job(p_key text, p_claim_id uuid, p_job_id uuid, p_error text)
@@ -244,14 +252,18 @@ grant execute on function public.audio_claim_job(text), public.audio_finish_prev
 -- ---------- What members see ----------
 /*
   version_preview_states: for the caller's own versions among p_version_ids that have no preview yet, 'making' (a job
-  is waiting, running or will retry) or 'gave_up' (5 attempts failed). Versions with a preview, without a job, or not
+  is due or running), 'retrying' (it failed and waits for its next attempt) or 'gave_up' (5 attempts failed). The page
+  refreshes itself only while one is 'making'. Versions with a preview, without a job, or not
   the caller's are left out.
 */
 create function public.version_preview_states(p_version_ids uuid[])
 returns table (version_id uuid, state text) language sql stable security definer set search_path = ''
 as $$
-  select v.id, case when a.attempts >= private.audio_max_attempts() and (a.claimed_until is null or a.claimed_until <= now())
-                    then 'gave_up' else 'making' end
+  select v.id, case
+           when a.claimed_until > now() then 'making'
+           when a.attempts >= private.audio_max_attempts() then 'gave_up'
+           when a.next_attempt_at > now() then 'retrying'
+           else 'making' end
   from public.versions v join private.audio_jobs a on a.version_id = v.id and a.kind = 'preview'
   where v.id = any(p_version_ids) and v.preview_object_key is null and a.done_at is null
     and private.is_track_member(v.track_id);
@@ -259,7 +271,7 @@ $$;
 revoke all on function public.version_preview_states(uuid[]) from public, anon, authenticated;
 grant execute on function public.version_preview_states(uuid[]) to authenticated;
 comment on function public.version_preview_states(uuid[]) is
-  'API (definer, members only): which of these versions'' client previews are still being made (making) or gave up (gave_up). ADR 0026, #455. See docs/database.md.';
+  'API (definer, members only): which of these versions'' client previews are being made (making), wait to retry (retrying) or gave up (gave_up). ADR 0026, #455. See docs/database.md.';
 
 /*
   retry_preview: a member starts their version's preview again (a job that gave up, or a version saved before

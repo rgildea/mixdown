@@ -364,7 +364,7 @@ isOneToOne: false
 { Args: { "p_claim_id": string,"p_error": string,"p_job_id": string,"p_key": string }; Returns: undefined
                            },
 "audio_finish_preview":
-{ Args: { "p_claim_id": string,"p_input_bytes"?: number,"p_job_id": string,"p_key": string,"p_sha256": string,"p_size": number }; Returns: boolean
+{ Args: { "p_claim_id": string,"p_input_bytes"?: number,"p_job_id": string,"p_key": string,"p_sha256": string,"p_size": number }; Returns: string
                            },
 "delete_comment":
 { Args: { "comment_id": string }; Returns: {
