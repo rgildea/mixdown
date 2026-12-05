@@ -220,6 +220,40 @@ Once, after `20261124010000_comment_email.sql` is applied to production (Deploy 
 
 To rotate the key: update Vercel and `vault.update_secret(...)` together.
 
+## Audio worker on production and previews (ADR 0026, #455)
+The worker makes each version's client preview with ffmpeg. Uploads start it themselves (`finishUpload`'s `after()`),
+so it needs only its key to work; production also gets the every-minute safety net. Once, after
+`20261205060000_preview_copies.sql` is applied:
+1. Generate a key: `openssl rand -hex 32`. It is not the email worker's key.
+2. **Vercel**: `AUDIO_WORKER_KEY` = the key for **Production**, and `local-dev-audio-worker-key` for **Preview** (preview
+   branches run `seed.sql`, which stores that dev value in their Vault; they hold only test data). Redeploy.
+3. **Supabase SQL Editor** (production project), after the redeploy is live:
+   ```sql
+   select vault.create_secret('<the key>', 'audio_worker_key');
+   select vault.create_secret('https://<production domain>/api/audio/work', 'audio_work_url');
+   ```
+   Only production stores `audio_work_url`; without it the `audio-work` cron job does nothing.
+4. **Check** after an upload: the job row is done within a minute (query below), and the version's `preview_object_key`
+   is set. A wrong key shows as jobs that stay due and `401`s in `net._http_response`.
+
+To rotate the key: update Vercel and `vault.update_secret(...)` together.
+
+**Watching it** (the job row is the monitor, ADR 0026 point 10). In the SQL Editor:
+```sql
+-- Jobs that gave up, newest first, with why.
+select a.version_id, a.attempts, a.last_error, a.created_at from private.audio_jobs a
+where a.done_at is null and a.attempts >= 5 order by a.created_at desc limit 20;
+-- The queue: how many are waiting, and the oldest.
+select count(*), min(created_at) from private.audio_jobs where done_at is null and attempts < 5;
+-- The slowest finished jobs, with their input size.
+select version_id, duration_ms, pg_size_pretty(input_bytes) as input, attempts from private.audio_jobs
+where done_at is not null order by duration_ms desc limit 10;
+```
+A job that gave up can be started again from the project page (Try again), or for one version:
+`update private.audio_jobs set attempts = 0, next_attempt_at = null where version_id = '<id>';`.
+Versions uploaded before this migration have no job and no preview; Try again doesn't show for them (prod data is
+test data, so they aren't backfilled).
+
 ## Applying migrations to production by hand (fallback)
 For when "Deploy to production" is off or failed (its status shows on the merged PR and in Supabase → Branches).
 ```bash

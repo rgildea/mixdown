@@ -33,6 +33,7 @@ flowchart LR
     SA -- sign URLs --> R2
     DB -- pg_cron every minute --> RH
     RH -- drain outbox --> M
+    RH -- ffmpeg reads, writes the client preview --> R2
 ```
 
 Three rules hold it together:
@@ -41,9 +42,10 @@ Three rules hold it together:
   `security definer` functions decide what's allowed. The app's checks only give better messages (ADR 0004, 0005).
 - **Audio never passes through Next.js.** The browser uploads to R2 and plays from R2 with URLs that the server signs
   after an RLS-checked read (ADR 0003).
-- **Audio work happens in the engineer's browser at upload.** Peaks, loudness, the SHA-256, tags and an AIFF's FLAC copy
-  are all computed before the file leaves the machine, so the server stores results and never decodes audio (ADR 0010,
-  0021).
+- **Analysis happens in the engineer's browser at upload; encodes happen on the server.** Peaks, loudness, the SHA-256,
+  tags and an AIFF's FLAC copy are all computed before the file leaves the machine (ADR 0010, 0021). The client preview
+  (AAC, 192 kbit/s) is made after the upload by the audio worker, a route in the app that runs ffmpeg on the original
+  in R2 (ADR 0026, #455): the one place the server decodes audio, and it never streams it to a browser.
 
 ## The five areas
 
@@ -53,7 +55,7 @@ Three rules hold it together:
 | **2. Upload** | The five ways to add audio (new project form, Add track form, drop on a project page, drop on a Projects row, new version of a track) all end the same way (#351, ADR 0022): check the files, make the tracks, then the one upload queue (`addTracks`, or `send` for a new version or Add track's one file). The queue lives in the `/projects` layout, so uploads keep running while you move between projects, the Projects page and the forms (#365): each upload remembers its project, with progress in the project's rows, on the Projects row and, on another project, in a header indicator with a panel. New project and Add track's several files open the project as their uploads start; Add track's one file shows its progress on the form while you stay, then opens the track. New project and Add track share their file list and checks (`useFileRows`, `checkFiles` in `components/track-file-list.tsx`). Only a drop on the Projects page (not on a row) hands its files to New project (`handOverFiles`). A link that leaves `/projects` (Profile, sign out) mid-upload, or the New project form while it creates the project, asks first with the browser's confirm (`useUnloadWarning`, #355). Several files go up to 3 at once (`startUploads`), and tracks made from a drop or from Add track's list can be cancelled and removed until their mix is in (Cancel all removes them with `deleteTracks`, up to 100 per call). New project's tracks are kept: their Cancel only stops the upload. | `components/mix-upload.tsx` (one upload, end to end), `app/projects/track-uploads.tsx` (the queue, in the `/projects` layout), `app/projects/upload-progress.tsx` (row bar, header indicator), `lib/upload-progress-rules.ts`, `app/projects/upload-actions.ts` (`createUploadUrl`, `resignUpload`, `finishUpload`), `lib/upload-retry-rules.ts`, `app/projects/actions.ts`, `app/project-actions.ts` (`deleteTracks`), `components/track-file-list.tsx`, `components/file-drop.tsx`, `lib/upload-rules.ts`, `lib/drop-rules.ts`, `lib/track-file-rules.ts` |
 | **3. Playback** | One player card per project page. The deck keeps one `<audio>` per version heard so switching is seamless, and loudness matching sets each version's gain. | `components/version-card.tsx` → `version-review.tsx` (player + comments) → `waveform-player.tsx`, `transport.tsx`, `version-switcher.tsx`; `components/playback-deck.ts` (no React) + `use-playback-deck.ts`; `use-loudness-match.ts` (the Web Audio graph, and the meter's tap); `live-meter.tsx` + `lib/meter-rules.ts` (the live meter, #191); `app/api/versions/[versionId]/playback/route.ts` (fresh signed GET); `app/api/versions/[versionId]/download/route.ts` (the current version's original as a file, `lib/download-rules.ts`) |
 | **4. Review and comments** | Timestamped comments on a version; the client submits a review over the whole project (Approve / Request changes per track); the studio sees status, open comments and can record a review for the client. | `components/mix-review.tsx` (composer), `comment-list.tsx` (This version / All versions / Open, #102), `comment-item.tsx`; `app/review/[projectId]/review-sheet.tsx` (client); `app/projects/[id]/studio-sheet.tsx`, `record-review.tsx` (opened from `project-menu.tsx`), `manage-versions.tsx` (studio); the approval record (#235): `components/approval-record.tsx` at `app/projects/[id]/record/` (studio) and `app/review/[projectId]/record/` (client); `app/comment-actions.ts`, `app/version-actions.ts`, `app/review-actions.ts`; `lib/comment-rules.ts`, `lib/review-rules.ts` |
-| **5. Access, database rules and email** | Invite-only accounts, workspaces, share links that give an anonymous client a live grant, and all the triggers. Email is queued by the database and sent by the app. | `supabase/migrations/`, [database.md](database.md); `lib/auth.ts`, `lib/workspace.ts`, `lib/supabase/*`, `proxy.ts`; `app/s/[token]/` (redeem a link); `app/api/email/drain/route.ts`, `lib/email.ts`, `lib/email-templates.ts`; `app/unsubscribe/[token]/`, `app/api/unsubscribe/[token]/` (a client's new-version emails, #262); `lib/r2.ts` (the only file that reads R2 keys) |
+| **5. Access, database rules and email** | Invite-only accounts, workspaces, share links that give an anonymous client a live grant, and all the triggers. Email is queued by the database and sent by the app. | `supabase/migrations/`, [database.md](database.md); `lib/auth.ts`, `lib/workspace.ts`, `lib/supabase/*`, `proxy.ts`; `app/s/[token]/` (redeem a link); `app/api/email/drain/route.ts`, `lib/email.ts`, `lib/email-templates.ts`; the audio worker (ADR 0026, #455): `app/api/audio/work/route.ts`, `lib/audio-worker.ts`, `lib/ffmpeg.ts`, `lib/audio-job-rules.ts`, `app/projects/[id]/preview-notice.tsx`; `app/unsubscribe/[token]/`, `app/api/unsubscribe/[token]/` (a client's new-version emails, #262); `lib/r2.ts` (the only file that reads R2 keys) |
 
 The two screens that matter are built from the same parts:
 
@@ -99,6 +101,11 @@ There are no other studio or client pages: the old `/songs/*` and `/listen/*` ad
 - **Email:** triggers (a client comment, a review, a new version) write `private.email_outbox`; pg_cron calls `/api/email/drain` every minute;
   `email_claim_batch()` decides who gets what; the app renders and sends. A client gets new-version emails only if they
   gave an address on the review link (#262), kept on their grant (`project_access.notify_email`). [Diagram](database.md#review-comment-and-version-emails).
+- **Client previews (#455, ADR 0026):** a new version's insert queues its preview job (`private.audio_jobs`);
+  `finishUpload` runs the worker in `after()`, and pg_cron pokes `/api/audio/work` every minute on production for
+  retries. The worker claims a job (`audio_claim_job()`: at most two at once), ffmpeg reads the original from R2 and
+  writes AAC to `/tmp`, the worker PUTs it beside the original and `audio_finish_preview()` saves it. The project page
+  shows the job's state per track and refreshes while one is open. [Diagram](database.md#client-previews).
 - **Release files (#103, ADR 0025):** Release files in the project header opens `/projects/:id/delivery`
   (`app/projects/[id]/delivery/`), which offers each track's approved version (or its marked delivery render,
   `lib/delivery-rules.ts`) and an explicit Free download or Require payment; `releaseDelivery` (`app/delivery-actions.ts`)
@@ -200,6 +207,12 @@ Postgres (pg_cron) calls our `/api/email/drain` route every minute over HTTP (pg
 which emails are due, and the database applies the limits, then the route sends them. Only production has the URL and
 key (in Supabase Vault), so local stacks and previews never send.
 
+**The audio worker** (ffmpeg, ADR 0026). The same shape as email: the database queues a job, the app claims it with a
+key only the server has, and the database decides what may be written. ffmpeg is a static program shipped with the
+app (`ffmpeg-static`), started as a child process with fixed arguments: it reads the original over HTTPS from R2
+(the demuxer forced from the stored format, so a disguised playlist can't make it fetch anything else) and writes the
+preview to `/tmp`. A job that fails is retried after 2, 4, 8 and 16 minutes, then gives up and shows Try again.
+
 **Review links** (`app/s/[token]/`, ADR 0005, 0020). A link holds a random token. Opening it creates an anonymous user
 and calls `redeem_share_link`, which gives that user a `project_access` grant. Revoking the link cuts off every grant
 at once, because RLS checks the link is still live on every read.
@@ -223,6 +236,7 @@ on each push.
 | A client's link says not found | The link was revoked or regenerated, or the token is wrong | `share_links` row, `redeem_share_link` |
 | A sign-in email doesn't arrive | Locally Mailpit (port 55324); on production Supabase's Auth logs | Is the address invited (`private.invites`)? `supabase/templates/` |
 | A comment, review or new-version email doesn't arrive | `private.email_outbox` rows: `sent_at`, `attempts`, `last_error`, `next_attempt_at` | Vercel logs for `/api/email/drain`; the daily caps in `email_claim_batch` |
+| A version has no client preview ("No client preview yet", or "Making…" for minutes) | `private.audio_jobs` for the version: `attempts`, `last_error`, `next_attempt_at`, `claimed_until` | Vercel logs for `/api/audio/work` and the upload's Server Action (`audio worker`); `AUDIO_WORKER_KEY` matches Vault's `audio_worker_key` |
 | One part of the page doesn't update after an action | Does the Server Action call `refresh()`, and does that part read props (not a copy in `useState`)? | Reloading the page shows the database's truth |
 | A database error code (23505, 42501, MX409…) | database.md: the function that raises it says why | The route maps it to a message |
 | A PR's preview or migration fails | The Supabase preview branch logs in the PR's checks | Missing `grant`s on a new table (AGENTS.md gotcha) |
@@ -240,6 +254,7 @@ and closed issues keep the names of their time: the "Formerly" column reads them
 | Track | `tracks` | `track`, `trackId`, `?track=` | `songs`, `song`, `songId`, `?song=`, `/songs/{id}` | One track in a project. |
 | Version (v1, v2…) | `versions` | `version`, `/api/versions` | `mix_versions`, `mix`, `/api/mixes`, `MixCard` | One uploaded file of a track. A track has a *current* version and maybe an *approved* one. |
 | Playback copy | `versions.playback_*` | `playbackObjectKey` | | The FLAC made from an AIFF; the browser plays it instead of the AIFF. |
+| Client preview ("a 192 kbps preview") | `versions.preview_*`, `private.audio_jobs` | `preview_object_key`, `previewKeyFor`, `audio-worker` | preview copy (ADR 0025, #455 before ADR 0026) | The AAC file (192 kbit/s, `.preview.m4a`) the server makes from each version, what clients hear on a "Preview until release" project (#427) instead of the original. Screens never say "copy". |
 | Review link | `share_links` | `share`, `/s/{token}` | `/listen/{songId}` | What the studio sends the client. Redeeming it creates a `project_access` grant. |
 | Review | `review_submissions` + `review_actions` | `review` | | One client submission with a verdict per track; actions also record withdrawals. |
 | Comment | `comments` | `comment` | | Pinned to a version and a time; can be resolved. |

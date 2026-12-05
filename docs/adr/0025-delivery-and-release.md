@@ -50,12 +50,12 @@ Details:
   `payment_required` and `client_access` together, so the check never sees half a change. pgTAP proves a member's link
   insert sets `first_shared_at` and a member's direct update of these columns is refused. This feeds the project stages of "whose turn" (#229:
   draft, in review, changes requested, approved, delivered).
-- **Preview copy:** one per version, AAC-LC in MP4 at 192 kbit/s, or MP3 at 192 kbit/s where AAC can't be encoded.
-  Made by a server worker if #451 is accepted (its cost per studio weighed in the subscription model, #143); until
-  then, in the engineer's browser Worker (WebCodecs `AudioEncoder`; a WASM LAME encoder in Firefox and on desktop
-  Linux). Columns `preview_object_key`, `preview_size_bytes`, `preview_sha256`, `preview_codec` on `versions` (all or
-  none; key in the version's own folder, `….preview.m4a` / `.mp3`). The copy's timeline must line up with the
-  original's (encoder delay written as an edit list, or offset by the player) so a switch at the same spot (#159) holds.
+- **Client preview:** one per version, AAC-LC in MP4 at 192 kbit/s, for every upload. Made on the server by the audio
+  worker (ADR 0026, #455) from the original after it is saved; no MP3 fallback and no browser encoder. Columns
+  `preview_object_key`, `preview_size_bytes`, `preview_sha256` on `versions` (all or none; key in the version's own
+  folder, `….preview.m4a`; set once, written only by the worker's key-gated `audio_finish_preview`). ffmpeg writes the
+  encoder delay as an edit list, so the preview's timeline lines up with the original's and a switch at the same spot
+  (#159) holds (tested within 10 ms). Screens say "preview", never "preview copy" (Ryan, 2026-12-05).
   Loudness matching is unchanged: the copy plays through the same `GainNode` with the original's measured gain.
 - **The lock never falls back to the master:** setting `preview` is refused while any current version lacks a copy; on
   a `preview` project a version without a copy plays for members only, and a client asking for it gets `none`, never
@@ -137,15 +137,16 @@ Details:
 - Lossless listening stays the default. A studio that locks a project trades its clients' listening quality on that
   project, until release, knowingly.
 - A preview copy doesn't stop a client recording the music; it keeps the master-quality file back. The UI says so.
-- Every upload makes a second copy: in the browser, a few seconds on a desktop and longer on a phone (the AIFF encode
-  ran at 3.7 MB/s on an iPhone), shown on the upload row; on a server, a short wait before Preview clients can play it.
+- Every upload makes a client preview on the server: some seconds after the upload, while the row says it is being
+  made; Preview clients can play the version once it exists. The engineer can close the tab once the original is up.
 - The same copy can later serve the "data saver" switch for weak connections (ADR 0021).
 - Extra files upload with ADR 0003's single PUT (up to 5 GiB in R2), which retries a failed upload from zero by
   itself (#21). Resumable multipart uploads were weighed and rejected (ADR 0003, 2026-12-05).
 - **Recurring cost:** R2 storage, $0.015/GB-month; the first 10 GB per account each month are free, and the figures
   here are gross, before that. Previews ~7 MB per 5-minute version (~$0.11/month per 1,000 versions); extra files
   about $0.17/month for an album with stems (~11 GB). Class A/B operations stay within the free monthly allowances at
-  beta scale. A server worker (#451) would be a new monthly cost, priced per studio before it's adopted.
+  beta scale. The server worker (ADR 0026) adds no fixed fee on Vercel Pro: about $0.0003 of compute per five-minute
+  upload (about $0.03 a month per 100 uploads).
 - #92's download stays as the Open mode. #427 folds into the setting. #103, #358, #359, #384, #94, #360 and #21 are
   rewritten from this ADR.
 
@@ -162,3 +163,4 @@ Details:
 | 2026-12-03 | No backfill (existing projects are test data); the downloads switch is disabled, with a hint, while Get paid is Yes; the `first_shared_at` trigger and the `payment_required`/`client_access` writer are security definer. | Ryan's answer to the fifth review, and the sixth review's two lows. PR #450 |
 | 2026-12-05 | Extra files upload with a single PUT that retries by itself, not resumably: resumable multipart uploads rejected (ADR 0003 amendment). | #529: R2 has no full-object SHA-256 for multipart; Ryan kept the storage-checked hash. PR #546 |
 | 2026-12-05 | Built the release (#103): `deliveries`, `delivery_items` (kind `version` only until #358), `release_delivery`, `withdraw_delivery`, `mark_delivery_render` (marking the current version gives "current" back to the version it stands for), deletes refused with MX423; items numbered afresh (track positions can tie). `release_delivery` refusing Require payment on an `open` project moves to #427, with `client_access`. Marking paid (`mark_delivery_paid`) stays with #94. | Ryan, 2026-12-05: build #103 before #427, whose preview wording and Preview mode wait on other work. PR #560 |
+| 2026-12-05 | The preview is made by the server's audio worker, always AAC at 192 kbit/s: the MP3 fallback, the browser encoder and `preview_codec` are dropped; the cost line becomes the worker's per-upload compute. | ADR 0026 (spike #556), accepted by Ryan. PR (this one) |

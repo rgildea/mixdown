@@ -45,9 +45,10 @@ In the order they fire on each table. "Definer" = `security definer`; "invoker" 
 | `tracks_start_version_counter` | `tracks` · before insert, each row | `private.start_version_counter()` (invoker) | Sets `next_version_number = 1`, whatever the insert sent. | ADR 0016, #138, `20261128030000_delete_version` |
 | `tracks_refuse_delivered_delete` | `tracks` · before delete, each row | `private.refuse_delivered_delete()` (definer) | Changes nothing. Refuses (MX423) deleting a track the active delivery lists. | ADR 0025, #103, `20261205030000_deliveries` |
 | `versions_claim_number` | `versions` · before insert, each row | `private.claim_version_number()` (definer) | Refuses a non-member (42501) before anything else; locks the track; refuses any `version_number` but the track's counter (23505); refuses an AIFF playback copy key outside the version's own folder, `{workspace}/{track}/v{n}-{uuid}.play.flac`, or a new AIFF without its `source_sample_format` (23514); bumps `tracks.next_version_number`; sets `position` to the track's highest + 1 (new uploads go on top of the picker). | ADR 0016, #138; position from #248, `20261128060000_reorder_versions`; copy key from ADR 0021, #305, `20261130010000_aiff_playback_copies`; source format from #227, `20261130020000_aiff_source_format` |
-| `versions_guard_preview` | `versions` · before insert or update of the four `preview_*` columns, each row | `private.guard_version_preview()` (definer) | Changes nothing. Refuses (23514) a preview copy key that isn't the version's own file with `.preview.m4a` or `.preview.mp3` for its extension, in its track's folder under its number; refuses (MX409) changing or clearing a copy once saved (writing the same values again passes). The copy is added after the version is saved (mockup B), by an update members may make to these columns only. | ADR 0025, #455, `20261205010000_preview_copies` |
+| `versions_guard_preview` | `versions` · before insert or update of the three `preview_*` columns, each row | `private.guard_version_preview()` (definer) | Changes nothing. Refuses (23514) a client preview key that isn't the version's own file with `.preview.m4a` for its extension, in its track's folder under its number; refuses (MX409) changing or clearing a preview once saved (writing the same values again passes). Members have no update grant on these columns: only `audio_finish_preview` writes them. | ADR 0025, ADR 0026, #455, `20261205060000_preview_copies` |
 | `versions_make_current` | `versions` · after insert, each row | `private.make_new_version_current()` (invoker) | Sets `tracks.current_version_id` to the new version. | #90, `20261122190000_current_version`; simplified by #138 |
 | `versions_enqueue_email` | `versions` · after insert, each row | `private.enqueue_version_email()` (definer) | A new version adds one `version_uploaded` row per member of the project's studio to `private.email_outbox`, except the uploader (`created_by`), and one per client grant with an address (`notify_email`) on a live link (`recipient_access_user_id`). None for an archived project. | ADR 0014 point 9, #286, `20261202010000_version_email`; clients from ADR 0014 point 10, #262, `20261202020000_client_version_email` |
+| `versions_enqueue_audio_jobs` | `versions` · after insert, each row | `private.enqueue_audio_jobs()` (definer) | Adds the version's `preview` job to `private.audio_jobs`, in the version's own transaction, so a version never exists without one. | ADR 0026, #455, `20261205060000_preview_copies` |
 | `versions_after_delete` | `versions` · after delete, each **statement** (transition table `old_versions`) | `private.after_versions_deleted()` (definer) | Refuses (MX422) deleting a track's last version, unless the track itself is gone (a cascade). If the current version was deleted, makes the highest-numbered remaining version current. | ADR 0016, #138, `20261128030000_delete_version` |
 | `versions_refuse_delivered_delete` | `versions` · before delete, each row | `private.refuse_delivered_delete()` (definer) | Changes nothing. Refuses (MX423) deleting a version the active delivery lists. After a withdraw or a newer release the delete goes ahead and the delivery's item keeps the copied name, size and hash with `version_id` set null. | ADR 0025, #103, `20261205030000_deliveries` |
 | `review_actions_file_sha256` | `review_actions` · before insert, each row | `private.review_action_file_sha256()` (invoker) | Copies the version's `versions.sha256` into `file_sha256`, overwriting anything the writer sent. | ADR 0020, #250, `20261127010000_review_file_hash` |
@@ -88,7 +89,7 @@ what refuses deleting a version that has comments or reviews (#138).
 | `remove_version_email(p_project_id, p_user_id)` | `authenticated` · definer | A studio member clears one client's address on the project, on every grant that has it. False for anyone else, or no such grant. | `app/projects/[id]/share-actions.ts` | #262 |
 | `unsubscribe_version_email(p_token)` | `anon`, `authenticated` · definer | Clears the address whose unsubscribe token this is, on every grant of that project with it. True if it cleared one. No session needed: the mail app's one-click POST has none. | `api/unsubscribe/[token]`, `app/unsubscribe/[token]/actions.ts` | ADR 0014 point 10, #262 |
 | `version_email_by_token(p_token)` | `anon`, `authenticated` · definer, stable | The project title and address an unsubscribe token belongs to, for the page that asks before unsubscribing. No row for an unknown or used token. | `app/unsubscribe/[token]/page.tsx` | #262 |
-| `delete_version(version_id)` | `authenticated` · **invoker** | Locks the track (needs the tracks update right, so non-members find nothing: 42501), deletes the version (through the delete policy and the after-delete trigger) and returns `{workspace_id, track_id, object_key, playback_object_key, preview_object_key}` so the route can delete the audio (and an AIFF's FLAC copy, and the preview copy) from R2. | `app/version-actions.ts` (`deleteVersion`) | ADR 0016, #138, `20261128030000_delete_version`; copy key from #305, `20261130010000_aiff_playback_copies`; preview key from #455, `20261205010000_preview_copies` |
+| `delete_version(version_id)` | `authenticated` · **invoker** | Locks the track (needs the tracks update right, so non-members find nothing: 42501), deletes the version (through the delete policy and the after-delete trigger) and returns `{workspace_id, track_id, object_key, playback_object_key, preview_object_key}` so the route can delete the audio (and an AIFF's FLAC copy, and the client preview) from R2. Its preview job goes with it (`on delete cascade`). | `app/version-actions.ts` (`deleteVersion`) | ADR 0016, #138, `20261128030000_delete_version`; copy key from #305, `20261130010000_aiff_playback_copies`; preview key from #455, `20261205060000_preview_copies` |
 | `reorder_tracks(project_id, track_ids)` | `authenticated` · definer | A member sends the project's full track order. Checks membership before locking the project; refuses a list that isn't exactly the project's tracks (22023); writes `tracks.position` 1…n. | `app/project-actions.ts` (`reorderTracks`) | ADR 0016, #261, `20261128050000_reorder_tracks` |
 | `reorder_versions(track_id, version_ids)` | `authenticated` · definer | The same for a track's versions, top first: writes `versions.position`. | `saveVersions` (`app/version-actions.ts`) | ADR 0016, #248, `20261128060000_reorder_versions` |
 | `release_delivery(p_project_id, p_payment, p_versions)` | `authenticated` · definer | A member releases the project's files: `p_payment` `free` or `required` (no default, 22023 without), `p_versions` exactly the project's tracks that have a version, each once with one of its own versions (22023 otherwise: "The tracks changed"). Locks the project row, marks the active delivery `replaced_by` the new one, inserts the delivery and one `delivery_items` row per track (numbered 1, 2… in track order: `tracks.position` can tie), copying the delivered file's name, size and SHA-256 and the newest approved version's number, file name and SHA-256. Returns the delivery id. | `app/delivery-actions.ts` (`releaseDelivery`) | ADR 0025, #103, `20261205030000_deliveries` |
@@ -98,6 +99,11 @@ what refuses deleting a version that has comments or reviews (#138).
 | `email_mark_sent(p_key, p_claim_id, p_ids)` | as above | Marks the claim's rows sent. | `lib/email.ts` | ADR 0014, #116 |
 | `email_mark_failed(p_key, p_claim_id, p_ids, p_send_id, p_error)` | as above | Frees the rows for a retry after 2^attempts minutes and un-counts the send. | `lib/email.ts` | ADR 0014, #116 |
 | `email_release(p_key, p_claim_id, p_ids, p_send_id)` | as above | Gives a claimed group back unsent and uncounted (deadline reached, or nothing left to say). | `lib/email.ts` | ADR 0014, #116 |
+| `audio_claim_job(p_key)` | `anon`, `authenticated` · definer; does nothing without the Vault `audio_worker_key` | One claim at a time (advisory lock), and none while two leases are live, so at most two encodes run at once: the oldest due job (not done, under 5 attempts, its retry time passed, no live lease; an expired lease counts as a failed attempt) gets a 15-minute lease and comes back as `{job_id, claim_id, kind, version_id, object_key, mime_type, preview_key}`, the preview key built here beside the original. Null when nothing is due. | `lib/audio-worker.ts` | ADR 0026, #455, `20261205060000_preview_copies` |
+| `audio_finish_preview(p_key, p_claim_id, p_job_id, p_size, p_sha256, p_input_bytes)` | as above | The only writer of a version's preview columns: with the claim still live, saves the preview (set once) and marks the job done with its time and input size. False if the claim isn't live. | `lib/audio-worker.ts` | ADR 0026, #455, `20261205060000_preview_copies` |
+| `audio_fail_job(p_key, p_claim_id, p_job_id, p_error)` | as above | Ends the claim with its error; the job is due again after 2, 4, 8, 16 minutes and gives up after 5 attempts. | `lib/audio-worker.ts` | ADR 0026, #455, `20261205060000_preview_copies` |
+| `version_preview_states(p_version_ids)` | `authenticated` · definer | For the caller's own versions among these that have no preview: `making` (a job waiting, running or due to retry) or `gave_up`. | `app/projects/[id]/page.tsx` | ADR 0026, #455, `20261205060000_preview_copies` |
+| `retry_preview(p_version_id)` | `authenticated` · definer | A member starts a version's preview again: a job that gave up gets its attempts back and is due now (a version without a job gets one). Refuses (42501) anyone else; does nothing for a version with a preview or a job still trying. | `app/version-actions.ts` (`retryPreview`) | ADR 0026, #455, `20261205060000_preview_copies` |
 
 Plain table writes the app makes (no function), each governed by RLS, column grants and the triggers above: create a
 project and its first track (`app/projects/actions.ts`), insert a version (`finishUpload`), post a comment
@@ -130,6 +136,10 @@ do. Policy helpers are definer so they can read across RLS without recursion.
 | `email_version_payload(p_ids)` | `email_claim_batch` | The versions a version email is about: the newest per track, in project order (numbered as on the project page), with the uploader's display name. | ADR 0014 point 9, #286, `version_email` |
 | `email_key_ok(p_key)` | every `email_*` worker function | Does the key match the Vault secret `email_worker_key`? | ADR 0014, #116, `comment_email` |
 | `email_drain_tick()` | pg_cron | See [Scheduled job](#scheduled-job). | ADR 0014, #116 |
+| `audio_key_ok(p_key)` | every `audio_*` worker function | Does the key match the Vault secret `audio_worker_key`? (Not the email worker's key.) | ADR 0026, #455, `20261205060000_preview_copies` |
+| `audio_max_attempts()` | `audio_claim_job`, `version_preview_states`, `retry_preview`, `audio_work_tick` | 5: a job gives up after this many attempts. | ADR 0026, #455 |
+| `preview_key_for(p_object_key)` | `guard_version_preview`, `audio_claim_job`, `audio_finish_preview` | The client preview's key: the original's with `.preview.m4a` for its extension (the app's `previewKeyFor`). | ADR 0026, #455 |
+| `audio_work_tick()` | pg_cron | See [Scheduled job](#scheduled-job). | ADR 0026, #455 |
 | Trigger functions | the triggers above | See [Triggers](#triggers). | |
 
 ## Scheduled job
@@ -137,6 +147,7 @@ do. Policy helpers are definer so they can read across RLS without recursion.
 | Job | Schedule | What it does | Added by |
 |---|---|---|---|
 | `email-drain` (pg_cron) | every minute | Runs `private.email_drain_tick()`: if Vault holds `email_drain_url` and `email_worker_key` (production only), POSTs to `/api/email/drain` through pg_net with the key in a header. Local stacks and preview branches have no URL, so nothing goes out. | ADR 0014, #116, `20261124010000_comment_email` |
+| `audio-work` (pg_cron) | every minute | Runs `private.audio_work_tick()`: if a job is due and Vault holds `audio_work_url` and `audio_worker_key` (production only), POSTs to `/api/audio/work` through pg_net with the key in a header. Uploads start the worker themselves (`finishUpload`'s `after()`); this picks up retries and jobs whose run died. | ADR 0026, #455, `20261205060000_preview_copies` |
 
 ## Data flows
 
@@ -167,15 +178,38 @@ sequenceDiagram
     Note over DB: AFTER versions_enqueue_email: outbox row per other studio member (not if archived)
     DB-->>A: ok, or 23505 (retry already saved, or lost the race)
     A-->>B: ok / try again (the version plays now)
-    Note over B: Preview copy (ADR 0025, #455): a Worker encodes AAC (or MP3) at 192 kbit/s, hashes it
-    B->>A: createPreviewUrl(versionId, codec, size, sha256)
-    A-->>B: presigned PUT for {original key minus ext}.preview.m4a / .mp3
-    B->>R2: PUT copy
-    B->>A: finishPreview(versionId, codec, size, sha256)
-    A->>R2: HEAD copy: size, type, checksum must match
-    A->>DB: update versions set preview_* (members may update these columns only)
-    Note over DB: BEFORE versions_guard_preview: key beside the original (else 23514), set once (else MX409)
+    Note over DB: AFTER versions_enqueue_audio_jobs: the version's preview job (private.audio_jobs)
+    Note over A: after the response: runAudioWork() (see Client previews)
 ```
+
+### Client previews
+
+The audio worker makes every version's client preview on the server (ADR 0026, #455), as the email worker sends email.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant A as Next.js (finishUpload's after(), or /api/audio/work from pg_cron)
+    participant DB as Postgres
+    participant R2 as R2
+    participant F as ffmpeg (child process)
+    loop until nothing is due, starting jobs for 5 minutes
+        A->>DB: rpc audio_claim_job(key) as anon
+        Note over DB: lock; none while two leases are live;<br/>oldest due job, 15-min lease, attempts + 1
+        DB-->>A: job, original key and format, preview key (or null: stop)
+        A->>R2: HEAD original (input size), sign GET
+        A->>F: forced demuxer, storage's protocol only, AAC 192 kbit/s MP4 to /tmp, killed after 8 min
+        F->>R2: GET original (range requests)
+        A->>A: SHA-256 of the preview
+        A->>R2: PUT preview, checksum checked, If-None-Match: * (412: an earlier run stored it; use storage's)
+        A->>DB: rpc audio_finish_preview(key, claim, job, size, sha256, input size)
+        Note over DB: BEFORE versions_guard_preview: key beside the original, set once
+        A--xDB: or rpc audio_fail_job(key, claim, job, error): retry in 2, 4, 8, 16 min; gives up after 5
+    end
+```
+
+The project page asks `version_preview_states` for versions without a preview and shows "Making a 192 kbps preview for
+clients…" (refreshing itself every 5 s) or "No client preview yet" with Try again (`retry_preview`).
 
 ### Submitting a review
 
@@ -246,7 +280,8 @@ message; the database still enforces the rule where one is listed.
 | The stored file is the one that was hashed | R2 checksum on the signed PUT | `finishUpload` compares storage's hash and saves it |
 | Version numbers are never reused, and a new upload is v(next) | `tracks.next_version_number` + `versions_claim_number` | `nextVersion()` reads the counter for the key |
 | A new upload becomes current and goes on top of the picker | `versions_make_current`, `versions_claim_number` | |
-| A preview copy sits beside its version's file and, once saved, never changes | `versions_guard_preview`, the `preview_*` CHECKs | `finishPreview` stats the object and saves storage's SHA-256 |
+| A client preview sits beside its version's file, is written only by the audio worker, and once saved never changes | `versions_guard_preview`, the `preview_*` CHECKs, no member update grant, `audio_finish_preview` (key-gated, live claim) | the worker PUTs with storage checking the SHA-256 and `If-None-Match: *` |
+| Every version gets a preview job; at most two encodes run at once; a failing job backs off and gives up after 5 attempts | `versions_enqueue_audio_jobs`, `audio_claim_job`, `audio_fail_job` | `lib/audio-worker.ts` runs one job at a time per run |
 | A version has a name: 1 to 200 characters, no whitespace at either end; members rename only the name | `versions_name_length` CHECK (an insert must send one), update policy + `update (name)` grant | `version-rules.ts` (`versionNameFromFile`, `parseVersionName`) |
 | A track keeps at least one version; deleting the current one falls back | `versions_after_delete` | `delete_version` route deletes the R2 object (and an AIFF's copy) |
 | An AIFF always plays from its FLAC copy, nothing else has one, and the copy sits in its version's own folder | `versions_playback_*` CHECKs, `versions_claim_number` | the Worker's two MD5 checks (`playback-copy.ts`), `finishUpload` HEADs both objects, the playback route signs `playbackObjectKey` |
