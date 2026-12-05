@@ -128,7 +128,9 @@ export async function commentActionCalls(page: Page, mine: Locator) {
 }
 
 export const isCreateUploadUrl = (a: Args) => "filename" in a && !("key" in a);
-export const isFinishUpload = (a: Args) => "key" in a;
+export const isFinishUpload = (a: Args) => "key" in a && !("resend" in a);
+/** The automatic retry's same-key re-sign of a failed upload PUT (#21). */
+export const isResignUpload = (a: Args) => "key" in a && "resend" in a;
 
 let admin: { url: string; key: string; anon: string } | undefined;
 function localAdmin() {

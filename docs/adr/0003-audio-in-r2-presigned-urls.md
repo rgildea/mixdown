@@ -24,18 +24,20 @@ Upload:
    enough once share links exist), reads the song's next version number (highest + 1, per song; from #138, the song's
    `next_version_number` counter, so a deleted number is never reused, ADR 0016) and puts it
    in the key, and returns a **presigned PUT URL** (15 min; 60 min for ADR 0025's extra files, which can take ~30 min
-   on a slow connection: S3 checks the expiry when the request starts, and the #21 build confirms R2 does too) with
+   on a slow connection: S3 checks the expiry when the request starts, and `scripts/r2-put-checks.mjs` confirms R2 does too) with
    `Content-Type` and `Content-Length` signed in (`signableHeaders`), so storage rejects anything else.
 3. Browser uploads with a **single PUT via XHR** (for `upload.onprogress`), and shows a progress bar. A PUT that
-   fails on the network or with a 5xx is **retried by itself**, twice with a short backoff, before the row offers
-   "Try again" (#21). A retry first runs `finishUpload` with the keys already issued: storage may have saved the object
-   although the response was lost, and the finish's HEAD finds it (no second upload). Otherwise only the PUTs that
-   failed are signed again **for the same keys** (an AIFF whose original arrived but whose copy failed re-sends only
-   the copy), so a retry neither orphans a stored object nor claims a new uuid. The re-sign action takes a key from
-   the browser, so it checks more than the finish does: the key's track folder in the caller's own workspace, **no
-   `versions` row holding that key** (`object_key` or `playback_object_key`), and no object at it yet (HEAD 404); and
-   it signs `If-None-Match: *` into the PUT, so storage itself refuses to overwrite a stored object (R2 supports
-   conditional PUTs; the #21 build confirms it on a presigned URL). A saved version's bytes, and so its SHA-256, can
+   fails on the network or with a 5xx is **retried by itself**, twice (after 1 s, then 3 s), before the row offers
+   "Try again" (#21; the row reads "Retrying (1 of 2)…"). A 4xx (a bad signature, an expired URL, bytes that don't
+   match the signed hash) isn't retried: the same request can't succeed. A retry asks `resignUpload` for the PUTs that
+   didn't arrive, **for the same keys** (an AIFF whose original arrived but whose copy failed re-sends only the copy),
+   so a retry neither orphans a stored object nor claims a new uuid. Storage may have saved an object although its
+   response was lost: the re-sign's HEAD finds it and signs nothing for it (`stored`), and the finish follows with the
+   keys already issued (no second upload). The re-sign action takes a key from the browser, so it checks more than
+   the finish does: the key's track folder in the caller's own workspace, **no `versions` row holding that key**
+   (`object_key` or `playback_object_key`, refused), and no object at it yet (HEAD 404, else `stored`); and it signs
+   `If-None-Match: *` into the PUT (in `signableHeaders`, so a PUT without the header fails its signature), so storage itself refuses to overwrite a stored object (R2 supports
+   conditional PUTs; `scripts/r2-put-checks.mjs` confirms it on a presigned URL: 412 once an object is there). A saved version's bytes, and so its SHA-256, can
    never be replaced. A tamper E2E test re-signs an existing version's key and must be refused. An object left by an upload that is
    abandoned altogether is the orphan sweep's (#134).
 4. Server Action `finishUpload({ songId, key, filename, size })`: accepts only a key this song could
@@ -131,3 +133,4 @@ Details:
 | 2026-12-05 | Single PUT kept for every upload, including ADR 0025's extra files (up to 2 GB; R2 takes 5 GiB in one PUT); a failed PUT retries from zero by itself twice before "Try again" (#21); resumable multipart uploads rejected. | #529: multipart was drafted in full (PR #546), but R2 can't check a whole-file SHA-256 on a multipart object, and Ryan kept the storage-checked hash over resuming. PR #546 |
 | 2026-12-05 | Retry made precise: a retry first finishes with the issued keys (an object stored behind a lost response), then re-signs only the failed PUTs for the same keys; extra files get a 60-minute PUT URL; minute figures made consistent. | Claude review of PR #546 (3 lows), fixed at Ryan's OK. |
 | 2026-12-05 | The same-key re-sign refuses a key a version already holds or an object that exists, and signs `If-None-Match: *`, so a saved version's bytes can't be overwritten; tamper test for #21. | Claude review of PR #546 (medium). |
+| 2026-12-05 | Built (#21): the retry's first step is the re-sign, whose HEAD finds an object stored behind a lost response and signs nothing for it (`stored`), instead of a `finishUpload` call first (one round trip, same outcome); waits 1 s then 3 s; a 4xx isn't retried; `If-None-Match` in the bucket CORS; `scripts/r2-put-checks.mjs` checks R2's conditional PUT and expiry-at-start. | Building #21: the re-sign already HEADs every key it is asked for, so a separate finish first only added a call. PR (this one) |

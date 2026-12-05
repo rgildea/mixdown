@@ -95,8 +95,10 @@ know: read `node_modules/next/dist/docs/` before an API you're unsure of). Comma
 - R2 credentials are server-only: only `src/lib/r2.ts` (which imports `server-only`) may read them. Locally, audio
   goes to RustFS (`R2_ENDPOINT=http://127.0.0.1:55340`, started by `db:start`); hosted uses real R2 (no
   `R2_ENDPOINT`).
-- Presigned PUTs must pass `signableHeaders: new Set(["content-type", "content-length"])`: the AWS SDK signs only
-  content-length by default, so storage would accept any content type.
+- Presigned PUTs must pass `signableHeaders` with every header storage must enforce (content-type, the SHA-256, and
+  `if-none-match` on a retry's re-sign, #21): the SDK signs only content-length by default, so storage would accept
+  any content type. A new header the browser sends also goes in the bucket CORS (`infra/r2-cors.json`,
+  `scripts/dev-storage.mjs`), or browsers block the PUT.
 - Upload rules (`src/lib/upload-rules.ts`) are shared by browser and server. The format (WAV, AIFF, FLAC, MP3, AAC,
   M4A) is decided by extension and stored with one canonical MIME type each (browsers disagree on MIME types).
 - Every new table, view or sequence in `public` needs explicit `grant`s in its migration: tables and views to

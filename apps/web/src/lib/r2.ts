@@ -49,15 +49,33 @@ const bucket = () => required("R2_BUCKET");
  * `x-amz-checksum-sha256: <checksum>`, and storage recomputes the hash of what arrives (BadDigest if it differs).
  * So a reused URL can only ever write this exact file to this key. (The SDK signs only content-length by
  * default, and would move the checksum into the query string unless told not to.)
+ *
+ * `ifNoneMatch` (a re-signed retry for a key issued earlier, #21): signs `If-None-Match: *` too, so storage refuses
+ * the PUT (412) if an object is already at the key, and a PUT that leaves the header out fails its signature. It is
+ * listed in `signableHeaders` on purpose (SDK 3.x signs it from the command today; the list keeps that from resting on
+ * a default), and the E2E test "a re-signed PUT sent without If-None-Match fails its signature" proves it.
  */
-export async function presignUpload(key: string, contentType: string, size: number, sha256Hex: string) {
+export async function presignUpload(
+  key: string,
+  contentType: string,
+  size: number,
+  sha256Hex: string,
+  { ifNoneMatch = false }: { ifNoneMatch?: boolean } = {},
+) {
   const checksum = sha256HexToBase64(sha256Hex);
   const url = await getSignedUrl(
     s3(),
-    new PutObjectCommand({ Bucket: bucket(), Key: key, ContentType: contentType, ContentLength: size, ChecksumSHA256: checksum }),
+    new PutObjectCommand({
+      Bucket: bucket(),
+      Key: key,
+      ContentType: contentType,
+      ContentLength: size,
+      ChecksumSHA256: checksum,
+      ...(ifNoneMatch ? { IfNoneMatch: "*" } : {}),
+    }),
     {
       expiresIn: 15 * 60,
-      signableHeaders: new Set(["content-type", "content-length", "x-amz-checksum-sha256"]),
+      signableHeaders: new Set(["content-type", "content-length", "x-amz-checksum-sha256", ...(ifNoneMatch ? ["if-none-match"] : [])]),
       unhoistableHeaders: new Set(["x-amz-checksum-sha256"]),
     },
   );

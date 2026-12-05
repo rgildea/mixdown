@@ -247,7 +247,8 @@ test("a row's upload keeps its progress, error and Try again while the engineer 
   await expect(rowB).toContainText("Uploading…");
 
   release();
-  await expect(rowB).toContainText("The upload failed. Check your connection.");
+  // Both automatic retries (#21) drop too, after their 1 s and 3 s waits.
+  await expect(rowB).toContainText("The upload failed. Check your connection.", { timeout: 15_000 });
   await page.unroute("http://127.0.0.1:55340/**");
   await rowB.getByRole("button", { name: "Try again" }).click();
   await expect(versionRegion(page)).toContainText("bravo v2", { timeout: 30_000 });
