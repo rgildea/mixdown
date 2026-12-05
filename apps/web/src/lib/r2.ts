@@ -8,6 +8,7 @@ import {
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
+import { createReadStream } from "node:fs";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { sha256Base64ToHex, sha256HexToBase64 } from "./sha256";
 
@@ -143,5 +144,20 @@ export async function deleteTrackObjects(prefix: string): Promise<number> {
  */
 export async function deleteVersionObject(key: string): Promise<void> {
   if (!/^[0-9a-f-]{36}\/[0-9a-f-]{36}\/v[1-9][0-9]*-[^/]+$/i.test(key)) throw new Error(`Refusing to delete ${key}`);
+  await s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }));
+}
+
+// GATE TEST (#556, throwaway; never merged). A scratch object under `spike-556/`, far from any workspace's keys.
+const SPIKE_KEY = /^spike-556\/[0-9a-f-]{36}\.wav$/;
+
+export async function putSpikeFile(key: string, filePath: string, size: number): Promise<void> {
+  if (!SPIKE_KEY.test(key)) throw new Error(`Refusing to write ${key}`);
+  await s3().send(
+    new PutObjectCommand({ Bucket: bucket(), Key: key, Body: createReadStream(filePath), ContentLength: size, ContentType: "audio/wav" }),
+  );
+}
+
+export async function deleteSpikeFile(key: string): Promise<void> {
+  if (!SPIKE_KEY.test(key)) throw new Error(`Refusing to delete ${key}`);
   await s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }));
 }

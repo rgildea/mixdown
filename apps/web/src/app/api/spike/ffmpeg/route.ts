@@ -4,24 +4,25 @@ import { rm, stat, statfs } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { NextRequest } from "next/server";
-import { createClient } from "@/lib/supabase/server";
-import { getCurrentUser } from "@/lib/auth";
-import { presignPlayback, statObject } from "@/lib/r2";
+import { deleteSpikeFile, presignPlayback, putSpikeFile } from "@/lib/r2";
 
 // GATE TEST for spike #556 / ADR 0026 (Proposed). THROWAWAY: this branch is never merged.
-// Does a static ffmpeg run inside a Vercel function, how fast does it read a big file from R2, and what does it cost
-// in time and memory? Open /api/spike/ffmpeg signed in as a studio member: it lists your latest versions with links
-// that run one job each and answer with JSON (no file names in it, so it can be pasted into the thread).
+// Does a static ffmpeg run inside a Vercel function, how fast does it read a big file from R2, and what does a job
+// cost in time and memory?
 //
-// Modes: `read` (ffmpeg only reads the file from R2, no encode), `preview` (the #455 job: AAC-LC 192 kbit/s in MP4),
-// `stats` (the same plus the loudness and DR filters, the "analysis moves too" job).
+// GET /api/spike/ffmpeg            a page with two links
+// GET /api/spike/ffmpeg?minutes=5  makes a WAV of that length (24-bit, 48 kHz, stereo noise) with ffmpeg, puts it in
+//                                  R2 under spike-556/, then has ffmpeg read it back from R2 three ways, deletes it,
+//                                  and answers with JSON.
+//
+// It touches no database and no one's audio. The only gate is Vercel's Deployment Protection on previews, so it
+// refuses to run on production.
 
 export const maxDuration = 800;
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const noStore = { "cache-control": "no-store" };
-const MODES = ["read", "preview", "stats"] as const;
-type Mode = (typeof MODES)[number];
+const BYTES_PER_MINUTE = 60 * 48000 * 2 * 3; // 24-bit stereo at 48 kHz: 16.5 MiB a minute
+const MAX_MINUTES = 30; // 30 minutes is 494 MiB, just under the 500 MB upload limit
 
 /** Where the binary could be: an override, the monorepo root's node_modules (traced into the function), or PATH. */
 function findFfmpeg(): { path: string; from: string; bytes: number | null } {
@@ -36,7 +37,9 @@ function findFfmpeg(): { path: string; from: string; bytes: number | null } {
   return { path: "ffmpeg", from: "PATH (not found in node_modules)", bytes: null };
 }
 
-function run(bin: string, args: string[], limitMs: number): Promise<{ code: number | null; stderr: string; ms: number; maxLagMs: number }> {
+type Run = { code: number | null; stderr: string; ms: number; maxLagMs: number };
+
+function run(bin: string, args: string[], limitMs: number): Promise<Run> {
   return new Promise((resolve) => {
     const started = performance.now();
     const child = spawn(bin, args, { stdio: ["ignore", "ignore", "pipe"] });
@@ -54,7 +57,10 @@ function run(bin: string, args: string[], limitMs: number): Promise<{ code: numb
       last = now;
     }, 50);
     const killer = setTimeout(() => child.kill("SIGKILL"), limitMs);
+    let finished = false;
     const done = (code: number | null) => {
+      if (finished) return;
+      finished = true;
       clearInterval(lag);
       clearTimeout(killer);
       resolve({ code, stderr, ms: performance.now() - started, maxLagMs });
@@ -67,88 +73,42 @@ function run(bin: string, args: string[], limitMs: number): Promise<{ code: numb
   });
 }
 
+async function tmpFreeMb(): Promise<number | null> {
+  try {
+    const s = await statfs(os.tmpdir());
+    return Math.round((s.bavail * s.bsize) / 1024 / 1024);
+  } catch {
+    return null; // not every platform has statfs
+  }
+}
+
 async function environment() {
   const ff = findFfmpeg();
   const version = await run(ff.path, ["-hide_banner", "-version"], 10_000);
-  let tmpFreeMb: number | null = null;
-  try {
-    const s = await statfs(os.tmpdir());
-    tmpFreeMb = Math.round((s.bavail * s.bsize) / 1024 / 1024);
-  } catch {
-    // not every platform has statfs
-  }
   return {
     ffmpeg: {
       foundIn: ff.from,
       binaryMb: ff.bytes === null ? null : Math.round(ff.bytes / 1024 / 1024),
-      version: version.code === 0 ? "ran" : `did not run (exit ${version.code}): ${version.stderr.slice(-300)}`,
+      ran: version.code === 0 ? true : `no (exit ${version.code}): ${version.stderr.slice(-300)}`,
     },
+    vercelEnv: process.env.VERCEL_ENV ?? "local",
     region: process.env.VERCEL_REGION ?? "local",
     cpus: os.cpus().length,
     cpuModel: os.cpus()[0]?.model ?? null,
     memoryMb: Math.round((process.constrainedMemory() || os.totalmem()) / 1024 / 1024),
-    tmpFreeMb,
+    tmpFreeMb: await tmpFreeMb(),
     node: process.version,
   };
 }
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+const secs = (ms: number) => Number((ms / 1000).toFixed(2));
 
-export async function GET(request: NextRequest) {
-  await getCurrentUser(); // studio members only; redirects to /login otherwise
-  const supabase = await createClient();
-  const versionId = request.nextUrl.searchParams.get("version");
-
-  if (!versionId) {
-    // The list page: the caller's latest versions (RLS decides which), each with a link per mode.
-    const { data, error } = await supabase
-      .from("versions")
-      .select("id, original_filename, size_bytes, created_at")
-      .order("created_at", { ascending: false })
-      .limit(12);
-    if (error) return Response.json({ error: error.message }, { status: 500, headers: noStore });
-    const env = await environment();
-    const rows = (data ?? [])
-      .map(
-        (v) =>
-          `<tr><td>${esc(v.original_filename)}</td><td>${(v.size_bytes / 1024 / 1024).toFixed(1)} MB</td><td>` +
-          MODES.map((m) => `<a href="?version=${v.id}&mode=${m}">${m}</a>`).join(" · ") +
-          `</td></tr>`,
-      )
-      .join("");
-    const html = `<!doctype html><meta charset="utf-8"><title>ffmpeg gate test (#556)</title>
-<body style="font:14px/1.5 ui-monospace,monospace;max-width:60rem;margin:2rem auto;padding:0 1rem">
-<h1 style="font-size:16px">ffmpeg gate test (spike #556). Throwaway, never merged.</h1>
-<p>Each link runs one job on that file and answers with JSON. Run <b>read</b>, <b>preview</b> and <b>stats</b> on a
-five-minute file and on the biggest WAV you have (up to 500 MB), then paste the JSON into the thread. A big file can
-take a minute or two. The JSON holds no file names.</p>
-<pre>${esc(JSON.stringify(env, null, 2))}</pre>
-<table cellpadding="6">${rows || "<tr><td>No versions yet: upload one in the app first.</td></tr>"}</table></body>`;
-    return new Response(html, { headers: { ...noStore, "content-type": "text/html; charset=utf-8" } });
-  }
-
-  if (!UUID.test(versionId)) return Response.json({ error: "Not found." }, { status: 404, headers: noStore });
-  const modeParam = request.nextUrl.searchParams.get("mode") ?? "preview";
-  const mode: Mode = (MODES as readonly string[]).includes(modeParam) ? (modeParam as Mode) : "preview";
-
-  // The same RLS-checked read the playback route does (ADR 0003). The original, not an AIFF's FLAC copy.
-  const { data: version, error } = await supabase
-    .from("versions")
-    .select("object_key, size_bytes, mime_type, duration_ms")
-    .eq("id", versionId)
-    .maybeSingle();
-  if (error) return Response.json({ error: error.message }, { status: 500, headers: noStore });
-  if (!version) return Response.json({ error: "Not found." }, { status: 404, headers: noStore });
-
-  const env = await environment();
-  const stored = await statObject(version.object_key);
-  if (!stored) return Response.json({ error: "The file is missing in storage.", environment: env }, { status: 410, headers: noStore });
-
-  const url = await presignPlayback(version.object_key);
+/** One ffmpeg job reading the object from storage. ffmpeg's own accounting comes from `-benchmark`. */
+async function job(bin: string, mode: "read" | "preview" | "stats", url: string, sizeMb: number) {
   const out = path.join(os.tmpdir(), `gate-${crypto.randomUUID()}.m4a`);
   // Local storage (RustFS) is plain http; R2 is https only.
   const protocols = process.env.R2_ENDPOINT ? "http,tcp" : "https,tls,tcp";
-  const input = ["-hide_banner", "-nostdin", "-benchmark", "-threads", "1", "-protocol_whitelist", protocols, "-i", url, "-vn", "-map", "0:a:0"];
+  const input = ["-hide_banner", "-nostdin", "-benchmark", "-threads", "1", "-protocol_whitelist", protocols, "-f", "wav", "-i", url, "-vn", "-map", "0:a:0"];
   const args =
     mode === "read"
       ? [...input, "-c", "copy", "-f", "null", "-"]
@@ -157,8 +117,7 @@ take a minute or two. The JSON holds no file names.</p>
           ...(mode === "stats" ? ["-af", "ebur128=peak=true:framelog=verbose,drmeter"] : []),
           "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-f", "mp4", "-y", out,
         ];
-
-  const result = await run(findFfmpeg().path, args, 700_000);
+  const r = await run(bin, args, 600_000);
   let outputMb: number | null = null;
   try {
     outputMb = Number(((await stat(out)).size / 1024 / 1024).toFixed(2));
@@ -166,32 +125,92 @@ take a minute or two. The JSON holds no file names.</p>
     // read mode writes nothing; a failed encode may not either
   }
   await rm(out, { force: true });
+  const bench = /utime=([\d.]+)s stime=([\d.]+)s rtime=([\d.]+)s/.exec(r.stderr);
+  const rss = /maxrss=(\d+)\s*(?:KiB|kB)/.exec(r.stderr);
+  return {
+    mode,
+    ok: r.code === 0,
+    wallSeconds: secs(r.ms),
+    mbPerSecond: Number((sizeMb / (r.ms / 1000)).toFixed(1)),
+    ffmpegCpuSeconds: bench ? Number((Number(bench[1]) + Number(bench[2])).toFixed(2)) : null,
+    ffmpegMaxRssMb: rss ? Math.round(Number(rss[1]) / 1024) : null,
+    outputMb,
+    eventLoopMaxLagMs: Math.round(r.maxLagMs),
+    // The signed URL is in ffmpeg's log: never send that back.
+    ffmpegLastLines: r.code === 0 ? undefined : r.stderr.split(url).join("<signed url>").split("\n").slice(-12),
+  };
+}
 
-  // ffmpeg's own accounting: "bench: utime=6.2s stime=0.3s rtime=7.1s" and "bench: maxrss=65432KiB".
-  const bench = /utime=([\d.]+)s stime=([\d.]+)s rtime=([\d.]+)s/.exec(result.stderr);
-  const rss = /maxrss=(\d+)\s*(?:KiB|kB)/.exec(result.stderr);
-  const wallS = result.ms / 1000;
-  const sizeMb = stored.size / 1024 / 1024;
-  return Response.json(
-    {
-      mode,
-      ok: result.code === 0,
-      exitCode: result.code,
-      input: {
-        mb: Number(sizeMb.toFixed(1)),
-        type: version.mime_type,
-        minutes: version.duration_ms === null ? null : Number((version.duration_ms / 60000).toFixed(1)),
+export async function GET(request: NextRequest) {
+  if (process.env.VERCEL_ENV === "production") return new Response("Not found.", { status: 404, headers: noStore });
+
+  const minutesParam = request.nextUrl.searchParams.get("minutes");
+  if (!minutesParam) {
+    const env = await environment();
+    const html = `<!doctype html><meta charset="utf-8"><title>ffmpeg gate test (#556)</title>
+<body style="font:14px/1.6 ui-monospace,monospace;max-width:52rem;margin:2rem auto;padding:0 1rem">
+<h1 style="font-size:16px">ffmpeg gate test (spike #556). Throwaway, never merged.</h1>
+<p>Each link makes a test WAV, stores it in R2, has ffmpeg read it back three ways, deletes it, and shows JSON.
+Nothing of yours is read or changed. Copy each page's JSON into the thread.</p>
+<p><a href="?minutes=5">1. A five-minute file (82 MB): about half a minute</a><br>
+<a href="?minutes=${MAX_MINUTES}">2. A file at the upload limit (${MAX_MINUTES} minutes, 494 MB): a few minutes</a></p>
+<pre>${JSON.stringify(env, null, 2).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!)}</pre></body>`;
+    return new Response(html, { headers: { ...noStore, "content-type": "text/html; charset=utf-8" } });
+  }
+
+  const env = await environment();
+  const bin = findFfmpeg().path;
+  if (env.ffmpeg.ran !== true) return Response.json({ ok: false, step: "ffmpeg does not run here", environment: env }, { headers: noStore });
+
+  // The WAV is made on the function's disk first, so its length is capped by the free space there.
+  let minutes = Math.min(MAX_MINUTES, Math.max(1, Math.round(Number(minutesParam)) || 5));
+  const asked = minutes;
+  if (env.tmpFreeMb !== null) {
+    const fits = Math.floor(((env.tmpFreeMb - 40) * 1024 * 1024) / BYTES_PER_MINUTE);
+    minutes = Math.max(1, Math.min(minutes, fits));
+  }
+  const wav = path.join(os.tmpdir(), `gate-${crypto.randomUUID()}.wav`);
+  const key = `spike-556/${crypto.randomUUID()}.wav`;
+  const steps: Record<string, unknown> = {};
+  let stored = false;
+  try {
+    const made = await run(
+      bin,
+      ["-hide_banner", "-nostdin", "-f", "lavfi", "-i", `anoisesrc=r=48000:c=pink:a=0.2:d=${minutes * 60}`, "-ac", "2", "-c:a", "pcm_s24le", "-y", wav],
+      300_000,
+    );
+    if (made.code !== 0) {
+      return Response.json({ ok: false, step: "making the WAV", detail: made.stderr.split("\n").slice(-8), environment: env }, { headers: noStore });
+    }
+    const size = (await stat(wav)).size;
+    const sizeMb = size / 1024 / 1024;
+    steps.makeWavSeconds = secs(made.ms);
+
+    const t0 = performance.now();
+    await putSpikeFile(key, wav, size);
+    stored = true;
+    const putMs = performance.now() - t0;
+    steps.putToR2 = { seconds: secs(putMs), mbPerSecond: Number((sizeMb / (putMs / 1000)).toFixed(1)) };
+    await rm(wav, { force: true }); // make room for the encodes' output
+
+    const url = await presignPlayback(key);
+    const jobs = [];
+    for (const mode of ["read", "preview", "stats"] as const) jobs.push(await job(bin, mode, url, sizeMb));
+
+    return Response.json(
+      {
+        ok: jobs.every((j) => j.ok),
+        input: { minutes, askedMinutes: asked, mb: Number(sizeMb.toFixed(1)), format: "WAV 24-bit 48 kHz stereo (noise)" },
+        ...steps,
+        jobs,
+        environment: env,
       },
-      wallSeconds: Number(wallS.toFixed(2)),
-      mbPerSecond: Number((sizeMb / wallS).toFixed(1)),
-      ffmpegCpuSeconds: bench ? Number((Number(bench[1]) + Number(bench[2])).toFixed(2)) : null,
-      ffmpegMaxRssMb: rss ? Math.round(Number(rss[1]) / 1024) : null,
-      outputMb,
-      eventLoopMaxLagMs: Math.round(result.maxLagMs),
-      // The signed URL is in ffmpeg's log: never send that back.
-      ffmpegLastLines: result.code === 0 ? undefined : result.stderr.split(url).join("<signed url>").split("\n").slice(-12),
-      environment: env,
-    },
-    { headers: noStore },
-  );
+      { headers: noStore },
+    );
+  } catch (e) {
+    return Response.json({ ok: false, step: "storage", detail: e instanceof Error ? `${e.name}: ${e.message}` : String(e), ...steps, environment: env }, { headers: noStore });
+  } finally {
+    await rm(wav, { force: true });
+    if (stored) await deleteSpikeFile(key).catch((e) => console.error("gate: couldn't delete", key, e));
+  }
 }
