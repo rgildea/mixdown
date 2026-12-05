@@ -102,7 +102,7 @@ what refuses deleting a version that has comments or reviews (#138).
 | `audio_claim_job(p_key)` | `anon`, `authenticated` · definer; does nothing without the Vault `audio_worker_key` | One claim at a time (advisory lock), and none while two leases are live, so at most two encodes run at once: the oldest due job (not done, under 5 attempts, its retry time passed, no live lease; an expired lease counts as a failed attempt) gets a 15-minute lease and comes back as `{job_id, claim_id, kind, version_id, object_key, mime_type, preview_key}`, the preview key built here beside the original. Null when nothing is due. | `lib/audio-worker.ts` | ADR 0026, #455, `20261205060000_preview_copies` |
 | `audio_finish_preview(p_key, p_claim_id, p_job_id, p_size, p_sha256, p_input_bytes)` | as above | The only writer of a version's preview columns: with the claim still live, saves the preview (set once) and marks the job done with its time and input size, answering `saved`; `lost` if the claim isn't live (the stored object stays for the next run), `gone` if the job no longer exists because its version was deleted (the worker then deletes the object it stored). | `lib/audio-worker.ts` | ADR 0026, #455, `20261205060000_preview_copies` |
 | `audio_fail_job(p_key, p_claim_id, p_job_id, p_error)` | as above | Ends the claim with its error; the job is due again after 2, 4, 8, 16 minutes and gives up after 5 attempts. | `lib/audio-worker.ts` | ADR 0026, #455, `20261205060000_preview_copies` |
-| `version_preview_states(p_version_ids)` | `authenticated` · definer | For the caller's own versions among these that have no preview: `making` (a job due or running), `retrying` (waiting out its backoff) or `gave_up`. The page refreshes itself only while one is `making`. | `app/projects/[id]/page.tsx` | ADR 0026, #455, `20261205060000_preview_copies` |
+| `version_preview_states(p_version_ids)` | `authenticated` · definer | For the caller's own versions among these that have no preview: `making` (a job due or running), `retrying` (waiting out its backoff) or `gave_up`. The page refreshes itself every 5 s while one is `making` and every 60 s while one is `retrying`, for up to 10 minutes after it loads. | `app/projects/[id]/page.tsx` | ADR 0026, #455, `20261205060000_preview_copies` |
 | `retry_preview(p_version_id)` | `authenticated` · definer | A member starts a version's preview again: a job that gave up gets its attempts back and is due now (a version without a job gets one). Refuses (42501) anyone else; does nothing for a version with a preview or a job still trying. | `app/version-actions.ts` (`retryPreview`) | ADR 0026, #455, `20261205060000_preview_copies` |
 
 Plain table writes the app makes (no function), each governed by RLS, column grants and the triggers above: create a
@@ -209,7 +209,7 @@ sequenceDiagram
 ```
 
 The project page asks `version_preview_states` for versions without a preview and shows "Making a 192 kbps preview for
-clients…" (refreshing itself every 5 s while a job is due or running, not while one waits to retry) or "No client preview yet" with Try again (`retry_preview`).
+clients…" (refreshing itself every 5 s while a job is due or running, every 60 s while one waits to retry, for up to 10 minutes) or "No client preview yet" with Try again (`retry_preview`).
 
 ### Submitting a review
 

@@ -251,6 +251,8 @@ where done_at is not null order by duration_ms desc limit 10;
 ```
 A job that gave up can be started again from the project page (Try again), or for one version:
 `update private.audio_jobs set attempts = 0, next_attempt_at = null where version_id = '<id>';`.
+Off production (local, preview deployments) nothing retries a failed job by itself: the next upload's run or Try
+again picks it up.
 Versions uploaded before this migration have no job and no preview; Try again doesn't show for them (prod data is
 test data, so they aren't backfilled).
 

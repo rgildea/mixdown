@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { demuxerFor, encodePreview, ffmpegPath, previewArgs, protocolsFor } from "../src/lib/ffmpeg";
-import { isPreviewState, mayStartJob, parseClaim, PREVIEW_TEXT, RUN_START_WINDOW_MS, shouldRefresh } from "../src/lib/audio-job-rules";
+import { isPreviewState, mayStartJob, parseClaim, PREVIEW_TEXT, RUN_START_WINDOW_MS, refreshEveryMs } from "../src/lib/audio-job-rules";
 
 // The audio worker's rules and its ffmpeg (ADR 0026, #455). The encode tests run the real static binary against a
 // local HTTP server standing in for storage.
@@ -46,11 +46,12 @@ test("a run starts jobs only within its first five minutes", () => {
   expect(mayStartJob(0, RUN_START_WINDOW_MS)).toBe(false);
 });
 
-test("the page refreshes only while a preview is due or being made, not while one waits to retry or gave up", () => {
-  expect(shouldRefresh(["making"])).toBe(true);
-  expect(shouldRefresh(["retrying", "making"])).toBe(true);
-  expect(shouldRefresh(["retrying", "gave_up"])).toBe(false);
-  expect(shouldRefresh([])).toBe(false);
+test("the page refreshes every 5 s while a preview is due or being made, every 60 s while one waits to retry, else never", () => {
+  expect(refreshEveryMs(["making"])).toBe(5_000);
+  expect(refreshEveryMs(["retrying", "making"])).toBe(5_000);
+  expect(refreshEveryMs(["retrying", "gave_up"])).toBe(60_000);
+  expect(refreshEveryMs(["gave_up"])).toBeNull();
+  expect(refreshEveryMs([])).toBeNull();
 });
 
 test("preview states and the row's words", () => {

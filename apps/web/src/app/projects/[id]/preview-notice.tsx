@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { Button, ErrorText } from "@/components/ui";
 import { retryPreview } from "@/app/version-actions";
-import { PREVIEW_REFRESH_MS, PREVIEW_TEXT } from "@/lib/audio-job-rules";
+import { PREVIEW_TEXT, REFRESH_FOR_MS } from "@/lib/audio-job-rules";
 
 // A track's client preview line on the project page (ADR 0026 point 9, #455): while the server makes a version's
 // preview, "v4 · Making a 192 kbps preview for clients…" (no percentage, nothing to keep open); when its job gave up,
@@ -56,14 +56,19 @@ export function PreviewNotice({ making, gaveUp }: PreviewNoticeProps) {
   );
 }
 
-/** Refreshes the page every few seconds while any preview is being made, so its line goes when it's ready (ADR 0022). */
-export function PreviewRefresh() {
+/**
+ * Refreshes the page while a preview is open (`everyMs` from refreshEveryMs), so its line changes when it's ready or
+ * gives up (ADR 0022). Stops REFRESH_FOR_MS after the page loaded; a reload starts it again.
+ */
+export function PreviewRefresh({ everyMs }: { everyMs: number }) {
   const router = useRouter();
   useEffect(() => {
+    const started = Date.now();
     const id = setInterval(() => {
+      if (Date.now() - started > REFRESH_FOR_MS) return clearInterval(id);
       if (document.visibilityState === "visible") router.refresh();
-    }, PREVIEW_REFRESH_MS);
+    }, everyMs);
     return () => clearInterval(id);
-  }, [router]);
+  }, [router, everyMs]);
   return null;
 }

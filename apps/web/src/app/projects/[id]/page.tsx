@@ -29,7 +29,7 @@ import { DeliveredStatus, StatusCell, WithdrawnLine } from "@/components/review-
 import { newerThanDelivered, renderQuestion } from "@/lib/delivery-rules";
 import { NewerThanDelivered, RenderQuestion } from "./delivery-notices";
 import { PreviewNotice, PreviewRefresh } from "./preview-notice";
-import { isPreviewState, shouldRefresh, type PreviewState } from "@/lib/audio-job-rules";
+import { isPreviewState, refreshEveryMs, type PreviewState } from "@/lib/audio-job-rules";
 import { LocalDate } from "@/components/local-date";
 import { Tag } from "@/components/ui";
 import { ChangeRequests } from "@/components/change-requests";
@@ -138,7 +138,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     if (statesError) console.error("project page: preview states:", statesError.code, statesError.message);
     for (const r of states ?? []) if (isPreviewState(r.state)) previewStates.set(r.version_id, r.state);
   }
-  const anyMaking = shouldRefresh(previewStates.values());
+  const refreshMs = refreshEveryMs(previewStates.values());
   const previewNotice = (t: (typeof tracks)[number]) => {
     const vs = [...t.versions].sort((a, b) => a.version_number - b.version_number);
     // Waiting to retry reads as still being made: the engineer has nothing to do yet.
@@ -311,7 +311,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       <CommentCountProvider initial={version ? (byVersion[version.id]?.length ?? 0) : 0} versionId={version?.id ?? null}>
         {/* Files dropped on the page become new tracks; on a track row, its next version (#329). */}
         {/* Manage versions opens from the track's ⋯ menu or the player's version picker (#138, ADR 0022). */}
-        {anyMaking && <PreviewRefresh />}
+        {refreshMs !== null && <PreviewRefresh everyMs={refreshMs} />}
         <ManageVersionsProvider>
           <ProjectDrop projectId={project.id} title={project.title} tracks={tracks.map((t) => ({ id: t.id, title: t.title, nextVersion: t.next_version_number }))}>
             {project.archived_at && <ArchivedBanner projectId={project.id} archivedAt={project.archived_at} clientName={clientName} />}

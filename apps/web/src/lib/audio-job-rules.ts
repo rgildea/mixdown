@@ -46,10 +46,18 @@ export function isPreviewState(s: unknown): s is PreviewState {
 }
 
 /**
- * The page refreshes itself only while a preview is due or being made, not while a failed one waits minutes for its
- * retry (nothing would change; and off production nothing retries it until the next upload or Try again).
+ * How often the page refreshes itself (ms), or null for not at all: every 5 s while a preview is due or being made,
+ * every 60 s while one only waits out its retry (on production the cron retries it; the row must then change), and
+ * never once none is open. PreviewRefresh also stops after REFRESH_FOR_MS: off production nothing claims a job that
+ * the upload's own run left (the two-at-once cap), so an open tab must not refresh forever.
  */
-export const shouldRefresh = (states: Iterable<PreviewState>) => [...states].includes("making");
+export function refreshEveryMs(states: Iterable<PreviewState>): number | null {
+  const all = [...states];
+  if (all.includes("making")) return PREVIEW_REFRESH_MS;
+  if (all.includes("retrying")) return 60_000;
+  return null;
+}
+export const REFRESH_FOR_MS = 10 * 60_000;
 
 /** The row's words (ADR 0026 point 9; Ryan's rule: no "preview copy" in what the engineer reads). */
 export const PREVIEW_TEXT = {
