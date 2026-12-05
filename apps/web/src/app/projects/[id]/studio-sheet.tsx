@@ -290,7 +290,7 @@ function TrackRow({
     requestRename(t.id);
     if (!selected) router.push(t.href, { scroll: false });
   };
-  const { uploadButton, menu, status, hidden } = useTrackActions({ projectId, trackId: t.id, title: t.title, ...t.actions }, rename);
+  const { uploadButton, menu, status, previewStatus, hidden } = useTrackActions({ projectId, trackId: t.id, title: t.title, ...t.actions }, rename);
   // Files dragged from the desktop over this row (#329): its next version, or refused.
   const drop = useRowDrop(t.id);
   // A track made from a dropped file shows the file's name in place of "No mix yet" until it's uploaded (329-progress).
@@ -363,6 +363,7 @@ function TrackRow({
             }
           />
           {t.status && <div className="mt-1 flex flex-wrap items-center gap-1.5 sm:hidden">{t.status}</div>}
+          {previewStatus && <div className="mt-1.5 empty:hidden sm:hidden">{previewStatus}</div>}
           {status && <div className="mt-2">{status}</div>}
         </td>
         <td className={cx("px-4 py-2.5 font-mono text-sm", phoneCollapsed, version ? "text-subtle" : "text-faint")}>
@@ -370,6 +371,7 @@ function TrackRow({
         </td>
         <td className={cx("px-4 py-2.5", phoneCollapsed)} data-testid="track-status">
           <span className="flex flex-wrap items-center gap-1.5">{t.status}</span>
+          {previewStatus && <div className={cx("empty:hidden", !!t.status && "mt-1.5")}>{previewStatus}</div>}
         </td>
         <td className={cx("px-4 py-2.5 font-mono text-sm", phoneCollapsed, open ? "font-medium text-accent-text" : "text-subtle")}>
           {t.currentVersionId ? (open > 0 ? `${open} open` : 0) : ""}

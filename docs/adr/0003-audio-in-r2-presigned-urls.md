@@ -47,6 +47,13 @@ Upload:
    again under the next number (the first object is an orphan, like any abandoned upload). After a lost
    finish response the browser retries the finish with the same key rather than uploading again, so one
    file is never saved as two versions.
+5. **Preview copy (ADR 0025, #455).** Once the version is saved (it plays at once), the browser makes its lossy preview
+   copy (AAC in MP4, or MP3) and sends it the same way: `createPreviewUrl({ versionId, codec, size, sha256 })` signs a
+   PUT for the original's key with `.preview.m4a` / `.preview.mp3` for its extension (the version must be in the
+   caller's own workspace and have no copy yet), and `finishPreview` HEADs it (size, type, storage's SHA-256) and
+   **updates** the version's `preview_*` columns, the only columns besides `name` a member may update. A trigger keeps
+   the key beside its original and the copy set once. A version left without one (the tab closed) offers "Make it now",
+   which fetches the audio as the player does and makes it then.
 
 AIFF (#305, ADR 0021): Chrome and Firefox can't play it, so before step 2 a Worker in the engineer's browser makes a
 FLAC **playback copy** and checks it (ADR 0021). `createUploadUrl` then also takes the copy's size and SHA-256 and signs
@@ -131,3 +138,4 @@ Details:
 | 2026-12-05 | Single PUT kept for every upload, including ADR 0025's extra files (up to 2 GB; R2 takes 5 GiB in one PUT); a failed PUT retries from zero by itself twice before "Try again" (#21); resumable multipart uploads rejected. | #529: multipart was drafted in full (PR #546), but R2 can't check a whole-file SHA-256 on a multipart object, and Ryan kept the storage-checked hash over resuming. PR #546 |
 | 2026-12-05 | Retry made precise: a retry first finishes with the issued keys (an object stored behind a lost response), then re-signs only the failed PUTs for the same keys; extra files get a 60-minute PUT URL; minute figures made consistent. | Claude review of PR #546 (3 lows), fixed at Ryan's OK. |
 | 2026-12-05 | The same-key re-sign refuses a key a version already holds or an object that exists, and signs `If-None-Match: *`, so a saved version's bytes can't be overwritten; tamper test for #21. | Claude review of PR #546 (medium). |
+| 2026-12-05 | Every version gets a lossy preview copy after it's saved: a second presigned PUT beside the original (`….preview.m4a` / `.mp3`), checked by HEAD and added to the saved row by an update of its four `preview_*` columns, set once (trigger); version deletes remove it too (#455). | ADR 0025: clients on a Preview project hear the copy, never the original; mockup B uploads the original first so it plays at once. PR (this one) |

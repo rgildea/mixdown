@@ -10,11 +10,15 @@ import { checkFileInfo } from "@/lib/file-info-rules";
 import { isSha256Hex } from "@/lib/sha256";
 import { isMd5Hex } from "@/lib/md5";
 import { isPreview } from "@/lib/pcm-format";
-import { playbackKeyFor, versionFromKey, versionKeyPrefix, versionNameFromFile } from "@/lib/version-rules";
+import { isPreviewCodec, playbackKeyFor, PREVIEW_TYPE, previewKeyFor, versionFromKey, versionKeyPrefix, versionNameFromFile, type PreviewCodec } from "@/lib/version-rules";
+import { isUuid } from "@/lib/comment-rules";
+import { MAX_PREVIEW_BYTES } from "@/lib/preview-copy";
 
 // Uploading a mix to a track: its first version (new-project and Add track forms) or v2, v3… (project page, #113, #246).
 // An AIFF also uploads its FLAC playback copy, made in the browser (ADR 0021, #305): one more presigned PUT beside the
 // original's, and one finishUpload that checks both objects and saves them in one row.
+// Every version then gets its lossy preview copy (ADR 0025, #455, mockup B): after it's saved, the browser encodes it
+// and sends it with createPreviewUrl and finishPreview, which add it to the saved row.
 // Server Actions are public endpoints and their arguments are untrusted (anyone can POST them).
 // Each one authorizes itself and validates everything it is given. Upload flow: ADR 0003.
 
@@ -152,7 +156,7 @@ export async function finishUpload(input: {
   playback?: CopyFinish;
   /** Read from the file's header by the browser (#505, ADR 0010 "File info"). Optional; each bad field is dropped. */
   fileInfo?: unknown;
-}): Promise<Result<object>> {
+}): Promise<Result<{ versionId: string }>> {
   const check = checkUpload({ name: input?.filename, size: input?.size });
   if (!check.ok) return fail(check.error);
   const copy = needsPlaybackCopy(check.contentType) ? input.playback : null;
@@ -204,7 +208,7 @@ export async function finishUpload(input: {
   const info = checkFileInfo(input.fileInfo, check.contentType);
 
   const supabase = await createClient();
-  const { error } = await supabase.from("versions").insert({
+  const { data: inserted, error } = await supabase.from("versions").insert({
     track_id: track.id,
     version_number: n,
     object_key: input.key,
@@ -241,7 +245,7 @@ export async function finishUpload(input: {
           source_bits: copy.source.bits,
         }
       : {}),
-  });
+  }).select("id").single();
 
   if (error?.code === "23505") {
     // Either this exact upload is already saved (the first finish succeeded but its response was lost
@@ -257,7 +261,7 @@ export async function finishUpload(input: {
       console.error("finishUpload: lookup after conflict", lookupError.code, lookupError.message);
       return fail("Couldn't save the upload. Try again.", true);
     }
-    if (saved) return { ok: true };
+    if (saved) return { ok: true, versionId: saved.id };
     // Lost the race. "Try again" starts over with a fresh number; this object is an orphan
     // (cleanup: Later list), like any abandoned upload.
     return failRestart(`Another version of this track was saved as v${n} at the same time. Try again to upload this one as the next version.`);
@@ -265,6 +269,86 @@ export async function finishUpload(input: {
   if (error) {
     console.error("finishUpload:", error.code, error.message);
     return fail("Couldn't save the upload. Try again.", true);
+  }
+  return { ok: true, versionId: inserted.id };
+}
+
+// ---------- The preview copy (ADR 0025, #455) ----------
+
+/** A preview copy as the browser made it: its codec, size and SHA-256. */
+type PreviewFile = { versionId: string; codec: PreviewCodec; size: number; sha256: string };
+const isPreviewFile = (p: unknown): p is PreviewFile =>
+  typeof p === "object" && p !== null &&
+  typeof (p as PreviewFile).versionId === "string" && isUuid((p as PreviewFile).versionId) &&
+  isPreviewCodec((p as PreviewFile).codec) &&
+  Number.isSafeInteger((p as PreviewFile).size) && (p as PreviewFile).size > 0 && (p as PreviewFile).size <= MAX_PREVIEW_BYTES &&
+  isSha256Hex((p as PreviewFile).sha256);
+
+/**
+ * A version the current user may add a preview copy to: visible through RLS, in the user's own workspace (a client
+ * can read versions too), with its copy's key. `saved`: the copy it already has, if any.
+ */
+async function previewTarget(p: PreviewFile) {
+  const workspace = await getCurrentWorkspace(); // authenticates (redirects if signed out)
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("versions")
+    .select("id, object_key, preview_object_key, preview_sha256, tracks!versions_track_id_fkey (id, workspace_id)")
+    .eq("id", p.versionId)
+    .maybeSingle();
+  const track = data?.tracks;
+  if (!data || !track || track.workspace_id !== workspace.id) return null;
+  const key = previewKeyFor(data.object_key, track, p.codec);
+  return key ? { key, saved: data.preview_object_key ? { key: data.preview_object_key, sha256: data.preview_sha256 } : null } : null;
+}
+
+const NO_VERSION = "This version is gone, or isn't yours to change.";
+
+/** A signed PUT for a version's preview copy, beside its original (`….preview.m4a` / `.mp3`). */
+export async function createPreviewUrl(
+  input: PreviewFile,
+): Promise<Result<{ url: string; contentType: string; checksum: string } | { saved: true }>> {
+  if (!isPreviewFile(input)) return fail("Invalid upload.");
+  const target = await previewTarget(input);
+  if (!target) return fail(NO_VERSION);
+  // Another tab (or Make it now on another device) got there first: nothing to send.
+  if (target.saved) return { ok: true, saved: true };
+  try {
+    const { url, checksum } = await presignUpload(target.key, PREVIEW_TYPE[input.codec], input.size, input.sha256);
+    return { ok: true, url, contentType: PREVIEW_TYPE[input.codec], checksum };
+  } catch (e) {
+    console.error("createPreviewUrl:", e);
+    return fail("Couldn't start the upload. Try again.", true);
+  }
+}
+
+/** Checks the uploaded copy in storage and adds it to its version (members may update only these columns). */
+export async function finishPreview(input: PreviewFile): Promise<Result<object>> {
+  if (!isPreviewFile(input)) return fail("Invalid upload.");
+  const target = await previewTarget(input);
+  if (!target) return fail(NO_VERSION);
+  if (target.saved) return { ok: true }; // it has its copy already (set once, MX409)
+  let stored;
+  try {
+    stored = await statObject(target.key);
+  } catch (e) {
+    console.error("finishPreview: stat failed", e);
+    return fail("Couldn't confirm the upload. Try again.", true);
+  }
+  if (!stored) return fail("The preview copy didn't reach storage. Try again.", true);
+  if (stored.size !== input.size || stored.contentType !== PREVIEW_TYPE[input.codec] || !stored.sha256 || stored.sha256 !== input.sha256) {
+    console.error("finishPreview: mismatch", { key: target.key, stored, expectedSize: input.size });
+    return fail("The preview copy doesn't match what was uploaded. Try again.", true);
+  }
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("versions")
+    .update({ preview_object_key: target.key, preview_size_bytes: input.size, preview_sha256: stored.sha256, preview_codec: input.codec })
+    .eq("id", input.versionId);
+  // MX409: saved meanwhile by another tab; it has its copy, which is all this was for.
+  if (error && error.code !== "MX409") {
+    console.error("finishPreview:", error.code, error.message);
+    return fail("Couldn't save the preview copy. Try again.", true);
   }
   return { ok: true };
 }

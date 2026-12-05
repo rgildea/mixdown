@@ -10,7 +10,8 @@ import { hashFile } from "@/lib/hash-file";
 import { LEAVE_UPLOADS_MESSAGE, leavesUploads } from "@/lib/drop-rules";
 import type { Waveform } from "@/lib/waveform-rules";
 import { Field, cx } from "@/components/ui";
-import { createUploadUrl, finishUpload } from "@/app/projects/upload-actions";
+import { createPreviewUrl, createUploadUrl, finishPreview, finishUpload } from "@/app/projects/upload-actions";
+import { startPreviewCopy } from "@/lib/preview-copy-client";
 
 // Uploading a mix to a track, shared by the new-project and Add track forms (v1) and the project page's track actions (v2, v3…, #113, #246).
 // Flow: ADR 0003 (hash → create URL → PUT straight to storage → finish). Waveform scan: ADR 0010.
@@ -79,6 +80,13 @@ export const isBusy = (phase: UploadPhase) =>
 export type VersionUploader = { upload: (trackId: string, f: File) => Promise<boolean>; abort: () => void };
 
 /**
+ * What the preview copy (#455) needs from a saved upload: the version, and the audio to encode with what its header said.
+ * `source` is the file itself, or an AIFF's FLAC copy (browsers can't decode AIFF).
+ */
+export type SavedUpload = { versionId: string; versionNumber: number; source: PreviewSource };
+export type PreviewSource = { blob?: Blob; sourceRate: number | null; durationMs: number | null; channels: number | null };
+
+/**
  * One upload slot's logic, without React state: `setPhase` reports progress, `alive` says whether its owner is still
  * there (false stops it quietly), `onRestart` runs when the next try must be a fresh upload (e.g. another upload took
  * this version number). `upload(trackId, file)` resolves true once the mix is saved; on failure the phase says why and
@@ -89,10 +97,13 @@ export function createVersionUploader({
   setPhase,
   alive,
   onRestart,
+  onSaved,
 }: {
   setPhase: (p: UploadPhase) => void;
   alive: () => boolean;
   onRestart?: () => void;
+  /** The upload is saved: the version plays now, and its preview copy can be made (#455, mockup B). */
+  onSaved?: (saved: SavedUpload) => void;
 }): VersionUploader {
   const xhrs = new Set<XMLHttpRequest>();
   // The waveform scan runs alongside the upload, once per file (a retry reuses it). ADR 0010. The hash starts with
@@ -108,7 +119,7 @@ export function createVersionUploader({
   } | null = null;
   // A file that reached storage but whose finish failed: a retry finishes the same key instead of
   // uploading again (a lost finish response must not save the mix twice, as v2 and v3).
-  let putDone: { file: File; trackId: string; key: string; copyKey: string | null } | null = null;
+  let putDone: { file: File; trackId: string; key: string; copyKey: string | null; versionNumber: number } | null = null;
   const report = (p: UploadPhase) => alive() && setPhase(p);
   const fail = (f: Failure) => {
     report({ name: "error", message: f.error, retryable: f.retryable });
@@ -150,8 +161,9 @@ export function createVersionUploader({
     }
     let key: string;
     let copyKey: string | null = null;
+    let versionNumber: number;
     const prior = putDone;
-    if (prior && prior.file === f && prior.trackId === trackId) ({ key, copyKey } = prior);
+    if (prior && prior.file === f && prior.trackId === trackId) ({ key, copyKey, versionNumber } = prior);
     else {
       putDone = null;
       const target = await callAction(() =>
@@ -194,7 +206,8 @@ export function createVersionUploader({
       }
       key = target.key;
       copyKey = target.playback?.key ?? null;
-      putDone = { file: f, trackId, key, copyKey };
+      versionNumber = target.versionNumber;
+      putDone = { file: f, trackId, key, copyKey, versionNumber };
     }
 
     report({ name: "finishing", clipped: made?.clipped });
@@ -235,7 +248,13 @@ export function createVersionUploader({
     }
     putDone = null;
     if (scanned?.file === f) scanned = null; // saved: let go of the file's copy (it can be hundreds of MB)
-    return alive();
+    if (!alive()) return false;
+    onSaved?.({
+      versionId: done.versionId,
+      versionNumber,
+      source: { blob: made?.blob ?? f, sourceRate: header.sampleRate ?? null, durationMs: waveform?.durationMs ?? null, channels: header.channels ?? null },
+    });
+    return true;
   }
 
   return {
@@ -246,6 +265,81 @@ export function createVersionUploader({
         scanned.copy.cancel(); // its result never settles, so the next upload must make it again
         scanned = null;
       }
+    },
+  };
+}
+
+/** A preview copy's progress (#455, mockup B), after its version is saved. */
+export type PreviewPhase =
+  | { name: "waiting" }
+  | { name: "making"; fraction: number; secondsLeft: number | null }
+  | { name: "sending"; fraction: number }
+  | { name: "error"; message: string };
+
+/**
+ * Makes a saved version's preview copy and adds it to the version (#455, ADR 0025): encode in the browser, then the
+ * same signed-PUT flow as the upload. Without a `blob` (Make it now, later or on another device) the audio is fetched
+ * first, as the player plays it (an AIFF's FLAC copy). Resolves true once saved; on failure the phase says why.
+ * `cancel` stops it quietly.
+ */
+export function makePreview(
+  versionId: string,
+  source: PreviewSource,
+  setPhase: (p: PreviewPhase) => void,
+): { done: Promise<boolean>; cancel: () => void } {
+  let cancelled = false;
+  let stopEncode = () => {};
+  let xhr: XMLHttpRequest | null = null;
+  const report = (p: PreviewPhase) => !cancelled && setPhase(p);
+  const fail = (message: string) => {
+    report({ name: "error", message });
+    return false;
+  };
+  const done = (async () => {
+    report({ name: "making", fraction: 0, secondsLeft: null });
+    let blob = source.blob;
+    if (!blob) {
+      try {
+        const res = await fetch(`/api/versions/${versionId}/playback`, { cache: "no-store" });
+        if (!res.ok) return fail("Couldn't fetch this version's audio. Try again.");
+        const { url } = (await res.json()) as { url: string };
+        const audio = await fetch(url);
+        if (!audio.ok) return fail("Couldn't fetch this version's audio. Try again.");
+        blob = await audio.blob();
+      } catch (e) {
+        console.warn("couldn't fetch the version for its preview copy", e);
+        return fail("Couldn't fetch this version's audio. Check your connection and try again.");
+      }
+    }
+    if (cancelled) return false;
+    const encoding = startPreviewCopy(blob, source, (p) => report({ name: "making", fraction: p.fraction, secondsLeft: p.secondsLeft }));
+    stopEncode = encoding.cancel;
+    const copy = await encoding.result;
+    if (cancelled) return false;
+    if (!copy.ok) return fail(copy.error);
+    const file = { versionId, codec: copy.codec, size: copy.size, sha256: copy.sha256 };
+    const target = await callAction(() => createPreviewUrl(file));
+    if (!target.ok) return fail(target.error);
+    if (!("saved" in target)) {
+      report({ name: "sending", fraction: 0 });
+      try {
+        await putWithProgress(target.url, copy.blob, target.contentType, target.checksum, (n) => report({ name: "sending", fraction: n / copy.size }), (x) => (xhr = x));
+      } catch (e) {
+        if (cancelled) return false;
+        console.warn("preview copy upload failed", e);
+        return fail("The preview copy's upload failed. Check your connection and try again.");
+      }
+      const saved = await callAction(() => finishPreview(file));
+      if (!saved.ok) return fail(saved.error);
+    }
+    return !cancelled;
+  })();
+  return {
+    done,
+    cancel: () => {
+      cancelled = true;
+      stopEncode();
+      (xhr as XMLHttpRequest | null)?.abort();
     },
   };
 }

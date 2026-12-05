@@ -1,4 +1,5 @@
 import { isUuid } from "./comment-rules";
+import { UPLOAD_EXTS } from "./upload-rules";
 // Version numbering and object keys for mixes (ADR 0003, #113). Shared by the upload Server Actions;
 // pure so every edge case has a unit test.
 
@@ -51,8 +52,8 @@ export const isPreviewCodec = (c: unknown): c is PreviewCodec => c === "aac" || 
  */
 export function previewKeyFor(key: unknown, track: TrackRef, codec: PreviewCodec): string | null {
   if (typeof key !== "string") return null;
-  const ext = /\.([a-z0-9]+)$/.exec(key)?.[1];
-  if (!ext || versionFromKey(key, track, ext) === null) return null;
+  const ext = UPLOAD_EXTS.find((e) => versionFromKey(key, track, e) !== null);
+  if (!ext) return null;
   return `${key.slice(0, -ext.length - 1)}.preview.${PREVIEW_EXT[codec]}`;
 }
 

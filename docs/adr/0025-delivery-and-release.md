@@ -53,7 +53,8 @@ Details:
 - **Preview copy:** one per version, AAC-LC in MP4 at 192 kbit/s, or MP3 at 192 kbit/s where AAC can't be encoded.
   Made by a server worker if #451 is accepted (its cost per studio weighed in the subscription model, #143); until
   then, in the engineer's browser Worker (WebCodecs `AudioEncoder`; a WASM LAME encoder in Firefox and on desktop
-  Linux). Columns `preview_object_key`, `preview_size_bytes`, `preview_sha256`, `preview_codec` on `versions` (all or
+  Linux), after the original is saved, so it plays at once (mockup B, #528); a version left without one offers "Make it now".
+  Columns `preview_object_key`, `preview_size_bytes`, `preview_sha256`, `preview_codec` on `versions` (all or
   none; key in the version's own folder, `….preview.m4a` / `.mp3`). The copy's timeline must line up with the
   original's (encoder delay written as an edit list, or offset by the player) so a switch at the same spot (#159) holds.
   Loudness matching is unchanged: the copy plays through the same `GainNode` with the original's measured gain.
@@ -158,3 +159,4 @@ Details:
 | 2026-12-03 | Existing projects keep `open` when `client_access` lands; `payment_required` is not null (default false) and can't pair with `open` (check constraint; the downloads question hides when it's Yes); draft = no link ever, from `first_shared_at` set by a share-link trigger. | Fifth Claude review on PR #450: two mediums (backfill, payment with Open) and a low (draft vs links made by the raw API). PR #450 |
 | 2026-12-03 | No backfill (existing projects are test data); the downloads switch is disabled, with a hint, while Get paid is Yes; the `first_shared_at` trigger and the `payment_required`/`client_access` writer are security definer. | Ryan's answer to the fifth review, and the sixth review's two lows. PR #450 |
 | 2026-12-05 | Extra files upload with a single PUT that retries by itself, not resumably: resumable multipart uploads rejected (ADR 0003 amendment). | #529: R2 has no full-object SHA-256 for multipart; Ryan kept the storage-checked hash. PR #546 |
+| 2026-12-05 | Built (#455): the copy is made after the original is saved (mockup B) and added to the saved row by an update members may make once (trigger); its MP4 edit list skips the encoder priming measured in the browser; "Make it now" makes a missing one later. | RG picked mockup B in #528. PR (this one) |

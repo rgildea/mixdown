@@ -2,7 +2,18 @@
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { callAction, createVersionUploader, isBusy, useUnloadWarning, type VersionUploader, type UploadPhase } from "@/components/version-upload";
+import {
+  callAction,
+  createVersionUploader,
+  isBusy,
+  makePreview,
+  useUnloadWarning,
+  type PreviewPhase,
+  type PreviewSource,
+  type SavedUpload,
+  type VersionUploader,
+  type UploadPhase,
+} from "@/components/version-upload";
 import { trackHref } from "@/lib/project-rules";
 import type { PendingNew } from "@/lib/drop-rules";
 import { compareFileNames, startUploads } from "@/lib/track-file-rules";
@@ -33,6 +44,9 @@ export type TrackUpload = {
 };
 
 const IDLE: TrackUpload = { phase: { name: "idle" }, file: null, floor: 0, queued: false, fileName: undefined, removing: false };
+
+/** A version's preview copy being made after its upload (#455, mockup B), or why it couldn't be. */
+export type PreviewJob = { versionId: string; versionNumber: number; projectId: string; phase: PreviewPhase };
 
 /** What a project's last drop did that its rows don't show (#329): tracks being made, files left out, an error. */
 export type DropNote = { adding: number; leftOut: LeftOut[]; error: string | null };
@@ -96,6 +110,10 @@ type Uploads = {
   nameProject: (projectId: string, title: string) => void;
   /** Re-renders the project's page if an upload finished while it wasn't showing; its page calls it as it opens. */
   freshen: (projectId: string) => void;
+  /** The track's preview copy in progress or failed (#455), if any. */
+  preview: (trackId: string) => PreviewJob | null;
+  /** Make it now (#455): makes a saved version's missing preview copy, from its stored audio. */
+  makePreview: (projectId: string, trackId: string, versionId: string, versionNumber: number, source: PreviewSource) => void;
 };
 
 /** The page and its selected track. */
@@ -125,6 +143,7 @@ export function TrackUploads({ children }: { children: ReactNode }) {
   useEffect(() => {
     latest.current = uploads;
   });
+  const latestPreviews = useRef<Record<string, PreviewJob>>({});
   const onScreenRef = useRef(onScreen);
   useEffect(() => {
     onScreenRef.current = onScreen;
@@ -155,8 +174,17 @@ export function TrackUploads({ children }: { children: ReactNode }) {
   type Queued = { projectId: string; trackId: string; file: File; version?: { next: number; from: string }; done?: (ok: boolean) => void };
   const queue = useRef<Queued[]>([]);
   const running = useRef(0);
+  // Preview copies (#455, mockup B): made one at a time after their uploads are saved (each holds a decoded mix, up to
+  // hundreds of MB), oldest first. `previewing` is the one being made, to cancel when the track goes or the layout does.
+  const [previews, setPreviews] = useState<Record<string, PreviewJob>>({});
+  const previewQueue = useRef<{ trackId: string; versionId: string; source: PreviewSource }[]>([]);
+  const previewing = useRef<{ trackId: string; cancel: () => void } | null>(null);
+  const previewBusy = Object.values(previews).some((p) => p.phase.name !== "error");
+  useEffect(() => {
+    latestPreviews.current = previews;
+  });
   // Every project, the Projects page and Add track keep the uploads (this layout); a link out of /projects asks first (#355).
-  useUnloadWarning(Object.values(uploads).some((u) => isBusy(u.phase) || u.queued), { keepWithin: "/projects" });
+  useUnloadWarning(Object.values(uploads).some((u) => isBusy(u.phase) || u.queued) || previewBusy, { keepWithin: "/projects" });
 
   // Opening a project sees its failures (they stay in its rows) and its finished run (set while rendering, as React
   // suggests for state that follows other state).
@@ -169,9 +197,11 @@ export function TrackUploads({ children }: { children: ReactNode }) {
   useEffect(() => {
     mounted.current = true;
     const all = uploaders.current;
+    const making = previewing;
     return () => {
       mounted.current = false;
       for (const e of all.values()) e.u.abort();
+      making.current?.cancel();
     };
   }, []);
 
@@ -222,6 +252,7 @@ export function TrackUploads({ children }: { children: ReactNode }) {
         setPhase: (phase) => live && patch(trackId, { phase }),
         alive: () => live && mounted.current,
         onRestart: () => patch(trackId, { floor: (attempted.current.get(trackId) ?? 0) + 1 }),
+        onSaved: (saved) => queuePreview(latest.current[trackId]?.projectId ?? onScreenRef.current ?? "", trackId, saved),
       });
       e = {
         u,
@@ -249,8 +280,65 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     return ok;
   }
 
+  /** Queues a saved version's preview copy (#455): it waits for the one being made, then runs. */
+  function queuePreview(projectId: string, trackId: string, { versionId, versionNumber, source }: SavedUpload) {
+    // A newer upload of the track replaces a copy still waiting for an older version: the row shows the newest.
+    previewQueue.current = previewQueue.current.filter((q) => q.trackId !== trackId);
+    if (previewing.current?.trackId === trackId) {
+      previewing.current.cancel();
+      previewing.current = null;
+    }
+    previewQueue.current.push({ trackId, versionId, source });
+    setPreviews((all) => ({ ...all, [trackId]: { versionId, versionNumber, projectId, phase: { name: "waiting" } } }));
+    runPreviews();
+  }
+
+  function runPreviews() {
+    if (!mounted.current || previewing.current) return;
+    const next = previewQueue.current.shift();
+    if (!next) return;
+    const { trackId, versionId, source } = next;
+    const setPhase = (phase: PreviewPhase) =>
+      setPreviews((all) => (all[trackId]?.versionId === versionId ? { ...all, [trackId]: { ...all[trackId], phase } } : all));
+    const job = makePreview(versionId, source, setPhase);
+    const entry = { trackId, cancel: job.cancel };
+    previewing.current = entry;
+    void job.done.then((ok) => {
+      if (previewing.current !== entry) return; // cancelled: whoever cancelled it moves on
+      previewing.current = null;
+      if (ok && mounted.current) {
+        const projectId = latestPreviews.current[trackId]?.projectId;
+        setPreviews((all) => {
+          if (all[trackId]?.versionId !== versionId) return all;
+          const rest = { ...all };
+          delete rest[trackId];
+          return rest;
+        });
+        if (projectId) refreshFor(projectId); // the row stops offering Make it now
+      }
+      runPreviews();
+    });
+  }
+
+  /** Stops the track's preview copy, waiting or being made (its track is being deleted, or its upload restarted). */
+  function stopPreview(trackId: string) {
+    previewQueue.current = previewQueue.current.filter((q) => q.trackId !== trackId);
+    if (previewing.current?.trackId === trackId) {
+      previewing.current.cancel();
+      previewing.current = null;
+      runPreviews();
+    }
+    setPreviews((all) => {
+      if (!all[trackId]) return all;
+      const rest = { ...all };
+      delete rest[trackId];
+      return rest;
+    });
+  }
+
   /** Takes the track out of the queue and stops its upload; a later upload to it starts afresh. */
   function halt(trackId: string) {
+    stopPreview(trackId);
     for (const q of queue.current) if (q.trackId === trackId) q.done?.(false);
     queue.current = queue.current.filter((q) => q.trackId !== trackId);
     pendingIds.current.delete(trackId);
@@ -495,6 +583,9 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     freshen: (projectId) => {
       if (stale.current.delete(projectId)) router.refresh();
     },
+    preview: (trackId) => previews[trackId] ?? null,
+    makePreview: (projectId, trackId, versionId, versionNumber, source) =>
+      queuePreview(projectId, trackId, { versionId, versionNumber, source }),
   };
   return <UploadsContext.Provider value={value}>{children}</UploadsContext.Provider>;
 }
@@ -522,3 +613,9 @@ export function useTrackUpload(trackId: string) {
   };
 }
 
+
+/** A track's preview copy (#455): the job in progress or failed, and Make it now. */
+export function useTrackPreview(trackId: string) {
+  const uploads = useUploadQueue();
+  return { job: uploads.preview(trackId), make: uploads.makePreview };
+}
