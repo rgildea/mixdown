@@ -15,13 +15,13 @@ supersedes the old one, which keeps its changelog.
 |---|---|---|
 | [0001](0001-monorepo-with-docs-and-agent-memory.md) | Monorepo with code, docs and agent memory | Accepted (reviewed) |
 | [0002](0002-stack-nextjs-supabase-r2-vercel.md) | Next.js 16 + Supabase + Cloudflare R2 + Vercel | Accepted (reviewed) |
-| [0003](0003-audio-in-r2-presigned-urls.md) | Audio in R2 via presigned URLs; ownership checked in Supabase | Accepted (amended 2026-11-30; resumable uploads amendment Proposed 2026-12-05) |
+| [0003](0003-audio-in-r2-presigned-urls.md) | Audio in R2 via presigned URLs; ownership checked in Supabase | Accepted (amended 2026-12-05: single PUT kept) |
 | [0004](0004-workspace-ownership-and-rls.md) | Workspaces own data; RLS enforces membership; invite-only signups | Accepted (reviewed) |
 | [0005](0005-client-access-share-link-redeem-rls.md) | Clients: share link → anonymous session → grant → RLS | Accepted (reviewed) |
-| [0006](0006-schema-as-migrations.md) | Schema and infra as code; preview databases per PR (ADR 0018) | Accepted (amended 2026-11-24) |
+| [0006](0006-schema-as-migrations.md) | Schema and infra as code; preview databases per PR (ADR 0018) | Accepted (amended 2026-12-05: single PUT kept) |
 | [0007](0007-github-issues-for-planning.md) | GitHub Issues + milestones for planning; Later list as a label | Accepted (amended 2026-12-03) |
 | [0008](0008-cache-components-off.md) | Cache Components off (nearly every page is per-request) | Accepted (reviewed) |
-| [0009](0009-local-first-development.md) | Local-first dev (Supabase CLI + Mailpit), token_hash magic links, custom SMTP | Accepted (amended 2026-11-24) |
+| [0009](0009-local-first-development.md) | Local-first dev (Supabase CLI + Mailpit), token_hash magic links, custom SMTP | Accepted (amended 2026-12-05: single PUT kept) |
 | [0010](0010-waveform-peaks-computed-at-upload.md) | Waveform peaks, loudness + duration computed in the browser at upload; loudness-matched playback | Accepted (amended 2026-12-04: mastering stats, #190) |
 | [0011](0011-engineer-profiles-and-studio-badge.md) | Engineer profiles table; Studio badge stored on comments, set by a trigger | Accepted |
 | [0012](0012-roles-and-permissions.md) | Studio roles (owner/admin/member) for members; per-song grants for listeners (approve via ADR 0020) | Accepted (amended 2026-11-25) |
