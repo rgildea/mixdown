@@ -123,15 +123,15 @@ export async function deleteVersion(input: unknown): Promise<DeleteVersionResult
   const { data, error } = await (await createClient()).rpc("delete_version", { version_id: versionId });
   if (error && !["42501", "23503", "MX422"].includes(error.code)) console.error("deleteVersion:", error.code, error.message);
   const row = !error && data && typeof data === "object" && !Array.isArray(data)
-    ? (data as { workspace_id: string; track_id: string; object_key: string; playback_object_key?: string | null })
+    ? (data as { workspace_id: string; track_id: string; object_key: string; playback_object_key?: string | null; preview_object_key?: string | null })
     : null;
 
   let r2: { ok: boolean } | null = null;
   if (row) {
-    // An AIFF's playback copy goes with it (ADR 0021, #305), only at the key its original implies.
+    // An AIFF's playback copy (ADR 0021, #305) and the preview copy (#455) go with it, only at the keys its original implies.
     const keys = deletableKeys(row);
     if (!keys) {
-      console.error("deleteVersion: key outside its track folder, not deleted from storage:", row.object_key, row.playback_object_key);
+      console.error("deleteVersion: key outside its track folder, not deleted from storage:", row.object_key, row.playback_object_key, row.preview_object_key);
     } else {
       try {
         await Promise.all(keys.map((k) => deleteVersionObject(k)));

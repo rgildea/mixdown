@@ -1,7 +1,7 @@
 // Delete one version (#138, ADR 0016): the rules shared by the Manage versions dialog and the deleteVersion Server Action.
 // The database enforces every refusal; these only explain them and map its answers.
 
-import { playbackKeyFor, versionFromKey } from "./version-rules";
+import { playbackKeyFor, previewKeyFor, versionFromKey } from "./version-rules";
 import { UPLOAD_EXTS } from "./upload-rules";
 
 export type DeletableVersion = { id: string; version_number: number; comments: number; reviewed: boolean };
@@ -40,21 +40,32 @@ export function keyInTrackFolder(key: unknown, row: { workspace_id: string; trac
 }
 
 /**
- * The storage keys to delete for a deleted row: its object, and an AIFF's playback copy (ADR 0021, #305) when the copy's
- * key is exactly the one its original implies. Null when any key isn't one this track's upload could have had: then
- * nothing is deleted and the audio waits for the sweep (#134).
+ * The storage keys to delete for a deleted row: its object, an AIFF's playback copy (ADR 0021, #305) and its preview copy
+ * (ADR 0025, #455), each only when its key is exactly the one its original implies. Null when any key isn't one this
+ * track's upload could have had: then nothing is deleted and the audio waits for the sweep (#134).
  */
 export function deletableKeys(row: {
   workspace_id: string;
   track_id: string;
   object_key: unknown;
   playback_object_key?: unknown;
+  preview_object_key?: unknown;
 }): string[] | null {
   if (!keyInTrackFolder(row.object_key, row)) return null;
   const key = row.object_key as string;
-  if (row.playback_object_key == null) return [key];
-  const copy = playbackKeyFor(key, { id: row.track_id, workspace_id: row.workspace_id });
-  return copy !== null && row.playback_object_key === copy ? [key, copy] : null;
+  const track = { id: row.track_id, workspace_id: row.workspace_id };
+  const keys = [key];
+  if (row.playback_object_key != null) {
+    const copy = playbackKeyFor(key, track);
+    if (copy === null || row.playback_object_key !== copy) return null;
+    keys.push(copy);
+  }
+  if (row.preview_object_key != null) {
+    const ok = (["aac", "mp3"] as const).some((c) => previewKeyFor(key, track, c) === row.preview_object_key);
+    if (!ok) return null;
+    keys.push(row.preview_object_key as string);
+  }
+  return keys;
 }
 
 /** What deleteVersion answers. `storageFailed`: the version is gone but its audio waits for the sweep (#134). */

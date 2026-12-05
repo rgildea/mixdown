@@ -39,6 +39,23 @@ export function playbackKeyFor(key: unknown, track: TrackRef): string | null {
   return isAiff ? key.replace(/\.aiff?$/, ".play.flac") : null;
 }
 
+/** A preview copy's codec (ADR 0025, #455): AAC-LC in MP4, or MP3 where the browser can't encode AAC. */
+export type PreviewCodec = "aac" | "mp3";
+export const PREVIEW_EXT: Record<PreviewCodec, string> = { aac: "m4a", mp3: "mp3" };
+export const PREVIEW_TYPE: Record<PreviewCodec, string> = { aac: "audio/mp4", mp3: "audio/mpeg" };
+export const isPreviewCodec = (c: unknown): c is PreviewCodec => c === "aac" || c === "mp3";
+
+/**
+ * The key of a version's lossy preview copy (ADR 0025, #455): the original's key with `.preview.m4a` (AAC) or
+ * `.preview.mp3` for its extension, beside it in the track's folder. Null for a key this track couldn't have been issued.
+ */
+export function previewKeyFor(key: unknown, track: TrackRef, codec: PreviewCodec): string | null {
+  if (typeof key !== "string") return null;
+  const ext = /\.([a-z0-9]+)$/.exec(key)?.[1];
+  if (!ext || versionFromKey(key, track, ext) === null) return null;
+  return `${key.slice(0, -ext.length - 1)}.preview.${PREVIEW_EXT[codec]}`;
+}
+
 /** The object a version plays from (ADR 0021): an AIFF's FLAC copy, else the original upload. */
 export function playbackObjectKey(v: { object_key: string; playback_object_key?: string | null }): string {
   return v.playback_object_key ?? v.object_key;
