@@ -134,7 +134,8 @@ begin
   insert into public.delivery_items (delivery_id, project_id, position, kind, track_id, version_id, track_title,
     version_number, version_name, file_name, size_bytes, sha256,
     approved_version_id, approved_version_number, approved_file_name, approved_sha256)
-  select new_id, p_project_id, t.position, 'version', t.id, v.id, t.title,
+  -- Numbered afresh: tracks.position can tie (it isn't unique), delivery_items.position can't.
+  select new_id, p_project_id, (row_number() over (order by t.position, t.created_at, t.id))::int, 'version', t.id, v.id, t.title,
          v.version_number, v.name, v.original_filename, v.size_bytes, v.sha256,
          a.id, a.version_number, a.original_filename, a.sha256
   from jsonb_array_elements(p_versions) e
@@ -156,7 +157,7 @@ $$;
 revoke all on function public.release_delivery(uuid, text, jsonb) from public, anon;
 grant execute on function public.release_delivery(uuid, text, jsonb) to authenticated;
 comment on function public.release_delivery(uuid, text, jsonb) is
-  'API: a member releases the project''s files: one version per track with a mix (exactly those tracks), Free download or Require payment. Replaces the active delivery; copies names, sizes and hashes of the delivered and approved versions. #103, ADR 0025. See docs/database.md.';
+  'API: a member releases the project''s files: one version per track with a mix (exactly those tracks), Free download or Require payment. Replaces the active delivery; numbers items in track order; copies names, sizes and hashes of the delivered and approved versions. #103, ADR 0025. See docs/database.md.';
 
 -- Withdraw: ends the active delivery. Downloaded files can't be recalled; the record keeps both events.
 create function public.withdraw_delivery(p_delivery_id uuid)

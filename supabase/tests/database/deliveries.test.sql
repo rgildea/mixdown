@@ -6,7 +6,7 @@
 -- its own track and gives "current" back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(39);
+select plan(42);
 
 -- Alice (engineer, owns the project), Bob (engineer, another studio), Carol (anonymous guest with the project's link).
 select public.invite_user('alice@example.test'), public.invite_user('bob@example.test');
@@ -41,6 +41,10 @@ begin
   execute format('select exists (select 1 from public.%I where id = $1)', tbl) into found using rid;
   return found;
 end;
+$$;
+create function pg_temp.active_id() returns uuid language sql security definer as $$
+  select id from public.deliveries
+  where project_id = '5d000000-0000-0000-0000-00000000000a' and withdrawn_at is null and replaced_by is null;
 $$;
 create function pg_temp.active_count() returns int language sql security definer as $$
   select count(*)::int from public.deliveries
@@ -117,11 +121,16 @@ select throws_ok($$ select public.release_delivery('5d000000-0000-0000-0000-0000
   '42501', null, 'another studio cannot release');
 select is(pg_temp.active_count(), 0, '…and nothing was released');
 
+-- Tracks can share a position (it isn't unique); the delivery numbers its items afresh.
+reset role;
+update public.tracks set position = 0 where project_id = '5d000000-0000-0000-0000-00000000000a';
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 select lives_ok($$ select public.release_delivery('5d000000-0000-0000-0000-00000000000a', 'free',
   '[{"track_id":"5d000000-0000-0000-0000-0000000000a1","version_id":"7d000000-0000-0000-0000-0000000000a2"},
     {"track_id":"5d000000-0000-0000-0000-0000000000a2","version_id":"7d000000-0000-0000-0000-0000000000b1"}]') $$,
   'a member releases the render of A and v1 of B, free');
+select is((select array_agg(position order by position) from public.delivery_items), array[1, 2],
+  '…its items numbered 1 and 2 although both tracks sit at the same position');
 select results_eq(
   $$ select track_title, version_number, file_name, sha256, approved_version_number, approved_file_name, approved_sha256
      from public.delivery_items order by position $$,
@@ -159,9 +168,16 @@ select lives_ok($$ select public.release_delivery('5d000000-0000-0000-0000-00000
   'releasing again (Require payment) works');
 select is(pg_temp.active_count(), 1, '…leaving one active delivery');
 select is((select count(*)::int from public.deliveries where replaced_by is not null), 1, '…the first marked replaced by it');
+-- The target id is read past RLS and kept (a guest or another studio can't see it, but could have it from elsewhere),
+-- so each attempt below hits the same delivery whatever the other did.
+select set_config('test.target', pg_temp.active_id()::text, true);
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
-select throws_ok($$ select public.withdraw_delivery((select id from public.deliveries limit 1)) $$, '42501', null,
-  'a guest cannot withdraw');
+select throws_ok(format('select public.withdraw_delivery(%L)', current_setting('test.target')), '42501', null,
+  'a guest cannot withdraw the active delivery, even knowing its id');
+select pg_temp.login_as('b2222222-2222-2222-2222-222222222222');
+select throws_ok(format('select public.withdraw_delivery(%L)', current_setting('test.target')), '42501', null,
+  'another studio cannot withdraw it either');
+select is(pg_temp.active_count(), 1, '…and it is still active');
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 select throws_ok($$ select public.withdraw_delivery((select id from public.deliveries where replaced_by is not null)) $$,
   '22023', null, 'a replaced delivery cannot be withdrawn');
