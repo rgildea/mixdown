@@ -8,9 +8,9 @@ Measured 2026-12-05. No app code was changed.
 
 **The short version.** RG's worry was two things: the browser's work makes uploads slow, and we can't see or control
 it. The measurements don't support the first. On RG's Mac and on his iPhone the browser's work is about 0.6 s for a
-WAV and 5 to 6 s for an AIFF, with no freeze over 31 ms; an upload takes far longer than that. They do support the
-second: the #455 AAC encode that takes 0.9 s on the Mac fails outright on the iPhone, Firefox and desktop Linux can't
-encode AAC at all, and a slowed main thread stutters. So the recommendation below rests on sameness and reliability,
+WAV and 5 to 6 s for an AIFF, with no freeze over 44 ms; an upload takes far longer than that. They do support the
+second: the #455 preview that takes 0.9 s on the Mac fails on the iPhone (a bug in one step on Apple's engine,
+found only by running it there), Firefox and desktop Linux can't encode AAC at all, and a slowed main thread stutters. So the recommendation below rests on sameness and reliability,
 not on speed, and "stay in the browser" is a real option whose cost is chasing encoder differences per browser.
 
 ## The questions, and what I recommend
@@ -19,13 +19,14 @@ not on speed, and "stay in the browser" is a real option whose cost is chasing e
 Not because they are slow: the AAC encode is 1 s on RG's Mac, and the FLAC copy about 5 s on both his Mac and his
 iPhone. Because they are the part that differs by browser. Firefox and desktop Linux have no AAC encoder, so #455
 needs a second encoder (WASM MP3) and clients get a different file depending on where the engineer uploaded; on RG's
-iPhone the AAC encode failed with an error, cause not yet known. They are also the reason for "keep this tab open",
+iPhone the preview failed in the step that measures the encoder's delay (Apple's decoder rejects the test burst;
+probably fixable, not yet fixed). They are also the reason for "keep this tab open",
 and the AIFF copy is the one step that holds an upload back before it starts. On a server one ffmpeg makes the same
 file for every upload, the upload starts at once, and the engineer can leave. Preview copy first (#455 resumes on
 this), the AIFF copy second.
 
 **The other option, staying in the browser,** costs $0 and nothing new to run. It means #455 as built plus: find and
-fix the iPhone failure, ship and maintain the MP3 fallback, keep "keep this tab open", and accept that the next
+fix the iPhone failure (below), ship and maintain the MP3 fallback, keep "keep this tab open", and accept that the next
 browser difference shows up as a client not getting a version. Speed is not an argument against it.
 
 **2. Where should the server job run? In the Vercel app we already have, as a second worker beside the email one.**
@@ -124,18 +125,18 @@ What this says:
 
 ### On RG's devices
 2026-12-05. **Mac:** 14 cores, 32 GB, Chrome 156 engine inside the Claude desktop app. **iPhone:** iOS 27.2, Chrome
-(which runs on Apple's WebKit engine there). The AIFF is the same 99.9 MB file on both.
+(which runs on Apple's WebKit engine there) and then Safari. The AIFF is the same 99.9 MB file everywhere.
 
-| Step | Mac, 53.5 MB WAV | Mac, AIFF | iPhone, AIFF |
-|---|---|---|---|
-| Hash, our JS hasher, main thread | 0.27 s (198 MB/s) | 0.52 s (192 MB/s) | 0.61 s (164 MB/s) |
-| Scan | 0.36 s | 0.96 s | 1.07 s |
-| AIFF only: FLAC copy in a Worker (67.4 MB out) | | **5.33 s** | **5.40 s** |
-| As the app runs them: upload can start after | 0.57 s | **5.42 s** | **6.42 s** |
-| Everything done | 0.62 s | 5.42 s | 6.42 s |
-| Worst freeze of the page | 24 ms | 25 ms | 31 ms |
-| #455 preview: decode | 0.07 s | 0.37 s (from the FLAC copy) | 1.00 s |
-| #455 preview: AAC encode in a Worker | 1.02 s (4.6 MB out) | 0.90 s (4.1 MB out) | **failed with an error** |
+| Step | Mac, 53.5 MB WAV | Mac, AIFF | iPhone Chrome, AIFF | iPhone Safari, AIFF |
+|---|---|---|---|---|
+| Hash, our JS hasher, main thread | 0.27 s (198 MB/s) | 0.52 s (192 MB/s) | 0.61 s (164 MB/s) | 0.61 s |
+| Scan | 0.36 s | 0.96 s | 1.07 s | 0.97 s |
+| AIFF only: FLAC copy in a Worker (67.4 MB out) | | **5.33 s** | **5.40 s** | **5.89 s** |
+| As the app runs them: upload can start after | 0.57 s | **5.42 s** | **6.42 s** | **6.94 s** |
+| Everything done | 0.62 s | 5.42 s | 6.42 s | 6.94 s |
+| Worst freeze of the page | 24 ms | 25 ms | 31 ms | 44 ms |
+| #455 preview: decode | 0.07 s | 0.37 s (from the FLAC copy) | 1.00 s | 1.02 s |
+| #455 preview: AAC encode in a Worker | 1.02 s (4.6 MB out) | 0.90 s (4.1 MB out) | **failed** | **failed** |
 
 - **The browser's work is small on both devices.** Hash, scan and (on the Mac) the AAC encode are each about a second
   or less. A server would not make a WAV upload feel faster: whatever is slow there is the network.
@@ -143,9 +144,12 @@ What this says:
   runs at about 18 MB/s, the same as the Mac. I had predicted "several times slower" and was wrong.
 - **The AIFF's FLAC copy is the one real wait:** 5.3 to 5.4 s before the upload can start, on either device. The
   encoder is single-threaded WebAssembly, so more cores don't help.
-- **The #455 AAC encode failed on the iPhone.** The decode worked; the encoder (or the check that it lines up with
-  the original) threw. The cause isn't known: the bench now reports the browser's error text and what it says it
-  supports, and a run in Safari itself would say whether it's a limit of iPhones or a bug in #455's code.
+- **The #455 preview failed on the iPhone, in both browsers, and it's our code path, not the phone.** Safari reports
+  AAC encoding as supported (constant and variable bit rate). The error is `EncodingError: InternalAudioDecoderCocoa
+  decoding failed`, 0.02 s in: the step where #455 encodes a short test burst and decodes it back to measure the
+  encoder's delay (`aacPriming` in `preview-copy.worker.ts`). Apple's decoder rejects what it's handed there. Probably
+  fixable (how the encoder's config reaches the decoder, or measuring the delay another way); not fixed or proven
+  here. #455 had never been run on an iPhone.
 - A first attempt at the AIFF on the Mac showed 17.85 s in "file info". That was the Mac fetching the file from a
   network drive, not our reader; the bench now times the first read of a file on its own line.
 
@@ -184,7 +188,7 @@ CPU-seconds, 2 GB held for about 15 s) for a five-minute file.
 - Supabase Edge Functions are not on the list: they can't run a native ffmpeg.
 
 ## What isn't measured
-- **Why the AAC encode fails on RG's iPhone**, and whether Safari itself behaves like Chrome there.
+- **Whether the iPhone failure in #455 is fixable**, and how long the AAC encode takes there once it is.
 - **Machines weaker than RG's.** A 14-core Mac and a recent iPhone are the good case. The slowed-main-thread rows
   above are the only evidence for an old laptop or a budget Android phone, and they don't slow Workers. The
   [bench page](https://claude.ai/artifact/KcudLhDyWxLh5FwvDXPwYL) runs on any device if one turns up.
