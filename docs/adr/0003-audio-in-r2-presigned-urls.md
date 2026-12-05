@@ -1,6 +1,6 @@
 # 0003. Audio in Cloudflare R2 via presigned URLs; ownership checked in Supabase
 
-- Status: Accepted
+- Status: Accepted (resumable multipart uploads amendment for #21 Proposed 2026-12-05)
 - Date: 2026-11-19
 - Decided by: Ryan (reviewed; replaces an AI-drafted Supabase Storage + TUS design)
 
@@ -25,7 +25,7 @@ Upload:
    `next_version_number` counter, so a deleted number is never reused, ADR 0016) and puts it
    in the key, and returns a **presigned PUT URL** (15 min) with
    `Content-Type` and `Content-Length` signed in (`signableHeaders`), so storage rejects anything else.
-3. Browser uploads with a **single PUT via XHR** (for `upload.onprogress`), and shows a progress bar.
+3. Browser uploads with a **single PUT via XHR** (multipart parts once the resumable uploads amendment below is accepted) (for `upload.onprogress`), and shows a progress bar.
 4. Server Action `finishUpload({ songId, key, filename, size })`: accepts only a key this song could
    have been issued (its prefix, and a number no higher than the song's next), `HeadObject` to confirm the
    object exists with the expected size and type, then inserts `mix_versions` with the key's number.
@@ -77,18 +77,106 @@ Details:
   `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`. Only read
   in `src/lib/r2.ts`, which imports `server-only`.
 
+### Resumable multipart uploads (amendment, Sprint 12: #21, Proposed 2026-12-05)
+Ryan made resumable uploads a must (spike #357, 2026-12-03): ADR 0025's extra files go up to 2 GB each (#358), and
+audio gets it too. Today a dropped connection restarts a single PUT from zero. R2's limits (read 2026-12-05): up to
+5 GiB in one PUT; multipart parts of 5 MiB to 5 GiB, all the same size except the last, up to 10,000 parts; an
+incomplete multipart upload is aborted 7 days after it starts by every bucket's default lifecycle rule.
+
+**Decision (proposed): every upload is multipart; storage checks every part; the browser remembers what it started,
+storage says what arrived.**
+
+- **One path.** Every object the browser uploads goes multipart: an audio file, an AIFF's FLAC copy (ADR 0021), the
+  preview copy (#455) and the extra files (#358). No single-PUT branch to keep alive beside it; a small MP3 is one part.
+- **Parts:** a fixed **16 MiB** (`UPLOAD_PART_BYTES`), the last one smaller; up to **3 parts in flight** per file
+  (`MAX_PARTS_AT_ONCE`), inside the queue's 3 uploads at once (#338). 16 MiB × 10,000 parts is 156 GiB, so storage
+  never sets the limit; ours do and are unchanged: **500 MB** for audio (`MAX_UPLOAD_BYTES`: the browser's analysis
+  and copies set it, not storage) and **2 GB** per extra file (ADR 0025). A drop loses at most the parts in flight.
+- **Flow** (the create → upload → finish shape stays; each Server Action authorizes itself as today):
+  1. `startUpload({ trackId, filename, size, sha256 })` (was `createUploadUrl`): the same checks (own workspace, type,
+     size, claims the next version number in the key), then `CreateMultipartUpload` for the key with its canonical
+     Content-Type and SHA-256 part checksums. Returns `{ key, uploadId, partBytes }`; an AIFF gets a second upload for
+     its copy, as today.
+  2. `signParts({ key, uploadId, parts: [{ number, size, sha256 }] })`: the browser hashes each part just before
+     sending it and asks for a few URLs at a time. The server accepts only a key in a track folder of the caller's own
+     workspace (the rule `finishUpload` already applies), a part size of `partBytes` or less and a part number within
+     the 500 MB or 2 GB limit, and signs each `UploadPart` for 15 minutes with **Content-Length and
+     `x-amz-checksum-sha256` signed in** (`signableHeaders`, as #170 does for the PUT). An `uploadId` that isn't this
+     key's fails at storage (`NoSuchUpload`).
+  3. The browser PUTs each part with XHR (progress, as today) and retries a failed part 3 times with backoff; then the
+     row shows the upload as paused, and it continues on the `online` event or when asked.
+  4. `finishUpload({ ..., uploadId })`: reads the parts from storage itself (`ListParts`, never the browser's list),
+     checks their sizes add up to the declared size, sends `CompleteMultipartUpload` with those parts and their
+     checksums, then HEADs the object and inserts the version as today. A retried finish whose upload already
+     completed (`NoSuchUpload`, object present at the right size) carries on as today's retried finish.
+  5. **Lost number race:** when another upload took the claimed number meanwhile, the finish copies the object to the
+     next number's key inside R2 (`CopyObject`, nothing re-sent from the browser) and deletes the first, instead of
+     today's "Try again uploads it again", which would mean re-sending up to 2 GB.
+- **Integrity (#170).** Storage checks every part against the SHA-256 signed into its URL, so a part URL can only
+  write those exact bytes, and a part damaged on the way is refused. R2 has **no full-object SHA-256 for multipart**
+  (its SHA-256 is composite, a hash of the part hashes; only CRC-64/NVME is full-object), so storage can no longer
+  check the whole file's SHA-256. `versions.sha256` (and the delivery's copy, ADR 0025) becomes the whole-file
+  SHA-256 the browser computed before the upload, as it already does, bound to bytes storage checked part by part.
+  **Option for Ryan:** (A, recommended) that, $0; (B) a Cloudflare Worker re-reads each finished object inside R2,
+  hashes it and the finish stores storage's own hash, at Workers Paid's **$5/month minimum** (the free plan's 10 ms of
+  CPU can't hash a 500 MB file) and a second deployable outside Vercel. A is enough because the hash guards against
+  damage and swapped files, which the part hashes already catch; only the uploading studio's own browser could state
+  a wrong whole-file hash, for its own file.
+- **Resume: how an upload finds its parts.** A `File` doesn't survive a reload, so after one the engineer drops or
+  picks the same file again on the track. **Option for Ryan:**
+  - **A (recommended): a record in the browser.** `localStorage` keeps each started upload: `{ key, uploadId,
+    trackId, name, size, lastModified, sha256, partBytes, startedAt }`. Every tab of the same browser sees it, so a
+    resume works from another tab. A file picked on that track matches by name, size and modified time, then by its
+    SHA-256 (which the upload computes anyway). `uploadedParts({ key, uploadId })` (server, same ownership check,
+    `ListParts`) returns the parts storage holds with their sizes and checksums; the browser re-hashes those slices of
+    the file, skips the parts that match and sends the rest. A record older than 7 days is dropped (storage has
+    aborted it). Two tabs sending the same part do no harm: a part number written twice keeps the last copy. $0, no
+    migration. Another browser or computer starts over.
+  - **B: a `pending_uploads` table** (workspace, track, key, upload id, size, SHA-256, part size, who, when; members
+    read it through RLS; deleted at finish or cancel). Every member, on any device, sees "upload stopped" on the
+    track and can resume with the same file. Costs a migration, pgTAP tests and a scheduled sweep for rows whose
+    upload R2 aborted after 7 days. Worth it only if engineers move one file between computers mid-upload; the file
+    normally lives on one.
+  Without a reload, Resume needs no re-pick: the page still holds the file and asks storage which parts it has.
+- **Cleanup.** Cancel, Cancel all, Remove track and Delete track send `AbortMultipartUpload` (a free operation) for
+  the uploads they stop; deleting a track also lists the multipart uploads under its prefix
+  (`ListMultipartUploads`) and aborts them, beside `deleteTrackObjects`. Everything else is the bucket's
+  **default lifecycle rule: abort 7 days after the start**, which is also the resume window. No job of ours. The rule
+  goes in `infra/r2-lifecycle.json` beside `r2-cors.json`, so the bucket's setup stays in code (one `wrangler r2
+  bucket lifecycle set` by Ryan, like the CORS file). A completed object whose finish never ran stays the orphan
+  sweep's (#134), unchanged.
+- **CORS:** no change. `PUT`, the `content-type` and `x-amz-checksum-sha256` headers are allowed and `ETag` is
+  already exposed.
+- **First step of the build:** probe per-part SHA-256 checksums on RustFS (local) and on R2 from a preview. The R2
+  docs list SHA-256 as composite-only but don't list checksum headers on `UploadPart`; if R2 refuses them, a signed
+  `Content-MD5` per part (listed for `UploadPart`; `md5.ts` exists) gives the same per-part guarantee.
+- **Cost:** `CreateMultipartUpload`, `UploadPart`, `ListParts`, `CompleteMultipartUpload`, `ListMultipartUploads`
+  and `CopyObject` are Class A ($4.50 per million, 1 million free a month); `AbortMultipartUpload` is free. A 500 MB
+  WAV is 32 parts + 3 = 35 operations instead of 1; a 2 GB extra about 131. A thousand 500 MB uploads a month use
+  35,000, 3.5% of the free tier. Abandoned parts are stored for up to 7 days at $0.015 per GB-month (10 GB free):
+  10 GB abandoned for a week is about $0.04. **$0 a month at our scale** with both A options; option B of the
+  integrity question adds $5 a month.
+- **UI:** a paused upload, and the "drop the same file to resume" state on a track after a reload, change what the
+  engineer sees: #21 needs a mockup Ryan approves before it is built.
+
+Why not the others: tus or Uppy's companion server (bytes would pass through a server of ours, against this ADR);
+a single PUT up to 5 GiB (not resumable); keeping the `File` in IndexedDB so a reload needs no re-pick (copies up to
+2 GB into browser storage, with quotas and eviction that differ by browser).
+
 ## Alternatives considered
 - **Supabase Storage + TUS resumable uploads** (original draft): storage policies in SQL are
   elegant, but egress pricing and a 50 MB Free cap. Rejected in ADR 0002.
 - **S3 multipart with presigned parts:** resumable and parallel, about 3× the code. Revisit only if
   real uploads fail on large files or poor connections; the create → upload → finish flow stays the same.
+  (Revisited for #21: proposed in the resumable uploads amendment above.)
 - **Upload through a Next.js route:** blocked by the body limit, and doubles bandwidth.
 - **Public bucket with unguessable keys:** leaks unreleased music if a URL is forwarded.
 
 ## Consequences
 - A failed upload leaves a song with no version ("No mix uploaded"), which is fine. An upload whose
   `finishUpload` never runs leaves an orphaned object; cleanup goes on the Later list.
-- A dropped connection restarts the upload from zero (single PUT).
+- A dropped connection restarts the upload from zero (single PUT). With the resumable uploads amendment above, it
+  resumes from the parts storage already holds.
 - Week 2 client share pages reuse the same presigned-GET path after validating a share token.
 - Later list: a compressed streaming copy (AAC/MP3) for faster client playback; stored waveform peaks (Week 2 ADR).
 
@@ -108,3 +196,4 @@ Details:
 | 2026-11-30 | FLAC, AAC (ADTS) and M4A (AAC only; Apple Lossless refused) accepted, by extension, with canonical types `audio/flac`, `audio/aac`, `audio/mp4`; the `mime_type` check also allows `audio/aiff` for #305; the browser checks the content matches the extension when the file is picked (#24, PR #316). | Sprint 7: engineers export more than WAV and MP3; ADR 0021 plays these as uploaded. |
 | 2026-11-30 | AIFF (`.aiff`, `.aif`; AIFF-C uncompressed only) accepted as `audio/aiff` with a second object, its FLAC playback copy made in the browser: a second presigned PUT, one finish that checks both, playback signs the copy, a version delete removes both (#305). | ADR 0021: Chrome and Firefox can't play AIFF. PR (this one) |
 | 2026-11-29 | A re-signed URL loads on a second element that cross-fades in, instead of replacing the playing element's `src`; each version picked gets its own element (PR #309). | #159: re-signing or switching on one element left a gap of silence and a jump to 0:00. |
+| 2026-12-05 | Proposed: resumable multipart uploads (#21). Every upload goes multipart (16 MiB parts, up to 3 in flight); each part's SHA-256 signed into its URL and checked by storage; the whole-file SHA-256 becomes the browser's (R2 has no full-object SHA-256 for multipart); a resume finds its parts from a browser record plus storage's own ListParts after the same file is picked again; abandoned uploads aborted on Cancel and by R2's default 7-day lifecycle rule, kept in `infra/`; a lost version-number race copies inside R2 instead of uploading again; limits unchanged (500 MB audio, 2 GB extras per ADR 0025); two options for Ryan (who checks the whole-file hash, where the resume record lives). | Ryan made resumable uploads a must (spike #357, 2026-12-03): extras up to 2 GB (#358) and audio. #529. PR (this one). |
