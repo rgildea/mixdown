@@ -240,6 +240,42 @@ is open source and can run on Postgres elsewhere; Daemons are a plain Docker ima
 route plus a job table in Postgres. Vercel can also run a function from a container image that scales to zero; that
 is a second fallback for the gate if a static ffmpeg binary won't fit in the Next route. Not tried.
 
+### Other places to run it
+
+RG asked what else is out there (2026-12-05), Fly's Sprites included. Prices and limits read that day from each
+provider's own pages. Every one of these runs ffmpeg in a normal Linux container, so none is short of capability for a
+seven-second job; they differ in the fixed fee, whether they stop when idle, and how much new plumbing they add. All
+of them except the Vercel rows mean a second account, a container image, a second deploy and a second set of secrets
+and logs. "Per upload" uses the same job as above.
+
+**Pay per job, stops when idle**
+
+| Where | New fixed fee | Per upload | Room | Note |
+|---|---|---|---|---|
+| A function in the Vercel app | $0 | about $0.0003 | 2 vCPU, 4 GB, 800 s | nothing new to run |
+| **Google Cloud Run** | $0 | $0 for about the first 18,000 a month (180,000 vCPU-seconds free every month), then about $0.0003 | 8 vCPU, 32 GiB, 60 minutes a request | started by an HTTPS call, so `pg_cron` can poke it exactly as it pokes the email worker |
+| AWS Lambda | $0 | $0 for about the first 13,000 a month (400,000 GB-seconds free), then about $0.0005 | 10 GB; 15 minutes (the time limit is from memory, not re-read) | what Vercel's functions run on, bought direct: more room, an AWS account to manage |
+| Fly.io Machine, started per job | about $0.15/month (the stopped machine's disk) | about $0.00005 | sized as needed | priced in the first table |
+| Fly.io Sprite | $0 inside the free plan's $5 of usage a month | well under a tenth of a cent | a persistent Linux computer with a 100 GB disk | made for AI agents: set up by hand and kept on its own disk, not built from a file in the repo. It would work, but Fly's Machines are their product for this job |
+| Modal | $0 inside $30 of free credit a month | about $0.0001 | sized as needed | jobs are defined in Python; our repo is TypeScript |
+| Cloudflare Containers | **$5/month** | inside the plan (see above) | 4 vCPU, 12 GiB | the only one next to R2 |
+
+**Always on, billed whether or not anyone uploads**
+
+| Where | Monthly | Note |
+|---|---|---|
+| Vercel Daemon (beta) | about $8 for 1 GiB | same repo and deploy; production only |
+| Render background worker | $7 (0.5 CPU, 512 MB) or $25 (1 CPU, 2 GB) | no free tier for workers |
+| Railway | $5 plan, which includes $5 of usage; memory is about $10 per GB-month | always on from the Hobby plan up |
+| A small VPS | about $5 (ADR 0021's estimate, not re-priced) | a server to patch |
+
+**What it comes to.** An always-on worker is the wrong shape for a studio that uploads a few times a day: it bills
+for the idle hours. Among the pay-per-job hosts, Cloud Run is the strongest outside option: no fixed fee, a free
+allowance far above our volume, eight times the memory and four times the time of a Vercel function, and it is called
+the same way our email worker is. So the order is: the Vercel function first (nothing new to run); if the gate test
+fails, **Cloud Run**; Cloudflare only if being next to R2 turns out to matter, which the gate test's read speed will
+show.
+
 ## What isn't measured
 - **Whether the iPhone failure in #455 is fixable**, and how long the AAC encode takes there once it is.
 - **Machines weaker than RG's.** A 14-core Mac and a recent iPhone are the good case. The slowed-main-thread rows
