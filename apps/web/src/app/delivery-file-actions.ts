@@ -8,7 +8,7 @@ import { getSessionUser } from "@/lib/auth";
 import { isUuid } from "@/lib/comment-rules";
 import { isSha256Hex } from "@/lib/sha256";
 import { presignUpload, statObject } from "@/lib/r2";
-import { deleteObjects } from "@/lib/delivery-files";
+import { deleteObjects, sweepRemovedFiles } from "@/lib/delivery-files";
 import {
   checkDeliveryFile,
   DELIVERY_FILE_TOO_BIG,
@@ -165,6 +165,7 @@ export async function finishDeliveryFile(input: FileInput & { key: string }): Pr
     return fail("Couldn't save the upload. Try again.", true);
   }
   await deleteObjects([data?.replaced_key ?? null]);
+  await sweepRemovedFiles(project.id); // retries a cleanup that failed after a release or withdraw
   return { ok: true };
 }
 
@@ -173,13 +174,16 @@ export async function removeDeliveryFile(input: unknown): Promise<{ ok: true } |
   const { fileId } = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
   if (typeof fileId !== "string" || !isUuid(fileId)) return { ok: false, error: "Invalid request." };
   if (!(await getSessionUser())) return { ok: false, error: "Your session ended. Sign in again." };
-  const { data, error } = await (await createClient()).rpc("remove_delivery_file", { p_file_id: fileId });
+  const supabase = await createClient();
+  const { data: file } = await supabase.from("delivery_files").select("project_id").eq("id", fileId).maybeSingle();
+  const { data, error } = await supabase.rpc("remove_delivery_file", { p_file_id: fileId });
   if (error) {
     if (error.code === "42501") return { ok: false, error: "You can't remove this file." };
     console.error("removeDeliveryFile:", error.code, error.message);
     return { ok: false, error: "Couldn't remove the file. Try again." };
   }
   await deleteObjects([data]);
+  if (file) await sweepRemovedFiles(file.project_id); // retries a cleanup that failed after a release or withdraw
   refresh();
   return { ok: true };
 }

@@ -7,10 +7,13 @@
 --   inline: downloads are signed `Content-Disposition: attachment`, only through `download_delivery_item`.
 -- * Writes only through the definer functions below (no insert, update or delete grant): `add_delivery_file` after the
 --   server checked the stored object (ADR 0003: the database never points at a missing file), `remove_delivery_file`.
+--   The database can't see storage: a member calling add_delivery_file through the raw API is trusted for the size and
+--   hash, as a member's version insert already is. The caps hold for the app's flow; against a member, they're advisory.
 -- * Deletes: a file the active delivery lists can't be deleted (MX423, `before delete` trigger, as for versions). Remove
 --   (or a same-name upload) on such a file sets `removed_at` instead: it leaves the list and the next release, stays
 --   downloadable in the current delivery, and is deleted (row and object) once no active delivery lists it
---   (`take_removed_delivery_files`, called after a release, a withdraw, an add and a remove). RG, 2026-12-06.
+--   (`take_removed_delivery_files`, called after a release, a withdraw, an add and a remove, so a failed cleanup is
+--   retried the next time the list changes). RG, 2026-12-06.
 -- * Releases list every file in the list after the tracks (`delivery_items.kind` `file`, `delivery_file_id`), with the
 --   name, size and SHA-256 copied, so the record keeps them after a delete (`delivery_file_id` set null).
 

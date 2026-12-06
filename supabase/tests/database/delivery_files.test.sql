@@ -5,7 +5,7 @@
 -- delivery until it ends; clients download a file item through download_delivery_item.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(33);
+select plan(38);
 
 -- Alice (engineer, owns the project), Bob (engineer, another studio), Carol (anonymous guest with the project's link).
 select public.invite_user('alice@example.test'), public.invite_user('bob@example.test');
@@ -100,7 +100,17 @@ select pg_temp.login_as('b2222222-2222-2222-2222-222222222222');
 select throws_ok(format('select public.remove_delivery_file(%L)', current_setting('test.pdf')), '42501', null,
   'another studio cannot remove a delivery file');
 select is((select count(*)::int from public.delivery_files), 0, 'another studio reads no delivery files');
+select throws_ok($$ select public.take_removed_delivery_files('5e000000-0000-0000-0000-00000000000a') $$, '42501', null,
+  'another studio cannot take removed files');
+-- The guest holds a grant on the project: unreleased files stay hidden from them, and they change nothing.
+select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
+select is((select count(*)::int from public.delivery_files), 0, 'a guest with the project link reads no delivery files');
+select throws_ok(format('select public.remove_delivery_file(%L)', current_setting('test.pdf')), '42501', null,
+  'a guest cannot remove a delivery file');
+select throws_ok($$ select public.take_removed_delivery_files('5e000000-0000-0000-0000-00000000000a') $$, '42501', null,
+  'a guest cannot take removed files');
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
+select ok((pg_temp.file(current_setting('test.pdf')::uuid)).id is not null, 'after the guest, the file is still there');
 select ok(public.remove_delivery_file(current_setting('test.pdf')::uuid) is not null,
   'removing an unreleased file returns its key to delete');
 select ok(pg_temp.file(current_setting('test.pdf')::uuid) is null, 'and the row is gone');
