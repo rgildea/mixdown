@@ -8,7 +8,8 @@ import { sortTracks, trackNumber } from "@/lib/project-rules";
 import { getReviewStatus } from "@/lib/reviews";
 import { shortHash } from "@/lib/review-rules";
 import { defaultDeliveryVersion, newerThanDelivered } from "@/lib/delivery-rules";
-import { formatBytes } from "@/lib/upload-rules";
+import { formatSize } from "@/lib/delivery-file-rules";
+import { FileIcon } from "@/components/file-icon";
 import { ButtonLink, Tag } from "@/components/ui";
 import { LocalDate } from "@/components/local-date";
 import { ReleaseForm, type ReleaseTrack } from "./release-form";
@@ -21,8 +22,8 @@ export const metadata: Metadata = { title: "Release files" };
 // Release files (or ● Delivered) in the project header. Without an active delivery it's the release form; with one, the
 // delivery (Withdraw…, Release again…), and `?again` shows the form to release again. Studio members only, scoped to the
 // user's own workspace like the project page; release_delivery decides who may release either way.
-// Require payment is disabled on an Open project (#427; release_delivery refuses it too). Not here yet: extra files
-// (#358), marking a delivery paid (#94), the download log (#360).
+// Require payment is disabled on an Open project (#427; release_delivery refuses it too). Extra files (#358) are on the
+// form and in the delivery, after the tracks. Not here yet: marking a delivery paid (#94), the download log (#360).
 export default async function DeliveryPage({ params, searchParams }: PageProps<"/projects/[id]/delivery">) {
   const { id } = await params;
   const { again } = await searchParams;
@@ -43,19 +44,28 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
 
   const tracks = sortTracks(project.tracks);
   const clientName = project.project_studio_notes[0]?.client_name ?? null;
-  const [status, active] = await Promise.all([
+  const [status, active, extras] = await Promise.all([
     getReviewStatus(project.id),
     supabase
       .from("deliveries")
       .select(
-        "id, payment, released_at, delivery_items (position, track_id, track_title, version_number, file_name, size_bytes, sha256, approved_version_number)",
+        "id, payment, released_at, delivery_items (position, kind, track_id, track_title, version_number, file_name, size_bytes, sha256, approved_version_number)",
       )
       .eq("project_id", project.id)
       .is("withdrawn_at", null)
       .is("replaced_by", null)
       .maybeSingle(),
+    supabase
+      .from("delivery_files")
+      .select("id, file_name, size_bytes, sha256")
+      .eq("project_id", project.id)
+      .is("removed_at", null)
+      .order("created_at")
+      .order("file_name"),
   ]);
   if (active.error) throw active.error;
+  if (extras.error) throw extras.error;
+  const files = extras.data.map((f) => ({ id: f.id, name: f.file_name, size: f.size_bytes, sha256: f.sha256 }));
   const delivery = active.data;
   const statusOf = new Map(status.map((r) => [r.track_id, r]));
   const back = (
@@ -66,12 +76,16 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
   const forClient = [project.artist, clientName && `for ${clientName}`].filter(Boolean).join(" · ");
 
   if (delivery && again === undefined) {
-    const items = [...delivery.delivery_items].sort((a, b) => a.position - b.position);
-    const total = items.reduce((n, i) => n + i.size_bytes, 0);
+    const all = [...delivery.delivery_items].sort((a, b) => a.position - b.position);
+    const total = all.reduce((n, i) => n + i.size_bytes, 0);
+    // Tracks, then the extra files (#358).
+    const items = all.filter((i) => i.kind === "version");
+    const extras = all.filter((i) => i.kind === "file");
     // A track with a newer version than the one delivered: release again to send it.
     const newer = items.flatMap((i) => {
       const t = tracks.find((x) => x.id === i.track_id);
       const newest = t?.versions.reduce<{ version_number: number } | null>((a, b) => (a && a.version_number > b.version_number ? a : b), null);
+      if (i.version_number === null || i.track_title === null) return [];
       const n = newerThanDelivered({ versionNumber: i.version_number, approvedVersion: i.approved_version_number }, newest ?? null);
       return n === null ? [] : [{ title: i.track_title, newer: n, delivered: i.version_number }];
     });
@@ -88,7 +102,8 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
             <span>
               <LocalDate iso={delivery.released_at} format="dayTime" /> ·{" "}
               {delivery.payment === "free" ? "Free download" : "Require payment, not paid yet"} · {items.length}{" "}
-              {items.length === 1 ? "track" : "tracks"}, {formatBytes(total)}
+              {items.length === 1 ? "track" : "tracks"}
+              {extras.length > 0 && ` and ${extras.length} extra ${extras.length === 1 ? "file" : "files"}`}, {formatSize(total)}
             </span>
           </p>
           {newer.map((n) => (
@@ -109,6 +124,20 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
                       : i.approved_version_number !== i.version_number && ` · stands for approved v${i.approved_version_number}`}
                   </span>
                 </span>
+                <span className="shrink-0 font-mono text-xs text-subtle max-sm:hidden" title={i.sha256 ?? undefined}>
+                  {i.sha256 ? `sha ${shortHash(i.sha256)}` : "no hash"}
+                </span>
+              </li>
+            ))}
+            {extras.map((i) => (
+              <li key={i.position} className="flex items-center gap-4 border-t border-line py-3" data-testid="delivered-extra">
+                <span className="flex w-6 shrink-0 text-subtle">
+                  <FileIcon />
+                </span>
+                <span className="min-w-0 flex-1 truncate font-mono text-sm" title={i.file_name}>
+                  {i.file_name}
+                </span>
+                <span className="shrink-0 font-mono text-xs text-subtle">{formatSize(i.size_bytes)}</span>
                 <span className="shrink-0 font-mono text-xs text-subtle max-sm:hidden" title={i.sha256 ?? undefined}>
                   {i.sha256 ? `sha ${shortHash(i.sha256)}` : "no hash"}
                 </span>
@@ -178,6 +207,7 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
           replaces={delivery !== null}
           cancelHref={delivery ? `/projects/${project.id}/delivery` : `/projects/${project.id}`}
           access={isClientAccess(project.client_access) ? project.client_access : "listen"}
+          files={files}
         />
       )}
     </main>

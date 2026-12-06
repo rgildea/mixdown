@@ -60,13 +60,16 @@ const bucket = () => required("R2_BUCKET");
  * the PUT (412) if an object is already at the key, and a PUT that leaves the header out fails its signature. It is
  * listed in `signableHeaders` on purpose (SDK 3.x signs it from the command today; the list keeps that from resting on
  * a default), and the E2E test "a re-signed PUT sent without If-None-Match fails its signature" proves it.
+ *
+ * `expiresIn`: 15 minutes for audio; 60 for an extra delivery file (#358, up to 2 GB: ~30 min on a slow connection; storage
+ * checks the expiry when the request starts, ADR 0003).
  */
 export async function presignUpload(
   key: string,
   contentType: string,
   size: number,
   sha256Hex: string,
-  { ifNoneMatch = false }: { ifNoneMatch?: boolean } = {},
+  { ifNoneMatch = false, expiresIn = 15 * 60 }: { ifNoneMatch?: boolean; expiresIn?: number } = {},
 ) {
   const checksum = sha256HexToBase64(sha256Hex);
   const url = await getSignedUrl(
@@ -80,7 +83,7 @@ export async function presignUpload(
       ...(ifNoneMatch ? { IfNoneMatch: "*" } : {}),
     }),
     {
-      expiresIn: 15 * 60,
+      expiresIn,
       signableHeaders: new Set(["content-type", "content-length", "x-amz-checksum-sha256", ...(ifNoneMatch ? ["if-none-match"] : [])]),
       unhoistableHeaders: new Set(["x-amz-checksum-sha256"]),
     },
@@ -128,6 +131,28 @@ export async function presignDownload(key: string, contentDisposition: string): 
 export async function deleteTrackObjects(prefix: string): Promise<number> {
   // A prefix must name one track's folder: never the bucket root or a whole workspace.
   if (!/^[0-9a-f-]{36}\/[0-9a-f-]{36}\/$/i.test(prefix)) throw new Error(`Refusing to delete under prefix ${prefix}`);
+  return deleteUnder(prefix);
+}
+
+/**
+ * Deletes a project's extra delivery files (#358): everything under `{workspace_id}/{project_id}/files/`. Only call it
+ * with the prefix of a project the caller just deleted through RLS.
+ */
+export async function deleteDeliveryFileObjects(prefix: string): Promise<number> {
+  if (!/^[0-9a-f-]{36}\/[0-9a-f-]{36}\/files\/$/i.test(prefix)) throw new Error(`Refusing to delete under prefix ${prefix}`);
+  return deleteUnder(prefix);
+}
+
+/**
+ * Deletes one extra delivery file's object (#358). Only call it with a key the database just handed back
+ * (`remove_delivery_file`, `add_delivery_file`'s replaced key, `take_removed_delivery_files`), or one no row holds.
+ */
+export async function deleteDeliveryFileObject(key: string): Promise<void> {
+  if (!/^[0-9a-f-]{36}\/[0-9a-f-]{36}\/files\/[0-9a-f-]{36}$/i.test(key)) throw new Error(`Refusing to delete ${key}`);
+  await s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }));
+}
+
+async function deleteUnder(prefix: string): Promise<number> {
   let deleted = 0;
   let token: string | undefined;
   do {

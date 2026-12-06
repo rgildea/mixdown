@@ -4,7 +4,8 @@ import { DELIVERED_DELETE, DELIVERED_DELETE_MESSAGE } from "@/lib/delivery-rules
 import { refresh } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
-import { deleteTrackObjects } from "@/lib/r2";
+import { deleteDeliveryFileObjects, deleteTrackObjects } from "@/lib/r2";
+import { deliveryFilePrefix } from "@/lib/delivery-file-rules";
 import { isUuid } from "@/lib/comment-rules";
 import { deleteTrackOutcome, parseTrackIds, trackPrefix, type DeleteTrackResult } from "@/lib/track-delete-rules";
 import {
@@ -116,11 +117,13 @@ export async function deleteProject(input: unknown): Promise<DeleteProjectResult
 
   let r2: { ok: boolean } | null = null;
   if (row) {
-    const results = await Promise.allSettled(
-      (tracks ?? []).map((s) => deleteTrackObjects(trackPrefix({ workspace_id: row.workspace_id, id: s.id }))),
-    );
+    const results = await Promise.allSettled([
+      ...(tracks ?? []).map((s) => deleteTrackObjects(trackPrefix({ workspace_id: row.workspace_id, id: s.id }))),
+      // Its extra delivery files (#358): the rows went with the project.
+      deleteDeliveryFileObjects(deliveryFilePrefix(row)),
+    ]);
     const failed = results.filter((r) => r.status === "rejected");
-    if (failed.length) console.error("deleteProject: R2 cleanup failed for", failed.length, "track(s) of", row.id);
+    if (failed.length) console.error("deleteProject: R2 cleanup failed for", failed.length, "folder(s) of", row.id);
     r2 = { ok: failed.length === 0 };
   }
   return deleteProjectOutcome({ row, error: Boolean(error) }, r2);
