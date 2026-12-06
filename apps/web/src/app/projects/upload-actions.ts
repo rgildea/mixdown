@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentWorkspace } from "@/lib/workspace";
 import { checkUpload, MAX_COPY_BYTES, needsPlaybackCopy } from "@/lib/upload-rules";
 import { presignUpload, statObject } from "@/lib/r2";
-import { pokeAudioWorker } from "@/lib/audio-worker";
+import { pokeAudioWorker } from "@/lib/audio-worker-poke";
 import { checkWaveform } from "@/lib/waveform-rules";
 import { checkFileInfo } from "@/lib/file-info-rules";
 import { isSha256Hex } from "@/lib/sha256";

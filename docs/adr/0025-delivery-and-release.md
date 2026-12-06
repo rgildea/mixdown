@@ -52,7 +52,8 @@ Details:
   insert sets `first_shared_at` and a member's direct update of these columns is refused. This feeds the project stages of "whose turn" (#229:
   draft, in review, changes requested, approved, delivered).
 - **Client preview:** one per version, AAC-LC in MP4 at 192 kbit/s, for every upload. Made on the server by the audio
-  worker (ADR 0026, #455) from the original after it is saved; no MP3 fallback and no browser encoder. Columns
+  worker (ADR 0026, #455) from the original after it is saved; no MP3 fallback and no browser encoder. A version over
+  3 hours gets none, so on a Preview project clients don't get it (ADR 0026, point 8). Columns
   `preview_object_key`, `preview_size_bytes`, `preview_sha256` on `versions` (all or none; key in the version's own
   folder, `….preview.m4a`; set once, written only by the worker's key-gated `audio_finish_preview`). ffmpeg writes the
   encoder delay as an edit list, so the preview's timeline lines up with the original's and a switch at the same spot

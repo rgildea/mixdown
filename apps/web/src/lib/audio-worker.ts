@@ -8,13 +8,13 @@ import { createClient as createSupabase } from "@supabase/supabase-js";
 import { env } from "@/lib/env";
 import { deleteVersionObject, presignPlayback, putPreviewObject, statObject, storageIsLocal } from "@/lib/r2";
 import { encodePreview, protocolsFor } from "@/lib/ffmpeg";
-import { ENCODE_TIMEOUT_MS, failIsFinal, mayStartJob, parseClaim, workerPoke, type AudioClaim } from "@/lib/audio-job-rules";
+import { ENCODE_TIMEOUT_MS, failIsFinal, mayStartJob, parseClaim, type AudioClaim } from "@/lib/audio-job-rules";
 import type { Database } from "@/lib/database.types";
 
 // The audio worker (ADR 0026, #455): makes each version's client preview on the server. Postgres holds the queue
 // (private.audio_jobs) and decides what may be written; the worker functions do nothing without AUDIO_WORKER_KEY,
-// which only this module reads. It runs only in POST /api/audio/work (800 s, ffmpeg traced in), started two ways
-// (ADR 0026, point 6): finishUpload and Try again poke that route in after() (pokeAudioWorker), and pg_cron pokes it
+// which only this module and audio-worker-poke.ts (which sends it to the route) read. It runs only in POST /api/audio/work (800 s, ffmpeg traced in), started two ways
+// (ADR 0026, point 6): finishUpload and Try again poke that route in after() (audio-worker-poke.ts), and pg_cron pokes it
 // every minute on production (retries, and jobs whose run died).
 //
 // A job: sign a GET for the original → ffmpeg reads it from storage and writes the preview to /tmp → hash it → PUT it
@@ -180,43 +180,5 @@ export async function runAudioWorkLogged(from: string): Promise<void> {
     if (r.done || r.failed) console.log(`audio worker (${from}):`, r);
   } catch (e) {
     console.error(`audio worker (${from}):`, e);
-  }
-}
-
-/**
- * Starts the worker route for an upload or a Try again (ADR 0026, point 6), from after(): the request workerPoke
- * builds from the environment alone (never from the calling request, so the key can't be sent to an address the caller
- * names). The route answers 202 and encodes in its own function; this waits only for that answer. Never throws; a
- * poke that fails is left to pg_cron's on production, and to Try again elsewhere.
- */
-export async function pokeAudioWorker(from: "upload" | "retry"): Promise<void> {
-  const poke = workerPoke(
-    {
-      // Referenced literally: NEXT_PUBLIC_* is inlined at build time.
-      NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
-      VERCEL_ENV: process.env.VERCEL_ENV,
-      VERCEL_URL: process.env.VERCEL_URL,
-      VERCEL_PROJECT_PRODUCTION_URL: process.env.VERCEL_PROJECT_PRODUCTION_URL,
-      NODE_ENV: process.env.NODE_ENV,
-      AUDIO_WORKER_KEY: workerKey(),
-      VERCEL_AUTOMATION_BYPASS_SECRET: process.env.VERCEL_AUTOMATION_BYPASS_SECRET,
-    },
-    from,
-  );
-  if (!poke) {
-    console.error("audio worker: AUDIO_WORKER_KEY is not set");
-    return;
-  }
-  try {
-    const res = await fetch(poke.url, {
-      method: "POST",
-      headers: poke.headers,
-      cache: "no-store",
-      redirect: "manual",
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (res.status !== 202) console.error(`audio worker (${from}): poke answered ${res.status}`);
-  } catch (e) {
-    console.error(`audio worker (${from}): poke failed:`, e instanceof Error ? e.message : e);
   }
 }

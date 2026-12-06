@@ -7,7 +7,7 @@ import { getSessionUser } from "@/lib/auth";
 import { isUuid } from "@/lib/comment-rules";
 import { parseVersionName, parseVersionOrder, reorderVersionsOutcome } from "@/lib/version-rules";
 import { deleteVersionObject } from "@/lib/r2";
-import { pokeAudioWorker } from "@/lib/audio-worker";
+import { pokeAudioWorker } from "@/lib/audio-worker-poke";
 import { PREVIEW_TEXT } from "@/lib/audio-job-rules";
 import { deletableKeys, deleteVersionOutcome, type DeleteVersionResult } from "@/lib/version-delete-rules";
 

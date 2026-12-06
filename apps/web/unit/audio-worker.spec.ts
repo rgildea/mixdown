@@ -102,7 +102,7 @@ test.describe("the poke that starts the worker route (ADR 0026, point 6)", () =>
   });
   test("the key never goes to an address taken from the request", () => {
     // workerPoke takes no request at all; and the code that sends it reads no request header.
-    for (const file of ["src/lib/audio-worker.ts", "src/lib/audio-job-rules.ts"]) {
+    for (const file of ["src/lib/audio-worker-poke.ts", "src/lib/audio-job-rules.ts"]) {
       const src = readFileSync(path.join(__dirname, "..", file), "utf8");
       expect(src, file).not.toMatch(/from "next\/headers"|headers\(\)\.get|x-forwarded|\.get\("(origin|host)"\)/i);
     }

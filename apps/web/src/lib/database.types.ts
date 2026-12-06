@@ -59,14 +59,14 @@ isOneToOne: false
                   ]
                 },"delivery_downloads": {
                   Row: {
-                    "delivery_id": string,"downloaded_at": string,"id": string,"item_id": string,"project_id": string,"user_id": string
+                    "delivery_id": string,"display_name": string | null,"downloaded_at": string,"id": string,"item_id": string,"project_id": string,"user_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "delivery_id": string,"downloaded_at"?: string,"id"?: string,"item_id": string,"project_id": string,"user_id": string
+                    "delivery_id": string,"display_name"?: string | null,"downloaded_at"?: string,"id"?: string,"item_id": string,"project_id": string,"user_id"?: string | null
                   }
                   Update: {
-                    "delivery_id"?: string,"downloaded_at"?: string,"id"?: string,"item_id"?: string,"project_id"?: string,"user_id"?: string
+                    "delivery_id"?: string,"display_name"?: string | null,"downloaded_at"?: string,"id"?: string,"item_id"?: string,"project_id"?: string,"user_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -325,14 +325,14 @@ isOneToOne: false
                   ]
                 },"versions": {
                   Row: {
-                    "bit_rate_kbps": number | null,"channels": number | null,"created_at": string,"created_by": string,"delivers_for_version_id": string | null,"dr": number | null,"duration_ms": number | null,"id": string,"integrated_lufs": number | null,"loudness": (number)[] | null,"loudness_range_lu": number | null,"mime_type": string,"name": string,"object_key": string,"original_filename": string,"pcm_md5": string | null,"peaks": (number)[] | null,"playback_clipped_samples": number | null,"playback_kind": string | null,"playback_object_key": string | null,"playback_sha256": string | null,"playback_size_bytes": number | null,"position": number,"sample_peak_dbfs": number | null,"sample_rate": number | null,"sha256": string | null,"short_term_max_lufs": number | null,"size_bytes": number,"source_bits": number | null,"source_sample_format": string | null,"track_id": string,"true_peak_dbtp": number | null,"version_number": number
+                    "bit_rate_kbps": number | null,"channels": number | null,"created_at": string,"created_by": string,"delivers_for_version_id": string | null,"dr": number | null,"duration_ms": number | null,"id": string,"integrated_lufs": number | null,"loudness": (number)[] | null,"loudness_range_lu": number | null,"mime_type": string,"name": string,"object_key": string,"original_filename": string,"pcm_md5": string | null,"peaks": (number)[] | null,"playback_clipped_samples": number | null,"playback_kind": string | null,"playback_object_key": string | null,"playback_sha256": string | null,"playback_size_bytes": number | null,"position": number,"preview_object_key": string | null,"preview_sha256": string | null,"preview_size_bytes": number | null,"sample_peak_dbfs": number | null,"sample_rate": number | null,"sha256": string | null,"short_term_max_lufs": number | null,"size_bytes": number,"source_bits": number | null,"source_sample_format": string | null,"track_id": string,"true_peak_dbtp": number | null,"version_number": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "bit_rate_kbps"?: number | null,"channels"?: number | null,"created_at"?: string,"created_by"?: string,"delivers_for_version_id"?: string | null,"dr"?: number | null,"duration_ms"?: number | null,"id"?: string,"integrated_lufs"?: number | null,"loudness"?: (number)[] | null,"loudness_range_lu"?: number | null,"mime_type": string,"name"?: string,"object_key": string,"original_filename": string,"pcm_md5"?: string | null,"peaks"?: (number)[] | null,"playback_clipped_samples"?: number | null,"playback_kind"?: string | null,"playback_object_key"?: string | null,"playback_sha256"?: string | null,"playback_size_bytes"?: number | null,"position"?: number,"sample_peak_dbfs"?: number | null,"sample_rate"?: number | null,"sha256"?: string | null,"short_term_max_lufs"?: number | null,"size_bytes": number,"source_bits"?: number | null,"source_sample_format"?: string | null,"track_id": string,"true_peak_dbtp"?: number | null,"version_number"?: number
+                    "bit_rate_kbps"?: number | null,"channels"?: number | null,"created_at"?: string,"created_by"?: string,"delivers_for_version_id"?: string | null,"dr"?: number | null,"duration_ms"?: number | null,"id"?: string,"integrated_lufs"?: number | null,"loudness"?: (number)[] | null,"loudness_range_lu"?: number | null,"mime_type": string,"name"?: string,"object_key": string,"original_filename": string,"pcm_md5"?: string | null,"peaks"?: (number)[] | null,"playback_clipped_samples"?: number | null,"playback_kind"?: string | null,"playback_object_key"?: string | null,"playback_sha256"?: string | null,"playback_size_bytes"?: number | null,"position"?: number,"preview_object_key"?: string | null,"preview_sha256"?: string | null,"preview_size_bytes"?: number | null,"sample_peak_dbfs"?: number | null,"sample_rate"?: number | null,"sha256"?: string | null,"short_term_max_lufs"?: number | null,"size_bytes": number,"source_bits"?: number | null,"source_sample_format"?: string | null,"track_id": string,"true_peak_dbtp"?: number | null,"version_number"?: number
                   }
                   Update: {
-                    "bit_rate_kbps"?: number | null,"channels"?: number | null,"created_at"?: string,"created_by"?: string,"delivers_for_version_id"?: string | null,"dr"?: number | null,"duration_ms"?: number | null,"id"?: string,"integrated_lufs"?: number | null,"loudness"?: (number)[] | null,"loudness_range_lu"?: number | null,"mime_type"?: string,"name"?: string,"object_key"?: string,"original_filename"?: string,"pcm_md5"?: string | null,"peaks"?: (number)[] | null,"playback_clipped_samples"?: number | null,"playback_kind"?: string | null,"playback_object_key"?: string | null,"playback_sha256"?: string | null,"playback_size_bytes"?: number | null,"position"?: number,"sample_peak_dbfs"?: number | null,"sample_rate"?: number | null,"sha256"?: string | null,"short_term_max_lufs"?: number | null,"size_bytes"?: number,"source_bits"?: number | null,"source_sample_format"?: string | null,"track_id"?: string,"true_peak_dbtp"?: number | null,"version_number"?: number
+                    "bit_rate_kbps"?: number | null,"channels"?: number | null,"created_at"?: string,"created_by"?: string,"delivers_for_version_id"?: string | null,"dr"?: number | null,"duration_ms"?: number | null,"id"?: string,"integrated_lufs"?: number | null,"loudness"?: (number)[] | null,"loudness_range_lu"?: number | null,"mime_type"?: string,"name"?: string,"object_key"?: string,"original_filename"?: string,"pcm_md5"?: string | null,"peaks"?: (number)[] | null,"playback_clipped_samples"?: number | null,"playback_kind"?: string | null,"playback_object_key"?: string | null,"playback_sha256"?: string | null,"playback_size_bytes"?: number | null,"position"?: number,"preview_object_key"?: string | null,"preview_sha256"?: string | null,"preview_size_bytes"?: number | null,"sample_peak_dbfs"?: number | null,"sample_rate"?: number | null,"sha256"?: string | null,"short_term_max_lufs"?: number | null,"size_bytes"?: number,"source_bits"?: number | null,"source_sample_format"?: string | null,"track_id"?: string,"true_peak_dbtp"?: number | null,"version_number"?: number
                   }
                   Relationships: [
                     {
@@ -389,7 +389,16 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "client_delivery":
+            "audio_claim_job":
+{ Args: { "p_key": string }; Returns: Json
+                           },
+"audio_fail_job":
+{ Args: { "p_claim_id": string,"p_error": string,"p_final"?: boolean,"p_job_id": string,"p_key": string,"p_too_long"?: boolean }; Returns: undefined
+                           },
+"audio_finish_preview":
+{ Args: { "p_claim_id": string,"p_input_bytes"?: number,"p_job_id": string,"p_key": string,"p_sha256": string,"p_size": number }; Returns: string
+                           },
+"client_delivery":
 { Args: { "p_project_id": string }; Returns: {
               "delivery_id": string,"file_name": string,"is_approved_file": boolean,"item_id": string,"item_position": number,"kind": string,"released_at": string,"size_bytes": number,"state": string,"title": string,"withdrawn_at": string
             }[]
@@ -418,6 +427,9 @@ isOneToOne: false
       } },
 "delete_version":
 { Args: { "version_id": string }; Returns: Json
+                           },
+"delivery_item_for_version":
+{ Args: { "p_version_id": string }; Returns: string
                            },
 "download_delivery_item":
 { Args: { "p_item_id": string }; Returns: {
@@ -539,6 +551,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"retry_preview":
+{ Args: { "p_version_id": string }; Returns: undefined
+                           },
 "review_link_settings":
 { Args: { "p_project_id": string }; Returns: {
               "client_message": string,"client_message_from": string,"clients_can_comment": boolean
@@ -567,6 +582,11 @@ isOneToOne: false
 "version_email_status":
 { Args: { "p_project_id": string }; Returns: {
               "at_cap": boolean,"email": string
+            }[]
+                           },
+"version_preview_states":
+{ Args: { "p_version_ids": (string)[] }; Returns: {
+              "state": string,"version_id": string
             }[]
                            },
 "withdraw_approval":

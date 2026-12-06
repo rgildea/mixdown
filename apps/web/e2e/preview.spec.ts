@@ -152,6 +152,20 @@ test("a preview that gave up shows a retry, and Try again starts it again", asyn
   await expect(notice).toContainText("v1 · No client preview yet", { timeout: 15_000 });
 });
 
+test("a version over 3 hours says it has no preview and why, with no Try again", async ({ page }) => {
+  await signIn(page, DEV);
+  const { id: trackId, project_id: projectId } = await adminCreateTrack(DEV, `Preview too long ${Date.now()}`);
+  await adminAddVersion(DEV, trackId);
+  adminSql(
+    `update private.audio_jobs set attempts = 5, too_long = true, claimed_until = null, claim_id = null, next_attempt_at = null,
+     last_error = 'too long: over 3 hours' where version_id in (select id from public.versions where track_id = '${trackId}')`,
+  );
+  await page.goto(`/projects/${projectId}`);
+  const notice = page.getByTestId("preview-notice");
+  await expect(notice).toContainText("v1 · No client preview: longer than 3 hours");
+  await expect(notice.getByRole("button", { name: "Try again" })).toHaveCount(0);
+});
+
 test("the worker route refuses a missing or wrong key", async ({ request }) => {
   expect((await request.post("/api/audio/work")).status()).toBe(401);
   expect((await request.post("/api/audio/work", { headers: { "x-audio-worker-key": "wrong" } })).status()).toBe(401);
