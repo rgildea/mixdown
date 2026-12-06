@@ -205,7 +205,7 @@ $$;
 revoke all on function public.take_removed_delivery_files(uuid) from public, anon;
 grant execute on function public.take_removed_delivery_files(uuid) to authenticated;
 comment on function public.take_removed_delivery_files(uuid) is
-  'API: deletes the project''s removed extra files that no active delivery lists any more (after a release or a withdraw) and returns their object keys for the server to delete from storage. Members only. #358, ADR 0025. See docs/database.md.';
+  'API: deletes the project''s removed extra files that no active delivery lists any more (after a release, a withdraw, an add and a remove, so a failed cleanup is retried) and returns their object keys for the server to delete from storage. Members only. #358, ADR 0025. See docs/database.md.';
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Deletes refused while the active delivery lists the row: delivery files too.

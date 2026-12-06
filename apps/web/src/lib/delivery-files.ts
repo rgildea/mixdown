@@ -13,8 +13,8 @@ export async function deleteObjects(keys: readonly (string | null | undefined)[]
 }
 
 /**
- * The project's removed files that no active delivery lists any more (after a release or a withdraw): their rows go
- * (take_removed_delivery_files), then their objects. Never throws: what's left is retried after the next one.
+ * The project's removed files that no active delivery lists any more (after a release, a withdraw, an add and a
+ * remove, so a failed cleanup is retried): their rows go (take_removed_delivery_files), then their objects. Never throws: what's left is retried after the next one.
  */
 export async function sweepRemovedFiles(projectId: string) {
   const { data, error } = await (await createClient()).rpc("take_removed_delivery_files", { p_project_id: projectId });
