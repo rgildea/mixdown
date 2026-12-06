@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
-import { clientPage, wav, openShare, closeShare } from "./share";
+import { clientPage, wav, openShare, closeShare, createLinkIn } from "./share";
 import { newProject, projectMenu, TRACK_URL } from "./projects";
 import { adminAddVersion, adminCreateTrack, adminSql, captureAction, decodeSession, publicAuth, replayAction } from "./tamper";
 import { DEV, DEV2 } from "./users";
@@ -79,7 +79,7 @@ test("the studio records a client's review, the client sees it, and the studio w
 
   // The client sees it was recorded by the studio, never by whom.
   const panel = await openShare(page);
-  await panel.getByRole("button", { name: "Create share link" }).click();
+  await createLinkIn(panel);
   const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
   await closeShare(page);
   const guest = await clientPage(browser);
@@ -106,7 +106,7 @@ test("tamper: a guest or another studio can't record a review for the client (ra
   await signIn(page, DEV);
   await page.goto(`/projects/${shared.project_id}`);
   const panel = await openShare(page);
-  await panel.getByRole("button", { name: "Create share link" }).click();
+  await createLinkIn(panel);
   const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
   await closeShare(page);
 

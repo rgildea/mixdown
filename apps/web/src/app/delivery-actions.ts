@@ -30,6 +30,8 @@ export async function releaseDelivery(input: unknown): Promise<DeliveryResult> {
     if (error.code === "42501") return { ok: false, error: "You can't release this project's files." };
     // 22023: the tracks changed since the page loaded (or the payment choice is missing). Its message says which.
     if (error.code === "22023") return { ok: false, error: error.message };
+    // Require payment on an Open project (#427): the form disables the choice; this is a race or the raw API.
+    if (error.code === "MX402") return { ok: false, error: "To require payment, turn off “Allow downloads before release” in Share first." };
     console.error("releaseDelivery:", error.code, error.message);
     return { ok: false, error: "Couldn't release the files. Try again." };
   }

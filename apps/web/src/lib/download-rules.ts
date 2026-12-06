@@ -6,6 +6,9 @@
 /** Refused when the version asked for isn't (or is no longer) its track's current one. */
 export const NOT_CURRENT = "Only the current version can be downloaded. Reload to get it.";
 
+/** Refused when the project's clients get no downloads before release (Listen only or Preview, #427). */
+export const DOWNLOADS_OFF = "The studio hasn't turned on downloads for this project.";
+
 /**
  * A `Content-Disposition: attachment` value naming the download `filename` (RFC 6266). Two names, since browsers differ:
  * `filename*` carries the exact name, UTF-8 percent-encoded (RFC 8187), and `filename` an ASCII stand-in for any client

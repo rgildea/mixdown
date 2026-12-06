@@ -75,11 +75,16 @@ There are no other studio or client pages: the old `/songs/*` and `/listen/*` ad
   → triggers number it and make it current.
   [Diagram](database.md#uploading-a-version).
 - **Play:** the page signs GETs at render; `playback-deck` opens the version picked; after an hour the player asks
-  `/api/versions/:id/playback` for a fresh URL. Loudness matching uses the numbers stored at upload (ADR 0010, #310).
+  `/api/versions/:id/playback` for a fresh URL. Which file is the database's call (`version_audio()`, #427): the
+  original, or for a client on a Preview project the 192 kbit/s preview (409 while it isn't made, never the original). Loudness matching uses the numbers stored at upload (ADR 0010, #310).
 - **Download (#92):** the player's Download asks `/api/versions/:id/download`, which reads the version through RLS, refuses
   any but the track's current version (409: a UX rule, since playback still signs any visible version's original), and
   signs a 5-minute GET for the original's `object_key` (never an AIFF's FLAC copy) with an `attachment` disposition
-  naming the original file; the page then opens that URL.
+  naming the original file; the page then opens that URL. A client gets it only on an Open project (`version_audio()`'s
+  `download_key`, 403 otherwise, #427).
+- **What clients get before release (#427, ADR 0025):** the Share dialog asks "Get paid before files go out?" and
+  "Allow downloads before release?" on the first share, then under the live link; `set_client_access()` saves
+  `projects.client_access` (Listen only, Open, Preview) and `payment_required` together (`lib/access-rules.ts`).
 - **Comment:** the `postComment` Server Action (`app/comment-actions.ts`) → insert → `comments_stamp_author` and
   `comments_enqueue_email` triggers → `refresh()`, so the list, pins and counts re-render from the server while the same
   `<audio>` keeps playing (ADR 0022, #394). Edit, resolve, reopen and delete are `changeComment` / `deleteComment`, which

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
-import { clientPage, wav, openShare, closeShare } from "./share";
+import { clientPage, wav, openShare, closeShare, createLinkIn } from "./share";
 import { newProject, TRACK_URL, trackIdOf } from "./projects";
 import { adminAddVersion, adminCreateTrack, adminSql, decodeSession, publicAuth } from "./tamper";
 import { DEV } from "./users";
@@ -56,7 +56,7 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   const trackB = await addTrack(page, projectPath, b);
   await page.goto(projectPath);
   const panel = await openShare(page);
-  await panel.getByRole("button", { name: "Create share link" }).click();
+  await createLinkIn(panel);
   const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
   await closeShare(page);
 
@@ -219,7 +219,7 @@ test("a single shows the overall note above its player, without change requests 
   await addTrack(page, projectPath, title);
   await page.goto(projectPath);
   const panel = await openShare(page);
-  await panel.getByRole("button", { name: "Create share link" }).click();
+  await createLinkIn(panel);
   const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
   await closeShare(page);
 
@@ -254,7 +254,7 @@ test("a guest gives their name once: a comment's name fills Submit review, and t
   await addTrack(page, projectPath, title);
   await page.goto(projectPath);
   const panel = await openShare(page);
-  await panel.getByRole("button", { name: "Create share link" }).click();
+  await createLinkIn(panel);
   const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
   await closeShare(page);
   const approve = (p: Page) =>
@@ -291,7 +291,7 @@ test("tamper: a guest can't submit a review for a track they have no grant on", 
   await signIn(page, DEV);
   await page.goto(`/projects/${shared.project_id}`);
   const panel = await openShare(page);
-  await panel.getByRole("button", { name: "Create share link" }).click();
+  await createLinkIn(panel);
   const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
   await closeShare(page);
   await adminAddVersion(DEV, shared.id, 1);
@@ -333,7 +333,7 @@ test("tamper: Request changes needs the caller's comment on that version, or the
   await signIn(page, DEV);
   await page.goto(`/projects/${shared.project_id}`);
   const panel = await openShare(page);
-  await panel.getByRole("button", { name: "Create share link" }).click();
+  await createLinkIn(panel);
   const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
   await closeShare(page);
   await adminAddVersion(DEV, shared.id, 1);
@@ -381,7 +381,7 @@ test("past one API page of comments, all load and the reviewer's own still count
   await signIn(page, DEV);
   await page.goto(`/projects/${shared.project_id}`);
   const panel = await openShare(page);
-  await panel.getByRole("button", { name: "Create share link" }).click();
+  await createLinkIn(panel);
   const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
   await closeShare(page);
   await adminAddVersion(DEV, shared.id, 1);

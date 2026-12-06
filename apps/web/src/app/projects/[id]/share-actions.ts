@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentWorkspace } from "@/lib/workspace";
 import { checkClientMessage } from "@/lib/link-rules";
 import { isUuid } from "@/lib/comment-rules";
+import { accessRefusal, checkAccess } from "@/lib/access-rules";
 
 // Share links, one per project (ADR 0005, ADR 0017, #20). Server Actions are public endpoints: each authorizes itself, and RLS
 // (studio members only) enforces it again in the database.
@@ -25,9 +26,18 @@ async function ownProject(projectId: unknown) {
   return data ? { supabase, projectId: data.id } : null;
 }
 
-export async function createShareLink(projectId: string): Promise<Result> {
+/**
+ * Creates the project's link. The dialog always sends its two answers (#427), on a first share and after a revoke, and
+ * they're saved first: if they're refused (a preview not made yet), no link is made, so the client never opens a project
+ * set up differently than the studio chose. Callers that send none (E2E seeds) keep the project's settings.
+ */
+export async function createShareLink(projectId: string, answers?: { paid: unknown; access: unknown }): Promise<Result> {
   const own = await ownProject(projectId);
   if (!own) return { ok: false, error: "Project not found." };
+  if (answers !== undefined) {
+    const saved = await writeAccess(own, answers.paid, answers.access);
+    if (!saved.ok) return saved;
+  }
 
   // 192 bits of randomness, URL-safe. Stored so the engineer can re-copy it (Ryan's call, ADR 0005).
   const token = randomBytes(24).toString("base64url");
@@ -127,4 +137,36 @@ export async function removeVersionEmail(projectId: string, userId: string): Pro
   }
   revalidatePath(`/projects/${own.projectId}`);
   return data ? { ok: true } : { ok: false, error: "Address not found." };
+}
+
+/**
+ * What clients get before release (#427, ADR 0025): "Get paid before files go out?" and Listen only / Open / Preview,
+ * saved together by set_client_access, which checks membership again and refuses Open while released files wait for
+ * payment and Preview while a preview isn't made.
+ */
+export async function saveClientAccess(projectId: string, paid: unknown, access: unknown): Promise<Result> {
+  const own = await ownProject(projectId);
+  if (!own) return { ok: false, error: "Project not found." };
+  const saved = await writeAccess(own, paid, access);
+  if (saved.ok) revalidatePath(`/projects/${own.projectId}`);
+  return saved;
+}
+
+async function writeAccess(
+  own: NonNullable<Awaited<ReturnType<typeof ownProject>>>,
+  paid: unknown,
+  access: unknown,
+): Promise<Result> {
+  const checked = checkAccess(paid, access);
+  if (!checked.ok) return checked;
+  const { error } = await own.supabase.rpc("set_client_access", {
+    p_project_id: own.projectId,
+    p_payment_required: checked.paid,
+    p_access: checked.access,
+  });
+  if (error) {
+    if (!["MX424", "MX402", "23514"].includes(error.code)) console.error("saveClientAccess:", error.code, error.message);
+    return { ok: false, error: accessRefusal(error.code) };
+  }
+  return { ok: true };
 }

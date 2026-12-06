@@ -8,7 +8,7 @@ import { usePlaybackDeck } from "@/components/use-playback-deck";
 import { VersionSwitcher } from "@/components/version-switcher";
 import { DownloadIcon } from "@/components/download-icon";
 import { formatBytes } from "@/lib/upload-rules";
-import { clipNote, playbackLabel } from "@/lib/playback-label-rules";
+import { clipNote, playbackLabel, PREVIEW_LABEL } from "@/lib/playback-label-rules";
 import { playbackMessage } from "@/lib/playback-problem-rules";
 import { escapeHtml } from "@/lib/deck-rules";
 import { formatDuration } from "@/lib/waveform-rules";
@@ -73,6 +73,8 @@ export type Version = {
   created_at: string;
   /** Loudness-matched playback gain (#91), from matchGains on the server. Null on every version when matching doesn't apply. */
   gain_db?: number | null;
+  /** A client on a Preview project (#427): this version plays its 192 kbit/s preview (or nothing until it's made). */
+  client_preview?: boolean;
 };
 
 /** Moves an element's playhead (outside the component: React treats what it renders from as read-only). */
@@ -160,6 +162,10 @@ type Props = {
   nowPlaying: { title: string; artist: string; album: string };
   /** An album's Previous / Next track (#105); undefined on a single, which has none. */
   tracks?: { prev: TrackLink | null; next: TrackLink | null };
+  /** Download of the current version is offered (#92); false for a client on Listen only or Preview (#427). */
+  downloads?: boolean;
+  /** The studio's name, for the Preview line (#427); null until it has one. */
+  studio?: string | null;
 };
 
 /** The playhead, for what's rendered `between` (the review sheet's "Add 1:21" in a track note). */
@@ -197,6 +203,8 @@ export function VersionReview({
   startMs,
   nowPlaying,
   tracks,
+  downloads = true,
+  studio = null,
 }: Props) {
   const slotRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
@@ -256,7 +264,7 @@ export function VersionReview({
   const readout = matchOn && !unmatched ? formatGainDb(playingGain) : "real level";
   const note = unmeasured ? unmeasuredNote(unmeasured) : null;
   // What's playing (#227): the picked version's tag, beside its version line, and the studio's clip note.
-  const playing = playbackLabel(version);
+  const playing = version.client_preview ? PREVIEW_LABEL : playbackLabel(version);
   const clipped = clipNote(version);
   // The file name, studio only (the client's page has none), when the version's name doesn't say it already (#405).
   const showFile = showsFileName(version.original_filename, version.name, version.version_number);
@@ -524,6 +532,7 @@ export function VersionReview({
                   "Download" all the same. On an older version a client gets a line that switches to the current one
                   instead; the studio has Make current there. */}
               {version.id === currentVersionId ? (
+                downloads && (
                 <Button
                   size="sm"
                   onClick={download}
@@ -534,8 +543,10 @@ export function VersionReview({
                   <DownloadIcon />
                   <span className="max-sm:sr-only">Download</span>
                 </Button>
+                )
               ) : (
                 !canSetCurrent &&
+                downloads &&
                 current && (
                   // "Download v3" on a phone, where the row is narrow.
                   <p className="text-sm text-subtle" data-testid="download-current">
@@ -598,6 +609,13 @@ export function VersionReview({
               <VersionStats version={version} />
             </Popover>
           </div>
+          {/* A client on a Preview project (#427, mockup 427-client-preview): one line, nothing else changes. */}
+          {version.client_preview && (
+            <p className="border-l-2 border-accent-line pl-2.5 text-sm text-subtle" data-testid="preview-note">
+              You&apos;re hearing a lower-quality preview (192 kbps). Full-quality files come when {studio ?? "the studio"}{" "}
+              releases them.
+            </p>
+          )}
           {/* Studio only (#227): a 24-bit preview that clipped. The client sees the tag, never this. */}
           {canSetCurrent && clipped && (
             <p className="border-l-2 border-line-strong pl-2.5 text-sm text-subtle" data-testid="clip-note">

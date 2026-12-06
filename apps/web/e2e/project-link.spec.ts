@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
-import { clientPage, wav, openShare, closeShare } from "./share";
+import { clientPage, wav, openShare, closeShare, createLinkIn } from "./share";
 import { newProject, TRACK_URL, trackIdOf } from "./projects";
 import { adminAddTrack, adminCreateTrack, decodeSession, publicAuth } from "./tamper";
 import { DEV } from "./users";
@@ -39,7 +39,7 @@ test("a client opens a project link, switches tracks and comments on track 2", a
   await page.goto(projectPath);
   const panel = await openShare(page);
   await expect(panel).toContainText(`One link for every track in ${title}`);
-  await panel.getByRole("button", { name: "Create share link" }).click();
+  await createLinkIn(panel);
   const field = panel.getByLabel("Share link");
   await expect(field).toHaveValue(/\/s\//);
   const sharePath = new URL(await field.inputValue()).pathname;
@@ -105,7 +105,7 @@ test("a project guest can't read a track outside the project through the raw API
   await signIn(page, DEV);
   await page.goto(`/projects/${shared.project_id}`);
   const panel = await openShare(page);
-  await panel.getByRole("button", { name: "Create share link" }).click();
+  await createLinkIn(panel);
   const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
   await closeShare(page);
 

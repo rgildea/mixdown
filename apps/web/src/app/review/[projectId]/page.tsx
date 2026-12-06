@@ -9,7 +9,7 @@ import { getCommenter, getCurrentVersionCommentCounts, getTrackComments } from "
 import { cx, EmptyState } from "@/components/ui";
 import { ClientPreviewLine, ReviewHeader } from "@/components/review-header";
 import { BetaFooter } from "@/components/terms-note";
-import { currentVersion, pickVersion, playbackObjectKey } from "@/lib/version-rules";
+import { currentVersion, pickVersion } from "@/lib/version-rules";
 import { neighbourTracks, pickTrack, sortTracks, trackCount, trackNumber } from "@/lib/project-rules";
 import { isUuid } from "@/lib/comment-rules";
 import { ReviewSheet } from "./review-sheet";
@@ -70,7 +70,17 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   // Clients see every version (ADR 0003). `?v=N` opens that one (#87), else the current version the studio picked (#90).
   const version = track ? pickVersion(track.versions, v, track.current_version_id) : null;
   const current = track ? currentVersion(track.versions, track.current_version_id) : null;
-  const audioUrl = version ? await presignPlayback(playbackObjectKey(version)) : null;
+  // What this caller hears of each of the track's versions, and whether the current one downloads: the database's call
+  // (version_audio, #427). On a Preview project a client gets the preview; a version whose preview isn't made yet
+  // renders an empty source, which the player reports as not ready (never the original).
+  const { data: audioRows, error: audioError } = track
+    ? await supabase.rpc("version_audio", { p_version_ids: track.versions.map((x) => x.id) })
+    : { data: [], error: null };
+  if (audioError) throw audioError;
+  const audioOf = new Map((audioRows ?? []).map((r) => [r.version_id, r]));
+  const playKey = version ? audioOf.get(version.id)?.object_key : null;
+  const audioUrl = version ? (playKey ? await presignPlayback(playKey) : "") : null;
+  const downloads = !!(current && audioOf.get(current.id)?.can_download);
   const comments = track && version ? await getTrackComments(track.id) : {};
 
   const currentIds = tracks.flatMap((t) => (t.current_version_id ? [t.current_version_id] : []));
@@ -131,7 +141,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
 
   // The "N comments ↓" link to the Comments card in one column (#471): on the track's heading, or, for a single with
   // none, at the end of the meta line.
-  const commentsLink = !!(track && version && audioUrl);
+  const commentsLink = !!(track && version && audioUrl !== null);
   const linkInMeta = commentsLink && !album && track?.title === project.title;
 
   return (
@@ -212,12 +222,14 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
             </div>
           )}
 
-          {track && version && audioUrl ? (
+          {track && version && audioUrl !== null ? (
             <VersionCard
               // A new track starts a fresh player and composer.
               key={track.id}
               trackId={track.id}
-              versions={track.versions}
+              versions={track.versions.map((x) => ({ ...x, client_preview: audioOf.get(x.id)?.source !== "original" }))}
+              downloads={downloads}
+              studio={studio}
               initialVersionId={version.id}
               currentVersionId={current?.id ?? version.id}
               canSetCurrent={false}
