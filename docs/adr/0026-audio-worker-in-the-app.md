@@ -52,26 +52,37 @@ what the worker may write.** It is the email worker's shape (ADR 0014) with a di
      starting twelve ffmpegs.
    - `audio_finish_preview(p_key, claim_id, job_id, size, sha256)` is the only writer of the version's preview
      columns (set once), and marks the job done.
-   - `audio_fail_job(p_key, claim_id, job_id, error)` clears the lease and retries after 2, 4, 8, 16 minutes; a job
-     gives up after 5 attempts. An expired lease (the function died) frees the job for the next claim.
+   - `audio_fail_job(p_key, claim_id, job_id, error, final)` clears the lease and retries after 2, 4, 8, 16 minutes;
+     a job gives up after 5 attempts, or at once when `final` is set (point 8). An expired lease (the function died) frees the job for the next claim.
    No service-role key, and the no-update policy on `versions` is not loosened (ADR 0023).
 5. **How audio moves.** The worker signs a GET for the original and hands the URL to ffmpeg, which reads it from R2
    with range requests; the file is never copied to the function's disk or through a request to Next.js. ffmpeg
    writes the copy to `/tmp` (about 7 MB per five minutes), the worker hashes it and PUTs it to R2 with the SDK, with
    the SHA-256 checked by storage and `If-None-Match: *` (never overwrites). Then it calls finish.
 6. **How a job starts.** Two ways, so neither is a single point of failure:
-   - **At once:** `finishUpload` saves the version, then in `after()` runs the worker directly (no HTTP call). The
-     copy normally starts within a second of the upload ending. This also works on preview deployments and locally.
+   - **At once:** `finishUpload` saves the version, then in `after()` sends `POST /api/audio/work` with the key to
+     the deployment's own address and doesn't wait for the work: the route answers 202 and encodes in its own
+     `after()`, as the email drain does. The encode never runs in `finishUpload` itself, because a Server Action runs
+     in the function of whichever page called it, under that page's time limit (300 s by default) and bundle, not the
+     route's 800 s and its ffmpeg binary. The copy normally starts a second or two after the upload ends. This works
+     on production and locally. Preview deployments sit behind Deployment Protection, so there the request also
+     carries `x-vercel-protection-bypass` from `VERCEL_AUTOMATION_BYPASS_SECRET`, which Vercel sets once Protection
+     Bypass for Automation is switched on for the project (free on every plan); without it a preview deployment
+     makes no preview copies.
    - **Safety net:** `pg_cron` pokes `/api/audio/work` every minute through `pg_net` with the key, on production only,
      exactly as it pokes the email drain. It picks up retries and jobs whose first run died.
-   Each run claims jobs one at a time until none are left or 600 s have passed.
+   Each run claims jobs one at a time until none are left or 180 s have passed, so the last job claimed still has
+   its full 600 s (point 8) inside the route's 800 s.
 7. **The file made.** AAC-LC in MP4 at 192 kbit/s, for every upload, from one encoder. ffmpeg writes the edit list
    that hides the encoder's start-up samples, so the copy's timeline lines up with the original's; #455's alignment
    test (within 10 ms, #159) stays as the proof. The MP3 fallback and `preview_codec` are dropped.
 8. **ffmpeg is given nothing to choose.** Fixed arguments; the input is our own signed URL; the demuxer is forced
-   from the version's stored format (`-f wav`, `-f flac`, …) and the protocols are limited to HTTPS, so an uploaded
-   file that is really a playlist can't make ffmpeg fetch other addresses or read local files. The process is killed
-   at a time limit. A unit test feeds it a playlist posing as a WAV and expects a failed job.
+   from the version's stored format (`-f wav`, `-f flac`, …) and the protocols are limited to `https,tls,tcp`, so an
+   uploaded file that is really a playlist can't make ffmpeg fetch other addresses or read local files. Only where
+   `R2_ENDPOINT` is set (local storage, which is plain http) is the list `http,tcp` instead; hosted environments
+   never set it. The process is killed at 600 s, and a job killed for time gives up at once (`audio_fail_job` takes
+   a flag for a failure that a retry can't fix), because the same file would take as long again. A unit test feeds
+   it a playlist posing as a WAV, with the hosted list, and expects a failed job.
 9. **What the engineer and the client see.** The original plays as soon as it is uploaded, as today. The row shows
    that a preview is being made, with no percentage and no "keep this tab open", then nothing; a job that gave up
    shows a retry. The page refreshes itself while a job is open (ADR 0022). On a Preview project, clients don't get a
@@ -96,6 +107,13 @@ what the worker may write.** It is the email worker's shape (ADR 0014) with a di
   container to deploy. A plain Worker can't run ffmpeg (128 MB, JavaScript and WebAssembly only).
 - **Always-on workers** (Vercel Daemons about $8/month, Render, Railway, a VPS): billed for idle hours a studio that
   uploads a few times a day mostly has.
+- **Running the encode in `finishUpload`'s own `after()`** (this ADR's first draft): no request to make, but the
+  work would run in the page's function, so every page an upload can finish on would need a longer time limit and
+  the ffmpeg binary in its bundle.
+- **A trigger on `versions` that pokes the route through pg_net** (RG asked, 2026-12-05): it would cover every path
+  that makes a version, but the database knows only production's address (previews, local and CI would get no start
+  at once), and ADR 0014 forbids, with a test, any trigger from reaching pg_net, so that a user's save can't cause an
+  outbound request. The job row's trigger and the per-minute cron already cover a missed poke.
 - **Vercel Workflows or Queues instead of a table:** the job is one step that reruns from the start, the row has to
   show its state from our own database anyway, and they are Vercel-only services (PROJECT.md).
 - **Moving the analysis too:** the same ffmpeg pass can do it at no extra cost, and it would fix #63, but the
@@ -111,6 +129,9 @@ what the worker may write.** It is the email worker's shape (ADR 0014) with a di
   the free allowance. ADR 0021's and ADR 0025's "$0 compute" becomes this.
 - **A ceiling per job, not on volume:** 4 GB, 2 vCPU, 800 s. Today's job is far under it. A much heavier job (#555)
   or larger files would be the reason to move the runner; the table and functions stay.
+- **A lossy file near the upload limit is hours of audio** (500 MB of 320 kbit/s MP3 is about 3.5 hours). At the
+  gate test's speed (about 45 times real time on one vCPU) that is several minutes, and past roughly 7.5 hours the
+  600 s limit ends the job, so that version has no preview. Not measured; #455's tests cover a long lossy file.
 - The function's bundle grows by the ffmpeg binary (76 MB in the gate test; the limit is 250 MB). The scratch disk is
   512 MB, far more than the largest copy (39 MB).
 - The binary's licence (GPL or LGPL, by build) covers the binary. We run it as a separate program and don't link it;
@@ -124,3 +145,4 @@ what the worker may write.** It is the email worker's shape (ADR 0014) with a di
 | 2026-12-05 | Created (Proposed). | Spike #556; RG chose server encodes inside the Vercel app, analysis later. |
 | 2026-12-05 | Gate test result recorded (point 11): passed. | RG ran it on a preview deployment (throwaway PR #562). |
 | 2026-12-05 | Accepted as drafted. | RG accepted it after the gate test passed, including the upload row states that depart from #455's mockup B (PR #558). |
+| 2026-12-05 | Point 6: an upload pokes `/api/audio/work` instead of running the worker in the Server Action's `after()` (preview deployments need the protection bypass secret); runs claim for 180 s. Point 8: protocol list by environment, ffmpeg killed at 600 s, a time-limit failure is final. The long lossy file added to Consequences. ADRs 0003, 0021 and 0025 marked as amended. | Claude review of PR #558 (1 medium, 3 low); RG chose the poke from the app over a pg_net trigger (Alternatives). |
