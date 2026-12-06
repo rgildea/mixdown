@@ -61,8 +61,12 @@ what the worker may write.** It is the email worker's shape (ADR 0014) with a di
    the SHA-256 checked by storage and `If-None-Match: *` (never overwrites). Then it calls finish.
 6. **How a job starts.** Two ways, so neither is a single point of failure:
    - **At once:** `finishUpload` saves the version, then in `after()` sends `POST /api/audio/work` with the key to
-     the deployment's own address and doesn't wait for the work: the route answers 202 and encodes in its own
-     `after()`, as the email drain does. The encode never runs in `finishUpload` itself, because a Server Action runs
+     the app's own address and doesn't wait for the work. That address comes from `siteUrl()` (`src/lib/site-url.ts`),
+     which reads only the environment: production's own domain on production (not behind Deployment Protection),
+     `VERCEL_URL` on a preview, localhost in development. **The key is never sent to an address taken from the
+     request** (Origin, Host or a forwarded header), because a Server Action is a public endpoint and its caller
+     chooses those; #455 tests this. The route answers 202 and encodes in its own `after()`, as the email
+     drain does. The encode never runs in `finishUpload` itself, because a Server Action runs
      in the function of whichever page called it, under that page's time limit (300 s by default) and bundle, not the
      route's 800 s and its ffmpeg binary. The copy normally starts a second or two after the upload ends. This works
      on production and locally. Preview deployments sit behind Deployment Protection, so there the request also
@@ -146,3 +150,4 @@ what the worker may write.** It is the email worker's shape (ADR 0014) with a di
 | 2026-12-05 | Gate test result recorded (point 11): passed. | RG ran it on a preview deployment (throwaway PR #562). |
 | 2026-12-05 | Accepted as drafted. | RG accepted it after the gate test passed, including the upload row states that depart from #455's mockup B (PR #558). |
 | 2026-12-05 | Point 6: an upload pokes `/api/audio/work` instead of running the worker in the Server Action's `after()` (preview deployments need the protection bypass secret); runs claim for 180 s. Point 8: protocol list by environment, ffmpeg killed at 600 s, a time-limit failure is final. The long lossy file added to Consequences. ADRs 0003, 0021 and 0025 marked as amended. | Claude review of PR #558 (1 medium, 3 low); RG chose the poke from the app over a pg_net trigger (Alternatives). |
+| 2026-12-05 | Point 6: the poke's address comes from `siteUrl()` (environment only: the production domain, `VERCEL_URL` on a preview, localhost in development); the key is never sent to an address taken from the request. | Second Claude review of PR #558 (medium): a request-derived address would hand the worker key to a host the caller names. |
