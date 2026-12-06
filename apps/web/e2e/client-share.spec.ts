@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
-import { clientPage, engineerShares, engineerSharesByHand, revokeProjectLink, withoutCookie, openShare } from "./share";
+import { clientPage, engineerShares, engineerSharesByHand, revokeProjectLink, withoutCookie, openShare, createLinkIn } from "./share";
 import { adminActiveLinkCount, adminDeleteUser, adminGrantCount, adminProjectGrants, sessionUserId } from "./tamper";
 import { DEV2 } from "./users";
 
@@ -191,7 +191,7 @@ test("engineer Server Actions refuse an anonymous session (with a positive contr
   const panel = await openShare(page);
   page.once("dialog", (d) => d.accept());
   await panel.getByRole("button", { name: "Revoke" }).click();
-  await panel.getByRole("button", { name: "Create share link" }).click();
+  await createLinkIn(panel);
   await expect(panel.getByLabel("Share link")).toHaveValue(/\/s\//);
   const createCall = calls.at(-1)!;
   expect(createCall.body).toContain(projectId);
