@@ -76,7 +76,10 @@ what the worker may write.** It is the email worker's shape (ADR 0014) with a di
    - **Safety net:** `pg_cron` pokes `/api/audio/work` every minute through `pg_net` with the key, on production only,
      exactly as it pokes the email drain. It picks up retries and jobs whose first run died.
    Each run claims jobs one at a time until none are left or 180 s have passed, so the last job claimed still has
-   its full 600 s (point 8) inside the route's 800 s.
+   its full 480 s of encoding (point 8) and time to store the copy inside the route's 800 s. **Off production only
+   the first attempt starts by itself:** no cron runs there, so a retry, or a job still queued when a run's window
+   closes, waits for the next poke. The row's Retry (point 9) pokes the route, and E2E calls the route itself, as
+   the email tests do.
 7. **The file made.** AAC-LC in MP4 at 192 kbit/s, for every upload, from one encoder. ffmpeg writes the edit list
    that hides the encoder's start-up samples, so the copy's timeline lines up with the original's; #455's alignment
    test (within 10 ms, #159) stays as the proof. The MP3 fallback and `preview_codec` are dropped.
@@ -84,12 +87,17 @@ what the worker may write.** It is the email worker's shape (ADR 0014) with a di
    from the version's stored format (`-f wav`, `-f flac`, …) and the protocols are limited to `https,tls,tcp`, so an
    uploaded file that is really a playlist can't make ffmpeg fetch other addresses or read local files. Only where
    `R2_ENDPOINT` is set (local storage, which is plain http) is the list `http,tcp` instead; hosted environments
-   never set it. The process is killed at 600 s, and a job killed for time gives up at once (`audio_fail_job` takes
-   a flag for a failure that a retry can't fix), because the same file would take as long again. A unit test feeds
-   it a playlist posing as a WAV, with the hosted list, and expects a failed job.
+   never set it. A unit test feeds it a playlist posing as a WAV, with the hosted list, and expects a failed job.
+   **A preview is at most 3 hours long** (RG, 2026-12-06): ffmpeg is told to stop there, and a copy that reached the
+   stop means the version is longer, so the copy is thrown away and the job gives up at once as too long. That keeps
+   the largest copy near 260 MB (3 hours at 192 kbit/s) on a 512 MB disk and, at the gate test's speed, the longest
+   encode near 4 minutes. The process is killed at 480 s, which leaves the run 140 s to hash and store the copy.
+   The time limit, the length limit and a full disk are failures a retry can't fix, so `audio_fail_job` is called
+   with `final` and the job gives up at once.
 9. **What the engineer and the client see.** The original plays as soon as it is uploaded, as today. The row shows
    that a preview is being made, with no percentage and no "keep this tab open", then nothing; a job that gave up
-   shows a retry. The page refreshes itself while a job is open (ADR 0022). On a Preview project, clients don't get a
+   shows a Retry, which queues the job again and pokes the route; a version longer than 3 hours says it has no
+   preview and why, with no Retry. The page refreshes itself while a job is open (ADR 0022). On a Preview project, clients don't get a
    version until its copy exists (ADR 0025, unchanged). **This departs from #455's approved mockup B** (a percentage
    bar and the tab line); RG approved the new row states when he accepted this ADR (2026-12-05).
 10. **Seeing what it does.** The job row is the monitor RG asked for: attempts, the last error, how long the job took
@@ -133,11 +141,12 @@ what the worker may write.** It is the email worker's shape (ADR 0014) with a di
   the free allowance. ADR 0021's and ADR 0025's "$0 compute" becomes this.
 - **A ceiling per job, not on volume:** 4 GB, 2 vCPU, 800 s. Today's job is far under it. A much heavier job (#555)
   or larger files would be the reason to move the runner; the table and functions stay.
-- **A lossy file near the upload limit is hours of audio** (500 MB of 320 kbit/s MP3 is about 3.5 hours). At the
-  gate test's speed (about 45 times real time on one vCPU) that is several minutes, and past roughly 7.5 hours the
-  600 s limit ends the job, so that version has no preview. Not measured; #455's tests cover a long lossy file.
+- **A version longer than 3 hours has no preview.** A compressed file near the upload limit is hours of audio
+  (500 MB of 320 kbit/s MP3 is about 3.5 hours), and its copy would be hundreds of MB. On a Preview project clients
+  don't get that version, as for any version without a copy (ADR 0025). Not measured; #455's tests cover a long
+  compressed file under and over the limit.
 - The function's bundle grows by the ffmpeg binary (76 MB in the gate test; the limit is 250 MB). The scratch disk is
-  512 MB, far more than the largest copy (39 MB).
+  512 MB; the largest copy is about 260 MB (3 hours), and a WAV at the upload limit makes 39 MB.
 - The binary's licence (GPL or LGPL, by build) covers the binary. We run it as a separate program and don't link it;
   which build, and that reading of its licence, are confirmed when the package is chosen.
 - Each hosted environment stores one more key in Vault by hand, and production one more URL (as for email).
@@ -151,3 +160,4 @@ what the worker may write.** It is the email worker's shape (ADR 0014) with a di
 | 2026-12-05 | Accepted as drafted. | RG accepted it after the gate test passed, including the upload row states that depart from #455's mockup B (PR #558). |
 | 2026-12-05 | Point 6: an upload pokes `/api/audio/work` instead of running the worker in the Server Action's `after()` (preview deployments need the protection bypass secret); runs claim for 180 s. Point 8: protocol list by environment, ffmpeg killed at 600 s, a time-limit failure is final. The long lossy file added to Consequences. ADRs 0003, 0021 and 0025 marked as amended. | Claude review of PR #558 (1 medium, 3 low); RG chose the poke from the app over a pg_net trigger (Alternatives). |
 | 2026-12-05 | Point 6: the poke's address comes from `siteUrl()` (environment only: the production domain, `VERCEL_URL` on a preview, localhost in development); the key is never sent to an address taken from the request. | Second Claude review of PR #558 (medium): a request-derived address would hand the worker key to a host the caller names. |
+| 2026-12-06 | A preview is at most 3 hours long (longer versions get none, a final failure); ffmpeg killed at 480 s, not 600 s; a full disk is final too; the largest copy corrected from 39 MB to about 260 MB. Off production only the first attempt starts by itself: the row's Retry pokes the route and E2E calls it. | Second Claude review of PR #558 (2 low); RG chose the 3-hour limit over leaving the cutoff to the disk and the clock. |
