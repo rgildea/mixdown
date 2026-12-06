@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mixdown upload processing bench</title>
+<style>
+  :root { color-scheme: dark light; --bg:#111315; --fg:#e8e6e1; --dim:#9a968d; --line:#2c2f33; --amber:#e8a33d; --well:#181b1e; }
+  @media (prefers-color-scheme: light) { :root { --bg:#f6f4ef; --fg:#1b1c1e; --dim:#62605a; --line:#d8d4ca; --amber:#a86a00; --well:#ffffff; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.5 system-ui, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  p { margin: 8px 0; } .dim { color: var(--dim); font-size: 14px; }
+  ol { padding-left: 20px; }
+  .pick { display:block; margin: 20px 0; padding: 20px; border:1px dashed var(--line); background:var(--well); text-align:center; cursor:pointer; }
+  .pick input { display:block; margin: 12px auto 0; max-width:100%; font-size:16px; }
+  button { font: inherit; padding: 10px 16px; border:1px solid var(--amber); background:transparent; color:var(--amber); cursor:pointer; }
+  button:disabled { opacity:.4; cursor:default; }
+  table { width:100%; border-collapse: collapse; margin: 12px 0 20px; font-size: 14px; }
+  td, th { text-align:left; padding: 6px 8px 6px 0; border-bottom:1px solid var(--line); vertical-align: top; }
+  td.n, th.n { text-align:right; font-family: ui-monospace, Menlo, monospace; white-space: nowrap; }
+  h2 { font: 600 14px ui-monospace, Menlo, monospace; margin: 24px 0 0; overflow-wrap:anywhere; }
+  textarea { width:100%; height: 180px; background:var(--well); color:var(--fg); border:1px solid var(--line); font: 12px ui-monospace, Menlo, monospace; padding:8px; }
+  #status { color: var(--amber); min-height: 24px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Upload processing bench</h1>
+  <p class="dim">Spike #556. Times the work Mixdown does in your browser on each upload, using the app's own code. Nothing is uploaded; the files never leave this device.</p>
+  <ol>
+    <li>Pick one to four real bounces (a WAV, an AIFF, an MP3 or FLAC if you have them). A full-length song is best.</li>
+    <li>Keep this tab in front until it says finished.</li>
+    <li>Tap <b>Copy results</b> and paste them into the thread. Repeat on your phone.</li>
+  </ol>
+  <label class="pick">Choose audio files
+    <input id="f" type="file" multiple accept=".wav,.aif,.aiff,.flac,.mp3,.m4a,.aac,audio/*">
+  </label>
+  <div id="status"></div>
+  <div id="out"></div>
+  <p><button id="copy" disabled>Copy results</button> <span id="copied" class="dim"></span></p>
+  <textarea id="text" readonly aria-label="Results as text"></textarea>
+</main>
+<script>/*BENCH*/</script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var lines = [];
+  var device = "device: " + navigator.userAgent + " | cores " + (navigator.hardwareConcurrency || "?") + " | memory " + (navigator.deviceMemory ? navigator.deviceMemory + " GB" : "?");
+  function secs(ms) { return ms == null ? "" : (ms / 1000).toFixed(2) + " s"; }
+  var table = null;
+  window.onRow = function (r) {
+    if (r.ms == null && r.step.indexOf("file:") === 0) {
+      var h = document.createElement("h2"); h.textContent = r.step.slice(6); $("out").appendChild(h);
+      table = document.createElement("table");
+      table.innerHTML = "<tr><th>Step</th><th class='n'>Time</th><th class='n'>Worst freeze</th><th>Note</th></tr>";
+      $("out").appendChild(table);
+      lines.push("", "## " + r.step.slice(6));
+      return;
+    }
+    var tr = document.createElement("tr");
+    [r.step, secs(r.ms), r.maxBlockMs != null ? r.maxBlockMs + " ms" : "", r.note || ""].forEach(function (v, i) {
+      var td = document.createElement("td"); if (i === 1 || i === 2) td.className = "n"; td.textContent = v; tr.appendChild(td);
+    });
+    table.appendChild(tr);
+    lines.push(r.step + " | " + secs(r.ms) + " | freeze " + (r.maxBlockMs != null ? r.maxBlockMs + " ms" : "-") + " | " + (r.note || ""));
+    $("text").value = device + "\n" + lines.join("\n");
+  };
+  $("f").addEventListener("change", async function (e) {
+    var files = Array.prototype.slice.call(e.target.files);
+    if (!files.length) return;
+    $("f").disabled = true;
+    for (var i = 0; i < files.length; i++) {
+      $("status").textContent = "Measuring " + files[i].name + " (" + (i + 1) + " of " + files.length + "). Keep this tab in front.";
+      try { await window.bench(files[i]); }
+      catch (err) { lines.push("FAILED " + files[i].name + ": " + err); $("text").value = device + "\n" + lines.join("\n"); }
+    }
+    $("status").textContent = "Finished. Copy the results and paste them into the thread.";
+    $("copy").disabled = false; $("f").disabled = false;
+  });
+  $("copy").addEventListener("click", function () {
+    var t = $("text"); 
+    navigator.clipboard.writeText(t.value).then(function () { $("copied").textContent = "Copied."; }, function () {
+      t.focus(); t.select(); $("copied").textContent = "Couldn't copy automatically: the text is selected, copy it by hand.";
+    });
+  });
+})();
+</script>
+</body>
+</html>

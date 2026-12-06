@@ -1,6 +1,7 @@
 # 0021. Playback: lossless originals by default, a FLAC copy only for AIFF, one progressive file, no HLS
 
 - Status: Accepted
+- Amended by: [ADR 0026](0026-audio-worker-in-the-app.md) (2026-12-05): the AIFF's FLAC copy moves from the browser to the server worker in a later story (#451 tracks it); until then it is made as written below.
 - Date: 2026-11-28
 - Decided by: Ryan (2026-11-29: option A, originals by default and a FLAC copy for AIFF only)
 - Spike: [#156](https://github.com/rgildea/mixdown/issues/156), write-up and measurements in `docs/spikes/2026-11-28-playback/`
@@ -128,4 +129,5 @@ Details:
 | 2026-11-30 | Built (#305): check 1's MD5 is computed in the Worker from the AIFF's bytes, beside the encoder, not by the waveform scanner; check 2 uses libflac.js's decoder and also requires STREAMINFO to state the MD5; the copy's SHA-256 is hashed in the Worker. | The Worker already reads every sample once for the encoder, so the file is read once; a zeroed STREAMINFO MD5 would make libFLAC skip its own check. PR (this one) |
 | 2026-11-30 | Added `source_sample_format` and `source_bits` (the AIFF's own format, from its header at upload) so the #227 tooltip and clip note name it exactly; checked against `playback_kind`; required on insert by `claim_version_number`, so AIFFs saved before keep none (and stay editable). | The stored `preview_24bit` can't tell 32-bit float from 32-bit integer; Ryan chose storing it over saying "above 24 bits" (decision card, 2026-11-30). PR (this one) |
 | 2026-12-04 | `source_sample_format` / `source_bits` widened to every lossless upload (WAV, AIFF, FLAC) by ADR 0010 "File info" (#505); the "only with a copy" CHECK becomes "only lossless types", and the copy-kind CHECK applies only where there's a copy. | One place holds a file's depth for the Stats panel's FILE group (Ryan's pick, 2026-12-04). PR #512 |
+| 2026-12-05 | Marked as amended by ADR 0026: the AIFF's FLAC copy will be made by the server worker in a later story, and "$0 compute" becomes a fraction of a cent per upload then. Nothing changes until that story. | Spike #556: upload encodes move to a server. PR #558 |
 | 2026-12-05 | The FLAC copy's "$0 compute" is qualified: it moves to the server's audio worker in a later story (ADR 0026), at about $0.0003 per five-minute upload. Nothing changes for AIFF today. | ADR 0026 amends this ADR; #455 builds the worker for the client preview first. PR (this one) |

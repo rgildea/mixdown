@@ -1,6 +1,7 @@
 # 0025. Delivery: a pinned release of files, and a per-project choice of what clients hear before it
 
 - Status: Accepted
+- Amended by: [ADR 0026](0026-audio-worker-in-the-app.md) (2026-12-05): the preview copy is made by a server worker, always AAC. The browser encoder, the MP3 fallback and `preview_codec` are dropped; the text below says so (#455).
 - Date: 2026-12-03
 - Decided by: Ryan (2026-12-03, answers to the nine questions in spike #357; drafted by AI)
 - Spike: [#357](https://github.com/rgildea/mixdown/issues/357), write-up in `docs/specs/357-delivery/README.md`
@@ -108,7 +109,8 @@ Details:
   the active one. Withdrawing stops new downloads at once; the record keeps both events.
 - **Downloads of delivery items** (delivered versions included) are signed only after a definer function checks the delivery is active (and paid if
   required) and writes a `delivery_downloads` row (caller, display name, item, time), so the delivery log (#360) needs
-  no other write path.
+  no other write path. The payment check holds clients only: the studio's members download their own files whatever
+  the payment. The log keeps one row per person and file per minute, so a retry or a loop can't inflate it.
 - **Email:** one "files are ready" email per release to the addresses clients opted in with (#262), whose opt-in is
   widened to "new versions and delivered files" (ADR 0014 amendment with the email story).
 - **Zip (#384):** built in the browser from presigned GETs, stored entries, ZIP64; per-file downloads on phones.
@@ -163,4 +165,6 @@ Details:
 | 2026-12-03 | No backfill (existing projects are test data); the downloads switch is disabled, with a hint, while Get paid is Yes; the `first_shared_at` trigger and the `payment_required`/`client_access` writer are security definer. | Ryan's answer to the fifth review, and the sixth review's two lows. PR #450 |
 | 2026-12-05 | Extra files upload with a single PUT that retries by itself, not resumably: resumable multipart uploads rejected (ADR 0003 amendment). | #529: R2 has no full-object SHA-256 for multipart; Ryan kept the storage-checked hash. PR #546 |
 | 2026-12-05 | Built the release (#103): `deliveries`, `delivery_items` (kind `version` only until #358), `release_delivery`, `withdraw_delivery`, `mark_delivery_render` (marking the current version gives "current" back to the version it stands for), deletes refused with MX423; items numbered afresh (track positions can tie). `release_delivery` refusing Require payment on an `open` project moves to #427, with `client_access`. Marking paid (`mark_delivery_paid`) stays with #94. | Ryan, 2026-12-05: build #103 before #427, whose preview wording and Preview mode wait on other work. PR #560 |
+| 2026-12-05 | Built the client's view (#359): `client_delivery`, `download_delivery_item` (MX410 withdrawn or replaced, MX402 unpaid), `delivery_item_for_version` so the player's Download of a delivered version goes the same way. Studio members are never held by Require payment (their downloads are still logged); the log copies the downloader's name and keeps one row per person and file per minute. Delivered versions streaming lossless on a Preview project moves to #427, with `client_access`. | Ryan, 2026-12-05 (card on #359); Claude review of PR #563 (player Download bypass, log names, log flooding). PR #563 |
+| 2026-12-05 | Marked as amended by ADR 0026: the preview copy is made on the server by ffmpeg (AAC-LC, 192 kbit/s) for every upload; no browser encode, no MP3 fallback, no `preview_codec`. Body edits land with #455. | Spike #556: the browser encode failed on an iPhone and can't run in Firefox or on Linux. PR #558 |
 | 2026-12-05 | The preview is made by the server's audio worker, always AAC at 192 kbit/s: the MP3 fallback, the browser encoder and `preview_codec` are dropped; the cost line becomes the worker's per-upload compute. | ADR 0026 (spike #556), accepted by Ryan. PR (this one) |

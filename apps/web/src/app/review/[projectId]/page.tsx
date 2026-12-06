@@ -16,6 +16,8 @@ import { ReviewSheet } from "./review-sheet";
 import { getReviewStatus } from "@/lib/reviews";
 import { CommentCountProvider, CommentsLink } from "@/components/comments-link";
 import { getProjectStudioName } from "@/lib/workspace";
+import { clientFiles } from "@/lib/delivery-rules";
+import { DeliveryFiles } from "@/components/delivery-files";
 
 // The browser tab names the project and its studio once the studio has a name (#80): "Night drive · Northside Studio".
 // Without one it stays as before. Same access as the page: RLS and project_studio_name return nothing to anyone else.
@@ -72,7 +74,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   const comments = track && version ? await getTrackComments(track.id) : {};
 
   const currentIds = tracks.flatMap((t) => (t.current_version_id ? [t.current_version_id] : []));
-  const [reviewStatus, membership, commenter, counts, studio, linkSettings, emailStatus] = await Promise.all([
+  const [reviewStatus, membership, commenter, counts, studio, linkSettings, emailStatus, delivery] = await Promise.all([
     getReviewStatus(project.id),
     supabase.from("workspace_members").select("user_id").eq("workspace_id", project.workspace_id).eq("user_id", user.id).maybeSingle(),
     getCommenter(user),
@@ -83,7 +85,14 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
     supabase.rpc("review_link_settings", { p_project_id: project.id }).maybeSingle(),
     // The client's own new-version email address (#262); no row for a studio member (no grant).
     supabase.rpc("version_email_status", { p_project_id: project.id }).maybeSingle(),
+    // The project's delivery (#359): released, locked until paid, withdrawn, or nothing before release.
+    supabase.rpc("client_delivery", { p_project_id: project.id }),
   ]);
+  if (delivery.error) throw delivery.error;
+  const files = clientFiles(delivery.data);
+  // The Files card (#359, mockup approved in PR #545): at the top of the left pane, above the player, on every track.
+  const filesCard =
+    files.state === "none" ? null : <DeliveryFiles files={files} studio={studio} recordHref={`/review/${project.id}/record`} />;
   if (emailStatus.error) throw emailStatus.error;
   if (linkSettings.error) throw linkSettings.error;
   const link = linkSettings.data;
@@ -217,12 +226,14 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
               commenter={commenter}
               postVariant="secondary"
               commentsOff={commentsOff}
+              before={filesCard}
               between={sheet}
               nowPlaying={{ title: track.title, artist: project.artist || project.title, album: project.title }}
               tracks={album ? { prev: trackLink(near.prev), next: trackLink(near.next) } : undefined}
             />
           ) : (
             <>
+              {filesCard}
               <EmptyState
                 aria-label="Mix"
                 title={track ? "No mix has been uploaded for this track yet." : "No tracks have been shared yet."}

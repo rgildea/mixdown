@@ -1,6 +1,7 @@
 # 0003. Audio in Cloudflare R2 via presigned URLs; ownership checked in Supabase
 
 - Status: Accepted (amended 2026-12-05: single PUT kept, resumable uploads decided against, #529)
+- Amended by: [ADR 0026](0026-audio-worker-in-the-app.md) (2026-12-05): a server worker also reads originals from R2 and writes copies to it. The text below says so (#455).
 - Date: 2026-11-19
 - Decided by: Ryan (reviewed; replaces an AI-drafted Supabase Storage + TUS design; single PUT over multipart decided 2026-12-05)
 
@@ -144,4 +145,5 @@ Details:
 | 2026-12-05 | The same-key re-sign refuses a key a version already holds or an object that exists, and signs `If-None-Match: *`, so a saved version's bytes can't be overwritten; tamper test for #21. | Claude review of PR #546 (medium). |
 | 2026-12-05 | Built (#21): the retry's first step is the re-sign, whose HEAD finds an object stored behind a lost response and signs nothing for it (`stored`), instead of a `finishUpload` call first (one round trip, same outcome); waits 1 s then 3 s; a 4xx isn't retried; `If-None-Match` in the bucket CORS; `scripts/r2-put-checks.mjs` checks R2's conditional PUT and expiry-at-start. | Building #21: the re-sign already HEADs every key it is asked for, so a separate finish first only added a call. PR (this one) |
 | 2026-12-05 | Checked on R2 (`scripts/r2-put-checks.mjs`, run by Ryan): a presigned PUT signing `If-None-Match: *` is refused without the header (403), writes once (200), then 412; expiry is checked at the start (a 5 s URL took an 11 s PUT). R2's signature-error 403 has no CORS header, so a browser retries it as a network error. | #21 Done when box 4, and the PR #557 review's low on hidden refusals. PR (this one) |
+| 2026-12-05 | Marked as amended by ADR 0026: besides the browser, a server worker (`/api/audio/work`) reads an original through a signed GET and PUTs the copy it makes, with the SHA-256 checked by storage and `If-None-Match: *`. Body edits land with #455. | Spike #556: upload encodes move to a server. PR #558 |
 | 2026-12-05 | A server process (the audio worker) reads originals from R2 by a signed GET and writes each version's client preview beside it, checksum-checked and never overwriting (#455). | ADR 0026: encodes move to the server. PR (this one) |

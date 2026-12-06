@@ -111,7 +111,12 @@ There are no other studio or client pages: the old `/songs/*` and `/listen/*` ad
   `lib/delivery-rules.ts`) and an explicit Free download or Require payment; `releaseDelivery` (`app/delivery-actions.ts`)
   calls `release_delivery()`, which writes an append-only delivery with every file's name and hash. Withdraw and
   "Deliver v3 instead of v2" (after an upload, `delivery-notices.tsx`) are Server Actions too. While a delivery is
-  active, its versions, tracks and project can't be deleted (triggers). What clients see of it is #359.
+  active, its versions, tracks and project can't be deleted (triggers).
+- **Client's files (#359, ADR 0025):** the review page asks `client_delivery()` for the project's newest delivery and
+  shows the Files card above the player (`components/delivery-files.tsx`): released, ready once paid, or withdrawn.
+  Each Download fetches `/api/deliveries/items/:id/download`, which calls `download_delivery_item()` (live grant, active,
+  free; writes a `delivery_downloads` row) and only then signs the original's URL. The player's Download of a version
+  the active delivery lists goes the same way (`delivery_item_for_version()`).
 - **Client access:** the studio makes a link → the client opens `/s/{token}` → an anonymous session redeems it into a
   `project_access` grant, checked live on every read (ADR 0005, 0020).
 

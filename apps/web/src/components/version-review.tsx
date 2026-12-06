@@ -144,6 +144,8 @@ type Props = {
    * review note, and the client's own comments are read only. Earlier comments and their pins stay. Never for the studio.
    */
   commentsOff?: boolean;
+  /** Shown above the player in its pane: the client's Files card (#359). */
+  before?: React.ReactNode;
   /** Shown between the player and the comments: the track sheet on a project page (#20, #246). */
   between?: React.ReactNode;
   /** Studio only (#246): a single's Upload and ⋯ menu, at the end of the player's top row. */
@@ -187,6 +189,7 @@ export function VersionReview({
   commenter,
   postVariant,
   commentsOff = false,
+  before,
   between,
   actions,
   unmeasured,
@@ -493,6 +496,7 @@ export function VersionReview({
     // card on the right, sticky and scrolling on its own. Below xl one column in source order: player, sheet, comments.
     <div className="flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,1fr)_24rem] xl:items-start" data-testid="panes">
       <div className="flex min-w-0 flex-col gap-6">
+        {before}
         <Card aria-label="Mix" data-version-id={version.id}>
           <MediaSession audio={audio} playing={isPlaying} durationMs={version.duration_ms} {...nowPlaying} tracks={tracks} />
           {/* The head (#226 B, #405): the version once, in the picker or, with one version, as this label, so there's no
