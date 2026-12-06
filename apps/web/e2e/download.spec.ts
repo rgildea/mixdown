@@ -3,12 +3,13 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { signIn } from "./mailpit";
 import { clientPage, engineerShares, revokeProjectLink, wav } from "./share";
-import { adminSql } from "./tamper";
+import { adminSetClientAccess, adminSql } from "./tamper";
 import { DEV } from "./users";
 import { openAddTrack, trackIdOf, TRACK_URL, uploadNextVersion } from "./projects";
 
 // Download the original of the current version (#92, mockup A): exactly the uploaded file, byte for byte, under its
-// original file name (RG, 2026-12-01), for everyone with the link and the studio. Older versions offer the current one
+// original file name (RG, 2026-12-01), for the studio, and for everyone with the link once the project allows downloads
+// before release (Open, #427; client-access.spec.ts covers Listen only and Preview). Older versions offer the current one
 // instead, and the route refuses them (409, a UX rule rather than a boundary: playback signs any visible version); a revoked link answers 404, like playback (ADR 0003).
 
 const card = (page: Page) => page.getByRole("region", { name: "Mix" });
@@ -43,7 +44,8 @@ test("a client downloads the current version's original under its file name; an 
   page,
   browser,
 }) => {
-  const { sharePath, projectUrl } = await engineerShares(page, `Download ${Date.now()}`);
+  const { sharePath, projectUrl, projectId } = await engineerShares(page, `Download ${Date.now()}`);
+  await adminSetClientAccess(projectId, "open");
   const v2 = wav(5);
   await uploadNextVersion(page, 2, { name: "Café – vocal up (final).wav", mimeType: "audio/wav", buffer: v2 });
   await expect(card(page)).toContainText("vocal up (final)", { timeout: 30_000 });

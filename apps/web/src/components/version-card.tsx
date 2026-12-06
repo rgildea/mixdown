@@ -25,6 +25,8 @@ export function VersionCard({
   startMs,
   nowPlaying,
   tracks,
+  downloads,
+  studio,
 }: {
   trackId: string;
   versions: Version[];
@@ -49,6 +51,10 @@ export function VersionCard({
   nowPlaying: { title: string; artist: string; album: string };
   /** An album's Previous / Next track (#105); left out on a single. */
   tracks?: { prev: TrackLink | null; next: TrackLink | null };
+  /** The client's page (#427): Download of the current version offered (Open, or a released free file). */
+  downloads?: boolean;
+  /** The studio's name, for the client's Preview line (#427). */
+  studio?: string | null;
 }) {
   // Loudness matching (#91, #310): computed here on the server from every version's numbers. Clients get the same
   // panel as the studio (target, each version's LUFS-I, true peak, gain and reason), so they get the numbers too. Since
@@ -101,6 +107,8 @@ export function VersionCard({
         ...(canSetCurrent && { playback_clipped_samples: v.playback_clipped_samples ?? null }),
         created_at: v.created_at,
         gain_db: gains?.[v.id] ?? null,
+        // A client on a Preview project (#427): the tag and the line say it's the preview.
+        ...(v.client_preview && { client_preview: true }),
       }))}
       // Studio only: which versions keep matching off. Needs 2+ versions to matter.
       unmeasured={canSetCurrent && versions.length > 1 ? { unmeasured, silent } : undefined}
@@ -119,6 +127,8 @@ export function VersionCard({
       startMs={startMs}
       nowPlaying={nowPlaying}
       tracks={tracks}
+      downloads={downloads}
+      studio={studio}
     />
   );
 }

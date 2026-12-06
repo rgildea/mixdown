@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
-import { clientPage, openShare, closeShare } from "./share";
+import { clientPage, openShare, closeShare, createLinkIn } from "./share";
 import { adminCreateTrack, adminSql, decodeSession, publicAuth } from "./tamper";
 import { DEV2 } from "./users";
 
@@ -32,7 +32,7 @@ test("the owner names the studio, and clients see it on the link and the review 
     const track = await adminCreateTrack(DEV2, title);
     await page.goto(`/projects/${track.project_id}`);
     const panel = await openShare(page);
-    await panel.getByRole("button", { name: "Create share link" }).click();
+    await createLinkIn(panel);
     const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
     await closeShare(page);
 

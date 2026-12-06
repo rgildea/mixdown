@@ -300,6 +300,20 @@ export async function adminShareToken(projectId: string) {
   return link.token;
 }
 
+/**
+ * Sets what clients get before release (#427) past set_client_access's checks (test setup only): `open` for the specs
+ * of the client's Download (#92), now that new projects are Listen only.
+ */
+export async function adminSetClientAccess(projectId: string, access: "listen" | "open" | "preview", paid = false) {
+  const { url, key } = localAdmin();
+  const res = await fetch(`${url}/rest/v1/projects?id=eq.${projectId}`, {
+    method: "PATCH",
+    headers: { apikey: key, Authorization: `Bearer ${key}`, "content-type": "application/json" },
+    body: JSON.stringify({ client_access: access, payment_required: paid }),
+  });
+  if (!res.ok) throw new Error(`adminSetClientAccess: ${res.status} ${await res.text()}`);
+}
+
 /** The stored duration, peaks, loudness and loudness stats of a track's v1 mix (admin view; test assertions only). */
 /** The version's file info (#505) as stored, read past RLS. */
 export async function adminVersionFileInfo(trackId: string) {

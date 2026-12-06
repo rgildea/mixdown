@@ -108,3 +108,14 @@ export function clipNote(
     clipped: `${n.toLocaleString("en-US")} ${n === 1 ? "sample" : "samples"} clipped`,
   };
 }
+
+/**
+ * The tag on a Preview project (#427, mockup 427-client-preview): the client hears the 192 kbit/s AAC preview made by the
+ * audio worker (ADR 0026), not the uploaded file, whatever its format.
+ */
+export const PREVIEW_LABEL: PlaybackLabel = {
+  tag: "Preview 192k",
+  strong: false,
+  title: "Preview, 192 kbps AAC",
+  text: "You're hearing a lower-quality preview until the studio releases the files. Fine for notes on the mix, not for judging fine detail.",
+};

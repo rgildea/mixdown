@@ -4,6 +4,7 @@ import { createProjectLink, clientPage } from "./share";
 import { outputRms, sineWav } from "./loudness-helpers";
 import { newProject, TRACK_URL } from "./projects";
 import { DEV } from "./users";
+import { adminSetClientAccess } from "./tamper";
 
 // The listen page on a phone (#105, mockup 105-b): runs in the "phone" project (iPhone 13 profile, in Chromium). Our
 // own transport replaces the browser's audio bar; the card fits the screen; touch targets are a finger's size.
@@ -58,7 +59,8 @@ test("a client's album on a phone: one-row transport, tap to play and seek, Next
   await uploadFromMenu(page, `Headlights ${stamp}`, 2, -2); // still a single: its Upload is in the player's ⋯
   await addTrack(page, projectPath, `Overpass ${stamp}`);
   await page.goto(projectPath);
-  const { sharePath } = await createProjectLink(page);
+  const { sharePath, projectId } = await createProjectLink(page);
+  await adminSetClientAccess(projectId, "open"); // the client's Download (#92) shows on Open only (#427)
 
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);

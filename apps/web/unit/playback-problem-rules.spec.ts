@@ -6,6 +6,7 @@ import {
   MEDIA_ERR_NETWORK,
   MEDIA_ERR_SRC_NOT_SUPPORTED,
   MISSING_STATUS,
+  NOT_READY_STATUS,
   needsCheck,
   playbackMessage,
   playedFormatName,
@@ -15,6 +16,16 @@ import {
 
 test("problemFromSigning: the existence check's 410 is a missing file", () => {
   expect(problemFromSigning(MISSING_STATUS)).toBe("missing");
+});
+
+test("problemFromSigning: a 409 is a preview not made yet (#427), worth trying again later", () => {
+  expect(problemFromSigning(NOT_READY_STATUS)).toBe("preparing");
+  expect(problemFromMediaError(MEDIA_ERR_SRC_NOT_SUPPORTED, NOT_READY_STATUS)).toBe("preparing");
+  expect(playbackMessage("preparing", { versionNumber: 3, mimeType: "audio/wav", studio: false })).toEqual({
+    headline: "v3 isn't ready to play yet.",
+    detail: "Its preview is still being made. Try again in a minute.",
+    retry: true,
+  });
 });
 
 test("problemFromSigning: an ended session (401) or a link or version gone (404) needs a reload, not a retry", () => {

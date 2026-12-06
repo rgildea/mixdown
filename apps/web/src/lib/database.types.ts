@@ -195,14 +195,14 @@ isOneToOne: false
                   ]
                 },"projects": {
                   Row: {
-                    "archived_at": string | null,"artist": string | null,"created_at": string,"created_by": string,"id": string,"title": string,"workspace_id": string
+                    "archived_at": string | null,"artist": string | null,"client_access": string,"created_at": string,"created_by": string,"first_shared_at": string | null,"id": string,"payment_required": boolean,"title": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "archived_at"?: string | null,"artist"?: string | null,"created_at"?: string,"created_by"?: string,"id"?: string,"title": string,"workspace_id": string
+                    "archived_at"?: string | null,"artist"?: string | null,"client_access"?: string,"created_at"?: string,"created_by"?: string,"first_shared_at"?: string | null,"id"?: string,"payment_required"?: boolean,"title": string,"workspace_id": string
                   }
                   Update: {
-                    "archived_at"?: string | null,"artist"?: string | null,"created_at"?: string,"created_by"?: string,"id"?: string,"title"?: string,"workspace_id"?: string
+                    "archived_at"?: string | null,"artist"?: string | null,"client_access"?: string,"created_at"?: string,"created_by"?: string,"first_shared_at"?: string | null,"id"?: string,"payment_required"?: boolean,"title"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -559,6 +559,9 @@ isOneToOne: false
               "client_message": string,"client_message_from": string,"clients_can_comment": boolean
             }[]
                            },
+"set_client_access":
+{ Args: { "p_access": string,"p_payment_required": boolean,"p_project_id": string }; Returns: undefined
+                           },
 "set_version_email":
 { Args: { "p_email": string,"p_project_id": string }; Returns: string
                            },
@@ -573,6 +576,11 @@ isOneToOne: false
                            },
 "unsubscribe_version_email":
 { Args: { "p_token": string }; Returns: boolean
+                           },
+"version_audio":
+{ Args: { "p_version_ids": (string)[] }; Returns: {
+              "can_download": boolean,"download_key": string,"object_key": string,"source": string,"version_id": string
+            }[]
                            },
 "version_email_by_token":
 { Args: { "p_token": string }; Returns: {

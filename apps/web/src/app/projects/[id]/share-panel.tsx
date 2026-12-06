@@ -1,10 +1,18 @@
 "use client";
 
-import { useId, useRef, useState, useTransition } from "react";
-import { Button, ErrorText, Input, Switch } from "@/components/ui";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { Button, cx, ErrorText, Input, Switch } from "@/components/ui";
+import { answerPaid, downloadsQuestion, setDownloads, setPreview, type AccessAnswers } from "@/lib/access-rules";
 import { CLIENT_MESSAGE_MAX } from "@/lib/link-rules";
 import { LocalDate } from "@/components/local-date";
-import { createShareLink, removeVersionEmail, revokeShareLink, saveClientMessage, setClientsCanComment } from "./share-actions";
+import {
+  createShareLink,
+  removeVersionEmail,
+  revokeShareLink,
+  saveClientAccess,
+  saveClientMessage,
+  setClientsCanComment,
+} from "./share-actions";
 
 /** A client's new-version email address on this project's live link (#262). */
 export type VersionEmailRow = { userId: string; email: string; since: string };
@@ -14,6 +22,8 @@ export type VersionEmailRow = { userId: string; email: string; since: string };
 // new link starts with no message and comments on.
 // Since #462/#463 (design audit #398, change #2 A) it's a Share button in the page header, with a green dot while a link
 // is live (its name says so too), opening all of it in a dialog (a bottom sheet under 640 px). Esc or Done closes it.
+// What clients get before release (#427, mockups approved in PR #545): two questions before a link exists ("Before you
+// share" the first time; the button is disabled until "Get paid?" is answered), then under the live link, saved on change.
 export function ShareButton({
   projectId,
   projectTitle,
@@ -22,6 +32,9 @@ export function ShareButton({
   message,
   clientsCanComment,
   versionEmails,
+  access,
+  unpaidDelivery,
+  openOnLoad,
 }: {
   projectId: string;
   projectTitle: string;
@@ -32,6 +45,12 @@ export function ShareButton({
   linkId: string | null;
   message: string | null;
   clientsCanComment: boolean;
+  /** The project's answers: `paid` is null until the first share. */
+  access: AccessAnswers;
+  /** A released delivery waits for payment: downloads before release can't be turned on. */
+  unpaidDelivery: boolean;
+  /** `?share` (the release page's "in Share" link): open the dialog at once. */
+  openOnLoad?: boolean;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -39,12 +58,20 @@ export function ShareButton({
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const live = Boolean(url && linkId);
+  const firstShare = access.paid === null;
+  // Before a link exists the answers are a draft, sent with Create share link.
+  const [draft, setDraft] = useState(access);
 
   function open() {
     setError(null);
     setCopied(false);
+    setDraft(access);
     dialogRef.current?.showModal();
   }
+
+  useEffect(() => {
+    if (openOnLoad) dialogRef.current?.showModal();
+  }, [openOnLoad]);
 
   const run = (action: () => Promise<{ ok: boolean; error?: string }>) =>
     start(async () => {
@@ -118,22 +145,53 @@ export function ShareButton({
                   Revoke
                 </Button>
               </div>
+              <LiveAccess key={`${access.paid}-${access.access}`} projectId={projectId} saved={access} unpaidDelivery={unpaidDelivery} />
               <VersionEmails projectId={projectId} rows={versionEmails} />
               {/* Keyed by the link: a new link starts from its own (empty) settings, not the old link's draft. */}
               <LinkSettings key={linkId} projectId={projectId} linkId={linkId} message={message} clientsCanComment={clientsCanComment} />
             </>
           ) : (
-            <Button variant="primary" disabled={pending} onClick={() => run(() => createShareLink(projectId))} className="w-fit">
-              {pending ? "Creating…" : "Create share link"}
-            </Button>
+            <>
+              <div className="-mx-5 border-t border-line" />
+              <AccessQuestions
+                title={firstShare ? "Before you share" : "What clients get before release"}
+                answers={draft}
+                onChange={setDraft}
+                unpaidDelivery={unpaidDelivery}
+                disabled={pending}
+              />
+            </>
           )}
 
           {error && <ErrorText>{error}</ErrorText>}
-          <div className="flex justify-end">
-            <Button onClick={() => dialogRef.current?.close()} disabled={pending} className="max-sm:w-full">
-              Done
-            </Button>
-          </div>
+          {live ? (
+            <div className="flex justify-end">
+              <Button onClick={() => dialogRef.current?.close()} disabled={pending} className="max-sm:w-full">
+                Done
+              </Button>
+            </div>
+          ) : (
+            <>
+              <div className="-mx-5 border-t border-line" />
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-subtle">
+                  {draft.paid === null ? "Answer the first question to create the link." : "You can change these later, here."}
+                </p>
+                <div className="ml-auto flex gap-3 max-sm:w-full max-sm:flex-col-reverse">
+                  <Button onClick={() => dialogRef.current?.close()} disabled={pending}>
+                    Done
+                  </Button>
+                  <Button
+                    variant="primary"
+                    disabled={pending || draft.paid === null}
+                    onClick={() => run(() => createShareLink(projectId, { paid: draft.paid, access: draft.access }))}
+                  >
+                    {pending ? "Creating…" : "Create share link"}
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </dialog>
     </>
@@ -317,5 +375,175 @@ function LinkSettings({
       </div>
       {commentsError && <ErrorText>{commentsError}</ErrorText>}
     </>
+  );
+}
+
+// The live link's "What clients get before release" (#427): each change saves at once, like the Comments switch, and
+// goes back if the database refuses it (a preview not made yet, released files waiting for payment).
+function LiveAccess({ projectId, saved, unpaidDelivery }: { projectId: string; saved: AccessAnswers; unpaidDelivery: boolean }) {
+  const [answers, setAnswers] = useState(saved);
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+
+  function change(next: AccessAnswers) {
+    if (next.paid === null || (next.paid === answers.paid && next.access === answers.access)) return;
+    const before = answers;
+    setAnswers(next);
+    start(async () => {
+      setError(null);
+      try {
+        const r = await saveClientAccess(projectId, next.paid, next.access);
+        if (!r.ok) {
+          setAnswers(before);
+          setError(r.error);
+        }
+      } catch {
+        setAnswers(before);
+        setError("Couldn't reach the server. Try again.");
+      }
+    });
+  }
+
+  return (
+    <>
+      <div className="-mx-5 mt-1 border-t border-line" />
+      <AccessQuestions
+        title="What clients get before release"
+        answers={answers}
+        onChange={change}
+        unpaidDelivery={unpaidDelivery}
+        disabled={pending}
+      />
+      {error && <ErrorText>{error}</ErrorText>}
+    </>
+  );
+}
+
+/**
+ * The two questions (ADR 0025, mockup 427): "Get paid before files go out?" (Yes / No, nothing picked on a first share)
+ * with a line on what clients hear and a link to switch, then "Allow downloads before release?" (hidden while clients
+ * hear the preview, disabled with a hint while Get paid is Yes or released files wait for payment). Never says
+ * "preview copy" to the studio (RG, 2026-12-05).
+ */
+function AccessQuestions({
+  title,
+  answers,
+  onChange,
+  unpaidDelivery,
+  disabled,
+}: {
+  title: string;
+  answers: AccessAnswers;
+  onChange: (a: AccessAnswers) => void;
+  unpaidDelivery: boolean;
+  disabled: boolean;
+}) {
+  const ids = { paid: useId(), downloads: useId() };
+  const dl = downloadsQuestion(answers, unpaidDelivery);
+  const preview = answers.access === "preview";
+  const link = (text: string, to: boolean) => (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={() => onChange(setPreview(answers, to))}
+      className="cursor-pointer text-foreground underline decoration-line-active underline-offset-4 hover:decoration-foreground disabled:cursor-default"
+    >
+      {text}
+    </button>
+  );
+  const yesNo = (value: boolean, text: string) => (
+    <button
+      type="button"
+      aria-pressed={answers.paid === value}
+      disabled={disabled}
+      onClick={() => onChange(answerPaid(answers, value))}
+      className={cx(
+        "cursor-pointer rounded-[4px] px-3.5 py-1 text-sm leading-5 max-sm:py-2",
+        answers.paid === value ? "bg-accent-surface text-accent-text ring-1 ring-accent-line ring-inset" : "text-muted hover:text-foreground",
+      )}
+    >
+      {text}
+    </button>
+  );
+
+  return (
+    <section aria-label={title} className="flex flex-col gap-3" data-testid="client-access">
+      <h3 className="font-mono text-xs text-subtle uppercase">{title}</h3>
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <p id={ids.paid} className="text-sm font-medium">
+            Get paid before files go out?
+          </p>
+          <div
+            role="group"
+            aria-labelledby={ids.paid}
+            className="inline-flex gap-0.5 rounded-control bg-surface-sunken p-0.5 ring-1 ring-line-strong ring-inset"
+          >
+            {yesNo(true, "Yes")}
+            {yesNo(false, "No")}
+          </div>
+        </div>
+        {answers.paid === true && preview && (
+          <p className="border-l-2 border-accent-line pl-3 text-sm text-subtle" data-testid="access-line">
+            Clients hear a lower-quality preview (192 kbps AAC) until you release the files, so your masters stay with you.
+            They can still record what they hear. {link("Let them hear full quality", false)}
+          </p>
+        )}
+        {answers.paid === true && !preview && (
+          <p className="rounded-control border border-accent-line bg-accent-surface px-3 py-2 text-sm text-foreground" data-testid="access-line">
+            <span aria-hidden="true" className="mr-2 text-accent-text">
+              ⚠
+            </span>
+            Clients hear full quality before they pay. Anyone with the link could save the files from the player.{" "}
+            {link("Use a lower-quality preview instead", true)}
+          </p>
+        )}
+        {answers.paid === false && (
+          <p className="border-l-2 border-line-strong pl-3 text-sm text-subtle" data-testid="access-line">
+            {preview ? (
+              <>
+                Clients hear a lower-quality preview (192 kbps AAC) until you release the files, so your masters stay with
+                you. They can still record what they hear. {link("Let them hear full quality", false)}
+              </>
+            ) : (
+              <>
+                Clients hear full quality. Want to keep the masters back until release?{" "}
+                {link("Use a lower-quality preview instead", true)}
+              </>
+            )}
+          </p>
+        )}
+      </div>
+      {dl.shown && (
+        <div className="flex flex-col gap-2">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p id={ids.downloads} className="text-sm font-medium">
+                Allow downloads before release?
+              </p>
+              <p className="text-sm text-subtle">{dl.hint}</p>
+            </div>
+            <Switch
+              checked={dl.on}
+              onCheckedChange={(on) => onChange(setDownloads(answers, on))}
+              disabled={disabled || dl.disabled}
+              aria-labelledby={ids.downloads}
+              data-testid="client-downloads"
+              className="shrink-0 disabled:cursor-default disabled:text-faint"
+            >
+              {dl.on ? "On" : "Off"}
+            </Switch>
+          </div>
+          {dl.on && (
+            <p className="rounded-control border border-accent-line bg-accent-surface px-3 py-2 text-sm text-foreground">
+              <span aria-hidden="true" className="mr-2 text-accent-text">
+                ⚠
+              </span>
+              Clients can download every track&apos;s current version now, before you release or get paid, and pass it on.
+            </p>
+          )}
+        </div>
+      )}
+    </section>
   );
 }

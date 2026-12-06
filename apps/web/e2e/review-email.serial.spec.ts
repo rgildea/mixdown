@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
-import { clientPage, wav, openShare, closeShare } from "./share";
+import { clientPage, wav, openShare, closeShare, createLinkIn } from "./share";
 import { newProject, projectMenu, TRACK_URL } from "./projects";
 import { adminSql } from "./tamper";
 import { DEV } from "./users";
@@ -42,7 +42,7 @@ test("a client's review emails the studio; the review that approves the last tra
   await addTrack(page, projectPath, b);
   await page.goto(projectPath);
   const panel = await openShare(page);
-  await panel.getByRole("button", { name: "Create share link" }).click();
+  await createLinkIn(panel);
   const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
   await closeShare(page);
 

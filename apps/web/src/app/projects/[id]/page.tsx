@@ -21,6 +21,7 @@ import { ButtonLink } from "@/components/ui";
 import { ArchivedBanner } from "./archive-project";
 import { ProjectMenu } from "./project-menu";
 import { ShareButton } from "./share-panel";
+import { isClientAccess } from "@/lib/access-rules";
 import { siteUrl } from "@/lib/site-url";
 import { getReviewStatus } from "@/lib/reviews";
 import { approvedCount, startAt, trackStatus, withdrawnLine } from "@/lib/review-rules";
@@ -47,7 +48,7 @@ const REVIEWS_SHOWN = 50;
 
 export default async function ProjectPage({ params, searchParams }: PageProps<"/projects/[id]">) {
   const { id } = await params;
-  const { track: trackParam, v, t: at } = await searchParams;
+  const { track: trackParam, v, t: at, share } = await searchParams;
   if (!isUuid(id)) notFound();
 
   const workspace = await getCurrentWorkspace();
@@ -55,7 +56,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const { data: project, error } = await supabase
     .from("projects")
     .select(
-      "id, title, artist, archived_at, project_studio_notes (client_name), tracks!tracks_project_fkey (id, title, position, created_at, current_version_id, next_version_number, versions!versions_track_id_fkey (id, version_number, position, name, object_key, playback_object_key, preview_object_key, original_filename, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, short_term_max_lufs, loudness_range_lu, true_peak_dbtp, dr, mime_type, playback_kind, source_sample_format, source_bits, sample_rate, channels, bit_rate_kbps, playback_clipped_samples, created_at, sha256, delivers_for_version_id, comments!comments_track_id_version_id_fkey (count), review_actions!review_actions_track_id_version_id_fkey (count)), comments!comments_track_id_fkey (count))",
+      "id, title, artist, archived_at, client_access, payment_required, first_shared_at, project_studio_notes (client_name), tracks!tracks_project_fkey (id, title, position, created_at, current_version_id, next_version_number, versions!versions_track_id_fkey (id, version_number, position, name, object_key, playback_object_key, preview_object_key, original_filename, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, short_term_max_lufs, loudness_range_lu, true_peak_dbtp, dr, mime_type, playback_kind, source_sample_format, source_bits, sample_rate, channels, bit_rate_kbps, playback_clipped_samples, created_at, sha256, delivers_for_version_id, comments!comments_track_id_version_id_fkey (count), review_actions!review_actions_track_id_version_id_fkey (count)), comments!comments_track_id_fkey (count))",
     )
     .eq("id", id)
     .eq("workspace_id", workspace.id)
@@ -115,7 +116,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     // The active delivery (#103): what each track delivered, for its status and the header's ● Delivered.
     supabase
       .from("deliveries")
-      .select("id, released_at, delivery_items (track_id, version_number, approved_version_number)")
+      .select("id, released_at, payment, delivery_items (track_id, version_number, approved_version_number)")
       .eq("project_id", project.id)
       .is("withdrawn_at", null)
       .is("replaced_by", null)
@@ -365,6 +366,14 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                   message={link?.client_message ?? null}
                   clientsCanComment={link?.clients_can_comment ?? true}
                   versionEmails={versionEmails}
+                  // What clients get before release (#427): asked on the first share, editable on the live link.
+                  access={{
+                    paid: project.first_shared_at ? project.payment_required : null,
+                    access: isClientAccess(project.client_access) ? project.client_access : "listen",
+                  }}
+                  // #94 adds "and not paid".
+                  unpaidDelivery={delivery?.payment === "required"}
+                  openOnLoad={share !== undefined}
                 />
                 {/* Release files (#103): the amber action once any track is approved; ● Delivered once released. */}
                 {delivery ? (

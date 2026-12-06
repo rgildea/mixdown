@@ -9,11 +9,16 @@
  * - `damaged`: the file is there and this browser opened it, but couldn't decode it: most likely the file itself.
  * - `reload`: signing was refused for this page (the session ended, the link was revoked or the version deleted): a
  *   retry from this page can't help, a reload can.
+ * - `preparing`: a client on a Preview project, and this version's preview isn't made yet (#427): never the original
+ *   instead. A retry in a minute can help.
  */
-export type PlaybackProblem = "network" | "missing" | "format" | "damaged" | "reload";
+export type PlaybackProblem = "network" | "missing" | "format" | "damaged" | "reload" | "preparing";
 
 /** The playback route's answer when its existence check (`?check=1`) finds no file in storage. */
 export const MISSING_STATUS = 410;
+
+/** The playback route's answer when the caller may hear only a preview that isn't made yet (#427). */
+export const NOT_READY_STATUS = 409;
 
 // HTMLMediaElement's MediaError codes (HTML spec). Spelled out here so the rules don't need a browser.
 export const MEDIA_ERR_ABORTED = 1;
@@ -23,11 +28,12 @@ export const MEDIA_ERR_SRC_NOT_SUPPORTED = 4;
 
 /**
  * A failed request for a signed URL: `status` is the response's, or null when the request itself failed (offline).
- * A 410 from the existence check means the file is missing; a 401 or 404 that this page's session or link no longer
+ * A 410 from the existence check means the file is missing; a 409 that its preview isn't made yet; a 401 or 404 that this page's session or link no longer
  * reaches it; anything else (offline, 5xx) is worth trying again.
  */
 export function problemFromSigning(status: number | null): PlaybackProblem {
   if (status === MISSING_STATUS) return "missing";
+  if (status === NOT_READY_STATUS) return "preparing";
   if (status === 401 || status === 404) return "reload";
   return "network";
 }
@@ -145,5 +151,7 @@ export function playbackMessage(
       return { headline: `Couldn't load ${n}.`, detail: "Check your connection, then try again.", retry: true };
     case "reload":
       return { headline: `Couldn't load ${n}.`, detail: "Reload the page to keep listening.", retry: false };
+    case "preparing":
+      return { headline: `${n} isn't ready to play yet.`, detail: "Its preview is still being made. Try again in a minute.", retry: true };
   }
 }

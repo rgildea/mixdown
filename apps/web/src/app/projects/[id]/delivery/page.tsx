@@ -13,6 +13,7 @@ import { ButtonLink, Tag } from "@/components/ui";
 import { LocalDate } from "@/components/local-date";
 import { ReleaseForm, type ReleaseTrack } from "./release-form";
 import { WithdrawDelivery } from "./withdraw-delivery";
+import { isClientAccess } from "@/lib/access-rules";
 
 export const metadata: Metadata = { title: "Release files" };
 
@@ -20,8 +21,8 @@ export const metadata: Metadata = { title: "Release files" };
 // Release files (or ● Delivered) in the project header. Without an active delivery it's the release form; with one, the
 // delivery (Withdraw…, Release again…), and `?again` shows the form to release again. Studio members only, scoped to the
 // user's own workspace like the project page; release_delivery decides who may release either way.
-// Not here yet: extra files (#358), what the client sees and downloads (#359), marking a delivery paid (#94), the
-// download log (#360), and Require payment refused on an Open project (#427, RG 2026-12-05).
+// Require payment is disabled on an Open project (#427; release_delivery refuses it too). Not here yet: extra files
+// (#358), marking a delivery paid (#94), the download log (#360).
 export default async function DeliveryPage({ params, searchParams }: PageProps<"/projects/[id]/delivery">) {
   const { id } = await params;
   const { again } = await searchParams;
@@ -32,7 +33,7 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
   const { data: project, error } = await supabase
     .from("projects")
     .select(
-      "id, title, artist, project_studio_notes (client_name), tracks!tracks_project_fkey (id, title, position, created_at, current_version_id, versions!versions_track_id_fkey (id, version_number, name, original_filename, size_bytes, sha256, delivers_for_version_id))",
+      "id, title, artist, client_access, project_studio_notes (client_name), tracks!tracks_project_fkey (id, title, position, created_at, current_version_id, versions!versions_track_id_fkey (id, version_number, name, original_filename, size_bytes, sha256, delivers_for_version_id))",
     )
     .eq("id", id)
     .eq("workspace_id", workspace.id)
@@ -176,6 +177,7 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
           clientName={clientName}
           replaces={delivery !== null}
           cancelHref={delivery ? `/projects/${project.id}/delivery` : `/projects/${project.id}`}
+          access={isClientAccess(project.client_access) ? project.client_access : "listen"}
         />
       )}
     </main>

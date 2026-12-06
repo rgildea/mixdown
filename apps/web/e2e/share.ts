@@ -1,4 +1,4 @@
-import { expect, type Browser, type Page, type Request } from "@playwright/test";
+import { expect, type Browser, type Locator, type Page, type Request } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { DEV } from "./users";
 import { createHash } from "node:crypto";
@@ -29,6 +29,16 @@ export async function openShare(page: Page) {
   return dialog;
 }
 
+/**
+ * Presses Create share link in an open Share dialog. On a first share (#427) it answers "Get paid before files go out?"
+ * with No first (Listen only, the default), as the button is disabled until it's answered.
+ */
+export async function createLinkIn(panel: Locator) {
+  const no = panel.getByRole("group", { name: "Get paid before files go out?" }).getByRole("button", { name: "No" });
+  if ((await no.getAttribute("aria-pressed")) !== "true") await no.click();
+  await panel.getByRole("button", { name: "Create share link" }).click();
+}
+
 /** Closes the Share dialog with Done. */
 export async function closeShare(page: Page) {
   const dialog = page.getByRole("dialog", { name: "Share with your client" });
@@ -45,7 +55,7 @@ export async function createProjectLink(page: Page) {
   const projectUrl = new URL(here).origin + new URL(here).pathname;
   expect(projectUrl).toMatch(PROJECT_URL);
   const panel = await openShare(page);
-  await panel.getByRole("button", { name: "Create share link" }).click();
+  await createLinkIn(panel);
   const field = panel.getByLabel("Share link");
   await expect(field).toHaveValue(/\/s\//);
   const sharePath = new URL(await field.inputValue()).pathname;
