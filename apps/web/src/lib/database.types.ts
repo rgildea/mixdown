@@ -89,16 +89,36 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"delivery_items": {
+                },"delivery_files": {
                   Row: {
-                    "approved_file_name": string | null,"approved_sha256": string | null,"approved_version_id": string | null,"approved_version_number": number | null,"delivery_id": string,"file_name": string,"id": string,"kind": string,"position": number,"project_id": string,"sha256": string | null,"size_bytes": number,"track_id": string | null,"track_title": string,"version_id": string | null,"version_name": string,"version_number": number
+                    "created_at": string,"file_name": string,"id": string,"object_key": string,"project_id": string,"removed_at": string | null,"sha256": string,"size_bytes": number,"uploaded_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "approved_file_name"?: string | null,"approved_sha256"?: string | null,"approved_version_id"?: string | null,"approved_version_number"?: number | null,"delivery_id": string,"file_name": string,"id"?: string,"kind": string,"position": number,"project_id": string,"sha256"?: string | null,"size_bytes": number,"track_id"?: string | null,"track_title": string,"version_id"?: string | null,"version_name": string,"version_number": number
+                    "created_at"?: string,"file_name": string,"id"?: string,"object_key": string,"project_id": string,"removed_at"?: string | null,"sha256": string,"size_bytes": number,"uploaded_by"?: string | null
                   }
                   Update: {
-                    "approved_file_name"?: string | null,"approved_sha256"?: string | null,"approved_version_id"?: string | null,"approved_version_number"?: number | null,"delivery_id"?: string,"file_name"?: string,"id"?: string,"kind"?: string,"position"?: number,"project_id"?: string,"sha256"?: string | null,"size_bytes"?: number,"track_id"?: string | null,"track_title"?: string,"version_id"?: string | null,"version_name"?: string,"version_number"?: number
+                    "created_at"?: string,"file_name"?: string,"id"?: string,"object_key"?: string,"project_id"?: string,"removed_at"?: string | null,"sha256"?: string,"size_bytes"?: number,"uploaded_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "delivery_files_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"delivery_items": {
+                  Row: {
+                    "approved_file_name": string | null,"approved_sha256": string | null,"approved_version_id": string | null,"approved_version_number": number | null,"delivery_file_id": string | null,"delivery_id": string,"file_name": string,"id": string,"kind": string,"position": number,"project_id": string,"sha256": string | null,"size_bytes": number,"track_id": string | null,"track_title": string | null,"version_id": string | null,"version_name": string | null,"version_number": number | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "approved_file_name"?: string | null,"approved_sha256"?: string | null,"approved_version_id"?: string | null,"approved_version_number"?: number | null,"delivery_file_id"?: string | null,"delivery_id": string,"file_name": string,"id"?: string,"kind": string,"position": number,"project_id": string,"sha256"?: string | null,"size_bytes": number,"track_id"?: string | null,"track_title"?: string | null,"version_id"?: string | null,"version_name"?: string | null,"version_number"?: number | null
+                  }
+                  Update: {
+                    "approved_file_name"?: string | null,"approved_sha256"?: string | null,"approved_version_id"?: string | null,"approved_version_number"?: number | null,"delivery_file_id"?: string | null,"delivery_id"?: string,"file_name"?: string,"id"?: string,"kind"?: string,"position"?: number,"project_id"?: string,"sha256"?: string | null,"size_bytes"?: number,"track_id"?: string | null,"track_title"?: string | null,"version_id"?: string | null,"version_name"?: string | null,"version_number"?: number | null
                   }
                   Relationships: [
                     {
@@ -106,6 +126,12 @@ isOneToOne: false
       columns: ["approved_version_id"]
 isOneToOne: false
       referencedRelation: "versions"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "delivery_items_delivery_file_id_fkey"
+      columns: ["delivery_file_id"]
+isOneToOne: false
+      referencedRelation: "delivery_files"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "delivery_items_delivery_id_fkey"
@@ -389,7 +415,12 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "audio_claim_job":
+            "add_delivery_file":
+{ Args: { "p_file_name": string,"p_object_key": string,"p_project_id": string,"p_sha256": string,"p_size": number }; Returns: {
+              "file_id": string,"replaced_key": string
+            }[]
+                           },
+"audio_claim_job":
 { Args: { "p_key": string }; Returns: Json
                            },
 "audio_fail_job":
@@ -498,6 +529,9 @@ isOneToOne: false
 "release_delivery":
 { Args: { "p_payment": string,"p_project_id": string,"p_versions": Json }; Returns: string
                            },
+"remove_delivery_file":
+{ Args: { "p_file_id": string }; Returns: string
+                           },
 "remove_version_email":
 { Args: { "p_project_id": string,"p_user_id": string }; Returns: boolean
                            },
@@ -573,6 +607,9 @@ isOneToOne: false
                            },
 "submit_review":
 { Args: { "p_display_name": string,"p_note": string,"p_project_id": string,"p_verdicts": Json }; Returns: string
+                           },
+"take_removed_delivery_files":
+{ Args: { "p_project_id": string }; Returns: string[]
                            },
 "unsubscribe_version_email":
 { Args: { "p_token": string }; Returns: boolean
