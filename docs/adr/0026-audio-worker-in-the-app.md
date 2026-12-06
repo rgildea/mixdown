@@ -88,12 +88,13 @@ what the worker may write.** It is the email worker's shape (ADR 0014) with a di
    uploaded file that is really a playlist can't make ffmpeg fetch other addresses or read local files. Only where
    `R2_ENDPOINT` is set (local storage, which is plain http) is the list `http,tcp` instead; hosted environments
    never set it. A unit test feeds it a playlist posing as a WAV, with the hosted list, and expects a failed job.
-   **A preview is at most 3 hours long** (RG, 2026-12-06): ffmpeg is told to stop there, and a copy that reached the
-   stop means the version is longer, so the copy is thrown away and the job gives up at once as too long. That keeps
+   **A preview is at most 3 hours long** (RG, 2026-12-06): ffmpeg is told to stop 10 s past that, and only a copy
+   longer than 3 hours means the version is too long; that copy is thrown away and the job gives up at once. That keeps
    the largest copy near 260 MB (3 hours at 192 kbit/s) on a 512 MB disk and, at the gate test's speed, the longest
    encode near 4 minutes. The process is killed at 480 s, which leaves the run 140 s to hash and store the copy.
-   The time limit, the length limit and a full disk are failures a retry can't fix, so `audio_fail_job` is called
-   with `final` and the job gives up at once.
+   The length limit is a failure a retry can't fix, so `audio_fail_job` is called with `final` and the job gives up
+   at once. The time limit and a full disk get one automatic retry first and are final the second time: two
+   encodes can share one instance's disk and CPU (not measured), so a neighbour can cause either.
 9. **What the engineer and the client see.** The original plays as soon as it is uploaded, as today. The row shows
    that a preview is being made, with no percentage and no "keep this tab open", then nothing; a job that gave up
    shows a Retry, which queues the job again and pokes the route; a version longer than 3 hours says it has no
@@ -161,3 +162,4 @@ what the worker may write.** It is the email worker's shape (ADR 0014) with a di
 | 2026-12-05 | Point 6: an upload pokes `/api/audio/work` instead of running the worker in the Server Action's `after()` (preview deployments need the protection bypass secret); runs claim for 180 s. Point 8: protocol list by environment, ffmpeg killed at 600 s, a time-limit failure is final. The long lossy file added to Consequences. ADRs 0003, 0021 and 0025 marked as amended. | Claude review of PR #558 (1 medium, 3 low); RG chose the poke from the app over a pg_net trigger (Alternatives). |
 | 2026-12-05 | Point 6: the poke's address comes from `siteUrl()` (environment only: the production domain, `VERCEL_URL` on a preview, localhost in development); the key is never sent to an address taken from the request. | Second Claude review of PR #558 (medium): a request-derived address would hand the worker key to a host the caller names. |
 | 2026-12-06 | A preview is at most 3 hours long (longer versions get none, a final failure); ffmpeg killed at 480 s, not 600 s; a full disk is final too; the largest copy corrected from 39 MB to about 260 MB. Off production only the first attempt starts by itself: the row's Retry pokes the route and E2E calls it. | Second Claude review of PR #558 (2 low); RG chose the 3-hour limit over leaving the cutoff to the disk and the clock. |
+| 2026-12-06 | ffmpeg stops 10 s past 3 hours and only a longer copy is too long (a version of exactly 3 hours gets its preview); the time limit and a full disk are final on the second attempt, not the first. | Third Claude review of PR #558 (2 low): two encodes can share one instance's disk and CPU. RG said yes. |
