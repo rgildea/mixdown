@@ -19,6 +19,7 @@ export function VersionCard({
   commenter,
   postVariant,
   commentsOff,
+  before,
   between,
   actions,
   startMs,
@@ -36,6 +37,8 @@ export function VersionCard({
   postVariant: "primary" | "secondary";
   /** The client's link has comments off (#230): no composer, and their own comments are read only. */
   commentsOff?: boolean;
+  /** Rendered above the player, in its pane (the client's Files card, #359). */
+  before?: React.ReactNode;
   /** Rendered between the player and the comments (the client's track sheet, #20). */
   between?: React.ReactNode;
   /** Studio only: a single's Upload and ⋯ menu in the player (#246). */
@@ -110,6 +113,7 @@ export function VersionCard({
       commenter={commenter}
       postVariant={postVariant}
       commentsOff={commentsOff}
+      before={before}
       between={between}
       actions={actions}
       startMs={startMs}
