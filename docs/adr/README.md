@@ -38,3 +38,4 @@ supersedes the old one, which keeps its changelog.
 | [0023](0023-rules-that-must-hold-stay-in-postgres.md) | Rules that must hold against the API stay in Postgres; no move to the app before the beta; simplify the SQL in place | Accepted |
 | [0024](0024-one-vocabulary-tracks-and-versions.md) | One vocabulary: `songs` → `tracks`, `mix_versions` → `versions` in database, code and URLs; built last in Sprint 10, no redirects | Accepted |
 | [0025](0025-delivery-and-release.md) | Delivery: a pinned release (approved version by default, extra files, free or paid chosen); per project, clients hear Open, Listen only or a preview until release | Accepted |
+| [0026](0026-audio-worker-in-the-app.md) | Upload encodes run on a server: a worker route in the Next.js app runs ffmpeg, queued in Postgres; preview copy first, analysis stays in the browser | Accepted |

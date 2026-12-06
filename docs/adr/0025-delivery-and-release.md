@@ -1,6 +1,7 @@
 # 0025. Delivery: a pinned release of files, and a per-project choice of what clients hear before it
 
 - Status: Accepted
+- Amended by: [ADR 0026](0026-audio-worker-in-the-app.md) (2026-12-05): the preview copy is made by a server worker, always AAC. The browser encoder, the MP3 fallback and `preview_codec` described below are dropped; the text is edited when #455 builds it.
 - Date: 2026-12-03
 - Decided by: Ryan (2026-12-03, answers to the nine questions in spike #357; drafted by AI)
 - Spike: [#357](https://github.com/rgildea/mixdown/issues/357), write-up in `docs/specs/357-delivery/README.md`
@@ -164,3 +165,4 @@ Details:
 | 2026-12-05 | Extra files upload with a single PUT that retries by itself, not resumably: resumable multipart uploads rejected (ADR 0003 amendment). | #529: R2 has no full-object SHA-256 for multipart; Ryan kept the storage-checked hash. PR #546 |
 | 2026-12-05 | Built the release (#103): `deliveries`, `delivery_items` (kind `version` only until #358), `release_delivery`, `withdraw_delivery`, `mark_delivery_render` (marking the current version gives "current" back to the version it stands for), deletes refused with MX423; items numbered afresh (track positions can tie). `release_delivery` refusing Require payment on an `open` project moves to #427, with `client_access`. Marking paid (`mark_delivery_paid`) stays with #94. | Ryan, 2026-12-05: build #103 before #427, whose preview wording and Preview mode wait on other work. PR #560 |
 | 2026-12-05 | Built the client's view (#359): `client_delivery`, `download_delivery_item` (MX410 withdrawn or replaced, MX402 unpaid), `delivery_item_for_version` so the player's Download of a delivered version goes the same way. Studio members are never held by Require payment (their downloads are still logged); the log copies the downloader's name and keeps one row per person and file per minute. Delivered versions streaming lossless on a Preview project moves to #427, with `client_access`. | Ryan, 2026-12-05 (card on #359); Claude review of PR #563 (player Download bypass, log names, log flooding). PR #563 |
+| 2026-12-05 | Marked as amended by ADR 0026: the preview copy is made on the server by ffmpeg (AAC-LC, 192 kbit/s) for every upload; no browser encode, no MP3 fallback, no `preview_codec`. Body edits land with #455. | Spike #556: the browser encode failed on an iPhone and can't run in Firefox or on Linux. PR #558 |
