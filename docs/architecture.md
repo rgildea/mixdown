@@ -123,7 +123,8 @@ There are no other studio or client pages: the old `/songs/*` and `/listen/*` ad
   `components/delivery-file-upload.ts` hashes, PUTs to `{workspace_id}/{project_id}/files/{uuid}` and finishes through
   `app/delivery-file-actions.ts` (`add_delivery_file()`). Release waits while any is uploading; `release_delivery()` lists
   the files after the tracks. Remove (`remove_delivery_file()`) on a file the active delivery lists only takes it out of
-  the list; after a release or a withdraw `sweepRemovedFiles` (`lib/delivery-files.ts`) deletes what nothing lists.
+  the list; after a release, a withdraw, an add or a remove `sweepRemovedFiles` (`lib/delivery-files.ts`) deletes what nothing
+  lists, so a failed cleanup is retried.
 - **Client's files (#359, ADR 0025):** the review page asks `client_delivery()` for the project's newest delivery and
   shows the Files card above the player (`components/delivery-files.tsx`): released, ready once paid, or withdrawn.
   Each Download fetches `/api/deliveries/items/:id/download`, which calls `download_delivery_item()` (live grant, active,
