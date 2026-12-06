@@ -69,7 +69,7 @@ export async function revokeProjectLink(page: Page, projectUrl: string) {
 }
 
 type MixFile = { name: string; mimeType: string; buffer: Buffer };
-const CLIENT_MIX: MixFile = { name: "client mix.wav", mimeType: "audio/wav", buffer: wav(6) };
+export const CLIENT_MIX: MixFile = { name: "client mix.wav", mimeType: "audio/wav", buffer: wav(6) };
 
 /**
  * Engineer adds a track (in a new project) and creates the project's share link. Returns the track's URL (its project
