@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
 import { presignDownload } from "@/lib/r2";
-import { attachmentDisposition, NOT_CURRENT } from "@/lib/download-rules";
+import { attachmentDisposition, DOWNLOADS_OFF, NOT_CURRENT } from "@/lib/download-rules";
 import { currentVersion } from "@/lib/version-rules";
 import { downloadRefusal } from "@/lib/delivery-rules";
 
@@ -15,7 +15,9 @@ import { downloadRefusal } from "@/lib/delivery-rules";
 // the playback URL is the original file (ADR 0021). Keeping originals back needs an ADR 0003 amendment with the
 // download switch (Delivery, #357). The player fetches this and then opens the URL, so a refusal shows in the page
 // rather than as a JSON tab. A version the active delivery lists downloads through download_delivery_item (#359, ADR
-// 0025): locked for a client while Require payment is unpaid, and logged, as from the Files card.
+// 0025): locked for a client while Require payment is unpaid, and logged, as from the Files card. Any other version
+// downloads only when version_audio gives its key (#427): studio members, and clients on a project with downloads before
+// release on (Open); 403 otherwise (Listen only, Preview).
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const noStore = { "cache-control": "no-store" };
@@ -30,7 +32,7 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/api/version
   const supabase = await createClient();
   const { data: version, error } = await supabase
     .from("versions")
-    .select("id, track_id, object_key, original_filename")
+    .select("id, track_id, original_filename")
     .eq("id", versionId)
     .maybeSingle();
   if (error) {
@@ -66,5 +68,11 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/api/version
     return json({ url: await presignDownload(data.object_key, attachmentDisposition(data.file_name)) });
   }
 
-  return json({ url: await presignDownload(version.object_key, attachmentDisposition(version.original_filename)) });
+  const { data: audio, error: audioError } = await supabase.rpc("version_audio", { p_version_ids: [version.id] }).maybeSingle();
+  if (audioError) {
+    console.error("GET download audio:", audioError.code, audioError.message);
+    return json({ error: "Couldn't get the file. Try again." }, 500);
+  }
+  if (!audio?.download_key) return json({ error: DOWNLOADS_OFF }, 403);
+  return json({ url: await presignDownload(audio.download_key, attachmentDisposition(version.original_filename)) });
 }

@@ -30,7 +30,7 @@ with its SHA-256, recorded as an append-only delivery that can be withdrawn or r
 
 Details:
 - **Client access setting:** `projects.client_access` (`listen` default | `open` | `preview`), set by a definer
-  function, members only. It replaces #427's per-link switch: delivery is per project, and every link reaches the same
+  function (`set_client_access`, #427), members only. It replaces #427's per-link switch: delivery is per project, and every link reaches the same
   files (ADR 0017). Defaulting to `listen` changes #92: clients download before release only when the studio opts in.
   No backfill: existing projects are pre-beta test data (Ryan, 2026-12-03), so they take the column defaults.
 - **Set up when the project is first shared, not when it's created** (Ryan, 2026-12-03): projects start by dropping
@@ -169,3 +169,4 @@ Details:
 | 2026-12-05 | Built the client's view (#359): `client_delivery`, `download_delivery_item` (MX410 withdrawn or replaced, MX402 unpaid), `delivery_item_for_version` so the player's Download of a delivered version goes the same way. Studio members are never held by Require payment (their downloads are still logged); the log copies the downloader's name and keeps one row per person and file per minute. Delivered versions streaming lossless on a Preview project moves to #427, with `client_access`. | Ryan, 2026-12-05 (card on #359); Claude review of PR #563 (player Download bypass, log names, log flooding). PR #563 |
 | 2026-12-05 | Marked as amended by ADR 0026: the preview copy is made on the server by ffmpeg (AAC-LC, 192 kbit/s) for every upload; no browser encode, no MP3 fallback, no `preview_codec`. Body edits land with #455. | Spike #556: the browser encode failed on an iPhone and can't run in Firefox or on Linux. PR #558 |
 | 2026-12-05 | The preview is made by the server's audio worker, always AAC at 192 kbit/s: the MP3 fallback, the browser encoder and `preview_codec` are dropped; the cost line becomes the worker's per-upload compute. | ADR 0026 (spike #556), accepted by Ryan. PR (this one) |
+| 2026-12-06 | Built the client access setting (#427): `client_access`, `payment_required`, `first_shared_at` (trigger `share_links_mark_first_shared`), `set_client_access` (MX402 Open while unpaid, MX424 Preview while a current version has no preview), `private.client_audio` with `public.version_audio` returning the keys the pages and routes sign (a client on Preview without a preview gets 409, never the original), `release_delivery` refusing Require payment on Open (MX402). Released free versions stream lossless on a Preview project. Screens say "lower-quality preview". | #427 builds the setting with the parts moved from #103 and #359. PR (this one) |

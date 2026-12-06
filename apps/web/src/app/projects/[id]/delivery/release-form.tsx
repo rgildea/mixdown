@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { ButtonLink, Button, ErrorText, Tag, cx } from "@/components/ui";
@@ -13,6 +14,7 @@ import {
 } from "@/lib/delivery-rules";
 import { nameList, shortHash } from "@/lib/review-rules";
 import { formatBytes } from "@/lib/upload-rules";
+import type { ClientAccess } from "@/lib/access-rules";
 
 /** A track on the release form: its versions (newest first), the default pick and what the review status says. */
 export type ReleaseTrack = {
@@ -33,6 +35,7 @@ export function ReleaseForm({
   clientName,
   replaces,
   cancelHref,
+  access,
 }: {
   projectId: string;
   tracks: ReleaseTrack[];
@@ -40,6 +43,8 @@ export function ReleaseForm({
   /** Releasing again: the new delivery replaces the active one. */
   replaces: boolean;
   cancelHref: string;
+  /** What clients get before release (#427): Require payment is disabled on Open, and says so on Listen only. */
+  access: ClientAccess;
 }) {
   const router = useRouter();
   const [picked, setPicked] = useState<Record<string, string>>(() => Object.fromEntries(tracks.map((t) => [t.id, t.defaultId])));
@@ -153,8 +158,28 @@ export function ReleaseForm({
           onPick={setPayment}
           disabled={pending}
           title="Require payment"
-          detail="The files stay locked until you mark the delivery paid."
+          detail={
+            access === "open"
+              ? "Clients can already download every track on this project."
+              : access === "listen"
+                ? "The files stay locked until you mark the delivery paid. On this project clients already hear full quality before they pay (Listen only)."
+                : "The files stay locked until you mark the delivery paid."
+          }
+          // The database refuses it too (release_delivery, MX402, #427).
+          unavailable={access === "open"}
         />
+        {access === "open" && (
+          <p className="text-xs text-subtle" data-testid="payment-open-hint">
+            To require payment, turn off “Allow downloads before release” in{" "}
+            <Link
+              href={`/projects/${projectId}?share`}
+              className="text-foreground underline decoration-line-active underline-offset-4 hover:decoration-foreground"
+            >
+              Share
+            </Link>{" "}
+            first.
+          </p>
+        )}
       </fieldset>
 
       <div className="flex items-center justify-between gap-4 border-t border-line px-5 py-4 max-sm:flex-col max-sm:items-stretch">
@@ -184,6 +209,7 @@ function PaymentChoice({
   disabled,
   title,
   detail,
+  unavailable = false,
 }: {
   name: string;
   value: Payment;
@@ -192,12 +218,15 @@ function PaymentChoice({
   disabled: boolean;
   title: string;
   detail: string;
+  /** Not a choice on this project (Require payment on Open, #427): shown, faint, and disabled. */
+  unavailable?: boolean;
 }) {
   return (
     <label
       className={cx(
-        "flex cursor-pointer gap-3 rounded-control border px-3 py-3",
-        checked ? "border-accent-line bg-accent-surface" : "border-line-strong hover:border-line-active",
+        "flex gap-3 rounded-control border px-3 py-3",
+        unavailable ? "border-line text-faint" : "cursor-pointer",
+        !unavailable && (checked ? "border-accent-line bg-accent-surface" : "border-line-strong hover:border-line-active"),
       )}
     >
       <input
@@ -206,12 +235,12 @@ function PaymentChoice({
         value={value}
         checked={checked}
         onChange={() => onPick(value)}
-        disabled={disabled}
+        disabled={disabled || unavailable}
         className="mt-0.5 size-4 shrink-0 accent-primary"
       />
       <span className="flex flex-col gap-0.5">
         <span className="font-medium">{title}</span>
-        <span className="text-sm text-muted">{detail}</span>
+        <span className={cx("text-sm", unavailable ? "text-faint" : "text-muted")}>{detail}</span>
       </span>
     </label>
   );

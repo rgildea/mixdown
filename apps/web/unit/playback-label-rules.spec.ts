@@ -1,6 +1,6 @@
 // What's-playing label (#227): one case per stored format and AIFF copy kind, plus the studio's clip note.
 import { expect, test } from "@playwright/test";
-import { clipNote, playbackLabel, sourceDepth } from "../src/lib/playback-label-rules";
+import { clipNote, playbackLabel, PREVIEW_LABEL, sourceDepth } from "../src/lib/playback-label-rules";
 
 test("WAV and FLAC originals are Lossless, each saying which original", () => {
   const wav = playbackLabel({ mime_type: "audio/wav", playback_kind: null });
@@ -83,4 +83,9 @@ test("the clip note shows only for a preview that clipped, with a grouped count"
   // A lossless copy never clips; a stray count on one is ignored.
   expect(clipNote({ playback_kind: "lossless", playback_clipped_samples: 5 })).toBeNull();
   expect(clipNote({ playback_kind: null, playback_clipped_samples: 5 })).toBeNull();
+});
+
+test("a client on a Preview project sees the preview's tag, quiet (#427)", () => {
+  expect(PREVIEW_LABEL).toMatchObject({ tag: "Preview 192k", strong: false });
+  expect(PREVIEW_LABEL.text).not.toMatch(/copy/);
 });
