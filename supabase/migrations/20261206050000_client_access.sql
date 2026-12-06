@@ -4,9 +4,11 @@
 --   current version, #92) or `preview` (the 192 kbit/s preview, #455, no Download, until release). The only real lock is
 --   `preview`; `listen` is friction, and the share dialog says so.
 -- * projects.payment_required: the answer to "Get paid before files go out?" (the intent the release page starts from).
---   Never with `open` (a check constraint). No backfill: existing projects are test data (RG, 2026-12-03).
+--   Never with `open` (a check constraint). Existing projects keep the defaults (Listen only, not paid): they are test
+--   data (RG, 2026-12-03).
 -- * projects.first_shared_at: set by a trigger when the project's first share link is inserted, by any path, never
---   cleared. Null = a draft that was never shared: the share dialog asks its two questions first (#229 reads it later).
+--   cleared. Backfilled below from projects' oldest links, so a project shared before this migration reads as answered
+--   ("No") rather than a draft, and its live share dialog can save changes. Null = a draft that was never shared: the share dialog asks its two questions first (#229 reads it later).
 -- * Members have no update grant on these three columns. set_client_access (definer, members only) writes the two
 --   answers together, so the check never sees half a change. It refuses `open` while a released delivery waits for
 --   payment (MX402) and `preview` while a track's current version has no preview yet (MX424): the lock never falls back
@@ -26,6 +28,10 @@ alter table public.projects
   add column payment_required boolean not null default false,
   add column first_shared_at timestamptz,
   add constraint projects_payment_not_open check (not (payment_required and client_access = 'open'));
+update public.projects p
+   set first_shared_at = (select min(s.created_at) from public.share_links s where s.project_id = p.id)
+ where p.first_shared_at is null
+   and exists (select 1 from public.share_links s where s.project_id = p.id);
 comment on column public.projects.client_access is
   'What clients get before release (ADR 0025, #427): listen (full quality, no Download; default), open (full quality + Download of the current version), preview (the 192 kbit/s preview, no Download). Written only by set_client_access.';
 comment on column public.projects.payment_required is

@@ -27,9 +27,9 @@ async function ownProject(projectId: unknown) {
 }
 
 /**
- * Creates the project's link. On a first share (#427) the dialog sends its two answers, saved first: if they're refused
- * (a preview not made yet), no link is made, so the client never opens a project set up differently than the studio
- * chose. A later link (after a revoke) sends none and keeps the project's settings.
+ * Creates the project's link. The dialog always sends its two answers (#427), on a first share and after a revoke, and
+ * they're saved first: if they're refused (a preview not made yet), no link is made, so the client never opens a project
+ * set up differently than the studio chose. Callers that send none (E2E seeds) keep the project's settings.
  */
 export async function createShareLink(projectId: string, answers?: { paid: unknown; access: unknown }): Promise<Result> {
   const own = await ownProject(projectId);
