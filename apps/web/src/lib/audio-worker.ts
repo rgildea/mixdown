@@ -6,19 +6,21 @@ import os from "node:os";
 import path from "node:path";
 import { createClient as createSupabase } from "@supabase/supabase-js";
 import { env } from "@/lib/env";
-import { deleteVersionObject, presignPlayback, putPreviewObject, statObject } from "@/lib/r2";
+import { deleteVersionObject, presignPlayback, putPreviewObject, statObject, storageIsLocal } from "@/lib/r2";
 import { encodePreview, protocolsFor } from "@/lib/ffmpeg";
-import { ENCODE_TIMEOUT_MS, mayStartJob, parseClaim, type AudioClaim } from "@/lib/audio-job-rules";
+import { ENCODE_TIMEOUT_MS, failIsFinal, mayStartJob, parseClaim, workerPoke, type AudioClaim } from "@/lib/audio-job-rules";
 import type { Database } from "@/lib/database.types";
 
 // The audio worker (ADR 0026, #455): makes each version's client preview on the server. Postgres holds the queue
 // (private.audio_jobs) and decides what may be written; the worker functions do nothing without AUDIO_WORKER_KEY,
-// which only this module reads. Started two ways: by finishUpload in after() as soon as a version is saved, and by
-// pg_cron poking POST /api/audio/work every minute on production (retries, and jobs whose run died).
+// which only this module reads. It runs only in POST /api/audio/work (800 s, ffmpeg traced in), started two ways
+// (ADR 0026, point 6): finishUpload and Try again poke that route in after() (pokeAudioWorker), and pg_cron pokes it
+// every minute on production (retries, and jobs whose run died).
 //
 // A job: sign a GET for the original → ffmpeg reads it from storage and writes the preview to /tmp → hash it → PUT it
 // with storage checking the SHA-256 and If-None-Match: * → audio_finish_preview. Any failure → audio_fail_job with
-// the error, and the database schedules the retry (2, 4, 8, 16 minutes; gives up after 5 attempts).
+// the error, and the database schedules the retry (2, 4, 8, 16 minutes; gives up after 5 attempts, or at once for a
+// failure a retry can't fix: ffmpeg's time limit, a full disk, or a version over the 3-hour preview limit).
 
 function workerKey(): string | undefined {
   return process.env.AUDIO_WORKER_KEY || undefined;
@@ -50,6 +52,9 @@ function sha256File(file: string): Promise<string> {
   });
 }
 
+/** A job's outcome: error null when saved; final/tooLong as encodePreview says (ADR 0026, point 8). */
+type JobResult = { error: string | null; inputBytes: number | null; final?: boolean; tooLong?: boolean };
+
 const httpStatus = (e: unknown) => (e as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
 
 /** Makes one preview. Returns the error for the job row, or null when it's saved. */
@@ -57,7 +62,7 @@ async function runPreview(
   client: ReturnType<typeof db>,
   key: string,
   job: AudioClaim,
-): Promise<{ error: string | null; inputBytes: number | null }> {
+): Promise<JobResult> {
   const original = await statObject(job.object_key);
   if (!original) return { error: "the original is not in storage", inputBytes: null };
   const dir = await mkdtemp(path.join(os.tmpdir(), "mixdown-preview-"));
@@ -68,10 +73,12 @@ async function runPreview(
       input: url,
       output: out,
       mimeType: job.mime_type,
-      protocols: protocolsFor(url),
+      protocols: protocolsFor(storageIsLocal()),
       timeoutMs: ENCODE_TIMEOUT_MS,
     });
-    if (!encoded.ok) return { error: encoded.error, inputBytes: original.size };
+    if (!encoded.ok) {
+      return { error: encoded.error, inputBytes: original.size, final: failIsFinal(encoded, job.attempt), tooLong: encoded.tooLong };
+    }
     const size = (await stat(out)).size;
     if (size === 0) return { error: "ffmpeg wrote an empty file", inputBytes: original.size };
     const sha256 = await sha256File(out);
@@ -98,7 +105,7 @@ async function finish(
   size: number,
   sha256: string,
   inputBytes: number,
-): Promise<{ error: string | null; inputBytes: number }> {
+): Promise<JobResult> {
   const { data, error } = await client.rpc("audio_finish_preview", {
     p_key: key,
     p_claim_id: job.claim_id,
@@ -121,7 +128,7 @@ async function finish(
 }
 
 /**
- * Claims due jobs one at a time and runs them, starting new ones only within the first five minutes. Never throws:
+ * Claims due jobs one at a time and runs them, starting new ones only within the first 180 s. Never throws:
  * it runs after a response was sent. Returns what it did, for the log.
  */
 export async function runAudioWork(): Promise<{ done: number; failed: number }> {
@@ -141,7 +148,7 @@ export async function runAudioWork(): Promise<{ done: number; failed: number }> 
     }
     const job = parseClaim(data);
     if (!job) break;
-    let result: { error: string | null; inputBytes: number | null };
+    let result: JobResult;
     try {
       result = await runPreview(client, key, job);
     } catch (e) {
@@ -158,6 +165,8 @@ export async function runAudioWork(): Promise<{ done: number; failed: number }> 
       p_claim_id: job.claim_id,
       p_job_id: job.job_id,
       p_error: result.error,
+      p_final: result.final === true,
+      p_too_long: result.tooLong === true,
     });
     if (failError) console.error("audio worker: fail_job failed:", failError.code, failError.message);
   }
@@ -171,5 +180,43 @@ export async function runAudioWorkLogged(from: string): Promise<void> {
     if (r.done || r.failed) console.log(`audio worker (${from}):`, r);
   } catch (e) {
     console.error(`audio worker (${from}):`, e);
+  }
+}
+
+/**
+ * Starts the worker route for an upload or a Try again (ADR 0026, point 6), from after(): the request workerPoke
+ * builds from the environment alone (never from the calling request, so the key can't be sent to an address the caller
+ * names). The route answers 202 and encodes in its own function; this waits only for that answer. Never throws; a
+ * poke that fails is left to pg_cron's on production, and to Try again elsewhere.
+ */
+export async function pokeAudioWorker(from: "upload" | "retry"): Promise<void> {
+  const poke = workerPoke(
+    {
+      // Referenced literally: NEXT_PUBLIC_* is inlined at build time.
+      NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
+      VERCEL_ENV: process.env.VERCEL_ENV,
+      VERCEL_URL: process.env.VERCEL_URL,
+      VERCEL_PROJECT_PRODUCTION_URL: process.env.VERCEL_PROJECT_PRODUCTION_URL,
+      NODE_ENV: process.env.NODE_ENV,
+      AUDIO_WORKER_KEY: workerKey(),
+      VERCEL_AUTOMATION_BYPASS_SECRET: process.env.VERCEL_AUTOMATION_BYPASS_SECRET,
+    },
+    from,
+  );
+  if (!poke) {
+    console.error("audio worker: AUDIO_WORKER_KEY is not set");
+    return;
+  }
+  try {
+    const res = await fetch(poke.url, {
+      method: "POST",
+      headers: poke.headers,
+      cache: "no-store",
+      redirect: "manual",
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (res.status !== 202) console.error(`audio worker (${from}): poke answered ${res.status}`);
+  } catch (e) {
+    console.error(`audio worker (${from}): poke failed:`, e instanceof Error ? e.message : e);
   }
 }

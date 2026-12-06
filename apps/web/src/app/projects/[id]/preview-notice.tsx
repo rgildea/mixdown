@@ -8,19 +8,21 @@ import { PREVIEW_TEXT, REFRESH_FOR_MS } from "@/lib/audio-job-rules";
 
 // A track's client preview line on the project page (ADR 0026 point 9, #455): while the server makes a version's
 // preview, "v4 · Making a 192 kbps preview for clients…" (no percentage, nothing to keep open); when its job gave up,
-// "v4 · No client preview yet" and Try again. Nothing once the preview exists. The original plays meanwhile.
+// "v4 · No client preview yet" and Try again; a version over the 3-hour limit, "v4 · No client preview: longer than 3
+// hours", with no Try again (ADR 0026, point 8). Nothing once the preview exists. The original plays meanwhile.
 
 export type PreviewNoticeProps = {
   making: number[];
   gaveUp: { versionId: string; version: number }[];
+  tooLong?: number[];
 };
 
 const versions = (ns: number[]) => ns.map((n) => `v${n}`).join(", ");
 
-export function PreviewNotice({ making, gaveUp }: PreviewNoticeProps) {
+export function PreviewNotice({ making, gaveUp, tooLong = [] }: PreviewNoticeProps) {
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  if (making.length === 0 && gaveUp.length === 0) return null;
+  if (making.length === 0 && gaveUp.length === 0 && tooLong.length === 0) return null;
 
   function retry(versionId: string) {
     start(async () => {
@@ -51,6 +53,11 @@ export function PreviewNotice({ making, gaveUp }: PreviewNoticeProps) {
           </Button>
         </p>
       ))}
+      {tooLong.length > 0 && (
+        <p className="border-l-2 border-line pl-3">
+          <span className="font-mono">{versions(tooLong)}</span> · {PREVIEW_TEXT.tooLong}
+        </p>
+      )}
       {error && <ErrorText>{error}</ErrorText>}
     </div>
   );

@@ -9,13 +9,13 @@
 --   grant stays `name` only, ADR 0023). The only writer is audio_finish_preview, with the worker's key.
 -- * private.audio_jobs: one `preview` job per version, added by an after-insert trigger in the version's own
 --   transaction, so a version never exists without one. Leases of 15 minutes, at most two active at once, retries after
---   2, 4, 8 and 16 minutes, giving up after 5 attempts. The row is the monitor: attempts, last error, time and size.
+--   2, 4, 8 and 16 minutes, giving up after 5 attempts (or sooner for a failure a retry can't fix, ADR 0026 point 8). The row is the monitor: attempts, last error, time and size.
 -- * Worker functions (public, callable without a session; the key is the gate, as ADR 0014): audio_claim_job,
 --   audio_finish_preview, audio_fail_job. The key is `audio_worker_key` in Vault, separate from the email worker's.
 -- * Members: version_preview_states(version_ids) says which of their versions are still waiting or gave up (the row's
 --   state); retry_preview(version_id) starts a job that gave up (or a version that never had one) again.
 -- * private.audio_work_tick: pg_cron calls the worker every minute through pg_net on production only (where Vault has
---   `audio_work_url`), as for email; the upload also starts it at once (finishUpload's after()).
+--   `audio_work_url`), as for email; the upload also starts it at once (finishUpload pokes the same route in after()).
 -- * delete_version also returns preview_object_key, so the route deletes it from R2 with the version.
 
 -- ---------- The preview's columns ----------
@@ -100,12 +100,13 @@ create table private.audio_jobs (
   duration_ms     int,
   input_bytes     bigint,
   last_error      text,
+  too_long        boolean not null default false,
   unique (version_id, kind)
 );
 create index audio_jobs_open_idx on private.audio_jobs (created_at) where done_at is null;
 revoke all on private.audio_jobs from public, anon, authenticated;
 comment on table private.audio_jobs is
-  'Upload encodes for the audio worker (ADR 0026): one row per version and kind (preview, #455), its lease, attempts, last error, time taken and input size. No grants: the worker functions and the members'' state function read it.';
+  'Upload encodes for the audio worker (ADR 0026): one row per version and kind (preview, #455), its lease, attempts, last error, time taken and input size; too_long when the version is over the 3-hour preview limit (no retry). No grants: the worker functions and the members'' state function read it.';
 
 -- After a give-up, how many attempts a job has had.
 create function private.audio_max_attempts() returns int language sql immutable set search_path = '' as $$ select 5 $$;
@@ -146,7 +147,7 @@ comment on function private.audio_key_ok(text) is
 -- ---------- The worker's functions ----------
 /*
   audio_claim_job: one due job, leased for 15 minutes, as { job_id, claim_id, kind, version_id, object_key, mime_type,
-  preview_key }, or null: a wrong key, nothing due, or two leases already active. Due: not done, fewer than 5 attempts,
+  preview_key, attempt (this one, from 1) }, or null: a wrong key, nothing due, or two leases already active. Due: not done, fewer than 5 attempts,
   its retry time passed, and no live lease (an expired one means the run died: it counts as an attempt and frees the job).
 */
 create function public.audio_claim_job(p_key text)
@@ -164,7 +165,7 @@ begin
   if (select count(*) from private.audio_jobs where done_at is null and claimed_until > now()) >= 2 then
     return null;
   end if;
-  select a.id, a.kind, v.id as version_id, v.object_key, v.mime_type into j
+  select a.id, a.kind, a.attempts, v.id as version_id, v.object_key, v.mime_type into j
   from private.audio_jobs a join public.versions v on v.id = a.version_id
   where a.done_at is null
     and a.attempts < private.audio_max_attempts()
@@ -181,7 +182,8 @@ begin
   where id = j.id;
   return jsonb_build_object(
     'job_id', j.id, 'claim_id', v_claim, 'kind', j.kind, 'version_id', j.version_id,
-    'object_key', j.object_key, 'mime_type', j.mime_type, 'preview_key', private.preview_key_for(j.object_key));
+    'object_key', j.object_key, 'mime_type', j.mime_type, 'preview_key', private.preview_key_for(j.object_key),
+    'attempt', j.attempts + 1);
 end;
 $$;
 comment on function public.audio_claim_job(text) is
@@ -224,8 +226,13 @@ $$;
 comment on function public.audio_finish_preview(text, uuid, uuid, bigint, text, bigint) is
   'Audio worker (key-gated): saves a version''s client preview (the only writer of its preview columns; set once) and marks its live job done: saved, lost (claim not live) or gone (version deleted). ADR 0026, #455. See docs/database.md.';
 
-/* audio_fail_job: gives the job back with its error; it's tried again after 2, 4, 8 and 16 minutes, then gives up. */
-create function public.audio_fail_job(p_key text, p_claim_id uuid, p_job_id uuid, p_error text)
+/* audio_fail_job: gives the job back with its error; it's tried again after 2, 4, 8 and 16 minutes, then gives up.
+  p_final: a failure a retry can't fix gives up at once (the worker decides: a version over the 3-hour preview limit
+  at once; ffmpeg's time limit or a full disk on their second attempt, since the first may have shared the instance
+  with another encode). p_too_long (implies final): the version is longer than 3 hours, so it never gets a
+  preview and the row offers no retry (retry_preview refuses it too). ADR 0026, point 8. */
+create function public.audio_fail_job(p_key text, p_claim_id uuid, p_job_id uuid, p_error text,
+  p_final boolean default false, p_too_long boolean default false)
 returns void language plpgsql security definer set search_path = ''
 as $$
 begin
@@ -234,25 +241,29 @@ begin
   end if;
   update private.audio_jobs
   set claimed_until = null, claim_id = null, last_error = left(p_error, 2000),
-      next_attempt_at = now() + make_interval(mins => power(2, least(attempts, 4))::int),
+      attempts = case when p_final or p_too_long then greatest(attempts, private.audio_max_attempts()) else attempts end,
+      too_long = too_long or p_too_long,
+      next_attempt_at = case when p_final or p_too_long then null
+                             else now() + make_interval(mins => power(2, least(attempts, 4))::int) end,
       duration_ms = (extract(epoch from now() - started_at) * 1000)::int
   where id = p_job_id and claim_id = p_claim_id and done_at is null;
 end;
 $$;
-comment on function public.audio_fail_job(text, uuid, uuid, text) is
-  'Audio worker (key-gated): ends a claim with its error; the job is retried after 2, 4, 8, 16 minutes and gives up after 5 attempts. ADR 0026, #455. See docs/database.md.';
+comment on function public.audio_fail_job(text, uuid, uuid, text, boolean, boolean) is
+  'Audio worker (key-gated): ends a claim with its error; the job is retried after 2, 4, 8, 16 minutes and gives up after 5 attempts, or at once when p_final (a second time limit or full disk) or p_too_long (over the 3-hour preview limit; never retried). ADR 0026, #455. See docs/database.md.';
 
 -- Supabase grants execute on new public functions to anon directly: revoke, then grant back on purpose. The worker
 -- calls them without a session; the key is the gate (ADR 0014's shape).
 revoke all on function public.audio_claim_job(text), public.audio_finish_preview(text, uuid, uuid, bigint, text, bigint),
-  public.audio_fail_job(text, uuid, uuid, text) from public, anon, authenticated;
+  public.audio_fail_job(text, uuid, uuid, text, boolean, boolean) from public, anon, authenticated;
 grant execute on function public.audio_claim_job(text), public.audio_finish_preview(text, uuid, uuid, bigint, text, bigint),
-  public.audio_fail_job(text, uuid, uuid, text) to anon, authenticated;
+  public.audio_fail_job(text, uuid, uuid, text, boolean, boolean) to anon, authenticated;
 
 -- ---------- What members see ----------
 /*
   version_preview_states: for the caller's own versions among p_version_ids that have no preview yet, 'making' (a job
-  is due or running), 'retrying' (it failed and waits for its next attempt) or 'gave_up' (5 attempts failed). The page
+  is due or running), 'retrying' (it failed and waits for its next attempt), 'gave_up' (5 attempts failed, or a
+  failure a retry can't fix) or 'too_long' (the version is over the 3-hour preview limit: no retry). The page
   refreshes itself every 5 s while one is 'making', every 60 s while one is 'retrying' (for 20 minutes). Versions with a preview, without a job, or not
   the caller's are left out.
 */
@@ -261,6 +272,7 @@ returns table (version_id uuid, state text) language sql stable security definer
 as $$
   select v.id, case
            when a.claimed_until > now() then 'making'
+           when a.too_long then 'too_long'
            when a.attempts >= private.audio_max_attempts() then 'gave_up'
            when a.next_attempt_at > now() then 'retrying'
            else 'making' end
@@ -271,12 +283,12 @@ $$;
 revoke all on function public.version_preview_states(uuid[]) from public, anon, authenticated;
 grant execute on function public.version_preview_states(uuid[]) to authenticated;
 comment on function public.version_preview_states(uuid[]) is
-  'API (definer, members only): which of these versions'' client previews are being made (making), wait to retry (retrying) or gave up (gave_up). ADR 0026, #455. See docs/database.md.';
+  'API (definer, members only): which of these versions'' client previews are being made (making), wait to retry (retrying), gave up (gave_up) or are over the 3-hour limit (too_long). ADR 0026, #455. See docs/database.md.';
 
 /*
   retry_preview: a member starts their version's preview again (a job that gave up, or a version saved before
-  previews existed): attempts reset, due now. Refuses (42501) anyone else; does nothing for a version with a preview
-  or a job still trying.
+  previews existed): attempts reset, due now. Refuses (42501) anyone else; does nothing for a version with a preview,
+  a job still trying, or a version over the 3-hour preview limit (too_long: it would fail the same way).
 */
 create function public.retry_preview(p_version_id uuid)
 returns void language plpgsql security definer set search_path = ''
@@ -295,6 +307,7 @@ begin
   on conflict (version_id, kind) do update
     set attempts = 0, next_attempt_at = null, claimed_until = null, claim_id = null
     where private.audio_jobs.done_at is null
+      and not private.audio_jobs.too_long
       and private.audio_jobs.attempts >= private.audio_max_attempts()
       and (private.audio_jobs.claimed_until is null or private.audio_jobs.claimed_until <= now());
 end;
@@ -302,7 +315,7 @@ $$;
 revoke all on function public.retry_preview(uuid) from public, anon, authenticated;
 grant execute on function public.retry_preview(uuid) to authenticated;
 comment on function public.retry_preview(uuid) is
-  'API (definer, members only, else 42501): starts a version''s client preview again after its job gave up, or for a version without one. ADR 0026, #455. See docs/database.md.';
+  'API (definer, members only, else 42501): starts a version''s client preview again after its job gave up (not one over the 3-hour limit), or for a version without one. ADR 0026, #455. See docs/database.md.';
 
 -- ---------- The safety net: pg_cron pokes the worker on production ----------
 create function private.audio_work_tick()

@@ -361,7 +361,7 @@ isOneToOne: false
 { Args: { "p_key": string }; Returns: Json
                            },
 "audio_fail_job":
-{ Args: { "p_claim_id": string,"p_error": string,"p_job_id": string,"p_key": string }; Returns: undefined
+{ Args: { "p_claim_id": string,"p_error": string,"p_final"?: boolean,"p_job_id": string,"p_key": string,"p_too_long"?: boolean }; Returns: undefined
                            },
 "audio_finish_preview":
 { Args: { "p_claim_id": string,"p_input_bytes"?: number,"p_job_id": string,"p_key": string,"p_sha256": string,"p_size": number }; Returns: string

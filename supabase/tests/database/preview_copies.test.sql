@@ -5,7 +5,7 @@
 -- preview's key.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(50);
+select plan(57);
 
 delete from vault.secrets where name in ('audio_worker_key', 'audio_work_url');
 select vault.create_secret('test-key', 'audio_worker_key');
@@ -157,13 +157,19 @@ set local role anon;
 select is(public.audio_claim_job('test-key')->>'version_id', (pg_temp.vid('three'))::text,
   'a job waiting to retry is skipped');
 reset role;
--- Five attempts used up, the last lease expired: given up.
-update private.audio_jobs set attempts = 5, next_attempt_at = null, claimed_until = null, claim_id = null where version_id = pg_temp.vid('two');
+-- Its second run is killed at ffmpeg's time limit: a final failure gives up at once (the same file would take as long).
+update private.audio_jobs set attempts = 2, next_attempt_at = null, claim_id = 'f0000000-0000-4000-8000-000000000002',
+  claimed_until = now() + interval '15 minutes' where version_id = pg_temp.vid('two');
+select lives_ok($$ select public.audio_fail_job('test-key', 'f0000000-0000-4000-8000-000000000002',
+  (pg_temp.job(pg_temp.vid('two'))).id, 'ffmpeg timed out after 600 s', true) $$, 'the worker fails a job as final');
+select ok((pg_temp.job(pg_temp.vid('two'))).attempts = 5 and (pg_temp.job(pg_temp.vid('two'))).next_attempt_at is null
+  and (pg_temp.job(pg_temp.vid('two'))).claimed_until is null, 'a final failure gives up at once, unleased');
 -- An expired lease frees its job (the run died) and counts as an attempt.
 update private.audio_jobs set claimed_until = now() - interval '1 second' where version_id = pg_temp.vid('three');
 set local role anon;
-select is(public.audio_claim_job('test-key')->>'version_id', (pg_temp.vid('three'))::text,
-  'an expired lease is claimed again; a job that gave up is not');
+select is((select (j->>'version_id') || ' attempt ' || (j->>'attempt') from (select public.audio_claim_job('test-key') j) x),
+  (pg_temp.vid('three'))::text || ' attempt 2',
+  'an expired lease is claimed again, as its second attempt (the worker''s one retry after a time limit); a job that gave up is not');
 reset role;
 select is((pg_temp.job(pg_temp.vid('three'))).attempts, 2, 'the dead run counted as an attempt');
 
@@ -198,6 +204,21 @@ select throws_ok($$ select public.retry_preview(pg_temp.vid('two')) $$, '42501',
 select is((select count(*)::int from public.version_preview_states(array[pg_temp.vid('two'), pg_temp.vid('three')])), 0,
   'or see the state');
 reset role;
+
+-- ---------- Over the 3-hour limit: no preview, and no retry ----------
+update private.audio_jobs set attempts = 1, next_attempt_at = null, claim_id = 'f0000000-0000-4000-8000-000000000003',
+  claimed_until = now() + interval '15 minutes' where version_id = pg_temp.vid('two');
+select lives_ok($$ select public.audio_fail_job('test-key', 'f0000000-0000-4000-8000-000000000003',
+  (pg_temp.job(pg_temp.vid('two'))).id, 'too long: over 3 hours', p_too_long => true) $$, 'the worker fails a job as too long');
+select ok((pg_temp.job(pg_temp.vid('two'))).too_long and (pg_temp.job(pg_temp.vid('two'))).attempts = 5
+  and (pg_temp.job(pg_temp.vid('two'))).next_attempt_at is null, 'too long gives up at once');
+select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
+select is((select state from public.version_preview_states(array[pg_temp.vid('two')])), 'too_long',
+  'a member sees it is too long');
+select lives_ok($$ select public.retry_preview(pg_temp.vid('two')) $$, 'retrying it is not an error');
+reset role;
+select ok((pg_temp.job(pg_temp.vid('two'))).too_long and (pg_temp.job(pg_temp.vid('two'))).attempts = 5,
+  'but does nothing: it would fail the same way');
 
 -- ---------- Deleting returns the preview's key ----------
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');

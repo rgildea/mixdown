@@ -22,6 +22,11 @@ function required(name: string): string {
   return value;
 }
 
+/** Is storage the local stack's (R2_ENDPOINT set, plain HTTP)? Hosted environments never set it. */
+export function storageIsLocal(): boolean {
+  return Boolean(process.env.R2_ENDPOINT);
+}
+
 let client: S3Client | undefined;
 
 function s3(): S3Client {

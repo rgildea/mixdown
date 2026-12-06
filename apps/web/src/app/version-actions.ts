@@ -7,7 +7,7 @@ import { getSessionUser } from "@/lib/auth";
 import { isUuid } from "@/lib/comment-rules";
 import { parseVersionName, parseVersionOrder, reorderVersionsOutcome } from "@/lib/version-rules";
 import { deleteVersionObject } from "@/lib/r2";
-import { runAudioWorkLogged } from "@/lib/audio-worker";
+import { pokeAudioWorker } from "@/lib/audio-worker";
 import { PREVIEW_TEXT } from "@/lib/audio-job-rules";
 import { deletableKeys, deleteVersionOutcome, type DeleteVersionResult } from "@/lib/version-delete-rules";
 
@@ -151,8 +151,8 @@ export async function deleteVersion(input: unknown): Promise<DeleteVersionResult
 
 /**
  * "Try again" on a version whose client preview gave up (ADR 0026, #455): `retry_preview` starts its job again (members
- * only; it does nothing for a version that has a preview or a job still trying), then the worker runs after the
- * response, as after an upload.
+ * only; it does nothing for a version that has a preview or a job still trying), then pokes the worker route after the
+ * response, as an upload does.
  */
 export async function retryPreview(input: unknown): Promise<VersionResult> {
   const { versionId } = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
@@ -164,7 +164,7 @@ export async function retryPreview(input: unknown): Promise<VersionResult> {
     console.error("retryPreview:", error.code, error.message);
     return { ok: false, error: PREVIEW_TEXT.retryFailed };
   }
-  after(() => runAudioWorkLogged("retry"));
+  after(() => pokeAudioWorker("retry"));
   refresh();
   return { ok: true };
 }

@@ -129,7 +129,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       i.track_id ? [[i.track_id, { versionNumber: i.version_number, approvedVersion: i.approved_version_number }] as const] : [],
     ),
   );
-  // Client previews still being made, or given up (ADR 0026, #455): only versions without one can be either.
+  // Client previews still being made, given up, or too long (ADR 0026, #455): only versions without one can be any.
   const waiting = tracks.flatMap((t) => t.versions.filter((v) => !v.preview_object_key).map((v) => v.id));
   const previewStates = new Map<string, PreviewState>();
   if (waiting.length > 0) {
@@ -144,7 +144,11 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     // Waiting to retry reads as still being made: the engineer has nothing to do yet.
     const making = vs.filter((v) => ["making", "retrying"].includes(previewStates.get(v.id) ?? "")).map((v) => v.version_number);
     const gaveUp = vs.filter((v) => previewStates.get(v.id) === "gave_up").map((v) => ({ versionId: v.id, version: v.version_number }));
-    return making.length || gaveUp.length ? <PreviewNotice making={making} gaveUp={gaveUp} /> : null;
+    // Over the 3-hour limit: no preview, ever, and no Try again (ADR 0026, point 8).
+    const tooLong = vs.filter((v) => previewStates.get(v.id) === "too_long").map((v) => v.version_number);
+    return making.length || gaveUp.length || tooLong.length ? (
+      <PreviewNotice making={making} gaveUp={gaveUp} tooLong={tooLong} />
+    ) : null;
   };
   /** A track's lines under its row: its client preview (#455), then delivery (#103). */
   const trackNotice = (t: (typeof tracks)[number]) => {

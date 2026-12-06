@@ -68,7 +68,7 @@ insert into documented_functions values
   ('private.trim_ws(t text)'),
   ('private.write_review(p_project_id uuid, p_verdicts jsonb, p_note text, p_name text, p_actor uuid, p_recorder uuid, p_arrived_via text)'),
   ('public.audio_claim_job(p_key text)'),
-  ('public.audio_fail_job(p_key text, p_claim_id uuid, p_job_id uuid, p_error text)'),
+  ('public.audio_fail_job(p_key text, p_claim_id uuid, p_job_id uuid, p_error text, p_final boolean, p_too_long boolean)'),
   ('public.audio_finish_preview(p_key text, p_claim_id uuid, p_job_id uuid, p_size bigint, p_sha256 text, p_input_bytes bigint)'),
   ('public.delete_comment(comment_id uuid)'),
   ('public.delete_version(version_id uuid)'),
