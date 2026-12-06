@@ -74,8 +74,11 @@ Details:
   download of a delivered file is logged, whatever the mode. Streaming stays as the mode says: on `listen`, an unpaid client still
   streams lossless, which is what Listen only means. The rule lives in Postgres (ADR 0023). pgTAP: a client on a
   `listen` project with an active, required, unpaid delivery gets no download of a delivered version.
-- **Delivery:** `delivery_files` (extras: any type, up to 2 GB each, 20 GB per project, replaced not versioned,
-  downloaded only, `Content-Disposition: attachment`, uploaded with one PUT that retries by itself, ADR 0003), `deliveries` (payment `free` |
+- **Delivery:** `delivery_files` (extras: any type, up to 2 GB each, 20 GB per project (the files in its list), replaced
+  not versioned (a file of the same name replaces it), downloaded only, `Content-Disposition: attachment`, uploaded with
+  one PUT that retries by itself, ADR 0003, to `{workspace_id}/{project_id}/files/{uuid}`; Remove, or a same-name upload,
+  on a file the active delivery lists takes it out of the list and the next release and keeps it for that delivery,
+  deleting it once no active delivery lists it, #358), `deliveries` (payment `free` |
   `required` chosen explicitly, no default; `released_by/at`, `paid_at`, `paid_marked_by`, `withdrawn_at/by`,
   `replaced_by`; one active per project by a partial unique index), `delivery_items` (a `kind`, `version` or `file`, and
   the matching reference: required at release, `on delete set null` afterwards, never the other kind's; the file name, size and SHA-256 copied at release; and, when it stands for a different approved
@@ -172,3 +175,4 @@ Details:
 | 2026-12-05 | Marked as amended by ADR 0026: the preview copy is made on the server by ffmpeg (AAC-LC, 192 kbit/s) for every upload; no browser encode, no MP3 fallback, no `preview_codec`. Body edits land with #455. | Spike #556: the browser encode failed on an iPhone and can't run in Firefox or on Linux. PR #558 |
 | 2026-12-05 | The preview is made by the server's audio worker, always AAC at 192 kbit/s: the MP3 fallback, the browser encoder and `preview_codec` are dropped; the cost line becomes the worker's per-upload compute. | ADR 0026 (spike #556), accepted by Ryan. PR (this one) |
 | 2026-12-06 | Built the client access setting (#427): `client_access`, `payment_required`, `first_shared_at` (trigger `share_links_mark_first_shared`), `set_client_access` (MX402 Open while unpaid, MX424 Preview while a current version has no preview), `private.client_audio` with `public.version_audio` returning the keys the pages and routes sign (a client on Preview without a preview gets 409, never the original), `release_delivery` refusing Require payment on Open (MX402). Released free versions stream lossless on a Preview project. Screens say "lower-quality preview". `first_shared_at` backfilled from each project's oldest link. | #427 builds the setting with the parts moved from #103 and #359; the backfill fixes a review low (Ryan OK). PR #567 |
+| 2026-12-06 | Built extra files (#358): `delivery_files`, `add_delivery_file` (caps MX413), `remove_delivery_file`, `take_removed_delivery_files`; a file the active delivery lists is never deleted (MX423 trigger): Remove and a same-name upload set `removed_at`, and it goes once no active delivery lists it. Releases list the files after the tracks. | Ryan, 2026-12-06 (card): swapping stems on Release again shouldn't need a withdraw. PR #TBD |

@@ -13,9 +13,11 @@ export const DELIVERY_FILE_TOO_BIG = "MX413";
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
-/** The size as the screens say it: KB, MB, or GB with one decimal. */
+/** The size as the screens say it (mockup B): KB, MB (one decimal under 10 MB), or GB with one decimal. */
 export function formatSize(n: number): string {
+  if (n <= 0) return "0 KB";
   if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
+  if (n < 10 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
   if (n < 1024 ** 3) return `${Math.round(n / 1024 / 1024)} MB`;
   return `${(n / 1024 ** 3).toFixed(1)} GB`;
 }
@@ -43,7 +45,7 @@ export function checkDeliveryFile(file: { name: unknown; size: unknown }, listed
   if (listed + file.size > MAX_DELIVERY_FILES_BYTES) {
     return {
       ok: false,
-      error: `${name} would bring the extra files to ${formatSize(listed + file.size)}. A project's extra files can be up to 20 GB in all.`,
+      error: `${name} is ${formatSize(file.size)}, and only ${formatSize(Math.max(0, MAX_DELIVERY_FILES_BYTES - listed))} of the project's 20 GB for extra files is left.`,
     };
   }
   return { ok: true };

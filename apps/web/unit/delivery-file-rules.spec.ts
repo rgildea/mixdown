@@ -20,9 +20,12 @@ test("the caps match the database: 2 GB each (2^31 bytes), 20 GB in all", () => 
   expect(MAX_DELIVERY_FILES_BYTES).toBe(21474836480);
 });
 
-test("formatSize: KB under 1 MB (never 0 KB), whole MB under 1 GB, else GB with one decimal", () => {
+test("formatSize: KB under 1 MB (never 0 KB), MB (one decimal under 10), else GB with one decimal", () => {
+  expect(formatSize(0)).toBe("0 KB");
   expect(formatSize(1)).toBe("1 KB");
   expect(formatSize(180 * 1024)).toBe("180 KB");
+  expect(formatSize(4.2 * 1024 * 1024)).toBe("4.2 MB");
+  expect(formatSize(10 * 1024 * 1024)).toBe("10 MB");
   expect(formatSize(640 * 1024 * 1024)).toBe("640 MB");
   expect(formatSize(1024 ** 3 - 1)).toBe("1024 MB");
   expect(formatSize(1.8 * GB)).toBe("1.8 GB");
@@ -45,7 +48,8 @@ test("checkDeliveryFile: the list can hold up to 20 GB, counting what's there", 
   expect(checkDeliveryFile({ name: "a.zip", size: 2 * GB }, 18 * GB)).toEqual({ ok: true });
   const over = checkDeliveryFile({ name: "a.zip", size: 1 }, 20 * GB);
   expect(over.ok).toBe(false);
-  expect(!over.ok && over.error).toMatch(/^a\.zip would bring the extra files to 20\.0 GB\. A project's extra files can be up to 20 GB in all\.$/);
+  expect(!over.ok && over.error).toBe("a.zip is 1 KB, and only 0 KB of the project's 20 GB for extra files is left.");
+  expect(checkDeliveryFile({ name: "b.zip", size: 1.5 * GB }, 19 * GB)).toEqual({ ok: false, error: "b.zip is 1.5 GB, and only 1.0 GB of the project's 20 GB for extra files is left." });
 });
 
 test("checkDeliveryFile: untrusted input and names a download can't carry are refused", () => {
