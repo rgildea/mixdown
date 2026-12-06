@@ -49,19 +49,37 @@ test("keyInTrackFolder: only a key this track's upload could have had", () => {
   expect(keyInTrackFolder(42, row)).toBe(false);
 });
 
-test("deletableKeys: the object, plus an AIFF's playback copy only at the key its original implies (#305)", () => {
+test("deletableKeys: the object and its client preview's key, plus an AIFF's playback copy only at the key its original implies (#305)", () => {
   const row = { workspace_id: WS, track_id: TRACK };
   const aiff = `${WS}/${TRACK}/v3-${UUID}.aiff`;
   const copy = `${WS}/${TRACK}/v3-${UUID}.play.flac`;
-  expect(deletableKeys({ ...row, object_key: `${WS}/${TRACK}/v3-${UUID}.wav` })).toEqual([`${WS}/${TRACK}/v3-${UUID}.wav`]);
-  expect(deletableKeys({ ...row, object_key: `${WS}/${TRACK}/v3-${UUID}.wav`, playback_object_key: null })).toHaveLength(1);
-  expect(deletableKeys({ ...row, object_key: aiff, playback_object_key: copy })).toEqual([aiff, copy]);
+  const preview = `${WS}/${TRACK}/v3-${UUID}.preview.m4a`;
+  expect(deletableKeys({ ...row, object_key: `${WS}/${TRACK}/v3-${UUID}.wav` })).toEqual([`${WS}/${TRACK}/v3-${UUID}.wav`, preview]);
+  expect(deletableKeys({ ...row, object_key: `${WS}/${TRACK}/v3-${UUID}.wav`, playback_object_key: null })).toHaveLength(2);
+  expect(deletableKeys({ ...row, object_key: aiff, playback_object_key: copy })).toEqual([aiff, copy, preview]);
   // Anything else deletes nothing.
   expect(deletableKeys({ ...row, object_key: aiff, playback_object_key: `${WS}/${UUID}/v3-${UUID}.play.flac` })).toBeNull();
   expect(deletableKeys({ ...row, object_key: aiff, playback_object_key: `${WS}/${TRACK}/v4-${UUID}.play.flac` })).toBeNull();
   expect(deletableKeys({ ...row, object_key: `${WS}/${TRACK}/v3-${UUID}.wav`, playback_object_key: copy })).toBeNull();
   expect(deletableKeys({ ...row, object_key: aiff, playback_object_key: 42 })).toBeNull();
   expect(deletableKeys({ ...row, object_key: `${UUID}/${TRACK}/v3-${UUID}.aiff`, playback_object_key: copy })).toBeNull();
+});
+
+test("deletableKeys: the client preview's key (#455) always goes, saved or not (a worker may have stored it), and a saved key elsewhere deletes nothing", () => {
+  const row = { workspace_id: WS, track_id: TRACK };
+  const wav = `${WS}/${TRACK}/v3-${UUID}.wav`;
+  const aiff = `${WS}/${TRACK}/v3-${UUID}.aiff`;
+  const m4a = `${WS}/${TRACK}/v3-${UUID}.preview.m4a`;
+  expect(deletableKeys({ ...row, object_key: wav, preview_object_key: m4a })).toEqual([wav, m4a]);
+  expect(deletableKeys({ ...row, object_key: wav, preview_object_key: `${WS}/${TRACK}/v3-${UUID}.preview.mp3` })).toBeNull();
+  expect(deletableKeys({ ...row, object_key: aiff, playback_object_key: `${WS}/${TRACK}/v3-${UUID}.play.flac`, preview_object_key: m4a }))
+    .toEqual([aiff, `${WS}/${TRACK}/v3-${UUID}.play.flac`, m4a]);
+  expect(deletableKeys({ ...row, object_key: wav, preview_object_key: null })).toEqual([wav, m4a]);
+  expect(deletableKeys({ ...row, object_key: wav })).toEqual([wav, m4a]);
+  // Anything else deletes nothing.
+  expect(deletableKeys({ ...row, object_key: wav, preview_object_key: `${WS}/${TRACK}/v4-${UUID}.preview.m4a` })).toBeNull();
+  expect(deletableKeys({ ...row, object_key: wav, preview_object_key: `${WS}/${TRACK}/v3-${UUID}.preview.ogg` })).toBeNull();
+  expect(deletableKeys({ ...row, object_key: wav, preview_object_key: 7 })).toBeNull();
 });
 
 test("deleteVersionOutcome: maps each refusal, success and an R2 failure", () => {

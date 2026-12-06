@@ -1,7 +1,7 @@
 # 0003. Audio in Cloudflare R2 via presigned URLs; ownership checked in Supabase
 
 - Status: Accepted (amended 2026-12-05: single PUT kept, resumable uploads decided against, #529)
-- Amended by: [ADR 0026](0026-audio-worker-in-the-app.md) (2026-12-05): a server worker also reads originals from R2 and writes copies to it. The text below is edited by the story that builds it (#455).
+- Amended by: [ADR 0026](0026-audio-worker-in-the-app.md) (2026-12-05): a server worker also reads originals from R2 and writes copies to it. The text below says so (#455).
 - Date: 2026-11-19
 - Decided by: Ryan (reviewed; replaces an AI-drafted Supabase Storage + TUS design; single PUT over multipart decided 2026-12-05)
 
@@ -59,6 +59,13 @@ a second PUT for `{workspace_id}/{song_id}/v{n}-{uuid}.play.flac` (the same uuid
 parallel under one progress bar, and one `finishUpload` HEADs both objects and inserts one row holding both keys
 (`playback_object_key` and its size, SHA-256, PCM MD5, kind and clip count). The database refuses an AIFF without a
 copy, a copy on anything else, and a copy key outside the version's own folder (`20261130010000_aiff_playback_copies`).
+
+Client previews (#455, ADR 0026): **one server process reads and writes audio in R2.** After a version is saved, the
+audio worker (a route in the app, `lib/audio-worker.ts`) signs a GET for the original and hands the URL to ffmpeg,
+which reads it with range requests; the file is never copied through Next.js or to a browser. The preview it writes
+to `/tmp` is PUT with the SDK to `{workspace_id}/{track_id}/v{n}-{uuid}.preview.m4a` (the key the database builds, in
+the version's own folder) with the SHA-256 checked by storage and `If-None-Match: *`, so it never overwrites. Only
+`audio_finish_preview`, gated by the worker's key, records it. A version delete removes it with the original.
 
 Playback: the song page and the client's listen page (Server Components) read the mix through RLS
 and generate a **presigned GET URL (1 h)** on each render, for the version's playback copy if it has one (an AIFF),
@@ -139,3 +146,4 @@ Details:
 | 2026-12-05 | Built (#21): the retry's first step is the re-sign, whose HEAD finds an object stored behind a lost response and signs nothing for it (`stored`), instead of a `finishUpload` call first (one round trip, same outcome); waits 1 s then 3 s; a 4xx isn't retried; `If-None-Match` in the bucket CORS; `scripts/r2-put-checks.mjs` checks R2's conditional PUT and expiry-at-start. | Building #21: the re-sign already HEADs every key it is asked for, so a separate finish first only added a call. PR (this one) |
 | 2026-12-05 | Checked on R2 (`scripts/r2-put-checks.mjs`, run by Ryan): a presigned PUT signing `If-None-Match: *` is refused without the header (403), writes once (200), then 412; expiry is checked at the start (a 5 s URL took an 11 s PUT). R2's signature-error 403 has no CORS header, so a browser retries it as a network error. | #21 Done when box 4, and the PR #557 review's low on hidden refusals. PR (this one) |
 | 2026-12-05 | Marked as amended by ADR 0026: besides the browser, a server worker (`/api/audio/work`) reads an original through a signed GET and PUTs the copy it makes, with the SHA-256 checked by storage and `If-None-Match: *`. Body edits land with #455. | Spike #556: upload encodes move to a server. PR #558 |
+| 2026-12-05 | A server process (the audio worker) reads originals from R2 by a signed GET and writes each version's client preview beside it, checksum-checked and never overwriting (#455). | ADR 0026: encodes move to the server. PR (this one) |

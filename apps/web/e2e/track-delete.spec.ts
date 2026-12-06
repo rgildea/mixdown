@@ -88,7 +88,8 @@ test("the engineer deletes a track from its ⋯ menu: it and its audio are gone,
   await expect(page.getByText(`Deleted ${title}.`)).toHaveCount(0);
   await page.reload();
   await expect(page.getByText(`Deleted ${title}.`)).toHaveCount(0);
-  expect(await trackObjects(trackId)).toEqual([]);
+  // Polled: a client preview the worker stores after the delete is removed by the worker itself (ADR 0026, #455).
+  await expect.poll(() => trackObjects(trackId), { timeout: 15_000 }).toEqual([]);
 
   // The client: the project's link still works, but the track is gone from their view.
   await client.goto(listenUrl);
@@ -102,8 +103,9 @@ test("a client, another workspace and a cross-origin request can't delete a trac
   const title = `Keep me ${Date.now()}`;
   const { trackUrl, sharePath } = await engineerShares(page, title);
   const trackId = trackIdOf(trackUrl);
+  // The original and, once the audio worker has made it, its client preview (ADR 0026, #455).
+  await expect.poll(async () => (await trackObjects(trackId)).length, { timeout: 60_000 }).toBe(2);
   const objects = await trackObjects(trackId);
-  expect(objects.length).toBeGreaterThan(0);
   // The owner's delete, captured (never sent), to replay with other sessions.
   await page.goto(trackUrl);
   await page.getByRole("button", { name: `Actions for ${title}` }).click();

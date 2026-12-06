@@ -1,10 +1,12 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
+import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentWorkspace } from "@/lib/workspace";
 import { checkUpload, MAX_COPY_BYTES, needsPlaybackCopy } from "@/lib/upload-rules";
 import { presignUpload, statObject } from "@/lib/r2";
+import { pokeAudioWorker } from "@/lib/audio-worker-poke";
 import { checkWaveform } from "@/lib/waveform-rules";
 import { checkFileInfo } from "@/lib/file-info-rules";
 import { isSha256Hex } from "@/lib/sha256";
@@ -338,5 +340,9 @@ export async function finishUpload(input: {
     console.error("finishUpload:", error.code, error.message);
     return fail("Couldn't save the upload. Try again.", true);
   }
+  // The version's preview job was queued with it (ADR 0026, point 6): poke the worker route after the response, so the
+  // preview is usually ready seconds after the upload. Never run the worker here: a Server Action runs in the calling
+  // page's function, without the route's 800 s or its ffmpeg. If the poke or the run fails, pg_cron's poke picks it up.
+  after(() => pokeAudioWorker("upload"));
   return { ok: true };
 }

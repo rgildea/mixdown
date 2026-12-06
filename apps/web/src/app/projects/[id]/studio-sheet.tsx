@@ -405,7 +405,7 @@ function TrackRow({
       </tr>
       {t.notice && (
         <tr
-          aria-label={`Delivery of ${t.title}`}
+          aria-label={`Notes on ${t.title}`}
           className={cx(isDragging ? slotClass : selected && "bg-accent-surface shadow-[inset_3px_0_0_var(--primary)]")}
         >
           <td />

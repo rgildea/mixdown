@@ -2,7 +2,7 @@
 // The database enforces every refusal; these only explain them and map its answers.
 
 import { DELIVERED_DELETE, DELIVERED_DELETE_MESSAGE } from "./delivery-rules";
-import { playbackKeyFor, versionFromKey } from "./version-rules";
+import { playbackKeyFor, previewKeyFor, versionFromKey } from "./version-rules";
 import { UPLOAD_EXTS } from "./upload-rules";
 
 export type DeletableVersion = { id: string; version_number: number; comments: number; reviewed: boolean };
@@ -41,21 +41,32 @@ export function keyInTrackFolder(key: unknown, row: { workspace_id: string; trac
 }
 
 /**
- * The storage keys to delete for a deleted row: its object, and an AIFF's playback copy (ADR 0021, #305) when the copy's
- * key is exactly the one its original implies. Null when any key isn't one this track's upload could have had: then
- * nothing is deleted and the audio waits for the sweep (#134).
+ * The storage keys to delete for a deleted row: its object, an AIFF's playback copy (ADR 0021, #305) and its client
+ * preview (ADR 0025, #455), each only when its key is exactly the one its original implies. Null when any key isn't one this
+ * track's upload could have had: then nothing is deleted and the audio waits for the sweep (#134).
  */
 export function deletableKeys(row: {
   workspace_id: string;
   track_id: string;
   object_key: unknown;
   playback_object_key?: unknown;
+  preview_object_key?: unknown;
 }): string[] | null {
   if (!keyInTrackFolder(row.object_key, row)) return null;
   const key = row.object_key as string;
-  if (row.playback_object_key == null) return [key];
-  const copy = playbackKeyFor(key, { id: row.track_id, workspace_id: row.workspace_id });
-  return copy !== null && row.playback_object_key === copy ? [key, copy] : null;
+  const track = { id: row.track_id, workspace_id: row.workspace_id };
+  const keys = [key];
+  if (row.playback_object_key != null) {
+    const copy = playbackKeyFor(key, track);
+    if (copy === null || row.playback_object_key !== copy) return null;
+    keys.push(copy);
+  }
+  // The client preview's key is always deleted, saved or not: a worker run may have stored it and died, or still be
+  // writing it (it then deletes its own object when it finds the version gone). A DELETE of a missing key is a no-op.
+  const preview = previewKeyFor(key, track);
+  if (row.preview_object_key != null && row.preview_object_key !== preview) return null;
+  if (preview !== null) keys.push(preview);
+  return keys;
 }
 
 /** What deleteVersion answers. `storageFailed`: the version is gone but its audio waits for the sweep (#134). */

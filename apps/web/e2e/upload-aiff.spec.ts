@@ -199,7 +199,10 @@ test("deleting an AIFF version deletes its playback copy from storage too", asyn
   const trackId = trackIdOf(page.url());
   await uploadNextVersion(page, 2, { name: "mix v2.wav", mimeType: "audio/wav", buffer: wav(3) });
   await expect(page.getByRole("region", { name: "Mix" })).toContainText("mix v2", { timeout: 30_000 });
-  expect(await objects(trackId)).toEqual(["v1-uuid.aiff", "v1-uuid.play.flac", "v2-uuid.wav"]);
+  // Each version also gets its client preview from the audio worker (ADR 0026, #455), some seconds after its upload.
+  await expect
+    .poll(() => objects(trackId), { timeout: 60_000 })
+    .toEqual(["v1-uuid.aiff", "v1-uuid.play.flac", "v1-uuid.preview.m4a", "v2-uuid.preview.m4a", "v2-uuid.wav"]);
 
   // Delete v1 from Manage versions (the deleteVersion Server Action).
   await page.getByRole("button", { name: /^Mix version/ }).click();
@@ -208,5 +211,5 @@ test("deleting an AIFF version deletes its playback copy from storage too", asyn
   await dialog.getByRole("listitem", { name: "v1", exact: true }).getByRole("button", { name: "Delete v1" }).click();
   await dialog.getByRole("button", { name: "Delete v1" }).click();
   await expect(dialog.getByText("Deleted v1.", { exact: true })).toBeVisible();
-  expect(await objects(trackId)).toEqual(["v2-uuid.wav"]);
+  expect(await objects(trackId)).toEqual(["v2-uuid.preview.m4a", "v2-uuid.wav"]);
 });

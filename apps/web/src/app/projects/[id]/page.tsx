@@ -28,6 +28,8 @@ import { ReviewNotes, type ReviewNote } from "./review-notes";
 import { DeliveredStatus, StatusCell, WithdrawnLine } from "@/components/review-status";
 import { newerThanDelivered, renderQuestion } from "@/lib/delivery-rules";
 import { NewerThanDelivered, RenderQuestion } from "./delivery-notices";
+import { PreviewNotice, PreviewRefresh } from "./preview-notice";
+import { isPreviewState, refreshEveryMs, type PreviewState } from "@/lib/audio-job-rules";
 import { LocalDate } from "@/components/local-date";
 import { Tag } from "@/components/ui";
 import { ChangeRequests } from "@/components/change-requests";
@@ -53,7 +55,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const { data: project, error } = await supabase
     .from("projects")
     .select(
-      "id, title, artist, archived_at, project_studio_notes (client_name), tracks!tracks_project_fkey (id, title, position, created_at, current_version_id, next_version_number, versions!versions_track_id_fkey (id, version_number, position, name, object_key, playback_object_key, original_filename, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, short_term_max_lufs, loudness_range_lu, true_peak_dbtp, dr, mime_type, playback_kind, source_sample_format, source_bits, sample_rate, channels, bit_rate_kbps, playback_clipped_samples, created_at, sha256, delivers_for_version_id, comments!comments_track_id_version_id_fkey (count), review_actions!review_actions_track_id_version_id_fkey (count)), comments!comments_track_id_fkey (count))",
+      "id, title, artist, archived_at, project_studio_notes (client_name), tracks!tracks_project_fkey (id, title, position, created_at, current_version_id, next_version_number, versions!versions_track_id_fkey (id, version_number, position, name, object_key, playback_object_key, preview_object_key, original_filename, size_bytes, duration_ms, peaks, loudness, integrated_lufs, sample_peak_dbfs, short_term_max_lufs, loudness_range_lu, true_peak_dbtp, dr, mime_type, playback_kind, source_sample_format, source_bits, sample_rate, channels, bit_rate_kbps, playback_clipped_samples, created_at, sha256, delivers_for_version_id, comments!comments_track_id_version_id_fkey (count), review_actions!review_actions_track_id_version_id_fkey (count)), comments!comments_track_id_fkey (count))",
     )
     .eq("id", id)
     .eq("workspace_id", workspace.id)
@@ -127,6 +129,38 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       i.track_id ? [[i.track_id, { versionNumber: i.version_number, approvedVersion: i.approved_version_number }] as const] : [],
     ),
   );
+  // Client previews still being made, given up, or too long (ADR 0026, #455): only versions without one can be any.
+  const waiting = tracks.flatMap((t) => t.versions.filter((v) => !v.preview_object_key).map((v) => v.id));
+  const previewStates = new Map<string, PreviewState>();
+  if (waiting.length > 0) {
+    const { data: states, error: statesError } = await supabase.rpc("version_preview_states", { p_version_ids: waiting });
+    // Cosmetic: without the states the rows just don't show the line.
+    if (statesError) console.error("project page: preview states:", statesError.code, statesError.message);
+    for (const r of states ?? []) if (isPreviewState(r.state)) previewStates.set(r.version_id, r.state);
+  }
+  const refreshMs = refreshEveryMs(previewStates.values());
+  const previewNotice = (t: (typeof tracks)[number]) => {
+    const vs = [...t.versions].sort((a, b) => a.version_number - b.version_number);
+    // Waiting to retry reads as still being made: the engineer has nothing to do yet.
+    const making = vs.filter((v) => ["making", "retrying"].includes(previewStates.get(v.id) ?? "")).map((v) => v.version_number);
+    const gaveUp = vs.filter((v) => previewStates.get(v.id) === "gave_up").map((v) => ({ versionId: v.id, version: v.version_number }));
+    // Over the 3-hour limit: no preview, ever, and no Try again (ADR 0026, point 8).
+    const tooLong = vs.filter((v) => previewStates.get(v.id) === "too_long").map((v) => v.version_number);
+    return making.length || gaveUp.length || tooLong.length ? (
+      <PreviewNotice making={making} gaveUp={gaveUp} tooLong={tooLong} />
+    ) : null;
+  };
+  /** A track's lines under its row: its client preview (#455), then delivery (#103). */
+  const trackNotice = (t: (typeof tracks)[number]) => {
+    const p = previewNotice(t);
+    const d = deliveryNotice(t);
+    return p && d ? (
+      <div className="flex flex-col gap-2">
+        {p}
+        {d}
+      </div>
+    ) : (p ?? d);
+  };
   const openOf = new Map(Object.entries(counts.open));
   const statusOf = new Map(statusRows.map((r) => [r.track_id, trackStatus(r)]));
   const requestsOf = new Map(statusRows.map((r) => [r.track_id, r.requests ?? []]));
@@ -258,7 +292,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           currentVersionNumber: cur?.version_number ?? null,
           openComments: openOf.get(t.id) ?? 0,
           status: statusCell(t),
-          notice: deliveryNotice(t),
+          notice: trackNotice(t),
           requests,
           withdrawn: withdrawnOf(t),
           actions: actionsFor(t),
@@ -268,7 +302,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   ) : null;
   // A single has no sheet: its status and change requests go above the player, its actions into the player (mockup A).
   const singleStatus = !album && track ? statusCell(track) : null;
-  const singleNotice = !album && track ? deliveryNotice(track) : null;
+  const singleNotice = !album && track ? trackNotice(track) : null;
   const singleRequests = !album && track ? (requestsOf.get(track.id) ?? []) : [];
   // A single whose title is the project's shows it once (#466).
   const singleTitled = !album && !!track && track.title === project.title;
@@ -281,6 +315,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       <CommentCountProvider initial={version ? (byVersion[version.id]?.length ?? 0) : 0} versionId={version?.id ?? null}>
         {/* Files dropped on the page become new tracks; on a track row, its next version (#329). */}
         {/* Manage versions opens from the track's ⋯ menu or the player's version picker (#138, ADR 0022). */}
+        {refreshMs !== null && <PreviewRefresh everyMs={refreshMs} />}
         <ManageVersionsProvider>
           <ProjectDrop projectId={project.id} title={project.title} tracks={tracks.map((t) => ({ id: t.id, title: t.title, nextVersion: t.next_version_number }))}>
             {project.archived_at && <ArchivedBanner projectId={project.id} archivedAt={project.archived_at} clientName={clientName} />}

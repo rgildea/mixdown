@@ -48,6 +48,13 @@ const versionIds = (trackId: string) =>
       .map((l) => l.split("=") as [string, string]),
   ) as Record<string, string>;
 
+/** Waits until the audio worker has stored a client preview for each of the track's `n` versions (ADR 0026, #455). */
+async function previewsMade(trackId: string, n: number) {
+  await expect
+    .poll(async () => (await trackObjects(trackId)).filter((k) => k.endsWith(".preview.m4a")).length, { timeout: 60_000 })
+    .toBe(n);
+}
+
 test("the engineer deletes the wrong upload: its audio goes, the latest is current, and its number isn't reused", async ({ page, browser }) => {
   const title = `Delete a version ${Date.now()}`;
   const { trackUrl, sharePath } = await engineerShares(page, title);
@@ -61,8 +68,9 @@ test("the engineer deletes the wrong upload: its audio goes, the latest is curre
      select '${trackId}', '${ids["1"]}', 1000, 'Kick is loud', created_by, 'R.G.' from public.tracks where id = '${trackId}'`,
   );
   await page.reload();
+  await previewsMade(trackId, 3);
   const before = await trackObjects(trackId);
-  expect(before.filter((k) => k.includes("/v3-"))).toHaveLength(1);
+  expect(before.filter((k) => k.includes("/v3-"))).toHaveLength(2); // the original and its client preview
 
   // From the track's ⋯ menu.
   await versionRegion(page).getByRole("button", { name: `Actions for ${title}` }).click();
@@ -82,9 +90,9 @@ test("the engineer deletes the wrong upload: its audio goes, the latest is curre
   await expect(row(page, 2)).toContainText("Current");
   await dialog(page).getByRole("button", { name: "Cancel" }).click();
 
-  // Its object is gone from storage; the others stay.
+  // Its objects (the original and its client preview) are gone from storage; the others stay.
   await expect.poll(async () => (await trackObjects(trackId)).filter((k) => k.includes("/v3-"))).toHaveLength(0);
-  expect((await trackObjects(trackId)).length).toBe(before.length - 1);
+  expect((await trackObjects(trackId)).length).toBe(before.length - 2);
 
   // The picker opens on v2, the current one, and lists v2 and v1.
   await page.reload();
@@ -119,6 +127,7 @@ test("a client, another studio and a cross-origin request can't delete a version
   const trackId = trackIdOf(trackUrl);
   await uploadVersion(page, 2);
   const v2 = versionIds(trackId)["2"];
+  await previewsMade(trackId, 2);
   const objects = await trackObjects(trackId);
   // The owner's delete of v2, captured (never sent), to replay with other sessions and versions.
   await versionRegion(page).getByRole("button", { name: `Actions for ${title}` }).click();
@@ -153,7 +162,7 @@ test("a client, another studio and a cross-origin request can't delete a version
 
   // Only the owner's own delete of v2 happened: v1 and its audio are still there.
   expect(Object.keys(versionIds(trackId))).toEqual(["1"]);
-  await expect.poll(async () => (await trackObjects(trackId)).length).toBe(objects.length - 1);
+  await expect.poll(async () => (await trackObjects(trackId)).length).toBe(objects.length - 2); // v2 and its preview
   await ctx.close();
   await ctx2.close();
 });

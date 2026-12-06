@@ -1,11 +1,14 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
 import { isUuid } from "@/lib/comment-rules";
 import { parseVersionName, parseVersionOrder, reorderVersionsOutcome } from "@/lib/version-rules";
 import { deleteVersionObject } from "@/lib/r2";
+import { pokeAudioWorker } from "@/lib/audio-worker-poke";
+import { PREVIEW_TEXT } from "@/lib/audio-job-rules";
 import { deletableKeys, deleteVersionOutcome, type DeleteVersionResult } from "@/lib/version-delete-rules";
 
 // Make current (#90), Manage versions' Save (#131, #248) and its delete (#138), as Server Actions that save and call refresh() (ADR 0022,
@@ -123,15 +126,15 @@ export async function deleteVersion(input: unknown): Promise<DeleteVersionResult
   const { data, error } = await (await createClient()).rpc("delete_version", { version_id: versionId });
   if (error && !["42501", "23503", "MX422", "MX423"].includes(error.code)) console.error("deleteVersion:", error.code, error.message);
   const row = !error && data && typeof data === "object" && !Array.isArray(data)
-    ? (data as { workspace_id: string; track_id: string; object_key: string; playback_object_key?: string | null })
+    ? (data as { workspace_id: string; track_id: string; object_key: string; playback_object_key?: string | null; preview_object_key?: string | null })
     : null;
 
   let r2: { ok: boolean } | null = null;
   if (row) {
-    // An AIFF's playback copy goes with it (ADR 0021, #305), only at the key its original implies.
+    // An AIFF's playback copy (ADR 0021, #305) and the client preview (#455) go with it, only at the keys its original implies.
     const keys = deletableKeys(row);
     if (!keys) {
-      console.error("deleteVersion: key outside its track folder, not deleted from storage:", row.object_key, row.playback_object_key);
+      console.error("deleteVersion: key outside its track folder, not deleted from storage:", row.object_key, row.playback_object_key, row.preview_object_key);
     } else {
       try {
         await Promise.all(keys.map((k) => deleteVersionObject(k)));
@@ -144,4 +147,24 @@ export async function deleteVersion(input: unknown): Promise<DeleteVersionResult
     refresh();
   }
   return deleteVersionOutcome({ error: error ?? null, row }, r2);
+}
+
+/**
+ * "Try again" on a version whose client preview gave up (ADR 0026, #455): `retry_preview` starts its job again (members
+ * only; it does nothing for a version that has a preview or a job still trying), then pokes the worker route after the
+ * response, as an upload does.
+ */
+export async function retryPreview(input: unknown): Promise<VersionResult> {
+  const { versionId } = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
+  if (typeof versionId !== "string" || !isUuid(versionId)) return BAD;
+  if (!(await getSessionUser())) return ENDED;
+  const { error } = await (await createClient()).rpc("retry_preview", { p_version_id: versionId });
+  if (error?.code === "42501") return { ok: false, error: "Version not found." };
+  if (error) {
+    console.error("retryPreview:", error.code, error.message);
+    return { ok: false, error: PREVIEW_TEXT.retryFailed };
+  }
+  after(() => pokeAudioWorker("retry"));
+  refresh();
+  return { ok: true };
 }

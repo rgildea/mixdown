@@ -6,3 +6,7 @@
 -- The notification worker's key (ADR 0014, #116). Local only: the app's EMAIL_WORKER_KEY in apps/web/.env.example
 -- matches it. No `email_drain_url`, so the local pg_cron job never calls out; E2E calls the drain route itself.
 select vault.create_secret('local-dev-email-worker-key', 'email_worker_key', 'Notification worker key (local dev)');
+
+-- The audio worker's key (ADR 0026, #455). Local only: AUDIO_WORKER_KEY in apps/web/.env.example matches it. No
+-- `audio_work_url`, so the local pg_cron job never calls out; the upload starts the worker route itself (after()).
+select vault.create_secret('local-dev-audio-worker-key', 'audio_worker_key', 'Audio worker key (local dev)');

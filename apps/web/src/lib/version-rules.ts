@@ -1,4 +1,5 @@
 import { isUuid } from "./comment-rules";
+import { UPLOAD_EXTS } from "./upload-rules";
 // Version numbering and object keys for mixes (ADR 0003, #113). Shared by the upload Server Actions;
 // pure so every edge case has a unit test.
 
@@ -37,6 +38,21 @@ export function playbackKeyFor(key: unknown, track: TrackRef): string | null {
   if (typeof key !== "string") return null;
   const isAiff = versionFromKey(key, track, "aiff") !== null || versionFromKey(key, track, "aif") !== null;
   return isAiff ? key.replace(/\.aiff?$/, ".play.flac") : null;
+}
+
+/** A version's client preview (ADR 0025, ADR 0026, #455): AAC-LC in MP4, made by the audio worker. */
+export const PREVIEW_TYPE = "audio/mp4";
+
+/**
+ * The key of a version's client preview (ADR 0025, #455): the original's key with `.preview.m4a` for its extension,
+ * beside it in the track's folder. Null for a key this track couldn't have been issued. The database builds the same
+ * key for the worker (`audio_claim_job`) and refuses any other (`versions_guard_preview`).
+ */
+export function previewKeyFor(key: unknown, track: TrackRef): string | null {
+  if (typeof key !== "string") return null;
+  const ext = UPLOAD_EXTS.find((e) => versionFromKey(key, track, e) !== null);
+  if (!ext) return null;
+  return `${key.slice(0, -ext.length - 1)}.preview.m4a`;
 }
 
 /** The object a version plays from (ADR 0021): an AIFF's FLAC copy, else the original upload. */
