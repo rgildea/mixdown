@@ -128,8 +128,13 @@ There are no other studio or client pages: the old `/songs/*` and `/listen/*` ad
 - **Client's files (#359, ADR 0025):** the review page asks `client_delivery()` for the project's newest delivery and
   shows the Files card above the player (`components/delivery-files.tsx`): released, ready once paid, or withdrawn.
   Each Download fetches `/api/deliveries/items/:id/download`, which calls `download_delivery_item()` (live grant, active,
-  free; writes a `delivery_downloads` row) and only then signs the original's URL. The player's Download of a version
+  free or paid; writes a `delivery_downloads` row) and only then signs the original's URL. The player's Download of a version
   the active delivery lists goes the same way (`delivery_item_for_version()`).
+- **Marking a delivery paid (#94, ADR 0025):** on a Require payment delivery the delivery page shows "Waiting for
+  payment" with Mark as paid (`delivery/delivery-payment.tsx` → `markDeliveryPaid` in `app/delivery-actions.ts` →
+  `mark_delivery_paid()`, which sets `deliveries.paid_at` and logs a `delivery_payments` row); Mark as unpaid… locks
+  it again. Paid unlocks what free does (the Files card, downloads, lossless on Preview, Open in Share), and the project
+  header reads "● Waiting for payment" until then. Releasing again with Require payment keeps a paid delivery paid.
 - **Client access:** the studio makes a link → the client opens `/s/{token}` → an anonymous session redeems it into a
   `project_access` grant, checked live on every read (ADR 0005, 0020).
 

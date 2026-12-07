@@ -82,3 +82,26 @@ export async function markDeliveryRender(input: unknown): Promise<DeliveryResult
   refresh();
   return { ok: true };
 }
+
+/** Mark the active Require payment delivery paid or unpaid (#94): `{ deliveryId, paid }`. Logged by the database. */
+export async function markDeliveryPaid(input: unknown): Promise<DeliveryResult> {
+  const { deliveryId, paid } = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
+  if (typeof deliveryId !== "string" || !isUuid(deliveryId) || typeof paid !== "boolean") return BAD;
+  if (!(await getSessionUser())) return ENDED;
+  const { error } = await (await createClient()).rpc("mark_delivery_paid", { p_delivery_id: deliveryId, p_paid: paid });
+  if (error) {
+    if (error.code === "42501") return { ok: false, error: "You can't change this delivery." };
+    if (error.code === "MX410") {
+      refresh();
+      return { ok: false, error: "This delivery was withdrawn or replaced." };
+    }
+    // MX402: unpaid again while clients can download before release (Open), which Require payment never pairs with.
+    if (error.code === "MX402") return { ok: false, error: "Turn off “Allow downloads before release” in Share first." };
+    // 22023: a free delivery has nothing to pay; the page never offers it.
+    if (error.code === "22023") return { ok: false, error: "This delivery is a free download." };
+    console.error("markDeliveryPaid:", error.code, error.message);
+    return { ok: false, error: "Couldn't save. Try again." };
+  }
+  refresh();
+  return { ok: true };
+}

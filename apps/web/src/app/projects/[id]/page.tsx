@@ -116,7 +116,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     // The active delivery (#103): what each track delivered, for its status and the header's ● Delivered.
     supabase
       .from("deliveries")
-      .select("id, released_at, payment, delivery_items (track_id, version_number, approved_version_number)")
+      .select("id, released_at, payment, paid_at, delivery_items (track_id, version_number, approved_version_number)")
       .eq("project_id", project.id)
       .is("withdrawn_at", null)
       .is("replaced_by", null)
@@ -125,6 +125,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   if (submitted.error) throw submitted.error;
   if (delivered.error) throw delivered.error;
   const delivery = delivered.data;
+  // A Require payment delivery not yet marked paid (#94): the header says so until the studio marks it.
+  const awaitingPayment = delivery?.payment === "required" && delivery.paid_at === null;
   const deliveredOf = new Map(
     (delivery?.delivery_items ?? []).flatMap((i) =>
       // Version items only: an extra file (#358) names no track.
@@ -335,9 +337,10 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                   {approved && <span className="text-foreground"> · {approved}</span>}
                   {delivery && (
                     <span className="ml-2 align-middle" data-testid="delivered-tag">
-                      <Tag tone="success">
+                      <Tag tone={awaitingPayment ? "accent" : "success"}>
                         Delivered&nbsp;
                         <LocalDate iso={delivery.released_at} format="day" />
+                        {awaitingPayment && <>&nbsp;· waiting for payment</>}
                       </Tag>
                     </span>
                   )}
@@ -372,15 +375,18 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                     paid: project.first_shared_at ? project.payment_required : null,
                     access: isClientAccess(project.client_access) ? project.client_access : "listen",
                   }}
-                  // #94 adds "and not paid".
-                  unpaidDelivery={delivery?.payment === "required"}
+                  unpaidDelivery={awaitingPayment}
                   openOnLoad={share !== undefined}
                 />
-                {/* Release files (#103): the amber action once any track is approved; ● Delivered once released. */}
+                {/* Release files (#103): the amber action once any track is approved; ● Delivered once released (● Waiting for
+                    payment while a Require payment delivery isn't marked paid, #94). */}
                 {delivery ? (
-                  <ButtonLink href={`/projects/${project.id}/delivery`} aria-label="Delivered, open the delivery">
-                    <span aria-hidden="true" className="size-2 rounded-full bg-success" />
-                    Delivered
+                  <ButtonLink
+                    href={`/projects/${project.id}/delivery`}
+                    aria-label={awaitingPayment ? "Waiting for payment, open the delivery" : "Delivered, open the delivery"}
+                  >
+                    <span aria-hidden="true" className={`size-2 rounded-full ${awaitingPayment ? "bg-primary" : "bg-success"}`} />
+                    {awaitingPayment ? "Waiting for payment" : "Delivered"}
                   </ButtonLink>
                 ) : (
                   playableCount > 0 && (

@@ -85,6 +85,7 @@ insert into documented_functions values
   ('public.email_mark_sent(p_key text, p_claim_id uuid, p_ids uuid[])'),
   ('public.email_release(p_key text, p_claim_id uuid, p_ids uuid[], p_send_id uuid)'),
   ('public.invite_user(email text)'),
+  ('public.mark_delivery_paid(p_delivery_id uuid, p_paid boolean)'),
   ('public.mark_delivery_render(p_version_id uuid, p_for_version_id uuid)'),
   ('public.project_approval_record(p_project_id uuid)'),
   ('public.project_review_status(p_project_id uuid)'),

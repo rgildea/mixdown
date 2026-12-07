@@ -472,3 +472,16 @@ export function adminSql(sql: string): string {
     encoding: "utf8",
   }).trim();
 }
+
+/** Calls a database function through the public REST API with a browser's own session, as a tampering client could. */
+export async function sessionRpc(cookies: { name: string; value: string }[], fn: string, args: Record<string, unknown>) {
+  const token = decodeSession(cookies)?.access_token;
+  if (!token) throw new Error("no session in these cookies");
+  const { url, anon } = localAdmin();
+  const res = await fetch(`${url}/rest/v1/rpc/${fn}`, {
+    method: "POST",
+    headers: { apikey: anon, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(args),
+  });
+  return { status: res.status, body: (await res.json().catch(() => null)) as { code?: string } | null };
+}
