@@ -119,7 +119,8 @@ Details:
   no other write path. The payment check holds clients only: the studio's members download their own files whatever
   the payment. The log keeps one row per person and file per minute, so a retry or a loop can't inflate it.
 - **Email:** one "files are ready" email per release to the addresses clients opted in with (#262), whose opt-in is
-  widened to "new versions and delivered files" (ADR 0014 amendment with the email story).
+  widened to "new versions and delivered files" (ADR 0014 point 12: sent 10 minutes after release, nothing on
+  withdraw, again when a paid delivery is marked paid).
 - **Zip (#384):** built in the browser from presigned GETs, stored entries, ZIP64; per-file downloads on phones.
 - **Archived projects** may later move their audio, previews and extras to R2 Infrequent Access (a later story).
 
@@ -178,3 +179,4 @@ Details:
 | 2026-12-06 | Built the client access setting (#427): `client_access`, `payment_required`, `first_shared_at` (trigger `share_links_mark_first_shared`), `set_client_access` (MX402 Open while unpaid, MX424 Preview while a current version has no preview), `private.client_audio` with `public.version_audio` returning the keys the pages and routes sign (a client on Preview without a preview gets 409, never the original), `release_delivery` refusing Require payment on Open (MX402). Released free versions stream lossless on a Preview project. Screens say "lower-quality preview". `first_shared_at` backfilled from each project's oldest link. | #427 builds the setting with the parts moved from #103 and #359; the backfill fixes a review low (Ryan OK). PR #567 |
 | 2026-12-06 | Built extra files (#358): `delivery_files`, `add_delivery_file` (caps MX413), `remove_delivery_file`, `take_removed_delivery_files`; a file the active delivery lists is never deleted (MX423 trigger): Remove and a same-name upload set `removed_at`, and it goes once no active delivery lists it. Releases list the files after the tracks. | Ryan, 2026-12-06 (card): swapping stems on Release again shouldn't need a withdraw. PR #568 |
 | 2026-12-07 | Built marking paid (#94): `paid_at`/`paid_marked_by` written only by `mark_delivery_paid` (members; MX410 withdrawn or replaced, 22023 free), every mark and unmark logged in `delivery_payments`; paid unlocks wherever free did (`client_delivery`, `download_delivery_item`, `version_audio`, `client_audio`, `set_client_access`); a release that replaces a paid delivery and requires payment starts paid. | Ryan, 2026-12-07: pulled #94 into Sprint 12 and approved the mockups with "paid carries over" (a fixed master shouldn't re-lock a client who paid). PR #571 |
+| 2026-12-07 | Email bullet points at ADR 0014 point 12 (no change to this decision). | The files-ready email amendment (#579). PR TBD |
