@@ -11,6 +11,10 @@ without a row. The point is to look back later and see how solid each decision w
 what changed, and what we learned. A decision that changes completely gets a new ADR that
 supersedes the old one, which keeps its changelog.
 
+**A draft opens with the value and the cost.** Before any of the how, say what the decision buys today and what it
+costs the guarantees we already have (and every recurring cost). #529 drafted multipart uploads in full before
+asking "for what value?"; the answer was none yet, and it would have weakened the storage-checked SHA-256.
+
 | # | Decision | Status |
 |---|---|---|
 | [0001](0001-monorepo-with-docs-and-agent-memory.md) | Monorepo with code, docs and agent memory | Accepted (reviewed) |
