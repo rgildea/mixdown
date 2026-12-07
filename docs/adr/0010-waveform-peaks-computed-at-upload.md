@@ -189,6 +189,9 @@ LUFS-S), shown to engineers and clients alike (Ryan, 2026-12-04), every number l
 - **Help links (#492):** each label in the Stats panel links to its entry (`/help/stats#true-peak`, …) and the panel's
   foot links the page; they open in a new tab so playback isn't cut. The page is #492's, and so are the links: until it
   ships the labels are plain text (Ryan, 2026-12-04, at the build), so no client meets a page that isn't there.
+  *(As built, #492: the page is public at `/help/stats`; each Stats panel row, the FILE group's included, links
+  `/help/stats#<row key>`, and the page also explains the live meter's readouts and the states with no figure. Its words
+  live in `lib/stats-help.ts`, unit-tested against the panel's own rows so a label can't drift.)*
 - **Loudness match switches to true peak** (Ryan, 2026-12-01, #310): the ceiling becomes `C = −1 dBTP`, with
   `P_v = true_peak_dbtp`; the panel's PEAK column becomes TRUE PEAK and its footnote names true peak. Everything else in
   the rule is unchanged.
@@ -298,3 +301,4 @@ Stats panel, so engineers and clients can check they got the right export. Mocku
 | 2026-12-04 | Proposed: file info (#505). Format, sample rate, bit depth or average bit rate, and channels read from the header in the browser at upload; `source_*` widened to every lossless upload, plus `sample_rate`, `channels`, `bit_rate_kbps`; shown in the Stats panel to everyone; no backfill. | #505 pulled into Sprint 11 at Ryan's ask (2026-12-04). PR (this one). |
 | 2026-12-04 | File info amendment ACCEPTED by Ryan: mockup A (FILE group in the Stats panel), storage "widen", average bit rate for lossy files. | Ryan's picks on PR #512. |
 | 2026-12-04 | Built (#505): as accepted. The reader is `file-info.ts` (pure apart from its reader); the rules and wording `file-info-rules.ts`. A float WAV now stores its format too (no copy needed). AAC with a core rate of 24 kHz or below and no explicit SBR (any ADTS file, implicit SBR in M4A, an M4A without a readable `esds`) stores no rate, since it may be HE-AAC at twice that (Claude review, medium). When the loudness scan can't read a file, the panel still shows the FILE group, and its message says "Loudness not measured". A mono AAC that may be HE-AAC v2 stores no channel count, and a missing rate or channel count gets its own note (Claude review, lows, Ryan OK). | Build of #505. PR #512. |
+| 2026-12-07 | Help links built (#492): `/help/stats` (public), every Stats panel label links its entry, the foot links the page, new tab. | Build of #492, PR #569. |
