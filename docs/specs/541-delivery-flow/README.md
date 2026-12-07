@@ -1,7 +1,7 @@
 # Flow review: delivery and download (#541)
 
 - Date: 2026-12-07 (Sprint 13, epic #580; the sprint's one design pass). Spike: write-up and mockups, no app code.
-- Status: **A picked** (RG, 2026-12-07, card) for choice 1; the six single treatments await RG's OK.
+- Status: **approved** (RG, 2026-12-07): A for choice 1 (card), and the six single treatments as drawn.
 - Flow: a project is approved → the studio releases files (ADR 0025, #103, #358, #94) → the client downloads them
   (#359). Part of #536 (critical flows before the private beta, #145). Same method as #535.
 - Walked on the local stack with the code on `main` after Sprint 12 (#581): an album of five tracks, four approved and
