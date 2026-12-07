@@ -17,8 +17,8 @@ sweep (#134) was for.
 
 **What it costs (every recurring cost):**
 - **R2 storage:** $0.015 per GB-month, the first 10 GB-month free per account (Cloudflare's R2 pricing page,
-  read 2026-12-07; no minimum storage time on Standard; deletes are free; egress free). A *full* workspace at the
-  recommended 50 GB costs at most **$0.75/month**; ten full workspaces about **$7.35/month** (500 GB less the free 10).
+  read 2026-12-07; no minimum storage time on Standard; deletes are free; egress free). A *full* workspace at 20 GB
+  costs at most **$0.30/month**; ten full workspaces about **$2.85/month** (200 GB less the free 10).
   The cap doesn't add cost; it is the ceiling on it.
 - **R2 operations:** a cleanup check is one HEAD (Class B, $0.36 per million, 10 million free a month) and sometimes a
   DELETE (free). A few per upload or delete: well inside the free tier, $0.
@@ -49,14 +49,15 @@ So "do unswept orphans count?" (#134) is not a policy choice for the two kinds a
 the cap doesn't hold. What the database needs is a list of every object it has let in and can't yet see is gone.
 
 ## Decision
-**Each workspace has one storage limit, 50 GB for the beta. The database counts every byte it has let into R2 and not
+**Each workspace has one storage limit, 20 GB for the beta (the free tier; paid plans get more
+later, #143). The database counts every byte it has let into R2 and not
 yet seen deleted: the files its rows point to, plus a ledger of uploads still unfinished and deletes not yet done. An
 upload that would go over is refused before the server signs it. Orphans a user can cause count until the audio worker
 confirms they're gone, and the worker removes them.**
 
-1. **The limit.** `workspaces.storage_limit_bytes bigint not null default 53687091200` (50 GB, written as 2³⁰-byte GB
+1. **The limit.** `workspaces.storage_limit_bytes bigint not null default 21474836480` (20 GB, written as 2³⁰-byte GB
    like the existing caps). No grant lets a member change it; Ryan raises one by SQL if a beta studio needs more.
-   Plans (#143) later set it per plan. Shown as "50 GB".
+   Paid plans (#143) later set a higher one; 20 GB stays the free tier's (RG, 2026-12-07). Shown as "20 GB".
 2. **What counts** (all bytes Mixdown stores for the workspace):
    - each version's original (`size_bytes`), AIFF FLAC copy (`playback_size_bytes`) and client preview
      (`preview_size_bytes`);
@@ -111,12 +112,12 @@ confirms they're gone, and the worker removes them.**
    its previews: at 192 kbps about 1.4 MB a minute, roughly 2 to 4% of a 24-bit WAV.
 7. **The refusal.** Checked twice: the upload queue's early check reads `workspace_storage()` (a friendly message
    before any hashing), and `reserve_storage` decides. The message names the room left, in the units the file is in:
-   "Not enough room: this file is 480 MB and your studio has 210 MB left of its 50 GB. Delete older versions or extra
+   "Not enough room: this file is 480 MB and your studio has 210 MB left of its 20 GB. Delete older versions or extra
    files to make room." Deleted files free their room within about a minute (point 4); the message doesn't promise
    sooner.
 8. **Where the studio sees its usage:** a design question for #573 (`needs-design`, mockup first). The data is
    `workspace_storage()`: used, limit, and how much is still waiting to be deleted. A suggested place: one line on the
-   Studio settings page ("12.4 GB of 50 GB used"), plus the refusal. A warning before full (say at 90%) is left to the
+   Studio settings page ("12.4 GB of 20 GB used"), plus the refusal. A warning before full (say at 90%) is left to the
    mockup.
 9. **Existing data:** rows already saved count from the migration on; the ledger starts empty. Production is test data
    (wiped before the first invite), so no workspace needs a grace period. Objects orphaned before the migration aren't
@@ -138,11 +139,12 @@ confirms they're gone, and the worker removes them.**
   is Class A operations ($4.50 per million) and needs the R2 key in a scheduled job. The ledger knows exactly which
   keys to check. #134 stays a `later` chore for the few cases the ledger can't see (point 9).
 - **A limit across all workspaces** (one number for the whole beta): Ryan already controls the total by how many
-  studios he invites; the bill is at most invitees × $0.75/month at 50 GB.
-- **20 GB or 100 GB:** 20 GB ($0.30/month full) is about five ten-track albums with five WAV versions each
-  (~70 MB per four-minute 24-bit version), tight for a working studio once extra delivery files (up to 20 GB per
-  project) are added. 100 GB ($1.50/month full) doubles the worst case for a beta that doesn't need it. 50 GB
-  ($0.75/month full) holds about fourteen such albums.
+  studios he invites; the bill is at most invitees × $0.30/month at 20 GB.
+- **50 GB or 100 GB** ($0.75 or $1.50/month full): more room for a working studio, but the free tier should leave a
+  reason to pay. 20 GB ($0.30/month full) is about five ten-track albums with five WAV versions each (~70 MB per
+  four-minute 24-bit version). It equals one project's extra-file cap (20 GB, #358), so on the free tier the
+  workspace limit is the one a studio meets first. Ryan chose 20 GB on 2026-12-07, with a higher limit for paid
+  plans when #143 is done.
 
 ## Consequences
 - A new member-callable function (`reserve_storage`) and worker function (`audio_storage_gone`), a trigger pair on
@@ -164,3 +166,4 @@ confirms they're gone, and the worker removes them.**
 |---|---|---|
 | 2026-12-07 | Created (Proposed). | #578: the decision #573 needs before the build. |
 | 2026-12-07 | Point 3: a re-reservation never lowers a key's size, and only server key formats not already held are reserved; a finish is refused once its `upload` row is due or leased, and the worker claims before it deletes (point 4); ledger rows have no cascading foreign key to `workspaces`. | Claude review of PR #586 (two mediums, one low): shrinking a reservation through the API got around the cap; cleanup could race a late finish and delete a saved version's audio; a workspace delete could drop its own pending deletes. |
+| 2026-12-07 | The limit is 20 GB (the free tier), not the drafted 50 GB; paid plans get more later (#143). | Ryan's pick on the PR thread. |
