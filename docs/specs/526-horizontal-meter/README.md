@@ -1,7 +1,7 @@
 # #526 Live meter: horizontal bars on desktop too
 
 - Date: 2026-12-07 (Sprint 12 stretch, epic #527; mockups only, no app code)
-- Status: **waiting on RG's pick**
+- Status: **RG picked A** (card, 2026-12-07)
 - Builds on: the #191 live meter as built (the #226 B meter bridge on desktop, two thin bars on a phone), #510's fixed
   readout widths, the #471 two-pane layout at 1280 px, and `docs/design-system.md`. Both themes.
 
@@ -17,7 +17,7 @@ and gives the waveform back the bridge's width (about 180 px at 1280). What diff
 | **B** | In a fixed column to the right of the bars | Readouts in one place you can glance at, as today's bridge has them; no extra row | Still two layouts (a phone has no room for the column); bars about 200 px shorter |
 | **C** | Moved into the Stats panel, under a LIVE group | The quietest card: bars only | Hidden unless the panel is open, and the panel is a popover that closes when you click elsewhere, so in practice nobody would read them while listening |
 
-**Recommended: A.** It's the issue's aim (one layout, the one RG preferred), it deletes the most code, and the extra
+**Recommended: A. Decided: A** (RG, 2026-12-07). It's the issue's aim (one layout, the one RG preferred), it deletes the most code, and the extra
 row is short. Whatever the choice, values arriving never move the waveform or the bars (#510: fixed-width readouts, and
 the E2E width check runs on desktop and phone). B's Short-term and Momentary would get their LUFS unit back (the phone
 row hides it to fit).
