@@ -1,4 +1,4 @@
-// The live meter (#191, ADR 0010 "Mastering stats"): what the player's meter bridge shows while a version plays. Pure,
+// The live meter (#191, ADR 0010 "Mastering stats"): what the player's live meter shows while a version plays. Pure,
 // no DOM: the player feeds it the samples the browser is playing (before the match gain), and turns its numbers into
 // bar lengths once per animation frame.
 //
@@ -9,10 +9,8 @@ import { LoudnessMeter, toLufs, TruePeakMeter } from "@/lib/loudness-rules";
 
 /** The bottom of the scale (dBFS): a bar is empty at or below it. */
 export const METER_FLOOR_DB = -48;
-/** The scale's marks, top to bottom, evenly spaced as drawn (#226 B mockups): desktop's vertical meter… */
-export const DESKTOP_TICKS = [0, -6, -12, -24, -48] as const;
-/** …and the phone's horizontal bars, which have room for −3. */
-export const PHONE_TICKS = [0, -3, -6, -12, -24, -48] as const;
+/** The scale's marks, loudest first, evenly spaced as drawn under the bars (#191, the same on desktop since #526). */
+export const METER_TICKS = [0, -3, -6, -12, -24, -48] as const;
 
 /** A bar falls 20 dB in 1.5 s (a common digital peak meter's return time, IEC 60268-18). */
 export const FALL_DB_PER_S = 20 / 1.5;

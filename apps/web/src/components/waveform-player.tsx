@@ -34,7 +34,7 @@ type Props = {
   onMarkerClick?: (id: string) => void;
   /** The version can't play (#38): its message sits in the well over faded bars, and play and seek are off. */
   problem?: PlayerProblem | null;
-  /** The live meter (#191): beside the well on desktop (the meter bridge, #226 B), under it on a phone. */
+  /** The live meter (#191): under the well, on desktop and a phone alike (#526). */
   meter?: ReactNode;
 };
 
@@ -262,8 +262,7 @@ export function WaveformPlayer({
   return (
     // data-player: where a press counts as the gesture that starts loudness matching's audio (#91).
     <div className="flex flex-col gap-3" data-player>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:gap-5">
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex flex-col">
       {hasWaveform && (
         <div className="flex flex-col gap-1.5">
           {/* The comment rail. Pins are mouse shortcuts; the comment list below has the same actions for keyboards. */}
@@ -367,7 +366,6 @@ export function WaveformPlayer({
       )}
       </div>
       {meter}
-      </div>
       {/* The audio element has no controls, so the browser shows nothing for it. */}
       {slot}
       {transport}

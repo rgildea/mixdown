@@ -6,7 +6,7 @@ import { choose, play, trackWith, versionRegion } from "./loudness-helpers";
 // tests (unit/meter-rules.spec.ts); this proves the tap hears the real audio, and what the readouts do around it.
 
 const meter = (page: Page) => versionRegion(page).getByTestId("live-meter");
-/** A readout's number (desktop's: the phone's copy is hidden), or NaN for "—". */
+/** A readout's number, or NaN for "—". */
 const readout = (page: Page, part: "peak" | "short" | "momentary") =>
   meter(page)
     .locator(`[data-readout="${part}"]:visible`)
@@ -25,8 +25,8 @@ test("one version: the meter reads the playing sine's true peak and loudness, an
   await expect.poll(() => readout(page, "short"), { timeout: 10_000 }).toBeCloseTo(-6, 0);
   // Numbers arriving don't move anything: the waveform and the meter keep their widths (#510).
   expect(await widths()).toEqual(before);
-  // The bars move: the left bar's length is on the scale (−6 is three quarters up the desktop meter).
-  await expect.poll(() => meter(page).evaluate((m) => Number(getComputedStyle(m).getPropertyValue("--meter-l-d")))).toBeCloseTo(0.75, 1);
+  // The bars move: the left bar's length is on the scale (−6 is three fifths along it).
+  await expect.poll(() => meter(page).evaluate((m) => Number(getComputedStyle(m).getPropertyValue("--meter-l")))).toBeCloseTo(0.6, 1);
 
   // Paused: dimmed, the last values stay.
   await page.locator("audio").evaluate((a: HTMLAudioElement) => a.pause());
