@@ -1,0 +1,190 @@
+<!doctype html><html><head><meta charset="utf-8"><title>#492 Help page: what the stats mean</title>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"><style>
+/* Tokens copied from apps/web/src/app/globals.css (dark and light), as in docs/specs/190-mastering-stats/mock.html. */
+.t-dark{--background:#141311;--surface:#1b1a17;--surface-raised:#24221e;--surface-sunken:#0f0e0c;--foreground:#ece7de;--muted:#b5aea3;--subtle:#9a9388;--faint:#77716a;--line:#2b2925;--line-strong:#3d3a34;--line-active:#6b655c;--primary:#e8a54b;--accent-text:#e8a54b;--accent-surface:#2a2114;--accent-line:#5c4321;--danger-strong:#f7a99c;--danger-surface:#2c1714;--danger-line:#6b2e26}
+.t-light{--background:#f6f3ee;--surface:#fff;--surface-raised:#fff;--surface-sunken:#ede9e2;--foreground:#1a1815;--muted:#4f4a43;--subtle:#655f56;--faint:#8a8378;--line:#e3ded5;--line-strong:#cbc4b8;--line-active:#8f887d;--primary:#e39a3b;--accent-text:#985910;--accent-surface:#fbefdc;--accent-line:#ecc78f;--danger-strong:#8c1d17;--danger-surface:#fbeae7;--danger-line:#eba79d}
+*{box-sizing:border-box}body{margin:0;background:#888;font-family:"Hanken Grotesk",system-ui,sans-serif;font-size:15px;line-height:22px;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column;gap:24px;padding:24px;align-items:flex-start}
+p,h1,h2,h3,ul,dl,dd{margin:0;padding:0}ul{list-style:none}
+.mono{font-family:"JetBrains Mono",monospace;font-variant-numeric:tabular-nums}
+.shot{background:var(--background);color:var(--foreground);display:flex;flex-direction:column}
+.cap{font-size:12px;line-height:16px;color:var(--subtle);padding:14px 24px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:16px}
+.cap b{color:var(--foreground);font-weight:600;font-size:13px}
+.win{overflow:hidden;position:relative}
+.scroll{position:absolute;inset:0;overflow:hidden}
+/* Page */
+.page{margin:0 auto;padding:40px 24px 64px;display:flex;flex-direction:column;gap:28px}
+.phone .page{padding:28px 16px 48px;gap:24px}
+.top{display:flex;justify-content:space-between;align-items:center}
+.wm{display:inline-flex;align-items:center;gap:8px;font-size:18px;line-height:26px;font-weight:600}
+.wm i{display:inline-flex;gap:2px;align-items:flex-end;height:16px}.wm i b{width:3px;background:var(--primary);border-radius:1px}
+.ts{display:inline-flex;padding:2px;border-radius:6px;box-shadow:inset 0 0 0 1px var(--line-strong);gap:2px}
+.ts span{width:26px;height:24px;border-radius:4px;display:flex;align-items:center;justify-content:center;color:var(--subtle);font-size:12px}
+.ts span.on{background:var(--surface-raised);color:var(--foreground);box-shadow:inset 0 0 0 1px var(--line)}
+h1{font-size:28px;line-height:34px;font-weight:600;letter-spacing:-.015em}
+.lede{color:var(--muted)}
+.short{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:14px 16px;font-size:14px;line-height:21px;color:var(--muted)}
+.short strong{color:var(--foreground);font-weight:600}
+.toc{display:flex;flex-direction:column;gap:14px}
+.toc h2{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.08em;color:var(--faint);font-weight:400;text-transform:uppercase}
+.toc .grp{display:flex;flex-direction:column;gap:4px}
+.toc .gt{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.08em;color:var(--faint);text-transform:uppercase}
+.toc a{color:var(--muted);text-decoration:none;font-size:14px;line-height:20px}
+.toc a .ab{font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--faint);margin-left:6px}
+.toc a.cur{color:var(--accent-text)}
+.toc-inline{display:grid;grid-template-columns:repeat(3,1fr);gap:16px 24px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:16px 0}
+.phone .toc-inline{grid-template-columns:1fr 1fr}
+.group{display:flex;flex-direction:column;gap:0}
+.group>h2{font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.08em;color:var(--faint);font-weight:400;text-transform:uppercase;padding-bottom:8px}
+.group>.gl{color:var(--subtle);font-size:14px;line-height:20px;padding-bottom:12px}
+.entry{border-top:1px solid var(--line);padding:18px 0 20px;display:flex;flex-direction:column;gap:10px;position:relative}
+.entry.target{background:var(--accent-surface);box-shadow:-16px 0 0 var(--accent-surface),16px 0 0 var(--accent-surface);border-top-color:var(--accent-line)}
+.entry.target::before{content:"";position:absolute;left:-16px;top:0;bottom:0;width:2px;background:var(--primary)}
+.entry h3{font-size:18px;line-height:26px;font-weight:600;letter-spacing:-.01em;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.entry h3 .ab{font-family:"JetBrains Mono",monospace;font-size:13px;font-weight:400;color:var(--subtle)}
+.entry h3 .u{font-family:"JetBrains Mono",monospace;font-size:12px;font-weight:400;color:var(--faint);margin-left:auto}
+.entry h3 .hash{font-family:"JetBrains Mono",monospace;font-size:13px;font-weight:400;color:var(--faint)}
+.entry .gist{color:var(--foreground)}
+.entry dl{display:grid;grid-template-columns:176px 1fr;column-gap:16px;row-gap:8px;font-size:14px;line-height:21px}
+.phone .entry dl{grid-template-columns:1fr;row-gap:2px}
+.phone .entry dd{margin-bottom:8px}
+.entry dt{color:var(--subtle)}
+.entry dd{color:var(--muted)}
+.entry dd .mono{color:var(--foreground);font-size:13px}
+.flag{display:inline-flex;align-items:center;height:18px;padding:0 5px;border-radius:4px;font-size:11px;font-weight:500;background:var(--danger-surface);color:var(--danger-strong);box-shadow:inset 0 0 0 1px var(--danger-line);vertical-align:1px}
+.foot{border-top:1px solid var(--line);padding-top:16px;font-size:13px;line-height:19px;color:var(--subtle);display:flex;flex-direction:column;gap:6px}
+.foot a{color:var(--muted);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line-active)}
+/* B: contents rail */
+.two{display:grid;grid-template-columns:200px 1fr;gap:48px;align-items:start}
+.rail{position:sticky;top:24px}
+.rail .toc{gap:16px}
+.ann{font-size:12px;line-height:16px;color:#222;background:#ddd;padding:10px 14px;max-width:100%}
+</style></head><body>
+<script>
+const p = new URLSearchParams(location.search);
+const theme = p.get("theme") || "dark";
+document.body.classList.add("t-" + theme);
+
+// ---------- The page's words (draft copy for RG's review: our own words, matching what the code measures) ----------
+const M = (s) => `<span class="mono">${s}</span>`;
+const GROUPS = [
+  { title: "File", lede: "Read from the file's header when it was uploaded, not measured.", entries: [
+    { id: "format", label: "Format", gist: "The kind of file: WAV, AIFF, FLAC, MP3, AAC or M4A.",
+      rows: [["What it is", "Decided by the file's extension. WAV, AIFF and FLAC are lossless; MP3, AAC and M4A are lossy (some detail was thrown away to make the file smaller)."],
+             ["What it doesn't tell you", "Whether a lossless file was made from a lossy one. A WAV exported from an MP3 is still an MP3's sound."]] },
+    { id: "sample-rate", label: "Sample rate", gist: "How many samples a second the file holds, per channel.",
+      rows: [["Typical", `${M("44.1 kHz")} (CD and most streaming) or ${M("48 kHz")} (video); ${M("88.2")}, ${M("96 kHz")} and up for high-resolution masters.`],
+             ["What it doesn't tell you", "Whether the music was recorded or mixed at that rate."]] },
+    { id: "bit-depth", label: "Bit depth", gist: "How finely each sample is stored, in a lossless file.",
+      rows: [["Typical", `${M("16-bit")} (CD), ${M("24-bit")} (most masters and mixes), ${M("32-bit float")} (a mix bounced straight from a DAW; it can hold levels above 0 dBFS).`],
+             ["What it doesn't tell you", "Whether those bits hold real detail: a 16-bit file padded to 24 bits shows 24."]] },
+    { id: "bit-rate", label: "Bit rate", ab: "average", gist: "How much data a second a lossy file uses (MP3, AAC, M4A).",
+      rows: [["How we get it", "The audio's size (the file without its tags) divided by its length, so it's an average over the whole file."],
+             ["Typical", `${M("128–320 kbps")}. Higher usually means closer to the original.`]] },
+    { id: "channels", label: "Channels", gist: "Mono, stereo, or more.", rows: [] },
+  ]},
+  { title: "Loudness", lede: "How loud the version sounds. Loudness is measured in LUFS, through a filter that hears roughly like an ear (less deep bass, a little more upper mids). Closer to 0 is louder.", entries: [
+    { id: "integrated", label: "Integrated", ab: "LUFS-I", unit: "LUFS", gist: "How loud the whole version sounds, start to end.",
+      rows: [["How we measure it", "ITU-R BS.1770-4: the audio, filtered as above, in 400 ms blocks. Blocks quieter than −70 LUFS are left out, then any block more than 10 LU below the average of the rest, so quiet intros and gaps don't drag the figure down."],
+             ["Typical", `Loud pop, rock and electronic masters often sit around ${M("−10")} to ${M("−7 LUFS")}; acoustic, jazz and classical lower. An unmastered mix is usually much quieter, and that's fine. Most streaming services turn a louder master down to about ${M("−14 LUFS")} (Apple Music about ${M("−16")}), so extra loudness doesn't play louder there.`],
+             ["What it doesn't tell you", "How loud the loudest part is, or whether it sounds good. Two masters at the same LUFS-I can feel very different."]] },
+    { id: "short-term-max", label: "Short-term max", ab: "LUFS-S", unit: "LUFS", gist: "How loud the loudest 3 seconds are.",
+      rows: [["How we measure it", "The loudness of every 3-second stretch, stepped every 100 ms (EBU Tech 3341), with nothing left out; we show the highest."],
+             ["Typical", "A few LU above Integrated for a steady master; more for a song that builds from quiet to loud."],
+             ["What it doesn't tell you", "How long the loud part lasts."]] },
+    { id: "loudness-range", label: "Loudness range", ab: "LRA", unit: "LU", gist: "How far the loudness moves between the quieter and louder sections.",
+      rows: [["How we measure it", "EBU Tech 3342, on the same 3-second stretches: quieter than −70 LUFS or more than 20 LU below the average is left out, then the spread from the quietest 10 % to the loudest 5 %."],
+             ["Typical", `${M("3–8 LU")} for most pop, rock and electronic; ${M("10 LU")} or more for film scores and classical.`],
+             ["What it doesn't tell you", "How punchy single hits are: that's PLR, PSR and DR. One very loud moment barely moves it."]] },
+  ]},
+  { title: "Peaks", lede: "How close the audio gets to the top of the scale. 0 is the most a file can hold at full scale; above it the audio clips.", entries: [
+    { id: "true-peak", label: "True peak", unit: "dBTP", gist: "The highest point the sound wave reaches, including between the stored samples.",
+      rows: [["How we measure it", "ITU-R BS.1770-4, Annex 2: each channel is upsampled 4× (files below 176.4 kHz) and the highest value is taken. It's never shown below the sample peak."],
+             ["Typical", `Masters are usually kept at or below ${M("−1.0 dBTP")}, because turning a file into MP3 or AAC for streaming can push its peaks up. Mixdown's loudness match uses −1 dBTP as its ceiling too. Above ${M("0.0 dBTP")} the panel shows <span class="flag">Over 0</span>.`],
+             ["What it doesn't tell you", "Whether a given player will distort: it's a close estimate of the peak a converter rebuilds, not a recording of it."]] },
+    { id: "sample-peak", label: "Sample peak", unit: "dBFS", gist: "The largest value stored in the file.",
+      rows: [["How we measure it", "The largest sample in any channel, as stored, with no upsampling."],
+             ["Typical", "Slightly below the true peak."],
+             ["What it doesn't tell you", `Overs between samples. A file whose sample peak is ${M("−0.1 dBFS")} can still have a true peak above 0. Sample peak and true peak are different measures: use true peak for a ceiling.`]] },
+    { id: "over-0", label: "Over 0", flag: true, gist: "Shown beside a peak above 0.0: a true peak above 0.0 dBTP, or a sample peak above 0.0 dBFS (only a 32-bit float file can store that).",
+      rows: [["What it means", "The audio will clip when it's played at full level or converted to a fixed-point or lossy file. It's worth asking the engineer about. Being above −1 dBTP but below 0 isn't flagged."]] },
+  ]},
+  { title: "Dynamics", lede: "How much the peaks rise above the loudness: a rough measure of how much the master has been squashed.", entries: [
+    { id: "plr", label: "Peak to loudness", ab: "PLR", unit: "dB", gist: "How far the true peak sits above the whole version's loudness.",
+      rows: [["How we work it out", "True peak minus Integrated. Worked out when you look, from the two figures above."],
+             ["Typical", `Around ${M("7–10 dB")} for a heavily limited master; ${M("12 dB")} and more for an open, dynamic one.`],
+             ["What it doesn't tell you", "It rests on one peak, so a single stray transient raises it."]] },
+    { id: "psr", label: "Peak to short-term", ab: "PSR", unit: "dB", gist: "How far the true peak sits above the loudest 3 seconds.",
+      rows: [["How we work it out", "True peak minus Short-term max."],
+             ["Typical", `Below about ${M("6 dB")}, the loudest section is heavily limited.`],
+             ["What it doesn't tell you", "Where that loudest stretch is: it may not be the one with the highest peak."]] },
+    { id: "dr", label: "Dynamic range", ab: "DR", gist: "The figure the popular DR meters show, written DR8.",
+      rows: [["How we measure it", "The \"TT DR\" method: each channel in 3-second blocks, unfiltered; the gap in dB between the second-highest block peak and the average level of the loudest 20 % of blocks; the channels averaged and rounded to a whole number."],
+             ["Typical", `${M("DR4")}–${M("DR7")} for dense, loud masters; ${M("DR8")}–${M("DR12")} for more open ones; ${M("DR14")} and up is very dynamic. Heavily clipped audio can read below 0.`],
+             ["What it doesn't tell you", "Not the same as LRA (which follows sections) or PLR (which uses true peak and LUFS)."]] },
+  ]},
+  { title: "Live meter", lede: "The bars and readouts beside the waveform, moving while the version plays. They meter the file as uploaded, before any loudness match, so their peak agrees with the Stats panel and not with what you hear when match is on.", entries: [
+    { id: "meter-peak", label: "Peak", unit: "dBTP", gist: "The highest true peak of the last 1.5 seconds. The bars show each channel's true peak and turn red above 0.0 dBTP.", rows: [] },
+    { id: "meter-short-term", label: "Short-term", unit: "LUFS", gist: "The loudness of the last 3 seconds, the same measure as Short-term max.", rows: [] },
+    { id: "meter-momentary", label: "Momentary", unit: "LUFS", gist: "The loudness of the last 400 ms: it follows single words and hits.", rows: [] },
+  ]},
+  { title: "When there's no figure", lede: "", entries: [
+    { id: "too-short", label: "Too short", gist: "The version is shorter than the measure needs: 0.4 s for Integrated and PLR, 3 s for Short-term max, LRA and PSR, 6 s for DR.", rows: [] },
+    { id: "silent", label: "Silent", gist: "The file holds digital silence, or nothing loud enough to measure.", rows: [] },
+    { id: "not-measured", label: "Not measured", gist: "The version was uploaded before Mixdown measured that figure. Uploading the file again as a new version measures everything.", rows: [] },
+    { id: "loudness-not-measured", label: "Loudness not measured", gist: "The browser that uploaded the file couldn't decode it, so there are no loudness figures. File details may still show.", rows: [] },
+  ]},
+];
+
+const toc = (cur) => GROUPS.map((g) => `<div class="grp"><span class="gt">${g.title}</span>${g.entries.map((e) =>
+  `<a href="#${e.id}" class="${e.id === cur ? "cur" : ""}">${e.label}${e.ab && e.ab !== "average" ? `<span class="ab">${e.ab}</span>` : ""}</a>`).join("")}</div>`).join("");
+
+const entry = (e, target) => `<section class="entry${e.id === target ? " target" : ""}" id="${e.id}">
+  <h3>${e.flag ? `<span class="flag" style="font-size:13px;height:22px;padding:0 7px">Over 0</span>` : e.label}${e.ab ? `<span class="ab">${e.ab}</span>` : ""}${e.unit ? `<span class="u">${e.unit}</span>` : ""}</h3>
+  <p class="gist">${e.gist}</p>
+  ${e.rows.length ? `<dl>${e.rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>` : ""}
+</section>`;
+
+const groups = (target) => GROUPS.map((g) => `<div class="group"><h2>${g.title}</h2>${g.lede ? `<p class="gl">${g.lede}</p>` : ""}${g.entries.map((e) => entry(e, target)).join("")}</div>`).join("");
+
+const head = (phone) => `<div class="top"><span class="wm"><i><b style="height:7px"></b><b style="height:13px"></b><b style="height:10px"></b><b style="height:16px"></b></i>Mixdown</span><span class="ts"><span>◐</span><span class="${theme === "light" ? "on" : ""}">☀</span><span class="${theme === "dark" ? "on" : ""}">☾</span></span></div>
+<header style="display:flex;flex-direction:column;gap:8px"><h1>What the stats mean</h1>
+<p class="lede">Every version in Mixdown has a Stats panel. Its figures are measured once, from the uploaded file. Here is what each one means, how it's measured, and what it can't tell you.</p></header>
+<p class="short"><strong>Not an engineer?</strong> These numbers say how loud a file is and how close it gets to the top of the scale. They help an engineer check a master; they don't say whether the music is good. If one worries you, ask in a comment.</p>`;
+
+const foot = `<div class="foot"><p>Figures are measured in the browser that uploaded the file, from the file itself, and stored with the version. Labels here match the Stats panel's word for word.</p><p><a href="#">Terms and privacy</a></p></div>`;
+
+function pageA(phone, target) {
+  return `<div class="page" style="max-width:${phone ? 390 : 728}px">${head(phone)}
+  <nav class="toc"><h2>Contents</h2><div class="toc-inline">${toc(null)}</div></nav>
+  ${groups(target)}${foot}</div>`;
+}
+function pageB(target) {
+  return `<div class="page" style="max-width:1008px">${head(false).replace("</header>", "</header>")}
+  <div class="two"><nav class="rail toc"><h2>Contents</h2>${toc(target)}</nav><div style="display:flex;flex-direction:column;gap:28px">${groups(target)}${foot}</div></div></div>`;
+}
+
+function shot(name, title, note, w, h, html, scrollTo) {
+  const el = document.createElement("div");
+  el.className = "shot" + (w < 500 ? " phone" : "");
+  el.dataset.shot = name;
+  el.style.width = w + "px";
+  el.innerHTML = `<div class="cap"><span><b>#492 · ${title}</b> · ${note}</span><span>${w < 500 ? "phone 390" : "desktop " + w}</span></div><div class="win" style="height:${h}px"><div class="scroll">${html}</div></div>`;
+  document.body.appendChild(el);
+  if (scrollTo) {
+    const sc = el.querySelector(".scroll");
+    const t = el.querySelector("#" + scrollTo);
+    sc.scrollTop = t.offsetTop - (w < 500 ? 16 : 24);
+    // B: the rail stays in view (sticky).
+    const rail = el.querySelector(".rail");
+    if (rail) { rail.style.position = "relative"; rail.style.top = Math.max(0, sc.scrollTop - rail.offsetTop + 24) + "px"; }
+  }
+}
+
+shot("A-top", "A · one reading column, like /terms", "top of /help/stats: contents as a grid under the intro", 1280, 1500, pageA(false));
+shot("A-true-peak", "A · opened from the panel", "/help/stats#true-peak: the entry is highlighted and scrolled to the top", 1280, 900, pageA(false, "true-peak"), "true-peak");
+shot("B-top", "B · contents rail on the left", "top of /help/stats, 960 px reading layout with a sticky contents list", 1280, 1500, pageB());
+shot("B-true-peak", "B · opened from the panel", "/help/stats#true-peak: entry highlighted; the rail marks where you are", 1280, 900, pageB("true-peak"), "true-peak");
+shot("phone-top", "Phone (A and B are the same here)", "contents in two columns, then the entries", 390, 1500, pageA(true));
+shot("phone-true-peak", "Phone · opened from the panel", "/help/stats#true-peak", 390, 844, pageA(true, "true-peak"), "true-peak");
+</script>
+</body></html>
