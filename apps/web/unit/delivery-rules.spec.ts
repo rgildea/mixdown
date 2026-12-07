@@ -124,6 +124,7 @@ const row = (over: Partial<ClientDeliveryRow> = {}): ClientDeliveryRow => ({
   withdrawn_at: null,
   item_id: V(1),
   item_position: 1,
+  kind: "version",
   title: "A",
   file_name: "a.wav",
   size_bytes: 100,
@@ -151,8 +152,8 @@ test("clientFiles: released files in delivery order with their total", () => {
     state: "released",
     releasedAt: "2026-12-05T10:00:00Z",
     files: [
-      { id: V(1), position: 1, title: "A", fileName: "a.wav", sizeBytes: 100 },
-      { id: V(2), position: 2, title: "B", fileName: "b.wav", sizeBytes: 50 },
+      { id: V(1), position: 1, title: "A", fileName: "a.wav", sizeBytes: 100, extra: false },
+      { id: V(2), position: 2, title: "B", fileName: "b.wav", sizeBytes: 50, extra: false },
     ],
     totalBytes: 150,
     checksumsOnRecord: true,
@@ -164,6 +165,21 @@ test("clientFiles: locked keeps the files; the checksum line needs every file to
   expect(f.state).toBe("locked");
   expect(f.state !== "none" && f.state !== "withdrawn" && f.checksumsOnRecord).toBe(false);
   expect(clientFiles([row({ title: null })])).toMatchObject({ files: [{ title: "a.wav" }] });
+});
+
+test("clientFiles: extra files (#358) come after the tracks, marked, and never hide or make the checksum line", () => {
+  const extra = (n: number, approved: boolean | null = false) =>
+    row({ item_id: V(n), item_position: n, kind: "file", title: `f${n}.zip`, file_name: `f${n}.zip`, size_bytes: 10, is_approved_file: approved });
+  const f = clientFiles([extra(3), row(), extra(2)]);
+  expect(f).toMatchObject({
+    files: [{ position: 1, extra: false }, { position: 2, extra: true, title: "f2.zip" }, { position: 3, extra: true }],
+    totalBytes: 120,
+    checksumsOnRecord: true,
+  });
+  // Only extra files (a project whose every track was deleted can't be released, but the rule shouldn't claim it).
+  expect(clientFiles([extra(1)])).toMatchObject({ checksumsOnRecord: false });
+  // A track that isn't the approved file still hides it.
+  expect(clientFiles([row({ is_approved_file: false }), extra(2)])).toMatchObject({ checksumsOnRecord: false });
 });
 
 test("downloadRefusal: no access is a 404 like any file; withdrawn and unpaid say why; anything else is a retry", () => {

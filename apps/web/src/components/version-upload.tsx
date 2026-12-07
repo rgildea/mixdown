@@ -30,7 +30,7 @@ export type UploadPhase =
    * `withCopy`: an AIFF and its copy (the total is both); `clipped`: samples clipped in a 24-bit preview; `retry`: which
    * automatic retry this is (1 or 2) after the PUT failed on the network or with a 5xx (#21).
    */
-  | { name: "uploading"; loaded: number; total: number; withCopy?: boolean; clipped?: number; retry?: number }
+  | { name: "uploading"; loaded: number; total: number; withCopy?: boolean; clipped?: number; retry?: number; timeLeft?: string | null }
   | { name: "finishing"; clipped?: number }
   | { name: "error"; message: string; retryable: boolean };
 
@@ -50,7 +50,7 @@ export async function callAction<T extends { ok: boolean }>(action: () => Promis
 }
 
 /** Why a PUT failed (`putFailure`, #21), or `aborted` when it was stopped on purpose. */
-class PutError extends Error {
+export class PutError extends Error {
   constructor(
     message: string,
     readonly kind: "retry" | "stored" | "refused" | "aborted",
@@ -63,7 +63,7 @@ class PutError extends Error {
  * PUT the file straight to storage with XHR (fetch can't report upload progress). `ifNoneMatch` (a re-signed retry,
  * #21): the URL signs `If-None-Match: *`, so it must be sent, and storage answers 412 when the object is already there.
  */
-function putWithProgress(
+export function putWithProgress(
   url: string,
   file: Blob,
   contentType: string,
@@ -89,7 +89,7 @@ function putWithProgress(
   });
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export const isBusy = (phase: UploadPhase) =>
   phase.name === "saving" ||

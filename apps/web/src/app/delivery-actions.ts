@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
 import { isUuid } from "@/lib/comment-rules";
 import { parseRelease } from "@/lib/delivery-rules";
+import { sweepRemovedFiles } from "@/lib/delivery-files";
 
 // Release files (#103, ADR 0025): release, withdraw, and mark a delivery render, as Server Actions that save through
 // the definer functions and call refresh() (ADR 0022). They are public endpoints with untrusted arguments: each checks
@@ -35,6 +36,8 @@ export async function releaseDelivery(input: unknown): Promise<DeliveryResult> {
     console.error("releaseDelivery:", error.code, error.message);
     return { ok: false, error: "Couldn't release the files. Try again." };
   }
+  // Extra files removed while the replaced delivery listed them go now (#358).
+  await sweepRemovedFiles(parsed.projectId);
   refresh();
   return { ok: true };
 }
@@ -44,7 +47,9 @@ export async function withdrawDelivery(input: unknown): Promise<DeliveryResult> 
   const { deliveryId } = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
   if (typeof deliveryId !== "string" || !isUuid(deliveryId)) return BAD;
   if (!(await getSessionUser())) return ENDED;
-  const { error } = await (await createClient()).rpc("withdraw_delivery", { p_delivery_id: deliveryId });
+  const supabase = await createClient();
+  const { data: delivery } = await supabase.from("deliveries").select("project_id").eq("id", deliveryId).maybeSingle();
+  const { error } = await supabase.rpc("withdraw_delivery", { p_delivery_id: deliveryId });
   if (error) {
     if (error.code === "42501") return { ok: false, error: "You can't withdraw this delivery." };
     if (error.code === "22023") {
@@ -54,6 +59,8 @@ export async function withdrawDelivery(input: unknown): Promise<DeliveryResult> 
     console.error("withdrawDelivery:", error.code, error.message);
     return { ok: false, error: "Couldn't withdraw the delivery. Try again." };
   }
+  // Extra files removed while it listed them go now (#358).
+  if (delivery) await sweepRemovedFiles(delivery.project_id);
   refresh();
   return { ok: true };
 }

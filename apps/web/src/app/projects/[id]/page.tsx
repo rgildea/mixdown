@@ -127,7 +127,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const delivery = delivered.data;
   const deliveredOf = new Map(
     (delivery?.delivery_items ?? []).flatMap((i) =>
-      i.track_id ? [[i.track_id, { versionNumber: i.version_number, approvedVersion: i.approved_version_number }] as const] : [],
+      // Version items only: an extra file (#358) names no track.
+      i.track_id && i.version_number !== null ? [[i.track_id, { versionNumber: i.version_number, approvedVersion: i.approved_version_number }] as const] : [],
     ),
   );
   // Client previews still being made, given up, or too long (ADR 0026, #455): only versions without one can be any.

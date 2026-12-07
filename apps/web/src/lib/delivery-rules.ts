@@ -145,6 +145,8 @@ export type ClientDeliveryRow = {
   withdrawn_at: string | null;
   item_id: string | null;
   item_position: number | null;
+  /** `version` (a track) or `file` (an extra file, #358). */
+  kind: string | null;
   title: string | null;
   file_name: string | null;
   size_bytes: number | null;
@@ -152,7 +154,7 @@ export type ClientDeliveryRow = {
 };
 
 /** A file on the card. */
-export type ClientFile = { id: string; position: number; title: string; fileName: string; sizeBytes: number };
+export type ClientFile = { id: string; position: number; title: string; fileName: string; sizeBytes: number; extra: boolean };
 
 /** What the Files card shows: nothing before release; the files (downloadable, or locked until paid); or withdrawn. */
 export type ClientFiles =
@@ -161,8 +163,9 @@ export type ClientFiles =
   | { state: "released" | "locked"; releasedAt: string; files: ClientFile[]; totalBytes: number; checksumsOnRecord: boolean };
 
 /**
- * The card from `client_delivery`'s rows. Files in delivery order; the "checksum is on the approval record" line only
- * when every file is the approved one (a delivery render or an unapproved version has a hash the record doesn't show).
+ * The card from `client_delivery`'s rows. Files in delivery order (tracks, then extra files, #358); the "checksum is on
+ * the approval record" line only when every track's file is the approved one (a delivery render or an unapproved
+ * version has a hash the record doesn't show). Extra files are never on the record, so they don't count either way.
  * Anything unexpected (an unknown state, a released delivery with no files) shows nothing, like before release.
  */
 export function clientFiles(rows: readonly ClientDeliveryRow[]): ClientFiles {
@@ -173,7 +176,16 @@ export function clientFiles(rows: readonly ClientDeliveryRow[]): ClientFiles {
   const files = rows
     .flatMap((r) =>
       r.item_id && r.item_position !== null && r.file_name !== null && r.size_bytes !== null
-        ? [{ id: r.item_id, position: r.item_position, title: r.title ?? r.file_name, fileName: r.file_name, sizeBytes: r.size_bytes }]
+        ? [
+            {
+              id: r.item_id,
+              position: r.item_position,
+              title: r.title ?? r.file_name,
+              fileName: r.file_name,
+              sizeBytes: r.size_bytes,
+              extra: r.kind === "file",
+            },
+          ]
         : [],
     )
     .sort((a, b) => a.position - b.position);
@@ -183,7 +195,7 @@ export function clientFiles(rows: readonly ClientDeliveryRow[]): ClientFiles {
     releasedAt: first.released_at,
     files,
     totalBytes: files.reduce((n, f) => n + f.sizeBytes, 0),
-    checksumsOnRecord: rows.every((r) => r.is_approved_file === true),
+    checksumsOnRecord: rows.some((r) => r.kind !== "file") && rows.every((r) => r.kind === "file" || r.is_approved_file === true),
   };
 }
 

@@ -6,14 +6,16 @@ import { Button, ErrorText, Tag } from "@/components/ui";
 import { DownloadIcon } from "@/components/download-icon";
 import { LocalDate } from "@/components/local-date";
 import type { ClientFiles } from "@/lib/delivery-rules";
-import { formatBytes } from "@/lib/upload-rules";
+import { formatSize } from "@/lib/delivery-file-rules";
 import { trackNumber } from "@/lib/project-rules";
+import { FileIcon } from "@/components/file-icon";
 
 /**
  * The client's Files card on the review link (#359, mockup approved by RG 2026-12-05 in PR #545): at the top of the left
  * pane, above the player. Released: each file with its size and its own Download, and, when every file is the approved
  * one, a line pointing to the checksums on the approval record. Ready once paid: the files with a lock, no downloads.
- * Withdrawn: one line. Before release the page doesn't render it. Download all (zip) is #384; extra files are #358.
+ * Withdrawn: one line. Before release the page doesn't render it. Download all (zip) is #384. Extra files (#358) follow
+ * the tracks with a file mark instead of a number, named once by their file name.
  */
 export function DeliveryFiles({ files, studio, recordHref }: { files: Exclude<ClientFiles, { state: "none" }>; studio: string | null; recordHref: string }) {
   const [busy, setBusy] = useState<string | null>(null);
@@ -66,7 +68,7 @@ export function DeliveryFiles({ files, studio, recordHref }: { files: Exclude<Cl
             <>
               {studio ? `From ${studio}, ` : "Released "}
               <LocalDate iso={files.releasedAt} format="day" /> · {files.files.length} {files.files.length === 1 ? "file" : "files"},{" "}
-              {formatBytes(files.totalBytes)}
+              {formatSize(files.totalBytes)}
             </>
           )}
         </p>
@@ -74,14 +76,27 @@ export function DeliveryFiles({ files, studio, recordHref }: { files: Exclude<Cl
       <ol>
         {files.files.map((f, i) => (
           <li key={f.id} className="flex items-center gap-4 border-t border-line px-4 py-2.5">
-            <span className="w-6 shrink-0 font-mono text-sm text-subtle">{trackNumber(i)}</span>
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="break-words">{f.title}</span>
-              <span className="truncate font-mono text-xs text-subtle" title={f.fileName}>
-                {f.fileName}
-              </span>
-            </span>
-            <span className="shrink-0 font-mono text-xs text-subtle">{formatBytes(f.sizeBytes)}</span>
+            {f.extra ? (
+              <>
+                <span className="flex w-6 shrink-0 text-subtle">
+                  <FileIcon />
+                </span>
+                <span className="min-w-0 flex-1 truncate font-mono text-sm" title={f.fileName}>
+                  {f.fileName}
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="w-6 shrink-0 font-mono text-sm text-subtle">{trackNumber(i)}</span>
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="break-words">{f.title}</span>
+                  <span className="truncate font-mono text-xs text-subtle" title={f.fileName}>
+                    {f.fileName}
+                  </span>
+                </span>
+              </>
+            )}
+            <span className="shrink-0 font-mono text-xs text-subtle">{formatSize(f.sizeBytes)}</span>
             {locked ? (
               <span className="flex w-control shrink-0 justify-center text-subtle" aria-label="Locked until paid" role="img">
                 <LockIcon />
@@ -107,7 +122,7 @@ export function DeliveryFiles({ files, studio, recordHref }: { files: Exclude<Cl
       )}
       {!locked && files.checksumsOnRecord && (
         <p className="border-t border-line px-4 py-2.5 text-xs text-subtle">
-          Each file is exactly what the studio released: the checksum is on the{" "}
+          {files.files.some((f) => f.extra) ? "Each track" : "Each file"} is exactly what the studio released: the checksum is on the{" "}
           <Link href={recordHref} className="text-foreground underline decoration-line-active underline-offset-4 hover:decoration-foreground">
             approval record
           </Link>

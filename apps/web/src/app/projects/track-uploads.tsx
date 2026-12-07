@@ -11,6 +11,8 @@ import type { RunFile } from "@/lib/upload-progress-rules";
 import { createTrack } from "./actions";
 import { deleteTracks } from "@/app/project-actions";
 import { MAX_TRACKS_PER_DELETE } from "@/lib/track-delete-rules";
+import { createDeliveryFileUploader } from "@/components/delivery-file-upload";
+import { checkDeliveryFile, replacedBytes } from "@/lib/delivery-file-rules";
 
 /** One track's upload, as its row (or a single's player) shows it. */
 export type TrackUpload = {
@@ -30,7 +32,12 @@ export type TrackUpload = {
   title?: string;
   /** The version it becomes, when known (an upload of a track's next version). */
   version?: number | null;
+  /** An extra delivery file (#358): its own entry (keyed `file:…`), not a track's. */
+  deliveryFile?: boolean;
 };
+
+/** An extra delivery file going up (or refused, or failed), as the release page lists it (#358). */
+export type DeliveryFileUpload = { id: string; name: string; size: number; phase: UploadPhase };
 
 const IDLE: TrackUpload = { phase: { name: "idle" }, file: null, floor: 0, queued: false, fileName: undefined, removing: false };
 
@@ -96,6 +103,17 @@ type Uploads = {
   nameProject: (projectId: string, title: string) => void;
   /** Re-renders the project's page if an upload finished while it wasn't showing; its page calls it as it opens. */
   freshen: (projectId: string) => void;
+  /**
+   * Extra delivery files (#358): each file checked (2 GB each, 20 GB with `listed`, the project's list as the page shows
+   * it), then queued like any upload; a refused one stays in the list with its error until dismissed.
+   */
+  addDeliveryFiles: (projectId: string, files: File[], listed: readonly { name: string; size: number }[]) => void;
+  /** The project's extra files going up, waiting, failed or refused, in the order they were added. */
+  deliveryFiles: (projectId: string) => DeliveryFileUpload[];
+  /** Cancel (going up or waiting) or Dismiss (failed or refused): the entry goes. */
+  dropDeliveryFile: (id: string) => void;
+  /** Try again on a failed one. */
+  retryDeliveryFile: (id: string) => void;
 };
 
 /** The page and its selected track. */
@@ -218,11 +236,16 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     let e = uploaders.current.get(trackId);
     if (!e) {
       let live = true;
-      const u = createVersionUploader({
-        setPhase: (phase) => live && patch(trackId, { phase }),
-        alive: () => live && mounted.current,
-        onRestart: () => patch(trackId, { floor: (attempted.current.get(trackId) ?? 0) + 1 }),
-      });
+      const extra = latest.current[trackId]?.deliveryFile ? latest.current[trackId] : null;
+      const setPhase = (phase: UploadPhase) => live && patch(trackId, { phase });
+      const alive = () => live && mounted.current;
+      const u = extra?.projectId
+        ? createDeliveryFileUploader({ projectId: extra.projectId, setPhase, alive })
+        : createVersionUploader({
+            setPhase,
+            alive,
+            onRestart: () => patch(trackId, { floor: (attempted.current.get(trackId) ?? 0) + 1 }),
+          });
       e = {
         u,
         stop: () => {
@@ -430,6 +453,37 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     }
   }
 
+  function addDeliveryFiles(projectId: string, files: File[], listed: readonly { name: string; size: number }[]) {
+    // What the list will hold: the stored files, then the ones already going up, then these, each replacing its name.
+    let held = [
+      ...listed,
+      ...Object.values(latest.current).flatMap((u) =>
+        u.deliveryFile && u.projectId === projectId && u.file && (u.queued || isBusy(u.phase)) ? [{ name: u.file.name, size: u.file.size }] : [],
+      ),
+    ];
+    const added: Record<string, TrackUpload> = {};
+    const queued: Queued[] = [];
+    for (const file of files) {
+      const id = `file:${crypto.randomUUID()}`;
+      const sum = held.reduce((n, f) => n + f.size, 0) - replacedBytes(held, file.name);
+      const check = checkDeliveryFile(file, sum);
+      const base = { ...IDLE, file, projectId, title: file.name, deliveryFile: true, version: null };
+      if (!check.ok) {
+        added[id] = { ...base, phase: { name: "error", message: check.error, retryable: false } };
+        continue;
+      }
+      held = [...held.filter((f) => f.name !== file.name), { name: file.name, size: file.size }];
+      added[id] = { ...base, queued: true };
+      queued.push({ projectId, trackId: id, file });
+    }
+    setUploads((all) => ({ ...all, ...added }));
+    // The entries must exist before their uploaders are made (`uploaderFor` reads them).
+    latest.current = { ...latest.current, ...added };
+    for (const q of queued) joinRun(projectId, q.trackId);
+    queue.current.push(...queued);
+    runQueue();
+  }
+
   function pending(projectId: string): PendingNew {
     const p: PendingNew = { uploading: 0, waiting: 0, failed: 0 };
     for (const u of Object.values(uploads)) {
@@ -494,6 +548,29 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     nameProject: (projectId, title) => setNames((n) => (n[projectId] === title ? n : { ...n, [projectId]: title })),
     freshen: (projectId) => {
       if (stale.current.delete(projectId)) router.refresh();
+    },
+    addDeliveryFiles,
+    deliveryFiles: (projectId) =>
+      Object.entries(uploads).flatMap(([id, u]) =>
+        u.deliveryFile && u.projectId === projectId && u.file && (u.queued || u.phase.name !== "idle")
+          ? [{ id, name: u.file.name, size: u.file.size, phase: u.queued ? { name: "idle" as const } : u.phase }]
+          : [],
+      ),
+    dropDeliveryFile: (id) => {
+      halt(id);
+      setUploads((all) => {
+        const rest = { ...all };
+        delete rest[id];
+        return rest;
+      });
+    },
+    retryDeliveryFile: (id) => {
+      const u = latest.current[id];
+      if (!u?.deliveryFile || !u.file || !u.projectId) return;
+      joinRun(u.projectId, id);
+      patch(id, { queued: true, phase: { name: "idle" } });
+      queue.current.push({ projectId: u.projectId, trackId: id, file: u.file });
+      runQueue();
     },
   };
   return <UploadsContext.Provider value={value}>{children}</UploadsContext.Provider>;

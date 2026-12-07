@@ -15,6 +15,7 @@ import {
 import { nameList, shortHash } from "@/lib/review-rules";
 import { formatBytes } from "@/lib/upload-rules";
 import type { ClientAccess } from "@/lib/access-rules";
+import { ExtraFiles, useExtrasUploading, type ListedFile } from "./extra-files";
 
 /** A track on the release form: its versions (newest first), the default pick and what the review status says. */
 export type ReleaseTrack = {
@@ -28,7 +29,8 @@ export type ReleaseTrack = {
 
 // The release form (#103, mockup B): Tracks (the version that goes out, picked per track, with its size, SHA-256 and
 // why it's the default; an unapproved track warns, never blocks), then Payment with neither choice picked, so Release
-// stays disabled until the studio picks one (ADR 0025: free is chosen, never a default). Extra files are #358.
+// stays disabled until the studio picks one (ADR 0025: free is chosen, never a default). Extra files (#358) sit between
+// them; Release waits until every one has finished uploading.
 export function ReleaseForm({
   projectId,
   tracks,
@@ -36,6 +38,7 @@ export function ReleaseForm({
   replaces,
   cancelHref,
   access,
+  files,
 }: {
   projectId: string;
   tracks: ReleaseTrack[];
@@ -45,6 +48,8 @@ export function ReleaseForm({
   cancelHref: string;
   /** What clients get before release (#427): Require payment is disabled on Open, and says so on Listen only. */
   access: ClientAccess;
+  /** The project's extra files (#358), as stored. */
+  files: ListedFile[];
 }) {
   const router = useRouter();
   const [picked, setPicked] = useState<Record<string, string>>(() => Object.fromEntries(tracks.map((t) => [t.id, t.defaultId])));
@@ -53,9 +58,10 @@ export function ReleaseForm({
   const [pending, start] = useTransition();
   const paymentId = useId();
   const who = clientName ?? "Your client";
+  const uploading = useExtrasUploading(projectId);
 
   function release() {
-    if (!payment || pending) return;
+    if (!payment || pending || uploading) return;
     start(async () => {
       setError(null);
       try {
@@ -140,6 +146,8 @@ export function ReleaseForm({
         </ol>
       </section>
 
+      <ExtraFiles projectId={projectId} listed={files} disabled={pending} />
+
       <fieldset className="flex flex-col gap-2 border-t border-line px-5 py-5">
         <legend className="float-left mb-1 font-medium">Payment</legend>
         <PaymentChoice
@@ -184,14 +192,16 @@ export function ReleaseForm({
 
       <div className="flex items-center justify-between gap-4 border-t border-line px-5 py-4 max-sm:flex-col max-sm:items-stretch">
         <p className="text-xs text-subtle">
-          {replaces ? "This replaces the delivery you released before. " : ""}You can withdraw or release again later.
+          {uploading
+            ? "Release waits for the extra files to finish uploading."
+            : `${replaces ? "This replaces the delivery you released before. " : ""}You can withdraw or release again later.`}
         </p>
         <div className="flex flex-col items-end gap-2">
           {error && <ErrorText>{error}</ErrorText>}
           {!payment && <p className="text-xs text-subtle">Choose Free download or Require payment to release.</p>}
           <div className="flex gap-2 max-sm:w-full max-sm:flex-col-reverse">
             <ButtonLink href={cancelHref}>Cancel</ButtonLink>
-            <Button type="submit" variant="primary" disabled={!payment || pending}>
+            <Button type="submit" variant="primary" disabled={!payment || pending || uploading}>
               {pending ? "Releasing…" : clientName ? `Release to ${clientName}` : "Release files"}
             </Button>
           </div>
