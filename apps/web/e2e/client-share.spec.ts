@@ -55,6 +55,11 @@ test("a client opens the link, clicks Listen and the mix plays, with no account"
   // File info (#505): the same FILE group as the studio's, read from the WAV's header.
   await expect(stats.getByTestId("stat-format").getByTestId("stat-value")).toHaveText("WAV");
   await expect(stats.getByTestId("stat-sample-rate").getByTestId("stat-value")).toHaveText(/kHz$/);
+  // Help links (#492): each label opens its own entry, the foot the page, in a new tab so playback isn't cut.
+  const truePeak = stats.getByRole("link", { name: "True peak" });
+  await expect(truePeak).toHaveAttribute("href", "/help/stats#true-peak");
+  await expect(truePeak).toHaveAttribute("target", "_blank");
+  await expect(stats.getByRole("link", { name: "What these numbers mean" })).toHaveAttribute("href", "/help/stats");
   await client.keyboard.press("Escape");
   // …and the page sends only what the player shows: the stats, never the studio's own fields (file name, storage keys,
   // hashes, the preview's clip count). The version payload rides in the page's flight data, so load the page whole.
