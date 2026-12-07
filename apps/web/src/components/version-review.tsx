@@ -14,6 +14,7 @@ import { escapeHtml } from "@/lib/deck-rules";
 import { formatDuration } from "@/lib/waveform-rules";
 import { formatGainDb, masteringStats, unmeasuredNote, type Match } from "@/lib/loudness-rules";
 import { fileDetailsUnread, fileInfoRows } from "@/lib/file-info-rules";
+import { STATS_HELP_PATH, statsHelpHref } from "@/lib/stats-help";
 import { showsFileName, splitFileName } from "@/lib/version-rules";
 import { LoudnessMatchPanel } from "@/components/loudness-match-panel";
 import { useLoudnessMatch } from "@/components/use-loudness-match";
@@ -844,8 +845,33 @@ function FileName({ name }: { name: string }) {
 }
 
 /**
+ * A link to the stats help page (#492). A new tab, so playback and the open panel aren't cut (ADR 0010, #190 mockup).
+ */
+function HelpLink({ href, className, children }: { href: string; className?: string; children: React.ReactNode }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener"
+      className={cx("underline decoration-line-active underline-offset-[3px] hover:text-foreground", className)}
+    >
+      {children}
+    </a>
+  );
+}
+
+/** The ↗ after "What these numbers mean": it opens in a new tab. */
+function NewTabIcon() {
+  return (
+    <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true" className="shrink-0">
+      <path d="M4 1.5H1.5v7h7V6M6 1.5h2.5V4M8.5 1.5 4.5 5.5" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/**
  * The Stats panel (#226 B, #190 approved mockup): eight figures in three groups, each label naming its measure, the
- * values in mono with their units. Plain labels for now: the help page and its links are #492 (RG, 2026-12-04).
+ * values in mono with their units. Each label links to its entry on the help page (#492), and the foot to the page.
  */
 /** A row with no figure: quieter than one with a value. */
 const NO_VALUE = new Set(["Not measured", "Too short", "Silent"]);
@@ -897,7 +923,9 @@ function VersionStats({ version }: { version: Version }) {
               {g.rows.map((r) => (
                 <tr key={r.key} className="border-t border-line" data-testid={`stat-${r.key}`}>
                   <th scope="row" className="py-1.5 text-left font-normal text-subtle">
-                    {r.label}
+                    <HelpLink href={statsHelpHref(r.key)} className="decoration-dotted">
+                      {r.label}
+                    </HelpLink>
                     {r.measure && <span className="ml-1.5 font-mono text-xs text-faint">{r.measure}</span>}
                   </th>
                   <td className="py-1.5 pl-3 text-right whitespace-nowrap">
@@ -926,12 +954,20 @@ function VersionStats({ version }: { version: Version }) {
           )}
           <p className="border-t border-line pt-2 text-xs text-subtle">
             {file && "Format, rate, depth and channels are read from the file\u2019s header. "}Measured from the uploaded file. PLR and PSR are worked out from true peak.
+            <br />
+            <HelpLink href={STATS_HELP_PATH} className="mt-1 inline-flex items-center gap-1 text-muted">
+              What these numbers mean
+              <NewTabIcon />
+            </HelpLink>
           </p>
         </>
       ) : (
         <>
           <p className="text-sm text-foreground">Loudness not measured</p>
-          <p className="text-xs text-subtle">This file couldn&apos;t be read in the browser when it was uploaded, so there are no loudness figures for it.</p>
+          <p className="text-xs text-subtle">
+            This file couldn&apos;t be read in the browser when it was uploaded, so there are no loudness figures for it.{" "}
+            <HelpLink href={statsHelpHref("loudness-not-measured")}>What this means</HelpLink>
+          </p>
         </>
       )}
     </div>
