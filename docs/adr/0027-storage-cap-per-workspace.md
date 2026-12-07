@@ -144,7 +144,7 @@ confirms they're gone, and the worker removes them.**
   reason to pay. 20 GB ($0.30/month full) is about five ten-track albums with five WAV versions each (~70 MB per
   four-minute 24-bit version). It equals one project's extra-file cap (20 GB, #358), so on the free tier the
   workspace limit is the one a studio meets first. Ryan chose 20 GB on 2026-12-07, with a higher limit for paid
-  plans when #143 is done.
+  plans when #143 is done: it caps the cost now, and the limit is meant as the friction point that sells upgrades later.
 
 ## Consequences
 - A new member-callable function (`reserve_storage`) and worker function (`audio_storage_gone`), a trigger pair on
