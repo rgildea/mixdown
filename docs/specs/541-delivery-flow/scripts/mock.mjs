@@ -143,7 +143,6 @@ frame("studio-withdrawn", { who: "studio", url: P.album + "/delivery?again", pho
     box.className = "mk-note"; box.style.marginTop = "6px";
     box.innerHTML = "Withdrawn Dec 7, 22:14 by R.G. J.M. can't download the files any more; 3 downloads happened before that. Release again below when you're ready.";
     h.parentElement.append(box);
-    const r = [...document.querySelectorAll("p")].find((x) => x.textContent.includes("Release again") && x !== box);
   });
 });
 

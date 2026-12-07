@@ -3,6 +3,7 @@ import { chromium, devices } from "/home/user/mixdown/node_modules/playwright/in
 import { readFileSync, writeFileSync } from "node:fs";
 const B = "http://localhost:3000", O = "/tmp/s541/", OUT = O + "shots/";
 const P = JSON.parse(readFileSync(O + "paths.json"));
+P.review = { album: "/review/" + P.album.split("/").pop(), single: "/review/" + P.single.split("/").pop() };
 const ST = { studio: O + "state.json", album: O + "client-state.json", single: O + "client2-state.json" };
 const PHONE = devices["iPhone 13"];
 const browser = await chromium.launch();

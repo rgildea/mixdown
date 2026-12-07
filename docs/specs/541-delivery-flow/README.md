@@ -14,6 +14,8 @@
   at step 11 because a returning client lands on the link's landing page, which is finding 9, so the second part opens
   the review page directly), `scripts/rerelease.mjs` and `scripts/mock.mjs` (mockups: the real pages with injected
   markup in the design tokens). Copy is a proposal, in our own words.
+  The scripts are a record of the walk: they use absolute paths from the cloud session that made them (`/tmp/s541/`,
+  `/home/user/mixdown/`, audio in `/tmp/claude-0/audit/audio/`), so edit those to re-run them.
 
 ## Decision for RG
 
@@ -120,7 +122,11 @@ release doesn't close them); they just stop leading.
 - **The link after release** (finding 9): [desktop](mockups/client-landing-desktop-dark.png),
   [light](mockups/client-landing-desktop-light.png), [phone](mockups/client-landing-phone-dark.png). "Your files for
   Paper Lanterns are ready", "Northside Studio released 7 files (30 MB) on Dec 7", **Open your files**. Locked: "…ready
-  once paid". Withdrawn: the landing as today.
+  once paid". Withdrawn: the landing as today. **Only for a visitor whose own session already holds a grant on the
+  link's project**, read through RLS as that user: cookie-less visitors, link previews (chat apps unfurling the link)
+  and anyone without a grant keep today's generic landing, which shows only whether the link is live and the studio
+  name (#20, #80). No new anon-callable function returns the project's title or delivery state for a token; a
+  token-only path would be an ADR question for RG (ADR 0005, 0020).
 - **Locked until paid** (finding 11): [desktop](mockups/client-locked-desktop-dark.png),
   [light](mockups/client-locked-desktop-light.png), [phone](mockups/client-locked-phone-dark.png). "Your files are ready
   once paid", "you don't need to do anything else on this page"; the player: "until the studio marks your payment as
