@@ -88,21 +88,28 @@ confirms they're gone, and the worker removes them.**
      smaller file than the one signed, and the 20 GB project cap stops being advisory.
    - **Delete.** An `after delete` trigger on `versions` (also fired by a track or project delete's cascade) and on
      `delivery_files` writes one `delete` row per object the row held (original, copy, preview), due at once. The
-     bytes keep counting until R2 confirms they are gone, however the row was deleted.
+     bytes keep counting until R2 confirms they are gone, however the row was deleted. The trigger takes
+     `workspace_id` **from the object key** (every key starts with `<workspace_id>/`), never from the parent track or
+     project: inside a track, project or workspace delete's cascade the parent row is already gone. A track delete
+     also writes one size-0 `delete` row for the track's folder (`<workspace_id>/<track_id>/`), and a project delete
+     one for its `files/` folder, so the worker still clears the whole folder as today (point 4).
    - A member can add ledger rows only for their own workspace (which only fills their own quota) and can't remove any.
 4. **The audio worker clears the ledger** (a second job kind beside `preview`, same queue, lease and key, ADR 0026):
    `audio_claim_job` also hands out ledger rows whose `check_after` has passed.
-   - A `delete` row: the worker DELETEs the object (free, and a missing object is a success) and calls
-     `audio_storage_gone(p_key, …)`, which removes the row. This becomes the only way audio leaves R2: the Server
-     Actions stop deleting (`deleteSongObjects`), so a delete through the raw API is cleaned up exactly like one
-     through the app. Bytes leave R2 within about a minute (the pg_cron poll), or at once when the action pokes the
+   - A `delete` row: the worker DELETEs the object (free, and a missing object is a success), or for a folder row
+     lists the folder and deletes what is in it, and calls `audio_storage_gone(p_key, …)`, which removes the row. This
+     becomes the only way audio leaves R2: the Server Actions stop calling `deleteTrackObjects`,
+     `deleteVersionObject` and `deleteDeliveryFileObject(s)` (`src/lib/r2.ts`), so a delete through the raw API is
+     cleaned up exactly like one through the app. Bytes leave R2 within about a minute (the pg_cron poll), or at once when the action pokes the
      worker as uploads do.
    - An `upload` row two hours after it was last signed (the longest PUT URL is 60 minutes; a retry re-signs and moves
      it): if no row has taken the key, the upload was abandoned. The worker claims the row first (a lease, under the
      row's lock), then HEADs the key, deletes the object if there is one, and removes the row. From the moment the row
      is due, a finish, `add_delivery_file` or re-sign for that key is refused, so a late finish can never save a
      version whose object the worker is about to delete (a PUT that starts just before its URL expires can still land
-     late). The upload's "Try again" then starts over under a new key.
+     late). The upload's "Try again" then starts over under a new key. The worker doesn't remove the row: it turns it
+     into a `delete` row due 24 hours later, still counting, so a slow PUT that lands after the first pass is deleted
+     on the second, and a member can't trickle uploads in past the cap.
    - Only the worker's key can remove a ledger row; `authenticated` can't.
 5. **Where the total lives: a sum at check time, not a counter.** `reserve_storage` adds up point 2 for the workspace
    on each call (a join over its tracks and versions, its extra files and its ledger rows: a few hundred rows for a
@@ -153,7 +160,8 @@ confirms they're gone, and the worker removes them.**
   row in `docs/database.md`, a `comment on`, and its place in `database_rules.test.sql`. pgTAP proves a full workspace
   is refused, the per-workspace lock, a raw-API delete still counting, a version insert without a reservation refused,
   a re-reservation that would shrink a key's size having no effect, a finish refused once its `upload` row is due or
-  leased, a workspace delete leaving its `delete` rows in the ledger, and that `authenticated` can't clear the ledger.
+  leased, a track, project and workspace delete each leaving `delete` rows with the right `workspace_id` that still
+  count, an abandoned upload still counting until its second pass, and that `authenticated` can't clear the ledger.
 - E2E tamper tests: an upload past the limit is refused before signing; an abandoned upload keeps counting.
 - The audio worker now matters for storage as well as previews: if it stops, deletes keep counting and studios fill.
   Its job rows are the monitor, as for previews.
@@ -169,3 +177,4 @@ confirms they're gone, and the worker removes them.**
 | 2026-12-07 | Point 3: a re-reservation never lowers a key's size, and only server key formats not already held are reserved; a finish is refused once its `upload` row is due or leased, and the worker claims before it deletes (point 4); ledger rows have no cascading foreign key to `workspaces`. | Claude review of PR #586 (two mediums, one low): shrinking a reservation through the API got around the cap; cleanup could race a late finish and delete a saved version's audio; a workspace delete could drop its own pending deletes. |
 | 2026-12-07 | The limit is 20 GB (the free tier), not the drafted 50 GB; paid plans get more later (#143). | Ryan's pick on the PR thread. |
 | 2026-12-07 | Accepted. | Ryan, on the PR thread. |
+| 2026-12-07 | Points 3 and 4: the delete trigger takes `workspace_id` from the key; track and project deletes add a folder row so the worker still clears the folder; an abandoned upload becomes a `delete` row re-checked after 24 hours instead of being dropped; real function names. | Second Claude review of PR #586 (two mediums, one low): during a cascade the parent row is gone, so a lookup found no workspace; a PUT landing after the cleanup would never count; per-key deletes dropped today's whole-folder cleanup. |
