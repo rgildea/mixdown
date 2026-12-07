@@ -4,7 +4,7 @@
 -- set_client_access); unpaid locks it again. A release that replaces a paid delivery and requires payment stays paid.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(37);
+select plan(41);
 
 -- Alice (engineer, owns the project), Bob (engineer, another studio), Carol (guest with the link), Dave (anonymous,
 -- no grant).
@@ -104,6 +104,13 @@ select lives_ok(format('select public.mark_delivery_paid(%L, true)', pg_temp.act
 select is(pg_temp.paid(pg_temp.active()), true, 'the delivery is paid');
 select lives_ok(format('select public.mark_delivery_paid(%L, true)', pg_temp.active()), 'marking it paid again (a double click)');
 select is(pg_temp.log(), 'true:true', 'logs one change, by the studio member');
+select lives_ok($$ select public.set_client_access('94000000-0000-0000-0000-00000000000a', false, 'open') $$,
+  'paid, the studio can turn on downloads before release');
+select throws_ok(format('select public.mark_delivery_paid(%L, false)', pg_temp.active()), 'MX402', null,
+  'but then cannot mark it unpaid: Require payment never with downloads before release');
+select is(pg_temp.paid(pg_temp.active()), true, 'it stays paid');
+select lives_ok($$ select public.set_client_access('94000000-0000-0000-0000-00000000000a', true, 'preview') $$,
+  'the studio goes back to the preview');
 select is_empty($$ select * from public.delivery_payments where paid is null $$, 'the member reads the log');
 select isnt_empty($$ select * from public.delivery_payments $$, 'and sees the row');
 

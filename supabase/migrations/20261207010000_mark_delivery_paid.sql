@@ -65,6 +65,11 @@ begin
   if (d.paid_at is not null) = p_paid then
     return;  -- already so: nothing to change or log (a double click)
   end if;
+  -- Paid let the studio turn on downloads before release; unpaid again would pair Require payment with them, which
+  -- set_client_access and release_delivery refuse.
+  if not p_paid and (select p.client_access from public.projects p where p.id = d.project_id) = 'open' then
+    raise exception 'Turn off downloads before release first' using errcode = 'MX402';
+  end if;
   update public.deliveries
   set paid_at = case when p_paid then now() end, paid_marked_by = case when p_paid then me end
   where id = p_delivery_id;
@@ -74,7 +79,7 @@ $$;
 revoke all on function public.mark_delivery_paid(uuid, boolean) from public, anon;
 grant execute on function public.mark_delivery_paid(uuid, boolean) to authenticated;
 comment on function public.mark_delivery_paid(uuid, boolean) is
-  'API: a member marks the active Require payment delivery paid (unlocking the client''s downloads) or unpaid (locking them again), and logs it in delivery_payments. Refuses a withdrawn or replaced delivery (MX410) and a free one (22023); marking it as it already is changes nothing. #94, ADR 0025. See docs/database.md.';
+  'API: a member marks the active Require payment delivery paid (unlocking the client''s downloads) or unpaid (locking them again), and logs it in delivery_payments. Refuses a withdrawn or replaced delivery (MX410), a free one (22023), and unpaid while clients can download before release (open, MX402); marking it as it already is changes nothing. #94, ADR 0025. See docs/database.md.';
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Free or paid unlocks. Otherwise as 20261206050000_client_access.
