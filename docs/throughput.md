@@ -17,6 +17,6 @@ throughput, from the review's retro (step 3), one line each with its issue; the 
 
 Labels started in Sprint 10 (#467) and were backfilled for it only. Sprint 11: 8 `ryan:design` (most in one mockup
 pass) and 9 `unplanned` (process docs and two bugs found on production) are the outliers; closed and PRs both up by
-half for a second sprint, so merges are Ryan's fastest-growing light work. Sprint 12: closed fell from 32 to 13 (14 with #542), but 6 shipped a migration and 8 took a design sitting, the most of any sprint: Delivery was a few large stories. It counts #542 and PR #575, closed inside the sprint. Earlier milestones, issues closed (epic
+half for a second sprint, so merges are Ryan's fastest-growing light work. Sprint 12: closed fell from 32 to 14, but 6 shipped a migration and 8 took a design sitting, the most of any sprint: Delivery was a few large stories. The row includes #542 (RG's ask, PR #575), closed inside the sprint. Earlier milestones, issues closed (epic
 included, no breakdown): Week 1: 7, Week 2: 9, Week 3: 18, Sprint 4: 13, Sprint 5: 14, Sprint 6: 14, Sprint 7: 10,
 Sprint 8: 11, Sprint 9: 13.

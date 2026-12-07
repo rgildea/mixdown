@@ -19,8 +19,9 @@
   sittings; it held because the design reviews came one or two at a time.
 - **Triage:** labels fixed: `unplanned`, `ryan:adr`, `ryan:checks` on #556; `ryan:checks` on #21 and #455;
   `radius:wide` on #455 and #427. Priorities: p2 #542, #576, #577, #534, #535, #537-#541; p3 #570 (`later`), #543,
-  #544, #548-#552, #566, #553, #555, #531, #532, #565. #421 stays `watching`, into Sprint 13. The oldest-touched
-  backlog wasn't swept (third review running).
+  #544, #548-#552, #566, #553, #555, #531, #532, #565. #421 stays `watching`, into Sprint 13. Oldest-touched
+  backlog swept (35 issues, at RG's ask): closed #13 (leave-alone list), #63 (duplicate of #451), #67 (covered since
+  #242), #61 (stale); #209 preview bucket and #134 orphan sweep to p2 (#209 added to #145), #403 to p2, `later` on #404.
 - **Kickoff:** Sprint 13 Ready to invite, due Fri Dec 11, epic #580 (order = its sub-issues): flow review #541 as the
   one design pass, ADRs #578 (storage cap, for #573) and #579 (ADR 0014 amendment, for #456), then #573, #456, #360,
   #384 (its zip approach is already ADR 0025's), stretch #576, #421 `watching`. #577 waits for #541's findings.
