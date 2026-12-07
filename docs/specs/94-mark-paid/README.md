@@ -1,6 +1,6 @@
 # Mockups: mark a delivery paid (#94)
 
-- Date: 2026-12-07 (Sprint 12, epic #527). Status: **waiting for RG**.
+- Date: 2026-12-07 (Sprint 12, epic #527). Status: **approved** (RG, 2026-12-07): as drawn, and a paid delivery carries over to a re-release that requires payment (decision 1, recommended).
 - Follows ADR 0025 (`deliveries.paid_at`, `paid_marked_by`; the studio marks it paid by hand, unmarking allowed and
   logged) and the approved #528 pass (delivery page B, the client's "Ready once paid" Files card, built in #359).
 - Every frame in dark and light, desktop (1280) and phone (iPhone 13). Here: desktop in both themes and phone in dark,

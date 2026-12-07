@@ -33,14 +33,14 @@ isOneToOne: false
                   ]
                 },"deliveries": {
                   Row: {
-                    "id": string,"payment": string,"project_id": string,"released_at": string,"released_by": string,"replaced_by": string | null,"withdrawn_at": string | null,"withdrawn_by": string | null
+                    "id": string,"paid_at": string | null,"paid_marked_by": string | null,"payment": string,"project_id": string,"released_at": string,"released_by": string,"replaced_by": string | null,"withdrawn_at": string | null,"withdrawn_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "id"?: string,"payment": string,"project_id": string,"released_at"?: string,"released_by": string,"replaced_by"?: string | null,"withdrawn_at"?: string | null,"withdrawn_by"?: string | null
+                    "id"?: string,"paid_at"?: string | null,"paid_marked_by"?: string | null,"payment": string,"project_id": string,"released_at"?: string,"released_by": string,"replaced_by"?: string | null,"withdrawn_at"?: string | null,"withdrawn_by"?: string | null
                   }
                   Update: {
-                    "id"?: string,"payment"?: string,"project_id"?: string,"released_at"?: string,"released_by"?: string,"replaced_by"?: string | null,"withdrawn_at"?: string | null,"withdrawn_by"?: string | null
+                    "id"?: string,"paid_at"?: string | null,"paid_marked_by"?: string | null,"payment"?: string,"project_id"?: string,"released_at"?: string,"released_by"?: string,"replaced_by"?: string | null,"withdrawn_at"?: string | null,"withdrawn_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -156,6 +156,32 @@ isOneToOne: false
       columns: ["version_id"]
 isOneToOne: false
       referencedRelation: "versions"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"delivery_payments": {
+                  Row: {
+                    "delivery_id": string,"id": string,"marked_at": string,"marked_by": string,"paid": boolean,"project_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "delivery_id": string,"id"?: string,"marked_at"?: string,"marked_by": string,"paid": boolean,"project_id": string
+                  }
+                  Update: {
+                    "delivery_id"?: string,"id"?: string,"marked_at"?: string,"marked_by"?: string,"paid"?: boolean,"project_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "delivery_payments_delivery_id_fkey"
+      columns: ["delivery_id"]
+isOneToOne: false
+      referencedRelation: "deliveries"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "delivery_payments_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
       referencedColumns: ["id"]
     }
                   ]
@@ -503,6 +529,9 @@ isOneToOne: false
                            },
 "invite_user":
 { Args: { "email": string }; Returns: undefined
+                           },
+"mark_delivery_paid":
+{ Args: { "p_delivery_id": string,"p_paid": boolean }; Returns: undefined
                            },
 "mark_delivery_render":
 { Args: { "p_for_version_id": string,"p_version_id": string }; Returns: undefined
