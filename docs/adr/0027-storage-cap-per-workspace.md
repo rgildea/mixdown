@@ -65,16 +65,24 @@ confirms they're gone, and the worker removes them.**
    - every row of the new ledger (point 3).
    Delivery items copy names and sizes but hold no bytes of their own, so they don't count twice.
 3. **The ledger: `private.storage_pending`** (no grants to `anon` or `authenticated`): `object_key` (primary key),
-   `workspace_id`, `size_bytes`, `reason` (`upload` or `delete`), `since`, `check_after`.
+   `workspace_id`, `size_bytes`, `reason` (`upload` or `delete`), `since`, `check_after`, `claimed_until` (the
+   worker's lease). `workspace_id` has **no cascading foreign key** to `workspaces`: deleting a workspace (Ryan wiping
+   beta test data) writes `delete` rows through the cascade, and they must outlive it so the worker still removes the
+   objects.
    - **Upload.** `reserve_storage(p_items)` (definer, `authenticated`) is called by `createUploadUrl`,
      `createDeliveryFileUrl` and both re-sign actions, with every key and size about to be signed (an AIFF's original
      and copy together). It checks the caller is a member of the workspace the keys belong to, takes a per-workspace
      lock (two of the three parallel uploads can't both squeeze into the last gigabyte), adds up point 2, and either
-     writes one `upload` row per key (a re-sign of the same key updates its row, never adds a second) or refuses
-     (`MX507`) with the bytes left in the detail. The server signs nothing until it returns.
+     writes one `upload` row per key or refuses (`MX507`) with the bytes left in the detail. The server signs nothing
+     until it returns. It accepts only the server's key formats for the caller's workspace (as `add_delivery_file`
+     already checks), and refuses a key a version or extra file already holds, a key with a `delete` row, and a key
+     whose `upload` row is due or leased to the worker (point 4). A re-sign of a key already reserved **never lowers
+     its size**: the row keeps the largest size ever reserved for it, so a member can't reserve 500 MB through the app,
+     re-reserve the same key at 1 byte through the API, and then finish at 1 byte.
    - **Finish.** Inserting a version (its original and copy keys) or `add_delivery_file` deletes the key's `upload` row
-     in the same transaction, so a byte is never counted twice or not at all. Neither is allowed without one, and the
-     size the row stores must equal the reserved size: a member inserting a version through the raw API can't claim a
+     in the same transaction, so a byte is never counted twice or not at all. Neither is allowed without one, nor
+     once that row is due or leased to the worker (point 4), and the size the row stores must equal the reserved
+     size: a member inserting a version through the raw API can't claim a
      smaller file than the one signed, and the 20 GB project cap stops being advisory.
    - **Delete.** An `after delete` trigger on `versions` (also fired by a track or project delete's cascade) and on
      `delivery_files` writes one `delete` row per object the row held (original, copy, preview), due at once. The
@@ -88,9 +96,11 @@ confirms they're gone, and the worker removes them.**
      through the app. Bytes leave R2 within about a minute (the pg_cron poll), or at once when the action pokes the
      worker as uploads do.
    - An `upload` row two hours after it was last signed (the longest PUT URL is 60 minutes; a retry re-signs and moves
-     it): if no row has taken the key, the upload was abandoned. The worker HEADs the key and deletes the object if
-     there is one, then removes the row. A `finishUpload` arriving later finds no reservation and fails with "Try
-     again", which re-reserves and uploads again.
+     it): if no row has taken the key, the upload was abandoned. The worker claims the row first (a lease, under the
+     row's lock), then HEADs the key, deletes the object if there is one, and removes the row. From the moment the row
+     is due, a finish, `add_delivery_file` or re-sign for that key is refused, so a late finish can never save a
+     version whose object the worker is about to delete (a PUT that starts just before its URL expires can still land
+     late). The upload's "Try again" then starts over under a new key.
    - Only the worker's key can remove a ledger row; `authenticated` can't.
 5. **Where the total lives: a sum at check time, not a counter.** `reserve_storage` adds up point 2 for the workspace
    on each call (a join over its tracks and versions, its extra files and its ledger rows: a few hundred rows for a
@@ -139,7 +149,8 @@ confirms they're gone, and the worker removes them.**
   deletes, a check on version insert and `add_delivery_file`, a ledger table, a column on `workspaces`: each gets its
   row in `docs/database.md`, a `comment on`, and its place in `database_rules.test.sql`. pgTAP proves a full workspace
   is refused, the per-workspace lock, a raw-API delete still counting, a version insert without a reservation refused,
-  and that `authenticated` can't clear the ledger.
+  a re-reservation that would shrink a key's size having no effect, a finish refused once its `upload` row is due or
+  leased, a workspace delete leaving its `delete` rows in the ledger, and that `authenticated` can't clear the ledger.
 - E2E tamper tests: an upload past the limit is refused before signing; an abandoned upload keeps counting.
 - The audio worker now matters for storage as well as previews: if it stops, deletes keep counting and studios fill.
   Its job rows are the monitor, as for previews.
@@ -152,3 +163,4 @@ confirms they're gone, and the worker removes them.**
 | Date | Change | Why |
 |---|---|---|
 | 2026-12-07 | Created (Proposed). | #578: the decision #573 needs before the build. |
+| 2026-12-07 | Point 3: a re-reservation never lowers a key's size, and only server key formats not already held are reserved; a finish is refused once its `upload` row is due or leased, and the worker claims before it deletes (point 4); ledger rows have no cascading foreign key to `workspaces`. | Claude review of PR #586 (two mediums, one low): shrinking a reservation through the API got around the cap; cleanup could race a late finish and delete a saved version's audio; a workspace delete could drop its own pending deletes. |
