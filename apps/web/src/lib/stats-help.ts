@@ -234,7 +234,7 @@ export const STATS_HELP: HelpGroup[] = [
   {
     id: "live-meter",
     title: "Live meter",
-    lede: "The bars and readouts beside the waveform, moving while the version plays. They meter the file as uploaded, before any loudness match, so their peak agrees with the Stats panel and not with what you hear when match is on.",
+    lede: "The bars and readouts under the waveform, moving while the version plays. They meter the file as uploaded, before any loudness match, so their peak agrees with the Stats panel and not with what you hear when match is on.",
     entries: [
       {
         id: "meter-peak",

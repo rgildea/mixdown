@@ -2,13 +2,12 @@
 // momentary / short-term loudness.
 import { expect, test } from "@playwright/test";
 import {
-  DESKTOP_TICKS,
   FALL_DB_PER_S,
   formatReadout,
   HOLD_MS,
   LiveMeter,
   PeakWindow,
-  PHONE_TICKS,
+  METER_TICKS,
   REST,
   scalePosition,
   settle,
@@ -32,21 +31,24 @@ function feed(m: LiveMeter, signal: Float32Array, channels = 2, quantum = 128) {
   }
 }
 
+/** A five-mark scale (the old desktop bridge's, #226 B): scalePosition takes any evenly drawn scale. */
+const FIVE = [0, -6, -12, -24, -48] as const;
+
 test.describe("scale", () => {
   test("ticks are evenly spaced, linear in dB between them", () => {
-    expect(scalePosition(0, DESKTOP_TICKS)).toBe(1);
-    expect(scalePosition(-6, DESKTOP_TICKS)).toBeCloseTo(0.75);
-    expect(scalePosition(-12, DESKTOP_TICKS)).toBeCloseTo(0.5);
-    expect(scalePosition(-24, DESKTOP_TICKS)).toBeCloseTo(0.25);
-    expect(scalePosition(-9, DESKTOP_TICKS)).toBeCloseTo(0.625);
-    expect(scalePosition(-36, DESKTOP_TICKS)).toBeCloseTo(0.125);
-    expect(scalePosition(-3, PHONE_TICKS)).toBeCloseTo(0.8);
-    expect(scalePosition(-1.5, PHONE_TICKS)).toBeCloseTo(0.9);
+    expect(scalePosition(0, FIVE)).toBe(1);
+    expect(scalePosition(-6, FIVE)).toBeCloseTo(0.75);
+    expect(scalePosition(-12, FIVE)).toBeCloseTo(0.5);
+    expect(scalePosition(-24, FIVE)).toBeCloseTo(0.25);
+    expect(scalePosition(-9, FIVE)).toBeCloseTo(0.625);
+    expect(scalePosition(-36, FIVE)).toBeCloseTo(0.125);
+    expect(scalePosition(-3, METER_TICKS)).toBeCloseTo(0.8);
+    expect(scalePosition(-1.5, METER_TICKS)).toBeCloseTo(0.9);
   });
 
   test("empty at or below the floor, NaN and silence; full at 0 and over", () => {
-    for (const db of [-48, -60, -Infinity, NaN]) expect(scalePosition(db, DESKTOP_TICKS)).toBe(0);
-    for (const db of [0, 0.4, 6, Infinity]) expect(scalePosition(db, PHONE_TICKS)).toBe(1);
+    for (const db of [-48, -60, -Infinity, NaN]) expect(scalePosition(db, FIVE)).toBe(0);
+    for (const db of [0, 0.4, 6, Infinity]) expect(scalePosition(db, METER_TICKS)).toBe(1);
   });
 });
 

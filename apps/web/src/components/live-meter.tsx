@@ -2,7 +2,7 @@ import "client-only";
 import { useEffect, useRef } from "react";
 import { cx } from "@/components/ui";
 import type { MeterTap } from "@/components/use-loudness-match";
-import { DESKTOP_TICKS, formatReadout, LiveMeter as Signal, PeakWindow, PHONE_TICKS, REST, scalePosition, settle, type Bar } from "@/lib/meter-rules";
+import { formatReadout, LiveMeter as Signal, METER_TICKS, PeakWindow, REST, scalePosition, settle, type Bar } from "@/lib/meter-rules";
 
 /**
  * The audio thread's side, as source text so no bundler has to know about worklets: it copies what it hears into blocks
@@ -58,8 +58,9 @@ function loadTap(ctx: AudioContext): Promise<void> {
 const READOUT_MS = 100;
 
 /**
- * The live meter (#191, the #226 B meter bridge): L/R true-peak bars with peak-hold ticks, and Peak (dBTP), Short-term
- * and Momentary (LUFS) readouts. Beside the waveform well on desktop, two thin bars under it on a phone. Studio and
+ * The live meter (#191): L/R true-peak bars with peak-hold ticks, and Peak (dBTP), Short-term and Momentary (LUFS)
+ * readouts. Two horizontal bars under the waveform well, the scale beneath, then the readouts in a row: the same on
+ * desktop and a phone (#526, which replaced desktop's vertical meter bridge from #226 B). Studio and
  * clients alike (ADR 0010): it reads the audio this browser is already playing, as the file has it (before the match
  * gain and the volume), so its peak agrees with the Stats panel.
  *
@@ -145,10 +146,8 @@ export function LiveMeter({ tap, audio }: { tap: MeterTap | null; audio: HTMLAud
     function paint() {
       const [l, r] = bars.current;
       for (const [side, b] of [["l", l], ["r", r]] as const) {
-        set(`--meter-${side}-d`, scalePosition(b.level, DESKTOP_TICKS));
-        set(`--meter-${side}-p`, scalePosition(b.level, PHONE_TICKS));
-        set(`--meter-${side}h-d`, scalePosition(b.hold, DESKTOP_TICKS));
-        set(`--meter-${side}h-p`, scalePosition(b.hold, PHONE_TICKS));
+        set(`--meter-${side}`, scalePosition(b.level, METER_TICKS));
+        set(`--meter-${side}h`, scalePosition(b.hold, METER_TICKS));
         set(`--meter-${side}h-o`, b.hold === -Infinity ? 0 : 1);
         el.toggleAttribute(`data-over-${side}`, b.over);
       }
@@ -214,72 +213,45 @@ export function LiveMeter({ tap, audio }: { tap: MeterTap | null; audio: HTMLAud
   }, [audio]);
 
   return (
-    // shrink-0, and every readout a fixed width: values arriving mustn't move the meter or narrow the waveform (#510).
-    <div ref={root} data-testid="live-meter" data-paused="" className="group/meter shrink-0">
-      {/* Desktop: the meter bridge beside the well (96 px, the well's height), scale, L/R, readouts. */}
-      <div className="hidden h-24 gap-3 sm:flex">
-        <div aria-hidden="true" className="flex gap-1.5">
-          <Scale ticks={DESKTOP_TICKS} vertical />
-          <div className="flex flex-col gap-1">
-            <div className="flex flex-1 gap-1.5">
-              <VBar side="l" />
-              <VBar side="r" />
-            </div>
-            <div className="flex gap-1.5 font-mono text-xs leading-3 text-subtle">
-              <span className="w-2.5 text-center">L</span>
-              <span className="w-2.5 text-center">R</span>
-            </div>
-          </div>
+    // Every readout a fixed width: values arriving mustn't move the meter or the waveform (#510).
+    <div ref={root} data-testid="live-meter" data-paused="" className="group/meter flex flex-col gap-2">
+      <div aria-hidden="true" className="flex flex-col gap-1.5">
+        <MeterBar side="l" />
+        <MeterBar side="r" />
+        <div className="pl-4">
+          <Scale ticks={METER_TICKS} />
         </div>
-        <dl className="flex w-28 flex-col justify-between">
-          <Readout label="Peak" part="peak" unit="dBTP" />
-          <Readout label="Short-term" part="short" unit="LUFS" />
-          <Readout label="Momentary" part="momentary" unit="LUFS" />
-        </dl>
       </div>
-      {/* Phone: two thin bars under the well, the scale beneath, then the readouts in a row. */}
-      <div className="flex flex-col gap-2 sm:hidden">
-        <div aria-hidden="true" className="flex flex-col gap-1.5">
-          <HBar side="l" />
-          <HBar side="r" />
-          <div className="pl-4">
-            <Scale ticks={PHONE_TICKS} />
-          </div>
-        </div>
-        <dl className="flex flex-wrap gap-x-3 gap-y-0.5">
-          <Readout label="Peak" part="peak" unit="dBTP" inline />
-          <Readout label="Short-term" part="short" unit="LUFS" inline />
-          <Readout label="Momentary" part="momentary" unit="LUFS" inline />
-        </dl>
-      </div>
+      <dl className="flex flex-wrap gap-x-3 gap-y-0.5">
+        <Readout label="Peak" part="peak" unit="dBTP" />
+        <Readout label="Short-term" part="short" unit="LUFS" />
+        <Readout label="Momentary" part="momentary" unit="LUFS" />
+      </dl>
     </div>
   );
 }
 
-function Readout({ label, part, unit, inline = false }: { label: string; part: string; unit: string; inline?: boolean }) {
+/** A label and its value in a row; the LUFS unit is for screen readers only, to keep the row short. */
+function Readout({ label, part, unit }: { label: string; part: string; unit: string }) {
   return (
-    <div className={cx("flex", inline ? "items-baseline gap-1.5" : "flex-col")}>
+    <div className="flex items-baseline gap-1.5">
       <dt className="text-sm leading-4 text-subtle">{label}</dt>
       <dd className="font-mono text-sm leading-5 font-medium tabular-nums transition-opacity group-data-[paused]/meter:opacity-60">
         <span data-readout={part} className="inline-block min-w-[6ch] text-right">
           —
-        </span> <span className={cx(inline && unit === "LUFS" && "sr-only")}>{unit}</span>
+        </span> <span className={cx(unit === "LUFS" && "sr-only")}>{unit}</span>
       </dd>
     </div>
   );
 }
 
-/** The scale's marks, evenly spaced: top to bottom beside the vertical bars, right to left under the horizontal ones. */
-function Scale({ ticks, vertical = false }: { ticks: readonly number[]; vertical?: boolean }) {
+/** The scale's marks under the bars, evenly spaced, 0 on the right. */
+function Scale({ ticks }: { ticks: readonly number[] }) {
   const step = 100 / (ticks.length - 1);
   return (
-    <div className={cx("relative font-mono text-xs leading-3 text-faint", vertical ? "mb-4 w-6" : "h-3")}>
+    <div className="relative h-3 font-mono text-xs leading-3 text-faint">
       {ticks.map((t, i) => (
-        <span
-          key={t}
-          className={cx("absolute", vertical ? "right-0 -translate-y-1/2" : "translate-x-[-50%] first:translate-x-[-100%] last:translate-x-0")}
-          style={vertical ? { top: `${i * step}%` } : { left: `${100 - i * step}%` }}
-        >
+        <span key={t} className="absolute translate-x-[-50%] first:translate-x-[-100%] last:translate-x-0" style={{ left: `${100 - i * step}%` }}>
           {t === 0 ? "0" : `−${-t}`}
         </span>
       ))}
@@ -289,28 +261,15 @@ function Scale({ ticks, vertical = false }: { ticks: readonly number[]; vertical
 
 const overFill = { l: "group-data-[over-l]/meter:bg-danger", r: "group-data-[over-r]/meter:bg-danger" } as const;
 
-function VBar({ side }: { side: "l" | "r" }) {
-  return (
-    <div className="relative w-2.5 overflow-hidden rounded-[2px] bg-surface-sunken">
-      <div className="absolute inset-0 origin-bottom bg-foreground" style={{ transform: `scaleY(var(--meter-${side}-d, 0))` }} />
-      <div
-        className={cx("absolute inset-x-0 h-0.5 bg-foreground", overFill[side])}
-        style={{ bottom: `calc(var(--meter-${side}h-d, 0) * 100% - 2px)`, opacity: `var(--meter-${side}h-o, 0)` }}
-      />
-      <div className={cx("absolute inset-x-0 top-0 h-0.5", overFill[side])} />
-    </div>
-  );
-}
-
-function HBar({ side }: { side: "l" | "r" }) {
+function MeterBar({ side }: { side: "l" | "r" }) {
   return (
     <div className="flex items-center gap-2">
       <span className="w-2 font-mono text-xs leading-3 text-subtle">{side.toUpperCase()}</span>
       <div className="relative h-1.5 flex-1 overflow-hidden rounded-[2px] bg-surface-sunken">
-        <div className="absolute inset-0 origin-left bg-foreground" style={{ transform: `scaleX(var(--meter-${side}-p, 0))` }} />
+        <div className="absolute inset-0 origin-left bg-foreground" style={{ transform: `scaleX(var(--meter-${side}, 0))` }} />
         <div
           className={cx("absolute inset-y-0 w-0.5 bg-foreground", overFill[side])}
-          style={{ left: `calc(var(--meter-${side}h-p, 0) * 100% - 2px)`, opacity: `var(--meter-${side}h-o, 0)` }}
+          style={{ left: `calc(var(--meter-${side}h, 0) * 100% - 2px)`, opacity: `var(--meter-${side}h-o, 0)` }}
         />
         <div className={cx("absolute inset-y-0 right-0 w-0.5", overFill[side])} />
       </div>

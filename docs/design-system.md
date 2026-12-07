@@ -212,7 +212,7 @@ and Dynamics, each a mono `faint` caps heading over rows of label + measure in m
 in mono with its unit; a `danger` "Over 0" tag before a true peak above 0.0 dBTP; "Too short", "Silent" and "Not
 measured" in `subtle`; a foot line on how the figures were made). On a phone the file name has
 its own line and a long one is cut in the middle: its start ellipsed, its last 15 characters (the extension, and what
-tells two mixes apart) always shown. The live meter (#191) goes beside the waveform well.
+tells two mixes apart) always shown. The live meter (#191) goes under the waveform well, the same on desktop and a phone (#526): two thin L/R bars, the scale beneath, then Peak, Short-term and Momentary in a row.
 Touch targets on a phone are 32 px at least (the review sheet's Approve / Request changes, the comment field).
 
 **Comment marks on the waveform** (#46). Three marks, told apart by shape rather than a new colour:
