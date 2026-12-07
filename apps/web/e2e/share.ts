@@ -54,6 +54,7 @@ export async function createProjectLink(page: Page) {
   const here = page.url();
   const projectUrl = new URL(here).origin + new URL(here).pathname;
   expect(projectUrl).toMatch(PROJECT_URL);
+  await expect(page.getByTestId("share-icon")).toHaveCount(1);
   const panel = await openShare(page);
   await createLinkIn(panel);
   const field = panel.getByLabel("Share link");
@@ -62,6 +63,7 @@ export async function createProjectLink(page: Page) {
   await closeShare(page);
   await expect(page.getByRole("button", { name: "Share, link on" })).toBeVisible();
   await expect(page.getByTestId("share-dot")).toHaveCount(1);
+  await expect(page.getByTestId("share-icon")).toHaveCount(0);
   return { projectUrl, projectId: projectUrl.split("/").pop()!, sharePath };
 }
 
@@ -73,9 +75,10 @@ export async function revokeProjectLink(page: Page, projectUrl: string) {
   await panel.getByRole("button", { name: "Revoke" }).click();
   await expect(panel.getByRole("button", { name: "Create share link" })).toBeVisible();
   await closeShare(page);
-  // The button no longer says a link is live, in its name or with the dot.
+  // The button no longer says a link is live, in its name or with the dot: the share icon is back (#542).
   await expect(page.getByRole("button", { name: "Share", exact: true })).toBeVisible();
   await expect(page.getByTestId("share-dot")).toHaveCount(0);
+  await expect(page.getByTestId("share-icon")).toHaveCount(1);
 }
 
 type MixFile = { name: string; mimeType: string; buffer: Buffer };
