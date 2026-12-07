@@ -1,6 +1,7 @@
 # 0014. Notification email: an outbox in Postgres, sent over SMTP by the Next.js server
 
-- Status: Accepted (version emails amendment, points 9 to 11, accepted 2026-12-02)
+- Status: Accepted (version emails amendment, points 9 to 11, accepted 2026-12-02); files-ready email amendment,
+  point 12, accepted 2026-12-07
 - Date: 2026-11-23
 - Decided by: Ryan, 2026-11-23 (in the project chat; drafted by AI for #120)
 
@@ -255,7 +256,8 @@ flowchart TD
 10. **A new version emails a client who asked for it (#262).** Clients are anonymous (ADR 0005), so Mixdown only
     has an address a client chooses to give.
     - **Asked on the review link, optional.** "Email me when there's a new version" with one address field. Nothing
-      else on the link depends on it, and it can be changed or turned off on the link at any time.
+      else on the link depends on it, and it can be changed or turned off on the link at any time. Since point 12 the
+      same address also gets the files-ready email.
     - **Stored on the client's grant.** `project_access` gets `notify_email` (nullable, trimmed, at most 254
       characters, a basic `x@y.z` check), `notify_since` and `notify_token` (a random uuid for the unsubscribe link).
       No direct writes (`project_access` keeps its select-only grant); three definer functions do it:
@@ -296,9 +298,11 @@ flowchart TD
       unsent (claim drops rows whose grant has no live link) until the studio revokes it or makes a new link, or the
       client unsubscribes; the privacy text says so. Deleting the project removes the grants and so the addresses.
     - **No confirmation email** (Ryan, 2026-12-02). Anyone holding the link could type someone else's
-      address, but the link is already a secret the studio hands out, the only emails are new versions from that
-      studio, each one carries a one-click unsubscribe, and the caps bound the volume. Revisit with the public
-      beta (#146), where a confirmation email may be required.
+      address, but the link is already a secret the studio hands out, the only emails are new versions and
+      files-ready emails (point 12) from that studio, each one carries a one-click unsubscribe, and the caps bound the
+      volume. Accepted with point 12 (Ryan, 2026-12-07): a files email also names the files and their sizes and whether
+      payment is outstanding, so whoever types an address on the link can have that sent to it. Revisit with the
+      public beta (#146), where a confirmation email may be required.
     - **The same trigger** as point 9 adds one `version_uploaded` row per opted-in grant on a live link
       (`recipient_access` = the grant, by `project_id` and `user_id`, FK `on delete cascade`; exactly one of
       `recipient_user_id` and the grant is set, by check). Grouping, window, gap and drops are the same as point 9,
@@ -328,6 +332,9 @@ flowchart TD
     | A review approves the last track (#171) | Every member | No |
     | An approval is withdrawn (#349, later) | To be decided in #349 | No |
     | A member uploads a version (#286, #262) | Every member except the uploader | Yes, on a live link |
+    | A member releases files, or releases again (#456) | No | Yes, on a live link, 10 minutes after |
+    | A member marks a delivery paid (#94, #456) | No | Yes, unless the release email had not gone yet |
+    | A member withdraws a delivery | No | No |
     | A member comments or replies (#266, later) | No | To be decided in #266 |
 
     **Switches.** Until notification preferences (#186, #79), the only switch is the client's own (turn it off on the
@@ -348,6 +355,91 @@ flowchart TD
     form-encoded `List-Unsubscribe=One-Click` POST with no cookies clears it, and the email's `List-Unsubscribe` header
     points at that `/api/` URL.
 
+### Files-ready email (#456, ADR 0025)
+**What it buys, what it costs.** A release (#103) is the moment the client has been waiting for, and today nothing
+tells them: the studio sends the link again by hand (flow review #541, finding 13). This email tells every client who
+already gave an address (point 10). It costs nothing new: the same outbox, Resend account and caps, inside the client
+sub-budget (20 of the 50 a day); one outbox kind, two triggers and a template. **Recurring cost: $0.** It weakens no
+guarantee: no new anonymous path, no new personal data, no download link in an email.
+
+12. **A release emails the clients who asked for it (#456).**
+    - **One opt-in for both.** The address a client gives on the review link (point 10) now covers new versions
+      **and** delivered files: one field, one Turn off, one unsubscribe, the same 5-address cap. No second checkbox:
+      both are the same studio's emails about the same project, and a client who wants to hear about new versions
+      wants to hear their files are ready. The wording changes (mockup with #456), e.g. "Email me about new versions
+      and when the files are ready", and the unsubscribe page says "Stop emails about {project}". Addresses given
+      before this amendment get both without being asked again: production holds only test data (Ryan, 2026-11-26).
+    - **Who.** One **`files_released`** row per opted-in grant on a live link (`recipient_access`, as point 10), with
+      the delivery (`delivery_id`, FK `on delete cascade`). Added by an `after insert` trigger on `deliveries` (definer,
+      `search_path = ''`), in `release_delivery`'s transaction, so a release never exists without its rows. Studio
+      members get none: the member who released did it, and the others see it on the Delivery page (#584); a member
+      email can come with #186's switches if one is wanted.
+    - **A 10-minute hold, so a mistake costs no email.** Claim holds a `files_released` row until it is 10 minutes
+      old (the same constant as the other windows), then sends it. It drops rows whose delivery is no longer active
+      (withdrawn or replaced), so a withdraw inside the hold sends nothing and a quick re-release sends only the
+      newest release's email, held 10 minutes from its own release. Address and delivery state are read at send time.
+    - **A re-release** (a fixed master, a swapped extra file) sends its own email once its hold ends. The subject says
+      "Updated files" when an earlier files email for the project went to that address (checked against the address
+      hash logged at send, as point 10's dedupe), so a client whose first email was dropped inside the hold isn't told
+      about an update they never saw.
+    - **An address added after a release** gets no email for it (the files are already on the page it is typed on),
+      but **is emailed when the next release happens**, worded as a first release ("Your files … are ready"), since
+      no earlier files email went to it. This holds after a withdraw too: whoever is opted in when the files go out
+      again is emailed (Ryan, 2026-12-07).
+    - **A withdraw sends nothing** (Ryan, 2026-12-07), and drops any row still held. The review link shows the files are gone (#583). A
+      withdraw is usually followed by a corrected release, which emails; "your files were withdrawn" is a
+      conversation the studio should have itself.
+    - **Require payment.** An unpaid delivery still emails, saying the files are "ready once paid" (#583's locked
+      copy), so the client knows payment is the next step. **Marking it paid (#94) emails again**, "ready to
+      download": `mark_delivery_paid` adds a `files_released` row for the same delivery when it marks (not when it
+      unmarks), with the same hold. Claim sends **one email per address and project** describing the active
+      delivery as it is at send time, so a release marked paid inside its hold sends one "ready to download" email,
+      not two. It drops a paid row whose delivery is unpaid again at send time (unmarked) or no longer active. More
+      generally, **it drops any `files_released` row when an email already sent to that address** (by address hash,
+      as point 10) **covered the same delivery in the same state** (ready once paid, or ready to download): so mark,
+      unmark, mark sends once, and one person's address on two devices (two grants) gets one email per release
+      even when their rows land in different claims. A re-release that starts paid (#94) says "ready to download".
+      **Where the state lives:** when claim hands out a files email, it writes the delivery (`delivery_id`) and the
+      state it describes (`paid`, true for "ready to download") on that email's `email_sends` entry, next to the
+      address hash; the dedupe and the "Updated files" check read those entries. They last as long as the send log
+      (30 days, point 1). Accepted (Ryan, 2026-12-07): after 30 days a repeat "ready to download" or a re-release
+      worded as a first release can happen, which is harmless a month on.
+    - **A delivery render is not a new version to the client.** A version marked as a delivery render
+      (`delivers_for_version_id`, ADR 0025) isn't for review, so claim drops a client's `version_uploaded` row for it,
+      read at send time (the mark can come minutes after the upload until #585 asks first). Members still get
+      theirs. The client hears about the render in the files email when it is released. And a render **doesn't count
+      as a newer upload** when claim drops a version email that a newer version replaced (point 9): the replacement
+      check ignores versions with `delivers_for_version_id` set, so a v3 for review followed by a v4 render still
+      emails about v3.
+    - **Caps.** Unchanged: the client sub-budget (20 of 50 a day), 20 a day per address, and the 10-minute gap per
+      address and project, which version and files emails share (no two emails about one project to one address
+      less than 10 minutes apart). Groups go oldest first, as today.
+    - **Content.** From the studio (#80, or "your engineer"). Subject "Your files for {project} are ready", "…are ready
+      once paid" or "Updated files for {project} are ready". Body: how many files and their total size, each track's
+      title and file name, then the extra files (#358) by name; no checksums. One button, **Open your files**, to the
+      live review link (`/s/{token}`), whose landing takes a client with a grant to the files (#583). No download
+      links: signed URLs expire and every download is checked and logged (ADR 0025, #360). Unpaid: "The files unlock
+      once {studio} marks your payment as received"; no amounts and no payment details (Mixdown takes no money, ADR
+      0025). Unsubscribe link and headers as point 10. HTML and plain text, every studio-written value escaped.
+    - **The studio sees who gets it.** The Released panel (#584) shows how many addresses will be emailed (masked)
+      and that it goes about 10 minutes after release, or "nobody asked for emails, so tell {client} yourself".
+
+    **Tests (files email).** pgTAP: a release adds one row per opted-in grant on a live link and none for members,
+    a client without an address or on a revoked or expired link; claim holds a row under 10 minutes old and sends it
+    after; a withdraw or a re-release inside the hold drops the earlier delivery's row; a re-release after a sent
+    email says updated, and one whose earlier email was dropped doesn't; an address opted in after a release gets
+    nothing for it and a first-release email at the next release, also after a withdraw; two grants with the same
+    address get one email per release, also when claimed separately; a release marked paid inside its hold, then
+    unmarked and marked again, sends no second email (the sent entry's `delivery_id` and `paid` stop it); marking
+    paid adds a row and unmarking
+    doesn't; a release marked paid inside its hold sends one email; mark, unmark, mark sends one "ready to download";
+    a paid row is dropped if the delivery is unpaid at send time; a version email and a files email to one address
+    and project are 10 minutes apart; a client's `version_uploaded` row for a delivery render is dropped and a
+    member's isn't; a pending client row for v3 survives an upload of v4 as a render; with 20 client emails in the last 24 hours, a files row waits. Each fails when its check is
+    loosened. E2E against Mailpit: releasing to a client who opted in sends one email after the backdated hold, with
+    the review link and the file names and no R2 URL; Require payment then mark paid sends "ready once paid", then
+    "ready to download"; a withdraw inside the hold sends nothing. Unit: the three subjects and the unpaid line.
+
 ## Alternatives considered
 - **Send directly in the Route Handler's `after()`** without an outbox: simplest, but the anonymous client's session
   can't read members' emails, so it would need the service-role key; a lost send is lost for good; and it can't
@@ -361,6 +453,15 @@ flowchart TD
   or a mode switch, while SMTP works with Mailpit unchanged. The sender module hides the choice, so it can change later.
 - **A GitHub Actions schedule to call the drain route:** keeps the schedule in the repo, but runs at most every
   5 minutes, often late, and pauses after 60 days without repo activity, too slow for a 10-minute window.
+- **A separate opt-in for delivered files** (a second checkbox): lets a client take one kind without the other, but
+  both are the same studio's emails about one project, and two switches on the link means two things to explain.
+  Rejected for one opt-in (#456).
+- **Send the files email at once** (next drain, about a minute): faster, but a wrong release, withdrawn or replaced
+  a minute later, would already have emailed the client. A 10-minute hold costs the client little on files they have
+  waited days for.
+- **Email the client on withdraw:** rejected; see point 12.
+- **Download links in the files email:** one click fewer, but a signed URL expires (or must live for days), skips
+  the payment and active-delivery checks and the download log, and works for anyone the email is forwarded to.
 
 ## Consequences
 - Secrets, all server-only and documented in `apps/web/.env.example`:
@@ -381,6 +482,9 @@ flowchart TD
   notifications move to a separate Resend account (its own quota) or the account moves to the paid tier; #146's
   checklist tracks it. Many studios at once would need the paid tier or #79's digest either way.
 - Every new email kind is a trigger (or a definer function) adding outbox rows plus a template; nothing else changes.
+- The files-ready email (point 12) costs nothing new either: one email per opted-in address per release (and one
+  more when a paid delivery is marked), inside the client sub-budget. The opt-in now means two kinds of email, so
+  #222's terms and privacy text says so in #456's PR.
 - Version emails (points 9 and 10) cost nothing new: same Resend account and caps. An album upload to a studio of three
   with three opted-in clients is six emails. Client addresses are the first personal data Mixdown keeps about
   clients, so #262 updates the terms and privacy page (#222).
@@ -431,3 +535,7 @@ flowchart TD
 | 2026-12-02 | Dedupe checks the address an email went to (the hash logged at send time), not the other grant's address now. | Fourth Claude review on PR #388 (one low). |
 | 2026-12-02 | Outbox rows record the `email_sends` entry of the email that claimed them (`send_id`), so the dedupe checks that exact email's address, not any email in the same claim. | Fifth Claude review on PR #388 (one low). |
 | 2026-12-02 | Turn off on the review link clears the address on every grant of the project with it, as unsubscribe and Remove do (the same address on a private link is almost certainly the same person). Accepted: a link holder who knows a subscribed address can stop its emails unseen; revisit with #186. Change still acts on one device. | Ryan, in the project chat, #389. |
+| 2026-12-07 | Proposed: files-ready email (point 12). `files_released` to opted-in clients 10 minutes after a release (none to members); one opt-in covers versions and files; a withdraw or re-release inside the hold drops the earlier email, a withdraw sends nothing; an unpaid delivery says "ready once paid" and marking it paid emails again; a client's version email for a delivery render is dropped; one email per address and project from the active delivery's state at send time. | #456 needs it before its mockup; flow review #541 (finding 13). PR #587 |
+| 2026-12-07 | A render doesn't count as a newer upload when claim drops replaced version emails; any files row is dropped when the same address already got an email for the same delivery in the same state (two devices, one email); the no-confirmation reasoning covers files emails (accepted risk); an address added after a release is emailed at the next release, as a first release. | Claude review on PR #587 (three lows) and Ryan's change to call 3. PR #587 |
+| 2026-12-07 | Files-ready email amendment (point 12) Accepted. | Ryan, in the #579 thread. PR #587 |
+| 2026-12-07 | Files emails record `delivery_id` and `paid` on their `email_sends` entry for the dedupe and the "Updated files" check; their 30-day limit accepted. | Second Claude review on PR #587 (one low); Ryan said yes. PR #587 |
