@@ -8,7 +8,9 @@ function subscribe(onChange: () => void) {
   window.addEventListener("hashchange", onChange);
   return () => window.removeEventListener("hashchange", onChange);
 }
-const readHash = () => decodeURIComponent(window.location.hash.slice(1));
+// Not decoded: entry ids are plain [a-z0-9-] (unit-tested), and a malformed fragment (`#%`) would make
+// decodeURIComponent throw during render (Claude review, PR #569).
+const readHash = () => window.location.hash.slice(1);
 
 export type ContentsGroup = { id: string; title: string; entries: { id: string; label: string; measure?: string }[] };
 

@@ -17,3 +17,15 @@ test("/help/stats loads signed out and marks the entry opened from the panel", a
   await expect(contents.getByRole("link", { name: "Dynamic range DR" })).toHaveAttribute("aria-current", "location");
   await expect(contents.getByRole("link", { name: "True peak" })).not.toHaveAttribute("aria-current");
 });
+
+test("a malformed fragment doesn't break the page", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/help/stats#%");
+  // The contents still work once hydrated (a throw in render replaced the page with "This page couldn't load").
+  const truePeak = page.getByRole("navigation", { name: "Contents" }).getByRole("link", { name: "True peak" });
+  await truePeak.click();
+  await expect(truePeak).toHaveAttribute("aria-current", "location");
+  await expect(page.getByRole("heading", { level: 1, name: "What the stats mean" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
