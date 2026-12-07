@@ -2,13 +2,14 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { signIn } from "./mailpit";
 import { CLIENT_MIX, clientPage, engineerShares } from "./share";
-import { adminSql, sessionUserId } from "./tamper";
+import { adminSql, sessionRpc, sessionUserId } from "./tamper";
 import { DEV2 } from "./users";
 
 // The client's Files card on the review link (#359, ADR 0025, mockup approved in PR #545): nothing before release; the
 // released files, each downloading exactly what was released under its file name and logged; "Ready once paid" with no
 // downloads; one line once withdrawn. The player's Download of a delivered version goes through the same check and log. The refusals' edge cases are pgTAP's (client_delivery.test.sql); here, one tamper
-// test that the route itself refuses an unpaid delivery and another studio, whatever the page shows.
+// test that the route itself refuses an unpaid delivery and another studio, whatever the page shows, and that only the
+// studio can mark it paid (#94), which unlocks it until marked unpaid again.
 
 const files = (page: Page) => page.getByRole("region", { name: "Files" });
 
@@ -71,7 +72,7 @@ test("a client sees nothing before release, downloads a released file, and sees 
   await ctx.close();
 });
 
-test("tamper: the route refuses a file while payment is required, and to another studio (#359)", async ({ page, browser }) => {
+test("tamper: the route refuses a file until the studio marks it paid, and to another studio (#359, #94)", async ({ page, browser }) => {
   const { sharePath, projectUrl, projectId } = await engineerShares(page, `Files paid ${Date.now()}`);
   await release(page, projectUrl, /Require payment/);
   const { ctx, client } = await clientOpens(browser, sharePath);
@@ -99,14 +100,33 @@ test("tamper: the route refuses a file while payment is required, and to another
   expect((await other.request.get(url)).status()).toBe(404);
   expect(downloads(projectId)).toBe("0");
 
-  // Positive control: once it's free (as #94's Mark paid will), the same request signs, and is logged.
-  adminSql(`update public.deliveries set payment = 'free' where project_id = '${projectId}'`);
+  // The client can't mark it paid themselves through the raw API (#94): only a studio member can.
+  const deliveryId = adminSql(`select id from public.deliveries where project_id = '${projectId}' and withdrawn_at is null and replaced_by is null`);
+  const self = await sessionRpc(await client.context().cookies(), "mark_delivery_paid", { p_delivery_id: deliveryId, p_paid: true });
+  expect(self.body?.code).toBe("42501");
+  expect(adminSql(`select paid_at is null from public.deliveries where id = '${deliveryId}'`)).toBe("t");
+
+  // Positive control: the studio marks it paid (#94), and the same request signs, and is logged.
+  await page.goto(projectUrl);
+  await page.getByRole("link", { name: "Waiting for payment, open the delivery" }).click();
+  await page.getByTestId("delivery-payment").getByRole("button", { name: "Mark as paid" }).click();
+  await expect(page.getByTestId("delivery-payment")).toContainText("Marked paid");
+  await client.reload();
+  await expect(files(client)).not.toContainText("Ready once paid");
+  await expect(files(client).getByRole("button", { name: `Download ${CLIENT_MIX.name}` })).toBeVisible();
   const paid = await client.request.get(url);
   expect(paid.status()).toBe(200);
   expect((await paid.json()).url).toMatch(/^http:\/\/127\.0\.0\.1:55340\//);
   expect((await other.request.get(url)).status()).toBe(404);
   expect(downloads(projectId)).toBe("1");
   expect((await client.request.get(`/api/versions/${versionId}/download`)).status()).toBe(200);
+
+  // Marked unpaid again: locked again.
+  await page.getByRole("button", { name: "Mark as unpaid…" }).click();
+  await page.getByRole("dialog", { name: /as unpaid\?/ }).getByRole("button", { name: "Mark as unpaid" }).click();
+  await expect(page.getByTestId("delivery-payment")).toContainText("Waiting for payment");
+  expect((await client.request.get(url)).status()).toBe(409);
+  expect(adminSql(`select string_agg(paid::text, ',' order by marked_at) from public.delivery_payments where delivery_id = '${deliveryId}'`)).toBe("true,false");
   await other.close();
   await ctx.close();
 });
