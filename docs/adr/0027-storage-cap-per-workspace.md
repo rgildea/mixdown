@@ -1,8 +1,8 @@
 # 0027. A storage cap per workspace, kept by the database from a ledger of every object it can't yet see gone
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-07
-- Decided by: (Ryan, pending; drafted by AI)
+- Decided by: Ryan, 2026-12-07 (20 GB as the free tier; the rest accepted as drafted after review; drafted by AI)
 - Story: #578 (this ADR), built in #573. Refs #145, #134, #143.
 - Amends (when accepted, each in #573): ADR 0003 (an upload is refused before signing when the workspace is full;
   stale unfinished uploads are cleaned up), ADR 0016 (R2 deletes move from the Server Action to the audio worker),
@@ -168,3 +168,4 @@ confirms they're gone, and the worker removes them.**
 | 2026-12-07 | Created (Proposed). | #578: the decision #573 needs before the build. |
 | 2026-12-07 | Point 3: a re-reservation never lowers a key's size, and only server key formats not already held are reserved; a finish is refused once its `upload` row is due or leased, and the worker claims before it deletes (point 4); ledger rows have no cascading foreign key to `workspaces`. | Claude review of PR #586 (two mediums, one low): shrinking a reservation through the API got around the cap; cleanup could race a late finish and delete a saved version's audio; a workspace delete could drop its own pending deletes. |
 | 2026-12-07 | The limit is 20 GB (the free tier), not the drafted 50 GB; paid plans get more later (#143). | Ryan's pick on the PR thread. |
+| 2026-12-07 | Accepted. | Ryan, on the PR thread. |
