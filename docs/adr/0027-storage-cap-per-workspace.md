@@ -57,7 +57,8 @@ confirms they're gone, and the worker removes them.**
 
 1. **The limit.** `workspaces.storage_limit_bytes bigint not null default 21474836480` (20 GB, written as 2³⁰-byte GB
    like the existing caps). No grant lets a member change it; Ryan raises one by SQL if a beta studio needs more.
-   Paid plans (#143) later set a higher one; 20 GB stays the free tier's (RG, 2026-12-07). Shown as "20 GB".
+   Paid plans (#143) later set higher ones; 20 GB stays the free tier's (RG, 2026-12-07). How
+   much higher, and how many tiers, is left open: #143 decides them with the paid plan's economics. Shown as "20 GB".
 2. **What counts** (all bytes Mixdown stores for the workspace):
    - each version's original (`size_bytes`), AIFF FLAC copy (`playback_size_bytes`) and client preview
      (`preview_size_bytes`);
