@@ -48,4 +48,5 @@ Card only, playing (bars, hold ticks and readouts at fixed levels); "over" is th
 
 The real track page on the local stack (data from `scripts/seed.spec.ts`), with the live meter's own phone markup shown
 on desktop by injected CSS and fixed levels written into the CSS variables it draws from (`scripts/mock.mjs`). The
-playhead and time are set by hand. No app code changed.
+playhead and time are set by hand. No app code changed. The script targets the meter's markup from before the #526
+build, so it records how the frames were made rather than re-running against later code.

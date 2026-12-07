@@ -1,7 +1,9 @@
 // #526 mockups: the real track page (local stack, data from seed.spec.ts) with the live meter's own markup rearranged
 // by injected CSS, and fixed levels written into the CSS variables the meter draws from. No app code changes.
 // Run: `node docs/specs/526-horizontal-meter/scripts/mock.mjs <out dir>` with `npm run dev` on http://localhost:3000.
-import { chromium, devices } from "/home/user/mixdown/node_modules/playwright/index.mjs";
+// A record of how the mockups were made: it targets the meter's markup BEFORE #526 (the desktop bridge beside the phone
+// markup, and the `--meter-*-d` / `-p` variables), so it doesn't recreate them against later code.
+import { chromium, devices } from "playwright";
 import { readFileSync, mkdirSync } from "node:fs";
 const P = JSON.parse(readFileSync("/tmp/m526/paths.json"));
 const OUT = process.argv[2] ?? "/tmp/m526/out";

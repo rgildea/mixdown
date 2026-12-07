@@ -262,8 +262,7 @@ export function WaveformPlayer({
   return (
     // data-player: where a press counts as the gesture that starts loudness matching's audio (#91).
     <div className="flex flex-col gap-3" data-player>
-      <div className="flex flex-col gap-3">
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex flex-col">
       {hasWaveform && (
         <div className="flex flex-col gap-1.5">
           {/* The comment rail. Pins are mouse shortcuts; the comment list below has the same actions for keyboards. */}
@@ -367,7 +366,6 @@ export function WaveformPlayer({
       )}
       </div>
       {meter}
-      </div>
       {/* The audio element has no controls, so the browser shows nothing for it. */}
       {slot}
       {transport}
