@@ -43,3 +43,4 @@ asking "for what value?"; the answer was none yet, and it would have weakened th
 | [0024](0024-one-vocabulary-tracks-and-versions.md) | One vocabulary: `songs` → `tracks`, `mix_versions` → `versions` in database, code and URLs; built last in Sprint 10, no redirects | Accepted |
 | [0025](0025-delivery-and-release.md) | Delivery: a pinned release (approved version by default, extra files, free or paid chosen); per project, clients hear Open, Listen only or a preview until release | Accepted |
 | [0026](0026-audio-worker-in-the-app.md) | Upload encodes run on a server: a worker route in the Next.js app runs ffmpeg, queued in Postgres; preview copy first, analysis stays in the browser | Accepted |
+| [0027](0027-storage-cap-per-workspace.md) | One storage limit per workspace (20 GB, the free tier), summed by the database from its rows plus a ledger of unfinished uploads and undone deletes; refused before signing; the audio worker clears the ledger | Accepted |
