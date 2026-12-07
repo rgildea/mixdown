@@ -126,8 +126,11 @@ There are no other studio or client pages: the old `/songs/*` and `/listen/*` ad
   the list; after a release, a withdraw, an add or a remove `sweepRemovedFiles` (`lib/delivery-files.ts`) deletes what nothing
   lists, so a failed cleanup is retried.
 - **Client's files (#359, ADR 0025):** the review page asks `client_delivery()` for the project's newest delivery and
-  shows the Files card above the player (`components/delivery-files.tsx`): released, ready once paid, or withdrawn.
-  Each Download fetches `/api/deliveries/items/:id/download`, which calls `download_delivery_item()` (live grant, active,
+  shows the Files card leading the page, above the track heading (`components/delivery-files.tsx`, #583): released,
+  ready once paid, or withdrawn. Once released (or locked) the player's own Download goes and the review card folds to
+  one line (`myReviewLine`, from `project_review_status.my_verdict`). The link's landing (`app/s/[token]`) says "Your
+  files for … are ready" only to a session that already holds a grant (`share_link_granted_project()`, then
+  `client_delivery()` through RLS); anyone else gets the generic landing. Each Download fetches `/api/deliveries/items/:id/download`, which calls `download_delivery_item()` (live grant, active,
   free or paid; writes a `delivery_downloads` row) and only then signs the original's URL. The player's Download of a version
   the active delivery lists goes the same way (`delivery_item_for_version()`).
 - **Marking a delivery paid (#94, ADR 0025):** on a Require payment delivery the delivery page shows "Waiting for

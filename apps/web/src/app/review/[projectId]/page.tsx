@@ -80,7 +80,6 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   const audioOf = new Map((audioRows ?? []).map((r) => [r.version_id, r]));
   const playKey = version ? audioOf.get(version.id)?.object_key : null;
   const audioUrl = version ? (playKey ? await presignPlayback(playKey) : "") : null;
-  const downloads = !!(current && audioOf.get(current.id)?.can_download);
   const comments = track && version ? await getTrackComments(track.id) : {};
 
   const currentIds = tracks.flatMap((t) => (t.current_version_id ? [t.current_version_id] : []));
@@ -100,9 +99,11 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   ]);
   if (delivery.error) throw delivery.error;
   const files = clientFiles(delivery.data);
-  // The Files card (#359, mockup approved in PR #545): at the top of the left pane, above the player, on every track.
-  const filesCard =
-    files.state === "none" ? null : <DeliveryFiles files={files} studio={studio} recordHref={`/review/${project.id}/record`} />;
+  // Released or waiting on payment (#583): the files lead the page and the review folds to one line.
+  const released = files.state === "released" || files.state === "locked";
+  // One way to download (#583, finding 8): once files are out, the Files card has them and the player's own Download
+  // goes. Before release (an Open project) and after a withdrawal it's the database's call, as before (#427).
+  const downloads = !released && !!(current && audioOf.get(current.id)?.can_download);
   if (emailStatus.error) throw emailStatus.error;
   if (linkSettings.error) throw linkSettings.error;
   const link = linkSettings.data;
@@ -118,6 +119,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
       projectId={project.id}
       open={open}
       canReview={!membership.data}
+      folded={released}
       recordHref={`/review/${project.id}/record`}
       reviewStatus={reviewStatus}
       initialName={commenter.name}
@@ -182,6 +184,10 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
             )}
           </div>
 
+          {/* The Files card (#359; #583, flow review #541 option A): it leads the page across the full width, above the
+              studio's message and the track heading, on every track, because the files are the project's. */}
+          {files.state !== "none" && <DeliveryFiles files={files} studio={studio} recordHref={`/review/${project.id}/record`} />}
+
           {/* The studio's message to the client (#230, mockup 230-client): under the title on every track, with who it's
               from and a grey bar (it isn't an action). Plain text, line breaks kept. No message, no card. */}
           {link?.client_message && (
@@ -238,14 +244,13 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
               commenter={commenter}
               postVariant="secondary"
               commentsOff={commentsOff}
-              before={filesCard}
+              previewUntilPaid={files.state === "locked"}
               between={sheet}
               nowPlaying={{ title: track.title, artist: project.artist || project.title, album: project.title }}
               tracks={album ? { prev: trackLink(near.prev), next: trackLink(near.next) } : undefined}
             />
           ) : (
             <>
-              {filesCard}
               <EmptyState
                 aria-label="Mix"
                 title={track ? "No mix has been uploaded for this track yet." : "No tracks have been shared yet."}

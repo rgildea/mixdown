@@ -7,15 +7,18 @@ import { DownloadIcon } from "@/components/download-icon";
 import { LocalDate } from "@/components/local-date";
 import type { ClientFiles } from "@/lib/delivery-rules";
 import { formatSize } from "@/lib/delivery-file-rules";
+import { filesCount, filesSummary } from "@/lib/delivery-rules";
 import { trackNumber } from "@/lib/project-rules";
 import { FileIcon } from "@/components/file-icon";
 
 /**
- * The client's Files card on the review link (#359, mockup approved by RG 2026-12-05 in PR #545): at the top of the left
- * pane, above the player. Released: each file with its size and its own Download, and, when every file is the approved
- * one, a line pointing to the checksums on the approval record. Ready once paid: the files with a lock, no downloads.
- * Withdrawn: one line. Before release the page doesn't render it. Download all (zip) is #384. Extra files (#358) follow
- * the tracks with a file mark instead of a number, named once by their file name.
+ * The client's Files card on the review link (#359; since #583, flow review #541 option A): it leads the page once
+ * files are released, across the full width above the track heading, because it's the project's, not the open track's.
+ * Released: "Your files are ready", each file with its size and its own Download, and, when every file is the approved
+ * one, a line pointing to the checksums on the approval record. Ready once paid: the files with a lock, no downloads,
+ * and the words say it waits on the studio marking payment, not on a release. Withdrawn: one line. Before release the
+ * page doesn't render it. Download all (zip, computers only) is #384. Extra files (#358) follow the tracks with a file
+ * mark instead of a number, named once by their file name.
  */
 export function DeliveryFiles({ files, studio, recordHref }: { files: Exclude<ClientFiles, { state: "none" }>; studio: string | null; recordHref: string }) {
   const [busy, setBusy] = useState<string | null>(null);
@@ -57,19 +60,31 @@ export function DeliveryFiles({ files, studio, recordHref }: { files: Exclude<Cl
   return (
     <section aria-label="Files" className="flex flex-col rounded-card border border-line bg-surface" data-testid="delivery-files">
       <div className="flex flex-col gap-1 p-4">
-        <div className="flex items-center gap-2">
-          <h2 className="font-medium">Files</h2>
-          {locked ? <Tag tone="accent">Ready once paid</Tag> : <Tag tone="success">Released</Tag>}
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-heading font-semibold">{locked ? "Your files are ready once paid" : "Your files are ready"}</h2>
+          {locked ? (
+            <Tag tone="accent">
+              <span className="inline-flex items-center gap-1">
+                <LockIcon />
+                Locked
+              </span>
+            </Tag>
+          ) : (
+            <Tag tone="success">
+              <span>
+                Released <LocalDate iso={files.releasedAt} format="day" />
+              </span>
+            </Tag>
+          )}
         </div>
         <p className="text-sm text-subtle">
           {locked ? (
-            <>{who} has the final files ready. They unlock here once the studio marks your payment as received.</>
-          ) : (
             <>
-              {studio ? `From ${studio}, ` : "Released "}
-              <LocalDate iso={files.releasedAt} format="day" /> · {files.files.length} {files.files.length === 1 ? "file" : "files"},{" "}
-              {formatSize(files.totalBytes)}
+              {who} released {filesCount(files.files)} on <LocalDate iso={files.releasedAt} format="day" />. It unlocks here as soon
+              as the studio marks your payment as received; you don&apos;t need to do anything else on this page.
             </>
+          ) : (
+            [studio, filesSummary(files.files)].filter(Boolean).join(" · ")
           )}
         </p>
       </div>
@@ -122,7 +137,7 @@ export function DeliveryFiles({ files, studio, recordHref }: { files: Exclude<Cl
       )}
       {!locked && files.checksumsOnRecord && (
         <p className="border-t border-line px-4 py-2.5 text-xs text-subtle">
-          {files.files.some((f) => f.extra) ? "Each track" : "Each file"} is exactly what the studio released: the checksum is on the{" "}
+          Each approved track is exactly the file you approved: checksums are on the{" "}
           <Link href={recordHref} className="text-foreground underline decoration-line-active underline-offset-4 hover:decoration-foreground">
             approval record
           </Link>

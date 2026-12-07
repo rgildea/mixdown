@@ -166,6 +166,9 @@ export type ReviewStatusRow = {
   live_approvals?: { id: string; name: string }[] | null;
   /** The latest withdrawn approval of the current version (#235): who approved, and when it was given and withdrawn. */
   withdrawn?: Withdrawn | null;
+  /** The caller's own latest verdict on the current version, and when (#583): the folded review line after release. */
+  my_verdict?: string | null;
+  my_verdict_at?: string | null;
 };
 
 /** project_review_status.withdrawn (#235). */
@@ -461,4 +464,30 @@ export function reviewDecided(r: Pick<RecordReview, "approved" | "changes">): st
   if (n === 1) return r.approved ? "Approved" : "Changes requested";
   const parts = [r.approved && `${r.approved} approved`, r.changes && `${r.changes} changes requested`].filter(Boolean);
   return `${n} tracks: ${parts.join(", ")}`;
+}
+
+/**
+ * The client's review in one line once files are released (#583, flow review #541): "You approved 4 tracks and asked
+ * for changes on Coda", dated by their latest verdict. Only the caller's own verdicts on each track's current version;
+ * a single names its track. Null when they have none (the line then invites a review instead).
+ */
+export function myReviewLine(
+  tracks: readonly { id: string; title: string }[],
+  rows: readonly ReviewStatusRow[],
+): { text: string; at: string } | null {
+  const byTrack = new Map(rows.map((r) => [r.track_id, r]));
+  const mine = tracks.flatMap((t) => {
+    const r = byTrack.get(t.id);
+    return r?.my_verdict && r.my_verdict_at ? [{ title: t.title, verdict: r.my_verdict, at: r.my_verdict_at }] : [];
+  });
+  if (!mine.length) return null;
+  const approved = mine.filter((m) => m.verdict === "approve");
+  const changes = mine.filter((m) => m.verdict === "request_changes").map((m) => m.title);
+  const single = tracks.length === 1;
+  const parts = [
+    approved.length > 0 && `approved ${single ? approved[0].title : `${approved.length} ${approved.length === 1 ? "track" : "tracks"}`}`,
+    changes.length > 0 && `asked for changes on ${nameList(changes)}`,
+  ].filter(Boolean);
+  const at = mine.reduce((a, m) => (Date.parse(m.at) > Date.parse(a) ? m.at : a), mine[0].at);
+  return { text: `You ${parts.join(" and ")}`, at };
 }

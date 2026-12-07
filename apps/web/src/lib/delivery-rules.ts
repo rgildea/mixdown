@@ -2,6 +2,7 @@
 // every case has a unit test; the database (release_delivery, the delete triggers) is the real rule.
 
 import { isUuid } from "./comment-rules";
+import { formatSize } from "./delivery-file-rules";
 
 /** The error code of a delete the active delivery refuses (the `*_refuse_delivered_delete` triggers). */
 export const DELIVERED_DELETE = "MX423";
@@ -197,6 +198,23 @@ export function clientFiles(rows: readonly ClientDeliveryRow[]): ClientFiles {
     totalBytes: files.reduce((n, f) => n + f.sizeBytes, 0),
     checksumsOnRecord: rows.some((r) => r.kind !== "file") && rows.every((r) => r.kind === "file" || r.is_approved_file === true),
   };
+}
+
+/** "5 tracks and 2 extra files, 30 MB" (#583, the Files card's line under its heading). */
+export function filesSummary(files: readonly Pick<ClientFile, "extra" | "sizeBytes">[]): string {
+  const tracks = files.filter((f) => !f.extra).length;
+  const extras = files.length - tracks;
+  const parts = [
+    tracks > 0 && `${tracks} ${tracks === 1 ? "track" : "tracks"}`,
+    extras > 0 && `${extras} ${tracks > 0 ? "extra " : ""}${extras === 1 ? "file" : "files"}`,
+  ].filter(Boolean);
+  return `${parts.join(" and ")}, ${formatSize(files.reduce((n, f) => n + f.sizeBytes, 0))}`;
+}
+
+/** "7 files (30 MB)" (#583: the locked card and the link's landing). */
+export function filesCount(files: readonly Pick<ClientFile, "sizeBytes">[]): string {
+  const n = files.length;
+  return `${n} ${n === 1 ? "file" : "files"} (${formatSize(files.reduce((t, f) => t + f.sizeBytes, 0))})`;
 }
 
 /** `download_delivery_item`'s refusals: the delivery was withdrawn or replaced, or payment is still required. */
