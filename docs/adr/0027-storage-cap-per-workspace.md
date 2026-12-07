@@ -1,0 +1,154 @@
+# 0027. A storage cap per workspace, kept by the database from a ledger of every object it can't yet see gone
+
+- Status: Proposed
+- Date: 2026-12-07
+- Decided by: (Ryan, pending; drafted by AI)
+- Story: #578 (this ADR), built in #573. Refs #145, #134, #143.
+- Amends (when accepted, each in #573): ADR 0003 (an upload is refused before signing when the workspace is full;
+  stale unfinished uploads are cleaned up), ADR 0016 (R2 deletes move from the Server Action to the audio worker),
+  ADR 0026 (the worker gets a second job kind, `storage_check`).
+
+## Value and cost, first
+**What it buys:** before the first invite (#145), one invitee can't run up the R2 bill. Today each file is capped
+(500 MB per upload, 2 GB per extra file, 20 GB of extra files per project) but a workspace can make as many projects as
+it likes, so its storage, and Ryan's bill, has no ceiling. With this ADR the most one workspace can cost is fixed and
+known. It also closes two holes a member could use through the raw API (see Context), and does most of what the orphan
+sweep (#134) was for.
+
+**What it costs (every recurring cost):**
+- **R2 storage:** $0.015 per GB-month, the first 10 GB-month free per account (Cloudflare's R2 pricing page,
+  read 2026-12-07; no minimum storage time on Standard; deletes are free; egress free). A *full* workspace at the
+  recommended 50 GB costs at most **$0.75/month**; ten full workspaces about **$7.35/month** (500 GB less the free 10).
+  The cap doesn't add cost; it is the ceiling on it.
+- **R2 operations:** a cleanup check is one HEAD (Class B, $0.36 per million, 10 million free a month) and sometimes a
+  DELETE (free). A few per upload or delete: well inside the free tier, $0.
+- **Supabase:** one small table and a few functions on the Pro plan Mixdown already pays for. $0 more.
+- **Vercel:** cleanup runs as short calls to the audio worker route that already exists (ADR 0026), polled by the
+  pg_cron job that already runs every minute. A few function invocations per upload on the Pro plan already paid
+  for. $0 more.
+- **No new service, add-on or key.**
+
+**What it costs the guarantees we have:** none weakened. One moves: an R2 delete happens up to a minute later than
+today (the worker does it, not the Server Action).
+
+## Context
+The database can't see R2. Today it trusts the sizes it is told (`versions.size_bytes`, `delivery_files.size_bytes`),
+and `add_delivery_file`'s 20 GB project cap says so: "against a member, they're advisory". For a cap that has to hold
+(ADR 0023: a rule that must hold against the raw API lives in Postgres), three facts matter:
+
+1. **Bytes reach R2 only through a URL the server signs**, with `Content-Length` signed in (ADR 0003). So the server's
+   signing step is where bytes are let in, and the size it signs is a size the database can trust.
+2. **An upload that is signed but never finished leaves an object no row points to.** Anyone signed in can call the
+   `createUploadUrl` Server Action (it is a public endpoint), PUT 500 MB, never call `finishUpload`, and repeat. If the
+   cap counted only rows, this would get around it with no limit.
+3. **A member can delete rows through the raw API** (RLS allows a member to delete their workspace's tracks and
+   versions), which skips the Server Action that deletes the objects from R2. If deleted rows stopped counting at once,
+   upload → delete through the API → upload again would fill R2 past any cap.
+
+So "do unswept orphans count?" (#134) is not a policy choice for the two kinds a user can cause: if they don't count,
+the cap doesn't hold. What the database needs is a list of every object it has let in and can't yet see is gone.
+
+## Decision
+**Each workspace has one storage limit, 50 GB for the beta. The database counts every byte it has let into R2 and not
+yet seen deleted: the files its rows point to, plus a ledger of uploads still unfinished and deletes not yet done. An
+upload that would go over is refused before the server signs it. Orphans a user can cause count until the audio worker
+confirms they're gone, and the worker removes them.**
+
+1. **The limit.** `workspaces.storage_limit_bytes bigint not null default 53687091200` (50 GB, written as 2³⁰-byte GB
+   like the existing caps). No grant lets a member change it; Ryan raises one by SQL if a beta studio needs more.
+   Plans (#143) later set it per plan. Shown as "50 GB".
+2. **What counts** (all bytes Mixdown stores for the workspace):
+   - each version's original (`size_bytes`), AIFF FLAC copy (`playback_size_bytes`) and client preview
+     (`preview_size_bytes`);
+   - each extra delivery file (`delivery_files.size_bytes`), removed or not, while it is still stored (#358 keeps a
+     removed file until its delivery ends);
+   - every row of the new ledger (point 3).
+   Delivery items copy names and sizes but hold no bytes of their own, so they don't count twice.
+3. **The ledger: `private.storage_pending`** (no grants to `anon` or `authenticated`): `object_key` (primary key),
+   `workspace_id`, `size_bytes`, `reason` (`upload` or `delete`), `since`, `check_after`.
+   - **Upload.** `reserve_storage(p_items)` (definer, `authenticated`) is called by `createUploadUrl`,
+     `createDeliveryFileUrl` and both re-sign actions, with every key and size about to be signed (an AIFF's original
+     and copy together). It checks the caller is a member of the workspace the keys belong to, takes a per-workspace
+     lock (two of the three parallel uploads can't both squeeze into the last gigabyte), adds up point 2, and either
+     writes one `upload` row per key (a re-sign of the same key updates its row, never adds a second) or refuses
+     (`MX507`) with the bytes left in the detail. The server signs nothing until it returns.
+   - **Finish.** Inserting a version (its original and copy keys) or `add_delivery_file` deletes the key's `upload` row
+     in the same transaction, so a byte is never counted twice or not at all. Neither is allowed without one, and the
+     size the row stores must equal the reserved size: a member inserting a version through the raw API can't claim a
+     smaller file than the one signed, and the 20 GB project cap stops being advisory.
+   - **Delete.** An `after delete` trigger on `versions` (also fired by a track or project delete's cascade) and on
+     `delivery_files` writes one `delete` row per object the row held (original, copy, preview), due at once. The
+     bytes keep counting until R2 confirms they are gone, however the row was deleted.
+   - A member can add ledger rows only for their own workspace (which only fills their own quota) and can't remove any.
+4. **The audio worker clears the ledger** (a second job kind beside `preview`, same queue, lease and key, ADR 0026):
+   `audio_claim_job` also hands out ledger rows whose `check_after` has passed.
+   - A `delete` row: the worker DELETEs the object (free, and a missing object is a success) and calls
+     `audio_storage_gone(p_key, …)`, which removes the row. This becomes the only way audio leaves R2: the Server
+     Actions stop deleting (`deleteSongObjects`), so a delete through the raw API is cleaned up exactly like one
+     through the app. Bytes leave R2 within about a minute (the pg_cron poll), or at once when the action pokes the
+     worker as uploads do.
+   - An `upload` row two hours after it was last signed (the longest PUT URL is 60 minutes; a retry re-signs and moves
+     it): if no row has taken the key, the upload was abandoned. The worker HEADs the key and deletes the object if
+     there is one, then removes the row. A `finishUpload` arriving later finds no reservation and fails with "Try
+     again", which re-reserves and uploads again.
+   - Only the worker's key can remove a ledger row; `authenticated` can't.
+5. **Where the total lives: a sum at check time, not a counter.** `reserve_storage` adds up point 2 for the workspace
+   on each call (a join over its tracks and versions, its extra files and its ledger rows: a few hundred rows for a
+   beta studio, well under a millisecond). The same sum feeds the usage display through a `workspace_storage()`
+   function members can call.
+6. **Previews and worker-made copies are never refused.** The worker makes them after the original is saved, and a
+   client must be able to hear a saved version. They count once saved, so a full workspace can go over its limit by
+   its previews: at 192 kbps about 1.4 MB a minute, roughly 2 to 4% of a 24-bit WAV.
+7. **The refusal.** Checked twice: the upload queue's early check reads `workspace_storage()` (a friendly message
+   before any hashing), and `reserve_storage` decides. The message names the room left, in the units the file is in:
+   "Not enough room: this file is 480 MB and your studio has 210 MB left of its 50 GB. Delete older versions or extra
+   files to make room." Deleted files free their room within about a minute (point 4); the message doesn't promise
+   sooner.
+8. **Where the studio sees its usage:** a design question for #573 (`needs-design`, mockup first). The data is
+   `workspace_storage()`: used, limit, and how much is still waiting to be deleted. A suggested place: one line on the
+   Studio settings page ("12.4 GB of 50 GB used"), plus the refusal. A warning before full (say at 90%) is left to the
+   mockup.
+9. **Existing data:** rows already saved count from the migration on; the ledger starts empty. Production is test data
+   (wiped before the first invite), so no workspace needs a grace period. Objects orphaned before the migration aren't
+   counted; they're #134's, along with a worker crash between PUT and recording a preview (the worker's own bytes,
+   never a user's).
+
+## Alternatives considered
+- **A counter on `workspaces` kept by triggers** on versions, delivery files and the ledger: the total is one read,
+  but every insert, update and delete of four size columns must keep it right, and a missed path drifts silently.
+  ADR 0023 asks for less trigger logic, not more, and the sum is cheap at beta size. Revisit if a workspace's sum
+  ever shows up as slow.
+- **Count only rows, leave orphans to #134's sweep:** simplest, but facts 2 and 3 above get around it through the
+  raw API, so the cap would be advisory. Rejected.
+- **Count unfinished uploads only until their URL expires:** the abandoned object stays in R2 and stops counting, so
+  fact 2 still gets around the cap. Rejected.
+- **Keep R2 deletes in the Server Action and have the worker only confirm them:** saves the minute of delay, but keeps
+  two paths for deletes, and the raw-API delete needs the worker anyway. One path is simpler.
+- **A sweep that lists the bucket (#134 as filed):** would also find pre-migration orphans, but listing every object
+  is Class A operations ($4.50 per million) and needs the R2 key in a scheduled job. The ledger knows exactly which
+  keys to check. #134 stays a `later` chore for the few cases the ledger can't see (point 9).
+- **A limit across all workspaces** (one number for the whole beta): Ryan already controls the total by how many
+  studios he invites; the bill is at most invitees × $0.75/month at 50 GB.
+- **20 GB or 100 GB:** 20 GB ($0.30/month full) is about five ten-track albums with five WAV versions each
+  (~70 MB per four-minute 24-bit version), tight for a working studio once extra delivery files (up to 20 GB per
+  project) are added. 100 GB ($1.50/month full) doubles the worst case for a beta that doesn't need it. 50 GB
+  ($0.75/month full) holds about fourteen such albums.
+
+## Consequences
+- A new member-callable function (`reserve_storage`) and worker function (`audio_storage_gone`), a trigger pair on
+  deletes, a check on version insert and `add_delivery_file`, a ledger table, a column on `workspaces`: each gets its
+  row in `docs/database.md`, a `comment on`, and its place in `database_rules.test.sql`. pgTAP proves a full workspace
+  is refused, the per-workspace lock, a raw-API delete still counting, a version insert without a reservation refused,
+  and that `authenticated` can't clear the ledger.
+- E2E tamper tests: an upload past the limit is refused before signing; an abandoned upload keeps counting.
+- The audio worker now matters for storage as well as previews: if it stops, deletes keep counting and studios fill.
+  Its job rows are the monitor, as for previews.
+- R2 deletes are no longer done by the Server Action (ADR 0016's "database first, then R2" still holds: the ledger row
+  is written in the database's own transaction, then the worker deletes).
+- The 20 GB per-project cap on extra files becomes enforced rather than advisory.
+- #573's *Done when* is rewritten from this ADR once it is accepted.
+
+## Changelog
+| Date | Change | Why |
+|---|---|---|
+| 2026-12-07 | Created (Proposed). | #578: the decision #573 needs before the build. |
