@@ -5,6 +5,7 @@ import { Button, cx, ErrorText, Input, Switch } from "@/components/ui";
 import { answerPaid, downloadsQuestion, setDownloads, setPreview, type AccessAnswers } from "@/lib/access-rules";
 import { CLIENT_MESSAGE_MAX } from "@/lib/link-rules";
 import { LocalDate } from "@/components/local-date";
+import { ShareIcon } from "@/components/share-icon";
 import {
   createShareLink,
   removeVersionEmail,
@@ -20,8 +21,9 @@ export type VersionEmailRow = { userId: string; email: string; since: string };
 // The project's one share link (#20): it covers every track, including ones added later. Its settings (#230, mockup A)
 // sit under a line once the link exists: the message to the client and the Comments switch. Each link has its own: a
 // new link starts with no message and comments on.
-// Since #462/#463 (design audit #398, change #2 A) it's a Share button in the page header, with a green dot while a link
-// is live (its name says so too), opening all of it in a dialog (a bottom sheet under 640 px). Esc or Done closes it.
+// Since #462/#463 (design audit #398, change #2 A) it's a Share button in the page header, opening all of it in a dialog
+// (a bottom sheet under 640 px). Esc or Done closes it. The button shows a share icon until the project is shared and a
+// green dot while a link is live (#542; its name says so too); revoking the last link brings the icon back.
 // What clients get before release (#427, mockups approved in PR #545): two questions before a link exists ("Before you
 // share" the first time; the button is disabled until "Get paid?" is answered), then under the live link, saved on change.
 export function ShareButton({
@@ -98,7 +100,7 @@ export function ShareButton({
   return (
     <>
       <Button onClick={open} aria-label={live ? "Share, link on" : "Share"} aria-haspopup="dialog">
-        {live && <span aria-hidden="true" className="size-2 rounded-full bg-success" data-testid="share-dot" />}
+        {live ? <span aria-hidden="true" className="size-2 rounded-full bg-success" data-testid="share-dot" /> : <ShareIcon />}
         Share
       </Button>
       <dialog
