@@ -399,6 +399,11 @@ guarantee: no new anonymous path, no new personal data, no download link in an e
       as point 10) **covered the same delivery in the same state** (ready once paid, or ready to download): so mark,
       unmark, mark sends once, and one person's address on two devices (two grants) gets one email per release
       even when their rows land in different claims. A re-release that starts paid (#94) says "ready to download".
+      **Where the state lives:** when claim hands out a files email, it writes the delivery (`delivery_id`) and the
+      state it describes (`paid`, true for "ready to download") on that email's `email_sends` entry, next to the
+      address hash; the dedupe and the "Updated files" check read those entries. They last as long as the send log
+      (30 days, point 1). Accepted (Ryan, 2026-12-07): after 30 days a repeat "ready to download" or a re-release
+      worded as a first release can happen, which is harmless a month on.
     - **A delivery render is not a new version to the client.** A version marked as a delivery render
       (`delivers_for_version_id`, ADR 0025) isn't for review, so claim drops a client's `version_uploaded` row for it,
       read at send time (the mark can come minutes after the upload until #585 asks first). Members still get
@@ -424,7 +429,9 @@ guarantee: no new anonymous path, no new personal data, no download link in an e
     after; a withdraw or a re-release inside the hold drops the earlier delivery's row; a re-release after a sent
     email says updated, and one whose earlier email was dropped doesn't; an address opted in after a release gets
     nothing for it and a first-release email at the next release, also after a withdraw; two grants with the same
-    address get one email per release, also when claimed separately; marking paid adds a row and unmarking
+    address get one email per release, also when claimed separately; a release marked paid inside its hold, then
+    unmarked and marked again, sends no second email (the sent entry's `delivery_id` and `paid` stop it); marking
+    paid adds a row and unmarking
     doesn't; a release marked paid inside its hold sends one email; mark, unmark, mark sends one "ready to download";
     a paid row is dropped if the delivery is unpaid at send time; a version email and a files email to one address
     and project are 10 minutes apart; a client's `version_uploaded` row for a delivery render is dropped and a
@@ -531,3 +538,4 @@ guarantee: no new anonymous path, no new personal data, no download link in an e
 | 2026-12-07 | Proposed: files-ready email (point 12). `files_released` to opted-in clients 10 minutes after a release (none to members); one opt-in covers versions and files; a withdraw or re-release inside the hold drops the earlier email, a withdraw sends nothing; an unpaid delivery says "ready once paid" and marking it paid emails again; a client's version email for a delivery render is dropped; one email per address and project from the active delivery's state at send time. | #456 needs it before its mockup; flow review #541 (finding 13). PR #587 |
 | 2026-12-07 | A render doesn't count as a newer upload when claim drops replaced version emails; any files row is dropped when the same address already got an email for the same delivery in the same state (two devices, one email); the no-confirmation reasoning covers files emails (accepted risk); an address added after a release is emailed at the next release, as a first release. | Claude review on PR #587 (three lows) and Ryan's change to call 3. PR #587 |
 | 2026-12-07 | Files-ready email amendment (point 12) Accepted. | Ryan, in the #579 thread. PR #587 |
+| 2026-12-07 | Files emails record `delivery_id` and `paid` on their `email_sends` entry for the dedupe and the "Updated files" check; their 30-day limit accepted. | Second Claude review on PR #587 (one low); Ryan said yes. PR #587 |
