@@ -38,9 +38,10 @@ A story note is a few lines. No client names or details of unreleased music: ini
 | [Sprint 9](s9/README.md) What clients expect | Dec 2 | Note, emails, approval record, download; repo public; ADRs 0022-0024; ~9 h |
 | [Sprint 10](s10/README.md) Simplify | Dec 4 | One way to save, one upload queue, tracks and versions everywhere; 20 issues closed |
 | [Sprint 11](s11/README.md) Listening | Dec 4 | Our own player, mastering stats, live meter, theme switch, calmer project page; 32 issues closed |
+| [Sprint 12](s12/README.md) Delivery | Dec 7 | Release files free or paid, client downloads, previews from a server worker (ADR 0026); 14 issues closed |
 
 ## What the AI got wrong, and the rule each taught
-Grouped by kind across Weeks 1 to Sprint 11. Each rule now lives in `AGENTS.md` or `docs/how-we-work.md`.
+Grouped by kind across Weeks 1 to Sprint 12. Each rule now lives in `AGENTS.md` or `docs/how-we-work.md`.
 - **Tests that could never fail.** A pgTAP "attack" that selected through RLS and got zero rows (#5), an insert that
   inserted nothing (#43), counts across the whole database (#44), auth tests with random ids. Rule: loosen the policy
   and watch the test fail (habit 6).
@@ -72,6 +73,14 @@ Grouped by kind across Weeks 1 to Sprint 11. Each rule now lives in `AGENTS.md` 
   (habit 8).
 - **Estimates from one assumption.** #442 promised 45-60 s and saved 20-30 s (check and build slow down beside the
   stack on 4 vCPUs); #446 showed no gain. Rule: measure first (spike #441), quote 3+ runs (#449's rules).
+- **Deciding where work runs without measuring.** #455's preview encode was planned in the browser ($0) and built
+  there, then rebuilt on the server when it failed on an iPhone; #451 had ruled out a Vercel function the same way.
+  Spike #556 measured 6.5 s of CPU. Rule: a measured spike first, and a browser-only feature tried on an iPhone
+  (habit 2).
+- **The how before the why.** #529 drafted multipart uploads in full before anyone asked what they bought; Ryan's
+  "for what value?" ended it. Rule: an ADR draft opens with the value and its cost (`docs/adr/README.md`).
+- **A lock without its unlock.** Require payment shipped with nothing to mark a delivery paid (#94). Rule: the kickoff
+  walks each new state end to end (`docs/plan.md`).
 - **Caught by a second reader, not the author.** The review bot was blind at first and its "No issues found" meant
   nothing until canary-tested (#55: 3 of 3 planted bugs). Since then most permission bugs were found by the Claude
   review or an independent one (habit 7).

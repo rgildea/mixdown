@@ -7,11 +7,10 @@ the engineer sees it) has worked on production since Week 2; the goal now is a p
 today: [README.md](README.md#what-works-today).
 
 ## Current sprint
-**Sprint 12 (due Thu Dec 10), Delivery (epic #527).** Goal: an engineer releases a project's approved files to the
-client, free or marked as needing payment, and the client downloads them from the review link, with each project
-choosing what clients hear before release (ADR 0025: #455, #427, #103, #21, #358, #359). One mockup pass (#528) and the
-ADR 0003 amendment on large uploads (#529: single PUT with automatic retry, #21) first. Stories and their order: epic #527's sub-issues. Next: Sprint 13
-review features (#428, #139, #141, #432), then the private beta (#145). Every sprint so far, the road and how a sprint
+**Sprint 13 (due Fri Dec 11), Ready to invite (epic #580).** Goal: an engineer can tell a client the files are
+ready, the client downloads them in one go, the studio sees who downloaded what, and no workspace can run up the
+storage bill (#541 flow review first, ADRs #578 and #579, then #573, #456, #360, #384). Stories and their order: epic
+#580's sub-issues. Next: Sprint 14 review features (#428, #139, #141, #432, tentative), then the private beta (#145). Every sprint so far, the road and how a sprint
 is run: [docs/plan.md](docs/plan.md); sprint summaries and story notes in [notes/](notes/README.md).
 
 ## Stack

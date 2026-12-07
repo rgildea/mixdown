@@ -28,6 +28,12 @@ Spikes are real work and get counted (`type:spike`); before Sprint 10 they hid u
 - **Agents:** a spike changes no app code. Probe before recommending (run the thing; don't trust memory). Say what
   you didn't check. Reading it is Ryan's heavy work: lead with the questions and your recommendations, keep the
   evidence below them, and cut what doesn't change a decision.
+- **Agents:** where heavy work runs (browser, server, a service) is a measured spike before the story, never assumed
+  either way; a browser-only capability is tried on an iPhone before it is built on. (#455 was built in the browser,
+  then again on the server after its encode failed on Ryan's iPhone; #451 had ruled out a function without
+  measuring, and spike #556 found the job takes 6.5 s of CPU.)
+- **Agents:** a rule a later story will change lives in one helper from the start, not in a comment per function
+  (#94 re-did five "#94 adds or paid" comments).
 - **Ryan:** challenge the recommendations; Ryan's challenges to #357 changed ADR 0025 in several places.
 
 ## 3. Decide what it looks like before building it
