@@ -57,6 +57,8 @@ export type MadeTracks = { trackIds: string[]; error: string | null; retryable: 
 
 type Uploads = {
   get: (trackId: string) => TrackUpload;
+  /** Whether an upload to the track is going or waiting right now, read from the latest state, not a render's (#585). */
+  pendingNow: (trackId: string) => boolean;
   /**
    * Sends `file` as the track's next version; `next` is the number its button showed, `title` the track's, `deliversFor`
    * the approved version it is to be delivered instead of (#585), when the engineer said so before the upload. Resolves
@@ -534,6 +536,7 @@ export function TrackUploads({ children }: { children: ReactNode }) {
 
   const value: Uploads = {
     get: (trackId) => uploads[trackId] ?? IDLE,
+    pendingNow: (trackId) => isPending(latest.current[trackId] ?? IDLE),
     send,
     reset: (trackId) => patch(trackId, IDLE),
     addTracks,
@@ -605,6 +608,7 @@ export function useTrackUpload(trackId: string) {
     send: (projectId: string, file: File, next: number, title: string, deliversFor?: string) =>
       uploads.send(projectId, trackId, file, next, title, deliversFor),
     reset: () => uploads.reset(trackId),
+    busyNow: () => uploads.pendingNow(trackId),
     cancel: () => uploads.cancel(trackId),
     stop: () => uploads.stop(trackId),
   };

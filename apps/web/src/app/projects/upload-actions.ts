@@ -301,6 +301,18 @@ export async function finishUpload(input: {
   const info = checkFileInfo(input.fileInfo, check.contentType);
 
   const supabase = await createClient();
+  // A render stands in for the version the question named, which was the current one when the page asked (#585). If the
+  // track changed since (approval withdrawn and a new mix made current, or a colleague's upload), don't save it as a
+  // render of a version that's no longer current: the engineer asks again with fresh data. A saved retry passes too
+  // (a render never becomes current).
+  if (deliversFor) {
+    const { data: now, error: nowError } = await supabase.from("tracks").select("current_version_id").eq("id", track.id).maybeSingle();
+    if (nowError) {
+      console.error("finishUpload: current version", nowError.code, nowError.message);
+      return fail("Couldn't save the upload. Try again.", true);
+    }
+    if (now?.current_version_id !== deliversFor) return fail("This track changed since the page loaded. Reload the page and upload again.");
+  }
   const { error } = await supabase.from("versions").insert({
     track_id: track.id,
     version_number: n,

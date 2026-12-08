@@ -54,7 +54,7 @@ export function useTrackActions({
   onRename?: () => void,
 ) {
   // The upload itself lives in the project layout (track-uploads.tsx): this row remounts with the player.
-  const { phase, file, deliversFor, floor, queued, fileName, removing, send, reset, cancel, stop } = useTrackUpload(trackId);
+  const { phase, file, deliversFor, floor, queued, fileName, removing, send, reset, cancel, stop, busyNow } = useTrackUpload(trackId);
   // Waiting its turn in the shared queue (#338, #365) counts as busy: its upload is already on the way.
   const busy = isBusy(phase) || queued === true;
   const [pickError, setPickError] = useState<string | null>(null);
@@ -79,7 +79,7 @@ export function useTrackActions({
   async function startPicked(f: File) {
     if (!renderAsk || !askRef.current) return start(f);
     const answer = await askRef.current.ask({ file: f, next, title, approved: renderAsk, delivered });
-    if (answer === null) return;
+    if (answer === null || busyNow()) return; // Cancel, or an upload to it started meanwhile (a drop on its row)
     start(f, answer === "review" ? undefined : answer.deliversFor);
   }
 

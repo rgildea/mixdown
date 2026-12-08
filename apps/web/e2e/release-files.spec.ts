@@ -70,7 +70,7 @@ test("upload a delivery render, release, see it delivered, withdraw", async ({ p
   expect(currentOfA()).toBe("1");
   await expect(row(page, a).getByTestId("track-status")).toContainText("Approved");
   await expect(page.getByText("1 of 2 approved")).toBeVisible();
-  await expect(page.getByTestId("render-question")).toHaveCount(0);
+  await expect(page.getByText(/Deliver v2 instead/)).toHaveCount(0);
 
   await release.click();
   await expect(page).toHaveURL(`/projects/${projectId}/delivery`);

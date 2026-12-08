@@ -119,6 +119,7 @@ test("renderAsk: only when the track's current version is the approved one", () 
     approved_by: by,
   });
   expect(renderAsk(status(2, 2))).toEqual({ versionId: V(2), version: 2, by: "M.R." });
+  expect(renderAsk(status(2, 2, null))).toBeNull(); // no counting approval named for it
   expect(renderAsk(status(3, 2, null))).toBeNull(); // v2 approved, v3 back in review: a new mix just uploads
   expect(renderAsk(status(3, 2))).toBeNull(); // an older approval with a newer current version
   expect(renderAsk(status(1, null, null))).toBeNull(); // never approved

@@ -114,7 +114,7 @@ export function ProjectDrop({
     const next = nextFor(t);
     if (t.renderAsk && askRef.current) {
       const answer = await askRef.current.ask({ file: f, next, title: t.title, approved: t.renderAsk, delivered: t.delivered ?? false });
-      if (answer === null || busyRow(t.id)) return; // Cancel, or an upload to it started meanwhile
+      if (answer === null || uploads.pendingNow(t.id)) return; // Cancel, or an upload to it started meanwhile
       uploads.send(projectId, t.id, f, next, t.title, answer === "review" ? undefined : answer.deliversFor);
       return;
     }
