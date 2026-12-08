@@ -149,7 +149,8 @@ There are no other studio or client pages: the old `/songs/*` and `/listen/*` ad
   client's downloads of the active delivery by file in the Released panel, with Every download one per line
   (`delivery/delivery-log.tsx`, rules in `delivery-log-rules.ts`); the studio's own downloads (members checking a file)
   are left out. Earlier deliveries (withdrawn or replaced) sit under the delivery or the release form, each with its
-  downloads. A row means a link was signed, not that the download finished.
+  downloads. A row means a link was signed, not that the download finished. A Download all zip's rows share a
+  `zip_id` and count and list as one entry (#384: `logEntries`, `downloadsWord`).
 - **Marking a delivery paid (#94, ADR 0025):** on a Require payment delivery the delivery page shows "Waiting for
   payment" with Mark as paid (`delivery/delivery-payment.tsx` → `markDeliveryPaid` in `app/delivery-actions.ts` →
   `mark_delivery_paid()`, which sets `deliveries.paid_at` and logs a `delivery_payments` row); Mark as unpaid… locks

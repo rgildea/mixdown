@@ -10,7 +10,8 @@ import { adminSql } from "./tamper";
 // each one's link handed out (and logged) by the per-file route. Both save paths: the browser's own download through the
 // worker (Safari, Firefox; here by hiding the File System Access API) and a picked file (Chrome, Edge; the Save dialog
 // can't be driven headless, so a stand-in handle collects what's written). The zip's format, names and clashes are
-// unit tests (zip-rules.spec.ts, zip-writer.spec.ts, which opens the zips in a real reader).
+// unit tests (zip-rules.spec.ts, zip-writer.spec.ts, which opens the zips in a real reader); the log's wording is
+// delivery-log-rules.spec.ts.
 
 test.describe.configure({ mode: "parallel" });
 
@@ -37,7 +38,7 @@ async function releasedToClient(page: Page, browser: Browser, title = `Zip ${Dat
   await expect(page.getByRole("heading", { level: 1, name: "Delivery" })).toBeVisible();
   const { ctx, page: client } = await clientPage(browser);
   const zipName = `${adminSql(`select title from public.projects where id = '${projectId}'`)}.zip`;
-  return { ctx, client, sharePath, projectId, zipName };
+  return { ctx, client, sharePath, projectId, projectUrl, zipName };
 }
 
 const expected = [
@@ -48,7 +49,7 @@ const logged = (projectId: string) => adminSql(`select count(*) from public.deli
 
 test("Download all saves one zip of every released file through the browser's downloads (#384)", async ({ page, browser }) => {
   test.slow(); // an upload, a release and a second session
-  const { ctx, client, sharePath, projectId, zipName } = await releasedToClient(page, browser);
+  const { ctx, client, sharePath, projectId, projectUrl, zipName } = await releasedToClient(page, browser);
   await client.addInitScript(() => delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker);
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
@@ -63,6 +64,13 @@ test("Download all saves one zip of every released file through the browser's do
   // Each file's link came from the per-file route, so each is in the log, marked as one zip (mockup 384-log-A).
   expect(logged(projectId)).toBe("2");
   expect(adminSql(`select count(distinct zip_id) || ' ' || count(zip_id) from public.delivery_downloads where project_id = '${projectId}'`)).toBe("1 2");
+  // The studio's log shows the zip as one entry (#384, mockup 384-log-A).
+  await page.goto(`${projectUrl}/delivery`);
+  await expect(page.getByTestId("downloads")).toHaveText("2 of 2 files taken · 1 zip");
+  await expect(page.getByTestId("download-file").first()).toContainText("1 zip");
+  await page.getByTestId("every-download").locator("summary").click();
+  await expect(page.getByTestId("zip-row")).toHaveText("All 2 files as a zip");
+  await expect(page.getByTestId("download-row")).toHaveCount(1);
   await ctx.close();
 });
 

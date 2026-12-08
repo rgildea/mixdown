@@ -400,7 +400,7 @@ async function allDownloads(supabase: Awaited<ReturnType<typeof createClient>>, 
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await supabase
       .from("delivery_downloads")
-      .select("item_id, delivery_id, user_id, display_name, downloaded_at")
+      .select("item_id, delivery_id, user_id, display_name, downloaded_at, zip_id")
       .eq("project_id", projectId)
       .order("downloaded_at", { ascending: false })
       .order("id")
