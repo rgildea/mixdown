@@ -2,6 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(61);
+\ir helpers/app_reserves_storage.psql
 
 -- A known key for this test (the seed's local key is put back by the rollback).
 delete from vault.secrets where name in ('email_worker_key', 'email_drain_url');

@@ -4,6 +4,7 @@ import { retryDelay } from "@/lib/upload-retry-rules";
 import { timeLeft } from "@/lib/delivery-file-rules";
 import { callAction, PutError, putWithProgress, sleep, type Failure, type UploadPhase, type VersionUploader } from "@/components/version-upload";
 import { createDeliveryFileUrl, finishDeliveryFile, resignDeliveryFile } from "@/app/delivery-file-actions";
+import { cancelUpload, checkStorageRoom } from "@/app/projects/upload-actions";
 
 // One extra delivery file's upload (#358, ADR 0003 as for a mix): hash, a PUT signed with the SHA-256, retried by itself
 // twice for the same key (#21), then the finish that checks the stored object and adds it. No scan, no playback copy:
@@ -24,6 +25,14 @@ export function createDeliveryFileUploader({
   let hashed: { file: File; sha256: Promise<string | null> } | null = null;
   // Reached storage but the finish failed: a retry finishes the same key instead of uploading again.
   let putDone: { file: File; key: string } | null = null;
+  // The key signed and not yet saved: a cancel (or a new file in its place) frees its room at once (RG 2026-12-08).
+  let signed: string | null = null;
+  const release = () => {
+    if (!signed) return;
+    const keys = [signed];
+    signed = null;
+    void cancelUpload({ keys }).catch(() => {}); // best effort: the worker's 2-hour check is the backstop
+  };
   const report = (p: UploadPhase) => alive() && setPhase(p);
   const fail = (f: Failure) => {
     report({ name: "error", message: f.error, retryable: f.retryable });
@@ -32,6 +41,12 @@ export function createDeliveryFileUploader({
 
   async function upload(_id: string, f: File): Promise<boolean> {
     aborted = false;
+    // Room in the studio, before any hashing (ADR 0027 point 7). A retry of a file that reached storage needs none.
+    if (putDone?.file !== f) {
+      const room = await callAction(() => checkStorageRoom({ size: f.size }));
+      if (!alive() || aborted) return false;
+      if (!room.ok) return fail(room);
+    }
     if (hashed?.file !== f) hashed = { file: f, sha256: hashFile(f) };
     report({ name: "preparing" });
     const sha256 = await hashed.sha256;
@@ -46,9 +61,14 @@ export function createDeliveryFileUploader({
     if (putDone?.file === f) key = putDone.key;
     else {
       putDone = null;
+      release(); // a failed earlier attempt's key: this upload starts over under a new one
       const target = await callAction(() => createDeliveryFileUrl(base));
       if (!target.ok) return fail(target);
-      if (!alive() || aborted) return false;
+      signed = target.key;
+      if (!alive() || aborted) {
+        release(); // cancelled while the URL was being signed: free it now
+        return false;
+      }
       key = target.key;
       let put: { url: string; contentType: string; checksum: string; ifNoneMatch: boolean } | null = { ...target, ifNoneMatch: false };
       let retry: number | undefined;
@@ -101,6 +121,7 @@ export function createDeliveryFileUploader({
       return fail(done);
     }
     putDone = null;
+    signed = null; // saved: the file holds it now
     hashed = null;
     return alive();
   }
@@ -110,6 +131,7 @@ export function createDeliveryFileUploader({
     abort: () => {
       aborted = true;
       xhrs.forEach((x) => x.abort());
+      release();
     },
   };
 }

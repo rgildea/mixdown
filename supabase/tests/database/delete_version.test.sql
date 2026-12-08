@@ -5,6 +5,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(29);
+\ir helpers/app_reserves_storage.psql
 
 -- Alice (engineer, owns the track), Bob (engineer, another studio), Carol (anonymous guest with the project's link).
 select public.invite_user('alice@example.test'), public.invite_user('bob@example.test');
@@ -102,7 +103,7 @@ select ok(pg_temp.exists_version('7a000000-0000-0000-0000-000000000001') and pg_
 
 -- ---------- A member deletes one nobody touched ----------
 select is(pg_temp.current_number('5a000000-0000-0000-0000-0000000000a1'), 5, 'v5 is current before the delete');
-select is((public.delete_version('7a000000-0000-0000-0000-000000000005') ->> 'object_key') like 'k/5a000000-0000-0000-0000-0000000000a1/v5-%',
+select is((public.delete_version('7a000000-0000-0000-0000-000000000005') ->> 'object_key') like '%/5a000000-0000-0000-0000-0000000000a1/v5-%',
   true, 'a member deletes v5 and gets its object key back');
 select ok(not pg_temp.exists_version('7a000000-0000-0000-0000-000000000005'), 'v5 is gone');
 select is(pg_temp.current_number('5a000000-0000-0000-0000-0000000000a1'), 4,

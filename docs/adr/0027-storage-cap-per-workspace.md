@@ -6,7 +6,7 @@
 - Story: #578 (this ADR), built in #573. Refs #145, #134, #143.
 - Amends (when accepted, each in #573): ADR 0003 (an upload is refused before signing when the workspace is full;
   stale unfinished uploads are cleaned up), ADR 0016 (R2 deletes move from the Server Action to the audio worker),
-  ADR 0026 (the worker gets a second job kind, `storage_check`).
+  ADR 0026 (the worker also clears the storage ledger). All three amended in #573.
 
 ## Value and cost, first
 **What it buys:** before the first invite (#145), one invitee can't run up the R2 bill. Today each file is capped
@@ -95,7 +95,8 @@ confirms they're gone, and the worker removes them.**
      one for its `files/` folder, so the worker still clears the whole folder as today (point 4).
    - A member can add ledger rows only for their own workspace (which only fills their own quota) and can't remove any.
 4. **The audio worker clears the ledger** (a second job kind beside `preview`, same queue, lease and key, ADR 0026):
-   `audio_claim_job` also hands out ledger rows whose `check_after` has passed.
+   `audio_claim_storage(p_key, p_limit)` hands out ledger rows whose `check_after` has passed (as built: its own
+   function, not `audio_claim_job`, so ledger rows don't count toward the two-encodes limit).
    - A `delete` row: the worker DELETEs the object (free, and a missing object is a success), or for a folder row
      lists the folder and deletes what is in it, and calls `audio_storage_gone(p_key, …)`, which removes the row. This
      becomes the only way audio leaves R2: the Server Actions stop calling `deleteTrackObjects`,
@@ -108,8 +109,16 @@ confirms they're gone, and the worker removes them.**
      is due, a finish, `add_delivery_file` or re-sign for that key is refused, so a late finish can never save a
      version whose object the worker is about to delete (a PUT that starts just before its URL expires can still land
      late). The upload's "Try again" then starts over under a new key. The worker doesn't remove the row: it turns it
-     into a `delete` row due 24 hours later, still counting, so a slow PUT that lands after the first pass is deleted
-     on the second, and a member can't trickle uploads in past the cap.
+     into a size-0 `delete` row due 24 hours later, so a slow PUT that lands after the first pass is deleted on the
+     second. It stops counting at the first pass (RG 2026-12-08): its PUT URLs expired long before.
+   - **A cancelled upload stops counting at once** (RG 2026-12-08). The upload's Cancel, a new file in a failed
+     upload's place, or deleting its track (Cancel all) calls `cancel_upload` or the track trigger: its upload rows
+     become size-0 `delete` rows due 2 hours later, after every PUT URL signed for them has expired, so the worker
+     still deletes what landed. A finish or re-sign of those keys is refused. A URL already signed still works after a
+     cancel, so a script could reserve, cancel and PUT in a loop: the row keeps the cancelled size (`released_bytes`)
+     until the worker clears it, and `reserve_storage` refuses (MX508, "try again within 2 hours") once stored plus
+     cancelled-in-the-last-2-hours would pass twice the limit. So a studio stores at most twice its limit at any time,
+     the extra only from uploads cancelled in the last 2 hours (RG 2026-12-08).
    - Only the worker's key can remove a ledger row; `authenticated` can't.
 5. **Where the total lives: a sum at check time, not a counter.** `reserve_storage` adds up point 2 for the workspace
    on each call (a join over its tracks and versions, its extra files and its ledger rows: a few hundred rows for a
@@ -123,10 +132,11 @@ confirms they're gone, and the worker removes them.**
    "Not enough room: this file is 480 MB and your studio has 210 MB left of its 20 GB. Delete older versions or extra
    files to make room." Deleted files free their room within about a minute (point 4); the message doesn't promise
    sooner.
-8. **Where the studio sees its usage:** a design question for #573 (`needs-design`, mockup first). The data is
-   `workspace_storage()`: used, limit, and how much is still waiting to be deleted. A suggested place: one line on the
-   Studio settings page ("12.4 GB of 20 GB used"), plus the refusal. A warning before full (say at 90%) is left to the
-   mockup.
+8. **Where the studio sees its usage** (mockup A, RG 2026-12-08, `docs/specs/573-storage-cap/`): a Storage card on
+   Profile for every member (used, of the limit, left, a thin amber meter; "Almost full" from 90%, "Full" once under
+   1% is left; deletes still being cleared are named, and so is what unfinished uploads hold, which frees up within a day), and a note under the Projects heading from 90% used, linking
+   to it. Read from `workspace_storage()`: used, limit, and how much is still waiting to be deleted. Clients never
+   see either.
 9. **Existing data:** rows already saved count from the migration on; the ledger starts empty. Production is test data
    (wiped before the first invite), so no workspace needs a grace period. Objects orphaned before the migration aren't
    counted; they're #134's, along with a worker crash between PUT and recording a preview (the worker's own bytes,
@@ -178,3 +188,7 @@ confirms they're gone, and the worker removes them.**
 | 2026-12-07 | The limit is 20 GB (the free tier), not the drafted 50 GB; paid plans get more later (#143). | Ryan's pick on the PR thread. |
 | 2026-12-07 | Accepted. | Ryan, on the PR thread. |
 | 2026-12-07 | Points 3 and 4: the delete trigger takes `workspace_id` from the key; track and project deletes add a folder row so the worker still clears the folder; an abandoned upload becomes a `delete` row re-checked after 24 hours instead of being dropped; real function names. | Second Claude review of PR #586 (two mediums, one low): during a cascade the parent row is gone, so a lookup found no workspace; a PUT landing after the cleanup would never count; per-key deletes dropped today's whole-folder cleanup. |
+| 2026-12-08 | As built in #573: the ledger has its own claim function (`audio_claim_storage`), not `audio_claim_job`; `workspace_storage(p_workspace_id)` takes the studio's id; a version's key must sit in its own track folder under its number (23514); an extra file refused by its own caps (MX413) keeps its reservation until the worker's abandoned check. Point 8's usage display: mockup A in `docs/specs/573-storage-cap/` (RG, 2026-12-08): a Storage card on Profile, and a note on Projects from 90% used. | Implementation of #573; the separate claim keeps deletes from waiting behind encodes. |
+| 2026-12-08 | `workspace_storage` also returns `held_bytes` (uploads in progress or never finished, and their 24-hour second pass) apart from `pending_delete_bytes` (deletes due within the hour), and the card names both; a version delete with no saved preview pends its preview key anyway; the worker clears at most two ledger batches per run. | Claude review of PR #590 (one medium, two lows): the card said a cancelled upload's bytes free up "in a few minutes" when they count for about a day; a preview stored by a run that died wasn't deleted; a delete backlog could hold up a preview. |
+| 2026-12-08 | A cancelled upload (Cancel, a new file in its place, or its track deleted) stops counting at once (`cancel_upload`, `release_uploads`); an abandoned one stops counting at the worker's 2-hour check, and the 24-hour second pass is size 0. The card says an unfinished upload frees up within 2 hours. | Ryan, on the review's finding that a cancelled upload counted for about 26 hours: "cancelled uploads should free immediately". |
+| 2026-12-08 | Cancel-then-PUT is bounded: a cancelled row keeps its size in `released_bytes`, and `reserve_storage` refuses once stored plus cancelled in the last 2 hours would pass twice the limit. | Claude review of PR #590 (medium): a script could reserve, cancel and PUT through the signed URL in a loop, with no limit for about 2 hours. Ryan picked this bound on a card, 2026-12-08; MX508 gives it its own message (second review low). |

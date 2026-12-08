@@ -123,32 +123,23 @@ export async function presignDownload(key: string, contentDisposition: string): 
   });
 }
 
-/**
- * Deletes every object under `prefix` (a track's `{workspace_id}/{track_id}/`, ADR 0016). Only call it with a prefix
- * built from a row the caller just deleted through RLS. Lists and deletes in pages of up to 1000 (the S3 limit).
- * Returns how many objects were deleted; throws if listing or any delete fails.
- */
-export async function deleteTrackObjects(prefix: string): Promise<number> {
-  // A prefix must name one track's folder: never the bucket root or a whole workspace.
-  if (!/^[0-9a-f-]{36}\/[0-9a-f-]{36}\/$/i.test(prefix)) throw new Error(`Refusing to delete under prefix ${prefix}`);
-  return deleteUnder(prefix);
-}
+const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+/** A folder the ledger names (ADR 0027): a track's `{workspace}/{track}/` or a project's `{workspace}/{project}/files/`. */
+const FOLDER = new RegExp(`^${UUID}/${UUID}/(files/)?$`);
+/** One object in such a folder: a version's file, copy or preview, or an extra file. Never a folder or the bucket root. */
+const OBJECT = new RegExp(`^${UUID}/${UUID}/(v[1-9][0-9]*-${UUID}(\\.[a-z0-9]+)+|files/${UUID})$`);
 
 /**
- * Deletes a project's extra delivery files (#358): everything under `{workspace_id}/{project_id}/files/`. Only call it
- * with the prefix of a project the caller just deleted through RLS.
+ * The audio worker's delete (ADR 0027, point 4), the only way audio leaves storage: one object, or every object under a
+ * folder, at a key the database's ledger handed out (`audio_claim_storage`). A missing object is a success. Lists and
+ * deletes a folder in pages of up to 1000 (the S3 limit). Throws if a key isn't one of ours, or if storage fails.
  */
-export async function deleteDeliveryFileObjects(prefix: string): Promise<number> {
-  if (!/^[0-9a-f-]{36}\/[0-9a-f-]{36}\/files\/$/i.test(prefix)) throw new Error(`Refusing to delete under prefix ${prefix}`);
-  return deleteUnder(prefix);
-}
-
-/**
- * Deletes one extra delivery file's object (#358). Only call it with a key the database just handed back
- * (`remove_delivery_file`, `add_delivery_file`'s replaced key, `take_removed_delivery_files`), or one no row holds.
- */
-export async function deleteDeliveryFileObject(key: string): Promise<void> {
-  if (!/^[0-9a-f-]{36}\/[0-9a-f-]{36}\/files\/[0-9a-f-]{36}$/i.test(key)) throw new Error(`Refusing to delete ${key}`);
+export async function deleteStored(key: string): Promise<void> {
+  if (FOLDER.test(key)) {
+    await deleteUnder(key);
+    return;
+  }
+  if (!OBJECT.test(key)) throw new Error(`Refusing to delete ${key}`);
   await s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }));
 }
 
@@ -166,15 +157,6 @@ async function deleteUnder(prefix: string): Promise<number> {
     token = page.IsTruncated ? page.NextContinuationToken : undefined;
   } while (token);
   return deleted;
-}
-
-/**
- * Deletes one version's object (#138, ADR 0016). Only call it with the key of a row the caller just deleted through
- * `delete_version`, after `keyInTrackFolder` (`version-delete-rules.ts`) confirmed it sits in that row's own track folder.
- */
-export async function deleteVersionObject(key: string): Promise<void> {
-  if (!/^[0-9a-f-]{36}\/[0-9a-f-]{36}\/v[1-9][0-9]*-[^/]+$/i.test(key)) throw new Error(`Refusing to delete ${key}`);
-  await s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }));
 }
 
 /**

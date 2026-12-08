@@ -1,13 +1,13 @@
 "use server";
 
+import { after } from "next/server";
 import { DELIVERED_DELETE, DELIVERED_DELETE_MESSAGE } from "@/lib/delivery-rules";
 import { refresh } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
-import { deleteDeliveryFileObjects, deleteTrackObjects } from "@/lib/r2";
-import { deliveryFilePrefix } from "@/lib/delivery-file-rules";
+import { deleteFromStorageSoon } from "@/lib/storage";
 import { isUuid } from "@/lib/comment-rules";
-import { deleteTrackOutcome, parseTrackIds, trackPrefix, type DeleteTrackResult } from "@/lib/track-delete-rules";
+import { deleteTrackOutcome, parseTrackIds, type DeleteTrackResult } from "@/lib/track-delete-rules";
 import {
   deleteProjectOutcome,
   parseArchive,
@@ -93,9 +93,9 @@ export async function saveProjectDetails(input: unknown): Promise<Result> {
 }
 
 /**
- * Delete a project and every track in it (ADR 0017): `{ projectId }`. Reads the track ids through RLS, deletes the project
- * (the tracks, versions, comments, links and notes cascade), then each track's audio in R2. A track added between the read
- * and the delete leaves orphans for the sweep (#134), never a reachable track. No refresh: the dialog leaves the page.
+ * Delete a project and every track in it (ADR 0017): `{ projectId }`. Deletes the project through RLS (the tracks,
+ * versions, comments, links and notes cascade); the cascade wrote ledger rows for every object and folder (ADR 0027), and
+ * the audio worker deletes them, started here after the response. No refresh: the dialog leaves the page.
  */
 export async function deleteProject(input: unknown): Promise<DeleteProjectResult> {
   const { projectId } = fields(input);
@@ -103,30 +103,14 @@ export async function deleteProject(input: unknown): Promise<DeleteProjectResult
   if (!(await getSessionUser())) return ENDED;
 
   const supabase = await createClient();
-  // Without the track ids the audio couldn't be cleaned up after the cascade, so stop before deleting anything.
-  const { data: tracks, error: readError } = await supabase.from("tracks").select("id").eq("project_id", projectId);
-  if (readError) {
-    console.error("deleteProject: track read failed:", readError.code, readError.message);
-    return deleteProjectOutcome({ row: null, error: true }, null);
-  }
   const { data, error } = await supabase.from("projects").delete().eq("id", projectId).select("id, workspace_id, title");
   // An active delivery (#103) holds the project.
   if (error?.code === DELIVERED_DELETE) return { ok: false, error: "This project has a released delivery. Withdraw it first." };
   if (error) console.error("deleteProject:", error.code, error.message);
   const row = data?.[0] ?? null;
 
-  let r2: { ok: boolean } | null = null;
-  if (row) {
-    const results = await Promise.allSettled([
-      ...(tracks ?? []).map((s) => deleteTrackObjects(trackPrefix({ workspace_id: row.workspace_id, id: s.id }))),
-      // Its extra delivery files (#358): the rows went with the project.
-      deleteDeliveryFileObjects(deliveryFilePrefix(row)),
-    ]);
-    const failed = results.filter((r) => r.status === "rejected");
-    if (failed.length) console.error("deleteProject: R2 cleanup failed for", failed.length, "folder(s) of", row.id);
-    r2 = { ok: failed.length === 0 };
-  }
-  return deleteProjectOutcome({ row, error: Boolean(error) }, r2);
+  if (row) after(deleteFromStorageSoon);
+  return deleteProjectOutcome({ row, error: Boolean(error) });
 }
 
 /**
@@ -151,8 +135,8 @@ export async function renameTrack(input: unknown): Promise<Result> {
 }
 
 /**
- * Delete a track (ADR 0016, #25): `{ trackId }`. The row first, through RLS, then its R2 folder: the prefix comes from
- * the deleted row's own columns. If R2 fails, the track stays deleted and the leftovers wait for the sweep (#134).
+ * Delete a track (ADR 0016, #25): `{ trackId }`, through RLS. The delete wrote ledger rows for its objects and folder
+ * (ADR 0027): the audio worker deletes them, started here after the response.
  */
 export async function deleteTrack(input: unknown): Promise<DeleteTrackResult> {
   const { trackId } = fields(input);
@@ -165,25 +149,17 @@ export async function deleteTrack(input: unknown): Promise<DeleteTrackResult> {
   if (error) console.error("deleteTrack:", error.code, error.message);
   const row = data?.[0] ?? null;
 
-  let r2: { ok: boolean } | null = null;
   if (row) {
-    try {
-      await deleteTrackObjects(trackPrefix(row));
-      r2 = { ok: true };
-    } catch (e) {
-      console.error("deleteTrack: R2 cleanup failed for", trackPrefix(row), e);
-      r2 = { ok: false };
-    }
+    after(deleteFromStorageSoon);
     refresh();
   }
-  return deleteTrackOutcome({ row, error: Boolean(error) }, r2);
+  return deleteTrackOutcome({ row, error: Boolean(error) });
 }
 
 /**
  * Cancel all's new tracks (#344), in one request (#351): `{ trackIds }`. One delete and one refresh() for them all, where
  * deleteTrack per track made N requests, each re-rendering the page. RLS decides which the user may delete (the rest
- * are left alone); `removed` names the ones that went. Their audio goes from storage too, as deleteTrack's does (a
- * failure there leaves files for the sweep, #134; nobody can reach them).
+ * are left alone); `removed` names the ones that went. Their audio goes from storage as deleteTrack's does (ADR 0027).
  */
 export async function deleteTracks(input: unknown): Promise<{ ok: true; removed: string[] } | { ok: false; error: string }> {
   const trackIds = parseTrackIds(fields(input).trackIds);
@@ -196,11 +172,9 @@ export async function deleteTracks(input: unknown): Promise<{ ok: true; removed:
     return { ok: false, error: "Couldn't remove the tracks. Try again." };
   }
   const rows = data ?? [];
-  await Promise.all(
-    rows.map((row) =>
-      deleteTrackObjects(trackPrefix(row)).catch((e) => console.error("deleteTracks: R2 cleanup failed for", trackPrefix(row), e)),
-    ),
-  );
-  if (rows.length > 0) refresh();
+  if (rows.length > 0) {
+    after(deleteFromStorageSoon);
+    refresh();
+  }
   return { ok: true, removed: rows.map((r) => r.id) };
 }

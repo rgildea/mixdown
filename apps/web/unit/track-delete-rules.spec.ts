@@ -7,16 +7,10 @@ import {
   NOT_ALLOWED,
   parseTrackIds,
   plural,
-  trackPrefix,
   titleConfirmed,
 } from "../src/lib/track-delete-rules";
 
-const WS = "0b9a4c1e-2f3d-4e5a-8b6c-7d8e9f0a1b2c";
 const TRACK = "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
-
-test("trackPrefix is the track's own folder, from the row's workspace and id", () => {
-  expect(trackPrefix({ workspace_id: WS, id: TRACK })).toBe(`${WS}/${TRACK}/`);
-});
 
 test("titleConfirmed: exact and case-sensitive, ignoring spaces around what was typed", () => {
   expect(titleConfirmed("Slow dissolve", "Slow dissolve")).toBe(true);
@@ -29,31 +23,21 @@ test("titleConfirmed: exact and case-sensitive, ignoring spaces around what was 
   expect(titleConfirmed("   ", "  ")).toBe(false);
 });
 
-test("deleteTrackOutcome: deleted and R2 cleaned", () => {
-  expect(deleteTrackOutcome({ row: { title: "T" }, error: false }, { ok: true })).toEqual({ ok: true, title: "T", storageFailed: false });
+test("deleteTrackOutcome: deleted (its audio goes through the ledger, ADR 0027)", () => {
+  expect(deleteTrackOutcome({ row: { title: "T" }, error: false })).toEqual({ ok: true, title: "T" });
 });
 
-test("deleteTrackOutcome: deleted but R2 failed is still a deleted track, with storageFailed", () => {
-  expect(deleteTrackOutcome({ row: { title: "T" }, error: false }, { ok: false })).toEqual({ ok: true, title: "T", storageFailed: true });
-  // R2 never tried (shouldn't happen with a row) counts as not cleaned, never as cleaned.
-  expect(deleteTrackOutcome({ row: { title: "T" }, error: false }, null)).toEqual({ ok: true, title: "T", storageFailed: true });
-});
-
-test("deleteTrackOutcome: no row (not yours, or already gone) is refused, whatever R2 says", () => {
-  expect(deleteTrackOutcome({ row: null, error: false }, null)).toEqual({ ok: false, error: NOT_ALLOWED });
-  expect(deleteTrackOutcome({ row: null, error: false }, { ok: true }).ok).toBe(false);
+test("deleteTrackOutcome: no row (not yours, or already gone) is refused", () => {
+  expect(deleteTrackOutcome({ row: null, error: false })).toEqual({ ok: false, error: NOT_ALLOWED });
 });
 
 test("deleteTrackOutcome: a database error never says deleted", () => {
-  expect(deleteTrackOutcome({ row: null, error: true }, null)).toEqual({ ok: false, error: "Couldn't delete the track. Try again." });
-  expect(deleteTrackOutcome({ row: { title: "T" }, error: true }, { ok: true }).ok).toBe(false);
+  expect(deleteTrackOutcome({ row: null, error: true })).toEqual({ ok: false, error: "Couldn't delete the track. Try again." });
+  expect(deleteTrackOutcome({ row: { title: "T" }, error: true }).ok).toBe(false);
 });
 
 test("deletedMessage", () => {
-  expect(deletedMessage("Slow dissolve", false)).toBe("Deleted Slow dissolve.");
-  expect(deletedMessage("Slow dissolve", true)).toBe(
-    "Deleted Slow dissolve. Some of its audio files couldn't be removed from storage yet. Nobody can reach them, and they'll be cleaned up later.",
-  );
+  expect(deletedMessage("Slow dissolve")).toBe("Deleted Slow dissolve.");
 });
 
 test("plural", () => {

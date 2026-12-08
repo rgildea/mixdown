@@ -26,7 +26,9 @@ Upload:
    `next_version_number` counter, so a deleted number is never reused, ADR 0016) and puts it
    in the key, and returns a **presigned PUT URL** (15 min; 60 min for ADR 0025's extra files, which can take ~30 min
    on a slow connection: S3 checks the expiry when the request starts, and `scripts/r2-put-checks.mjs` confirms R2 does too) with
-   `Content-Type` and `Content-Length` signed in (`signableHeaders`), so storage rejects anything else.
+   `Content-Type` and `Content-Length` signed in (`signableHeaders`), so storage rejects anything else. *Since ADR 0027
+   (#573) it first reserves room for every key it signs (`reserve_storage`): a studio past its 20 GB is refused
+   (MX507) before anything is signed, and the finish (or `add_delivery_file`) takes the reservation at the stored size.*
 3. Browser uploads with a **single PUT via XHR** (for `upload.onprogress`), and shows a progress bar. A PUT that
    fails on the network or with a 5xx is **retried by itself**, twice (after 1 s, then 3 s), before the row offers
    "Try again" (#21; the row reads "Retrying (1 of 2)…"). A 4xx (a bad signature, an expired URL, bytes that don't
@@ -42,7 +44,8 @@ Upload:
    `If-None-Match: *` into the PUT (in `signableHeaders`, so a PUT without the header fails its signature), so storage itself refuses to overwrite a stored object (R2 supports
    conditional PUTs; `scripts/r2-put-checks.mjs` confirms it on a presigned URL: 412 once an object is there). A saved version's bytes, and so its SHA-256, can
    never be replaced. A tamper E2E test re-signs an existing version's key and must be refused. An object left by an upload that is
-   abandoned altogether is the orphan sweep's (#134).
+   abandoned altogether is cleaned up by the audio worker 2 hours after it was last signed (ADR 0027, #573); only
+   objects from before that, and worker crashes, are left to the orphan sweep (#134).
 4. Server Action `finishUpload({ songId, key, filename, size })`: accepts only a key this song could
    have been issued (its prefix, and a number no higher than the song's next), `HeadObject` to confirm the
    object exists with the expected size and type, then inserts `mix_versions` with the key's number.
@@ -147,3 +150,4 @@ Details:
 | 2026-12-05 | Checked on R2 (`scripts/r2-put-checks.mjs`, run by Ryan): a presigned PUT signing `If-None-Match: *` is refused without the header (403), writes once (200), then 412; expiry is checked at the start (a 5 s URL took an 11 s PUT). R2's signature-error 403 has no CORS header, so a browser retries it as a network error. | #21 Done when box 4, and the PR #557 review's low on hidden refusals. PR (this one) |
 | 2026-12-05 | Marked as amended by ADR 0026: besides the browser, a server worker (`/api/audio/work`) reads an original through a signed GET and PUTs the copy it makes, with the SHA-256 checked by storage and `If-None-Match: *`. Body edits land with #455. | Spike #556: upload encodes move to a server. PR #558 |
 | 2026-12-05 | A server process (the audio worker) reads originals from R2 by a signed GET and writes each version's client preview beside it, checksum-checked and never overwriting (#455). | ADR 0026: encodes move to the server. PR (this one) |
+| 2026-12-08 | Uploads reserve room before signing (the storage cap, MX507), the finish takes the reservation, and an abandoned upload is deleted by the audio worker after 2 hours. | ADR 0027, built in #573. |

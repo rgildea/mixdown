@@ -48,7 +48,10 @@ What a song owns today, and how it goes when the song row goes:
   Route Handler. *Since ADR 0022 (#397, #413) the track and project deletes, renames and reorders are Server Actions
   (`src/app/project-actions.ts`), and the version delete is too (#395, `src/app/version-actions.ts`). Next.js checks a
   Server Action's Origin itself, so `same-origin.ts` was deleted (#414). The database rules and the order (database
-  first, then R2) above are unchanged.*
+  first, then R2) above are unchanged.* *Since ADR 0027 (#573) the action no longer deletes from R2: the row delete
+  writes delete rows (`tracks/projects/versions/delivery_files_pend_storage_delete`) and the audio worker deletes the
+  folder or objects, so a delete through the raw API is cleaned up too, and the bytes count against the studio until
+  they're gone. The order (database first, then R2) still holds.*
 - **Confirm:** a dialog shows the counts of versions, comments and active links, and needs the song's title typed.
   Destructive button style, not the amber primary (#25 mockup).
 - An upload in flight when its song is deleted fails at its finish step (the song row is gone); its object is an
@@ -293,3 +296,4 @@ just deleted through RLS. The bucket token already has Object Read & Write, so n
 | 2026-12-03 | The insert trigger that named a version sent without a name is dropped: every insert sends one, and the CHECK refuses one without (a raw-API insert is refused, not named). | #375, ADR 0023 S2: the app already names every version, so the trigger only repeated `trim()` in SQL. |
 | 2026-12-03 | Note added: deletes, renames and reorders are Server Actions now (ADR 0022), Next checks the Origin, and `src/lib/same-origin.ts` is gone. Rules unchanged. | Low finding from the Claude review of PR #414, folded into #408. |
 | 2026-12-05 | Deletes of a version, track or project the active delivery lists are refused by `before delete` triggers (MX423) until the delivery is withdrawn or replaced. | ADR 0025, built in #103. PR #560 |
+| 2026-12-08 | R2 deletes move from the Server Actions to the audio worker, driven by delete rows the database writes on every row delete. | ADR 0027, built in #573: a row delete through the raw API used to leave its objects behind, uncounted. |

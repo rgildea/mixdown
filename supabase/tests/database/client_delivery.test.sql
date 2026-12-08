@@ -6,6 +6,11 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(37);
+\ir helpers/app_reserves_storage.psql
+-- A version's key, past RLS: the helper above puts each file in its own folder (#573).
+create function pg_temp.key_of(file text) returns text language sql security definer as $$
+  select object_key from public.versions where original_filename = file;
+$$;
 
 -- Alice (engineer, owns the project), Bob (engineer, another studio), Carol (guest with the link), Dave (anonymous,
 -- no grant).
@@ -82,7 +87,7 @@ select results_eq(
   'a guest sees each released file in track order, and whether it is the approved file');
 select results_eq(
   format('select * from public.download_delivery_item(%L)', pg_temp.item(1)),
-  $$ values ('k/a_mix1.wav', 'a_mix1.wav') $$,
+  format($$ values (%L, 'a_mix1.wav') $$, pg_temp.key_of('a_mix1.wav')),
   'a guest downloads a released file: the original''s key under the released file name');
 select is(pg_temp.log_count(), 1, 'the download wrote one log row');
 select lives_ok(format('select * from public.download_delivery_item(%L)', pg_temp.item(1)), 'the guest downloads it again');

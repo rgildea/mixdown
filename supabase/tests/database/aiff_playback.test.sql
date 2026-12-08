@@ -5,6 +5,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(36);
+\ir helpers/app_reserves_storage.psql
 
 select public.invite_user('alice@example.test');
 select public.invite_user('bob@example.test');

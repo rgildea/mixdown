@@ -8,7 +8,10 @@ import { getSessionUser } from "@/lib/auth";
 import { isUuid } from "@/lib/comment-rules";
 import { isSha256Hex } from "@/lib/sha256";
 import { presignUpload, statObject } from "@/lib/r2";
-import { deleteObjects, sweepRemovedFiles } from "@/lib/delivery-files";
+import { sweepRemovedFiles } from "@/lib/delivery-files";
+import { deleteFromStorageSoon, reserveStorage } from "@/lib/storage";
+import { UPLOAD_EXPIRED } from "@/lib/storage-rules";
+import { after } from "next/server";
 import {
   checkDeliveryFile,
   DELIVERY_FILE_TOO_BIG,
@@ -76,6 +79,9 @@ export async function createDeliveryFileUrl(
   if (!cap.ok) return fail(cap.error);
 
   const key = `${deliveryFilePrefix(project)}${randomUUID()}`;
+  // Room in the workspace, reserved before anything is signed (ADR 0027): the database decides.
+  const reserved = await reserveStorage([{ key, size: input.size }], input.size);
+  if (!reserved.ok) return reserved;
   try {
     const { url, checksum } = await presignUpload(key, DELIVERY_FILE_TYPE, input.size, input.sha256, { expiresIn: PUT_SECONDS });
     return { ok: true, url, key, contentType: DELIVERY_FILE_TYPE, checksum };
@@ -107,6 +113,9 @@ export async function resignDeliveryFile(input: FileInput & { key: string }): Pr
     return fail("Couldn't start the upload. Try again.", true);
   }
   if (holder) return fail("This upload is already saved.");
+  // A re-sign keeps its reservation live (ADR 0027): refused once the worker has it, so "Try again" starts over.
+  const reserved = await reserveStorage([{ key: input.key, size: input.size }], input.size);
+  if (!reserved.ok) return reserved;
   try {
     if (await statObject(input.key)) return { ok: true, original: { stored: true } };
     const signed = await presignUpload(input.key, DELIVERY_FILE_TYPE, input.size, input.sha256, {
@@ -153,19 +162,19 @@ export async function finishDeliveryFile(input: FileInput & { key: string }): Pr
     })
     .maybeSingle();
   if (error) {
-    if (error.code === DELIVERY_FILE_TOO_BIG) {
-      // Refused for good: the object no row will ever hold goes now (no row holds it: the add failed).
-      await deleteObjects([input.key]);
-      return fail(`${input.filename} doesn't fit. ${error.message}.`);
-    }
+    // Refused for good. The object stays counted until the worker's check of abandoned uploads deletes it (ADR 0027).
+    if (error.code === DELIVERY_FILE_TOO_BIG) return fail(`${input.filename} doesn't fit. ${error.message}.`);
+    // The reservation is gone (the worker took the abandoned upload): start over under a new key.
+    if (error.code === UPLOAD_EXPIRED) return failRestart("This upload took too long and has expired. Try again.");
     // Another file of the same name was added at the same moment: trying again replaces it.
     if (error.code === "23505") return fail("A file of the same name was just added. Try again to replace it.", true);
     if (error.code === "42501") return fail("Project not found.");
     console.error("finishDeliveryFile:", error.code, error.message);
     return fail("Couldn't save the upload. Try again.", true);
   }
-  await deleteObjects([data?.replaced_key ?? null]);
   await sweepRemovedFiles(project.id); // retries a cleanup that failed after a release or withdraw
+  // A replaced file's object is in the ledger now (ADR 0027): the worker deletes it.
+  if (data?.replaced_key) after(deleteFromStorageSoon);
   return { ok: true };
 }
 
@@ -182,8 +191,9 @@ export async function removeDeliveryFile(input: unknown): Promise<{ ok: true } |
     console.error("removeDeliveryFile:", error.code, error.message);
     return { ok: false, error: "Couldn't remove the file. Try again." };
   }
-  await deleteObjects([data]);
   if (file) await sweepRemovedFiles(file.project_id); // retries a cleanup that failed after a release or withdraw
+  // The deleted file's object is in the ledger now (ADR 0027): the worker deletes it.
+  if (data) after(deleteFromStorageSoon);
   refresh();
   return { ok: true };
 }

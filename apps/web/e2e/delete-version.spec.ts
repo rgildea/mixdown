@@ -91,7 +91,7 @@ test("the engineer deletes the wrong upload: its audio goes, the latest is curre
   await dialog(page).getByRole("button", { name: "Cancel" }).click();
 
   // Its objects (the original and its client preview) are gone from storage; the others stay.
-  await expect.poll(async () => (await trackObjects(trackId)).filter((k) => k.includes("/v3-"))).toHaveLength(0);
+  await expect.poll(async () => (await trackObjects(trackId)).filter((k) => k.includes("/v3-")), { timeout: 15_000 }).toHaveLength(0);
   expect((await trackObjects(trackId)).length).toBe(before.length - 2);
 
   // The picker opens on v2, the current one, and lists v2 and v1.

@@ -14,6 +14,6 @@ export async function POST(request: NextRequest) {
     return Response.json({ ok: false }, { status: 401 });
   }
   const from = request.headers.get("x-audio-worker-from");
-  after(() => runAudioWorkLogged(from === "upload" || from === "retry" ? from : "cron"));
+  after(() => runAudioWorkLogged(from === "upload" || from === "retry" || from === "delete" ? from : "cron"));
   return Response.json({ ok: true }, { status: 202 });
 }

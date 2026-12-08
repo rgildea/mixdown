@@ -11,7 +11,7 @@ import { putFailure, RETRY_DELAYS_MS, retryDelay } from "@/lib/upload-retry-rule
 import { LEAVE_UPLOADS_MESSAGE, leavesUploads } from "@/lib/drop-rules";
 import type { Waveform } from "@/lib/waveform-rules";
 import { Field, cx } from "@/components/ui";
-import { createUploadUrl, finishUpload, resignUpload, type Resigned } from "@/app/projects/upload-actions";
+import { cancelUpload, checkStorageRoom, createUploadUrl, finishUpload, resignUpload, type Resigned } from "@/app/projects/upload-actions";
 
 // Uploading a mix to a track, shared by the new-project and Add track forms (v1) and the project page's track actions (v2, v3…, #113, #246).
 // Flow: ADR 0003 (hash → create URL → PUT straight to storage → finish). Waveform scan: ADR 0010.
@@ -133,6 +133,14 @@ export function createVersionUploader({
   // A file that reached storage but whose finish failed: a retry finishes the same key instead of
   // uploading again (a lost finish response must not save the mix twice, as v2 and v3).
   let putDone: { file: File; trackId: string; key: string; copyKey: string | null } | null = null;
+  // Keys signed and not yet saved: a cancel (or a new file in their place) frees their room at once (RG 2026-12-08).
+  let signed: string[] = [];
+  const release = () => {
+    if (signed.length === 0) return;
+    const keys = signed;
+    signed = [];
+    void cancelUpload({ keys }).catch(() => {}); // best effort: the worker's 2-hour check is the backstop
+  };
   const report = (p: UploadPhase) => alive() && setPhase(p);
   const fail = (f: Failure) => {
     report({ name: "error", message: f.error, retryable: f.retryable });
@@ -141,6 +149,12 @@ export function createVersionUploader({
 
   async function upload(trackId: string, f: File): Promise<boolean> {
     aborted = false;
+    // Room in the studio, before any hashing (ADR 0027 point 7). A retry of a file that reached storage needs none.
+    if (!(putDone && putDone.file === f && putDone.trackId === trackId)) {
+      const room = await callAction(() => checkStorageRoom({ size: f.size }));
+      if (!alive() || aborted) return false;
+      if (!room.ok) return fail(room);
+    }
     const check = checkUpload(f);
     const aiff = check.ok && needsPlaybackCopy(check.contentType);
     const makeCopy = () =>
@@ -179,6 +193,7 @@ export function createVersionUploader({
     if (prior && prior.file === f && prior.trackId === trackId) ({ key, copyKey } = prior);
     else {
       putDone = null;
+      release(); // a failed earlier attempt's keys: this upload starts over under new ones
       const target = await callAction(() =>
         createUploadUrl({
           trackId,
@@ -189,6 +204,11 @@ export function createVersionUploader({
         }),
       );
       if (!target.ok) return fail(target);
+      signed = [target.key, ...(target.playback ? [target.playback.key] : [])];
+      if (!alive() || aborted) {
+        release(); // cancelled while the URL was being signed: free it now, and don't start the PUT
+        return false;
+      }
       if (made && !target.playback) return fail({ ok: false, error: "Couldn't start the upload. Try again.", retryable: true });
 
       const total = f.size + (made?.size ?? 0);
@@ -308,6 +328,7 @@ export function createVersionUploader({
       return fail(done);
     }
     putDone = null;
+    signed = []; // saved: the version holds them now
     if (scanned?.file === f) scanned = null; // saved: let go of the file's copy (it can be hundreds of MB)
     return alive();
   }
@@ -317,6 +338,7 @@ export function createVersionUploader({
     abort: () => {
       aborted = true;
       xhrs.forEach((x) => x.abort());
+      release();
       if (scanned?.copy) {
         scanned.copy.cancel(); // its result never settles, so the next upload must make it again
         scanned = null;

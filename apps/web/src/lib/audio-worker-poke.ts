@@ -5,12 +5,12 @@ import { workerPoke } from "@/lib/audio-job-rules";
 // so the pages whose actions call it don't import (or have traced into their function) ffmpeg: only the route runs it.
 
 /**
- * Starts the worker route for an upload or a Try again (ADR 0026, point 6), from after(): the request workerPoke
+ * Starts the worker route for an upload, a Try again (ADR 0026, point 6) or a delete (ADR 0027, point 4), from after(): the request workerPoke
  * builds from the environment alone (never from the calling request, so the key can't be sent to an address the caller
  * names). The route answers 202 and encodes in its own function; this waits only for that answer. Never throws; a
  * poke that fails is left to pg_cron's on production, and to Try again elsewhere.
  */
-export async function pokeAudioWorker(from: "upload" | "retry"): Promise<void> {
+export async function pokeAudioWorker(from: "upload" | "retry" | "delete"): Promise<void> {
   const poke = workerPoke(
     {
       // Referenced literally: NEXT_PUBLIC_* is inlined at build time.

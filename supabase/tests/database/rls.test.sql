@@ -3,6 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(19);
+\ir helpers/app_reserves_storage.psql
 
 -- ---------- Fixtures: two engineers and one anonymous (share-link) user ----------
 -- Invite-only (ADR 0004): engineers must be invited before their accounts can exist.

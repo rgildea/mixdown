@@ -6,10 +6,10 @@ import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
 import { isUuid } from "@/lib/comment-rules";
 import { parseVersionName, parseVersionOrder, reorderVersionsOutcome } from "@/lib/version-rules";
-import { deleteVersionObject } from "@/lib/r2";
 import { pokeAudioWorker } from "@/lib/audio-worker-poke";
 import { PREVIEW_TEXT } from "@/lib/audio-job-rules";
-import { deletableKeys, deleteVersionOutcome, type DeleteVersionResult } from "@/lib/version-delete-rules";
+import { deleteVersionOutcome, type DeleteVersionResult } from "@/lib/version-delete-rules";
+import { deleteFromStorageSoon } from "@/lib/storage";
 
 // Make current (#90), Manage versions' Save (#131, #248) and its delete (#138), as Server Actions that save and call refresh() (ADR 0022,
 // #395): the response carries the re-rendered page, so the player, the track sheet and the dialog all show the
@@ -115,8 +115,8 @@ export async function saveVersions(input: unknown): Promise<VersionResult> {
 
 /**
  * Delete one version (#138, ADR 0016): `{ versionId }`. delete_version locks the track, deletes the row (members only;
- * comments, the review log and a track's only version refuse it) and returns it. Database first, then R2, and only keys
- * inside the returned row's own track folder. If R2 fails, the version stays deleted and its audio waits for the sweep (#134).
+ * comments, the review log and a track's only version refuse it) and returns it. The delete wrote ledger rows for its
+ * objects (ADR 0027): the audio worker deletes them, started here after the response.
  */
 export async function deleteVersion(input: unknown): Promise<DeleteVersionResult> {
   const { versionId } = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
@@ -125,28 +125,12 @@ export async function deleteVersion(input: unknown): Promise<DeleteVersionResult
 
   const { data, error } = await (await createClient()).rpc("delete_version", { version_id: versionId });
   if (error && !["42501", "23503", "MX422", "MX423"].includes(error.code)) console.error("deleteVersion:", error.code, error.message);
-  const row = !error && data && typeof data === "object" && !Array.isArray(data)
-    ? (data as { workspace_id: string; track_id: string; object_key: string; playback_object_key?: string | null; preview_object_key?: string | null })
-    : null;
-
-  let r2: { ok: boolean } | null = null;
+  const row = !error && data && typeof data === "object" && !Array.isArray(data) ? (data as { object_key: string }) : null;
   if (row) {
-    // An AIFF's playback copy (ADR 0021, #305) and the client preview (#455) go with it, only at the keys its original implies.
-    const keys = deletableKeys(row);
-    if (!keys) {
-      console.error("deleteVersion: key outside its track folder, not deleted from storage:", row.object_key, row.playback_object_key, row.preview_object_key);
-    } else {
-      try {
-        await Promise.all(keys.map((k) => deleteVersionObject(k)));
-        r2 = { ok: true };
-      } catch (e) {
-        console.error("deleteVersion: R2 delete failed for", keys, e);
-        r2 = { ok: false };
-      }
-    }
+    after(deleteFromStorageSoon);
     refresh();
   }
-  return deleteVersionOutcome({ error: error ?? null, row }, r2);
+  return deleteVersionOutcome({ error: error ?? null, row });
 }
 
 /**

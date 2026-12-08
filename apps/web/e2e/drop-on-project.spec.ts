@@ -244,8 +244,8 @@ test("Cancel all removes its tracks in one request, which deletes only what the 
   // Only once the upload is past its own Server Action (createUploadUrl): "Adding 1 track" shows while it's still
   // preparing, and capturing then took that call instead, failing the upload and removing Cancel all (#498).
   await held;
-  // Cancel all's one deleteTracks call, captured (never sent), to replay.
-  const call = await captureAction(page, () => pending.getByRole("button", { name: "Cancel all" }).click());
+  // Cancel all's one deleteTracks call, captured (never sent), to replay. The upload's own cancelUpload (#573) goes through.
+  const call = await captureAction(page, () => pending.getByRole("button", { name: "Cancel all" }).click(), { body: /trackIds/ });
   const invalid = { ok: false, error: "Invalid request." };
 
   // Another workspace's engineer deletes nothing.

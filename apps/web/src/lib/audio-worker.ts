@@ -6,9 +6,9 @@ import os from "node:os";
 import path from "node:path";
 import { createClient as createSupabase } from "@supabase/supabase-js";
 import { env } from "@/lib/env";
-import { deleteVersionObject, presignPlayback, putPreviewObject, statObject, storageIsLocal } from "@/lib/r2";
+import { deleteStored, presignPlayback, putPreviewObject, statObject, storageIsLocal } from "@/lib/r2";
 import { encodePreview, protocolsFor } from "@/lib/ffmpeg";
-import { ENCODE_TIMEOUT_MS, failIsFinal, mayStartJob, parseClaim, type AudioClaim } from "@/lib/audio-job-rules";
+import { ENCODE_TIMEOUT_MS, failIsFinal, mayStartJob, parseClaim, parseStorageClaims, type AudioClaim } from "@/lib/audio-job-rules";
 import type { Database } from "@/lib/database.types";
 
 // The audio worker (ADR 0026, #455): makes each version's client preview on the server. Postgres holds the queue
@@ -21,6 +21,11 @@ import type { Database } from "@/lib/database.types";
 // with storage checking the SHA-256 and If-None-Match: * → audio_finish_preview. Any failure → audio_fail_job with
 // the error, and the database schedules the retry (2, 4, 8, 16 minutes; gives up after 5 attempts, or at once for a
 // failure a retry can't fix: ffmpeg's time limit, a full disk, or a version over the 3-hour preview limit).
+//
+// It also clears the storage ledger (ADR 0027, point 4), before any encode: deletes what a delete left (an object, or a
+// track's or project's folder), and checks uploads signed 2 hours ago and never finished (deleting any object that
+// landed; the database keeps the row counted for a second pass a day later). Each row: delete, then audio_storage_gone.
+// A failure leaves the row's 5-minute lease to expire, and the next run tries again.
 
 function workerKey(): string | undefined {
   return process.env.AUDIO_WORKER_KEY || undefined;
@@ -118,7 +123,7 @@ async function finish(
   if (data === "gone") {
     // The version was deleted while this run worked (its job went with it). Its delete may have run before the PUT
     // landed, so delete what was just stored: a deleted mix must not stay in storage as a preview.
-    await deleteVersionObject(job.preview_key);
+    await deleteStored(job.preview_key);
     console.warn("audio worker: version deleted mid-job; preview removed", { job: job.job_id });
   } else if (data !== "saved") {
     // lost: the lease ran out while this run worked. The object stays; the next run adopts it (If-None-Match → 412).
@@ -127,18 +132,60 @@ async function finish(
   return { error: null, inputBytes };
 }
 
+/** How many ledger rows one claim hands out, and deletes run at once. */
+const STORAGE_BATCH = 25;
+const STORAGE_PARALLEL = 5;
+/** Batches per run: a backlog of deletes must not hold up a new upload's preview; the rest wait for the next poke. */
+const STORAGE_MAX_BATCHES = 2;
+
+/** Clears due ledger rows, at most STORAGE_MAX_BATCHES batches per run. Returns how many were cleared and how many failed. */
+async function runStorage(client: ReturnType<typeof db>, key: string, startedAt: number): Promise<{ cleared: number; failed: number }> {
+  let cleared = 0, failed = 0;
+  for (let batch = 0; batch < STORAGE_MAX_BATCHES && mayStartJob(startedAt, Date.now()); batch++) {
+    const { data, error } = await client.rpc("audio_claim_storage", { p_key: key, p_limit: STORAGE_BATCH });
+    if (error) {
+      console.error("audio worker: storage claim failed:", error.code, error.message);
+      break;
+    }
+    const rows = parseStorageClaims(data);
+    if (rows.length === 0) break;
+    for (let i = 0; i < rows.length; i += STORAGE_PARALLEL) {
+      await Promise.all(
+        rows.slice(i, i + STORAGE_PARALLEL).map(async (row) => {
+          try {
+            await deleteStored(row.object_key);
+            const { error: goneError } = await client.rpc("audio_storage_gone", {
+              p_key: key,
+              p_object_key: row.object_key,
+              p_claim_id: row.claim_id,
+            });
+            if (goneError) throw new Error(`${goneError.code} ${goneError.message}`);
+            cleared++;
+          } catch (e) {
+            failed++;
+            console.error("audio worker: storage delete failed", { key: row.object_key, error: e instanceof Error ? e.message : e });
+          }
+        }),
+      );
+    }
+    if (rows.length < STORAGE_BATCH) break;
+  }
+  return { cleared, failed };
+}
+
 /**
- * Claims due jobs one at a time and runs them, starting new ones only within the first 180 s. Never throws:
+ * Clears the storage ledger, then claims due jobs one at a time and runs them, starting new ones only within the first 180 s. Never throws:
  * it runs after a response was sent. Returns what it did, for the log.
  */
-export async function runAudioWork(): Promise<{ done: number; failed: number }> {
+export async function runAudioWork(): Promise<{ done: number; failed: number; cleared: number; clearFailed: number }> {
   const key = workerKey();
   if (!key) {
     console.error("audio worker: AUDIO_WORKER_KEY is not set");
-    return { done: 0, failed: 0 };
+    return { done: 0, failed: 0, cleared: 0, clearFailed: 0 };
   }
   const client = db();
   const startedAt = Date.now();
+  const storage = await runStorage(client, key, startedAt);
   let done = 0, failed = 0;
   while (mayStartJob(startedAt, Date.now())) {
     const { data, error } = await client.rpc("audio_claim_job", { p_key: key });
@@ -170,14 +217,14 @@ export async function runAudioWork(): Promise<{ done: number; failed: number }> 
     });
     if (failError) console.error("audio worker: fail_job failed:", failError.code, failError.message);
   }
-  return { done, failed };
+  return { done, failed, cleared: storage.cleared, clearFailed: storage.failed };
 }
 
 /** runAudioWork for after(): logs what it did, swallows everything. */
 export async function runAudioWorkLogged(from: string): Promise<void> {
   try {
     const r = await runAudioWork();
-    if (r.done || r.failed) console.log(`audio worker (${from}):`, r);
+    if (r.done || r.failed || r.cleared || r.clearFailed) console.log(`audio worker (${from}):`, r);
   } catch (e) {
     console.error(`audio worker (${from}):`, e);
   }
