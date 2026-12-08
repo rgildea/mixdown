@@ -139,6 +139,11 @@ There are no other studio or client pages: the old `/songs/*` and `/listen/*` ad
   `client_delivery()` through RLS); anyone else gets the generic landing. Each Download fetches `/api/deliveries/items/:id/download`, which calls `download_delivery_item()` (live grant, active,
   free or paid; writes a `delivery_downloads` row) and only then signs the original's URL. The player's Download of a version
   the active delivery lists goes the same way (`delivery_item_for_version()`).
+- **Delivery log (#360):** the studio's Delivery page reads `delivery_downloads` (members only, RLS) and lists the
+  client's downloads of the active delivery by file in the Released panel, with Every download one per line
+  (`delivery/delivery-log.tsx`, rules in `delivery-log-rules.ts`); the studio's own downloads (members checking a file)
+  are left out. Earlier deliveries (withdrawn or replaced) sit under the delivery or the release form, each with its
+  downloads. A row means a link was signed, not that the download finished.
 - **Marking a delivery paid (#94, ADR 0025):** on a Require payment delivery the delivery page shows "Waiting for
   payment" with Mark as paid (`delivery/delivery-payment.tsx` → `markDeliveryPaid` in `app/delivery-actions.ts` →
   `mark_delivery_paid()`, which sets `deliveries.paid_at` and logs a `delivery_payments` row); Mark as unpaid… locks

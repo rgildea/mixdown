@@ -1,0 +1,275 @@
+import type { ReactNode } from "react";
+import { FileIcon } from "@/components/file-icon";
+import { LocalDate } from "@/components/local-date";
+import { formatSize } from "@/lib/delivery-file-rules";
+import {
+  deliveryEnd,
+  downloaderName,
+  downloadsByFile,
+  downloadsSummary,
+  newestFirst,
+  timesNote,
+  type LogDelivery,
+  type LoggedDownload,
+} from "@/lib/delivery-log-rules";
+import { trackNumber } from "@/lib/project-rules";
+
+// The studio's delivery log (#360, mockup A approved by RG; docs/specs/360-delivery-log/). Server-rendered: the
+// disclosures are native <details>, so no client code. The rows are the client's downloads only (the page filters out
+// the studio's own).
+
+/** A delivered item as the log shows it. */
+export type LogFile = { id: string; position: number; kind: string; track_title: string | null; file_name: string };
+
+const NOTE = "A download means Mixdown handed out a link to the file; it can't tell whether the download finished.";
+const GUESTS = "Guest names are typed by the client and not verified.";
+/** How many single downloads Every download shows before Show more. */
+const FIRST = 20;
+
+function Chevron() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="12"
+      height="12"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="text-subtle transition-transform group-open:rotate-90"
+    >
+      <path d="M6 4l4 4-4 4" />
+    </svg>
+  );
+}
+
+function Disclosure({ label, children, testId }: { label: ReactNode; children: ReactNode; testId?: string }) {
+  return (
+    <details className="group" data-testid={testId}>
+      <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 text-sm text-muted hover:text-foreground [&::-webkit-details-marker]:hidden">
+        {label}
+        <Chevron />
+      </summary>
+      {children}
+    </details>
+  );
+}
+
+function Who({ names }: { names: string[] }) {
+  return names.map((n, i) => (
+    <span key={i}>
+      {i > 0 && ", "}
+      <span className="font-medium text-foreground">{n}</span>
+      <span className="ml-1 text-xs text-faint">guest</span>
+    </span>
+  ));
+}
+
+/** The file's name cell: a track's title over its file name, or an extra file's name with the file mark. */
+function FileName({ file, number }: { file: LogFile; number: string | null }) {
+  return (
+    <>
+      <span className="w-6 shrink-0 font-mono text-sm text-subtle">{number ?? <FileIcon />}</span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        {file.kind === "version" ? (
+          <>
+            <span className="text-sm font-medium">{file.track_title}</span>
+            <span className="truncate font-mono text-xs text-subtle">{file.file_name}</span>
+          </>
+        ) : (
+          <span className="truncate font-mono text-sm" title={file.file_name}>
+            {file.file_name}
+          </span>
+        )}
+      </span>
+    </>
+  );
+}
+
+/** One line per delivered file (who took it and when, or Not downloaded yet), then Every download behind a disclosure. */
+function ByFile({ files, rows, bleed = false }: { files: readonly LogFile[]; rows: readonly LoggedDownload[]; bleed?: boolean }) {
+  const sorted = [...files].sort((a, b) => a.position - b.position);
+  const lines = new Map(downloadsByFile(sorted, rows).map((l) => [l.itemId, l]));
+  let track = 0;
+  return (
+    <ol aria-label="Downloads by file" className={bleed ? "-mx-5 flex flex-col max-sm:-mx-4" : "flex flex-col"}>
+      {sorted.map((f) => {
+        const l = lines.get(f.id)!;
+        const times = timesNote(l);
+        return (
+          <li
+            key={f.id}
+            data-testid="download-file"
+            className={`flex items-baseline gap-x-4 gap-y-1 border-t border-line py-2.5 max-sm:flex-wrap ${bleed ? "px-5 max-sm:px-4" : ""}`}
+          >
+            <FileName file={f} number={f.kind === "version" ? trackNumber(track++) : null} />
+            <span className="shrink-0 text-right text-sm text-muted max-sm:basis-full max-sm:pl-10 max-sm:text-left">
+              {l.latest ? (
+                <>
+                  <Who names={l.names} /> · <LocalDate iso={l.latest} format="dayTime" />
+                  {times && ` · ${times}`}
+                </>
+              ) : (
+                <span className="text-faint">Not downloaded yet</span>
+              )}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function OneByOne({ files, rows }: { files: readonly LogFile[]; rows: readonly LoggedDownload[] }) {
+  const name = new Map(files.map((f) => [f.id, f.file_name]));
+  const all = newestFirst(rows);
+  const line = (r: LoggedDownload, i: number) => (
+    <li key={i} data-testid="download-row" className="flex items-baseline gap-4 border-t border-line py-2 text-sm max-sm:flex-wrap max-sm:gap-x-3">
+      <span className="w-28 shrink-0 font-mono text-xs text-subtle">
+        <LocalDate iso={r.downloaded_at} format="dayTime" />
+      </span>
+      <span className="min-w-0 flex-1 truncate font-mono text-xs">{name.get(r.item_id)}</span>
+      <span className="shrink-0 text-muted">
+        <Who names={[downloaderName(r.display_name)]} />
+      </span>
+    </li>
+  );
+  return (
+    <div className="mt-1 flex flex-col">
+      <ol aria-label="Every download" className="flex flex-col">
+        {all.slice(0, FIRST).map(line)}
+      </ol>
+      {all.length > FIRST && (
+        <Disclosure label={`Show ${all.length - FIRST} more`}>
+          <ol className="flex flex-col">{all.slice(FIRST).map((r, i) => line(r, i + FIRST))}</ol>
+        </Disclosure>
+      )}
+    </div>
+  );
+}
+
+/** The Released panel's Downloads (mockup A): the summary, a line per file, and Every download. */
+export function Downloads({ files, rows }: { files: readonly LogFile[]; rows: readonly LoggedDownload[] }) {
+  const summary = downloadsSummary(downloadsByFile(files, rows));
+  return (
+    <div className="flex flex-col gap-3 border-t border-line pt-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <h3 className="text-sm font-medium">
+          Downloads{" "}
+          <span className="ml-1.5 text-xs font-normal text-subtle" data-testid="downloads">
+            {summary}
+          </span>
+        </h3>
+      </div>
+      {rows.length > 0 && (
+        <>
+          <ByFile files={files} rows={rows} bleed />
+          <Disclosure label="Every download" testId="every-download">
+            <OneByOne files={files} rows={rows} />
+          </Disclosure>
+          <p className="text-xs text-subtle">
+            {NOTE} {GUESTS}
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** An earlier delivery as the list needs it. */
+export type EarlierDelivery = LogDelivery & {
+  payment: string;
+  released_by: string;
+  paid_at: string | null;
+  paid_marked_by: string | null;
+  withdrawn_by: string | null;
+  files: LogFile[];
+  sizeBytes: number;
+};
+
+/**
+ * Earlier deliveries (#360): every delivery of the project but the active one, newest first, with what ended it and its
+ * downloads by file behind the count. `who` names a member ("you" / "another member").
+ */
+export function EarlierDeliveries({
+  deliveries,
+  all,
+  rows,
+  who,
+}: {
+  deliveries: readonly EarlierDelivery[];
+  all: readonly LogDelivery[];
+  rows: readonly LoggedDownload[];
+  who: (userId: string | null) => string;
+}) {
+  if (deliveries.length === 0) return null;
+  return (
+    <section aria-label="Earlier deliveries" className="flex flex-col gap-3 rounded-card border border-line bg-surface p-5 max-sm:p-4">
+      <h2 className="text-heading font-semibold">Earlier deliveries</h2>
+      <ol className="-mx-5 flex flex-col max-sm:-mx-4">
+        {deliveries.map((d) => {
+          const mine = rows.filter((r) => r.delivery_id === d.id);
+          const tracks = d.files.filter((f) => f.kind === "version").length;
+          const extras = d.files.length - tracks;
+          const end = deliveryEnd(d, all);
+          const after = [
+            d.paid_at && (
+              <span key="paid">
+                Marked paid <LocalDate iso={d.paid_at} format="dayTime" /> by {who(d.paid_marked_by)}
+              </span>
+            ),
+            end?.kind === "withdrawn" && (
+              <span key="end">
+                Withdrawn <LocalDate iso={end.at} format="dayTime" /> by {who(d.withdrawn_by)}
+              </span>
+            ),
+            end?.kind === "replaced" && (
+              <span key="end">Replaced by Release again{end.at && <> on <LocalDate iso={end.at} format="dayTime" /></>}</span>
+            ),
+          ].filter(Boolean);
+          return (
+            <li key={d.id} data-testid="earlier-delivery" className="flex flex-col gap-1 border-t border-line px-5 py-3 max-sm:px-4">
+              <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                <span className="w-28 shrink-0 font-mono text-xs text-subtle">
+                  <LocalDate iso={d.released_at} format="dayTime" />
+                </span>
+                <span className="min-w-0 flex-1 text-sm">
+                  <span className="font-medium">Released by {who(d.released_by)}</span>
+                  <span className="text-xs text-subtle">
+                    {" "}
+                    · {d.payment === "free" ? "Free download" : "Require payment"} · {tracks} {tracks === 1 ? "track" : "tracks"}
+                    {extras > 0 && ` and ${extras} extra ${extras === 1 ? "file" : "files"}`}, {formatSize(d.sizeBytes)}
+                  </span>
+                </span>
+              </p>
+              {after.length > 0 && (
+                <p className="text-xs text-subtle sm:pl-32">
+                  {after.map((a, i) => (
+                    <span key={i}>
+                      {i > 0 && " · "}
+                      {a}
+                    </span>
+                  ))}
+                </p>
+              )}
+              <div className="sm:pl-32">
+                {mine.length === 0 ? (
+                  <p className="text-sm text-faint">No downloads</p>
+                ) : (
+                  <Disclosure label={`${mine.length} ${mine.length === 1 ? "download" : "downloads"}`}>
+                    <ByFile files={d.files} rows={mine} />
+                  </Disclosure>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="text-xs text-subtle">
+        {NOTE} {GUESTS} Your studio&apos;s own downloads aren&apos;t listed.
+      </p>
+    </section>
+  );
+}

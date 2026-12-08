@@ -100,18 +100,25 @@ test("mark a delivery render, release, see it delivered, withdraw", async ({ pag
   await expect(released).toContainText("The files are on J.M.'s review link now. Nobody asked for emails, so tell J.M. yourself.");
   await expect(released.getByRole("textbox", { name: "Review link" })).toHaveValue(new RegExp(`/s/${token}$`));
   await expect(released.getByRole("button", { name: "Copy link" })).toBeVisible();
-  // Downloads counts the client's, not the studio's own (members can download to check a file).
-  const log = (who: string) =>
+  // Downloads (#360) lists the client's, not the studio's own (members can download to check a file).
+  const log = (who: string, name = "null") =>
     adminSql(`
-      insert into public.delivery_downloads (delivery_id, item_id, project_id, user_id)
-      select d.id, i.id, d.project_id, ${who} from public.deliveries d join public.delivery_items i on i.delivery_id = d.id
+      insert into public.delivery_downloads (delivery_id, item_id, project_id, user_id, display_name)
+      select d.id, i.id, d.project_id, ${who}, ${name} from public.deliveries d join public.delivery_items i on i.delivery_id = d.id
       where d.project_id = '${projectId}' and d.withdrawn_at is null and d.replaced_by is null and i.position = 1;`);
   log(`(select created_by from public.projects where id = '${projectId}')`);
   await page.reload();
   await expect(released.getByTestId("downloads")).toHaveText("No downloads yet");
-  log(`(select id from auth.users where email = '${DEV2}')`);
+  log(`(select id from auth.users where email = '${DEV2}')`, "'J.M.'");
   await page.reload();
-  await expect(released.getByTestId("downloads")).toHaveText("1 download");
+  await expect(released.getByTestId("downloads")).toHaveText("1 of 2 files taken · 1 download");
+  // One line per file: who took it and when, or not yet; Every download lists them one by one.
+  const files = released.getByTestId("download-file");
+  await expect(files.nth(0)).toContainText(/J\.M\.guest · \S/);
+  await expect(files.nth(1)).toContainText("Not downloaded yet");
+  await released.getByText("Every download").click();
+  await expect(released.getByTestId("download-row")).toHaveCount(1);
+  await expect(released.getByTestId("download-row")).toContainText("J.M.guest");
 
   // The project page says so once: ● Delivered in the header (no meta tag), and each track's delivered version.
   await page.getByRole("link", { name: "Done" }).click();
@@ -128,8 +135,15 @@ test("mark a delivery render, release, see it delivered, withdraw", async ({ pag
   expect(adminSql(`select count(*) from public.deliveries where project_id = '${projectId}' and withdrawn_at is not null`)).toBe("1");
   // It says it happened (#584), not a blank form.
   await expect(page.getByTestId("withdrawn-delivery")).toHaveText(
-    /^Withdrawn .+ by you\. J\.M\. can't download the files any more\. Release again below when you're ready\.$/,
+    /^Withdrawn .+ by you\. J\.M\. can't download the files any more; 1 download happened before that\. Release again below when you're ready\.$/,
   );
+  // The withdrawn delivery is now an earlier one, with its download (#360).
+  const earlier = page.getByRole("region", { name: "Earlier deliveries" }).getByTestId("earlier-delivery");
+  await expect(earlier).toHaveCount(1);
+  await expect(earlier).toContainText("Released by you · Free download · 2 tracks");
+  await expect(earlier).toContainText(/Withdrawn .+ by you/);
+  await earlier.getByText("1 download").click();
+  await expect(earlier.getByTestId("download-file").nth(0)).toContainText("J.M.guest");
 });
 
 test("tamper: another studio can't release a project's files through the Server Action", async ({ page, browser }) => {
