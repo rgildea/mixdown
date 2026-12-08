@@ -5,7 +5,7 @@ import { Button, ErrorText, cx } from "@/components/ui";
 import { DropFeedback, filesLabel, useFileDrop } from "@/components/file-drop";
 import { barClass, isBusy } from "@/components/version-upload";
 import { RETRY_DELAYS_MS } from "@/lib/upload-retry-rules";
-import { capLine, formatSize } from "@/lib/delivery-file-rules";
+import { capLine, extraFileRows, formatSize } from "@/lib/delivery-file-rules";
 import { shortHash } from "@/lib/review-rules";
 import { removeDeliveryFile } from "@/app/delivery-file-actions";
 import { useUploadQueue, type DeliveryFileUpload } from "@/app/projects/track-uploads";
@@ -26,7 +26,8 @@ export function useExtrasUploading(projectId: string): boolean {
 // file: uploading (bar, bytes, time left, Cancel), retrying (#21), failed (Try again, Dismiss), refused before it started
 // (over 2 GB or 20 GB: the error names the file and the cap, Dismiss), and done (size, SHA-256, Remove). Uploads run
 // in the app-wide queue, so they carry on if the engineer goes back to the project. Remove on a file the active
-// delivery lists leaves it out of the next release and keeps it for that delivery (remove_delivery_file).
+// delivery lists leaves it out of the next release and keeps it for that delivery (remove_delivery_file). Rows keep the
+// order the files were added in, while they go up and after (#584): the stored list is in the order each one finished.
 export function ExtraFiles({ projectId, listed, disabled }: { projectId: string; listed: ListedFile[]; disabled: boolean }) {
   const queue = useUploadQueue();
   const uploads = queue.deliveryFiles(projectId);
@@ -38,10 +39,19 @@ export function ExtraFiles({ projectId, listed, disabled }: { projectId: string;
 
   // The header's total: the stored list plus what is going up (each replacing a stored file of its name), and how much
   // of it is still to send.
-  const going = uploads.filter((u) => u.phase.name === "idle" || isBusy(u.phase));
+  const isGoing = (u: DeliveryFileUpload) => u.phase.name === "idle" || isBusy(u.phase);
+  const going = uploads.filter(isGoing);
   const goingNames = new Set(going.map((u) => u.name));
   const listedBytes = listed.filter((f) => !goingNames.has(f.name)).reduce((n, f) => n + f.size, 0) + going.reduce((n, u) => n + u.size, 0);
   const left = going.reduce((n, u) => n + u.size - (u.phase.name === "uploading" ? u.phase.loaded : u.phase.name === "finishing" ? u.size : 0), 0);
+
+  // Each name added this visit, in the order first added, with its last upload state and the list as it was then: an
+  // upload that ends leaves the queue before the refreshed list has its row, so it shows "Finishing…" until that lands.
+  const [added, setAdded] = useState<Added[]>([]);
+  const next = noteAdded(added, uploads, listed);
+  if (next !== added) setAdded(next);
+  const finishing = new Set(added.filter((a) => a.last.phase.name === "finishing" && a.listed === listed).map((a) => a.name));
+  const rows = extraFileRows(listed, uploads, added, isGoing, finishing);
 
   return (
     <section aria-labelledby={`${inputId}-h`} className="flex flex-col gap-3 border-t border-line px-5 py-5" data-testid="extra-files">
@@ -80,20 +90,32 @@ export function ExtraFiles({ projectId, listed, disabled }: { projectId: string;
           }}
         />
       </div>
-      {(uploads.length > 0 || listed.length > 0) && (
+      {rows.length > 0 && (
         <ul className="flex flex-col" aria-label="Extra files">
-          {uploads.map((u) => (
-            <UploadRow key={u.id} upload={u} />
-          ))}
-          {listed
-            .filter((f) => !goingNames.has(f.name))
-            .map((f) => (
-              <ListedRow key={f.id} file={f} disabled={disabled} />
-            ))}
+          {rows.map((r) =>
+            r.kind === "listed" ? (
+              <ListedRow key={r.file.id} file={r.file} disabled={disabled} />
+            ) : (
+              <UploadRow key={r.upload.id} upload={r.upload} finished={r.kind === "finishing"} />
+            ),
+          )}
         </ul>
       )}
     </section>
   );
+}
+
+type Added = { name: string; last: DeliveryFileUpload; listed: readonly ListedFile[] };
+
+/** `added` with any new name appended and each name's latest upload state; the same array when nothing changed. */
+function noteAdded(added: Added[], uploads: readonly DeliveryFileUpload[], listed: readonly ListedFile[]): Added[] {
+  let out = added;
+  for (const u of uploads) {
+    const i = out.findIndex((a) => a.name === u.name);
+    if (i === -1) out = [...out, { name: u.name, last: u, listed }];
+    else if (out[i].last.id !== u.id || out[i].last.phase.name !== u.phase.name) out = out.map((a, j) => (j === i ? { name: u.name, last: u, listed } : a));
+  }
+  return out;
 }
 
 function Row({ name, action, children }: { name: string; action: ReactNode; children: ReactNode }) {
@@ -115,9 +137,10 @@ function Row({ name, action, children }: { name: string; action: ReactNode; chil
   );
 }
 
-function UploadRow({ upload: u }: { upload: DeliveryFileUpload }) {
+/** A file going up, waiting or failed; `finished`: its upload ended and the page is fetching the stored row. */
+function UploadRow({ upload: u, finished = false }: { upload: DeliveryFileUpload; finished?: boolean }) {
   const queue = useUploadQueue();
-  const p = u.phase;
+  const p = finished ? ({ name: "finishing" } as const) : u.phase;
   if (p.name === "error") {
     return (
       <Row
@@ -159,7 +182,7 @@ function UploadRow({ upload: u }: { upload: DeliveryFileUpload }) {
     line = `Uploading… ${formatSize(loaded)} of ${formatSize(u.size)} (${pct}%).${eta ? ` ${eta}` : ""}`;
   }
   return (
-    <Row name={u.name} action={cancel}>
+    <Row name={u.name} action={finished ? null : cancel}>
       <progress aria-label={`${u.name} upload progress`} value={loaded} max={u.size} className={barClass} />
       <p className="text-sm text-muted">{line}</p>
     </Row>

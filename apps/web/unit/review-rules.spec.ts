@@ -23,6 +23,7 @@ import {
   reviewNoteError,
   reviewSummary,
   trackStatus,
+  showsReviewNotes,
   actionLabel,
   groupRecord,
   recordSummary,
@@ -449,4 +450,14 @@ test("reviewDecided: the tracks and what the review decided", () => {
   expect(reviewDecided({ approved: 0, changes: 2 })).toBe("2 tracks: 2 changes requested");
   expect(reviewDecided({ approved: 1, changes: 0 })).toBe("Approved");
   expect(reviewDecided({ approved: 0, changes: 1 })).toBe("Changes requested");
+});
+
+test("showsReviewNotes: only once a review has a note (#584)", () => {
+  expect(showsReviewNotes([], 0)).toBe(false);
+  expect(showsReviewNotes([{ note: null }], 1)).toBe(false);
+  expect(showsReviewNotes([{ note: null }, { note: "  " }], 2)).toBe(false);
+  // The latest has none, an earlier one has: the block shows ("No note", then Earlier reviews).
+  expect(showsReviewNotes([{ note: null }, { note: "Finals by Friday?" }], 2)).toBe(true);
+  // More reviews than shown: one of them may have a note.
+  expect(showsReviewNotes([{ note: null }], 51)).toBe(true);
 });

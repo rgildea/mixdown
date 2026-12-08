@@ -24,15 +24,13 @@ import { ShareButton } from "./share-panel";
 import { isClientAccess } from "@/lib/access-rules";
 import { siteUrl } from "@/lib/site-url";
 import { getReviewStatus } from "@/lib/reviews";
-import { approvedCount, startAt, trackStatus, withdrawnLine } from "@/lib/review-rules";
+import { approvedCount, showsReviewNotes, startAt, trackStatus, withdrawnLine } from "@/lib/review-rules";
 import { ReviewNotes, type ReviewNote } from "./review-notes";
 import { DeliveredStatus, StatusCell, WithdrawnLine } from "@/components/review-status";
-import { newerThanDelivered, renderQuestion } from "@/lib/delivery-rules";
+import { deliveredOnly, newerThanDelivered, renderQuestion } from "@/lib/delivery-rules";
 import { NewerThanDelivered, RenderQuestion } from "./delivery-notices";
 import { PreviewNotice, PreviewRefresh } from "./preview-notice";
 import { isPreviewState, refreshEveryMs, type PreviewState } from "@/lib/audio-job-rules";
-import { LocalDate } from "@/components/local-date";
-import { Tag } from "@/components/ui";
 import { ChangeRequests } from "@/components/change-requests";
 import { DropNotices, NewTracksSlot, ProjectDrop } from "./project-drop";
 import { CommentCountProvider, CommentsLink } from "@/components/comments-link";
@@ -116,7 +114,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     // The active delivery (#103): what each track delivered, for its status and the header's ● Delivered.
     supabase
       .from("deliveries")
-      .select("id, released_at, payment, paid_at, delivery_items (track_id, version_number, approved_version_number)")
+      .select("id, payment, paid_at, delivery_items (track_id, version_number, approved_version_number)")
       .eq("project_id", project.id)
       .is("withdrawn_at", null)
       .is("replaced_by", null)
@@ -179,11 +177,12 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const hasApproval = statusRows.some((r) => r.approved_version_number !== null);
   const playableCount = tracks.filter((t) => t.versions.length > 0).length;
   const approved = approvedCount(tracks.map((t) => statusOf.get(t.id) ?? trackStatus(undefined)));
-  // A track's status cell: what it delivered, when the active delivery lists it (#103), else its review status.
-  const statusCell = (t: (typeof tracks)[number]) => {
+  // A track's status cell: what it delivered, when the active delivery lists it (#103), else its review status. A single's
+  // plain "Delivered vN" goes: the header's ● Delivered says it (#584); "for approved vM" or a newer mix in review stays.
+  const statusCell = (t: (typeof tracks)[number], single = false) => {
     const status = statusOf.get(t.id) ?? trackStatus(undefined);
     const item = deliveredOf.get(t.id);
-    if (item) return <DeliveredStatus item={item} status={status} />;
+    if (item) return single && deliveredOnly(item, status) ? null : <DeliveredStatus item={item} status={status} />;
     return status.kind === "none" ? null : <StatusCell status={status} />;
   };
   // The delivery lines under a track (#103): "Deliver v3 instead of v2?" after an upload, or "v3 is newer than delivered v2".
@@ -252,6 +251,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       changes: titles("request_changes"),
     };
   });
+  // The client's overall notes (#290), once a review has one (#584).
+  const notesShown = showsReviewNotes(reviews, submitted.count ?? reviews.length);
   const actionsFor = (t: (typeof tracks)[number]): Omit<TrackActionsProps, "projectId" | "trackId" | "title"> => ({
     nextVersion: t.next_version_number,
     versionCount: t.versions.length,
@@ -277,7 +278,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     <StudioSheet
       projectId={project.id}
       selected={open}
-      footer={reviews.length > 0 ? <ReviewNotes reviews={reviews} total={submitted.count ?? reviews.length} /> : null}
+      footer={notesShown ? <ReviewNotes reviews={reviews} total={submitted.count ?? reviews.length} /> : null}
       tracks={tracks.map((t) => {
         const cur = currentVersion(t.versions, t.current_version_id);
         const requests = requestsOf.get(t.id) ?? [];
@@ -305,7 +306,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     />
   ) : null;
   // A single has no sheet: its status and change requests go above the player, its actions into the player (mockup A).
-  const singleStatus = !album && track ? statusCell(track) : null;
+  const singleStatus = !album && track ? statusCell(track, true) : null;
   const singleNotice = !album && track ? trackNotice(track) : null;
   const singleRequests = !album && track ? (requestsOf.get(track.id) ?? []) : [];
   // A single whose title is the project's shows it once (#466).
@@ -335,15 +336,6 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                 <p className="text-sm text-subtle">
                   <span>{[project.artist, trackCount(tracks.length)].filter(Boolean).join(" · ")}</span>
                   {approved && <span className="text-foreground"> · {approved}</span>}
-                  {delivery && (
-                    <span className="ml-2 align-middle" data-testid="delivered-tag">
-                      <Tag tone={awaitingPayment ? "accent" : "success"}>
-                        Delivered&nbsp;
-                        <LocalDate iso={delivery.released_at} format="day" />
-                        {awaitingPayment && <>&nbsp;· waiting for payment</>}
-                      </Tag>
-                    </span>
-                  )}
                   {singleTitled && singleStatus && (
                     <span className="ml-2 inline-flex flex-wrap items-center gap-1.5 align-middle" data-testid="track-status">
                       {singleStatus}
@@ -440,13 +432,11 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                 ) : (
                   <span className="flex flex-col items-end gap-1">
                     {singleStatus && (
-                      <>
-                        <span className="flex flex-wrap items-center gap-1.5" data-testid="track-status">
-                          {singleStatus}
-                        </span>
-                        {withdrawnOf(track)}
-                      </>
+                      <span className="flex flex-wrap items-center gap-1.5" data-testid="track-status">
+                        {singleStatus}
+                      </span>
                     )}
+                    {withdrawnOf(track)}
                     {commentsLink && <CommentsLink className="text-sm text-subtle" />}
                   </span>
                 )}
@@ -455,7 +445,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             {/* A single has no sheet: its delivery line (#103) sits above the player. */}
             {singleNotice}
             {/* A single has no sheet: its change requests and the review notes share one block above the player (#290, mockup C). */}
-            {track && !album && (singleRequests.length > 0 || reviews.length > 0) && (
+            {track && !album && (singleRequests.length > 0 || notesShown) && (
               <div className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4">
                 {singleRequests.length > 0 && (
                   <ChangeRequests
@@ -466,8 +456,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                     open={openOf.get(track.id) ?? 0}
                   />
                 )}
-                {singleRequests.length > 0 && reviews.length > 0 && <hr className="border-line" />}
-                <ReviewNotes reviews={reviews} total={submitted.count ?? reviews.length} />
+                {singleRequests.length > 0 && notesShown && <hr className="border-line" />}
+                {notesShown && <ReviewNotes reviews={reviews} total={submitted.count ?? reviews.length} />}
               </div>
             )}
 

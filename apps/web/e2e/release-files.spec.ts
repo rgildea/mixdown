@@ -4,7 +4,8 @@ import { adminAddTrack, adminAddVersion, adminCreateTrack, adminSql, captureActi
 import { DEV, DEV2 } from "./users";
 
 // Release files (#103, ADR 0025, mockup B): mark a delivery render, release one version per track with an explicit
-// payment choice, see it delivered on the project page, then withdraw. The database's refusals (deletes while active,
+// payment choice, see what to do next (#584: the Released panel), see it delivered on the project page (said once in the
+// header), then withdraw, which leaves a line on the release form. The database's refusals (deletes while active,
 // who may release) are pgTAP's; here, one tamper test that another studio can't release through the Server Action.
 
 const sheet = (page: Page) => page.getByRole("table", { name: "Tracks" });
@@ -80,10 +81,30 @@ test("mark a delivery render, release, see it delivered, withdraw", async ({ pag
   await expect(delivery.getByRole("listitem").nth(0)).toContainText("stands for approved v1");
   await expect(delivery.getByRole("listitem").nth(1)).toContainText("not approved");
 
-  // The project page says so: ● Delivered in the header, and each track's delivered version.
+  // Released to the client (#584): tell them yourself, and the project has no live link yet, so Share makes one.
+  const released = page.getByRole("region", { name: "Released" });
+  await expect(released.getByRole("heading", { name: "Released" })).toBeVisible();
+  await expect(released).toContainText("Your client can't reach the files yet: the project has no live review link.");
+  await expect(released.getByRole("link", { name: "Share…" })).toHaveAttribute("href", `/projects/${projectId}?share`);
+  await expect(released.getByTestId("downloads")).toHaveText("No downloads yet");
+  // With the client's name and a live link: the link to copy.
+  const token = `e2e584_${Date.now()}_${"x".repeat(20)}`;
+  adminSql(`
+    insert into public.project_studio_notes (project_id, workspace_id, client_name)
+    select id, workspace_id, 'J.M.' from public.projects where id = '${projectId}'
+    on conflict (project_id) do update set client_name = excluded.client_name;
+    insert into public.share_links (project_id, token, created_by)
+    select id, '${token}', created_by from public.projects where id = '${projectId}';`);
+  await page.reload();
+  await expect(released.getByRole("heading", { name: "Released to J.M." })).toBeVisible();
+  await expect(released).toContainText("The files are on J.M.'s review link now. Mixdown doesn't email anyone about it, so tell J.M. yourself.");
+  await expect(released.getByRole("textbox", { name: "Review link" })).toHaveValue(new RegExp(`/s/${token}$`));
+  await expect(released.getByRole("button", { name: "Copy link" })).toBeVisible();
+
+  // The project page says so once: ● Delivered in the header (no meta tag), and each track's delivered version.
   await page.getByRole("link", { name: "Done" }).click();
   await expect(page.getByRole("link", { name: "Delivered, open the delivery" })).toBeVisible();
-  await expect(page.getByTestId("delivered-tag")).toContainText("Delivered");
+  await expect(page.getByRole("heading", { level: 1 }).locator("xpath=..").getByText(/^Delivered/)).toHaveCount(0);
   await expect(row(page, a).getByTestId("track-status")).toContainText("Delivered v2for approved v1");
   await expect(row(page, b).getByTestId("track-status")).toContainText("Delivered v1");
 
@@ -93,6 +114,10 @@ test("mark a delivery render, release, see it delivered, withdraw", async ({ pag
   await page.getByRole("dialog", { name: /Withdraw the delivery/ }).getByRole("button", { name: "Withdraw delivery" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Release files" })).toBeVisible();
   expect(adminSql(`select count(*) from public.deliveries where project_id = '${projectId}' and withdrawn_at is not null`)).toBe("1");
+  // It says it happened (#584), not a blank form.
+  await expect(page.getByTestId("withdrawn-delivery")).toHaveText(
+    /^Withdrawn .+ by you\. J\.M\. can't download the files any more\. Release again below when you're ready\.$/,
+  );
 });
 
 test("tamper: another studio can't release a project's files through the Server Action", async ({ page, browser }) => {
