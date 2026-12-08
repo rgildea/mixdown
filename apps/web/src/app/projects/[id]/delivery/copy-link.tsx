@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button, ErrorText, Input } from "@/components/ui";
 
 /** The review link with Copy link, in the Released panel (#584): the studio's next step is sending it to the client. */
-export function CopyLink({ url }: { url: string }) {
+export function CopyLink({ url, primary = true }: { url: string; primary?: boolean }) {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,7 +28,7 @@ export function CopyLink({ url }: { url: string }) {
           onFocus={(e) => e.currentTarget.select()}
           className="min-w-0 font-mono text-sm sm:flex-1"
         />
-        <Button variant="primary" onClick={copy} className="max-sm:self-start">
+        <Button variant={primary ? "primary" : "secondary"} onClick={copy} className="max-sm:self-start">
           {copied ? "Copied" : "Copy link"}
         </Button>
       </div>

@@ -97,11 +97,18 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
   const forClient = [project.artist, clientName && `for ${clientName}`].filter(Boolean).join(" · ");
 
   if (delivery && again === undefined) {
-    // How many downloads so far: who took what is #360's list; until then, the count, so "No downloads yet" is true.
+    // How many downloads by the client so far: who took what is #360's list; until then, the count, so "No downloads
+    // yet" is true. Members can download too (to check a file) and are logged, so the studio's own don't count.
+    const { data: members, error: membersError } = await supabase
+      .from("workspace_members")
+      .select("user_id")
+      .eq("workspace_id", workspace.id);
+    if (membersError) throw membersError;
     const { count: downloads, error: downloadsError } = await supabase
       .from("delivery_downloads")
       .select("id", { count: "exact", head: true })
-      .eq("delivery_id", delivery.id);
+      .eq("delivery_id", delivery.id)
+      .not("user_id", "in", `(${members.map((m) => m.user_id).join(",")})`);
     if (downloadsError) throw downloadsError;
     const all = [...delivery.delivery_items].sort((a, b) => a.position - b.position);
     const total = all.reduce((n, i) => n + i.size_bytes, 0);
@@ -281,7 +288,7 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
 /**
  * Released to J.M. (#584, #541 frame): where the files are and what the studio does next. Until the files-ready email
  * (#456), Mixdown tells nobody, so it says to tell the client, with the link and Copy link; without a live link, Share
- * makes one. Downloads counts them; the list of who took what is #360's.
+ * makes one. Downloads counts the client's; the list of who took what is #360's.
  */
 function ReleasedPanel({
   projectId,
@@ -311,7 +318,8 @@ function ReleasedPanel({
               ? `The files are on ${client.possessive} review link, locked until you mark the delivery paid. Mixdown doesn't email anyone about it, so tell ${client.name} yourself.`
               : `The files are on ${client.possessive} review link now. Mixdown doesn't email anyone about it, so tell ${client.name} yourself.`}
           </p>
-          <CopyLink url={url} />
+          {/* Mark as paid is the view's one primary while it's locked (#94). */}
+          <CopyLink url={url} primary={!locked} />
         </>
       ) : (
         <div className="flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-start">

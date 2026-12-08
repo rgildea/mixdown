@@ -100,6 +100,18 @@ test("mark a delivery render, release, see it delivered, withdraw", async ({ pag
   await expect(released).toContainText("The files are on J.M.'s review link now. Mixdown doesn't email anyone about it, so tell J.M. yourself.");
   await expect(released.getByRole("textbox", { name: "Review link" })).toHaveValue(new RegExp(`/s/${token}$`));
   await expect(released.getByRole("button", { name: "Copy link" })).toBeVisible();
+  // Downloads counts the client's, not the studio's own (members can download to check a file).
+  const log = (who: string) =>
+    adminSql(`
+      insert into public.delivery_downloads (delivery_id, item_id, project_id, user_id)
+      select d.id, i.id, d.project_id, ${who} from public.deliveries d join public.delivery_items i on i.delivery_id = d.id
+      where d.project_id = '${projectId}' and d.withdrawn_at is null and d.replaced_by is null and i.position = 1;`);
+  log(`(select created_by from public.projects where id = '${projectId}')`);
+  await page.reload();
+  await expect(released.getByTestId("downloads")).toHaveText("No downloads yet");
+  log(`(select id from auth.users where email = '${DEV2}')`);
+  await page.reload();
+  await expect(released.getByTestId("downloads")).toHaveText("1 download");
 
   // The project page says so once: ● Delivered in the header (no meta tag), and each track's delivered version.
   await page.getByRole("link", { name: "Done" }).click();
