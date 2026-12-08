@@ -14,7 +14,7 @@ import {
 } from "@/lib/delivery-log-rules";
 import { trackNumber } from "@/lib/project-rules";
 
-// The studio's delivery log (#360, mockup A approved by RG; docs/specs/360-delivery-log/). Server-rendered: the
+// The studio's delivery log (#360, mockup A; docs/specs/360-delivery-log/). Server-rendered: the
 // disclosures are native <details>, so no client code. The rows are the client's downloads only (the page filters out
 // the studio's own).
 

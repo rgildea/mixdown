@@ -1,4 +1,4 @@
-// The studio's delivery log (#360, mockup A approved by RG): who downloaded which delivered file when, and the project's
+// The studio's delivery log (#360, mockup A): who downloaded which delivered file when, and the project's
 // earlier deliveries. Rows come from delivery_downloads (written by download_delivery_item when it approves a signed
 // link, ADR 0025), so a row means "a link was handed out", not "the download finished". Pure, so the browser-free
 // rules get unit tests (unit/delivery-log-rules.spec.ts).
