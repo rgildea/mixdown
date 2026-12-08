@@ -25,10 +25,10 @@ day, which reads as a quota nag while there's no plan to upgrade to.
 | --- | --- |
 | `A1-profile-storage` | Storage card on Profile under Studio name: used, of 20 GB, left (mono), a thin amber meter, what counts. |
 | `A2-profile-almost-full` | At 90% or more: an amber "Almost full" tag. |
-| `A3-profile-full-freeing` | Full: a "Full" tag. Deletes the worker hasn't cleared yet are named ("still being cleared, frees up in a few minutes"), so a studio that just deleted doesn't think it failed. |
+| `A3-profile-full-freeing` | Full: a red "Full" tag. Deletes the worker hasn't cleared yet are named ("still being cleared, frees up in a few minutes"), so a studio that just deleted doesn't think it failed. |
 | `A4-projects-almost-full` | At 90% or more, one amber note under the Projects heading, linking to the Storage card. Gone below 90%. |
 | `B1-projects-always` | Option B: the usage line and meter under the Projects heading, always. |
 | `refusal-desktop`, `refusal-phone` | Built, not a mockup: the refusal where upload errors already show (both options), here with the limit lowered for the shot. |
 
 Rules both options keep: only the studio's members see usage (clients never); the numbers come from
-`workspace_storage`, the same sum the refusal uses; the meter is amber (the design system's one accent), with no red.
+`workspace_storage`, the same sum the refusal uses; the meter is amber (the design system's one accent); only the "Full" tag is red.
