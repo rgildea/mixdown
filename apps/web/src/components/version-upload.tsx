@@ -205,6 +205,10 @@ export function createVersionUploader({
       );
       if (!target.ok) return fail(target);
       signed = [target.key, ...(target.playback ? [target.playback.key] : [])];
+      if (!alive() || aborted) {
+        release(); // cancelled while the URL was being signed: free it now, and don't start the PUT
+        return false;
+      }
       if (made && !target.playback) return fail({ ok: false, error: "Couldn't start the upload. Try again.", retryable: true });
 
       const total = f.size + (made?.size ?? 0);

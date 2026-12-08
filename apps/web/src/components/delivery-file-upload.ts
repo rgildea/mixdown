@@ -65,7 +65,10 @@ export function createDeliveryFileUploader({
       const target = await callAction(() => createDeliveryFileUrl(base));
       if (!target.ok) return fail(target);
       signed = target.key;
-      if (!alive() || aborted) return false;
+      if (!alive() || aborted) {
+        release(); // cancelled while the URL was being signed: free it now
+        return false;
+      }
       key = target.key;
       let put: { url: string; contentType: string; checksum: string; ifNoneMatch: boolean } | null = { ...target, ifNoneMatch: false };
       let retry: number | undefined;

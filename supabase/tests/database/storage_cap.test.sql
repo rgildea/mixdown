@@ -4,7 +4,7 @@
 -- objects gone (raw-API deletes and cascades too), abandoned uploads checked twice, and a ledger only the worker clears.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(60);
+select plan(62);
 
 delete from vault.secrets where name in ('audio_worker_key', 'audio_work_url');
 select vault.create_secret('test-key', 'audio_worker_key');
@@ -148,6 +148,16 @@ select throws_ok($$ select pg_temp.add(2, pg_temp.vkey(2, 'cancelled'), 300) $$,
   'a finish after the cancel is refused');
 select throws_ok($$ select pg_temp.reserve(pg_temp.vkey(2, 'cancelled'), 300) $$, 'MX410', null,
   'and so is a re-sign');
+-- Cancel-then-PUT can't grow without bound: what's stored plus what was cancelled in the last 2 hours stays under
+-- twice the limit (100000 here).
+select pg_temp.reserve(pg_temp.vkey(2, 'r1'), 90000);
+select public.cancel_upload(array[pg_temp.vkey(2, 'r1')]);
+select pg_temp.reserve(pg_temp.vkey(2, 'r2'), 90000);
+select public.cancel_upload(array[pg_temp.vkey(2, 'r2')]);
+select throws_ok($$ select pg_temp.reserve(pg_temp.vkey(2, 'r3'), 90000) $$, 'MX507', null,
+  'reserving again after cancelling twice the limit''s worth is refused');
+select lives_ok($$ select pg_temp.reserve(pg_temp.vkey(2, 'r4'), 10000) $$, 'an upload that fits under both still goes');
+select public.cancel_upload(array[pg_temp.vkey(2, 'r4')]);
 reset role;
 select pg_temp.login_as('b2222222-2222-2222-2222-222222222222');
 select throws_ok($$ select public.cancel_upload(array[pg_temp.vkey(6, 'alice')]) $$, '22023', null,

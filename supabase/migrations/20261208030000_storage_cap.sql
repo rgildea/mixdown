@@ -36,13 +36,17 @@ create table private.storage_pending (
   since         timestamptz not null default now(),
   check_after   timestamptz not null,
   claimed_until timestamptz,
-  claim_id      uuid
+  claim_id      uuid,
+  -- A cancelled upload's reserved size, kept while its PUT URLs could still land (RG 2026-12-08): bounds cancel-then-PUT.
+  released_bytes bigint not null default 0 check (released_bytes >= 0)
 );
 create index storage_pending_workspace_idx on private.storage_pending (workspace_id);
 create index storage_pending_due_idx on private.storage_pending (check_after);
 revoke all on private.storage_pending from public, anon, authenticated;
 comment on table private.storage_pending is
   'Objects the database has let into storage and can''t yet see gone (ADR 0027): upload rows (reserved by reserve_storage, taken by the finish) and delete rows (written by the after-delete triggers). Counted against the workspace until the audio worker removes them. No grants; no foreign key to workspaces.';
+comment on column private.storage_pending.released_bytes is
+  'A cancelled upload''s reserved size while its row waits for the worker: reserve_storage keeps stored plus these under twice the limit, so cancel-then-PUT through a URL already signed can''t grow without bound. RG 2026-12-08, #573.';
 
 -- The workspace a server-issued key belongs to (its first segment), or null for any other key.
 create function private.key_workspace(p_key text)
@@ -94,6 +98,7 @@ declare
   need  bigint := 0;
   used  bigint;
   lim   bigint;
+  released bigint;
 begin
   if (select auth.uid()) is null or jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) = 0
      or jsonb_array_length(p_items) > 2 then
@@ -140,8 +145,11 @@ begin
 
   select w.storage_limit_bytes into lim from public.workspaces w where w.id = ws;
   used := private.storage_used(ws);
-  if used + need > lim then
-    room := greatest(lim - used, 0);
+  -- Uploads cancelled in the last 2 hours stopped counting, but a URL already signed could still land: together with
+  -- what's stored they may not pass twice the limit (RG 2026-12-08), so cancel-then-PUT can't grow without bound.
+  released := coalesce((select sum(s.released_bytes) from private.storage_pending s where s.workspace_id = ws), 0);
+  if used + need > lim or used + released + need > 2 * lim then
+    room := greatest(least(lim - used, 2 * lim - used - released), 0);
     raise exception 'Not enough room' using errcode = 'MX507', detail = room::text, hint = lim::text;
   end if;
 
@@ -155,7 +163,7 @@ $$;
 revoke all on function public.reserve_storage(jsonb) from public, anon, authenticated;
 grant execute on function public.reserve_storage(jsonb) to authenticated;
 comment on function public.reserve_storage(jsonb) is
-  'API (definer, members): reserves room for keys about to be signed (server formats in one of the caller''s workspaces): refuses MX507 past the workspace''s limit (detail = bytes left, hint = the limit), MX410 for a key already held, being deleted, or due to the worker; a reservation never shrinks; due for its abandoned check 2 hours after the last call. ADR 0027 point 3, #573. See docs/database.md.';
+  'API (definer, members): reserves room for keys about to be signed (server formats in one of the caller''s workspaces): refuses MX507 past the workspace''s limit, or past twice the limit counting uploads cancelled in the last 2 hours (detail = bytes left, hint = the limit), MX410 for a key already held, being deleted, or due to the worker; a reservation never shrinks; due for its abandoned check 2 hours after the last call. ADR 0027 point 3, #573. See docs/database.md.';
 
 -- Takes a key's live upload row at exactly its reserved size, in the finish's own transaction.
 create function private.take_reservation(p_key text, p_size bigint)
@@ -235,7 +243,8 @@ as $$
 declare n int;
 begin
   update private.storage_pending
-     set reason = 'delete', size_bytes = 0, check_after = now() + interval '2 hours', claimed_until = null, claim_id = null
+     set reason = 'delete', released_bytes = size_bytes, size_bytes = 0, check_after = now() + interval '2 hours',
+         claimed_until = null, claim_id = null
    where reason = 'upload' and starts_with(object_key, p_prefix)
      and (claimed_until is null or claimed_until <= now());
   get diagnostics n = row_count;
@@ -260,7 +269,8 @@ begin
       raise exception 'Invalid upload' using errcode = '22023';
     end if;
     update private.storage_pending
-       set reason = 'delete', size_bytes = 0, check_after = now() + interval '2 hours', claimed_until = null, claim_id = null
+       set reason = 'delete', released_bytes = size_bytes, size_bytes = 0, check_after = now() + interval '2 hours',
+           claimed_until = null, claim_id = null
      where object_key = k and reason = 'upload' and (claimed_until is null or claimed_until <= now());
   end loop;
 end;
