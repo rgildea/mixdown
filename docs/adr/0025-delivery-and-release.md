@@ -92,7 +92,9 @@ Details:
   (`versions.delivers_for_version_id`, `on delete set null`, marks a new version as the delivery render of an approved one: a re-render for
   crossfades or gapless albums, new tags, a conversion); a marked version is that track's default. The record shows the
   approved file and the delivered file, both by hash. Unapproved tracks warn, never block. A delivery render doesn't
-  become the current version: marking the current version gives "current" back to the version it stands for (#103).
+  become the current version: Upload vN on an approved track asks first, and a version saved as a render never becomes
+  current, not even briefly (#585); marking the current version through the API gives "current" back to the version it
+  stands for (#103).
 - **Require payment, in the database:** `release_delivery` with payment `required` refuses on an `open` project (built
   with `client_access` in #427; #103 ships without it), and
   `set_client_access` refuses `open` while the active delivery is required and not yet paid; the check constraint
@@ -180,3 +182,4 @@ Details:
 | 2026-12-06 | Built extra files (#358): `delivery_files`, `add_delivery_file` (caps MX413), `remove_delivery_file`, `take_removed_delivery_files`; a file the active delivery lists is never deleted (MX423 trigger): Remove and a same-name upload set `removed_at`, and it goes once no active delivery lists it. Releases list the files after the tracks. | Ryan, 2026-12-06 (card): swapping stems on Release again shouldn't need a withdraw. PR #568 |
 | 2026-12-07 | Built marking paid (#94): `paid_at`/`paid_marked_by` written only by `mark_delivery_paid` (members; MX410 withdrawn or replaced, 22023 free), every mark and unmark logged in `delivery_payments`; paid unlocks wherever free did (`client_delivery`, `download_delivery_item`, `version_audio`, `client_audio`, `set_client_access`); a release that replaces a paid delivery and requires payment starts paid. | Ryan, 2026-12-07: pulled #94 into Sprint 12 and approved the mockups with "paid carries over" (a fixed master shouldn't re-lock a client who paid). PR #571 |
 | 2026-12-07 | Email bullet points at ADR 0014 point 12 (no change to this decision). | The files-ready email amendment (#579). PR #587 |
+| 2026-12-08 | A delivery render is declared before it uploads (#585): Upload vN on an approved track asks "the file to deliver instead of vM" or "a new mix for review"; `finishUpload` saves `delivers_for_version_id` with the version and `versions_make_current` skips it, so it never becomes current. The question after the upload and its `markDeliveryRender` action went; `mark_delivery_render` stays for the API. | Flow review #541 finding 1 (approved by Ryan 2026-12-07): the track flipped into review and back, and a client could see it in between. PR to come |

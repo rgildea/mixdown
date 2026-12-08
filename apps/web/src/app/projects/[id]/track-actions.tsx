@@ -10,6 +10,8 @@ import { RenameTrackDialog, type RenameTrackHandle } from "./rename-track";
 import { useOpenManageVersions } from "@/components/manage-versions-context";
 import { useTrackUpload } from "../track-uploads";
 import { UploadIcon } from "@/components/upload-icon";
+import type { RenderAsk } from "@/lib/delivery-rules";
+import { RenderAskDialog, type RenderAskHandle } from "./render-ask";
 
 export type TrackActionsProps = {
   projectId: string;
@@ -23,6 +25,10 @@ export type TrackActionsProps = {
   approvals?: { id: string; name: string }[];
   /** A single with no heading row (#466): Rename is in its ⋯ menu, since there's no pencil. */
   rename?: boolean;
+  /** The current version is approved (#585): Upload asks first whether the file is to be delivered instead of it. */
+  renderAsk?: RenderAsk | null;
+  /** The active delivery lists the track (#585: the question says "and it's in the delivery"). */
+  delivered?: boolean;
 };
 
 /**
@@ -41,12 +47,14 @@ export function useTrackActions({
   commentCount,
   approvals = [],
   rename = false,
+  renderAsk = null,
+  delivered = false,
 }: TrackActionsProps,
   /** "Rename…" in the ⋯ menu (#464): a track sheet row's, which has no pencil. Not a prop: the page passes none. */
   onRename?: () => void,
 ) {
   // The upload itself lives in the project layout (track-uploads.tsx): this row remounts with the player.
-  const { phase, file, floor, queued, fileName, removing, send, reset, cancel, stop } = useTrackUpload(trackId);
+  const { phase, file, deliversFor, floor, queued, fileName, removing, send, reset, cancel, stop } = useTrackUpload(trackId);
   // Waiting its turn in the shared queue (#338, #365) counts as busy: its upload is already on the way.
   const busy = isBusy(phase) || queued === true;
   const [pickError, setPickError] = useState<string | null>(null);
@@ -56,14 +64,23 @@ export function useTrackActions({
   const deleteRef = useRef<DeleteTrackHandle>(null);
   const withdrawRef = useRef<WithdrawApprovalHandle>(null);
   const renameRef = useRef<RenameTrackHandle>(null);
+  const askRef = useRef<RenderAskHandle>(null);
   const openManageVersions = useOpenManageVersions();
   // After losing a race for v{n}, the button shows the number "Try again" will get; fresh data catches up with it.
   const next = Math.max(nextVersion, floor);
   const label = next === 1 ? "Upload mix" : `Upload v${next}`;
 
-  function start(f: File) {
+  function start(f: File, renderOf?: string) {
     setPickError(null);
-    send(projectId, f, next, title);
+    send(projectId, f, next, title, renderOf);
+  }
+
+  /** A picked file: on an approved track, ask first what it is (#585); Cancel uploads nothing. */
+  async function startPicked(f: File) {
+    if (!renderAsk || !askRef.current) return start(f);
+    const answer = await askRef.current.ask({ file: f, next, title, approved: renderAsk, delivered });
+    if (answer === null) return;
+    start(f, answer === "review" ? undefined : answer.deliversFor);
   }
 
   const pick = () => inputRef.current?.click();
@@ -142,7 +159,7 @@ export function useTrackActions({
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <ErrorText>{phase.message}</ErrorText>
             {retry && (
-              <Button variant="link" size="sm" onClick={() => start(file)}>
+              <Button variant="link" size="sm" onClick={() => start(file, deliversFor)}>
                 Try again
               </Button>
             )}
@@ -174,9 +191,10 @@ export function useTrackActions({
             setPickError(error);
             return;
           }
-          start(f);
+          void startPicked(f);
         }}
       />
+      {renderAsk && <RenderAskDialog ref={askRef} />}
       <WithdrawApprovalDialog ref={withdrawRef} title={title} />
       {rename && <RenameTrackDialog ref={renameRef} trackId={trackId} title={title} />}
       <DeleteTrackDialog

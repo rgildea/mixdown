@@ -16,7 +16,7 @@ import {
   filesEmailMoment,
   releasedLine,
   releasedText,
-  renderQuestion,
+  renderAsk,
   unapprovedWarning,
   type ClientDeliveryRow,
   type DeliveryVersion,
@@ -111,16 +111,19 @@ test("deliveredLabel and newerThanDelivered", () => {
   expect(newerThanDelivered({ versionNumber: 3, approvedVersion: 2 }, null)).toBeNull();
 });
 
-test("renderQuestion: only for a fresh, unreviewed newest current version of a track with an older approved one", () => {
-  const r = (vs: DeliveryVersion[], reviewed: number[] = []) => vs.map((x) => ({ ...x, reviewed: reviewed.includes(x.version_number) }));
-  expect(renderQuestion(r([v(1), v(2), v(3)]), V(3), 2)).toEqual({ versionId: V(3), forVersionId: V(2), version: 3, forVersion: 2 });
-  expect(renderQuestion(r([v(1), v(2), v(3)]), V(3), null)).toBeNull(); // nothing approved
-  expect(renderQuestion(r([v(1), v(2)]), V(2), 2)).toBeNull(); // the current version is the approved one
-  expect(renderQuestion(r([v(1), v(2), v(3, 2)]), V(3), 2)).toBeNull(); // already marked
-  expect(renderQuestion(r([v(1), v(2), v(3)], [3]), V(3), 2)).toBeNull(); // already reviewed or commented
-  expect(renderQuestion(r([v(1), v(2), v(3)]), V(2), 2)).toBeNull(); // current isn't the newest
-  expect(renderQuestion(r([v(1), v(2), v(3)]), V(2), 3)).toBeNull(); // approved is newer than current
-  expect(renderQuestion(r([v(1), v(3)]), V(3), 2)).toBeNull(); // the approved version is gone
+test("renderAsk: only when the track's current version is the approved one", () => {
+  const status = (current: number | null, approved: number | null, by: string | null = "M.R.") => ({
+    current_version_id: current === null ? null : V(current),
+    current_version_number: current,
+    approved_version_number: approved,
+    approved_by: by,
+  });
+  expect(renderAsk(status(2, 2))).toEqual({ versionId: V(2), version: 2, by: "M.R." });
+  expect(renderAsk(status(3, 2, null))).toBeNull(); // v2 approved, v3 back in review: a new mix just uploads
+  expect(renderAsk(status(3, 2))).toBeNull(); // an older approval with a newer current version
+  expect(renderAsk(status(1, null, null))).toBeNull(); // never approved
+  expect(renderAsk(status(null, null, null))).toBeNull(); // no mix yet
+  expect(renderAsk(undefined)).toBeNull(); // no status row
 });
 
 // ---------- The client's Files card (#359) ----------

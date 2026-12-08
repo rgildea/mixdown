@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { DropFeedback, useFileDrop, type FileDrag } from "@/components/file-drop";
 import { checkPickedFile, isBusy } from "@/components/version-upload";
 import { Alert, Button, cx } from "@/components/ui";
@@ -17,9 +17,12 @@ import {
 } from "@/lib/drop-rules";
 import { useProjectUploads } from "../track-uploads";
 import { LeftOutNote } from "@/components/track-file-list";
+import type { RenderAsk } from "@/lib/delivery-rules";
+import { RenderAskDialog, type RenderAskHandle } from "./render-ask";
 
 /** A track as a drop on its row needs it: its title and the version the next upload becomes. */
-export type DropTrack = { id: string; title: string; nextVersion: number };
+/** `renderAsk` and `delivered`: a drop on an approved track asks first, as its Upload does (#585). */
+export type DropTrack = { id: string; title: string; nextVersion: number; renderAsk?: RenderAsk | null; delivered?: boolean };
 
 type Ctx = {
   drag: FileDrag | null;
@@ -67,6 +70,7 @@ export function ProjectDrop({
   const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [notice, setNotice] = useState<Ctx["notice"]>(null);
+  const askRef = useRef<RenderAskHandle>(null);
   const byId = new Map(tracks.map((t) => [t.id, t]));
   const trackOf = (target: string | null) => (target?.startsWith("track:") ? (byId.get(target.slice(6)) ?? null) : null);
   const busyRow = (trackId: string) => {
@@ -107,7 +111,14 @@ export function ProjectDrop({
     const err = await checkPickedFile(f);
     if (err) return setError(`${f.name}: ${err}`);
     setError(null);
-    uploads.send(projectId, t.id, f, nextFor(t), t.title);
+    const next = nextFor(t);
+    if (t.renderAsk && askRef.current) {
+      const answer = await askRef.current.ask({ file: f, next, title: t.title, approved: t.renderAsk, delivered: t.delivered ?? false });
+      if (answer === null || busyRow(t.id)) return; // Cancel, or an upload to it started meanwhile
+      uploads.send(projectId, t.id, f, next, t.title, answer === "review" ? undefined : answer.deliversFor);
+      return;
+    }
+    uploads.send(projectId, t.id, f, next, t.title);
   }
 
   const drag = useFileDrop({ enabled: uploads !== null, onDrop: (files, target) => void onDrop(files, target) });
@@ -149,6 +160,7 @@ export function ProjectDrop({
         badge={dropBadge(drag?.count ?? null, over && overState ? { title: over.title, state: overState } : null)}
       />
       {children}
+      <RenderAskDialog ref={askRef} />
     </DropContext.Provider>
   );
 }
