@@ -46,7 +46,7 @@ test("extra files upload on the release page, go out with the tracks, and downlo
   await expect(page.getByText(/1 track and 2 extra files/)).toBeVisible();
 
   const { ctx, client } = await clientOpens(browser, sharePath);
-  await expect(files(client)).toContainText("3 files");
+  await expect(files(client)).toContainText("1 track and 2 extra files");
   const fromStorage = client.waitForResponse((r) => /^http:\/\/127\.0\.0\.1:55340\//.test(r.url()));
   const saved = client.waitForEvent("download");
   await files(client).getByRole("button", { name: `Download ${ART.name}` }).click();
@@ -73,7 +73,7 @@ test("extra files upload on the release page, go out with the tracks, and downlo
   await expect(page.getByTestId("delivered-extra")).toHaveCount(1);
   expect(adminSql(`select count(*) from public.delivery_files where project_id = '${projectId}'`)).toBe("1");
   await client.reload();
-  await expect(files(client)).toContainText("2 files");
+  await expect(files(client)).toContainText("1 track and 1 extra file");
   await expect(files(client)).not.toContainText(PDF.name);
   await ctx.close();
 });

@@ -19,7 +19,7 @@ export function VersionCard({
   commenter,
   postVariant,
   commentsOff,
-  before,
+  previewUntilPaid = false,
   between,
   actions,
   startMs,
@@ -39,8 +39,8 @@ export function VersionCard({
   postVariant: "primary" | "secondary";
   /** The client's link has comments off (#230): no composer, and their own comments are read only. */
   commentsOff?: boolean;
-  /** Rendered above the player, in its pane (the client's Files card, #359). */
-  before?: React.ReactNode;
+  /** The client's Preview line says the files wait on payment, not on a release (#583): released, Require payment unpaid. */
+  previewUntilPaid?: boolean;
   /** Rendered between the player and the comments (the client's track sheet, #20). */
   between?: React.ReactNode;
   /** Studio only: a single's Upload and ⋯ menu in the player (#246). */
@@ -121,7 +121,7 @@ export function VersionCard({
       commenter={commenter}
       postVariant={postVariant}
       commentsOff={commentsOff}
-      before={before}
+      previewUntilPaid={previewUntilPaid}
       between={between}
       actions={actions}
       startMs={startMs}

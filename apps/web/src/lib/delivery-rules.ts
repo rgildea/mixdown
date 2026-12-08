@@ -2,6 +2,7 @@
 // every case has a unit test; the database (release_delivery, the delete triggers) is the real rule.
 
 import { isUuid } from "./comment-rules";
+import { formatSize } from "./delivery-file-rules";
 
 /** The error code of a delete the active delivery refuses (the `*_refuse_delivered_delete` triggers). */
 export const DELIVERED_DELETE = "MX423";
@@ -151,10 +152,21 @@ export type ClientDeliveryRow = {
   file_name: string | null;
   size_bytes: number | null;
   is_approved_file: boolean | null;
+  /** A track item's delivered version (#583); null for an extra file. Optional: older rows in tests have none. */
+  version_id?: string | null;
 };
 
 /** A file on the card. */
-export type ClientFile = { id: string; position: number; title: string; fileName: string; sizeBytes: number; extra: boolean };
+export type ClientFile = {
+  id: string;
+  position: number;
+  title: string;
+  fileName: string;
+  sizeBytes: number;
+  extra: boolean;
+  /** The delivered version of a track (#583); null for an extra file. */
+  versionId: string | null;
+};
 
 /** What the Files card shows: nothing before release; the files (downloadable, or locked until paid); or withdrawn. */
 export type ClientFiles =
@@ -184,6 +196,7 @@ export function clientFiles(rows: readonly ClientDeliveryRow[]): ClientFiles {
               fileName: r.file_name,
               sizeBytes: r.size_bytes,
               extra: r.kind === "file",
+              versionId: r.version_id ?? null,
             },
           ]
         : [],
@@ -197,6 +210,33 @@ export function clientFiles(rows: readonly ClientDeliveryRow[]): ClientFiles {
     totalBytes: files.reduce((n, f) => n + f.sizeBytes, 0),
     checksumsOnRecord: rows.some((r) => r.kind !== "file") && rows.every((r) => r.kind === "file" || r.is_approved_file === true),
   };
+}
+
+/**
+ * Does the delivery list this version (#583)? Then the Files card has it, and the player's own Download goes (one way to
+ * download, flow review #541 finding 8). Only while released or locked; before release or once withdrawn, never. A
+ * version the delivery doesn't list (uploaded after the release, on an Open project) keeps the player's Download.
+ */
+export function isDelivered(files: ClientFiles, versionId: string | null | undefined): boolean {
+  if (!versionId || (files.state !== "released" && files.state !== "locked")) return false;
+  return files.files.some((f) => f.versionId === versionId);
+}
+
+/** "5 tracks and 2 extra files, 30 MB" (#583, the Files card's line under its heading). */
+export function filesSummary(files: readonly Pick<ClientFile, "extra" | "sizeBytes">[]): string {
+  const tracks = files.filter((f) => !f.extra).length;
+  const extras = files.length - tracks;
+  const parts = [
+    tracks > 0 && `${tracks} ${tracks === 1 ? "track" : "tracks"}`,
+    extras > 0 && `${extras} ${tracks > 0 ? "extra " : ""}${extras === 1 ? "file" : "files"}`,
+  ].filter(Boolean);
+  return `${parts.join(" and ")}, ${formatSize(files.reduce((n, f) => n + f.sizeBytes, 0))}`;
+}
+
+/** "7 files (30 MB)" (#583: the locked card and the link's landing). */
+export function filesCount(files: readonly Pick<ClientFile, "sizeBytes">[]): string {
+  const n = files.length;
+  return `${n} ${n === 1 ? "file" : "files"} (${formatSize(files.reduce((t, f) => t + f.sizeBytes, 0))})`;
 }
 
 /** `download_delivery_item`'s refusals: the delivery was withdrawn or replaced, or payment is still required. */

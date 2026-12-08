@@ -12,6 +12,7 @@ import {
   draftKey,
   endSentence,
   hasDraft,
+  myReviewLine,
   nameList,
   NAME_MAX,
   NOTE_MAX,
@@ -31,6 +32,7 @@ import {
 import { submitReview, withdrawApproval } from "@/app/review-actions";
 import { StatusCell, WithdrawnLine } from "@/components/review-status";
 import { VerdictToggle } from "@/components/verdict-toggle";
+import { LocalDate } from "@/components/local-date";
 import { COMPOSER_ATTR } from "@/components/version-review";
 import { VersionEmailCard, VersionEmailPrompt, type VersionEmailState } from "./version-emails";
 
@@ -159,7 +161,10 @@ export function ReviewSheet({
   versionEmail = null,
   projectTitle,
   studio,
+  folded = false,
 }: {
+  /** Files released (or waiting on payment, #583): the review card folds to one line until the client opens it. */
+  folded?: boolean;
   /** The client's new-version email (#262): null for a studio member, who gets no card. */
   versionEmail?: VersionEmailState | null;
   projectTitle: string;
@@ -323,6 +328,10 @@ export function ReviewSheet({
   }
 
   const reviewing = canReview && sent === null;
+  // Folded after release (#583, flow review #541): reviewing stays possible, it just stops leading. A draft in progress
+  // or "Change your review" opens the full card.
+  const [opened, setOpened] = useState(false);
+  const foldedLine = folded && !opened && !dirty ? myReviewLine(tracks, rows) : undefined;
   const approveAllButton = (className?: string) =>
     undo ? (
       <span className={cx("inline-flex items-center gap-2.5 font-sans text-xs", className)}>
@@ -495,6 +504,24 @@ export function ReviewSheet({
       )}
       {!canReview ? (
         <p className="text-sm text-subtle">You&apos;re a member of this studio, so you see status here. Your client submits reviews on this page.</p>
+      ) : reviewing && foldedLine !== undefined ? (
+        <section aria-label="Your review" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-card border border-line bg-surface p-4">
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <h2 className="font-semibold">Your review</h2>
+            <p className="text-sm text-subtle" data-testid="review-folded">
+              {foldedLine ? (
+                <>
+                  {foldedLine.text}, <LocalDate iso={foldedLine.at} format="day" />.
+                </>
+              ) : (
+                "You haven't sent a review of these mixes."
+              )}
+            </p>
+          </div>
+          <Button variant="link" onClick={() => setOpened(true)}>
+            {foldedLine ? "Change your review" : "Review the mixes"}
+          </Button>
+        </section>
       ) : reviewing ? (
         <section aria-label="Your review" className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">

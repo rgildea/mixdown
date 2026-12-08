@@ -104,6 +104,7 @@ insert into documented_functions values
   ('public.set_client_access(p_project_id uuid, p_payment_required boolean, p_access text)'),
   ('public.set_version_email(p_project_id uuid, p_email text)'),
   ('public.share_link_active(link_token text)'),
+  ('public.share_link_granted_project(link_token text)'),
   ('public.share_link_studio_name(link_token text)'),
   ('public.submit_review(p_project_id uuid, p_verdicts jsonb, p_note text, p_display_name text)'),
   ('public.take_removed_delivery_files(p_project_id uuid)'),

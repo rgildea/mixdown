@@ -5,9 +5,12 @@ import { CLIENT_MIX, clientPage, engineerShares } from "./share";
 import { adminSql, sessionRpc, sessionUserId } from "./tamper";
 import { DEV2 } from "./users";
 
-// The client's Files card on the review link (#359, ADR 0025, mockup approved in PR #545): nothing before release; the
-// released files, each downloading exactly what was released under its file name and logged; "Ready once paid" with no
-// downloads; one line once withdrawn. The player's Download of a delivered version goes through the same check and log. The refusals' edge cases are pgTAP's (client_delivery.test.sql); here, one tamper
+// The client's Files card on the review link (#359, ADR 0025, mockup approved in PR #545; since #583, flow review #541
+// option A): nothing before release; "Your files are ready" leading the page, each file downloading exactly what was
+// released under its file name and logged, and the player's own Download gone (one way to download); the review folded
+// to one line; the link's landing saying the files are out, only to a session with a grant; "ready once paid" with no
+// downloads; one line once withdrawn. The version route of a delivered version goes through the same check and log.
+// The refusals' edge cases are pgTAP's (client_delivery.test.sql, client_released_files.test.sql); here, one tamper
 // test that the route itself refuses an unpaid delivery and another studio, whatever the page shows, and that only the
 // studio can mark it paid (#94), which unlocks it until marked unpaid again.
 
@@ -32,17 +35,38 @@ async function release(page: Page, projectUrl: string, payment: RegExp) {
 const clientUser = async (p: Page) => (await sessionUserId(p.context()))!;
 const downloads = (projectId: string) => adminSql(`select count(*) from public.delivery_downloads where project_id = '${projectId}'`);
 
-test("a client sees nothing before release, downloads a released file, and sees it withdrawn (#359)", async ({ page, browser }) => {
-  test.slow(); // two sessions and several page loads
-  const { sharePath, projectUrl, projectId } = await engineerShares(page, `Files ${Date.now()}`);
+test("a client sees nothing before release, downloads a released file, and sees it withdrawn (#359, #583)", async ({ page, browser }) => {
+  test.slow(); // three sessions and several page loads
+  const title = `Files ${Date.now()}`;
+  const { sharePath, projectUrl, projectId } = await engineerShares(page, title);
   const { ctx, client } = await clientOpens(browser, sharePath);
   await expect(client.getByRole("region", { name: "Mix" })).toBeVisible();
   await expect(files(client)).toHaveCount(0);
+  // The client approves before release; the review card is the full one.
+  const review = client.getByRole("region", { name: "Your review" });
+  await review.getByRole("button", { name: "Approve", exact: true }).click();
+  await review.getByRole("button", { name: "Submit review" }).click();
+  const dialog = client.getByRole("dialog", { name: "Submit your review?" });
+  await dialog.getByLabel("Your name").fill("J.M.");
+  await dialog.getByRole("button", { name: "Submit review" }).click();
+  await expect(client.getByText("Review sent to the studio.")).toBeVisible();
 
   await release(page, projectUrl, /Free download/);
   await client.reload();
+  await expect(files(client).getByRole("heading", { name: "Your files are ready" })).toBeVisible();
   await expect(files(client)).toContainText("Released");
-  await expect(files(client)).toContainText("1 file");
+  await expect(files(client)).toContainText("1 track,");
+  // The card leads the page: above the player, outside its pane.
+  const cardBox = (await files(client).boundingBox())!;
+  const mixBox = (await client.getByRole("region", { name: "Mix" }).boundingBox())!;
+  expect(cardBox.y + cardBox.height).toBeLessThanOrEqual(mixBox.y);
+  await expect(client.getByTestId("panes").getByRole("region", { name: "Files" })).toHaveCount(0);
+  // The review folds to one line, which opens again.
+  await expect(client.getByTestId("review-folded")).toHaveText(new RegExp(`^You approved ${title}, \\w{3} \\d{1,2}\\.$`));
+  await review.getByRole("button", { name: "Change your review" }).click();
+  await expect(review.getByLabel(/Note to the studio/)).toBeVisible();
+  // One way to download: the player's own Download goes.
+  await expect(client.getByRole("region", { name: "Mix" }).getByTestId("download")).toHaveCount(0);
   const button = files(client).getByRole("button", { name: `Download ${CLIENT_MIX.name}` });
   const saved = client.waitForEvent("download");
   await button.click();
@@ -50,18 +74,31 @@ test("a client sees nothing before release, downloads a released file, and sees 
   expect(file.suggestedFilename()).toBe(CLIENT_MIX.name);
   expect((await readFile((await file.path())!)).equals(CLIENT_MIX.buffer)).toBe(true); // byte for byte
   expect(downloads(projectId)).toBe("1");
-  // The player's Download of the same (delivered, current) version goes through the delivery too. The client's second
+  // The version route of the same (delivered, current) version goes through the delivery too. The client's second
   // save within a minute adds no row (one per user and file a minute)…
   const mix = client.getByRole("region", { name: "Mix" });
-  const again = client.waitForEvent("download");
-  await mix.getByTestId("download").click();
-  expect((await again).suggestedFilename()).toBe(CLIENT_MIX.name);
+  const versionId = await mix.getAttribute("data-version-id");
+  expect((await client.request.get(`/api/versions/${versionId}/download`)).status()).toBe(200);
   expect(downloads(projectId)).toBe("1");
   // …so the studio's own player download proves the version route logs: a new row, under the member.
-  const versionId = await mix.getAttribute("data-version-id");
   expect((await page.request.get(`/api/versions/${versionId}/download`)).status()).toBe(200);
   expect(downloads(projectId)).toBe("2");
   expect(adminSql(`select count(*) from public.delivery_downloads where project_id = '${projectId}' and user_id <> '${await clientUser(client)}'`)).toBe("1");
+
+  // The link knows the files are out (#583), for this client's session only: a fresh browser (no cookies, like a link
+  // preview) gets the generic landing.
+  await client.goto(sharePath);
+  const projectTitle = adminSql(`select title from public.projects where id = '${projectId}'`);
+  await expect(client.getByRole("heading", { level: 1, name: `Your files for ${projectTitle} are ready` })).toBeVisible();
+  await expect(client.getByText(/released 1 file \(.+\) on \w{3} \d{1,2}\./)).toBeVisible();
+  const stranger = await browser.newContext();
+  const fresh = await stranger.newPage();
+  await fresh.goto(sharePath);
+  await expect(fresh.getByRole("heading", { level: 1 })).toHaveText(/shared with you$/);
+  await expect(fresh.getByText(projectTitle)).toHaveCount(0);
+  await stranger.close();
+  await client.getByRole("link", { name: "Open your files" }).click();
+  await expect(client).toHaveURL(new RegExp(`/review/${projectId}$`));
 
   await page.getByRole("button", { name: "Withdraw…" }).click();
   await page.getByRole("dialog", { name: /Withdraw the delivery/ }).getByRole("button", { name: "Withdraw delivery" }).click();
@@ -69,6 +106,9 @@ test("a client sees nothing before release, downloads a released file, and sees 
   await client.reload();
   await expect(files(client)).toContainText("withdrew the files on");
   await expect(files(client).getByRole("button")).toHaveCount(0);
+  // Withdrawn: the landing is the generic one again.
+  await client.goto(sharePath);
+  await expect(client.getByRole("button", { name: "Listen" })).toBeVisible();
   await ctx.close();
 });
 
@@ -76,8 +116,8 @@ test("tamper: the route refuses a file until the studio marks it paid, and to an
   const { sharePath, projectUrl, projectId } = await engineerShares(page, `Files paid ${Date.now()}`);
   await release(page, projectUrl, /Require payment/);
   const { ctx, client } = await clientOpens(browser, sharePath);
-  // The page lists the files with a lock and no Download…
-  await expect(files(client)).toContainText("Ready once paid");
+  // The page lists the files with a lock and no Download, and the words wait on payment, not on a release (#583)…
+  await expect(files(client).getByRole("heading", { name: "Your files are ready once paid" })).toBeVisible();
   await expect(files(client).getByRole("img", { name: "Locked until paid" })).toHaveCount(1);
   await expect(files(client).getByRole("button")).toHaveCount(0);
 
@@ -112,7 +152,7 @@ test("tamper: the route refuses a file until the studio marks it paid, and to an
   await page.getByTestId("delivery-payment").getByRole("button", { name: "Mark as paid" }).click();
   await expect(page.getByTestId("delivery-payment")).toContainText("Marked paid");
   await client.reload();
-  await expect(files(client)).not.toContainText("Ready once paid");
+  await expect(files(client)).not.toContainText("once paid");
   await expect(files(client).getByRole("button", { name: `Download ${CLIENT_MIX.name}` })).toBeVisible();
   const paid = await client.request.get(url);
   expect(paid.status()).toBe(200);

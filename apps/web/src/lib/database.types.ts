@@ -457,7 +457,7 @@ isOneToOne: false
                            },
 "client_delivery":
 { Args: { "p_project_id": string }; Returns: {
-              "delivery_id": string,"file_name": string,"is_approved_file": boolean,"item_id": string,"item_position": number,"kind": string,"released_at": string,"size_bytes": number,"state": string,"title": string,"withdrawn_at": string
+              "delivery_id": string,"file_name": string,"is_approved_file": boolean,"item_id": string,"item_position": number,"kind": string,"released_at": string,"size_bytes": number,"state": string,"title": string,"version_id": string,"withdrawn_at": string
             }[]
                            },
 "delete_comment":
@@ -543,7 +543,7 @@ isOneToOne: false
                            },
 "project_review_status":
 { Args: { "p_project_id": string }; Returns: {
-              "also_approved": (string)[],"approved_by": string,"approved_recorder": string,"approved_version_number": number,"current_version_id": string,"current_version_number": number,"live_approvals": Json,"my_approval_id": string,"requested_by": (string)[],"requests": Json,"track_id": string,"withdrawn": Json
+              "also_approved": (string)[],"approved_by": string,"approved_recorder": string,"approved_version_number": number,"current_version_id": string,"current_version_number": number,"live_approvals": Json,"my_approval_id": string,"my_verdict": string,"my_verdict_at": string,"requested_by": (string)[],"requests": Json,"track_id": string,"withdrawn": Json
             }[]
                            },
 "project_studio_name":
@@ -630,6 +630,9 @@ isOneToOne: false
                            },
 "share_link_active":
 { Args: { "link_token": string }; Returns: boolean
+                           },
+"share_link_granted_project":
+{ Args: { "link_token": string }; Returns: string
                            },
 "share_link_studio_name":
 { Args: { "link_token": string }; Returns: string

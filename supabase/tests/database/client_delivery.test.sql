@@ -5,7 +5,7 @@
 -- directly.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(36);
+select plan(37);
 
 -- Alice (engineer, owns the project), Bob (engineer, another studio), Carol (guest with the link), Dave (anonymous,
 -- no grant).
@@ -138,6 +138,10 @@ select results_eq(
   $$ values ('locked') $$, 'while payment is required the files show as locked');
 select is((select count(*)::int from public.client_delivery('5e000000-0000-0000-0000-00000000000a')), 2,
   'the locked files are still listed');
+select results_eq(
+  $$ select version_id from public.client_delivery('5e000000-0000-0000-0000-00000000000a') order by item_position $$,
+  $$ values ('7e000000-0000-0000-0000-0000000000a1'::uuid), ('7e000000-0000-0000-0000-0000000000b2'::uuid) $$,
+  'each track item names its delivered version (#583: the player hides its own Download on those)');
 select throws_ok(format('select * from public.download_delivery_item(%L)', pg_temp.item(1)), 'MX402', null,
   'a guest cannot download a file of an unpaid Require payment delivery');
 select throws_ok(format('select * from public.download_delivery_item(%L)', (select id from old_item)), 'MX410', null,

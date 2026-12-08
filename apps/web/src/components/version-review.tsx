@@ -147,8 +147,8 @@ type Props = {
    * review note, and the client's own comments are read only. Earlier comments and their pins stay. Never for the studio.
    */
   commentsOff?: boolean;
-  /** Shown above the player in its pane: the client's Files card (#359). */
-  before?: React.ReactNode;
+  /** The client's Preview line says the files wait on payment, not on a release (#583): released, Require payment unpaid. */
+  previewUntilPaid?: boolean;
   /** Shown between the player and the comments: the track sheet on a project page (#20, #246). */
   between?: React.ReactNode;
   /** Studio only (#246): a single's Upload and ⋯ menu, at the end of the player's top row. */
@@ -196,7 +196,7 @@ export function VersionReview({
   commenter,
   postVariant,
   commentsOff = false,
-  before,
+  previewUntilPaid = false,
   between,
   actions,
   unmeasured,
@@ -505,7 +505,6 @@ export function VersionReview({
     // card on the right, sticky and scrolling on its own. Below xl one column in source order: player, sheet, comments.
     <div className="flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,1fr)_24rem] xl:items-start" data-testid="panes">
       <div className="flex min-w-0 flex-col gap-6">
-        {before}
         <Card aria-label="Mix" data-version-id={version.id}>
           <MediaSession audio={audio} playing={isPlaying} durationMs={version.duration_ms} {...nowPlaying} tracks={tracks} />
           {/* The head (#226 B, #405): the version once, in the picker or, with one version, as this label, so there's no
@@ -613,8 +612,14 @@ export function VersionReview({
           {/* A client on a Preview project (#427, mockup 427-client-preview): one line, nothing else changes. */}
           {version.client_preview && (
             <p className="border-l-2 border-accent-line pl-2.5 text-sm text-subtle" data-testid="preview-note">
-              You&apos;re hearing a lower-quality preview (192 kbps). Full-quality files come when {studio ?? "the studio"}{" "}
-              releases them.
+              {previewUntilPaid ? (
+                <>You&apos;re hearing a lower-quality preview (192 kbps) until the studio marks your payment as received.</>
+              ) : (
+                <>
+                  You&apos;re hearing a lower-quality preview (192 kbps). Full-quality files come when {studio ?? "the studio"}{" "}
+                  releases them.
+                </>
+              )}
             </p>
           )}
           {/* Studio only (#227): a 24-bit preview that clipped. The client sees the tag, never this. */}

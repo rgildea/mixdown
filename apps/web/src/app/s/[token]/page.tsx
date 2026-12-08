@@ -5,6 +5,8 @@ import { getSessionUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { SHARE_TOKEN } from "@/lib/share-token";
 import { TermsNote } from "@/components/terms-note";
+import { LocalDate } from "@/components/local-date";
+import { clientFiles, filesCount } from "@/lib/delivery-rules";
 import { OpenButton } from "./open-button";
 
 // Link previews should say nothing about the project (the page doesn't know it until redeemed anyway). "Mixes" fits a
@@ -49,6 +51,42 @@ function SharedHeading({ studio }: { studio: string | null }) {
     <h1 className="break-words text-title font-semibold">
       {studio ? `${studio} shared mixes with you` : "Mixes have been shared with you"}
     </h1>
+  );
+}
+
+/**
+ * "Your files for <project> are ready" (#583, flow review #541, finding 9): only for a visitor whose own session already
+ * holds a live grant on the link's project (share_link_granted_project), then the title and delivery read through RLS as
+ * that visitor. Anyone else, a cookie-less link preview included, gets null and today's generic landing; so does a
+ * withdrawn delivery, or none yet. The grant exists, so Open goes straight to the review page (no redeem).
+ */
+async function ReleasedLanding({ token, studio }: { token: string; studio: string | null }) {
+  const supabase = await createClient();
+  const { data: projectId, error } = await supabase.rpc("share_link_granted_project", { link_token: token });
+  if (error) console.error("share_link_granted_project:", error.code, error.message);
+  if (!projectId) return null;
+  const [project, delivery] = await Promise.all([
+    supabase.from("projects").select("title").eq("id", projectId).maybeSingle(),
+    supabase.rpc("client_delivery", { p_project_id: projectId }),
+  ]);
+  if (project.error || delivery.error || !project.data) return null;
+  const files = clientFiles(delivery.data);
+  if (files.state !== "released" && files.state !== "locked") return null;
+  const locked = files.state === "locked";
+  return (
+    <Shell>
+      <h1 className="break-words text-title font-semibold">
+        Your files for {project.data.title} are ready{locked && " once paid"}
+      </h1>
+      <p className="text-muted">
+        {studio ?? "The studio"} released {filesCount(files.files)} on <LocalDate iso={files.releasedAt} format="day" />.
+        {locked && " They unlock as soon as the studio marks your payment as received."}
+      </p>
+      <ButtonLink href={`/review/${projectId}`} variant="primary" size="lg">
+        Open your files
+      </ButtonLink>
+      <TermsNote action="listening" />
+    </Shell>
   );
 }
 
@@ -97,6 +135,8 @@ export default async function SharePage({ params }: PageProps<"/s/[token]">) {
 
     const { active, studio } = await linkLanding(token);
     if (!active) return <InactiveLink />;
+    const released = await ReleasedLanding({ token, studio });
+    if (released) return released;
     return (
       <Shell>
         <SharedHeading studio={studio} />
@@ -112,6 +152,9 @@ export default async function SharePage({ params }: PageProps<"/s/[token]">) {
 
   const { active, studio } = await linkLanding(token);
   if (!active) return <InactiveLink />;
+  // A returning client (an anonymous session with a grant) hears the files are out (#583); nobody else does.
+  const released = user ? await ReleasedLanding({ token, studio }) : null;
+  if (released) return released;
   return (
     <Shell>
       <SharedHeading studio={studio} />
