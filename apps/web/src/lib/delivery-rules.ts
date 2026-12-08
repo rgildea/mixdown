@@ -275,15 +275,28 @@ export function maskAddress(email: string): string {
 }
 
 /**
+ * When the last files email for a delivery was queued (#593, ADR 0014 point 12): at release, or at Mark paid once the
+ * studio marked it paid after the release (a re-release of a paid delivery starts paid, with the earlier `paid_at`:
+ * its email went at release). Only addresses opted in by then got it: one added later gets nothing for this delivery.
+ */
+export function filesEmailMoment(delivery: { released_at: string; paid_at: string | null }): { at: string; paid: boolean } {
+  return delivery.paid_at && Date.parse(delivery.paid_at) > Date.parse(delivery.released_at)
+    ? { at: delivery.paid_at, paid: true }
+    : { at: delivery.released_at, paid: false };
+}
+
+/**
  * The Released panel's line (#584's panel, #456's email line, approved mockup 456-released): where the files are, and
- * who Mixdown emails about them. `addresses` are the opted-in addresses on the live link, one per address (a client on
- * two devices is one). Timeless ("about 10 minutes after release"), so it stays true after the email goes. `masked`
- * goes between `before` and `after` (in mono on screen); empty when nobody asked.
+ * who Mixdown emails about them. `addresses` are those opted in on the live link by the email's moment
+ * (`filesEmailMoment`), one per address (a client on two devices is one). Timeless ("about 10 minutes after release",
+ * or after the mark once `paid`, #593), so it stays true after the email goes. `masked` goes between `before` and
+ * `after` (in mono on screen); empty when nobody asked.
  */
 export function releasedLine(
   client: { name: string; possessive: string },
   locked: boolean,
   addresses: string[],
+  paid = false,
 ): { before: string; masked: string[]; after: string } {
   const where = locked
     ? `The files are on ${client.possessive} review link, locked until you mark the delivery paid.`
@@ -295,7 +308,7 @@ export function releasedLine(
     masked: addresses.map(maskAddress),
     after: locked
       ? ") that they're ready once paid, and again when you mark it paid."
-      : ") about 10 minutes after release; tell anyone else yourself.",
+      : `) about 10 minutes after ${paid ? "you marked it paid" : "release"}; tell anyone else yourself.`,
   };
 }
 
