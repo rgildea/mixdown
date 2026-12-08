@@ -3,7 +3,7 @@
 Control room mockups for the studio's delivery log (who downloaded which file when, and earlier deliveries). `mock.html`
 renders every frame (`?theme=dark|light`); each PNG is one frame, `<frame>-<theme>.png`. Names follow #541's walk-through
 (Paper Lanterns, J.M.). The panel above Downloads is #584's Released panel with #456's email line, unchanged.
-Status: **waiting for RG's pick.**
+Status: **A picked by RG (card, 2026-12-08); the three calls stand as drawn unless he says otherwise.**
 
 ## The pick: how Downloads lists them
 - **A, by file (recommended)** (`360-A`, `360-A-open`, `360-phone`): one line per delivered file, in the delivery's
