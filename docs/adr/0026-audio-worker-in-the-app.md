@@ -54,6 +54,10 @@ what the worker may write.** It is the email worker's shape (ADR 0014) with a di
      columns (set once), and marks the job done.
    - `audio_fail_job(p_key, claim_id, job_id, error, final)` clears the lease and retries after 2, 4, 8, 16 minutes;
      a job gives up after 5 attempts, or at once when `final` is set (point 8). An expired lease (the function died) frees the job for the next claim.
+   - *Since ADR 0027 (#573):* `audio_claim_storage(p_key, p_limit)` leases due storage ledger rows (deletes, and
+     uploads nobody finished) and `audio_storage_gone(p_key, object_key, claim_id)` clears one after the worker deleted
+     its object or folder. A separate pair of functions, not a job kind in `audio_jobs`: ledger rows aren't encodes and
+     don't count toward the two-at-once limit. Each run clears the due ledger rows first, then claims encodes as before.
    No service-role key, and the no-update policy on `versions` is not loosened (ADR 0023).
 5. **How audio moves.** The worker signs a GET for the original and hands the URL to ffmpeg, which reads it from R2
    with range requests; the file is never copied to the function's disk or through a request to Next.js. ffmpeg
@@ -163,3 +167,4 @@ what the worker may write.** It is the email worker's shape (ADR 0014) with a di
 | 2026-12-05 | Point 6: the poke's address comes from `siteUrl()` (environment only: the production domain, `VERCEL_URL` on a preview, localhost in development); the key is never sent to an address taken from the request. | Second Claude review of PR #558 (medium): a request-derived address would hand the worker key to a host the caller names. |
 | 2026-12-06 | A preview is at most 3 hours long (longer versions get none, a final failure); ffmpeg killed at 480 s, not 600 s; a full disk is final too; the largest copy corrected from 39 MB to about 260 MB. Off production only the first attempt starts by itself: the row's Retry pokes the route and E2E calls it. | Second Claude review of PR #558 (2 low); RG chose the 3-hour limit over leaving the cutoff to the disk and the clock. |
 | 2026-12-06 | ffmpeg stops 10 s past 3 hours and only a longer copy is too long (a version of exactly 3 hours gets its preview); the time limit and a full disk are final on the second attempt, not the first. | Third Claude review of PR #558 (2 low): two encodes can share one instance's disk and CPU. RG said yes. |
+| 2026-12-08 | The worker also deletes files from R2 (storage ledger rows: `audio_claim_storage`, `audio_storage_gone`); `audio_work_tick` pokes when a ledger row is due; a delete action pokes the route. | ADR 0027, built in #573. |

@@ -69,11 +69,16 @@ There are no other studio or client pages: the old `/songs/*` and `/listen/*` ad
 ## How things move
 
 - **Upload a version:** pick or drop → `audio-content` checks → `scan-audio` (peaks, loudness, hash) and, for an AIFF,
-  the FLAC copy in a Worker → `createUploadUrl` signs PUTs → browser PUTs to R2 (a network error or 5xx retries by
+  the FLAC copy in a Worker (before those, `checkStorageRoom` refuses a file the studio has no room for) →
+  `createUploadUrl` reserves room (`reserve_storage`, the 20 GB cap, ADR 0027) and signs PUTs → browser PUTs to R2 (a network error or 5xx retries by
   itself twice: `resignUpload` signs the same keys again with `If-None-Match: *`, #21) → `finishUpload` checks size, type and
   checksum in R2 → insert `versions` with the name from `versionNameFromFile` (the CHECK refuses one without, #375)
   → triggers number it and make it current.
   [Diagram](database.md#uploading-a-version).
+- **Delete a version, track, project or extra file (#573):** the row delete writes delete rows in
+  `private.storage_pending` (triggers), which still count against the studio; the action pokes the audio worker in
+  `after()`, which deletes the objects from R2 and clears the rows (`runStorage` in `lib/audio-worker.ts`). Server
+  Actions no longer delete from R2. [Diagram](database.md#deleting-files).
 - **Play:** the page signs GETs at render; `playback-deck` opens the version picked; after an hour the player asks
   `/api/versions/:id/playback` for a fresh URL. Which file is the database's call (`version_audio()`, #427): the
   original, or for a client on a Preview project the 192 kbit/s preview (409 while it isn't made, never the original). Loudness matching uses the numbers stored at upload (ADR 0010, #310).
@@ -241,7 +246,15 @@ preview to `/tmp`. It runs only in the `/api/audio/work` route (800 s, the binar
 or Try again pokes that route at the app's own address from the environment (`siteUrl()`), never one from the
 request, so the key can't be sent where a caller points it. A job that fails is retried after 2, 4, 8 and 16
 minutes, then gives up and shows Try again; ffmpeg's time limit (480 s) or a full disk gets one retry, and a version
-over 3 hours none ("longer than 3 hours", no Try again).
+over 3 hours none ("longer than 3 hours", no Try again). Since #573 the worker also deletes files from R2: every
+delete in the app (and through the raw API) leaves a row it clears, and an upload nobody finished is cleaned up after
+2 hours (ADR 0027).
+
+**The storage cap** (`lib/storage.ts`, `storage-rules.ts`, ADR 0027). Each studio may store 20 GB (the free tier;
+`workspaces.storage_limit_bytes`, set by SQL only). The database adds up what a studio stores when asked, plus a ledger
+of uploads it has allowed but not seen finish and deletes the worker hasn't done yet, and refuses (MX507) to reserve
+room past the limit. A client preview is never refused (a client must hear a saved version), so previews can take a
+full studio a little past its limit.
 
 **Review links** (`app/s/[token]/`, ADR 0005, 0020). A link holds a random token. Opening it creates an anonymous user
 and calls `redeem_share_link`, which gives that user a `project_access` grant. Revoking the link cuts off every grant
@@ -266,6 +279,7 @@ on each push.
 | A client's link says not found | The link was revoked or regenerated, or the token is wrong | `share_links` row, `redeem_share_link` |
 | A sign-in email doesn't arrive | Locally Mailpit (port 55324); on production Supabase's Auth logs | Is the address invited (`private.invites`)? `supabase/templates/` |
 | A comment, review or new-version email doesn't arrive | `private.email_outbox` rows: `sent_at`, `attempts`, `last_error`, `next_attempt_at` | Vercel logs for `/api/email/drain`; the daily caps in `email_claim_batch` |
+| An upload is refused with "Not enough room" | `workspace_storage(workspace)` as the member: used, limit, pending deletes | `private.storage_pending` rows for the studio (an old `claimed_until` or `check_after` in the past: is the worker running?) |
 | A version has no client preview ("No client preview yet", or "Making…" for minutes) | `private.audio_jobs` for the version: `attempts`, `last_error`, `next_attempt_at`, `claimed_until` | Vercel logs for `/api/audio/work` and the upload's Server Action (`audio worker`); `AUDIO_WORKER_KEY` matches Vault's `audio_worker_key` |
 | One part of the page doesn't update after an action | Does the Server Action call `refresh()`, and does that part read props (not a copy in `useState`)? | Reloading the page shows the database's truth |
 | A database error code (23505, 42501, MX409…) | database.md: the function that raises it says why | The route maps it to a message |

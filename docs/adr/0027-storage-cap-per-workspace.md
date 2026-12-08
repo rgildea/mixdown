@@ -6,7 +6,7 @@
 - Story: #578 (this ADR), built in #573. Refs #145, #134, #143.
 - Amends (when accepted, each in #573): ADR 0003 (an upload is refused before signing when the workspace is full;
   stale unfinished uploads are cleaned up), ADR 0016 (R2 deletes move from the Server Action to the audio worker),
-  ADR 0026 (the worker gets a second job kind, `storage_check`).
+  ADR 0026 (the worker also clears the storage ledger). All three amended in #573.
 
 ## Value and cost, first
 **What it buys:** before the first invite (#145), one invitee can't run up the R2 bill. Today each file is capped
@@ -95,7 +95,8 @@ confirms they're gone, and the worker removes them.**
      one for its `files/` folder, so the worker still clears the whole folder as today (point 4).
    - A member can add ledger rows only for their own workspace (which only fills their own quota) and can't remove any.
 4. **The audio worker clears the ledger** (a second job kind beside `preview`, same queue, lease and key, ADR 0026):
-   `audio_claim_job` also hands out ledger rows whose `check_after` has passed.
+   `audio_claim_storage(p_key, p_limit)` hands out ledger rows whose `check_after` has passed (as built: its own
+   function, not `audio_claim_job`, so ledger rows don't count toward the two-encodes limit).
    - A `delete` row: the worker DELETEs the object (free, and a missing object is a success), or for a folder row
      lists the folder and deletes what is in it, and calls `audio_storage_gone(p_key, …)`, which removes the row. This
      becomes the only way audio leaves R2: the Server Actions stop calling `deleteTrackObjects`,
@@ -178,3 +179,4 @@ confirms they're gone, and the worker removes them.**
 | 2026-12-07 | The limit is 20 GB (the free tier), not the drafted 50 GB; paid plans get more later (#143). | Ryan's pick on the PR thread. |
 | 2026-12-07 | Accepted. | Ryan, on the PR thread. |
 | 2026-12-07 | Points 3 and 4: the delete trigger takes `workspace_id` from the key; track and project deletes add a folder row so the worker still clears the folder; an abandoned upload becomes a `delete` row re-checked after 24 hours instead of being dropped; real function names. | Second Claude review of PR #586 (two mediums, one low): during a cascade the parent row is gone, so a lookup found no workspace; a PUT landing after the cleanup would never count; per-key deletes dropped today's whole-folder cleanup. |
+| 2026-12-08 | As built in #573: the ledger has its own claim function (`audio_claim_storage`), not `audio_claim_job`; `workspace_storage(p_workspace_id)` takes the studio's id; a version's key must sit in its own track folder under its number (23514); an extra file refused by its own caps (MX413) keeps its reservation until the worker's abandoned check. Point 8's usage display: mockup in `docs/specs/573-storage-cap/`. | Implementation of #573; the separate claim keeps deletes from waiting behind encodes. |
