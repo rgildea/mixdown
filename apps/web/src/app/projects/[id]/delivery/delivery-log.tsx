@@ -141,7 +141,7 @@ function OneByOne({ files, rows }: { files: readonly LogFile[]; rows: readonly L
           {e.itemIds.length < e.of && (
             <span className="text-xs text-subtle">
               {" "}
-              · stopped or cancelled after {e.itemIds.map((id) => name.get(id)).join(", ")}
+              · got links for {e.itemIds.map((id) => name.get(id)).join(", ")}, then stopped or was cancelled
             </span>
           )}
         </span>

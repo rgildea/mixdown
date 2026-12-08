@@ -48,7 +48,9 @@ begin
 
   -- One row per user, file and zip per minute (#384), and at most 3 rows per user and file per minute whatever the zip
   -- id: a zip started just after a single download (or a retried zip) still logs its own row, but a retry or a loop,
-  -- even one making up a new zip id each time, can't inflate the log (#596 review).
+  -- even one making up a new zip id each time, can't inflate the log (#596 review). The lock serializes a user's calls
+  -- for one file, so requests sent at once can't all pass the count before any of them inserts.
+  perform pg_advisory_xact_lock(hashtextextended('delivery_download:' || me::text || ':' || it.id::text, 0));
   if not exists (select 1 from public.delivery_downloads l
                  where l.user_id = me and l.item_id = it.id and l.zip_id is not distinct from p_zip_id
                    and l.downloaded_at > now() - interval '1 minute')
@@ -66,6 +68,6 @@ end;
 $$;
 
 comment on function public.download_delivery_item(uuid, uuid) is
-  'API: a member or live grantee downloads one delivered file (a version''s original, or an extra file, #358): refused unless its delivery is the active one (MX410) and, for a guest, free or paid (MX402 while Require payment is unpaid, #94); logs a delivery_downloads row with the caller''s name and, for a file in a Download all zip, the zip''s id (one per user, item and zip per minute, and at most 3 per user and item per minute, #384), then returns the object key and the released file name for the route to sign as an attachment. #359, ADR 0025. See docs/database.md.';
+  'API: a member or live grantee downloads one delivered file (a version''s original, or an extra file, #358): refused unless its delivery is the active one (MX410) and, for a guest, free or paid (MX402 while Require payment is unpaid, #94); logs a delivery_downloads row with the caller''s name and, for a file in a Download all zip, the zip''s id (one per user, item and zip per minute, and at most 3 per user and item per minute, under a per-user-and-item advisory lock so concurrent calls can''t all pass, #384), then returns the object key and the released file name for the route to sign as an attachment. #359, ADR 0025. See docs/database.md.';
 revoke all on function public.download_delivery_item(uuid, uuid) from public, anon;
 grant execute on function public.download_delivery_item(uuid, uuid) to authenticated;

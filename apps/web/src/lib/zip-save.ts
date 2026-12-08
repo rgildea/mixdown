@@ -11,8 +11,22 @@ export class SaveDismissed extends Error {}
 /** This browser couldn't start a streamed download (no worker, a private window, or the download never began). */
 export class ZipNotStarted extends Error {}
 
-/** How long the worker path waits for the browser to start reading the download before giving up. */
-const START_TIMEOUT_MS = 15_000;
+/**
+ * How long the worker path waits for the browser to start reading the download before giving up. Long enough for a
+ * browser's own "Allow downloads?" or "Save as" prompt to be answered.
+ */
+const START_TIMEOUT_MS = 90_000;
+/** How long registering the worker and its first answer may take. */
+const READY_TIMEOUT_MS = 15_000;
+
+/** Rejects with ZipNotStarted when `p` takes longer than `ms`. */
+function within<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new ZipNotStarted("the download worker didn't answer")), ms);
+  });
+  return Promise.race([p, late]).finally(() => clearTimeout(timer));
+}
 
 type SavePicker = (options: {
   suggestedName: string;
@@ -59,8 +73,8 @@ async function viaWorker(fileName: string, size: number) {
   if (!("serviceWorker" in navigator)) throw new ZipNotStarted("no service worker");
   let worker: ServiceWorker;
   try {
-    const reg = await navigator.serviceWorker.register(WORKER, { scope: SCOPE });
-    worker = reg.active ?? (await activated(reg));
+    const reg = await within(navigator.serviceWorker.register(WORKER, { scope: SCOPE }), READY_TIMEOUT_MS);
+    worker = reg.active ?? (await within(activated(reg), READY_TIMEOUT_MS));
   } catch (e) {
     throw new ZipNotStarted(e instanceof Error ? e.message : "worker");
   }
@@ -70,7 +84,7 @@ async function viaWorker(fileName: string, size: number) {
     channel.port1.onmessage = () => resolve();
   });
   worker.postMessage({ type: "zip", id, size, disposition: attachmentDisposition(fileName) }, [channel.port2]);
-  await ready;
+  await within(ready, READY_TIMEOUT_MS);
 
   return async (chunks: AsyncIterable<Uint8Array>, signal: AbortSignal) => {
     const port = channel.port1;
@@ -106,6 +120,9 @@ async function viaWorker(fileName: string, size: number) {
         port.onmessage = async ({ data }) => {
           started = true;
           clearTimeout(timeout);
+          // Given up already (timed out, cancelled, failed): a late pull gets an error, so the browser marks the
+          // download failed rather than saving an empty zip.
+          if (finished) return port.postMessage({ error: "Stopped" });
           if (data.cancel) {
             void it.return?.(undefined);
             return end(new DOMException("Cancelled in the browser's downloads", "AbortError"));

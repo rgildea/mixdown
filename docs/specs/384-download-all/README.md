@@ -11,8 +11,8 @@ Status: **RG picked A (card, 2026-12-08 20:18 UTC); the four calls stand as draw
 - **A, a zip is one entry (recommended)** (`384-log-A`, `384-log-A-open`): each row a Download all writes carries the
   same `zip_id` (one migration: a nullable column, and `download_delivery_item` takes it). The summary counts a zip
   once ("2 zips, 2 single files"); each file's line says how it was taken ("2 zips, 1 single"); Every download shows
-  one line per zip ("All 7 files as a zip"), and a zip that got links for only some files reads "Zip of 3 of 7 files ·
-  stopped or cancelled after …".
+  one line per zip ("All 7 files as a zip"), and a zip that got links for only some files reads "Zip of 3 of 7 files · got
+  links for …, then stopped or was cancelled".
 - **B, a zip is its files** (`384-log-B`): no migration; #360 as built. A zip of 7 is 7 downloads, so two zips and two
   singles read "16 downloads", Every download gets 7 lines per zip, and a stopped zip shows only as fewer rows.
 
