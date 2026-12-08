@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -19,6 +20,8 @@ import { getSessionUser } from "@/lib/auth";
 import { DeliveryPayment } from "./delivery-payment";
 import { CopyLink } from "./copy-link";
 import { siteUrl } from "@/lib/site-url";
+import { clientDownloads, downloadsBefore, earlierDeliveries, memberWord, type LoggedDownload } from "@/lib/delivery-log-rules";
+import { Downloads, EarlierDeliveries, type EarlierDelivery } from "./delivery-log";
 
 export const metadata: Metadata = { title: "Release files" };
 
@@ -31,6 +34,9 @@ export const metadata: Metadata = { title: "Release files" };
 // #584 (#541's frames): a Released panel above the record says what the studio does next (tell the client, with the link
 // to copy) and holds Downloads (#360 fills it; the files-ready email line joins with #456); after a withdrawal the
 // release form opens with a line saying it happened.
+// #360 (mockup A): Downloads lists each delivered file with who took it and when (the client's downloads only, not the
+// studio's own), Every download one per line; Earlier deliveries, under the delivery or the form, lists the project's
+// other deliveries with what ended them and their downloads; the withdrawn line counts the downloads before it.
 export default async function DeliveryPage({ params, searchParams }: PageProps<"/projects/[id]/delivery">) {
   const { id } = await params;
   const { again } = await searchParams;
@@ -51,12 +57,12 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
 
   const tracks = sortTracks(project.tracks);
   const clientName = project.project_studio_notes[0]?.client_name ?? null;
-  const [status, active, extras, me, link, latest] = await Promise.all([
+  const [status, active, extras, me, link, history, logged, members] = await Promise.all([
     getReviewStatus(project.id),
     supabase
       .from("deliveries")
       .select(
-        "id, payment, released_at, paid_at, paid_marked_by, delivery_items (position, kind, track_id, track_title, version_number, file_name, size_bytes, sha256, approved_version_number)",
+        "id, payment, released_at, paid_at, paid_marked_by, delivery_items (id, position, kind, track_id, track_title, version_number, file_name, size_bytes, sha256, approved_version_number)",
       )
       .eq("project_id", project.id)
       .is("withdrawn_at", null)
@@ -72,19 +78,33 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
     getSessionUser(),
     // The project's live review link (#20: one per project), where the client finds the files.
     supabase.from("share_links").select("id, token, expires_at").eq("project_id", project.id).is("revoked_at", null).maybeSingle(),
-    // The latest delivery, for the line after a withdrawal.
+    // Every delivery of the project (#360): the latest one for the line after a withdrawal, the rest as Earlier
+    // deliveries.
     supabase
       .from("deliveries")
-      .select("withdrawn_at, withdrawn_by")
+      .select(
+        "id, payment, released_at, released_by, paid_at, paid_marked_by, withdrawn_at, withdrawn_by, replaced_by, delivery_items (id, position, kind, track_title, file_name, size_bytes)",
+      )
       .eq("project_id", project.id)
-      .order("released_at", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
+      .order("released_at", { ascending: false }),
+    // Who downloaded what (#360): every logged download of the project's deliveries, page by page.
+    allDownloads(supabase, project.id),
+    // Members can download too (to check a file) and are logged; the log is the client's, so theirs are left out.
+    supabase.from("workspace_members").select("user_id").eq("workspace_id", workspace.id),
   ]);
   if (active.error) throw active.error;
   if (extras.error) throw extras.error;
   if (link.error) throw link.error;
-  if (latest.error) throw latest.error;
+  if (history.error) throw history.error;
+  if (members.error) throw members.error;
+  const downloads = clientDownloads(logged, members.data.map((m) => m.user_id));
+  const who = (userId: string | null) => memberWord(userId, me?.id);
+  const earlier: EarlierDelivery[] = earlierDeliveries(history.data, active.data?.id ?? null).map((d) => ({
+    ...d,
+    files: d.delivery_items,
+    sizeBytes: d.delivery_items.reduce((n, i) => n + i.size_bytes, 0),
+  }));
+  const earlierLog = <EarlierDeliveries deliveries={earlier} all={history.data} rows={downloads} who={who} />;
   const client = clientWords(clientName);
   const files = extras.data.map((f) => ({ id: f.id, name: f.file_name, size: f.size_bytes, sha256: f.sha256 }));
   const delivery = active.data;
@@ -97,19 +117,6 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
   const forClient = [project.artist, clientName && `for ${clientName}`].filter(Boolean).join(" · ");
 
   if (delivery && again === undefined) {
-    // How many downloads by the client so far: who took what is #360's list; until then, the count, so "No downloads
-    // yet" is true. Members can download too (to check a file) and are logged, so the studio's own don't count.
-    const { data: members, error: membersError } = await supabase
-      .from("workspace_members")
-      .select("user_id")
-      .eq("workspace_id", workspace.id);
-    if (membersError) throw membersError;
-    const { count: downloads, error: downloadsError } = await supabase
-      .from("delivery_downloads")
-      .select("id", { count: "exact", head: true })
-      .eq("delivery_id", delivery.id)
-      .not("user_id", "in", `(${members.map((m) => m.user_id).join(",")})`);
-    if (downloadsError) throw downloadsError;
     // Who Mixdown emails about the files (#456): the addresses opted in on the live link by the release (or by Mark
     // paid, once paid), one per address; one added later gets nothing for this delivery (#593). A grant's address is
     // cleared when its link is revoked; an expired link keeps it but sends nothing, as the email does.
@@ -153,7 +160,12 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
           heading={clientName ? `Released to ${client.name}` : "Released"}
           locked={delivery.payment === "required" && delivery.paid_at === null}
           url={link.data ? `${siteUrl()}/s/${link.data.token}` : null}
-          downloads={downloads ?? 0}
+          downloads={
+            <Downloads
+              files={delivery.delivery_items}
+              rows={downloads.filter((r) => r.delivery_id === delivery.id)}
+            />
+          }
           addresses={addresses}
           paid={moment.paid}
           archived={project.archived_at !== null}
@@ -235,6 +247,7 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
             </div>
           </div>
         </section>
+        {earlierLog}
       </main>
     );
   }
@@ -262,11 +275,15 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
     ];
   });
   // After a withdrawal (#584): who withdrew it, named as the project page names members (profiles RLS: own row only).
-  const withdrawnAt = latest.data?.withdrawn_at ?? null;
+  const latest = history.data[0];
   const withdrawn =
-    withdrawnAt === null
+    !latest?.withdrawn_at
       ? null
-      : { at: withdrawnAt, by: latest.data?.withdrawn_by && latest.data.withdrawn_by === me?.id ? "you" : "another member" };
+      : {
+          at: latest.withdrawn_at,
+          by: who(latest.withdrawn_by),
+          downloads: downloads.filter((r) => r.delivery_id === latest.id).length,
+        };
   const approvedCount = releaseTracks.filter((t) => t.approval.approvedVersion !== null).length;
 
   return (
@@ -281,7 +298,8 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
         {!delivery && withdrawn && (
           <p className="mt-1.5 border-l-2 border-line-strong pl-3 text-sm text-muted" data-testid="withdrawn-delivery">
             Withdrawn <LocalDate iso={withdrawn.at} format="dayTime" /> by {withdrawn.by}. {client.Name} can&apos;t download
-            the files any more. Release again below when you&apos;re ready.
+            the files any more; {downloadsBefore(withdrawn.downloads)} Release again below when you&apos;re
+            ready.
           </p>
         )}
       </div>
@@ -301,6 +319,7 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
           files={files}
         />
       )}
+      {earlierLog}
     </main>
   );
 }
@@ -308,7 +327,7 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
 /**
  * Released to J.M. (#584, #541 frame): where the files are and what the studio does next: who Mixdown emails about
  * them (#456, mockup 456-released), else to tell the client, with the link and Copy link; without a live link, Share
- * makes one. Downloads counts the client's; the list of who took what is #360's.
+ * makes one. Downloads (#360) is the client's downloads of this delivery, by file.
  */
 function ReleasedPanel({
   projectId,
@@ -326,7 +345,7 @@ function ReleasedPanel({
   heading: string;
   locked: boolean;
   url: string | null;
-  downloads: number;
+  downloads: ReactNode;
   /** The addresses opted in on the live link by the email's moment, one per address (#456, #593). */
   addresses: string[];
   /** The email went (or goes) at Mark paid, not at release (#593). */
@@ -364,12 +383,30 @@ function ReleasedPanel({
           <ButtonLink href={`/projects/${projectId}?share`}>Share…</ButtonLink>
         </div>
       )}
-      <div className="flex items-baseline justify-between gap-3 border-t border-line pt-3">
-        <h3 className="text-sm font-medium">Downloads</h3>
-        <span className="text-xs text-subtle" data-testid="downloads">
-          {downloads === 0 ? "No downloads yet" : `${downloads} ${downloads === 1 ? "download" : "downloads"}`}
-        </span>
-      </div>
+      {downloads}
     </section>
   );
+}
+
+/** Rows per read: PostgREST returns at most max_rows (1000, supabase/config.toml) without saying it cut the list. */
+const PAGE = 1000;
+
+/**
+ * Every delivery_downloads row of a project, read PAGE rows at a time until a short page, so a busy project's counts
+ * aren't cut at the API's row cap (#360 review). Ordered by time then id, so pages don't overlap.
+ */
+async function allDownloads(supabase: Awaited<ReturnType<typeof createClient>>, projectId: string) {
+  const rows: LoggedDownload[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from("delivery_downloads")
+      .select("item_id, delivery_id, user_id, display_name, downloaded_at")
+      .eq("project_id", projectId)
+      .order("downloaded_at", { ascending: false })
+      .order("id")
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    rows.push(...data);
+    if (data.length < PAGE) return rows;
+  }
 }

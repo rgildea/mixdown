@@ -145,6 +145,11 @@ There are no other studio or client pages: the old `/songs/*` and `/listen/*` ad
   `lib/zip-writer.ts` (stored entries, CRC-32 on the fly, ZIP64 past 4 GB; formats in `lib/zip-rules.ts`) to disk via
   `lib/zip-save.ts`: the Save dialog's file (File System Access API, Chrome and Edge) or, elsewhere, an ordinary
   download served by the worker `public/zip-sw.js` (scope `/zip-download/`). Nothing goes through Next.js (ADR 0003).
+- **Delivery log (#360):** the studio's Delivery page reads `delivery_downloads` (members only, RLS) and lists the
+  client's downloads of the active delivery by file in the Released panel, with Every download one per line
+  (`delivery/delivery-log.tsx`, rules in `delivery-log-rules.ts`); the studio's own downloads (members checking a file)
+  are left out. Earlier deliveries (withdrawn or replaced) sit under the delivery or the release form, each with its
+  downloads. A row means a link was signed, not that the download finished.
 - **Marking a delivery paid (#94, ADR 0025):** on a Require payment delivery the delivery page shows "Waiting for
   payment" with Mark as paid (`delivery/delivery-payment.tsx` → `markDeliveryPaid` in `app/delivery-actions.ts` →
   `mark_delivery_paid()`, which sets `deliveries.paid_at` and logs a `delivery_payments` row); Mark as unpaid… locks
