@@ -7,7 +7,7 @@ import { isUuid } from "@/lib/comment-rules";
 import { sortTracks, trackNumber } from "@/lib/project-rules";
 import { getReviewStatus } from "@/lib/reviews";
 import { shortHash } from "@/lib/review-rules";
-import { defaultDeliveryVersion, newerThanDelivered } from "@/lib/delivery-rules";
+import { clientWords, defaultDeliveryVersion, newerThanDelivered } from "@/lib/delivery-rules";
 import { formatSize } from "@/lib/delivery-file-rules";
 import { FileIcon } from "@/components/file-icon";
 import { ButtonLink, Tag } from "@/components/ui";
@@ -17,6 +17,8 @@ import { WithdrawDelivery } from "./withdraw-delivery";
 import { isClientAccess } from "@/lib/access-rules";
 import { getSessionUser } from "@/lib/auth";
 import { DeliveryPayment } from "./delivery-payment";
+import { CopyLink } from "./copy-link";
+import { siteUrl } from "@/lib/site-url";
 
 export const metadata: Metadata = { title: "Release files" };
 
@@ -25,8 +27,10 @@ export const metadata: Metadata = { title: "Release files" };
 // delivery (Withdraw…, Release again…), and `?again` shows the form to release again. Studio members only, scoped to the
 // user's own workspace like the project page; release_delivery decides who may release either way.
 // Require payment is disabled on an Open project (#427; release_delivery refuses it too). Extra files (#358) are on the
-// form and in the delivery, after the tracks. A Require payment delivery is marked paid or unpaid here (#94). Not here
-// yet: the download log (#360).
+// form and in the delivery, after the tracks. A Require payment delivery is marked paid or unpaid here (#94).
+// #584 (#541's frames): a Released panel above the record says what the studio does next (tell the client, with the link
+// to copy) and holds Downloads (#360 fills it; the files-ready email line joins with #456); after a withdrawal the
+// release form opens with a line saying it happened.
 export default async function DeliveryPage({ params, searchParams }: PageProps<"/projects/[id]/delivery">) {
   const { id } = await params;
   const { again } = await searchParams;
@@ -47,7 +51,7 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
 
   const tracks = sortTracks(project.tracks);
   const clientName = project.project_studio_notes[0]?.client_name ?? null;
-  const [status, active, extras, me] = await Promise.all([
+  const [status, active, extras, me, link, latest] = await Promise.all([
     getReviewStatus(project.id),
     supabase
       .from("deliveries")
@@ -66,9 +70,22 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
       .order("created_at")
       .order("file_name"),
     getSessionUser(),
+    // The project's live review link (#20: one per project), where the client finds the files.
+    supabase.from("share_links").select("token").eq("project_id", project.id).is("revoked_at", null).maybeSingle(),
+    // The latest delivery, for the line after a withdrawal.
+    supabase
+      .from("deliveries")
+      .select("withdrawn_at, withdrawn_by")
+      .eq("project_id", project.id)
+      .order("released_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
   ]);
   if (active.error) throw active.error;
   if (extras.error) throw extras.error;
+  if (link.error) throw link.error;
+  if (latest.error) throw latest.error;
+  const client = clientWords(clientName);
   const files = extras.data.map((f) => ({ id: f.id, name: f.file_name, size: f.size_bytes, sha256: f.sha256 }));
   const delivery = active.data;
   const statusOf = new Map(status.map((r) => [r.track_id, r]));
@@ -80,6 +97,19 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
   const forClient = [project.artist, clientName && `for ${clientName}`].filter(Boolean).join(" · ");
 
   if (delivery && again === undefined) {
+    // How many downloads by the client so far: who took what is #360's list; until then, the count, so "No downloads
+    // yet" is true. Members can download too (to check a file) and are logged, so the studio's own don't count.
+    const { data: members, error: membersError } = await supabase
+      .from("workspace_members")
+      .select("user_id")
+      .eq("workspace_id", workspace.id);
+    if (membersError) throw membersError;
+    const { count: downloads, error: downloadsError } = await supabase
+      .from("delivery_downloads")
+      .select("id", { count: "exact", head: true })
+      .eq("delivery_id", delivery.id)
+      .not("user_id", "in", `(${members.map((m) => m.user_id).join(",")})`);
+    if (downloadsError) throw downloadsError;
     const all = [...delivery.delivery_items].sort((a, b) => a.position - b.position);
     const total = all.reduce((n, i) => n + i.size_bytes, 0);
     // Tracks, then the extra files (#358).
@@ -100,6 +130,14 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
           <h1 className="text-title font-semibold">Delivery</h1>
           {forClient && <p className="text-sm text-subtle">{forClient}</p>}
         </div>
+        <ReleasedPanel
+          projectId={project.id}
+          client={client}
+          heading={clientName ? `Released to ${client.name}` : "Released"}
+          locked={delivery.payment === "required" && delivery.paid_at === null}
+          url={link.data ? `${siteUrl()}/s/${link.data.token}` : null}
+          downloads={downloads ?? 0}
+        />
         <section aria-label="Delivery" className="flex flex-col rounded-card border border-line bg-surface p-5">
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
             <Tag tone="success">Released</Tag>
@@ -203,6 +241,12 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
       },
     ];
   });
+  // After a withdrawal (#584): who withdrew it, named as the project page names members (profiles RLS: own row only).
+  const withdrawnAt = latest.data?.withdrawn_at ?? null;
+  const withdrawn =
+    withdrawnAt === null
+      ? null
+      : { at: withdrawnAt, by: latest.data?.withdrawn_by && latest.data.withdrawn_by === me?.id ? "you" : "another member" };
   const approvedCount = releaseTracks.filter((t) => t.approval.approvedVersion !== null).length;
 
   return (
@@ -214,6 +258,12 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
           {[forClient, "what they can download from the review link once you release"].filter(Boolean).join(" · ")}.{" "}
           {releaseTracks.length > 0 && `${approvedCount} of ${releaseTracks.length} ${releaseTracks.length === 1 ? "track is" : "tracks are"} approved.`}
         </p>
+        {!delivery && withdrawn && (
+          <p className="mt-1.5 border-l-2 border-line-strong pl-3 text-sm text-muted" data-testid="withdrawn-delivery">
+            Withdrawn <LocalDate iso={withdrawn.at} format="dayTime" /> by {withdrawn.by}. {client.Name} can&apos;t download
+            the files any more. Release again below when you&apos;re ready.
+          </p>
+        )}
       </div>
       {releaseTracks.length === 0 ? (
         <section aria-label="Tracks" className="flex flex-col gap-1 rounded-card border border-dashed border-line-strong p-4">
@@ -232,5 +282,59 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
         />
       )}
     </main>
+  );
+}
+
+/**
+ * Released to J.M. (#584, #541 frame): where the files are and what the studio does next. Until the files-ready email
+ * (#456), Mixdown tells nobody, so it says to tell the client, with the link and Copy link; without a live link, Share
+ * makes one. Downloads counts the client's; the list of who took what is #360's.
+ */
+function ReleasedPanel({
+  projectId,
+  client,
+  heading,
+  locked,
+  url,
+  downloads,
+}: {
+  projectId: string;
+  client: ReturnType<typeof clientWords>;
+  heading: string;
+  locked: boolean;
+  url: string | null;
+  downloads: number;
+}) {
+  return (
+    <section aria-label="Released" className="flex flex-col gap-3 rounded-card border border-line bg-surface p-5">
+      <h2 className="flex items-center gap-2 text-heading font-semibold">
+        <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-success" />
+        {heading}
+      </h2>
+      {url ? (
+        <>
+          <p className="text-sm text-muted">
+            {locked
+              ? `The files are on ${client.possessive} review link, locked until you mark the delivery paid. Mixdown doesn't email anyone about it, so tell ${client.name} yourself.`
+              : `The files are on ${client.possessive} review link now. Mixdown doesn't email anyone about it, so tell ${client.name} yourself.`}
+          </p>
+          {/* Mark as paid is the view's one primary while it's locked (#94). */}
+          <CopyLink url={url} primary={!locked} />
+        </>
+      ) : (
+        <div className="flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-start">
+          <p className="text-sm text-muted">
+            {client.Name} can&apos;t reach the files yet: the project has no live review link. Share it to make one.
+          </p>
+          <ButtonLink href={`/projects/${projectId}?share`}>Share…</ButtonLink>
+        </div>
+      )}
+      <div className="flex items-baseline justify-between gap-3 border-t border-line pt-3">
+        <h3 className="text-sm font-medium">Downloads</h3>
+        <span className="text-xs text-subtle" data-testid="downloads">
+          {downloads === 0 ? "No downloads yet" : `${downloads} ${downloads === 1 ? "download" : "downloads"}`}
+        </span>
+      </div>
+    </section>
   );
 }

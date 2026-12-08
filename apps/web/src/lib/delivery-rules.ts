@@ -3,6 +3,7 @@
 
 import { isUuid } from "./comment-rules";
 import { formatSize } from "./delivery-file-rules";
+import type { TrackStatus } from "./review-rules";
 
 /** The error code of a delete the active delivery refuses (the `*_refuse_delivered_delete` triggers). */
 export const DELIVERED_DELETE = "MX423";
@@ -111,6 +112,23 @@ export function deliveredLabel(item: DeliveredItem): { tag: string; note: string
     note:
       item.approvedVersion !== null && item.approvedVersion !== item.versionNumber ? `for approved v${item.approvedVersion}` : null,
   };
+}
+
+/**
+ * Whether a delivered track's status says no more than "Delivered vN" (#584, finding 5 of #541): no "for approved vM",
+ * no changes asked, no newer version in review. A single's status then repeats the header's ● Delivered, so it goes;
+ * an album's cells keep it (one per track is information).
+ */
+export function deliveredOnly(item: DeliveredItem, status: TrackStatus): boolean {
+  if (deliveredLabel(item).note !== null || status.kind === "changes") return false;
+  return !(status.kind === "review" && status.currentVersion !== null && status.currentVersion !== item.versionNumber);
+}
+
+/** How the delivery pages name the client (#584): the name in the studio's notes, else "your client". */
+export function clientWords(name: string | null): { name: string; Name: string; possessive: string } {
+  const n = name?.trim() || null;
+  if (!n) return { name: "your client", Name: "Your client", possessive: "your client's" };
+  return { name: n, Name: n, possessive: `${n}'s` };
 }
 
 /** "v3 is newer than delivered v2. Release again to send it.": the track's newest version, when it's newer. Null otherwise. */

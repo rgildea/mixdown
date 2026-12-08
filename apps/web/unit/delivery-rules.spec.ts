@@ -2,6 +2,8 @@
 import { expect, test } from "@playwright/test";
 import {
   clientFiles,
+  clientWords,
+  deliveredOnly,
   DELIVERY_GONE,
   DELIVERY_UNPAID,
   defaultDeliveryVersion,
@@ -189,4 +191,26 @@ test("downloadRefusal: no access is a 404 like any file; withdrawn and unpaid sa
   expect(downloadRefusal(DELIVERY_UNPAID).error).toMatch(/payment/);
   expect(downloadRefusal(undefined)).toEqual({ status: 500, error: "Couldn't get the file. Try again." });
   expect(downloadRefusal("XX000").status).toBe(500);
+});
+
+test("deliveredOnly: a status that says no more than Delivered vN (#584)", () => {
+  const review = (currentVersion: number | null) => ({ kind: "review" as const, approvedVersion: null, currentVersion });
+  const approved = { kind: "approved" as const, by: "J.M.", recordedBy: null, also: [], requestedBy: [] };
+  // Delivered the approved version: just "Delivered v1".
+  expect(deliveredOnly({ versionNumber: 1, approvedVersion: 1 }, approved)).toBe(true);
+  // Delivered without an approval, nothing newer in review.
+  expect(deliveredOnly({ versionNumber: 1, approvedVersion: null }, review(1))).toBe(true);
+  expect(deliveredOnly({ versionNumber: 1, approvedVersion: null }, review(null))).toBe(true);
+  // A delivery render says what it stands for.
+  expect(deliveredOnly({ versionNumber: 3, approvedVersion: 2 }, approved)).toBe(false);
+  // Changes asked, or a newer version in review, add a tag.
+  expect(deliveredOnly({ versionNumber: 1, approvedVersion: 1 }, { kind: "changes", requestedBy: ["J.M."], recordedBy: null })).toBe(false);
+  expect(deliveredOnly({ versionNumber: 1, approvedVersion: 1 }, review(2))).toBe(false);
+});
+
+test("clientWords: the client's name from the studio's notes, else your client (#584)", () => {
+  expect(clientWords("J.M.")).toEqual({ name: "J.M.", Name: "J.M.", possessive: "J.M.'s" });
+  expect(clientWords("  Jo  ")).toEqual({ name: "Jo", Name: "Jo", possessive: "Jo's" });
+  expect(clientWords(null)).toEqual({ name: "your client", Name: "Your client", possessive: "your client's" });
+  expect(clientWords("   ")).toEqual({ name: "your client", Name: "Your client", possessive: "your client's" });
 });

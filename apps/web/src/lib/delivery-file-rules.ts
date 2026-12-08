@@ -81,3 +81,35 @@ export function capLine(listedBytes: number, uploadingLeft: number): string {
   const total = `${listedBytes > 0 ? formatSize(listedBytes) : "0 GB"} of 20 GB`;
   return uploadingLeft > 0 ? `${total}, ${formatSize(uploadingLeft)} still uploading` : total;
 }
+
+/** One row of the extra files list on the release page (#584): a file going up (or failed), or one in the list. */
+export type ExtraFileRow<U, F> = { kind: "upload"; upload: U } | { kind: "listed"; file: F } | { kind: "finishing"; upload: U };
+
+/**
+ * The extra files list in the order the files were added (#584, finding 3 of #541): the stored files this visit didn't
+ * add (in the stored order), then each name added this visit, in the order it was first added, at one place whatever
+ * its state: its uploads (going up, waiting, failed), its stored row once no upload of it is going (a failed re-upload
+ * of a stored name shows both), or, in `finishing`, its last upload as "Finishing…" while the page fetches the row it
+ * just became. `going` says which uploads are still going up or waiting.
+ */
+export function extraFileRows<U extends { name: string }, F extends { name: string }>(
+  listed: readonly F[],
+  uploads: readonly U[],
+  added: readonly { name: string; last: U }[],
+  going: (u: U) => boolean,
+  finishing: ReadonlySet<string> = new Set(),
+): ExtraFileRow<U, F>[] {
+  const names = new Set(added.map((a) => a.name));
+  const rows: ExtraFileRow<U, F>[] = listed.filter((f) => !names.has(f.name)).map((file) => ({ kind: "listed", file }));
+  for (const a of added) {
+    const ups = uploads.filter((u) => u.name === a.name);
+    rows.push(...ups.map((upload) => ({ kind: "upload" as const, upload })));
+    if (ups.some(going)) continue;
+    const file = listed.find((f) => f.name === a.name);
+    if (file) rows.push({ kind: "listed", file });
+    else if (ups.length === 0 && finishing.has(a.name)) rows.push({ kind: "finishing", upload: a.last });
+  }
+  // Anything going up that this visit didn't see added (not expected: the list is told of every add).
+  rows.push(...uploads.filter((u) => !names.has(u.name)).map((upload) => ({ kind: "upload" as const, upload })));
+  return rows;
+}

@@ -491,3 +491,12 @@ export function myReviewLine(
   const at = mine.reduce((a, m) => (Date.parse(m.at) > Date.parse(a) ? m.at : a), mine[0].at);
   return { text: `You ${parts.join(" and ")}`, at };
 }
+
+/**
+ * Whether the studio's project page shows the review notes block (#290): once a review has a note. Reviews without
+ * one say nothing the STATUS column doesn't, so no "Note from the latest review: No note" card (#584, finding 5 of #541).
+ * Reviews past the shown ones (`total`) may have one, so they keep it.
+ */
+export function showsReviewNotes(reviews: readonly { note: string | null }[], total: number): boolean {
+  return reviews.some((r) => !!r.note?.trim()) || total > reviews.length;
+}

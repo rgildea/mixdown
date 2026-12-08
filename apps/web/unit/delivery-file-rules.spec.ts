@@ -4,6 +4,7 @@ import {
   capLine,
   checkDeliveryFile,
   deliveryFilePrefix,
+  extraFileRows,
   formatSize,
   isDeliveryFileKey,
   MAX_DELIVERY_FILE_BYTES,
@@ -97,4 +98,46 @@ test("capLine: the list against 20 GB, and what is still to send", () => {
   expect(capLine(0, 0)).toBe("0 GB of 20 GB");
   expect(capLine(2.4 * GB, 0)).toBe("2.4 GB of 20 GB");
   expect(capLine(2.4 * GB, 1.1 * GB)).toBe("2.4 GB of 20 GB, 1.1 GB still uploading");
+});
+
+test("extraFileRows: the order the files were added, while they go up and after (#584)", () => {
+  type U = { id: string; name: string; busy: boolean };
+  type F = { id: string; name: string };
+  const up = (name: string, busy = true): U => ({ id: `u-${name}`, name, busy });
+  const f = (name: string): F => ({ id: `f-${name}`, name });
+  const going = (u: U) => u.busy;
+  const ids = (rows: ReturnType<typeof extraFileRows<U, F>>) => rows.map((r) => `${r.kind}:${r.kind === "listed" ? r.file.name : r.upload.name}`);
+  const added = [{ name: "artwork.png", last: up("artwork.png") }, { name: "credits.pdf", last: up("credits.pdf") }];
+
+  // Nothing added this visit: the stored order.
+  expect(ids(extraFileRows([f("b"), f("a")], [], [], going))).toEqual(["listed:b", "listed:a"]);
+  // Both going up, after an older stored file.
+  expect(ids(extraFileRows([f("old.txt")], [up("artwork.png"), up("credits.pdf")], added, going))).toEqual([
+    "listed:old.txt",
+    "upload:artwork.png",
+    "upload:credits.pdf",
+  ]);
+  // credits finished first: it's stored, and stays second, under artwork still going up.
+  expect(ids(extraFileRows([f("old.txt"), f("credits.pdf")], [up("artwork.png")], added, going))).toEqual([
+    "listed:old.txt",
+    "upload:artwork.png",
+    "listed:credits.pdf",
+  ]);
+  // Both done: stored in the order they finished, shown in the order added.
+  expect(ids(extraFileRows([f("credits.pdf"), f("artwork.png")], [], added, going))).toEqual(["listed:artwork.png", "listed:credits.pdf"]);
+  // artwork's upload ended but the page hasn't its row yet: "Finishing…" in its place, never a gap.
+  expect(ids(extraFileRows([f("credits.pdf")], [], added, going, new Set(["artwork.png"])))).toEqual([
+    "finishing:artwork.png",
+    "listed:credits.pdf",
+  ]);
+  // Cancelled or dismissed (not finishing): gone.
+  expect(ids(extraFileRows([f("credits.pdf")], [], added, going))).toEqual(["listed:credits.pdf"]);
+  // A failed re-upload of a stored name shows the failure and the stored file; a going one replaces the stored row.
+  expect(ids(extraFileRows([f("artwork.png")], [up("artwork.png", false)], added.slice(0, 1), going))).toEqual([
+    "upload:artwork.png",
+    "listed:artwork.png",
+  ]);
+  expect(ids(extraFileRows([f("artwork.png")], [up("artwork.png")], added.slice(0, 1), going))).toEqual(["upload:artwork.png"]);
+  // An upload the list wasn't told of still shows, at the end.
+  expect(ids(extraFileRows([], [up("x.wav")], [], going))).toEqual(["upload:x.wav"]);
 });
