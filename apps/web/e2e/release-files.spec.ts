@@ -97,7 +97,7 @@ test("mark a delivery render, release, see it delivered, withdraw", async ({ pag
     select id, '${token}', created_by from public.projects where id = '${projectId}';`);
   await page.reload();
   await expect(released.getByRole("heading", { name: "Released to J.M." })).toBeVisible();
-  await expect(released).toContainText("The files are on J.M.'s review link now. Mixdown doesn't email anyone about it, so tell J.M. yourself.");
+  await expect(released).toContainText("The files are on J.M.'s review link now. Nobody asked for emails, so tell J.M. yourself.");
   await expect(released.getByRole("textbox", { name: "Review link" })).toHaveValue(new RegExp(`/s/${token}$`));
   await expect(released.getByRole("button", { name: "Copy link" })).toBeVisible();
   // Downloads counts the client's, not the studio's own (members can download to check a file).

@@ -18,7 +18,7 @@ async function mailTo(email: string): Promise<Message[]> {
   return Promise.all(list.map(async (m) => (await (await fetch(`${MAILPIT}/api/v1/message/${m.ID}`)).json()) as Message));
 }
 
-const optIn = (client: Page) => client.getByRole("region", { name: "New-version emails" });
+const optIn = (client: Page) => client.getByRole("region", { name: "Email updates" });
 const addressOf = (projectId: string) =>
   adminSql(`select coalesce(string_agg(notify_email, ','), '') from public.project_access where project_id = '${projectId}'`);
 
@@ -46,20 +46,20 @@ test("a client who opts in gets one email with their review link, and the mail a
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
-  await expect(optIn(client)).toContainText("Want to hear when there's a new version? Email me");
+  await expect(optIn(client)).toContainText("Want an email when there's a new version or your files are ready? Email me");
   await optIn(client).getByRole("button", { name: "Email me" }).click(); // opens the field (#465)
-  await optIn(client).getByLabel("Email for new versions").fill("not an address");
+  await optIn(client).getByLabel("Email for new versions and files").fill("not an address");
   await optIn(client).getByRole("button", { name: "Email me" }).click();
   await expect(optIn(client)).toContainText("Enter an email address like name@example.com.");
-  await optIn(client).getByLabel("Email for new versions").fill(` ${email} `);
+  await optIn(client).getByLabel("Email for new versions and files").fill(` ${email} `);
   await optIn(client).getByRole("button", { name: "Email me" }).click();
-  await expect(optIn(client)).toContainText("You'll get an email when there's a new version");
+  await expect(optIn(client)).toContainText("You'll get an email about new versions and your files");
   await expect(optIn(client)).toContainText(`At ${email}.`);
   expect(addressOf(projectId)).toBe(email);
 
   // The studio sees it in the share card.
   await page.goto(projectUrl);
-  const list = (await openShare(page)).getByRole("region", { name: "New-version emails" });
+  const list = (await openShare(page)).getByRole("region", { name: "Client emails" });
   await expect(list).toContainText(email);
   await expect(list).toContainText(/since \w+ \d+/);
 
@@ -83,7 +83,7 @@ test("a client who opts in gets one email with their review link, and the mail a
   const anon = { headers: { cookie: "" } };
   expect((await client.request.get(`/api/unsubscribe/${token}`, anon)).status()).toBe(405);
   await client.goto(`/unsubscribe/${token}`);
-  await expect(client.getByRole("heading", { name: "Stop new-version emails?" })).toBeVisible();
+  await expect(client.getByRole("heading", { name: /^Stop emails about / })).toBeVisible();
   await expect(client.getByText(email)).toBeVisible();
   expect(addressOf(projectId)).toBe(email);
 
@@ -123,7 +123,7 @@ test("B asks after a review; the studio removes the address; the unsubscribe pag
 
   // B: right after the review, naming the project.
   const ask = client.getByRole("region", { name: "Hear about the next version" });
-  await expect(ask).toContainText(/We'll email you when your engineer uploads a new version of Project \d+\./);
+  await expect(ask).toContainText(/We'll email you when your engineer uploads a new version of Project \d+, and when your files are ready\./);
   await ask.getByLabel("Email for the next version").fill(email);
   await ask.getByRole("button", { name: "Email me" }).click();
   await expect(ask).toHaveCount(0);
@@ -131,16 +131,16 @@ test("B asks after a review; the studio removes the address; the unsubscribe pag
 
   // The studio removes it (no confirm); the client's card offers the field again.
   await page.goto(projectUrl);
-  const list = (await openShare(page)).getByRole("region", { name: "New-version emails" });
+  const list = (await openShare(page)).getByRole("region", { name: "Client emails" });
   await list.getByRole("button", { name: `Remove ${email}` }).click();
-  await expect(list).toContainText("No client has asked for new-version emails yet.");
+  await expect(list).toContainText("No client has asked for emails yet.");
   expect(addressOf(projectId)).toBe("");
   await client.reload();
-  await expect(optIn(client)).toContainText("Want to hear when there's a new version? Email me");
+  await expect(optIn(client)).toContainText("Want an email when there's a new version or your files are ready? Email me");
 
   // Opted in again, then off with the unsubscribe page's button.
   await optIn(client).getByRole("button", { name: "Email me" }).click(); // opens the field (#465)
-  await optIn(client).getByLabel("Email for new versions").fill(email);
+  await optIn(client).getByLabel("Email for new versions and files").fill(email);
   await optIn(client).getByRole("button", { name: "Email me" }).click();
   await expect(optIn(client)).toContainText(`At ${email}.`);
   const token = adminSql(`select notify_token from public.project_access where project_id = '${projectId}' and notify_email is not null`);
@@ -153,10 +153,10 @@ test("B asks after a review; the studio removes the address; the unsubscribe pag
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
   await optIn(client).getByRole("button", { name: "Email me" }).click(); // opens the field (#465)
-  await optIn(client).getByLabel("Email for new versions").fill(email);
+  await optIn(client).getByLabel("Email for new versions and files").fill(email);
   await optIn(client).getByRole("button", { name: "Email me" }).click();
   await optIn(client).getByRole("button", { name: "Turn off" }).click();
-  await expect(optIn(client)).toContainText("Want to hear when there's a new version? Email me");
+  await expect(optIn(client)).toContainText("Want an email when there's a new version or your files are ready? Email me");
   expect(addressOf(projectId)).toBe("");
   await ctx.close();
 });

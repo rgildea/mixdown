@@ -8,6 +8,7 @@ import { trackHref } from "@/lib/project-rules";
 import {
   mayStartSend,
   renderClientCommentEmail,
+  renderClientFilesEmail,
   renderClientVersionEmail,
   renderProjectApprovedEmail,
   renderReviewEmail,
@@ -57,7 +58,7 @@ type Outgoing = RenderedEmail & { headers?: Record<string, string> };
 
 /**
  * The email for a claimed group, or null when there's nothing left to say. Links go to pages that need sign-in, except a
- * client's version email (#262): its button is the client's review link, and it carries one-click unsubscribe headers
+ * client's version or files email (#262, #456): its button is the client's review link, and it carries one-click unsubscribe headers
  * (RFC 8058) pointing at the Route Handler, while the body's link opens the page with the button.
  */
 function render(g: EmailGroup): Outgoing | null {
@@ -68,13 +69,17 @@ function render(g: EmailGroup): Outgoing | null {
   }
   if (!g.project_id) return null;
   const url = `${siteUrl()}/projects/${g.project_id}`;
-  if (g.kind === "version_uploaded" && g.client) {
-    if (!g.versions?.length || !g.review_token || !g.unsubscribe_token) return null;
+  // A client's email (#262 versions, #456 files): the button is their review link, with one-click unsubscribe headers.
+  if ((g.kind === "version_uploaded" || g.kind === "files_released") && g.client) {
+    if (!g.review_token || !g.unsubscribe_token) return null;
     const token = encodeURIComponent(g.unsubscribe_token);
-    return {
-      ...renderClientVersionEmail({ ...g, versions: g.versions }, `${siteUrl()}/s/${encodeURIComponent(g.review_token)}`, `${siteUrl()}/unsubscribe/${token}`),
-      headers: { "List-Unsubscribe": `<${siteUrl()}/api/unsubscribe/${token}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
-    };
+    const review = `${siteUrl()}/s/${encodeURIComponent(g.review_token)}`;
+    const unsubscribe = `${siteUrl()}/unsubscribe/${token}`;
+    const headers = { "List-Unsubscribe": `<${siteUrl()}/api/unsubscribe/${token}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" };
+    if (g.kind === "files_released") {
+      return g.files?.items.length ? { ...renderClientFilesEmail({ ...g, files: g.files }, review, unsubscribe), headers } : null;
+    }
+    return g.versions?.length ? { ...renderClientVersionEmail({ ...g, versions: g.versions }, review, unsubscribe), headers } : null;
   }
   if (g.kind === "version_uploaded") return g.versions?.length ? renderVersionEmail({ ...g, versions: g.versions }, url) : null;
   if (!g.review) return null;

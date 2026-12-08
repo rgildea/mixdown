@@ -268,3 +268,36 @@ export function downloadRefusal(code: string | undefined): { status: number; err
   if (code === "42501") return { status: 404, error: "Not found." };
   return { status: 500, error: "Couldn't get the file. Try again." };
 }
+
+/** An opted-in address as the Released panel shows it (#456, mockup 456-released): its first character, "…@…". */
+export function maskAddress(email: string): string {
+  return `${[...email.trim()][0] ?? ""}…@…`;
+}
+
+/**
+ * The Released panel's line (#584's panel, #456's email line, approved mockup 456-released): where the files are, and
+ * who Mixdown emails about them. `addresses` are the opted-in addresses on the live link, one per address (a client on
+ * two devices is one). Timeless ("about 10 minutes after release"), so it stays true after the email goes. `masked`
+ * goes between `before` and `after` (in mono on screen); empty when nobody asked.
+ */
+export function releasedLine(
+  client: { name: string; possessive: string },
+  locked: boolean,
+  addresses: string[],
+): { before: string; masked: string[]; after: string } {
+  const where = locked
+    ? `The files are on ${client.possessive} review link, locked until you mark the delivery paid.`
+    : `The files are on ${client.possessive} review link now.`;
+  const n = addresses.length;
+  if (n === 0) return { before: `${where} Nobody asked for emails, so tell ${client.name} yourself.`, masked: [], after: "" };
+  return {
+    before: `${where} Mixdown emails the ${n} ${n === 1 ? "address" : "addresses"} that asked (`,
+    masked: addresses.map(maskAddress),
+    after: locked
+      ? ") that they're ready once paid, and again when you mark it paid."
+      : ") about 10 minutes after release; tell anyone else yourself.",
+  };
+}
+
+/** The line as one string: `releasedLine` joined. */
+export const releasedText = (l: ReturnType<typeof releasedLine>) => `${l.before}${l.masked.join(", ")}${l.after}`;
