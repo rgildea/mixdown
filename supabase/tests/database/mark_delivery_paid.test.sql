@@ -5,6 +5,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(41);
+\ir helpers/app_reserves_storage.psql
 
 -- Alice (engineer, owns the project), Bob (engineer, another studio), Carol (guest with the link), Dave (anonymous,
 -- no grant).

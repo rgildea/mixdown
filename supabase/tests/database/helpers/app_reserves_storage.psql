@@ -1,0 +1,34 @@
+-- Included (\ir) by test files whose members insert versions directly. The app reserves storage before it signs an
+-- upload and puts each file in its own track folder (ADR 0027, #573); these tests are about other rules, so this stands
+-- in for that step: a member's insert gets a key in its own folder (if it didn't have one) and live reservations for
+-- its file and AIFF copy. Created inside the test's transaction, so the rollback removes it. storage_cap.test.sql
+-- tests the real rules without it.
+create function public.test_app_reserves_storage() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  ws uuid;
+begin
+  if (select auth.uid()) is null then
+    return new;
+  end if;
+  select t.workspace_id into ws from public.tracks t where t.id = new.track_id;
+  if ws is null then
+    return new;
+  end if;
+  if new.object_key !~ ('^' || ws || '/' || new.track_id || '/v' || new.version_number
+                        || '-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z0-9]+$') then
+    new.object_key := ws || '/' || new.track_id || '/v' || new.version_number || '-' || gen_random_uuid() || '.'
+                      || coalesce(substring(lower(new.object_key) from '\.([a-z0-9]+)$'), 'wav');
+  end if;
+  insert into private.storage_pending (object_key, workspace_id, size_bytes, reason, check_after)
+  values (new.object_key, ws, new.size_bytes, 'upload', now() + interval '1 hour') on conflict do nothing;
+  if new.playback_object_key is not null and new.playback_size_bytes is not null then
+    insert into private.storage_pending (object_key, workspace_id, size_bytes, reason, check_after)
+    values (new.playback_object_key, ws, new.playback_size_bytes, 'upload', now() + interval '1 hour') on conflict do nothing;
+  end if;
+  return new;
+end;
+$$;
+-- "versions_0…" sorts before every real trigger, so it runs first.
+create trigger versions_0_test_app_reserves_storage before insert on public.versions
+  for each row execute function public.test_app_reserves_storage();

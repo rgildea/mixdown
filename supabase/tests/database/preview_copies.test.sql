@@ -6,6 +6,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(57);
+\ir helpers/app_reserves_storage.psql
 
 delete from vault.secrets where name in ('audio_worker_key', 'audio_work_url');
 select vault.create_secret('test-key', 'audio_worker_key');

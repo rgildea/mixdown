@@ -6,6 +6,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(38);
+\ir helpers/app_reserves_storage.psql
 
 -- Alice (engineer, owns the project), Bob (engineer, another studio), Carol (anonymous guest with the project's link).
 select public.invite_user('alice@example.test'), public.invite_user('bob@example.test');
@@ -31,8 +32,13 @@ create function pg_temp.key() returns text language sql security definer as $$
   select p.workspace_id || '/' || p.id || '/files/' || gen_random_uuid() from public.projects p
   where p.id = '5e000000-0000-0000-0000-00000000000a';
 $$;
+-- The app reserves storage before it signs the upload (ADR 0027, #573): stand in for it, past the grants.
+create function pg_temp.reserve(k text, size bigint) returns text language sql security definer as $$
+  insert into private.storage_pending (object_key, workspace_id, size_bytes, reason, check_after)
+  values (k, private.key_workspace(k), coalesce(size, 1), 'upload', now() + interval '1 hour') returning object_key;
+$$;
 create function pg_temp.add(name text, size bigint) returns uuid language sql as $$
-  select file_id from public.add_delivery_file('5e000000-0000-0000-0000-00000000000a', pg_temp.key(), name, size, repeat('a', 64));
+  select file_id from public.add_delivery_file('5e000000-0000-0000-0000-00000000000a', pg_temp.reserve(pg_temp.key(), size), name, size, repeat('a', 64));
 $$;
 -- Past RLS (as the test runner): a refused call alone proves nothing, so check the rows.
 create function pg_temp.file(fid uuid) returns public.delivery_files language sql security definer as $$
@@ -82,13 +88,13 @@ delete from public.delivery_files where project_id = '5e000000-0000-0000-0000-00
 
 -- ---------- Add, replace, remove before any release ----------
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
-select set_config('test.key', pg_temp.key(), true);
+select set_config('test.key', pg_temp.reserve(pg_temp.key(), 50), true);
 select set_config('test.art', (select file_id::text from public.add_delivery_file('5e000000-0000-0000-0000-00000000000a',
   current_setting('test.key'), 'art.jpg', 50, repeat('b', 64))), true);
 select is((select file_id::text from public.add_delivery_file('5e000000-0000-0000-0000-00000000000a',
   current_setting('test.key'), 'art.jpg', 50, repeat('b', 64))), current_setting('test.art'),
   'a retried finish with the same key returns the same file');
-select set_config('test.key2', pg_temp.key(), true);
+select set_config('test.key2', pg_temp.reserve(pg_temp.key(), 60), true);
 select is((select replaced_key from public.add_delivery_file('5e000000-0000-0000-0000-00000000000a',
   current_setting('test.key2'), 'art.jpg', 60, repeat('c', 64))), current_setting('test.key'),
   'a same-name upload replaces an unreleased file and returns its key to delete');

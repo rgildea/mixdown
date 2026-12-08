@@ -423,14 +423,14 @@ isOneToOne: false
                   ]
                 },"workspaces": {
                   Row: {
-                    "created_at": string,"id": string,"name": string | null
+                    "created_at": string,"id": string,"name": string | null,"storage_limit_bytes": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id"?: string,"name"?: string | null
+                    "created_at"?: string,"id"?: string,"name"?: string | null,"storage_limit_bytes"?: number
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"name"?: string | null
+                    "created_at"?: string,"id"?: string,"name"?: string | null,"storage_limit_bytes"?: number
                   }
                   Relationships: [
                     
@@ -449,11 +449,17 @@ isOneToOne: false
 "audio_claim_job":
 { Args: { "p_key": string }; Returns: Json
                            },
+"audio_claim_storage":
+{ Args: { "p_key": string,"p_limit"?: number }; Returns: Json
+                           },
 "audio_fail_job":
 { Args: { "p_claim_id": string,"p_error": string,"p_final"?: boolean,"p_job_id": string,"p_key": string,"p_too_long"?: boolean }; Returns: undefined
                            },
 "audio_finish_preview":
 { Args: { "p_claim_id": string,"p_input_bytes"?: number,"p_job_id": string,"p_key": string,"p_sha256": string,"p_size": number }; Returns: string
+                           },
+"audio_storage_gone":
+{ Args: { "p_claim_id": string,"p_key": string,"p_object_key": string }; Returns: string
                            },
 "client_delivery":
 { Args: { "p_project_id": string }; Returns: {
@@ -592,6 +598,9 @@ isOneToOne: false
 "reorder_versions":
 { Args: { "track_id": string,"version_ids": (string)[] }; Returns: undefined
                            },
+"reserve_storage":
+{ Args: { "p_items": Json }; Returns: undefined
+                           },
 "resolve_comment":
 { Args: { "comment_id": string }; Returns: {
               "at_ms": number | null,
@@ -671,6 +680,11 @@ isOneToOne: false
                            },
 "withdraw_delivery":
 { Args: { "p_delivery_id": string }; Returns: undefined
+                           },
+"workspace_storage":
+{ Args: { "p_workspace_id": string }; Returns: {
+              "limit_bytes": number,"pending_delete_bytes": number,"used_bytes": number
+            }[]
                            }
           }
           Enums: {

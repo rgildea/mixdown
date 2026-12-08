@@ -3,6 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(61);
+\ir helpers/app_reserves_storage.psql
 
 -- Personas: Alice (engineer, owns the track), Bob (engineer, another studio), Carol (client, author, active grant),
 -- Erin (another client on the same track), Frank (client whose link was revoked), and anon (no session).

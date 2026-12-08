@@ -2,6 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(13);
+\ir helpers/app_reserves_storage.psql
 
 -- Fixtures: engineers Alice (has a profile) and Bob (another studio); client Carol has Alice's link.
 select public.invite_user('alice@example.test'), public.invite_user('bob@example.test');
