@@ -152,10 +152,21 @@ export type ClientDeliveryRow = {
   file_name: string | null;
   size_bytes: number | null;
   is_approved_file: boolean | null;
+  /** A track item's delivered version (#583); null for an extra file. Optional: older rows in tests have none. */
+  version_id?: string | null;
 };
 
 /** A file on the card. */
-export type ClientFile = { id: string; position: number; title: string; fileName: string; sizeBytes: number; extra: boolean };
+export type ClientFile = {
+  id: string;
+  position: number;
+  title: string;
+  fileName: string;
+  sizeBytes: number;
+  extra: boolean;
+  /** The delivered version of a track (#583); null for an extra file. */
+  versionId: string | null;
+};
 
 /** What the Files card shows: nothing before release; the files (downloadable, or locked until paid); or withdrawn. */
 export type ClientFiles =
@@ -185,6 +196,7 @@ export function clientFiles(rows: readonly ClientDeliveryRow[]): ClientFiles {
               fileName: r.file_name,
               sizeBytes: r.size_bytes,
               extra: r.kind === "file",
+              versionId: r.version_id ?? null,
             },
           ]
         : [],
@@ -198,6 +210,16 @@ export function clientFiles(rows: readonly ClientDeliveryRow[]): ClientFiles {
     totalBytes: files.reduce((n, f) => n + f.sizeBytes, 0),
     checksumsOnRecord: rows.some((r) => r.kind !== "file") && rows.every((r) => r.kind === "file" || r.is_approved_file === true),
   };
+}
+
+/**
+ * Does the delivery list this version (#583)? Then the Files card has it, and the player's own Download goes (one way to
+ * download, flow review #541 finding 8). Only while released or locked; before release or once withdrawn, never. A
+ * version the delivery doesn't list (uploaded after the release, on an Open project) keeps the player's Download.
+ */
+export function isDelivered(files: ClientFiles, versionId: string | null | undefined): boolean {
+  if (!versionId || (files.state !== "released" && files.state !== "locked")) return false;
+  return files.files.some((f) => f.versionId === versionId);
 }
 
 /** "5 tracks and 2 extra files, 30 MB" (#583, the Files card's line under its heading). */

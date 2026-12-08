@@ -457,7 +457,7 @@ isOneToOne: false
                            },
 "client_delivery":
 { Args: { "p_project_id": string }; Returns: {
-              "delivery_id": string,"file_name": string,"is_approved_file": boolean,"item_id": string,"item_position": number,"kind": string,"released_at": string,"size_bytes": number,"state": string,"title": string,"withdrawn_at": string
+              "delivery_id": string,"file_name": string,"is_approved_file": boolean,"item_id": string,"item_position": number,"kind": string,"released_at": string,"size_bytes": number,"state": string,"title": string,"version_id": string,"withdrawn_at": string
             }[]
                            },
 "delete_comment":

@@ -4,7 +4,7 @@
 -- track's current version, never another reviewer's.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(16);
+select plan(17);
 
 -- Alice (engineer, owns the project), Bob (engineer, another studio), Carol (guest with the link), Dave (anonymous,
 -- no grant), Erin (another guest with the link).
@@ -87,8 +87,12 @@ select pg_temp.login_as('e5555555-5555-5555-5555-555555555555');
 select is(pg_temp.mine('58300000-0000-0000-0000-0000000000a1'), null, 'Erin never sees Carol''s verdict as her own');
 select is(pg_temp.mine('58300000-0000-0000-0000-0000000000a2'), 'approve', 'Erin sees her own');
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
+-- Alice records a review for the client (#178): its rows carry her as actor AND recorder, and still aren't her verdict.
+select lives_ok($$ select public.record_review_for_client('58300000-0000-0000-0000-00000000000a',
+  '[{"track_id": "58300000-0000-0000-0000-0000000000a1", "version_id": "78300000-0000-0000-0000-0000000000a1", "verdict": "approve"}]',
+  'Approved on the phone', 'J.M.', 'call') $$, 'the studio member records a review for the client');
 select is((select count(*)::int from public.project_review_status('58300000-0000-0000-0000-00000000000a') where my_verdict is not null), 0,
-  'the studio member has no verdict of their own');
+  'the studio member has no verdict of their own, not even one they recorded for the client');
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select public.withdraw_approval('78300000-0000-0000-0000-0000000000c1');
 select is(pg_temp.mine('58300000-0000-0000-0000-0000000000a1'), null, 'a withdrawn approval is no verdict');

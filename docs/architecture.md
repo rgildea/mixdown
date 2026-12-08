@@ -127,7 +127,7 @@ There are no other studio or client pages: the old `/songs/*` and `/listen/*` ad
   lists, so a failed cleanup is retried.
 - **Client's files (#359, ADR 0025):** the review page asks `client_delivery()` for the project's newest delivery and
   shows the Files card leading the page, above the track heading (`components/delivery-files.tsx`, #583): released,
-  ready once paid, or withdrawn. Once released (or locked) the player's own Download goes and the review card folds to
+  ready once paid, or withdrawn. Once released (or locked) the player's own Download goes on a version the delivery lists (`isDelivered`) and the review card folds to
   one line (`myReviewLine`, from `project_review_status.my_verdict`). The link's landing (`app/s/[token]`) says "Your
   files for … are ready" only to a session that already holds a grant (`share_link_granted_project()`, then
   `client_delivery()` through RLS); anyone else gets the generic landing. Each Download fetches `/api/deliveries/items/:id/download`, which calls `download_delivery_item()` (live grant, active,

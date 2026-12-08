@@ -1,6 +1,6 @@
 // The client's side of a release (#583, flow review #541): the Files card's lines and the folded review line.
 import { expect, test } from "@playwright/test";
-import { filesCount, filesSummary } from "../src/lib/delivery-rules";
+import { clientFiles, filesCount, filesSummary, isDelivered, type ClientDeliveryRow } from "../src/lib/delivery-rules";
 import { myReviewLine, type ReviewStatusRow } from "../src/lib/review-rules";
 
 const MB = 1024 * 1024;
@@ -57,4 +57,35 @@ test.describe("myReviewLine", () => {
   test("a verdict without a time is left out", () => expect(myReviewLine(album, [row("t0", "approve", null)])).toBeNull());
   test("rows for tracks not listed are ignored", () =>
     expect(myReviewLine(album.slice(0, 1), [row("t9", "approve", "2026-12-07T00:00:00Z")])).toBeNull());
+});
+
+test.describe("isDelivered", () => {
+  const V1 = "11111111-1111-1111-1111-111111111111";
+  const V3 = "33333333-3333-3333-3333-333333333333";
+  const row = (over: Partial<ClientDeliveryRow> = {}): ClientDeliveryRow => ({
+    state: "released",
+    released_at: "2026-12-07T10:00:00Z",
+    withdrawn_at: null,
+    item_id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+    item_position: 1,
+    kind: "version",
+    title: "A",
+    file_name: "a.wav",
+    size_bytes: 100,
+    is_approved_file: true,
+    version_id: V1,
+    ...over,
+  });
+  test("the delivered version, released or locked", () => {
+    expect(isDelivered(clientFiles([row()]), V1)).toBe(true);
+    expect(isDelivered(clientFiles([row({ state: "locked" })]), V1)).toBe(true);
+  });
+  test("a version uploaded after the release isn't", () => expect(isDelivered(clientFiles([row()]), V3)).toBe(false));
+  test("an extra file never matches", () =>
+    expect(isDelivered(clientFiles([row({ kind: "file", version_id: null })]), V1)).toBe(false));
+  test("before release, withdrawn, or no version: never", () => {
+    expect(isDelivered(clientFiles([]), V1)).toBe(false);
+    expect(isDelivered(clientFiles([row({ state: "withdrawn", withdrawn_at: "2026-12-07T11:00:00Z", item_id: null })]), V1)).toBe(false);
+    expect(isDelivered(clientFiles([row()]), null)).toBe(false);
+  });
 });

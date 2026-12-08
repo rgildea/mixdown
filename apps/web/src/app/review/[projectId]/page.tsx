@@ -16,7 +16,7 @@ import { ReviewSheet } from "./review-sheet";
 import { getReviewStatus } from "@/lib/reviews";
 import { CommentCountProvider, CommentsLink } from "@/components/comments-link";
 import { getProjectStudioName } from "@/lib/workspace";
-import { clientFiles } from "@/lib/delivery-rules";
+import { clientFiles, isDelivered } from "@/lib/delivery-rules";
 import { DeliveryFiles } from "@/components/delivery-files";
 
 // The browser tab names the project and its studio once the studio has a name (#80): "Night drive · Northside Studio".
@@ -101,9 +101,10 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   const files = clientFiles(delivery.data);
   // Released or waiting on payment (#583): the files lead the page and the review folds to one line.
   const released = files.state === "released" || files.state === "locked";
-  // One way to download (#583, finding 8): once files are out, the Files card has them and the player's own Download
-  // goes. Before release (an Open project) and after a withdrawal it's the database's call, as before (#427).
-  const downloads = !released && !!(current && audioOf.get(current.id)?.can_download);
+  // One way to download (#583, finding 8): the Files card has the delivered versions, so the player's own Download goes
+  // on those. Any other version (one uploaded after the release, on an Open project) is the database's call, as before
+  // (#427).
+  const downloads = !!(current && audioOf.get(current.id)?.can_download) && !isDelivered(files, current?.id);
   if (emailStatus.error) throw emailStatus.error;
   if (linkSettings.error) throw linkSettings.error;
   const link = linkSettings.data;

@@ -137,7 +137,7 @@ export function DeliveryFiles({ files, studio, recordHref }: { files: Exclude<Cl
       )}
       {!locked && files.checksumsOnRecord && (
         <p className="border-t border-line px-4 py-2.5 text-xs text-subtle">
-          Each approved track is exactly the file you approved: checksums are on the{" "}
+          Each approved track is exactly the approved file: checksums are on the{" "}
           <Link href={recordHref} className="text-foreground underline decoration-line-active underline-offset-4 hover:decoration-foreground">
             approval record
           </Link>

@@ -152,8 +152,8 @@ test("clientFiles: released files in delivery order with their total", () => {
     state: "released",
     releasedAt: "2026-12-05T10:00:00Z",
     files: [
-      { id: V(1), position: 1, title: "A", fileName: "a.wav", sizeBytes: 100, extra: false },
-      { id: V(2), position: 2, title: "B", fileName: "b.wav", sizeBytes: 50, extra: false },
+      { id: V(1), position: 1, title: "A", fileName: "a.wav", sizeBytes: 100, extra: false, versionId: null },
+      { id: V(2), position: 2, title: "B", fileName: "b.wav", sizeBytes: 50, extra: false, versionId: null },
     ],
     totalBytes: 150,
     checksumsOnRecord: true,
