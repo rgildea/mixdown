@@ -364,8 +364,9 @@ export async function adminVersionSha256(trackId: string) {
 export async function adminAddVersion(email: string, trackId: string, n?: number) {
   const { url, key, anon } = localAdmin();
   const h = { apikey: key, Authorization: `Bearer ${key}`, "content-type": "application/json" };
-  const [track] = (await (await fetch(`${url}/rest/v1/tracks?select=next_version_number&id=eq.${trackId}`, { headers: h })).json()) as {
+  const [track] = (await (await fetch(`${url}/rest/v1/tracks?select=next_version_number,workspace_id&id=eq.${trackId}`, { headers: h })).json()) as {
     next_version_number: number;
+    workspace_id: string;
   }[];
   if (!track) throw new Error(`no track ${trackId}`);
   const next = track.next_version_number;
@@ -382,11 +383,20 @@ export async function adminAddVersion(email: string, trackId: string, n?: number
     })
   ).json()) as { access_token?: string };
   if (!session.access_token) throw new Error(`couldn't sign in ${email}`);
+  const as = { apikey: anon, Authorization: `Bearer ${session.access_token}`, "content-type": "application/json" };
+  // As the app does (ADR 0027, #573): the key in the track's own folder, its room reserved before the insert.
+  const objectKey = `${track.workspace_id}/${trackId}/v${next}-${crypto.randomUUID()}.wav`;
+  const reserved = await fetch(`${url}/rest/v1/rpc/reserve_storage`, {
+    method: "POST",
+    headers: as,
+    body: JSON.stringify({ p_items: [{ key: objectKey, size: 10 }] }),
+  });
+  if (!reserved.ok) throw new Error(`reserve failed: ${reserved.status} ${await reserved.text()}`);
   const res = await fetch(`${url}/rest/v1/versions`, {
     method: "POST",
-    headers: { apikey: anon, Authorization: `Bearer ${session.access_token}`, "content-type": "application/json" },
+    headers: as,
     body: JSON.stringify({
-      track_id: trackId, version_number: next, object_key: `race/${trackId}/v${next}-${crypto.randomUUID()}.wav`,
+      track_id: trackId, version_number: next, object_key: objectKey,
       original_filename: "concurrent.wav", name: "concurrent", mime_type: "audio/wav", size_bytes: 10,
     }),
   });
@@ -484,4 +494,21 @@ export async function sessionRpc(cookies: { name: string; value: string }[], fn:
     body: JSON.stringify(args),
   });
   return { status: res.status, body: (await res.json().catch(() => null)) as { code?: string } | null };
+}
+
+/**
+ * Calls a database function through the raw API as the browser's signed-in user (its session cookie), as anyone could
+ * with the public anon key: the UI is not a security boundary. Returns the status and the parsed body.
+ */
+export async function userRpc(page: Page, fn: string, args: Record<string, unknown>): Promise<{ status: number; body: unknown }> {
+  const { url, anon } = localAdmin();
+  const token = decodeSession(await page.context().cookies())?.access_token;
+  if (!token) throw new Error("no session in this browser");
+  const res = await fetch(`${url}/rest/v1/rpc/${fn}`, {
+    method: "POST",
+    headers: { apikey: anon, Authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: JSON.stringify(args),
+  });
+  const text = await res.text();
+  return { status: res.status, body: text ? JSON.parse(text) : null };
 }

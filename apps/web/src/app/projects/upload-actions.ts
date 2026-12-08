@@ -7,6 +7,8 @@ import { getCurrentWorkspace } from "@/lib/workspace";
 import { checkUpload, MAX_COPY_BYTES, needsPlaybackCopy } from "@/lib/upload-rules";
 import { presignUpload, statObject } from "@/lib/r2";
 import { pokeAudioWorker } from "@/lib/audio-worker-poke";
+import { earlyStorageRefusal, reserveStorage } from "@/lib/storage";
+import { UPLOAD_EXPIRED } from "@/lib/storage-rules";
 import { checkWaveform } from "@/lib/waveform-rules";
 import { checkFileInfo } from "@/lib/file-info-rules";
 import { isSha256Hex } from "@/lib/sha256";
@@ -126,11 +128,17 @@ export async function createUploadUrl(input: {
   if (n === null) return fail("Couldn't start the upload. Try again.", true);
 
   const key = `${versionKeyPrefix(track, n)}${randomUUID()}.${check.ext}`;
+  const copyKey = copy && input.playback ? playbackKeyFor(key, track)! : null;
+  // Room in the workspace for both files, reserved before anything is signed (ADR 0027): the database decides.
+  const reserved = await reserveStorage(
+    copyKey && input.playback ? [{ key, size: input.size }, { key: copyKey, size: input.playback.size }] : [{ key, size: input.size }],
+    input.size,
+  );
+  if (!reserved.ok) return reserved;
   try {
     const { url, checksum } = await presignUpload(key, check.contentType, input.size, input.sha256);
     let playback;
-    if (copy && input.playback) {
-      const copyKey = playbackKeyFor(key, track)!;
+    if (copyKey && input.playback) {
       const signed = await presignUpload(copyKey, COPY_TYPE, input.playback.size, input.playback.sha256);
       playback = { url: signed.url, key: copyKey, contentType: COPY_TYPE, checksum: signed.checksum };
     }
@@ -196,6 +204,13 @@ export async function resignUpload(input: {
     return fail("Couldn't start the upload. Try again.", true);
   }
   if (holders.length > 0) return fail("This upload is already saved.");
+
+  // A re-sign keeps its reservation live (ADR 0027): refused once the worker has it, so "Try again" starts over.
+  const reserved = await reserveStorage(
+    copyKey && input.playback ? [{ key: input.key, size: input.size }, { key: copyKey, size: input.playback.size }] : [{ key: input.key, size: input.size }],
+    input.size,
+  );
+  if (!reserved.ok) return reserved;
 
   const sign = async (key: string, contentType: string, size: number, sha256: string): Promise<Resigned> =>
     (await statObject(key))
@@ -317,7 +332,7 @@ export async function finishUpload(input: {
       : {}),
   });
 
-  if (error?.code === "23505") {
+  if (error?.code === "23505" || error?.code === UPLOAD_EXPIRED) {
     // Either this exact upload is already saved (the first finish succeeded but its response was lost
     // and the user retried: the goal is met), or another upload took this number first (or it was deleted since).
     const { data: saved, error: lookupError } = await supabase
@@ -332,6 +347,8 @@ export async function finishUpload(input: {
       return fail("Couldn't save the upload. Try again.", true);
     }
     if (saved) return { ok: true };
+    // The reservation is gone (the worker took the abandoned upload, ADR 0027): start over under a new key.
+    if (error.code === UPLOAD_EXPIRED) return failRestart("This upload took too long and has expired. Try again.");
     // Lost the race. "Try again" starts over with a fresh number; this object is an orphan
     // (cleanup: Later list), like any abandoned upload.
     return failRestart(`Another version of this track was saved as v${n} at the same time. Try again to upload this one as the next version.`);
@@ -345,4 +362,15 @@ export async function finishUpload(input: {
   // page's function, without the route's 800 s or its ffmpeg. If the poke or the run fails, pg_cron's poke picks it up.
   after(() => pokeAudioWorker("upload"));
   return { ok: true };
+}
+
+/**
+ * The early check before any hashing (ADR 0027 point 7): whether `size` bytes fit in the caller's studio. A friendly
+ * refusal only; reserve_storage decides when the upload starts. `{ ok: true }` when the usage can't be read.
+ */
+export async function checkStorageRoom(input: { size: number }): Promise<Result<object>> {
+  if (!Number.isSafeInteger(input?.size) || input.size <= 0) return fail("Invalid upload.");
+  const workspace = await getCurrentWorkspace(); // authenticates (redirects if signed out)
+  const refusal = await earlyStorageRefusal(workspace.id, input.size);
+  return refusal ? fail(refusal) : { ok: true };
 }

@@ -11,7 +11,7 @@ import { putFailure, RETRY_DELAYS_MS, retryDelay } from "@/lib/upload-retry-rule
 import { LEAVE_UPLOADS_MESSAGE, leavesUploads } from "@/lib/drop-rules";
 import type { Waveform } from "@/lib/waveform-rules";
 import { Field, cx } from "@/components/ui";
-import { createUploadUrl, finishUpload, resignUpload, type Resigned } from "@/app/projects/upload-actions";
+import { checkStorageRoom, createUploadUrl, finishUpload, resignUpload, type Resigned } from "@/app/projects/upload-actions";
 
 // Uploading a mix to a track, shared by the new-project and Add track forms (v1) and the project page's track actions (v2, v3…, #113, #246).
 // Flow: ADR 0003 (hash → create URL → PUT straight to storage → finish). Waveform scan: ADR 0010.
@@ -141,6 +141,12 @@ export function createVersionUploader({
 
   async function upload(trackId: string, f: File): Promise<boolean> {
     aborted = false;
+    // Room in the studio, before any hashing (ADR 0027 point 7). A retry of a file that reached storage needs none.
+    if (!(putDone && putDone.file === f && putDone.trackId === trackId)) {
+      const room = await callAction(() => checkStorageRoom({ size: f.size }));
+      if (!alive() || aborted) return false;
+      if (!room.ok) return fail(room);
+    }
     const check = checkUpload(f);
     const aiff = check.ok && needsPlaybackCopy(check.contentType);
     const makeCopy = () =>

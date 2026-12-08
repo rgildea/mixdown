@@ -156,11 +156,7 @@ export function ManageVersionsDialog({
       const r = await deleteVersion({ versionId: v.id }).catch(() => ({ ok: false as const, error: "Couldn't reach the server. Try again." }));
       if (!r.ok) return setError(r.error);
       setConfirming(null);
-      setNotice(
-        r.storageFailed
-          ? `Deleted v${v.version_number}. Its audio file couldn't be removed from storage yet. Nobody can reach it, and it'll be cleaned up later.`
-          : `Deleted v${v.version_number}.`,
-      );
+      setNotice(`Deleted v${v.version_number}.`);
     });
   }
 

@@ -7,7 +7,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { demuxerFor, encodePreview, ffmpegPath, PREVIEW_MAX_SECONDS, previewArgs, progressSeconds, protocolsFor } from "../src/lib/ffmpeg";
-import { ENCODE_TIMEOUT_MS, failIsFinal, isPreviewState, mayStartJob, workerPoke, parseClaim, PREVIEW_TEXT, RUN_START_WINDOW_MS, refreshEveryMs } from "../src/lib/audio-job-rules";
+import { ENCODE_TIMEOUT_MS, failIsFinal, isPreviewState, mayStartJob, workerPoke, parseClaim, parseStorageClaims, PREVIEW_TEXT, RUN_START_WINDOW_MS, refreshEveryMs } from "../src/lib/audio-job-rules";
 
 // The audio worker's rules and its ffmpeg (ADR 0026, #455). The encode tests run the real static binary against a
 // local HTTP server standing in for storage.
@@ -322,4 +322,14 @@ test.describe("encodePreview (the real binary)", () => {
       long.close();
     }
   });
+});
+
+test("parseStorageClaims: the well-formed ledger rows, nothing else (ADR 0027, #573)", () => {
+  const claim = "a1111111-1111-4111-8111-111111111111";
+  const del = { object_key: "w/t/v1-x.wav", reason: "delete", claim_id: claim };
+  const up = { object_key: "w/t/", reason: "upload", claim_id: claim };
+  expect(parseStorageClaims([del, up])).toEqual([del, up]);
+  expect(parseStorageClaims([{ ...del, reason: "other" }, { ...del, claim_id: "x" }, { ...del, object_key: 1 }, null, 7])).toEqual([]);
+  expect(parseStorageClaims(null)).toEqual([]);
+  expect(parseStorageClaims({})).toEqual([]);
 });

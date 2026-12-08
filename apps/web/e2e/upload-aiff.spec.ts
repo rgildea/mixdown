@@ -211,5 +211,6 @@ test("deleting an AIFF version deletes its playback copy from storage too", asyn
   await dialog.getByRole("listitem", { name: "v1", exact: true }).getByRole("button", { name: "Delete v1" }).click();
   await dialog.getByRole("button", { name: "Delete v1" }).click();
   await expect(dialog.getByText("Deleted v1.", { exact: true })).toBeVisible();
-  expect(await objects(trackId)).toEqual(["v2-uuid.preview.m4a", "v2-uuid.wav"]);
+  // The audio worker deletes them from the ledger rows the delete wrote (ADR 0027), moments later.
+  await expect.poll(() => objects(trackId), { timeout: 15_000 }).toEqual(["v2-uuid.preview.m4a", "v2-uuid.wav"]);
 });

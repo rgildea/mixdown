@@ -54,7 +54,7 @@ export const DeleteTrackDialog = forwardRef<
       const r = await deleteTrack({ trackId }).catch(() => ({ ok: false as const, error: "Couldn't reach the server. Try again." }));
       if (!r.ok) return setError(r.error);
       try {
-        sessionStorage.setItem(DELETED_KEY, JSON.stringify({ title: r.title, storageFailed: r.storageFailed }));
+        sessionStorage.setItem(DELETED_KEY, JSON.stringify({ title: r.title }));
       } catch {}
       // Drop the deleted track's ?track=: the page's alert remounts on the new track count and shows it.
       dialogRef.current?.close();

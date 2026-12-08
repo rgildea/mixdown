@@ -4,6 +4,7 @@ import { retryDelay } from "@/lib/upload-retry-rules";
 import { timeLeft } from "@/lib/delivery-file-rules";
 import { callAction, PutError, putWithProgress, sleep, type Failure, type UploadPhase, type VersionUploader } from "@/components/version-upload";
 import { createDeliveryFileUrl, finishDeliveryFile, resignDeliveryFile } from "@/app/delivery-file-actions";
+import { checkStorageRoom } from "@/app/projects/upload-actions";
 
 // One extra delivery file's upload (#358, ADR 0003 as for a mix): hash, a PUT signed with the SHA-256, retried by itself
 // twice for the same key (#21), then the finish that checks the stored object and adds it. No scan, no playback copy:
@@ -32,6 +33,12 @@ export function createDeliveryFileUploader({
 
   async function upload(_id: string, f: File): Promise<boolean> {
     aborted = false;
+    // Room in the studio, before any hashing (ADR 0027 point 7). A retry of a file that reached storage needs none.
+    if (putDone?.file !== f) {
+      const room = await callAction(() => checkStorageRoom({ size: f.size }));
+      if (!alive() || aborted) return false;
+      if (!room.ok) return fail(room);
+    }
     if (hashed?.file !== f) hashed = { file: f, sha256: hashFile(f) };
     report({ name: "preparing" });
     const sha256 = await hashed.sha256;

@@ -80,14 +80,11 @@ test("lastUpdated: the newest of the project and its tracks", () => {
   expect(lastUpdated(p, [{ created_at: "2026-11-21T10:00:00Z" }, { created_at: "2026-11-22T10:00:00Z" }])).toBe("2026-11-22T10:00:00Z");
 });
 
-test("deleteProjectOutcome: database error, no row, deleted with and without storage trouble", async () => {
+test("deleteProjectOutcome: database error, no row, deleted", async () => {
   const { deleteProjectOutcome, PROJECT_NOT_ALLOWED } = await import("../src/lib/project-rules");
-  expect(deleteProjectOutcome({ row: null, error: true }, null)).toEqual({ ok: false, error: "Couldn't delete the project. Try again." });
-  expect(deleteProjectOutcome({ row: null, error: false }, null)).toEqual({ ok: false, error: PROJECT_NOT_ALLOWED });
-  expect(deleteProjectOutcome({ row: { title: "A" }, error: false }, { ok: true })).toEqual({ ok: true, title: "A", storageFailed: false });
-  expect(deleteProjectOutcome({ row: { title: "A" }, error: false }, { ok: false })).toEqual({ ok: true, title: "A", storageFailed: true });
-  // An empty project deletes no audio: nothing failed.
-  expect(deleteProjectOutcome({ row: { title: "A" }, error: false }, { ok: true })).toMatchObject({ storageFailed: false });
+  expect(deleteProjectOutcome({ row: null, error: true })).toEqual({ ok: false, error: "Couldn't delete the project. Try again." });
+  expect(deleteProjectOutcome({ row: null, error: false })).toEqual({ ok: false, error: PROJECT_NOT_ALLOWED });
+  expect(deleteProjectOutcome({ row: { title: "A" }, error: false })).toEqual({ ok: true, title: "A" });
 });
 
 test("pickTrack: ?track=<id> opens that playable track, else the first playable one", () => {

@@ -49,7 +49,7 @@ export const DeleteProjectDialog = forwardRef<
       const r = await deleteProject({ projectId }).catch(() => ({ ok: false as const, error: "Couldn't reach the server. Try again." }));
       if (!r.ok) return setError(r.error);
       try {
-        sessionStorage.setItem(DELETED_KEY, JSON.stringify({ title: r.title, storageFailed: r.storageFailed }));
+        sessionStorage.setItem(DELETED_KEY, JSON.stringify({ title: r.title }));
       } catch {}
       router.replace("/projects");
     });

@@ -11,8 +11,8 @@ function take(): string | null {
     const raw = sessionStorage.getItem(DELETED_KEY);
     if (!raw) return null;
     sessionStorage.removeItem(DELETED_KEY);
-    const v = JSON.parse(raw) as { title?: unknown; storageFailed?: unknown } | null;
-    return v && typeof v.title === "string" ? deletedMessage(v.title, v.storageFailed === true) : null;
+    const v = JSON.parse(raw) as { title?: unknown } | null;
+    return v && typeof v.title === "string" ? deletedMessage(v.title) : null;
   } catch {
     return null;
   }

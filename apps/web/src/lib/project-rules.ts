@@ -49,19 +49,16 @@ export function lastUpdated(project: { created_at: string }, tracks: readonly { 
   return tracks.reduce((latest, t) => (t.created_at > latest ? t.created_at : latest), project.created_at);
 }
 
-/** What deleteProject answers. `storageFailed`: the project is gone but some audio waits for the sweep. */
-export type DeleteProjectResult = { ok: true; title: string; storageFailed: boolean } | { ok: false; error: string };
+/** What deleteProject answers. Its audio is deleted by the audio worker from the ledger rows the delete wrote (ADR 0027). */
+export type DeleteProjectResult = { ok: true; title: string } | { ok: false; error: string };
 
 export const PROJECT_NOT_ALLOWED = "You can't delete this project. It may already be deleted.";
 
-/** Database first, then R2 (ADR 0016). No row: not this user's project, or already gone (RLS makes both look the same). */
-export function deleteProjectOutcome(
-  db: { row: { title: string } | null; error: boolean },
-  r2: { ok: boolean } | null,
-): DeleteProjectResult {
+/** No row: not this user's project, or already gone (RLS makes both look the same). */
+export function deleteProjectOutcome(db: { row: { title: string } | null; error: boolean }): DeleteProjectResult {
   if (db.error) return { ok: false, error: "Couldn't delete the project. Try again." };
   if (!db.row) return { ok: false, error: PROJECT_NOT_ALLOWED };
-  return { ok: true, title: db.row.title, storageFailed: !r2?.ok };
+  return { ok: true, title: db.row.title };
 }
 
 /**

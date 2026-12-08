@@ -31,6 +31,21 @@ export function parseClaim(data: unknown): AudioClaim | null {
   return c as AudioClaim;
 }
 
+/** A ledger row the worker claimed (ADR 0027, point 4): delete its object or folder, or check an abandoned upload. */
+export type StorageClaim = { object_key: string; reason: "upload" | "delete"; claim_id: string };
+
+/** `audio_claim_storage`'s answer: the well-formed rows (anything else is left for its lease to expire), or none. */
+export function parseStorageClaims(data: unknown): StorageClaim[] {
+  if (!Array.isArray(data)) return [];
+  return data.filter(
+    (c): c is StorageClaim =>
+      !!c && typeof c === "object" &&
+      typeof (c as StorageClaim).object_key === "string" &&
+      ((c as StorageClaim).reason === "upload" || (c as StorageClaim).reason === "delete") &&
+      typeof (c as StorageClaim).claim_id === "string" && UUID.test((c as StorageClaim).claim_id),
+  );
+}
+
 /**
  * A run claims jobs one at a time and starts a new one only within its first `startWindowMs`, so the last job still
  * has its whole time limit, and 140 s to hash and store the copy, before the route's own 800 s: 180 + 480 + 140 = 800
@@ -95,7 +110,7 @@ export type WorkerPokeEnv = SiteUrlEnv & { AUDIO_WORKER_KEY?: string; VERCEL_AUT
  */
 export function workerPoke(
   env: WorkerPokeEnv,
-  from: "upload" | "retry",
+  from: "upload" | "retry" | "delete",
 ): { url: string; headers: Record<string, string> } | null {
   if (!env.AUDIO_WORKER_KEY) return null;
   const headers: Record<string, string> = { "x-audio-worker-key": env.AUDIO_WORKER_KEY, "x-audio-worker-from": from };
