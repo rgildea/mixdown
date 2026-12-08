@@ -4,6 +4,10 @@
 
 /** reserve_storage's refusal: the workspace has no room for the file. Its detail is the bytes left, its hint the limit. */
 export const STORAGE_FULL = "MX507";
+/** reserve_storage's refusal past twice the limit, counting uploads cancelled in the last 2 hours (cancel-then-PUT). */
+export const TOO_MANY_CANCELLED = "MX508";
+export const TOO_MANY_CANCELLED_MESSAGE =
+  "You cancelled a lot of uploads recently. Their room comes back within 2 hours: try again then.";
 /** A finish or re-sign whose reservation is gone, due to the worker, or for another size: start a fresh upload. */
 export const UPLOAD_EXPIRED = "MX410";
 

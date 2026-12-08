@@ -154,7 +154,7 @@ select pg_temp.reserve(pg_temp.vkey(2, 'r1'), 90000);
 select public.cancel_upload(array[pg_temp.vkey(2, 'r1')]);
 select pg_temp.reserve(pg_temp.vkey(2, 'r2'), 90000);
 select public.cancel_upload(array[pg_temp.vkey(2, 'r2')]);
-select throws_ok($$ select pg_temp.reserve(pg_temp.vkey(2, 'r3'), 90000) $$, 'MX507', null,
+select throws_ok($$ select pg_temp.reserve(pg_temp.vkey(2, 'r3'), 90000) $$, 'MX508', null,
   'reserving again after cancelling twice the limit''s worth is refused');
 select lives_ok($$ select pg_temp.reserve(pg_temp.vkey(2, 'r4'), 10000) $$, 'an upload that fits under both still goes');
 select public.cancel_upload(array[pg_temp.vkey(2, 'r4')]);

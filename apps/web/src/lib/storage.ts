@@ -1,7 +1,17 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { pokeAudioWorker } from "@/lib/audio-worker-poke";
-import { earlyRefusal, parseStorageFull, STORAGE_FULL, storageRefusal, storageUsage, type StorageUsage, UPLOAD_EXPIRED } from "@/lib/storage-rules";
+import {
+  earlyRefusal,
+  parseStorageFull,
+  STORAGE_FULL,
+  storageRefusal,
+  storageUsage,
+  type StorageUsage,
+  TOO_MANY_CANCELLED,
+  TOO_MANY_CANCELLED_MESSAGE,
+  UPLOAD_EXPIRED,
+} from "@/lib/storage-rules";
 
 // The storage cap (#573, ADR 0027), server side: reserve before signing, read the usage, and start the worker that
 // deletes what a delete left in the ledger. The database decides everything; these call it as the signed-in user.
@@ -20,6 +30,7 @@ export async function reserveStorage(items: { key: string; size: number }[], fil
     const room = parseStorageFull(error);
     return { ok: false, retryable: false, error: room ? storageRefusal(fileBytes, room.left, room.limit) : "Not enough room in your studio for this file." };
   }
+  if (error.code === TOO_MANY_CANCELLED) return { ok: false, retryable: false, error: TOO_MANY_CANCELLED_MESSAGE };
   // The key is held, being deleted or due to the worker: a fresh upload gets a new key.
   if (error.code === UPLOAD_EXPIRED) return { ok: false, retryable: true, restart: true, error: "This upload has expired. Try again." };
   console.error("reserve_storage:", error.code, error.message);
