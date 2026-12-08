@@ -365,6 +365,26 @@ export async function finishUpload(input: {
 }
 
 /**
+ * The engineer cancelled an upload (or replaced a failed one with another file): its keys stop counting against the
+ * studio at once (cancel_upload; RG 2026-12-08), and the audio worker deletes whatever reached storage once the PUT URLs
+ * have expired. Keys outside the caller's studio are refused by the database. Best effort: the 2-hour check still
+ * catches an upload whose cancel never arrived.
+ */
+export async function cancelUpload(input: { keys: string[] }): Promise<Result<object>> {
+  const keys = input?.keys;
+  if (!Array.isArray(keys) || keys.length === 0 || keys.length > 2 || !keys.every((k) => typeof k === "string" && k.length <= 300)) {
+    return fail("Invalid upload.");
+  }
+  await getCurrentWorkspace(); // authenticates (redirects if signed out)
+  const { error } = await (await createClient()).rpc("cancel_upload", { p_keys: keys });
+  if (error) {
+    console.error("cancel_upload:", error.code, error.message);
+    return fail("Couldn't cancel the upload.");
+  }
+  return { ok: true };
+}
+
+/**
  * The early check before any hashing (ADR 0027 point 7): whether `size` bytes fit in the caller's studio. A friendly
  * refusal only; reserve_storage decides when the upload starts. `{ ok: true }` when the usage can't be read.
  */

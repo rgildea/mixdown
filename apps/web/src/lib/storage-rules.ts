@@ -81,7 +81,7 @@ export type StorageUsage = {
   state: "ok" | "near" | "full";
   /** Deletes the worker clears within the hour, still counted: "1.2 GB", or null when there are none. */
   freeing: string | null;
-  /** Held by uploads in progress or never finished (an abandoned one counts up to a day, ADR 0027): or null. */
+  /** Held by uploads in progress or left unfinished (an abandoned one counts until the worker's 2-hour check): or null. */
   held: string | null;
 };
 

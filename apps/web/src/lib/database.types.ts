@@ -461,6 +461,9 @@ isOneToOne: false
 "audio_storage_gone":
 { Args: { "p_claim_id": string,"p_key": string,"p_object_key": string }; Returns: string
                            },
+"cancel_upload":
+{ Args: { "p_keys": (string)[] }; Returns: undefined
+                           },
 "client_delivery":
 { Args: { "p_project_id": string }; Returns: {
               "delivery_id": string,"file_name": string,"is_approved_file": boolean,"item_id": string,"item_position": number,"kind": string,"released_at": string,"size_bytes": number,"state": string,"title": string,"version_id": string,"withdrawn_at": string

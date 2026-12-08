@@ -7,7 +7,8 @@ import { DEV } from "./users";
 
 // A storage cap per workspace (#573, ADR 0027). The database's rules are pgTAP's (storage_cap.test.sql); here, that the
 // server holds them end to end: an upload past the studio's room is refused before anything is signed (in the app and
-// through the raw API), a full studio is told on Projects and Profile, and an upload signed and never finished keeps counting after the worker's first check.
+// through the raw API), a full studio is told on Projects and Profile, a cancelled upload frees its room at once, and
+// one never finished frees it at the worker's check.
 // Each test changes only this worker's own studio (DEV), and puts its limit back.
 
 const workspaceOf = (trackId: string) => adminSql(`select workspace_id from public.tracks where id = '${trackId}'`);
@@ -67,16 +68,24 @@ test("a nearly full studio is told on Projects, and its Storage card on Profile 
   }
 });
 
-test("an upload signed and never finished keeps counting after the worker's first check", async ({ page, request }) => {
+test("a cancelled upload frees its room at once, and one never finished at the worker's check", async ({ page, request }) => {
   await signIn(page, DEV);
   const track = await adminCreateTrack(DEV, `Abandoned ${Date.now()}`);
   const ws = workspaceOf(track.id);
-  const key = `${ws}/${track.id}/v1-${crypto.randomUUID()}.wav`;
   const start = used(ws);
+
+  // Cancel (RG 2026-12-08): the room comes back at once; a late finish or re-sign is refused.
+  const cancelled = `${ws}/${track.id}/v1-${crypto.randomUUID()}.wav`;
+  expect((await userRpc(page, "reserve_storage", { p_items: [{ key: cancelled, size: 5000 }] })).status).toBe(204);
+  expect(used(ws)).toBe(start + 5000);
+  expect((await userRpc(page, "cancel_upload", { p_keys: [cancelled] })).status).toBe(204);
+  expect(used(ws)).toBe(start);
+  expect((await userRpc(page, "reserve_storage", { p_items: [{ key: cancelled, size: 5000 }] })).body).toMatchObject({ code: "MX410" });
+
+  // Never finished nor cancelled (the tab closed): two hours later, as far as the ledger knows, the worker checks it.
+  const key = `${ws}/${track.id}/v1-${crypto.randomUUID()}.wav`;
   expect((await userRpc(page, "reserve_storage", { p_items: [{ key, size: 5000 }] })).status).toBe(204);
   expect(used(ws)).toBe(start + 5000);
-
-  // Two hours later, as far as the ledger knows: the worker checks it.
   adminSql(`update private.storage_pending set check_after = now() - interval '1 second' where object_key = '${key}'`);
   const poke = await request.post("/api/audio/work", { headers: { "x-audio-worker-key": "local-dev-audio-worker-key" } });
   expect(poke.status()).toBe(202);
@@ -85,9 +94,9 @@ test("an upload signed and never finished keeps counting after the worker's firs
       timeout: 15_000,
     })
     .toBe("delete true");
-  // Still counted, for the second pass a day later; and the late finish or re-sign is refused.
-  expect(used(ws)).toBe(start + 5000);
+  // It stops counting (a second pass a day later catches a PUT that landed late); a late finish or re-sign is refused.
+  expect(used(ws)).toBe(start);
   const again = await userRpc(page, "reserve_storage", { p_items: [{ key, size: 5000 }] });
   expect(again.body).toMatchObject({ code: "MX410" });
-  adminSql(`delete from private.storage_pending where object_key = '${key}'`);
+  adminSql(`delete from private.storage_pending where object_key in ('${key}', '${cancelled}')`);
 });

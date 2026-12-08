@@ -226,6 +226,50 @@ revoke all on function private.pend_delete(text, bigint) from public, anon, auth
 comment on function private.pend_delete(text, bigint) is
   'Writes (or turns a row into) a delete row due now for an object key, its workspace from the key. ADR 0027 point 3, #573. See docs/database.md.';
 
+-- A cancelled upload stops counting at once (RG 2026-12-08): its upload rows become size-0 delete rows, due 2 hours later,
+-- well after every PUT URL signed for them has expired (60 minutes at most, ADR 0003), so the worker deletes whatever
+-- landed, late PUTs included. Rows the worker holds are left to it. Returns how many rows it released.
+create function private.release_uploads(p_prefix text)
+returns int language plpgsql security definer set search_path = ''
+as $$
+declare n int;
+begin
+  update private.storage_pending
+     set reason = 'delete', size_bytes = 0, check_after = now() + interval '2 hours', claimed_until = null, claim_id = null
+   where reason = 'upload' and starts_with(object_key, p_prefix)
+     and (claimed_until is null or claimed_until <= now());
+  get diagnostics n = row_count;
+  return n;
+end;
+$$;
+revoke all on function private.release_uploads(text) from public, anon, authenticated;
+comment on function private.release_uploads(text) is
+  'A cancelled upload stops counting at once: the live upload rows whose key starts with p_prefix become size-0 delete rows due 2 hours later (well after the last PUT URL expires), so the worker still deletes what landed. Rows the worker holds are left to it. RG 2026-12-08, ADR 0027, #573. See docs/database.md.';
+
+create function public.cancel_upload(p_keys text[])
+returns void language plpgsql security definer set search_path = ''
+as $$
+declare k text;
+begin
+  if (select auth.uid()) is null or p_keys is null or cardinality(p_keys) = 0 or cardinality(p_keys) > 2 then
+    raise exception 'Invalid upload' using errcode = '22023';
+  end if;
+  foreach k in array p_keys loop
+    -- Only a key under one of the caller's own workspaces; a key with no live upload row changes nothing.
+    if private.key_workspace(k) is null or not private.is_member(private.key_workspace(k)) then
+      raise exception 'Invalid upload' using errcode = '22023';
+    end if;
+    update private.storage_pending
+       set reason = 'delete', size_bytes = 0, check_after = now() + interval '2 hours', claimed_until = null, claim_id = null
+     where object_key = k and reason = 'upload' and (claimed_until is null or claimed_until <= now());
+  end loop;
+end;
+$$;
+revoke all on function public.cancel_upload(text[]) from public, anon, authenticated;
+grant execute on function public.cancel_upload(text[]) to authenticated;
+comment on function public.cancel_upload(text[]) is
+  'API (definer, members): the engineer cancelled an upload: its keys'' upload rows (in one of the caller''s workspaces, else 22023) stop counting at once and become size-0 delete rows due 2 hours later, so the worker deletes whatever landed. A later finish or re-sign of those keys is refused (MX410). RG 2026-12-08, ADR 0027, #573. See docs/database.md.';
+
 /*
   After a delete, one delete row per object the row held, but only for keys in the row's own folder (a key from the raw
   API naming another studio's folder writes nothing): a version's {ws}/{track}/…, an extra file's {ws}/{project}/files/…;
@@ -242,11 +286,14 @@ declare
   pws    uuid;
 begin
   -- Each table's fields only in its own branch: plpgsql resolves OLD's fields when a statement first runs.
+  -- A folder's uploads in flight are cancelled with it (Cancel all deletes the new tracks).
   if tg_table_name = 'tracks' then
     perform private.pend_delete(old.workspace_id::text || '/' || old.id::text || '/', 0);
+    perform private.release_uploads(old.workspace_id::text || '/' || old.id::text || '/');
     return null;
   elsif tg_table_name = 'projects' then
     perform private.pend_delete(old.workspace_id::text || '/' || old.id::text || '/files/', 0);
+    perform private.release_uploads(old.workspace_id::text || '/' || old.id::text || '/files/');
     return null;
   elsif tg_table_name = 'versions' then
     parent := old.track_id;
@@ -273,7 +320,7 @@ end;
 $$;
 revoke all on function private.pend_deleted_objects() from public, anon, authenticated;
 comment on function private.pend_deleted_objects() is
-  'Trigger function for versions/delivery_files/tracks/projects_pend_storage_delete: a deleted version or extra file writes a delete row per object it held (a version with no saved preview: its preview key too, size 0) (keys in its own folder only; the workspace from the key, since a cascade''s parent is gone); a track or project writes a size-0 folder row. ADR 0027 point 3, #573. See docs/database.md.';
+  'Trigger function for versions/delivery_files/tracks/projects_pend_storage_delete: a deleted version or extra file writes a delete row per object it held (a version with no saved preview: its preview key too, size 0) (keys in its own folder only; the workspace from the key, since a cascade''s parent is gone); a track or project writes a size-0 folder row and cancels the uploads in flight under it (release_uploads). ADR 0027 point 3, #573. See docs/database.md.';
 
 create trigger versions_pend_storage_delete after delete on public.versions
   for each row execute function private.pend_deleted_objects();
@@ -378,7 +425,7 @@ begin
            coalesce((select sum(s.size_bytes) from private.storage_pending s
                      where s.workspace_id = p_workspace_id and s.reason = 'delete'
                        and s.check_after <= now() + interval '1 hour'), 0)::bigint,
-           -- Everything else in the ledger: uploads in progress or never finished, and their 24-hour second pass.
+           -- Everything else in the ledger: uploads in progress or left unfinished (a cancelled or checked one is size 0).
            coalesce((select sum(s.size_bytes) from private.storage_pending s
                      where s.workspace_id = p_workspace_id
                        and not (s.reason = 'delete' and s.check_after <= now() + interval '1 hour')), 0)::bigint
@@ -388,7 +435,7 @@ $$;
 revoke all on function public.workspace_storage(uuid) from public, anon, authenticated;
 grant execute on function public.workspace_storage(uuid) to authenticated;
 comment on function public.workspace_storage(uuid) is
-  'API (definer, members only, else 42501): the workspace''s used bytes (what counts against it), its limit, how much of the used is deletes the worker clears within the hour, and how much is held by uploads in progress or never finished (up to a day). ADR 0027 point 5, #573. See docs/database.md.';
+  'API (definer, members only, else 42501): the workspace''s used bytes (what counts against it), its limit, how much of the used is deletes the worker clears within the hour, and how much is held by uploads in progress or left unfinished (until the worker''s 2-hour check). ADR 0027 point 5, #573. See docs/database.md.';
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- The worker clears the ledger
@@ -446,7 +493,8 @@ begin
   end if;
   if r.reason = 'upload' then
     update private.storage_pending s
-    set reason = 'delete', check_after = now() + interval '24 hours', claimed_until = null, claim_id = null
+    -- Its PUT URLs expired long ago, so it stops counting now (RG 2026-12-08); the second pass only catches a slow PUT.
+    set reason = 'delete', size_bytes = 0, check_after = now() + interval '24 hours', claimed_until = null, claim_id = null
     where s.object_key = p_object_key;
     return 'rechecked';
   end if;
@@ -455,7 +503,7 @@ begin
 end;
 $$;
 comment on function public.audio_storage_gone(text, text, uuid) is
-  'Audio worker (key-gated): after deleting a claimed key''s object, removes a delete row, or turns an abandoned upload row into a delete row due 24 hours later. ADR 0027 point 4, #573. See docs/database.md.';
+  'Audio worker (key-gated): after deleting a claimed key''s object, removes a delete row, or turns an abandoned upload row into a size-0 delete row (it stops counting) due 24 hours later, for a PUT that landed late. ADR 0027 point 4, #573. See docs/database.md.';
 
 revoke all on function public.audio_claim_storage(text, int), public.audio_storage_gone(text, text, uuid)
   from public, anon, authenticated;

@@ -4,7 +4,7 @@
 -- objects gone (raw-API deletes and cascades too), abandoned uploads checked twice, and a ledger only the worker clears.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(53);
+select plan(60);
 
 delete from vault.secrets where name in ('audio_worker_key', 'audio_work_url');
 select vault.create_secret('test-key', 'audio_worker_key');
@@ -135,6 +135,25 @@ select throws_ok($$ select * from public.workspace_storage((select id from ws wh
   'another studio can''t read it');
 reset role;
 
+-- ---------- Cancel (RG 2026-12-08: a cancelled upload stops counting at once) ----------
+select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
+select set_config('t.before', pg_temp.used('a')::text, true);
+select pg_temp.reserve(pg_temp.vkey(2, 'cancelled'), 300);
+select public.cancel_upload(array[pg_temp.vkey(2, 'cancelled')]);
+select is(pg_temp.used('a'), current_setting('t.before')::bigint, 'a cancelled upload stops counting at once');
+select ok((pg_temp.row(pg_temp.vkey(2, 'cancelled'))).reason = 'delete'
+          and (pg_temp.row(pg_temp.vkey(2, 'cancelled'))).check_after > now() + interval '60 minutes',
+  'and is deleted once every PUT URL for it has expired, so a late PUT doesn''t stay');
+select throws_ok($$ select pg_temp.add(2, pg_temp.vkey(2, 'cancelled'), 300) $$, 'MX410', null,
+  'a finish after the cancel is refused');
+select throws_ok($$ select pg_temp.reserve(pg_temp.vkey(2, 'cancelled'), 300) $$, 'MX410', null,
+  'and so is a re-sign');
+reset role;
+select pg_temp.login_as('b2222222-2222-2222-2222-222222222222');
+select throws_ok($$ select public.cancel_upload(array[pg_temp.vkey(6, 'alice')]) $$, '22023', null,
+  'another studio can''t cancel Alice''s uploads');
+reset role;
+
 -- ---------- Delete ----------
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 select pg_temp.reserve(pg_temp.vkey(2, 'v2'), 70);
@@ -171,22 +190,29 @@ select is(public.audio_storage_gone('test-key', pg_temp.vkey(2, 'v2'), gen_rando
 select is(public.audio_storage_gone('test-key', pg_temp.vkey(2, 'v2'), (pg_temp.row(pg_temp.vkey(2, 'v2'))).claim_id), 'gone',
   'once the object is gone, its delete row goes');
 select is(pg_temp.used('a'), 1010::bigint, 'and stops counting');
+select set_config('t.used', pg_temp.used('a')::text, true);
+select set_config('t.two', (pg_temp.row(pg_temp.vkey(2, 'two'))).size_bytes::text, true);
 select is(public.audio_storage_gone('test-key', pg_temp.vkey(2, 'two'), (pg_temp.row(pg_temp.vkey(2, 'two'))).claim_id), 'rechecked',
   'an abandoned upload is checked, then kept for a second pass');
 select ok((pg_temp.row(pg_temp.vkey(2, 'two'))).reason = 'delete' and (pg_temp.row(pg_temp.vkey(2, 'two'))).check_after > now() + interval '23 hours',
-  'as a delete row due 24 hours later');
-select set_config('t.two', (pg_temp.row(pg_temp.vkey(2, 'two'))).size_bytes::text, true);
+  'as a delete row due 24 hours later, for a PUT that landed late');
+select ok(current_setting('t.two')::bigint > 0 and pg_temp.used('a') = current_setting('t.used')::bigint - current_setting('t.two')::bigint,
+  'and it stops counting at the check: its PUT URLs expired long before');
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
-select ok((select held_bytes >= current_setting('t.two')::bigint and pending_delete_bytes = 0
-           from public.workspace_storage((select id from ws where who = 'a'))),
-  'and named as held (up to a day), not as clearing in minutes');
+select is((select pending_delete_bytes from public.workspace_storage((select id from ws where who = 'a'))), 0::bigint,
+  'nothing is named as clearing in minutes');
 reset role;
-select is(pg_temp.used('a'), 1010::bigint, 'still counted until then');
 
 -- ---------- Track, project and workspace deletes ----------
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
+select pg_temp.reserve(pg_temp.vkey(7, 'in flight'), 500);
 delete from public.tracks where id = '5c000000-0000-0000-0000-0000000000a1';
 reset role;
+select is((pg_temp.row(pg_temp.vkey(7, 'in flight'))).size_bytes, 0::bigint,
+  'a track delete (Cancel all) cancels the uploads in flight in its folder: they stop counting');
+select ok((pg_temp.row(pg_temp.vkey(7, 'in flight'))).reason = 'delete'
+          and (pg_temp.row(pg_temp.vkey(7, 'in flight'))).check_after > now() + interval '60 minutes',
+  'and the worker deletes them after the last PUT URL expires');
 select is((pg_temp.row(pg_temp.vkey(1, 'one'))).reason, 'delete', 'a track delete''s cascade writes its versions'' delete rows');
 select is((pg_temp.row((select id from ws where who = 'a') || '/5c000000-0000-0000-0000-0000000000a1/')).size_bytes, 0::bigint,
   'and one size-0 row for the track''s folder');
@@ -198,7 +224,7 @@ delete from public.projects where id = '5c000000-0000-0000-0000-00000000000a';
 reset role;
 select isnt(pg_temp.row((select id from ws where who = 'a') || '/5c000000-0000-0000-0000-00000000000a/files/'), null,
   'a project delete writes a row for its extra files'' folder');
-select is(pg_temp.used('a'), 1010::bigint, 'nothing deleted stops counting before the worker');
+select is(pg_temp.used('a'), 610::bigint, 'nothing deleted stops counting before the worker');
 delete from public.workspaces where id = (select id from ws where who = 'a');
 select ok(pg_temp.pending('a') > 0, 'a deleted workspace''s rows outlive it, so the worker still removes its objects');
 

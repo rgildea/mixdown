@@ -32,13 +32,15 @@ export type ActionCall = { url: string; headers: Record<string, string> };
  * Runs `trigger` (a UI step that calls a Server Action) and aborts that call instead of sending it, so nothing changes.
  * Returns the call, for `replayAction`. The UI then shows its "couldn't reach the server" message. It takes the FIRST
  * Server Action the page calls once it starts, so wait until nothing else on the page (an upload's createUploadUrl or
- * finishUpload) can call one before `trigger` (#498).
+ * finishUpload) can call one before `trigger` (#498), or pass `body` to take only the call whose body matches.
  */
-export async function captureAction(page: Page, trigger: () => Promise<unknown>): Promise<ActionCall> {
+export async function captureAction(page: Page, trigger: () => Promise<unknown>, opts: { body?: RegExp } = {}): Promise<ActionCall> {
   let call: ActionCall | null = null;
   const handler = async (route: Route) => {
     const req = route.request();
     if (call || req.method() !== "POST" || !req.headers()["next-action"]) return route.fallback();
+    // Another action the step also calls (e.g. Cancel's cancelUpload beside deleteTracks) goes through.
+    if (opts.body && !opts.body.test(req.postData() ?? "")) return route.fallback();
     call = { url: req.url(), headers: req.headers() };
     return route.abort();
   };

@@ -109,8 +109,13 @@ confirms they're gone, and the worker removes them.**
      is due, a finish, `add_delivery_file` or re-sign for that key is refused, so a late finish can never save a
      version whose object the worker is about to delete (a PUT that starts just before its URL expires can still land
      late). The upload's "Try again" then starts over under a new key. The worker doesn't remove the row: it turns it
-     into a `delete` row due 24 hours later, still counting, so a slow PUT that lands after the first pass is deleted
-     on the second, and a member can't trickle uploads in past the cap.
+     into a size-0 `delete` row due 24 hours later, so a slow PUT that lands after the first pass is deleted on the
+     second. It stops counting at the first pass (RG 2026-12-08): its PUT URLs expired long before.
+   - **A cancelled upload stops counting at once** (RG 2026-12-08). The upload's Cancel, a new file in a failed
+     upload's place, or deleting its track (Cancel all) calls `cancel_upload` or the track trigger: its upload rows
+     become size-0 `delete` rows due 2 hours later, after every PUT URL signed for them has expired, so the worker
+     still deletes what landed. A finish or re-sign of those keys is refused. A member could use this to keep bytes
+     uncounted for up to an hour (cancel, then PUT through a URL already signed); they're deleted within 2 hours.
    - Only the worker's key can remove a ledger row; `authenticated` can't.
 5. **Where the total lives: a sum at check time, not a counter.** `reserve_storage` adds up point 2 for the workspace
    on each call (a join over its tracks and versions, its extra files and its ledger rows: a few hundred rows for a
@@ -182,3 +187,4 @@ confirms they're gone, and the worker removes them.**
 | 2026-12-07 | Points 3 and 4: the delete trigger takes `workspace_id` from the key; track and project deletes add a folder row so the worker still clears the folder; an abandoned upload becomes a `delete` row re-checked after 24 hours instead of being dropped; real function names. | Second Claude review of PR #586 (two mediums, one low): during a cascade the parent row is gone, so a lookup found no workspace; a PUT landing after the cleanup would never count; per-key deletes dropped today's whole-folder cleanup. |
 | 2026-12-08 | As built in #573: the ledger has its own claim function (`audio_claim_storage`), not `audio_claim_job`; `workspace_storage(p_workspace_id)` takes the studio's id; a version's key must sit in its own track folder under its number (23514); an extra file refused by its own caps (MX413) keeps its reservation until the worker's abandoned check. Point 8's usage display: mockup A in `docs/specs/573-storage-cap/` (RG, 2026-12-08): a Storage card on Profile, and a note on Projects from 90% used. | Implementation of #573; the separate claim keeps deletes from waiting behind encodes. |
 | 2026-12-08 | `workspace_storage` also returns `held_bytes` (uploads in progress or never finished, and their 24-hour second pass) apart from `pending_delete_bytes` (deletes due within the hour), and the card names both; a version delete with no saved preview pends its preview key anyway; the worker clears at most two ledger batches per run. | Claude review of PR #590 (one medium, two lows): the card said a cancelled upload's bytes free up "in a few minutes" when they count for about a day; a preview stored by a run that died wasn't deleted; a delete backlog could hold up a preview. |
+| 2026-12-08 | A cancelled upload (Cancel, a new file in its place, or its track deleted) stops counting at once (`cancel_upload`, `release_uploads`); an abandoned one stops counting at the worker's 2-hour check, and the 24-hour second pass is size 0. The card says an unfinished upload frees up within 2 hours. | Ryan, on the review's finding that a cancelled upload counted for about 26 hours: "cancelled uploads should free immediately". |

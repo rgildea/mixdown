@@ -46,7 +46,7 @@ export function StorageCard({ usage }: { usage: StorageUsage }) {
       )}
       {usage.held && (
         <p className="text-xs text-subtle">
-          {usage.held} is held by uploads in progress or that didn&apos;t finish. An unfinished one frees up within a day.
+          {usage.held} is held by uploads in progress or left unfinished. An unfinished one frees up within 2 hours.
         </p>
       )}
       <p className="text-xs text-subtle">

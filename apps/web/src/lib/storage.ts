@@ -28,7 +28,7 @@ export async function reserveStorage(items: { key: string; size: number }[], fil
 
 /**
  * The workspace's usage (workspace_storage), in bytes: used and limit; of the used, deletes the worker clears within the
- * hour, and what uploads in progress or never finished hold (up to a day). Null if it couldn't be read.
+ * hour, and what uploads in progress or left unfinished hold (until the worker's 2-hour check). Null if it couldn't be read.
  */
 export async function workspaceStorage(workspaceId: string): Promise<{ used: number; limit: number; pendingDelete: number; held: number } | null> {
   const { data, error } = await (await createClient()).rpc("workspace_storage", { p_workspace_id: workspaceId }).maybeSingle();
