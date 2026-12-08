@@ -5,7 +5,7 @@
 -- directly.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(37);
+select plan(46);
 \ir helpers/app_reserves_storage.psql
 -- A version's key, past RLS: the helper above puts each file in its own folder (#573).
 create function pg_temp.key_of(file text) returns text language sql security definer as $$
@@ -92,6 +92,27 @@ select results_eq(
 select is(pg_temp.log_count(), 1, 'the download wrote one log row');
 select lives_ok(format('select * from public.download_delivery_item(%L)', pg_temp.item(1)), 'the guest downloads it again');
 select is(pg_temp.log_count(), 1, 'the same user and file within a minute writes no second row');
+-- Download all (#384): each file of a zip logs with the zip's id, even right after a single download of it; the same
+-- zip asking again within the minute writes nothing more, and a second zip logs its own row.
+select lives_ok(format('select * from public.download_delivery_item(%L, %L)', pg_temp.item(1), '2e000000-0000-0000-0000-0000000000a1'),
+  'the guest downloads it as part of a zip');
+select is(pg_temp.log_count(), 2, 'a zip logs its own row, even within a minute of a single download');
+select lives_ok(format('select * from public.download_delivery_item(%L, %L)', pg_temp.item(1), '2e000000-0000-0000-0000-0000000000a1'),
+  'the same zip asks again');
+select is(pg_temp.log_count(), 2, 'the same zip within a minute writes no second row');
+select lives_ok(format('select * from public.download_delivery_item(%L, %L)', pg_temp.item(1), '2e000000-0000-0000-0000-0000000000a2'),
+  'a second zip');
+select is(pg_temp.log_count(), 3, 'a second zip logs its own row');
+select lives_ok($$ select public.download_delivery_item(pg_temp.item(1), gen_random_uuid()) from generate_series(1, 10) $$,
+  'a loop asks again with a made-up zip id each time');
+select is(pg_temp.log_count(), 3, 'at most 3 rows per user and file a minute, whatever the zip id');
+reset role;
+select results_eq($$ select zip_id from public.delivery_downloads where project_id = '5e000000-0000-0000-0000-00000000000a'
+                   order by downloaded_at, zip_id nulls first $$,
+  $$ values (null::uuid), ('2e000000-0000-0000-0000-0000000000a1'::uuid), ('2e000000-0000-0000-0000-0000000000a2'::uuid) $$,
+  'each row says which zip it was part of, none for the single download');
+delete from public.delivery_downloads where project_id = '5e000000-0000-0000-0000-00000000000a' and zip_id is not null;
+select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 reset role;
 select results_eq($$ select user_id, display_name from public.delivery_downloads $$,
   $$ values ('c3333333-3333-3333-3333-333333333333'::uuid, 'Carol') $$, 'the log row names the guest as they typed it, trimmed');

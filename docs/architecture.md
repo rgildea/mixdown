@@ -139,11 +139,18 @@ There are no other studio or client pages: the old `/songs/*` and `/listen/*` ad
   `client_delivery()` through RLS); anyone else gets the generic landing. Each Download fetches `/api/deliveries/items/:id/download`, which calls `download_delivery_item()` (live grant, active,
   free or paid; writes a `delivery_downloads` row) and only then signs the original's URL. The player's Download of a version
   the active delivery lists goes the same way (`delivery_item_for_version()`).
+- **Download all (#384, ADR 0025):** on a computer the Files card's Download all (`components/use-download-all.ts`) builds
+  one zip in the browser: for each file in turn it asks the same per-file route (with `?zip=<id>`, so
+  `download_delivery_item()` logs the row with the zip's id for the delivery log) and streams the signed GET through
+  `lib/zip-writer.ts` (stored entries, CRC-32 on the fly, ZIP64 past 4 GB; formats in `lib/zip-rules.ts`) to disk via
+  `lib/zip-save.ts`: the Save dialog's file (File System Access API, Chrome and Edge) or, elsewhere, an ordinary
+  download served by the worker `public/zip-sw.js` (scope `/zip-download/`). Nothing goes through Next.js (ADR 0003).
 - **Delivery log (#360):** the studio's Delivery page reads `delivery_downloads` (members only, RLS) and lists the
   client's downloads of the active delivery by file in the Released panel, with Every download one per line
   (`delivery/delivery-log.tsx`, rules in `delivery-log-rules.ts`); the studio's own downloads (members checking a file)
   are left out. Earlier deliveries (withdrawn or replaced) sit under the delivery or the release form, each with its
-  downloads. A row means a link was signed, not that the download finished.
+  downloads. A row means a link was signed, not that the download finished. A Download all zip's rows share a
+  `zip_id` and count and list as one entry (#384: `logEntries`, `downloadsWord`).
 - **Marking a delivery paid (#94, ADR 0025):** on a Require payment delivery the delivery page shows "Waiting for
   payment" with Mark as paid (`delivery/delivery-payment.tsx` → `markDeliveryPaid` in `app/delivery-actions.ts` →
   `mark_delivery_paid()`, which sets `deliveries.paid_at` and logs a `delivery_payments` row); Mark as unpaid… locks

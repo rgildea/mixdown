@@ -91,7 +91,7 @@ insert into documented_functions values
   ('public.delete_comment(comment_id uuid)'),
   ('public.delete_version(version_id uuid)'),
   ('public.delivery_item_for_version(p_version_id uuid)'),
-  ('public.download_delivery_item(p_item_id uuid)'),
+  ('public.download_delivery_item(p_item_id uuid, p_zip_id uuid)'),
   ('public.edit_comment(comment_id uuid, new_body text)'),
   ('public.email_claim_batch(p_key text, p_limit integer)'),
   ('public.email_mark_failed(p_key text, p_claim_id uuid, p_ids uuid[], p_send_id uuid, p_error text)'),

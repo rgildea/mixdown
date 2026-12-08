@@ -187,7 +187,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
 
           {/* The Files card (#359; #583, flow review #541 option A): it leads the page across the full width, above the
               studio's message and the track heading, on every track, because the files are the project's. */}
-          {files.state !== "none" && <DeliveryFiles files={files} studio={studio} recordHref={`/review/${project.id}/record`} />}
+          {files.state !== "none" && <DeliveryFiles files={files} studio={studio} recordHref={`/review/${project.id}/record`} projectTitle={project.title} />}
 
           {/* The studio's message to the client (#230, mockup 230-client): under the title on every track, with who it's
               from and a grey bar (it isn't an action). Plain text, line breaks kept. No message, no card. */}

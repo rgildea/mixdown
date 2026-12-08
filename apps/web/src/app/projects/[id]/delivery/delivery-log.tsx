@@ -4,12 +4,14 @@ import { LocalDate } from "@/components/local-date";
 import { formatSize } from "@/lib/delivery-file-rules";
 import {
   deliveryEnd,
-  downloaderName,
   downloadsByFile,
   downloadsSummary,
-  newestFirst,
-  timesNote,
+  downloadsWord,
+  logEntries,
+  takenNote,
+  zipEntryWords,
   type LogDelivery,
+  type LogEntry,
   type LoggedDownload,
 } from "@/lib/delivery-log-rules";
 import { trackNumber } from "@/lib/project-rules";
@@ -97,7 +99,7 @@ function ByFile({ files, rows, bleed = false }: { files: readonly LogFile[]; row
     <ol aria-label="Downloads by file" className={bleed ? "-mx-5 flex flex-col max-sm:-mx-4" : "flex flex-col"}>
       {sorted.map((f) => {
         const l = lines.get(f.id)!;
-        const times = timesNote(l);
+        const times = takenNote(l);
         return (
           <li
             key={f.id}
@@ -122,17 +124,30 @@ function ByFile({ files, rows, bleed = false }: { files: readonly LogFile[]; row
   );
 }
 
+/** Every download, newest first: a line per single download, one per Download all zip (#384, mockup 384-log-A-open). */
 function OneByOne({ files, rows }: { files: readonly LogFile[]; rows: readonly LoggedDownload[] }) {
   const name = new Map(files.map((f) => [f.id, f.file_name]));
-  const all = newestFirst(rows);
-  const line = (r: LoggedDownload, i: number) => (
+  const all = logEntries(rows, files);
+  const line = (e: LogEntry, i: number) => (
     <li key={i} data-testid="download-row" className="flex items-baseline gap-4 border-t border-line py-2 text-sm max-sm:flex-wrap max-sm:gap-x-3">
       <span className="w-28 shrink-0 font-mono text-xs text-subtle">
-        <LocalDate iso={r.downloaded_at} format="dayTime" />
+        <LocalDate iso={e.at} format="dayTime" />
       </span>
-      <span className="min-w-0 flex-1 truncate font-mono text-xs">{name.get(r.item_id)}</span>
+      {e.kind === "file" ? (
+        <span className="min-w-0 flex-1 truncate font-mono text-xs">{name.get(e.itemId)}</span>
+      ) : (
+        <span className="min-w-0 flex-1 truncate" data-testid="zip-row">
+          {zipEntryWords(e)}
+          {e.itemIds.length < e.of && (
+            <span className="text-xs text-subtle">
+              {" "}
+              · got links for {e.itemIds.map((id) => name.get(id)).join(", ")}, then stopped or was cancelled
+            </span>
+          )}
+        </span>
+      )}
       <span className="shrink-0 text-muted">
-        <Who names={[downloaderName(r.display_name)]} />
+        <Who names={[e.name]} />
       </span>
     </li>
   );
@@ -143,8 +158,11 @@ function OneByOne({ files, rows }: { files: readonly LogFile[]; rows: readonly L
       </ol>
       {all.length > FIRST && (
         <Disclosure label={`Show ${all.length - FIRST} more`}>
-          <ol className="flex flex-col">{all.slice(FIRST).map((r, i) => line(r, i + FIRST))}</ol>
+          <ol className="flex flex-col">{all.slice(FIRST).map((e, i) => line(e, i + FIRST))}</ol>
         </Disclosure>
+      )}
+      {all.some((e) => e.kind === "zip" && e.itemIds.length < e.of) && (
+        <p className="mt-2 text-xs text-subtle">A zip that got links for only some files stopped or was cancelled before the rest.</p>
       )}
     </div>
   );
@@ -152,7 +170,7 @@ function OneByOne({ files, rows }: { files: readonly LogFile[]; rows: readonly L
 
 /** The Released panel's Downloads (mockup A): the summary, a line per file, and Every download. */
 export function Downloads({ files, rows }: { files: readonly LogFile[]; rows: readonly LoggedDownload[] }) {
-  const summary = downloadsSummary(downloadsByFile(files, rows));
+  const summary = downloadsSummary(downloadsByFile(files, rows), rows);
   return (
     <div className="flex flex-col gap-3 border-t border-line pt-3">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
@@ -258,7 +276,7 @@ export function EarlierDeliveries({
                 {mine.length === 0 ? (
                   <p className="text-sm text-faint">No downloads</p>
                 ) : (
-                  <Disclosure label={`${mine.length} ${mine.length === 1 ? "download" : "downloads"}`}>
+                  <Disclosure label={downloadsWord(mine)}>
                     <ByFile files={d.files} rows={mine} />
                   </Disclosure>
                 )}

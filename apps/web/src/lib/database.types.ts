@@ -59,14 +59,14 @@ isOneToOne: false
                   ]
                 },"delivery_downloads": {
                   Row: {
-                    "delivery_id": string,"display_name": string | null,"downloaded_at": string,"id": string,"item_id": string,"project_id": string,"user_id": string | null
+                    "delivery_id": string,"display_name": string | null,"downloaded_at": string,"id": string,"item_id": string,"project_id": string,"user_id": string | null,"zip_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "delivery_id": string,"display_name"?: string | null,"downloaded_at"?: string,"id"?: string,"item_id": string,"project_id": string,"user_id"?: string | null
+                    "delivery_id": string,"display_name"?: string | null,"downloaded_at"?: string,"id"?: string,"item_id": string,"project_id": string,"user_id"?: string | null,"zip_id"?: string | null
                   }
                   Update: {
-                    "delivery_id"?: string,"display_name"?: string | null,"downloaded_at"?: string,"id"?: string,"item_id"?: string,"project_id"?: string,"user_id"?: string | null
+                    "delivery_id"?: string,"display_name"?: string | null,"downloaded_at"?: string,"id"?: string,"item_id"?: string,"project_id"?: string,"user_id"?: string | null,"zip_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -498,7 +498,7 @@ isOneToOne: false
 { Args: { "p_version_id": string }; Returns: string
                            },
 "download_delivery_item":
-{ Args: { "p_item_id": string }; Returns: {
+{ Args: { "p_item_id": string,"p_zip_id"?: string }; Returns: {
               "file_name": string,"object_key": string
             }[]
                            },
