@@ -13,6 +13,7 @@ import {
   maskAddress,
   newerThanDelivered,
   parseRelease,
+  filesEmailMoment,
   releasedLine,
   releasedText,
   renderQuestion,
@@ -229,4 +230,19 @@ test("releasedLine: who Mixdown emails about released files (#456), masked, or t
   expect(releasedText(releasedLine(jm, false, []))).toBe("The files are on J.M.'s review link now. Nobody asked for emails, so tell J.M. yourself.");
   expect(releasedLine(jm, false, []).masked).toEqual([]);
   expect(maskAddress(" éa@example.test")).toBe("é…@…");
+  expect(releasedText(releasedLine(jm, false, ["jm@example.test"], true))).toBe(
+    "The files are on J.M.'s review link now. Mixdown emails the 1 address that asked (j…@…) about 10 minutes after you marked it paid; tell anyone else yourself.",
+  );  // An archived project's files emails are dropped (#593): the line promises none, whoever asked.
+  expect(releasedText(releasedLine(jm, false, ["jm@example.test"], false, true))).toBe(
+    "The files are on J.M.'s review link now. Mixdown doesn't email about an archived project, so tell J.M. yourself.",
+  );
+});
+
+test("filesEmailMoment: the release, or Mark paid when it came after the release (#593)", () => {
+  const rel = "2026-12-08T03:00:00.123456+00:00";
+  expect(filesEmailMoment({ released_at: rel, paid_at: null })).toEqual({ at: rel, paid: false });
+  // Marked paid after the release: that email is the last, to the addresses opted in by then.
+  expect(filesEmailMoment({ released_at: rel, paid_at: "2026-12-08T04:00:00+00:00" })).toEqual({ at: "2026-12-08T04:00:00+00:00", paid: true });
+  // A re-release of a paid delivery starts paid with the earlier paid_at: its email went at release.
+  expect(filesEmailMoment({ released_at: rel, paid_at: "2026-12-07T09:00:00+00:00" })).toEqual({ at: rel, paid: false });
 });
