@@ -79,12 +79,14 @@ export type StorageUsage = {
   percent: number;
   /** "near" from 90% used; "full" once less than 1% is left (no mix of any size fits). */
   state: "ok" | "near" | "full";
-  /** Deletes the worker hasn't finished, still counted: "1.2 GB", or null when there are none. */
+  /** Deletes the worker clears within the hour, still counted: "1.2 GB", or null when there are none. */
   freeing: string | null;
+  /** Held by uploads in progress or never finished (an abandoned one counts up to a day, ADR 0027): or null. */
+  held: string | null;
 };
 
-export function storageUsage(usage: { used: number; limit: number; pendingDelete: number }): StorageUsage {
-  const { used, limit, pendingDelete } = usage;
+export function storageUsage(usage: { used: number; limit: number; pendingDelete: number; held: number }): StorageUsage {
+  const { used, limit, pendingDelete, held } = usage;
   const left = limit - used;
   const fraction = limit > 0 ? used / limit : 1;
   return {
@@ -94,5 +96,6 @@ export function storageUsage(usage: { used: number; limit: number; pendingDelete
     percent: Math.min(100, Math.max(0, fraction * 100)),
     state: left < limit / 100 ? "full" : fraction >= 0.9 ? "near" : "ok",
     freeing: pendingDelete > 0 ? formatSize(pendingDelete, "up") : null,
+    held: held > 0 ? formatSize(held, "up") : null,
   };
 }

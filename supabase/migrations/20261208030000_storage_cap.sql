@@ -251,8 +251,10 @@ begin
   elsif tg_table_name = 'versions' then
     parent := old.track_id;
     select t.workspace_id into pws from public.tracks t where t.id = parent;
-    keys := array[old.object_key, old.playback_object_key, old.preview_object_key];
-    sizes := array[old.size_bytes, old.playback_size_bytes, old.preview_size_bytes];
+    -- With no saved preview, its key anyway (size 0): a worker run may have stored it and died before recording it.
+    keys := array[old.object_key, old.playback_object_key,
+                  coalesce(old.preview_object_key, private.preview_key_for(old.object_key))];
+    sizes := array[old.size_bytes, old.playback_size_bytes, coalesce(old.preview_size_bytes, 0)];
   else
     parent := old.project_id;
     select p.workspace_id into pws from public.projects p where p.id = parent;
@@ -271,7 +273,7 @@ end;
 $$;
 revoke all on function private.pend_deleted_objects() from public, anon, authenticated;
 comment on function private.pend_deleted_objects() is
-  'Trigger function for versions/delivery_files/tracks/projects_pend_storage_delete: a deleted version or extra file writes a delete row per object it held (keys in its own folder only; the workspace from the key, since a cascade''s parent is gone); a track or project writes a size-0 folder row. ADR 0027 point 3, #573. See docs/database.md.';
+  'Trigger function for versions/delivery_files/tracks/projects_pend_storage_delete: a deleted version or extra file writes a delete row per object it held (a version with no saved preview: its preview key too, size 0) (keys in its own folder only; the workspace from the key, since a cascade''s parent is gone); a track or project writes a size-0 folder row. ADR 0027 point 3, #573. See docs/database.md.';
 
 create trigger versions_pend_storage_delete after delete on public.versions
   for each row execute function private.pend_deleted_objects();
@@ -363,7 +365,7 @@ comment on function public.add_delivery_file(uuid, text, text, bigint, text) is
 -- ---------------------------------------------------------------------------------------------------------------------
 -- What members see
 create function public.workspace_storage(p_workspace_id uuid)
-returns table (used_bytes bigint, limit_bytes bigint, pending_delete_bytes bigint)
+returns table (used_bytes bigint, limit_bytes bigint, pending_delete_bytes bigint, held_bytes bigint)
 language plpgsql stable security definer set search_path = ''
 as $$
 begin
@@ -372,15 +374,21 @@ begin
   end if;
   return query
     select private.storage_used(p_workspace_id), w.storage_limit_bytes,
+           -- Deletes due within the hour: the worker clears them in minutes.
            coalesce((select sum(s.size_bytes) from private.storage_pending s
-                     where s.workspace_id = p_workspace_id and s.reason = 'delete'), 0)::bigint
+                     where s.workspace_id = p_workspace_id and s.reason = 'delete'
+                       and s.check_after <= now() + interval '1 hour'), 0)::bigint,
+           -- Everything else in the ledger: uploads in progress or never finished, and their 24-hour second pass.
+           coalesce((select sum(s.size_bytes) from private.storage_pending s
+                     where s.workspace_id = p_workspace_id
+                       and not (s.reason = 'delete' and s.check_after <= now() + interval '1 hour')), 0)::bigint
     from public.workspaces w where w.id = p_workspace_id;
 end;
 $$;
 revoke all on function public.workspace_storage(uuid) from public, anon, authenticated;
 grant execute on function public.workspace_storage(uuid) to authenticated;
 comment on function public.workspace_storage(uuid) is
-  'API (definer, members only, else 42501): the workspace''s used bytes (what counts against it), its limit, and how much of the used is waiting to be deleted. ADR 0027 point 5, #573. See docs/database.md.';
+  'API (definer, members only, else 42501): the workspace''s used bytes (what counts against it), its limit, how much of the used is deletes the worker clears within the hour, and how much is held by uploads in progress or never finished (up to a day). ADR 0027 point 5, #573. See docs/database.md.';
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- The worker clears the ledger

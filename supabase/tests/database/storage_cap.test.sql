@@ -4,7 +4,7 @@
 -- objects gone (raw-API deletes and cascades too), abandoned uploads checked twice, and a ledger only the worker clears.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(50);
+select plan(53);
 
 delete from vault.secrets where name in ('audio_worker_key', 'audio_work_url');
 select vault.create_secret('test-key', 'audio_worker_key');
@@ -127,8 +127,8 @@ select throws_ok(
   $$ select * from public.add_delivery_file('5c000000-0000-0000-0000-00000000000a',
        (select id from ws where who = 'a') || '/5c000000-0000-0000-0000-00000000000a/files/' || gen_random_uuid(), 'x.zip', 5, repeat('a', 64)) $$,
   'MX410', null, 'an extra file without a reservation is refused');
-select results_eq($$ select used_bytes, limit_bytes, pending_delete_bytes from public.workspace_storage((select id from ws where who = 'a')) $$,
-  $$ values (1010::bigint, 100000::bigint, 0::bigint) $$, 'a member reads their studio''s usage');
+select results_eq($$ select used_bytes, limit_bytes, pending_delete_bytes, held_bytes from public.workspace_storage((select id from ws where who = 'a')) $$,
+  $$ values (1010::bigint, 100000::bigint, 0::bigint, 410::bigint) $$, 'a member reads their studio''s usage, uploads not finished apart');
 reset role;
 select pg_temp.login_as('b2222222-2222-2222-2222-222222222222');
 select throws_ok($$ select * from public.workspace_storage((select id from ws where who = 'a')) $$, '42501', null,
@@ -145,6 +145,12 @@ reset role;
 select is((pg_temp.row(pg_temp.vkey(2, 'v2'))).reason, 'delete', 'a raw-API delete writes a delete row');
 select is((pg_temp.row(pg_temp.vkey(2, 'v2'))).size_bytes, 70::bigint, 'with the file''s size');
 select ok((pg_temp.row(pg_temp.vkey(2, 'v2'))).check_after <= now(), 'due at once');
+select is((pg_temp.row(private.preview_key_for(pg_temp.vkey(2, 'v2')))).size_bytes, 0::bigint,
+  'a version with no saved preview still writes a row for its preview key (a worker may have stored it unrecorded)');
+select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
+select is((select pending_delete_bytes from public.workspace_storage((select id from ws where who = 'a'))), 70::bigint,
+  'the usage names the deletes the worker will clear soon');
+reset role;
 select is(pg_temp.used('a'), 1080::bigint, 'and the bytes still count until the worker deletes them');
 -- A row whose key names Bob's workspace (written past every check, as legacy data could be) writes nothing for Bob.
 set local session_replication_role = replica;  -- past the insert triggers
@@ -157,8 +163,8 @@ delete from public.versions where version_number = 3 and track_id = '5c000000-00
 select is(pg_temp.pending('b'), 0::bigint, 'deleting a version whose key names another studio writes nothing for it');
 
 -- ---------- The worker ----------
-select is(jsonb_array_length(public.audio_claim_storage('test-key', 100)), 2,
-  'the worker claims the due rows (the delete and the due upload), not the leased one');
+select is(jsonb_array_length(public.audio_claim_storage('test-key', 100)), 3,
+  'the worker claims the due rows (the two deletes and the due upload), not the leased one');
 select is(public.audio_claim_storage('test-key', 100), '[]'::jsonb, 'claimed rows aren''t handed out twice');
 select is(public.audio_storage_gone('test-key', pg_temp.vkey(2, 'v2'), gen_random_uuid()), 'lost',
   'a stale claim changes nothing');
@@ -169,6 +175,12 @@ select is(public.audio_storage_gone('test-key', pg_temp.vkey(2, 'two'), (pg_temp
   'an abandoned upload is checked, then kept for a second pass');
 select ok((pg_temp.row(pg_temp.vkey(2, 'two'))).reason = 'delete' and (pg_temp.row(pg_temp.vkey(2, 'two'))).check_after > now() + interval '23 hours',
   'as a delete row due 24 hours later');
+select set_config('t.two', (pg_temp.row(pg_temp.vkey(2, 'two'))).size_bytes::text, true);
+select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
+select ok((select held_bytes >= current_setting('t.two')::bigint and pending_delete_bytes = 0
+           from public.workspace_storage((select id from ws where who = 'a'))),
+  'and named as held (up to a day), not as clearing in minutes');
+reset role;
 select is(pg_temp.used('a'), 1010::bigint, 'still counted until then');
 
 -- ---------- Track, project and workspace deletes ----------
@@ -178,7 +190,8 @@ reset role;
 select is((pg_temp.row(pg_temp.vkey(1, 'one'))).reason, 'delete', 'a track delete''s cascade writes its versions'' delete rows');
 select is((pg_temp.row((select id from ws where who = 'a') || '/5c000000-0000-0000-0000-0000000000a1/')).size_bytes, 0::bigint,
   'and one size-0 row for the track''s folder');
-select ok((select bool_and(workspace_id = (select id from ws where who = 'a')) from private.storage_pending),
+select ok((select bool_and(workspace_id = (select id from ws where who = 'a')) from private.storage_pending
+           where split_part(object_key, '/', 2) = '5c000000-0000-0000-0000-0000000000a1'),
   'every row has Alice''s workspace, taken from the key');
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 delete from public.projects where id = '5c000000-0000-0000-0000-00000000000a';

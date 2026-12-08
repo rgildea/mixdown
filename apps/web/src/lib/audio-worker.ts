@@ -135,11 +135,13 @@ async function finish(
 /** How many ledger rows one claim hands out, and deletes run at once. */
 const STORAGE_BATCH = 25;
 const STORAGE_PARALLEL = 5;
+/** Batches per run: a backlog of deletes must not hold up a new upload's preview; the rest wait for the next poke. */
+const STORAGE_MAX_BATCHES = 2;
 
-/** Clears due ledger rows in batches, within the run's start window. Returns how many were cleared and how many failed. */
+/** Clears due ledger rows, at most STORAGE_MAX_BATCHES batches per run. Returns how many were cleared and how many failed. */
 async function runStorage(client: ReturnType<typeof db>, key: string, startedAt: number): Promise<{ cleared: number; failed: number }> {
   let cleared = 0, failed = 0;
-  while (mayStartJob(startedAt, Date.now())) {
+  for (let batch = 0; batch < STORAGE_MAX_BATCHES && mayStartJob(startedAt, Date.now()); batch++) {
     const { data, error } = await client.rpc("audio_claim_storage", { p_key: key, p_limit: STORAGE_BATCH });
     if (error) {
       console.error("audio worker: storage claim failed:", error.code, error.message);

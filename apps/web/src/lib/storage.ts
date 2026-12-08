@@ -26,14 +26,17 @@ export async function reserveStorage(items: { key: string; size: number }[], fil
   return { ok: false, retryable: true, error: "Couldn't start the upload. Try again." };
 }
 
-/** The workspace's usage (workspace_storage): used and limit in bytes, or null if it couldn't be read. */
-export async function workspaceStorage(workspaceId: string): Promise<{ used: number; limit: number; pendingDelete: number } | null> {
+/**
+ * The workspace's usage (workspace_storage), in bytes: used and limit; of the used, deletes the worker clears within the
+ * hour, and what uploads in progress or never finished hold (up to a day). Null if it couldn't be read.
+ */
+export async function workspaceStorage(workspaceId: string): Promise<{ used: number; limit: number; pendingDelete: number; held: number } | null> {
   const { data, error } = await (await createClient()).rpc("workspace_storage", { p_workspace_id: workspaceId }).maybeSingle();
   if (error || !data) {
     if (error) console.error("workspace_storage:", error.code, error.message);
     return null;
   }
-  return { used: data.used_bytes, limit: data.limit_bytes, pendingDelete: data.pending_delete_bytes };
+  return { used: data.used_bytes, limit: data.limit_bytes, pendingDelete: data.pending_delete_bytes, held: data.held_bytes };
 }
 
 /** The early check before any hashing (ADR 0027 point 7): the refusal, or null when it fits or the usage can't be read. */

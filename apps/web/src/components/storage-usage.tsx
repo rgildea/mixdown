@@ -44,6 +44,11 @@ export function StorageCard({ usage }: { usage: StorageUsage }) {
           {usage.freeing} from deleted files is still being cleared. It frees up in a few minutes.
         </p>
       )}
+      {usage.held && (
+        <p className="text-xs text-subtle">
+          {usage.held} is held by uploads in progress or that didn&apos;t finish. An unfinished one frees up within a day.
+        </p>
+      )}
       <p className="text-xs text-subtle">
         Every file counts: mixes, playback and preview copies, and extra delivery files. When it&apos;s full, uploads stop
         until you delete older versions or extra files.

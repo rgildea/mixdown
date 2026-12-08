@@ -126,7 +126,7 @@ confirms they're gone, and the worker removes them.**
    sooner.
 8. **Where the studio sees its usage** (mockup A, RG 2026-12-08, `docs/specs/573-storage-cap/`): a Storage card on
    Profile for every member (used, of the limit, left, a thin amber meter; "Almost full" from 90%, "Full" once under
-   1% is left; deletes still being cleared are named), and a note under the Projects heading from 90% used, linking
+   1% is left; deletes still being cleared are named, and so is what unfinished uploads hold, which frees up within a day), and a note under the Projects heading from 90% used, linking
    to it. Read from `workspace_storage()`: used, limit, and how much is still waiting to be deleted. Clients never
    see either.
 9. **Existing data:** rows already saved count from the migration on; the ledger starts empty. Production is test data
@@ -181,3 +181,4 @@ confirms they're gone, and the worker removes them.**
 | 2026-12-07 | Accepted. | Ryan, on the PR thread. |
 | 2026-12-07 | Points 3 and 4: the delete trigger takes `workspace_id` from the key; track and project deletes add a folder row so the worker still clears the folder; an abandoned upload becomes a `delete` row re-checked after 24 hours instead of being dropped; real function names. | Second Claude review of PR #586 (two mediums, one low): during a cascade the parent row is gone, so a lookup found no workspace; a PUT landing after the cleanup would never count; per-key deletes dropped today's whole-folder cleanup. |
 | 2026-12-08 | As built in #573: the ledger has its own claim function (`audio_claim_storage`), not `audio_claim_job`; `workspace_storage(p_workspace_id)` takes the studio's id; a version's key must sit in its own track folder under its number (23514); an extra file refused by its own caps (MX413) keeps its reservation until the worker's abandoned check. Point 8's usage display: mockup A in `docs/specs/573-storage-cap/` (RG, 2026-12-08): a Storage card on Profile, and a note on Projects from 90% used. | Implementation of #573; the separate claim keeps deletes from waiting behind encodes. |
+| 2026-12-08 | `workspace_storage` also returns `held_bytes` (uploads in progress or never finished, and their 24-hour second pass) apart from `pending_delete_bytes` (deletes due within the hour), and the card names both; a version delete with no saved preview pends its preview key anyway; the worker clears at most two ledger batches per run. | Claude review of PR #590 (one medium, two lows): the card said a cancelled upload's bytes free up "in a few minutes" when they count for about a day; a preview stored by a run that died wasn't deleted; a delete backlog could hold up a preview. |

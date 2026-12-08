@@ -683,7 +683,7 @@ isOneToOne: false
                            },
 "workspace_storage":
 { Args: { "p_workspace_id": string }; Returns: {
-              "limit_bytes": number,"pending_delete_bytes": number,"used_bytes": number
+              "held_bytes": number,"limit_bytes": number,"pending_delete_bytes": number,"used_bytes": number
             }[]
                            }
           }
