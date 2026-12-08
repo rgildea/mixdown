@@ -124,10 +124,11 @@ confirms they're gone, and the worker removes them.**
    "Not enough room: this file is 480 MB and your studio has 210 MB left of its 20 GB. Delete older versions or extra
    files to make room." Deleted files free their room within about a minute (point 4); the message doesn't promise
    sooner.
-8. **Where the studio sees its usage:** a design question for #573 (`needs-design`, mockup first). The data is
-   `workspace_storage()`: used, limit, and how much is still waiting to be deleted. A suggested place: one line on the
-   Studio settings page ("12.4 GB of 20 GB used"), plus the refusal. A warning before full (say at 90%) is left to the
-   mockup.
+8. **Where the studio sees its usage** (mockup A, RG 2026-12-08, `docs/specs/573-storage-cap/`): a Storage card on
+   Profile for every member (used, of the limit, left, a thin amber meter; "Almost full" from 90%, "Full" once under
+   1% is left; deletes still being cleared are named), and a note under the Projects heading from 90% used, linking
+   to it. Read from `workspace_storage()`: used, limit, and how much is still waiting to be deleted. Clients never
+   see either.
 9. **Existing data:** rows already saved count from the migration on; the ledger starts empty. Production is test data
    (wiped before the first invite), so no workspace needs a grace period. Objects orphaned before the migration aren't
    counted; they're #134's, along with a worker crash between PUT and recording a preview (the worker's own bytes,
@@ -179,4 +180,4 @@ confirms they're gone, and the worker removes them.**
 | 2026-12-07 | The limit is 20 GB (the free tier), not the drafted 50 GB; paid plans get more later (#143). | Ryan's pick on the PR thread. |
 | 2026-12-07 | Accepted. | Ryan, on the PR thread. |
 | 2026-12-07 | Points 3 and 4: the delete trigger takes `workspace_id` from the key; track and project deletes add a folder row so the worker still clears the folder; an abandoned upload becomes a `delete` row re-checked after 24 hours instead of being dropped; real function names. | Second Claude review of PR #586 (two mediums, one low): during a cascade the parent row is gone, so a lookup found no workspace; a PUT landing after the cleanup would never count; per-key deletes dropped today's whole-folder cleanup. |
-| 2026-12-08 | As built in #573: the ledger has its own claim function (`audio_claim_storage`), not `audio_claim_job`; `workspace_storage(p_workspace_id)` takes the studio's id; a version's key must sit in its own track folder under its number (23514); an extra file refused by its own caps (MX413) keeps its reservation until the worker's abandoned check. Point 8's usage display: mockup in `docs/specs/573-storage-cap/`. | Implementation of #573; the separate claim keeps deletes from waiting behind encodes. |
+| 2026-12-08 | As built in #573: the ledger has its own claim function (`audio_claim_storage`), not `audio_claim_job`; `workspace_storage(p_workspace_id)` takes the studio's id; a version's key must sit in its own track folder under its number (23514); an extra file refused by its own caps (MX413) keeps its reservation until the worker's abandoned check. Point 8's usage display: mockup A in `docs/specs/573-storage-cap/` (RG, 2026-12-08): a Storage card on Profile, and a note on Projects from 90% used. | Implementation of #573; the separate claim keeps deletes from waiting behind encodes. |

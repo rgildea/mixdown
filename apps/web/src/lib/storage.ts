@@ -1,7 +1,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { pokeAudioWorker } from "@/lib/audio-worker-poke";
-import { earlyRefusal, parseStorageFull, STORAGE_FULL, storageRefusal, UPLOAD_EXPIRED } from "@/lib/storage-rules";
+import { earlyRefusal, parseStorageFull, STORAGE_FULL, storageRefusal, storageUsage, type StorageUsage, UPLOAD_EXPIRED } from "@/lib/storage-rules";
 
 // The storage cap (#573, ADR 0027), server side: reserve before signing, read the usage, and start the worker that
 // deletes what a delete left in the ledger. The database decides everything; these call it as the signed-in user.
@@ -48,4 +48,10 @@ export async function earlyStorageRefusal(workspaceId: string, bytes: number): P
  */
 export function deleteFromStorageSoon(): Promise<void> {
   return pokeAudioWorker("delete");
+}
+
+/** The usage display's numbers (#573), or null when they can't be read (the page shows nothing rather than failing). */
+export async function studioUsage(workspaceId: string): Promise<StorageUsage | null> {
+  const usage = await workspaceStorage(workspaceId);
+  return usage ? storageUsage(usage) : null;
 }

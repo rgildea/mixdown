@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentWorkspace } from "@/lib/workspace";
+import { studioUsage } from "@/lib/storage";
+import { StorageWarning } from "@/components/storage-usage";
 import { DeletedAlert } from "@/components/deleted-alert";
 import { ButtonLink, PageHeader } from "@/components/ui";
 import { loadProjects, ProjectsTable } from "./projects-table";
@@ -9,17 +11,19 @@ import { ProjectsDrop } from "./projects-drop";
 // The engineer's home (#199, mockup "Home 1"): one track sheet, a row per active project, newest activity first.
 // Tracks aren't listed here; every row opens its project page, singles too. Archived projects (#136) leave the list
 // for "Archived (n)" below it. #229 adds a Stage column in place of Tracks. Files dropped on the page start a new
-// project (#328); on a project's row, they're added to it as new tracks (#329, ProjectsDrop).
+// project (#328); on a project's row, they're added to it as new tracks (#329, ProjectsDrop). From 90% of the studio's
+// storage used, a note under the heading says how much is left (#573).
 export default async function ProjectsPage() {
   const workspace = await getCurrentWorkspace();
   const supabase = await createClient();
-  const [projects, archived] = await Promise.all([
+  const [projects, archived, usage] = await Promise.all([
     loadProjects(workspace.id, false),
     supabase
       .from("projects")
       .select("id", { count: "exact", head: true })
       .eq("workspace_id", workspace.id)
       .not("archived_at", "is", null),
+    studioUsage(workspace.id),
   ]);
   if (archived.error) throw archived.error;
   const archivedCount = archived.count ?? 0;
@@ -27,6 +31,7 @@ export default async function ProjectsPage() {
   return (
     <main className="flex flex-col gap-6">
       <PageHeader title="Projects" actions={<ButtonLink href="/projects/new" variant="primary">New project</ButtonLink>} />
+      {usage && <StorageWarning usage={usage} />}
       <DeletedAlert />
 
       <div className="flex flex-col gap-3">

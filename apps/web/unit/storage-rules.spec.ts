@@ -1,6 +1,6 @@
 // A storage cap per workspace (#573, ADR 0027): the refusal's words and the early check.
 import { expect, test } from "@playwright/test";
-import { earlyRefusal, formatLimit, parseStorageFull, storageRefusal } from "../src/lib/storage-rules";
+import { earlyRefusal, formatLimit, parseStorageFull, storageRefusal, storageUsage } from "../src/lib/storage-rules";
 
 const KB = 1024;
 const MB = 1024 ** 2;
@@ -44,4 +44,34 @@ test("MX507's detail and hint are read as numbers, else null", () => {
   expect(parseStorageFull({ details: "", hint: "456" })).toBeNull();
   expect(parseStorageFull({ details: "x", hint: "456" })).toBeNull();
   expect(parseStorageFull({ details: null, hint: null })).toBeNull();
+});
+
+const G = 1024 ** 3;
+const M = 1024 ** 2;
+
+test("usage: used rounds up, left down, in GB with one decimal", () => {
+  const u = storageUsage({ used: 12.34 * G, limit: 20 * G, pendingDelete: 0 });
+  expect([u.used, u.left, u.limit, u.state, u.freeing]).toEqual(["12.4 GB", "7.6 GB", "20 GB", "ok", null]);
+  expect(u.percent).toBeCloseTo(61.7, 1);
+});
+
+test("usage: an empty studio, and small amounts in their own unit", () => {
+  expect(storageUsage({ used: 0, limit: 20 * G, pendingDelete: 0 })).toMatchObject({ used: "0 KB", left: "20 GB", percent: 0, state: "ok" });
+  expect(storageUsage({ used: 300 * M, limit: 20 * G, pendingDelete: 0 }).used).toBe("300 MB");
+});
+
+test("usage: near from exactly 90%, full once less than 1% is left", () => {
+  expect(storageUsage({ used: 0.9 * G * 20 - 1, limit: 20 * G, pendingDelete: 0 }).state).toBe("ok");
+  expect(storageUsage({ used: 0.9 * G * 20, limit: 20 * G, pendingDelete: 0 }).state).toBe("near");
+  expect(storageUsage({ used: 20 * G - 0.21 * G, limit: 20 * G, pendingDelete: 0 }).state).toBe("near");
+  expect(storageUsage({ used: 20 * G - 100 * M, limit: 20 * G, pendingDelete: 0 })).toMatchObject({ state: "full", left: "100 MB" });
+});
+
+test("usage: over the limit (by previews) is full, 0 left, the meter capped at 100", () => {
+  expect(storageUsage({ used: 20.5 * G, limit: 20 * G, pendingDelete: 0 })).toMatchObject({ state: "full", left: "0 KB", percent: 100 });
+});
+
+test("usage: deletes still being cleared are named, rounded up so a tiny one isn't 0", () => {
+  expect(storageUsage({ used: 19 * G, limit: 20 * G, pendingDelete: 1.2 * G }).freeing).toBe("1.2 GB");
+  expect(storageUsage({ used: G, limit: 20 * G, pendingDelete: 10 }).freeing).toBe("1 KB");
 });

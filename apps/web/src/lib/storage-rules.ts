@@ -61,3 +61,38 @@ export function parseStorageFull(error: { details?: string | null; hint?: string
   const limit = Number(error.hint);
   return error.details && error.hint && Number.isSafeInteger(left) && Number.isSafeInteger(limit) ? { left, limit } : null;
 }
+
+/** A size as the usage display says it, in its own unit (KB, MB, or GB with one decimal). */
+function formatSize(n: number, round: "up" | "down"): string {
+  const v = Math.max(n, 0);
+  return inUnit(v, unitOf(v), round);
+}
+
+/** How full a studio is, for the Storage card and the Projects warning (#573, mockup A). */
+export type StorageUsage = {
+  /** "12.4 GB": rounds up, so the display never says there's more room than reserve_storage will allow. */
+  used: string;
+  /** "7.6 GB": rounds down; "0 KB" for a studio over its limit (by previews). */
+  left: string;
+  limit: string;
+  /** 0 to 100, for the meter. */
+  percent: number;
+  /** "near" from 90% used; "full" once less than 1% is left (no mix of any size fits). */
+  state: "ok" | "near" | "full";
+  /** Deletes the worker hasn't finished, still counted: "1.2 GB", or null when there are none. */
+  freeing: string | null;
+};
+
+export function storageUsage(usage: { used: number; limit: number; pendingDelete: number }): StorageUsage {
+  const { used, limit, pendingDelete } = usage;
+  const left = limit - used;
+  const fraction = limit > 0 ? used / limit : 1;
+  return {
+    used: formatSize(used, "up"),
+    left: formatSize(left, "down"),
+    limit: formatLimit(limit),
+    percent: Math.min(100, Math.max(0, fraction * 100)),
+    state: left < limit / 100 ? "full" : fraction >= 0.9 ? "near" : "ok",
+    freeing: pendingDelete > 0 ? formatSize(pendingDelete, "up") : null,
+  };
+}

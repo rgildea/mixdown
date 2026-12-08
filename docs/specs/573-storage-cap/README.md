@@ -1,7 +1,7 @@
 # Mockup: storage usage and the refusal (#573)
 
 - Date: 2026-12-08 (Sprint 13, epic #580). For ADR 0027 point 8: where a studio sees how much of its 20 GB it uses.
-- Status: **proposed**, waiting for RG.
+- Status: **approved** (RG, 2026-12-08): A, a Storage card on Profile and a note on Projects from 90% used.
 - Frames in `frames/`: desktop (1280) dark and light, phone (iPhone 13) dark. The same set is in the project Library,
   `573-storage-cap/`. Numbers in the usage frames are made up (12.4, 18.6 and 20 GB of 20 GB).
 - Scripts: `scripts/seed.spec.ts` (two projects, and the real refusal shot with the limit lowered for a moment, then

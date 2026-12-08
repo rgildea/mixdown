@@ -254,7 +254,8 @@ delete in the app (and through the raw API) leaves a row it clears, and an uploa
 `workspaces.storage_limit_bytes`, set by SQL only). The database adds up what a studio stores when asked, plus a ledger
 of uploads it has allowed but not seen finish and deletes the worker hasn't done yet, and refuses (MX507) to reserve
 room past the limit. A client preview is never refused (a client must hear a saved version), so previews can take a
-full studio a little past its limit.
+full studio a little past its limit. Members see it on Profile (a Storage card) and, from 90% used, in a note on
+Projects (`components/storage-usage.tsx`).
 
 **Review links** (`app/s/[token]/`, ADR 0005, 0020). A link holds a random token. Opening it creates an anonymous user
 and calls `redeem_share_link`, which gives that user a `project_access` grant. Revoking the link cuts off every grant
