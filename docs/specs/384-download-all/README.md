@@ -5,7 +5,7 @@ phone) left open. `mock.html` renders every frame (`?theme=dark|light`); each PN
 Names follow #541's walk-through (Paper Lanterns, J.M.). How it's built is ADR 0025's: a zip made in the browser from
 presigned GETs, stored entries, ZIP64 past 4 GB, streamed to disk (Save dialog in Chrome/Edge, a service-worker stream
 in Safari/Firefox).
-Status: **waiting for RG's pick (card, 2026-12-08).**
+Status: **RG picked A (card, 2026-12-08 20:18 UTC); the four calls stand as drawn unless he says otherwise.**
 
 ## The pick: how a zip reads in the delivery log (#360, RG's note on #384)
 - **A, a zip is one entry (recommended)** (`384-log-A`, `384-log-A-open`): each row a Download all writes carries the
