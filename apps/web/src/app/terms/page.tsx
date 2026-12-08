@@ -3,7 +3,7 @@ import { Tag, Wordmark } from "@/components/ui";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { TERMS_UPDATED, TERMS_VERSION } from "@/lib/terms";
 
-// The basic beta Terms and privacy notice (#222), text approved by RG on 2026-11-27; new-version email lines added by #262. Public: no sign-in, no data.
+// The basic beta Terms and privacy notice (#222), text approved by RG on 2026-11-27; client email lines added by #262 and #456. Public: no sign-in, no data.
 // The full Terms of Service and privacy policy replace it before public beta (#146). Changing the text below means
 // bumping TERMS_VERSION and TERMS_UPDATED.
 export const metadata: Metadata = { title: "Terms and privacy · Mixdown" };
@@ -49,7 +49,7 @@ const STORED: [who: string, what: string][] = [
   ],
   [
     "Anyone with a review link",
-    "An anonymous session (no email or password); the name you type when you comment or submit a review; your comments, notes and approvals, with the time and version. If you ask for new-version emails, the address you give and when you gave it.",
+    "An anonymous session (no email or password); the name you type when you comment or submit a review; your comments, notes and approvals, with the time and version. If you ask for emails about new versions and files, the address you give and when you gave it.",
   ],
   ["Your browser", "Sign-in cookies, an unsent review draft, your loudness-match setting and your theme (dark, light or your device's). No ad or analytics trackers."],
   ["Logs", "Our providers keep standard request logs (IP address, browser, time) for a limited time, for security and fixing problems."],
@@ -165,14 +165,14 @@ export default function TermsPage() {
         <Section n="02" title="Who can see it">
           <p>
             An engineer and their studio see everything on their projects. Anyone with a project&apos;s review link sees
-            its mixes, comments and reviews, including the names people typed. An address you give for new-version emails
+            its mixes, comments and reviews, including the names people typed. An address you give for emails about new versions and files
             is seen only by you and the studio.
           </p>
         </Section>
         <Section n="03" title="What it's used for">
           <p>
             Only to run Mixdown: playing mixes, showing comments and reviews, sending the emails you&apos;d expect
-            (sign-in links, a client commented, a new version you asked to hear about), and fixing problems. Never for ads, and never sold.
+            (sign-in links, a client commented, a new version or your files being ready, when you asked to hear about them), and fixing problems. Never for ads, and never sold.
           </p>
         </Section>
         <Section n="04" title="Who processes it">
@@ -187,7 +187,7 @@ export default function TermsPage() {
         <Section n="05" title="Deleting your data">
           <p>
             Engineers can delete tracks and projects themselves. To delete your account, or anything you left through a
-            review link, email <Mono>{CONTACT}</Mono>. A new-version email address is removed when you turn it off on the
+            review link, email <Mono>{CONTACT}</Mono>. An address for client emails is removed when you turn it off on the
             review link or unsubscribe from an email, when the studio removes it or revokes the link, or when the project is
             deleted. While a link is expired, its addresses are kept but get no email. Copies in provider backups expire on
             their own schedule.

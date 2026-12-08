@@ -7,7 +7,7 @@ import { isUuid } from "@/lib/comment-rules";
 import { sortTracks, trackNumber } from "@/lib/project-rules";
 import { getReviewStatus } from "@/lib/reviews";
 import { shortHash } from "@/lib/review-rules";
-import { clientWords, defaultDeliveryVersion, newerThanDelivered } from "@/lib/delivery-rules";
+import { clientWords, defaultDeliveryVersion, newerThanDelivered, releasedLine } from "@/lib/delivery-rules";
 import { formatSize } from "@/lib/delivery-file-rules";
 import { FileIcon } from "@/components/file-icon";
 import { ButtonLink, Tag } from "@/components/ui";
@@ -71,7 +71,7 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
       .order("file_name"),
     getSessionUser(),
     // The project's live review link (#20: one per project), where the client finds the files.
-    supabase.from("share_links").select("token").eq("project_id", project.id).is("revoked_at", null).maybeSingle(),
+    supabase.from("share_links").select("id, token, expires_at").eq("project_id", project.id).is("revoked_at", null).maybeSingle(),
     // The latest delivery, for the line after a withdrawal.
     supabase
       .from("deliveries")
@@ -110,6 +110,20 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
       .eq("delivery_id", delivery.id)
       .not("user_id", "in", `(${members.map((m) => m.user_id).join(",")})`);
     if (downloadsError) throw downloadsError;
+    // Who Mixdown emails about the files (#456): the opted-in addresses on the live link, one per address. A grant's
+    // address is cleared when its link is revoked; an expired link keeps it but sends nothing, as the email does.
+    const linkLive = link.data && (link.data.expires_at === null || new Date(link.data.expires_at) > new Date());
+    const { data: emailRows, error: emailError } = linkLive
+      ? await supabase
+          .from("project_access")
+          .select("notify_email")
+          .eq("project_id", project.id)
+          .eq("share_link_id", link.data!.id)
+          .not("notify_email", "is", null)
+          .order("notify_since")
+      : { data: [], error: null };
+    if (emailError) throw emailError;
+    const addresses = [...new Map((emailRows ?? []).flatMap((r) => (r.notify_email ? [[r.notify_email.toLowerCase(), r.notify_email]] : []))).values()];
     const all = [...delivery.delivery_items].sort((a, b) => a.position - b.position);
     const total = all.reduce((n, i) => n + i.size_bytes, 0);
     // Tracks, then the extra files (#358).
@@ -137,6 +151,7 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
           locked={delivery.payment === "required" && delivery.paid_at === null}
           url={link.data ? `${siteUrl()}/s/${link.data.token}` : null}
           downloads={downloads ?? 0}
+          addresses={addresses}
         />
         <section aria-label="Delivery" className="flex flex-col rounded-card border border-line bg-surface p-5">
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
@@ -286,8 +301,8 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
 }
 
 /**
- * Released to J.M. (#584, #541 frame): where the files are and what the studio does next. Until the files-ready email
- * (#456), Mixdown tells nobody, so it says to tell the client, with the link and Copy link; without a live link, Share
+ * Released to J.M. (#584, #541 frame): where the files are and what the studio does next: who Mixdown emails about
+ * them (#456, mockup 456-released), else to tell the client, with the link and Copy link; without a live link, Share
  * makes one. Downloads counts the client's; the list of who took what is #360's.
  */
 function ReleasedPanel({
@@ -297,6 +312,7 @@ function ReleasedPanel({
   locked,
   url,
   downloads,
+  addresses,
 }: {
   projectId: string;
   client: ReturnType<typeof clientWords>;
@@ -304,7 +320,10 @@ function ReleasedPanel({
   locked: boolean;
   url: string | null;
   downloads: number;
+  /** The opted-in addresses on the live link, one per address (#456). */
+  addresses: string[];
 }) {
+  const line = releasedLine(client, locked, addresses);
   return (
     <section aria-label="Released" className="flex flex-col gap-3 rounded-card border border-line bg-surface p-5">
       <h2 className="flex items-center gap-2 text-heading font-semibold">
@@ -313,10 +332,15 @@ function ReleasedPanel({
       </h2>
       {url ? (
         <>
-          <p className="text-sm text-muted">
-            {locked
-              ? `The files are on ${client.possessive} review link, locked until you mark the delivery paid. Mixdown doesn't email anyone about it, so tell ${client.name} yourself.`
-              : `The files are on ${client.possessive} review link now. Mixdown doesn't email anyone about it, so tell ${client.name} yourself.`}
+          <p className="text-sm text-muted" data-testid="released-line">
+            {line.before}
+            {line.masked.map((m, i) => (
+              <span key={i}>
+                {i > 0 && ", "}
+                <span className="whitespace-nowrap font-mono">{m}</span>
+              </span>
+            ))}
+            {line.after}
           </p>
           {/* Mark as paid is the view's one primary while it's locked (#94). */}
           <CopyLink url={url} primary={!locked} />

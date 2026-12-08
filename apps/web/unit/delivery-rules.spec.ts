@@ -10,8 +10,11 @@ import {
   downloadRefusal,
   deliveredLabel,
   deliveryReason,
+  maskAddress,
   newerThanDelivered,
   parseRelease,
+  releasedLine,
+  releasedText,
   renderQuestion,
   unapprovedWarning,
   type ClientDeliveryRow,
@@ -213,4 +216,17 @@ test("clientWords: the client's name from the studio's notes, else your client (
   expect(clientWords("  Jo  ")).toEqual({ name: "Jo", Name: "Jo", possessive: "Jo's" });
   expect(clientWords(null)).toEqual({ name: "your client", Name: "Your client", possessive: "your client's" });
   expect(clientWords("   ")).toEqual({ name: "your client", Name: "Your client", possessive: "your client's" });
+});
+
+test("releasedLine: who Mixdown emails about released files (#456), masked, or tell the client yourself", () => {
+  const jm = { name: "J.M.", possessive: "J.M.'s" };
+  expect(releasedText(releasedLine(jm, false, ["jm@example.test"]))).toBe(
+    "The files are on J.M.'s review link now. Mixdown emails the 1 address that asked (j…@…) about 10 minutes after release; tell anyone else yourself.",
+  );
+  expect(releasedText(releasedLine(jm, true, ["jm@example.test", "kl@example.test"]))).toBe(
+    "The files are on J.M.'s review link, locked until you mark the delivery paid. Mixdown emails the 2 addresses that asked (j…@…, k…@…) that they're ready once paid, and again when you mark it paid.",
+  );
+  expect(releasedText(releasedLine(jm, false, []))).toBe("The files are on J.M.'s review link now. Nobody asked for emails, so tell J.M. yourself.");
+  expect(releasedLine(jm, false, []).masked).toEqual([]);
+  expect(maskAddress(" éa@example.test")).toBe("é…@…");
 });

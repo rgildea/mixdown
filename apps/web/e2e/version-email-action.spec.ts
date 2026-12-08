@@ -15,9 +15,9 @@ test("a studio member, a cross-site request and a bad address can't set a client
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(/\/review\//);
-  const card = client.getByRole("region", { name: "New-version emails" });
+  const card = client.getByRole("region", { name: "Email updates" });
   await card.getByRole("button", { name: "Email me" }).click(); // opens the field (#465)
-  await card.getByLabel("Email for new versions").fill("captured@example.test");
+  await card.getByLabel("Email for new versions and files").fill("captured@example.test");
   // The client's Email me, captured (never sent), to replay with other sessions and arguments.
   const call = await captureAction(client, () => card.getByRole("button", { name: "Email me" }).click());
   const set = async (request: typeof client.request, email: unknown) => {

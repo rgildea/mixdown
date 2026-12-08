@@ -23,9 +23,9 @@ export default async function UnsubscribePage({ params }: PageProps<"/unsubscrib
       <Wordmark />
       {found ? (
         <>
-          <h1 className="text-title font-semibold">Stop new-version emails?</h1>
+          <h1 className="text-title font-semibold">Stop emails about {found.project_title}?</h1>
           <p className="break-words text-muted">
-            You&apos;ll stop getting emails about new versions of{" "}
+            You&apos;ll stop getting emails about new versions and files of{" "}
             <b className="font-medium text-foreground">{found.project_title}</b> at <span className="font-mono">{found.email}</span>.
           </p>
           <UnsubscribeForm token={token} />

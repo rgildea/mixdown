@@ -200,7 +200,7 @@ export function ShareButton({
   );
 }
 
-// Who gets new-version emails (#262, mockup 262-share): under the link, before the message. Each address with when it
+// Who gets client emails, new versions (#262, mockup 262-share) and released files (#456, mockup 456-share): under the link, before the message. Each address with when it
 // was added and a Remove (no confirm: the client can add it again). Revoking the link clears them in the database.
 function VersionEmails({ projectId, rows }: { projectId: string; rows: VersionEmailRow[] }) {
   const [pending, start] = useTransition();
@@ -208,13 +208,13 @@ function VersionEmails({ projectId, rows }: { projectId: string; rows: VersionEm
   return (
     <>
       <div className="-mx-5 mt-1 border-t border-line" />
-      <section aria-label="New-version emails" className="flex flex-col gap-2">
+      <section aria-label="Client emails" className="flex flex-col gap-2">
         <div>
-          <h3 className="text-sm font-medium">New-version emails</h3>
+          <h3 className="text-sm font-medium">Client emails</h3>
           <p className="text-sm text-subtle">
             {rows.length
-              ? "Clients can ask for an email when you upload a new version. These addresses get one, grouped per project."
-              : "No client has asked for new-version emails yet."}
+              ? "Clients can ask for an email when you upload a new version and when you release files. These addresses get them."
+              : "No client has asked for emails yet."}
           </p>
         </div>
         {rows.length > 0 && (

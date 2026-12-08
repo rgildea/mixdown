@@ -6,6 +6,7 @@ import { formatTimecode } from "./comment-rules";
 import { trackNumber } from "./project-rules";
 import { arrivedPhrase } from "./review-rules";
 import { senderName } from "./version-email-rules";
+import { formatSize } from "./delivery-file-rules";
 
 export const MAX_EMAIL_BODY = 500;
 
@@ -76,7 +77,14 @@ export type EmailGroup = {
   client?: boolean;
   review_token?: string | null;
   unsubscribe_token?: string | null;
+  /** files_released only (#456): the active delivery as it was at send time. */
+  files?: EmailFiles | null;
 };
+
+/** One item of a files email (#456): a track and its delivered file, or an extra file (#358). */
+export type EmailFileItem = { kind: "version" | "file"; position: number; track_title: string | null; file_name: string };
+/** The delivery a files email is about (email_files_payload): ready to download (`paid`) or once paid; an update. */
+export type EmailFiles = { delivery_id: string; paid: boolean; updated: boolean; total_bytes: number; items: EmailFileItem[] };
 
 export type RenderedEmail = { subject: string; text: string; html: string };
 
@@ -125,7 +133,7 @@ export function emailSubject(track: string, comments: EmailComment[]): string {
 // values for clients that drop <style>.
 const L = {
   bg: "#f6f3ee", surface: "#ffffff", fg: "#1a1815", muted: "#4f4a43", subtle: "#655f56", line: "#e3ded5", accentText: "#985910",
-  accentSurface: "#fbefdc", raised: "#ffffff", primary: "#e39a3b", onPrimary: "#1a1206",
+  accentSurface: "#fbefdc", accentLine: "#ecc78f", raised: "#ffffff", primary: "#e39a3b", onPrimary: "#1a1206",
   okText: "#245a3c", okSurface: "#e6f2ea", okLine: "#a9d3b8", badText: "#8c1d17", badSurface: "#fbeae7",
 };
 const DARK_CSS = `@media (prefers-color-scheme: dark){
@@ -134,7 +142,7 @@ const DARK_CSS = `@media (prefers-color-scheme: dark){
 .row{border-color:#2b2925!important}.tc{background:#2a2114!important;color:#e8a54b!important}
 .whole{background:#24221e!important;color:#9a9388!important}.wm{background:#ece7de!important}.cta{background:#e8a54b!important;color:#1a1206!important}
 .ok{background:#15241b!important;color:#9fd4b3!important;border-color:#2f5c42!important}.bad{background:#2c1714!important;color:#f7a99c!important}
-.quote{border-color:#3a3732!important}}`;
+.quote{border-color:#3a3732!important}.lead{border-color:#5c4321!important}}`;
 
 // The wordmark's four meter bars (the third amber), as inline blocks most clients render.
 const bar = (h: number, c: string) =>
@@ -269,6 +277,8 @@ type Shell = {
   hint?: string;
   /** An Unsubscribe link after the footer's first line (#262). */
   unsubscribe?: string;
+  /** A line above the rows, set off by an amber rule (#456's unlock line). */
+  lead?: string;
 };
 const SIGN_IN_HINT = "You'll be asked to sign in. Reply in Mixdown; replies to this email aren't read.";
 function shell(x: Shell): string {
@@ -285,6 +295,7 @@ ${x.banner ? `<div class="ok" style="background:${L.okSurface};color:${L.okText}
 <div class="fg" style="font-size:18px;line-height:26px;font-weight:600;color:${L.fg}">${e(x.heading)}</div>
 <div class="subtle" style="font-size:13px;color:${L.subtle};margin-top:2px">${e(x.sub)}</div>
 ${x.note ? `<div class="quote" style="border-left:3px solid ${L.line};padding:2px 0 2px 12px;margin-top:14px"><div class="subtle" style="font-size:12px;color:${L.subtle};margin-bottom:2px">${e(x.noteLabel)}</div><div class="fg" style="font-size:15px;line-height:22px;color:${L.fg};white-space:pre-wrap">${e(cutBody(x.note))}</div></div>` : ""}
+${x.lead ? `<div class="lead fg" style="border-left:3px solid ${L.accentLine};padding:2px 0 2px 12px;margin-top:14px;font-size:14px;line-height:20px;color:${L.fg}">${e(x.lead)}</div>` : ""}
 ${x.rows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px">${x.rows}</table>` : ""}
 <div style="margin-top:16px"><a class="cta" href="${e(x.url)}" style="display:inline-block;background:${L.primary};color:${L.onPrimary};text-decoration:none;font-weight:500;font-size:14px;padding:10px 16px;border-radius:6px">${e(x.cta)}</a></div>
 <div class="subtle" style="font-size:12px;line-height:16px;color:${L.subtle};margin-top:8px">${e(x.hint ?? SIGN_IN_HINT)}</div>
@@ -525,6 +536,91 @@ export function renderClientVersionEmail(
     noteLabel: "",
     note: null,
     rows: versions.map(versionRow).join(""),
+    cta,
+    url: reviewUrl,
+    footer,
+    hint,
+    unsubscribe: unsubscribeUrl,
+  });
+  return { subject, text, html };
+}
+
+/**
+ * The files email's subject, which is also its heading (#456, ADR 0014 point 12, approved mockup 456-subjects):
+ * "Your files for {project} are ready", "…are ready once paid", or "Updated files for {project} are ready (once paid)"
+ * when an earlier delivery's files email went to this address.
+ */
+export function filesSubject(project: string, f: Pick<EmailFiles, "paid" | "updated">): string {
+  return `${f.updated ? "Updated files" : "Your files"} for ${project} are ready${f.paid ? "" : " once paid"}`;
+}
+
+/** "5 tracks and 2 extra files, 30 MB", "1 track, 5.5 MB", or "2 extra files, 3 MB". */
+export function filesCountLine(f: Pick<EmailFiles, "items" | "total_bytes">): string {
+  const tracks = f.items.filter((i) => i.kind === "version").length;
+  const extras = f.items.length - tracks;
+  const parts = [tracks ? plural(tracks, "track", "tracks") : "", extras ? plural(extras, "extra file", "extra files") : ""].filter(Boolean);
+  return `${parts.join(" and ")}, ${formatSize(f.total_bytes)}`;
+}
+
+/** The unpaid line, in #583's locked words: no amount, no payment details (Mixdown takes no money, ADR 0025). */
+export const filesUnlockLine = (studio: string | null) => `The files unlock once ${studio ?? "your engineer"} marks your payment as received.`;
+
+const FILE_ICON = (c: string) =>
+  `<span style="display:inline-block;width:8px;height:11px;border:1.3px solid ${c};border-radius:1px 4px 1px 1px;margin:0 14px 0 3px;vertical-align:-1px"></span>`;
+const filesRow = (i: EmailFileItem, n: number) =>
+  i.kind === "version"
+    ? `<tr><td class="row" style="padding:10px 0;border-top:1px solid ${L.line};font-size:14px;line-height:20px"><span class="subtle" style="font-family:ui-monospace,Menlo,monospace;color:${L.subtle};margin-right:8px">${trackNumber(n)}</span><span class="fg" style="color:${L.fg};font-weight:500">${e(i.track_title ?? "")}</span><div class="subtle" style="font-family:ui-monospace,Menlo,monospace;font-size:12px;line-height:16px;color:${L.subtle};margin:2px 0 0 26px;word-break:break-all">${e(i.file_name)}</div></td></tr>`
+    : `<tr><td class="row" style="padding:10px 0;border-top:1px solid ${L.line};font-size:13px;line-height:20px">${FILE_ICON(L.subtle)}<span class="fg" style="font-family:ui-monospace,Menlo,monospace;color:${L.fg};word-break:break-all">${e(i.file_name)}</span></td></tr>`;
+
+/**
+ * Files are ready (#456, ADR 0014 point 12, approved mockups 456-*): to a client who asked for emails. The count and
+ * total size, each track with the file being delivered, then the extra files by name; no download links (signed URLs
+ * expire, and every download is checked and logged). The button is the live review link; `unsubscribeUrl` is the page
+ * with the Unsubscribe button.
+ */
+export function renderClientFilesEmail(
+  group: Pick<EmailGroup, "project_title" | "studio"> & { files: EmailFiles },
+  reviewUrl: string,
+  unsubscribeUrl: string,
+): RenderedEmail {
+  const project = group.project_title ?? "your project";
+  const f = group.files;
+  const items = f.items.toSorted((a, b) => a.position - b.position);
+  const tracks = items.filter((i) => i.kind === "version");
+  const extras = items.filter((i) => i.kind === "file");
+  const sender = senderOf(group.studio);
+  const subject = filesSubject(project, f);
+  const sub = `From ${group.studio ?? "your engineer"} · ${filesCountLine(f)}`;
+  const lead = f.paid ? undefined : filesUnlockLine(group.studio);
+  const cta = "Open your files";
+  const hint = `This button opens the review link ${sender} shared with you, where you can download each file. Anyone with this email can open it, so forward it only to people who should have the files. Replies to this email aren't read.`;
+  const footer = [`You asked for emails about ${project}.`, "Mixdown sends review links for recording studios."];
+  const width = Math.max(0, ...tracks.map((t) => (t.track_title ?? "").length));
+  const text = [
+    subject,
+    sub,
+    "",
+    ...(lead ? [lead, ""] : []),
+    ...tracks.map((t, i) => `${trackNumber(i)} ${(t.track_title ?? "").padEnd(width)}  ${t.file_name}`),
+    ...(extras.length ? [`Extra files: ${extras.map((x) => x.file_name).join(", ")}`] : []),
+    "",
+    `${cta}: ${reviewUrl}`,
+    `${capital(`this is the review link ${sender} shared with you,`)} where you can download each file. Anyone with this email can open it, so forward it only to people who should have the files.`,
+    "Replies to this email aren't read.",
+    "",
+    "--",
+    footer[0],
+    `Unsubscribe: ${unsubscribeUrl}`,
+  ].join("\n");
+  const html = shell({
+    subject,
+    preview: lead ?? items.map((i) => i.file_name).join(", ").slice(0, 120),
+    heading: subject,
+    sub,
+    noteLabel: "",
+    note: null,
+    lead,
+    rows: [...tracks.map((t, i) => filesRow(t, i)), ...extras.map((x) => filesRow(x, 0))].join(""),
     cta,
     url: reviewUrl,
     footer,

@@ -103,10 +103,10 @@ export function VersionEmailCard({
 
   if (state.email && !editing) {
     return (
-      <section aria-label="New-version emails" className="flex flex-col gap-1 rounded-card border border-line bg-surface p-4">
+      <section aria-label="Email updates" className="flex flex-col gap-1 rounded-card border border-line bg-surface p-4">
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
           <div className="min-w-0">
-            <h2 className="font-semibold">You&apos;ll get an email when there&apos;s a new version</h2>
+            <h2 className="font-semibold">You&apos;ll get an email about new versions and your files</h2>
             <p className="break-words text-sm text-subtle">
               At <span className="font-mono">{state.email}</span>. {Sender} can see this address.
             </p>
@@ -139,12 +139,12 @@ export function VersionEmailCard({
   // Not opted in (#465, mockup 398 client-review-B): one line, and Email me opens today's field in its place.
   if (!opening && !editing) {
     return (
-      <section aria-label="New-version emails" className="text-sm text-subtle">
+      <section aria-label="Email updates" className="text-sm text-subtle">
         {state.atCap ? (
           <p>{VERSION_EMAIL_FULL}</p>
         ) : (
           <p>
-            Want to hear when there&apos;s a new version?{" "}
+            Want an email when there&apos;s a new version or your files are ready?{" "}
             <Button variant="link" size="sm" onClick={() => setOpening(true)}>
               Email me
             </Button>
@@ -155,15 +155,15 @@ export function VersionEmailCard({
   }
 
   return (
-    <section aria-label="New-version emails" className="flex flex-col gap-2">
+    <section aria-label="Email updates" className="flex flex-col gap-2">
       <p className="text-sm text-subtle">
-        {editing ? "Change the address for new versions." : "Want to hear when there’s a new version?"} {Sender} sees
+        {editing ? "Change the address for new versions and files." : "Want an email when there’s a new version or your files are ready?"} {Sender} sees
         this address, and you can turn it off here or from any email.
       </p>
       <EmailForm
         projectId={projectId}
         initial={editing ? (state.email ?? "") : ""}
-        label="Email for new versions"
+        label="Email for new versions and files"
         autoFocus
         onSaved={() => {
           setEditing(false);
@@ -193,7 +193,7 @@ export function VersionEmailPrompt({
       <div>
         <h2 className="font-semibold">Want to hear when the next version is up?</h2>
         <p className="text-sm text-subtle">
-          We&apos;ll email you when {senderName(studio)} uploads a new version of {projectTitle}.
+          We&apos;ll email you when {senderName(studio)} uploads a new version of {projectTitle}, and when your files are ready.
         </p>
       </div>
       <EmailForm projectId={projectId} label="Email for the next version" />
