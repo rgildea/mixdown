@@ -5,7 +5,7 @@
 -- directly.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(44);
+select plan(46);
 \ir helpers/app_reserves_storage.psql
 -- A version's key, past RLS: the helper above puts each file in its own folder (#573).
 create function pg_temp.key_of(file text) returns text language sql security definer as $$
@@ -103,6 +103,9 @@ select is(pg_temp.log_count(), 2, 'the same zip within a minute writes no second
 select lives_ok(format('select * from public.download_delivery_item(%L, %L)', pg_temp.item(1), '2e000000-0000-0000-0000-0000000000a2'),
   'a second zip');
 select is(pg_temp.log_count(), 3, 'a second zip logs its own row');
+select lives_ok($$ select public.download_delivery_item(pg_temp.item(1), gen_random_uuid()) from generate_series(1, 10) $$,
+  'a loop asks again with a made-up zip id each time');
+select is(pg_temp.log_count(), 3, 'at most 3 rows per user and file a minute, whatever the zip id');
 reset role;
 select results_eq($$ select zip_id from public.delivery_downloads where project_id = '5e000000-0000-0000-0000-00000000000a'
                    order by downloaded_at, zip_id nulls first $$,

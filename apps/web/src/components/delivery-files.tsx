@@ -219,7 +219,7 @@ function DownloadAllLine({ state }: { state: DownloadAllState }) {
         >
           <div className="h-full bg-primary" style={{ width: `${pct}%` }} />
         </div>
-        <p className="text-xs text-subtle">Keep this page open until it&apos;s done. The files below still download one at a time.</p>
+        <p className="text-xs text-subtle">Keep this page open until it&apos;s done. The files below wait until it has finished.</p>
       </div>
     );
   }

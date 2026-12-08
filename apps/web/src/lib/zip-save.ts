@@ -8,6 +8,12 @@ import { attachmentDisposition } from "@/lib/download-rules";
 /** The client closed the Save dialog without choosing a file: not an error, nothing to say. */
 export class SaveDismissed extends Error {}
 
+/** This browser couldn't start a streamed download (no worker, a private window, or the download never began). */
+export class ZipNotStarted extends Error {}
+
+/** How long the worker path waits for the browser to start reading the download before giving up. */
+const START_TIMEOUT_MS = 15_000;
+
 type SavePicker = (options: {
   suggestedName: string;
   types?: { description: string; accept: Record<string, string[]> }[];
@@ -50,9 +56,14 @@ const WORKER = "/zip-sw.js";
 const SCOPE = "/zip-download/";
 
 async function viaWorker(fileName: string, size: number) {
-  if (!("serviceWorker" in navigator)) throw new Error("This browser can't save a zip. Take the files one at a time below.");
-  const reg = await navigator.serviceWorker.register(WORKER, { scope: SCOPE });
-  const worker = reg.active ?? (await activated(reg));
+  if (!("serviceWorker" in navigator)) throw new ZipNotStarted("no service worker");
+  let worker: ServiceWorker;
+  try {
+    const reg = await navigator.serviceWorker.register(WORKER, { scope: SCOPE });
+    worker = reg.active ?? (await activated(reg));
+  } catch (e) {
+    throw new ZipNotStarted(e instanceof Error ? e.message : "worker");
+  }
   const id = crypto.randomUUID();
   const channel = new MessageChannel();
   const ready = new Promise<void>((resolve) => {
@@ -83,7 +94,18 @@ async function viaWorker(fileName: string, size: number) {
           end(signal.reason);
         };
         signal.addEventListener("abort", onAbort);
+        // A browser that never starts reading the download (it opened the response in the frame, or blocked it) would
+        // leave the card at "Saving … 0%": give up after a while and say so.
+        let started = false;
+        const timeout = setTimeout(() => {
+          if (!started) {
+            void it.return?.(undefined);
+            end(new ZipNotStarted("the download never started"));
+          }
+        }, START_TIMEOUT_MS);
         port.onmessage = async ({ data }) => {
+          started = true;
+          clearTimeout(timeout);
           if (data.cancel) {
             void it.return?.(undefined);
             return end(new DOMException("Cancelled in the browser's downloads", "AbortError"));
@@ -115,10 +137,10 @@ async function viaWorker(fileName: string, size: number) {
 function activated(reg: ServiceWorkerRegistration): Promise<ServiceWorker> {
   return new Promise((resolve, reject) => {
     const sw = reg.installing ?? reg.waiting;
-    if (!sw) return reject(new Error("The download worker didn't start. Reload and try again."));
+    if (!sw) return reject(new ZipNotStarted("The download worker didn't start."));
     sw.addEventListener("statechange", () => {
       if (sw.state === "activated") resolve(sw);
-      else if (sw.state === "redundant") reject(new Error("The download worker didn't start. Reload and try again."));
+      else if (sw.state === "redundant") reject(new ZipNotStarted("The download worker didn't start."));
     });
   });
 }

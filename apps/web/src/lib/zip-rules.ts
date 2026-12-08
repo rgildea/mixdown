@@ -293,7 +293,10 @@ export function zipProgressLine(entry: number, count: number, written: number, t
 }
 
 /** Why a zip stopped, as a few words after "the zip stopped at file 4 of 7 (name): ". */
-export type ZipStop = { kind: "refused"; message: string } | { kind: "network" } | { kind: "short" } | { kind: "disk" };
+export type ZipStop = { kind: "refused"; message: string } | { kind: "network" } | { kind: "short" } | { kind: "disk" } | { kind: "start" };
+
+/** When the zip couldn't start in this browser at all (no file was read): the files one at a time still work. */
+export const ZIP_NOT_STARTED = "This browser couldn't save a zip. Take the files one at a time below.";
 
 /**
  * The stopped line (mockup 384-stopped). A refusal from the download route (withdrawn, unpaid, a revoked link) is the
@@ -301,8 +304,14 @@ export type ZipStop = { kind: "refused"; message: string } | { kind: "network" }
  * Nothing is kept either way: the part-written zip is thrown away (Chrome, Edge) or marked failed (Safari, Firefox).
  */
 export function zipStoppedLine(entry: number, count: number, fileName: string, why: ZipStop): string {
+  if (why.kind === "start") return ZIP_NOT_STARTED;
   const at = `The zip stopped at file ${entry + 1} of ${count} (${fileName})`;
   if (why.kind === "refused") return `${at}: ${why.message.replace(/\.$/, "")}. Nothing was saved.`;
-  const reason = { network: "the connection dropped", short: "the file didn't arrive whole", disk: "your computer couldn't save it" }[why.kind];
+  const reasons: Record<"network" | "short" | "disk", string> = {
+    network: "the connection dropped",
+    short: "the file didn't arrive whole",
+    disk: "your computer couldn't save it",
+  };
+  const reason = reasons[why.kind];
   return `${at}: ${reason}. Nothing was saved. Try again, or take the files one at a time below.`;
 }

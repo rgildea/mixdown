@@ -106,4 +106,6 @@ test("stopped line: the file it stopped at, and why in plain words", () => {
   );
   expect(zipStoppedLine(1, 2, "b.wav", { kind: "short" })).toContain("the file didn't arrive whole");
   expect(zipStoppedLine(1, 2, "b.wav", { kind: "disk" })).toContain("your computer couldn't save it");
+  // nothing was read: no file to name, just the way that still works
+  expect(zipStoppedLine(0, 2, "a.wav", { kind: "start" })).toBe("This browser couldn't save a zip. Take the files one at a time below.");
 });
