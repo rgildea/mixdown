@@ -83,6 +83,11 @@ test("a release emails an opted-in client once, after the hold, with the review 
   await drain(page, projectId);
   await page.waitForTimeout(2_000);
   expect(await mailTo(email)).toHaveLength(1);
+
+  // An address added after the release gets nothing for it, so the panel doesn't name it (#593).
+  await clientOptsIn(browser, sharePath, `late-${stamp}@example.test`);
+  await page.reload();
+  await expect(page.getByTestId("released-line")).toContainText("Mixdown emails the 1 address that asked (f…@…)");
 });
 
 test("Require payment emails 'ready once paid', and marking it paid emails 'ready'", async ({ page, browser }) => {
@@ -101,6 +106,7 @@ test("Require payment emails 'ready once paid', and marking it paid emails 'read
 
   await page.getByTestId("delivery-payment").getByRole("button", { name: "Mark as paid" }).click();
   await expect(page.getByTestId("delivery-payment")).toContainText("Marked paid");
+  await expect(page.getByTestId("released-line")).toContainText("about 10 minutes after you marked it paid;");
   await drain(page, projectId);
   await expect.poll(async () => (await mailTo(email)).length, { timeout: 15_000 }).toBe(2);
   expect((await mailTo(email)).map((m) => m.Subject).sort()).toEqual([`Your files for ${project} are ready`, `Your files for ${project} are ready once paid`]);

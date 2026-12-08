@@ -3,7 +3,7 @@
 -- waiting.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(38);
+select plan(40);
 \ir helpers/app_reserves_storage.psql
 
 delete from vault.secrets where name in ('email_worker_key', 'email_drain_url');
@@ -235,6 +235,16 @@ select is((select array_agg(distinct (y->>'version_number')::int) from jsonb_arr
 select is((select count(*)::int from private.email_outbox where version_id = (select render from v)
            and recipient_access_user_id is not null and last_error = 'a delivery render is not for review'), 5,
   '…dropped as a render');
+
+-- ================================ an archived project (#593) ================================
+select pg_temp.age_sends();
+create temp table r9 as select pg_temp.release('free') as id;
+update public.projects set archived_at = now() where id = '45600000-0000-0000-0000-000000000001';
+select pg_temp.backdate(11);
+select is(pg_temp.files(pg_temp.claim()), '[]'::jsonb, 'a project archived inside the hold sends no files email');
+select is((select count(*)::int from private.email_outbox where delivery_id = (select id from r9)
+           and sent_at is not null and last_error = 'project archived'), 5, '…its rows are dropped as archived');
+update public.projects set archived_at = null where id = '45600000-0000-0000-0000-000000000001';
 
 -- ================================ the checks ================================
 select throws_ok($$ insert into private.email_outbox (kind, recipient_user_id, project_id, delivery_id)

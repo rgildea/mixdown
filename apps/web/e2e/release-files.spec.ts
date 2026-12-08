@@ -119,6 +119,14 @@ test("mark a delivery render, release, see it delivered, withdraw", async ({ pag
   await released.getByText("Every download").click();
   await expect(released.getByTestId("download-row")).toHaveCount(1);
   await expect(released.getByTestId("download-row")).toContainText("J.M.guest");
+  // Past the API's 1000-row cap, the counts stay exact (read page by page).
+  adminSql(`
+    insert into public.delivery_downloads (delivery_id, item_id, project_id, user_id, display_name, downloaded_at)
+    select d.id, i.id, d.project_id, (select id from auth.users where email = '${DEV2}'), 'J.M.', now() - make_interval(mins => g)
+    from public.deliveries d join public.delivery_items i on i.delivery_id = d.id, generate_series(1, 1000) g
+    where d.project_id = '${projectId}' and d.withdrawn_at is null and d.replaced_by is null and i.position = 1;`);
+  await page.reload();
+  await expect(released.getByTestId("downloads")).toHaveText("1 of 2 files taken · 1001 downloads");
 
   // The project page says so once: ● Delivered in the header (no meta tag), and each track's delivered version.
   await page.getByRole("link", { name: "Done" }).click();
@@ -135,14 +143,14 @@ test("mark a delivery render, release, see it delivered, withdraw", async ({ pag
   expect(adminSql(`select count(*) from public.deliveries where project_id = '${projectId}' and withdrawn_at is not null`)).toBe("1");
   // It says it happened (#584), not a blank form.
   await expect(page.getByTestId("withdrawn-delivery")).toHaveText(
-    /^Withdrawn .+ by you\. J\.M\. can't download the files any more; 1 download happened before that\. Release again below when you're ready\.$/,
+    /^Withdrawn .+ by you\. J\.M\. can't download the files any more; 1001 downloads happened before that\. Release again below when you're ready\.$/,
   );
   // The withdrawn delivery is now an earlier one, with its download (#360).
   const earlier = page.getByRole("region", { name: "Earlier deliveries" }).getByTestId("earlier-delivery");
   await expect(earlier).toHaveCount(1);
   await expect(earlier).toContainText("Released by you · Free download · 2 tracks");
   await expect(earlier).toContainText(/Withdrawn .+ by you/);
-  await earlier.getByText("1 download").click();
+  await earlier.getByText("1001 downloads").click();
   await expect(earlier.getByTestId("download-file").nth(0)).toContainText("J.M.guest");
 });
 

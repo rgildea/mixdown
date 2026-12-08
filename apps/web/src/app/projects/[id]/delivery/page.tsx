@@ -8,7 +8,7 @@ import { isUuid } from "@/lib/comment-rules";
 import { sortTracks, trackNumber } from "@/lib/project-rules";
 import { getReviewStatus } from "@/lib/reviews";
 import { shortHash } from "@/lib/review-rules";
-import { clientWords, defaultDeliveryVersion, newerThanDelivered, releasedLine } from "@/lib/delivery-rules";
+import { clientWords, defaultDeliveryVersion, filesEmailMoment, newerThanDelivered, releasedLine } from "@/lib/delivery-rules";
 import { formatSize } from "@/lib/delivery-file-rules";
 import { FileIcon } from "@/components/file-icon";
 import { ButtonLink, Tag } from "@/components/ui";
@@ -20,7 +20,7 @@ import { getSessionUser } from "@/lib/auth";
 import { DeliveryPayment } from "./delivery-payment";
 import { CopyLink } from "./copy-link";
 import { siteUrl } from "@/lib/site-url";
-import { clientDownloads, downloadsBefore, earlierDeliveries, memberWord } from "@/lib/delivery-log-rules";
+import { clientDownloads, downloadsBefore, earlierDeliveries, memberWord, type LoggedDownload } from "@/lib/delivery-log-rules";
 import { Downloads, EarlierDeliveries, type EarlierDelivery } from "./delivery-log";
 
 export const metadata: Metadata = { title: "Release files" };
@@ -47,7 +47,7 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
   const { data: project, error } = await supabase
     .from("projects")
     .select(
-      "id, title, artist, client_access, project_studio_notes (client_name), tracks!tracks_project_fkey (id, title, position, created_at, current_version_id, versions!versions_track_id_fkey (id, version_number, name, original_filename, size_bytes, sha256, delivers_for_version_id))",
+      "id, title, artist, client_access, archived_at, project_studio_notes (client_name), tracks!tracks_project_fkey (id, title, position, created_at, current_version_id, versions!versions_track_id_fkey (id, version_number, name, original_filename, size_bytes, sha256, delivers_for_version_id))",
     )
     .eq("id", id)
     .eq("workspace_id", workspace.id)
@@ -87,12 +87,8 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
       )
       .eq("project_id", project.id)
       .order("released_at", { ascending: false }),
-    // Who downloaded what (#360): every logged download of the project's deliveries.
-    supabase
-      .from("delivery_downloads")
-      .select("item_id, delivery_id, user_id, display_name, downloaded_at")
-      .eq("project_id", project.id)
-      .order("downloaded_at", { ascending: false }),
+    // Who downloaded what (#360): every logged download of the project's deliveries, page by page.
+    allDownloads(supabase, project.id),
     // Members can download too (to check a file) and are logged; the log is the client's, so theirs are left out.
     supabase.from("workspace_members").select("user_id").eq("workspace_id", workspace.id),
   ]);
@@ -100,9 +96,8 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
   if (extras.error) throw extras.error;
   if (link.error) throw link.error;
   if (history.error) throw history.error;
-  if (logged.error) throw logged.error;
   if (members.error) throw members.error;
-  const downloads = clientDownloads(logged.data, members.data.map((m) => m.user_id));
+  const downloads = clientDownloads(logged, members.data.map((m) => m.user_id));
   const who = (userId: string | null) => memberWord(userId, me?.id);
   const earlier: EarlierDelivery[] = earlierDeliveries(history.data, active.data?.id ?? null).map((d) => ({
     ...d,
@@ -122,8 +117,10 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
   const forClient = [project.artist, clientName && `for ${clientName}`].filter(Boolean).join(" · ");
 
   if (delivery && again === undefined) {
-    // Who Mixdown emails about the files (#456): the opted-in addresses on the live link, one per address. A grant's
-    // address is cleared when its link is revoked; an expired link keeps it but sends nothing, as the email does.
+    // Who Mixdown emails about the files (#456): the addresses opted in on the live link by the release (or by Mark
+    // paid, once paid), one per address; one added later gets nothing for this delivery (#593). A grant's address is
+    // cleared when its link is revoked; an expired link keeps it but sends nothing, as the email does.
+    const moment = filesEmailMoment(delivery);
     const linkLive = link.data && (link.data.expires_at === null || new Date(link.data.expires_at) > new Date());
     const { data: emailRows, error: emailError } = linkLive
       ? await supabase
@@ -132,6 +129,7 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
           .eq("project_id", project.id)
           .eq("share_link_id", link.data!.id)
           .not("notify_email", "is", null)
+          .lte("notify_since", moment.at)
           .order("notify_since")
       : { data: [], error: null };
     if (emailError) throw emailError;
@@ -169,6 +167,8 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
             />
           }
           addresses={addresses}
+          paid={moment.paid}
+          archived={project.archived_at !== null}
         />
         <section aria-label="Delivery" className="flex flex-col rounded-card border border-line bg-surface p-5">
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
@@ -337,6 +337,8 @@ function ReleasedPanel({
   url,
   downloads,
   addresses,
+  paid,
+  archived,
 }: {
   projectId: string;
   client: ReturnType<typeof clientWords>;
@@ -344,10 +346,14 @@ function ReleasedPanel({
   locked: boolean;
   url: string | null;
   downloads: ReactNode;
-  /** The opted-in addresses on the live link, one per address (#456). */
+  /** The addresses opted in on the live link by the email's moment, one per address (#456, #593). */
   addresses: string[];
+  /** The email went (or goes) at Mark paid, not at release (#593). */
+  paid: boolean;
+  /** An archived project's files emails are dropped (#593). */
+  archived: boolean;
 }) {
-  const line = releasedLine(client, locked, addresses);
+  const line = releasedLine(client, locked, addresses, paid, archived);
   return (
     <section aria-label="Released" className="flex flex-col gap-3 rounded-card border border-line bg-surface p-5">
       <h2 className="flex items-center gap-2 text-heading font-semibold">
@@ -380,4 +386,27 @@ function ReleasedPanel({
       {downloads}
     </section>
   );
+}
+
+/** Rows per read: PostgREST returns at most max_rows (1000, supabase/config.toml) without saying it cut the list. */
+const PAGE = 1000;
+
+/**
+ * Every delivery_downloads row of a project, read PAGE rows at a time until a short page, so a busy project's counts
+ * aren't cut at the API's row cap (#360 review). Ordered by time then id, so pages don't overlap.
+ */
+async function allDownloads(supabase: Awaited<ReturnType<typeof createClient>>, projectId: string) {
+  const rows: LoggedDownload[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from("delivery_downloads")
+      .select("item_id, delivery_id, user_id, display_name, downloaded_at")
+      .eq("project_id", projectId)
+      .order("downloaded_at", { ascending: false })
+      .order("id")
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    rows.push(...data);
+    if (data.length < PAGE) return rows;
+  }
 }
