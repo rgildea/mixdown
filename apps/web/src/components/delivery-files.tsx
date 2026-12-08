@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Button, ErrorText, Tag } from "@/components/ui";
+import { Alert, Button, ErrorText, Tag } from "@/components/ui";
 import { DownloadIcon } from "@/components/download-icon";
 import { LocalDate } from "@/components/local-date";
 import type { ClientFiles } from "@/lib/delivery-rules";
@@ -10,6 +10,8 @@ import { formatSize } from "@/lib/delivery-file-rules";
 import { filesCount, filesSummary } from "@/lib/delivery-rules";
 import { trackNumber } from "@/lib/project-rules";
 import { FileIcon } from "@/components/file-icon";
+import { useDownloadAll, type DownloadAllState } from "@/components/use-download-all";
+import { zipProgressLine, zipStoppedLine } from "@/lib/zip-rules";
 
 /**
  * The client's Files card on the review link (#359; since #583, flow review #541 option A): it leads the page once
@@ -17,11 +19,23 @@ import { FileIcon } from "@/components/file-icon";
  * Released: "Your files are ready", each file with its size and its own Download, and, when every file is the approved
  * one, a line pointing to the checksums on the approval record. Ready once paid: the files with a lock, no downloads,
  * and the words say it waits on the studio marking payment, not on a release. Withdrawn: one line. Before release the
- * page doesn't render it. Download all (zip, computers only) is #384. Extra files (#358) follow the tracks with a file
- * mark instead of a number, named once by their file name.
+ * page doesn't render it. Download all (#384) takes every file as one zip on a computer; a phone takes them one at a time
+ * (ADR 0025), so it hides below the sm breakpoint. Extra files (#358) follow the tracks with a file mark instead of a
+ * number, named once by their file name.
  */
-export function DeliveryFiles({ files, studio, recordHref }: { files: Exclude<ClientFiles, { state: "none" }>; studio: string | null; recordHref: string }) {
+export function DeliveryFiles({
+  files,
+  studio,
+  recordHref,
+  projectTitle,
+}: {
+  files: Exclude<ClientFiles, { state: "none" }>;
+  studio: string | null;
+  recordHref: string;
+  projectTitle: string;
+}) {
   const [busy, setBusy] = useState<string | null>(null);
+  const all = useDownloadAll(files.state === "withdrawn" ? [] : files.files, projectTitle);
   const [error, setError] = useState<string | null>(null);
   const who = studio ?? "The studio";
 
@@ -42,7 +56,7 @@ export function DeliveryFiles({ files, studio, recordHref }: { files: Exclude<Cl
   // The route signs a short-lived URL after checking and logging the download; a refusal (withdrawn or replaced
   // meanwhile, a revoked link) shows here instead of opening a page of JSON.
   async function download(id: string) {
-    if (busy) return;
+    if (busy || all.state.kind === "running") return;
     setBusy(id);
     setError(null);
     try {
@@ -59,34 +73,40 @@ export function DeliveryFiles({ files, studio, recordHref }: { files: Exclude<Cl
 
   return (
     <section aria-label="Files" className="flex flex-col rounded-card border border-line bg-surface" data-testid="delivery-files">
-      <div className="flex flex-col gap-1 p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-heading font-semibold">{locked ? "Your files are ready once paid" : "Your files are ready"}</h2>
-          {locked ? (
-            <Tag tone="accent">
-              <span className="inline-flex items-center gap-1">
-                <LockIcon />
-                Locked
-              </span>
-            </Tag>
-          ) : (
-            <Tag tone="success">
-              <span>
-                Released <LocalDate iso={files.releasedAt} format="day" />
-              </span>
-            </Tag>
-          )}
+      <div className="flex flex-col gap-3 p-4">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex min-w-0 flex-col gap-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-heading font-semibold">{locked ? "Your files are ready once paid" : "Your files are ready"}</h2>
+              {locked ? (
+                <Tag tone="accent">
+                  <span className="inline-flex items-center gap-1">
+                    <LockIcon />
+                    Locked
+                  </span>
+                </Tag>
+              ) : (
+                <Tag tone="success">
+                  <span>
+                    Released <LocalDate iso={files.releasedAt} format="day" />
+                  </span>
+                </Tag>
+              )}
+            </div>
+            <p className="text-sm text-subtle">
+              {locked ? (
+                <>
+                  {who} released {filesCount(files.files)} on <LocalDate iso={files.releasedAt} format="day" />. It unlocks here as soon
+                  as the studio marks your payment as received; you don&apos;t need to do anything else on this page.
+                </>
+              ) : (
+                [studio, filesSummary(files.files)].filter(Boolean).join(" · ")
+              )}
+            </p>
+          </div>
+          {!locked && <DownloadAllButton state={all.state} total={files.totalBytes} onStart={all.start} onCancel={all.cancel} />}
         </div>
-        <p className="text-sm text-subtle">
-          {locked ? (
-            <>
-              {who} released {filesCount(files.files)} on <LocalDate iso={files.releasedAt} format="day" />. It unlocks here as soon
-              as the studio marks your payment as received; you don&apos;t need to do anything else on this page.
-            </>
-          ) : (
-            [studio, filesSummary(files.files)].filter(Boolean).join(" · ")
-          )}
-        </p>
+        {!locked && <DownloadAllLine state={all.state} />}
       </div>
       <ol>
         {files.files.map((f, i) => (
@@ -122,7 +142,7 @@ export function DeliveryFiles({ files, studio, recordHref }: { files: Exclude<Cl
                 className="w-control shrink-0 px-0!"
                 aria-label={`Download ${f.fileName}`}
                 onClick={() => download(f.id)}
-                disabled={busy !== null}
+                disabled={busy !== null || all.state.kind === "running"}
               >
                 <DownloadIcon />
               </Button>
@@ -156,4 +176,67 @@ function LockIcon() {
       <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
     </svg>
   );
+}
+
+/** Download all, Cancel while it runs, Try again after it stopped (mockups 384-*). Computers only: hidden on a phone. */
+function DownloadAllButton({ state, total, onStart, onCancel }: { state: DownloadAllState; total: number; onStart: () => void; onCancel: () => void }) {
+  if (state.kind === "running") {
+    return (
+      <Button className="shrink-0 max-sm:hidden" onClick={onCancel}>
+        Cancel
+      </Button>
+    );
+  }
+  return (
+    <Button variant="primary" className="shrink-0 gap-1.5 max-sm:hidden" onClick={onStart}>
+      <DownloadIcon />
+      {state.kind === "stopped" ? "Try again" : `Download all (${formatSize(total)})`}
+    </Button>
+  );
+}
+
+/** The line under the heading: what Download all does, its progress, that it's saved, or why it stopped. */
+function DownloadAllLine({ state }: { state: DownloadAllState }) {
+  if (state.kind === "running") {
+    const pct = state.total > 0 ? Math.min(100, (state.written / state.total) * 100) : 0;
+    return (
+      <div className="flex flex-col gap-1.5 max-sm:hidden" data-testid="download-all-progress">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <span className="text-sm font-medium">
+            Saving <span className="font-mono">{state.zipName}</span>
+          </span>
+          <span className="font-mono text-xs text-subtle">
+            {zipProgressLine(state.entry, state.count, state.written, state.total, formatSize)}
+          </span>
+        </div>
+        <div
+          className="h-1 overflow-hidden rounded-full bg-surface-sunken ring-1 ring-line ring-inset"
+          role="progressbar"
+          aria-label="Download all"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(pct)}
+        >
+          <div className="h-full bg-primary" style={{ width: `${pct}%` }} />
+        </div>
+        <p className="text-xs text-subtle">Keep this page open until it&apos;s done. The files below still download one at a time.</p>
+      </div>
+    );
+  }
+  if (state.kind === "done") {
+    return (
+      <p className="text-sm text-subtle max-sm:hidden" role="status">
+        <span className="text-success">✓</span> Saved <span className="font-mono">{state.zipName}</span>, {state.count}{" "}
+        {state.count === 1 ? "file" : "files"}, {formatSize(state.total)}.
+      </p>
+    );
+  }
+  if (state.kind === "stopped") {
+    return (
+      <div className="max-sm:hidden">
+        <Alert tone="danger">{zipStoppedLine(state.entry, state.count, state.fileName, state.why)}</Alert>
+      </div>
+    );
+  }
+  return <p className="text-xs text-subtle max-sm:hidden">One zip, saved straight to your computer. Or take the files one at a time below.</p>;
 }
