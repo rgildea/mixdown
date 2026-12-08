@@ -3,7 +3,7 @@
 Control room mockups for the files-ready email (ADR 0014 point 12, accepted in PR #587). `mock.html` renders every frame
 (`?theme=dark|light`); each PNG is one frame, `<frame>-<theme>.png`. Emails are drawn with the app's tokens so both themes
 show; the real email uses inline light values plus a dark media query, as the other emails do. Names follow #541's
-walk-through (Paper Lanterns, Northside Studio, J.M.). Status: **waiting for RG's approval.**
+walk-through (Paper Lanterns, Northside Studio, J.M.). Status: **approved as drawn (RG, 2026-12-08), the four calls included.**
 
 ## The email
 - **Release** (`456-email`): subject and heading "Your files for Paper Lanterns are ready"; "From Northside Studio · 5

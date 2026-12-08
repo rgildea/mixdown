@@ -28,8 +28,9 @@ and unsubscribe links (#79). Constraints:
    comment takes its pending mail with it; this relies on hard delete, ADR 0013), `created_at`, `sent_at`, `attempts`, `next_attempt_at`,
    `claimed_until` and `claim_id` (a lease, point 3), `last_error`. No comment text. Emails are also logged in
    `private.email_sends` (no grants to `anon` or `authenticated`): **one entry per email**, not per comment
-   (`id`, recipient, song, kind, `claim_id`, `sent_at`; no foreign key to comments or songs, so deleting a song (ADR 0016)
-   neither fails on these entries nor removes them). Claim writes it when it hands out an email (point 3)
+   (`id`, recipient, song, project, kind, `claim_id`, `sent_at`, and for a files email `delivery_id` and `paid`, point 12;
+   no foreign key to comments, songs, projects or deliveries, so deleting a song (ADR 0016) or a project
+   neither fails on these entries nor removes them, nor resets the caps). Claim writes it when it hands out an email (point 3)
    and deletes entries older than 30 days on each run, so retention needs no schedule of its own. The caps below
    count from this log, so deleting comments or rows can't reset them.
 2. **Trigger: one row per comment and recipient.** An `after insert` trigger on `comments` (definer,
@@ -539,3 +540,4 @@ guarantee: no new anonymous path, no new personal data, no download link in an e
 | 2026-12-07 | A render doesn't count as a newer upload when claim drops replaced version emails; any files row is dropped when the same address already got an email for the same delivery in the same state (two devices, one email); the no-confirmation reasoning covers files emails (accepted risk); an address added after a release is emailed at the next release, as a first release. | Claude review on PR #587 (three lows) and Ryan's change to call 3. PR #587 |
 | 2026-12-07 | Files-ready email amendment (point 12) Accepted. | Ryan, in the #579 thread. PR #587 |
 | 2026-12-07 | Files emails record `delivery_id` and `paid` on their `email_sends` entry for the dedupe and the "Updated files" check; their 30-day limit accepted. | Second Claude review on PR #587 (one low); Ryan said yes. PR #587 |
+| 2026-12-08 | Point 1's `email_sends` column list names `project_id`, `delivery_id` and `paid` (no foreign keys). | Review low on PR #587, done with #456. PR #591 |
