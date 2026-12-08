@@ -41,7 +41,7 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
   const { data: project, error } = await supabase
     .from("projects")
     .select(
-      "id, title, artist, client_access, project_studio_notes (client_name), tracks!tracks_project_fkey (id, title, position, created_at, current_version_id, versions!versions_track_id_fkey (id, version_number, name, original_filename, size_bytes, sha256, delivers_for_version_id))",
+      "id, title, artist, client_access, archived_at, project_studio_notes (client_name), tracks!tracks_project_fkey (id, title, position, created_at, current_version_id, versions!versions_track_id_fkey (id, version_number, name, original_filename, size_bytes, sha256, delivers_for_version_id))",
     )
     .eq("id", id)
     .eq("workspace_id", workspace.id)
@@ -156,6 +156,7 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
           downloads={downloads ?? 0}
           addresses={addresses}
           paid={moment.paid}
+          archived={project.archived_at !== null}
         />
         <section aria-label="Delivery" className="flex flex-col rounded-card border border-line bg-surface p-5">
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
@@ -318,6 +319,7 @@ function ReleasedPanel({
   downloads,
   addresses,
   paid,
+  archived,
 }: {
   projectId: string;
   client: ReturnType<typeof clientWords>;
@@ -329,8 +331,10 @@ function ReleasedPanel({
   addresses: string[];
   /** The email went (or goes) at Mark paid, not at release (#593). */
   paid: boolean;
+  /** An archived project's files emails are dropped (#593). */
+  archived: boolean;
 }) {
-  const line = releasedLine(client, locked, addresses, paid);
+  const line = releasedLine(client, locked, addresses, paid, archived);
   return (
     <section aria-label="Released" className="flex flex-col gap-3 rounded-card border border-line bg-surface p-5">
       <h2 className="flex items-center gap-2 text-heading font-semibold">

@@ -289,7 +289,7 @@ export function filesEmailMoment(delivery: { released_at: string; paid_at: strin
  * The Released panel's line (#584's panel, #456's email line, approved mockup 456-released): where the files are, and
  * who Mixdown emails about them. `addresses` are those opted in on the live link by the email's moment
  * (`filesEmailMoment`), one per address (a client on two devices is one). Timeless ("about 10 minutes after release",
- * or after the mark once `paid`, #593), so it stays true after the email goes. `masked` goes between `before` and
+ * or after the mark once `paid`, #593), so it stays true after the email goes; none while the project is `archived`. `masked` goes between `before` and
  * `after` (in mono on screen); empty when nobody asked.
  */
 export function releasedLine(
@@ -297,10 +297,13 @@ export function releasedLine(
   locked: boolean,
   addresses: string[],
   paid = false,
+  archived = false,
 ): { before: string; masked: string[]; after: string } {
   const where = locked
     ? `The files are on ${client.possessive} review link, locked until you mark the delivery paid.`
     : `The files are on ${client.possessive} review link now.`;
+  // Claim drops a files email of an archived project (#593), so the line promises none.
+  if (archived) return { before: `${where} Mixdown doesn't email about an archived project, so tell ${client.name} yourself.`, masked: [], after: "" };
   const n = addresses.length;
   if (n === 0) return { before: `${where} Nobody asked for emails, so tell ${client.name} yourself.`, masked: [], after: "" };
   return {

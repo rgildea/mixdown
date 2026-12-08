@@ -232,6 +232,9 @@ test("releasedLine: who Mixdown emails about released files (#456), masked, or t
   expect(maskAddress(" éa@example.test")).toBe("é…@…");
   expect(releasedText(releasedLine(jm, false, ["jm@example.test"], true))).toBe(
     "The files are on J.M.'s review link now. Mixdown emails the 1 address that asked (j…@…) about 10 minutes after you marked it paid; tell anyone else yourself.",
+  );  // An archived project's files emails are dropped (#593): the line promises none, whoever asked.
+  expect(releasedText(releasedLine(jm, false, ["jm@example.test"], false, true))).toBe(
+    "The files are on J.M.'s review link now. Mixdown doesn't email about an archived project, so tell J.M. yourself.",
   );
 });
 

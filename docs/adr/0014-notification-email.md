@@ -542,4 +542,4 @@ guarantee: no new anonymous path, no new personal data, no download link in an e
 | 2026-12-07 | Files-ready email amendment (point 12) Accepted. | Ryan, in the #579 thread. PR #587 |
 | 2026-12-07 | Files emails record `delivery_id` and `paid` on their `email_sends` entry for the dedupe and the "Updated files" check; their 30-day limit accepted. | Second Claude review on PR #587 (one low); Ryan said yes. PR #587 |
 | 2026-12-08 | Point 1's `email_sends` column list names `project_id`, `delivery_id` and `paid` (no foreign keys). | Review low on PR #587, done with #456. PR #591 |
-| 2026-12-08 | Point 12: a pending files email is dropped once its project is archived, as a version email is. The Delivery page's Released panel names only the addresses opted in by the release (or by Mark paid). | Review lows on PR #591, #593. PR (this) |
+| 2026-12-08 | Point 12: a pending files email is dropped once its project is archived, as a version email is. The Delivery page's Released panel names only the addresses opted in by the release (or by Mark paid), and none while the project is archived. | Review lows on PR #591, #593. PR (this) |
