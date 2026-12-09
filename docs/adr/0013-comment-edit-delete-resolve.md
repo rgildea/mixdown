@@ -108,16 +108,20 @@ database check that a comment's time is inside its version, which point comments
    the row through, and the insert policy refuses it as today (42501). A definer trigger would answer 23514 before
    RLS runs and tell a stranger how long a version is. A version with no stored duration (no waveform, ADR 0010)
    has nothing to check against and keeps only the 24 h bound; the app offers no drag there, since there is no
-   waveform to drag on. The browser clamps a drag to the stored `duration_ms`, not to the `<audio>` element's
-   duration (they can differ by a few ms), so the app never posts a range the trigger refuses.
+   waveform to drag on. The browser clamps **every** time it posts, a point's as well as a drag's ends, to the
+   stored `duration_ms`, not to the `<audio>` element's duration: they can differ by a few to tens of ms (AAC
+   priming, the preview transcode, ADR 0026), and a point draft today takes `audio.currentTime`, which can run past
+   `duration_ms` at the very end of a mix. So the app never posts a time the trigger refuses. A point posted from
+   the last frame becomes a point at `duration_ms`.
 4. **A range is fixed once posted (Q3)**, like `at_ms`: `edit_comment` still changes only `body`. Moving or
    shortening a range is delete and re-post, as moving a timecode is today (#121 out of scope).
 5. **Where the rules live (ADR 0023):** the check and the trigger above are the rules; the browser mirrors them as
-   pure functions in `src/lib/comment-rules.ts` (from a drag to a range or a point; a range's bounds against a
-   duration; formatting `0:42–0:58`), unit-tested for every edge case #139 lists.
+   pure functions in `src/lib/comment-rules.ts` (from a drag to a range or a point; clamping a time to the stored
+   duration, for points and ranges alike; a range's bounds against a duration; formatting `0:42–0:58`), unit-tested
+   for every edge case #139 lists, plus a time at the duration ±1 ms and a null duration.
 6. **How it saves:** through the `postComment` Server Action (ADR 0022, #394), which gains `endMs`, checked by
    `checkComment` like `atMs`; the insert is the same RLS-checked insert. Not the Route Handler #139's notes name:
-   that path was removed in #394. 23514 from the trigger becomes "That stretch runs past the end of the mix."
+   that path was removed in #394. 23514 from the trigger becomes "That time is past the end of the mix." (it can be a point or a range).
 7. **Comments across versions (#102):** a range belongs to its version, as a point does. In All versions it shows
    its range timecode beside its version tag; the waveform shades only the playing version's ranges, as it pins
    only that version's points. Nothing is carried to a newer version (out of scope).
@@ -190,3 +194,4 @@ simple stacking.
 | 2026-12-03 | The changes go through Server Actions that refresh the page (`changeComment`, `deleteComment`) instead of Route Handlers. | ADR 0022 reversed #72; #394, PR #407. |
 | 2026-12-09 | Range comments section added (Proposed): `end_ms`, 1 s minimum, a trigger keeping times inside the version, ranges fixed once posted, emails show the range. Q1 to Q3 open for Ryan. | #607 for #139 (Sprint 14, epic #605), PR #613. |
 | 2026-12-09 | Range comments Accepted: Q1 A (1 s minimum), Q2 A (the database refuses times past the version's end, points included), Q3 A (a range is fixed once posted). | Ryan, "A for all" in the project thread; PR #613. |
+| 2026-12-09 | The browser clamps point times to the stored `duration_ms` too, not only drags (a point taken at the very end of an AAC preview could otherwise be refused); the 23514 message fits a point or a range. | Claude review on PR #613 (medium). |
