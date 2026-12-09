@@ -108,14 +108,14 @@ test("upload a delivery render, release, see it delivered, withdraw", async ({ p
 
   // The delivery: released, free, both tracks with the file and what it stands for.
   await expect(page.getByRole("heading", { level: 1, name: "Delivery" })).toBeVisible();
-  const delivery = page.getByRole("region", { name: "Delivery" });
-  await expect(delivery).toContainText("Released");
-  await expect(delivery).toContainText("Free download · 2 tracks");
-  await expect(delivery.getByRole("listitem").nth(0)).toContainText("stands for approved v1");
-  await expect(delivery.getByRole("listitem").nth(1)).toContainText("not approved");
+  // One card (#601): the delivery and its files once, each with what it stands for and its downloads.
+  const released = page.getByRole("region", { name: "Released" });
+  await expect(released.getByTestId("delivery-summary")).toContainText("Free download · 2 tracks");
+  await expect(released.getByTestId("download-file").nth(0)).toContainText("stands for approved v1");
+  await expect(released.getByTestId("download-file").nth(1)).toContainText("not approved");
+  await expect(released.getByTestId("download-file").nth(1)).toContainText("Not downloaded yet");
 
   // Released to the client (#584): tell them yourself, and the project has no live link yet, so Share makes one.
-  const released = page.getByRole("region", { name: "Released" });
   await expect(released.getByRole("heading", { name: "Released" })).toBeVisible();
   await expect(released).toContainText("Your client can't reach the files yet: the project has no live review link.");
   await expect(released.getByRole("link", { name: "Share…" })).toHaveAttribute("href", `/projects/${projectId}?share`);

@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--background:#141311;--surface:#1b1a17;--surface-raised:#24221e;--surface-sunken:#0f0e0c;--foreground:#ece7de;--muted:#b5aea3;--subtle:#9a9388;--faint:#77716a;--line:#2b2925;--line-strong:#3d3a34;--primary:#e8a54b;--on-primary:#1a1206;--accent-text:#e8a54b;--accent-line:#5c4321;--danger:#f08473;--success:#9fd4b3;--success-surface:#15241b;--success-line:#2f5c42}
+:root[data-theme=light]{--background:#f6f3ee;--surface:#fff;--surface-raised:#fff;--surface-sunken:#ede9e2;--foreground:#1a1815;--muted:#4f4a43;--subtle:#655f56;--faint:#8a8378;--line:#e3ded5;--line-strong:#cbc4b8;--primary:#e39a3b;--on-primary:#1a1206;--accent-text:#985910;--accent-line:#ecc78f;--danger:#b3261e;--success:#245a3c;--success-surface:#e6f2ea;--success-line:#a9d3b8}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--background);color:var(--foreground);font:15px/1.45 "Hanken Grotesk",system-ui,sans-serif}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+header{display:flex;justify-content:space-between;align-items:center;padding:20px 26px;border-bottom:1px solid var(--line);margin:0 0 0}
+header .logo{font-weight:600;font-size:18px;display:flex;gap:8px;align-items:center}
+header .logo i{display:inline-block;width:3px;background:var(--primary);margin-right:2px;border-radius:2px}
+header nav{font-size:14px;color:var(--muted);display:flex;gap:20px}
+main{max-width:960px;margin:0 auto;padding:36px 20px 60px;display:flex;flex-direction:column;gap:24px}
+.back{font-size:14px;color:var(--subtle)}
+h1{font-size:28px;font-weight:600;margin-top:4px}
+.sub{font-size:14px;color:var(--subtle)}
+.card{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:20px;display:flex;flex-direction:column}
+h2{font-size:19px;font-weight:600;display:flex;align-items:center;gap:8px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--success);display:inline-block}
+.muted{color:var(--muted);font-size:14px}
+.subtle{color:var(--subtle)}
+.faint{color:var(--faint)}
+.tag{display:inline-block;font-size:12px;padding:1px 7px;border-radius:5px;border:1px solid var(--success-line);background:var(--success-surface);color:var(--success)}
+.linkrow{display:flex;gap:8px;margin-top:12px}
+.field{flex:1;border:1px solid var(--line-strong);background:var(--surface-sunken);border-radius:7px;padding:9px 12px;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.btn{border:1px solid var(--line-strong);border-radius:7px;padding:9px 16px;font-size:14px;font-weight:500;background:transparent;color:var(--foreground);white-space:nowrap}
+.btn.primary{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+.danger{color:var(--danger);text-decoration:underline;font-size:14px}
+.meta{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:14px;color:var(--muted)}
+ol{list-style:none}
+.row{display:flex;gap:16px;align-items:baseline;border-top:1px solid var(--line);padding:11px 0}
+.num{width:24px;flex-shrink:0;font-size:13px;color:var(--subtle)}
+.name{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.name .t{font-size:15px;font-weight:500}
+.name .f{font-size:12px;color:var(--subtle);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who{flex-shrink:0;text-align:right;font-size:14px;color:var(--muted)}
+.who b{font-weight:500;color:var(--foreground)}
+.who small{font-size:12px;color:var(--faint);margin-left:3px}
+.sectionhead{display:flex;gap:10px;align-items:baseline;margin-top:18px;padding-bottom:10px;font-size:14px}
+.sectionhead b{font-weight:500}
+.disc{font-size:14px;color:var(--muted);margin-top:12px;display:flex;align-items:center;gap:6px}
+.note{font-size:12px;color:var(--subtle);border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+.newer{margin-top:12px;border-left:2px solid var(--accent-line);padding-left:12px;font-size:14px;color:var(--muted)}
+.actions{display:flex;justify-content:space-between;align-items:center;margin-top:16px}
+.actions div{display:flex;gap:8px}
+.ann{position:relative;outline:2px dashed var(--primary);outline-offset:6px;border-radius:4px}
+.ann::after{content:attr(data-ann);position:absolute;right:-6px;top:-30px;background:var(--primary);color:var(--on-primary);font-size:11px;font-weight:600;padding:2px 7px;border-radius:4px;white-space:nowrap}
+.earlier .row{padding:9px 0}
+.label{position:fixed;top:8px;left:50%;transform:translateX(-50%);background:var(--primary);color:var(--on-primary);font-size:12px;font-weight:600;padding:3px 10px;border-radius:5px;z-index:9}
+@media (max-width:600px){
+ header nav{display:none}
+ main{padding:20px 16px 40px}
+ .card{padding:16px}
+ .row{flex-wrap:wrap;gap:4px 12px}
+ .who{flex-basis:100%;text-align:left;padding-left:36px}
+ .hash{display:none}
+ .name .f{white-space:normal}
+ .actions{flex-direction:column-reverse;align-items:stretch;gap:12px}
+ .actions div{flex-direction:column}
+ .linkrow{flex-direction:column}
+ .ann::after{right:0}
+ .label{top:auto;bottom:8px}
+}
+</style>
+</head>
+<body>
+<header><span class="logo"><span><i style="height:10px"></i><i style="height:16px"></i><i style="height:8px"></i></span>Mixdown</span><nav><span style="border:1px solid var(--line-strong);border-radius:7px;padding:2px 8px">◐</span><span>Profile</span><span class="mono">dev@example.test</span><span>Sign out</span></nav></header>
+<div class="label" id="label"></div>
+<main id="main"></main>
+<script>
+const q = new URLSearchParams(location.search);
+const v = q.get("v") || "A";
+if (q.get("theme") === "light") document.documentElement.dataset.theme = "light";
+const ann = q.get("ann") !== "0";
+document.getElementById("label").textContent = {A: "A · the list in the Released panel", B: "B · the list in the delivery record", C: "Either, as one card"}[v];
+
+const files = [
+  {n:"01", t:"Low Tide", f:"Low Tide - master v3.wav", note:"", sha:"3fa91c0e", who:[["J.M."]], at:"Dec 8 03:26", times:"2 times"},
+  {n:"02", t:"Paper Lanterns", f:"Paper Lanterns - master v4.wav", note:" · stands for approved v3", sha:"b71e22d4", who:[["J.M."],["K.L."]], at:"Dec 8 03:41"},
+  {n:"03", t:"Glasshouse", f:"Glasshouse - master v2.wav", note:"", sha:"0c55ae91", who:[["J.M."]], at:"Dec 8 02:58"},
+  {n:"04", t:"Northbound", f:"Northbound - master v2.wav", note:"", sha:"9d02f7b3", who:null},
+  {n:null, f:"Paper Lanterns - stems.zip", size:"1.2 GB", sha:"44e0b1aa", who:null},
+];
+const icon = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 1.5h5l3 3v10H4z"/><path d="M9 1.5v3h3"/></svg>`;
+const chev = `<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 4l4 4-4 4"/></svg>`;
+const who = (x) => x.who
+  ? `${x.who.map(([n]) => `<b>${n}</b><small>guest</small>`).join(", ")} · ${x.at}${x.times ? " · " + x.times : ""}`
+  : `<span class="faint">Not downloaded yet</span>`;
+
+const mergedRows = files.map((x) => x.n
+  ? `<li class="row"><span class="num mono">${x.n}</span><span class="name"><span class="t">${x.t}</span><span class="f mono">${x.f}${x.note}<span class="hash"> · sha ${x.sha}</span></span></span><span class="who">${who(x)}</span></li>`
+  : `<li class="row"><span class="num subtle">${icon}</span><span class="name"><span class="t mono" style="font-size:14px;font-weight:400">${x.f}</span><span class="f mono">${x.size}<span class="hash"> · sha ${x.sha}</span></span></span><span class="who">${who(x)}</span></li>`).join("");
+
+const list = `<ol aria-label="Files" ${ann ? 'class="ann" data-ann="the one list: what was sent + who took it"' : ""}>${mergedRows}</ol>`;
+const head = `<div class="sectionhead"><b>Files</b><span class="subtle">3 of 5 files taken · 5 downloads</span></div>`;
+const every = `<div class="disc">Every download ${chev}</div>`;
+const metaLine = `<p class="meta"><span class="tag">Released</span><span>Dec 8 03:46 · Free download · 4 tracks and 1 extra file, 1.4 GB</span></p>`;
+const tell = `<p class="muted" style="margin-top:10px">The files are on J.M.'s review link now. Nobody asked for emails, so tell J.M. yourself.</p>
+  <div class="linkrow"><span class="field mono">https://mixdown.audio/s/k3vQ9xT2pLm8wR4nB7yC</span><span class="btn primary">Copy link</span></div>`;
+const newer = `<p class="newer">Glasshouse has a newer version (v3) than the one delivered (v2). Release again to send it.</p>`;
+const footer = `<p class="note">A download means Mixdown handed out a link to the file; it can't tell whether the download finished. Guest names are typed by the client and not verified. Withdrawing ends this delivery; files already downloaded stay with whoever took them.</p>
+  <div class="actions"><span class="danger">Withdraw…</span><div><span class="btn">Done</span><span class="btn">Release again…</span></div></div>`;
+const earlier = `<section class="card earlier"><h2>Earlier deliveries</h2>
+  <div class="row" style="margin-top:14px"><span class="mono subtle" style="width:110px;font-size:13px">Dec 7 21:10</span><span class="name"><span style="font-size:14px"><b style="font-weight:500">Released by you</b> <span class="subtle">· Free download · 4 tracks, 1.3 GB</span></span><span class="subtle" style="font-size:13px">Replaced by Release again on Dec 8 03:46</span><span class="disc" style="margin-top:4px">2 downloads ${chev}</span></span></div></section>`;
+
+let html = `<div><p class="back">← Paper Lanterns</p><h1>Delivery</h1><p class="sub">The Night Shift · for J.M.</p></div>`;
+const panelHead = `<h2><span class="dot"></span>Released to J.M.</h2>`;
+const actionsOnly = `<p class="note">Withdrawing ends this delivery. Files already downloaded stay with whoever took them; the record keeps both events.</p>
+  <div class="actions"><span class="danger">Withdraw…</span><div><span class="btn">Done</span><span class="btn">Release again…</span></div></div>`;
+const dlNote = `<p class="note">A download means Mixdown handed out a link to the file; it can't tell whether the download finished. Guest names are typed by the client and not verified.</p>`;
+const dlHead = `<div class="sectionhead" style="border-top:1px solid var(--line);padding-top:12px;margin-top:16px"><b>Downloads</b><span class="subtle">3 of 5 files taken · 5 downloads</span></div>`;
+if (v === "A") {
+  // The list lives in the Released panel (Downloads); the record card keeps its summary, notes and actions.
+  html += `<section class="card">${panelHead}${tell}${dlHead}${list}${every}${dlNote}</section>
+  <section class="card">${metaLine}${newer}${actionsOnly}</section>${earlier}`;
+} else if (v === "B") {
+  // The list lives in the record card; the Released panel says how to tell the client, and nothing else.
+  html += `<section class="card">${panelHead}${tell}
+  </section>
+  <section class="card">${metaLine}${newer}${head}${list}${every}${footer}</section>${earlier}`;
+} else {
+  // Either option with the two cards made one.
+  html += `<section class="card">${panelHead}
+    <p class="meta" style="margin-top:6px"><span>Dec 8 03:46 · Free download · 4 tracks and 1 extra file, 1.4 GB</span></p>
+    ${tell}${newer}${head}${list}${every}${footer}</section>${earlier}`;
+}
+document.getElementById("main").innerHTML = html;
+</script>
+</body>
+</html>

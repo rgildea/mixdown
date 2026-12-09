@@ -7,11 +7,9 @@ import { getCurrentWorkspace } from "@/lib/workspace";
 import { isUuid } from "@/lib/comment-rules";
 import { sortTracks, trackNumber } from "@/lib/project-rules";
 import { getReviewStatus } from "@/lib/reviews";
-import { shortHash } from "@/lib/review-rules";
 import { clientWords, defaultDeliveryVersion, filesEmailMoment, newerThanDelivered, releasedLine } from "@/lib/delivery-rules";
 import { formatSize } from "@/lib/delivery-file-rules";
-import { FileIcon } from "@/components/file-icon";
-import { ButtonLink, Tag } from "@/components/ui";
+import { ButtonLink } from "@/components/ui";
 import { LocalDate } from "@/components/local-date";
 import { ReleaseForm, type ReleaseTrack } from "./release-form";
 import { WithdrawDelivery } from "./withdraw-delivery";
@@ -21,7 +19,7 @@ import { DeliveryPayment } from "./delivery-payment";
 import { CopyLink } from "./copy-link";
 import { siteUrl } from "@/lib/site-url";
 import { clientDownloads, downloadsBefore, earlierDeliveries, memberWord, type LoggedDownload } from "@/lib/delivery-log-rules";
-import { Downloads, EarlierDeliveries, type EarlierDelivery } from "./delivery-log";
+import { DeliveredFiles, downloadsNote, EarlierDeliveries, type EarlierDelivery } from "./delivery-log";
 
 export const metadata: Metadata = { title: "Release files" };
 
@@ -136,9 +134,11 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
     const addresses = [...new Map((emailRows ?? []).flatMap((r) => (r.notify_email ? [[r.notify_email.toLowerCase(), r.notify_email]] : []))).values()];
     const all = [...delivery.delivery_items].sort((a, b) => a.position - b.position);
     const total = all.reduce((n, i) => n + i.size_bytes, 0);
-    // Tracks, then the extra files (#358).
+    // Tracks, then the extra files (#358), in the delivery's order.
     const items = all.filter((i) => i.kind === "version");
     const extras = all.filter((i) => i.kind === "file");
+    // The client's downloads of this delivery (#360), beside each file.
+    const mine = downloads.filter((r) => r.delivery_id === delivery.id);
     // A track with a newer version than the one delivered: release again to send it.
     const newer = items.flatMap((i) => {
       const t = tracks.find((x) => x.id === i.track_id);
@@ -160,93 +160,56 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
           heading={clientName ? `Released to ${client.name}` : "Released"}
           locked={delivery.payment === "required" && delivery.paid_at === null}
           url={link.data ? `${siteUrl()}/s/${link.data.token}` : null}
-          downloads={
-            <Downloads
-              files={delivery.delivery_items}
-              rows={downloads.filter((r) => r.delivery_id === delivery.id)}
-            />
-          }
           addresses={addresses}
           paid={moment.paid}
           archived={project.archived_at !== null}
-        />
-        <section aria-label="Delivery" className="flex flex-col rounded-card border border-line bg-surface p-5">
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
-            <Tag tone="success">Released</Tag>
-            <span>
+          summary={
+            <>
               <LocalDate iso={delivery.released_at} format="dayTime" /> ·{" "}
               {delivery.payment === "free" ? "Free download" : "Require payment"} · {items.length}{" "}
               {items.length === 1 ? "track" : "tracks"}
               {extras.length > 0 && ` and ${extras.length} extra ${extras.length === 1 ? "file" : "files"}`}, {formatSize(total)}
-            </span>
-          </p>
-          {delivery.payment === "required" && (
-            <DeliveryPayment
-              deliveryId={delivery.id}
-              projectTitle={project.title}
-              client={clientName}
-              paid={
-                delivery.paid_at
-                  ? {
-                      at: delivery.paid_at,
-                      byMe: delivery.paid_marked_by === me?.id,
-                      // Carried over from the delivery this release replaced (#94): paid before it was released.
-                      carried: Date.parse(delivery.paid_at) < Date.parse(delivery.released_at),
-                    }
-                  : null
-              }
-            />
-          )}
+            </>
+          }
+          payment={
+            delivery.payment === "required" && (
+              <DeliveryPayment
+                deliveryId={delivery.id}
+                projectTitle={project.title}
+                client={clientName}
+                paid={
+                  delivery.paid_at
+                    ? {
+                        at: delivery.paid_at,
+                        byMe: delivery.paid_marked_by === me?.id,
+                        // Carried over from the delivery this release replaced (#94): paid before it was released.
+                        carried: Date.parse(delivery.paid_at) < Date.parse(delivery.released_at),
+                      }
+                    : null
+                }
+              />
+            )
+          }
+        >
           {newer.map((n) => (
-            <p key={n.title} className="mt-3 border-l-2 border-accent-line pl-3 text-sm text-muted">
+            <p key={n.title} className="border-l-2 border-accent-line pl-3 text-sm text-muted">
               {n.title} has a newer version (v{n.newer}) than the one delivered (v{n.delivered}). Release again to send it.
             </p>
           ))}
-          <ol className="mt-3 flex flex-col">
-            {items.map((i, n) => (
-              <li key={i.position} className="flex items-center gap-4 border-t border-line py-3">
-                <span className="w-6 shrink-0 font-mono text-sm text-subtle">{trackNumber(n)}</span>
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span>{i.track_title}</span>
-                  <span className="truncate font-mono text-xs text-subtle">
-                    {i.file_name}
-                    {i.approved_version_number === null
-                      ? " · not approved"
-                      : i.approved_version_number !== i.version_number && ` · stands for approved v${i.approved_version_number}`}
-                  </span>
-                </span>
-                <span className="shrink-0 font-mono text-xs text-subtle max-sm:hidden" title={i.sha256 ?? undefined}>
-                  {i.sha256 ? `sha ${shortHash(i.sha256)}` : "no hash"}
-                </span>
-              </li>
-            ))}
-            {extras.map((i) => (
-              <li key={i.position} className="flex items-center gap-4 border-t border-line py-3" data-testid="delivered-extra">
-                <span className="flex w-6 shrink-0 text-subtle">
-                  <FileIcon />
-                </span>
-                <span className="min-w-0 flex-1 truncate font-mono text-sm" title={i.file_name}>
-                  {i.file_name}
-                </span>
-                <span className="shrink-0 font-mono text-xs text-subtle">{formatSize(i.size_bytes)}</span>
-                <span className="shrink-0 font-mono text-xs text-subtle max-sm:hidden" title={i.sha256 ?? undefined}>
-                  {i.sha256 ? `sha ${shortHash(i.sha256)}` : "no hash"}
-                </span>
-              </li>
-            ))}
-          </ol>
+          <DeliveredFiles files={all} rows={mine} />
           <p className="border-t border-line pt-3 text-xs text-subtle">
+            {downloadsNote(mine) && <>{downloadsNote(mine)} </>}
             Withdrawing ends this delivery. Files already downloaded stay with whoever took them; the record keeps both
             events.
           </p>
-          <div className="mt-4 flex items-center justify-between gap-3 max-sm:flex-col-reverse max-sm:items-stretch">
+          <div className="flex items-center justify-between gap-3 max-sm:flex-col-reverse max-sm:items-stretch">
             <WithdrawDelivery deliveryId={delivery.id} projectTitle={project.title} />
             <div className="flex gap-2 max-sm:flex-col">
               <ButtonLink href={`/projects/${project.id}`}>Done</ButtonLink>
               <ButtonLink href={`/projects/${project.id}/delivery?again`}>Release again…</ButtonLink>
             </div>
           </div>
-        </section>
+        </ReleasedPanel>
         {earlierLog}
       </main>
     );
@@ -325,9 +288,10 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
 }
 
 /**
- * Released to J.M. (#584, #541 frame): where the files are and what the studio does next: who Mixdown emails about
- * them (#456, mockup 456-released), else to tell the client, with the link and Copy link; without a live link, Share
- * makes one. Downloads (#360) is the client's downloads of this delivery, by file.
+ * The delivery, as one card (#601, mockup C): Released to J.M. (#584, #541 frame), when and how it went out, Mark paid
+ * (#94), then where the files are and what the studio does next: who Mixdown emails about them (#456, mockup
+ * 456-released), else to tell the client, with the link and Copy link; without a live link, Share makes one. `children`
+ * is the rest: the newer-version notes, the one list of files with their downloads (#360), and the actions.
  */
 function ReleasedPanel({
   projectId,
@@ -335,33 +299,45 @@ function ReleasedPanel({
   heading,
   locked,
   url,
-  downloads,
   addresses,
   paid,
   archived,
+  summary,
+  payment,
+  children,
 }: {
   projectId: string;
   client: ReturnType<typeof clientWords>;
   heading: string;
   locked: boolean;
   url: string | null;
-  downloads: ReactNode;
   /** The addresses opted in on the live link by the email's moment, one per address (#456, #593). */
   addresses: string[];
   /** The email went (or goes) at Mark paid, not at release (#593). */
   paid: boolean;
   /** An archived project's files emails are dropped (#593). */
   archived: boolean;
+  /** Released when, payment, what and how big. */
+  summary: ReactNode;
+  /** Mark paid, on a Require payment delivery. */
+  payment: ReactNode;
+  children: ReactNode;
 }) {
   const line = releasedLine(client, locked, addresses, paid, archived);
   return (
-    <section aria-label="Released" className="flex flex-col gap-3 rounded-card border border-line bg-surface p-5">
-      <h2 className="flex items-center gap-2 text-heading font-semibold">
-        <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-success" />
-        {heading}
-      </h2>
+    <section aria-label="Released" className="flex flex-col gap-4 rounded-card border border-line bg-surface p-5 max-sm:p-4">
+      <div className="flex flex-col gap-1">
+        <h2 className="flex items-center gap-2 text-heading font-semibold">
+          <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-success" />
+          {heading}
+        </h2>
+        <p className="text-sm text-muted" data-testid="delivery-summary">
+          {summary}
+        </p>
+        {payment}
+      </div>
       {url ? (
-        <>
+        <div className="flex flex-col gap-3">
           <p className="text-sm text-muted" data-testid="released-line">
             {line.before}
             {line.masked.map((m, i) => (
@@ -374,7 +350,7 @@ function ReleasedPanel({
           </p>
           {/* Mark as paid is the view's one primary while it's locked (#94). */}
           <CopyLink url={url} primary={!locked} />
-        </>
+        </div>
       ) : (
         <div className="flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-start">
           <p className="text-sm text-muted">
@@ -383,7 +359,7 @@ function ReleasedPanel({
           <ButtonLink href={`/projects/${projectId}?share`}>Share…</ButtonLink>
         </div>
       )}
-      {downloads}
+      {children}
     </section>
   );
 }

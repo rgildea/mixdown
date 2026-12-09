@@ -1,3 +1,5 @@
+import { formatSize } from "./delivery-file-rules";
+
 // The studio's delivery log (#360, mockup A approved by RG 2026-12-08): who downloaded which delivered file when, and the project's
 // earlier deliveries. Rows come from delivery_downloads (written by download_delivery_item when it approves a signed
 // link, ADR 0025), so a row means "a link was handed out", not "the download finished". Pure, so the browser-free
@@ -164,4 +166,25 @@ export function earlierDeliveries<T extends LogDelivery>(all: readonly T[], acti
 /** "you" or "another member": member names aren't readable across the studio (profiles: own row only). */
 export function memberWord(userId: string | null, me: string | null | undefined): string {
   return userId !== null && userId === me ? "you" : "another member";
+}
+
+/** A delivered item as the one list of the Delivery page shows it (#601): the record's facts beside its downloads. */
+export type DeliveredItem = {
+  kind: string;
+  file_name: string;
+  size_bytes: number;
+  version_number: number | null;
+  approved_version_number: number | null;
+};
+
+/**
+ * The mono line under a delivered file's name (#601, mockup C), the delivery record's facts: a track's file name and
+ * what it stands for ("not approved", or "stands for approved vN" when a delivery render or another version went out
+ * for the approved one); an extra file's size. The hash is added by the page (hidden on phones).
+ */
+export function deliveredDetail(item: DeliveredItem): string {
+  if (item.kind !== "version") return formatSize(item.size_bytes);
+  if (item.approved_version_number === null) return `${item.file_name} · not approved`;
+  if (item.approved_version_number !== item.version_number) return `${item.file_name} · stands for approved v${item.approved_version_number}`;
+  return item.file_name;
 }

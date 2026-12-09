@@ -2,6 +2,7 @@
 import { expect, test } from "@playwright/test";
 import {
   clientDownloads,
+  deliveredDetail,
   deliveryEnd,
   downloaderName,
   downloadsBefore,
@@ -161,4 +162,20 @@ test("Every download: one line per zip at its start, newest first, partial zips 
   expect(part.itemIds).toEqual(["a", "b"]);
   expect(zipEntryWords(part)).toBe("Zip of 2 of 3 files");
   expect(zipEntryWords({ kind: "zip", at: "", name: "", itemIds: ["a"], of: 1 })).toBe("All 1 file as a zip");
+});
+
+test.describe("deliveredDetail (#601)", () => {
+  const track = { kind: "version", file_name: "A master.wav", size_bytes: 1024, version_number: 2, approved_version_number: 2 };
+  test("an approved track delivered as itself shows only its file name", () => {
+    expect(deliveredDetail(track)).toBe("A master.wav");
+  });
+  test("a track never approved says so", () => {
+    expect(deliveredDetail({ ...track, approved_version_number: null })).toBe("A master.wav · not approved");
+  });
+  test("a render or other version delivered for the approved one says which it stands for", () => {
+    expect(deliveredDetail({ ...track, version_number: 3, approved_version_number: 2 })).toBe("A master.wav · stands for approved v2");
+  });
+  test("an extra file shows its size, not its name again", () => {
+    expect(deliveredDetail({ kind: "file", file_name: "stems.zip", size_bytes: 3 * 1024 ** 3, version_number: null, approved_version_number: null })).toBe("3.0 GB");
+  });
 });
