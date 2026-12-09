@@ -503,7 +503,14 @@ export function ReviewSheet({
     </div>
     {files && (
       <p className="text-xs text-subtle">
-        Download each track from its row{tracks.some((t) => t.file?.locked) ? " once it's paid" : ", or all of them at once above"}.
+        Download each track from its row
+        {tracks.some((t) => t.file?.locked) ? (
+          " once it's paid"
+        ) : (
+          // Phones have no Download all (ADR 0025).
+          <span className="max-sm:hidden">, or all of them at once above</span>
+        )}
+        .
         {checksumsOnRecord && (
           <>
             {" "}

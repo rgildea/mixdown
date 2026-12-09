@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Alert, Button, ErrorText, Tag } from "@/components/ui";
 import { DownloadIcon } from "@/components/download-icon";
 import { LocalDate } from "@/components/local-date";
@@ -42,7 +42,9 @@ export function DeliveryFiles({
   tracksInSheet?: boolean;
 }) {
   const all = useDownloadAll(files.state === "withdrawn" ? [] : files.files, projectTitle);
-  const { busy, error, download } = useItemDownload(all.state.kind === "running");
+  const running = all.state.kind === "running";
+  const { busy, error, download } = useItemDownload(running);
+  useEffect(() => setZipRunning(running), [running]);
   const who = studio ?? "The studio";
 
   if (files.state === "withdrawn") {
@@ -158,6 +160,27 @@ export function DeliveryFiles({
 }
 
 /**
+ * Whether this page's Download all is writing a zip (#603): the track list's row Downloads live outside the Files card,
+ * so they read it here (one module, one page) and wait like the card's own rows.
+ */
+let zipRunning = false;
+const zipListeners = new Set<() => void>();
+function setZipRunning(running: boolean) {
+  zipRunning = running;
+  zipListeners.forEach((l) => l());
+}
+function useZipRunning() {
+  return useSyncExternalStore(
+    (l) => {
+      zipListeners.add(l);
+      return () => void zipListeners.delete(l);
+    },
+    () => zipRunning,
+    () => false,
+  );
+}
+
+/**
  * Asks the download route for one delivered file: the route signs a short-lived URL after checking and logging the
  * download; a refusal (withdrawn or replaced meanwhile, a revoked link) shows as an error instead of a page of JSON.
  * `paused` while Download all runs.
@@ -188,7 +211,8 @@ export type TrackFile = { itemId: string; fileName: string; locked: boolean };
 
 /** The FILE cell of a track row (#603, mockup A): the same Download as the Files card's rows, with its own error. */
 export function FileDownload({ file }: { file: TrackFile }) {
-  const { busy, error, download } = useItemDownload();
+  const zipping = useZipRunning();
+  const { busy, error, download } = useItemDownload(zipping);
   if (file.locked) {
     return (
       <span className="flex w-control justify-center text-subtle" aria-label="Locked until paid" role="img">
@@ -198,7 +222,7 @@ export function FileDownload({ file }: { file: TrackFile }) {
   }
   return (
     <span className="flex flex-col items-start gap-1">
-      <Button size="sm" className="w-control px-0!" aria-label={`Download ${file.fileName}`} onClick={() => download(file.itemId)} disabled={busy !== null}>
+      <Button size="sm" className="w-control px-0!" aria-label={`Download ${file.fileName}`} onClick={() => download(file.itemId)} disabled={busy !== null || zipping}>
         <DownloadIcon />
       </Button>
       {error && <ErrorText>{error}</ErrorText>}

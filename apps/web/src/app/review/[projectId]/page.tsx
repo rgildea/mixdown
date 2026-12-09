@@ -121,7 +121,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
       open={open}
       canReview={!membership.data}
       folded={released}
-      checksumsOnRecord={released && files.checksumsOnRecord}
+      checksumsOnRecord={files.state === "released" && files.checksumsOnRecord}
       recordHref={`/review/${project.id}/record`}
       reviewStatus={reviewStatus}
       initialName={commenter.name}
