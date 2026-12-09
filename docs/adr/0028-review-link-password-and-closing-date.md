@@ -73,8 +73,10 @@ the database.**
 ### Password (#428)
 8. **Stored as a bcrypt hash** (`extensions.crypt(p, extensions.gen_salt('bf', 10))`) in
    `private.share_link_passwords (share_link_id primary key references share_links on delete cascade, hash, set_at)`,
-   with no grants (Q4). Members read only whether a link has one: `share_links.password_set_at` (set by the function,
-   no member update grant). The studio can't read a password back; if they forget it they set a new one, which is
+   with no grants (Q4). Members read only whether a link has one: `share_links.password_set_at`, written only by
+   `set_link_password`: members have no update grant on it, and because insert on `share_links` is table-wide, a
+   `before insert` trigger sets it to null whatever the caller sent (as `stamp_client_message` does for
+   `client_message_from`), so the raw API can't make a link look protected when it isn't. The studio can't read a password back; if they forget it they set a new one, which is
    harmless under point 10.
 9. **Set, changed or cleared only through `set_link_password(p_link_id, p_password)`** (definer, `authenticated`): a
    member of the link's project, on a link that isn't revoked; `null` or empty clears it. Rules: 6 to 64 characters,
@@ -137,7 +139,8 @@ the database.**
   Accepted: the token holder is already the person the password is keeping out.
 - **Tests:** pgTAP for the date guard (past refused, clear allowed, revoked refused), redeem with and without the
   password, the old signature gone, the guess cap (including that the 11th try is refused even when right, and that
-  guesses commit), and that a member can't read `private.share_link_passwords`. One E2E tamper test each against the
+  guesses commit), that a member can't read `private.share_link_passwords`, and that a member insert with `password_set_at` set is
+  stored as null. One E2E tamper test each against the
   raw API: a past date set through PostgREST, and a redeem without the password.
 - **Docs:** `docs/database.md` rows for the guard, `set_link_password`, `share_link_state` and the new
   `redeem_share_link`; "Where does this rule live?" gains the two rules; `database_rules.test.sql` lists the new
@@ -159,3 +162,4 @@ the date closes at the end of the chosen day in the studio's time zone; no "clos
 | Date | Change | Why |
 |---|---|---|
 | 2026-12-09 | Drafted by AI as *Proposed*, with Q1 to Q4 for Ryan. | #606, first story of Sprint 14 (epic #605). |
+| 2026-12-09 | Point 8: `password_set_at` is nulled on insert by a trigger. | Claude review of PR #612 (medium): insert on `share_links` is table-wide, so the raw API could mark a link protected with no password. |
