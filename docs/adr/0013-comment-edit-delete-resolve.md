@@ -101,7 +101,9 @@ database check that a comment's time is inside its version, which point comments
    is Q1; 24 h is `at_ms`'s existing bound). `authenticated`
    gets `insert (end_ms)` beside its other insert columns; no update grant, as before.
 2. **Minimum length (Q1): 1 second.** A drag shorter than that is a point comment at the drag's start, decided in the
-   browser before posting; the database refuses a shorter range from anyone who skips the app.
+   browser before posting; the database refuses a shorter range from anyone who skips the app. The browser clamps
+   both ends to the stored duration first (point 3), then applies the 1 s rule, so a drag over the last second that
+   ends past `duration_ms` becomes a point rather than a refused 0.98 s range.
 3. **Inside the mix (Q2):** a `before insert` trigger, `comments_within_version`, refuses (23514, `check_violation`) a
    comment whose `at_ms` or `end_ms` is past its version's `duration_ms`. It is `security invoker`: it reads the
    version through the caller's own RLS, so a caller who can't see the version finds no duration, the trigger lets
@@ -195,3 +197,4 @@ simple stacking.
 | 2026-12-09 | Range comments section added (Proposed): `end_ms`, 1 s minimum, a trigger keeping times inside the version, ranges fixed once posted, emails show the range. Q1 to Q3 open for Ryan. | #607 for #139 (Sprint 14, epic #605), PR #613. |
 | 2026-12-09 | Range comments Accepted: Q1 A (1 s minimum), Q2 A (the database refuses times past the version's end, points included), Q3 A (a range is fixed once posted). | Ryan, "A for all" in the project thread; PR #613. |
 | 2026-12-09 | The browser clamps point times to the stored `duration_ms` too, not only drags (a point taken at the very end of an AAC preview could otherwise be refused); the 23514 message fits a point or a range. | Claude review on PR #613 (medium). |
+| 2026-12-09 | Order stated: clamp a drag's ends to the duration first, then apply the 1 s minimum. | Claude review on PR #613 (low; Ryan: fix). |
