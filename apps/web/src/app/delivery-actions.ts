@@ -7,10 +7,11 @@ import { isUuid } from "@/lib/comment-rules";
 import { parseRelease } from "@/lib/delivery-rules";
 import { sweepRemovedFiles } from "@/lib/delivery-files";
 
-// Release files (#103, ADR 0025): release, withdraw, and mark a delivery render, as Server Actions that save through
-// the definer functions and call refresh() (ADR 0022). They are public endpoints with untrusted arguments: each checks
-// the session and the input's shape; release_delivery, withdraw_delivery and mark_delivery_render decide who may
-// (studio members only), and these only turn their refusals into messages. Next checks the Origin.
+// Release files (#103, ADR 0025): release, withdraw, and mark paid, as Server Actions that save through the definer
+// functions and call refresh() (ADR 0022). They are public endpoints with untrusted arguments: each checks the session
+// and the input's shape; release_delivery, withdraw_delivery and mark_delivery_paid decide who may (studio members
+// only), and these only turn their refusals into messages. Next checks the Origin. A delivery render is declared at
+// upload (#585, finishUpload), so no action marks one after the fact.
 
 export type DeliveryResult = { ok: true } | { ok: false; error: string };
 
@@ -61,24 +62,6 @@ export async function withdrawDelivery(input: unknown): Promise<DeliveryResult> 
   }
   // Extra files removed while it listed them go now (#358).
   if (delivery) await sweepRemovedFiles(delivery.project_id);
-  refresh();
-  return { ok: true };
-}
-
-/** "Deliver v3 instead of v2": `{ versionId, forVersionId }`. The approved version becomes current again. */
-export async function markDeliveryRender(input: unknown): Promise<DeliveryResult> {
-  const { versionId, forVersionId } = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
-  if (typeof versionId !== "string" || !isUuid(versionId) || typeof forVersionId !== "string" || !isUuid(forVersionId)) return BAD;
-  if (!(await getSessionUser())) return ENDED;
-  const { error } = await (await createClient()).rpc("mark_delivery_render", {
-    p_version_id: versionId,
-    p_for_version_id: forVersionId,
-  });
-  if (error) {
-    if (error.code === "42501" || error.code === "22023") return { ok: false, error: "You can't mark this version." };
-    console.error("markDeliveryRender:", error.code, error.message);
-    return { ok: false, error: "Couldn't save. Try again." };
-  }
   refresh();
   return { ok: true };
 }

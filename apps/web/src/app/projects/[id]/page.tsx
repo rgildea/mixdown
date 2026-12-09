@@ -27,8 +27,8 @@ import { getReviewStatus } from "@/lib/reviews";
 import { approvedCount, showsReviewNotes, startAt, trackStatus, withdrawnLine } from "@/lib/review-rules";
 import { ReviewNotes, type ReviewNote } from "./review-notes";
 import { DeliveredStatus, StatusCell, WithdrawnLine } from "@/components/review-status";
-import { deliveredOnly, newerThanDelivered, renderQuestion } from "@/lib/delivery-rules";
-import { NewerThanDelivered, RenderQuestion } from "./delivery-notices";
+import { deliveredOnly, newerThanDelivered, renderAsk } from "@/lib/delivery-rules";
+import { NewerThanDelivered } from "./delivery-notices";
 import { PreviewNotice, PreviewRefresh } from "./preview-notice";
 import { isPreviewState, refreshEveryMs, type PreviewState } from "@/lib/audio-job-rules";
 import { ChangeRequests } from "@/components/change-requests";
@@ -210,23 +210,16 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     if (item) return single && deliveredOnly(item, status) ? null : <DeliveredStatus item={item} status={status} />;
     return status.kind === "none" ? null : <StatusCell status={status} />;
   };
-  // The delivery lines under a track (#103): "Deliver v3 instead of v2?" after an upload, or "v3 is newer than delivered v2".
+  // The delivery line under a track (#103): "v3 is newer than delivered v2". Whether a new upload is a delivery render
+  // is asked before it uploads (#585), so no question follows it.
   const deliveryNotice = (t: (typeof tracks)[number]) => {
     const item = deliveredOf.get(t.id);
     const newest = t.versions.reduce<{ version_number: number } | null>((a, b) => (a && a.version_number > b.version_number ? a : b), null);
     const newer = item ? newerThanDelivered(item, newest) : null;
-    if (item && newer !== null) {
-      return <NewerThanDelivered projectId={project.id} newer={newer} delivered={item.versionNumber} />;
-    }
-    const row = rowOf.get(t.id);
-    const q = renderQuestion(
-      t.versions.map((v) => ({ ...v, reviewed: (v.review_actions[0]?.count ?? 0) > 0 || (v.comments[0]?.count ?? 0) > 0 })),
-      t.current_version_id,
-      row?.approved_version_number ?? null,
-    );
-    if (!q) return null;
-    return <RenderQuestion key={q.versionId} {...q} approvedBy={null} />;
+    return item && newer !== null ? <NewerThanDelivered projectId={project.id} newer={newer} delivered={item.versionNumber} /> : null;
   };
+  // Upload vN of a track whose current version is approved asks first (#585): deliver it instead, or a new mix for review.
+  const askOf = (t: (typeof tracks)[number]) => ({ renderAsk: renderAsk(rowOf.get(t.id)), delivered: deliveredOf.has(t.id) });
   const titleOf = new Map(tracks.map((t) => [t.id, t.title]));
 
   // The selected track (#246): `?track=<id>`, any track of this project, even one with no mix yet; else the first with one.
@@ -283,6 +276,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     versionCount: t.versions.length,
     commentCount: comments(t),
     approvals: approvalsOf.get(t.id) ?? [],
+    ...askOf(t),
   });
   // Manage versions (#138): what would block deleting each version (the database refuses it either way).
   const managedVersions = (t: (typeof tracks)[number]) => ({
@@ -347,7 +341,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
         {/* Manage versions opens from the track's ⋯ menu or the player's version picker (#138, ADR 0022). */}
         {refreshMs !== null && <PreviewRefresh everyMs={refreshMs} />}
         <ManageVersionsProvider>
-          <ProjectDrop projectId={project.id} title={project.title} tracks={tracks.map((t) => ({ id: t.id, title: t.title, nextVersion: t.next_version_number }))}>
+          <ProjectDrop projectId={project.id} title={project.title} tracks={tracks.map((t) => ({ id: t.id, title: t.title, nextVersion: t.next_version_number, ...askOf(t) }))}>
             {project.archived_at && <ArchivedBanner projectId={project.id} archivedAt={project.archived_at} clientName={clientName} />}
             {/* Keyed by the track count: deleting a track from its ⋯ menu re-renders this page, and the alert reads on mount. */}
             <DeletedAlert key={tracks.length} />
