@@ -39,9 +39,10 @@ A story note is a few lines. No client names or details of unreleased music: ini
 | [Sprint 10](s10/README.md) Simplify | Dec 4 | One way to save, one upload queue, tracks and versions everywhere; 20 issues closed |
 | [Sprint 11](s11/README.md) Listening | Dec 4 | Our own player, mastering stats, live meter, theme switch, calmer project page; 32 issues closed |
 | [Sprint 12](s12/README.md) Delivery | Dec 7 | Release files free or paid, client downloads, previews from a server worker (ADR 0026); 14 issues closed |
+| [Sprint 13](s13/README.md) Ready to invite | Dec 9 | Files-ready email, delivery log, Download all zip, 20 GB storage cap; 10 design sittings, 7 unplanned |
 
 ## What the AI got wrong, and the rule each taught
-Grouped by kind across Weeks 1 to Sprint 12. Each rule now lives in `AGENTS.md` or `docs/how-we-work.md`.
+Grouped by kind across Weeks 1 to Sprint 13. Each rule now lives in `AGENTS.md` or `docs/how-we-work.md`.
 - **Tests that could never fail.** A pgTAP "attack" that selected through RLS and got zero rows (#5), an insert that
   inserted nothing (#43), counts across the whole database (#44), auth tests with random ids. Rule: loosen the policy
   and watch the test fail (habit 6).
@@ -81,6 +82,10 @@ Grouped by kind across Weeks 1 to Sprint 12. Each rule now lives in `AGENTS.md` 
   "for what value?" ended it. Rule: an ADR draft opens with the value and its cost (`docs/adr/README.md`).
 - **A lock without its unlock.** Require payment shipped with nothing to mark a delivery paid (#94). Rule: the kickoff
   walks each new state end to end (`docs/plan.md`).
+- **Answering a question with options.** RG asked why the Delivery page had two lists; Claude went straight to
+  mockups (#601). Rule: answer the question asked; offer options only when asked (`docs/how-we-work.md` habit 2).
+- **Inherited choices left unsaid.** #384 built its zip in the browser as ADR 0025 decided, and RG expected a server
+  zip (#598). Rule: the kickoff names each inherited technical choice in one line (`docs/plan.md`).
 - **Caught by a second reader, not the author.** The review bot was blind at first and its "No issues found" meant
   nothing until canary-tested (#55: 3 of 3 planted bugs). Since then most permission bugs were found by the Claude
   review or an independent one (habit 7).

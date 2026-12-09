@@ -34,7 +34,8 @@ know: read `node_modules/next/dist/docs/` before an API you're unsure of). Comma
   keywords (`close`, `fix`, `resolve` and their forms) before `#N` close that issue on merge, even negated ("doesn't
   close #226" closed it, PR #477), so never put any other issue's number next to one: write `Refs #N` or `Part of #N`
   (mockups, ADRs, partial work, issues kept open on purpose). This covers PR bodies, titles and commit messages.
-- Open a PR as a **draft**; mark it ready once the work is done and `check` / `build` pass locally (#341). Drafts get
+- Open a PR as a **draft**; mark it ready once the work is done and `check` / `build` pass locally (#341), and only
+  after the last push's CI run has started (marking it ready seconds after a push cancelled the ready run, #591). Drafts get
   no CI or Claude review; each push to a ready PR reruns both (runs can start minutes late: check they did), so batch
   fixes into one push.
 - Watch your PR until Ryan merges it. Fix red CI and every high and medium Claude review finding you've confirmed is
