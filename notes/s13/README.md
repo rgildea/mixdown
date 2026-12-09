@@ -26,6 +26,6 @@
   pass; #608 closing date (split from #428), #428 password, #139 range comments; spikes #609 (for #432) and #141
   (relabelled a spike); stretch spike #598; #421 `watching`. Pulled in from `later`: #428, #139, #141, #598.
   Road: Sprint 15 #141 and #432 builds, New project flow (#535, #534), #540; then the private beta in two sprints,
-  first invites about Dec 21. Proposed, not yet agreed: freeze #145's prerequisite list.
+  first invites about Dec 21. #145's prerequisite list frozen (RG: yes, the Sprint 14 review may reopen it).
 - **Missed (Claude):** #139's notes still say comments post through a Route Handler; they've used Server Actions
   since #394. Named in the epic's inherited choices and in ADR issue #607.
