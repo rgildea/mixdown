@@ -1,0 +1,305 @@
+<!doctype html><html><head><meta charset="utf-8"><title>#576 extra files before release mockups</title>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"><style>
+
+.t-dark{--background:#141311;--surface:#1b1a17;--surface-raised:#24221e;--surface-sunken:#0f0e0c;--foreground:#ece7de;--muted:#b5aea3;--subtle:#9a9388;--faint:#77716a;--line:#2b2925;--line-strong:#3d3a34;--line-active:#6b655c;--primary:#e8a54b;--on-primary:#1a1206;--accent-text:#e8a54b;--accent-surface:#2a2114;--accent-line:#5c4321;--waveform-played:#ece7de;--waveform-rest:#4a463f;--playhead:#e8a54b;--success:#9fd4b3;--success-surface:#15241b;--success-line:#2f5c42;--danger:#f08473;--danger-strong:#f7a99c;--danger-surface:#2c1714;--danger-line:#6b2e26;--ctl:#3a3833;--scrim:rgba(15,14,12,.72);--shadow:0 8px 24px rgba(0,0,0,.5)}
+.t-light{--background:#f6f3ee;--surface:#fff;--surface-raised:#fff;--surface-sunken:#ede9e2;--foreground:#1a1815;--muted:#4f4a43;--subtle:#655f56;--faint:#8a8378;--line:#e3ded5;--line-strong:#cbc4b8;--line-active:#8f887d;--primary:#e39a3b;--on-primary:#1a1206;--accent-text:#985910;--accent-surface:#fbefdc;--accent-line:#ecc78f;--waveform-played:#1a1815;--waveform-rest:#b3ab9e;--playhead:#b86e16;--success:#245a3c;--success-surface:#e6f2ea;--success-line:#a9d3b8;--danger:#b3261e;--danger-strong:#8c1d17;--danger-surface:#fbeae7;--danger-line:#eba79d;--ctl:#ece9e4;--scrim:rgba(246,243,238,.78);--shadow:0 8px 24px rgba(26,24,21,.12)}
+*{box-sizing:border-box}body{margin:0;background:#888;font-family:"Hanken Grotesk",system-ui,sans-serif;font-size:15px;line-height:22px;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column;gap:24px;padding:24px;align-items:flex-start}
+p{margin:0}
+.mono{font-family:"JetBrains Mono",monospace;font-variant-numeric:tabular-nums}
+.frame{width:880px;background:var(--background);color:var(--foreground);padding:24px 32px 32px;display:flex;flex-direction:column;gap:16px;position:relative}
+.frame.phone{width:390px;padding:20px 16px 28px}
+.label{font-size:12px;line-height:16px;font-weight:500;color:var(--subtle);border-bottom:1px solid var(--line);padding-bottom:12px;display:flex;justify-content:space-between;gap:12px}
+.label b{color:var(--foreground);font-weight:600;font-size:13px}
+.hdr{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--muted);padding-bottom:12px;border-bottom:1px solid var(--line)}
+.wm{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:600;color:var(--foreground)}
+.wm .bars{display:flex;gap:2px;align-items:center}
+.wm i{display:inline-block;width:3px;border-radius:1px;background:var(--foreground)}.wm i.a{background:var(--primary)}
+.wm.sm{font-size:13px;font-weight:500;color:var(--subtle);gap:6px}.wm.sm i{width:2px}
+.back{font-size:13px;color:var(--subtle)}
+.title{margin:2px 0 0;font-size:28px;line-height:34px;font-weight:600;letter-spacing:-.015em}
+.frame.phone .title{font-size:24px;line-height:30px}
+.heading{font-size:18px;line-height:26px;font-weight:600}
+.tt{display:flex;justify-content:space-between;align-items:baseline;font-size:18px;line-height:26px;font-weight:600}
+.tt .n{font-family:"JetBrains Mono",monospace;color:var(--subtle);font-weight:500;margin-right:10px}
+.tt .of{font-size:13px;font-weight:400;color:var(--subtle)}
+.small{font-size:13px;line-height:18px;color:var(--subtle)}
+.xs{font-size:12px;line-height:16px;color:var(--subtle)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.card{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px;position:relative}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 14px;border-radius:6px;font-size:13px;font-weight:500;white-space:nowrap;background:var(--surface);color:var(--foreground);box-shadow:inset 0 0 0 1px var(--line-strong);width:fit-content}
+.btn.primary{background:var(--primary);color:var(--on-primary);box-shadow:none}
+.btn.sm{height:32px;padding:0 12px;font-size:12px}
+.btn.dis{opacity:.5}
+.btn.danger{background:var(--danger-surface);color:var(--danger-strong);box-shadow:inset 0 0 0 1px var(--danger-line)}
+.link{color:var(--muted);font-size:13px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--line-active);white-space:nowrap}
+.link.danger{color:var(--danger);text-decoration-color:var(--danger-line)}
+.link.accent{color:var(--accent-text);text-decoration-color:var(--accent-line)}
+.caption{font-size:12px;line-height:17px;color:var(--subtle);border-top:1px dashed var(--line);padding-top:10px}
+.caption b{color:var(--foreground);font-weight:500}
+.caption code{font-family:"JetBrains Mono",monospace;font-size:11px}
+.fl{display:flex;flex-direction:column;gap:4px}.fl>label{font-size:15px;font-weight:500}.fl>label .o{font-weight:400;color:var(--subtle)}
+.input{height:36px;border:1px solid var(--line-strong);border-radius:6px;padding:0 12px;display:flex;align-items:center;font-size:15px;background:var(--surface);min-width:0;white-space:nowrap;overflow:hidden}
+.input.ro{background:var(--surface-sunken);font-family:"JetBrains Mono",monospace;font-size:13px;color:var(--muted)}
+.input.empty{color:var(--faint)}
+.ta{border:1px solid var(--line-strong);border-radius:6px;padding:10px 12px;font-size:15px;line-height:22px;background:var(--surface);min-height:66px;white-space:pre-wrap}
+.ta.empty{color:var(--faint)}
+.ta.focus{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary)}
+.hint{font-size:12px;line-height:16px;color:var(--subtle)}
+.tag{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px;border-radius:6px;font-size:12px;line-height:16px;font-weight:500;white-space:nowrap;background:var(--surface-raised);color:var(--subtle);box-shadow:inset 0 0 0 1px var(--line)}
+.tag.strong{color:var(--foreground);box-shadow:inset 0 0 0 1px var(--line-strong)}
+.tag.ok{background:var(--success-surface);color:var(--success);box-shadow:inset 0 0 0 1px var(--success-line)}
+.tag.bad{background:var(--danger-surface);color:var(--danger);box-shadow:inset 0 0 0 1px var(--danger-line)}
+.tag.acc{background:var(--accent-surface);color:var(--accent-text);box-shadow:inset 0 0 0 1px var(--accent-line)}
+.tag.ver{font-family:"JetBrains Mono",monospace;font-size:11px;height:18px;padding:0 5px}
+.alert{padding:10px 14px;border-radius:6px;font-size:13px;line-height:18px;background:var(--surface-sunken);color:var(--muted);box-shadow:inset 0 0 0 1px var(--line-strong)}
+.alert b{font-weight:500;color:var(--foreground)}
+.fn{font-family:"JetBrains Mono",monospace;font-size:12px;line-height:16px;color:var(--faint)}
+/* player */
+.well{height:96px;background:var(--surface-sunken);border-radius:6px;position:relative;overflow:hidden}
+.well>svg{display:block;width:100%;height:100%}
+.well .ph-line{position:absolute;top:0;bottom:0;width:2px;background:var(--playhead)}
+.pin{position:absolute;bottom:0;width:2px;height:14px;background:var(--accent-text);border-radius:1px}
+.pin.res{background:var(--line-active)}
+.lcd2{position:absolute;bottom:6px;right:8px;font-family:"JetBrains Mono",monospace;font-size:12px;line-height:16px;color:var(--muted);background:var(--surface-sunken);padding:2px 6px;border-radius:2px;box-shadow:inset 0 0 0 1px var(--line);z-index:2}
+.tp{display:flex;align-items:center;gap:6px}
+.tb{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:999px;color:var(--foreground)}
+.tb.play{background:var(--foreground);color:var(--background)}
+.tc{font-family:"JetBrains Mono",monospace;font-size:13px;color:var(--muted)}
+.tc b{color:var(--foreground);font-weight:500}
+.vol{display:flex;align-items:center;gap:8px;color:var(--muted)}
+.vol .bar{width:80px;height:3px;border-radius:2px;background:var(--line-active);position:relative}
+.vol .bar i{position:absolute;left:0;top:0;bottom:0;width:90%;background:var(--foreground);border-radius:2px}
+.composer{border:1px solid var(--line-strong);border-radius:6px;padding:12px;color:var(--faint);font-size:15px}
+.trig{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 10px 0 12px;border-radius:6px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line-strong);font-size:13px;white-space:nowrap}
+.trig .v{font-family:"JetBrains Mono",monospace;font-weight:500;color:var(--accent-text)}
+.trig .chev{color:var(--subtle)}
+.cur{display:inline-flex;height:20px;align-items:center;padding:0 6px;border-radius:6px;font-size:12px;font-weight:500;color:var(--accent-text);box-shadow:inset 0 0 0 1px var(--accent-line);background:var(--accent-surface)}
+.meta{font-size:13px;color:var(--subtle);display:flex;align-items:center;gap:10px;white-space:nowrap}
+/* tables */
+.tbl{border:1px solid var(--line);border-radius:10px;background:var(--surface);overflow:hidden;position:relative}
+.th,.tr{display:grid;gap:12px;padding:10px 16px;align-items:center}
+.th{background:var(--surface-sunken);font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.08em;color:var(--subtle)}
+.tr{border-top:1px solid var(--line);font-size:13px;padding:12px 16px;position:relative}
+.tr .t{font-size:15px;font-weight:500}
+.tr .n{font-family:"JetBrains Mono",monospace;color:var(--subtle);font-size:13px}
+.tr.sel{background:var(--accent-surface);box-shadow:inset 3px 0 0 var(--primary)}
+.g-rev{grid-template-columns:40px 1fr 64px 260px}
+.g-studio{grid-template-columns:20px 28px 1fr 52px 150px 48px 112px 20px}
+.toggle{display:inline-flex;gap:2px;border-radius:6px;background:var(--surface-sunken);padding:2px;box-shadow:inset 0 0 0 1px var(--line-strong);font-size:12px;font-weight:500;color:var(--muted);width:fit-content}
+.toggle span{padding:4px 10px;border-radius:4px;white-space:nowrap}
+.toggle span.on{background:var(--surface-raised);color:var(--foreground);box-shadow:inset 0 0 0 1px var(--line-active)}
+.toggle .ct{font-family:"JetBrains Mono",monospace;font-weight:400;color:var(--subtle);margin-left:4px}
+.toggle.full{display:flex;width:100%}.toggle.full span{flex:1;text-align:center}
+.playing{display:inline-flex;align-items:flex-end;gap:2px;height:12px}.playing i{display:block;width:3px;border-radius:1px;background:var(--primary)}
+.wline{font-size:12px;line-height:16px;color:var(--subtle);display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:2px}
+.wline .s{text-decoration:line-through;text-decoration-color:var(--line-active)}
+.hl{outline:2px dashed var(--accent-line);outline-offset:4px;border-radius:6px}
+/* comments */
+.clist{display:flex;flex-direction:column;margin:0 -16px}
+.cm{padding:12px 16px;display:flex;flex-direction:column;gap:4px}
+.cm+.cm{border-top:1px solid var(--line)}
+.cm .top{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.tcode{font-family:"JetBrains Mono",monospace;font-size:12px;font-weight:500;line-height:16px;padding:1px 6px;border-radius:4px;background:var(--accent-surface);color:var(--accent-text)}
+.tcode.res{background:var(--surface-raised);color:var(--subtle)}
+.cm .who{font-weight:500}
+.cm .who.res{color:var(--muted)}
+.cm .body{color:var(--foreground)}.cm .body.res{color:var(--muted)}
+.studio{font-size:12px;font-weight:500;line-height:16px;padding:1px 6px;border-radius:6px;background:var(--surface-raised);color:var(--subtle);box-shadow:inset 0 0 0 1px var(--line)}
+.rflag{font-size:12px;font-weight:500;color:var(--subtle);display:inline-flex;align-items:center;gap:4px}
+.acts{display:flex;gap:16px;font-size:12px}.acts span{color:var(--subtle);text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--line-strong)}
+.vgroup{padding:8px 16px;background:var(--surface-sunken);border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.06em;color:var(--subtle);display:flex;justify-content:space-between}
+.vgroup:first-child{border-top:0}
+.sw{display:inline-flex;align-items:center;gap:8px;font-size:13px;white-space:nowrap;color:var(--foreground)}
+.sw .trk{position:relative;width:30px;height:18px;border-radius:999px;background:var(--surface-sunken);box-shadow:inset 0 0 0 1px var(--line-strong)}
+.sw .trk i{position:absolute;top:3px;left:3px;width:12px;height:12px;border-radius:999px;background:var(--subtle)}
+.sw.on .trk{background:var(--accent-surface);box-shadow:inset 0 0 0 1px var(--accent-line)}
+.sw.on .trk i{left:15px;background:var(--accent-text)}
+/* message from the studio */
+.msg{border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:14px 16px;display:flex;flex-direction:column;gap:6px;box-shadow:inset 3px 0 0 var(--line-active)}
+.msg .from{font-size:12px;line-height:16px;color:var(--subtle);display:flex;gap:6px;align-items:center}
+.msg .from b{color:var(--foreground);font-weight:500}
+.msg .text{font-size:15px;line-height:22px;white-space:pre-wrap}
+/* dialog */
+.scrim{position:absolute;inset:0;background:var(--scrim);z-index:5}
+.dialog{position:absolute;z-index:6;left:50%;transform:translateX(-50%);width:520px;background:var(--surface-raised);border:1px solid var(--line-strong);border-radius:10px;box-shadow:var(--shadow);padding:20px;display:flex;flex-direction:column;gap:14px}
+.menu{position:absolute;z-index:6;width:220px;background:var(--surface-raised);border:1px solid var(--line-strong);border-radius:10px;box-shadow:var(--shadow);padding:6px;display:flex;flex-direction:column;font-size:15px}
+.menu .it{padding:9px 12px;border-radius:6px;display:flex;gap:10px;align-items:center}
+.menu .it.on{background:var(--surface)}
+.menu .sep{border-top:1px solid var(--line);margin:4px 0}
+.menu .danger{color:var(--danger)}
+.icon-btn{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:6px;color:var(--muted)}
+/* record */
+.rec{border:1px solid var(--line);border-radius:10px;background:var(--surface);overflow:hidden}
+.rec .head{padding:12px 16px;display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.rec .head .t{font-size:15px;font-weight:600}
+.rec .head .t .n{font-family:"JetBrains Mono",monospace;color:var(--subtle);font-weight:500;margin-right:8px}
+.g-rec{grid-template-columns:96px 36px 1fr 150px 110px}
+.g-log{grid-template-columns:96px 140px 36px 1fr 150px 110px}
+.ent{font-size:13px;line-height:18px}
+.ent .note{color:var(--muted);margin-top:2px}
+.ent.wd .what{color:var(--subtle)}
+.sha{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--faint)}
+.when{font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--subtle);line-height:16px}
+.guest{font-size:11px;color:var(--faint)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:999px;margin-right:6px;vertical-align:0}
+/* print */
+.paper{width:640px;background:#fff;color:#1a1815;padding:40px 44px;box-shadow:0 2px 8px rgba(0,0,0,.25);font-size:12px;line-height:16px;display:flex;flex-direction:column;gap:14px;margin:0 auto}
+.paper h1{margin:0;font-size:20px;line-height:26px;font-weight:600}
+.paper .ps{color:#4f4a43}
+.paper table{border-collapse:collapse;width:100%}
+.paper th{text-align:left;font-family:"JetBrains Mono",monospace;font-size:9px;letter-spacing:.08em;color:#655f56;font-weight:400;border-bottom:1px solid #1a1815;padding:4px 6px 4px 0}
+.paper td{border-bottom:1px solid #cbc4b8;padding:5px 6px 5px 0;vertical-align:top}
+.paper .tk{font-size:13px;font-weight:600;margin-top:6px}
+.paper .sum{color:#4f4a43}
+.paper .hash{font-family:"JetBrains Mono",monospace;font-size:8.5px;color:#655f56;word-break:break-all}
+.paper .foot{display:flex;justify-content:space-between;color:#655f56;font-size:10px;border-top:1px solid #cbc4b8;padding-top:6px;margin-top:8px}
+.sheetbg{background:#5d5a55;padding:24px;border-radius:6px}
+.dotok{display:inline-block;width:8px;height:8px;border-radius:999px;background:var(--success);flex-shrink:0}
+.dl{display:flex;flex-direction:column;margin:0 -20px}
+.dl .r{display:grid;grid-template-columns:28px 1fr 260px;gap:12px;padding:10px 20px;border-top:1px solid var(--line);font-size:13px;line-height:18px;align-items:baseline}
+.dl .r .n{font-family:"JetBrains Mono",monospace;color:var(--subtle)}
+.dl .r .t{font-size:14px;font-weight:500}
+.dl .r .who{text-align:right;color:var(--muted)}
+.dl .r .who .w{color:var(--foreground);font-weight:500}
+.dl .r .no{color:var(--faint);text-align:right}
+.g{font-size:12px;color:var(--faint);margin-left:4px}
+.tl .r{grid-template-columns:150px 1fr 160px}
+.tl .r .when{font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--subtle)}
+.tl .r .ev{color:var(--muted)}
+.disc{font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center}
+.disc .chev{color:var(--subtle);font-size:11px}
+.hist .r{grid-template-columns:150px 1fr auto}
+.ph .dl .r{grid-template-columns:24px 1fr;gap:2px 10px;padding:10px 16px}
+.ph .dl .r>:nth-child(3){grid-column:2}
+.ph .dl{margin:0 -16px}
+.ph .dl .r .who,.ph .dl .r .no{text-align:left}
+.ph .card{padding:16px}
+.mini{border:1px dashed var(--line-strong);border-radius:10px;padding:14px 16px;color:var(--faint);font-size:13px}
+.wdline{border-left:2px solid var(--line-strong);padding-left:12px;font-size:14px;line-height:20px;color:var(--muted)}
+
+.files{display:flex;flex-direction:column;margin:0 -16px}
+.files .r{display:grid;grid-template-columns:28px 1fr 70px 36px;gap:12px;padding:10px 16px;border-top:1px solid var(--line);align-items:center;font-size:13px}
+.files .r .n{font-family:"JetBrains Mono",monospace;color:var(--subtle)}
+.files .r .t{font-size:15px}
+.files .r .sz{font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--subtle);text-align:right}
+.ib{display:inline-flex;width:32px;height:32px;border-radius:6px;align-items:center;justify-content:center;box-shadow:inset 0 0 0 1px var(--line-strong);color:var(--muted);font-size:13px}
+.ib.dis{opacity:.45}
+.prog{height:4px;border-radius:2px;background:var(--surface-sunken);box-shadow:inset 0 0 0 1px var(--line);overflow:hidden}
+.prog i{display:block;height:100%;background:var(--primary)}
+.done{color:var(--success)}
+.zipl{font-family:"JetBrains Mono",monospace;font-size:13px;line-height:24px;border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:12px 16px}
+.zipl .in{padding-left:22px;color:var(--muted)}
+.zipl .note{color:var(--faint);font-family:"Hanken Grotesk",sans-serif;font-size:12px;margin-left:10px}
+.zrow{color:var(--muted)}
+.ztag{font-size:11px;color:var(--accent-text);margin-left:6px;font-family:"Hanken Grotesk",sans-serif}
+
+.frame.wide{width:1100px}
+.frame>.caption{position:relative;z-index:7}
+.hd{display:flex;justify-content:space-between;align-items:flex-end;gap:16px}
+.acts2{display:flex;gap:8px;align-items:center}
+.panes{display:grid;grid-template-columns:1fr 300px;gap:20px;align-items:start}
+.player{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.g-sheet{grid-template-columns:20px 28px 1fr 52px 120px 48px}
+.xline{font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center}
+.xline .ic{color:var(--subtle)}
+.drop{border:1px dashed var(--line-strong);background:var(--surface-sunken);border-radius:10px;padding:14px 16px;text-align:center;display:flex;flex-direction:column;gap:2px}
+.drop.slim{flex-direction:row;justify-content:center;gap:6px;padding:10px 16px}
+.xf{display:flex;flex-direction:column}
+.xf .r{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.xf .r .ic{color:var(--subtle);font-size:13px;margin-top:1px}
+.xf .r .b{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.xf .r .top{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.xf .r .nm{font-family:"JetBrains Mono",monospace;font-size:13px;display:flex;gap:8px;align-items:center;min-width:0}
+.xf .r .sub{font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--subtle)}
+.ann{position:absolute;font-size:11px;line-height:14px;color:var(--accent-text);background:var(--accent-surface);border:1px solid var(--accent-line);border-radius:6px;padding:4px 8px;z-index:9;max-width:220px}
+.frame.phone .panes{grid-template-columns:1fr}
+.sheetph{position:absolute;left:0;right:0;bottom:0;z-index:6;background:var(--surface-raised);border-top:1px solid var(--line-strong);border-radius:14px 14px 0 0;padding:20px 16px 24px;display:flex;flex-direction:column;gap:14px}
+</style></head><body>
+<script>
+const here = (html) => document.currentScript.insertAdjacentHTML("afterend", html);
+const FI = `<span class="ic">▢</span>`;
+const fileRow = (name, sub, action, extra = "") => `<div class="r">${FI}<div class="b"><div class="top"><span class="nm">${name}</span><span>${action}</span></div>${sub}${extra}</div></div>`;
+const done = (name, size, sha, tag = "") => fileRow(`${name}${tag}`, `<span class="sub">${size} · sha ${sha}</span>`, `<span class="link">Remove</span>`);
+const going = (name) => fileRow(name, `<div class="prog"><i style="width:38%"></i></div><span class="small" style="color:var(--muted)">Uploading… 690 MB of 1.8 GB (38%). About 4 min left</span>`, `<span class="link">Cancel</span>`);
+const hdr = `<div class="hdr"><span class="wm"><span class="bars"><i style="height:10px"></i><i class="a" style="height:16px"></i><i style="height:12px"></i></span>Mixdown</span><span>Profile &nbsp; <span class="mono">dev@example.test</span> &nbsp; Sign out</span></div>`;
+const head = (line, buttons) => `<div class="hd"><div><p class="back">← Projects</p><p class="title">Paper Lanterns</p><p class="small">The Hollow Pines · 3 tracks · 2 of 3 approved</p><p class="small">Client: J.M.</p>${line}</div><div class="acts2">${buttons}</div></div>`;
+const BTN_NEW = `<span class="btn"><span class="dotok"></span>Share</span><span class="btn primary">Release files</span><span class="btn">Add track</span><span class="btn" style="width:36px;padding:0">⋯</span>`;
+const BTN_DELIV = `<span class="btn"><span class="dotok"></span>Share</span><span class="btn"><span class="dotok"></span>Delivered</span><span class="btn primary">Add track</span><span class="btn" style="width:36px;padding:0">⋯</span>`;
+const LINE = (t) => `<p class="xline" style="margin-top:6px"><span class="ic">▢</span><span class="link" style="color:var(--muted)">${t}</span></p>`;
+const player = `<div class="player"><div class="row"><span><span class="mono" style="color:var(--accent-text)">v2</span> &nbsp;Low Tide mix 2</span><span class="btn sm">↓ Download</span></div><div class="well"></div><div class="tp"><span class="tb play">▶</span><span class="tc"><b>0:00</b> / 3:41</span></div><div class="composer">Comment at the playhead…</div></div>`;
+const sheet = (st) => `<div class="tbl"><div class="th g-sheet"><span></span><span>TRK</span><span>TITLE</span><span>VER</span><span>STATUS</span><span>CMTS</span></div>
+${[["01","Low Tide","v2",st[0]],["02","Glasshouse","v1",st[1]],["03","Coda","v3",st[2]]].map(([n,t,v,s],i)=>`<div class="tr g-sheet ${i?"":"sel"}"><span class="xs">⋮⋮</span><span class="n">${n}</span><span class="t">${t}</span><span class="n">${v}</span><span>${s}</span><span class="n">0</span></div>`).join("")}</div>`;
+const OK = (v) => `<span class="tag ok">Approved ${v}</span>`, REV = `<span class="tag">In review</span>`, DEL = (v) => `<span class="tag ok">Delivered ${v}</span>`;
+const comments = `<div class="card"><span class="heading">Comments</span><p class="small">No comments yet.</p></div>`;
+const page = (line, buttons, st, below = "") => `${hdr}${head(line, buttons)}<div class="tt"><span><span class="n">01</span>Low Tide</span><span class="of">Track 1 of 3</span></div><div class="panes"><div style="display:flex;flex-direction:column;gap:20px">${player}${sheet(st)}${below}</div>${comments}</div>`;
+const dialogBody = (rows, total, note) => `<div class="row" style="align-items:flex-start;flex-wrap:nowrap"><div style="display:flex;flex-direction:column;gap:2px"><span class="heading">Extra files</span><p class="small">Stems, artwork, PDFs or a DDP for Paper Lanterns. Clients see them only once you release.</p></div><span class="icon-btn">✕</span></div>
+<div class="row" style="flex-wrap:nowrap;align-items:baseline"><span style="font-size:13px;font-weight:500">${note}</span><span class="mono xs" style="white-space:nowrap">${total}</span></div>
+<div class="drop"><p class="small" style="color:var(--muted)">Drop files here, or <span class="link" style="color:var(--foreground)">choose files</span></p><p class="xs">Any type, up to 2 GB each. Clients download them as they are.</p></div>
+<div class="xf">${rows}</div>
+<div class="row" style="border-top:1px solid var(--line);padding-top:12px"><p class="xs">Uploads carry on if you close this.</p><span class="btn">Done</span></div>`;
+</script>
+
+<!-- A1 -->
+<div class="frame wide" data-shot="576-A-menu">
+  <div class="label"><span><b>#576 · A · Extra files… in the ⋯ menu, a dialog</b></span><span>studio · desktop · project page, nothing released yet</span></div>
+  <script>here(page(LINE("3 extra files ready for release · 2.4 GB"), BTN_NEW, [OK("v2"), OK("v1"), REV]))</script>
+  <div class="menu" style="right:32px;top:236px">
+    <div class="it">Edit details…</div><div class="it on">Extra files…</div><div class="it">Approval record</div><div class="it">Record client review…</div><div class="sep"></div><div class="it">Archive project…</div><div class="it danger">Delete project…</div>
+  </div>
+  <p class="caption"><b>Extra files…</b> joins the project's ⋯ menu, after Edit details, at any time: before any release, while one is out, between releases. It opens a dialog (the page-layout rule: a simple list is a dialog, not a page). Once the list has files, a line under <b>Client</b> says so and opens the same dialog. <b>Release files</b> keeps today's meaning (it opens the release form) and today's rule (amber once a track is approved).</p>
+</div>
+
+<div class="frame wide" data-shot="576-A-dialog">
+  <div class="label"><span><b>#576 · A · the dialog</b></span><span>studio · desktop · nothing released yet, one file going up</span></div>
+  <script>here(page(LINE("3 extra files ready for release · 2.4 GB"), BTN_NEW, [OK("v2"), OK("v1"), REV]))</script>
+  <div class="scrim"></div>
+  <div class="dialog" style="top:120px;width:600px">
+    <script>here(dialogBody(done("paper_lanterns_ddp.zip","640 MB","e9e9e9…e9e9") + done("credits_and_splits.pdf","176 KB","9c7af7…f686") + done("artwork_3000px.jpg","4.0 MB","41c7c1…44e9") + going("hollow_pines_stems.zip"), "2.4 GB of 20 GB · 1.1 GB to go", "They go out with the next release"))</script>
+  </div>
+  <p class="caption">The release form's Extra files section, as built in #358 (same list, caps, retry and app-wide queue), in a dialog. Closing it doesn't stop an upload: the queue carries on, and the project's upload indicator shows it as it does for mixes (#365). The release form keeps its section too, so files can still be added on release day.</p>
+</div>
+
+<div class="frame wide" data-shot="576-A-between">
+  <div class="label"><span><b>#576 · A · between releases</b></span><span>studio · desktop · delivered, one new file waiting</span></div>
+  <script>here(page(LINE("1 extra file waits for the next release · 1.8 GB"), BTN_DELIV, [DEL("v2"), DEL("v1"), DEL("v3")]))</script>
+  <div class="scrim"></div>
+  <div class="dialog" style="top:120px;width:600px">
+    <script>here(dialogBody(done("paper_lanterns_ddp.zip","640 MB","e9e9e9…e9e9",` <span class="tag ok">Released</span>`) + done("credits_and_splits.pdf","176 KB","9c7af7…f686",` <span class="tag ok">Released</span>`) + done("hollow_pines_stems.zip","1.8 GB","7b7b7b…7b7b",` <span class="tag acc">Next release</span>`), "2.4 GB of 20 GB", "Released files stay with the delivery; new ones go out when you release again"))</script>
+  </div>
+  <p class="caption">With a delivery out, files it lists say <b>Released</b>; files added since say <b>Next release</b>. Remove on a released file does what it does on the release form today (#358): leaves it out of the next release and keeps it for the delivery the client has. The page line counts only what waits: no line when everything is already released. Sending them is still <b>Delivered → Release again…</b>.</p>
+</div>
+
+<div class="frame phone" data-shot="576-A-phone" style="min-height:760px">
+  <div class="label"><span><b>#576 · A · phone</b></span><span>studio · dialog as a sheet</span></div>
+  <script>here(hdr + `<div><p class="back">← Projects</p><p class="title">Paper Lanterns</p><p class="small">The Hollow Pines · 3 tracks · 2 of 3 approved</p><p class="small">Client: J.M.</p>${LINE("3 extra files ready for release · 2.4 GB")}</div>`)</script>
+  <div class="scrim"></div>
+  <div class="sheetph">
+    <script>here(dialogBody(done("paper_lanterns_ddp.zip","640 MB","e9e9e9…e9e9") + done("credits_and_splits.pdf","176 KB","9c7af7…f686") + going("hollow_pines_stems.zip"), "2.4 GB of 20 GB", "They go out with the next release"))</script>
+  </div>
+</div>
+
+<!-- B -->
+<div class="frame wide" data-shot="576-B-card">
+  <div class="label"><span><b>#576 · B · an Extra files card on the project page</b></span><span>studio · desktop · under the track sheet</span></div>
+  <script>here(page("", BTN_NEW, [OK("v2"), OK("v1"), REV], `<div class="card">
+    <div class="row"><span style="font-weight:500">Extra files <span class="small">· for the next release</span></span><span class="mono xs">2.4 GB of 20 GB · 1.1 GB to go</span></div>
+    <div class="drop slim"><p class="small" style="color:var(--muted)">Drop stems, artwork, PDFs or a DDP here, or <span class="link" style="color:var(--foreground)">choose files</span> · up to 2 GB each</p></div>
+    <div class="xf">${done("paper_lanterns_ddp.zip","640 MB","e9e9e9…e9e9") + done("credits_and_splits.pdf","176 KB","9c7af7…f686") + going("hollow_pines_stems.zip")}</div>
+  </div>`))</script>
+  <p class="caption">Always on the page, under the track sheet (a single: under the player). With no files it shrinks to the heading and the slim drop line. Dropping a non-audio file anywhere on the page could land here instead of being refused. Costs: a third block on the page #398 made calmer, on every visit, for something done once or twice a project.</p>
+</div>
+
+<div class="frame phone" data-shot="576-B-phone">
+  <div class="label"><span><b>#576 · B · phone</b></span><span>studio · after the track list</span></div>
+  <div class="card">
+    <div style="display:flex;flex-direction:column;gap:2px"><span style="font-weight:500">Extra files <span class="small">· for the next release</span></span><span class="mono xs">2.4 GB of 20 GB</span></div>
+    <div class="drop slim"><p class="small" style="color:var(--muted)"><span class="link" style="color:var(--foreground)">Choose files</span> · up to 2 GB each</p></div>
+    <script>here(`<div class="xf">${done("paper_lanterns_ddp.zip","640 MB","e9e9e9…e9e9") + done("credits_and_splits.pdf","176 KB","9c7af7…f686")}</div>`)</script>
+  </div>
+</div>
+
+<script>
+const theme = new URLSearchParams(location.search).get("theme") || "dark";
+document.querySelectorAll(".frame").forEach((f) => f.classList.add("t-" + theme));
+</script>
+</body></html>

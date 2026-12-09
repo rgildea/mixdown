@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { clientPage, engineerShares } from "./share";
+import { clientPage, engineerShares, wav } from "./share";
 import { adminSql } from "./tamper";
 
 // Extra files in a delivery (#358, ADR 0025, mockup B approved in PR #545): uploaded from the release page, listed with
@@ -76,4 +76,54 @@ test("extra files upload on the release page, go out with the tracks, and downlo
   await expect(files(client)).toContainText("1 track and 1 extra file");
   await expect(files(client)).not.toContainText(PDF.name);
   await ctx.close();
+});
+
+test("extra files go up from the project before any release, and say what waits for the next one (#576)", async ({ page }) => {
+  test.slow(); // uploads and a release
+  const { projectUrl, projectId } = await engineerShares(page, `Extras early ${Date.now()}`);
+  await page.goto(projectUrl);
+  await expect(page.getByTestId("extra-files-line")).toHaveCount(0);
+  const dialog = page.getByRole("dialog", { name: "Extra files" });
+  await page.getByRole("button", { name: "Project actions" }).click();
+  await page.getByRole("menuitem", { name: "Extra files…" }).click();
+  await expect(dialog).toContainText("They go out with the next release");
+  await extras(page).getByLabel("choose files").setInputFiles([PDF, ART]);
+  const rows = extras(page).getByTestId("extra-file");
+  await expect(rows.filter({ hasText: PDF.name })).toContainText(`sha ${sha(PDF.buffer).slice(0, 4)}`, { timeout: 30_000 });
+  await expect(rows.filter({ hasText: ART.name })).toContainText("9 KB");
+  // Before any release, no Released / Next release tags.
+  await expect(extras(page)).not.toContainText("Released");
+
+  // A stem dropped on the dialog lands in the list, not also as a new track: the page's own drop turns an audio file
+  // into a track (#329), so this fails if the dialog let the drop through.
+  const tracksBefore = adminSql(`select count(*) from public.tracks where project_id = '${projectId}'`);
+  const stem = wav(0.1);
+  await dialog.evaluate((el, f) => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array(f.bytes)], f.name, { type: "audio/wav" }));
+    for (const type of ["dragenter", "dragover", "drop"]) el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }));
+  }, { name: "stem_vox.wav", bytes: [...stem] });
+  await expect(rows.filter({ hasText: "stem_vox.wav" })).toContainText(`sha ${sha(stem).slice(0, 4)}`, { timeout: 30_000 });
+  expect(adminSql(`select count(*) from public.tracks where project_id = '${projectId}'`)).toBe(tracksBefore);
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByTestId("extra-files-line")).toHaveText("3 extra files ready for release · 30 KB");
+
+  // The release form shows the same list; releasing sends them.
+  await page.goto(`${projectUrl}/delivery`);
+  await expect(extras(page).getByTestId("extra-file")).toHaveCount(3);
+  await page.getByRole("radio", { name: /Free download/ }).check();
+  await page.getByRole("button", { name: /^Release (files|to )/ }).click();
+  await expect(page.getByTestId("delivered-extra")).toHaveCount(3);
+
+  // Back on the project nothing waits; a file added now waits for the next release, and the dialog says which is which.
+  await page.goto(projectUrl);
+  await expect(page.getByTestId("extra-files-line")).toHaveCount(0);
+  await page.getByRole("button", { name: "Project actions" }).click();
+  await page.getByRole("menuitem", { name: "Extra files…" }).click();
+  const STEMS = { name: "stems.zip", mimeType: "application/zip", buffer: Buffer.from("PK" + "s".repeat(3000)) };
+  await extras(page).getByLabel("choose files").setInputFiles([STEMS]);
+  await expect(rows.filter({ hasText: STEMS.name })).toContainText("Next release", { timeout: 30_000 });
+  await expect(rows.filter({ hasText: PDF.name })).toContainText("Released");
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByTestId("extra-files-line")).toHaveText("1 extra file waits for the next release · 3 KB");
 });

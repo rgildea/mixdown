@@ -6,10 +6,12 @@ import { EditDetailsDialog, type EditDetailsHandle } from "./edit-details";
 import { RecordReviewDialog, type RecordReviewHandle, type RecordTrack } from "./record-review";
 import { ArchiveProjectDialog, type ArchiveProjectHandle } from "./archive-project";
 import { DeleteProjectDialog, type DeleteProjectHandle } from "./delete-project";
+import { useOpenExtraFiles } from "./extra-files-dialog";
 
 /**
  * The project page's ⋯ menu for its rare actions (#462, change #1 of the design audit #398), beside Add track: Edit
- * details…, Approval record (once the project has a review), Record client review… (once a track has a mix), then
+ * details…, Extra files… (#576: the dialog lives in ExtraFilesProvider, which the page's waiting line opens too),
+ * Approval record (once the project has a review), Record client review… (once a track has a mix), then
  * after a divider Archive project… (until archived; Unarchive is on the banner) and Delete project… in danger text.
  * Each opens the dialog it opened before the menu; the dialogs live here, outside the menu's list.
  */
@@ -40,9 +42,11 @@ export function ProjectMenu({
   const archiveRef = useRef<ArchiveProjectHandle>(null);
   const deleteRef = useRef<DeleteProjectHandle>(null);
   const canRecord = record.tracks.length > 0;
+  const openExtraFiles = useOpenExtraFiles();
 
   const items: MenuItem[] = [
     { label: "Edit details…", onSelect: () => editRef.current?.open() },
+    { label: "Extra files…", onSelect: openExtraFiles },
     ...(recordHref ? [{ label: "Approval record", href: recordHref }] : []),
     ...(canRecord
       ? [{ label: "Record client review…", hint: "A review the client sent by email or call", onSelect: () => recordRef.current?.open() }]
