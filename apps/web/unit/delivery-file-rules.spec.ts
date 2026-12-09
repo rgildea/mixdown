@@ -11,6 +11,7 @@ import {
   MAX_DELIVERY_FILES_BYTES,
   replacedBytes,
   timeLeft,
+  waitingFilesLine,
 } from "../src/lib/delivery-file-rules";
 
 const GB = 1024 ** 3;
@@ -140,4 +141,27 @@ test("extraFileRows: the order the files were added, while they go up and after 
   expect(ids(extraFileRows([f("artwork.png")], [up("artwork.png")], added.slice(0, 1), going))).toEqual(["upload:artwork.png"]);
   // An upload the list wasn't told of still shows, at the end.
   expect(ids(extraFileRows([], [up("x.wav")], [], going))).toEqual(["upload:x.wav"]);
+});
+
+test.describe("waitingFilesLine (#576): extra files the active delivery doesn't carry", () => {
+  const MB = 1024 * 1024;
+  test("nothing in the list, or everything already released: no line", () => {
+    expect(waitingFilesLine([], false)).toBeNull();
+    expect(waitingFilesLine([], true)).toBeNull();
+    expect(waitingFilesLine([{ size: MB, released: true }], true)).toBeNull();
+  });
+  test("before any release the whole list is ready for release, summed", () => {
+    expect(waitingFilesLine([{ size: 2 * GB, released: false }, { size: 400 * MB, released: false }], false)).toBe(
+      "2 extra files ready for release · 2.4 GB",
+    );
+    expect(waitingFilesLine([{ size: 176 * 1024, released: false }], false)).toBe("1 extra file ready for release · 176 KB");
+  });
+  test("with a delivery out, only the files added since count, and wait for the next release", () => {
+    const files = [
+      { size: 640 * MB, released: true },
+      { size: Math.round(1.8 * GB), released: false },
+    ];
+    expect(waitingFilesLine(files, true)).toBe("1 extra file waits for the next release · 1.8 GB");
+    expect(waitingFilesLine([...files, { size: 4 * MB, released: false }], true)).toBe("2 extra files wait for the next release · 1.8 GB");
+  });
 });

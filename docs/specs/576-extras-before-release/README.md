@@ -5,7 +5,8 @@ any release and between releases, without opening the release form. `mock.html` 
 (`?theme=dark|light`); each PNG is one frame, `<frame>-<theme>.png`. Names follow #541's walk-through (Paper Lanterns,
 J.M.). It's the same list the release form shows (#358's `delivery_files`): same caps (2 GB a file, 20 GB a list),
 automatic retry (#21) and app-wide upload queue (#365). No migration in either option.
-Status: **waiting for RG's pick.**
+Status: **RG picked A (2026-12-09 02:03 UTC); the six calls stand as drawn unless he says otherwise.** Build shots:
+Library `576-extras-before-release/build/`.
 
 ## The pick: where the list lives on the project
 - **A, Extra files… in the ⋯ menu, a dialog (recommended)** (`576-A-menu`, `576-A-dialog`, `576-A-between`,
