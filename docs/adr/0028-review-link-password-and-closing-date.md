@@ -1,0 +1,161 @@
+# 0028. A review link can have a password and a closing date, both checked by the database
+
+- Status: Proposed
+- Date: 2026-12-09
+- Decided by: (Ryan, pending; drafted by AI)
+- Story: #606 (this ADR), built in #608 (closing date) and #428 (password). Refs #605, #538, #23.
+- Amends (when accepted, each in the story that builds it): ADR 0005 (points 1 to 3: what a member may set on a link,
+  and what redeeming checks), ADR 0014 points 10 and 12 (unchanged rules, restated for a closed link).
+
+## Value and cost, first
+**What it buys:** a studio sharing unreleased music can (1) stop a link working after a date it picks, without
+revoking it, and (2) make a forwarded or leaked link useless to anyone who wasn't also told the password. Both are
+wanted before the private beta (#145, RG 2026-12-03); three competitors offer passwords, two only on paid plans
+(gap 3 in `docs/research/2026-12-feature-gap-comparison.md`).
+
+What a password does **not** buy: protection from guessing the link. The token is already 192 random bits; nobody
+guesses it. A password protects only against the link travelling further than the studio meant (a forwarded email,
+a screenshot, a pasted Slack message). This ADR says so on purpose, so the build doesn't oversell it in the UI.
+
+**What it costs (every recurring cost):**
+- **Supabase:** two small private tables, a few functions, `pgcrypto` (already installed: `extensions.digest` is in
+  use). On the Pro plan Mixdown already pays for: **$0 more**.
+- **Vercel, R2, email:** no new route, storage or email. **$0**.
+- **No new service, add-on or key.**
+
+**What it costs the guarantees we have:** none weakened. One stays exactly as it is: an expired link already counts as
+"not live" in every check (`has_project_grant`, the email queues, `share_link_active`); this ADR only lets the studio
+set the date.
+
+## Context
+- `share_links.expires_at` exists since #43 and is already checked live everywhere a link must be "live" (not revoked,
+  not expired): `redeem_share_link`, `has_project_grant` (so every RLS read a client makes), `can_comment_on_track`,
+  `review_link_settings`, `share_link_active`, the version and files email queues and `email_claim_batch`
+  (about a dozen places, `docs/database.md`). Nothing sets it: members have no update grant on the column.
+- A client's access is a `project_access` grant made once by `redeem_share_link`, then checked live (ADR 0005). The
+  grant is what "remembers" a client: the same browser comes back straight in; a new device is a new anonymous user
+  and redeems again. Revoke (#380) ends every grant through the link, for good.
+- The client emails (#262 new version, #456 files ready) link to `/s/{token}`; a session that already holds a grant
+  lands straight on the project (`share_link_granted_project`, #583), any other session sees the landing.
+- Anonymous users cost nothing to make: Supabase limits anonymous sign-ins per IP (default 30 an hour), and #23
+  (captcha) is still `later`. So **a limit per user does nothing against guessing**: a script makes a new user per
+  guess. A guess limit has to be per link.
+- Rules that must hold against the raw API live in Postgres (ADR 0023). Members can update `share_links` through the
+  API, and insert is table-wide for members.
+
+## Decision
+**The closing date is `share_links.expires_at`, set by the studio, and when it passes the link closes for everyone,
+like a revoke the studio can undo by moving the date. The password is checked by `redeem_share_link` against a bcrypt
+hash only the database can read; it decides who gets a grant, not who keeps one. Wrong guesses are capped per link in
+the database.**
+
+### Closing date (#608)
+1. **Members set, change and clear `expires_at`** on a link that isn't revoked (column grant added to the existing
+   "members can change their projects' active links" policy). An expired link is still the project's one active link,
+   so the studio can reopen it by moving the date or clearing it; revoke stays final.
+2. **A new date must be in the future** (a `before insert or update` guard on `share_links`, 22023), so the raw API
+   can't use it as a backdated revoke or set a date at insert. Clearing it is always allowed. No upper limit.
+3. **Stored as a moment** (`timestamptz`). The studio picks a day; the app stores the end of that day in the studio's
+   own time zone (as the browser reports it) and shows it to the client in theirs. The exact picker is #538's.
+4. **When it passes, the link closes for everyone**: new opens and clients who already opened it, exactly as the
+   checks above already do (Q1). The client sees a "This link closed on {date}" page, not the revoke one:
+   `share_link_active` becomes `share_link_state(token)` returning `live`, `password`, `closed` or null (unknown and
+   revoked stay alike, so the landing never confirms a token existed). A client on the review page when it closes gets
+   the same page on their next request. Audio URLs already signed play for up to an hour, as after a revoke.
+5. **Released files close with it** (Q2): `client_delivery` and `download_delivery_item` already require a live grant.
+   The Share dialog warns when the date falls while a delivery is out; moving the date reopens the files.
+6. **Emails** (ADR 0014 points 10 and 12, unchanged): nothing is sent to a client while their link is closed (the
+   queues already drop rows of a non-live link); their address is kept, so reopening resumes them. No "link closing
+   soon" email (a later idea, not this ADR).
+7. **Clients see the date** before it passes: `review_link_settings` also returns `expires_at`, so the review page can
+   say "Open until {date}" (wording is #538's).
+
+### Password (#428)
+8. **Stored as a bcrypt hash** (`extensions.crypt(p, extensions.gen_salt('bf', 10))`) in
+   `private.share_link_passwords (share_link_id primary key references share_links on delete cascade, hash, set_at)`,
+   with no grants (Q4). Members read only whether a link has one: `share_links.password_set_at` (set by the function,
+   no member update grant). The studio can't read a password back; if they forget it they set a new one, which is
+   harmless under point 10.
+9. **Set, changed or cleared only through `set_link_password(p_link_id, p_password)`** (definer, `authenticated`): a
+   member of the link's project, on a link that isn't revoked; `null` or empty clears it. Rules: 6 to 64 characters,
+   at most 72 bytes (bcrypt reads no further), no whitespace at either end, case-sensitive (22023). Also offered when
+   the link is created, so a link can be password-protected before anyone has the URL.
+10. **A password decides who gets a grant, not who keeps one** (Q3). Clients who opened the link before a password was
+    set, or before it changed, stay in; nothing in the dozen live checks changes. To cut people off, the studio
+    revokes and makes a new link (with a password), as today. A client who already holds a grant never sees the
+    prompt on that browser, including from an email link; a new device or browser asks once.
+11. **Redeeming checks it:** `redeem_share_link(link_token, link_password default null)` replaces the one-argument
+    function, which is **dropped** in the same migration (left in place it would let anyone skip the password).
+    For a link with a password and a caller who isn't a studio member, a missing or wrong password creates no grant.
+    It **returns a status instead of raising** (`{project_id}`, or `{refused: 'password' | 'wait', retry_after}`), so
+    the logged wrong guess commits. Studio members opening their own link are never asked (they get no grant).
+    `share_link_state` returns `password` so the landing shows the field beside Listen before redeeming. The anonymous
+    sign-in still happens in the browser on the click (ADR 0005 point 2); the password goes with that same click.
+12. **Wrong guesses are capped per link, in the database:** each wrong guess is a row in
+    `private.share_link_guesses (share_link_id, at)` (no grants). After **10 wrong guesses in 15 minutes** the link
+    refuses every password try (right or wrong) until the oldest of them is 15 minutes old (`wait`, with the time
+    left), under an advisory lock per link so guesses sent at once can't all slip through (as
+    `download_delivery_item` does). Rows older than a day are deleted on insert. A right answer doesn't clear the
+    count. At 10 per 15 minutes a guesser gets under 1,000 tries a day: years for a random 6-character password,
+    minutes for a dictionary word, which the studio's field hint should say plainly.
+13. **The password never travels in an email or a URL**, and never appears in logs: the Server Action passes it to the
+    function and drops it.
+
+### What the studio sees
+14. The Share button's "shared" state (#542, green dot) means **the link is live**; a closed link shows the button as
+    not shared, and the Share dialog says "Closed on {date}" with the date to change. A password changes nothing on
+    the button; the dialog shows "Password on" with Change and Remove. Layout and wording are #538's mockups.
+
+## Alternatives considered
+- **Closing date ends only new opens (Q1 option B):** clients already in keep listening after the date. It needs a
+  second meaning of "live" (live for redeeming, live for reading) in the dozen checks, and it makes the date weak: the
+  people most likely to pass audio around are already in. Rejected for cost and value.
+- **Released files stay downloadable after the date (Q2 option B):** kinder to a client who paid and came back late,
+  but it needs a "files-only" grant state checked separately by `client_delivery`, `download_delivery_item` and
+  `version_audio`. The studio can reopen by moving the date. Could come later if beta studios ask.
+- **A password change locks out everyone until they type the new one (Q3 option B):** closes the "password leaked,
+  someone already got in" case without a new link. It needs a per-grant password stamp checked in every live check
+  (`has_project_grant`, both email queues, `email_claim_batch`, the review functions), most likely folded into one new
+  helper first. Revoke plus a new link already does this today, at the cost of clients re-entering their email
+  opt-in. Not worth the change before the beta.
+- **Password stored in plain text, readable by members (Q4 option B)**, like the token (ADR 0005, RG 2026-11-20:
+  engineers re-copy links). Lets the studio look a forgotten password up. Rejected because people reuse passwords,
+  and under point 10 setting a new one costs nothing.
+- **A guess limit per user or per IP:** a script makes a new anonymous user per guess, and the database never sees an
+  IP. Per link is the only limit that holds; Supabase's per-IP limit on anonymous sign-ins still slows a single
+  machine, and #23 (captcha) can add more before the public beta.
+- **Checking the password in the Server Action:** the action is a public endpoint and the raw API reaches
+  `redeem_share_link` directly (ADR 0023). The check must be inside the function that makes the grant.
+- **Supabase Auth for clients with the password as their credential:** means client accounts, out of scope (#434).
+
+## Consequences
+- **Easier:** the closing date is mostly UI: the database already treats an expired link as closed everywhere.
+- **Harder:** the landing needs a third state (password) and a fourth page (closed); `redeem_share_link` changes
+  signature, so the Server Action and the E2E tamper helpers that call it change with it.
+- **Someone holding the token can lock the link's password prompt for 15 minutes at a time** by guessing wrong.
+  Clients already in are unaffected (point 10); a new client waits, or the studio revokes and makes a new link.
+  Accepted: the token holder is already the person the password is keeping out.
+- **Tests:** pgTAP for the date guard (past refused, clear allowed, revoked refused), redeem with and without the
+  password, the old signature gone, the guess cap (including that the 11th try is refused even when right, and that
+  guesses commit), and that a member can't read `private.share_link_passwords`. One E2E tamper test each against the
+  raw API: a past date set through PostgREST, and a redeem without the password.
+- **Docs:** `docs/database.md` rows for the guard, `set_link_password`, `share_link_state` and the new
+  `redeem_share_link`; "Where does this rule live?" gains the two rules; `database_rules.test.sql` lists the new
+  trigger and functions.
+- The password is a speed bump, not encryption: once in, the audio is signed URLs like any other client's.
+
+## Questions for Ryan (recommendations in bold)
+| # | Question | Options |
+|---|---|---|
+| Q1 | Does the closing date end access for clients who already opened the link? | **A: yes, everyone (as revoke; already how the checks work)** · B: only new opens |
+| Q2 | After the date, can a client still download released files? | **A: no, everything closes; moving the date reopens** · B: files stay downloadable |
+| Q3 | Setting or changing a password: does it lock out clients already in? | **A: no, it gates new opens; Revoke cuts people off** · B: yes, they retype it |
+| Q4 | Can the studio read the password back later? | **A: no, a hash; set a new one if forgotten** · B: yes, stored readable like the token |
+
+Smaller defaults, accepted unless Ryan says otherwise: 6 to 64 characters; 10 wrong guesses per 15 minutes per link;
+the date closes at the end of the chosen day in the studio's time zone; no "closing soon" email.
+
+## Changelog
+| Date | Change | Why |
+|---|---|---|
+| 2026-12-09 | Drafted by AI as *Proposed*, with Q1 to Q4 for Ryan. | #606, first story of Sprint 14 (epic #605). |
