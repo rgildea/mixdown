@@ -113,7 +113,7 @@ test("extra files go up from the project before any release, and say what waits 
   await expect(extras(page).getByTestId("extra-file")).toHaveCount(3);
   await page.getByRole("radio", { name: /Free download/ }).check();
   await page.getByRole("button", { name: /^Release (files|to )/ }).click();
-  await expect(page.getByTestId("delivered-extra")).toHaveCount(3);
+  await expect(page.getByRole("region", { name: "Released" }).locator('[data-testid="download-file"][data-kind="file"]')).toHaveCount(3);
 
   // Back on the project nothing waits; a file added now waits for the next release, and the dialog says which is which.
   await page.goto(projectUrl);
