@@ -34,6 +34,8 @@ Spikes are real work and get counted (`type:spike`); before Sprint 10 they hid u
   measuring, and spike #556 found the job takes 6.5 s of CPU.)
 - **Agents:** a rule a later story will change lives in one helper from the start, not in a comment per function
   (#94 re-did five "#94 adds or paid" comments).
+- **Agents:** answer the question Ryan asked. A "why" gets the reason, not mockups or options; offer options only
+  when he asks for them. (#601: Ryan asked why the Delivery page had two lists, and got mockups.)
 - **Ryan:** challenge the recommendations; Ryan's challenges to #357 changed ADR 0025 in several places.
 
 ## 3. Decide what it looks like before building it

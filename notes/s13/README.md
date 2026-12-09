@@ -15,7 +15,7 @@
   at kickoff and RG found it in review (#598; rule: the kickoff names inherited technical choices, `docs/plan.md`);
   the delivered files were listed twice on both pages (#601, #603; rule: a new list or card checks the page first,
   `docs/how-we-work.md` habit 3); PR #591 marked ready seconds after a push, so no CI ran (rule in AGENTS.md); #601
-  answered RG's "why" with mockups (below). Heavy items: 10 `ryan:design` labels, the most yet, against "three heavy
+  answered RG's "why" with mockups (rule: answer the question asked, `docs/how-we-work.md` habit 2). Heavy items: 10 `ryan:design` labels, the most yet, against "three heavy
   items" planned; it held because the designs came one at a time inside two days.
 - **Triage:** labels fixed for the throughput row: `unplanned` on #583, #584, #585, #597, #601, #603;
   `radius:migration` on #384, #456, #583, #585, #593; #593 into the Sprint 13 milestone; `needs-design` off the

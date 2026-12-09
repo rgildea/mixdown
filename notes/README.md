@@ -83,7 +83,7 @@ Grouped by kind across Weeks 1 to Sprint 13. Each rule now lives in `AGENTS.md` 
 - **A lock without its unlock.** Require payment shipped with nothing to mark a delivery paid (#94). Rule: the kickoff
   walks each new state end to end (`docs/plan.md`).
 - **Answering a question with options.** RG asked why the Delivery page had two lists; Claude went straight to
-  mockups (#601). Rule: answer the question asked; offer options only when asked.
+  mockups (#601). Rule: answer the question asked; offer options only when asked (`docs/how-we-work.md` habit 2).
 - **Inherited choices left unsaid.** #384 built its zip in the browser as ADR 0025 decided, and RG expected a server
   zip (#598). Rule: the kickoff names each inherited technical choice in one line (`docs/plan.md`).
 - **Caught by a second reader, not the author.** The review bot was blind at first and its "No issues found" meant
