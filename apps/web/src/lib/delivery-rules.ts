@@ -136,22 +136,22 @@ export function newerThanDelivered(item: DeliveredItem, newest: { version_number
   return newest && newest.version_number > item.versionNumber ? newest.version_number : null;
 }
 
+/** What Upload vN asks first on an approved track (#585): the approved version, and who approved it. */
+export type RenderAsk = { versionId: string; version: number; by: string };
+
 /**
- * Whether to ask "Deliver vN instead of approved vM?" under a track (#103, mockup): its current version is the newest,
- * isn't approved, isn't marked, has no review yet, and an older version is approved. Null, or the two numbers.
+ * Whether Upload vN asks before it uploads "the file to deliver instead of vM, or a new mix for review?" (#585, flow
+ * review #541 finding 1): when the track's current version is the approved one. A new mix of a track already back in
+ * review, or never approved, just uploads. From the track's project_review_status row; null when it doesn't ask.
  */
-export function renderQuestion(
-  versions: readonly (DeliveryVersion & { reviewed: boolean })[],
-  currentId: string | null,
-  approvedVersion: number | null,
-): { versionId: string; forVersionId: string; version: number; forVersion: number } | null {
-  const current = versions.find((v) => v.id === currentId);
-  const approved = byNumber(versions, approvedVersion);
-  if (!current || !approved || current.id === approved.id) return null;
-  if (current.delivers_for_version_id !== null || current.reviewed) return null;
-  if (versions.some((v) => v.version_number > current.version_number)) return null;
-  if (approved.version_number > current.version_number) return null;
-  return { versionId: current.id, forVersionId: approved.id, version: current.version_number, forVersion: approved.version_number };
+export function renderAsk(
+  row:
+    | { current_version_id: string | null; current_version_number: number | null; approved_version_number: number | null; approved_by: string | null }
+    | undefined,
+): RenderAsk | null {
+  if (!row?.current_version_id || row.current_version_number === null || !row.approved_by) return null;
+  if (row.approved_version_number !== row.current_version_number) return null;
+  return { versionId: row.current_version_id, version: row.current_version_number, by: row.approved_by };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

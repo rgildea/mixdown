@@ -98,7 +98,8 @@ export const isBusy = (phase: UploadPhase) =>
   phase.name === "uploading" ||
   phase.name === "finishing";
 
-export type VersionUploader = { upload: (trackId: string, f: File) => Promise<boolean>; abort: () => void };
+/** `deliversFor` (#585): the approved version this file is to be delivered instead of, asked before the upload. */
+export type VersionUploader = { upload: (trackId: string, f: File, deliversFor?: string) => Promise<boolean>; abort: () => void };
 
 /**
  * One upload slot's logic, without React state: `setPhase` reports progress, `alive` says whether its owner is still
@@ -147,7 +148,7 @@ export function createVersionUploader({
     return false;
   };
 
-  async function upload(trackId: string, f: File): Promise<boolean> {
+  async function upload(trackId: string, f: File, deliversFor?: string): Promise<boolean> {
     aborted = false;
     // Room in the studio, before any hashing (ADR 0027 point 7). A retry of a file that reached storage needs none.
     if (!(putDone && putDone.file === f && putDone.trackId === trackId)) {
@@ -307,6 +308,7 @@ export function createVersionUploader({
         waveform: waveform ?? undefined,
         fileInfo: { ...header, bitRateKbps: averageKbps(audioBytes, waveform?.durationMs) },
         sha256,
+        ...(deliversFor ? { deliversFor } : {}),
         ...(made && copyKey
           ? {
               playback: {
