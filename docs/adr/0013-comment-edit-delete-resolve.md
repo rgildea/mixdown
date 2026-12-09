@@ -3,8 +3,8 @@
 - Status: Accepted
 - Date: 2026-11-23
 - Decided by: Ryan, 2026-11-23 (in the project chat; drafted by AI for #119)
-- Amendment Proposed 2026-12-09: range comments (#607, for #139), in "Range comments" below. Drafted by AI; the
-  questions Q1 to Q3 there are Ryan's to decide.
+- Amended 2026-12-09: range comments (#607, for #139), in "Range comments" below. Decided by Ryan 2026-12-09
+  (Q1 A, Q2 A, Q3 A; drafted by AI).
 
 ## Context
 Comments (ADR 0005, #46) are insert-only today: `authenticated` holds an `insert` grant on five columns and no
@@ -77,7 +77,7 @@ succeed and the others get 42501 with the row unchanged; direct `update` and `de
 everyone; `edit_comment` can't change any column but `body` and `edited_at`; `resolved_by` is the caller. Each test
 is checked to FAIL when its rule is loosened (e.g. dropping the `can_access_song` part lets a revoked client edit).
 
-## Range comments (#139): Proposed 2026-12-09
+## Range comments (#139): Accepted 2026-12-09
 A comment can pin to a stretch of the mix ("0:42–0:58, vocals too loud in the whole chorus"), not only to one point
 or to the whole mix.
 
@@ -132,7 +132,7 @@ database check that a comment's time is inside its version, which point comments
 keyboard way to set one (set start, set end, per #46's rules), and what clicking it does beyond playing from the
 start (#539, Client review flow).
 
-### Questions for Ryan
+### Questions Ryan decided (2026-12-09: A for all three)
 - **Q1. Shortest range.** A: **1 s (recommended)**: timecodes show whole seconds (`formatTimecode`), so anything
   shorter could read `0:42–0:42`; a 1 s stretch is also about the shortest a listener means on purpose. B: 500 ms
   (#139's example), with tenths of a second shown on short ranges only.
@@ -189,3 +189,4 @@ simple stacking.
 | 2026-12-01 | Comments off (#230): while a share link's `clients_can_comment` is false, its clients can't add, edit, delete, resolve or reopen comments (`can_comment_on_song` in the insert policy, `edit_comment` and `may_moderate_comment`); earlier comments stay readable. Studio members are unaffected. | RG decided earlier comments stay visible and read only (#230, 2026-12-01). |
 | 2026-12-03 | The changes go through Server Actions that refresh the page (`changeComment`, `deleteComment`) instead of Route Handlers. | ADR 0022 reversed #72; #394, PR #407. |
 | 2026-12-09 | Range comments section added (Proposed): `end_ms`, 1 s minimum, a trigger keeping times inside the version, ranges fixed once posted, emails show the range. Q1 to Q3 open for Ryan. | #607 for #139 (Sprint 14, epic #605), PR #613. |
+| 2026-12-09 | Range comments Accepted: Q1 A (1 s minimum), Q2 A (the database refuses times past the version's end, points included), Q3 A (a range is fixed once posted). | Ryan, "A for all" in the project thread; PR #613. |
