@@ -106,6 +106,8 @@ test("the record lists every review, withdrawn approvals kept, for the studio an
   // The menu focuses its first item once it opens; wait for that before moving, or it takes focus back.
   await expect(page.getByRole("menuitem", { name: "Edit details…" })).toBeFocused();
   await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("menuitem", { name: "Extra files…" })).toBeFocused(); // #576
+  await page.keyboard.press("ArrowDown");
   await expect(page.getByRole("menuitem", { name: "Approval record" })).toBeFocused();
   await page.keyboard.press(" ");
   await expect(page).toHaveURL(`/projects/${projectId}/record`);
