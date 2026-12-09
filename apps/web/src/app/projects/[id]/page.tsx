@@ -33,6 +33,9 @@ import { PreviewNotice, PreviewRefresh } from "./preview-notice";
 import { isPreviewState, refreshEveryMs, type PreviewState } from "@/lib/audio-job-rules";
 import { ChangeRequests } from "@/components/change-requests";
 import { DropNotices, NewTracksSlot, ProjectDrop } from "./project-drop";
+import { ExtraFilesLine, ExtraFilesProvider } from "./extra-files-dialog";
+import type { ListedFile } from "./delivery/extra-files";
+import { waitingFilesLine } from "@/lib/delivery-file-rules";
 import { CommentCountProvider, CommentsLink } from "@/components/comments-link";
 
 // A project and its tracks (#199), reworked around one player (#246, mockup A): the selected track's player, the track
@@ -101,7 +104,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   // And the comments on each track's current version (#292): open ones are the studio's fix list; the viewer's own are
   // what a recorded Request changes can point to.
   const currentIds = tracks.flatMap((t) => (t.current_version_id ? [t.current_version_id] : []));
-  const [statusRows, submitted, counts, delivered] = await Promise.all([
+  const [statusRows, submitted, counts, delivered, extraFiles] = await Promise.all([
     getReviewStatus(project.id),
     supabase
       .from("review_submissions")
@@ -114,17 +117,39 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     // The active delivery (#103): what each track delivered, for its status and the header's ● Delivered.
     supabase
       .from("deliveries")
-      .select("id, payment, paid_at, delivery_items (track_id, version_number, approved_version_number)")
+      .select("id, payment, paid_at, delivery_items (track_id, version_number, approved_version_number, delivery_file_id)")
       .eq("project_id", project.id)
       .is("withdrawn_at", null)
       .is("replaced_by", null)
       .maybeSingle(),
+    // The project's extra delivery files (#358), for the Extra files dialog and the line saying what waits (#576).
+    supabase
+      .from("delivery_files")
+      .select("id, file_name, size_bytes, sha256")
+      .eq("project_id", project.id)
+      .is("removed_at", null)
+      .order("created_at")
+      .order("file_name"),
   ]);
+  if (extraFiles.error) throw extraFiles.error;
   if (submitted.error) throw submitted.error;
   if (delivered.error) throw delivered.error;
   const delivery = delivered.data;
   // A Require payment delivery not yet marked paid (#94): the header says so until the studio marks it.
   const awaitingPayment = delivery?.payment === "required" && delivery.paid_at === null;
+  // Each extra file, and whether the active delivery carries it (#576): with a delivery out, the dialog tags it.
+  const releasedFileIds = new Set((delivery?.delivery_items ?? []).flatMap((i) => (i.delivery_file_id ? [i.delivery_file_id] : [])));
+  const extras: ListedFile[] = extraFiles.data.map((f) => ({
+    id: f.id,
+    name: f.file_name,
+    size: f.size_bytes,
+    sha256: f.sha256,
+    ...(delivery ? { released: releasedFileIds.has(f.id) } : {}),
+  }));
+  const extrasLine = waitingFilesLine(
+    extras.map((f) => ({ size: f.size, released: f.released ?? false })),
+    delivery !== null,
+  );
   const deliveredOf = new Map(
     (delivery?.delivery_items ?? []).flatMap((i) =>
       // Version items only: an extra file (#358) names no track.
@@ -321,6 +346,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             {/* Keyed by the track count: deleting a track from its ⋯ menu re-renders this page, and the alert reads on mount. */}
             <DeletedAlert key={tracks.length} />
             {/* PageHeader's layout, written out: the client line carries a Studio only tag. */}
+            <ExtraFilesProvider projectId={project.id} projectTitle={project.title} listed={extras} delivered={delivery !== null}>
             <div className="flex items-end justify-between gap-4 max-sm:flex-col max-sm:items-start">
               <div className="flex flex-col gap-1">
                 <Link href="/projects" className="text-sm text-subtle hover:text-foreground">
@@ -345,6 +371,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                     <StudioOnly />
                   </p>
                 )}
+                {extrasLine && <ExtraFilesLine text={extrasLine} />}
               </div>
               {/* Share (#463), then Add track, the one primary; the rare actions are in the ⋯ menu (#462). Design audit #398. */}
               <div className="flex gap-2">
@@ -402,6 +429,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                 />
               </div>
             </div>
+            </ExtraFilesProvider>
 
             {/* A single named like its project has no heading row (#466): its status is on the meta line, Rename in its ⋯. */}
             {track && (album || !singleTitled) && (

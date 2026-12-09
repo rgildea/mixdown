@@ -113,3 +113,19 @@ export function extraFileRows<U extends { name: string }, F extends { name: stri
   rows.push(...uploads.filter((u) => !names.has(u.name)).map((upload) => ({ kind: "upload" as const, upload })));
   return rows;
 }
+
+/**
+ * The project page's line about extra files waiting (#576, mockup A): the files in the list that the active delivery
+ * doesn't carry, with their size, opening the Extra files dialog. Before any release (`delivered` false) that's the
+ * whole list, "ready for release"; with a delivery out, only files added since, "waits for the next release". Null when
+ * nothing waits.
+ */
+export function waitingFilesLine(files: readonly { size: number; released: boolean }[], delivered: boolean): string | null {
+  const waiting = files.filter((f) => !f.released);
+  if (waiting.length === 0) return null;
+  const bytes = waiting.reduce((n, f) => n + f.size, 0);
+  const one = waiting.length === 1;
+  const what = `${waiting.length} extra ${one ? "file" : "files"}`;
+  const verb = delivered ? `${one ? "waits" : "wait"} for the next release` : "ready for release";
+  return `${what} ${verb} · ${formatSize(bytes)}`;
+}

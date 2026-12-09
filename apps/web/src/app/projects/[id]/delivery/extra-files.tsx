@@ -1,7 +1,7 @@
 import "client-only";
 import { useId, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Button, ErrorText, cx } from "@/components/ui";
+import { Button, ErrorText, Tag, cx } from "@/components/ui";
 import { DropFeedback, filesLabel, useFileDrop } from "@/components/file-drop";
 import { barClass, isBusy } from "@/components/version-upload";
 import { RETRY_DELAYS_MS } from "@/lib/upload-retry-rules";
@@ -12,7 +12,19 @@ import { useUploadQueue, type DeliveryFileUpload } from "@/app/projects/track-up
 import { FileIcon } from "@/components/file-icon";
 
 /** An extra file in the project's list, as the page read it. */
-export type ListedFile = { id: string; name: string; size: number; sha256: string };
+export type ListedFile = {
+  id: string;
+  name: string;
+  size: number;
+  sha256: string;
+  /** In the Extra files dialog with a delivery out (#576): whether that delivery lists it (Released) or not (Next release). */
+  released?: boolean;
+};
+
+/** Puts files in the app-wide queue as the project's extra files, each replacing a listed file of its name. */
+export function addExtraFiles(queue: ReturnType<typeof useUploadQueue>, projectId: string, listed: readonly ListedFile[], files: File[]) {
+  if (files.length > 0) queue.addDeliveryFiles(projectId, files, listed.map((f) => ({ name: f.name, size: f.size })));
+}
 
 /** Whether any of the project's extra files is still going up or waiting: Release waits for them. */
 export function useExtrasUploading(projectId: string): boolean {
@@ -28,14 +40,26 @@ export function useExtrasUploading(projectId: string): boolean {
 // in the app-wide queue, so they carry on if the engineer goes back to the project. Remove on a file the active
 // delivery lists leaves it out of the next release and keeps it for that delivery (remove_delivery_file). Rows keep the
 // order the files were added in, while they go up and after (#584): the stored list is in the order each one finished.
-export function ExtraFiles({ projectId, listed, disabled }: { projectId: string; listed: ListedFile[]; disabled: boolean }) {
+// In the project's Extra files dialog (#576, mockup A) it's the same list with `inDialog`: the dialog takes the drops
+// (a drop on it must not reach the project page's own drop, which adds tracks), so the page-wide drop is off, and the
+// heading is the dialog's; `note` says when the files go out.
+export function ExtraFiles({
+  projectId,
+  listed,
+  disabled,
+  inDialog,
+}: {
+  projectId: string;
+  listed: ListedFile[];
+  disabled: boolean;
+  inDialog?: { note: string; dragging: boolean };
+}) {
   const queue = useUploadQueue();
   const uploads = queue.deliveryFiles(projectId);
   const inputId = useId();
-  const add = (files: File[]) => {
-    if (files.length > 0) queue.addDeliveryFiles(projectId, files, listed.map((f) => ({ name: f.name, size: f.size })));
-  };
-  const drag = useFileDrop({ enabled: !disabled, onDrop: (files) => add(files) });
+  const add = (files: File[]) => addExtraFiles(queue, projectId, listed, files);
+  const drag = useFileDrop({ enabled: !disabled && !inDialog, onDrop: (files) => add(files) });
+  const highlight = drag !== null || (inDialog?.dragging ?? false);
 
   // The header's total: the stored list plus what is going up (each replacing a stored file of its name), and how much
   // of it is still to send.
@@ -54,12 +78,22 @@ export function ExtraFiles({ projectId, listed, disabled }: { projectId: string;
   const rows = extraFileRows(listed, uploads, added, isGoing, finishing);
 
   return (
-    <section aria-labelledby={`${inputId}-h`} className="flex flex-col gap-3 border-t border-line px-5 py-5" data-testid="extra-files">
+    <section
+      aria-labelledby={`${inputId}-h`}
+      className={cx("flex flex-col gap-3", !inDialog && "border-t border-line px-5 py-5")}
+      data-testid="extra-files"
+    >
       <DropFeedback drag={drag} badge={`Add ${filesLabel(drag?.count ?? null) || "files"} to the extra files`} />
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id={`${inputId}-h`} className="font-medium">
-          Extra files <span className="font-normal text-subtle">(optional)</span>
-        </h2>
+        {inDialog ? (
+          <h3 id={`${inputId}-h`} className="text-sm font-medium">
+            {inDialog.note}
+          </h3>
+        ) : (
+          <h2 id={`${inputId}-h`} className="font-medium">
+            Extra files <span className="font-normal text-subtle">(optional)</span>
+          </h2>
+        )}
         <span className="font-mono text-xs text-subtle" data-testid="extra-files-total">
           {capLine(listedBytes, left)}
         </span>
@@ -67,11 +101,11 @@ export function ExtraFiles({ projectId, listed, disabled }: { projectId: string;
       <div
         className={cx(
           "flex flex-col items-center gap-1 rounded-card border border-dashed px-4 py-4 text-center",
-          drag ? "border-primary bg-accent-surface" : "border-line-strong bg-surface-sunken",
+          highlight ? "border-primary bg-accent-surface" : "border-line-strong bg-surface-sunken",
         )}
       >
         <p className="text-sm text-muted">
-          Drop stems, artwork, PDFs or a DDP here, or{" "}
+          {inDialog ? "Drop files here" : "Drop stems, artwork, PDFs or a DDP here"}, or{" "}
           <label htmlFor={inputId} className="cursor-pointer text-foreground underline decoration-line-active underline-offset-4 hover:decoration-foreground">
             choose files
           </label>
@@ -118,7 +152,7 @@ function noteAdded(added: Added[], uploads: readonly DeliveryFileUpload[], liste
   return out;
 }
 
-function Row({ name, action, children }: { name: string; action: ReactNode; children: ReactNode }) {
+function Row({ name, tag = null, action, children }: { name: string; tag?: ReactNode; action: ReactNode; children: ReactNode }) {
   return (
     <li className="flex gap-3 border-t border-line py-3" data-testid="extra-file">
       <span className="mt-0.5 shrink-0 text-subtle">
@@ -126,8 +160,11 @@ function Row({ name, action, children }: { name: string; action: ReactNode; chil
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-1.5">
         <span className="flex items-baseline justify-between gap-3">
-          <span className="min-w-0 truncate font-mono text-sm" title={name}>
-            {name}
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="min-w-0 truncate font-mono text-sm" title={name}>
+              {name}
+            </span>
+            {tag}
           </span>
           <span className="shrink-0">{action}</span>
         </span>
@@ -196,6 +233,7 @@ function ListedRow({ file, disabled }: { file: ListedFile; disabled: boolean }) 
   return (
     <Row
       name={file.name}
+      tag={file.released === undefined ? null : file.released ? <Tag tone="success">Released</Tag> : <Tag tone="accent">Next release</Tag>}
       action={
         <Button
           variant="subtle-link"

@@ -126,7 +126,9 @@ There are no other studio or client pages: the old `/songs/*` and `/listen/*` ad
   deliver instead of vM, or a new mix for review?" (`render-ask.tsx`), and `finishUpload` saves the answer with the
   version, so a render never becomes current. While a delivery is
   active, its versions, tracks and project can't be deleted (triggers).
-- **Extra delivery files (#358, ADR 0025):** the release page's Extra files section (`delivery/extra-files.tsx`) hands
+- **Extra delivery files (#358, ADR 0025):** the release page's Extra files section (`delivery/extra-files.tsx`; the
+  same list in the project page's Extra files dialog, `extra-files-dialog.tsx`, from the ⋯ menu or the line saying what
+  waits for the next release, #576, which stops drags so the page's own drop doesn't add them as tracks) hands
   dropped or chosen files to the app-wide upload queue (`TrackUploads`, entries keyed `file:…`), whose
   `components/delivery-file-upload.ts` hashes, PUTs to `{workspace_id}/{project_id}/files/{uuid}` and finishes through
   `app/delivery-file-actions.ts` (`add_delivery_file()`). Release waits while any is uploading; `release_delivery()` lists
