@@ -7,10 +7,11 @@ the engineer sees it) has worked on production since Week 2; the goal now is a p
 today: [README.md](README.md#what-works-today).
 
 ## Current sprint
-**Sprint 13 (due Fri Dec 11), Ready to invite (epic #580).** Goal: an engineer can tell a client the files are
-ready, the client downloads them in one go, the studio sees who downloaded what, and no workspace can run up the
-storage bill (#541 flow review first, ADRs #578 and #579, then #573, #456, #360, #384). Stories and their order: epic
-#580's sub-issues. Next: Sprint 14 review features (#428, #139, #141, #432, tentative), then the private beta (#145). Every sprint so far, the road and how a sprint
+**Sprint 14 (due Sun Dec 13), Review features, part 1 (epic #605).** Goal: a studio can lock a review link with a
+password and a closing date, and a client can comment on a stretch of the mix (ADRs #606 and #607 first, then flow
+reviews #538 and #539 as the design pass, then #608, #428, #139; spikes #609 for #432 and #141 alongside). Stories
+and their order: epic #605's sub-issues. Next: Sprint 15 #141 and #432 builds plus the New project flow (#535, #534),
+then the private beta (#145), first invites about Dec 21. Every sprint so far, the road and how a sprint
 is run: [docs/plan.md](docs/plan.md); sprint summaries and story notes in [notes/](notes/README.md).
 
 ## Stack
