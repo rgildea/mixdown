@@ -2,8 +2,8 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { signIn } from "./mailpit";
 import { CLIENT_MIX, clientPage, engineerShares } from "./share";
-import { adminSql, sessionRpc, sessionUserId } from "./tamper";
-import { DEV2 } from "./users";
+import { adminAddTrack, adminAddVersion, adminSql, sessionRpc, sessionUserId } from "./tamper";
+import { DEV, DEV2 } from "./users";
 
 // The client's Files card on the review link (#359, ADR 0025, mockup approved in PR #545; since #583, flow review #541
 // option A): nothing before release; "Your files are ready" leading the page, each file downloading exactly what was
@@ -109,6 +109,33 @@ test("a client sees nothing before release, downloads a released file, and sees 
   // Withdrawn: the landing is the generic one again.
   await client.goto(sharePath);
   await expect(client.getByRole("button", { name: "Listen" })).toBeVisible();
+  await ctx.close();
+});
+
+test("on an album, each track downloads from its row in the track list, once (#603)", async ({ page, browser }) => {
+  test.slow(); // two sessions and a release
+  const title = `Album files ${Date.now()}`;
+  const { sharePath, projectUrl, projectId } = await engineerShares(page, title);
+  await adminAddVersion(DEV, await adminAddTrack(DEV, projectId, "Coda"), 1);
+  const { ctx, client } = await clientOpens(browser, sharePath);
+  const sheet = client.getByRole("table", { name: "Tracks" });
+  // Before release: no FILE column.
+  await expect(sheet.getByRole("columnheader", { name: "FILE" })).toHaveCount(0);
+
+  await release(page, projectUrl, /Free download/);
+  await client.reload();
+  // The card leads with Download all, but lists no track: each track's file is in its own row, once.
+  await expect(files(client).getByRole("heading", { name: "Your files are ready" })).toBeVisible();
+  await expect(files(client).getByRole("listitem")).toHaveCount(0);
+  await expect(sheet.getByRole("columnheader", { name: "FILE" })).toBeVisible();
+  const row = sheet.getByRole("row", { name: title, exact: true });
+  await expect(sheet.getByRole("button", { name: /^Download / })).toHaveCount(2);
+  const saved = client.waitForEvent("download");
+  await row.getByRole("button", { name: `Download ${CLIENT_MIX.name}` }).click();
+  const file = await saved;
+  expect(file.suggestedFilename()).toBe(CLIENT_MIX.name);
+  expect((await readFile((await file.path())!)).equals(CLIENT_MIX.buffer)).toBe(true); // byte for byte
+  await expect.poll(() => downloads(projectId)).toBe("1");
   await ctx.close();
 });
 

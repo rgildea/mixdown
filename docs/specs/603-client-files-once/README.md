@@ -6,7 +6,7 @@ player (play, review status, Withdraw mine). Frames are the real page on the loc
 changing its markup (`mock.spec.ts`: copy it into `apps/web/e2e/`, run it, delete it). Named
 `603-<option>-<device>-<theme>.png`, phone dark only; full size is in the project Library under `603-client-files-once/`.
 `603-today-*` is the page as it is. Same names as #541 (Paper Lanterns, J.M.).
-Status: **waiting for RG's pick.**
+Status: **A picked by RG (card, 2026-12-09)**; built in PR #604. Singles keep their one file in the card.
 
 ## The pick
 - **A, downloads in the track list (recommended)** (`603-A-*`): the card keeps only its heading, summary and
