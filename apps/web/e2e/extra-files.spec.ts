@@ -42,7 +42,7 @@ test("extra files upload on the release page, go out with the tracks, and downlo
   await page.getByRole("radio", { name: /Free download/ }).check();
   await page.getByRole("button", { name: /^Release (files|to )/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Delivery" })).toBeVisible();
-  await expect(page.getByTestId("delivered-extra")).toHaveCount(2);
+  await expect(page.getByRole("region", { name: "Released" }).locator('[data-testid="download-file"][data-kind="file"]')).toHaveCount(2);
   await expect(page.getByText(/1 track and 2 extra files/)).toBeVisible();
 
   const { ctx, client } = await clientOpens(browser, sharePath);
@@ -70,7 +70,7 @@ test("extra files upload on the release page, go out with the tracks, and downlo
   // …and the new release leaves it out, and its row goes.
   await page.getByRole("radio", { name: /Free download/ }).check();
   await page.getByRole("button", { name: /^Release (files|to )/ }).click();
-  await expect(page.getByTestId("delivered-extra")).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Released" }).locator('[data-testid="download-file"][data-kind="file"]')).toHaveCount(1);
   expect(adminSql(`select count(*) from public.delivery_files where project_id = '${projectId}'`)).toBe("1");
   await client.reload();
   await expect(files(client)).toContainText("1 track and 1 extra file");

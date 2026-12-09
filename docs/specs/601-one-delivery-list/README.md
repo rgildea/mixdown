@@ -6,7 +6,7 @@ Mockups for the studio's Delivery page once a delivery is released. Today the pa
 frame (`?v=A|B|C&theme=dark|light`, `&ann=0` hides the callout). Frames are named `601-<option>-<device>-<theme>.png`;
 full-size frames, phone light included, are in the project Library under `delivery-one-list/`. The names follow #541's
 walk-through (Paper Lanterns, J.M.).
-Status: **waiting for RG's pick.**
+Status: **C picked by RG (card, 2026-12-09); built as drawn.**
 
 ## Every option: one row per file
 Each row shows the number (or the file mark for an extra file), the track title, and a mono line with the file name,

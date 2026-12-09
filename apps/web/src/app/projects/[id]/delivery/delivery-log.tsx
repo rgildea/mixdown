@@ -7,6 +7,7 @@ import {
   downloadsByFile,
   downloadsSummary,
   downloadsWord,
+  deliveredDetail,
   logEntries,
   takenNote,
   zipEntryWords,
@@ -15,6 +16,7 @@ import {
   type LoggedDownload,
 } from "@/lib/delivery-log-rules";
 import { trackNumber } from "@/lib/project-rules";
+import { shortHash } from "@/lib/review-rules";
 
 // The studio's delivery log (#360, mockup A approved by RG 2026-12-08; docs/specs/360-delivery-log/). Server-rendered: the
 // disclosures are native <details>, so no client code. The rows are the client's downloads only (the page filters out
@@ -22,6 +24,16 @@ import { trackNumber } from "@/lib/project-rules";
 
 /** A delivered item as the log shows it. */
 export type LogFile = { id: string; position: number; kind: string; track_title: string | null; file_name: string };
+
+/** A file of the active delivery (#601): the record's facts too, as the one list shows them. */
+export type DeliveredFile = LogFile & {
+  size_bytes: number;
+  sha256: string | null;
+  version_number: number | null;
+  approved_version_number: number | null;
+};
+
+const isDelivered = (f: LogFile): f is DeliveredFile => "sha256" in f;
 
 const NOTE = "A download means Mixdown handed out a link to the file; it can't tell whether the download finished.";
 const GUESTS = "Guest names are typed by the client and not verified.";
@@ -69,8 +81,18 @@ function Who({ names }: { names: string[] }) {
   ));
 }
 
-/** The file's name cell: a track's title over its file name, or an extra file's name with the file mark. */
+/**
+ * The file's name cell: a track's title over its file name, or an extra file's name with the file mark. A file of the
+ * active delivery (#601) adds the record's facts on the mono line: what it stands for, or its size, and the hash (hidden
+ * on phones, as the record hid it).
+ */
 function FileName({ file, number }: { file: LogFile; number: string | null }) {
+  const hash = isDelivered(file) && (
+    <span className="max-sm:hidden" title={file.sha256 ?? undefined}>
+      {" "}
+      · {file.sha256 ? `sha ${shortHash(file.sha256)}` : "no hash"}
+    </span>
+  );
   return (
     <>
       <span className="w-6 shrink-0 font-mono text-sm text-subtle">{number ?? <FileIcon />}</span>
@@ -78,12 +100,23 @@ function FileName({ file, number }: { file: LogFile; number: string | null }) {
         {file.kind === "version" ? (
           <>
             <span className="text-sm font-medium">{file.track_title}</span>
-            <span className="truncate font-mono text-xs text-subtle">{file.file_name}</span>
+            <span className="truncate font-mono text-xs text-subtle max-sm:whitespace-normal">
+              {isDelivered(file) ? deliveredDetail(file) : file.file_name}
+              {hash}
+            </span>
           </>
         ) : (
-          <span className="truncate font-mono text-sm" title={file.file_name}>
-            {file.file_name}
-          </span>
+          <>
+            <span className="truncate font-mono text-sm" title={file.file_name}>
+              {file.file_name}
+            </span>
+            {isDelivered(file) && (
+              <span className="font-mono text-xs text-subtle">
+                {deliveredDetail(file)}
+                {hash}
+              </span>
+            )}
+          </>
         )}
       </span>
     </>
@@ -104,6 +137,7 @@ function ByFile({ files, rows, bleed = false }: { files: readonly LogFile[]; row
           <li
             key={f.id}
             data-testid="download-file"
+            data-kind={f.kind}
             className={`flex items-baseline gap-x-4 gap-y-1 border-t border-line py-2.5 max-sm:flex-wrap ${bleed ? "px-5 max-sm:px-4" : ""}`}
           >
             <FileName file={f} number={f.kind === "version" ? trackNumber(track++) : null} />
@@ -168,32 +202,33 @@ function OneByOne({ files, rows }: { files: readonly LogFile[]; rows: readonly L
   );
 }
 
-/** The Released panel's Downloads (mockup A): the summary, a line per file, and Every download. */
-export function Downloads({ files, rows }: { files: readonly LogFile[]; rows: readonly LoggedDownload[] }) {
+/**
+ * The active delivery's files, once (#601, mockup C picked by RG 2026-12-09): each file with the record's facts and who
+ * took it (#360), the summary, and Every download once there is one. The page puts the notes and actions under it.
+ */
+export function DeliveredFiles({ files, rows }: { files: readonly DeliveredFile[]; rows: readonly LoggedDownload[] }) {
   const summary = downloadsSummary(downloadsByFile(files, rows), rows);
   return (
-    <div className="flex flex-col gap-3 border-t border-line pt-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <h3 className="text-sm font-medium">
-          Downloads{" "}
-          <span className="ml-1.5 text-xs font-normal text-subtle" data-testid="downloads">
-            {summary}
-          </span>
-        </h3>
-      </div>
+    <div className="flex flex-col gap-3">
+      <h3 className="text-sm font-medium">
+        Files{" "}
+        <span className="ml-1.5 text-xs font-normal text-subtle" data-testid="downloads">
+          {summary}
+        </span>
+      </h3>
+      <ByFile files={files} rows={rows} />
       {rows.length > 0 && (
-        <>
-          <ByFile files={files} rows={rows} bleed />
-          <Disclosure label="Every download" testId="every-download">
-            <OneByOne files={files} rows={rows} />
-          </Disclosure>
-          <p className="text-xs text-subtle">
-            {NOTE} {GUESTS}
-          </p>
-        </>
+        <Disclosure label="Every download" testId="every-download">
+          <OneByOne files={files} rows={rows} />
+        </Disclosure>
       )}
     </div>
   );
+}
+
+/** What the page says under the files about downloads: only once there is one. */
+export function downloadsNote(rows: readonly LoggedDownload[]): string | null {
+  return rows.length > 0 ? `${NOTE} ${GUESTS}` : null;
 }
 
 /** An earlier delivery as the list needs it. */
