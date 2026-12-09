@@ -121,6 +121,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
       open={open}
       canReview={!membership.data}
       folded={released}
+      checksumsOnRecord={files.state === "released" && files.checksumsOnRecord}
       recordHref={`/review/${project.id}/record`}
       reviewStatus={reviewStatus}
       initialName={commenter.name}
@@ -137,6 +138,12 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
           durationMs: cur?.duration_ms ?? null,
           currentVersionId: cur?.id ?? null,
           currentVersionNumber: cur?.version_number ?? null,
+          // Its released file (#603): the delivered version is one of the track's (the approved one, or its render).
+          file: (() => {
+            if (!released) return null;
+            const f = files.files.find((x) => !x.extra && t.versions.some((v) => v.id === x.versionId));
+            return f ? { itemId: f.id, fileName: f.fileName, locked: files.state === "locked" } : null;
+          })(),
         };
       })}
     />
@@ -187,7 +194,9 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
 
           {/* The Files card (#359; #583, flow review #541 option A): it leads the page across the full width, above the
               studio's message and the track heading, on every track, because the files are the project's. */}
-          {files.state !== "none" && <DeliveryFiles files={files} studio={studio} recordHref={`/review/${project.id}/record`} projectTitle={project.title} />}
+          {files.state !== "none" && (
+            <DeliveryFiles files={files} studio={studio} recordHref={`/review/${project.id}/record`} projectTitle={project.title} tracksInSheet={album} />
+          )}
 
           {/* The studio's message to the client (#230, mockup 230-client): under the title on every track, with who it's
               from and a grey bar (it isn't an action). Plain text, line breaks kept. No message, no card. */}

@@ -35,6 +35,7 @@ import { VerdictToggle } from "@/components/verdict-toggle";
 import { LocalDate } from "@/components/local-date";
 import { COMPOSER_ATTR } from "@/components/version-review";
 import { VersionEmailCard, VersionEmailPrompt, type VersionEmailState } from "./version-emails";
+import { FileDownload, type TrackFile } from "@/components/delivery-files";
 
 export type ReviewTrack = {
   id: string;
@@ -43,6 +44,8 @@ export type ReviewTrack = {
   /** The version a verdict applies to: always the current one (ADR 0020), whatever version is playing. */
   currentVersionId: string | null;
   currentVersionNumber: number | null;
+  /** The track's released file (#603, mockup A): its Download in the FILE column; null before release or on none. */
+  file?: TrackFile | null;
 };
 
 // --- The draft lives in localStorage (per project), so a reload or moving between tracks loses nothing. ------------
@@ -162,7 +165,10 @@ export function ReviewSheet({
   projectTitle,
   studio,
   folded = false,
+  checksumsOnRecord = false,
 }: {
+  /** Every released track is the approved file (#583): the line under the list points to the checksums (#603). */
+  checksumsOnRecord?: boolean;
   /** Files released (or waiting on payment, #583): the review card folds to one line until the client opens it. */
   folded?: boolean;
   /** The client's new-version email (#262): null for a studio member, who gets no card. */
@@ -377,7 +383,10 @@ export function ReviewSheet({
     return w ? <WithdrawnLine withdrawn={w} href={`${recordHref}#track-${t.id}`} className={className} /> : null;
   };
 
+  // Released files (#603): each track downloads from its own row.
+  const files = tracks.some((t) => t.file);
   const sheet = single ? null : (
+    <div className="flex flex-col gap-2">
     <div className="overflow-hidden rounded-card border border-line bg-surface">
       <table className="w-full table-fixed border-collapse text-left" aria-label="Tracks">
         <thead className="bg-surface-sunken font-mono text-xs text-faint">
@@ -391,6 +400,11 @@ export function ReviewSheet({
                 {reviewing && reviewable.length > 0 && approveAllButton()}
               </span>
             </th>
+            {files && (
+              <th scope="col" className="w-16 px-4 py-2 font-normal">
+                FILE
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -468,11 +482,12 @@ export function ReviewSheet({
                 <td className="px-4 py-2.5 max-sm:hidden">
                   {!playable ? (reviewing && <span className="text-xs text-faint">Nothing to review</span>) : reviewing ? verdict : statusCell}
                 </td>
+                {files && <td className="px-4 py-2.5 align-top sm:align-middle">{t.file && <FileDownload file={t.file} />}</td>}
               </tr>
               {asking && (
                 <tr aria-label={`Why changes on ${t.title}`} className={cx(isOpen && "bg-accent-surface shadow-[inset_3px_0_0_var(--primary)]")}>
                   <td className="max-sm:hidden" />
-                  <td colSpan={3} className="px-4 pb-3 max-sm:pl-4">
+                  <td colSpan={files ? 4 : 3} className="px-4 pb-3 max-sm:pl-4">
                     <Reason id={reasonId(t.id)} title={t.title} count={myComments[t.id] ?? 0} missing={unexplained(t.id)} commentsOff={commentsOff} />
                   </td>
                 </tr>
@@ -485,6 +500,29 @@ export function ReviewSheet({
       {reviewing && reviewable.length > 0 && (
         <div className="flex justify-end border-t border-line px-4 py-2.5 sm:hidden">{approveAllButton()}</div>
       )}
+    </div>
+    {files && (
+      <p className="text-xs text-subtle">
+        Download each track from its row
+        {tracks.some((t) => t.file?.locked) ? (
+          " once it's paid"
+        ) : (
+          // Phones have no Download all (ADR 0025).
+          <span className="max-sm:hidden">, or all of them at once above</span>
+        )}
+        .
+        {checksumsOnRecord && (
+          <>
+            {" "}
+            Checksums are on the{" "}
+            <Link href={recordHref} className="text-foreground underline decoration-line-active underline-offset-4 hover:decoration-foreground">
+              approval record
+            </Link>
+            .
+          </>
+        )}
+      </p>
+    )}
     </div>
   );
 

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Alert, Button, ErrorText, Tag } from "@/components/ui";
 import { DownloadIcon } from "@/components/download-icon";
 import { LocalDate } from "@/components/local-date";
@@ -22,21 +22,29 @@ import { zipProgressLine, zipStoppedLine } from "@/lib/zip-rules";
  * page doesn't render it. Download all (#384) takes every file as one zip on a computer; a phone takes them one at a time
  * (ADR 0025), so it hides below the sm breakpoint. Extra files (#358) follow the tracks with a file mark instead of a
  * number, named once by their file name.
+ * #603 (mockup A, picked by RG 2026-12-09): on an album the tracks are already in the track list, so each track's
+ * Download moves there (`FileDownload` in its FILE column) and this card keeps its heading, Download all and the extra
+ * files only (`tracksInSheet`); the checksum line goes under the track list. A single has no track list: its file stays
+ * here.
  */
 export function DeliveryFiles({
   files,
   studio,
   recordHref,
   projectTitle,
+  tracksInSheet = false,
 }: {
   files: Exclude<ClientFiles, { state: "none" }>;
   studio: string | null;
   recordHref: string;
   projectTitle: string;
+  /** An album (#603): the tracks' files are in the track list, so the card lists only the extra files. */
+  tracksInSheet?: boolean;
 }) {
-  const [busy, setBusy] = useState<string | null>(null);
   const all = useDownloadAll(files.state === "withdrawn" ? [] : files.files, projectTitle);
-  const [error, setError] = useState<string | null>(null);
+  const running = all.state.kind === "running";
+  const { busy, error, download } = useItemDownload(running);
+  useEffect(() => setZipRunning(running), [running]);
   const who = studio ?? "The studio";
 
   if (files.state === "withdrawn") {
@@ -52,24 +60,7 @@ export function DeliveryFiles({
   }
 
   const locked = files.state === "locked";
-
-  // The route signs a short-lived URL after checking and logging the download; a refusal (withdrawn or replaced
-  // meanwhile, a revoked link) shows here instead of opening a page of JSON.
-  async function download(id: string) {
-    if (busy || all.state.kind === "running") return;
-    setBusy(id);
-    setError(null);
-    try {
-      const res = await fetch(`/api/deliveries/items/${id}/download`, { cache: "no-store" });
-      const r = (await res.json()) as { url: string } | { error: string };
-      if ("url" in r) window.location.assign(r.url);
-      else setError(r.error);
-    } catch {
-      setError("Couldn't reach the server. Try again.");
-    } finally {
-      setBusy(null);
-    }
-  }
+  const listed = tracksInSheet ? files.files.filter((f) => f.extra) : files.files;
 
   return (
     <section aria-label="Files" className="flex flex-col rounded-card border border-line bg-surface" data-testid="delivery-files">
@@ -106,10 +97,10 @@ export function DeliveryFiles({
           </div>
           {!locked && <DownloadAllButton state={all.state} total={files.totalBytes} onStart={all.start} onCancel={all.cancel} />}
         </div>
-        {!locked && <DownloadAllLine state={all.state} />}
+        {!locked && <DownloadAllLine state={all.state} tracksInSheet={tracksInSheet} />}
       </div>
       <ol>
-        {files.files.map((f, i) => (
+        {listed.map((f, i) => (
           <li key={f.id} className="flex items-center gap-4 border-t border-line px-4 py-2.5">
             {f.extra ? (
               <>
@@ -155,7 +146,7 @@ export function DeliveryFiles({
           <ErrorText>{error}</ErrorText>
         </div>
       )}
-      {!locked && files.checksumsOnRecord && (
+      {!locked && files.checksumsOnRecord && !tracksInSheet && (
         <p className="border-t border-line px-4 py-2.5 text-xs text-subtle">
           Each approved track is exactly the approved file: checksums are on the{" "}
           <Link href={recordHref} className="text-foreground underline decoration-line-active underline-offset-4 hover:decoration-foreground">
@@ -165,6 +156,77 @@ export function DeliveryFiles({
         </p>
       )}
     </section>
+  );
+}
+
+/**
+ * Whether this page's Download all is writing a zip (#603): the track list's row Downloads live outside the Files card,
+ * so they read it here (one module, one page) and wait like the card's own rows.
+ */
+let zipRunning = false;
+const zipListeners = new Set<() => void>();
+function setZipRunning(running: boolean) {
+  zipRunning = running;
+  zipListeners.forEach((l) => l());
+}
+function useZipRunning() {
+  return useSyncExternalStore(
+    (l) => {
+      zipListeners.add(l);
+      return () => void zipListeners.delete(l);
+    },
+    () => zipRunning,
+    () => false,
+  );
+}
+
+/**
+ * Asks the download route for one delivered file: the route signs a short-lived URL after checking and logging the
+ * download; a refusal (withdrawn or replaced meanwhile, a revoked link) shows as an error instead of a page of JSON.
+ * `paused` while Download all runs.
+ */
+function useItemDownload(paused = false) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  async function download(id: string) {
+    if (busy || paused) return;
+    setBusy(id);
+    setError(null);
+    try {
+      const res = await fetch(`/api/deliveries/items/${id}/download`, { cache: "no-store" });
+      const r = (await res.json()) as { url: string } | { error: string };
+      if ("url" in r) window.location.assign(r.url);
+      else setError(r.error);
+    } catch {
+      setError("Couldn't reach the server. Try again.");
+    } finally {
+      setBusy(null);
+    }
+  }
+  return { busy, error, download };
+}
+
+/** A track's released file as the track list shows it (#603): its Download, or a padlock until it's paid. */
+export type TrackFile = { itemId: string; fileName: string; locked: boolean };
+
+/** The FILE cell of a track row (#603, mockup A): the same Download as the Files card's rows, with its own error. */
+export function FileDownload({ file }: { file: TrackFile }) {
+  const zipping = useZipRunning();
+  const { busy, error, download } = useItemDownload(zipping);
+  if (file.locked) {
+    return (
+      <span className="flex w-control justify-center text-subtle" aria-label="Locked until paid" role="img">
+        <LockIcon />
+      </span>
+    );
+  }
+  return (
+    <span className="flex flex-col items-start gap-1">
+      <Button size="sm" className="w-control px-0!" aria-label={`Download ${file.fileName}`} onClick={() => download(file.itemId)} disabled={busy !== null || zipping}>
+        <DownloadIcon />
+      </Button>
+      {error && <ErrorText>{error}</ErrorText>}
+    </span>
   );
 }
 
@@ -196,7 +258,7 @@ function DownloadAllButton({ state, total, onStart, onCancel }: { state: Downloa
 }
 
 /** The line under the heading: what Download all does, its progress, that it's saved, or why it stopped. */
-function DownloadAllLine({ state }: { state: DownloadAllState }) {
+function DownloadAllLine({ state, tracksInSheet }: { state: DownloadAllState; tracksInSheet: boolean }) {
   if (state.kind === "running") {
     const pct = state.total > 0 ? Math.min(100, (state.written / state.total) * 100) : 0;
     return (
@@ -238,5 +300,11 @@ function DownloadAllLine({ state }: { state: DownloadAllState }) {
       </div>
     );
   }
-  return <p className="text-xs text-subtle max-sm:hidden">One zip, saved straight to your computer. Or take the files one at a time below.</p>;
+  return (
+    <p className="text-xs text-subtle max-sm:hidden">
+      {tracksInSheet
+        ? "One zip, saved straight to your computer. Or take each track from its row below."
+        : "One zip, saved straight to your computer. Or take the files one at a time below."}
+    </p>
+  );
 }
