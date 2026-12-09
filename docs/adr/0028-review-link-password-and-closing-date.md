@@ -74,7 +74,8 @@ adding or changing one asks everyone already in to type it. Wrong guesses are ca
    The Share dialog warns when the date falls while a delivery is out; moving the date reopens the files.
 6. **Emails** (ADR 0014 points 10 and 12): nothing is sent to a client while their grant isn't live: link closed (the
    queues already drop rows of a non-live link) or a password they haven't typed yet (point 10, through the same
-   helper). Their address is kept, so reopening, or typing the password, resumes them. No "link closing
+   helper). Their address is kept, so reopening, or typing the password, resumes them from then on: emails for what
+   happened while the grant wasn't live are dropped, not held. No "link closing
    soon" email (a later idea, not this ADR).
 7. **Clients see the date** before it passes: `review_link_settings` also returns `expires_at`, so the review page can
    say "Open until {date}" (wording is #538's).
@@ -98,7 +99,8 @@ adding or changing one asks everyone already in to type it. Wrong guesses are ca
     (`password_set_at is null`) or the grant's `password_ok_at` equals it. So adding a password, or changing it, asks
     every client already in to type it on their next visit (their email links land on the prompt too); removing it
     lets everyone back in; a client who typed the current one never sees the prompt again on that browser. Their
-    comments, reviews and email address stay; the email waits (point 6). **Built first in #428:** the dozen places
+    comments, reviews and email address stay; emails for what happens while they're
+    locked out are dropped, and later ones reach them (point 6). **Built first in #428:** the dozen places
     that spell out "live" today (`has_project_grant`, `can_comment_on_track`, `review_link_settings`, the review
     functions, `set_version_email`, `version_email_status`, both email queues, `email_claim_batch`,
     `share_link_granted_project`, `client_delivery` and the download functions) move into one helper,
@@ -110,7 +112,10 @@ adding or changing one asks everyone already in to type it. Wrong guesses are ca
     and lifts no locked one; a right one creates the grant, or sets an existing grant's `password_ok_at`.
     It **returns a status instead of raising** (`{project_id}`, or `{refused: 'password' | 'wait', retry_after}`), so
     the logged wrong guess commits. Studio members opening their own link are never asked (they get no grant).
-    `share_link_state` returns `password` so the landing shows the field beside Listen before redeeming. The anonymous
+    `share_link_state` returns `password` so the landing shows the field beside Listen before redeeming, but the
+    landing first calls `share_link_granted_project(token)` (live through `grant_is_live`): a caller whose own grant
+    on this link is live gets Open with no field, so a client who typed the current password isn't asked again from
+    an email link. The anonymous
     sign-in still happens in the browser on the click (ADR 0005 point 2); the password goes with that same click.
 12. **Wrong guesses are capped per link, in the database:** each wrong guess is a row in
     `private.share_link_guesses (share_link_id, at)` (no grants). After **10 wrong guesses in 15 minutes** the link
@@ -118,7 +123,10 @@ adding or changing one asks everyone already in to type it. Wrong guesses are ca
     left), under an advisory lock per link so guesses sent at once can't all slip through (as
     `download_delivery_item` does). **Order inside redeem:** signed in; then the link is live by date and not revoked;
     then a studio member returns the project (no grant, nothing logged); then a link with no password, or a caller
-    whose grant already holds the current password, goes through without a guess; only then take the lock, count the
+    whose grant on this link (`share_link_id = link.id`) already holds the current password, goes through without a
+    guess; a null or empty password on a protected link returns `{refused: 'password'}` with no lock, no hash and no
+    logged guess (only a typed password counts, so clients asked again after a change can't trip the lock by tapping
+    Listen); only then take the lock, count the
     last 15 minutes' guesses (refuse with `wait` before any hashing), and only then run `crypt()`. So a refused try
     costs no bcrypt, and a member's own click never logs a guess. Rows older than a day are deleted on insert. A right answer doesn't clear the
     count. At 10 per 15 minutes a guesser gets under 1,000 tries a day: years for a random 6-character password,
@@ -164,7 +172,9 @@ adding or changing one asks everyone already in to type it. Wrong guesses are ca
 - **Tests:** pgTAP for the date guard (past refused, clear allowed, revoked refused, revoking or editing a link
   whose date has passed still works), redeem with and without the password, the old signature gone, the guess cap
   (the 11th try refused even when right, guesses commit, a member's click logs nothing), a grant locked by a password
-  change (no reads, no comments, no email) and unlocked by the right password, removing the password letting it
+  change (no reads, no comments, no email) and unlocked by the right password, an empty or null password logging no
+  guess, a grant on another link not counting as holding the current password, the landing showing Open (no field)
+  to a caller whose grant is live, removing the password letting it
   back, `my_link_state` (own closed or locked grant only, nothing when revoked), that a member can't read
   `private.share_link_passwords`, and that a member insert with `password_set_at` set is stored as null. One E2E
   tamper test each against the raw API: a past date set through PostgREST, and a redeem without the password.
@@ -191,3 +201,4 @@ the date closes at the end of the chosen day in the studio's time zone; no "clos
 | 2026-12-09 | Point 8: `password_set_at` is nulled on insert by a trigger. | Claude review of PR #612 (medium): insert on `share_links` is table-wide, so the raw API could mark a link protected with no password. |
 | 2026-12-09 | Point 2: the date guard checks only a set or changed date. Point 4: `my_link_state` sends a review-page visitor with a closed or locked grant to the link's landing. Point 12: the order of checks in redeem. | Claude review of PR #612 (three lows), fixed with the decision. |
 | 2026-12-09 | **Accepted** with Q1 A, Q2 A, Q4 A as recommended and **Q3 B**: a grant is live only while its client has typed the link's current password (point 10, `password_ok_at`, one `grant_is_live` helper). | RG: a studio adding a password to a link it already sent expects everyone to need it. |
+| 2026-12-09 | Points 6 and 10: emails during a lockout are dropped, not held. Point 11: the landing skips the field for a caller with a live grant. Point 12: an empty password logs no guess; the current-password grant must be on this link. | Claude review of PR #612 (three lows on the accepted text), fixed at RG's "Fix them". |
