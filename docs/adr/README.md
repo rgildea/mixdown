@@ -29,7 +29,7 @@ asking "for what value?"; the answer was none yet, and it would have weakened th
 | [0010](0010-waveform-peaks-computed-at-upload.md) | Waveform peaks, loudness + duration computed in the browser at upload; loudness-matched playback | Accepted (amended 2026-12-04: mastering stats, #190) |
 | [0011](0011-engineer-profiles-and-studio-badge.md) | Engineer profiles table; Studio badge stored on comments, set by a trigger | Accepted |
 | [0012](0012-roles-and-permissions.md) | Studio roles (owner/admin/member) for members; per-song grants for listeners (approve via ADR 0020) | Accepted (amended 2026-11-25) |
-| [0013](0013-comment-edit-delete-resolve.md) | Comment edit, delete and resolve through security-definer functions; no direct update/delete grants | Accepted |
+| [0013](0013-comment-edit-delete-resolve.md) | Comment edit, delete and resolve through security-definer functions; no direct update/delete grants | Accepted (amendment Proposed 2026-12-09: range comments, #607) |
 | [0014](0014-notification-email.md) | Notification email: Postgres outbox filled by triggers, sent over SMTP by the Next.js server | Accepted (amended 2026-12-07: files-ready email) |
 | [0015](0015-song-approver-and-approvals.md) | One approver per song via a personal approver link (no login); approvals log + approved pointer | Superseded by 0020 |
 | [0016](0016-archive-and-delete-songs.md) | Projects and tracks: hard delete (database first, then R2), project archive, rename, version names, reorder by definer function | Accepted (amended 2026-11-28) |

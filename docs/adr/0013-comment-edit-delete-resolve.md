@@ -3,6 +3,8 @@
 - Status: Accepted
 - Date: 2026-11-23
 - Decided by: Ryan, 2026-11-23 (in the project chat; drafted by AI for #119)
+- Amendment Proposed 2026-12-09: range comments (#607, for #139), in "Range comments" below. Drafted by AI; the
+  questions Q1 to Q3 there are Ryan's to decide.
 
 ## Context
 Comments (ADR 0005, #46) are insert-only today: `authenticated` holds an `insert` grant on five columns and no
@@ -75,6 +77,84 @@ succeed and the others get 42501 with the row unchanged; direct `update` and `de
 everyone; `edit_comment` can't change any column but `body` and `edited_at`; `resolved_by` is the caller. Each test
 is checked to FAIL when its rule is loosened (e.g. dropping the `can_access_song` part lets a revoked client edit).
 
+## Range comments (#139): Proposed 2026-12-09
+A comment can pin to a stretch of the mix ("0:42–0:58, vocals too loud in the whole chorus"), not only to one point
+or to the whole mix.
+
+### Value and cost, first
+**What it buys:** a client can say "this whole chorus" once instead of leaving three point comments, and the studio
+sees exactly which stretch they meant, shaded on the waveform. Pre-private-beta (#145, RG 2026-12-03); Soneam,
+Mixrounds and Pibox offer it, and it is one of the few gaps in our comment model (`docs/research/2026-12-feature-gap-comparison.md`).
+
+**What it costs (every recurring cost):** one nullable `int` column, one check and one small trigger on `comments`,
+and one more key in the comment email's JSON. No new table, route, service, key or storage. **$0 more** on every
+service.
+
+**What it costs the guarantees we have:** none weakened. Every rule above (who may edit, delete, resolve; what nobody
+may change) holds unchanged; the new column joins the "nobody can change it" list. One rule gets stricter: Q2 adds a
+database check that a comment's time is inside its version, which point comments don't have today.
+
+### Decision
+1. **Data: an optional `end_ms` next to `at_ms`.** `at_ms` stays the start (so every query, sort, pin and email that
+   reads it keeps working); `end_ms int` is null for a point or whole-mix comment. A table check:
+   `end_ms is null or (at_ms is not null and end_ms >= at_ms + 1000 and end_ms <= 24 * 60 * 60 * 1000)` (the 1000
+   is Q1; 24 h is `at_ms`'s existing bound). `authenticated`
+   gets `insert (end_ms)` beside its other insert columns; no update grant, as before.
+2. **Minimum length (Q1): 1 second.** A drag shorter than that is a point comment at the drag's start, decided in the
+   browser before posting; the database refuses a shorter range from anyone who skips the app.
+3. **Inside the mix (Q2):** a `before insert` trigger, `comments_within_version`, refuses (23514, `check_violation`) a
+   comment whose `at_ms` or `end_ms` is past its version's `duration_ms`. It is `security invoker`: it reads the
+   version through the caller's own RLS, so a caller who can't see the version finds no duration, the trigger lets
+   the row through, and the insert policy refuses it as today (42501). A definer trigger would answer 23514 before
+   RLS runs and tell a stranger how long a version is. A version with no stored duration (no waveform, ADR 0010)
+   has nothing to check against and keeps only the 24 h bound; the app offers no drag there, since there is no
+   waveform to drag on. The browser clamps a drag to the stored `duration_ms`, not to the `<audio>` element's
+   duration (they can differ by a few ms), so the app never posts a range the trigger refuses.
+4. **A range is fixed once posted (Q3)**, like `at_ms`: `edit_comment` still changes only `body`. Moving or
+   shortening a range is delete and re-post, as moving a timecode is today (#121 out of scope).
+5. **Where the rules live (ADR 0023):** the check and the trigger above are the rules; the browser mirrors them as
+   pure functions in `src/lib/comment-rules.ts` (from a drag to a range or a point; a range's bounds against a
+   duration; formatting `0:42–0:58`), unit-tested for every edge case #139 lists.
+6. **How it saves:** through the `postComment` Server Action (ADR 0022, #394), which gains `endMs`, checked by
+   `checkComment` like `atMs`; the insert is the same RLS-checked insert. Not the Route Handler #139's notes name:
+   that path was removed in #394. 23514 from the trigger becomes "That stretch runs past the end of the mix."
+7. **Comments across versions (#102):** a range belongs to its version, as a point does. In All versions it shows
+   its range timecode beside its version tag; the waveform shades only the playing version's ranges, as it pins
+   only that version's points. Nothing is carried to a newer version (out of scope).
+8. **Resolve, edit, delete:** unchanged. A resolved range is shown the way a resolved pin is.
+9. **Order:** by start (`at_ms`), then oldest first, as today; a range and a point at the same start keep the
+   order they were posted in. No new index (the `(version_id, at_ms, created_at)` one still fits).
+10. **Emails (#116, ADR 0014):** the comment group's JSON gains `end_ms` (`email_claim_batch`), and the email shows
+    the range as one timecode chip, `0:42–0:58`, where it shows `1:23` today ("commented at 0:42–0:58" in the
+    text part). A function change: `docs/database.md`, its `comment on` and `database_rules.test.sql` move with it.
+
+**What the design pass decides, not this ADR:** how a range looks on the waveform and in the list, the touch and
+keyboard way to set one (set start, set end, per #46's rules), and what clicking it does beyond playing from the
+start (#539, Client review flow).
+
+### Questions for Ryan
+- **Q1. Shortest range.** A: **1 s (recommended)**: timecodes show whole seconds (`formatTimecode`), so anything
+  shorter could read `0:42–0:42`; a 1 s stretch is also about the shortest a listener means on purpose. B: 500 ms
+  (#139's example), with tenths of a second shown on short ranges only.
+- **Q2. Times past the end of the mix.** A: **the database refuses them (recommended)**, for ranges and points, via
+  the trigger in point 3; #139's Done when already asks the server to reject a range past the duration, and a
+  point past the end is the same mistake. B: only the 24 h bound in the database; the app clamps drags, and a
+  hand-made API call can store a time past the end (shown at the end of the waveform).
+- **Q3. Editing a range.** A: **fixed once posted (recommended)**, like a point's time today; editing changes the
+  text only. B: `edit_comment` can also move, shorten or clear the range (new arguments, more pgTAP cases, and the
+  edit form needs a way to set a range).
+
+### pgTAP
+Added to the comments tests: a range with `end_ms` below `at_ms + 1000`, `end_ms` without `at_ms`, and `end_ms`
+past the version's duration are refused for a client and a member; a range exactly 1 s long and one ending exactly
+at the duration are accepted; a version with no duration accepts any range under 24 h; a caller with no access gets
+42501, not 23514; `edit_comment` leaves `end_ms` alone. Each is checked to fail when its rule is loosened.
+`comments_within_version` joins the trigger lists (`database_rules.test.sql`, `docs/database.md`).
+
+### Out of scope
+Looping the range (#548), carrying ranges to the next version, DAW marker export, overlapping-range layout beyond
+simple stacking.
+
 ## Alternatives considered
 - **One update policy plus a `BEFORE UPDATE` trigger** that compares old and new columns against who is changing
   them (the Studio-badge trigger pattern, ADR 0011). Works, but the update grant must cover `body` and the resolve
@@ -84,6 +164,12 @@ is checked to FAIL when its rule is loosened (e.g. dropping the `can_access_song
 - **Soft delete (`deleted_at`):** every read policy and query would need to filter it, and #122 has no placeholder
   or undo to show. Can be added later if moderation needs a record.
 - **Studio may edit clients' comments** (fix typos): rejected; the engineer must never change a client's words.
+- **A range as a Postgres `int4range` column, or a `duration_ms` instead of `end_ms`** (range comments): an
+  `int4range` would replace `at_ms`, so every reader of `at_ms` (sort, pins, emails, counts) changes for no gain; a
+  duration makes "inside the mix" a sum in every check. `end_ms` beside `at_ms` changes nothing that exists.
+- **"Inside the mix" in the insert policy instead of a trigger** (range comments): a refusal there is 42501, which
+  the app reads as "you can't comment any more" and would show for a range one second too long. The trigger's
+  23514 says what is wrong.
 
 ## Consequences
 - One pattern (definer function, like ADR 0015's `approve_version`) for every comment change; easy to test as a matrix.
@@ -102,3 +188,4 @@ is checked to FAIL when its rule is loosened (e.g. dropping the `can_access_song
 | 2026-11-28 | Display rule: a client is offered Resolve on their own comment only on a non-current version; the studio on any comment. Rights unchanged (`resolve_comment` still lets the author resolve anywhere). | #249 (Ryan's rule and answers on the issue). |
 | 2026-12-01 | Comments off (#230): while a share link's `clients_can_comment` is false, its clients can't add, edit, delete, resolve or reopen comments (`can_comment_on_song` in the insert policy, `edit_comment` and `may_moderate_comment`); earlier comments stay readable. Studio members are unaffected. | RG decided earlier comments stay visible and read only (#230, 2026-12-01). |
 | 2026-12-03 | The changes go through Server Actions that refresh the page (`changeComment`, `deleteComment`) instead of Route Handlers. | ADR 0022 reversed #72; #394, PR #407. |
+| 2026-12-09 | Range comments section added (Proposed): `end_ms`, 1 s minimum, a trigger keeping times inside the version, ranges fixed once posted, emails show the range. Q1 to Q3 open for Ryan. | #607 for #139 (Sprint 14, epic #605). |
