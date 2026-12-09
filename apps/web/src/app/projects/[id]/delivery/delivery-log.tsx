@@ -33,8 +33,6 @@ export type DeliveredFile = LogFile & {
   approved_version_number: number | null;
 };
 
-const isDelivered = (f: LogFile): f is DeliveredFile => "sha256" in f;
-
 const NOTE = "A download means Mixdown handed out a link to the file; it can't tell whether the download finished.";
 const GUESTS = "Guest names are typed by the client and not verified.";
 /** How many single downloads Every download shows before Show more. */
@@ -83,16 +81,9 @@ function Who({ names }: { names: string[] }) {
 
 /**
  * The file's name cell: a track's title over its file name, or an extra file's name with the file mark. A file of the
- * active delivery (#601) adds the record's facts on the mono line: what it stands for, or its size, and the hash (hidden
- * on phones, as the record hid it).
+ * active delivery (#601, `record`) shows the record's facts on the mono line instead: what it stands for, or its size.
  */
-function FileName({ file, number }: { file: LogFile; number: string | null }) {
-  const hash = isDelivered(file) && (
-    <span className="max-sm:hidden" title={file.sha256 ?? undefined}>
-      {" "}
-      · {file.sha256 ? `sha ${shortHash(file.sha256)}` : "no hash"}
-    </span>
-  );
+function FileName({ file, number, record }: { file: LogFile; number: string | null; record: DeliveredFile | null }) {
   return (
     <>
       <span className="w-6 shrink-0 font-mono text-sm text-subtle">{number ?? <FileIcon />}</span>
@@ -101,8 +92,7 @@ function FileName({ file, number }: { file: LogFile; number: string | null }) {
           <>
             <span className="text-sm font-medium">{file.track_title}</span>
             <span className="truncate font-mono text-xs text-subtle max-sm:whitespace-normal">
-              {isDelivered(file) ? deliveredDetail(file) : file.file_name}
-              {hash}
+              {record ? deliveredDetail(record) : file.file_name}
             </span>
           </>
         ) : (
@@ -110,12 +100,7 @@ function FileName({ file, number }: { file: LogFile; number: string | null }) {
             <span className="truncate font-mono text-sm" title={file.file_name}>
               {file.file_name}
             </span>
-            {isDelivered(file) && (
-              <span className="font-mono text-xs text-subtle">
-                {deliveredDetail(file)}
-                {hash}
-              </span>
-            )}
+            {record && <span className="font-mono text-xs text-subtle">{deliveredDetail(record)}</span>}
           </>
         )}
       </span>
@@ -123,24 +108,37 @@ function FileName({ file, number }: { file: LogFile; number: string | null }) {
   );
 }
 
-/** One line per delivered file (who took it and when, or Not downloaded yet), then Every download behind a disclosure. */
-function ByFile({ files, rows, bleed = false }: { files: readonly LogFile[]; rows: readonly LoggedDownload[]; bleed?: boolean }) {
-  const sorted = [...files].sort((a, b) => a.position - b.position);
+/**
+ * One line per delivered file (who took it and when, or Not downloaded yet). With `record` (the active delivery, #601),
+ * each line also carries the record's facts and the hash, in its own column so a long name never hides it (hidden on
+ * phones, as the record hid it). The page says which list it is, not the shape of the rows.
+ */
+function ByFile(
+  props: { files: readonly DeliveredFile[]; rows: readonly LoggedDownload[]; record: true } | { files: readonly LogFile[]; rows: readonly LoggedDownload[]; record?: false },
+) {
+  const { rows } = props;
+  const sorted = [...props.files].sort((a, b) => a.position - b.position);
   const lines = new Map(downloadsByFile(sorted, rows).map((l) => [l.itemId, l]));
   let track = 0;
   return (
-    <ol aria-label="Downloads by file" className={bleed ? "-mx-5 flex flex-col max-sm:-mx-4" : "flex flex-col"}>
+    <ol aria-label="Downloads by file" className="flex flex-col">
       {sorted.map((f) => {
         const l = lines.get(f.id)!;
         const times = takenNote(l);
+        const record = props.record ? (f as DeliveredFile) : null;
         return (
           <li
             key={f.id}
             data-testid="download-file"
             data-kind={f.kind}
-            className={`flex items-baseline gap-x-4 gap-y-1 border-t border-line py-2.5 max-sm:flex-wrap ${bleed ? "px-5 max-sm:px-4" : ""}`}
+            className="flex items-baseline gap-x-4 gap-y-1 border-t border-line py-2.5 max-sm:flex-wrap"
           >
-            <FileName file={f} number={f.kind === "version" ? trackNumber(track++) : null} />
+            <FileName file={f} number={f.kind === "version" ? trackNumber(track++) : null} record={record} />
+            {record && (
+              <span className="shrink-0 font-mono text-xs text-subtle max-sm:hidden" title={record.sha256 ?? undefined}>
+                {record.sha256 ? `sha ${shortHash(record.sha256)}` : "no hash"}
+              </span>
+            )}
             <span className="shrink-0 text-right text-sm text-muted max-sm:basis-full max-sm:pl-10 max-sm:text-left">
               {l.latest ? (
                 <>
@@ -216,7 +214,7 @@ export function DeliveredFiles({ files, rows }: { files: readonly DeliveredFile[
           {summary}
         </span>
       </h3>
-      <ByFile files={files} rows={rows} />
+      <ByFile files={files} rows={rows} record />
       {rows.length > 0 && (
         <Disclosure label="Every download" testId="every-download">
           <OneByOne files={files} rows={rows} />
