@@ -19,6 +19,8 @@ export type TrackUpload = {
   phase: UploadPhase;
   /** The file being sent, kept for "Try again". */
   file: File | null;
+  /** "The file to deliver instead of vM" (#585): the version it stands in for, kept for "Try again" too. */
+  deliversFor?: string;
   /** The number the next try gets after losing a race for one (#113): the label shows at least this. */
   floor: number;
   /** Waiting its turn in the queue, up to 3 upload at a time across projects (#338, #365): a new track or a new version. */
@@ -39,7 +41,7 @@ export type TrackUpload = {
 /** An extra delivery file going up (or refused, or failed), as the release page lists it (#358). */
 export type DeliveryFileUpload = { id: string; name: string; size: number; phase: UploadPhase };
 
-const IDLE: TrackUpload = { phase: { name: "idle" }, file: null, floor: 0, queued: false, fileName: undefined, removing: false };
+const IDLE: TrackUpload = { phase: { name: "idle" }, file: null, deliversFor: undefined, floor: 0, queued: false, fileName: undefined, removing: false };
 
 /** What a project's last drop did that its rows don't show (#329): tracks being made, files left out, an error. */
 export type DropNote = { adding: number; leftOut: LeftOut[]; error: string | null };
@@ -55,11 +57,14 @@ export type MadeTracks = { trackIds: string[]; error: string | null; retryable: 
 
 type Uploads = {
   get: (trackId: string) => TrackUpload;
+  /** Whether an upload to the track is going or waiting right now, read from the latest state, not a render's (#585). */
+  pendingNow: (trackId: string) => boolean;
   /**
-   * Sends `file` as the track's next version; `next` is the number its button showed, `title` the track's. Resolves true
-   * once it's saved, false if it failed (its phase says why) or was cancelled.
+   * Sends `file` as the track's next version; `next` is the number its button showed, `title` the track's, `deliversFor`
+   * the approved version it is to be delivered instead of (#585), when the engineer said so before the upload. Resolves
+   * true once it's saved, false if it failed (its phase says why) or was cancelled.
    */
-  send: (projectId: string, trackId: string, file: File, next: number, title: string) => Promise<boolean>;
+  send: (projectId: string, trackId: string, file: File, next: number, title: string, deliversFor?: string) => Promise<boolean>;
   reset: (trackId: string) => void;
   /**
    * Makes a track at the end of the project for each file, in order, then uploads them up to 3 at a time (#329, #338).
@@ -170,7 +175,14 @@ export function TrackUploads({ children }: { children: ReactNode }) {
   // #365, new versions too, so the cap of 3 holds for every upload. A new version carries the number its button showed
   // and where the engineer was when it was picked.
   // `done` hears how a new version's upload ended (Add track's one file waits for it, #351).
-  type Queued = { projectId: string; trackId: string; file: File; version?: { next: number; from: string }; done?: (ok: boolean) => void };
+  type Queued = {
+    projectId: string;
+    trackId: string;
+    file: File;
+    version?: { next: number; from: string };
+    deliversFor?: string;
+    done?: (ok: boolean) => void;
+  };
   const queue = useRef<Queued[]>([]);
   const running = useRef(0);
   // Every project, the Projects page and Add track keep the uploads (this layout); a link out of /projects asks first (#355).
@@ -262,9 +274,9 @@ export function TrackUploads({ children }: { children: ReactNode }) {
    * Uploads `file` to the track; false at once if the upload is cancelled meanwhile. Once a mix is saved the track is no
    * longer a new one, whichever way it got there (the queue, Try again, Upload mix), so Cancel all never deletes it.
    */
-  async function upload(trackId: string, file: File) {
+  async function upload(trackId: string, file: File, deliversFor?: string) {
     const stopped = new Promise<false>((resolve) => stops.current.set(trackId, () => resolve(false)));
-    const ok = await Promise.race([uploaderFor(trackId).upload(trackId, file), stopped]).finally(() => {
+    const ok = await Promise.race([uploaderFor(trackId).upload(trackId, file, deliversFor), stopped]).finally(() => {
       stops.current.delete(trackId);
       pendingIds.current.delete(trackId);
     });
@@ -337,7 +349,7 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     return { cancelled: ids.length, notRemoved: ids.length - gone.size };
   }
 
-  function send(projectId: string, trackId: string, file: File, next: number, title: string): Promise<boolean> {
+  function send(projectId: string, trackId: string, file: File, next: number, title: string, deliversFor?: string): Promise<boolean> {
     joinRun(projectId, trackId);
     // A new track from dropped files (Try again, or Upload mix on its row) takes its turn in the queue, so the cap of 3
     // holds for everything the drop uploads (#338).
@@ -349,11 +361,11 @@ export function TrackUploads({ children }: { children: ReactNode }) {
       });
     }
     attempted.current.set(trackId, next);
-    patch(trackId, { file, projectId, title, version: next, queued: true, phase: { name: "idle" } });
+    patch(trackId, { file, deliversFor, projectId, title, version: next, queued: true, phase: { name: "idle" } });
     // Where the engineer was when it was picked (page and selected track; not ?v or ?t): if they've since moved on, to
     // another track or to Add track (also in this layout), a finished upload doesn't pull them back.
     return new Promise((done) => {
-      queue.current.push({ projectId, trackId, file, version: { next, from: here() }, done });
+      queue.current.push({ projectId, trackId, file, version: { next, from: here() }, deliversFor, done });
       runQueue();
     });
   }
@@ -429,11 +441,11 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     if (!mounted.current) return;
     const { start, rest } = startUploads(queue.current, running.current);
     queue.current = rest;
-    for (const { projectId, trackId, file, version, done } of start) {
+    for (const { projectId, trackId, file, version, deliversFor, done } of start) {
       running.current++;
       attempted.current.set(trackId, version?.next ?? 1);
       patch(trackId, { queued: false });
-      void upload(trackId, file)
+      void upload(trackId, file, deliversFor)
         .then((ok) => {
           done?.(ok);
           if (!ok || !mounted.current) return;
@@ -524,6 +536,7 @@ export function TrackUploads({ children }: { children: ReactNode }) {
 
   const value: Uploads = {
     get: (trackId) => uploads[trackId] ?? IDLE,
+    pendingNow: (trackId) => isPending(latest.current[trackId] ?? IDLE),
     send,
     reset: (trackId) => patch(trackId, IDLE),
     addTracks,
@@ -592,8 +605,10 @@ export function useTrackUpload(trackId: string) {
   const uploads = useUploadQueue();
   return {
     ...uploads.get(trackId),
-    send: (projectId: string, file: File, next: number, title: string) => uploads.send(projectId, trackId, file, next, title),
+    send: (projectId: string, file: File, next: number, title: string, deliversFor?: string) =>
+      uploads.send(projectId, trackId, file, next, title, deliversFor),
     reset: () => uploads.reset(trackId),
+    busyNow: () => uploads.pendingNow(trackId),
     cancel: () => uploads.cancel(trackId),
     stop: () => uploads.stop(trackId),
   };

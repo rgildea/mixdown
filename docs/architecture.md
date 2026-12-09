@@ -121,8 +121,10 @@ There are no other studio or client pages: the old `/songs/*` and `/listen/*` ad
 - **Release files (#103, ADR 0025):** Release files in the project header opens `/projects/:id/delivery`
   (`app/projects/[id]/delivery/`), which offers each track's approved version (or its marked delivery render,
   `lib/delivery-rules.ts`) and an explicit Free download or Require payment; `releaseDelivery` (`app/delivery-actions.ts`)
-  calls `release_delivery()`, which writes an append-only delivery with every file's name and hash. Withdraw and
-  "Deliver v3 instead of v2" (after an upload, `delivery-notices.tsx`) are Server Actions too. While a delivery is
+  calls `release_delivery()`, which writes an append-only delivery with every file's name and hash. Withdraw is a Server
+  Action too. A delivery render is declared before it uploads (#585): Upload vN on an approved track asks "the file to
+  deliver instead of vM, or a new mix for review?" (`render-ask.tsx`), and `finishUpload` saves the answer with the
+  version, so a render never becomes current. While a delivery is
   active, its versions, tracks and project can't be deleted (triggers).
 - **Extra delivery files (#358, ADR 0025):** the release page's Extra files section (`delivery/extra-files.tsx`) hands
   dropped or chosen files to the app-wide upload queue (`TrackUploads`, entries keyed `file:…`), whose
