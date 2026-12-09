@@ -57,6 +57,23 @@ test("upload a delivery render, release, see it delivered, withdraw", async ({ p
   // Cancel uploads nothing.
   await ask.getByRole("button", { name: "Cancel" }).click();
   await expect(ask).toBeHidden();
+  // An answer from a page that's out of date is refused (#585): the approval of v1 is withdrawn while the question is open.
+  const approval = adminSql(`select id from public.review_actions where track_id = '${trackA}' and action = 'approve'`);
+  await uploadNextVersion(page, 2, file, a);
+  adminSql(`
+    insert into public.review_actions (track_id, version_id, action, withdraws_action_id, actor_id, display_name)
+    select track_id, version_id, 'withdraw', id, actor_id, display_name from public.review_actions where id = '${approval}';`);
+  await ask.getByRole("button", { name: "Upload v2" }).click();
+  await expect(page.getByText("This track changed since the page loaded. Reload the page and upload again.")).toBeVisible({ timeout: 30_000 });
+  expect(adminSql(`select count(*) from public.versions where track_id = '${trackA}'`)).toBe("1");
+  // Approved again (a new approval), and the page reloaded: the same question now saves the render.
+  adminSql(`
+    with s as (insert into public.review_submissions (project_id, actor_id, display_name)
+               select project_id, actor_id, display_name from public.review_submissions
+               where id = (select submission_id from public.review_actions where id = '${approval}') returning id, actor_id)
+    insert into public.review_actions (submission_id, track_id, version_id, action, actor_id, display_name)
+    select s.id, a.track_id, a.version_id, 'approve', a.actor_id, a.display_name from s, public.review_actions a where a.id = '${approval}';`);
+  await page.reload();
   await uploadNextVersion(page, 2, file, a);
   await ask.getByRole("button", { name: "Upload v2" }).click();
   const versionsOfA = () =>

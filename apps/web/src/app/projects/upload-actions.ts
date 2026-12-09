@@ -13,6 +13,8 @@ import { checkWaveform } from "@/lib/waveform-rules";
 import { checkFileInfo } from "@/lib/file-info-rules";
 import { isSha256Hex } from "@/lib/sha256";
 import { isUuid } from "@/lib/comment-rules";
+import { renderAsk } from "@/lib/delivery-rules";
+import type { ReviewStatusRow } from "@/lib/review-rules";
 import { isMd5Hex } from "@/lib/md5";
 import { isPreview } from "@/lib/pcm-format";
 import { playbackKeyFor, versionFromKey, versionKeyPrefix, versionNameFromFile } from "@/lib/version-rules";
@@ -31,6 +33,8 @@ import { playbackKeyFor, versionFromKey, versionKeyPrefix, versionNameFromFile }
 export type Result<T> = ({ ok: true } & T) | { ok: false; error: string; retryable: boolean; restart?: boolean };
 const fail = (error: string, retryable = false) => ({ ok: false as const, error, retryable });
 const failRestart = (error: string) => ({ ok: false as const, error, retryable: true, restart: true });
+/** "The file to deliver instead of vM", answered on a page that's out of date (#585). */
+const STALE_RENDER = "This track changed since the page loaded. Reload the page and upload again.";
 
 /**
  * A track the current user may upload to: visible through RLS AND in the user's own workspace.
@@ -40,8 +44,15 @@ async function uploadableTrack(trackId: unknown) {
   if (typeof trackId !== "string") return null;
   const workspace = await getCurrentWorkspace(); // authenticates (redirects if signed out)
   const supabase = await createClient();
-  const { data } = await supabase.from("tracks").select("id, workspace_id").eq("id", trackId).maybeSingle();
+  const { data } = await supabase.from("tracks").select("id, workspace_id, project_id").eq("id", trackId).maybeSingle();
   return data && data.workspace_id === workspace.id ? data : null;
+}
+
+/** Whether a version of the track already holds this key (a finish that succeeded, retried). Errors count as no. */
+async function savedKey(trackId: string, key: string): Promise<boolean> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("versions").select("id").eq("track_id", trackId).eq("object_key", key).maybeSingle();
+  return !!data;
 }
 
 /**
@@ -301,17 +312,18 @@ export async function finishUpload(input: {
   const info = checkFileInfo(input.fileInfo, check.contentType);
 
   const supabase = await createClient();
-  // A render stands in for the version the question named, which was the current one when the page asked (#585). If the
-  // track changed since (approval withdrawn and a new mix made current, or a colleague's upload), don't save it as a
-  // render of a version that's no longer current: the engineer asks again with fresh data. A saved retry passes too
-  // (a render never becomes current).
-  if (deliversFor) {
-    const { data: now, error: nowError } = await supabase.from("tracks").select("current_version_id").eq("id", track.id).maybeSingle();
-    if (nowError) {
-      console.error("finishUpload: current version", nowError.code, nowError.message);
+  // A render stands in for the version the question named: the track's current version, approved, when the page asked
+  // (#585). If the track changed since (the approval withdrawn, a new mix made current, a colleague's upload), don't save
+  // it as a render of a version that no longer is both: the engineer asks again with fresh data. Read as the page reads
+  // it (project_review_status, renderAsk). Skipped for a retried finish whose version is already saved.
+  if (deliversFor && !(await savedKey(track.id, input.key))) {
+    const { data: rows, error: statusError } = await supabase.rpc("project_review_status", { p_project_id: track.project_id });
+    if (statusError) {
+      console.error("finishUpload: review status", statusError.code, statusError.message);
       return fail("Couldn't save the upload. Try again.", true);
     }
-    if (now?.current_version_id !== deliversFor) return fail("This track changed since the page loaded. Reload the page and upload again.");
+    const row = (rows as ReviewStatusRow[]).find((r) => r.track_id === track.id);
+    if (renderAsk(row)?.versionId !== deliversFor) return fail(STALE_RENDER);
   }
   const { error } = await supabase.from("versions").insert({
     track_id: track.id,
