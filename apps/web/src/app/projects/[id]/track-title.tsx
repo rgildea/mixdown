@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useId, useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
 import { renameTrack } from "@/app/project-actions";
 import { cx } from "@/components/ui";
+import { carryPlayback, opensHere } from "@/components/transport";
 import { parseTitle, TEXT_MAX } from "@/lib/project-rules";
 
 /**
@@ -45,6 +46,7 @@ export function TrackTitle({
   heading = false,
   prefix,
   pencil: showPencil = true,
+  carry = false,
 }: {
   trackId: string;
   title: string;
@@ -55,6 +57,8 @@ export function TrackTitle({
   heading?: boolean;
   prefix?: ReactNode;
   pencil?: boolean;
+  /** The link opens a track with a mix: playback carries over into it (#629). A track with none has no player to take it. */
+  carry?: boolean;
 }) {
   const [shown, setShown] = useOptimistic(title);
   const [saving, startSaving] = useTransition();
@@ -160,7 +164,16 @@ export function TrackTitle({
             <span className="truncate">{shown}</span>
           </h2>
         ) : href ? (
-          <Link href={href} className={cx("truncate", className)}>
+          // Like the player's Next (#629, as on the review link, #626): playback carries on into the track and the page
+          // stays where it is.
+          <Link
+            href={href}
+            scroll={false}
+            onClick={(e) => {
+              if (carry && opensHere(e)) carryPlayback();
+            }}
+            className={cx("truncate", className)}
+          >
             {shown}
           </Link>
         ) : (

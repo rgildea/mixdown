@@ -350,6 +350,7 @@ function TrackRow({
             trackId={t.id}
             title={t.title}
             href={selected ? undefined : t.href}
+            carry={t.playable}
             className={cx(
               selected
                 ? cx("font-medium", !t.playable && "text-faint")
