@@ -34,7 +34,7 @@ export type Commenter = {
   id: string | null;
   /** The pre-filled name ("" if they've never given one). */
   name: string;
-  /** Engineers post under their profile name (ADR 0011); clients under the name from their last comment. */
+  /** Engineers post under their profile name (ADR 0011); clients under the first name they gave (#634). */
   kind: "engineer" | "client";
 };
 
@@ -42,6 +42,16 @@ export type Commenter = {
 export type CommentResult = { ok: true; comment: CommentRow } | { ok: false; error: string };
 
 export type NewComment = { trackId: string; versionId: string; atMs: number | null; body: string; authorName: string };
+
+/**
+ * The name a client's comment or review goes out under (#634): one name per reviewer, set once. The name they gave
+ * first (saved in their session's metadata) wins over whatever is sent, so their comments and reviews never differ.
+ */
+export function reviewerName(saved: unknown, sent: string): string {
+  // The saved name is user metadata, which its user can rewrite through the Auth API: only a valid name counts.
+  const name = typeof saved === "string" ? saved.trim() : "";
+  return name.length >= 1 && name.length <= MAX_NAME ? name : sent;
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
-import { isUuid } from "@/lib/comment-rules";
+import { isUuid, reviewerName } from "@/lib/comment-rules";
 import { trackIds, parseReview, parseRecordedReview, STALE_VERSION } from "@/lib/review-rules";
 import { checkVersionEmail, VERSION_EMAIL_CAP_CODE, VERSION_EMAIL_FULL, VERSION_EMAIL_INVALID } from "@/lib/version-email-rules";
 
@@ -33,7 +33,10 @@ export async function submitReview(projectId: unknown, input: unknown): Promise<
   if (!user) return { ok: false, error: "Your session ended. Open the share link again." };
   const parsed = parseReview(input);
   if (!parsed.ok) return { ok: false, error: parsed.error };
-  const { verdicts, note, name } = parsed.value;
+  const { verdicts, note } = parsed.value;
+  // A client's first name is theirs for good (#634): their review goes out under the name on their comments.
+  const savedName = user.user_metadata?.display_name;
+  const name = user.is_anonymous ? reviewerName(savedName, parsed.value.name) : parsed.value.name;
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("submit_review", {
@@ -53,7 +56,7 @@ export async function submitReview(projectId: unknown, input: unknown): Promise<
   }
 
   // Remember the name for comments and the next review. Best effort: the review is saved.
-  if (user.is_anonymous && user.user_metadata?.display_name !== name) {
+  if (user.is_anonymous && savedName !== name) {
     const { error: nameError } = await supabase.auth.updateUser({ data: { display_name: name } });
     if (nameError) console.error("submitReview: saving display name:", nameError.message);
   }
