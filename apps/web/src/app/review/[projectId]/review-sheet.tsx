@@ -114,7 +114,8 @@ function Reason({
       {!commentsOff && " Add more on the waveform."}
     </p>
   ) : (
-    <p id={id} className={cx("text-sm", missing ? "text-danger" : "text-subtle")}>
+    // tabIndex -1: a refused Submit moves focus here, so keyboard and screen-reader users hear what's missing.
+    <p id={id} tabIndex={-1} className={cx("text-sm outline-none", missing ? "text-danger" : "text-subtle")}>
       {reasonMissing(title, commentsOff)}
     </p>
   );
@@ -147,7 +148,7 @@ function statusLine(s: TrackStatus): { text: string; tone: "success" | "danger" 
  * The client's track sheet with their review (#93, mockup A; the sheet is #20's). Each track with a mix gets an
  * Approve / Request changes toggle; "Approve all" sets every track to Approve, with Undo. Under a track marked Request
  * changes, a line counts the reviewer's comments on it, which say what should change (#292): Request changes needs at
- * least one, or the overall note. The review card below holds the optional overall note and Submit
+ * least one (#637; the overall note counts only with comments off, #230). The review card below holds the optional overall note and Submit
  * review. Nothing is sent until the reviewer confirms; then the sheet shows each track's status. A one-track project
  * shows no sheet: the toggle sits in the review card.
  */
@@ -226,13 +227,13 @@ export function ReviewSheet({
     if (v !== "request_changes") forget([id]);
     setPicks({ ...picks, [id]: v });
   };
-  // Tracks marked Request changes that had no reason on Submit; red until they get one (a comment or the note), or
+  // Tracks marked Request changes that had no reason on Submit; red until they get one (a comment; the note with comments off), or
   // stop being Request changes (Approve, Approve all, cleared). Switched back later, the hint starts grey again.
   const [missing, setMissing] = useState<Set<string>>(new Set());
   const forget = (ids: string[]) =>
     setMissing((m) => (ids.some((id) => m.has(id)) ? new Set([...m].filter((id) => !ids.includes(id))) : m));
   const unexplained = (id: string) =>
-    missing.has(id) && picks[id] === "request_changes" && !(myComments[id] > 0) && !draft.note.trim();
+    missing.has(id) && picks[id] === "request_changes" && !(myComments[id] > 0) && !(commentsOff && draft.note.trim());
 
   const [sent, setSent] = useState<string | null>(null); // the name it went out under, once submitted
   const [error, setError] = useState<string | null>(null);
@@ -255,6 +256,8 @@ export function ReviewSheet({
 
   const counts = reviewCounts(reviewable, picks);
   const chosen = tracks.filter((t) => picks[t.id]);
+  // The note is the place to say why only with comments off (#230); otherwise it's a comment on the track (#637).
+  const noteMissing = commentsOff && chosen.some((t) => unexplained(t.id));
   const noteError = noteErrorShown && reviewNoteError(chosen, draft.note, single);
   const dirty = hasDraft(draft);
 
@@ -269,12 +272,23 @@ export function ReviewSheet({
 
   function submit() {
     setError(null);
-    const gaps = requestsWithoutReason(chosen.map((t) => ({ trackId: t.id, verdict: picks[t.id]! })), myComments, draft.note);
+    const gaps = requestsWithoutReason(
+      chosen.map((t) => ({ trackId: t.id, verdict: picks[t.id]! })),
+      myComments,
+      draft.note,
+      commentsOff,
+    );
     setMissing(new Set(gaps));
     if (gaps.length) {
-      // The red line says which track; focus goes to the review's own note. Never the comment box: focusing it starts a
-      // draft pinned at the playhead, 0:00 before playing, which stays open after the review is sent (#626).
-      noteRef.current?.focus();
+      // The red line under the track says what's missing: focus it (it scrolls into view and is read out). With comments
+      // off the note is the fix, so focus that. Never the comment box: focusing it starts a draft pinned at the playhead, 0:00 before playing, which
+      // stays open after the review is sent (#626).
+      if (commentsOff) noteRef.current?.focus();
+      else {
+        const line = document.getElementById(reasonId(gaps[0]));
+        line?.scrollIntoView({ block: "center" });
+        line?.focus({ preventScroll: true });
+      }
       return;
     }
     const problem = reviewNoteError(chosen, draft.note, single);
@@ -624,15 +638,15 @@ export function ReviewSheet({
               maxLength={NOTE_MAX}
               value={draft.note}
               placeholder="Anything about the project as a whole?"
-              aria-invalid={noteError || chosen.some((t) => unexplained(t.id)) ? true : undefined}
-              aria-describedby={chosen.some((t) => unexplained(t.id)) ? reasonId(chosen.find((t) => unexplained(t.id))!.id) : undefined}
+              aria-invalid={noteError || noteMissing ? true : undefined}
+              aria-describedby={noteMissing ? reasonId(chosen.find((t) => unexplained(t.id))!.id) : undefined}
               onChange={(e) => {
                 setNoteError(null);
                 save({ picks: draft.picks, note: e.target.value });
               }}
               className={cx(
                 "min-h-16 rounded-control border bg-surface px-3 py-2.5 text-foreground placeholder:text-faint hover:border-line-active focus-visible:border-focus-ring focus-visible:outline-offset-0",
-                noteError || chosen.some((t) => unexplained(t.id)) ? "border-danger" : "border-line-strong",
+                noteError || noteMissing ? "border-danger" : "border-line-strong",
               )}
             />
             {noteError && <ErrorText>{noteError}</ErrorText>}

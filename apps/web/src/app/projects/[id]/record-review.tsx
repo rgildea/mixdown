@@ -30,7 +30,7 @@ const textarea =
  * confirm step: the client's name (from the project's client), how it arrived, and a tick that they really said it.
  * Saved with the member as recorded_by; the page then refreshes to show "J.M. · recorded by R.G.". What should change
  * goes in comments or their note (#292): a track marked Request changes needs the member's own comment on its current
- * version, or the note. Opened from the project's ⋯ menu (#462).
+ * version; their note doesn't count (#637). Opened from the project's ⋯ menu (#462).
  */
 export const RecordReviewDialog = forwardRef<
   RecordReviewHandle,
@@ -87,7 +87,7 @@ export const RecordReviewDialog = forwardRef<
   function next() {
     if (!chosen.length && !note.trim()) return setError("Pick Approve or Request changes on at least one track, or write their note.");
     setShown(missing.length > 0);
-    if (missing.length) return setError("Say what should change: comment on each track marked Request changes, or write it in their note.");
+    if (missing.length) return setError("Say what should change: comment on each track marked Request changes.");
     setError(null);
     setStep("confirm");
   }
@@ -157,7 +157,7 @@ export const RecordReviewDialog = forwardRef<
                     </p>
                   ) : (
                     <p className={cx("text-xs", shown && missing.includes(t.id) ? "text-danger" : "text-subtle")}>
-                      Write what they asked for in their note below, or comment on {t.title} first.
+                      Comment on {t.title} first with what they asked for.
                     </p>
                   ))}
               </li>
@@ -174,8 +174,7 @@ export const RecordReviewDialog = forwardRef<
               value={note}
               placeholder="What did they say about the project as a whole?"
               onChange={(e) => setNote(e.target.value)}
-              aria-invalid={shown && missing.length > 0 ? true : undefined}
-              className={cx(textarea, "min-h-14", shown && missing.length > 0 && "border-danger")}
+              className={cx(textarea, "min-h-14")}
             />
           </div>
           {error && <ErrorText>{error}</ErrorText>}

@@ -40,6 +40,8 @@ create function pg_temp.login_as(uid uuid) returns void language sql as $$
          set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);
 $$;
 
+insert into public.comments (track_id, version_id, at_ms, body, author_user_id, author_name) values
+  ('71000000-0000-0000-0000-00000000000b', '72000000-0000-0000-0000-0000000000b1', null, 'Says what should change (#637)', 'c3333333-3333-3333-3333-333333333333', 'Carol');
 -- The history: the guest D.K. approves A and requests changes on B (overall note), then withdraws A; the studio records
 -- J.M.'s approval of A, then withdraws it at the client's request.
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');

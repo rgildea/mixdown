@@ -104,7 +104,7 @@ test("reviewNoteError: only an empty review; the overall note is optional", () =
   expect(EMPTY_REVIEW_SINGLE).toBe("Approve or request changes, or add an overall note.");
 });
 
-test("requestsWithoutReason: change requests with no comment from the reviewer, unless the note says why (#292)", () => {
+test("requestsWithoutReason: change requests with no comment from the reviewer; the note doesn't count (#292, #637)", () => {
   const verdicts = [
     { trackId: "a", verdict: "request_changes" as const },
     { trackId: "b", verdict: "request_changes" as const },
@@ -112,9 +112,13 @@ test("requestsWithoutReason: change requests with no comment from the reviewer, 
     { trackId: "d", verdict: "request_changes" as const },
   ];
   expect(requestsWithoutReason(verdicts, { b: 2, c: 0, d: 0 }, "")).toEqual(["a", "d"]);
-  // Any text in the overall note is the reason for all of them; whitespace isn't.
-  expect(requestsWithoutReason(verdicts, {}, " Bass too loud ")).toEqual([]);
-  expect(requestsWithoutReason(verdicts, {}, " \n ")).toEqual(["a", "b", "d"]);
+  // The overall note is never the reason (#637).
+  expect(requestsWithoutReason(verdicts, { b: 2 }, " Bass too loud ")).toEqual(["a", "d"]);
+  // With comments off (#230) the note also counts: any text in it covers them all; whitespace doesn't.
+  expect(requestsWithoutReason(verdicts, {}, " Bass too loud ", true)).toEqual([]);
+  expect(requestsWithoutReason(verdicts, {}, " \n ", true)).toEqual(["a", "b", "d"]);
+  // A comment left before comments were turned off still counts, as in the database.
+  expect(requestsWithoutReason(verdicts, { b: 2 }, "", true)).toEqual(["a", "d"]);
   // An approval never needs one.
   expect(requestsWithoutReason([{ trackId: "c", verdict: "approve" }], {}, "")).toEqual([]);
   expect(requestsWithoutReason([], {}, "")).toEqual([]);
@@ -126,7 +130,7 @@ test("comment count phrases", () => {
   expect(openComments(1)).toBe("1 open comment");
   expect(openComments(3)).toBe("3 open comments");
   expect(reasonMissing("Overpass")).toBe(
-    "Say what should change: leave a comment on Overpass (it can be for the whole mix), or write it in your note to the studio.",
+    "Say what should change: leave a comment on Overpass (it can be for the whole mix).",
   );
 });
 

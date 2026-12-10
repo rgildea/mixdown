@@ -62,8 +62,8 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
   await closeShare(page);
 
-  // Guest 1: approve A, request changes on B. B needs a reason (#292): with none, Submit stops and says where to give
-  // it; a comment on B counts as it's posted (no reload); picks survive a reload.
+  // Guest 1: approve A, request changes on B. B needs a comment on B (#292, #637; the note doesn't count): with none,
+  // Submit stops and the line under B turns red; a comment on B counts as it's posted (no reload); picks survive a reload.
   const g1 = await clientPage(browser);
   await g1.page.goto(sharePath);
   await g1.page.getByRole("button", { name: "Listen" }).click();
@@ -80,16 +80,17 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await expect(reviewCard(g1.page).getByTestId("review-counts")).toHaveText("1 approve1 request changes0 not reviewed");
   const why = sheet(g1.page).getByRole("row", { name: `Why changes on ${b}` });
   await expect(why).toContainText(`Say what should change: leave a comment on ${b}`);
+  // A note doesn't stand in for the comment (#637): Submit still stops, the line under B is red, the note isn't flagged.
+  await reviewCard(g1.page).getByLabel(/Note to the studio/).fill("Nearly there.");
   await reviewCard(g1.page).getByRole("button", { name: "Submit review" }).click();
   await expect(g1.page.getByRole("dialog")).toHaveCount(0);
-  // A is the open track, so focus goes to the note to the studio (the other place to say it).
-  await expect(reviewCard(g1.page).getByLabel(/Note to the studio/)).toBeFocused();
-  await expect(reviewCard(g1.page).getByLabel(/Note to the studio/)).toHaveAttribute("aria-invalid", "true");
+  await expect(why.locator("p")).toHaveClass(/text-danger/);
+  // Focus moves to that line, so a keyboard or screen-reader user hears what's missing.
+  await expect(why.locator("p")).toBeFocused();
+  await expect(reviewCard(g1.page).getByLabel(/Note to the studio/)).not.toHaveAttribute("aria-invalid", "true");
   // Switching B to Approve takes the red away; back on Request changes, its hint starts grey again.
   await pick(g1.page, b, "Approve").click();
-  await expect(reviewCard(g1.page).getByLabel(/Note to the studio/)).not.toHaveAttribute("aria-invalid", "true");
   await pick(g1.page, b, "Request changes").click();
-  await expect(reviewCard(g1.page).getByLabel(/Note to the studio/)).not.toHaveAttribute("aria-invalid", "true");
   await expect(why.locator("p")).not.toHaveClass(/text-danger/);
   // A track from the sheet moves like the player's Next (#626): A plays, B opens and plays on, the page stays put.
   await g1.page.getByTestId("play-pause").click();
@@ -103,9 +104,9 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await expect.poll(() => g1.page.locator("audio").evaluate((el: HTMLAudioElement) => !el.paused), { timeout: 10_000 }).toBe(true);
   expect(Math.abs((await g1.page.evaluate(() => window.scrollY)) - scrolled)).toBeLessThan(50);
   await g1.page.getByTestId("play-pause").click();
-  // On B itself, Submit still sends the reviewer to the note, never the comment box: no comment draft starts (#626).
+  // On B itself, Submit never focuses the comment box: no comment draft starts (#626).
   await reviewCard(g1.page).getByRole("button", { name: "Submit review" }).click();
-  await expect(reviewCard(g1.page).getByLabel(/Note to the studio/)).toBeFocused();
+  await expect(g1.page.getByRole("dialog")).toHaveCount(0);
   await expect(g1.page.getByTestId("draft-time")).toHaveCount(0);
   await comment(g1.page, "Vocal buried in the chorus.", "J.M.");
   await expect(why).toContainText("1 comment from you on this mix say what should change.");
@@ -397,7 +398,7 @@ test("tamper: a guest can't submit a review for a track they have no grant on", 
   await ctx.close();
 });
 
-test("tamper: Request changes needs the caller's comment on that version, or the note (#292)", async ({ page, browser }) => {
+test("tamper: Request changes needs the caller's comment on that version; the note doesn't count (#292, #637)", async ({ page, browser }) => {
   const shared = await adminCreateTrack(DEV, `Reason review ${Date.now()}`);
   await signIn(page, DEV);
   await page.goto(`/projects/${shared.project_id}`);
@@ -433,6 +434,8 @@ test("tamper: Request changes needs the caller's comment on that version, or the
   const bare = await submit("");
   expect(bare.status).toBe(400);
   expect(((await bare.json()) as { code: string; details: string }).details).toBe(shared.id);
+  // An overall note doesn't stand in for the comment (#637).
+  expect((await submit("Too dark")).status).toBe(400);
   // With the caller's own comment, it's accepted.
   const posted = await fetch(`${rest}/comments`, {
     method: "POST",
