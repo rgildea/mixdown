@@ -238,14 +238,10 @@ export function ReviewSheet({
   const [error, setError] = useState<string | null>(null);
   const [noteError, setNoteError] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
-  const [name, setName] = useState(initialName);
-  // The name saved elsewhere on the page (a comment, #513) arrives as a new initialName after refresh(): take it, unless
-  // the reviewer has typed their own here. Adjusted during render, as React's docs advise for a prop change.
-  const [savedName, setSavedName] = useState(initialName);
-  if (initialName !== savedName) {
-    setSavedName(initialName);
-    if (name === savedName) setName(initialName);
-  }
+  // One name per reviewer, set once (#634): a name saved by a comment (it arrives as initialName after refresh()) is the
+  // review's too, shown and not editable; the field is only for a reviewer who has never given one.
+  const [typedName, setTypedName] = useState("");
+  const name = initialName || typedName;
   const [pending, startTransition] = useTransition();
   // The dialog's form is rendered only while it's open, so its "Your name" never clashes with the composer's.
   const [confirming, setConfirming] = useState(false);
@@ -723,18 +719,24 @@ export function ReviewSheet({
           {draft.note.trim() && (
             <p className="line-clamp-3 border-l-2 border-line-strong pl-2.5 text-sm text-muted">&ldquo;{draft.note.trim()}&rdquo;</p>
           )}
-          <div className="flex flex-col gap-1">
-            <label htmlFor={ids.name} className="text-sm font-medium">
-              Your name
-            </label>
-            <Input id={ids.name} value={name} maxLength={NAME_MAX} required onChange={(e) => setName(e.target.value)} disabled={pending} />
-            <span className="text-xs text-subtle">The studio sees your name as you typed it; it isn&apos;t verified.</span>
-          </div>
+          {initialName ? (
+            <p className="text-sm text-subtle">
+              Sending as <span className="font-medium text-foreground">{initialName}</span>
+            </p>
+          ) : (
+            <div className="flex flex-col gap-1">
+              <label htmlFor={ids.name} className="text-sm font-medium">
+                Your name (required)
+              </label>
+              <Input id={ids.name} value={typedName} maxLength={NAME_MAX} required onChange={(e) => setTypedName(e.target.value)} disabled={pending} />
+              <span className="text-xs text-subtle">The studio sees your name as you typed it; it isn&apos;t verified.</span>
+            </div>
+          )}
           <div className="flex items-center justify-between gap-3 max-sm:flex-col-reverse max-sm:items-stretch">
             <Button variant="link" onClick={() => dialogRef.current?.close()} disabled={pending}>
               Back
             </Button>
-            <Button type="submit" variant="primary" disabled={pending || !name.trim()}>
+            <Button type="submit" variant="primary" disabled={pending}>
               {pending ? "Sending…" : "Submit review"}
             </Button>
           </div>

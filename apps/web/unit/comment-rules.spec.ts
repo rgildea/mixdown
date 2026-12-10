@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import {
   byTimeline,
   checkBody,
+  reviewerName,
   checkComment,
   checkCommentChange,
   commentActions,
@@ -293,4 +294,13 @@ test("This version empty: a link to the comments on other versions, if any (mock
 
 test("view counts: the player's version counts only while it's listed, as All versions does", () => {
   expect(commentViewCounts({ ...BY_VERSION, gone: [vrow("x", 1)] }, VERSIONS, "gone")).toEqual({ version: 0, all: 7, open: 3 });
+});
+
+test("reviewerName: a client's saved name wins over the one sent; the sent one only until there is one (#634)", () => {
+  expect(reviewerName("A.B.", "X.Y.")).toBe("A.B.");
+  expect(reviewerName("A.B.", "A.B.")).toBe("A.B.");
+  expect(reviewerName(undefined, "X.Y.")).toBe("X.Y.");
+  expect(reviewerName("", "X.Y.")).toBe("X.Y.");
+  expect(reviewerName("   ", "X.Y.")).toBe("X.Y.");
+  expect(reviewerName(42, "X.Y.")).toBe("X.Y."); // user metadata is anyone's JSON: only a string counts
 });

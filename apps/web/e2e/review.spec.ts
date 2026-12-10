@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { clientPage, wav, openShare, closeShare, createLinkIn } from "./share";
 import { newProject, TRACK_URL, trackIdOf } from "./projects";
-import { adminAddVersion, adminCreateTrack, adminSql, decodeSession, publicAuth } from "./tamper";
+import { adminAddVersion, adminCreateTrack, adminSql, decodeSession, publicAuth, tamperAction } from "./tamper";
 import { DEV } from "./users";
 
 // Submit a review (#93, ADR 0020, mockup A): a verdict per track in the client's track sheet, sent once. Comments say
@@ -38,7 +38,9 @@ async function submitAs(page: Page, name: string) {
   await reviewCard(page).getByRole("button", { name: "Submit review" }).click();
   const dialog = page.getByRole("dialog", { name: "Submit your review?" });
   await expect(dialog).toBeVisible();
-  await dialog.getByLabel("Your name").fill(name);
+  // A guest who has commented already has a name (#634): the dialog shows it instead of asking.
+  if (await dialog.getByLabel("Your name").count()) await dialog.getByLabel("Your name").fill(name);
+  else await expect(dialog.getByText(`Sending as ${name}`)).toBeVisible();
   await dialog.getByRole("button", { name: "Submit review" }).click();
   await expect(page.getByText(`Review sent to the studio. ${name.endsWith(".") ? `Thanks, ${name}` : `Thanks, ${name}.`}`)).toBeVisible();
   return dialog;
@@ -259,7 +261,7 @@ test("a single shows the overall note above its player, without change requests 
   expect(above).toBe(true);
 });
 
-test("a guest gives their name once: a comment's name fills Submit review, and the review's fills the comment box (#513)", async ({ page, browser }) => {
+test("a guest has one name, asked once: comments and the review always share it (#513, #634)", async ({ page, browser }) => {
   const stamp = Date.now();
   const title = `Name once ${stamp}`;
   await signIn(page, DEV);
@@ -273,17 +275,33 @@ test("a guest gives their name once: a comment's name fills Submit review, and t
   const approve = (p: Page) =>
     p.getByRole("group", { name: `Your review of ${title}` }).getByRole("button", { name: "Approve", exact: true });
 
-  // Comment first, then review, with no reload between: the dialog already holds the comment's name.
+  // A comment with no name says why it wasn't posted, and posts once there is one.
   const g1 = await clientPage(browser);
   await g1.page.goto(sharePath);
   await g1.page.getByRole("button", { name: "Listen" }).click();
-  await comment(g1.page, "Vocal sits nicely.", "A.B.");
+  const box = g1.page.getByLabel("Comment", { exact: true });
+  await box.focus();
+  await box.fill("Vocal sits nicely.");
+  await g1.page.getByRole("button", { name: "Post comment" }).click();
+  await expect(g1.page.getByText("Enter your name to post.")).toBeVisible();
+  await expect(g1.page.getByLabel("Your name (required)")).toBeFocused();
+  await g1.page.getByLabel("Your name (required)").fill("A.B.");
+  await g1.page.getByRole("button", { name: "Post comment" }).click();
+  await expect(g1.page.getByRole("region", { name: "Comments" })).toContainText("Vocal sits nicely.");
+  await expect(g1.page.getByText("Enter your name to post.")).toHaveCount(0);
+
+  // Then the review, with no reload between: it goes out under the comment's name, with no field to change it.
   await approve(g1.page).click();
   await reviewCard(g1.page).getByRole("button", { name: "Submit review" }).click();
   const dialog = g1.page.getByRole("dialog", { name: "Submit your review?" });
-  await expect(dialog.getByLabel("Your name")).toHaveValue("A.B.");
+  await expect(dialog.getByText("Sending as A.B.")).toBeVisible();
+  await expect(dialog.getByLabel("Your name")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Submit review" }).click();
   await expect(g1.page.getByText("Review sent to the studio. Thanks, A.B.")).toBeVisible();
+  // …and the comment box has no way to change it either.
+  await box.focus();
+  await expect(g1.page.getByText("Posting as A.B.")).toBeVisible();
+  await expect(g1.page.getByRole("button", { name: "Change name" })).toHaveCount(0);
   await g1.ctx.close();
 
   // Review first, then comment: the comment box posts as the review's name without asking.
@@ -295,6 +313,13 @@ test("a guest gives their name once: a comment's name fills Submit review, and t
   await g2.page.getByLabel("Comment", { exact: true }).focus();
   await expect(g2.page.getByText("Posting as C.D.")).toBeVisible();
   await expect(g2.page.getByLabel("Your name")).toHaveCount(0);
+  // Tamper: a comment sent under another name (a hand-made Server Action call) still goes out under the saved one.
+  await tamperAction(g2.page, (a) => a.body === "Other name", (a) => ({ ...a, authorName: "X.Y." }));
+  await g2.page.getByLabel("Comment", { exact: true }).fill("Other name");
+  await g2.page.getByRole("button", { name: "Post comment" }).click();
+  const posted = g2.page.getByRole("region", { name: "Comments" }).getByRole("listitem").filter({ hasText: "Other name" });
+  await expect(posted).toContainText("C.D.");
+  await expect(posted).not.toContainText("X.Y.");
   await g2.ctx.close();
 });
 
