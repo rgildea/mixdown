@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { requestMagicLink, signIn } from "./mailpit";
-import { adminCreateTrack } from "./tamper";
+import { adminAddTrack, adminCreateTrack } from "./tamper";
 import { DEV, DEV2 } from "./users";
 import { newProject, openAddTrack, projectPathOf, trackIdOf, TRACK_URL, untilNextSigningSecond, uploadNextVersion } from "./projects";
 
@@ -229,6 +229,22 @@ test("an album: select a track in the sheet to hear it and see its comments; upl
   await expect(page.getByText(`Deleted ${b}.`, { exact: true })).toBeVisible();
   await expect(sheet(page)).toHaveCount(0);
   await expect(versionRegion(page)).toContainText(`${a}`); // v1, current again
+});
+
+test("a track with no mix, picked while another plays, leaves nothing to start a later player (#629)", async ({ page }) => {
+  const stamp = Date.now();
+  await signIn(page, DEV);
+  const path = await newProject(page, `Empty pick ${stamp}`);
+  await addTrack(page, path, `Alpha ${stamp}`, 5);
+  const empty = `Charlie ${stamp}`;
+  await adminAddTrack(DEV, path.split("/").pop()!, empty);
+  await page.goto(path);
+  await page.getByTestId("play-pause").click();
+  await expect.poll(() => audio(page).evaluate((el: HTMLAudioElement) => !el.paused)).toBe(true);
+  // No player opens for it, so nothing may be left for the next one to pick up and play unasked.
+  await sheet(page).getByRole("link", { name: empty }).click();
+  await expect(page.getByText("No mix uploaded yet")).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem("mixdown:autoplay"))).toBeNull();
 });
 
 test("a row's upload keeps its progress, error and Try again while the engineer switches tracks", async ({ page }) => {

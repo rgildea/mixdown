@@ -46,6 +46,7 @@ export function TrackTitle({
   heading = false,
   prefix,
   pencil: showPencil = true,
+  carry = false,
 }: {
   trackId: string;
   title: string;
@@ -56,6 +57,8 @@ export function TrackTitle({
   heading?: boolean;
   prefix?: ReactNode;
   pencil?: boolean;
+  /** The link opens a track with a mix: playback carries over into it (#629). A track with none has no player to take it. */
+  carry?: boolean;
 }) {
   const [shown, setShown] = useOptimistic(title);
   const [saving, startSaving] = useTransition();
@@ -167,7 +170,7 @@ export function TrackTitle({
             href={href}
             scroll={false}
             onClick={(e) => {
-              if (opensHere(e)) carryPlayback();
+              if (carry && opensHere(e)) carryPlayback();
             }}
             className={cx("truncate", className)}
           >
