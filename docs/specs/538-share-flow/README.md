@@ -2,7 +2,8 @@
 
 - Date: 2026-12-09 (Sprint 14, epic #605; first half of the sprint's design pass). Spike: write-up and mockups, no app
   code.
-- Status: **proposed**, waiting for RG's pick.
+- Status: choice 1 **B** picked (RG, card 2026-12-10 02:35 UTC). The client-page treatments (choice 2) wait for RG's
+  approval.
 - Flow: the Share dialog (#463, #427, #230, #262) → the link and its message → what the client lands on (`/s/{token}`,
   #20, #80, #380, #583) → the review page. Part of #536 (critical flows before the private beta, #145). Same method as
   #535 and #541.
@@ -21,7 +22,7 @@
 
 | # | Question | Options | Recommendation |
 | --- | --- | --- | --- |
-| 1 | How is the Share dialog laid out, now that password and closing date join it? | **A** set it up, then share (two views); **B** one view: the link on top, every setting a one-line row | **B** |
+| 1 | How is the Share dialog laid out, now that password and closing date join it? | **A** set it up, then share (two views); **B** one view: the link on top, every setting a one-line row | **B** (picked, RG 2026-12-10) |
 | 2 | Everything else (the client's password, closed and returning pages, "Open until", wording) | One treatment each, below | Approve as drawn |
 
 ## The states, in order
@@ -99,7 +100,7 @@ at the bottom, away from Copy.
 under the title when there's a date → next time, "Welcome back to {project}" and Open → when the date passes, "This
 link closed on {date}"; when revoked, the same "no longer active" words on both pages.
 
-### 1. The Share dialog: A or B
+### 1. The Share dialog: A or B (RG picked B)
 
 | | A · set it up, then share | B · one view, a row per setting |
 | --- | --- | --- |
