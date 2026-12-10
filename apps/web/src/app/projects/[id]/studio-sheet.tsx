@@ -44,7 +44,7 @@ export type StudioSheetTrack = {
   status: ReactNode;
   /** Open change requests on the current version (#93): who asked; the open comments say what (#292). */
   requests: readonly { name: string; recorder?: string | null }[];
-  /** The latest withdrawn approval of the current version (#235): replaces the length line under the title. */
+  /** The latest withdrawn approval of the current version (#235): a line under the version and length line (#621). */
   withdrawn?: ReactNode;
   /** A delivery line under the row (#103): "Deliver v3 instead of v2?" or "v3 is newer than delivered v2". */
   notice?: ReactNode;
@@ -302,7 +302,7 @@ function TrackRow({
   const drop = useRowDrop(t.id);
   // A track made from a dropped file shows the file's name in place of "No mix yet" until it's uploaded (329-progress).
   const { fileName } = useTrackUpload(t.id);
-  // VERSION, OPEN CMTS and the change requests are the server's: Make current refreshes the page (ADR 0022).
+  // The version, open-comment count and change requests are the server's: Make current refreshes the page (ADR 0022).
   const { version, openComments: open } = t;
   const sortable = useSortable({ id: t.id });
   const { setNodeRef, transform, transition, isDragging } = sortable;
@@ -359,10 +359,10 @@ function TrackRow({
                   ),
             )}
             below={
-              fileName && !t.playable
-                ? undefined
-                : (t.withdrawn ?? (
-                    // "v2 · 3:57 · 2 versions · 1 open comment" (#621): the old VERSION and OPEN CMTS columns.
+              fileName && !t.playable ? undefined : (
+                <>
+                    {/* "v2 · 3:57 · 2 versions · 1 open comment" (#621): the old VERSION and OPEN CMTS columns. A withdrawn
+                        approval goes on its own line under it, so the version and count always show. */}
                     <p className={cx("truncate text-xs", t.playable ? "text-subtle" : "text-faint")}>
                       {version && `${version} · `}
                       {t.sub}
@@ -375,15 +375,21 @@ function TrackRow({
                         </>
                       )}
                     </p>
-                  ))
+                    {t.withdrawn}
+                </>
+              )
             }
           />
           {t.status && <div className="mt-1 flex flex-wrap items-center gap-1.5 sm:hidden">{t.status}</div>}
           {status && <div className="mt-2">{status}</div>}
         </td>
-        {/* Right-aligned, at the width its content needs: a badge and its names each stay on one line (#621). */}
-        <td className={cx("px-3 py-2.5 text-right whitespace-nowrap", phoneCollapsed)} data-testid="track-status">
-          <span className="flex flex-wrap items-center justify-end gap-x-1.5 gap-y-1">{t.status}</span>
+        {/* Right-aligned, at the width its content needs (#621). */}
+        <td className={cx("px-3 py-2.5 text-right", phoneCollapsed)} data-testid="track-status">
+          {/* `w-max max-w-64`: the status's own width, so a badge and short names stay on one line, but never over 16rem;
+              a long list of names (guests type up to 80 characters) wraps there instead of squeezing TITLE (#621). */}
+          <span className="ml-auto flex w-max max-w-64 flex-wrap items-center justify-end gap-x-1.5 gap-y-1 wrap-break-word">
+            {t.status}
+          </span>
         </td>
         <td className="relative py-2.5 pr-3">
           <div className="flex items-center justify-end gap-1">
