@@ -185,7 +185,7 @@ export function StudioSheet({
       >
         <div className="overflow-hidden rounded-card border border-line bg-surface">
           {/* Column widths (#617): VERSION, STATUS and OPEN CMTS take what their content needs (never truncated; a long
-              status wraps), the handle, TRK and actions columns keep their size (`min-w-*`: a `w-full` column squeezes the
+              status wraps, at no less than 12rem so its names don't break a word per line), the handle, TRK and actions columns keep their size (`min-w-*`: a `w-full` column squeezes the
               others' plain widths), and TITLE (`w-full`; its cell `max-w-0`, so a long title truncates instead of widening
               the table) takes everything left. */}
           <table className="w-full border-collapse text-left" aria-label="Tracks">
@@ -197,7 +197,7 @@ export function StudioSheet({
                 <th scope="col" className="w-14 min-w-14 px-4 py-2 font-normal max-sm:w-11 max-sm:min-w-11 max-sm:pr-0 sm:pl-1">TRK</th>
                 <th scope="col" className="w-full px-4 py-2 font-normal">TITLE</th>
                 <th scope="col" className={cx("px-4 py-2 font-normal whitespace-nowrap", phoneCollapsed)}>VERSION</th>
-                <th scope="col" className={cx("px-4 py-2 font-normal whitespace-nowrap", phoneCollapsed)}>STATUS</th>
+                <th scope="col" className={cx("px-4 py-2 font-normal whitespace-nowrap sm:min-w-48", phoneCollapsed)}>STATUS</th>
                 <th scope="col" className={cx("px-4 py-2 font-normal whitespace-nowrap", phoneCollapsed)}>OPEN CMTS</th>
                 <th scope="col" className="w-[148px] min-w-[148px] py-2 pr-3 font-normal max-sm:w-12 max-sm:min-w-12">
                   <span className="sr-only">Actions</span>
