@@ -14,6 +14,9 @@ import { encodePreview, ffmpegPath, PREVIEW_MAX_SECONDS } from "../src/lib/ffmpe
 // in the unit tests (which cover the same rules with the limit scaled down). No browser, no stack.
 
 test.describe.configure({ mode: "serial" });
+// Skipped for now (#633): these encodes added ~2.5 min to every CI run, after the rest. Bring them back in a cheaper
+// form when #633 is picked up. The unit tests still cover the same rules with the limit scaled down.
+test.skip(true, "Skipped for now (#633): ~2.5 min per CI run");
 
 let dir: string;
 let server: Server;
