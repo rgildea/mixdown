@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { clientPage, wav, openShare, closeShare, createLinkIn } from "./share";
 import { newProject, projectMenu, TRACK_URL } from "./projects";
-import { adminSql } from "./tamper";
+import { adminSql, decodeSession } from "./tamper";
 import { DEV } from "./users";
 
 // Review emails to the studio (ADR 0020, #171, approved mockups), end to end against Mailpit. Serial: it drains the
@@ -57,7 +57,18 @@ test("a client's review emails the studio; the review that approves the last tra
   await client.getByRole("button", { name: "Listen" }).click();
   await sheet(client).getByRole("row", { name: a, exact: true }).getByRole("group", { name: `Your review of ${a}` }).getByRole("button", { name: "Approve", exact: true }).click();
   await sheet(client).getByRole("row", { name: b, exact: true }).getByRole("group", { name: `Your review of ${b}` }).getByRole("button", { name: "Request changes" }).click();
-  // Its reason is the note to the studio (#292); a comment would queue its own email.
+  // Its reason is the client's comment on B (#637), written past the page; its own comment email is marked sent so
+  // only the review's is left. The note goes with the review.
+  await expect(client).toHaveURL(/\/review\//);
+  await expect(client.getByRole("region", { name: "Your review" })).toBeVisible();
+  const clientIdToken = decodeSession(await ctx.cookies())?.access_token ?? "";
+  const clientId = (JSON.parse(Buffer.from(clientIdToken.split(".")[1] ?? "", "base64url").toString() || "{}") as { sub?: string }).sub;
+  adminSql(
+    `insert into public.comments (track_id, version_id, at_ms, body, author_user_id, author_name)
+     select id, current_version_id, null, 'Vocal buried', '${clientId}', 'J.M.' from public.tracks where title = '${b}';
+     update private.email_outbox set sent_at = now(), last_error = 'e2e' where sent_at is null;`,
+  );
+  await client.reload();
   await client.getByRole("region", { name: "Your review" }).getByLabel(/Note to the studio/).fill(`Vocal <up> & "louder"`);
   await client.getByRole("region", { name: "Your review" }).getByRole("button", { name: "Submit review" }).click();
   const dialog = client.getByRole("dialog", { name: "Submit your review?" });
@@ -74,7 +85,7 @@ test("a client's review emails the studio; the review that approves the last tra
   expect(mail.Text).toContain("Approved 1 of 2 tracks, requested changes on 1");
   expect(mail.Text).toContain(`01 ${a} v1 · Approved`);
   expect(mail.Text).toContain(`02 ${b} v1 · Changes requested`);
-  expect(mail.Text).toMatch(new RegExp(`No open comments: \\S+/projects/${projectId}\\?track=[0-9a-f-]{36}#comments`));
+  expect(mail.Text).toMatch(new RegExp(`1 open comment: \\S+/projects/${projectId}\\?track=[0-9a-f-]{36}#comments`));
   expect(mail.Text).toContain(`/projects/${projectId}`);
   expect(mail.HTML).toContain("Vocal &lt;up&gt; &amp; &quot;louder&quot;");
   for (const body of [mail.Text, mail.HTML]) {
