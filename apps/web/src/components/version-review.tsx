@@ -33,9 +33,6 @@ import { postComment } from "@/app/comment-actions";
 import { makeCurrent as saveCurrent } from "@/app/version-actions";
 import { useOpenManageVersions } from "@/components/manage-versions-context";
 
-/** Marks the comment box, so the review sheet can send the reviewer there to say what should change (#292). */
-export const COMPOSER_ATTR = "data-comment-composer";
-
 export type Version = {
   id: string;
   version_number: number;
@@ -765,7 +762,6 @@ export function VersionReview({
                 <textarea
                   ref={textRef}
                   id={ids.text}
-                  {...{ [COMPOSER_ATTR]: "" }}
                   aria-label="Comment"
                   aria-describedby={drafting ? ids.hint : undefined}
                   rows={drafting ? 3 : 1}

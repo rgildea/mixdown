@@ -11,6 +11,27 @@ export type TrackLink = { title: string; href: string };
 
 /** Set when Previous or Next is pressed while playing: the next track's player starts playing as it opens. */
 const AUTOPLAY_KEY = "mixdown:autoplay";
+
+/**
+ * Opening another track while one plays: the next track's player starts as it opens, as Previous / Next do. For a
+ * track link outside the player (the review sheet, #626), which can't see the player's state: pass nothing, and it asks
+ * the page's own `<audio>` elements.
+ */
+export function carryPlayback(playing?: boolean) {
+  const on = playing ?? Array.from(document.querySelectorAll("audio")).some((a) => !a.paused);
+  if (!on) return;
+  try {
+    sessionStorage.setItem(AUTOPLAY_KEY, "1");
+  } catch {}
+}
+
+/**
+ * A plain click on a track link: the track opens in this tab. A Cmd/Ctrl/Shift/Alt or middle click opens it elsewhere,
+ * so this tab must not keep the flag for its next player (#628 review).
+ */
+export function opensHere(e: { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }) {
+  return e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+}
 /** The listener's volume, remembered per browser (desktop only: a phone's buttons set it). */
 const VOLUME_KEY = "mixdown:volume";
 
@@ -179,10 +200,8 @@ function SkipTrack({ dir, track, playing }: { dir: "prev" | "next"; track: Track
       aria-label={`${name}: ${track.title}`}
       title={`${name}: ${track.title}`}
       data-testid={`${dir}-track`}
-      onClick={() => {
-        try {
-          if (playing) sessionStorage.setItem(AUTOPLAY_KEY, "1");
-        } catch {}
+      onClick={(e) => {
+        if (opensHere(e)) carryPlayback(playing);
       }}
       className={cx(roundButton, skipSize, "text-foreground hover:bg-surface-raised")}
     >
@@ -356,9 +375,7 @@ export function MediaSession({
     ms.metadata = new MediaMetadata({ title, artist, album, artwork: [{ src: "/apple-icon.png", sizes: "180x180", type: "image/png" }] });
     const go = (href: string | null) => () => {
       if (!href) return;
-      try {
-        if (playingRef.current) sessionStorage.setItem(AUTOPLAY_KEY, "1");
-      } catch {}
+      carryPlayback(playingRef.current);
       router.push(href);
     };
     const handlers: [MediaSessionAction, MediaSessionActionHandler | null][] = [

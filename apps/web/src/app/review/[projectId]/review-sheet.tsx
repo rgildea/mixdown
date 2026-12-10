@@ -33,7 +33,7 @@ import { submitReview, withdrawApproval } from "@/app/review-actions";
 import { StatusCell, WithdrawnLine } from "@/components/review-status";
 import { VerdictToggle } from "@/components/verdict-toggle";
 import { LocalDate } from "@/components/local-date";
-import { COMPOSER_ATTR } from "@/components/version-review";
+import { carryPlayback, opensHere } from "@/components/transport";
 import { VersionEmailCard, VersionEmailPrompt, type VersionEmailState } from "./version-emails";
 import { FileDownload, type TrackFile } from "@/components/delivery-files";
 
@@ -272,9 +272,9 @@ export function ReviewSheet({
     const gaps = requestsWithoutReason(chosen.map((t) => ({ trackId: t.id, verdict: picks[t.id]! })), myComments, draft.note);
     setMissing(new Set(gaps));
     if (gaps.length) {
-      // Say it where it's heard: the comment box when the open track is one of them, else the note to the studio.
-      const composer = gaps.includes(tracks[open]?.id) ? document.querySelector<HTMLElement>(`[${COMPOSER_ATTR}]`) : null;
-      (composer ?? noteRef.current)?.focus();
+      // The red line says which track; focus goes to the review's own note. Never the comment box: focusing it starts a
+      // draft pinned at the playhead, 0:00 before playing, which stays open after the review is sent (#626).
+      noteRef.current?.focus();
       return;
     }
     const problem = reviewNoteError(chosen, draft.note);
@@ -334,6 +334,8 @@ export function ReviewSheet({
   }
 
   const reviewing = canReview && sent === null;
+  // B (#262): after sending, ask for an address once, while this client has none and the project has room.
+  const askingEmail = sent !== null && !!versionEmail && !versionEmail.email && !versionEmail.atCap;
   // Folded after release (#583, flow review #541): reviewing stays possible, it just stops leading. A draft in progress
   // or "Change your review" opens the full card.
   const [opened, setOpened] = useState(false);
@@ -452,8 +454,13 @@ export function ReviewSheet({
                   {isOpen ? (
                     <span className="block truncate font-medium">{t.title}</span>
                   ) : playable ? (
+                    // Like the player's Next (#626): playback carries on into the track and the page stays where it is.
                     <Link
                       href={`/review/${projectId}?track=${t.id}`}
+                      scroll={false}
+                      onClick={(e) => {
+                        if (opensHere(e)) carryPlayback();
+                      }}
                       className="block truncate font-medium underline decoration-line-strong underline-offset-4 hover:decoration-line-active"
                     >
                       {t.title}
@@ -646,7 +653,7 @@ export function ReviewSheet({
             </div>
           )}
           {/* B (#262): ask once a review is sent, only while this client has no address and the project has room. */}
-          {versionEmail && !versionEmail.email && !versionEmail.atCap && (
+          {askingEmail && (
             <VersionEmailPrompt projectId={projectId} projectTitle={projectTitle} studio={studio} />
           )}
           <section aria-label="Another review" className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface p-4">
@@ -659,8 +666,9 @@ export function ReviewSheet({
         </>
       )}
 
-      {/* A (#262): always under the review for a client, so one who only listens can opt in too. */}
-      {versionEmail && canReview && <VersionEmailCard projectId={projectId} studio={studio} state={versionEmail} />}
+      {/* A (#262): always under the review for a client, so one who only listens can opt in too. Hidden while B asks the
+          same thing above it (#626). */}
+      {versionEmail && canReview && !askingEmail && <VersionEmailCard projectId={projectId} studio={studio} state={versionEmail} />}
 
       <dialog
         ref={dialogRef}

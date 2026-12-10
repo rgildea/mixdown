@@ -124,6 +124,8 @@ test("B asks after a review; the studio removes the address; the unsubscribe pag
   // B: right after the review, naming the project.
   const ask = client.getByRole("region", { name: "Hear about the next version" });
   await expect(ask).toContainText(/We'll email you when your engineer uploads a new version of Project \d+, and when your files are ready\./);
+  // Asked once (#626): A's line at the foot of the page hides while B shows.
+  await expect(optIn(client)).toHaveCount(0);
   await ask.getByLabel("Email for the next version").fill(email);
   await ask.getByRole("button", { name: "Email me" }).click();
   await expect(ask).toHaveCount(0);
