@@ -236,7 +236,8 @@ export function ReviewSheet({
 
   const [sent, setSent] = useState<string | null>(null); // the name it went out under, once submitted
   const [error, setError] = useState<string | null>(null);
-  const [noteError, setNoteError] = useState<string | null>(null);
+  // Set by Submit with nothing picked and no note; shown only while that still holds, so a pick or a note clears it.
+  const [noteErrorShown, setNoteError] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
   // One name per reviewer, set once (#634): a name saved by a comment (it arrives as initialName after refresh()) is the
   // review's too, shown and not editable; the field is only for a reviewer who has never given one.
@@ -254,6 +255,7 @@ export function ReviewSheet({
 
   const counts = reviewCounts(reviewable, picks);
   const chosen = tracks.filter((t) => picks[t.id]);
+  const noteError = noteErrorShown && reviewNoteError(chosen, draft.note, single);
   const dirty = hasDraft(draft);
 
   // Leaving the project with an unsent review: the browser's own prompt. Moving between tracks is a client-side
@@ -275,7 +277,7 @@ export function ReviewSheet({
       noteRef.current?.focus();
       return;
     }
-    const problem = reviewNoteError(chosen, draft.note);
+    const problem = reviewNoteError(chosen, draft.note, single);
     setNoteError(problem);
     if (problem) {
       noteRef.current?.focus();
@@ -639,7 +641,7 @@ export function ReviewSheet({
             <span id={ids.noteHint} className="text-xs text-subtle">
               Nothing is sent until you submit. Your picks are saved in this browser.
             </span>
-            <Button variant="primary" onClick={submit} disabled={pending || !dirty}>
+            <Button variant="primary" onClick={submit} disabled={pending || (!dirty && reviewable.length === 0)}>
               Submit review
             </Button>
           </div>
