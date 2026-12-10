@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
-import { checkComment, checkCommentChange, COMMENT_COLUMNS, isUuid, type CommentResult } from "@/lib/comment-rules";
+import { checkComment, checkCommentChange, COMMENT_COLUMNS, isUuid, reviewerName, type CommentResult } from "@/lib/comment-rules";
 
 // Posting, editing, resolving, reopening and deleting a comment (#46, ADR 0013), as Server Actions that save and call
 // refresh() (ADR 0022, #394): the response carries the re-rendered page, so the list, the pins and every count on the
@@ -24,10 +24,14 @@ export async function postComment(input: unknown): Promise<CommentResult> {
   const c = checkComment(input);
   if ("error" in c) return { ok: false, error: c.error };
 
+  // A client's first name is theirs for good (#634): their comments and reviews never show two names.
+  const savedName = user.user_metadata?.display_name;
+  const authorName = user.is_anonymous ? reviewerName(savedName, c.authorName) : c.authorName;
+
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("comments")
-    .insert({ track_id: c.trackId, version_id: c.versionId, at_ms: c.atMs, body: c.body, author_name: c.authorName })
+    .insert({ track_id: c.trackId, version_id: c.versionId, at_ms: c.atMs, body: c.body, author_name: authorName })
     .select(COMMENT_COLUMNS)
     .single();
   if (error) {
@@ -47,17 +51,17 @@ export async function postComment(input: unknown): Promise<CommentResult> {
     return { ok: false, error: "Couldn't post your comment. Try again." };
   }
 
-  // Remember the name for next time (pre-filled in the composer). Best effort: the comment is saved.
+  // Remember the name (used from then on). Best effort: the comment is saved.
   // Engineers keep it in their profile (ADR 0011): the first comment creates the profile, and after that
   // the composer posts the profile's name. `on conflict do nothing`, so an existing profile is left alone
-  // without a failed insert on every comment (PR #98 review). Clients (anonymous) keep it in user metadata.
+  // without a failed insert on every comment (PR #98 review). Clients (anonymous) keep their first one in user metadata.
   if (!user.is_anonymous) {
     const { error: nameError } = await supabase
       .from("profiles")
       .upsert({ display_name: c.authorName }, { onConflict: "user_id", ignoreDuplicates: true });
     if (nameError) console.error("postComment: saving profile:", nameError.code, nameError.message);
-  } else if (user.user_metadata?.display_name !== c.authorName) {
-    const { error: nameError } = await supabase.auth.updateUser({ data: { display_name: c.authorName } });
+  } else if (savedName !== authorName) {
+    const { error: nameError } = await supabase.auth.updateUser({ data: { display_name: authorName } });
     if (nameError) console.error("postComment: saving display name:", nameError.message);
   }
   refresh();
