@@ -2,7 +2,7 @@
 
 - Date: 2026-12-10 (Sprint 14, epic #605; second half of the sprint's design pass, after #538). Spike: write-up and
   mockups, no app code.
-- Status: **proposed**, waiting on RG's pick (choice 1 below).
+- Status: **approved**. Choice 1 **B** (RG, 2026-12-10 04:09 UTC), and the other findings and the fixes under "Both" as written.
 - Flow: the client opens the link → listens → comments → Submit review (approve or request changes), phone first. Part
   of #536 (critical flows before the private beta, #145). Same method as #535, #541 and #538. The link pages themselves
   (landing, password, closed, returning) were settled in #538 and aren't redone here.
@@ -26,7 +26,7 @@
 
 | # | Question | Options | Recommendation |
 | --- | --- | --- | --- |
-| 1 | Where does the client give their verdicts and send the review? | **A** keep the page as it is (sheet, then a review card below the player) and fix its seams; **B** review where you listen: the open track's verdict in the player, a bar at the bottom with Submit review on every track, the note in the send dialog | **B** |
+| 1 | Where does the client give their verdicts and send the review? | **A** keep the page as it is (sheet, then a review card below the player) and fix its seams; **B** review where you listen: the open track's verdict in the player, a bar at the bottom with Submit review on every track, the note in the send dialog | **B** (picked, RG 2026-12-10) |
 
 Both options carry the fixes listed under "Both" below.
 
@@ -86,7 +86,7 @@ time → the next track (the music and the page stay put) → **Submit review**,
 verdicts, a note (needed when a request has no comment), the name → sent: one line that says so, stays on later
 visits, and offers **Change**. One email ask, once.
 
-### 1. Where the review lives: A or B
+### 1. Where the review lives: A or B (RG picked B)
 
 | | A · keep the page, fix its seams | B · review where you listen, send from a bar |
 | --- | --- | --- |
@@ -115,6 +115,8 @@ review. A is the cheaper repair and fixes everything except the main thing.
 - **A single's dialog has no "01"** (finding 7).
 
 ## Build stories this would become
+
+Filed: **#624** (the rework below, with the "Both" list).
 
 - **The client review rework** (choice 1, plus the "Both" list): one story, client page only (`review-sheet.tsx`,
   `version-review.tsx`, the review page). No schema change: the "sent on" line reads the client's own last review,
