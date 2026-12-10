@@ -303,4 +303,7 @@ test("reviewerName: a client's saved name wins over the one sent; the sent one o
   expect(reviewerName("", "X.Y.")).toBe("X.Y.");
   expect(reviewerName("   ", "X.Y.")).toBe("X.Y.");
   expect(reviewerName(42, "X.Y.")).toBe("X.Y."); // user metadata is anyone's JSON: only a string counts
+  expect(reviewerName("  A.B. ", "X.Y.")).toBe("A.B."); // trimmed, as a typed name is
+  expect(reviewerName("a".repeat(80), "X.Y.")).toBe("a".repeat(80));
+  expect(reviewerName("a".repeat(81), "X.Y.")).toBe("X.Y."); // too long to save: the sent name, checked as usual
 });

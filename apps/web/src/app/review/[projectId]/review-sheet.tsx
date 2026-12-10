@@ -242,6 +242,8 @@ export function ReviewSheet({
   // review's too, shown and not editable; the field is only for a reviewer who has never given one.
   const [typedName, setTypedName] = useState("");
   const name = initialName || typedName;
+  const [nameError, setNameError] = useState<string | null>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
   const [pending, startTransition] = useTransition();
   // The dialog's form is rendered only while it's open, so its "Your name" never clashes with the composer's.
   const [confirming, setConfirming] = useState(false);
@@ -284,7 +286,11 @@ export function ReviewSheet({
   }
 
   function confirm() {
-    if (!name.trim()) return;
+    if (!name.trim()) {
+      setNameError("Enter your name to send your review.");
+      nameRef.current?.focus();
+      return;
+    }
     startTransition(async () => {
       try {
         const body = await submitReview(projectId, {
@@ -728,7 +734,19 @@ export function ReviewSheet({
               <label htmlFor={ids.name} className="text-sm font-medium">
                 Your name (required)
               </label>
-              <Input id={ids.name} value={typedName} maxLength={NAME_MAX} required onChange={(e) => setTypedName(e.target.value)} disabled={pending} />
+              <Input
+                ref={nameRef}
+                id={ids.name}
+                value={typedName}
+                maxLength={NAME_MAX}
+                aria-invalid={nameError !== null}
+                onChange={(e) => {
+                  setTypedName(e.target.value);
+                  setNameError(null);
+                }}
+                disabled={pending}
+              />
+              {nameError && <ErrorText>{nameError}</ErrorText>}
               <span className="text-xs text-subtle">The studio sees your name as you typed it; it isn&apos;t verified.</span>
             </div>
           )}

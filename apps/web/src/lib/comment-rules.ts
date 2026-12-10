@@ -48,7 +48,9 @@ export type NewComment = { trackId: string; versionId: string; atMs: number | nu
  * first (saved in their session's metadata) wins over whatever is sent, so their comments and reviews never differ.
  */
 export function reviewerName(saved: unknown, sent: string): string {
-  return typeof saved === "string" && saved.trim() !== "" ? saved : sent;
+  // The saved name is user metadata, which its user can rewrite through the Auth API: only a valid name counts.
+  const name = typeof saved === "string" ? saved.trim() : "";
+  return name.length >= 1 && name.length <= MAX_NAME ? name : sent;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

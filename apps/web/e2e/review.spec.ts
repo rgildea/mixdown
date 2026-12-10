@@ -296,8 +296,26 @@ test("a guest has one name, asked once: comments and the review always share it 
   const dialog = g1.page.getByRole("dialog", { name: "Submit your review?" });
   await expect(dialog.getByText("Sending as A.B.")).toBeVisible();
   await expect(dialog.getByLabel("Your name")).toHaveCount(0);
+  // Tamper: the review sent under another name (a hand-made Server Action call) still goes out under the saved one.
+  // submitReview(projectId, input): the input is the second argument, which tamperAction doesn't reach.
+  await g1.page.route("**/*", async (route) => {
+    const req = route.request();
+    if (req.method() !== "POST" || !req.headers()["next-action"]) return route.fallback();
+    let args: unknown;
+    try {
+      args = JSON.parse(req.postData() ?? "");
+    } catch {
+      return route.fallback();
+    }
+    if (!Array.isArray(args) || typeof args[1]?.name !== "string") return route.fallback();
+    return route.continue({ postData: JSON.stringify([args[0], { ...args[1], name: "X.Y." }]) });
+  });
   await dialog.getByRole("button", { name: "Submit review" }).click();
   await expect(g1.page.getByText("Review sent to the studio. Thanks, A.B.")).toBeVisible();
+  await g1.page.unrouteAll();
+  await g1.page.reload(); // the review's status, as the server saved it
+  await expect(g1.page.getByText("A.B.", { exact: true }).first()).toBeVisible();
+  await expect(g1.page.getByText("X.Y.")).toHaveCount(0);
   // …and the comment box has no way to change it either.
   await box.focus();
   await expect(g1.page.getByText("Posting as A.B.")).toBeVisible();
@@ -309,6 +327,13 @@ test("a guest has one name, asked once: comments and the review always share it 
   await g2.page.goto(sharePath);
   await g2.page.getByRole("button", { name: "Listen" }).click();
   await approve(g2.page).click();
+  // A name of only spaces says why, like the comment box.
+  await reviewCard(g2.page).getByRole("button", { name: "Submit review" }).click();
+  const d2 = g2.page.getByRole("dialog", { name: "Submit your review?" });
+  await d2.getByLabel("Your name").fill("   ");
+  await d2.getByRole("button", { name: "Submit review" }).click();
+  await expect(d2.getByText("Enter your name to send your review.")).toBeVisible();
+  await d2.getByRole("button", { name: "Back" }).click();
   await submitAs(g2.page, "C.D.");
   await g2.page.getByLabel("Comment", { exact: true }).focus();
   await expect(g2.page.getByText("Posting as C.D.")).toBeVisible();
