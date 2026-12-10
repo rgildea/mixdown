@@ -184,23 +184,32 @@ export function StudioSheet({
         onDragEnd={onDragEnd}
       >
         <div className="overflow-hidden rounded-card border border-line bg-surface">
-          {/* Column widths (#617): VERSION, STATUS and OPEN CMTS take what their content needs (never truncated; a long
-              status wraps, at no less than 12rem so its names don't break a word per line), the handle, TRK and actions columns keep their size (`min-w-*`: a `w-full` column squeezes the
-              others' plain widths), and TITLE (`w-full`; its cell `max-w-0`, so a long title truncates instead of widening
-              the table) takes everything left. */}
+          {/* Column widths (#617): TITLE (`w-full`; its cells `max-w-0`, so a long title truncates instead of widening the
+              table) takes everything the others leave. VERSION and OPEN CMTS take what their content needs, never
+              truncated; STATUS too, wrapping a long status at no less than 10rem so names don't break a word per line. The
+              handle, TRK and actions columns keep their size. Those floors are a block span inside the header cell, not
+              the cell's own min-width, which browsers may ignore on table cells (CSS 2.1 leaves it undefined). */}
           <table className="w-full border-collapse text-left" aria-label="Tracks">
             <thead className="bg-surface-sunken font-mono text-xs text-faint">
               <tr className="border-b border-line">
-                <th scope="col" className="w-10 min-w-10 py-2 pl-3 font-normal max-sm:w-8 max-sm:min-w-8 max-sm:pl-2">
-                  <span className="sr-only">Move</span>
+                <th scope="col" className="w-10 py-2 pl-3 font-normal max-sm:w-8 max-sm:pl-2">
+                  <span className="block min-w-7 max-sm:min-w-6">
+                    <span className="sr-only">Move</span>
+                  </span>
                 </th>
-                <th scope="col" className="w-14 min-w-14 px-4 py-2 font-normal max-sm:w-11 max-sm:min-w-11 max-sm:pr-0 sm:pl-1">TRK</th>
+                <th scope="col" className="w-14 px-4 py-2 font-normal max-sm:w-11 max-sm:pr-0 sm:pl-1">
+                  <span className="block min-w-7 sm:min-w-9">TRK</span>
+                </th>
                 <th scope="col" className="w-full px-4 py-2 font-normal">TITLE</th>
                 <th scope="col" className={cx("px-4 py-2 font-normal whitespace-nowrap", phoneCollapsed)}>VERSION</th>
-                <th scope="col" className={cx("px-4 py-2 font-normal whitespace-nowrap sm:min-w-48", phoneCollapsed)}>STATUS</th>
+                <th scope="col" className={cx("px-4 py-2 font-normal", phoneCollapsed)}>
+                  <span className="block min-w-40">STATUS</span>
+                </th>
                 <th scope="col" className={cx("px-4 py-2 font-normal whitespace-nowrap", phoneCollapsed)}>OPEN CMTS</th>
-                <th scope="col" className="w-[148px] min-w-[148px] py-2 pr-3 font-normal max-sm:w-12 max-sm:min-w-12">
-                  <span className="sr-only">Actions</span>
+                <th scope="col" className="w-[148px] py-2 pr-3 font-normal max-sm:w-12">
+                  <span className="block min-w-34 max-sm:min-w-9">
+                    <span className="sr-only">Actions</span>
+                  </span>
                 </th>
               </tr>
             </thead>
