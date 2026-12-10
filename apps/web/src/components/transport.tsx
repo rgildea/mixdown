@@ -19,9 +19,18 @@ const AUTOPLAY_KEY = "mixdown:autoplay";
  */
 export function carryPlayback(playing?: boolean) {
   const on = playing ?? Array.from(document.querySelectorAll("audio")).some((a) => !a.paused);
+  if (!on) return;
   try {
-    if (on) sessionStorage.setItem(AUTOPLAY_KEY, "1");
+    sessionStorage.setItem(AUTOPLAY_KEY, "1");
   } catch {}
+}
+
+/**
+ * A plain click on a track link: the track opens in this tab. A Cmd/Ctrl/Shift/Alt or middle click opens it elsewhere,
+ * so this tab must not keep the flag for its next player (#628 review).
+ */
+export function opensHere(e: { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }) {
+  return e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 }
 /** The listener's volume, remembered per browser (desktop only: a phone's buttons set it). */
 const VOLUME_KEY = "mixdown:volume";
@@ -191,7 +200,9 @@ function SkipTrack({ dir, track, playing }: { dir: "prev" | "next"; track: Track
       aria-label={`${name}: ${track.title}`}
       title={`${name}: ${track.title}`}
       data-testid={`${dir}-track`}
-      onClick={() => carryPlayback(playing)}
+      onClick={(e) => {
+        if (opensHere(e)) carryPlayback(playing);
+      }}
       className={cx(roundButton, skipSize, "text-foreground hover:bg-surface-raised")}
     >
       {icon}

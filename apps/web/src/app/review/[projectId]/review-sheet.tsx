@@ -33,7 +33,7 @@ import { submitReview, withdrawApproval } from "@/app/review-actions";
 import { StatusCell, WithdrawnLine } from "@/components/review-status";
 import { VerdictToggle } from "@/components/verdict-toggle";
 import { LocalDate } from "@/components/local-date";
-import { carryPlayback } from "@/components/transport";
+import { carryPlayback, opensHere } from "@/components/transport";
 import { VersionEmailCard, VersionEmailPrompt, type VersionEmailState } from "./version-emails";
 import { FileDownload, type TrackFile } from "@/components/delivery-files";
 
@@ -458,7 +458,9 @@ export function ReviewSheet({
                     <Link
                       href={`/review/${projectId}?track=${t.id}`}
                       scroll={false}
-                      onClick={() => carryPlayback()}
+                      onClick={(e) => {
+                        if (opensHere(e)) carryPlayback();
+                      }}
                       className="block truncate font-medium underline decoration-line-strong underline-offset-4 hover:decoration-line-active"
                     >
                       {t.title}
