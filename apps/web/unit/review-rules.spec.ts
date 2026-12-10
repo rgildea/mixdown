@@ -8,6 +8,7 @@ import {
   parseRecordedReview,
   canApproveAll,
   EMPTY_REVIEW,
+  EMPTY_REVIEW_SINGLE,
   commentsFromYou,
   openComments,
   reasonMissing,
@@ -96,6 +97,11 @@ test("reviewNoteError: only an empty review; the overall note is optional", () =
   expect(reviewNoteError([], "  ")).toBe(EMPTY_REVIEW);
   expect(reviewNoteError([], "hi")).toBeNull();
   expect(reviewNoteError([{ verdict: "request_changes" }], "")).toBeNull();
+  // A one-track project: no "at least one track" (#631).
+  expect(reviewNoteError([], " \n ", true)).toBe(EMPTY_REVIEW_SINGLE);
+  expect(reviewNoteError([{ verdict: "approve" }], "", true)).toBeNull();
+  expect(EMPTY_REVIEW).toBe("Approve or request changes on at least one track, or add an overall note.");
+  expect(EMPTY_REVIEW_SINGLE).toBe("Approve or request changes, or add an overall note.");
 });
 
 test("requestsWithoutReason: change requests with no comment from the reviewer, unless the note says why (#292)", () => {

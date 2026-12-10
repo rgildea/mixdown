@@ -66,7 +66,13 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await g1.page.goto(sharePath);
   await g1.page.getByRole("button", { name: "Listen" }).click();
   await expect(sheet(g1.page)).toBeVisible();
+  // Nothing picked and no note: Submit says what's missing (#631), and a pick clears it.
+  const empty = reviewCard(g1.page).getByText("Approve or request changes on at least one track, or add an overall note.");
+  await reviewCard(g1.page).getByRole("button", { name: "Submit review" }).click();
+  await expect(empty).toBeVisible();
+  await expect(g1.page.getByRole("dialog")).toHaveCount(0);
   await pick(g1.page, a, "Approve").click();
+  await expect(empty).toHaveCount(0);
   await pick(g1.page, b, "Request changes").click();
   await expect(pick(g1.page, a, "Approve")).toHaveAttribute("aria-pressed", "true");
   await expect(reviewCard(g1.page).getByTestId("review-counts")).toHaveText("1 approve1 request changes0 not reviewed");
