@@ -114,7 +114,7 @@ drawn on today's page (#139 is built before #624):
   to drop it back to no time. A drag shorter than 1 s is a point at its start (ADR 0013). A plain click stays a seek,
   as today. **A drag works either way** (RG, 2026-12-10): the earlier time is always the start, so dragging from 0:58
   back to 0:42 gives `0:42–0:58`. **A drag never scrubs any more** (RG, 2026-12-10; today `dragToSeek` scrubs): seek by
-  click or tap, the keys, or Prev/Next. Frames: [desktop](mockups/R1-drag-desktop-dark.png), [light](mockups/R1-drag-desktop-light.png),
+  click or tap, or the arrow keys (±5 s). Frames: [desktop](mockups/R1-drag-desktop-dark.png), [light](mockups/R1-drag-desktop-light.png),
   [phone](mockups/R1-drag-phone-dark.png).
 - **Touch and keyboard: "+ End at {playhead}"** beside the pill once the box has a start time. Play on to where the
   stretch ends and tap it; the pill becomes `0:42–0:58`. The hint says "Play to where it ends, then tap. Or post it as a
