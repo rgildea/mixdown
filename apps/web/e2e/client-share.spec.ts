@@ -100,7 +100,7 @@ test("revoking the link cuts the client off", async ({ page, browser }) => {
 
   const res = await client.goto(listenUrl);
   expect(res?.status()).toBe(404);
-  await expect(client.getByRole("heading", { name: "This mix isn't available" })).toBeVisible();
+  await expect(client.getByRole("heading", { name: "This page isn't available" })).toBeVisible();
   await expect(client.locator("audio")).toHaveCount(0);
   // The landing page says so on load, with nothing to tap (#380).
   await client.goto(sharePath);

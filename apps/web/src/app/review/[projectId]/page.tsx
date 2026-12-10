@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
@@ -18,6 +18,8 @@ import { CommentCountProvider, CommentsLink } from "@/components/comments-link";
 import { getProjectStudioName } from "@/lib/workspace";
 import { clientFiles, isDelivered } from "@/lib/delivery-rules";
 import { DeliveryFiles } from "@/components/delivery-files";
+import { LocalDate } from "@/components/local-date";
+import { lastOpenMoment } from "@/lib/link-rules";
 
 // The browser tab names the project and its studio once the studio has a name (#80): "Night drive · Northside Studio".
 // Without one it stays as before. Same access as the page: RLS and project_studio_name return nothing to anyone else.
@@ -34,8 +36,8 @@ export async function generateMetadata({ params }: PageProps<"/review/[projectId
 
 // The client's view of a shared project (#20, ADR 0017, mockup A2): the open track's player, the project's track sheet
 // beneath it, then that track's comments. Access comes only from RLS: a studio member, or a guest whose grant's link is
-// still active, checked live (a track added later shows up; revoking cuts off every track). Revoked, expired and
-// never-granted all look the same (404).
+// still active, checked live (a track added later shows up; revoking cuts off every track). Revoked and never-granted
+// look the same (404); a client whose own link has closed is sent to its closed page (#608).
 export default async function ReviewPage({ params, searchParams }: PageProps<"/review/[projectId]">) {
   const { projectId } = await params;
   const { track: trackParam, v } = await searchParams;
@@ -53,7 +55,14 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
     .eq("id", projectId)
     .maybeSingle();
   if (error) throw error;
-  if (!project) notFound();
+  if (!project) {
+    // A client whose own link has closed (#608, ADR 0028 point 4) goes to its landing, which says so; anyone else, a
+    // revoked client included, gets the 404.
+    const { data: token, error: stateError } = await supabase.rpc("my_link_state", { p_project_id: projectId });
+    if (stateError) console.error("my_link_state:", stateError.code, stateError.message);
+    if (token) redirect(`/s/${token}`);
+    notFound();
+  }
 
   const tracks = sortTracks(project.tracks);
   const open = pickTrack(
@@ -112,6 +121,8 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   const myComments = counts.mine;
   // Comments off for the link's clients (#230); studio members opening the link still comment.
   const commentsOff = link?.clients_can_comment === false && !membership.data;
+  // The link's closing date, while it's open (#608): no row once it has passed, so the page never shows a past one.
+  const openUntil = link?.expires_at ?? null;
 
   // The track sheet with the client's review (#93, mockup A), between the player and the comments. On a single there's
   // no sheet, only the review card.
@@ -171,13 +182,20 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
             <h1 className="text-title font-semibold">{project.title}</h1>
             {/* The project's artist (ADR 0017), never the studio's client name; then the Approval record once there's a mix to
                 review (mockup 398 client-review-B, #465). */}
-            {(project.artist || album || hasRecord || linkInMeta) && (
+            {(project.artist || album || openUntil || hasRecord || linkInMeta) && (
               // Only the link, which hides in two panes: the line goes with it.
-              <p className={cx("text-sm text-subtle", !(project.artist || album || hasRecord) && "xl:hidden")}>
+              <p className={cx("text-sm text-subtle", !(project.artist || album || openUntil || hasRecord) && "xl:hidden")}>
                 {[project.artist, album && trackCount(tracks.length)].filter(Boolean).join(" · ")}
+                {/* The link's closing date (#608, flow review #538 C7): the last day it's open, in the client's time zone. */}
+                {openUntil && (
+                  <span data-testid="open-until">
+                    {(project.artist || album) && " · "}
+                    Open until <LocalDate iso={lastOpenMoment(openUntil)} format="day" />
+                  </span>
+                )}
                 {hasRecord && (
                   <>
-                    {(project.artist || album) && " · "}
+                    {(project.artist || album || openUntil) && " · "}
                     <Link
                       href={`/review/${project.id}/record`}
                       className="text-foreground underline decoration-line-active underline-offset-4 hover:decoration-foreground"
@@ -187,7 +205,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
                   </>
                 )}
                 {/* A single with no heading: the link ends the meta line (#471). */}
-                {linkInMeta && <CommentsLink separator={!!(project.artist || album || hasRecord)} />}
+                {linkInMeta && <CommentsLink separator={!!(project.artist || album || openUntil || hasRecord)} />}
               </p>
             )}
           </div>

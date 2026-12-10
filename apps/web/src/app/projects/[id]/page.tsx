@@ -21,6 +21,7 @@ import { ButtonLink } from "@/components/ui";
 import { ArchivedBanner } from "./archive-project";
 import { ProjectMenu } from "./project-menu";
 import { ShareButton } from "./share-panel";
+import { isClosed } from "@/lib/link-rules";
 import { isClientAccess } from "@/lib/access-rules";
 import { siteUrl } from "@/lib/site-url";
 import { getReviewStatus } from "@/lib/reviews";
@@ -70,7 +71,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   // The project's active share link, if any (readable only by studio members, via RLS). #20: one link per project.
   const { data: link, error: linkError } = await supabase
     .from("share_links")
-    .select("id, token, client_message, clients_can_comment")
+    .select("id, token, client_message, clients_can_comment, expires_at")
     .eq("project_id", project.id)
     .is("revoked_at", null)
     .maybeSingle();
@@ -382,6 +383,10 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                   linkId={link?.id ?? null}
                   message={link?.client_message ?? null}
                   clientsCanComment={link?.clients_can_comment ?? true}
+                  // The closing date (#608): a passed one means the link is closed, as the database decides it.
+                  closesAt={link?.expires_at ?? null}
+                  closed={isClosed(link?.expires_at ?? null, new Date())}
+                  filesReleased={delivery !== null}
                   versionEmails={versionEmails}
                   // What clients get before release (#427): asked on the first share, editable on the live link.
                   access={{

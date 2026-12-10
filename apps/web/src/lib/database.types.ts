@@ -545,6 +545,9 @@ isOneToOne: false
 "mark_delivery_render":
 { Args: { "p_for_version_id": string,"p_version_id": string }; Returns: undefined
                            },
+"my_link_state":
+{ Args: { "p_project_id": string }; Returns: string
+                           },
 "project_approval_record":
 { Args: { "p_project_id": string }; Returns: {
               "action": string,"action_id": string,"created_at": string,"display_name": string,"file_sha256": string,"note": string,"recorder": string,"submission_id": string,"track_id": string,"version_number": number,"withdrawn_at": string,"withdrawn_by": string
@@ -631,7 +634,7 @@ isOneToOne: false
                            },
 "review_link_settings":
 { Args: { "p_project_id": string }; Returns: {
-              "client_message": string,"client_message_from": string,"clients_can_comment": boolean
+              "client_message": string,"client_message_from": string,"clients_can_comment": boolean,"expires_at": string
             }[]
                            },
 "set_client_access":
@@ -640,11 +643,13 @@ isOneToOne: false
 "set_version_email":
 { Args: { "p_email": string,"p_project_id": string }; Returns: string
                            },
-"share_link_active":
-{ Args: { "link_token": string }; Returns: boolean
-                           },
 "share_link_granted_project":
 { Args: { "link_token": string }; Returns: string
+                           },
+"share_link_state":
+{ Args: { "link_token": string }; Returns: {
+              "expires_at": string,"state": string
+            }[]
                            },
 "share_link_studio_name":
 { Args: { "link_token": string }; Returns: string

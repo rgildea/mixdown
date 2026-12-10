@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Button, cx, ErrorText, Input, Switch } from "@/components/ui";
 import { answerPaid, downloadsQuestion, setDownloads, setPreview, type AccessAnswers } from "@/lib/access-rules";
-import { CLIENT_MESSAGE_MAX } from "@/lib/link-rules";
+import { CLIENT_MESSAGE_MAX, closingMoment, dayValue, lastOpenMoment } from "@/lib/link-rules";
 import { LocalDate } from "@/components/local-date";
 import { ShareIcon } from "@/components/share-icon";
 import {
@@ -13,6 +13,7 @@ import {
   saveClientAccess,
   saveClientMessage,
   setClientsCanComment,
+  setLinkClosingDate,
 } from "./share-actions";
 
 /** A client's new-version email address on this project's live link (#262). */
@@ -23,7 +24,8 @@ export type VersionEmailRow = { userId: string; email: string; since: string };
 // new link starts with no message and comments on.
 // Since #462/#463 (design audit #398, change #2 A) it's a Share button in the page header, opening all of it in a dialog
 // (a bottom sheet under 640 px). Esc or Done closes it. The button shows a share icon until the project is shared and a
-// green dot while a link is live (#542; its name says so too); revoking the last link brings the icon back.
+// green dot while a link is live (#542; its name says so too); revoking the last link brings the icon back. A link whose
+// closing date has passed (#608, ADR 0028 point 14) isn't live: no dot, and the dialog says it closed.
 // What clients get before release (#427, mockups approved in PR #545): two questions before a link exists ("Before you
 // share" the first time; the button is disabled until "Get paid?" is answered), then under the live link, saved on change.
 export function ShareButton({
@@ -33,6 +35,9 @@ export function ShareButton({
   linkId,
   message,
   clientsCanComment,
+  closesAt,
+  closed,
+  filesReleased,
   versionEmails,
   access,
   unpaidDelivery,
@@ -47,6 +52,12 @@ export function ShareButton({
   linkId: string | null;
   message: string | null;
   clientsCanComment: boolean;
+  /** The link's closing date (#608): the moment it closes, or null for never. */
+  closesAt: string | null;
+  /** The closing date has passed (decided on the server, as the database does). */
+  closed: boolean;
+  /** A delivery is out: its files close with the link (ADR 0028 point 5). */
+  filesReleased: boolean;
   /** The project's answers: `paid` is null until the first share. */
   access: AccessAnswers;
   /** A released delivery waits for payment: downloads before release can't be turned on. */
@@ -59,7 +70,7 @@ export function ShareButton({
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const live = Boolean(url && linkId);
+  const live = Boolean(url && linkId) && !closed;
   const firstShare = access.paid === null;
   // Before a link exists the answers are a draft, sent with Create share link.
   const [draft, setDraft] = useState(access);
@@ -147,10 +158,31 @@ export function ShareButton({
                   Revoke
                 </Button>
               </div>
+              {closed && closesAt && (
+                <p className="rounded-control border border-accent-line bg-accent-surface px-3 py-2 text-sm text-foreground" data-testid="link-closed">
+                  <span aria-hidden="true" className="mr-2 text-accent-text">
+                    ⚠
+                  </span>
+                  <span className="font-medium">
+                    Closed on <LocalDate iso={lastOpenMoment(closesAt)} format="weekday" />.
+                  </span>{" "}
+                  Clients see &ldquo;This link closed on <LocalDate iso={lastOpenMoment(closesAt)} format="day" />&rdquo;. Set a later date or
+                  clear it to reopen the same link.
+                </p>
+              )}
               <LiveAccess key={`${access.paid}-${access.access}`} projectId={projectId} saved={access} unpaidDelivery={unpaidDelivery} />
               <VersionEmails projectId={projectId} rows={versionEmails} />
               {/* Keyed by the link: a new link starts from its own (empty) settings, not the old link's draft. */}
-              <LinkSettings key={linkId} projectId={projectId} linkId={linkId} message={message} clientsCanComment={clientsCanComment} />
+              <LinkSettings
+                key={linkId}
+                projectId={projectId}
+                linkId={linkId}
+                message={message}
+                clientsCanComment={clientsCanComment}
+                closesAt={closesAt}
+                closed={closed}
+                filesReleased={filesReleased}
+              />
             </>
           ) : (
             <>
@@ -262,11 +294,17 @@ function LinkSettings({
   linkId,
   message,
   clientsCanComment,
+  closesAt,
+  closed,
+  filesReleased,
 }: {
   projectId: string;
   linkId: string;
   message: string | null;
   clientsCanComment: boolean;
+  closesAt: string | null;
+  closed: boolean;
+  filesReleased: boolean;
 }) {
   const ids = { message: useId(), hint: useId(), comments: useId() };
   const [draft, setDraft] = useState(message ?? "");
@@ -315,6 +353,7 @@ function LinkSettings({
   return (
     <>
       <div className="-mx-5 mt-1 border-t border-line" />
+      <ClosingDate projectId={projectId} linkId={linkId} closesAt={closesAt} closed={closed} filesReleased={filesReleased} />
       <div className="flex flex-col gap-1">
         <label htmlFor={ids.message} className="text-sm font-medium">
           Message to your client <span className="font-normal text-subtle">(optional)</span>
@@ -377,6 +416,127 @@ function LinkSettings({
       </div>
       {commentsError && <ErrorText>{commentsError}</ErrorText>}
     </>
+  );
+}
+
+/**
+ * The link's "Closes" row (#608, mockups B2/B4 of the #538 flow review, on today's dialog): Never · Set a date, or End
+ * of Sun, Dec 20 · Change · Clear, or Closed Tue, Dec 8 · Change · Clear. Set a date and Change open the browser's own
+ * date field in place; the day closes at its end in the studio's time zone. Each change saves on its own.
+ */
+function ClosingDate({
+  projectId,
+  linkId,
+  closesAt,
+  closed,
+  filesReleased,
+}: {
+  projectId: string;
+  linkId: string;
+  closesAt: string | null;
+  closed: boolean;
+  filesReleased: boolean;
+}) {
+  const ids = { label: useId(), field: useId(), hint: useId() };
+  const [editing, setEditing] = useState(false);
+  const [day, setDay] = useState("");
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+
+  function save(value: string | null) {
+    start(async () => {
+      setError(null);
+      try {
+        const r = await setLinkClosingDate(projectId, linkId, value);
+        if (r.ok) setEditing(false);
+        else setError(r.error);
+      } catch {
+        setError("Couldn't reach the server. Try again.");
+      }
+    });
+  }
+
+  function edit() {
+    setError(null);
+    setDay(closesAt && !closed ? dayValue(new Date(lastOpenMoment(closesAt))) : "");
+    setEditing(true);
+  }
+
+  const action = (text: string, onClick: () => void, label?: string) => (
+    <Button variant="link" size="sm" disabled={pending} onClick={onClick} aria-label={label}>
+      {text}
+    </Button>
+  );
+
+  return (
+    <div className="flex flex-col gap-2" data-testid="link-closes">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <p id={ids.label} className="text-sm font-medium">
+          Closes
+        </p>
+        {!editing && (
+          <div className="flex items-baseline gap-3 text-sm">
+            {closesAt === null ? (
+              <>
+                <span className="text-subtle">Never</span>
+                {action("Set a date", edit, "Set a closing date")}
+              </>
+            ) : (
+              <>
+                <span className={closed ? "text-accent-text" : "text-foreground"} data-testid="link-closes-value">
+                  {closed ? "Closed " : "End of "}
+                  <LocalDate iso={lastOpenMoment(closesAt)} format="weekday" />
+                </span>
+                {action("Change", edit, "Change the closing date")}
+                {action("Clear", () => save(null), "Clear the closing date")}
+              </>
+            )}
+          </div>
+        )}
+      </div>
+      {editing && (
+        <form
+          className="flex flex-col gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const at = closingMoment(day);
+            if (!at) setError("Pick a day.");
+            else save(at);
+          }}
+        >
+          <div className="flex flex-wrap items-center gap-3">
+            <Input
+              id={ids.field}
+              type="date"
+              required
+              value={day}
+              min={dayValue(new Date())}
+              onChange={(e) => setDay(e.target.value)}
+              aria-labelledby={ids.label}
+              aria-describedby={ids.hint}
+              disabled={pending}
+              className="w-auto"
+            />
+            <Button type="submit" disabled={pending || !day}>
+              {pending ? "Saving…" : "Save date"}
+            </Button>
+            <Button variant="link" onClick={() => setEditing(false)} disabled={pending}>
+              Cancel
+            </Button>
+          </div>
+          <p id={ids.hint} className="text-xs text-subtle">
+            Closes at the end of that day, your time. Clients already in lose access too; change or clear the date to
+            reopen the same link.
+          </p>
+        </form>
+      )}
+      {filesReleased && (closesAt !== null || editing) && (
+        <p className="text-xs text-subtle" data-testid="link-closes-files">
+          Released files close with the link.
+        </p>
+      )}
+      {error && <ErrorText>{error}</ErrorText>}
+    </div>
   );
 }
 
