@@ -76,15 +76,48 @@ test("the studio records a client's review, the client sees it, and the studio w
     await expect.poll(async () => (await cell.boundingBox())?.width ?? 0).toBeGreaterThan(180);
   }
 
-  // On a narrow desktop (#617), TITLE takes what VERSION, STATUS and OPEN CMTS leave, and STATUS keeps enough width
-  // for "J.M. · recorded by …" to wrap at a readable width (at most 3 lines of text-xs), not a word per line.
+  // On a narrow desktop (#617, #621), TITLE takes what STATUS and the actions leave, and "J.M. · recorded by …" stays
+  // on one line of text-xs beside its badge, never a word per line.
   await page.setViewportSize({ width: 1024, height: 800 });
   for (const title of [a, b]) {
     const cell = studioRow(page, title).locator("td").nth(2);
     await expect.poll(async () => (await cell.boundingBox())?.width ?? 0).toBeGreaterThan(140);
   }
   const names = studioRow(page, a).getByTestId("track-status").getByText(/recorded by/);
-  await expect.poll(async () => (await names.boundingBox())?.height ?? Infinity).toBeLessThanOrEqual(3 * 16 + 1);
+  await expect.poll(async () => (await names.boundingBox())?.height ?? Infinity).toBeLessThanOrEqual(16 + 1);
+
+  // A second client with an 80-character name and no spaces requests changes on A and approves B: A shows the
+  // "Changes requested by …" tag, B the name beside Approved. Both wrap inside STATUS's 16rem (#621 review), never
+  // painting over TITLE or pushing ⋯ out.
+  const long = `W${stamp}`.padEnd(80, "x");
+  await projectMenu(page, "Record client review…");
+  await dialog.getByRole("group", { name: `Client's review of ${a}` }).getByRole("button", { name: "Request changes" }).click();
+  await dialog.getByRole("group", { name: `Client's review of ${b}` }).getByRole("button", { name: "Approve", exact: true }).click();
+  await dialog.getByLabel(/Their note/).fill("Brighter, please.");
+  await dialog.getByRole("button", { name: "Next" }).click();
+  await confirm.getByLabel("Client's name").fill(long);
+  await confirm.getByRole("button", { name: "Email" }).click();
+  await confirm.getByLabel(/gave this review outside Mixdown/).check();
+  await confirm.getByRole("button", { name: "Record review" }).click();
+  await expect(confirm).toBeHidden();
+  await expect(studioRow(page, a).getByTestId("track-status")).toContainText(`Changes requested by ${long}`);
+  for (const title of [a, b]) {
+    const row = studioRow(page, title);
+    const status = row.getByTestId("track-status");
+    await expect.poll(async () => (await row.locator("td").nth(2).boundingBox())?.width ?? 0).toBeGreaterThan(140);
+    const cell = (await status.boundingBox())!;
+    for (const item of await status.locator("span > *").all()) {
+      const box = (await item.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(cell.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(cell.x + cell.width + 0.5);
+      // And its text fits its own box: a tag that stopped wrapping would paint past it.
+      expect(await item.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
+    }
+    // ⋯ wholly on screen once scrolled to (the sheet sits below the player): never pushed off the right edge.
+    const actions = row.getByRole("button", { name: `Actions for ${title}` });
+    await actions.scrollIntoViewIfNeeded();
+    await expect(actions).toBeInViewport({ ratio: 1 });
+  }
   await page.setViewportSize(desktop);
 
   // The client sees it was recorded by the studio, never by whom.
@@ -105,7 +138,9 @@ test("the studio records a client's review, the client sees it, and the studio w
   const withdraw = page.getByRole("dialog", { name: `Withdraw J.M.'s approval of ${a}?` });
   await withdraw.getByRole("button", { name: "Withdraw approval" }).click();
   await expect(withdraw).toBeHidden();
-  await expect(studioRow(page, a).getByTestId("track-status")).toContainText("In review");
+  // The second client's change request is all that's left on A.
+  await expect(studioRow(page, a).getByTestId("track-status")).toContainText("Changes requested");
+  await expect(studioRow(page, a).getByTestId("track-status")).not.toContainText("Approved");
   await guest.ctx.close();
 });
 

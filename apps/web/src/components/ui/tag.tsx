@@ -13,7 +13,7 @@ export type TagTone = keyof typeof tones;
 /** The tag's look, for an element that isn't a span (the what's-playing tag is a Tooltip's button, #227). */
 export function tagClasses(tone: TagTone = "neutral", className?: string) {
   return cx(
-    "inline-flex h-5 items-center whitespace-nowrap rounded-control px-1.5 text-xs font-medium leading-4 ring-1 ring-inset",
+    "inline-flex min-h-5 items-center whitespace-nowrap rounded-control px-1.5 text-xs font-medium leading-4 ring-1 ring-inset",
     tones[tone],
     className,
   );

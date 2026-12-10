@@ -8,7 +8,7 @@ import { tagCountLabel, type TagLine } from "@/lib/tag-rules";
 
 /** Says a track's title came from its file's title tag. */
 export function TitleTagChip() {
-  return <Tag className="h-[18px] px-1 text-[11px]">Title tag</Tag>;
+  return <Tag className="h-[18px] min-h-[18px] px-1 text-[11px]">Title tag</Tag>;
 }
 
 /** "▸ 9 tags": opens and closes a row's tag list in place. */

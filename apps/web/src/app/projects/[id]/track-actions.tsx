@@ -93,6 +93,13 @@ export function useTrackActions({
     </Button>
   );
 
+  // The track sheet's selected row (#621): the upload arrow alone, named for screen readers and on hover.
+  const uploadIconButton = (
+    <Button size="sm" onClick={pick} disabled={busy} className="h-8 w-8 px-0!" aria-label={`${label} of ${title}`} title={label}>
+      <UploadIcon size={14} />
+    </Button>
+  );
+
   const menu = (
     <Menu
       label={`Actions for ${title}`}
@@ -210,7 +217,7 @@ export function useTrackActions({
     </>
   );
 
-  return { uploadButton, menu, status, hidden, busy, label, next };
+  return { uploadButton, uploadIconButton, menu, status, hidden, busy, label, next };
 }
 
 /** A single's actions, in its player's header (#246): Upload and ⋯, with the upload's progress on its own line. */

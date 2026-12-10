@@ -109,7 +109,7 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await expect(notes).toContainText("J.M.");
   await expect(notes).toContainText("Nearly there. Finals by Friday?");
   await expect(notes.getByText("Earlier reviews")).toHaveCount(0);
-  // Under B: who asked, and a link to the open comments that say what (#292). OPEN CMTS counts them.
+  // Under B: who asked, and a link to the open comments that say what (#292). The line under B's title counts them (#621).
   const rowB = sheet(page).getByRole("row", { name: b, exact: true });
   await expect(rowB).toContainText("1 open");
   await expect(sheet(page).getByRole("row", { name: a, exact: true })).not.toContainText("open");
@@ -133,7 +133,7 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await adminAddVersion(DEV, trackB, 2);
   await page.reload();
   await expect(sheet(page).getByRole("row", { name: b, exact: true }).getByTestId("track-status")).toHaveText("In review");
-  // OPEN CMTS and the change requests follow Make current, which refreshes the page (ADR 0022, #395): a studio comment
+  // The open-comment count and the change requests follow Make current, which refreshes the page (ADR 0022, #395): a studio comment
   // on v2, then v1 made current (its one comment is resolved, and J.M.'s request was on v1), then v2 again.
   // (Posted straight to the database: v2 here has no audio file, so the player never finishes loading it.)
   adminSql(
@@ -146,15 +146,17 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await page.getByRole("button", { name: /^Mix version/ }).click();
   await page.getByRole("listbox", { name: "Mix version" }).getByRole("option", { name: /^v1\b/ }).click();
   await page.getByRole("button", { name: "Make v1 current" }).click();
-  // Cells: Move handle, number, title, VERSION, status, OPEN CMTS. The count is v1's at once, never "—" (#395).
-  await expect(rowB.getByRole("cell").nth(3)).toHaveText("v1");
-  await expect(rowB.getByRole("cell").nth(5)).toHaveText("0");
+  // Cells: Move handle, number, title (with "v1 · 0:02 · 2 versions · 1 open comment" under it, #621), status, actions.
+  // The count is v1's at once (#395): none open.
+  const titleB = rowB.getByRole("cell").nth(2);
+  await expect(titleB).toContainText("v1 · ");
+  await expect(titleB).not.toContainText("open comment");
   await expect(requestsB).toHaveText("J.M. asked for changes on v1, and no comments are open. Ask what should change.");
   await page.getByRole("button", { name: /^Mix version/ }).click();
   await page.getByRole("listbox", { name: "Mix version" }).getByRole("option", { name: /^v2\b/ }).click();
   await page.getByRole("button", { name: "Make v2 current" }).click();
-  await expect(rowB.getByRole("cell").nth(3)).toHaveText("v2");
-  await expect(rowB.getByRole("cell").nth(5)).toHaveText("1 open");
+  await expect(titleB).toContainText("v2 · ");
+  await expect(titleB).toContainText("1 open comment");
   await expect(requestsB).toHaveCount(0);
 
   // Guest 2: Approve all. A is already approved, so theirs is "also approved".
