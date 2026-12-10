@@ -254,7 +254,7 @@ frame("R1-drag", true, async (p, P, phone) => {
   await p.locator('[data-testid="seek"]').first().evaluate((e, phone) => e.scrollIntoView({ block: phone ? "start" : "center" }), phone);
   if (phone) await p.evaluate(() => scrollBy(0, -40));
 });
-// On a phone (and from the keyboard) there is no drag: the pill gets "+ End at 0:58" (the playhead), tapped while playing.
+// Touch and keyboard also get "+ End at 0:58" (the playhead), tapped while playing; drag works on phones too (RG, 2026-12-10).
 frame("R2-set-end", true, async (p, P, phone) => {
   await fresh(p, P);
   await rangeDraft(p, { band: false, label: "0:42" });
