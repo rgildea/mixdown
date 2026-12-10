@@ -60,29 +60,37 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
   await closeShare(page);
 
-  // Guest 1: approve A, request changes on B. B needs a reason (#292): with none, Submit stops and says where to give
-  // it; a comment on B counts as it's posted (no reload); picks survive a reload.
+  // Guest 1. Nothing picked and no note: Submit says what's missing and focuses the note (#631), never the comment box
+  // (no draft starts, #626). Then approve A, request changes on B: B needs no comment and no note (#631), so its line
+  // is a grey hint and Submit goes straight to the confirm dialog. Picks survive a reload.
   const g1 = await clientPage(browser);
   await g1.page.goto(sharePath);
   await g1.page.getByRole("button", { name: "Listen" }).click();
   await expect(sheet(g1.page)).toBeVisible();
+  const note1 = reviewCard(g1.page).getByLabel(/Note to the studio/);
+  const empty = reviewCard(g1.page).getByText("Approve or request changes on at least one track, or add an overall note.");
+  await reviewCard(g1.page).getByRole("button", { name: "Submit review" }).click();
+  await expect(empty).toBeVisible();
+  await expect(g1.page.getByRole("dialog")).toHaveCount(0);
+  await expect(note1).toBeFocused();
+  await expect(note1).toHaveAttribute("aria-invalid", "true");
+  await expect(g1.page.getByTestId("draft-time")).toHaveCount(0);
   await pick(g1.page, a, "Approve").click();
+  await expect(empty).toHaveCount(0);
+  await expect(note1).not.toHaveAttribute("aria-invalid", "true");
   await pick(g1.page, b, "Request changes").click();
   await expect(pick(g1.page, a, "Approve")).toHaveAttribute("aria-pressed", "true");
   await expect(reviewCard(g1.page).getByTestId("review-counts")).toHaveText("1 approve1 request changes0 not reviewed");
   const why = sheet(g1.page).getByRole("row", { name: `Why changes on ${b}` });
-  await expect(why).toContainText(`Say what should change: leave a comment on ${b}`);
-  await reviewCard(g1.page).getByRole("button", { name: "Submit review" }).click();
-  await expect(g1.page.getByRole("dialog")).toHaveCount(0);
-  // A is the open track, so focus goes to the note to the studio (the other place to say it).
-  await expect(reviewCard(g1.page).getByLabel(/Note to the studio/)).toBeFocused();
-  await expect(reviewCard(g1.page).getByLabel(/Note to the studio/)).toHaveAttribute("aria-invalid", "true");
-  // Switching B to Approve takes the red away; back on Request changes, its hint starts grey again.
-  await pick(g1.page, b, "Approve").click();
-  await expect(reviewCard(g1.page).getByLabel(/Note to the studio/)).not.toHaveAttribute("aria-invalid", "true");
-  await pick(g1.page, b, "Request changes").click();
-  await expect(reviewCard(g1.page).getByLabel(/Note to the studio/)).not.toHaveAttribute("aria-invalid", "true");
+  await expect(why).toContainText(`Optional: say what should change in a comment on ${b}`);
   await expect(why.locator("p")).not.toHaveClass(/text-danger/);
+  await reviewCard(g1.page).getByRole("button", { name: "Submit review" }).click();
+  const confirm1 = g1.page.getByRole("dialog", { name: "Submit your review?" });
+  await expect(confirm1).toBeVisible();
+  await expect(confirm1).not.toContainText("say what should change");
+  await confirm1.getByRole("button", { name: "Back" }).click();
+  await expect(confirm1).toBeHidden();
+  await expect(pick(g1.page, b, "Request changes")).toHaveAttribute("aria-pressed", "true");
   // A track from the sheet moves like the player's Next (#626): A plays, B opens and plays on, the page stays put.
   await g1.page.getByTestId("play-pause").click();
   await expect.poll(() => g1.page.locator("audio").evaluate((el: HTMLAudioElement) => !el.paused)).toBe(true);
@@ -95,10 +103,6 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await expect.poll(() => g1.page.locator("audio").evaluate((el: HTMLAudioElement) => !el.paused), { timeout: 10_000 }).toBe(true);
   expect(Math.abs((await g1.page.evaluate(() => window.scrollY)) - scrolled)).toBeLessThan(50);
   await g1.page.getByTestId("play-pause").click();
-  // On B itself, Submit still sends the reviewer to the note, never the comment box: no comment draft starts (#626).
-  await reviewCard(g1.page).getByRole("button", { name: "Submit review" }).click();
-  await expect(reviewCard(g1.page).getByLabel(/Note to the studio/)).toBeFocused();
-  await expect(g1.page.getByTestId("draft-time")).toHaveCount(0);
   await comment(g1.page, "Vocal buried in the chorus.", "J.M.");
   await expect(why).toContainText("1 comment from you on this mix say what should change.");
   await g1.page.reload();
@@ -208,7 +212,7 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await expect(row(g1.page, a)).toContainText("You approved this mix");
   await expect(pick(g1.page, a, "Approve")).toHaveCount(0);
   await pick(g1.page, b, "Request changes").click();
-  await expect(sheet(g1.page).getByRole("row", { name: `Why changes on ${b}` })).toContainText("Say what should change");
+  await expect(sheet(g1.page).getByRole("row", { name: `Why changes on ${b}` })).toContainText("Optional: say what should change");
   await sheet(g1.page).getByRole("button", { name: "Approve all" }).click();
   await expect(reviewCard(g1.page).getByTestId("review-counts")).toHaveText("1 approve0 not reviewed");
   await expect(sheet(g1.page).getByText("All approved")).toBeVisible();

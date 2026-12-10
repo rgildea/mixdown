@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
 import { isUuid } from "@/lib/comment-rules";
-import { trackIds, parseReview, parseRecordedReview, STALE_VERSION } from "@/lib/review-rules";
+import { parseReview, parseRecordedReview, STALE_VERSION } from "@/lib/review-rules";
 import { checkVersionEmail, VERSION_EMAIL_CAP_CODE, VERSION_EMAIL_FULL, VERSION_EMAIL_INVALID } from "@/lib/version-email-rules";
 
 // Submitting a review, recording one for a client, withdrawing an approval (ADR 0020) and a client's new-version email
@@ -19,7 +19,7 @@ import { checkVersionEmail, VERSION_EMAIL_CAP_CODE, VERSION_EMAIL_FULL, VERSION_
 /** Saved, or why nothing changed. */
 export type ReviewResult =
   | { ok: true }
-  | { ok: false; error: string; staleTrackId?: string; /** Tracks whose Request changes has no reason (#292). */ unexplained?: string[] };
+  | { ok: false; error: string; staleTrackId?: string; };
 
 const INVALID: ReviewResult = { ok: false, error: "Invalid request." };
 
@@ -47,7 +47,7 @@ export async function submitReview(projectId: unknown, input: unknown): Promise<
       return { ok: false, error: "A track has a new mix since you opened the page, so nothing was sent.", staleTrackId: error.details ?? undefined };
     }
     if (error.code === "42501") return { ok: false, error: "You can't review this project any more. Ask the engineer for a new link." };
-    if (error.code === "22023") return { ok: false, error: `${error.message}.`, unexplained: trackIds(error.details) };
+    if (error.code === "22023") return { ok: false, error: `${error.message}.` };
     console.error("submitReview:", error.code, error.message);
     return { ok: false, error: "Couldn't send your review. Try again." };
   }
@@ -87,7 +87,7 @@ export async function recordReview(projectId: unknown, input: unknown): Promise<
       return { ok: false, error: "A track has a new mix since you opened the page, so nothing was recorded.", staleTrackId: error.details ?? undefined };
     }
     if (error.code === "42501") return { ok: false, error: "You can't record a review for this project." };
-    if (error.code === "22023") return { ok: false, error: `${error.message}.`, unexplained: trackIds(error.details) };
+    if (error.code === "22023") return { ok: false, error: `${error.message}.` };
     console.error("recordReview:", error.code, error.message);
     return { ok: false, error: "Couldn't record the review. Try again." };
   }

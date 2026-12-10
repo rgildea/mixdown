@@ -31,16 +31,15 @@ test("the studio records a client's review, the client sees it, and the studio w
   await addTrack(page, projectPath, b);
   await page.goto(projectPath);
 
-  // Step 1: the client's verdicts. A change request needs a reason before Next (#292): the member's comment on that
-  // mix, or the client's note.
+  // Step 1: the client's verdicts. Nothing picked and no note: Next says what's missing. A change request needs no
+  // comment and no note (#631): its line is an optional hint. Their note is still recorded when given.
   await projectMenu(page, "Record client review…");
   const dialog = page.getByRole("dialog", { name: "Record a review for your client" });
+  await dialog.getByRole("button", { name: "Next" }).click();
+  await expect(dialog.getByText("Pick Approve or Request changes on at least one track, or write their note.")).toBeVisible();
   await dialog.getByRole("group", { name: `Client's review of ${a}` }).getByRole("button", { name: "Approve", exact: true }).click();
   await dialog.getByRole("group", { name: `Client's review of ${b}` }).getByRole("button", { name: "Request changes" }).click();
-  await expect(dialog.getByText(`Write what they asked for in their note below, or comment on ${b} first.`)).toBeVisible();
-  await dialog.getByRole("button", { name: "Next" }).click();
-  await expect(dialog.getByText("Say what should change: comment on each track marked Request changes, or write it in their note.")).toBeVisible();
-  await expect(dialog.getByLabel(/Their note/)).toHaveAttribute("aria-invalid", "true");
+  await expect(dialog.getByText(`Optional: write what they asked for in their note below, or comment on ${b} first.`)).toBeVisible();
   await dialog.getByLabel(/Their note/).fill("Sounds great, just the vocal.");
   await dialog.getByRole("button", { name: "Next" }).click();
 
