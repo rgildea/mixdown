@@ -38,12 +38,21 @@ test("the record lists every review, withdrawn approvals kept, for the studio an
   await expect(page.getByRole("menuitem", { name: "Approval record" })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
-  // The guest approves A and requests changes on B (the note says why), then withdraws A.
+  // The guest approves A and requests changes on B (a comment on B says why, #631; the note is extra), then withdraws A.
   // The guest's browser is in New York while the server runs in UTC: times must be the viewer's (#235 review).
   const gctx = await browser.newContext({ timezoneId: "America/New_York" });
   const g = { ctx: gctx, page: await gctx.newPage() };
   await g.page.goto(sharePath);
   await g.page.getByRole("button", { name: "Listen" }).click();
+  await expect(g.page).toHaveURL(/\/review\//);
+  await expect(g.page.getByRole("region", { name: "Your review" })).toBeVisible();
+  const guestIdToken = decodeSession(await gctx.cookies())?.access_token ?? "";
+  const guestId = (JSON.parse(Buffer.from(guestIdToken.split(".")[1] ?? "", "base64url").toString() || "{}") as { sub?: string }).sub;
+  adminSql(
+    `insert into public.comments (track_id, version_id, at_ms, body, author_user_id, author_name)
+     select id, current_version_id, null, 'Vocal buried', '${guestId}', 'D.K.' from public.tracks where title = '${b}'`,
+  );
+  await g.page.reload();
   await pick(g.page, a, "Approve").click();
   await pick(g.page, b, "Request changes").click();
   await g.page.getByRole("region", { name: "Your review" }).getByLabel(/Note to the studio/).fill("Bass is muddy under the bridge.");

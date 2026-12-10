@@ -18,7 +18,7 @@ const isVerdict = (v: unknown): v is Verdict => v === "approve" || v === "reques
 
 /**
  * A review as posted by the sheet: a verdict per track and an optional overall note. Whether each Request changes has
- * a reason (the caller's comment on that version, or the note) needs the comments, so the database checks it
+ * a reason (the caller's comment on that version; the note only with comments off, #631) needs the comments, so the database checks it
  * (submit_review, #292) and the sheet checks first with requestsWithoutReason.
  */
 export function parseReview(input: unknown): Parsed<ReviewInput> {
@@ -44,11 +44,12 @@ export function parseReview(input: unknown): Parsed<ReviewInput> {
   return { ok: true, value: { verdicts, note: note || null, name } };
 }
 
-/** Under a Request changes row with no reason yet (mockup 2, #292). With comments off (#230) only the note is left. */
+/** Under a Request changes row with no reason yet (mockup 2, #292): a comment on that track (#631). With comments off
+ * (#230) the note is the only place left. */
 export const reasonMissing = (title: string, commentsOff = false) =>
   commentsOff
     ? "Say what should change in the note to the studio."
-    : `Say what should change: leave a comment on ${title} (it can be for the whole mix), or write it in your note to the studio.`;
+    : `Say what should change: leave a comment on ${title} (it can be for the whole mix).`;
 export const EMPTY_REVIEW = "Approve or request changes on at least one track, or add an overall note.";
 /** The same on a one-track project, which has no "track" to pick among (#631). */
 export const EMPTY_REVIEW_SINGLE = "Approve or request changes, or add an overall note.";
@@ -60,17 +61,20 @@ export function reviewNoteError(verdicts: readonly unknown[], note: string, sing
 }
 
 /**
- * The tracks marked Request changes that have no reason yet, in the order given (#292, as submit_review): none when
- * the overall note has text; else those where the reviewer has no comment on the track's current version.
+ * The tracks marked Request changes that have no reason yet, in the order given (#292, #631, as submit_review): those
+ * where the reviewer has no comment on the track's current version; the overall note doesn't count. With comments off
+ * for the link (#230) the note is the only place left: any text in it is the reason for all of them.
  * `mine` counts the reviewer's own comments (resolved or not) on each track's current version.
  */
 export function requestsWithoutReason(
   verdicts: readonly { trackId: string; verdict: Verdict }[],
   mine: Readonly<Record<string, number>>,
   note: string,
+  commentsOff = false,
 ): string[] {
-  if (note.trim()) return [];
-  return verdicts.filter((v) => v.verdict === "request_changes" && !(mine[v.trackId] > 0)).map((v) => v.trackId);
+  const asking = verdicts.filter((v) => v.verdict === "request_changes");
+  if (commentsOff) return note.trim() ? [] : asking.map((v) => v.trackId);
+  return asking.filter((v) => !(mine[v.trackId] > 0)).map((v) => v.trackId);
 }
 
 /** "2 open comments" / "1 open comment": the studio's fix list on a track's current version (#292). */

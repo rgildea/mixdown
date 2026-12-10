@@ -1,7 +1,7 @@
 -- Recording a review on the client's behalf (ADR 0020, #178). Run: npm run db:test
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(25);
+select plan(26);
 \ir helpers/app_reserves_storage.psql
 
 select public.invite_user('alice@example.test');
@@ -82,7 +82,11 @@ select throws_ok($$ select public.record_review_for_client('70000000-0000-0000-0
   '22023', null, 'arrived_via must be a known way');
 select throws_ok($$ select public.record_review_for_client('70000000-0000-0000-0000-000000000001',
   '[{"track_id": "71000000-0000-0000-0000-00000000000b", "version_id": "72000000-0000-0000-0000-0000000000b1", "verdict": "request_changes"}]',
-  null, 'J.M.', null) $$, '22023', null, 'a change request needs the member''s comment on that version or the client''s note (#292)');
+  null, 'J.M.', null) $$, '22023', null, 'a change request needs the member''s comment on that version (#292)');
+select throws_ok($$ select public.record_review_for_client('70000000-0000-0000-0000-000000000001',
+  '[{"track_id": "71000000-0000-0000-0000-00000000000b", "version_id": "72000000-0000-0000-0000-0000000000b1", "verdict": "request_changes"}]',
+  'They want more vocal', 'J.M.', null) $$, '22023', 'Say what should change: comment on each track marked Request changes',
+  'the client''s note doesn''t stand in for the member''s comment (#631)');
 select throws_ok($$ select public.record_review_for_client('70000000-0000-0000-0000-000000000001',
   '[{"track_id": "71000000-0000-0000-0000-00000000000a", "version_id": "72000000-0000-0000-0000-0000000000b1", "verdict": "approve"}]',
   null, 'J.M.', null) $$, 'MX409', null, 'only the current version can be recorded');
@@ -104,7 +108,10 @@ select lives_ok($$ select public.record_review_for_client('70000000-0000-0000-00
   null, 'J.M.', 'call') $$, 'with the member''s own comment on that version, a change request needs no note');
 rollback to savepoint commented;
 
--- A member records it.
+-- A member records it, after commenting on B (Request changes needs the member's comment, #631).
+insert into public.comments (track_id, version_id, at_ms, body, author_user_id, author_name) values
+  ('71000000-0000-0000-0000-00000000000b', '72000000-0000-0000-0000-0000000000b1', null, 'J.M. by email: vocal up',
+   'a1111111-1111-1111-1111-111111111111', 'Alice');
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 select lives_ok($$ select public.record_review_for_client('70000000-0000-0000-0000-000000000001', (select j from v),
   'Sounds great, just the vocal', 'J.M.', 'email') $$, 'a studio member records a review for the client');

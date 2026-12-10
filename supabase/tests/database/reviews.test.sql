@@ -3,7 +3,7 @@
 -- counts per version; Approved wins over an open request; withdraw; members-only table reads; definer-only writes.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(77);
+select plan(79);
 \ir helpers/app_reserves_storage.psql
 
 -- Fixtures: engineers Alice and Bob (separate studios); anonymous guests Carol, Dave (Night drive) and Erin (Bob's).
@@ -122,27 +122,40 @@ select is(pg_temp.requested('71000000-0000-0000-0000-00000000000b'), array['Caro
   'Carol deleting her comment after submitting leaves her request open');
 select is((select count(*)::int from public.review_actions), 0, 'a guest reads no action rows from the table');
 
--- Request changes must say why (#292): the caller's comment on that track's version, or the overall note.
+-- Request changes must say why (#292, #631): the caller's comment on that track's version (the note only with comments off).
 select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-000000000001',
   pg_temp.v1('71000000-0000-0000-0000-00000000000c', '72000000-0000-0000-0000-0000000000c1', 'request_changes'), null, 'Carol') $$,
-  '22023', 'Say what should change: comment on each track you request changes on, or write a note to the studio',
+  '22023', 'Say what should change: comment on each track you request changes on',
   'Request changes with no comment from the caller on that track and no overall note is refused');
 select pg_temp.comment('d4444444-4444-4444-4444-444444444444', '71000000-0000-0000-0000-00000000000c', '72000000-0000-0000-0000-0000000000c1');
 select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-000000000001',
   pg_temp.v1('71000000-0000-0000-0000-00000000000c', '72000000-0000-0000-0000-0000000000c1', 'request_changes'), E' \n', 'Carol') $$,
-  '22023', 'Say what should change: comment on each track you request changes on, or write a note to the studio',
+  '22023', 'Say what should change: comment on each track you request changes on',
   'another reviewer''s comment on the track, or a blank note, doesn''t count as the caller''s reason');
 select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-000000000001',
   '[{"track_id":"71000000-0000-0000-0000-00000000000b","version_id":"72000000-0000-0000-0000-0000000000b1","verdict":"approve"},
     {"track_id":"71000000-0000-0000-0000-00000000000c","version_id":"72000000-0000-0000-0000-0000000000c1","verdict":"request_changes"}]',
   null, 'Carol') $$,
-  '22023', 'Say what should change: comment on each track you request changes on, or write a note to the studio',
+  '22023', 'Say what should change: comment on each track you request changes on',
   'the caller''s comment on another track doesn''t count, and nothing is written');
-savepoint with_note;
+select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-000000000001',
+  pg_temp.v1('71000000-0000-0000-0000-00000000000c', '72000000-0000-0000-0000-0000000000c1', 'request_changes'),
+  'The low end on C is muddy', 'Carol') $$,
+  '22023', 'Say what should change: comment on each track you request changes on',
+  'the overall note doesn''t stand in for a comment on the track (#631)');
+-- With comments off for the guest's link (#230), the note is the only place left, so it counts (#631).
+savepoint comments_off;
+reset role;
+update public.share_links set clients_can_comment = false where project_id = '70000000-0000-0000-0000-000000000001';
+select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
+select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-000000000001',
+  pg_temp.v1('71000000-0000-0000-0000-00000000000c', '72000000-0000-0000-0000-0000000000c1', 'request_changes'), null, 'Carol') $$,
+  '22023', 'Say what should change in your note to the studio',
+  'comments off: Request changes with no note is refused, pointing at the note');
 select lives_ok($$ select public.submit_review('70000000-0000-0000-0000-000000000001',
   pg_temp.v1('71000000-0000-0000-0000-00000000000c', '72000000-0000-0000-0000-0000000000c1', 'request_changes'),
-  'The low end on C is muddy', 'Carol') $$, 'Request changes with no comment but an overall note is accepted');
-rollback to savepoint with_note;
+  'The low end on C is muddy', 'Carol') $$, 'comments off: the overall note counts as the reason');
+rollback to savepoint comments_off;
 savepoint resolved;
 select pg_temp.resolve(pg_temp.comment('c3333333-3333-3333-3333-333333333333', '71000000-0000-0000-0000-00000000000c', '72000000-0000-0000-0000-0000000000c1'));
 select lives_ok($$ select public.submit_review('70000000-0000-0000-0000-000000000001',
@@ -267,6 +280,7 @@ select is(pg_temp.requested('71000000-0000-0000-0000-00000000000b'), array['Caro
 select public.submit_review('70000000-0000-0000-0000-000000000001',
   pg_temp.v1('71000000-0000-0000-0000-00000000000c', '72000000-0000-0000-0000-0000000000c1', 'approve'), null, 'Dave');
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
+select pg_temp.comment('c3333333-3333-3333-3333-333333333333', '71000000-0000-0000-0000-00000000000c', '72000000-0000-0000-0000-0000000000c1');
 select public.submit_review('70000000-0000-0000-0000-000000000001',
   pg_temp.v1('71000000-0000-0000-0000-00000000000c', '72000000-0000-0000-0000-0000000000c1', 'request_changes'), 'Hmm', 'Carol');
 select is(pg_temp.approved_by('71000000-0000-0000-0000-00000000000c'), 'Dave', 'approve then request on the same version: approved');
@@ -279,8 +293,9 @@ select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select pg_temp.comment('c3333333-3333-3333-3333-333333333333', '71000000-0000-0000-0000-00000000000b', '72000000-0000-0000-0000-0000000000b1');
 select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-000000000001',
   pg_temp.v1('71000000-0000-0000-0000-00000000000b', '72000000-0000-0000-0000-0000000000b2', 'request_changes'), null, 'Carol') $$,
-  '22023', 'Say what should change: comment on each track you request changes on, or write a note to the studio',
+  '22023', 'Say what should change: comment on each track you request changes on',
   'the caller''s comment on an older version of the track doesn''t count for the current one');
+select pg_temp.comment('c3333333-3333-3333-3333-333333333333', '71000000-0000-0000-0000-00000000000b', '72000000-0000-0000-0000-0000000000b2');
 select public.submit_review('70000000-0000-0000-0000-000000000001',
   pg_temp.v1('71000000-0000-0000-0000-00000000000b', '72000000-0000-0000-0000-0000000000b2', 'request_changes'), 'v2 worse', 'Carol');
 reset role;
