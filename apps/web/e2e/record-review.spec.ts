@@ -97,6 +97,16 @@ test("the studio records a client's review, the client sees it, and the studio w
   await guest.page.getByRole("button", { name: "Listen" }).click();
   await expect(sheet(guest.page).getByRole("row", { name: a, exact: true })).toContainText("Approved by J.M., recorded by the studio");
   await expect(sheet(guest.page).getByRole("row", { name: b, exact: true })).toContainText("recorded by the studio");
+  // The client's sheet gives TITLE the width the other columns leave (#620): at 700 px it was squeezed by STATUS's
+  // fixed 300 px; now STATUS takes what its content needs and TITLE is the wider of the two.
+  await guest.page.setViewportSize({ width: 700, height: 900 });
+  const guestRow = sheet(guest.page).getByRole("row", { name: a, exact: true });
+  await expect
+    .poll(async () => {
+      const [title, status] = await Promise.all([guestRow.locator("td").nth(1).boundingBox(), guestRow.locator("td").nth(3).boundingBox()]);
+      return (title?.width ?? 0) / (status?.width ?? Infinity);
+    })
+    .toBeGreaterThan(1.2);
 
   // The studio withdraws A's approval at the client's request: A goes back to In review.
   await page.reload();

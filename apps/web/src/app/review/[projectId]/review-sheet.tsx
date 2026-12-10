@@ -388,20 +388,26 @@ export function ReviewSheet({
   const sheet = single ? null : (
     <div className="flex flex-col gap-2">
     <div className="overflow-hidden rounded-card border border-line bg-surface">
-      <table className="w-full table-fixed border-collapse text-left" aria-label="Tracks">
+      {/* Column widths (#620, as the studio sheet in #617): TITLE (`w-full`; its cells `max-w-0`, so a long title
+          truncates instead of widening the table) takes everything the others leave. LENGTH and FILE take what their
+          content needs; YOUR REVIEW / STATUS too, at no less than 10rem so a status's names don't break a word per line.
+          The floors are block spans inside the header cells: browsers may ignore min-width on a table cell. */}
+      <table className="w-full border-collapse text-left" aria-label="Tracks">
         <thead className="bg-surface-sunken font-mono text-xs text-faint">
           <tr className="border-b border-line">
-            <th scope="col" className="w-14 px-4 py-2 font-normal">TRK</th>
-            <th scope="col" className="px-4 py-2 font-normal">TITLE</th>
-            <th scope="col" className="w-20 px-4 py-2 font-normal">LENGTH</th>
-            <th scope="col" className="w-[300px] px-4 py-2 font-normal max-sm:hidden">
-              <span className="flex items-center justify-between gap-2">
+            <th scope="col" className="w-14 px-4 py-2 font-normal">
+              <span className="block min-w-6">TRK</span>
+            </th>
+            <th scope="col" className="w-full px-4 py-2 font-normal">TITLE</th>
+            <th scope="col" className="px-4 py-2 font-normal whitespace-nowrap">LENGTH</th>
+            <th scope="col" className="px-4 py-2 font-normal max-sm:hidden">
+              <span className="flex min-w-40 items-center justify-between gap-2 whitespace-nowrap">
                 {reviewing ? "YOUR REVIEW" : "STATUS"}
                 {reviewing && reviewable.length > 0 && approveAllButton()}
               </span>
             </th>
             {files && (
-              <th scope="col" className="w-16 px-4 py-2 font-normal">
+              <th scope="col" className="px-4 py-2 font-normal">
                 FILE
               </th>
             )}
@@ -448,7 +454,7 @@ export function ReviewSheet({
                     trackNumber(i)
                   )}
                 </td>
-                <td className="min-w-0 px-4 py-2.5">
+                <td className="max-w-0 px-4 py-2.5">
                   {isOpen ? (
                     <span className="block truncate font-medium">{t.title}</span>
                   ) : playable ? (
@@ -476,7 +482,7 @@ export function ReviewSheet({
                   {withdrawnFor(t)}
                   {playable && <div className="mt-1.5 flex flex-wrap items-center gap-1.5 sm:hidden">{reviewing ? verdict : statusCell}</div>}
                 </td>
-                <td className={cx("px-4 py-2.5 align-top font-mono text-sm sm:align-middle", t.durationMs === null ? "text-faint" : "text-subtle")}>
+                <td className={cx("px-4 py-2.5 align-top font-mono text-sm whitespace-nowrap sm:align-middle", t.durationMs === null ? "text-faint" : "text-subtle")}>
                   {t.durationMs === null ? "—" : formatDuration(t.durationMs)}
                 </td>
                 <td className="px-4 py-2.5 max-sm:hidden">
