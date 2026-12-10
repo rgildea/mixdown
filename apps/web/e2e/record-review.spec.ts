@@ -85,6 +85,34 @@ test("the studio records a client's review, the client sees it, and the studio w
   }
   const names = studioRow(page, a).getByTestId("track-status").getByText(/recorded by/);
   await expect.poll(async () => (await names.boundingBox())?.height ?? Infinity).toBeLessThanOrEqual(16 + 1);
+
+  // A second client with an 80-character name and no spaces requests changes on A and approves B: A shows the
+  // "Changes requested by …" tag, B the name beside Approved. Both wrap inside STATUS's 16rem (#621 review), never
+  // painting over TITLE or pushing ⋯ out.
+  const long = `W${stamp}`.padEnd(80, "x");
+  await projectMenu(page, "Record client review…");
+  await dialog.getByRole("group", { name: `Client's review of ${a}` }).getByRole("button", { name: "Request changes" }).click();
+  await dialog.getByRole("group", { name: `Client's review of ${b}` }).getByRole("button", { name: "Approve", exact: true }).click();
+  await dialog.getByLabel(/Their note/).fill("Brighter, please.");
+  await dialog.getByRole("button", { name: "Next" }).click();
+  await confirm.getByLabel("Client's name").fill(long);
+  await confirm.getByRole("button", { name: "Email" }).click();
+  await confirm.getByLabel(/gave this review outside Mixdown/).check();
+  await confirm.getByRole("button", { name: "Record review" }).click();
+  await expect(confirm).toBeHidden();
+  await expect(studioRow(page, a).getByTestId("track-status")).toContainText(`Changes requested by ${long}`);
+  for (const title of [a, b]) {
+    const row = studioRow(page, title);
+    const status = row.getByTestId("track-status");
+    await expect.poll(async () => (await row.locator("td").nth(2).boundingBox())?.width ?? 0).toBeGreaterThan(140);
+    const cell = (await status.boundingBox())!;
+    for (const item of await status.locator("span > *").all()) {
+      const box = (await item.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(cell.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(cell.x + cell.width + 0.5);
+    }
+    await expect(row.getByRole("button", { name: `Actions for ${title}` })).toBeInViewport();
+  }
   await page.setViewportSize(desktop);
 
   // The client sees it was recorded by the studio, never by whom.
@@ -105,7 +133,9 @@ test("the studio records a client's review, the client sees it, and the studio w
   const withdraw = page.getByRole("dialog", { name: `Withdraw J.M.'s approval of ${a}?` });
   await withdraw.getByRole("button", { name: "Withdraw approval" }).click();
   await expect(withdraw).toBeHidden();
-  await expect(studioRow(page, a).getByTestId("track-status")).toContainText("In review");
+  // The second client's change request is all that's left on A.
+  await expect(studioRow(page, a).getByTestId("track-status")).toContainText("Changes requested");
+  await expect(studioRow(page, a).getByTestId("track-status")).not.toContainText("Approved");
   await guest.ctx.close();
 });
 

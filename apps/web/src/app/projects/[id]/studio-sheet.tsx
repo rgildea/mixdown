@@ -386,8 +386,10 @@ function TrackRow({
         {/* Right-aligned, at the width its content needs (#621). */}
         <td className={cx("px-3 py-2.5 text-right", phoneCollapsed)} data-testid="track-status">
           {/* `w-max max-w-64`: the status's own width, so a badge and short names stay on one line, but never over 16rem;
-              a long list of names (guests type up to 80 characters) wraps there instead of squeezing TITLE (#621). */}
-          <span className="ml-auto flex w-max max-w-64 flex-wrap items-center justify-end gap-x-1.5 gap-y-1 wrap-break-word">
+              a long list of names (guests type up to 80 characters) wraps there instead of squeezing TITLE (#621). The
+              items may shrink and break anywhere, tags included ("Changes requested by …" and a name with no spaces),
+              or they would spill left over TITLE. */}
+          <span className="ml-auto flex w-max max-w-64 flex-wrap items-center justify-end gap-x-1.5 gap-y-1 wrap-anywhere *:min-h-5 *:min-w-0 *:h-auto! *:whitespace-normal!">
             {t.status}
           </span>
         </td>
