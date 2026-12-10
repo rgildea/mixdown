@@ -65,8 +65,7 @@ function Playing() {
 type Moved = { id: string; title: string; toNumber: string; previous: string[] };
 
 /**
- * VERSION, STATUS and OPEN CMTS on a phone (#297): collapsed to no width rather than `display: none`, so every row keeps
- * all seven columns. A hidden cell doesn't count as a column, so a row with a `colSpan` (the change requests) would
+ * STATUS on a phone (#297): collapsed to no width rather than `display: none`, so every row keeps all five columns. A hidden cell doesn't count as a column, so a row with a `colSpan` (the change requests) would
  * otherwise add empty columns on a phone, which take their width from TITLE.
  */
 const phoneCollapsed = "max-sm:invisible max-sm:w-0 max-sm:overflow-hidden max-sm:p-0 max-sm:text-[0px] max-sm:*:hidden";
@@ -184,11 +183,10 @@ export function StudioSheet({
         onDragEnd={onDragEnd}
       >
         <div className="overflow-hidden rounded-card border border-line bg-surface">
-          {/* Column widths (#617): TITLE (`w-full`; its cells `max-w-0`, so a long title truncates instead of widening the
-              table) takes everything the others leave. VERSION and OPEN CMTS take what their content needs, never
-              truncated; STATUS too, wrapping a long status at no less than 10rem so names don't break a word per line. The
-              handle, TRK and actions columns keep their size. Those floors are a block span inside the header cell, not
-              the cell's own min-width, which browsers may ignore on table cells (CSS 2.1 leaves it undefined). */}
+          {/* Two-line rows (#621, mockup approved 2026-12-10): TRK sits tight against TITLE, and TITLE (`w-full`; its cells
+              `max-w-0`, so a long title truncates instead of widening the table) takes the middle. STATUS, the upload icon
+              and ⋯ are laid out from the right at the width their content needs. The version, length and open comments
+              are on the line under the title. */}
           <table className="w-full border-collapse text-left" aria-label="Tracks">
             <thead className="bg-surface-sunken font-mono text-xs text-faint">
               <tr className="border-b border-line">
@@ -197,19 +195,13 @@ export function StudioSheet({
                     <span className="sr-only">Move</span>
                   </span>
                 </th>
-                <th scope="col" className="w-14 px-4 py-2 font-normal max-sm:w-11 max-sm:pr-0 sm:pl-1">
-                  <span className="block min-w-7 sm:min-w-9">TRK</span>
+                <th scope="col" className="py-2 pr-2 pl-1 font-normal">
+                  <span className="block min-w-5">TRK</span>
                 </th>
-                <th scope="col" className="w-full px-4 py-2 font-normal">TITLE</th>
-                <th scope="col" className={cx("px-4 py-2 font-normal whitespace-nowrap", phoneCollapsed)}>VERSION</th>
-                <th scope="col" className={cx("px-4 py-2 font-normal", phoneCollapsed)}>
-                  <span className="block min-w-40">STATUS</span>
-                </th>
-                <th scope="col" className={cx("px-4 py-2 font-normal whitespace-nowrap", phoneCollapsed)}>OPEN CMTS</th>
-                <th scope="col" className="w-[148px] py-2 pr-3 font-normal max-sm:w-12">
-                  <span className="block min-w-34 max-sm:min-w-9">
-                    <span className="sr-only">Actions</span>
-                  </span>
+                <th scope="col" className="w-full py-2 pr-4 pl-2 font-normal">TITLE</th>
+                <th scope="col" className={cx("px-3 py-2 text-right font-normal", phoneCollapsed)}>STATUS</th>
+                <th scope="col" className="py-2 pr-3 font-normal">
+                  <span className="sr-only">Actions</span>
                 </th>
               </tr>
             </thead>
@@ -305,7 +297,7 @@ function TrackRow({
     requestRename(t.id);
     if (!selected) router.push(t.href, { scroll: false });
   };
-  const { uploadButton, menu, status, hidden } = useTrackActions({ projectId, trackId: t.id, title: t.title, ...t.actions }, rename);
+  const { uploadIconButton, menu, status, hidden } = useTrackActions({ projectId, trackId: t.id, title: t.title, ...t.actions }, rename);
   // Files dragged from the desktop over this row (#329): its next version, or refused.
   const drop = useRowDrop(t.id);
   // A track made from a dropped file shows the file's name in place of "No mix yet" until it's uploaded (329-progress).
@@ -341,7 +333,7 @@ function TrackRow({
         <td className="py-2.5 pl-3 max-sm:pl-2">
           <DragHandle label={`Move ${t.title}`} sortable={sortable} busy={busy} lifted={isDragging} describedBy={helpId} />
         </td>
-        <td className="px-4 py-2.5 font-mono text-sm text-subtle max-sm:pr-0 sm:pl-1">
+        <td className="py-2.5 pr-2 pl-1 font-mono text-sm text-subtle">
           {selected ? (
             <>
               <Playing />
@@ -351,7 +343,7 @@ function TrackRow({
             number
           )}
         </td>
-        <td className="max-w-0 px-4 py-2.5">
+        <td className="max-w-0 py-2.5 pr-4 pl-2">
           {/* The name (#137); another track's name selects it. Rename is in the ⋯ menu (#464), no pencil. */}
           <TrackTitle
             pencil={false}
@@ -370,9 +362,18 @@ function TrackRow({
               fileName && !t.playable
                 ? undefined
                 : (t.withdrawn ?? (
+                    // "v2 · 3:57 · 2 versions · 1 open comment" (#621): the old VERSION and OPEN CMTS columns.
                     <p className={cx("truncate text-xs", t.playable ? "text-subtle" : "text-faint")}>
-                      <span className="sm:hidden">{t.version && `${t.version} · `}</span>
+                      {version && `${version} · `}
                       {t.sub}
+                      {t.currentVersionId && open > 0 && (
+                        <>
+                          {" · "}
+                          <span className="font-medium text-accent-text">
+                            {open} open {open === 1 ? "comment" : "comments"}
+                          </span>
+                        </>
+                      )}
                     </p>
                   ))
             }
@@ -380,39 +381,33 @@ function TrackRow({
           {t.status && <div className="mt-1 flex flex-wrap items-center gap-1.5 sm:hidden">{t.status}</div>}
           {status && <div className="mt-2">{status}</div>}
         </td>
-        <td className={cx("px-4 py-2.5 font-mono text-sm whitespace-nowrap", phoneCollapsed, version ? "text-subtle" : "text-faint")}>
-          {version ?? "—"}
+        {/* Right-aligned, at the width its content needs: a badge and its names each stay on one line (#621). */}
+        <td className={cx("px-3 py-2.5 text-right whitespace-nowrap", phoneCollapsed)} data-testid="track-status">
+          <span className="flex flex-wrap items-center justify-end gap-x-1.5 gap-y-1">{t.status}</span>
         </td>
-        <td className={cx("px-4 py-2.5", phoneCollapsed)} data-testid="track-status">
-          <span className="flex flex-wrap items-center gap-1.5">{t.status}</span>
-        </td>
-        <td className={cx("px-4 py-2.5 font-mono text-sm whitespace-nowrap", phoneCollapsed, open ? "font-medium text-accent-text" : "text-subtle")}>
-          {t.currentVersionId ? (open > 0 ? `${open} open` : 0) : ""}
-        </td>
-        <td className="py-2.5 pr-3">
+        <td className="relative py-2.5 pr-3">
           <div className="flex items-center justify-end gap-1">
-            <span className="max-sm:hidden">
-              {drop ? (
-                // While files are dragged over the row, its Upload button says what a drop does (amber: design-system
-                // exception for the length of the drag; red when refused). Not a button: the pointer is dragging.
-                <span
-                  data-testid="row-drop-label"
-                  className={buttonClasses({
-                    variant: drop.kind === "over" ? "primary" : "danger",
-                    size: "sm",
-                    className: "h-8 gap-1.5 px-3 text-xs",
-                  })}
-                >
-                  {drop.kind === "over" && <UploadIcon />}
-                  {drop.label}
-                </span>
-              ) : (
-                // Upload vN on the selected row only (#464); the others have it in ⋯ and still take a dropped file.
-                selected && uploadButton
-              )}
-            </span>
+            {/* The upload icon on the selected row only (#464, icon-only since #621); the others have Upload in ⋯ and
+                still take a dropped file. */}
+            <span className="max-sm:hidden">{selected && uploadIconButton}</span>
             {menu}
           </div>
+          {drop && (
+            // While files are dragged over the row, a label says what a drop does (amber: design-system exception for the
+            // length of the drag; red when refused). It floats over the row's right end, so no column moves (#621). Not
+            // a button: the pointer is dragging.
+            <span
+              data-testid="row-drop-label"
+              className={buttonClasses({
+                variant: drop.kind === "over" ? "primary" : "danger",
+                size: "sm",
+                className: "absolute top-1/2 right-3 z-10 h-8 -translate-y-1/2 gap-1.5 px-3 text-xs whitespace-nowrap max-sm:hidden",
+              })}
+            >
+              {drop.kind === "over" && <UploadIcon />}
+              {drop.label}
+            </span>
+          )}
           {hidden}
         </td>
       </tr>
@@ -422,7 +417,7 @@ function TrackRow({
           className={cx(isDragging ? slotClass : selected && "bg-accent-surface shadow-[inset_3px_0_0_var(--primary)]")}
         >
           <td />
-          <td colSpan={6} className="px-4 pb-3 sm:pl-18">
+          <td colSpan={4} className="pr-4 pb-3 pl-10">
             {t.notice}
           </td>
         </tr>
@@ -434,8 +429,8 @@ function TrackRow({
           className={cx(isDragging ? slotClass : selected && "bg-accent-surface shadow-[inset_3px_0_0_var(--primary)]")}
         >
           <td />
-          {/* From TRK to the end on every screen (#297); on a wider one it lines up with the title (TRK is 3.5rem). */}
-          <td colSpan={6} className="px-4 pb-3 sm:pl-18">
+          {/* From TRK to the end on every screen (#297), lined up with the title (TRK is 2rem, the title's pl-2). */}
+          <td colSpan={4} className="pr-4 pb-3 pl-10">
             <ChangeRequests
               projectId={projectId}
               trackId={t.id}

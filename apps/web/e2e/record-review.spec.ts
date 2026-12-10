@@ -76,15 +76,15 @@ test("the studio records a client's review, the client sees it, and the studio w
     await expect.poll(async () => (await cell.boundingBox())?.width ?? 0).toBeGreaterThan(180);
   }
 
-  // On a narrow desktop (#617), TITLE takes what VERSION, STATUS and OPEN CMTS leave, and STATUS keeps enough width
-  // for "J.M. · recorded by …" to wrap at a readable width (at most 3 lines of text-xs), not a word per line.
+  // On a narrow desktop (#617, #621), TITLE takes what STATUS and the actions leave, and "J.M. · recorded by …" stays
+  // on one line of text-xs beside its badge, never a word per line.
   await page.setViewportSize({ width: 1024, height: 800 });
   for (const title of [a, b]) {
     const cell = studioRow(page, title).locator("td").nth(2);
     await expect.poll(async () => (await cell.boundingBox())?.width ?? 0).toBeGreaterThan(140);
   }
   const names = studioRow(page, a).getByTestId("track-status").getByText(/recorded by/);
-  await expect.poll(async () => (await names.boundingBox())?.height ?? Infinity).toBeLessThanOrEqual(3 * 16 + 1);
+  await expect.poll(async () => (await names.boundingBox())?.height ?? Infinity).toBeLessThanOrEqual(16 + 1);
   await page.setViewportSize(desktop);
 
   // The client sees it was recorded by the studio, never by whom.

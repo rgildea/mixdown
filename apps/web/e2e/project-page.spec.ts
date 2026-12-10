@@ -163,12 +163,12 @@ test("an album: select a track in the sheet to hear it and see its comments; upl
   await expect(sheet(page).getByRole("row", { name: a, exact: true })).toContainText("v2");
   await expect(sheet(page).getByRole("button", { name: `Upload v3 of ${a}` })).toBeVisible();
 
-  // The sheet's VERSION column shows the current version, not the latest: make v1 current again.
+  // The line under the title starts with the current version, not the latest (#621): make v1 current again.
   await page.getByRole("button", { name: /^Mix version/ }).click();
   await page.getByRole("listbox", { name: "Mix version" }).getByRole("option", { name: /^v1\b/ }).click();
   await versionRegion(page).getByRole("button", { name: "Make v1 current" }).click();
-  // Cells: Move handle, number, title, version (#261 added the handle).
-  await expect(sheet(page).getByRole("row", { name: a, exact: true }).getByRole("cell").nth(3)).toHaveText("v1");
+  // Cells: Move handle, number, title (the version leads the line under it, #621).
+  await expect(sheet(page).getByRole("row", { name: a, exact: true }).getByRole("cell").nth(2)).toContainText("v1 · ");
 
   // The ⋯ menu works from the keyboard: it opens on its first item, Escape closes it.
   const menuB = sheet(page).getByRole("button", { name: `Actions for ${b}` });
