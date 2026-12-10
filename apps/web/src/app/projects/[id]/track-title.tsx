@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useId, useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
 import { renameTrack } from "@/app/project-actions";
 import { cx } from "@/components/ui";
+import { carryPlayback, opensHere } from "@/components/transport";
 import { parseTitle, TEXT_MAX } from "@/lib/project-rules";
 
 /**
@@ -160,7 +161,16 @@ export function TrackTitle({
             <span className="truncate">{shown}</span>
           </h2>
         ) : href ? (
-          <Link href={href} className={cx("truncate", className)}>
+          // Like the player's Next (#629, as on the review link, #626): playback carries on into the track and the page
+          // stays where it is.
+          <Link
+            href={href}
+            scroll={false}
+            onClick={(e) => {
+              if (opensHere(e)) carryPlayback();
+            }}
+            className={cx("truncate", className)}
+          >
             {shown}
           </Link>
         ) : (

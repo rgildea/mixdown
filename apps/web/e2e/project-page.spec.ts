@@ -143,9 +143,21 @@ test("an album: select a track in the sheet to hear it and see its comments; upl
   await page.getByRole("button", { name: "Post comment" }).click();
   await expect(page.getByRole("region", { name: "Comments" })).toContainText("Note on Alpha");
 
-  // Selecting B (its title in the sheet) loads B in the one player, with B's comments (none).
+  // Selecting B (its title in the sheet) loads B in the one player, with B's comments (none). Like Next (#629): A plays,
+  // B opens and plays on, and the page stays where the sheet is (a short window, so the page scrolls).
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: viewport.width, height: 480 });
+  await page.getByTestId("play-pause").click();
+  await expect.poll(() => audio(page).evaluate((el: HTMLAudioElement) => !el.paused)).toBe(true);
+  await sheet(page).getByRole("link", { name: b }).scrollIntoViewIfNeeded();
+  const scrolled = await page.evaluate(() => window.scrollY);
+  expect(scrolled).toBeGreaterThan(0);
   await sheet(page).getByRole("link", { name: b }).click();
   await expect(page).toHaveURL(`${path}?track=${trackB}`);
+  await expect.poll(() => audio(page).evaluate((el: HTMLAudioElement) => !el.paused), { timeout: 10_000 }).toBe(true);
+  expect(Math.abs((await page.evaluate(() => window.scrollY)) - scrolled)).toBeLessThan(50);
+  await page.getByTestId("play-pause").click();
+  await page.setViewportSize(viewport);
   await expect(page.getByText("Track 2 of 2")).toBeVisible();
   await expect(sheet(page).getByRole("row", { name: b, exact: true })).toHaveAttribute("aria-current", "true");
   await expect(versionRegion(page)).toContainText(`${b}`);
