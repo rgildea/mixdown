@@ -110,6 +110,8 @@ test("the studio records a client's review, the client sees it, and the studio w
       const box = (await item.boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(cell.x);
       expect(box.x + box.width).toBeLessThanOrEqual(cell.x + cell.width + 0.5);
+      // And its text fits its own box: a tag that stopped wrapping would paint past it.
+      expect(await item.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
     }
     await expect(row.getByRole("button", { name: `Actions for ${title}` })).toBeInViewport();
   }

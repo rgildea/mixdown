@@ -389,7 +389,7 @@ function TrackRow({
               a long list of names (guests type up to 80 characters) wraps there instead of squeezing TITLE (#621). The
               items may shrink and break anywhere, tags included ("Changes requested by …" and a name with no spaces),
               or they would spill left over TITLE. */}
-          <span className="ml-auto flex w-max max-w-64 flex-wrap items-center justify-end gap-x-1.5 gap-y-1 wrap-anywhere *:min-h-5 *:min-w-0 *:h-auto! *:whitespace-normal!">
+          <span className="ml-auto flex w-max max-w-64 flex-wrap items-center justify-end gap-x-1.5 gap-y-1 wrap-anywhere *:min-w-0 *:whitespace-normal!">
             {t.status}
           </span>
         </td>
