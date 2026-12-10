@@ -36,15 +36,16 @@ post live (ADR 0013); only the verdicts and the note wait for Submit.
 - **Comments are the only place to say what should change** (#292). They are timed (or untimed, for the whole mix),
   tied to a version, and resolvable, so open comments on a track's current version are the engineer's fix list. A
   review adds no second kind of note per track.
-- **A review needs a verdict or a note, nothing more** (#631, RG 2026-12-10; replaces #292's "Request changes must
-  say why"). The overall note is optional whenever the review has at least one verdict (Approve or Request changes); a
-  `request_changes` verdict needs no comment and no note. A review with no verdicts and no note is refused (22023), and
-  the page says so before sending: "Approve or request changes on at least one track, or add an overall note." (on a
-  one-track project: "Approve or request changes, or add an overall note."). Comments post live and are never part of
-  a review, so a comment alone never makes one submittable. The same rule applies to `record_review_for_client`. Under
-  a track marked Request changes, the sheet still points to comments and the note as the places to say what should
-  change, marked optional. A request with no comments shows the studio "Changes requested" and no open comments,
-  which reads as "ask the client".
+- **Request changes must say why, when it is submitted:** a `request_changes` verdict needs either at least one
+  comment by the caller (`comments.author_user_id = auth.uid()`, resolved or not) on that track's current version, or
+  the review's overall note. Otherwise the whole submission is refused (22023). The same rule applies to
+  `record_review_for_client`, where the caller is the member recording it (their comments on that version, or the
+  client's note).
+- **The rule is checked at submit only.** Comments stay editable and deletable (ADR 0013), so a reason can later
+  disappear (the author or a member deletes the comment, or a cleanup nulls an anonymous author). That is accepted:
+  the request stays open, and the studio sees the track with "Changes requested" and no open comments, which reads as
+  "ask the client". Locking comments behind an open request, or copying them onto the review row, would bring back a
+  second copy of the feedback, which this change removes.
 - **Counts:** the review sheet shows how many comments the reviewer has left on each track's current version; the
   studio's sheet and the review email show each track's **open comments**: unresolved comments by anyone on the
   track's current version (#292's mockups).
@@ -69,7 +70,7 @@ post live (ADR 0013); only the verdicts and the note wait for Submit.
   picks **Approve**, **Request changes**, or nothing (the default); any number of tracks can get a verdict in one
   review. **Approve all** is a shortcut that sets every track to Approve (Request changes included), with an Undo that
   restores the picks it replaced, changeable before submitting. One **overall note** on the project as a whole is
-  optional whenever the review has a verdict (above, #631). Verdicts and note stay in the page (kept in the browser so a reload doesn't lose them) until the reviewer
+  optional, except that a track marked Request changes needs a comment from the reviewer on it or this note (above). Verdicts and note stay in the page (kept in the browser so a reload doesn't lose them) until the reviewer
   presses **Submit review**; nothing is sent before. Layout is decided in #93's mockups.
 - The confirm step summarises the review ("Approve 3, request changes on 1") and names tracks already approved by
   someone else ("Track 2 is already approved by J.; your approval is recorded as also approved").
@@ -206,8 +207,9 @@ mix_versions.sha256         -- hex; hashed in the browser before upload, signed 
   song of another project, and a granted song passed with a foreign `project_id` are refused; approve v3, approve v4,
   make v3 current → the track is approved and the newest approved version is v4; approve v3, request changes on v4, make v3 current → approved,
   with no open request; with v4 current, A approves v4 and B requests changes on v4 (and in the other order) →
-  Approved, with B's request still reported open; a request_changes verdict with no comment and no overall note is
-  accepted, and an empty review is refused (#631); deleting a comment after submit leaves the request open;
+  Approved, with B's request still reported open; a request_changes verdict with no comment by the caller on that version and no overall note, and an empty review, are
+  refused (a comment by someone else, or on another version, doesn't count; the caller's resolved comment does);
+  deleting that comment after submit leaves the request open (checked at submit only);
   a guest of another song, a revoked guest and `anon` can't act; a member can't submit a review without the record path, and
   the record path stores `recorded_by`; withdraw of a named approval works for the guest who made it and for a member, and for no one else; with two
   approvals of one version, the earlier counts and withdrawing it promotes the later one, and withdrawing the newer of two versions' approvals moves the
@@ -244,4 +246,3 @@ mix_versions.sha256         -- hex; hashed in the browser before upload, signed 
 | 2026-12-02 | `project_approval_record` added as a guest read path; overall notes in it: members see all, a guest only their own. | #235 approval record; RG chose "own notes only" (PR #382 review). |
 | 2026-12-03 | The newest approved version is computed by `project_review_status` on read; `songs.approved_version_id` and `recompute_approved_version` are dropped. Status rules unchanged. | ADR 0023 S3 (#374): a stored copy every writer had to remember to recompute, read by one function. |
 | 2026-12-05 | Delivery sends the approved version (or its marked delivery render) by default, not the current one. | ADR 0025, built in #103. PR #560 |
-| 2026-12-10 | A review needs at least one verdict or a note; the overall note is optional whenever there's a verdict, and Request changes no longer needs the reviewer's comment or the note (the 2026-11-29 reason rule is dropped, in `write_review` and both apps). Empty-review wording names "at least one track" except on a one-track project. | RG, 2026-12-10, on production: the note was captioned optional but Submit refused a change request without it. #631. |

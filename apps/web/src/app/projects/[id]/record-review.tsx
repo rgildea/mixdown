@@ -8,6 +8,7 @@ import {
   NAME_MAX,
   NOTE_MAX,
   commentsFromYou,
+  requestsWithoutReason,
   reviewCounts,
   reviewSummary,
   type ArrivedVia,
@@ -28,7 +29,8 @@ const textarea =
  * Mixdown, with the client's own controls (Approve / Request changes per track, their note), then a
  * confirm step: the client's name (from the project's client), how it arrived, and a tick that they really said it.
  * Saved with the member as recorded_by; the page then refreshes to show "J.M. · recorded by R.G.". What should change
- * goes in comments or their note (#292); neither is required, and the note is optional whenever there's a verdict (#631). Opened from the project's ⋯ menu (#462).
+ * goes in comments or their note (#292): a track marked Request changes needs the member's own comment on its current
+ * version, or the note. Opened from the project's ⋯ menu (#462).
  */
 export const RecordReviewDialog = forwardRef<
   RecordReviewHandle,
@@ -50,6 +52,7 @@ export const RecordReviewDialog = forwardRef<
   const ids = { title: useId(), note: useId(), name: useId(), tick: useId() };
   const [step, setStep] = useState<"picks" | "confirm">("picks");
   const [picks, setPicks] = useState<Record<string, Verdict | undefined>>({});
+  const [shown, setShown] = useState(false); // Next was pressed with a reason missing
   const [note, setNote] = useState("");
   const [name, setName] = useState(clientName ?? "");
   const [via, setVia] = useState<ArrivedVia | null>(null);
@@ -63,6 +66,7 @@ export const RecordReviewDialog = forwardRef<
     versionId: t.versionId,
     verdict: picks[t.id]!,
   }));
+  const missing = requestsWithoutReason(verdicts, myComments, note);
   const counts = reviewCounts(tracks.map((t) => t.id), picks);
   const clientLabel = name.trim() || "Your client";
 
@@ -70,6 +74,7 @@ export const RecordReviewDialog = forwardRef<
     open() {
       setStep("picks");
       setPicks({});
+      setShown(false);
       setNote("");
       setName(clientName ?? "");
       setVia(null);
@@ -81,6 +86,8 @@ export const RecordReviewDialog = forwardRef<
 
   function next() {
     if (!chosen.length && !note.trim()) return setError("Pick Approve or Request changes on at least one track, or write their note.");
+    setShown(missing.length > 0);
+    if (missing.length) return setError("Say what should change: comment on each track marked Request changes, or write it in their note.");
     setError(null);
     setStep("confirm");
   }
@@ -149,8 +156,8 @@ export const RecordReviewDialog = forwardRef<
                       what should change.
                     </p>
                   ) : (
-                    <p className="text-xs text-subtle">
-                      Optional: write what they asked for in their note below, or comment on {t.title} first.
+                    <p className={cx("text-xs", shown && missing.includes(t.id) ? "text-danger" : "text-subtle")}>
+                      Write what they asked for in their note below, or comment on {t.title} first.
                     </p>
                   ))}
               </li>
@@ -167,7 +174,8 @@ export const RecordReviewDialog = forwardRef<
               value={note}
               placeholder="What did they say about the project as a whole?"
               onChange={(e) => setNote(e.target.value)}
-              className={cx(textarea, "min-h-14")}
+              aria-invalid={shown && missing.length > 0 ? true : undefined}
+              className={cx(textarea, "min-h-14", shown && missing.length > 0 && "border-danger")}
             />
           </div>
           {error && <ErrorText>{error}</ErrorText>}

@@ -7,8 +7,7 @@ export type Verdict = "approve" | "request_changes";
 export const NOTE_MAX = 5000;
 export const NAME_MAX = 80;
 
-/** A verdict as sent. What should change is said in comments or the overall note (#292), never on the verdict; neither is
- * required (#631). */
+/** A verdict as sent. What should change is said in comments or the overall note (#292), never on the verdict. */
 export type ReviewVerdict = { trackId: string; versionId: string; verdict: Verdict };
 export type ReviewInput = { verdicts: ReviewVerdict[]; note: string | null; name: string };
 
@@ -18,8 +17,9 @@ const id = (v: unknown): v is string => typeof v === "string" && isUuid(v);
 const isVerdict = (v: unknown): v is Verdict => v === "approve" || v === "request_changes";
 
 /**
- * A review as posted by the sheet: a verdict per track and an overall note, optional whenever there's a verdict (#631).
- * A review with neither is refused (reviewNoteError); submit_review refuses it again.
+ * A review as posted by the sheet: a verdict per track and an optional overall note. Whether each Request changes has
+ * a reason (the caller's comment on that version, or the note) needs the comments, so the database checks it
+ * (submit_review, #292) and the sheet checks first with requestsWithoutReason.
  */
 export function parseReview(input: unknown): Parsed<ReviewInput> {
   const o = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
@@ -44,23 +44,33 @@ export function parseReview(input: unknown): Parsed<ReviewInput> {
   return { ok: true, value: { verdicts, note: note || null, name } };
 }
 
-/** Under a Request changes row with no comment from the reviewer yet: where they can say what should change. Optional
- * (#631): never an error. With comments off (#230) only the note is left. */
-export const reasonHint = (title: string, commentsOff = false) =>
+/** Under a Request changes row with no reason yet (mockup 2, #292). With comments off (#230) only the note is left. */
+export const reasonMissing = (title: string, commentsOff = false) =>
   commentsOff
-    ? "Optional: say what should change in your note to the studio."
-    : `Optional: say what should change in a comment on ${title} (it can be for the whole mix) or in your note to the studio.`;
-
-/** Why a review with no verdicts and no note can't be sent (#631). A comment alone never makes a review: comments post
- * live and aren't part of it. A one-track project has no "track" to pick among. */
+    ? "Say what should change in the note to the studio."
+    : `Say what should change: leave a comment on ${title} (it can be for the whole mix), or write it in your note to the studio.`;
 export const EMPTY_REVIEW = "Approve or request changes on at least one track, or add an overall note.";
+/** The same on a one-track project, which has no "track" to pick among (#631). */
 export const EMPTY_REVIEW_SINGLE = "Approve or request changes, or add an overall note.";
 
-/** Why this review can't be sent yet (no verdict and no note), or null. The note is optional whenever there's a verdict
- * (#631). `single`: a one-track project, worded without "at least one track". */
+/** Why this review can't be sent yet (nothing picked and no note), or null. Reasons: requestsWithoutReason. */
 export function reviewNoteError(verdicts: readonly unknown[], note: string, single = false): string | null {
   if (verdicts.length > 0 || note.trim().length > 0) return null;
   return single ? EMPTY_REVIEW_SINGLE : EMPTY_REVIEW;
+}
+
+/**
+ * The tracks marked Request changes that have no reason yet, in the order given (#292, as submit_review): none when
+ * the overall note has text; else those where the reviewer has no comment on the track's current version.
+ * `mine` counts the reviewer's own comments (resolved or not) on each track's current version.
+ */
+export function requestsWithoutReason(
+  verdicts: readonly { trackId: string; verdict: Verdict }[],
+  mine: Readonly<Record<string, number>>,
+  note: string,
+): string[] {
+  if (note.trim()) return [];
+  return verdicts.filter((v) => v.verdict === "request_changes" && !(mine[v.trackId] > 0)).map((v) => v.trackId);
 }
 
 /** "2 open comments" / "1 open comment": the studio's fix list on a track's current version (#292). */
@@ -275,6 +285,12 @@ export function parseRecordedReview(input: unknown): Parsed<ReviewInput & { arri
   const review = parseReview({ ...o, name });
   if (!review.ok) return review;
   return { ok: true, value: { ...review.value, arrivedVia: via as ArrivedVia | null } };
+}
+
+/** The track ids in a "say what should change" refusal's detail (#292: comma-separated), or undefined for any other detail. */
+export function trackIds(details: string | null | undefined): string[] | undefined {
+  const ids = (details ?? "").split(",").filter(Boolean);
+  return ids.length > 0 && ids.every(isUuid) ? ids : undefined;
 }
 
 /** The error code submit_review raises when a version is no longer current; its detail is the track id. */

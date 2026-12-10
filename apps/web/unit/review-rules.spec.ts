@@ -11,7 +11,9 @@ import {
   EMPTY_REVIEW_SINGLE,
   commentsFromYou,
   openComments,
-  reasonHint,
+  reasonMissing,
+  requestsWithoutReason,
+  trackIds,
   startAt,
   hasDraft,
   nameList,
@@ -90,17 +92,32 @@ test("parseReview: a note on a verdict is dropped; track notes are gone (#292)",
   });
 });
 
-test("reviewNoteError: the note is optional whenever there's a verdict; with neither, refused (#631)", () => {
+test("reviewNoteError: only an empty review; the overall note is optional", () => {
   expect(reviewNoteError([], "")).toBe(EMPTY_REVIEW);
   expect(reviewNoteError([], "  ")).toBe(EMPTY_REVIEW);
-  expect(reviewNoteError([], " \n ", true)).toBe(EMPTY_REVIEW_SINGLE);
   expect(reviewNoteError([], "hi")).toBeNull();
-  expect(reviewNoteError([], "hi", true)).toBeNull();
-  // A Request changes needs no comment and no note (#631).
   expect(reviewNoteError([{ verdict: "request_changes" }], "")).toBeNull();
+  // A one-track project: no "at least one track" (#631).
+  expect(reviewNoteError([], " \n ", true)).toBe(EMPTY_REVIEW_SINGLE);
   expect(reviewNoteError([{ verdict: "approve" }], "", true)).toBeNull();
   expect(EMPTY_REVIEW).toBe("Approve or request changes on at least one track, or add an overall note.");
   expect(EMPTY_REVIEW_SINGLE).toBe("Approve or request changes, or add an overall note.");
+});
+
+test("requestsWithoutReason: change requests with no comment from the reviewer, unless the note says why (#292)", () => {
+  const verdicts = [
+    { trackId: "a", verdict: "request_changes" as const },
+    { trackId: "b", verdict: "request_changes" as const },
+    { trackId: "c", verdict: "approve" as const },
+    { trackId: "d", verdict: "request_changes" as const },
+  ];
+  expect(requestsWithoutReason(verdicts, { b: 2, c: 0, d: 0 }, "")).toEqual(["a", "d"]);
+  // Any text in the overall note is the reason for all of them; whitespace isn't.
+  expect(requestsWithoutReason(verdicts, {}, " Bass too loud ")).toEqual([]);
+  expect(requestsWithoutReason(verdicts, {}, " \n ")).toEqual(["a", "b", "d"]);
+  // An approval never needs one.
+  expect(requestsWithoutReason([{ trackId: "c", verdict: "approve" }], {}, "")).toEqual([]);
+  expect(requestsWithoutReason([], {}, "")).toEqual([]);
 });
 
 test("comment count phrases", () => {
@@ -108,14 +125,23 @@ test("comment count phrases", () => {
   expect(commentsFromYou(2)).toBe("2 comments from you");
   expect(openComments(1)).toBe("1 open comment");
   expect(openComments(3)).toBe("3 open comments");
-  expect(reasonHint("Overpass")).toBe(
-    "Optional: say what should change in a comment on Overpass (it can be for the whole mix) or in your note to the studio.",
+  expect(reasonMissing("Overpass")).toBe(
+    "Say what should change: leave a comment on Overpass (it can be for the whole mix), or write it in your note to the studio.",
   );
 });
 
-test("reasonHint with comments off points at the note only (#230)", () => {
-  expect(reasonHint("Overpass", true)).toBe("Optional: say what should change in your note to the studio.");
-  expect(reasonHint("Overpass", false)).toBe(reasonHint("Overpass"));
+test("reasonMissing with comments off points at the note only (#230)", () => {
+  expect(reasonMissing("Overpass", true)).toBe("Say what should change in the note to the studio.");
+  expect(reasonMissing("Overpass", false)).toBe(reasonMissing("Overpass"));
+});
+
+test("trackIds: the track ids in a refusal's detail, else undefined", () => {
+  expect(trackIds(`${S1},${S2}`)).toEqual([S1, S2]);
+  expect(trackIds(S1)).toEqual([S1]);
+  expect(trackIds("")).toBeUndefined();
+  expect(trackIds(null)).toBeUndefined();
+  expect(trackIds(undefined)).toBeUndefined();
+  expect(trackIds(`${S1},nope`)).toBeUndefined();
 });
 
 test("reviewCounts, reviewSummary and approveAll", () => {

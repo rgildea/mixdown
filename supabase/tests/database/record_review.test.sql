@@ -80,11 +80,9 @@ select throws_ok($$ select public.record_review_for_client('70000000-0000-0000-0
   '22023', null, 'the client''s name is required');
 select throws_ok($$ select public.record_review_for_client('70000000-0000-0000-0000-000000000001', (select j from v), null, 'J.M.', 'carrier pigeon') $$,
   '22023', null, 'arrived_via must be a known way');
-savepoint no_reason;
-select lives_ok($$ select public.record_review_for_client('70000000-0000-0000-0000-000000000001',
+select throws_ok($$ select public.record_review_for_client('70000000-0000-0000-0000-000000000001',
   '[{"track_id": "71000000-0000-0000-0000-00000000000b", "version_id": "72000000-0000-0000-0000-0000000000b1", "verdict": "request_changes"}]',
-  null, 'J.M.', null) $$, 'a recorded change request needs no comment and no note (#631)');
-rollback to savepoint no_reason;
+  null, 'J.M.', null) $$, '22023', null, 'a change request needs the member''s comment on that version or the client''s note (#292)');
 select throws_ok($$ select public.record_review_for_client('70000000-0000-0000-0000-000000000001',
   '[{"track_id": "71000000-0000-0000-0000-00000000000a", "version_id": "72000000-0000-0000-0000-0000000000b1", "verdict": "approve"}]',
   null, 'J.M.', null) $$, 'MX409', null, 'only the current version can be recorded');

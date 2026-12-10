@@ -17,7 +17,8 @@ import {
   NAME_MAX,
   NOTE_MAX,
   readDraft,
-  reasonHint,
+  reasonMissing,
+  requestsWithoutReason,
   reviewCounts,
   reviewNoteError,
   reviewSummary,
@@ -91,17 +92,19 @@ function Playing() {
 
 /**
  * Under a track marked Request changes (#292, mockups 1 and 2): how many comments the reviewer left on its current mix,
- * which say what should change; with none yet, where they can say it. Optional since #631, so never red.
+ * which say what should change; with none yet, where to say it (grey, red once Submit found it missing).
  */
 function Reason({
   id,
   title,
   count,
+  missing,
   commentsOff,
 }: {
   id: string;
   title: string;
   count: number;
+  missing: boolean;
   /** Comments off for the link (#230): the note is the only way left to say why. */
   commentsOff: boolean;
 }) {
@@ -111,8 +114,8 @@ function Reason({
       {!commentsOff && " Add more on the waveform."}
     </p>
   ) : (
-    <p id={id} className="text-sm text-subtle">
-      {reasonHint(title, commentsOff)}
+    <p id={id} className={cx("text-sm", missing ? "text-danger" : "text-subtle")}>
+      {reasonMissing(title, commentsOff)}
     </p>
   );
 }
@@ -143,8 +146,8 @@ function statusLine(s: TrackStatus): { text: string; tone: "success" | "danger" 
 /**
  * The client's track sheet with their review (#93, mockup A; the sheet is #20's). Each track with a mix gets an
  * Approve / Request changes toggle; "Approve all" sets every track to Approve, with Undo. Under a track marked Request
- * changes, a line counts the reviewer's comments on it, which say what should change (#292); neither a comment nor the
- * note is required (#631). The review card below holds the overall note, optional whenever there's a verdict, and Submit
+ * changes, a line counts the reviewer's comments on it, which say what should change (#292): Request changes needs at
+ * least one, or the overall note. The review card below holds the optional overall note and Submit
  * review. Nothing is sent until the reviewer confirms; then the sheet shows each track's status. A one-track project
  * shows no sheet: the toggle sits in the review card.
  */
@@ -220,11 +223,20 @@ export function ReviewSheet({
   const [undo, setUndo] = useState<Draft["picks"] | null>(null);
   const pick = (id: string, v: Verdict | undefined) => {
     setUndo(null);
+    if (v !== "request_changes") forget([id]);
     setPicks({ ...picks, [id]: v });
   };
+  // Tracks marked Request changes that had no reason on Submit; red until they get one (a comment or the note), or
+  // stop being Request changes (Approve, Approve all, cleared). Switched back later, the hint starts grey again.
+  const [missing, setMissing] = useState<Set<string>>(new Set());
+  const forget = (ids: string[]) =>
+    setMissing((m) => (ids.some((id) => m.has(id)) ? new Set([...m].filter((id) => !ids.includes(id))) : m));
+  const unexplained = (id: string) =>
+    missing.has(id) && picks[id] === "request_changes" && !(myComments[id] > 0) && !draft.note.trim();
+
   const [sent, setSent] = useState<string | null>(null); // the name it went out under, once submitted
   const [error, setError] = useState<string | null>(null);
-  // Set by Submit; shown only while it still holds, so picking a verdict or typing a note clears it.
+  // Set by Submit with nothing picked and no note; shown only while that still holds, so a pick or a note clears it.
   const [noteErrorShown, setNoteError] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
   const [name, setName] = useState(initialName);
@@ -259,12 +271,17 @@ export function ReviewSheet({
 
   function submit() {
     setError(null);
-    // The note is optional whenever there's a verdict (#631); with neither, the error sits under the note.
+    const gaps = requestsWithoutReason(chosen.map((t) => ({ trackId: t.id, verdict: picks[t.id]! })), myComments, draft.note);
+    setMissing(new Set(gaps));
+    if (gaps.length) {
+      // The red line says which track; focus goes to the review's own note. Never the comment box: focusing it starts a
+      // draft pinned at the playhead, 0:00 before playing, which stays open after the review is sent (#626).
+      noteRef.current?.focus();
+      return;
+    }
     const problem = reviewNoteError(chosen, draft.note, single);
     setNoteError(problem);
     if (problem) {
-      // Focus goes to the review's own note, never the comment box: focusing that starts a draft pinned at the
-      // playhead, 0:00 before playing, which stays open after the review is sent (#626).
       noteRef.current?.focus();
       return;
     }
@@ -293,6 +310,7 @@ export function ReviewSheet({
           return;
         }
         setError(body.error);
+        if (body.unexplained?.length) setMissing(new Set(body.unexplained));
         if (body.staleTrackId) {
           setStale(true);
           const next = { ...picks };
@@ -344,6 +362,7 @@ export function ReviewSheet({
         type="button"
         onClick={() => {
           setUndo(draft.picks);
+          setMissing(new Set());
           setPicks(approveAll(reviewable, picks));
         }}
         disabled={!canApproveAll(reviewable, picks)}
@@ -478,7 +497,7 @@ export function ReviewSheet({
                 <tr aria-label={`Why changes on ${t.title}`} className={cx(isOpen && "bg-accent-surface shadow-[inset_3px_0_0_var(--primary)]")}>
                   <td className="max-sm:hidden" />
                   <td colSpan={files ? 4 : 3} className="px-4 pb-3 max-sm:pl-4">
-                    <Reason id={reasonId(t.id)} title={t.title} count={myComments[t.id] ?? 0} commentsOff={commentsOff} />
+                    <Reason id={reasonId(t.id)} title={t.title} count={myComments[t.id] ?? 0} missing={unexplained(t.id)} commentsOff={commentsOff} />
                   </td>
                 </tr>
               )}
@@ -588,6 +607,7 @@ export function ReviewSheet({
               id={reasonId(singleTrack.id)}
               title={singleTrack.title}
               count={myComments[singleTrack.id] ?? 0}
+              missing={unexplained(singleTrack.id)}
               commentsOff={commentsOff}
             />
           )}
@@ -602,14 +622,15 @@ export function ReviewSheet({
               maxLength={NOTE_MAX}
               value={draft.note}
               placeholder="Anything about the project as a whole?"
-              aria-invalid={noteError ? true : undefined}
+              aria-invalid={noteError || chosen.some((t) => unexplained(t.id)) ? true : undefined}
+              aria-describedby={chosen.some((t) => unexplained(t.id)) ? reasonId(chosen.find((t) => unexplained(t.id))!.id) : undefined}
               onChange={(e) => {
                 setNoteError(null);
                 save({ picks: draft.picks, note: e.target.value });
               }}
               className={cx(
                 "min-h-16 rounded-control border bg-surface px-3 py-2.5 text-foreground placeholder:text-faint hover:border-line-active focus-visible:border-focus-ring focus-visible:outline-offset-0",
-                noteError ? "border-danger" : "border-line-strong",
+                noteError || chosen.some((t) => unexplained(t.id)) ? "border-danger" : "border-line-strong",
               )}
             />
             {noteError && <ErrorText>{noteError}</ErrorText>}
@@ -618,7 +639,7 @@ export function ReviewSheet({
             <span id={ids.noteHint} className="text-xs text-subtle">
               Nothing is sent until you submit. Your picks are saved in this browser.
             </span>
-            <Button variant="primary" onClick={submit} disabled={pending}>
+            <Button variant="primary" onClick={submit} disabled={pending || (!dirty && reviewable.length === 0)}>
               Submit review
             </Button>
           </div>
@@ -691,7 +712,7 @@ export function ReviewSheet({
                       )}
                     </span>
                     {picks[t.id] === "approve" ? <Tag tone="success">Approve</Tag> : <Tag tone="danger">Request changes</Tag>}
-                    {picks[t.id] === "request_changes" && ((myComments[t.id] ?? 0) > 0 || draft.note.trim()) && (
+                    {picks[t.id] === "request_changes" && (
                       <span className="col-start-2 col-end-4 text-xs text-muted">
                         {(myComments[t.id] ?? 0) > 0 ? `${commentsFromYou(myComments[t.id])} say what should change.` : "Your note says what should change."}
                       </span>
