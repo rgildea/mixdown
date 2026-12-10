@@ -49,11 +49,14 @@ export const reasonMissing = (title: string, commentsOff = false) =>
   commentsOff
     ? "Say what should change in the note to the studio."
     : `Say what should change: leave a comment on ${title} (it can be for the whole mix), or write it in your note to the studio.`;
-export const EMPTY_REVIEW = "Approve or request changes on at least one track, or write a note.";
+export const EMPTY_REVIEW = "Approve or request changes on at least one track, or add an overall note.";
+/** The same on a one-track project, which has no "track" to pick among (#631). */
+export const EMPTY_REVIEW_SINGLE = "Approve or request changes, or add an overall note.";
 
 /** Why this review can't be sent yet (nothing picked and no note), or null. Reasons: requestsWithoutReason. */
-export function reviewNoteError(verdicts: readonly unknown[], note: string): string | null {
-  return verdicts.length === 0 && note.trim().length === 0 ? EMPTY_REVIEW : null;
+export function reviewNoteError(verdicts: readonly unknown[], note: string, single = false): string | null {
+  if (verdicts.length > 0 || note.trim().length > 0) return null;
+  return single ? EMPTY_REVIEW_SINGLE : EMPTY_REVIEW;
 }
 
 /**
