@@ -159,7 +159,7 @@ frame("C1-landing-password", { who: null, url: P.link, phones: true }, landing(`
 frame("C2-landing-wrong", { who: null, url: P.link, phones: true }, landing(`${H("Northside Studio shared mixes with you")}<p class="text-muted">They added a password. Type the one they gave you.</p>${pwBlock("wrong")}${terms}`));
 frame("C3-landing-wait", { who: null, url: P.link, phones: false }, landing(`${H("Northside Studio shared mixes with you")}<p class="text-muted">They added a password. Type the one they gave you.</p>${pwBlock("wait")}${terms}`));
 frame("C4-password-changed", { who: "client", url: P.link, phones: true }, landing(`${H("Northside Studio changed the password")}<p class="text-muted">Type the new one to get back to Paper Lanterns. Your comments and review are still there.</p>${pwBlock("empty").replace(">Listen<", ">Open<")}`));
-frame("C5-closed", { who: "client", url: P.link, phones: true }, landing(`${H("This link closed on Dec 8")}<p class="text-muted">Northside Studio set it to close then. Ask them to reopen it if you still need it.</p>`));
+frame("C5-closed", { who: "client", url: P.link, phones: true }, landing(`${H("This link closed on Dec 8")}<p class="text-muted">The studio set it to close then. Ask them to reopen it if you still need it.</p>`));
 frame("C6-returning", { who: "client", url: P.link, phones: true }, landing(`${H("Welcome back to Paper Lanterns")}<p class="text-muted">From Northside Studio · open until Dec 20</p><span class="mk-btn p" style="height:44px;padding:0 24px">Open</span>`));
 frame("C7-review-open-until", { who: "client", url: P.review ?? "/review/" + P.album.split("/").pop(), phones: true }, async (p) => {
   await p.evaluate(() => {

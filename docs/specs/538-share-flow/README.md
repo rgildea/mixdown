@@ -3,7 +3,9 @@
 - Date: 2026-12-09 (Sprint 14, epic #605; first half of the sprint's design pass). Spike: write-up and mockups, no app
   code.
 - Status: **approved**. Choice 1 **B** (RG, card 2026-12-10 02:35 UTC); the client-page treatments as drawn (RG,
-  2026-12-10 03:10 UTC), except the "changed the password" page, dropped (see below).
+  2026-12-10 03:10 UTC), except the "changed the password" page, dropped (see below). Two wordings changed after the
+  Claude review of PR #614 and were approved by RG at 03:23 UTC ("fix them"): the revoked review page and the closed
+  page (neither names the studio). The C5 frames still show the old closed-page line; the text below wins.
 - Flow: the Share dialog (#463, #427, #230, #262) → the link and its message → what the client lands on (`/s/{token}`,
   #20, #80, #380, #583) → the review page. Part of #536 (critical flows before the private beta, #145). Same method as
   #535 and #541.
@@ -16,14 +18,18 @@
 - Scripts: `scripts/seed.spec.ts` (data), `scripts/walk.mjs` (the walk: `all`, then `revoke`), `scripts/relink.mjs`
   (a new link after the revoke, for the mockups), `scripts/mock.mjs` (mockups: the real pages with injected markup in
   the design tokens). Copy is a proposal, in our own words. Paths in them are from the cloud session that made them
-  (`/tmp/s538/`, `/home/user/mixdown/`).
+  (`/tmp/s538/`, `/home/user/mixdown/`). To re-run: `npm run db:start` and `npm run dev`; put three MP3s in
+  `/tmp/s538/audio/` (`a.mp3`, `b.mp3`, `c.mp3`); copy `seed.spec.ts` into `apps/web/e2e/` and run it alone, then
+  delete the copy; `node walk.mjs all`, `node walk.mjs revoke`, `node relink.mjs`; and, because `mock.mjs` imports
+  `528-delivery/scripts/common.mjs`, which reads `/tmp/claude-0/audit/paths.json` when loaded, first create that file
+  with `{}` in it. Then `node mock.mjs <out-dir>`.
 
 ## Decision for RG
 
 | # | Question | Options | Recommendation |
 | --- | --- | --- | --- |
 | 1 | How is the Share dialog laid out, now that password and closing date join it? | **A** set it up, then share (two views); **B** one view: the link on top, every setting a one-line row | **B** (picked, RG 2026-12-10) |
-| 2 | Everything else (the client's password, closed and returning pages, "Open until", wording) | One treatment each, below | Approved as drawn (RG 2026-12-10), minus the changed-password page |
+| 2 | Everything else (the client's password, closed and returning pages, "Open until", wording) | One treatment each, below | Approved (RG 2026-12-10): as drawn, minus the changed-password page; revoked and closed wording as written below |
 
 ## The states, in order
 
@@ -99,7 +105,7 @@ at the bottom, away from Copy.
 
 **Client:** the link → the landing (with a password field when there is one, also after the studio changes it) → the review page, "Open until {date}"
 under the title when there's a date → next time, "Welcome back to {project}" and Open → when the date passes, "This
-link closed on {date}"; when revoked, the same "no longer active" words on both pages.
+link closed on {date}"; when revoked, "no longer active" on the link and a neutral "This page isn't available" on the review page.
 
 ### 1. The Share dialog: A or B (RG picked B)
 
@@ -144,8 +150,10 @@ set: "On" with Change and Remove; Change warns that everyone already in types th
   review page) and sees the ordinary password prompt above, C1. No extra read, no extra page. The drawn frame
   ([desktop](mockups/C4-password-changed-desktop-dark.png)) is kept only as a record.
 - **Closed** (#608): [desktop](mockups/C5-closed-desktop-dark.png), [light](mockups/C5-closed-desktop-light.png),
-  [phone](mockups/C5-closed-phone-dark.png). "This link closed on Dec 8. Northside Studio set it to close then. Ask
-  them to reopen it if you still need it." From `/s/{token}` and, through `my_link_state`, from the review page.
+  [phone](mockups/C5-closed-phone-dark.png). "This link closed on Dec 8. The studio set it to close then. Ask them
+  to reopen it if you still need it." (The frames say "Northside Studio"; changed after review: `share_link_studio_name`
+  returns null once a link has expired, and changing that definer function isn't worth it.) From `/s/{token}` and,
+  through `my_link_state`, from the review page.
 - **Open until** (#608, point 7): [desktop](mockups/C7-review-open-until-desktop-dark.png),
   [light](mockups/C7-review-open-until-desktop-light.png), [phone](mockups/C7-review-open-until-phone-dark.png). In the
   title's meta line: "The Hollow Pines · 3 tracks · Open until Dec 20 · Approval record".
