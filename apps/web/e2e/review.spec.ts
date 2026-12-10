@@ -6,7 +6,7 @@ import { adminAddVersion, adminCreateTrack, adminSql, decodeSession, publicAuth 
 import { DEV } from "./users";
 
 // Submit a review (#93, ADR 0020, mockup A): a verdict per track in the client's track sheet, sent once. Comments say
-// what should change (#292): Request changes needs the reviewer's comment on that mix, or the note to the studio.
+// what should change (#292); a review needs a verdict or a note, nothing more (#631).
 // One approval counts per track version; a new mix puts a track back in review; withdraw promotes the next approval.
 
 const sheet = (page: Page) => page.getByRole("table", { name: "Tracks" });
