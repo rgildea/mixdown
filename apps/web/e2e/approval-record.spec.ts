@@ -115,6 +115,8 @@ test("the record lists every review, withdrawn approvals kept, for the studio an
   await page.goBack();
   const studioLine = row(page, a).getByTestId("withdrawn-line");
   await expect(studioLine).toContainText("Approved by D.K.");
+  // The withdrawn line sits under the version and length line, which still shows (#621).
+  await expect(row(page, a).getByRole("cell").nth(2)).toContainText(/v\d+ · /);
   await studioLine.click();
   await expect(page).toHaveURL(`/projects/${projectId}/record#track-${trackA}`);
   await expect(block(page, a).getByTestId("record-entry")).toContainText("Withdrawn by D.K.");

@@ -96,7 +96,7 @@ There are no other studio or client pages: the old `/songs/*` and `/listen/*` ad
   call the comment's definer function.
 - **Current version:** Make current in the player is the `makeCurrent` Server Action (`app/version-actions.ts`), and
   Manage versions' Save is `saveVersions` (renames, then `reorder_versions()`, then the current version). Both refresh
-  the page, so the picker, the track sheet's VERSION and OPEN CMTS, and the change requests read the new current version
+  the page, so the picker, the version and open-comment count under each track sheet title, and the change requests read the new current version
   from props (ADR 0022, #395).
 - **Project and track edits:** reorder tracks, archive, edit details, rename and delete a track, delete a version and
   delete a project are Server Actions too (`app/project-actions.ts`, and `deleteVersion` in `app/version-actions.ts`).
