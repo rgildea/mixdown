@@ -198,7 +198,8 @@ export function ShareButton({
           )}
 
           {error && <ErrorText>{error}</ErrorText>}
-          {live ? (
+          {/* A closed link is still the project's link (#608): Done, not Create share link. */}
+          {url && linkId ? (
             <div className="flex justify-end">
               <Button onClick={() => dialogRef.current?.close()} disabled={pending} className="max-sm:w-full">
                 Done

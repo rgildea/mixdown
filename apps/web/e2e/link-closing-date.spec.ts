@@ -79,6 +79,9 @@ test("the studio closes the link on a date; the client sees it coming, then a cl
   dialog = await openShare(page);
   await expect(dialog.getByTestId("link-closed")).toContainText("Closed on");
   await expect(dialog.getByTestId("link-closes-value")).toContainText("Closed");
+  // Still the project's link: Done, no Create share link (that would make nothing and rewrite the access answers).
+  await expect(dialog.getByRole("button", { name: "Create share link" })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Done" })).toBeVisible();
   await dialog.getByTestId("link-closes").getByRole("button", { name: "Clear the closing date" }).click();
   await expect(dialog.getByTestId("link-closes")).toContainText("Never");
   await expect(dialog.getByTestId("link-closed")).toHaveCount(0);
