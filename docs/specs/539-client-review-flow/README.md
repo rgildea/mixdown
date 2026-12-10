@@ -2,7 +2,7 @@
 
 - Date: 2026-12-10 (Sprint 14, epic #605; second half of the sprint's design pass, after #538). Spike: write-up and
   mockups, no app code.
-- Status: choice 1 **approved**: **B** (RG, 2026-12-10 04:09 UTC), and the other findings and the fixes under "Both" as written. The range-comment treatment for #139 (section 2) was added after, and waits on RG's OK.
+- Status: choice 1 **approved**: **B** (RG, 2026-12-10 04:09 UTC), and the other findings and the fixes under "Both" as written. The range-comment treatment for #139 (section 2) was added after and approved with one change: drag works on phones too, beside "+ End at" (RG, 2026-12-10).
 - Flow: the client opens the link → listens → comments → Submit review (approve or request changes), phone first. Part
   of #536 (critical flows before the private beta, #145). Same method as #535, #541 and #538. The link pages themselves
   (landing, password, closed, returning) were settled in #538 and aren't redone here.
@@ -27,7 +27,7 @@
 | # | Question | Options | Recommendation |
 | --- | --- | --- | --- |
 | 1 | Where does the client give their verdicts and send the review? | **A** keep the page as it is (sheet, then a review card below the player) and fix its seams; **B** review where you listen: the open track's verdict in the player, a bar at the bottom with Submit review on every track, the note in the send dialog | **B** (picked, RG 2026-12-10) |
-| 2 | How does a commenter mark a stretch of the mix (#139)? | One treatment: drag on desktop, "+ End at {playhead}" on touch and keyboard, a thin bar on the rail once posted | As drawn (waiting on RG) |
+| 2 | How does a commenter mark a stretch of the mix (#139)? | One treatment: drag, plus "+ End at {playhead}" for touch and keyboard, a thin bar on the rail once posted | Approved, with drag on phones too (RG 2026-12-10) |
 
 Both options carry the fixes listed under "Both" below.
 
@@ -109,15 +109,15 @@ review. A is the cheaper repair and fixes everything except the main thing.
 ADR 0013's "Range comments" section left the UI to this review. One treatment, the same for the studio and the client,
 drawn on today's page (#139 is built before #624):
 
-- **Drag on the waveform** (mouse): press at the start, drag to the end. The stretch shades in the accent colour with a
+- **Drag on the waveform** (mouse and touch; on touch RG chose it too, 2026-12-10): press at the start, drag to the end. The stretch shades in the accent colour with a
   dashed line at each end, the draft pin's label reads `0:42–0:58`, and the comment box's pill says the same, with ×
   to drop it back to no time. A drag shorter than 1 s is a point at its start (ADR 0013). A plain click stays a seek,
   as today. Frames: [desktop](mockups/R1-drag-desktop-dark.png), [light](mockups/R1-drag-desktop-light.png),
   [phone](mockups/R1-drag-phone-dark.png).
 - **Touch and keyboard: "+ End at {playhead}"** beside the pill once the box has a start time. Play on to where the
   stretch ends and tap it; the pill becomes `0:42–0:58`. The hint says "Play to where it ends, then tap. Or post it as a
-  point." No drag on touch: on a phone a drag across the waveform is easy to start by accident while scrolling, and
-  the well is the seek slider. Frames: [desktop](mockups/R2-set-end-desktop-dark.png),
+  point." It sits beside drag, not instead of it: on a phone a drag is easy to start by accident while scrolling (the
+  well is the seek slider), so a drag under 1 s stays a point and × undoes a range. Frames: [desktop](mockups/R2-set-end-desktop-dark.png),
   [light](mockups/R2-set-end-desktop-light.png), [phone](mockups/R2-set-end-phone-dark.png).
 - **Posted**: the list shows `0:42–0:58` in mono where the time is today; clicking it plays from the start. The rail
   keeps the pin at the start with a thin bar to the end (the bars stay unshaded, so several ranges don't stack over the
