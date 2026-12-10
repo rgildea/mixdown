@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { requestMagicLink, signIn } from "./mailpit";
-import { adminCreateTrack } from "./tamper";
+import { adminAddTrack, adminCreateTrack } from "./tamper";
 import { DEV, DEV2 } from "./users";
 import { newProject, openAddTrack, projectPathOf, trackIdOf, TRACK_URL, untilNextSigningSecond, uploadNextVersion } from "./projects";
 
@@ -143,9 +143,21 @@ test("an album: select a track in the sheet to hear it and see its comments; upl
   await page.getByRole("button", { name: "Post comment" }).click();
   await expect(page.getByRole("region", { name: "Comments" })).toContainText("Note on Alpha");
 
-  // Selecting B (its title in the sheet) loads B in the one player, with B's comments (none).
+  // Selecting B (its title in the sheet) loads B in the one player, with B's comments (none). Like Next (#629): A plays,
+  // B opens and plays on, and the page stays where the sheet is (a short window, so the page scrolls).
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: viewport.width, height: 480 });
+  await page.getByTestId("play-pause").click();
+  await expect.poll(() => audio(page).evaluate((el: HTMLAudioElement) => !el.paused)).toBe(true);
+  await sheet(page).getByRole("link", { name: b }).scrollIntoViewIfNeeded();
+  const scrolled = await page.evaluate(() => window.scrollY);
+  expect(scrolled).toBeGreaterThan(0);
   await sheet(page).getByRole("link", { name: b }).click();
   await expect(page).toHaveURL(`${path}?track=${trackB}`);
+  await expect.poll(() => audio(page).evaluate((el: HTMLAudioElement) => !el.paused), { timeout: 10_000 }).toBe(true);
+  expect(Math.abs((await page.evaluate(() => window.scrollY)) - scrolled)).toBeLessThan(50);
+  await page.getByTestId("play-pause").click();
+  await page.setViewportSize(viewport);
   await expect(page.getByText("Track 2 of 2")).toBeVisible();
   await expect(sheet(page).getByRole("row", { name: b, exact: true })).toHaveAttribute("aria-current", "true");
   await expect(versionRegion(page)).toContainText(`${b}`);
@@ -217,6 +229,22 @@ test("an album: select a track in the sheet to hear it and see its comments; upl
   await expect(page.getByText(`Deleted ${b}.`, { exact: true })).toBeVisible();
   await expect(sheet(page)).toHaveCount(0);
   await expect(versionRegion(page)).toContainText(`${a}`); // v1, current again
+});
+
+test("a track with no mix, picked while another plays, leaves nothing to start a later player (#629)", async ({ page }) => {
+  const stamp = Date.now();
+  await signIn(page, DEV);
+  const path = await newProject(page, `Empty pick ${stamp}`);
+  await addTrack(page, path, `Alpha ${stamp}`, 5);
+  const empty = `Charlie ${stamp}`;
+  await adminAddTrack(DEV, path.split("/").pop()!, empty);
+  await page.goto(path);
+  await page.getByTestId("play-pause").click();
+  await expect.poll(() => audio(page).evaluate((el: HTMLAudioElement) => !el.paused)).toBe(true);
+  // No player opens for it, so nothing may be left for the next one to pick up and play unasked.
+  await sheet(page).getByRole("link", { name: empty }).click();
+  await expect(page.getByText("No mix uploaded yet")).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem("mixdown:autoplay"))).toBeNull();
 });
 
 test("a row's upload keeps its progress, error and Try again while the engineer switches tracks", async ({ page }) => {
