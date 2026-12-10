@@ -288,19 +288,12 @@ export function VersionReview({
   const draftAt =
     stranded && heldAt !== null && typeof version.duration_ms === "number" ? Math.min(heldAt, version.duration_ms) : heldAt;
   const [body, setBody] = useState("");
-  const [name, setName] = useState(commenter.name);
-  // The name field shows until a name is saved; after that "Posting as … · Change" reopens it.
-  const [editingName, setEditingName] = useState(commenter.name === "");
-  // A name saved elsewhere on the page (Submit review, #513) arrives after refresh(): take it unless the reviewer has
-  // typed their own here, and close the field if it was open only because there was no name yet.
-  const [savedName, setSavedName] = useState(commenter.name);
-  if (commenter.name !== savedName) {
-    setSavedName(commenter.name);
-    if (name === savedName) {
-      setName(commenter.name);
-      if (savedName === "" && commenter.name !== "") setEditingName(false);
-    }
-  }
+  // One name per reviewer, set once (#634): the field shows only until a name is saved (here or by Submit review, which
+  // arrives as a new commenter.name after refresh()); after that it's "Posting as …" and can't change.
+  const [typedName, setTypedName] = useState("");
+  const name = commenter.name || typedName;
+  const [nameError, setNameError] = useState<string | null>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
   const [pillHot, setPillHot] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -356,6 +349,7 @@ export function VersionReview({
     setBody("");
     setPillHot(false);
     setError(null);
+    setNameError(null);
   }
 
   /** Moves the playhead without starting playback (only the play button plays). */
@@ -426,6 +420,11 @@ export function VersionReview({
 
   function post() {
     if (pending || switching) return;
+    if (name.trim() === "") {
+      setNameError("Enter your name to post.");
+      nameRef.current?.focus();
+      return;
+    }
     // The version on screen when Post is pressed, even if the listener switches while it's sending.
     const onVersion = version.id;
     start(async () => {
@@ -439,8 +438,6 @@ export function VersionReview({
           return;
         }
         setActiveId(r.comment.id);
-        setName(r.comment.author_name);
-        setEditingName(false);
         reset();
       } catch {
         setError("Couldn't reach the server. Try again.");
@@ -690,33 +687,38 @@ export function VersionReview({
                 post();
               }}
             >
-              {drafting && editingName && (
+              {drafting && !commenter.name && (
                 <div className="flex flex-col gap-1">
                   <label htmlFor={ids.name} className="text-sm font-medium">
-                    Your name
+                    Your name (required)
                   </label>
                   <Input
+                    ref={nameRef}
                     id={ids.name}
-                    value={name}
+                    value={typedName}
                     maxLength={MAX_NAME}
                     autoComplete="name"
-                    onChange={(e) => setName(e.target.value)}
+                    aria-invalid={nameError !== null}
+                    onChange={(e) => {
+                      setTypedName(e.target.value);
+                      setNameError(null);
+                    }}
                     className="w-full max-w-xs"
                   />
+                  {nameError && <ErrorText>{nameError}</ErrorText>}
                 </div>
               )}
-              {drafting && !editingName && (
+              {drafting && commenter.name && (
                 <p className="text-sm text-subtle">
-                  Posting as <span className="font-medium text-foreground">{name}</span> ·{" "}
-                  {commenter.kind === "engineer" ? (
+                  Posting as <span className="font-medium text-foreground">{commenter.name}</span>
+                  {commenter.kind === "engineer" && (
                     // An engineer's name is their profile's (ADR 0011): change it there, not per comment.
-                    <ButtonLink href="/profile" variant="link" size="sm">
-                      Change in profile
-                    </ButtonLink>
-                  ) : (
-                    <Button variant="link" size="sm" onClick={() => setEditingName(true)}>
-                      Change name
-                    </Button>
+                    <>
+                      {" · "}
+                      <ButtonLink href="/profile" variant="link" size="sm">
+                        Change in profile
+                      </ButtonLink>
+                    </>
                   )}
                 </p>
               )}
@@ -787,7 +789,7 @@ export function VersionReview({
 
               {drafting && (
                 <div className="flex items-center gap-3">
-                  <Button type="submit" variant={postVariant} disabled={pending || switching || body.trim() === "" || name.trim() === ""}>
+                  <Button type="submit" variant={postVariant} disabled={pending || switching || body.trim() === ""}>
                     {pending ? "Posting…" : "Post comment"}
                   </Button>
                   <Button variant="link" size="sm" onClick={reset} disabled={pending}>

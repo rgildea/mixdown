@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { clientPage, wav, openShare, closeShare, createLinkIn } from "./share";
 import { newProject, TRACK_URL, trackIdOf } from "./projects";
-import { adminAddVersion, adminCreateTrack, adminSql, decodeSession, publicAuth } from "./tamper";
+import { adminAddVersion, adminCreateTrack, adminSql, decodeSession, publicAuth, tamperAction } from "./tamper";
 import { DEV } from "./users";
 
 // Submit a review (#93, ADR 0020, mockup A): a verdict per track in the client's track sheet, sent once. Comments say
@@ -38,7 +38,9 @@ async function submitAs(page: Page, name: string) {
   await reviewCard(page).getByRole("button", { name: "Submit review" }).click();
   const dialog = page.getByRole("dialog", { name: "Submit your review?" });
   await expect(dialog).toBeVisible();
-  await dialog.getByLabel("Your name").fill(name);
+  // A guest who has commented already has a name (#634): the dialog shows it instead of asking.
+  if (await dialog.getByLabel("Your name").count()) await dialog.getByLabel("Your name").fill(name);
+  else await expect(dialog.getByText(`Sending as ${name}`)).toBeVisible();
   await dialog.getByRole("button", { name: "Submit review" }).click();
   await expect(page.getByText(`Review sent to the studio. ${name.endsWith(".") ? `Thanks, ${name}` : `Thanks, ${name}.`}`)).toBeVisible();
   return dialog;
@@ -60,8 +62,8 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
   await closeShare(page);
 
-  // Guest 1: approve A, request changes on B. B needs a reason (#292): with none, Submit stops and says where to give
-  // it; a comment on B counts as it's posted (no reload); picks survive a reload.
+  // Guest 1: approve A, request changes on B. B needs a comment on B (#292, #637; the note doesn't count): with none,
+  // Submit stops and the line under B turns red; a comment on B counts as it's posted (no reload); picks survive a reload.
   const g1 = await clientPage(browser);
   await g1.page.goto(sharePath);
   await g1.page.getByRole("button", { name: "Listen" }).click();
@@ -78,16 +80,17 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await expect(reviewCard(g1.page).getByTestId("review-counts")).toHaveText("1 approve1 request changes0 not reviewed");
   const why = sheet(g1.page).getByRole("row", { name: `Why changes on ${b}` });
   await expect(why).toContainText(`Say what should change: leave a comment on ${b}`);
+  // A note doesn't stand in for the comment (#637): Submit still stops, the line under B is red, the note isn't flagged.
+  await reviewCard(g1.page).getByLabel(/Note to the studio/).fill("Nearly there.");
   await reviewCard(g1.page).getByRole("button", { name: "Submit review" }).click();
   await expect(g1.page.getByRole("dialog")).toHaveCount(0);
-  // A is the open track, so focus goes to the note to the studio (the other place to say it).
-  await expect(reviewCard(g1.page).getByLabel(/Note to the studio/)).toBeFocused();
-  await expect(reviewCard(g1.page).getByLabel(/Note to the studio/)).toHaveAttribute("aria-invalid", "true");
+  await expect(why.locator("p")).toHaveClass(/text-danger/);
+  // Focus moves to that line, so a keyboard or screen-reader user hears what's missing.
+  await expect(why.locator("p")).toBeFocused();
+  await expect(reviewCard(g1.page).getByLabel(/Note to the studio/)).not.toHaveAttribute("aria-invalid", "true");
   // Switching B to Approve takes the red away; back on Request changes, its hint starts grey again.
   await pick(g1.page, b, "Approve").click();
-  await expect(reviewCard(g1.page).getByLabel(/Note to the studio/)).not.toHaveAttribute("aria-invalid", "true");
   await pick(g1.page, b, "Request changes").click();
-  await expect(reviewCard(g1.page).getByLabel(/Note to the studio/)).not.toHaveAttribute("aria-invalid", "true");
   await expect(why.locator("p")).not.toHaveClass(/text-danger/);
   // A track from the sheet moves like the player's Next (#626): A plays, B opens and plays on, the page stays put.
   await g1.page.getByTestId("play-pause").click();
@@ -101,9 +104,9 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await expect.poll(() => g1.page.locator("audio").evaluate((el: HTMLAudioElement) => !el.paused), { timeout: 10_000 }).toBe(true);
   expect(Math.abs((await g1.page.evaluate(() => window.scrollY)) - scrolled)).toBeLessThan(50);
   await g1.page.getByTestId("play-pause").click();
-  // On B itself, Submit still sends the reviewer to the note, never the comment box: no comment draft starts (#626).
+  // On B itself, Submit never focuses the comment box: no comment draft starts (#626).
   await reviewCard(g1.page).getByRole("button", { name: "Submit review" }).click();
-  await expect(reviewCard(g1.page).getByLabel(/Note to the studio/)).toBeFocused();
+  await expect(g1.page.getByRole("dialog")).toHaveCount(0);
   await expect(g1.page.getByTestId("draft-time")).toHaveCount(0);
   await comment(g1.page, "Vocal buried in the chorus.", "J.M.");
   await expect(why).toContainText("1 comment from you on this mix say what should change.");
@@ -265,7 +268,7 @@ test("a single shows the overall note above its player, without change requests 
   expect(above).toBe(true);
 });
 
-test("a guest gives their name once: a comment's name fills Submit review, and the review's fills the comment box (#513)", async ({ page, browser }) => {
+test("a guest has one name, asked once: comments and the review always share it (#513, #634)", async ({ page, browser }) => {
   const stamp = Date.now();
   const title = `Name once ${stamp}`;
   await signIn(page, DEV);
@@ -279,17 +282,51 @@ test("a guest gives their name once: a comment's name fills Submit review, and t
   const approve = (p: Page) =>
     p.getByRole("group", { name: `Your review of ${title}` }).getByRole("button", { name: "Approve", exact: true });
 
-  // Comment first, then review, with no reload between: the dialog already holds the comment's name.
+  // A comment with no name says why it wasn't posted, and posts once there is one.
   const g1 = await clientPage(browser);
   await g1.page.goto(sharePath);
   await g1.page.getByRole("button", { name: "Listen" }).click();
-  await comment(g1.page, "Vocal sits nicely.", "A.B.");
+  const box = g1.page.getByLabel("Comment", { exact: true });
+  await box.focus();
+  await box.fill("Vocal sits nicely.");
+  await g1.page.getByRole("button", { name: "Post comment" }).click();
+  await expect(g1.page.getByText("Enter your name to post.")).toBeVisible();
+  await expect(g1.page.getByLabel("Your name (required)")).toBeFocused();
+  await g1.page.getByLabel("Your name (required)").fill("A.B.");
+  await g1.page.getByRole("button", { name: "Post comment" }).click();
+  await expect(g1.page.getByRole("region", { name: "Comments" })).toContainText("Vocal sits nicely.");
+  await expect(g1.page.getByText("Enter your name to post.")).toHaveCount(0);
+
+  // Then the review, with no reload between: it goes out under the comment's name, with no field to change it.
   await approve(g1.page).click();
   await reviewCard(g1.page).getByRole("button", { name: "Submit review" }).click();
   const dialog = g1.page.getByRole("dialog", { name: "Submit your review?" });
-  await expect(dialog.getByLabel("Your name")).toHaveValue("A.B.");
+  await expect(dialog.getByText("Sending as A.B.")).toBeVisible();
+  await expect(dialog.getByLabel("Your name")).toHaveCount(0);
+  // Tamper: the review sent under another name (a hand-made Server Action call) still goes out under the saved one.
+  // submitReview(projectId, input): the input is the second argument, which tamperAction doesn't reach.
+  await g1.page.route("**/*", async (route) => {
+    const req = route.request();
+    if (req.method() !== "POST" || !req.headers()["next-action"]) return route.fallback();
+    let args: unknown;
+    try {
+      args = JSON.parse(req.postData() ?? "");
+    } catch {
+      return route.fallback();
+    }
+    if (!Array.isArray(args) || typeof args[1]?.name !== "string") return route.fallback();
+    return route.continue({ postData: JSON.stringify([args[0], { ...args[1], name: "X.Y." }]) });
+  });
   await dialog.getByRole("button", { name: "Submit review" }).click();
   await expect(g1.page.getByText("Review sent to the studio. Thanks, A.B.")).toBeVisible();
+  await g1.page.unrouteAll();
+  await g1.page.reload(); // the review's status, as the server saved it
+  await expect(g1.page.getByText("A.B.", { exact: true }).first()).toBeVisible();
+  await expect(g1.page.getByText("X.Y.")).toHaveCount(0);
+  // …and the comment box has no way to change it either.
+  await box.focus();
+  await expect(g1.page.getByText("Posting as A.B.")).toBeVisible();
+  await expect(g1.page.getByRole("button", { name: "Change name" })).toHaveCount(0);
   await g1.ctx.close();
 
   // Review first, then comment: the comment box posts as the review's name without asking.
@@ -297,10 +334,24 @@ test("a guest gives their name once: a comment's name fills Submit review, and t
   await g2.page.goto(sharePath);
   await g2.page.getByRole("button", { name: "Listen" }).click();
   await approve(g2.page).click();
+  // A name of only spaces says why, like the comment box.
+  await reviewCard(g2.page).getByRole("button", { name: "Submit review" }).click();
+  const d2 = g2.page.getByRole("dialog", { name: "Submit your review?" });
+  await d2.getByLabel("Your name").fill("   ");
+  await d2.getByRole("button", { name: "Submit review" }).click();
+  await expect(d2.getByText("Enter your name to send your review.")).toBeVisible();
+  await d2.getByRole("button", { name: "Back" }).click();
   await submitAs(g2.page, "C.D.");
   await g2.page.getByLabel("Comment", { exact: true }).focus();
   await expect(g2.page.getByText("Posting as C.D.")).toBeVisible();
   await expect(g2.page.getByLabel("Your name")).toHaveCount(0);
+  // Tamper: a comment sent under another name (a hand-made Server Action call) still goes out under the saved one.
+  await tamperAction(g2.page, (a) => a.body === "Other name", (a) => ({ ...a, authorName: "X.Y." }));
+  await g2.page.getByLabel("Comment", { exact: true }).fill("Other name");
+  await g2.page.getByRole("button", { name: "Post comment" }).click();
+  const posted = g2.page.getByRole("region", { name: "Comments" }).getByRole("listitem").filter({ hasText: "Other name" });
+  await expect(posted).toContainText("C.D.");
+  await expect(posted).not.toContainText("X.Y.");
   await g2.ctx.close();
 });
 
@@ -347,7 +398,7 @@ test("tamper: a guest can't submit a review for a track they have no grant on", 
   await ctx.close();
 });
 
-test("tamper: Request changes needs the caller's comment on that version, or the note (#292)", async ({ page, browser }) => {
+test("tamper: Request changes needs the caller's comment on that version; the note doesn't count (#292, #637)", async ({ page, browser }) => {
   const shared = await adminCreateTrack(DEV, `Reason review ${Date.now()}`);
   await signIn(page, DEV);
   await page.goto(`/projects/${shared.project_id}`);
@@ -383,6 +434,8 @@ test("tamper: Request changes needs the caller's comment on that version, or the
   const bare = await submit("");
   expect(bare.status).toBe(400);
   expect(((await bare.json()) as { code: string; details: string }).details).toBe(shared.id);
+  // An overall note doesn't stand in for the comment (#637).
+  expect((await submit("Too dark")).status).toBe(400);
   // With the caller's own comment, it's accepted.
   const posted = await fetch(`${rest}/comments`, {
     method: "POST",

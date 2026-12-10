@@ -96,7 +96,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
     getReviewStatus(project.id),
     supabase.from("workspace_members").select("user_id").eq("workspace_id", project.workspace_id).eq("user_id", user.id).maybeSingle(),
     getCommenter(user),
-    // The reviewer's own comments on each track's current version (#292): Request changes needs one, or the note.
+    // The reviewer's own comments on each track's current version (#292): Request changes needs one (#637).
     getCurrentVersionCommentCounts(currentIds, user.id),
     getProjectStudioName(project.id),
     // The settings of the client's own link (#230): its message and Comments switch. Clients can't read share_links.
