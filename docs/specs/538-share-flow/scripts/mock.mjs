@@ -170,7 +170,7 @@ frame("C7-review-open-until", { who: "client", url: P.review ?? "/review/" + P.a
   });
 });
 frame("C8-revoked-review", { who: "client", url: "/review/" + P.album.split("/").pop(), phones: false }, async (p) => {
-  await p.evaluate(() => { const m = document.querySelector("main"); m.innerHTML = `<h1 class="text-title font-semibold">This link is no longer active</h1><p class="text-muted">Ask Northside Studio for a new one.</p>`; });
+  await p.evaluate(() => { const m = document.querySelector("main"); m.innerHTML = `<h1 class="text-title font-semibold">This page isn\'t available</h1><p class="text-muted">The link may have been revoked or closed. Open the share link you were sent again, or ask for a new one.</p>`; });
 });
 frame("S1-own-link", { who: "studio", url: P.link, phones: false }, landing(`${H("This is your share link")}<p class="text-muted">J.M. first sees a short page with your studio name${""} and a Listen button, then the review page.</p><span class="mk-btn p" style="height:44px;padding:0 24px">Preview as client</span><span class="mk-a">Back to project</span>`));
 

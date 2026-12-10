@@ -77,7 +77,8 @@ person needs) or fine.
    (#583 fixed this only once files are released). ADR 0028 point 11 already says a caller with a live grant gets Open
    with no password field.
 8. **Revoked reads two ways** (C6): "This link is no longer active" on the link, "This mix isn't available" on the
-   review page ("mix" predates ADR 0024's words).
+   review page ("mix" predates ADR 0024's words). The review page can't know the visitor was revoked, so only its
+   wording can change (treatment below).
 9. **The studio's own link page says "This is the page your client sees"** (S9), but the client sees a different page
    (C1). The studio has no way to see the landing.
 10. **Widowed heading** (C1): "Northside Studio shared mixes with / you" on desktop.
@@ -152,10 +153,13 @@ set: "On" with Change and Remove; Change warns that everyone already in types th
   [phone](mockups/C6-returning-phone-dark.png). "Welcome back to Paper Lanterns", "From Northside Studio · open until
   Dec 20", **Open** straight to the review page (no redeem). Only for a session whose own grant on this link is live
   (`share_link_granted_project`, as #583); everyone else gets C1.
-- **Revoked, one wording** (finding 8): [review page](mockups/C8-revoked-review-desktop-dark.png). "This link is no
-  longer active. Ask Northside Studio for a new one." on both pages. The studio name only where the page already knows
-  it (the review page through the visitor's own grant); the landing keeps "Ask for a new one" (a revoked token says
-  nothing, ADR 0028 point 4).
+- **Revoked, the app's words** (finding 8; changed after the Claude review of PR #614, no frame): the review page
+  can't tell a revoked visitor from someone who never had a grant or typed a wrong address (after a revoke the grant
+  isn't live, so RLS hides the project and studio, and ADR 0028 point 4 keeps it a 404). So it doesn't claim the link
+  was revoked, and it names no studio: "This page isn't available. The link may have been revoked or closed. Open the
+  share link you were sent again, or ask for a new one." Only "mix" changes (ADR 0024 words) and the closed case is
+  added. The landing keeps "This link is no longer active. Ask for a new one." Naming the studio here would need an ADR
+  0028 amendment (a definer read for a revoked grantee), not a build choice.
 - **Studio's own link** (finding 9): [desktop](mockups/S1-own-link-desktop-dark.png). "J.M. first sees a short page
   with your studio name and a Listen button, then the review page." Preview as client stays.
 - **No widow** (finding 10): headings on the link pages balance their lines (`text-wrap: balance`), as in every C frame.
