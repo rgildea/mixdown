@@ -130,14 +130,23 @@ test("a client's album on a phone: one-row transport, tap to play and seek, Next
     }),
   ).toEqual({ title: `Overpass ${stamp}`, artist: "The Testers", album: `Phone ${stamp}` });
 
+  // Back to the first track from the sheet, while playing (#626): like Next, it opens and plays on, and the page stays
+  // where the sheet is.
+  const first = client.getByRole("table", { name: "Tracks" }).getByRole("link", { name: `Headlights ${stamp}` });
+  await first.scrollIntoViewIfNeeded();
+  const scrolled = await client.evaluate(() => window.scrollY);
+  expect(scrolled).toBeGreaterThan(0);
+  await first.tap();
+  await expect(client.getByRole("heading", { name: new RegExp(`Headlights ${stamp}`) })).toBeVisible();
+  await expect.poll(async () => (await audioState(client)).paused, { timeout: 10_000 }).toBe(false);
+  expect(Math.abs((await client.evaluate(() => window.scrollY)) - scrolled)).toBeLessThan(50);
+
   // Pause from the transport.
   await playButton(client).tap();
   await expect.poll(async () => (await audioState(client)).paused).toBe(true);
 
-  // At 320 px nothing sticks out either (Match drops to its own line there): back on the track with Match.
+  // At 320 px nothing sticks out either (Match drops to its own line there), on the track with Match.
   await client.setViewportSize({ width: 320, height: 640 });
-  await client.getByTestId("prev-track").tap();
-  await expect(client.getByRole("heading", { name: new RegExp(`Headlights ${stamp}`) })).toBeVisible();
   await expect(client.getByTestId("match-readout")).toBeVisible();
   await expectFits(client);
   await ctx.close();

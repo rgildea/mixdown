@@ -83,11 +83,22 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await pick(g1.page, b, "Request changes").click();
   await expect(reviewCard(g1.page).getByLabel(/Note to the studio/)).not.toHaveAttribute("aria-invalid", "true");
   await expect(why.locator("p")).not.toHaveClass(/text-danger/);
-  // On B itself, Submit sends the reviewer to the comment box.
+  // A track from the sheet moves like the player's Next (#626): A plays, B opens and plays on, the page stays put.
+  await g1.page.getByTestId("play-pause").click();
+  await expect.poll(() => g1.page.locator("audio").evaluate((el: HTMLAudioElement) => !el.paused)).toBe(true);
+  await row(g1.page, b).scrollIntoViewIfNeeded();
+  const scrolled = await g1.page.evaluate(() => window.scrollY);
+  expect(scrolled).toBeGreaterThan(0);
   await row(g1.page, b).getByRole("link", { name: b }).click();
   await expect(row(g1.page, b)).toHaveAttribute("aria-current", "true");
+  await expect(g1.page.getByRole("heading", { name: new RegExp(b) })).toBeVisible();
+  await expect.poll(() => g1.page.locator("audio").evaluate((el: HTMLAudioElement) => !el.paused), { timeout: 10_000 }).toBe(true);
+  expect(Math.abs((await g1.page.evaluate(() => window.scrollY)) - scrolled)).toBeLessThan(50);
+  await g1.page.getByTestId("play-pause").click();
+  // On B itself, Submit still sends the reviewer to the note, never the comment box: no comment draft starts (#626).
   await reviewCard(g1.page).getByRole("button", { name: "Submit review" }).click();
-  await expect(g1.page.getByLabel("Comment", { exact: true })).toBeFocused();
+  await expect(reviewCard(g1.page).getByLabel(/Note to the studio/)).toBeFocused();
+  await expect(g1.page.getByTestId("draft-time")).toHaveCount(0);
   await comment(g1.page, "Vocal buried in the chorus.", "J.M.");
   await expect(why).toContainText("1 comment from you on this mix say what should change.");
   await g1.page.reload();
