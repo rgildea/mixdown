@@ -113,7 +113,10 @@ test("the studio records a client's review, the client sees it, and the studio w
       // And its text fits its own box: a tag that stopped wrapping would paint past it.
       expect(await item.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
     }
-    await expect(row.getByRole("button", { name: `Actions for ${title}` })).toBeInViewport();
+    // ⋯ wholly on screen once scrolled to (the sheet sits below the player): never pushed off the right edge.
+    const actions = row.getByRole("button", { name: `Actions for ${title}` });
+    await actions.scrollIntoViewIfNeeded();
+    await expect(actions).toBeInViewport({ ratio: 1 });
   }
   await page.setViewportSize(desktop);
 
