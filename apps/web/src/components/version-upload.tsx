@@ -500,8 +500,9 @@ export function clipNote(clipped: number): string {
 
 /**
  * "Preparing…" while the file is hashed, one progress bar while an AIFF's playback copy is made (#305) and again while
- * uploading, and "Finishing…" while the server confirms it. `compact` (a track row's status slot) leaves the copy's
- * explanation out on a phone, where the row has room for the time left only.
+ * uploading, and "Finishing…" while the server confirms it. `compact` (a track's status slot, inside an `@container`)
+ * leaves the copy's explanation out when the slot is under 20rem wide (a phone, or a narrow TITLE column, #617), where
+ * it has room for the time left only.
  */
 export function UploadStatus({ phase, compact = false }: { phase: UploadPhase; compact?: boolean }) {
   if (phase.name === "preparing") return <p className="text-sm text-muted">Preparing the upload…</p>;
@@ -524,7 +525,7 @@ export function UploadStatus({ phase, compact = false }: { phase: UploadPhase; c
         <progress aria-label="Playback copy progress" value={phase.fraction} max={1} className={barClass} />
         <p className="text-sm text-muted">Making a playback copy… {pct}%</p>
         <p className="text-xs text-subtle">
-          <span className={compact ? "hidden sm:inline" : undefined}>
+          <span className={compact ? "hidden @xs:inline" : undefined}>
             Chrome and Firefox can&apos;t play AIFF, so your browser makes a FLAC copy for listeners.{" "}
           </span>
           {left ? `${left} ` : ""}Keep this tab open.
@@ -541,7 +542,7 @@ export function UploadStatus({ phase, compact = false }: { phase: UploadPhase; c
         {formatBytes(phase.loaded)} of {formatBytes(phase.total)} ({Math.floor((phase.loaded / phase.total) * 100)}%)
       </p>
       {phase.withCopy && (
-        <p className={cx("text-xs text-subtle", compact && "hidden sm:block")}>Your AIFF and its playback copy.</p>
+        <p className={cx("text-xs text-subtle", compact && "hidden @xs:block")}>Your AIFF and its playback copy.</p>
       )}
       {clipped}
     </div>

@@ -67,7 +67,7 @@ type Moved = { id: string; title: string; toNumber: string; previous: string[] }
 /**
  * VERSION, STATUS and OPEN CMTS on a phone (#297): collapsed to no width rather than `display: none`, so every row keeps
  * all seven columns. A hidden cell doesn't count as a column, so a row with a `colSpan` (the change requests) would
- * otherwise add empty columns on a phone, which take their width from TITLE (the table is `table-fixed`).
+ * otherwise add empty columns on a phone, which take their width from TITLE.
  */
 const phoneCollapsed = "max-sm:invisible max-sm:w-0 max-sm:overflow-hidden max-sm:p-0 max-sm:text-[0px] max-sm:*:hidden";
 
@@ -184,18 +184,22 @@ export function StudioSheet({
         onDragEnd={onDragEnd}
       >
         <div className="overflow-hidden rounded-card border border-line bg-surface">
-          <table className="w-full table-fixed border-collapse text-left" aria-label="Tracks">
+          {/* Column widths (#617): VERSION, STATUS and OPEN CMTS take what their content needs (never truncated; a long
+              status wraps), the handle, TRK and actions columns keep their size (`min-w-*`: a `w-full` column squeezes the
+              others' plain widths), and TITLE (`w-full`; its cell `max-w-0`, so a long title truncates instead of widening
+              the table) takes everything left. */}
+          <table className="w-full border-collapse text-left" aria-label="Tracks">
             <thead className="bg-surface-sunken font-mono text-xs text-faint">
               <tr className="border-b border-line">
-                <th scope="col" className="w-10 py-2 pl-3 font-normal max-sm:w-8 max-sm:pl-2">
+                <th scope="col" className="w-10 min-w-10 py-2 pl-3 font-normal max-sm:w-8 max-sm:min-w-8 max-sm:pl-2">
                   <span className="sr-only">Move</span>
                 </th>
-                <th scope="col" className="w-14 px-4 py-2 font-normal max-sm:w-11 max-sm:pr-0 sm:pl-1">TRK</th>
-                <th scope="col" className="px-4 py-2 font-normal">TITLE</th>
-                <th scope="col" className={cx("w-20 px-4 py-2 font-normal", phoneCollapsed)}>VERSION</th>
-                <th scope="col" className={cx("w-[230px] px-4 py-2 font-normal", phoneCollapsed)}>STATUS</th>
-                <th scope="col" className={cx("w-24 px-4 py-2 font-normal", phoneCollapsed)}>OPEN CMTS</th>
-                <th scope="col" className="w-[148px] py-2 pr-3 font-normal max-sm:w-12">
+                <th scope="col" className="w-14 min-w-14 px-4 py-2 font-normal max-sm:w-11 max-sm:min-w-11 max-sm:pr-0 sm:pl-1">TRK</th>
+                <th scope="col" className="w-full px-4 py-2 font-normal">TITLE</th>
+                <th scope="col" className={cx("px-4 py-2 font-normal whitespace-nowrap", phoneCollapsed)}>VERSION</th>
+                <th scope="col" className={cx("px-4 py-2 font-normal whitespace-nowrap", phoneCollapsed)}>STATUS</th>
+                <th scope="col" className={cx("px-4 py-2 font-normal whitespace-nowrap", phoneCollapsed)}>OPEN CMTS</th>
+                <th scope="col" className="w-[148px] min-w-[148px] py-2 pr-3 font-normal max-sm:w-12 max-sm:min-w-12">
                   <span className="sr-only">Actions</span>
                 </th>
               </tr>
@@ -338,7 +342,7 @@ function TrackRow({
             number
           )}
         </td>
-        <td className="min-w-0 px-4 py-2.5">
+        <td className="max-w-0 px-4 py-2.5">
           {/* The name (#137); another track's name selects it. Rename is in the ⋯ menu (#464), no pencil. */}
           <TrackTitle
             pencil={false}
@@ -367,13 +371,13 @@ function TrackRow({
           {t.status && <div className="mt-1 flex flex-wrap items-center gap-1.5 sm:hidden">{t.status}</div>}
           {status && <div className="mt-2">{status}</div>}
         </td>
-        <td className={cx("px-4 py-2.5 font-mono text-sm", phoneCollapsed, version ? "text-subtle" : "text-faint")}>
+        <td className={cx("px-4 py-2.5 font-mono text-sm whitespace-nowrap", phoneCollapsed, version ? "text-subtle" : "text-faint")}>
           {version ?? "—"}
         </td>
         <td className={cx("px-4 py-2.5", phoneCollapsed)} data-testid="track-status">
           <span className="flex flex-wrap items-center gap-1.5">{t.status}</span>
         </td>
-        <td className={cx("px-4 py-2.5 font-mono text-sm", phoneCollapsed, open ? "font-medium text-accent-text" : "text-subtle")}>
+        <td className={cx("px-4 py-2.5 font-mono text-sm whitespace-nowrap", phoneCollapsed, open ? "font-medium text-accent-text" : "text-subtle")}>
           {t.currentVersionId ? (open > 0 ? `${open} open` : 0) : ""}
         </td>
         <td className="py-2.5 pr-3">

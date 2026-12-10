@@ -133,7 +133,7 @@ export function useTrackActions({
 
   const status: ReactNode =
     phase.name !== "idle" || pickError || queued || removing ? (
-      <div className="flex flex-col gap-1.5" data-testid="track-upload-status">
+      <div className="@container flex flex-col gap-1.5" data-testid="track-upload-status">
         {/* A track made from a dropped file names it until it's uploaded (#329 mockup 329-progress). */}
         {fileName && <p className="truncate font-mono text-xs text-subtle">{fileName}</p>}
         {removing ? (
@@ -145,9 +145,10 @@ export function useTrackActions({
           </div>
         ) : (
           isBusy(phase) && (
-            // Cancel at the end of the status's last line, as in mockup 344-a-uploading.
-            <div className="flex items-end gap-3">
-              <div className="min-w-0 flex-1">
+            // Cancel at the end of the status's last line, as in mockup 344-a-uploading; under it when the cell is too
+            // narrow for both (#617), so the status never shrinks to a word per line.
+            <div className="flex flex-wrap items-end gap-x-3 gap-y-1">
+              <div className="min-w-0 flex-1 basis-40">
                 <UploadStatus phase={phase} compact />
               </div>
               {cancelButton}
