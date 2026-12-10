@@ -345,7 +345,7 @@ test("tamper: a guest can't submit a review for a track they have no grant on", 
   await ctx.close();
 });
 
-test("tamper: Request changes needs the caller's comment on that version, or the note (#292)", async ({ page, browser }) => {
+test("tamper: an empty review is refused; Request changes needs no comment and no note (#631)", async ({ page, browser }) => {
   const shared = await adminCreateTrack(DEV, `Reason review ${Date.now()}`);
   await signIn(page, DEV);
   await page.goto(`/projects/${shared.project_id}`);
@@ -366,28 +366,22 @@ test("tamper: Request changes needs the caller's comment on that version, or the
   const [{ current_version_id: versionId }] = (await (
     await fetch(`${rest}/tracks?select=current_version_id&id=eq.${shared.id}`, { headers })
   ).json()) as { current_version_id: string }[];
-  const submit = (note: string) =>
+  const submit = (note: string, verdicts = [{ track_id: shared.id, version_id: versionId, verdict: "request_changes" }]) =>
     fetch(`${rest}/rpc/submit_review`, {
       method: "POST",
       headers,
       body: JSON.stringify({
         p_project_id: shared.project_id,
-        p_verdicts: [{ track_id: shared.id, version_id: versionId, verdict: "request_changes", note: "a track note is ignored" }],
+        p_verdicts: verdicts,
         p_note: note,
         p_display_name: "Mallory",
       }),
     });
-  // Straight to the database, past the sheet: no comment and no note is refused (a track note in the verdict doesn't count).
-  const bare = await submit("");
-  expect(bare.status).toBe(400);
-  expect(((await bare.json()) as { code: string; details: string }).details).toBe(shared.id);
-  // With the caller's own comment, it's accepted.
-  const posted = await fetch(`${rest}/comments`, {
-    method: "POST",
-    headers: { ...headers, Prefer: "return=minimal" },
-    body: JSON.stringify({ track_id: shared.id, version_id: versionId, at_ms: null, body: "Too dark", author_name: "Mallory" }),
-  });
-  expect(posted.status).toBe(201);
+  // Straight to the database, past the sheet: no verdicts and no note is refused, a blank note included.
+  const empty = await submit(" \n ", []);
+  expect(empty.status).toBe(400);
+  expect(((await empty.json()) as { message: string }).message).toBe("The review is empty");
+  // A change request with no comment and no note is accepted (#631).
   expect((await submit("")).status).toBe(200);
   await ctx.close();
 });
