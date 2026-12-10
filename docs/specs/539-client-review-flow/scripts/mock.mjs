@@ -223,6 +223,82 @@ frame("B4-sent", true, async (p, P, phone) => {
   else await p.locator('table[aria-label="Tracks"]').evaluate((e) => e.scrollIntoView({ block: "end" }));
 });
 
+// ================= Range comments (#139, ADR 0013 "Range comments"): one treatment =================
+// Drags 0:42 -> 0:58 on the real waveform: the seek lands the draft at 0:42, then the shading and labels are injected.
+async function rangeDraft(p, { endMs = 58000, label = "0:42–0:58", band = true } = {}) {
+  const seek = p.locator('[data-testid="seek"]').first();
+  const bb = await seek.boundingBox();
+  await p.mouse.click(bb.x + bb.width * (42 / 150), bb.y + bb.height / 2);
+  const box = p.getByLabel("Comment", { exact: true }); await box.click(); await p.waitForTimeout(400);
+  await p.evaluate(({ endMs, label, band }) => {
+    const pct = (ms) => `${(ms / 150000) * 100}%`;
+    const seek = document.querySelector('[data-testid="seek"]');
+    if (band) {
+      const b = document.createElement("div");
+      b.style.cssText = `position:absolute;top:0;bottom:0;left:${pct(42000)};width:calc(${pct(endMs)} - ${pct(42000)});background:var(--accent-surface);box-shadow:inset 1px 0 0 var(--accent-line),inset -1px 0 0 var(--accent-line);opacity:.85;z-index:5;pointer-events:none;mix-blend-mode:normal`;
+      seek.append(b);
+      const e = document.createElement("div");
+      e.style.cssText = `position:absolute;top:0;bottom:0;left:${pct(endMs)};border-left:1px dashed var(--foreground);z-index:10`;
+      seek.append(e);
+    }
+    const dl = document.querySelector('[data-testid="draft-pin"] span'); if (dl) dl.textContent = label;
+    const pill = document.querySelector('span[data-testid="draft-time"] > span'); if (pill) pill.innerHTML = `<span class="sr-only">Comment at </span>${label}`;
+  }, { endMs, label, band });
+}
+frame("R1-drag", true, async (p, P, phone) => {
+  await fresh(p, P);
+  await rangeDraft(p);
+  await p.getByLabel("Comment", { exact: true }).fill("Vocals too loud through the whole chorus.");
+  await p.getByRole("form", { name: "New comment" }).getByLabel("Your name").fill("J.M.").catch(() => {});
+  await p.evaluate(() => document.activeElement?.blur());
+  await p.locator('[data-testid="seek"]').first().evaluate((e, phone) => e.scrollIntoView({ block: phone ? "start" : "center" }), phone);
+  if (phone) await p.evaluate(() => scrollBy(0, -40));
+});
+// On a phone (and from the keyboard) there is no drag: the pill gets "+ End at 0:58" (the playhead), tapped while playing.
+frame("R2-set-end", true, async (p, P, phone) => {
+  await fresh(p, P);
+  await rangeDraft(p, { band: false, label: "0:42" });
+  await p.evaluate(() => {
+    const pill = document.querySelector('span[data-testid="draft-time"]');
+    const b = document.createElement("span");
+    b.className = "mk-btn sm"; b.style.height = "22px"; b.style.fontSize = "12px";
+    b.innerHTML = `+ End at <span class="mk-mono">&nbsp;0:58</span>`;
+    pill.after(b);
+    const h = document.createElement("span"); h.className = "mk-xs"; h.textContent = "Play to where it ends, then tap. Or post it as a point.";
+    b.after(h);
+    pill.parentElement.style.flexWrap = "wrap";
+    document.querySelector('[data-testid="playhead"]').style.left = `${(58 / 150) * 100}%`;
+    // The playhead has moved on to 0:58 while playing.
+    const walk = document.createTreeWalker(document.querySelector('section[aria-label="Mix"]'), NodeFilter.SHOW_TEXT);
+    for (let n; (n = walk.nextNode()); ) if (/^0:4[01]$/.test(n.textContent.trim())) n.textContent = n.textContent.replace(/0:4[01]/, "0:58");
+  });
+  await p.evaluate(() => document.activeElement?.blur());
+  await p.locator('[data-testid="seek"]').first().evaluate((e, phone) => e.scrollIntoView({ block: phone ? "start" : "center" }), phone);
+  if (phone) await p.evaluate(() => scrollBy(0, -40));
+});
+// Posted: the list shows the range in mono; the rail keeps a thin bar from the pin to the end.
+frame("R3-posted", true, async (p, P, phone) => {
+  await fresh(p, P);
+  const seek = p.locator('[data-testid="seek"]').first(); const bb = await seek.boundingBox();
+  await p.mouse.click(bb.x + bb.width * (42 / 150), bb.y + bb.height / 2);
+  const box = p.getByLabel("Comment", { exact: true }); await box.click();
+  await box.fill("Vocals too loud through the whole chorus.");
+  await p.getByRole("form", { name: "New comment" }).getByLabel("Your name").fill("J.M.");
+  await p.getByRole("button", { name: "Post comment" }).click();
+  await p.getByText("Vocals too loud through").first().waitFor({ timeout: 20_000 }); await settle(p);
+  await p.evaluate(() => {
+    const pct = (ms) => `${(ms / 150000) * 100}%`;
+    const rail = document.querySelector('[data-testid="comment-rail"]');
+    const r = document.createElement("div");
+    r.style.cssText = `position:absolute;top:5px;height:3px;left:${pct(42000)};width:calc(${pct(58000)} - ${pct(42000)});border-radius:2px;background:var(--marker, var(--accent-line));opacity:.6`;
+    rail.prepend(r);
+    [...document.querySelectorAll("button")].filter((b) => /^Seek to 0:4\d/.test(b.getAttribute("aria-label") ?? "")).forEach((b) => { b.textContent = "0:42–0:58"; });
+  });
+  await p.evaluate(() => document.activeElement?.blur());
+  if (phone) await p.getByText("Vocals too loud through").first().evaluate((e) => e.scrollIntoView({ block: "center" }));
+  else await p.locator('[data-testid="seek"]').first().evaluate((e) => e.scrollIntoView({ block: "center" }));
+});
+
 for (const f of frames) {
   if (only && !f.name.includes(only)) continue;
   for (const [phone, theme] of variants(f.phones)) {
