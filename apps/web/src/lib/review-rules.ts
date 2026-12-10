@@ -63,7 +63,8 @@ export function reviewNoteError(verdicts: readonly unknown[], note: string, sing
 /**
  * The tracks marked Request changes that have no reason yet, in the order given (#292, #637, as submit_review): those
  * where the reviewer has no comment on the track's current version; the overall note doesn't count. With comments off
- * for the link (#230) the note is the only place left: any text in it is the reason for all of them.
+ * for the link (#230) the note also counts: any text in it is the reason for all of them (a comment from before still
+ * counts too, as in the database).
  * `mine` counts the reviewer's own comments (resolved or not) on each track's current version.
  */
 export function requestsWithoutReason(
@@ -73,7 +74,7 @@ export function requestsWithoutReason(
   commentsOff = false,
 ): string[] {
   const asking = verdicts.filter((v) => v.verdict === "request_changes");
-  if (commentsOff) return note.trim() ? [] : asking.map((v) => v.trackId);
+  if (commentsOff && note.trim()) return [];
   return asking.filter((v) => !(mine[v.trackId] > 0)).map((v) => v.trackId);
 }
 

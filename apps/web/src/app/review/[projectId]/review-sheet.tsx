@@ -114,7 +114,8 @@ function Reason({
       {!commentsOff && " Add more on the waveform."}
     </p>
   ) : (
-    <p id={id} className={cx("text-sm", missing ? "text-danger" : "text-subtle")}>
+    // tabIndex -1: a refused Submit moves focus here, so keyboard and screen-reader users hear what's missing.
+    <p id={id} tabIndex={-1} className={cx("text-sm outline-none", missing ? "text-danger" : "text-subtle")}>
       {reasonMissing(title, commentsOff)}
     </p>
   );
@@ -232,7 +233,7 @@ export function ReviewSheet({
   const forget = (ids: string[]) =>
     setMissing((m) => (ids.some((id) => m.has(id)) ? new Set([...m].filter((id) => !ids.includes(id))) : m));
   const unexplained = (id: string) =>
-    missing.has(id) && picks[id] === "request_changes" && (commentsOff ? !draft.note.trim() : !(myComments[id] > 0));
+    missing.has(id) && picks[id] === "request_changes" && !(myComments[id] > 0) && !(commentsOff && draft.note.trim());
 
   const [sent, setSent] = useState<string | null>(null); // the name it went out under, once submitted
   const [error, setError] = useState<string | null>(null);
@@ -281,11 +282,15 @@ export function ReviewSheet({
     );
     setMissing(new Set(gaps));
     if (gaps.length) {
-      // The red line under the track says what's missing: bring it into view. With comments off the note is the fix, so
-      // focus it. Never the comment box: focusing it starts a draft pinned at the playhead, 0:00 before playing, which
+      // The red line under the track says what's missing: focus it (it scrolls into view and is read out). With comments
+      // off the note is the fix, so focus that. Never the comment box: focusing it starts a draft pinned at the playhead, 0:00 before playing, which
       // stays open after the review is sent (#626).
       if (commentsOff) noteRef.current?.focus();
-      else document.getElementById(reasonId(gaps[0]))?.scrollIntoView({ block: "center" });
+      else {
+        const line = document.getElementById(reasonId(gaps[0]));
+        line?.scrollIntoView({ block: "center" });
+        line?.focus({ preventScroll: true });
+      }
       return;
     }
     const problem = reviewNoteError(chosen, draft.note, single);

@@ -83,6 +83,8 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await reviewCard(g1.page).getByRole("button", { name: "Submit review" }).click();
   await expect(g1.page.getByRole("dialog")).toHaveCount(0);
   await expect(why.locator("p")).toHaveClass(/text-danger/);
+  // Focus moves to that line, so a keyboard or screen-reader user hears what's missing.
+  await expect(why.locator("p")).toBeFocused();
   await expect(reviewCard(g1.page).getByLabel(/Note to the studio/)).not.toHaveAttribute("aria-invalid", "true");
   // Switching B to Approve takes the red away; back on Request changes, its hint starts grey again.
   await pick(g1.page, b, "Approve").click();

@@ -114,9 +114,11 @@ test("requestsWithoutReason: change requests with no comment from the reviewer; 
   expect(requestsWithoutReason(verdicts, { b: 2, c: 0, d: 0 }, "")).toEqual(["a", "d"]);
   // The overall note is never the reason (#637).
   expect(requestsWithoutReason(verdicts, { b: 2 }, " Bass too loud ")).toEqual(["a", "d"]);
-  // With comments off (#230) the note is the only place: any text in it covers them all; whitespace doesn't.
+  // With comments off (#230) the note also counts: any text in it covers them all; whitespace doesn't.
   expect(requestsWithoutReason(verdicts, {}, " Bass too loud ", true)).toEqual([]);
-  expect(requestsWithoutReason(verdicts, { b: 2 }, " \n ", true)).toEqual(["a", "b", "d"]);
+  expect(requestsWithoutReason(verdicts, {}, " \n ", true)).toEqual(["a", "b", "d"]);
+  // A comment left before comments were turned off still counts, as in the database.
+  expect(requestsWithoutReason(verdicts, { b: 2 }, "", true)).toEqual(["a", "d"]);
   // An approval never needs one.
   expect(requestsWithoutReason([{ trackId: "c", verdict: "approve" }], {}, "")).toEqual([]);
   expect(requestsWithoutReason([], {}, "")).toEqual([]);
