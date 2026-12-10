@@ -2,8 +2,8 @@
 
 - Date: 2026-12-09 (Sprint 14, epic #605; first half of the sprint's design pass). Spike: write-up and mockups, no app
   code.
-- Status: choice 1 **B** picked (RG, card 2026-12-10 02:35 UTC). The client-page treatments (choice 2) wait for RG's
-  approval.
+- Status: **approved**. Choice 1 **B** (RG, card 2026-12-10 02:35 UTC); the client-page treatments as drawn (RG,
+  2026-12-10 03:10 UTC), except the "changed the password" page, dropped (see below).
 - Flow: the Share dialog (#463, #427, #230, #262) → the link and its message → what the client lands on (`/s/{token}`,
   #20, #80, #380, #583) → the review page. Part of #536 (critical flows before the private beta, #145). Same method as
   #535 and #541.
@@ -23,7 +23,7 @@
 | # | Question | Options | Recommendation |
 | --- | --- | --- | --- |
 | 1 | How is the Share dialog laid out, now that password and closing date join it? | **A** set it up, then share (two views); **B** one view: the link on top, every setting a one-line row | **B** (picked, RG 2026-12-10) |
-| 2 | Everything else (the client's password, closed and returning pages, "Open until", wording) | One treatment each, below | Approve as drawn |
+| 2 | Everything else (the client's password, closed and returning pages, "Open until", wording) | One treatment each, below | Approved as drawn (RG 2026-12-10), minus the changed-password page |
 
 ## The states, in order
 
@@ -96,7 +96,7 @@ person needs) or fine.
 Copy link is the amber action → Done. Later visits open on the link with every setting visible as it stands, Revoke
 at the bottom, away from Copy.
 
-**Client:** the link → the landing (with a password field when there is one) → the review page, "Open until {date}"
+**Client:** the link → the landing (with a password field when there is one, also after the studio changes it) → the review page, "Open until {date}"
 under the title when there's a date → next time, "Welcome back to {project}" and Open → when the date passes, "This
 link closed on {date}"; when revoked, the same "no longer active" words on both pages.
 
@@ -138,10 +138,10 @@ set: "On" with Change and Remove; Change warns that everyone already in types th
   [desktop](mockups/C2-landing-wrong-desktop-dark.png), [phone](mockups/C2-landing-wrong-phone-dark.png), "That isn't
   the password. Check it with Northside Studio." Too many tries: [desktop](mockups/C3-landing-wait-desktop-dark.png),
   "Too many wrong passwords on this link. Try again in 12 minutes." (the time from `retry_after`).
-- **Asked again after a change** (#428, ADR 0028 point 10): [desktop](mockups/C4-password-changed-desktop-dark.png),
-  [phone](mockups/C4-password-changed-phone-dark.png). "Northside Studio changed the password. Type the new one to get
-  back to Paper Lanterns. Your comments and review are still there." The title is read through RLS as that visitor
-  (their grant exists, locked), like #583's landing; anyone else sees C1.
+- **Asked again after a change** (#428, ADR 0028 point 10): **dropped** (RG, 2026-12-10: a lot of work for a slight
+  benefit). A client whose grant is locked by a new password reaches `/s/{token}` (through `my_link_state` from the
+  review page) and sees the ordinary password prompt above, C1. No extra read, no extra page. The drawn frame
+  ([desktop](mockups/C4-password-changed-desktop-dark.png)) is kept only as a record.
 - **Closed** (#608): [desktop](mockups/C5-closed-desktop-dark.png), [light](mockups/C5-closed-desktop-light.png),
   [phone](mockups/C5-closed-phone-dark.png). "This link closed on Dec 8. Northside Studio set it to close then. Ask
   them to reopen it if you still need it." From `/s/{token}` and, through `my_link_state`, from the review page.
