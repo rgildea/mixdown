@@ -53,6 +53,7 @@ insert into documented_functions values
   ('private.guard_auth_users()'),
   ('private.guard_version_preview()'),
   ('private.handle_new_user()'),
+  ('private.grant_is_live(a project_access, l share_links)'),
   ('private.has_project_grant(pid uuid)'),
   ('private.is_engineer()'),
   ('private.is_invited(addr text)'),
