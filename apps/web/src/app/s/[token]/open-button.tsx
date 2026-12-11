@@ -29,11 +29,9 @@ export function OpenButton({
   const fieldId = useId();
   const errorId = useId();
 
+  // An empty field still goes to the server: it lets in a studio member, or a client who already typed the current
+  // password in this browser, without one (Claude review of #642). Only its refusal asks for the password.
   function open() {
-    if (password && !typed) {
-      setError("Type the password.");
-      return;
-    }
     start(async () => {
       setError(null);
       try {
@@ -69,6 +67,7 @@ export function OpenButton({
         else if ("error" in r) setError(r.error);
         else if (r.refused === "wait")
           setError(`Too many wrong passwords on this link. Try again in ${r.minutes} minute${r.minutes === 1 ? "" : "s"}.`);
+        else if (!typed) setError("Type the password.");
         else setError(`That isn't the password. Check it with ${studio ?? "the studio"}.`);
       } catch {
         setError("Couldn't reach the server. Try again.");

@@ -70,6 +70,8 @@ test("the studio adds a password; a client already in types it; the raw API can'
   await client.goto(reviewUrl);
   await expect(client).toHaveURL(new RegExp(`${sharePath}$`));
   await expect(client.getByText("They added a password. Type the one they gave you.")).toBeVisible();
+  await client.getByRole("button", { name: "Listen" }).click();
+  await expect(client.getByText("Type the password.")).toBeVisible();
   await client.getByLabel("Password").fill("paper-lanterns");
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client.getByText(/^That isn't the password\. Check it with/)).toBeVisible();
