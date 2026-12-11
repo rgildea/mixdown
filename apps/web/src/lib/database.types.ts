@@ -201,14 +201,14 @@ isOneToOne: false
                   ]
                 },"project_access": {
                   Row: {
-                    "created_at": string,"notify_email": string | null,"notify_since": string | null,"notify_token": string | null,"project_id": string,"role": string,"share_link_id": string,"user_id": string
+                    "created_at": string,"notify_email": string | null,"notify_since": string | null,"notify_token": string | null,"password_ok_at": string | null,"project_id": string,"role": string,"share_link_id": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"notify_email"?: string | null,"notify_since"?: string | null,"notify_token"?: string | null,"project_id": string,"role"?: string,"share_link_id": string,"user_id": string
+                    "created_at"?: string,"notify_email"?: string | null,"notify_since"?: string | null,"notify_token"?: string | null,"password_ok_at"?: string | null,"project_id": string,"role"?: string,"share_link_id": string,"user_id": string
                   }
                   Update: {
-                    "created_at"?: string,"notify_email"?: string | null,"notify_since"?: string | null,"notify_token"?: string | null,"project_id"?: string,"role"?: string,"share_link_id"?: string,"user_id"?: string
+                    "created_at"?: string,"notify_email"?: string | null,"notify_since"?: string | null,"notify_token"?: string | null,"password_ok_at"?: string | null,"project_id"?: string,"role"?: string,"share_link_id"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -325,14 +325,14 @@ isOneToOne: false
                   ]
                 },"share_links": {
                   Row: {
-                    "client_message": string | null,"client_message_from": string | null,"clients_can_comment": boolean,"created_at": string,"created_by": string,"expires_at": string | null,"id": string,"project_id": string,"revoked_at": string | null,"token": string
+                    "client_message": string | null,"client_message_from": string | null,"clients_can_comment": boolean,"created_at": string,"created_by": string,"expires_at": string | null,"id": string,"password_set_at": string | null,"project_id": string,"revoked_at": string | null,"token": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "client_message"?: string | null,"client_message_from"?: string | null,"clients_can_comment"?: boolean,"created_at"?: string,"created_by"?: string,"expires_at"?: string | null,"id"?: string,"project_id": string,"revoked_at"?: string | null,"token": string
+                    "client_message"?: string | null,"client_message_from"?: string | null,"clients_can_comment"?: boolean,"created_at"?: string,"created_by"?: string,"expires_at"?: string | null,"id"?: string,"password_set_at"?: string | null,"project_id": string,"revoked_at"?: string | null,"token": string
                   }
                   Update: {
-                    "client_message"?: string | null,"client_message_from"?: string | null,"clients_can_comment"?: boolean,"created_at"?: string,"created_by"?: string,"expires_at"?: string | null,"id"?: string,"project_id"?: string,"revoked_at"?: string | null,"token"?: string
+                    "client_message"?: string | null,"client_message_from"?: string | null,"clients_can_comment"?: boolean,"created_at"?: string,"created_by"?: string,"expires_at"?: string | null,"id"?: string,"password_set_at"?: string | null,"project_id"?: string,"revoked_at"?: string | null,"token"?: string
                   }
                   Relationships: [
                     {
@@ -565,7 +565,7 @@ isOneToOne: false
 { Args: { "p_arrived_via": string,"p_client_name": string,"p_note": string,"p_project_id": string,"p_verdicts": Json }; Returns: string
                            },
 "redeem_share_link":
-{ Args: { "link_token": string }; Returns: string
+{ Args: { "link_password"?: string,"link_token": string }; Returns: Json
                            },
 "release_delivery":
 { Args: { "p_payment": string,"p_project_id": string,"p_versions": Json }; Returns: string
@@ -639,6 +639,9 @@ isOneToOne: false
                            },
 "set_client_access":
 { Args: { "p_access": string,"p_payment_required": boolean,"p_project_id": string }; Returns: undefined
+                           },
+"set_link_password":
+{ Args: { "p_link_id": string,"p_password": string }; Returns: string
                            },
 "set_version_email":
 { Args: { "p_email": string,"p_project_id": string }; Returns: string

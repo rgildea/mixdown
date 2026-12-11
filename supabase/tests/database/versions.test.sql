@@ -59,7 +59,7 @@ select throws_ok($$ select pg_temp.add_version('5a000000-0000-0000-0000-00000000
   'a member of another workspace cannot upload a version');
 
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
-select is(public.redeem_share_link('tok-vers-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx'), '5a000000-0000-0000-0000-00000000000a'::uuid,
+select is((public.redeem_share_link('tok-vers-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx') ->> 'project_id')::uuid, '5a000000-0000-0000-0000-00000000000a'::uuid,
   'the client redeems the share link');
 select throws_ok($$ select pg_temp.add_version('5a000000-0000-0000-0000-00000000000a', 3) $$, '42501', null,
   'a client with a grant cannot upload a version');

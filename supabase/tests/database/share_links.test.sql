@@ -80,7 +80,7 @@ select is(public.redeem_share_link('not-a-real-token'), null, 'a bogus token red
 select is((select count(*)::int from public.project_access), 0, '…and creates no grant');
 
 -- ---------- Redeeming grants read access to exactly that track ----------
-select is(public.redeem_share_link('tok-alice-1-xxxxxxxxxxxxxxxxxxxxxxxxxx'), '5a000000-0000-0000-0000-00000000000a'::uuid,
+select is((public.redeem_share_link('tok-alice-1-xxxxxxxxxxxxxxxxxxxxxxxxxx') ->> 'project_id')::uuid, '5a000000-0000-0000-0000-00000000000a'::uuid,
   'redeeming a valid link returns the project');
 select is(pg_temp.carol_sees_alice_track(), 1, 'after redeeming, the client can read the track');
 select is((select count(*)::int from public.versions), 1, '…and its versions');

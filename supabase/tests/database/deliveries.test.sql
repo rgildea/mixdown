@@ -69,7 +69,7 @@ insert into public.review_actions (submission_id, track_id, version_id, action, 
 
 -- ---------- Delivery renders ----------
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
-select is(public.redeem_share_link('tok-deliver-xxxxxxxxxxxxxxxxxxxxxxxxxx'), '5d000000-0000-0000-0000-00000000000a'::uuid,
+select is((public.redeem_share_link('tok-deliver-xxxxxxxxxxxxxxxxxxxxxxxxxx') ->> 'project_id')::uuid, '5d000000-0000-0000-0000-00000000000a'::uuid,
   'the guest redeems the project link');
 select throws_ok($$ select public.mark_delivery_render('7d000000-0000-0000-0000-0000000000a2', '7d000000-0000-0000-0000-0000000000a1') $$,
   '42501', null, 'a guest cannot mark a delivery render');

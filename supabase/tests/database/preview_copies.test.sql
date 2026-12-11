@@ -193,7 +193,7 @@ select is((select state from public.version_preview_states(array[pg_temp.vid('tw
   'a job waiting out its backoff reads as retrying (the page doesn''t refresh for it)');
 reset role;
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
-select is(public.redeem_share_link('tok-preview-xxxxxxxxxxxxxxxxxxxxxxxxxx'), '5a000000-0000-0000-0000-00000000000a'::uuid,
+select is((public.redeem_share_link('tok-preview-xxxxxxxxxxxxxxxxxxxxxxxxxx') ->> 'project_id')::uuid, '5a000000-0000-0000-0000-00000000000a'::uuid,
   'a client redeems the project''s link');
 select ok((select count(*) from public.versions where id = pg_temp.vid('two')) = 1, 'and can read the version');
 select throws_ok($$ select public.retry_preview(pg_temp.vid('two')) $$, '42501', null, 'but a client with a live grant can''t retry');

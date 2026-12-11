@@ -86,7 +86,7 @@ update public.versions set name = 'Bob was here' where id = '8a000000-0000-0000-
 select is(pg_temp.name_of('8a000000-0000-0000-0000-0000000000b1'), 'Vocal up 1 dB', 'another studio renames nothing');
 
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
-select is(public.redeem_share_link('tok-vnames-xxxxxxxxxxxxxxxxxxxxxxxxxxxx'), '8a000000-0000-0000-0000-00000000000a'::uuid,
+select is((public.redeem_share_link('tok-vnames-xxxxxxxxxxxxxxxxxxxxxxxxxxxx') ->> 'project_id')::uuid, '8a000000-0000-0000-0000-00000000000a'::uuid,
   'the guest redeems the project link');
 update public.versions set name = 'Client was here' where id = '8a000000-0000-0000-0000-0000000000b1';
 select is(pg_temp.name_of('8a000000-0000-0000-0000-0000000000b1'), 'Vocal up 1 dB', 'a project guest renames nothing');

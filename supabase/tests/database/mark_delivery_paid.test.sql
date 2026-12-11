@@ -67,7 +67,7 @@ select lives_ok($$ select public.set_client_access('94000000-0000-0000-0000-0000
   'the studio asks to get paid, clients hear the preview');
 select isnt(pg_temp.release('required'), null, 'the studio releases with Require payment');
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
-select is(public.redeem_share_link('tok-mark-paid-xxxxxxxxxxxxxxxxxxxxxxxxx'), '94000000-0000-0000-0000-00000000000a'::uuid,
+select is((public.redeem_share_link('tok-mark-paid-xxxxxxxxxxxxxxxxxxxxxxxxx') ->> 'project_id')::uuid, '94000000-0000-0000-0000-00000000000a'::uuid,
   'the guest redeems the link');
 
 -- ---------- Unpaid: locked ----------

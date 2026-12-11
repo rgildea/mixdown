@@ -59,7 +59,7 @@ insert into public.versions (id, track_id, version_number, object_key, original_
 
 -- ---------- Who may add ----------
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
-select is(public.redeem_share_link('tok-extras-xxxxxxxxxxxxxxxxxxxxxxxxxxx'), '5e000000-0000-0000-0000-00000000000a'::uuid,
+select is((public.redeem_share_link('tok-extras-xxxxxxxxxxxxxxxxxxxxxxxxxxx') ->> 'project_id')::uuid, '5e000000-0000-0000-0000-00000000000a'::uuid,
   'the guest redeems the project link');
 select throws_ok($$ select pg_temp.add('stems.zip', 100) $$, '42501', null, 'a guest cannot add a delivery file');
 select pg_temp.login_as('b2222222-2222-2222-2222-222222222222');

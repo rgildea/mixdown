@@ -77,7 +77,7 @@ select is(pg_temp.current_of('5a000000-0000-0000-0000-00000000000a'), 1,
   'a member of another workspace cannot change it');
 
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
-select is(public.redeem_share_link('tok-curr-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx'), '5a000000-0000-0000-0000-00000000000a'::uuid,
+select is((public.redeem_share_link('tok-curr-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx') ->> 'project_id')::uuid, '5a000000-0000-0000-0000-00000000000a'::uuid,
   'the client redeems the share link');
 select is((select current_version_id from public.tracks where id = '5a000000-0000-0000-0000-00000000000a'),
   '0a000000-0000-0000-0000-000000000001'::uuid, 'the client can read which version is current');

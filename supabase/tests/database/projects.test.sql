@@ -126,7 +126,7 @@ select is((select client_name from public.project_studio_notes where project_id 
 -- ---------- Carol (guest of project aa, #20) ----------
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select is((select count(*)::int from public.projects), 0, 'before redeeming, a client sees no project');
-select is(public.redeem_share_link('tok-projects-a1-xxxxxxxxxxxxxxxxxxxxxx'), 'aa000000-0000-0000-0000-0000000000aa'::uuid, 'the client redeems the project link');
+select is((public.redeem_share_link('tok-projects-a1-xxxxxxxxxxxxxxxxxxxxxx') ->> 'project_id')::uuid, 'aa000000-0000-0000-0000-0000000000aa'::uuid, 'the client redeems the project link');
 select is((select array_agg(title) from public.projects), array['Night drive (EP)'], 'a project guest reads their project and no other');
 select is((select count(*)::int from public.project_studio_notes), 0, 'a project guest reads no studio notes');
 select is((select count(*)::int from public.tracks where project_id = 'aa000000-0000-0000-0000-0000000000aa'), 2,

@@ -141,7 +141,7 @@ select is((select count(*)::int from public.versions where peaks is not null), 0
 
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select is((select count(*)::int from public.versions), 0, 'a client without a grant cannot read the peaks');
-select is(public.redeem_share_link('tok-wave-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx'), '5a000000-0000-0000-0000-00000000000a'::uuid,
+select is((public.redeem_share_link('tok-wave-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx') ->> 'project_id')::uuid, '5a000000-0000-0000-0000-00000000000a'::uuid,
   'the client redeems the share link');
 select is((select peaks from public.versions where version_number = 1), array[0, 0.5, 1]::real[],
   'a client with a grant reads the peaks');
