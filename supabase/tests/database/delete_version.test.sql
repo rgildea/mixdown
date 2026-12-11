@@ -64,7 +64,7 @@ insert into public.review_actions (submission_id, track_id, version_id, action, 
 
 -- ---------- Nobody but a member can ----------
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
-select is(public.redeem_share_link('tok-delver-xxxxxxxxxxxxxxxxxxxxxxxxxxx'), '5a000000-0000-0000-0000-00000000000a'::uuid,
+select is((public.redeem_share_link('tok-delver-xxxxxxxxxxxxxxxxxxxxxxxxxxx') ->> 'project_id')::uuid, '5a000000-0000-0000-0000-00000000000a'::uuid,
   'the guest redeems the project link');
 select is((select count(*)::int from public.versions where track_id = '5a000000-0000-0000-0000-0000000000a1'), 5,
   'the guest can read the versions');

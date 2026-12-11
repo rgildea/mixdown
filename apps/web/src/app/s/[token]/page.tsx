@@ -24,8 +24,8 @@ function Shell({ children }: { children: React.ReactNode }) {
  * with that date) or gone (unknown or revoked, alike), and a live link's studio name (null when the studio has none).
  * Both functions are open to anon: the token is the secret. Neither has side effects.
  */
-type Landing = { state: "live" } | { state: "closed"; closesAt: string } | { state: "gone" };
-async function linkLanding(token: string): Promise<{ landing: Landing; studio: string | null }> {
+type Landing = { state: "live" } | { state: "password" } | { state: "closed"; closesAt: string } | { state: "gone" };
+async function linkLanding(token: string, signedIn: boolean): Promise<{ landing: Landing; studio: string | null }> {
   const supabase = await createClient();
   const [link, studio] = await Promise.all([
     supabase.rpc("share_link_state", { link_token: token }).maybeSingle(),
@@ -40,7 +40,16 @@ async function linkLanding(token: string): Promise<{ landing: Landing; studio: s
       ? { state: "gone" }
       : link.data.state === "closed" && link.data.expires_at
         ? { state: "closed", closesAt: link.data.expires_at }
-        : { state: "live" };
+        : link.data.state === "password"
+          ? { state: "password" }
+          : { state: "live" };
+  // A password link (#428, ADR 0028 point 11): a visitor whose own grant on it is live (they typed the current one in
+  // this browser) gets Listen with no field. Anyone else, a cookie-less preview included, sees the field.
+  if (landing.state === "password" && signedIn) {
+    const { data: granted, error } = await supabase.rpc("share_link_granted_project", { link_token: token });
+    if (error) console.error("share_link_granted_project:", error.code, error.message);
+    if (granted) return { landing: { state: "live" }, studio: studio.data ?? null };
+  }
   return { landing, studio: studio.data ?? null };
 }
 
@@ -163,7 +172,7 @@ export default async function SharePage({ params }: PageProps<"/s/[token]">) {
       );
     }
 
-    const { landing, studio } = await linkLanding(token);
+    const { landing, studio } = await linkLanding(token, true);
     if (landing.state === "closed") return <ClosedLink closesAt={landing.closesAt} />;
     if (landing.state === "gone") return <InactiveLink />;
     const released = await ReleasedLanding({ token, studio });
@@ -172,16 +181,17 @@ export default async function SharePage({ params }: PageProps<"/s/[token]">) {
       <Shell>
         <SharedHeading studio={studio} />
         <p className="text-muted">
+          {landing.state === "password" && "They added a password. Type the one they gave you. "}
           Signed in as <span className="font-medium text-foreground">{user.email ?? "your account"}</span>. The mixes will be added to
           this account.
         </p>
-        <OpenButton token={token} />
+        <OpenButton token={token} password={landing.state === "password"} studio={studio} />
         <TermsNote action="listening" />
       </Shell>
     );
   }
 
-  const { landing, studio } = await linkLanding(token);
+  const { landing, studio } = await linkLanding(token, Boolean(user));
   if (landing.state === "closed") return <ClosedLink closesAt={landing.closesAt} />;
   if (landing.state === "gone") return <InactiveLink />;
   // A returning client (an anonymous session with a grant) hears the files are out (#583); nobody else does.
@@ -190,8 +200,10 @@ export default async function SharePage({ params }: PageProps<"/s/[token]">) {
   return (
     <Shell>
       <SharedHeading studio={studio} />
-      <p className="text-muted">No account needed. Listen in your browser.</p>
-      <OpenButton token={token} />
+      <p className="text-muted">
+        {landing.state === "password" ? "They added a password. Type the one they gave you." : "No account needed. Listen in your browser."}
+      </p>
+      <OpenButton token={token} password={landing.state === "password"} studio={studio} />
       <TermsNote action="listening" />
     </Shell>
   );

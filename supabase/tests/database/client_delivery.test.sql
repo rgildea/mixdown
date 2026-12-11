@@ -70,7 +70,7 @@ insert into public.review_actions (submission_id, track_id, version_id, action, 
 
 -- ---------- Before release ----------
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
-select is(public.redeem_share_link('tok-client-delivery-xxxxxxxxxxxxxxxxxx'), '5e000000-0000-0000-0000-00000000000a'::uuid,
+select is((public.redeem_share_link('tok-client-delivery-xxxxxxxxxxxxxxxxxx') ->> 'project_id')::uuid, '5e000000-0000-0000-0000-00000000000a'::uuid,
   'the guest redeems the project link');
 select is_empty($$ select * from public.client_delivery('5e000000-0000-0000-0000-00000000000a') $$,
   'before release a guest sees no delivery');

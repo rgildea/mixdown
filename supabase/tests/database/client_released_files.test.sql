@@ -47,7 +47,7 @@ values ('78300000-0000-0000-0000-0000000000a1', '58300000-0000-0000-0000-0000000
 select is(pg_temp.granted(), null, 'the studio member gets nothing (their own link has its own landing)');
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select is(pg_temp.granted(), null, 'a guest before redeeming gets nothing');
-select is(public.redeem_share_link('tok-client-released-xxxxxxxxxxxxxxxxxx'), '58300000-0000-0000-0000-00000000000a'::uuid,
+select is((public.redeem_share_link('tok-client-released-xxxxxxxxxxxxxxxxxx') ->> 'project_id')::uuid, '58300000-0000-0000-0000-00000000000a'::uuid,
   'Carol redeems the link');
 select is(pg_temp.granted(), '58300000-0000-0000-0000-00000000000a'::uuid, 'a guest with a grant gets the project');
 select pg_temp.login_as('d4444444-4444-4444-4444-444444444444');

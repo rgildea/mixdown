@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentWorkspace } from "@/lib/workspace";
-import { checkClientMessage, checkClosingDate, CLOSING_DATE_PAST } from "@/lib/link-rules";
+import { checkClientMessage, checkClosingDate, checkLinkPassword, CLOSING_DATE_PAST } from "@/lib/link-rules";
 import { isUuid } from "@/lib/comment-rules";
 import { accessRefusal, checkAccess } from "@/lib/access-rules";
 
@@ -150,6 +150,30 @@ export async function setLinkClosingDate(projectId: string, linkId: unknown, clo
     return { ok: false, error: "Couldn't save the date. Try again." };
   }
   if (data.length === 0) return { ok: false, error: "This link was revoked. Reload the page." };
+  revalidatePath(`/projects/${own.projectId}`);
+  return { ok: true };
+}
+
+/**
+ * Sets, changes or removes (empty) the link's password (#428, ADR 0028 points 9 and 13). set_link_password checks
+ * membership, the link and the rules again, and keeps only a bcrypt hash. The password is passed on and dropped: never
+ * logged, never in a URL.
+ */
+export async function setLinkPassword(projectId: string, linkId: unknown, password: unknown): Promise<Result> {
+  if (typeof linkId !== "string" || !isUuid(linkId)) return { ok: false, error: "Invalid request." };
+  const checked = checkLinkPassword(password);
+  if (!checked.ok) return checked;
+  const own = await ownProject(projectId);
+  if (!own) return { ok: false, error: "Project not found." };
+
+  const { error } = await own.supabase.rpc("set_link_password", { p_link_id: linkId, p_password: checked.value ?? "" });
+  if (error) {
+    // The message names the rule, never the password.
+    if (error.code === "22023") return { ok: false, error: "This link was revoked, or the password isn't allowed. Reload the page." };
+    if (error.code === "42501") return { ok: false, error: "Link not found. Reload the page." };
+    console.error("setLinkPassword:", error.code);
+    return { ok: false, error: "Couldn't save the password. Try again." };
+  }
   revalidatePath(`/projects/${own.projectId}`);
   return { ok: true };
 }

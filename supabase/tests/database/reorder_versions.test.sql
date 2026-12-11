@@ -84,7 +84,7 @@ select throws_ok($$ select public.reorder_versions('7a000000-0000-0000-0000-0000
   '42501', null, 'a track that does not exist gets the same error');
 
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
-select is(public.redeem_share_link('tok-reorderv-xxxxxxxxxxxxxxxxxxxxxxxxxx'), '7a000000-0000-0000-0000-00000000000a'::uuid,
+select is((public.redeem_share_link('tok-reorderv-xxxxxxxxxxxxxxxxxxxxxxxxxx') ->> 'project_id')::uuid, '7a000000-0000-0000-0000-00000000000a'::uuid,
   'the guest redeems the project link');
 select throws_ok($$ select public.reorder_versions('7a000000-0000-0000-0000-0000000000a1',
   array['7a000000-0000-0000-0000-0000000000b1', '7a000000-0000-0000-0000-0000000000b2', '7a000000-0000-0000-0000-0000000000b3']::uuid[]) $$,

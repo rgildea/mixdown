@@ -47,7 +47,7 @@ update public.projects set archived_at = now() where id = '5a000000-0000-0000-00
 select ok(not pg_temp.archived('5a000000-0000-0000-0000-00000000000a'), 'a member of another studio cannot archive it');
 
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
-select is(public.redeem_share_link('tok-archive-xxxxxxxxxxxxxxxxxxxxxxxxxxx'), '5a000000-0000-0000-0000-00000000000a'::uuid,
+select is((public.redeem_share_link('tok-archive-xxxxxxxxxxxxxxxxxxxxxxxxxxx') ->> 'project_id')::uuid, '5a000000-0000-0000-0000-00000000000a'::uuid,
   'the guest redeems the project link');
 update public.projects set archived_at = now() where id = '5a000000-0000-0000-0000-00000000000a';
 select ok(not pg_temp.archived('5a000000-0000-0000-0000-00000000000a'), 'a project guest cannot archive it');

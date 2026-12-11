@@ -1,17 +1,36 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import { isAuthApiError, isAuthSessionMissingError } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
-import { Button, ErrorText } from "@/components/ui";
+import { Button, ErrorText, Input } from "@/components/ui";
 import { redeemSharedVersion } from "./actions";
 
-export function OpenButton({ token, label = "Listen" }: { token: string; label?: string }) {
+/**
+ * Listen on a link's landing. With `password` (#428, mockups C1 to C3 of the #538 flow review) a Password field sits
+ * above it and goes with the same click; a wrong one, or too many on this link, says so under the field.
+ */
+export function OpenButton({
+  token,
+  label = "Listen",
+  password = false,
+  studio = null,
+}: {
+  token: string;
+  label?: string;
+  password?: boolean;
+  studio?: string | null;
+}) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [typed, setTyped] = useState("");
+  const fieldId = useId();
+  const errorId = useId();
 
+  // An empty field still goes to the server: it lets in a studio member, or a client who already typed the current
+  // password in this browser, without one (Claude review of #642). Only its refusal asks for the password.
   function open() {
     start(async () => {
       setError(null);
@@ -43,13 +62,57 @@ export function OpenButton({ token, label = "Listen" }: { token: string; label?:
             return;
           }
         }
-        const r = await redeemSharedVersion(token);
-        if ("error" in r) setError(r.error);
-        else router.push(`/review/${r.projectId}`);
+        const r = await redeemSharedVersion(token, password ? typed : undefined);
+        if ("projectId" in r) router.push(`/review/${r.projectId}`);
+        else if ("error" in r) setError(r.error);
+        else if (r.refused === "wait")
+          setError(`Too many wrong passwords on this link. Try again in ${r.minutes} minute${r.minutes === 1 ? "" : "s"}.`);
+        else if (!typed) setError("Type the password.");
+        else setError(`That isn't the password. Check it with ${studio ?? "the studio"}.`);
       } catch {
         setError("Couldn't reach the server. Try again.");
       }
     });
+  }
+
+  if (password) {
+    return (
+      <form
+        className="flex w-full max-w-80 flex-col gap-3 text-left"
+        onSubmit={(e) => {
+          e.preventDefault();
+          open();
+        }}
+      >
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={fieldId} className="text-sm font-medium">
+            Password
+          </label>
+          <Input
+            id={fieldId}
+            type="password"
+            value={typed}
+            autoComplete="off"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            onChange={(e) => setTyped(e.target.value)}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
+            disabled={pending}
+            className="w-full"
+          />
+          {error && (
+            <div id={errorId}>
+              <ErrorText>{error}</ErrorText>
+            </div>
+          )}
+        </div>
+        <Button type="submit" variant="primary" size="lg" disabled={pending} className="w-full">
+          {pending ? "Opening…" : label}
+        </Button>
+      </form>
+    );
   }
 
   return (
