@@ -12,6 +12,11 @@ export function localDay(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
+/** "Sun, Dec 20": a day with its weekday, no year (a review link's closing date, #608). */
+export function localWeekday(iso: string): string {
+  return new Date(iso).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+}
+
 /** "Nov 27 14:02": a day and 24-hour time in the viewer's time zone (the approval record, #235). */
 export function localDayTime(iso: string): string {
   const d = new Date(iso);
@@ -30,14 +35,21 @@ export function utcOffset(d = new Date()): string {
 const noSubscribe = () => () => {};
 
 /**
- * Renders a timestamp in the viewer's own time zone. `format`: "date" (default), "day" or "dayTime". The text is
+ * Renders a timestamp in the viewer's own time zone. `format`: "date" (default), "day", "weekday" or "dayTime". The text is
  * rendered only in the browser: the server doesn't know the viewer's time zone, and React doesn't patch a mismatched
  * text during hydration (suppressHydrationWarning only silences it), so a server-rendered time would stay in UTC (#235).
  */
-export function LocalDate({ iso, format = "date" }: { iso: string; format?: "date" | "day" | "dayTime" }) {
+export function LocalDate({ iso, format = "date" }: { iso: string; format?: "date" | "day" | "weekday" | "dayTime" }) {
   const text = useSyncExternalStore(
     noSubscribe,
-    () => (format === "day" ? localDay(iso) : format === "dayTime" ? localDayTime(iso) : localDate(iso)),
+    () =>
+      format === "day"
+        ? localDay(iso)
+        : format === "weekday"
+          ? localWeekday(iso)
+          : format === "dayTime"
+            ? localDayTime(iso)
+            : localDate(iso),
     () => null,
   );
   return <time dateTime={iso}>{text}</time>;

@@ -59,7 +59,7 @@ test("a client sees only the mark: no sign out, no email, no preview line", asyn
 
   // A project the client has no grant for: the not-available page, same header.
   await client.goto(`/review/${randomUUID()}`);
-  await expect(client.getByRole("heading", { name: "This mix isn't available" })).toBeVisible();
+  await expect(client.getByRole("heading", { name: "This page isn't available" })).toBeVisible();
   await expectClientHeader(client);
   await ctx.close();
 });

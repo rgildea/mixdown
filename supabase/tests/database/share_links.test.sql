@@ -2,6 +2,9 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(43);
+-- Fixtures backdate closing dates, which the share_links_check_closing_date guard refuses (#608; tested in
+-- link_closing_date.test.sql). Rolled back with the rest.
+alter table public.share_links disable trigger share_links_check_closing_date;
 \ir helpers/app_reserves_storage.psql
 
 -- Fixtures: engineers Alice and Bob (separate studios), anonymous client Carol.

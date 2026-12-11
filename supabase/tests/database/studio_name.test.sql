@@ -1,10 +1,13 @@
 -- The studio name clients see (#80, ADR 0004 amended). Run: npm run db:test
 -- The owner sets workspaces.name (and nothing else); clients read only the name, through project_studio_name (a member
--- or a guest with a live grant) and share_link_studio_name (an active link's token, anon too). Also share_link_active
--- (#380): whether a link is live, which the name alone can't say (a live link of an unnamed studio reads null too).
+-- or a guest with a live grant) and share_link_studio_name (an active link's token, anon too). Also share_link_state
+-- (#380, #608): whether a link is live or closed, which the name alone can't say (a live link of an unnamed studio reads null too).
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(37);
+-- Fixtures backdate closing dates, which the share_links_check_closing_date guard refuses (#608; tested in
+-- link_closing_date.test.sql). Rolled back with the rest.
+alter table public.share_links disable trigger share_links_check_closing_date;
 
 -- Fixtures: engineers Alice and Bob (separate studios); Gina, a plain member of Alice's studio; anonymous clients Carol
 -- (Alice's guest) and Dave (Bob's guest).
@@ -110,15 +113,15 @@ select pg_temp.login_as('d4444444-4444-4444-4444-444444444444');
 select is(public.share_link_studio_name('tok-alice-aaaaaaaaaaaaaaaaaaaaaaaaaaaaa'), 'Northside Studio',
   'a signed-in visitor reads it too (the landing page before redeeming)');
 
--- ---------- Is the link live (#380): anon too, no other detail ----------
+-- ---------- The link's state (#380, #608): anon too, no other detail ----------
 select pg_temp.as_anon();
-select is(public.share_link_active('tok-alice-aaaaaaaaaaaaaaaaaaaaaaaaaaaaa'), true, 'anon: an active link is live');
-select is(public.share_link_active('tok-bob-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'), true,
+select is((select state from public.share_link_state('tok-alice-aaaaaaaaaaaaaaaaaaaaaaaaaaaaa')), 'live', 'anon: an active link is live');
+select is((select state from public.share_link_state('tok-bob-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb')), 'live',
   'an unnamed studio''s active link is live (the case the studio name can''t tell apart)');
-select is(public.share_link_active('tok-nothing-nnnnnnnnnnnnnnnnnnnnnnnnnnn'), false, 'an unknown token is not live');
-select is(public.share_link_active('tok-expired-eeeeeeeeeeeeeeeeeeeeeeeeeee'), false, 'an expired link is not live');
+select is((select count(*)::int from public.share_link_state('tok-nothing-nnnnnnnnnnnnnnnnnnnnnnnnnnn')), 0, 'an unknown token has no state');
+select is((select state from public.share_link_state('tok-expired-eeeeeeeeeeeeeeeeeeeeeeeeeee')), 'closed', 'an expired link is closed');
 select pg_temp.login_as('d4444444-4444-4444-4444-444444444444');
-select is(public.share_link_active('tok-alice-aaaaaaaaaaaaaaaaaaaaaaaaaaaaa'), true, 'a signed-in visitor can ask too');
+select is((select state from public.share_link_state('tok-alice-aaaaaaaaaaaaaaaaaaaaaaaaaaaaa')), 'live', 'a signed-in visitor can ask too');
 
 -- ---------- Revoking cuts the name off too ----------
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
@@ -127,7 +130,7 @@ select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select is(public.project_studio_name('5a000000-0000-0000-0000-00000000000a'), null, 'a revoked guest reads nothing');
 select pg_temp.as_anon();
 select is(public.share_link_studio_name('tok-alice-aaaaaaaaaaaaaaaaaaaaaaaaaaaaa'), null, 'a revoked link reads nothing');
-select is(public.share_link_active('tok-alice-aaaaaaaaaaaaaaaaaaaaaaaaaaaaa'), false, 'a revoked link is not live');
+select is((select count(*)::int from public.share_link_state('tok-alice-aaaaaaaaaaaaaaaaaaaaaaaaaaaaa')), 0, 'a revoked link has no state (like an unknown one)');
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 select is(public.project_studio_name('5a000000-0000-0000-0000-00000000000a'), 'Northside Studio',
   'the studio still reads its own name after revoking');

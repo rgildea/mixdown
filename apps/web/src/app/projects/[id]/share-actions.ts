@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentWorkspace } from "@/lib/workspace";
-import { checkClientMessage } from "@/lib/link-rules";
+import { checkClientMessage, checkClosingDate, CLOSING_DATE_PAST } from "@/lib/link-rules";
 import { isUuid } from "@/lib/comment-rules";
 import { accessRefusal, checkAccess } from "@/lib/access-rules";
 
@@ -120,6 +120,36 @@ export async function setClientsCanComment(projectId: string, linkId: unknown, o
     console.error("setClientsCanComment:", error.code, error.message);
     return { ok: false, error: "Couldn't change comments. Try again." };
   }
+  revalidatePath(`/projects/${own.projectId}`);
+  return { ok: true };
+}
+
+/**
+ * Sets, moves or clears the link's closing date (#608, ADR 0028): an ISO moment (the end of the picked day in the
+ * studio's time zone, worked out in the browser) or null. A link whose date has passed is still the project's active
+ * link, so moving or clearing the date reopens it; a revoked one can't be changed (update policy). The database refuses
+ * a date that isn't in the future (22023) whatever this action lets through.
+ */
+export async function setLinkClosingDate(projectId: string, linkId: unknown, closesAt: unknown): Promise<Result> {
+  if (typeof linkId !== "string" || !isUuid(linkId)) return { ok: false, error: "Invalid request." };
+  const checked = checkClosingDate(closesAt, new Date());
+  if (!checked.ok) return checked;
+  const own = await ownProject(projectId);
+  if (!own) return { ok: false, error: "Project not found." };
+
+  const { data, error } = await own.supabase
+    .from("share_links")
+    .update({ expires_at: checked.value })
+    .eq("id", linkId)
+    .eq("project_id", own.projectId)
+    .is("revoked_at", null)
+    .select("id");
+  if (error) {
+    if (error.code === "22023") return { ok: false, error: CLOSING_DATE_PAST };
+    console.error("setLinkClosingDate:", error.code, error.message);
+    return { ok: false, error: "Couldn't save the date. Try again." };
+  }
+  if (data.length === 0) return { ok: false, error: "This link was revoked. Reload the page." };
   revalidatePath(`/projects/${own.projectId}`);
   return { ok: true };
 }
