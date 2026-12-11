@@ -2,7 +2,7 @@ import "client-only";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Button, cx, ErrorText } from "@/components/ui";
 import { changeComment, deleteComment } from "@/app/comment-actions";
-import { checkBody, formatTimecode, MAX_BODY, type CommentRow } from "@/lib/comment-rules";
+import { checkBody, formatCommentTime, MAX_BODY, type CommentRow } from "@/lib/comment-rules";
 
 type Actions = { edit: boolean; resolve: boolean; delete: boolean };
 
@@ -113,7 +113,7 @@ export function CommentItem({
           <button
             type="button"
             onClick={onSelect}
-            aria-label={`Seek to ${formatTimecode(c.at_ms)}`}
+            aria-label={`Seek to ${formatCommentTime(c.at_ms, c.end_ms)}`}
             className={cx(
               "cursor-pointer rounded-marker px-1.5 py-px font-mono text-xs font-medium leading-4 hover:ring-1 hover:ring-inset",
               resolved
@@ -121,7 +121,7 @@ export function CommentItem({
                 : "bg-accent-surface text-accent-text hover:ring-accent-line",
             )}
           >
-            {formatTimecode(c.at_ms)}
+            {formatCommentTime(c.at_ms, c.end_ms)}
           </button>
         ) : (
           <span className="rounded-marker bg-surface-raised px-1.5 py-px text-xs font-medium leading-4 text-subtle">

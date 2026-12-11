@@ -8,11 +8,13 @@ export const MAX_NAME = 80;
 
 /** The columns of a CommentRow, for every comments select (the list and the row postComment returns). */
 export const COMMENT_COLUMNS =
-  "id, at_ms, body, author_name, author_user_id, author_is_studio, created_at, edited_at, resolved_at, resolved_by_name";
+  "id, at_ms, end_ms, body, author_name, author_user_id, author_is_studio, created_at, edited_at, resolved_at, resolved_by_name";
 
 export type CommentRow = {
   id: string;
   at_ms: number | null;
+  /** Where a range comment ends (#139, ADR 0013); null for a point or whole-mix comment. Fixed once posted. */
+  end_ms: number | null;
   body: string;
   author_name: string;
   /** Set by the database, never from the name: the author is in the track's studio (ADR 0011, #69). */
@@ -41,7 +43,15 @@ export type Commenter = {
 /** What postComment and changeComment answer: the saved row, or a message to show the commenter. */
 export type CommentResult = { ok: true; comment: CommentRow } | { ok: false; error: string };
 
-export type NewComment = { trackId: string; versionId: string; atMs: number | null; body: string; authorName: string };
+export type NewComment = {
+  trackId: string;
+  versionId: string;
+  atMs: number | null;
+  /** A range's end (#139): null for a point or whole-mix comment. */
+  endMs: number | null;
+  body: string;
+  authorName: string;
+};
 
 /**
  * The name a client's comment or review goes out under (#634): one name per reviewer, set once. The name they gave
@@ -66,19 +76,24 @@ export function checkBody(body: unknown): { body: string } | { error: string } {
 /** Validates untrusted input (postComment's argument). Returns a trimmed copy, or an error message. */
 export function checkComment(input: unknown): NewComment | { error: string } {
   if (typeof input !== "object" || input === null) return { error: "Invalid comment." };
-  const { trackId, versionId, atMs, body, authorName } = input as Record<string, unknown>;
+  const { trackId, versionId, atMs, endMs: end, body, authorName } = input as Record<string, unknown>;
+  // Optional: a caller that sends no end posts a point, as before #139.
+  const endMs = end === undefined ? null : end;
   if (typeof trackId !== "string" || !UUID.test(trackId) || typeof versionId !== "string" || !UUID.test(versionId)) {
     return { error: "Invalid comment." };
   }
   if (atMs !== null && (!Number.isSafeInteger(atMs) || (atMs as number) < 0 || (atMs as number) > MAX_DURATION_MS)) {
     return { error: "Invalid timestamp." };
   }
+  if (endMs !== null && (!Number.isSafeInteger(endMs) || atMs === null || !isRange(atMs as number, endMs as number))) {
+    return { error: "Invalid range." };
+  }
   const text = checkBody(body);
   if ("error" in text) return text;
   const name = typeof authorName === "string" ? authorName.trim() : "";
   if (name.length < 1) return { error: "Add your name so the engineer knows who's commenting." };
   if (name.length > MAX_NAME) return { error: `Keep your name under ${MAX_NAME} characters.` };
-  return { trackId, versionId, atMs: atMs as number | null, body: text.body, authorName: name };
+  return { trackId, versionId, atMs: atMs as number | null, endMs: endMs as number | null, body: text.body, authorName: name };
 }
 
 /** What changeComment may do (ADR 0013). */
@@ -133,6 +148,60 @@ export function formatTimecode(ms: number): string {
   const m = Math.floor((s % 3600) / 60);
   const sec = String(s % 60).padStart(2, "0");
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+}
+
+/** A range's end is at least this long after its start (ADR 0013 Q1): timecodes show whole seconds. */
+export const MIN_RANGE_MS = 1000;
+
+/** Whether start and end make a valid range (ADR 0013): at least 1 s long, within 24 h. The database checks the same. */
+export function isRange(atMs: number, endMs: number): boolean {
+  return atMs >= 0 && endMs >= atMs + MIN_RANGE_MS && endMs <= MAX_DURATION_MS;
+}
+
+/**
+ * A time the app posts, clamped to the version's stored duration (ADR 0013 point 3): never `<audio>`'s own duration,
+ * which can run a few ms past it, so the database never refuses it. Whole ms, never below 0; no duration, no clamp.
+ */
+export function clampToDuration(ms: number, durationMs: number | null): number {
+  const t = Math.max(0, Math.floor(ms));
+  return durationMs === null ? t : Math.min(t, durationMs);
+}
+
+/** A comment's times: a start (null = the whole mix) and an end (null = a point). */
+export type CommentTimes = { atMs: number | null; endMs: number | null };
+
+/**
+ * The times a draft posts (ADR 0013 points 2 and 3): each clamped to the stored duration first, then a range under
+ * 1 s becomes a point at its start. So a drag over the last second that ends past the duration is a point.
+ */
+export function postedTimes(atMs: number | null, endMs: number | null, durationMs: number | null): CommentTimes {
+  if (atMs === null) return { atMs: null, endMs: null };
+  const at = clampToDuration(atMs, durationMs);
+  const end = endMs === null ? null : clampToDuration(endMs, durationMs);
+  return { atMs: at, endMs: end !== null && isRange(at, end) ? end : null };
+}
+
+/**
+ * A drag on the waveform to a range or a point (#139 design): either way (the earlier time is the start), clamped to
+ * the duration, and under 1 s a point at its start.
+ */
+export function rangeFromDrag(aMs: number, bMs: number, durationMs: number | null): { atMs: number; endMs: number | null } {
+  const { atMs, endMs } = postedTimes(Math.min(aMs, bMs), Math.max(aMs, bMs), durationMs);
+  return { atMs: atMs as number, endMs };
+}
+
+/**
+ * Whether "+ End at {playhead}" can take the playhead as a draft's end (#139 design): only on a point draft, on a
+ * version with a stored duration, and with the playhead (clamped to it) at least 1 s past the start.
+ */
+export function canEndAt(atMs: number | null, playheadMs: number, durationMs: number | null): boolean {
+  if (atMs === null || durationMs === null) return false;
+  return isRange(atMs, clampToDuration(playheadMs, durationMs));
+}
+
+/** A comment's time as the screens and emails show it: `0:42–0:58` for a range, `0:42` for a point. */
+export function formatCommentTime(atMs: number, endMs: number | null): string {
+  return endMs === null ? formatTimecode(atMs) : `${formatTimecode(atMs)}–${formatTimecode(endMs)}`;
 }
 
 /** Timeline order: whole-mix comments first, then by time, then oldest first. */

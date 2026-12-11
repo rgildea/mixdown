@@ -2,7 +2,7 @@ import "client-only";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type WaveSurfer from "wavesurfer.js";
 import { cx } from "@/components/ui";
-import { formatTimecode } from "@/lib/comment-rules";
+import { formatCommentTime, formatTimecode, rangeFromDrag } from "@/lib/comment-rules";
 import { barHeights } from "@/lib/loudness-rules";
 import { seekTo, skip, togglePlay, TimeReadout, useMediaTime } from "@/components/transport";
 import { onThemeChange } from "@/components/theme-events";
@@ -11,7 +11,14 @@ import { onThemeChange } from "@/components/theme-events";
 export type PlayerProblem = { headline: string; detail: string; action?: ReactNode };
 
 /** A saved comment's pin. Resolved ones (#115) are grey (`marker-resolved`). */
-export type Marker = { id: string; atMs: number; label: string; resolved?: boolean };
+export type Marker = {
+  id: string;
+  atMs: number;
+  /** A range comment's end (#139): a thin bar on the rail from the pin to here. */
+  endMs?: number | null;
+  label: string;
+  resolved?: boolean;
+};
 
 type Props = {
   /** Where the audio element goes: the deck's slot (#159), holding the server-rendered `<audio>` (no controls of its own). */
@@ -29,7 +36,14 @@ type Props = {
   markers?: Marker[];
   /** The draft comment's timestamp: a hollow pin on the rail and a dashed line through the bars. */
   draftMs?: number | null;
+  /** The draft's end, for a range (#139): the stretch shades between two dashed lines. */
+  draftEndMs?: number | null;
   draftHighlighted?: boolean;
+  /**
+   * A drag on the waveform (#139 design): either way, from where it was pressed to where it was let go, raw (the
+   * caller applies the range rules). Without it a drag does nothing but seek where it ends (comments off).
+   */
+  onDragRange?: (aMs: number, bMs: number, pointerType: string) => void;
   activeMarkerId?: string | null;
   onMarkerClick?: (id: string) => void;
   /** The version can't play (#38): its message sits in the well over faded bars, and play and seek are off. */
@@ -101,8 +115,9 @@ function ProblemMessage({ problem }: { problem: PlayerProblem }) {
  * requests and the file is never downloaded or decoded up front. Our transport (#105) plays and pauses it; the well is
  * also the keyboard's and screen reader's seek slider (← → 5 s, Page Up/Down 30 s, Home/End, Space plays).
  *
- * Clicking the waveform only seeks; playback starts only from the play button. Three marks never
- * collide: comment pins sit on a rail above the well; the draft's dashed line sits under the playhead,
+ * Clicking the waveform only seeks; playback starts only from the play button. A drag marks a range for a comment
+ * (#139) and never scrubs (RG 2026-12-10), so wavesurfer's own clicks are off and the well handles both. Three marks
+ * never collide: comment pins sit on a rail above the well; the draft's dashed line sits under the playhead,
  * which we draw ourselves (wavesurfer's own cursor is off) so the layering is ours.
  */
 export function WaveformPlayer({
@@ -114,7 +129,9 @@ export function WaveformPlayer({
   audio,
   markers = [],
   draftMs = null,
+  draftEndMs = null,
   draftHighlighted = false,
+  onDragRange,
   activeMarkerId = null,
   onMarkerClick,
   problem = null,
@@ -166,7 +183,8 @@ export function WaveformPlayer({
         waveColor: token(container, "--waveform-rest"),
         progressColor: token(container, failedRef.current ? "--waveform-rest" : "--waveform-played"),
         cursorWidth: 0,
-        dragToSeek: true,
+        // The well seeks on a click and marks a range on a drag itself (#139): no scrubbing.
+        interact: false,
       });
       w.on("ready", () => !destroyed && setReady(true));
       // Every frame while playing.
@@ -244,6 +262,48 @@ export function WaveformPlayer({
             e.preventDefault();
           },
         } as const);
+  // A press on the well (#139): a click seeks where it lands; a drag past a few pixels marks a range for a comment
+  // instead, shaded as it moves. `touch-pan-y` leaves vertical swipes to the page, which cancels the press.
+  const press = useRef<{ id: number; x: number; aMs: number; dragging: boolean } | null>(null);
+  const [drag, setDrag] = useState<{ aMs: number; bMs: number } | null>(null);
+  const msAt = (e: React.PointerEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * (durationMs ?? 0);
+  };
+  const pointer =
+    failed || !audio || !hasWaveform
+      ? {}
+      : {
+          onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
+            if (e.button !== 0) return;
+            press.current = { id: e.pointerId, x: e.clientX, aMs: msAt(e), dragging: false };
+            e.currentTarget.setPointerCapture?.(e.pointerId);
+          },
+          onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
+            const p = press.current;
+            if (!p || p.id !== e.pointerId || !onDragRange) return;
+            if (!p.dragging && Math.abs(e.clientX - p.x) < (e.pointerType === "touch" ? 10 : 4)) return;
+            p.dragging = true;
+            setDrag({ aMs: p.aMs, bMs: msAt(e) });
+          },
+          onPointerUp: (e: React.PointerEvent<HTMLDivElement>) => {
+            const p = press.current;
+            if (!p || p.id !== e.pointerId) return;
+            press.current = null;
+            setDrag(null);
+            if (p.dragging && onDragRange) onDragRange(p.aMs, msAt(e), e.pointerType);
+            else seekTo(audio, msAt(e) / 1000);
+          },
+          onPointerCancel: () => {
+            press.current = null;
+            setDrag(null);
+          },
+        };
+  // What the draft marks show: the drag in progress (as it will post), else the composer's draft.
+  const live = drag && durationMs !== null ? rangeFromDrag(drag.aMs, drag.bMs, durationMs) : null;
+  const shownAt = live ? live.atMs : draftMs;
+  const shownEnd = live ? live.endMs : draftMs !== null ? draftEndMs : null;
+
   // On a phone the time sits in the well's corner (mockup 105-b); on desktop it's beside Play.
   const cornerTime = (
     <TimeReadout
@@ -257,7 +317,7 @@ export function WaveformPlayer({
   );
 
   // The draft's timecode sits beside its pin, flipped to the left near the end so it stays in view.
-  const draftFlip = hasWaveform && draftMs !== null && draftMs / durationMs > 0.85;
+  const draftFlip = hasWaveform && shownAt !== null && (shownEnd ?? shownAt) / durationMs > 0.85;
 
   return (
     // data-player: where a press counts as the gesture that starts loudness matching's audio (#91).
@@ -267,13 +327,31 @@ export function WaveformPlayer({
         <div className="flex flex-col gap-1.5">
           {/* The comment rail. Pins are mouse shortcuts; the comment list below has the same actions for keyboards. */}
           <div className="relative h-3.5" data-testid="comment-rail">
+            {/* A range's thin bar from its pin to its end (#139 R3), under the pins; the bars never shade the music. */}
+            {markers.map(
+              (m) =>
+                m.endMs != null && (
+                  <div
+                    key={`${m.id}-range`}
+                    aria-hidden="true"
+                    data-testid="comment-range"
+                    data-at-ms={m.atMs}
+                    data-end-ms={m.endMs}
+                    className={cx(
+                      "pointer-events-none absolute top-1.5 h-0.5 rounded-full",
+                      m.id === activeMarkerId ? "bg-foreground" : m.resolved ? "bg-marker-resolved" : "bg-marker/60",
+                    )}
+                    style={{ left: pct(m.atMs, durationMs), width: `calc(${pct(m.endMs, durationMs)} - ${pct(m.atMs, durationMs)})` }}
+                  />
+                ),
+            )}
             {markers.map((m) => (
               <button
                 key={m.id}
                 type="button"
                 tabIndex={-1}
                 aria-hidden="true"
-                title={`${formatTimecode(m.atMs)} · ${m.label}`}
+                title={`${formatCommentTime(m.atMs, m.endMs ?? null)} · ${m.label}`}
                 data-testid="comment-pin"
                 data-at-ms={m.atMs}
                 data-resolved={m.resolved ? "" : undefined}
@@ -287,10 +365,11 @@ export function WaveformPlayer({
                 <Pin active={m.id === activeMarkerId} resolved={m.resolved} />
               </button>
             ))}
-            {draftMs !== null && (
+            {shownAt !== null && (
               <div
                 data-testid="draft-pin"
-                data-at-ms={draftMs}
+                data-at-ms={shownAt}
+                data-end-ms={shownEnd ?? undefined}
                 aria-hidden="true"
                 className={cx(
                   "pointer-events-none absolute top-0 -ml-[5px] flex items-start gap-1.5 transition-transform duration-[120ms]",
@@ -298,17 +377,24 @@ export function WaveformPlayer({
                   draftHighlighted && "-translate-y-0.5",
                 )}
                 // Flipped: the pin stays on the time, the label grows to its left.
-                style={draftFlip ? { right: `calc(100% - ${pct(draftMs, durationMs)} - 5px)` } : { left: pct(draftMs, durationMs) }}
+                style={draftFlip ? { right: `calc(100% - ${pct(shownAt, durationMs)} - 5px)` } : { left: pct(shownAt, durationMs) }}
               >
                 <Pin hollow active={draftHighlighted} />
-                <span className="-mt-px font-mono text-xs font-medium leading-4 text-accent-text">{formatTimecode(draftMs)}</span>
+                <span className="-mt-px font-mono text-xs font-medium leading-4 whitespace-nowrap text-accent-text">
+                  {formatCommentTime(shownAt, shownEnd)}
+                </span>
               </div>
             )}
           </div>
 
           {/* `isolate`: the draft line and playhead layer inside the well only, so a menu above the player (the version
               picker, z-20) always covers them (#168). */}
-          <div className="relative isolate rounded-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring" data-testid="seek" {...slider}>
+          <div
+            className="relative isolate touch-pan-y rounded-control select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+            data-testid="seek"
+            {...slider}
+            {...pointer}
+          >
             {/* Decorative for assistive tech: the well around it is the seek slider. */}
             <div
               ref={waveRef}
@@ -317,11 +403,20 @@ export function WaveformPlayer({
               aria-hidden="true"
               className="box-content h-20 w-full cursor-pointer rounded-control bg-surface-sunken py-2"
             />
-            {draftMs !== null && !failed && (
+            {shownAt !== null && !failed && (
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-y-0 z-10 border-l border-dashed border-foreground"
-                style={{ left: pct(draftMs, durationMs) }}
+                style={{ left: pct(shownAt, durationMs) }}
+              />
+            )}
+            {/* A range (#139 R1): the stretch shaded in the accent, with a dashed line at its end too. */}
+            {shownAt !== null && shownEnd !== null && !failed && (
+              <div
+                aria-hidden="true"
+                data-testid="draft-range"
+                className="pointer-events-none absolute inset-y-0 z-10 border-r border-dashed border-foreground bg-marker/15"
+                style={{ left: pct(shownAt, durationMs), width: `calc(${pct(shownEnd, durationMs)} - ${pct(shownAt, durationMs)})` }}
               />
             )}
             {/* Over the draft line but only across the bars (inset-y-2): on the same time, the dashes still show
