@@ -3,12 +3,14 @@ import { expect, test } from "@playwright/test";
 import {
   checkClientMessage,
   checkClosingDate,
+  checkLinkPassword,
   CLIENT_MESSAGE_MAX,
   CLOSING_DATE_PAST,
   closingMoment,
   dayValue,
   isClosed,
   lastOpenMoment,
+  minutesUntil,
 } from "../src/lib/link-rules";
 
 test("a message is trimmed at both ends and keeps its line breaks", () => {
@@ -82,4 +84,42 @@ test("the Server Action saves a future moment, clears on null, and refuses the r
   for (const bad of [undefined, 5, "", "soon", {}, "x".repeat(41)]) {
     expect(checkClosingDate(bad, now)).toEqual({ ok: false, error: "Invalid date." });
   }
+});
+
+// The link's password (#428, ADR 0028 point 9): the same rules set_link_password checks.
+test("checkLinkPassword: empty clears it; 6 to 64 characters, kept exactly as typed", () => {
+  expect(checkLinkPassword("")).toEqual({ ok: true, value: null });
+  expect(checkLinkPassword("abcdef")).toEqual({ ok: true, value: "abcdef" });
+  expect(checkLinkPassword("Paper Lanterns")).toEqual({ ok: true, value: "Paper Lanterns" });
+  expect(checkLinkPassword("x".repeat(64))).toEqual({ ok: true, value: "x".repeat(64) });
+  expect(checkLinkPassword("abcde").ok).toBe(false);
+  expect(checkLinkPassword("x".repeat(65)).ok).toBe(false);
+});
+
+test("checkLinkPassword counts characters, not UTF-16 units, and refuses over 72 bytes (bcrypt reads no further)", () => {
+  expect(checkLinkPassword("🎛🎛🎛🎛🎛🎛")).toEqual({ ok: true, value: "🎛🎛🎛🎛🎛🎛" }); // 6 characters, 24 bytes
+  expect(checkLinkPassword("🎛".repeat(18))).toEqual({ ok: true, value: "🎛".repeat(18) }); // 72 bytes
+  expect(checkLinkPassword("🎛".repeat(19)).ok).toBe(false); // 76 bytes, 19 characters
+});
+
+test("checkLinkPassword refuses whitespace at either end rather than trimming it", () => {
+  expect(checkLinkPassword(" abcdef").ok).toBe(false);
+  expect(checkLinkPassword("abcdef ").ok).toBe(false);
+  expect(checkLinkPassword("abcdef\n").ok).toBe(false);
+  expect(checkLinkPassword("abc def").ok).toBe(true);
+});
+
+test("checkLinkPassword refuses anything but a string", () => {
+  expect(checkLinkPassword(null).ok).toBe(false);
+  expect(checkLinkPassword(123456).ok).toBe(false);
+  expect(checkLinkPassword(["abcdef"]).ok).toBe(false);
+});
+
+test("minutesUntil: whole minutes up, at least 1; 15 for an unreadable time", () => {
+  const now = new Date("2026-12-11T10:00:00Z");
+  expect(minutesUntil("2026-12-11T10:12:00Z", now)).toBe(12);
+  expect(minutesUntil("2026-12-11T10:11:01Z", now)).toBe(12);
+  expect(minutesUntil("2026-12-11T10:00:10Z", now)).toBe(1);
+  expect(minutesUntil("2026-12-11T09:59:00Z", now)).toBe(1);
+  expect(minutesUntil("", now)).toBe(15);
 });

@@ -279,7 +279,9 @@ Projects (`components/storage-usage.tsx`).
 
 **Review links** (`app/s/[token]/`, ADR 0005, 0020). A link holds a random token. Opening it creates an anonymous user
 and calls `redeem_share_link`, which gives that user a `project_access` grant. Revoking the link cuts off every grant
-at once, because RLS checks the link is still live on every read.
+at once, because RLS checks the grant is still live on every read (`grant_is_live`: not revoked, not past its closing
+date, and the link's current password typed, ADR 0028). A link with a password asks for it on the landing; adding or
+changing it asks every client already in to type it again.
 
 **Preview databases and CI** (ADR 0018, `.github/workflows/`). Every PR gets its own Supabase database ("branching"),
 built from the migrations, and Vercel builds a preview of the app against it. Merging applies the migrations to
@@ -298,6 +300,7 @@ on each push.
 | Versions sound different loudness when matched | The loudness panel on the player shows the measured LUFS, the gain and the reason | `loudness-rules.ts`, `use-loudness-match.ts` |
 | Someone sees (or can't see) a project they shouldn't (or should) | RLS: the policy and helper for that table in the migrations | pgTAP tests for that table; for a client, is the link still live? |
 | A client's link says not found | The link was revoked or regenerated, or the token is wrong | `share_links` row, `redeem_share_link` |
+| A client already in is asked for a password | The studio added or changed the link's password: by design (ADR 0028 point 10) | `share_links.password_set_at` vs the grant's `project_access.password_ok_at` |
 | A sign-in email doesn't arrive | Locally Mailpit (port 55324); on production Supabase's Auth logs | Is the address invited (`private.invites`)? `supabase/templates/` |
 | A comment, review, new-version or files email doesn't arrive | `private.email_outbox` rows: `sent_at`, `attempts`, `last_error`, `next_attempt_at` | Vercel logs for `/api/email/drain`; the daily caps in `email_claim_batch` |
 | An upload is refused with "Not enough room" | `workspace_storage(workspace)` as the member: used, limit, pending deletes | `private.storage_pending` rows for the studio (an old `claimed_until` or `check_after` in the past: is the worker running?) |

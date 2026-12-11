@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Button, cx, ErrorText, Input, Switch } from "@/components/ui";
 import { answerPaid, downloadsQuestion, setDownloads, setPreview, type AccessAnswers } from "@/lib/access-rules";
-import { CLIENT_MESSAGE_MAX, closingMoment, dayValue, lastOpenMoment } from "@/lib/link-rules";
+import { CLIENT_MESSAGE_MAX, checkLinkPassword, closingMoment, dayValue, lastOpenMoment, PASSWORD_MAX } from "@/lib/link-rules";
 import { LocalDate } from "@/components/local-date";
 import { ShareIcon } from "@/components/share-icon";
 import {
@@ -14,6 +14,7 @@ import {
   saveClientMessage,
   setClientsCanComment,
   setLinkClosingDate,
+  setLinkPassword,
 } from "./share-actions";
 
 /** A client's new-version email address on this project's live link (#262). */
@@ -36,6 +37,7 @@ export function ShareButton({
   message,
   clientsCanComment,
   closesAt,
+  passwordOn,
   closed,
   filesReleased,
   versionEmails,
@@ -54,6 +56,8 @@ export function ShareButton({
   clientsCanComment: boolean;
   /** The link's closing date (#608): the moment it closes, or null for never. */
   closesAt: string | null;
+  /** The link has a password (#428): only whether, never what. */
+  passwordOn: boolean;
   /** The closing date has passed (decided on the server, as the database does). */
   closed: boolean;
   /** A delivery is out: its files close with the link (ADR 0028 point 5). */
@@ -180,6 +184,7 @@ export function ShareButton({
                 message={message}
                 clientsCanComment={clientsCanComment}
                 closesAt={closesAt}
+                passwordOn={passwordOn}
                 closed={closed}
                 filesReleased={filesReleased}
               />
@@ -296,6 +301,7 @@ function LinkSettings({
   message,
   clientsCanComment,
   closesAt,
+  passwordOn,
   closed,
   filesReleased,
 }: {
@@ -304,6 +310,7 @@ function LinkSettings({
   message: string | null;
   clientsCanComment: boolean;
   closesAt: string | null;
+  passwordOn: boolean;
   closed: boolean;
   filesReleased: boolean;
 }) {
@@ -354,6 +361,7 @@ function LinkSettings({
   return (
     <>
       <div className="-mx-5 mt-1 border-t border-line" />
+      <LinkPassword projectId={projectId} linkId={linkId} on={passwordOn} />
       <ClosingDate projectId={projectId} linkId={linkId} closesAt={closesAt} closed={closed} filesReleased={filesReleased} />
       <div className="flex flex-col gap-1">
         <label htmlFor={ids.message} className="text-sm font-medium">
@@ -417,6 +425,130 @@ function LinkSettings({
       </div>
       {commentsError && <ErrorText>{commentsError}</ErrorText>}
     </>
+  );
+}
+
+/**
+ * The link's "Password" row (#428, mockups B2/B3 of the #538 flow review, on today's dialog): None · Add, or On · Change
+ * · Remove. Add and Change open the field in place, typed in clear with Hide (the studio has to send it on), with the
+ * hint and Set password. Nothing reads it back: the database keeps a hash (ADR 0028 point 8). Each change saves on its
+ * own; adding or changing it asks every client already in to type it on their next visit (point 10).
+ */
+function LinkPassword({ projectId, linkId, on }: { projectId: string; linkId: string; on: boolean }) {
+  const ids = { label: useId(), field: useId(), hint: useId() };
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState("");
+  const [hidden, setHidden] = useState(false);
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+
+  function save(password: string) {
+    start(async () => {
+      setError(null);
+      try {
+        const r = await setLinkPassword(projectId, linkId, password);
+        if (r.ok) {
+          setEditing(false);
+          setValue("");
+        } else setError(r.error);
+      } catch {
+        setError("Couldn't reach the server. Try again.");
+      }
+    });
+  }
+
+  function edit() {
+    setError(null);
+    setValue("");
+    setHidden(false);
+    setEditing(true);
+  }
+
+  const action = (text: string, onClick: () => void, label?: string) => (
+    <Button variant="link" size="sm" disabled={pending} onClick={onClick} aria-label={label}>
+      {text}
+    </Button>
+  );
+
+  return (
+    <div className="flex flex-col gap-2" data-testid="link-password">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <p id={ids.label} className="text-sm font-medium">
+          Password
+        </p>
+        {!editing && (
+          <div className="flex items-baseline gap-3 text-sm">
+            {on ? (
+              <>
+                <span className="text-foreground" data-testid="link-password-value">
+                  On
+                </span>
+                {action("Change", edit, "Change the password")}
+                {action("Remove", () => save(""), "Remove the password")}
+              </>
+            ) : (
+              <>
+                <span className="text-subtle" data-testid="link-password-value">
+                  None
+                </span>
+                {action("Add", edit, "Add a password")}
+              </>
+            )}
+          </div>
+        )}
+      </div>
+      {editing && (
+        <form
+          className="flex flex-col gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const checked = checkLinkPassword(value);
+            if (!checked.ok) setError(checked.error);
+            else if (checked.value === null) setError("Type a password.");
+            else save(checked.value);
+          }}
+        >
+          <div className="flex items-center gap-3">
+            <Input
+              id={ids.field}
+              type={hidden ? "password" : "text"}
+              required
+              value={value}
+              maxLength={PASSWORD_MAX * 2}
+              autoComplete="off"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              onChange={(e) => setValue(e.target.value)}
+              aria-labelledby={ids.label}
+              aria-describedby={ids.hint}
+              aria-invalid={error ? true : undefined}
+              disabled={pending}
+              className="w-full min-w-0 flex-1"
+            />
+            <Button variant="link" size="sm" onClick={() => setHidden(!hidden)} aria-pressed={hidden}>
+              {hidden ? "Show" : "Hide"}
+            </Button>
+          </div>
+          <p id={ids.hint} className="text-xs text-subtle">
+            6 to 64 characters, case-sensitive. Clients type it once in each browser. Use a phrase: a common word can be
+            guessed.
+            {on
+              ? " Everyone already in types the new one on their next visit."
+              : " Clients already in type it on their next visit too."}
+          </p>
+          <div className="flex items-center gap-3">
+            <Button type="submit" disabled={pending || !value}>
+              {pending ? "Saving…" : "Set password"}
+            </Button>
+            <Button variant="link" onClick={() => setEditing(false)} disabled={pending}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      )}
+      {error && <ErrorText>{error}</ErrorText>}
+    </div>
   );
 }
 

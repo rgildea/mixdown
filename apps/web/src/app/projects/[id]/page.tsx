@@ -71,7 +71,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   // The project's active share link, if any (readable only by studio members, via RLS). #20: one link per project.
   const { data: link, error: linkError } = await supabase
     .from("share_links")
-    .select("id, token, client_message, clients_can_comment, expires_at")
+    .select("id, token, client_message, clients_can_comment, expires_at, password_set_at")
     .eq("project_id", project.id)
     .is("revoked_at", null)
     .maybeSingle();
@@ -385,6 +385,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                   clientsCanComment={link?.clients_can_comment ?? true}
                   // The closing date (#608): a passed one means the link is closed, as the database decides it.
                   closesAt={link?.expires_at ?? null}
+                  passwordOn={Boolean(link?.password_set_at)}
                   closed={isClosed(link?.expires_at ?? null, new Date())}
                   filesReleased={delivery !== null}
                   versionEmails={versionEmails}

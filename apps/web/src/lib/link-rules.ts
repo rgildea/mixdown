@@ -67,3 +67,37 @@ export function checkClosingDate(input: unknown, now: Date): { ok: true; value: 
 }
 
 export const CLOSING_DATE_PAST = "Pick today or a later day.";
+
+// The link's password (#428, ADR 0028 points 9 and 12). The database checks the same rules in set_link_password and
+// keeps only a bcrypt hash; these word the refusals for the Share dialog and its Server Action.
+
+export const PASSWORD_MIN = 6;
+export const PASSWORD_MAX = 64;
+/** bcrypt reads no further than 72 bytes, so a longer password would match on its first 72 alone. */
+export const PASSWORD_MAX_BYTES = 72;
+
+/**
+ * The password a Server Action may save, exactly as typed (case-sensitive, never trimmed: a space at either end is
+ * refused rather than silently dropped, or the studio would send the client a password that doesn't match). Empty
+ * clears it (null). Untrusted input: anything but a string is refused.
+ */
+export function checkLinkPassword(input: unknown): { ok: true; value: string | null } | { ok: false; error: string } {
+  if (typeof input !== "string") return { ok: false, error: "Invalid password." };
+  if (input === "") return { ok: true, value: null };
+  const length = [...input].length;
+  if (length < PASSWORD_MIN || length > PASSWORD_MAX) {
+    return { ok: false, error: `Use ${PASSWORD_MIN} to ${PASSWORD_MAX} characters.` };
+  }
+  if (new TextEncoder().encode(input).length > PASSWORD_MAX_BYTES) {
+    return { ok: false, error: "That's too long once encoded. Use fewer symbols or emoji." };
+  }
+  if (/^\s|\s$/.test(input)) return { ok: false, error: "Remove the space at the start or end." };
+  return { ok: true, value: input };
+}
+
+/** "Try again in 12 minutes": whole minutes until `retryAfter`, at least 1. */
+export function minutesUntil(retryAfter: string, now: Date): number {
+  const ms = new Date(retryAfter).getTime() - now.getTime();
+  if (Number.isNaN(ms)) return 15;
+  return Math.max(1, Math.ceil(ms / 60_000));
+}
