@@ -2,7 +2,7 @@
 // in apps/web/unit/ cover them. Every client-written value (comment text, author name, track title, studio name) is
 // HTML-escaped, and the only link is built from the track id. No audio or share links (#116).
 
-import { formatTimecode } from "./comment-rules";
+import { formatCommentTime } from "./comment-rules";
 import { trackNumber } from "./project-rules";
 import { arrivedPhrase } from "./review-rules";
 import { senderName } from "./version-email-rules";
@@ -13,6 +13,8 @@ export const MAX_EMAIL_BODY = 500;
 export type EmailComment = {
   version_number: number;
   at_ms: number | null;
+  /** A range's end (#139); missing from rows queued before it. */
+  end_ms?: number | null;
   body: string;
   author_name: string;
   created_at: string;
@@ -118,13 +120,15 @@ export function emailOrder(a: EmailComment, b: EmailComment): number {
   return a.created_at.localeCompare(b.created_at);
 }
 
-const where = (c: EmailComment) => (c.at_ms === null ? "Whole mix" : formatTimecode(c.at_ms));
+/** A comment's time: `0:42`, or `0:42–0:58` for a range (#139). */
+const time = (atMs: number, c: EmailComment) => formatCommentTime(atMs, c.end_ms ?? null);
+const where = (c: EmailComment) => (c.at_ms === null ? "Whole mix" : time(c.at_ms, c));
 
 /** The subject line: "{track}: N new comments from {names}", or for one, "{track}: {name} commented at 0:42". */
 export function emailSubject(track: string, comments: EmailComment[]): string {
   if (comments.length === 1) {
     const c = comments[0];
-    return `${track}: ${c.author_name} commented ${c.at_ms === null ? "on the whole mix" : `at ${formatTimecode(c.at_ms)}`}`;
+    return `${track}: ${c.author_name} commented ${c.at_ms === null ? "on the whole mix" : `at ${time(c.at_ms, c)}`}`;
   }
   return `${track}: ${comments.length} new comments from ${joinNames(comments.map((c) => c.author_name))}`;
 }
@@ -184,7 +188,7 @@ export function renderClientCommentEmail(group: Pick<EmailGroup, "track_title" |
 <span class="subtle" style="font-family:ui-monospace,Menlo,monospace;color:${L.subtle}">v${c.version_number}</span>&nbsp;
 ${c.at_ms === null
   ? `<span class="whole" style="background:#ede9e2;color:${L.subtle};padding:1px 6px;border-radius:2px;font-weight:500">Whole mix</span>`
-  : `<span class="tc" style="background:${L.accentSurface};color:${L.accentText};padding:1px 6px;border-radius:2px;font-family:ui-monospace,Menlo,monospace;font-weight:500">${formatTimecode(c.at_ms)}</span>`}&nbsp;
+  : `<span class="tc" style="background:${L.accentSurface};color:${L.accentText};padding:1px 6px;border-radius:2px;font-family:ui-monospace,Menlo,monospace;font-weight:500">${time(c.at_ms, c)}</span>`}&nbsp;
 <span class="fg" style="color:${L.fg};font-weight:500;font-size:14px">${e(c.author_name)}</span></div>
 <div class="fg" style="color:${L.fg};font-size:15px;line-height:22px;white-space:pre-wrap">${e(cutBody(c.body))}</div></td></tr>`,
     )

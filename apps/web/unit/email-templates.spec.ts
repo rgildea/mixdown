@@ -67,6 +67,15 @@ test("emailSubject: one comment names the author and time; several give the coun
   expect(emailSubject("Slow dissolve", [c({ author_name: "K.L." }), c()])).toBe("Slow dissolve: 2 new comments from K.L. and J.M.");
 });
 
+test("a range comment shows 0:42–0:58 in the subject, the text part and the HTML chip (#139)", () => {
+  const range = c({ end_ms: 58_000 });
+  expect(emailSubject("Slow dissolve", [range])).toBe("Slow dissolve: J.M. commented at 0:42–0:58");
+  const mail = renderClientCommentEmail({ track_title: "Slow dissolve", studio: "R.G. Studio", comments: [range, c({ end_ms: null })] }, URL);
+  expect(mail.text).toContain("v4 · 0:42–0:58 · J.M.");
+  expect(mail.text).toContain("v4 · 0:42 · J.M.");
+  expect(mail.html).toContain(">0:42–0:58</span>");
+});
+
 test("the email escapes client-written text everywhere and links only to the track page", () => {
   const evil = `<img src=x onerror=alert(1)> "quoted" & more`;
   const mail = renderClientCommentEmail(

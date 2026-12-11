@@ -4,7 +4,13 @@ import {
   byTimeline,
   checkBody,
   reviewerName,
+  canEndAt,
   checkComment,
+  clampToDuration,
+  formatCommentTime,
+  MIN_RANGE_MS,
+  postedTimes,
+  rangeFromDrag,
   checkCommentChange,
   commentActions,
   commentGroups,
@@ -21,7 +27,7 @@ import { MAX_DURATION_MS } from "../src/lib/waveform-rules";
 
 const TRACK = "0b9a4c1e-2f3d-4e5a-8b6c-7d8e9f0a1b2c";
 const VERSION = "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
-const ok = { trackId: TRACK, versionId: VERSION, atMs: 83_000, body: "Vocal is buried here", authorName: "R.G." };
+const ok = { trackId: TRACK, versionId: VERSION, atMs: 83_000, endMs: null, body: "Vocal is buried here", authorName: "R.G." };
 
 test("a valid comment comes back trimmed", () => {
   expect(checkComment({ ...ok, body: "  Vocal is buried here \n", authorName: " R.G. " })).toEqual(ok);
@@ -37,6 +43,79 @@ test("timestamps must be whole milliseconds within the mix-length limit", () => 
   for (const atMs of [-1, 1.5, MAX_DURATION_MS + 1, NaN, "83000", undefined]) {
     expect(checkComment({ ...ok, atMs }), String(atMs)).toEqual({ error: "Invalid timestamp." });
   }
+});
+
+// ---------- Range comments (#139, ADR 0013) ----------
+
+test("a range is a start and an end at least 1 s later; no end is a point, as before #139", () => {
+  expect(checkComment({ ...ok, endMs: 84_000 })).toEqual({ ...ok, endMs: 84_000 });
+  expect(checkComment({ ...ok, endMs: MAX_DURATION_MS })).toEqual({ ...ok, endMs: MAX_DURATION_MS });
+  const noEnd: Record<string, unknown> = { ...ok };
+  delete noEnd.endMs;
+  expect(checkComment(noEnd)).toEqual(ok);
+});
+
+test("bad ranges are refused: too short, zero-length, backwards, no start, past 24 h, not whole ms", () => {
+  for (const endMs of [83_999, 83_000, 82_000, MAX_DURATION_MS + 1, 84_000.5, NaN, "84000"]) {
+    expect(checkComment({ ...ok, endMs }), String(endMs)).toEqual({ error: "Invalid range." });
+  }
+  expect(checkComment({ ...ok, atMs: null, endMs: 84_000 })).toEqual({ error: "Invalid range." });
+});
+
+test("clampToDuration: every posted time stays inside the stored duration, whole ms, never below 0", () => {
+  expect(clampToDuration(59_999, 60_000)).toBe(59_999);
+  expect(clampToDuration(60_000, 60_000)).toBe(60_000);
+  expect(clampToDuration(60_001, 60_000)).toBe(60_000);
+  expect(clampToDuration(1234.9, 60_000)).toBe(1234);
+  expect(clampToDuration(-5, 60_000)).toBe(0);
+  expect(clampToDuration(90_000_000, null)).toBe(90_000_000);
+});
+
+test("postedTimes: a point and a whole-mix comment", () => {
+  expect(postedTimes(null, null, 60_000)).toEqual({ atMs: null, endMs: null });
+  expect(postedTimes(null, 5_000, 60_000)).toEqual({ atMs: null, endMs: null });
+  expect(postedTimes(42_000, null, 60_000)).toEqual({ atMs: 42_000, endMs: null });
+  // The last frame: <audio> can run a few ms past the stored duration.
+  expect(postedTimes(60_013, null, 60_000)).toEqual({ atMs: 60_000, endMs: null });
+  expect(postedTimes(60_013, null, null)).toEqual({ atMs: 60_013, endMs: null });
+});
+
+test("postedTimes: clamp first, then the 1 s minimum", () => {
+  expect(postedTimes(42_000, 58_000, 60_000)).toEqual({ atMs: 42_000, endMs: 58_000 });
+  expect(postedTimes(42_000, 42_000 + MIN_RANGE_MS, 60_000)).toEqual({ atMs: 42_000, endMs: 43_000 });
+  expect(postedTimes(42_000, 42_999, 60_000)).toEqual({ atMs: 42_000, endMs: null });
+  expect(postedTimes(42_000, 42_000, 60_000)).toEqual({ atMs: 42_000, endMs: null });
+  expect(postedTimes(50_000, 70_000, 60_000)).toEqual({ atMs: 50_000, endMs: 60_000 });
+  // Over the last second, ending past the duration: 0.98 s once clamped, so a point.
+  expect(postedTimes(59_020, 60_500, 60_000)).toEqual({ atMs: 59_020, endMs: null });
+  expect(postedTimes(59_000, 60_500, 60_000)).toEqual({ atMs: 59_000, endMs: 60_000 });
+  expect(postedTimes(42_000, 100_000, null)).toEqual({ atMs: 42_000, endMs: 100_000 });
+});
+
+test("rangeFromDrag: either way, the earlier time is the start; under 1 s is a point at the start", () => {
+  expect(rangeFromDrag(42_000, 58_000, 60_000)).toEqual({ atMs: 42_000, endMs: 58_000 });
+  expect(rangeFromDrag(58_000, 42_000, 60_000)).toEqual({ atMs: 42_000, endMs: 58_000 });
+  expect(rangeFromDrag(42_500, 42_000, 60_000)).toEqual({ atMs: 42_000, endMs: null });
+  expect(rangeFromDrag(59_500, 61_000, 60_000)).toEqual({ atMs: 59_500, endMs: null });
+  expect(rangeFromDrag(-200, 3_000, 60_000)).toEqual({ atMs: 0, endMs: 3_000 });
+});
+
+test("canEndAt: a start, a stored duration and the playhead at least 1 s past the start", () => {
+  expect(canEndAt(42_000, 58_000, 60_000)).toBe(true);
+  expect(canEndAt(42_000, 43_000, 60_000)).toBe(true);
+  expect(canEndAt(42_000, 42_999, 60_000)).toBe(false);
+  expect(canEndAt(42_000, 30_000, 60_000)).toBe(false);
+  expect(canEndAt(null, 58_000, 60_000)).toBe(false);
+  expect(canEndAt(42_000, 58_000, null)).toBe(false);
+  // Clamped to the end of the mix: still a range if that leaves 1 s.
+  expect(canEndAt(58_000, 60_400, 60_000)).toBe(true);
+  expect(canEndAt(59_500, 60_400, 60_000)).toBe(false);
+});
+
+test("formatCommentTime: 0:42–0:58 for a range, 0:42 for a point", () => {
+  expect(formatCommentTime(42_000, 58_000)).toBe("0:42–0:58");
+  expect(formatCommentTime(42_000, null)).toBe("0:42");
+  expect(formatCommentTime(3_599_000, 3_661_000)).toBe("59:59–1:01:01");
 });
 
 test("track and version ids must be UUIDs", () => {
@@ -78,6 +157,7 @@ test("formatTimecode floors, so a comment shows the second it was made in", () =
 const row = (id: string, at_ms: number | null, created_at: string): CommentRow => ({
   id,
   at_ms,
+  end_ms: null,
   body: "",
   author_name: "",
   author_is_studio: false,
@@ -207,6 +287,7 @@ test("commentActions: no session (null id) never matches an orphaned comment's n
 const vrow = (id: string, at_ms: number | null, resolved = false): CommentRow => ({
   id,
   at_ms,
+  end_ms: null,
   body: id,
   author_name: "J.M.",
   author_is_studio: false,

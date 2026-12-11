@@ -7,14 +7,14 @@ export type Database = {
           Tables: {
             "comments": {
                   Row: {
-                    "at_ms": number | null,"author_is_studio": boolean,"author_name": string,"author_user_id": string | null,"body": string,"created_at": string,"edited_at": string | null,"id": string,"resolved_at": string | null,"resolved_by": string | null,"resolved_by_name": string | null,"track_id": string,"version_id": string
+                    "at_ms": number | null,"author_is_studio": boolean,"author_name": string,"author_user_id": string | null,"body": string,"created_at": string,"edited_at": string | null,"end_ms": number | null,"id": string,"resolved_at": string | null,"resolved_by": string | null,"resolved_by_name": string | null,"track_id": string,"version_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "at_ms"?: number | null,"author_is_studio"?: boolean,"author_name": string,"author_user_id"?: string | null,"body": string,"created_at"?: string,"edited_at"?: string | null,"id"?: string,"resolved_at"?: string | null,"resolved_by"?: string | null,"resolved_by_name"?: string | null,"track_id": string,"version_id": string
+                    "at_ms"?: number | null,"author_is_studio"?: boolean,"author_name": string,"author_user_id"?: string | null,"body": string,"created_at"?: string,"edited_at"?: string | null,"end_ms"?: number | null,"id"?: string,"resolved_at"?: string | null,"resolved_by"?: string | null,"resolved_by_name"?: string | null,"track_id": string,"version_id": string
                   }
                   Update: {
-                    "at_ms"?: number | null,"author_is_studio"?: boolean,"author_name"?: string,"author_user_id"?: string | null,"body"?: string,"created_at"?: string,"edited_at"?: string | null,"id"?: string,"resolved_at"?: string | null,"resolved_by"?: string | null,"resolved_by_name"?: string | null,"track_id"?: string,"version_id"?: string
+                    "at_ms"?: number | null,"author_is_studio"?: boolean,"author_name"?: string,"author_user_id"?: string | null,"body"?: string,"created_at"?: string,"edited_at"?: string | null,"end_ms"?: number | null,"id"?: string,"resolved_at"?: string | null,"resolved_by"?: string | null,"resolved_by_name"?: string | null,"track_id"?: string,"version_id"?: string
                   }
                   Relationships: [
                     {
@@ -478,6 +478,7 @@ isOneToOne: false
 "body": string,
 "created_at": string,
 "edited_at": string | null,
+"end_ms": number | null,
 "id": string,
 "resolved_at": string | null,
 "resolved_by": string | null,
@@ -511,6 +512,7 @@ isOneToOne: false
 "body": string,
 "created_at": string,
 "edited_at": string | null,
+"end_ms": number | null,
 "id": string,
 "resolved_at": string | null,
 "resolved_by": string | null,
@@ -585,6 +587,7 @@ isOneToOne: false
 "body": string,
 "created_at": string,
 "edited_at": string | null,
+"end_ms": number | null,
 "id": string,
 "resolved_at": string | null,
 "resolved_by": string | null,
@@ -616,6 +619,7 @@ isOneToOne: false
 "body": string,
 "created_at": string,
 "edited_at": string | null,
+"end_ms": number | null,
 "id": string,
 "resolved_at": string | null,
 "resolved_by": string | null,

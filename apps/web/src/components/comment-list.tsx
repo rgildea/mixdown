@@ -8,7 +8,7 @@ import {
   commentGroups,
   commentViewCounts,
   elsewhereNote,
-  formatTimecode,
+  formatCommentTime,
   openComments,
   type CommentRow,
   type CommentView,
@@ -339,7 +339,7 @@ function Resolved({
       <div className="flex items-baseline gap-2 text-sm text-subtle">
         <p className="min-w-0 truncate" role="status">
           Resolved <span className="font-mono text-xs">{versionTag}</span>
-          {c.at_ms !== null && <span className="font-mono text-xs"> {formatTimecode(c.at_ms)}</span>} {c.author_name}: {c.body}
+          {c.at_ms !== null && <span className="font-mono text-xs"> {formatCommentTime(c.at_ms, c.end_ms)}</span>} {c.author_name}: {c.body}
         </p>
         <Button variant="link" size="sm" onClick={undo} disabled={pending} className="shrink-0">
           Undo

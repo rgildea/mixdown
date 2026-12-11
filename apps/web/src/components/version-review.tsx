@@ -3,7 +3,7 @@
 import { createContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { Button, ButtonLink, Card, cx, ErrorText, Input, Popover, Switch, tagClasses, Tooltip } from "@/components/ui";
 import { WaveformPlayer } from "@/components/waveform-player";
-import { MediaSession, Transport, usePlaying, type TrackLink } from "@/components/transport";
+import { MediaSession, Transport, useMediaTime, usePlaying, type TrackLink } from "@/components/transport";
 import { usePlaybackDeck } from "@/components/use-playback-deck";
 import { VersionSwitcher } from "@/components/version-switcher";
 import { DownloadIcon } from "@/components/download-icon";
@@ -23,11 +23,17 @@ import { CommentList } from "@/components/comment-list";
 import { useReportCommentCount } from "@/components/comments-link";
 import {
   byTimeline,
+  canEndAt,
+  clampToDuration,
+  formatCommentTime,
   formatTimecode,
+  postedTimes,
+  rangeFromDrag,
   MAX_BODY,
   MAX_NAME,
   type Commenter,
   type CommentRow,
+  type CommentTimes,
 } from "@/lib/comment-rules";
 import { postComment } from "@/app/comment-actions";
 import { makeCurrent as saveCurrent } from "@/app/version-actions";
@@ -181,6 +187,10 @@ export const PlayheadContext = createContext<{ now: () => number } | null>(null)
  * - Playback never moves the draft's time; only a seek does (waveform, the transport, a comment's
  *   timecode), and a seek also re-adds a time the commenter had cleared.
  * - The pill's × clears the time: the comment is then on the whole mix.
+ * Range comments (#139, design in docs/specs/539-client-review-flow section 2):
+ * - A drag on the waveform (either way) makes the draft a range, or a point at its start under 1 s, and opens it.
+ * - "+ End at {playhead}" turns a point draft into a range ending at the playhead (touch and keyboard).
+ * - A seek leaves a range alone (it was marked on purpose); only × clears it. A point still follows seeks.
  */
 export function VersionReview({
   trackId,
@@ -223,7 +233,7 @@ export function VersionReview({
     // switch has worked: a failed one goes back to where the listener was.
     onSwitched(id) {
       const end = versions.find((v) => v.id === id)?.duration_ms;
-      if (typeof end === "number") setDraftAt((at) => (at === null ? at : Math.min(at, end)));
+      if (typeof end === "number") setHeld((h) => postedTimes(h.atMs, h.endMs, end));
     },
   });
   // The audible element: null only before hydration. Between picking a version and its audio loading, it's still the
@@ -281,12 +291,13 @@ export function VersionReview({
   const comments = showResolved ? allComments : allComments.filter((c) => c.resolved_at === null);
   const viewer = { id: commenter.id, moderator: canSetCurrent, closed: commentsOff };
   const [drafting, setDrafting] = useState(false);
-  const [heldAt, setDraftAt] = useState<number | null>(null);
+  // The draft's time: a start (null = the whole mix) and, for a range (#139), an end.
+  const [held, setHeld] = useState<CommentTimes>({ atMs: null, endMs: null });
   // A version that can't play after a switch (#38): the audible element is still the old version's, so a time taken
   // from it can be past this version's end. Clamp it, as a switch that works does (onSwitched).
   const stranded = problem !== null && loaded !== version.id;
-  const draftAt =
-    stranded && heldAt !== null && typeof version.duration_ms === "number" ? Math.min(heldAt, version.duration_ms) : heldAt;
+  const draft = stranded && typeof version.duration_ms === "number" ? postedTimes(held.atMs, held.endMs, version.duration_ms) : held;
+  const draftAt = draft.atMs;
   const [body, setBody] = useState("");
   // One name per reviewer, set once (#634): the field shows only until a name is saved (here or by Submit review, which
   // arrives as a new commenter.name after refresh()); after that it's "Posting as …" and can't change.
@@ -332,20 +343,46 @@ export function VersionReview({
     if (!audio || !deck) return;
     // Putting the position back after a URL swap isn't the listener's seek. A switched-in element (#159) is lined up
     // before it's audible, so only the audible one's seeks count.
-    const onSeeking = () => draftingRef.current && !deck.restoring && setDraftAt(Math.floor(audio.currentTime * 1000));
+    // A range stays as marked (#139): only a point follows the seek.
+    const onSeeking = () =>
+      draftingRef.current &&
+      !deck.restoring &&
+      setHeld((h) => (h.endMs !== null ? h : { atMs: Math.floor(audio.currentTime * 1000), endMs: null }));
     audio.addEventListener("seeking", onSeeking);
     return () => audio.removeEventListener("seeking", onSeeking);
   }, [audio, deck]);
 
   function startDraft() {
-    if (drafting) return;
+    if (draftingRef.current) return;
+    draftingRef.current = true;
     setDrafting(true);
-    setDraftAt(playheadMs());
+    setHeld({ atMs: playheadMs(), endMs: null });
+  }
+
+  /**
+   * A drag on the waveform (#139): the draft becomes that range (or a point at its start, under 1 s), opening the
+   * composer if it was closed. With a mouse the text box takes focus; on touch it doesn't, so the keyboard doesn't
+   * jump up over the waveform mid-gesture.
+   */
+  function dragRange(aMs: number, bMs: number, pointerType: string) {
+    draftingRef.current = true;
+    setDrafting(true);
+    setHeld(rangeFromDrag(aMs, bMs, version.duration_ms));
+    setPillHot(false);
+    if (pointerType !== "touch") textRef.current?.focus({ preventScroll: true });
+  }
+
+  /** "+ End at {playhead}" (#139 R2): the draft's end is the playhead, clamped to the end of the mix. */
+  function endAtPlayhead() {
+    const end = playheadMs();
+    setHeld((h) => (canEndAt(h.atMs, end, version.duration_ms) ? { atMs: h.atMs, endMs: clampToDuration(end, version.duration_ms) } : h));
+    textRef.current?.focus({ preventScroll: true });
   }
 
   function reset() {
+    draftingRef.current = false;
     setDrafting(false);
-    setDraftAt(null);
+    setHeld({ atMs: null, endMs: null });
     setBody("");
     setPillHot(false);
     setError(null);
@@ -432,7 +469,9 @@ export function VersionReview({
       try {
         // A Server Action that refreshes the page (ADR 0022): the new comment arrives in the server's props, and the
         // playing <audio> carries on through the re-render (#393).
-        const r = await postComment({ trackId, versionId: onVersion, atMs: draftAt, body, authorName: name });
+        // Every time clamped to the stored duration, then the 1 s rule (ADR 0013): the database refuses nothing we send.
+        const times = postedTimes(draft.atMs, draft.endMs, versions.find((v) => v.id === onVersion)?.duration_ms ?? null);
+        const r = await postComment({ trackId, versionId: onVersion, ...times, body, authorName: name });
         if (!r.ok) {
           setError(r.error);
           return;
@@ -452,7 +491,15 @@ export function VersionReview({
   const markers = comments.flatMap((c) =>
     c.at_ms === null
       ? []
-      : [{ id: c.id, atMs: c.at_ms, label: `${c.author_name}: ${c.body.slice(0, 80)}`, resolved: c.resolved_at !== null }],
+      : [
+          {
+            id: c.id,
+            atMs: c.at_ms,
+            endMs: c.end_ms,
+            label: `${c.author_name}: ${c.body.slice(0, 80)}`,
+            resolved: c.resolved_at !== null,
+          },
+        ],
   );
 
   const matchControl = matchApplies && (
@@ -654,7 +701,10 @@ export function VersionReview({
             audio={audio}
             markers={markers}
             draftMs={drafting ? draftAt : null}
+            draftEndMs={drafting ? draft.endMs : null}
             draftHighlighted={pillHot}
+            // A drag marks a range (#139): not with comments off, nor on a version with no stored duration (ADR 0013).
+            onDragRange={commentsOff || version.duration_ms === null ? undefined : dragRange}
             activeMarkerId={activeId}
             onMarkerClick={(id) => {
               const c = comments.find((x) => x.id === id);
@@ -739,13 +789,13 @@ export function VersionReview({
                       >
                         <span className="px-1.5 py-0.5">
                           <span className="sr-only">Comment at </span>
-                          {formatTimecode(draftAt)}
+                          {formatCommentTime(draftAt, draft.endMs)}
                         </span>
                         <button
                           type="button"
-                          aria-label={`Remove timestamp ${formatTimecode(draftAt)}`}
+                          aria-label={`Remove timestamp ${formatCommentTime(draftAt, draft.endMs)}`}
                           onClick={() => {
-                            setDraftAt(null);
+                            setHeld({ atMs: null, endMs: null });
                             setPillHot(false);
                             textRef.current?.focus();
                           }}
@@ -759,7 +809,13 @@ export function VersionReview({
                         On the whole mix · seek to pin it to a time
                       </span>
                     )}
+                    {draftAt !== null && draft.endMs === null && version.duration_ms !== null && (
+                      <EndAtButton audio={audio} atMs={draftAt} durationMs={version.duration_ms} onClick={endAtPlayhead} />
+                    )}
                   </div>
+                )}
+                {drafting && draftAt !== null && draft.endMs === null && version.duration_ms !== null && (
+                  <p className="text-xs text-subtle">Play to where it ends, then tap. Or post it as a point.</p>
                 )}
                 <textarea
                   ref={textRef}
@@ -987,3 +1043,37 @@ function InfoIcon() {
     </svg>
   );
 }
+
+/**
+ * "+ End at {playhead}" (#139 R2): the touch and keyboard way to make a range. Play on to where the stretch ends and
+ * press it. Its own leaf, so only it re-renders each second as the playhead moves. Greyed out while the playhead is
+ * before the start or under 1 s past it; the end is clamped to the end of the mix.
+ */
+function EndAtButton({
+  audio,
+  atMs,
+  durationMs,
+  onClick,
+}: {
+  audio: HTMLAudioElement | null;
+  atMs: number;
+  durationMs: number;
+  onClick: () => void;
+}) {
+  const { timeMs } = useMediaTime(audio, durationMs);
+  // useMediaTime counts whole seconds; the exact playhead decides at the press.
+  const now = audio ? Math.floor(audio.currentTime * 1000) : timeMs;
+  const end = clampToDuration(Math.max(now, timeMs), durationMs);
+  return (
+    <Button
+      size="sm"
+      data-testid="end-at"
+      onClick={onClick}
+      disabled={!canEndAt(atMs, end, durationMs)}
+      aria-label={`End the range at ${formatTimecode(end)}`}
+    >
+      + End at <span className="font-mono">{formatTimecode(end)}</span>
+    </Button>
+  );
+}
+

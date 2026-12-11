@@ -31,7 +31,14 @@ export async function postComment(input: unknown): Promise<CommentResult> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("comments")
-    .insert({ track_id: c.trackId, version_id: c.versionId, at_ms: c.atMs, body: c.body, author_name: authorName })
+    .insert({
+      track_id: c.trackId,
+      version_id: c.versionId,
+      at_ms: c.atMs,
+      end_ms: c.endMs,
+      body: c.body,
+      author_name: authorName,
+    })
     .select(COMMENT_COLUMNS)
     .single();
   if (error) {
@@ -47,6 +54,9 @@ export async function postComment(input: unknown): Promise<CommentResult> {
       }
       return { ok: false, error: "You can't comment on this mix any more. Ask the engineer for a new link." };
     }
+    // 23514: a time past the version's end (comments_within_version, ADR 0013); the app clamps, so only a hand-made
+    // call or a version whose duration changed gets here. checkComment caught every other check first.
+    if (error.code === "23514") return { ok: false, error: "That time is past the end of the mix." };
     console.error("postComment:", error.code, error.message);
     return { ok: false, error: "Couldn't post your comment. Try again." };
   }
