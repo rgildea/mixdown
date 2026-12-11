@@ -4,7 +4,7 @@
 -- a change locks clients out (no reads, comments or emails) until they type it, and removing it lets them back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(50);
+select plan(52);
 \ir helpers/app_reserves_storage.psql
 
 -- Fixtures: engineers Alice and Bob (separate studios), anonymous clients Carol, Dan and Erin.
@@ -167,6 +167,15 @@ update private.share_link_guesses set at = now() - interval '16 minutes';
 select pg_temp.login_as('e5555555-5555-5555-5555-555555555555');
 select is((pg_temp.redeem('paper-lanterns') ->> 'project_id')::uuid, '42800000-0000-0000-0000-00000000000a'::uuid,
   'once the guesses are 15 minutes old, the right password works');
+
+-- ---------- A read-only call (PostgREST GET /rpc) can't skip the count ----------
+-- Last: a transaction can't go back to read-write.
+select pg_temp.login_as('d4444444-4444-4444-4444-444444444444');
+select set_config('transaction_read_only', 'on', true);
+select throws_ok($$ select pg_temp.redeem('wrong-wrong') $$, '25006', 'Redeem a link with POST',
+  'a read-only call with a wrong password is refused before any check');
+select throws_ok($$ select pg_temp.redeem('paper-lanterns') $$, '25006', 'Redeem a link with POST',
+  '…and with the right one, the same way (no right-or-wrong signal)');
 
 select * from finish();
 rollback;

@@ -53,6 +53,18 @@ test("the studio adds a password; a client already in types it; the raw API can'
   expect(redeem.status).toBe(200);
   expect(await redeem.json()).toEqual({ refused: "password" });
   expect(await adminGrantCount(projectId)).toBe(grants);
+  // …and a read-only GET can't skip the guess count or tell a right password from a wrong one (Claude review, #642).
+  const viaGet = async (pw: string) => {
+    const q = new URLSearchParams({ link_token: token ?? "", link_password: pw });
+    const res = await fetch(`${auth.replace(/\/auth\/v1$/, "/rest/v1")}/rpc/redeem_share_link?${q}`, {
+      headers: { apikey: anon, Authorization: `Bearer ${access_token}` },
+    });
+    return { status: res.status, body: await res.json() };
+  };
+  const [wrongGet, rightGet] = [await viaGet("not-it-at-all"), await viaGet(PASSWORD)];
+  expect(wrongGet.body.code).toBe("25006");
+  expect(rightGet).toEqual(wrongGet);
+  expect(await adminGrantCount(projectId)).toBe(grants);
 
   // The client already in is sent from the review page to the landing's password field.
   await client.goto(reviewUrl);

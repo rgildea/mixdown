@@ -144,6 +144,11 @@ begin
   if uid is null then
     raise exception 'Sign in required' using errcode = '42501';
   end if;
+  -- A read-only call (PostgREST runs GET /rpc read-only) could never log a wrong guess, and the statement it then failed
+  -- at would tell a right password from a wrong one: refuse it before anything else, the same way for every input.
+  if current_setting('transaction_read_only') = 'on' then
+    raise exception 'Redeem a link with POST' using errcode = '25006';
+  end if;
 
   select * into link
   from public.share_links l
@@ -201,7 +206,7 @@ $$;
 revoke all on function public.redeem_share_link(text, text) from public, anon;
 grant execute on function public.redeem_share_link(text, text) to authenticated;
 comment on function public.redeem_share_link(text, text) is
-  'The only way a client grant is created (ADR 0005). For a live link: a studio member gets {project_id} and no grant; a link with a password needs it (or the caller''s grant on this link already holds the current one), else {refused: password}; after 10 wrong guesses in 15 minutes on the link every try gets {refused: wait, retry_after}, checked under a lock before any hashing; a right one inserts or moves the caller''s grant with the password it typed and returns {project_id}. Null for an unknown, revoked or closed link. Moving a grant to another link clears its new-version email (#262). ADR 0028 points 11 and 12, #428. See docs/database.md.';
+  'The only way a client grant is created (ADR 0005). For a live link: a studio member gets {project_id} and no grant; a link with a password needs it (or the caller''s grant on this link already holds the current one), else {refused: password}; after 10 wrong guesses in 15 minutes on the link every try gets {refused: wait, retry_after}, checked under a lock before any hashing; a read-only call (GET) is refused first (25006), so it can neither skip the count nor tell right from wrong; a right one inserts or moves the caller''s grant with the password it typed and returns {project_id}. Null for an unknown, revoked or closed link. Moving a grant to another link clears its new-version email (#262). ADR 0028 points 11 and 12, #428. See docs/database.md.';
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- The landing's state gains `password`: an open link with one shows the field beside Listen.
