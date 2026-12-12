@@ -29,7 +29,8 @@ button (no ADR needed).
    `reference_audio(ids)` function returns the key to sign for playback (the original, or an AIFF's FLAC copy), for
    anyone who can read the row; it never returns a download key, and no route signs one with an attachment. That is
    "no Download button and no attachment URL", not "can't be saved": a short-lived playback URL streams the original,
-   which anyone who can play it could save, as with any version today.
+   which anyone who can play it could save, as with versions on a Listen only or Open project. On a Preview
+   project clients get the reference's original though versions are preview-only (point 7).
 4. **Never a version**: references are not in `version_audio`, `release_delivery`, `client_delivery`, the zip, any
    email, `project_review_status`, the approval record or comments. Nothing to except: those read `versions`.
 5. **Storage** (ADR 0027): `reserve_storage` before signing, taken at the exact size by `add_reference_track`; a
@@ -40,7 +41,8 @@ button (no ADR needed).
    (`matchGains` over the versions only; with one version its target is its own level, played at 0 dB). Each
    reference then plays at `target − its LUFS-I`, a cut (or a boost no higher than its headroom under −1 dBTP and
    +12 dB, as #310), and the panel says when it couldn't be raised all the way. A reference without a measurement
-   plays at its real level, labelled so, while matching stays on for the versions. A reference's gain is keyed by
+   plays at its real level, labelled so, while matching stays on for the versions. When the versions themselves aren't
+   matched (one is unmeasured or silent), references play at their real level too, and the panel says why. A reference's gain is keyed by
    its id; it has no version number, so the panel lists references after the versions by name.
 7. **Clients hear the original** on every access mode, Preview included: ADR 0025's preview-until-release protects the
    studio's unreleased work, which a reference isn't. No preview job.
@@ -64,5 +66,5 @@ button (no ADR needed).
 | Date | Change | Why | PR |
 |---|---|---|---|
 | 2026-12-12 | Created (Proposed). | Spike #141. | #648 |
-| 2026-12-12 | Point 6: references are matched to the versions' target and never move it; an unmeasured one plays at real level. | Claude review on #648: counting references in `matchGains` let one unmeasured or quiet reference turn matching off or lower every version on the album. | #648 |
+| 2026-12-12 | Point 6: references are matched to the versions' target and never move it; an unmeasured one plays at real level; with unmatched versions, references play at real level too. Point 3: Preview-project difference stated. | Claude review on #648: counting references in `matchGains` let one unmeasured or quiet reference turn matching off or lower every version on the album. | #648 |
 | 2026-12-12 | Accepted: B, per project (album), per-track left for later. | RG's pick on the spike card; per track asked and answered (a nullable `track_id` later costs one column, existing rows stay project-wide). | #648 |

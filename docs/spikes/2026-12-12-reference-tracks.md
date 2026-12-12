@@ -90,13 +90,16 @@ on the project page, version emails and `release_delivery`'s "every track" rule,
 - **Loudness**: references follow the versions and never move them. The versions are matched as today (#310); each
   reference is then brought to their level: a commercial reference is simply lowered, a quiet one is raised only as
   far as its headroom allows (the panel says so). One the browser couldn't measure plays at its real level, labelled,
-  and matching stays on for the versions. (Counting references as versions, as first drafted, would let one
+  and matching stays on for the versions; when the versions themselves can't be matched, references play at real
+  level too. (Counting references as versions, as first drafted, would let one
   unmeasured or quiet reference turn matching off or lower every version on the album.) The Match loudness switch off plays everything at real level, which is the "how loud is it really" compare;
   the panel lists the reference's LUFS-I and true peak beside the versions'.
 - **Who sees them**: everyone with access to the project, including the client on the review link (the point is that
   both sides hear the same target). No Download button or attachment URL for anyone (the studio has the file), never
   in a delivery, a Download all zip, an email, the approval record or a review. Playback streams the original on a
-  short-lived URL, so anyone who can play it could save it, as with versions today.
+  short-lived URL, so anyone who can play it could save it, as with versions on a Listen
+  only or Open project; on a Preview project the client gets the reference's original though versions are
+  preview-only.
 - **Streams the original** to the client, also on a Preview project: the preview-until-release rule (ADR 0025) protects
   the studio's unreleased work, and a reference isn't that. No preview job.
 - **Storage**: counts against the studio's 20 GB like any file (ADR 0027); deleted with the project.
