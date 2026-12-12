@@ -154,10 +154,9 @@ locked. The blank lock-screen bar is ours to fill: in decoded mode nothing is an
 call `navigator.mediaSession.setPositionState()` itself (the app's `MediaSession` component already does this from the
 element's time; it would read the deck's instead).
 
-**This affects the app today.** Since the live meter (#191), every track plays through Web Audio, exactly like the
-second lock test, and the app doesn't set an audio session. A locked iPhone very likely stops the app's playback now.
-One line (`navigator.audioSession.type = "playback"` before the first `AudioContext`) should fix it; that's a bug fix
-of its own, not part of #432.
+**The app today is fine.** It already sets `navigator.audioSession.type = "playback"` before its first
+`AudioContext` (`use-loudness-match.ts`, for the iPhone's silent switch), and RG confirmed on mixdown.audio that a locked
+iPhone keeps playing with the right lock-screen title, artist and length (2026-12-12). The build reuses that context.
 
 ## Still open
 

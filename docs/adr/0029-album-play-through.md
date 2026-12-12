@@ -52,8 +52,8 @@ list) padding exactly. Decoding a whole file before the first sound would make e
 - Two downloads of the first track; mobile clients on Listen only download the small AAC preview.
 - Memory: two decoded tracks of 5 minutes are ~230 MB. To check on an older iPhone in the build.
 - iOS suspends Web Audio when the phone locks unless the page declares `navigator.audioSession.type = "playback"`;
-  with it, decoded play-through kept playing on a locked iPhone (RG, 2026-12-12). The page sets it before its first
-  `AudioContext`, and feeds the lock screen's position itself (`mediaSession.setPositionState`), since no element is
+  with it, decoded play-through kept playing on a locked iPhone (RG, 2026-12-12). The app already sets it before its first
+  `AudioContext` (`use-loudness-match.ts`), and the deck reuses that context; and feeds the lock screen's position itself (`mediaSession.setPositionState`), since no element is
   playing.
 - Tests: the probe's join measurement becomes an E2E check in Chromium (gapless) and WebKit on GitHub.
 
