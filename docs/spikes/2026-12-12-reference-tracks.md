@@ -8,7 +8,11 @@
   already switches between versions at the same spot, loudness-matched. What it lacks is a one-press A/B. Option 2
   (other songs: "make it sound like this") is the gap the feature comparison found, and it needs its own table.
   Recommendation **B**: an A/B button first (no migration), then references as their own table, per project.
-  Draft [ADR 0030](../adr/0030-reference-tracks.md) (Proposed).
+  [ADR 0030](../adr/0030-reference-tracks.md).
+- **Decided** (RG, 2026-12-12): **B, per project (album)**. Per track was weighed: the build differs by one column and
+  a filter, but an album-wide reference would have to be uploaded once per track (and counted once per track against
+  the 20 GB), and adding a nullable `track_id` later is cheap while going back is not. ADR 0030 Accepted.
+  Mockups: [docs/specs/141-reference-tracks](../specs/141-reference-tracks/README.md).
 
 ## What already works (option 1)
 
@@ -64,8 +68,8 @@ on the project page, version emails and `release_delivery`'s "every track" rule,
 
 - One **A/B** button beside the version picker flips between what's playing and what you heard just before it (a
   version or, once story 2 lands, a reference). Like a TV remote's "last channel": no setup, no saved pairs. The
-  picker still chooses what B is: pick v1, pick v4, then A/B flips v4 and v1. A key does the same (`B`, outside text
-  fields).
+  picker still chooses what B is: pick v1, pick v4, then A/B flips v4 and v1. Before any switch it goes to the version
+  below the current one; hidden when there's nothing to flip to. A key does the same (`B`, outside text fields).
 - Versions flip at the same spot, as the picker does today. Nothing is stored; it's per page visit.
 - Studio and client both get it.
 
@@ -74,12 +78,13 @@ on the project page, version emails and `release_delivery`'s "every track" rule,
 - **Per project**, not per track. On every track of the project the picker shows a **References** group under the
   versions. One table row per file; no versions of a reference. At most **5 per project**: enough for an album's aims,
   and it keeps the menu short (a cap is easy to raise, hard to lower).
-- **Added by the studio only**, from the picker's "Add reference…" (beside "Manage versions…") or the project ⋯ menu.
+- **Added by the studio only**, from the picker's "Add reference…" (beside "Manage versions…"); removed in Manage
+  versions. No rename (the tags or file name are the name).
   Client uploads wait for the upload link (#431): an anonymous guest writing to storage needs its own abuse and
   storage-cap rules.
 - **Same upload rules** as a version (WAV, AIFF with its FLAC copy, FLAC, MP3, AAC, M4A), scanned in the browser the
   same way (peaks, loudness, true peak, SHA-256), so it gets a waveform and stats. The name comes from the file's tags
-  (artist and title), else the file name; renamable.
+  (artist and title), else the file name.
 - **Its own playhead**: switching to a reference resumes it where you left it (it's another song, so the same second
   means nothing). Its waveform shows; the comment box says references take no comments.
 - **Loudness**: references join the existing rule (#310) as if they were versions. The loudest plays at 0 dB, the
@@ -115,8 +120,8 @@ takedown items go on #146.
 ## Proposed follow-up stories
 
 1. **A/B between what you heard last** (UI, no migration): the button and key above; studio and client; works with
-   versions only until story 2. Needs a mockup (the spike can draw it, as #609 did).
-2. **References on a project** (migration, ADR 0030): table, RLS, grants, storage triggers, pgTAP; studio adds,
-   renames, removes up to 5; the picker's References group; own playhead; loudness rule; client sees and plays, never
-   downloads. Needs a mockup.
+   versions only until story 2. Mockups: [§1](../specs/141-reference-tracks/README.md#1-the-ab-button-story-1-no-migration).
+2. **References on a project** (migration, ADR 0030): table, RLS, grants, storage triggers, pgTAP; studio adds and
+   removes up to 5; the picker's References group; own playhead; loudness rule; client sees and plays, never
+   downloads. Mockups: [§2, §3](../specs/141-reference-tracks/README.md#2-the-references-group-story-2).
 3. Terms line and takedown process: added to #146's checklist, not a story of its own.
