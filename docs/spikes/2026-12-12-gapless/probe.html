@@ -27,7 +27,11 @@
 <p>Listen with the screen locked (iPhone): press one, lock the phone, listen to the three joins (every 30 s).
   <br><button data-lock="ended">Lock test: two elements, ended</button>
   <button data-lock="swap">Lock test: one element, swap</button>
-  <button data-lock="buffers">Lock test: Web Audio buffers</button></p>
+  <button data-lock="buffers">Lock test: Web Audio buffers</button>
+  <br>And, narrowing it down:
+  <button data-lock="plain">Lock test: plain element, no Web Audio</button>
+  <button data-lock="buffers" data-session="playback">Lock test: buffers, "playback" audio session</button>
+  <button data-lock="buffers" data-keepalive="1">Lock test: buffers + silent element playing</button></p>
 <div id="status">Ready.</div>
 <table id="out"><thead><tr><th>method</th><th>format</th><th>silence ms</th><th>jump ×</th><th>offset smp</th><th>dip %</th><th>note</th></tr></thead><tbody></tbody></table>
 <h3>Decoded lengths</h3>
@@ -367,26 +371,70 @@ async function runAll() {
   return results;
 }
 
-async function lockTest(method) {
-  await audio();
+/** A second of silence as a WAV data URL, looped on an element to keep the page's audio session alive. */
+function silentWav() {
+  const n = SR, b = new DataView(new ArrayBuffer(44 + n * 2));
+  const w = (o, t) => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+  w(0, "RIFF"); b.setUint32(4, 36 + n * 2, true); w(8, "WAVEfmt "); b.setUint32(16, 16, true); b.setUint16(20, 1, true);
+  b.setUint16(22, 1, true); b.setUint32(24, SR, true); b.setUint32(28, SR * 2, true); b.setUint16(32, 2, true);
+  b.setUint16(34, 16, true); w(36, "data"); b.setUint32(40, n * 2, true);
+  return URL.createObjectURL(new Blob([b], { type: "audio/wav" }));
+}
+
+/** Plays the three 30 s tracks one after another on one element that never touches Web Audio. */
+async function plainSwap(urls) {
+  const el = element(urls[0]);
+  let done = 0;
+  await el.play();
+  for (let i = 1; i < urls.length; i++) {
+    await ended(el); done += 30;
+    el.src = urls[i];
+    await el.play().catch(() => {});
+  }
+  await Promise.race([ended(el), sleep(45000)]);
+  return { heardS: Math.round(done + el.currentTime), note: el.ended ? "" : "did not reach the end" };
+}
+
+async function lockTest(method, { session, keepalive } = {}) {
+  const log = [], t0 = performance.now(), at = () => Math.round((performance.now() - t0) / 100) / 10;
+  if (session && navigator.audioSession) navigator.audioSession.type = session;
+  let keep;
+  if (keepalive) { keep = element(silentWav()); keep.loop = true; await keep.play().catch((e) => log.push(`keep-alive: ${e.name}`)); }
   const urls = ["a", "b", "c"].map((p) => `${AUDIO}long-${p}.wav`);
-  status(`Lock test: ${method}. Lock the phone now; joins at 0:30 and 1:00.`);
-  const rec = recorder();
-  let note;
-  try { note = await PLAY[method](urls, rec); } catch (e) { note = String(e?.name || e); }
-  const x = rec.stop();
-  const r = { method, format: "wav-lock", playedMs: Math.round((x.length / SR) * 1000), note };
+  const label = method + (session ? `+session:${session}` : "") + (keepalive ? "+keepalive" : "");
+  status(`Lock test: ${label}. Lock the phone now; joins at 0:30 and 1:00.`);
+  const onHide = () => log.push(`${at()} s page ${document.visibilityState}`);
+  document.addEventListener("visibilitychange", onHide);
+  let r;
+  if (method === "plain") {
+    const { heardS, note } = await plainSwap(urls);
+    r = { method: label, format: "wav-lock", playedMs: heardS * 1000, note };
+  } else {
+    await audio();
+    const onState = () => log.push(`${at()} s context ${ctx.state}`);
+    ctx.addEventListener("statechange", onState);
+    const rec = recorder();
+    let note;
+    try { note = await Promise.race([PLAY[method](urls, rec), sleep(110000).then(() => "timed out")]); } catch (e) { note = String(e?.name || e); }
+    const x = rec.stop();
+    ctx.removeEventListener("statechange", onState);
+    r = { method: label, format: "wav-lock", playedMs: Math.round((x.length / SR) * 1000), note };
+  }
+  document.removeEventListener("visibilitychange", onHide);
+  keep?.pause();
+  r.wallMs = Math.round(performance.now() - t0);
+  r.log = log;
   results.joins.push(r);
-  row("#out", [method, "lock", null, null, null, null, `heard ${r.playedMs} ms of ~90000; ${note || ""}`]);
+  row("#out", [label, "lock", null, null, null, null, `heard ${r.playedMs} ms in ${r.wallMs} ms; ${r.note || ""} ${log.join("; ")}`]);
   render();
-  status("Lock test done.");
+  status("Lock test done. Save results to the Mac.");
 }
 
 function render() { $("#json").value = JSON.stringify(results, null, 1); }
 
 $("#all").onclick = () => runAll();
 $("#decode").onclick = () => runDecoded().then(() => status("Done."));
-document.querySelectorAll("[data-lock]").forEach((b) => (b.onclick = () => lockTest(b.dataset.lock)));
+document.querySelectorAll("[data-lock]").forEach((b) => (b.onclick = () => lockTest(b.dataset.lock, { session: b.dataset.session, keepalive: b.dataset.keepalive })));
 $("#save").onclick = async () => {
   const res = await fetch("/results", { method: "POST", body: JSON.stringify(results) });
   status(res.ok ? "Saved: " + (await res.text()) : "Save failed");

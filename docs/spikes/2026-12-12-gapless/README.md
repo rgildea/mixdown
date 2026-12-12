@@ -41,20 +41,31 @@ safaridriver. Cloud sessions can't run WebKit or Safari, so those ran on GitHub'
 
 Silence at the join in ms (WAV / FLAC / MP3 / M4A). Full numbers in [`results/`](results/).
 
-| Way | Chromium (Linux, headless) | Safari 27.2 (macOS runner) | WebKit (Playwright, macOS runner) |
-|---|---|---|---|
-| `ended` | 11 / 11 / 11 / 11 | 447 / 586 / 534 / 600 | 505 / 563 / 531 / 511 |
-| `swap` | 8–20 | 615 / 615 / 636 / 670 (WAV 1,422) | 577–702 |
-| `timed` | 0, but out of step (offset 8–36 samples, small clicks) | 328–548 | 478–528 |
-| `buffers` | **0 / 0 / 0 / 0, offset 0** | **0 / 0 / 0 / 0, offset 0** | **0 / 0 / 0 / 0, offset 0** |
-| `handover` | **0 / 0 / 0 / 0, offset 0, no dip** | **0 / 0 / 0 / 0, offset 0, no dip** | blocked (`NotAllowedError`, autoplay policy in automation) |
+| Way | Chromium (Linux, headless) | Safari 27.2 (macOS runner) | WebKit (Playwright, macOS runner) | **iPhone, Safari (RG's, iOS 18.7)** |
+|---|---|---|---|---|
+| `ended` | 11 / 11 / 11 / 11 | 447 / 586 / 534 / 600 | 505 / 563 / 531 / 511 | 539 / 609 / 608 / 571 |
+| `swap` | 8–20 | 615 / 615 / 636 / 670 (WAV 1,422) | 577–702 | 946 / 760 / 738 / 702 |
+| `timed` | 0, but out of step (offset 8–36 samples, small clicks) | 328–548 | 478–528 | 505–622 |
+| `buffers` | **0 / 0 / 0 / 0, offset 0** | **0 / 0 / 0 / 0, offset 0** | **0 / 0 / 0 / 0, offset 0** | **0 / 0 / 0**, M4A 14 (see below) |
+| `handover` | **0 / 0 / 0 / 0, offset 0, no dip** | **0 / 0 / 0 / 0** in run 1; run 2: 0 / **5.3** / 0 / 0 (one FLAC hand-over missed) | blocked (`NotAllowedError`, autoplay policy in automation) | not in the saved run |
 
-The macOS runners are slow virtual machines, so Safari's element gaps on a real Mac are likely shorter, but they are
-an element's start-up time and nothing schedules them: they can't be made zero. Firefox and an iPhone:
-see [Still open](#still-open).
+A real iPhone confirms the runners: **half a second to a second of silence** between elements, and sample-perfect
+Web Audio joins for WAV, FLAC and MP3. Element gaps are an element's start-up time and nothing schedules them: they
+can't be made zero.
 
-**Raw AAC** (ADTS): 37 ms of silence at every join, in every way, `buffers` included: its decoded length is 1,640
-samples longer than the source (priming and padding), and an ADTS stream has nowhere to say how much to trim.
+**M4A on the iPhone**: decoded 616 samples (14 ms) longer than the source. iOS honours the edit list's start (the
+encoder's priming) but not its end, so the encoder's end padding stays in. Our preview copies are M4A and they are what
+clients hear on a phone, so the build **trims each decoded copy to the version's exact length**: the audio worker knows
+how many samples it encoded (ADR 0026), and the original's length is measured at upload (ADR 0010); store it in
+samples. With that, the join is exact everywhere. Firefox: see [Still open](#still-open).
+
+**Raw AAC** (ADTS): 37 ms of silence at every join in Chromium (decoded 1,640 samples long) and 14 ms in Safari (472
+samples of audio dropped at the start, 616 of padding left at the end), in every way, `buffers` included: an ADTS
+stream has nowhere to say how much to trim.
+
+**The hand-over missed once** in ten on Safari (run 2, FLAC: 5 ms of silence): the matching picked a wrong spot. The
+build must check the match (a clear best score, else try again a moment later, else don't hand over and fall back to
+play-on for that join), and test it on real music.
 
 **Dip on M4A** (87–92%, `buffers` too): the AAC encode itself (the tone isn't reproduced exactly), not the join.
 
@@ -66,11 +77,12 @@ Decoded lengths against the source (264,600 samples), Chromium and Safari alike:
 |---|---|---|
 | WAV, AIFF (played as its FLAC copy, ADR 0021), FLAC | exact | Yes |
 | MP3 with a LAME/Xing header (LAME, most DAWs) | exact: both browsers trim encoder delay and padding | Yes |
-| AAC in M4A (our preview copies, and most `.m4a` uploads) | exact: ffmpeg's edit list is honoured | Yes |
+| AAC in M4A (our preview copies, and most `.m4a` uploads) | exact on desktop; on iOS +616 samples at the end | Yes, once trimmed to the known length (iOS ignores the edit list's end) |
 | Raw AAC (`.aac`, ADTS) | +1,640 samples | No: ~37 ms at each join |
 | MP3 without a gapless header | not tested; nothing to trim by | Likely not |
 
-So: **don't trim ourselves.** The browsers already trim what the file describes. Raw AAC and header-less MP3 can't be
+So: **trim only to a length we already know.** The browsers trim what the file describes (except iOS at the end of an
+M4A); the build cuts each decoded copy to the version's stored sample count, which costs nothing and covers iOS. Raw AAC and header-less MP3 can't be
 trimmed reliably (encoders differ); the build should say plainly in the help that those formats leave a short gap.
 Clients on Listen only hear the M4A preview copy, which is gapless.
 
@@ -95,7 +107,7 @@ Not taken further:
 
 **Recommendation: C.** It is the only option that is both gapless and as instant as today. B's wait for the first
 file is the deal-breaker for engineers playing lossless originals. The hand-over is the new risk: it worked to the
-sample on Chromium and Safari, but only on a test tone; on music, matching is easier (a tone repeats every 100 samples,
+sample on Chromium and Safari, but only on a test tone and with one miss in ten on Safari; on music, matching is easier (a tone repeats every 100 samples,
 music doesn't), and on silence it doesn't matter where the hand-over lands. The build keeps A's behaviour as the
 fallback for a join it can't do gaplessly (a track over ~20 minutes, which isn't decoded; raw AAC; a decode that
 fails).
@@ -126,13 +138,30 @@ Mockups from the real pages: [docs/specs/609-gapless](../../specs/609-gapless/RE
 - So a new ADR rather than an amendment: [ADR 0029](../../adr/0029-album-play-through.md), Proposed.
 - #432 is rewritten as the build story once Ryan picks (proposed text in the PR).
 
+## iPhone with the screen locked (RG, 2026-12-12)
+
+| Lock test (three 30 s tracks) | Locked iPhone |
+|---|---|
+| Web Audio buffers | Played a few seconds, a high glitch, then stopped |
+| One element, swap, routed through Web Audio | Stopped about a second after locking |
+| **Plain element, no Web Audio** (swap on `ended`) | **Kept playing** through the joins (with element gaps); lock-screen progress correct |
+| **Web Audio buffers with `navigator.audioSession.type = "playback"`** | **Kept playing**; the lock-screen progress bar showed no time or length |
+| Web Audio buffers plus a silent looping element | Stopped at once |
+
+So iOS suspends Web Audio when the phone locks **unless the page declares a "playback" audio session**
+([Audio Session API](https://www.w3.org/TR/audio-session/), Safari 16.4+). With it, decoded play-through keeps going
+locked. The blank lock-screen bar is ours to fill: in decoded mode nothing is an `<audio>` element, so the page must
+call `navigator.mediaSession.setPositionState()` itself (the app's `MediaSession` component already does this from the
+element's time; it would read the deck's instead).
+
+**This affects the app today.** Since the live meter (#191), every track plays through Web Audio, exactly like the
+second lock test, and the app doesn't set an audio session. A locked iPhone very likely stops the app's playback now.
+One line (`navigator.audioSession.type = "playback"` before the first `AudioContext`) should fix it; that's a bug fix
+of its own, not part of #432.
+
 ## Still open
 
-- **iPhone** (real device, Ryan): the joins, and whether Web Audio keeps playing **with the screen locked** (WebKit bug
-  [261554](https://bugs.webkit.org/show_bug.cgi?id=261554), AudioContext suspended on lock, was fixed in iOS 17.5).
-  If a locked iPhone stops Web Audio, C still works unlocked, and a locked phone falls back to A's one-element swap,
-  which keeps playing in Safari ([WebKit 261858](https://bugs.webkit.org/show_bug.cgi?id=261858) breaks it only for
-  Home Screen apps). On a phone over plain http the probe uses the older ScriptProcessor (AudioWorklet needs https),
-  whose own timing adds small clicks to the recording; listen rather than trust its jump numbers there.
 - **Firefox**: run on GitHub, results to add.
+- Whether a locked iPhone's joins are gapless with the playback session (RG heard it keep playing; the recording on
+  a phone over http is too coarse to measure a lock).
 - Memory on an older iPhone with two long decoded tracks; the ~20-minute cut-off is a guess to check in the build.

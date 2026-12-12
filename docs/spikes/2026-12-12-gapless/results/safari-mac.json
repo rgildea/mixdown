@@ -4,122 +4,152 @@
   {
    "method": "ended",
    "format": "wav",
-   "silenceMs": 447,
-   "offset": -4,
+   "silenceMs": 487.6,
+   "offset": -48,
    "note": "",
    "dip": 0,
-   "jump": 11.1,
-   "playedMs": 11279
+   "jump": 9.7,
+   "playedMs": 12132
   },
   {
    "method": "ended",
    "format": "flac",
+   "silenceMs": 501.6,
+   "offset": -24,
+   "note": "",
+   "dip": 0,
+   "jump": 3.8,
+   "playedMs": 12316
+  },
+  {
+   "method": "ended",
+   "format": "mp3",
+   "silenceMs": 545.7,
+   "offset": 28,
+   "note": "",
+   "dip": 0,
+   "jump": 3.8,
+   "playedMs": 11836
+  },
+  {
+   "method": "ended",
+   "format": "m4a",
+   "silenceMs": 539.9,
+   "offset": 8,
+   "note": "",
+   "dip": 0,
+   "jump": 14.7,
+   "playedMs": 12116
+  },
+  {
+   "method": "ended",
+   "format": "aac",
+   "silenceMs": 553.8,
+   "offset": 48,
+   "note": "",
+   "dip": 0,
+   "jump": 14.9,
+   "playedMs": 12414
+  },
+  {
+   "method": "swap",
+   "format": "wav",
+   "silenceMs": 592.1,
+   "offset": -44,
+   "note": "",
+   "dip": 0,
+   "jump": 15,
+   "playedMs": 12287
+  },
+  {
+   "method": "swap",
+   "format": "flac",
+   "silenceMs": 667,
+   "offset": -20,
+   "note": "",
+   "dip": 0,
+   "jump": 3.8,
+   "playedMs": 11967
+  },
+  {
+   "method": "swap",
+   "format": "mp3",
+   "silenceMs": 629.8,
+   "offset": -44,
+   "note": "",
+   "dip": 0,
+   "jump": 11.1,
+   "playedMs": 12142
+  },
+  {
+   "method": "swap",
+   "format": "m4a",
    "silenceMs": 585.8,
    "offset": -36,
    "note": "",
    "dip": 0,
    "jump": 3.8,
-   "playedMs": 12400
+   "playedMs": 12260
   },
   {
-   "method": "ended",
-   "format": "mp3",
-   "silenceMs": 534.1,
-   "offset": -12,
+   "method": "swap",
+   "format": "aac",
+   "silenceMs": 699,
+   "offset": 48,
+   "note": "",
+   "dip": 0,
+   "jump": 14.9,
+   "playedMs": 12560
+  },
+  {
+   "method": "timed",
+   "format": "wav",
+   "silenceMs": 513.2,
+   "offset": -36,
+   "note": "",
+   "dip": 0,
+   "jump": 3.8,
+   "playedMs": 11833
+  },
+  {
+   "method": "timed",
+   "format": "flac",
+   "silenceMs": 476,
+   "offset": 8,
    "note": "",
    "dip": 0,
    "jump": 4.7,
-   "playedMs": 11395
-  },
-  {
-   "method": "ended",
-   "format": "m4a",
-   "silenceMs": 600.3,
-   "offset": 24,
-   "note": "",
-   "dip": 0,
-   "jump": 3.8,
-   "playedMs": 11758
-  },
-  {
-   "method": "swap",
-   "format": "wav",
-   "silenceMs": 1422.2,
-   "offset": -12,
-   "note": "",
-   "dip": 0,
-   "jump": 11.1,
-   "playedMs": 12730
-  },
-  {
-   "method": "swap",
-   "format": "flac",
-   "silenceMs": 615.3,
-   "offset": -12,
-   "note": "",
-   "dip": 0,
-   "jump": 14.7,
-   "playedMs": 11851
-  },
-  {
-   "method": "swap",
-   "format": "mp3",
-   "silenceMs": 635.6,
-   "offset": 0,
-   "note": "",
-   "dip": 0,
-   "jump": 11.1,
-   "playedMs": 11598
-  },
-  {
-   "method": "swap",
-   "format": "m4a",
-   "silenceMs": 669.9,
-   "offset": -48,
-   "note": "",
-   "dip": 0,
-   "jump": 3.8,
-   "playedMs": 12440
-  },
-  {
-   "method": "timed",
-   "format": "wav",
-   "silenceMs": 461.5,
-   "offset": -4,
-   "note": "",
-   "dip": 0,
-   "jump": 3.8,
-   "playedMs": 12150
-  },
-  {
-   "method": "timed",
-   "format": "flac",
-   "silenceMs": 548,
-   "offset": 28,
-   "note": "",
-   "dip": 0,
-   "jump": 3.8,
-   "playedMs": 12292
+   "playedMs": 11413
   },
   {
    "method": "timed",
    "format": "mp3",
-   "silenceMs": 495.8,
-   "offset": 32,
+   "silenceMs": 542.2,
+   "offset": -16,
    "note": "",
    "dip": 0,
-   "jump": 3.8,
-   "playedMs": 12205
+   "jump": 25,
+   "playedMs": 11134
   },
   {
    "method": "timed",
    "format": "m4a",
-   "silenceMs": 328,
-   "offset": -4,
+   "silenceMs": 464.4,
+   "offset": 12,
    "note": "",
    "dip": 0,
-   "jump": 12.3,
-   "playedMs": 11497
+   "jump": 3.8,
+   "playedMs": 11828
+  },
+  {
+   "method": "timed",
+   "format": "aac",
+   "silenceMs": 487.6,
+   "offset": 12,
+   "note": "",
+   "dip": 0,
+   "jump": 14.9,
+   "playedMs": 11593
   },
   {
    "method": "buffers",
@@ -162,44 +192,64 @@
    "playedMs": 12000
   },
   {
+   "method": "buffers",
+   "format": "aac",
+   "silenceMs": 14,
+   "offset": -28,
+   "note": "decoded 264128+264128 samples",
+   "dip": 0,
+   "jump": 10.4,
+   "playedMs": 11965
+  },
+  {
    "method": "handover",
    "format": "wav",
    "silenceMs": 0,
    "offset": 0,
-   "note": "clock guess off by -0.7 ms",
+   "note": "clock guess off by 1 ms",
    "dip": 100,
    "jump": 1,
-   "playedMs": 11764
+   "playedMs": 11508
   },
   {
    "method": "handover",
    "format": "flac",
-   "silenceMs": 0,
+   "silenceMs": 5.3,
    "offset": 0,
-   "note": "clock guess off by 0 ms",
-   "dip": 100,
-   "jump": 1,
-   "playedMs": 11054
+   "note": "clock guess off by 0.5 ms",
+   "dip": 0,
+   "jump": 9.7,
+   "playedMs": 11338
   },
   {
    "method": "handover",
    "format": "mp3",
    "silenceMs": 0,
    "offset": 0,
-   "note": "clock guess off by 0 ms",
+   "note": "clock guess off by 0.4 ms",
    "dip": 100,
    "jump": 1,
-   "playedMs": 11855
+   "playedMs": 11903
   },
   {
    "method": "handover",
    "format": "m4a",
    "silenceMs": 0,
    "offset": 0,
-   "note": "clock guess off by -0.9 ms",
+   "note": "clock guess off by -0.2 ms",
    "dip": 92,
-   "jump": 1,
-   "playedMs": 11356
+   "jump": 13.8,
+   "playedMs": 11751
+  },
+  {
+   "method": "handover",
+   "format": "aac",
+   "silenceMs": 14,
+   "offset": -28,
+   "note": "clock guess off by 0.5 ms",
+   "dip": 0,
+   "jump": 10.5,
+   "playedMs": 11872
   }
  ],
  "decoded": [
@@ -258,6 +308,20 @@
    "file": "b.m4a",
    "extra": 0,
    "trail": 0
+  },
+  {
+   "lead": 0,
+   "samples": 264128,
+   "file": "a.aac",
+   "extra": -472,
+   "trail": 616
+  },
+  {
+   "lead": 0,
+   "samples": 264128,
+   "file": "b.aac",
+   "extra": -472,
+   "trail": 616
   }
  ]
 }
