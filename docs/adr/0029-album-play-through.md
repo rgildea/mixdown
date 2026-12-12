@@ -38,8 +38,11 @@ list) padding exactly. Decoding a whole file before the first sound would make e
 4. **Download the album, decode two.** When play starts (not when the page opens), the deck downloads every playable
    track's file, playing track and next first, then in order, into the browser's Cache Storage (on disk, not memory),
    using the same signed URLs the elements use. Decodes and jumps read from there, so a join or a jump still works when
-   the network drops. Downloaded files are kept for the page's life and the browser may evict them; a missing one is
-   fetched again. With Data saver on (#646) the preview copies are downloaded instead. **At most two decoded tracks**
+   the network drops. Each file is stored under the version id and its stored SHA-256 (signed URLs change on each
+   load), so a return visit plays the copies already there and a new version can never play a stale file. The deck
+   keeps at most ~2 GB, least recently played cleared first, and drops copies of versions that are no longer current;
+   all of it is deleted on sign-out and when a share link is revoked or closed. The browser may still evict it (Safari
+   after 7 days of use without a visit, any browser when the disk is full); a missing file is fetched again. With Data saver on (#646) the preview copies are downloaded instead. **At most two decoded tracks**
    (playing and next) are held in memory, released as they're passed. A track over **20 minutes** isn't
    decoded: its joins fall back to starting the next element on `ended` (not gapless). So does any join whose decode
    fails, and raw AAC (ADTS), which can't be trimmed.
@@ -79,4 +82,4 @@ list) padding exactly. Decoding a whole file before the first sound would make e
 | Date | Change | Why |
 |---|---|---|
 | 2026-12-12 | Created (Proposed). | Spike #609. |
-| 2026-12-12 | Accepted with the album download to disk (point 4); jump and seek spelled out (point 2). | RG in the spike thread: keep playing through a dead spot. |
+| 2026-12-12 | Accepted with the album download to disk, kept across visits by version and SHA-256 (point 4); jump and seek spelled out (point 2). | RG in the spike thread: keep playing through a dead spot. |
