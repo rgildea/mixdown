@@ -10,7 +10,7 @@ const opts = name === "chromium" ? { args: ["--autoplay-policy=no-user-gesture-r
 const browser = await pw[name].launch(opts);
 const page = await browser.newPage();
 page.on("console", (m) => m.type() === "error" && console.error(m.text()));
-await page.goto(`http://localhost:${process.env.PORT || 8609}/${process.env.METHODS ? `?methods=${process.env.METHODS}` : ""}`);
+await page.goto(`http://localhost:${process.env.PORT || 8609}/${process.env.METHODS ? `?methods=${process.env.METHODS}${process.env.QS ?? ""}` : ""}`);
 const results = await page.evaluate(() => window.runProbe());
 await browser.close();
 fs.mkdirSync(path.join(here, "results"), { recursive: true });

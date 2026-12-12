@@ -35,7 +35,7 @@
 <textarea id="json" readonly></textarea>
 <script>
 const AUDIO = location.port ? `${location.protocol}//${location.hostname}:${Number(location.port) + 1}/audio/` : "audio/";
-const FORMATS = ["wav", "flac", "mp3", "m4a"];
+const FORMATS = ["wav", "flac", "mp3", "m4a", "aac"];
 const ALL_METHODS = ["ended", "swap", "timed", "buffers", "handover"];
 const METHODS = new URLSearchParams(location.search).get("methods")?.split(",") ?? ALL_METHODS;
 const SR = 44100;
@@ -59,20 +59,38 @@ class Tap extends AudioWorkletProcessor {
 }
 registerProcessor("tap", Tap);`;
 
+// AudioWorklet needs a secure context: a phone on http://<Mac's address> gets the older ScriptProcessor instead.
+let worklet = false;
 async function audio() {
   if (!ctx) {
     ctx = new AudioContext({ sampleRate: SR });
-    recorderReady = ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" })));
+    worklet = Boolean(ctx.audioWorklet) && !location.search.includes("noworklet");
+    recorderReady = worklet ? ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }))) : Promise.resolve();
   }
   if (ctx.state !== "running") await ctx.resume();
   await recorderReady;
   return ctx;
 }
 
+/** A node that hands each block of its input to `onBlock(samples, lastFrame)`, with a port-like `on` switch. */
+function blockNode(onBlock) {
+  if (worklet) return null;
+  const sp = ctx.createScriptProcessor(4096, 1, 1);
+  sp.onaudioprocess = (e) => {
+    const x = e.inputBuffer.getChannelData(0);
+    // playbackTime is when this block's output plays; its input was heard about one block earlier.
+    onBlock(x.slice(), Math.round(e.playbackTime * SR) - 1);
+  };
+  return sp;
+}
+
 function recorder() {
-  const node = new AudioWorkletNode(ctx, "rec");
   const chunks = [];
-  node.port.onmessage = (e) => chunks.push(e.data);
+  let on = false;
+  const sp = blockNode((x) => on && chunks.push(x));
+  const node = sp ?? new AudioWorkletNode(ctx, "rec");
+  if (sp) node.port = { postMessage: (v) => (on = v) };
+  else node.port.onmessage = (e) => chunks.push(e.data);
   const sink = ctx.createGain();
   sink.gain.value = 0;
   node.connect(sink).connect(ctx.destination);
@@ -235,7 +253,14 @@ const PLAY = {
     const FADE = 0.02;
     const el = element(urls[0]);
     const g = ctx.createGain();
-    const tap = new AudioWorkletNode(ctx, "tap");
+    let tap;
+    if (worklet) tap = new AudioWorkletNode(ctx, "tap");
+    else {
+      const ring = new Float32Array(8192); let n = 0, end = 0;
+      tap = blockNode((x, last) => { for (const v of x) ring[n++ % ring.length] = v; end = last; });
+      tap.port = { postMessage() { const i = n % ring.length; this.onmessage({ data: { data: new Float32Array([...ring.subarray(i), ...ring.subarray(0, i)]), endFrame: end } }); } };
+      const sink = ctx.createGain(); sink.gain.value = 0; tap.connect(sink).connect(ctx.destination);
+    }
     ctx.createMediaElementSource(el).connect(g).connect(rec.input);
     g.connect(tap);
     await loaded(el);
@@ -247,11 +272,12 @@ const PLAY = {
     // What the element just played, and the frame its last sample came out on.
     const est = { el: el.currentTime, ctx: ctx.currentTime };
     const { data, endFrame } = await new Promise((ok) => { tap.port.onmessage = (e) => ok(e.data); tap.port.postMessage("get"); });
+    const SPAN = worklet ? 2000 : 6000; // ScriptProcessor's timing is only good to about a block
     const a = bufs[0].getChannelData(0), W = 2048, w = data.subarray(data.length - W);
     const guess = Math.round((est.el + (endFrame / SR - est.ctx)) * SR); // buffer sample matching endFrame, roughly
     let best = -Infinity, at = guess;
     // Nearest the guess first, so a repeating sound (the test tone) picks the closest of its equal matches.
-    for (let d = 0; d <= 4000; d++) {
+    for (let d = 0; d <= 2 * SPAN; d++) {
       const p = guess + (d % 2 ? (d + 1) / 2 : -d / 2);
       let dot = 0, norm = 0;
       for (let k = 0; k < W; k++) { const v = a[p - W + 1 + k]; dot += w[k] * v; norm += v * v; }

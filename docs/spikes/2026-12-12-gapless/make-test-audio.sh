@@ -2,7 +2,8 @@
 # Spike #609: test audio for the gapless probe. Needs ffmpeg with libmp3lame (brew install ffmpeg).
 # One continuous 441 Hz sine (exactly 100 samples a cycle at 44.1 kHz), cut into two tracks at a sample boundary, so a
 # perfect join is an unbroken sine: any silence, overlap or click at the join is the player's (or the encoder's).
-# Each track is encoded the ways a studio uploads: WAV, FLAC, MP3 (LAME, with its gapless header) and AAC in M4A.
+# Each track is encoded the ways a studio uploads: WAV, FLAC, MP3 (LAME, with its gapless header), AAC in M4A (as the
+# client preview copy is made, ADR 0026) and raw AAC.
 set -euo pipefail
 cd "$(dirname "$0")"
 SECS="${SECS:-6}"
@@ -16,6 +17,8 @@ for part in a b; do
   ffmpeg -v error -y -i "audio/$part.wav" -c:a flac "audio/$part.flac"
   ffmpeg -v error -y -i "audio/$part.wav" -c:a libmp3lame -b:a 320k "audio/$part.mp3"
   ffmpeg -v error -y -i "audio/$part.wav" -c:a aac -b:a 256k -movflags +faststart "audio/$part.m4a"
+  # Raw AAC (ADTS), as some uploads come: no container, so nowhere to say how much padding to trim.
+  ffmpeg -v error -y -i "audio/$part.wav" -c:a aac -b:a 256k -f adts "audio/$part.aac"
 done
 rm "$src"
 # The screen-lock test (iPhone): three 30 s WAV tracks cut from one 90 s tone.

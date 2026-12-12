@@ -1,0 +1,263 @@
+{
+ "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
+ "joins": [
+  {
+   "method": "ended",
+   "format": "wav",
+   "silenceMs": 447,
+   "offset": -4,
+   "note": "",
+   "dip": 0,
+   "jump": 11.1,
+   "playedMs": 11279
+  },
+  {
+   "method": "ended",
+   "format": "flac",
+   "silenceMs": 585.8,
+   "offset": -36,
+   "note": "",
+   "dip": 0,
+   "jump": 3.8,
+   "playedMs": 12400
+  },
+  {
+   "method": "ended",
+   "format": "mp3",
+   "silenceMs": 534.1,
+   "offset": -12,
+   "note": "",
+   "dip": 0,
+   "jump": 4.7,
+   "playedMs": 11395
+  },
+  {
+   "method": "ended",
+   "format": "m4a",
+   "silenceMs": 600.3,
+   "offset": 24,
+   "note": "",
+   "dip": 0,
+   "jump": 3.8,
+   "playedMs": 11758
+  },
+  {
+   "method": "swap",
+   "format": "wav",
+   "silenceMs": 1422.2,
+   "offset": -12,
+   "note": "",
+   "dip": 0,
+   "jump": 11.1,
+   "playedMs": 12730
+  },
+  {
+   "method": "swap",
+   "format": "flac",
+   "silenceMs": 615.3,
+   "offset": -12,
+   "note": "",
+   "dip": 0,
+   "jump": 14.7,
+   "playedMs": 11851
+  },
+  {
+   "method": "swap",
+   "format": "mp3",
+   "silenceMs": 635.6,
+   "offset": 0,
+   "note": "",
+   "dip": 0,
+   "jump": 11.1,
+   "playedMs": 11598
+  },
+  {
+   "method": "swap",
+   "format": "m4a",
+   "silenceMs": 669.9,
+   "offset": -48,
+   "note": "",
+   "dip": 0,
+   "jump": 3.8,
+   "playedMs": 12440
+  },
+  {
+   "method": "timed",
+   "format": "wav",
+   "silenceMs": 461.5,
+   "offset": -4,
+   "note": "",
+   "dip": 0,
+   "jump": 3.8,
+   "playedMs": 12150
+  },
+  {
+   "method": "timed",
+   "format": "flac",
+   "silenceMs": 548,
+   "offset": 28,
+   "note": "",
+   "dip": 0,
+   "jump": 3.8,
+   "playedMs": 12292
+  },
+  {
+   "method": "timed",
+   "format": "mp3",
+   "silenceMs": 495.8,
+   "offset": 32,
+   "note": "",
+   "dip": 0,
+   "jump": 3.8,
+   "playedMs": 12205
+  },
+  {
+   "method": "timed",
+   "format": "m4a",
+   "silenceMs": 328,
+   "offset": -4,
+   "note": "",
+   "dip": 0,
+   "jump": 12.3,
+   "playedMs": 11497
+  },
+  {
+   "method": "buffers",
+   "format": "wav",
+   "silenceMs": 0,
+   "offset": 0,
+   "note": "decoded 264600+264600 samples",
+   "dip": 100,
+   "jump": 1,
+   "playedMs": 12000
+  },
+  {
+   "method": "buffers",
+   "format": "flac",
+   "silenceMs": 0,
+   "offset": 0,
+   "note": "decoded 264600+264600 samples",
+   "dip": 100,
+   "jump": 1,
+   "playedMs": 12000
+  },
+  {
+   "method": "buffers",
+   "format": "mp3",
+   "silenceMs": 0,
+   "offset": 0,
+   "note": "decoded 264600+264600 samples",
+   "dip": 100,
+   "jump": 1,
+   "playedMs": 12000
+  },
+  {
+   "method": "buffers",
+   "format": "m4a",
+   "silenceMs": 0,
+   "offset": 0,
+   "note": "decoded 264600+264600 samples",
+   "dip": 87,
+   "jump": 1,
+   "playedMs": 12000
+  },
+  {
+   "method": "handover",
+   "format": "wav",
+   "silenceMs": 0,
+   "offset": 0,
+   "note": "clock guess off by -0.7 ms",
+   "dip": 100,
+   "jump": 1,
+   "playedMs": 11764
+  },
+  {
+   "method": "handover",
+   "format": "flac",
+   "silenceMs": 0,
+   "offset": 0,
+   "note": "clock guess off by 0 ms",
+   "dip": 100,
+   "jump": 1,
+   "playedMs": 11054
+  },
+  {
+   "method": "handover",
+   "format": "mp3",
+   "silenceMs": 0,
+   "offset": 0,
+   "note": "clock guess off by 0 ms",
+   "dip": 100,
+   "jump": 1,
+   "playedMs": 11855
+  },
+  {
+   "method": "handover",
+   "format": "m4a",
+   "silenceMs": 0,
+   "offset": 0,
+   "note": "clock guess off by -0.9 ms",
+   "dip": 92,
+   "jump": 1,
+   "playedMs": 11356
+  }
+ ],
+ "decoded": [
+  {
+   "lead": 1,
+   "samples": 264600,
+   "file": "a.wav",
+   "extra": 0,
+   "trail": 0
+  },
+  {
+   "lead": 1,
+   "samples": 264600,
+   "file": "b.wav",
+   "extra": 0,
+   "trail": 0
+  },
+  {
+   "lead": 1,
+   "samples": 264600,
+   "file": "a.flac",
+   "extra": 0,
+   "trail": 0
+  },
+  {
+   "lead": 1,
+   "samples": 264600,
+   "file": "b.flac",
+   "extra": 0,
+   "trail": 0
+  },
+  {
+   "lead": 1,
+   "samples": 264600,
+   "file": "a.mp3",
+   "extra": 0,
+   "trail": 0
+  },
+  {
+   "lead": 1,
+   "samples": 264600,
+   "file": "b.mp3",
+   "extra": 0,
+   "trail": 0
+  },
+  {
+   "lead": 1,
+   "samples": 264600,
+   "file": "a.m4a",
+   "extra": 0,
+   "trail": 0
+  },
+  {
+   "lead": 1,
+   "samples": 264600,
+   "file": "b.m4a",
+   "extra": 0,
+   "trail": 0
+  }
+ ]
+}

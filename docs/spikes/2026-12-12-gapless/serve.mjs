@@ -3,7 +3,7 @@
 import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import os from "node:os";
 const here = path.dirname(new URL(import.meta.url).pathname);
 const PAGE = Number(process.env.PORT || 8609), AUDIO = PAGE + 1;
-const types = { ".wav": "audio/wav", ".flac": "audio/flac", ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".html": "text/html; charset=utf-8" };
+const types = { ".wav": "audio/wav", ".flac": "audio/flac", ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aac": "audio/aac", ".html": "text/html; charset=utf-8" };
 function sendFile(req, res, f) {
   if (!f || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
   const size = fs.statSync(f).size, m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || "");
@@ -14,7 +14,7 @@ function sendFile(req, res, f) {
   if (req.method === "HEAD") { res.end(); return; }
   const s = fs.createReadStream(f, { start, end }); s.pipe(res); res.on("close", () => s.destroy());
 }
-const audioFile = (p) => { const name = path.basename(p); return /^[\w-]+\.(wav|flac|mp3|m4a)$/.test(name) ? path.join(here, "audio", name) : null; };
+const audioFile = (p) => { const name = path.basename(p); return /^[\w-]+\.(wav|flac|mp3|m4a|aac)$/.test(name) ? path.join(here, "audio", name) : null; };
 http.createServer((req, res) => {
   const p = new URL(req.url, "http://x").pathname;
   if (p === "/results" && req.method === "POST") { // "Save results to the Mac" on the probe page
