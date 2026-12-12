@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spike #609: gapless join probe</title>
+<style>
+  body { font: 15px/1.45 system-ui, sans-serif; margin: 16px; max-width: 760px; background: #111; color: #ddd; }
+  button { font: inherit; padding: 8px 12px; margin: 4px 4px 4px 0; border-radius: 6px; border: 1px solid #555; background: #222; color: #eee; }
+  table { border-collapse: collapse; margin-top: 12px; font: 13px ui-monospace, monospace; }
+  td, th { border: 1px solid #333; padding: 3px 6px; text-align: right; }
+  th:first-child, td:first-child, td:nth-child(2) { text-align: left; }
+  textarea { width: 100%; height: 140px; background: #000; color: #9f9; font: 12px ui-monospace, monospace; }
+  .bad { color: #f77; } .ok { color: #7f7; }
+</style>
+</head>
+<body>
+<h1>Gapless join probe (#609)</h1>
+<p>Two tracks cut from one unbroken 441 Hz tone. Each method plays track A into track B; the page records what Web Audio
+  hears and measures the join: silence (ms), the biggest jump between two samples (a click), and how far B's tone sits
+  from where it should (samples, 0 = perfect).</p>
+<p>
+  <button id="all">Run all</button>
+  <button id="decode">Decoded lengths only</button>
+  <button id="save">Save results to the Mac</button>
+</p>
+<p>Listen with the screen locked (iPhone): press one, lock the phone, listen to the three joins (every 30 s).
+  <br><button data-lock="ended">Lock test: two elements, ended</button>
+  <button data-lock="swap">Lock test: one element, swap</button>
+  <button data-lock="buffers">Lock test: Web Audio buffers</button>
+  <br>And, narrowing it down:
+  <button data-lock="plain">Lock test: plain element, no Web Audio</button>
+  <button data-lock="buffers" data-session="playback">Lock test: buffers, "playback" audio session</button>
+  <button data-lock="buffers" data-keepalive="1">Lock test: buffers + silent element playing</button></p>
+<div id="status">Ready.</div>
+<table id="out"><thead><tr><th>method</th><th>format</th><th>silence ms</th><th>jump ×</th><th>offset smp</th><th>dip %</th><th>note</th></tr></thead><tbody></tbody></table>
+<h3>Decoded lengths</h3>
+<table id="dec"><thead><tr><th>file</th><th>samples</th><th>vs source</th><th>leading silence</th><th>trailing silence</th></tr></thead><tbody></tbody></table>
+<textarea id="json" readonly></textarea>
+<script>
+const AUDIO = location.port ? `${location.protocol}//${location.hostname}:${Number(location.port) + 1}/audio/` : "audio/";
+const FORMATS = ["wav", "flac", "mp3", "m4a", "aac"];
+const ALL_METHODS = ["ended", "swap", "timed", "buffers", "handover"];
+const METHODS = new URLSearchParams(location.search).get("methods")?.split(",") ?? ALL_METHODS;
+const SR = 44100;
+const results = { ua: navigator.userAgent, joins: [], decoded: [] };
+let ctx, recorderReady;
+const $ = (s) => document.querySelector(s);
+const status = (t) => ($("#status").textContent = t);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// --- Recording what Web Audio hears -------------------------------------------------------------------------------
+const WORKLET = `class Rec extends AudioWorkletProcessor {
+  constructor() { super(); this.on = false; this.port.onmessage = (e) => (this.on = e.data); }
+  process(inputs) { const ch = inputs[0][0]; if (this.on && ch) this.port.postMessage(ch.slice()); return true; }
+}
+registerProcessor("rec", Rec);
+class Tap extends AudioWorkletProcessor {
+  constructor() { super(); this.ring = new Float32Array(8192); this.n = 0; this.end = 0;
+    this.port.onmessage = () => { const r = this.ring, i = this.n % r.length;
+      this.port.postMessage({ data: new Float32Array([...r.subarray(i), ...r.subarray(0, i)]), endFrame: this.end }); }; }
+  process(inputs) { const ch = inputs[0][0]; if (ch) { for (const v of ch) this.ring[this.n++ % this.ring.length] = v; this.end = currentFrame + ch.length - 1; } return true; }
+}
+registerProcessor("tap", Tap);`;
+
+// AudioWorklet needs a secure context: a phone on http://<Mac's address> gets the older ScriptProcessor instead.
+let worklet = false;
+async function audio() {
+  if (!ctx) {
+    ctx = new AudioContext({ sampleRate: SR });
+    worklet = Boolean(ctx.audioWorklet) && !location.search.includes("noworklet");
+    recorderReady = worklet ? ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }))) : Promise.resolve();
+  }
+  if (ctx.state !== "running") await ctx.resume();
+  await recorderReady;
+  return ctx;
+}
+
+/** A node that hands each block of its input to `onBlock(samples, lastFrame)`, with a port-like `on` switch. */
+function blockNode(onBlock) {
+  if (worklet) return null;
+  const sp = ctx.createScriptProcessor(4096, 1, 1);
+  sp.onaudioprocess = (e) => {
+    const x = e.inputBuffer.getChannelData(0);
+    // playbackTime is when this block's output plays; its input was heard about one block earlier.
+    onBlock(x.slice(), Math.round(e.playbackTime * SR) - 1);
+  };
+  return sp;
+}
+
+function recorder() {
+  const chunks = [];
+  let on = false;
+  const sp = blockNode((x) => on && chunks.push(x));
+  const node = sp ?? new AudioWorkletNode(ctx, "rec");
+  if (sp) node.port = { postMessage: (v) => (on = v) };
+  else node.port.onmessage = (e) => chunks.push(e.data);
+  const sink = ctx.createGain();
+  sink.gain.value = 0;
+  node.connect(sink).connect(ctx.destination);
+  const monitor = ctx.createGain(); // what the listener hears
+  monitor.connect(ctx.destination);
+  const input = ctx.createGain();
+  input.connect(node);
+  input.connect(monitor);
+  return {
+    input,
+    start: () => node.port.postMessage(true),
+    stop() {
+      node.port.postMessage(false);
+      input.disconnect(); node.disconnect(); monitor.disconnect();
+      const n = chunks.reduce((s, c) => s + c.length, 0), out = new Float32Array(n);
+      let o = 0;
+      for (const c of chunks) { out.set(c, o); o += c.length; }
+      return out;
+    },
+  };
+}
+
+// --- Measuring the join -------------------------------------------------------------------------------------------
+/** Phase of the 100-sample tone in x[from, from+len), in samples (0–100). */
+function phase(x, from, len = 2000) {
+  let s = 0, c = 0;
+  for (let i = 0; i < len; i++) { const w = (2 * Math.PI * (from + i)) / 100; s += x[from + i] * Math.sin(w); c += x[from + i] * Math.cos(w); }
+  return ((Math.atan2(c, s) / (2 * Math.PI)) * 100 + 100) % 100;
+}
+
+/** Silence, the biggest jump and the tone's offset at the join, from a recording of A then B. */
+function measure(x, joinsExpected = 1) {
+  let first = 0;
+  while (first < x.length && Math.abs(x[first]) < 1e-3) first++;
+  let last = x.length - 1;
+  while (last > first && Math.abs(x[last]) < 1e-3) last--;
+  if (last - first < SR) return { error: "nothing recorded" };
+  let amp = 0;
+  for (let i = first; i < first + SR; i++) amp = Math.max(amp, Math.abs(x[i]));
+  const normalJump = amp * Math.sin((2 * Math.PI) / 100) * 1.05;
+  // Skip the fade-in of the first few ms and the tail.
+  const a = first + 2000, b = last - 2000;
+  let maxJump = 0, jumpAt = -1, silence = 0, silenceAt = -1, run = 0;
+  for (let i = a; i < b; i++) {
+    const j = Math.abs(x[i] - x[i - 1]);
+    if (j > maxJump) { maxJump = j; jumpAt = i; }
+    if (Math.abs(x[i]) < amp * 0.05) run++;
+    else { if (run > silence) { silence = run; silenceAt = i - run; } run = 0; }
+  }
+  const realSilence = silence > 10 ? silence : 0; // a zero crossing lasts ~2 samples
+  // The quietest cycle (a cross-fade between two copies slightly out of step dips; a perfect join stays at 100%).
+  let dip = 1;
+  for (let i = a; i + 100 < b; i += 50) { let m = 0; for (let k = i; k < i + 100; k++) m = Math.max(m, Math.abs(x[k])); dip = Math.min(dip, m / amp); }
+  // Where is the join? The longest silence, else the biggest jump, else the middle (a perfect join).
+  const at = realSilence ? silenceAt : maxJump > normalJump * 1.5 ? jumpAt : Math.round((first + last) / 2);
+  const before = Math.max(first, at - 3000), after = at + realSilence + 1000;
+  let offset = null;
+  if (after + 2000 < last && before + 2000 <= at) {
+    // Where the tone after the join sits, against where A's tone would have been.
+    const d = (phase(x, after) - phase(x, before) + 150) % 100 - 50;
+    offset = Math.round(d * 10) / 10;
+  }
+  return {
+    silenceMs: Math.round((realSilence / SR) * 10000) / 10,
+    jump: Math.round((maxJump / normalJump) * 10) / 10,
+    offset,
+    dip: Math.round(dip * 100),
+    playedMs: Math.round(((last - first) / SR) * 1000),
+  };
+}
+
+// --- The methods --------------------------------------------------------------------------------------------------
+function element(url) {
+  const el = new Audio();
+  el.crossOrigin = "anonymous";
+  el.preload = "auto";
+  el.src = url;
+  return el;
+}
+const loaded = (el) => new Promise((ok, no) => {
+  if (el.readyState >= 4) return ok();
+  el.addEventListener("canplaythrough", ok, { once: true });
+  el.addEventListener("error", () => no(new Error("load error " + el.error?.code)), { once: true });
+});
+const ended = (el) => new Promise((ok) => el.addEventListener("ended", ok, { once: true }));
+
+/** Plays each URL in turn into `rec.input`; resolves when the last has ended. Returns a note (errors, etc). */
+const PLAY = {
+  // Today's deck with a play-on rule: each track its own element, the next starts on the "ended" event.
+  async ended(urls, rec) {
+    const els = urls.map(element);
+    els.forEach((el) => ctx.createMediaElementSource(el).connect(rec.input));
+    await Promise.all(els.map(loaded));
+    let note = "";
+    rec.start();
+    await els[0].play();
+    for (let i = 1; i < els.length; i++) {
+      await ended(els[i - 1]);
+      try { await els[i].play(); } catch (e) { note += `play ${i}: ${e.name}; `; }
+    }
+    await ended(els.at(-1)).catch(() => {});
+    return note;
+  },
+  // One element (iOS lets the element the listener started go on playing): on "ended", the next URL goes on it.
+  async swap(urls, rec) {
+    const el = element(urls[0]);
+    ctx.createMediaElementSource(el).connect(rec.input);
+    await loaded(el);
+    let note = "";
+    rec.start();
+    await el.play();
+    for (let i = 1; i < urls.length; i++) {
+      await ended(el);
+      el.src = urls[i];
+      try { await el.play(); } catch (e) { note += `play ${i}: ${e.name}; `; }
+    }
+    await ended(el);
+    return note;
+  },
+  // Two elements, the next started by a timer aimed at the current one's end (polls its clock near the end).
+  async timed(urls, rec) {
+    const els = urls.map(element);
+    els.forEach((el) => ctx.createMediaElementSource(el).connect(rec.input));
+    await Promise.all(els.map(loaded));
+    let note = "";
+    rec.start();
+    await els[0].play();
+    for (let i = 1; i < els.length; i++) {
+      const cur = els[i - 1];
+      while (cur.duration - cur.currentTime > 0.25) await sleep(20);
+      const left = (cur.duration - cur.currentTime) * 1000;
+      await sleep(Math.max(0, left - 4));
+      try { await els[i].play(); } catch (e) { note += `play ${i}: ${e.name}; `; }
+    }
+    await ended(els.at(-1));
+    return note;
+  },
+  // Web Audio: every track decoded whole, each scheduled to start on the sample the last one ends.
+  async buffers(urls, rec) {
+    const bufs = await Promise.all(urls.map(decode));
+    rec.start();
+    let t = ctx.currentTime + 0.1;
+    let last;
+    for (const buf of bufs) {
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(rec.input);
+      src.start(t);
+      t += buf.duration;
+      last = src;
+    }
+    await new Promise((ok) => (last.onended = ok));
+    return `decoded ${bufs.map((b) => b.length).join("+")} samples`;
+  },
+  // Streams the first track (instant start), then plays on from decoded buffers. Mid-track, the element hands over to
+  // its own decoded buffer, lined up to the sample by matching what the element just played against the buffer (an
+  // element's clock is only good to ~10 ms); a 20 ms cross-fade covers the swap. From there each track's buffer is
+  // scheduled to start on the sample the last one ends, as in "buffers".
+  async handover(urls, rec) {
+    const FADE = 0.02;
+    const el = element(urls[0]);
+    const g = ctx.createGain();
+    let tap;
+    if (worklet) tap = new AudioWorkletNode(ctx, "tap");
+    else {
+      const ring = new Float32Array(8192); let n = 0, end = 0;
+      tap = blockNode((x, last) => { for (const v of x) ring[n++ % ring.length] = v; end = last; });
+      tap.port = { postMessage() { const i = n % ring.length; this.onmessage({ data: { data: new Float32Array([...ring.subarray(i), ...ring.subarray(0, i)]), endFrame: end } }); } };
+      const sink = ctx.createGain(); sink.gain.value = 0; tap.connect(sink).connect(ctx.destination);
+    }
+    ctx.createMediaElementSource(el).connect(g).connect(rec.input);
+    g.connect(tap);
+    await loaded(el);
+    const bufsP = Promise.all(urls.map(decode)); // in the background while the first track streams
+    rec.start();
+    await el.play();
+    const bufs = await bufsP;
+    while (el.currentTime < 2.5) await sleep(20);
+    // What the element just played, and the frame its last sample came out on.
+    const est = { el: el.currentTime, ctx: ctx.currentTime };
+    const { data, endFrame } = await new Promise((ok) => { tap.port.onmessage = (e) => ok(e.data); tap.port.postMessage("get"); });
+    const SPAN = worklet ? 2000 : 6000; // ScriptProcessor's timing is only good to about a block
+    const a = bufs[0].getChannelData(0), W = 2048, w = data.subarray(data.length - W);
+    const guess = Math.round((est.el + (endFrame / SR - est.ctx)) * SR); // buffer sample matching endFrame, roughly
+    let best = -Infinity, at = guess;
+    // Nearest the guess first, so a repeating sound (the test tone) picks the closest of its equal matches.
+    for (let d = 0; d <= 2 * SPAN; d++) {
+      const p = guess + (d % 2 ? (d + 1) / 2 : -d / 2);
+      let dot = 0, norm = 0;
+      for (let k = 0; k < W; k++) { const v = a[p - W + 1 + k]; dot += w[k] * v; norm += v * v; }
+      const score = dot / Math.sqrt(norm || 1);
+      if (score > best * 1.0001 + 1e-9) { best = score; at = p; }
+    }
+    const handFrame = Math.ceil((ctx.currentTime + 0.1) * SR);
+    const offset = at + (handFrame - endFrame); // buffer sample due at handFrame
+    const handAt = handFrame / SR;
+    const src0 = ctx.createBufferSource(); src0.buffer = bufs[0];
+    const g0 = ctx.createGain(); src0.connect(g0).connect(rec.input);
+    g0.gain.setValueAtTime(0, handAt); g0.gain.linearRampToValueAtTime(1, handAt + FADE);
+    g.gain.setValueAtTime(1, handAt); g.gain.linearRampToValueAtTime(0, handAt + FADE);
+    src0.start(handAt, offset / SR);
+    setTimeout(() => el.pause(), 300);
+    let t = handAt + (bufs[0].length - offset) / SR, last = src0;
+    for (const buf of bufs.slice(1)) {
+      const src = ctx.createBufferSource(); src.buffer = buf; src.connect(rec.input); src.start(t);
+      t += buf.duration; last = src;
+    }
+    await new Promise((ok) => (last.onended = ok));
+    return `clock guess off by ${Math.round(((at - guess) / SR) * 10000) / 10} ms`;
+  },
+};
+
+async function decode(url) {
+  const res = await fetch(url, { mode: "cors", cache: "no-store" });
+  return ctx.decodeAudioData(await res.arrayBuffer());
+}
+
+function row(table, cells) {
+  const tr = document.createElement("tr");
+  for (const c of cells) {
+    const td = document.createElement("td");
+    td.textContent = c ?? "–";
+    tr.append(td);
+  }
+  $(table + " tbody").append(tr);
+  return tr;
+}
+
+async function runJoin(method, format) {
+  status(`${method} · ${format}…`);
+  const rec = recorder();
+  let note = "";
+  try {
+    note = await Promise.race([PLAY[method]([`${AUDIO}a.${format}`, `${AUDIO}b.${format}`], rec), sleep(40000).then(() => "timed out")]);
+  } catch (e) {
+    note = String(e?.name || e) + " " + (e?.message || "");
+  }
+  await sleep(300);
+  const m = measure(rec.stop());
+  const r = { method, format, ...m, note };
+  results.joins.push(r);
+  const tr = row("#out", [method, format, m.silenceMs, m.jump, m.offset, m.dip, (m.error || "") + (note || "")]);
+  tr.className = m.silenceMs === 0 && m.jump < 2 && Math.abs(m.offset ?? 99) < 1 && m.dip > 90 ? "ok" : "bad";
+  render();
+  return r;
+}
+
+async function runDecoded() {
+  await audio();
+  const src = await decode(`${AUDIO}a.wav`);
+  for (const f of FORMATS) for (const p of ["a", "b"]) {
+    status(`decoding ${p}.${f}…`);
+    try {
+      const buf = await decode(`${AUDIO}${p}.${f}`);
+      const x = buf.getChannelData(0);
+      let lead = 0; while (lead < x.length && Math.abs(x[lead]) < 1e-3) lead++;
+      let trail = 0; while (trail < x.length && Math.abs(x[x.length - 1 - trail]) < 1e-3) trail++;
+      const r = { file: `${p}.${f}`, samples: buf.length, extra: buf.length - src.length, lead, trail };
+      results.decoded.push(r);
+      row("#dec", [r.file, r.samples, (r.extra >= 0 ? "+" : "") + r.extra, r.lead, r.trail]);
+    } catch (e) {
+      results.decoded.push({ file: `${p}.${f}`, error: String(e) });
+      row("#dec", [`${p}.${f}`, "error", String(e)]);
+    }
+  }
+  render();
+}
+
+async function runAll() {
+  await audio();
+  for (const method of METHODS) for (const format of FORMATS) await runJoin(method, format);
+  await runDecoded();
+  status("Done.");
+  return results;
+}
+
+/** A second of silence as a WAV data URL, looped on an element to keep the page's audio session alive. */
+function silentWav() {
+  const n = SR, b = new DataView(new ArrayBuffer(44 + n * 2));
+  const w = (o, t) => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+  w(0, "RIFF"); b.setUint32(4, 36 + n * 2, true); w(8, "WAVEfmt "); b.setUint32(16, 16, true); b.setUint16(20, 1, true);
+  b.setUint16(22, 1, true); b.setUint32(24, SR, true); b.setUint32(28, SR * 2, true); b.setUint16(32, 2, true);
+  b.setUint16(34, 16, true); w(36, "data"); b.setUint32(40, n * 2, true);
+  return URL.createObjectURL(new Blob([b], { type: "audio/wav" }));
+}
+
+/** Plays the three 30 s tracks one after another on one element that never touches Web Audio. */
+async function plainSwap(urls) {
+  const el = element(urls[0]);
+  let done = 0;
+  await el.play();
+  for (let i = 1; i < urls.length; i++) {
+    await ended(el); done += 30;
+    el.src = urls[i];
+    await el.play().catch(() => {});
+  }
+  await Promise.race([ended(el), sleep(45000)]);
+  return { heardS: Math.round(done + el.currentTime), note: el.ended ? "" : "did not reach the end" };
+}
+
+async function lockTest(method, { session, keepalive } = {}) {
+  const log = [], t0 = performance.now(), at = () => Math.round((performance.now() - t0) / 100) / 10;
+  if (session && navigator.audioSession) navigator.audioSession.type = session;
+  let keep;
+  if (keepalive) { keep = element(silentWav()); keep.loop = true; await keep.play().catch((e) => log.push(`keep-alive: ${e.name}`)); }
+  const urls = ["a", "b", "c"].map((p) => `${AUDIO}long-${p}.wav`);
+  const label = method + (session ? `+session:${session}` : "") + (keepalive ? "+keepalive" : "");
+  status(`Lock test: ${label}. Lock the phone now; joins at 0:30 and 1:00.`);
+  const onHide = () => log.push(`${at()} s page ${document.visibilityState}`);
+  document.addEventListener("visibilitychange", onHide);
+  let r;
+  if (method === "plain") {
+    const { heardS, note } = await plainSwap(urls);
+    r = { method: label, format: "wav-lock", playedMs: heardS * 1000, note };
+  } else {
+    await audio();
+    const onState = () => log.push(`${at()} s context ${ctx.state}`);
+    ctx.addEventListener("statechange", onState);
+    const rec = recorder();
+    let note;
+    try { note = await Promise.race([PLAY[method](urls, rec), sleep(110000).then(() => "timed out")]); } catch (e) { note = String(e?.name || e); }
+    const x = rec.stop();
+    ctx.removeEventListener("statechange", onState);
+    r = { method: label, format: "wav-lock", playedMs: Math.round((x.length / SR) * 1000), note };
+  }
+  document.removeEventListener("visibilitychange", onHide);
+  keep?.pause();
+  r.wallMs = Math.round(performance.now() - t0);
+  r.log = log;
+  results.joins.push(r);
+  row("#out", [label, "lock", null, null, null, null, `heard ${r.playedMs} ms in ${r.wallMs} ms; ${r.note || ""} ${log.join("; ")}`]);
+  render();
+  status("Lock test done. Save results to the Mac.");
+}
+
+function render() { $("#json").value = JSON.stringify(results, null, 1); }
+
+$("#all").onclick = () => runAll();
+$("#decode").onclick = () => runDecoded().then(() => status("Done."));
+document.querySelectorAll("[data-lock]").forEach((b) => (b.onclick = () => lockTest(b.dataset.lock, { session: b.dataset.session, keepalive: b.dataset.keepalive })));
+$("#save").onclick = async () => {
+  const res = await fetch("/results", { method: "POST", body: JSON.stringify(results) });
+  status(res.ok ? "Saved: " + (await res.text()) : "Save failed");
+};
+window.runProbe = runAll;
+</script>
+</body>
+</html>
