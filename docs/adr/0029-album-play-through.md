@@ -37,7 +37,8 @@ list) padding exactly. Decoding a whole file before the first sound would make e
    by the audio worker for preview copies, ADR 0026): iOS keeps an M4A's end padding (spike: 14 ms at each join).
 4. **Download the album, decode two.** When play starts (not when the page opens), the deck downloads every playable
    track's file, playing track and next first, then in order, into the browser's Cache Storage (on disk, not memory),
-   using the same signed URLs the elements use. Decodes and jumps read from there, so a join or a jump still works when
+   using the same signed URLs the elements use; a download that starts after its URL has expired (they last an hour)
+   or gets a 403 first asks `/api/versions/:id/playback` (#72), which re-checks access, for a fresh one. Decodes and jumps read from there, so a join or a jump still works when
    the network drops. Each file is stored under the SHA-256 of the file this listener is served (whatever
    `version_audio` returns on this load: the preview copy's, the AIFF's FLAC copy's or the original's; signed URLs
    change on each load), and the deck reads a stored file only when that hash matches what the server serves now. So
@@ -45,7 +46,9 @@ list) padding exactly. Decoding a whole file before the first sound would make e
    to Preview until release (ADR 0025) never plays a stored lossless original: on the next load every stored file of
    the project the server no longer serves to this listener is deleted. The deck
    keeps at most ~2 GB, least recently played cleared first, and drops copies of versions that are no longer current;
-   all of it is deleted on sign-out and when a share link is revoked or closed. The browser may still evict it (Safari
+   all of it is deleted on sign-out, and on the next page load after a share link is revoked or closed (nothing runs
+   on the device before that, so a client who never comes back keeps the files: like Listen only's honour-system
+   download rule, ADR 0025, studio-facing copy for revoke must not promise more). The browser may still evict it (Safari
    after 7 days of use without a visit, any browser when the disk is full); a missing file is fetched again. With Data saver on (#646) the preview copies are downloaded instead. **At most two decoded tracks**
    (playing and next) are held in memory, released as they're passed. A track over **20 minutes** isn't
    decoded: its joins fall back to starting the next element on `ended` (not gapless). So does any join whose decode
@@ -88,3 +91,4 @@ list) padding exactly. Decoding a whole file before the first sound would make e
 | 2026-12-12 | Created (Proposed). | Spike #609. |
 | 2026-12-12 | Accepted with the album download to disk, kept across visits by version and SHA-256 (point 4); jump and seek spelled out (point 2). | RG in the spike thread: keep playing through a dead spot. |
 | 2026-12-12 | Point 4: the cache key is the served file's hash, checked on every load; files no longer served (e.g. after a switch to Preview until release) deleted on the next load. | Claude review on PR #644: an original's hash could get round ADR 0025's Preview lock. |
+| 2026-12-12 | Point 4: expired signed URLs are re-signed via the playback route; revoke/close cleanup happens on the next load only. | Claude review lows on PR #644, RG yes. |
