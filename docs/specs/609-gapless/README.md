@@ -2,7 +2,7 @@
 
 - Date: 2026-12-12 (spike #609, Sprint 14; mockups only, no app code). Design is allowed for this spike (RG,
   2026-12-12), despite the design freeze.
-- Status: **for RG to pick** (two questions below)
+- Status: **decided** (RG, 2026-12-12): B, stop at the end of the track; no play-on setting
 - Builds on: the track page as it is (two panes at 1280, #471; player card #226; live meter #526; range comments
   #139), both themes. Spike write-up: [docs/spikes/2026-12-12-gapless](../../spikes/2026-12-12-gapless/README.md).
 

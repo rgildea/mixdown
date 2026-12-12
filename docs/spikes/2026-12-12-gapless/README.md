@@ -114,6 +114,13 @@ fails).
 
 All options cost **$0** a month: no new service, and R2 doesn't charge egress.
 
+**Decided (RG, 2026-12-12): C, with the album downloaded to disk.** Once play starts, every playable track's file
+downloads into the browser's Cache Storage (on disk), playing and next first; decodes and jumps read from there, and
+still only two tracks are decoded in memory. So a join or a jump keeps working through a dead spot (RG's example: a
+tunnel while driving). The cost is the listener's data (~400-600 MB for a 12-track lossless album); with Data saver on
+(#646) the preview copies download instead. Comment at the join: B, stop at the end. No play-on setting. ADR 0029
+Accepted.
+
 ## What the page does at a track change
 
 Mockups from the real pages: [docs/specs/609-gapless](../../specs/609-gapless/README.md). Recommended:
