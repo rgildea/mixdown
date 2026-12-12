@@ -26,6 +26,8 @@ list) padding exactly. Decoding a whole file before the first sound would make e
    under ADR 0025/0026). Once decoded, the element hands over to its decoded copy: the deck matches the last ~50 ms the
    element played against the copy to find the exact sample, starts the copy there and cross-fades over 20 ms. Every
    later track is decoded ahead and started on the sample the last one ends (`AudioBufferSourceNode.start(when)`).
+   A jump to any track that isn't the decoded next one (a click on track 4 while track 1 plays, Previous) is a fresh
+   start: the decoded copies are dropped, the picked track streams on its element at once, and the hand-over repeats.
 3. **Each decoded copy is cut to the version's exact length** in samples (stored at upload for originals, ADR 0010, and
    by the audio worker for preview copies, ADR 0026): iOS keeps an M4A's end padding (spike: 14 ms at each join).
 4. **At most two decoded tracks** (playing and next), released as they're passed. A track over **20 minutes** isn't
