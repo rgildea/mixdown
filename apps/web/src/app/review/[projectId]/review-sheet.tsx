@@ -560,7 +560,16 @@ export function ReviewSheet({
       )}
       {!canReview ? (
         <p className="text-sm text-subtle">You&apos;re a member of this studio, so you see status here. Your client submits reviews on this page.</p>
-      ) : commentsOff ? null : reviewing && foldedLine !== undefined ? (
+      ) : commentsOff ? (
+        // Listening only (#639): a single has no sheet, so its status shows here, read only (the status row a sent
+        // review leaves; Withdraw is hidden with the switch off).
+        single && (
+          <div className="flex flex-wrap items-center gap-1.5" aria-label="Status">
+            <StatusCell status={trackStatus(status.get(tracks[0].id))} />
+            {withdrawnFor(tracks[0], "basis-full")}
+          </div>
+        )
+      ) : reviewing && foldedLine !== undefined ? (
         <section aria-label="Your review" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-card border border-line bg-surface p-4">
           <div className="flex min-w-0 flex-col gap-0.5">
             <h2 className="font-semibold">Your review</h2>

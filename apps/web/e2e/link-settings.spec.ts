@@ -116,6 +116,8 @@ test("comments and reviews off: the composer is a line, earlier comments are rea
   // Listening only (#639): no review card, no verdicts. The draft approval from before stays unsent.
   await expect(client.getByRole("region", { name: "Your review" })).toHaveCount(0);
   await expect(client.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
+  // A single has no sheet, so its status stays in view, read only.
+  await expect(client.getByLabel("Status", { exact: true })).toBeVisible();
   await expect(client.getByLabel("Comment", { exact: true })).toHaveCount(0);
   await expect(mine).toBeVisible(); // still there, read only
   await expect(mine.getByRole("button", { name: /^(Edit|Resolve|Reopen|Delete)$/ })).toHaveCount(0);
