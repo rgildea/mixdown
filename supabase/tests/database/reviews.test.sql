@@ -3,7 +3,7 @@
 -- counts per version; Approved wins over an open request; withdraw; members-only table reads; definer-only writes.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(79);
+select plan(82);
 \ir helpers/app_reserves_storage.psql
 
 -- Fixtures: engineers Alice and Bob (separate studios); anonymous guests Carol, Dave (Night drive) and Erin (Bob's).
@@ -143,18 +143,26 @@ select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-0000000
   'The low end on C is muddy', 'Carol') $$,
   '22023', 'Say what should change: comment on each track you request changes on',
   'the overall note doesn''t stand in for a comment on the track (#637)');
--- With comments off for the guest's link (#230), the note is the only place left, so it counts (#637).
+-- One switch for comments and reviews (#639): with it off for the guest's link, no review at all, not even one with a
+-- note or an approval; a member still records one for the client.
 savepoint comments_off;
 reset role;
 update public.share_links set clients_can_comment = false where project_id = '70000000-0000-0000-0000-000000000001';
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-000000000001',
-  pg_temp.v1('71000000-0000-0000-0000-00000000000c', '72000000-0000-0000-0000-0000000000c1', 'request_changes'), null, 'Carol') $$,
-  '22023', 'Say what should change in your note to the studio',
-  'comments off: Request changes with no note is refused, pointing at the note');
-select lives_ok($$ select public.submit_review('70000000-0000-0000-0000-000000000001',
   pg_temp.v1('71000000-0000-0000-0000-00000000000c', '72000000-0000-0000-0000-0000000000c1', 'request_changes'),
-  'The low end on C is muddy', 'Carol') $$, 'comments off: the overall note counts as the reason');
+  'The low end on C is muddy', 'Carol') $$,
+  '42501', 'Comments and reviews are off for this link',
+  'switch off: a Request changes with a note is refused (the note no longer stands in, #639)');
+select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-000000000001',
+  pg_temp.v1('71000000-0000-0000-0000-00000000000a', '72000000-0000-0000-0000-0000000000a1', 'approve'), null, 'Carol') $$,
+  '42501', 'Comments and reviews are off for this link', 'switch off: an approval is refused too');
+select throws_ok($$ select public.submit_review('70000000-0000-0000-0000-000000000001', '[]', 'Just a note', 'Carol') $$,
+  '42501', 'Comments and reviews are off for this link', 'switch off: a note-only review is refused too');
+select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
+select lives_ok($$ select public.record_review_for_client('70000000-0000-0000-0000-000000000001',
+  pg_temp.v1('71000000-0000-0000-0000-00000000000a', '72000000-0000-0000-0000-0000000000a1', 'approve'), null, 'Carol', 'email') $$,
+  'switch off: a member still records the client''s review');
 rollback to savepoint comments_off;
 savepoint resolved;
 select pg_temp.resolve(pg_temp.comment('c3333333-3333-3333-3333-333333333333', '71000000-0000-0000-0000-00000000000c', '72000000-0000-0000-0000-0000000000c1'));
@@ -317,6 +325,15 @@ select throws_ok(format('select public.withdraw_approval(%L)', pg_temp.action_id
   '72000000-0000-0000-0000-0000000000c1', 'd4444444-4444-4444-4444-444444444444')), '42501', null,
   'another studio can''t withdraw it');
 select pg_temp.login_as('d4444444-4444-4444-4444-444444444444');
+-- With the switch off (#639), not even their own: listening only.
+savepoint withdraw_off;
+reset role;
+update public.share_links set clients_can_comment = false where project_id = '70000000-0000-0000-0000-000000000001';
+select pg_temp.login_as('d4444444-4444-4444-4444-444444444444');
+select throws_ok(format('select public.withdraw_approval(%L)', pg_temp.action_id('71000000-0000-0000-0000-00000000000c',
+  '72000000-0000-0000-0000-0000000000c1', 'd4444444-4444-4444-4444-444444444444')), '42501',
+  'Comments and reviews are off for this link', 'switch off: the guest who approved can''t withdraw it (#639)');
+rollback to savepoint withdraw_off;
 select lives_ok(format('select public.withdraw_approval(%L)', pg_temp.action_id('71000000-0000-0000-0000-00000000000c',
   '72000000-0000-0000-0000-0000000000c1', 'd4444444-4444-4444-4444-444444444444')), 'the guest who approved withdraws it');
 select is(pg_temp.approved_by('71000000-0000-0000-0000-00000000000c'), 'Carol', '…and the later approval now counts');

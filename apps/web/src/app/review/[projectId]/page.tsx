@@ -119,7 +119,8 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   const link = linkSettings.data;
   if (membership.error) throw membership.error;
   const myComments = counts.mine;
-  // Comments off for the link's clients (#230); studio members opening the link still comment.
+  // Comments and reviews off for the link's clients (#230, #639): listening only. Studio members opening the link still
+  // comment.
   const commentsOff = link?.clients_can_comment === false && !membership.data;
   // The link's closing date, while it's open (#608): no row once it has passed, so the page never shows a past one.
   const openUntil = link?.expires_at ?? null;

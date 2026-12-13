@@ -99,24 +99,21 @@ function Reason({
   title,
   count,
   missing,
-  commentsOff,
 }: {
   id: string;
   title: string;
   count: number;
   missing: boolean;
-  /** Comments off for the link (#230): the note is the only way left to say why. */
-  commentsOff: boolean;
 }) {
   return count > 0 ? (
     <p id={id} className="text-sm text-muted">
       <span className="font-medium text-foreground">{commentsFromYou(count)}</span> on this mix say what should change.
-      {!commentsOff && " Add more on the waveform."}
+      Add more on the waveform.
     </p>
   ) : (
     // tabIndex -1: a refused Submit moves focus here, so keyboard and screen-reader users hear what's missing.
     <p id={id} tabIndex={-1} className={cx("text-sm outline-none", missing ? "text-danger" : "text-subtle")}>
-      {reasonMissing(title, commentsOff)}
+      {reasonMissing(title)}
     </p>
   );
 }
@@ -148,7 +145,7 @@ function statusLine(s: TrackStatus): { text: string; tone: "success" | "danger" 
  * The client's track sheet with their review (#93, mockup A; the sheet is #20's). Each track with a mix gets an
  * Approve / Request changes toggle; "Approve all" sets every track to Approve, with Undo. Under a track marked Request
  * changes, a line counts the reviewer's comments on it, which say what should change (#292): Request changes needs at
- * least one (#637; the overall note counts only with comments off, #230). The review card below holds the optional overall note and Submit
+ * least one (#637). The review card below holds the optional overall note and Submit
  * review. Nothing is sent until the reviewer confirms; then the sheet shows each track's status. A one-track project
  * shows no sheet: the toggle sits in the review card.
  */
@@ -177,7 +174,8 @@ export function ReviewSheet({
   projectTitle: string;
   /** The studio's name (#80), or null: who the email cards say sees the address. */
   studio: string | null;
-  /** Comments off for the link (#230): reasons point at the note only. */
+  /** The link's comments-and-reviews switch is off (#230, #639): listening only, so no verdicts, review card or
+   * Withdraw; the sheet shows status, and the new-version email card stays. */
   commentsOff?: boolean;
   /** The reviewer's own comments on each track's current version (#292), by track id; fresh after each comment (ADR 0022). */
   myComments: Record<string, number>;
@@ -227,13 +225,13 @@ export function ReviewSheet({
     if (v !== "request_changes") forget([id]);
     setPicks({ ...picks, [id]: v });
   };
-  // Tracks marked Request changes that had no reason on Submit; red until they get one (a comment; the note with comments off), or
+  // Tracks marked Request changes that had no reason on Submit; red until they get one (a comment), or
   // stop being Request changes (Approve, Approve all, cleared). Switched back later, the hint starts grey again.
   const [missing, setMissing] = useState<Set<string>>(new Set());
   const forget = (ids: string[]) =>
     setMissing((m) => (ids.some((id) => m.has(id)) ? new Set([...m].filter((id) => !ids.includes(id))) : m));
   const unexplained = (id: string) =>
-    missing.has(id) && picks[id] === "request_changes" && !(myComments[id] > 0) && !(commentsOff && draft.note.trim());
+    missing.has(id) && picks[id] === "request_changes" && !(myComments[id] > 0);
 
   const [sent, setSent] = useState<string | null>(null); // the name it went out under, once submitted
   const [error, setError] = useState<string | null>(null);
@@ -256,10 +254,9 @@ export function ReviewSheet({
 
   const counts = reviewCounts(reviewable, picks);
   const chosen = tracks.filter((t) => picks[t.id]);
-  // The note is the place to say why only with comments off (#230); otherwise it's a comment on the track (#637).
-  const noteMissing = commentsOff && chosen.some((t) => unexplained(t.id));
   const noteError = noteErrorShown && reviewNoteError(chosen, draft.note, single);
-  const dirty = hasDraft(draft);
+  // A draft kept from before the switch went off (#639) is not an unsent review: nothing can send it now.
+  const dirty = !commentsOff && hasDraft(draft);
 
   // Leaving the project with an unsent review: the browser's own prompt. Moving between tracks is a client-side
   // navigation, which never fires this, and the draft survives it anyway.
@@ -275,20 +272,15 @@ export function ReviewSheet({
     const gaps = requestsWithoutReason(
       chosen.map((t) => ({ trackId: t.id, verdict: picks[t.id]! })),
       myComments,
-      draft.note,
-      commentsOff,
     );
     setMissing(new Set(gaps));
     if (gaps.length) {
-      // The red line under the track says what's missing: focus it (it scrolls into view and is read out). With comments
-      // off the note is the fix, so focus that. Never the comment box: focusing it starts a draft pinned at the playhead, 0:00 before playing, which
-      // stays open after the review is sent (#626).
-      if (commentsOff) noteRef.current?.focus();
-      else {
-        const line = document.getElementById(reasonId(gaps[0]));
-        line?.scrollIntoView({ block: "center" });
-        line?.focus({ preventScroll: true });
-      }
+      // The red line under the track says what's missing: focus it (it scrolls into view and is read out). Never the
+      // comment box: focusing it starts a draft pinned at the playhead, 0:00 before playing, which stays open after the
+      // review is sent (#626).
+      const line = document.getElementById(reasonId(gaps[0]));
+      line?.scrollIntoView({ block: "center" });
+      line?.focus({ preventScroll: true });
       return;
     }
     const problem = reviewNoteError(chosen, draft.note, single);
@@ -351,7 +343,8 @@ export function ReviewSheet({
     });
   }
 
-  const reviewing = canReview && sent === null;
+  // Listening only with the link's switch off (#639): status, never verdicts.
+  const reviewing = canReview && !commentsOff && sent === null;
   // B (#262): after sending, ask for an address once, while this client has none and the project has room.
   const askingEmail = sent !== null && !!versionEmail && !versionEmail.email && !versionEmail.atCap;
   // Folded after release (#583, flow review #541): reviewing stays possible, it just stops leading. A draft in progress
@@ -391,7 +384,7 @@ export function ReviewSheet({
       </button>
     );
   const withdrawLink = (row: ReviewStatusRow | undefined) =>
-    row?.my_approval_id ? (
+    row?.my_approval_id && !commentsOff ? (
       <Button variant="danger-link" className="text-xs" disabled={pending} onClick={() => withdraw(row.my_approval_id!)}>
         Withdraw mine
       </Button>
@@ -513,7 +506,7 @@ export function ReviewSheet({
                 <tr aria-label={`Why changes on ${t.title}`} className={cx(isOpen && "bg-accent-surface shadow-[inset_3px_0_0_var(--primary)]")}>
                   <td className="max-sm:hidden" />
                   <td colSpan={files ? 4 : 3} className="px-4 pb-3 max-sm:pl-4">
-                    <Reason id={reasonId(t.id)} title={t.title} count={myComments[t.id] ?? 0} missing={unexplained(t.id)} commentsOff={commentsOff} />
+                    <Reason id={reasonId(t.id)} title={t.title} count={myComments[t.id] ?? 0} missing={unexplained(t.id)} />
                   </td>
                 </tr>
               )}
@@ -567,7 +560,7 @@ export function ReviewSheet({
       )}
       {!canReview ? (
         <p className="text-sm text-subtle">You&apos;re a member of this studio, so you see status here. Your client submits reviews on this page.</p>
-      ) : reviewing && foldedLine !== undefined ? (
+      ) : commentsOff ? null : reviewing && foldedLine !== undefined ? (
         <section aria-label="Your review" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-card border border-line bg-surface p-4">
           <div className="flex min-w-0 flex-col gap-0.5">
             <h2 className="font-semibold">Your review</h2>
@@ -624,7 +617,6 @@ export function ReviewSheet({
               title={singleTrack.title}
               count={myComments[singleTrack.id] ?? 0}
               missing={unexplained(singleTrack.id)}
-              commentsOff={commentsOff}
             />
           )}
           <div className="flex flex-col gap-1">
@@ -638,15 +630,14 @@ export function ReviewSheet({
               maxLength={NOTE_MAX}
               value={draft.note}
               placeholder="Anything about the project as a whole?"
-              aria-invalid={noteError || noteMissing ? true : undefined}
-              aria-describedby={noteMissing ? reasonId(chosen.find((t) => unexplained(t.id))!.id) : undefined}
+              aria-invalid={noteError ? true : undefined}
               onChange={(e) => {
                 setNoteError(null);
                 save({ picks: draft.picks, note: e.target.value });
               }}
               className={cx(
                 "min-h-16 rounded-control border bg-surface px-3 py-2.5 text-foreground placeholder:text-faint hover:border-line-active focus-visible:border-focus-ring focus-visible:outline-offset-0",
-                noteError || noteMissing ? "border-danger" : "border-line-strong",
+                noteError ? "border-danger" : "border-line-strong",
               )}
             />
             {noteError && <ErrorText>{noteError}</ErrorText>}
@@ -728,9 +719,9 @@ export function ReviewSheet({
                       )}
                     </span>
                     {picks[t.id] === "approve" ? <Tag tone="success">Approve</Tag> : <Tag tone="danger">Request changes</Tag>}
-                    {picks[t.id] === "request_changes" && (
+                    {picks[t.id] === "request_changes" && (myComments[t.id] ?? 0) > 0 && (
                       <span className="col-start-2 col-end-4 text-xs text-muted">
-                        {(myComments[t.id] ?? 0) > 0 ? `${commentsFromYou(myComments[t.id])} say what should change.` : "Your note says what should change."}
+                        {commentsFromYou(myComments[t.id])} say what should change.
                       </span>
                     )}
                   </li>
