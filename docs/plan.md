@@ -150,10 +150,11 @@ Input: the milestone (its epic plus what the review pulled in). Output: the spri
    - **Every lock has its unlock.** Walk each new state a story adds end to end: anything that holds a user back
      (a lock, a gate, a pending state) has the step that releases it in the same sprint, or the sprint's goal says
      it doesn't. (Sprint 12 shipped Require payment with no way to mark a delivery paid; #94 was pulled in.)
-   - **Ready after the mockup pass.** The thread that merges any PR whose mockups Ryan approved (a mockup pass, a
-     flow review or a spike) asks Ryan, on one card, to ready every story those mockups cover, and swaps their
-     labels. (#358 and #359 reached their builds still `needs-design` after PR #545 approved them; #573, #456, #360,
-     #384 did the same after flow review #541.)
+   - **Ready with the approval.** The card that asks Ryan to approve a design or an ADR (a mockup pass, a flow
+     review, a spike, an ADR) also asks whether to ready the stories it covers, and the thread swaps their labels on
+     his answer. (#358 and #359 reached their builds still `needs-design` after PR #545 approved them; #573, #456,
+     #360, #384 after flow review #541. The Sprint 13 rule put the card at merge, and it never fired: #608, #428,
+     #139, #609 and #141 each cost an extra card in Sprint 14.)
    - **Name inherited choices.** For each story that builds on a technical choice an older ADR already made, the
      kickoff says that choice in one line (in the epic), so Ryan re-checks it before the build, and the build PR
      says it in its first line. (#384 built the zip in the client's browser, as ADR 0025 decided; Ryan expected a

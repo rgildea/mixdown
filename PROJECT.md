@@ -7,11 +7,12 @@ the engineer sees it) has worked on production since Week 2; the goal now is a p
 today: [README.md](README.md#what-works-today).
 
 ## Current sprint
-**Sprint 14 (due Sun Dec 13), Review features, part 1 (epic #605).** Goal: a studio can lock a review link with a
-password and a closing date, and a client can comment on a stretch of the mix (ADRs #606 and #607 first, then flow
-reviews #538 and #539 as the design pass, then #608, #428, #139; spikes #609 for #432 and #141 alongside). Stories
-and their order: epic #605's sub-issues. Next: Sprint 15 #141 and #432 builds plus the New project flow (#535, #534),
-then the private beta (#145), first invites about Dec 21. Every sprint so far, the road and how a sprint
+**Sprint 15 (due Thu Dec 17), A/B, gapless and the UI/UX review (epic #660).** Goal: a client can A/B the mix
+against what they heard last, a project plays through from track to track with no gap, and the whole site has had
+one visual design (UI) and UX review (flaky test #656, then #651, #432, #658, then review #627). The design freeze
+holds except for #627. Stories and their order: epic #660's sub-issues. Next: Sprint 16 "Open the door" (invite
+email, Terms at first sign-in, monitoring, runbook, #627's accepted changes, wipe production), then the first
+invites to the private beta (#145). Every sprint so far, the road and how a sprint
 is run: [docs/plan.md](docs/plan.md); sprint summaries and story notes in [notes/](notes/README.md).
 
 ## Stack

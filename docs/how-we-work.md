@@ -17,6 +17,9 @@ Sprint 9). Hour estimates of the code tell us little, so we don't make them. Rya
   them. Easy, but one or more per story, so the count of PRs and review rounds is the measure, not a label.
 - **Agents:** size a story by what it asks of Ryan, heaviest first. Batch questions into one decision with a
   recommendation; don't drip them. Keep review-fix pushes to one per review, with a short note of what changed.
+- **Say a rule change back before building it.** When Ryan asks to change how a rule behaves, restate the new rule
+  in one sentence and get a yes first. (#631 read "the note is optional" as dropping the request-changes rule and
+  built it, database and ADR included; it was reverted in #637.)
 - **Ryan:** a story is the right size when its PR can be reviewed in one sitting. Bigger: split it. A sprint holds
   only a few heavy items; plan them, don't let them pile up.
 
@@ -52,6 +55,9 @@ mockup pass for all of them.
 - **A new list or card checks the page first.** A story that adds a list or card to a page checks what the page
   already shows, and its mockup shows the whole page, not the new part alone. (#103 and #360 each added a list of
   the delivered files, so the studio and client pages showed them twice: #601, #603.)
+- **A layout change is shown at Ryan's real width first.** Before changing a layout, show it as a mockup at the
+  width Ryan uses, not judged from a test harness. (#618 widened TITLE in a static harness; the blank columns it left
+  at Ryan's width meant a redo, #621.)
 
 ## 4. Keep the blast radius small and visible
 One story per branch and PR. A risky change goes behind a gate first (#393 proved iPhone playback survives a refresh
