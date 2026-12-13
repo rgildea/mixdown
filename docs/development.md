@@ -374,8 +374,9 @@ so they fail fast.
 - The full-size preview encodes (`apps/web/encode/`, ADR 0026 point 8: two encodes of a file just under 3 hours, at
   once, both inside the 480 s limit) take minutes, so they're not in E2E. The workflow's second job, "Full-size preview
   encodes", runs them beside the main one only when `ffmpeg.ts`, `audio-job-rules.ts`, `audio-worker.ts`, the
-  `api/audio` route, the tests themselves, the ffmpeg-static version or `ci.yml` change, and on every manual run
-  (#633). It isn't a required check.
+  `api/audio` route, the tests themselves, the ffmpeg-static version or `ci.yml` change, on every manual run, and on
+  `main` whenever its previous commit wasn't checked green by this job (#633). It isn't a required check. A change
+  only to the encode tests runs no E2E in the main job.
 - E2E runs against the production build from the step before (`next start`; `next dev` compiles each route on its
   first visit, which made E2E about twice as slow). Locally it's still `next dev`; `E2E_SERVER=start` after
   `npm run build` runs it the CI way (the workflow sets it on the E2E step; `CI` alone doesn't switch). The env file is copied before the build, since `NEXT_PUBLIC_*` is inlined then.
