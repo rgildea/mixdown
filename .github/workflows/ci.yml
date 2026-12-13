@@ -353,3 +353,59 @@ jobs:
           echo "::notice title=Tested tree::tested-tree=${TREE}"
           echo "::notice title=Tested tree::tested-base=${BASE}"
           echo "::notice title=Tested tree::tested-head=${HEAD_SHA}"
+
+  # The full-size preview encodes (apps/web/encode/, ADR 0026 point 8, #633): two encodes of a file just under 3 hours,
+  # at once, both within the 480 s kill, plus one just over 3 hours refused. They take 2-4 minutes and need no stack or
+  # browser, so they run in this job, beside the one above (no added wait), and only when the encode could have changed:
+  # ffmpeg.ts, audio-job-rules.ts, the worker and its route, these tests, the ffmpeg-static version, or this workflow.
+  # Manual runs always run them. Not a required check: a red run here shows on the PR without blocking the merge.
+  encode:
+    name: Full-size preview encodes
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      # A PR diffs its merge commit against the base (HEAD^1). A push to main diffs against the previous main (the
+      # push's `before`, fetched by id, so a push of several commits counts them all); if that can't be fetched, it runs.
+      - name: What changed?
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          run=true
+          if [[ "$EVENT" != "workflow_dispatch" ]]; then
+            from=HEAD^1
+            if [[ "$EVENT" == "push" ]]; then
+              from=""
+              if [[ "$BEFORE" =~ ^[0-9a-f]{40}$ ]] && git fetch -q --depth=1 origin "$BEFORE"; then from="$BEFORE"; fi
+            fi
+            if [[ -n "$from" ]]; then
+              paths='^(apps/web/src/lib/(ffmpeg|audio-job-rules|audio-worker)\.ts|apps/web/src/app/api/audio/|apps/web/encode/|apps/web/playwright\.encode\.config\.ts|\.github/workflows/ci\.yml)'
+              changed=$(git diff --no-renames --name-only "$from" HEAD)
+              if ! grep -qE "$paths" <<<"$changed" && ! git diff "$from" HEAD -- package-lock.json | grep -q 'ffmpeg-static'; then
+                run=false
+                echo "::notice::The encode code didn't change: skipping the full-size preview encodes."
+              fi
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        if: steps.changes.outputs.run == 'true'
+        with:
+          node-version: 22
+          cache: npm
+
+      # Also downloads ffmpeg-static's binary (its install script).
+      - name: npm ci
+        if: steps.changes.outputs.run == 'true'
+        run: npm ci
+
+      - name: Encodes
+        if: steps.changes.outputs.run == 'true'
+        run: npm run test:encode

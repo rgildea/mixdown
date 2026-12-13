@@ -310,6 +310,7 @@ Run from the repo root.
 | `npm run build` / `lint` / `typecheck` | Production build, ESLint, TypeScript |
 | `npm run test:unit` | Pure-function tests in `apps/web/unit/` (no browser, stack or dev server) |
 | `npm run test:e2e` | Playwright tests (local stack must be running; starts the app itself) |
+| `npm run test:encode` | The full-size preview encodes in `apps/web/encode/` (2-4 minutes; no browser or stack, #633) |
 | `npm run invite -- a@b.com` | Invite and create a user locally |
 | `op run --env-file=.env.invite -- npm run invite -- --remote a@b.com` | Invite and create a user on hosted |
 | `npx supabase migration new <name>` | New SQL migration |
@@ -367,7 +368,14 @@ so they fail fast.
   `e2e-results-<attempt>` artifact, kept 14 days, and puts each project's wall time on the run as an "E2E timings"
   notice. `python3 docs/specs/441-ci-timings/scripts/results-timings.py
   <results.json>...` prints each project's wall time (`serial` included), the slowest files and tests, and the median
-  over several runs: the before/after numbers a Leaner CI PR quotes (#499).
+  over several runs: the before/after numbers a Leaner CI PR quotes (#499). The same step warns on the run when E2E goes
+  over its time budget (#633): `serial` over 60 s (it runs after chromium, so it adds straight to the job) or the
+  whole E2E step over 6 minutes, naming the slowest files. A warning, not a failure: look at it before merging.
+- The full-size preview encodes (`apps/web/encode/`, ADR 0026 point 8: two encodes of a file just under 3 hours, at
+  once, both inside the 480 s limit) take minutes, so they're not in E2E. The workflow's second job, "Full-size preview
+  encodes", runs them beside the main one only when `ffmpeg.ts`, `audio-job-rules.ts`, `audio-worker.ts`, the
+  `api/audio` route, the tests themselves, the ffmpeg-static version or `ci.yml` change, and on every manual run
+  (#633). It isn't a required check.
 - E2E runs against the production build from the step before (`next start`; `next dev` compiles each route on its
   first visit, which made E2E about twice as slow). Locally it's still `next dev`; `E2E_SERVER=start` after
   `npm run build` runs it the CI way (the workflow sets it on the E2E step; `CI` alone doesn't switch). The env file is copied before the build, since `NEXT_PUBLIC_*` is inlined then.

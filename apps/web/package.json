@@ -11,7 +11,8 @@
     "lint:next": "node scripts/next-ts-check.mjs",
     "typecheck": "next typegen && tsc --noEmit",
     "test:e2e": "playwright test",
-    "test:unit": "playwright test --config playwright.unit.config.ts"
+    "test:unit": "playwright test --config playwright.unit.config.ts",
+    "test:encode": "playwright test --config playwright.encode.config.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1173.0",
