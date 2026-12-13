@@ -22,6 +22,9 @@ export type ReviewResult =
   | { ok: false; error: string; staleTrackId?: string; /** Tracks whose Request changes has no reason (#292). */ unexplained?: string[] };
 
 const INVALID: ReviewResult = { ok: false, error: "Invalid request." };
+/** The link's switch turned off while the page was open (#639): the client can still listen, so say that, not "ended". */
+const SWITCH_OFF = "Comments and reviews are off for this link";
+const refusal = (message: string, otherwise: string) => (message === SWITCH_OFF ? `${SWITCH_OFF}.` : otherwise);
 
 /**
  * A guest submits a review of a project (#93): `{ verdicts, note, name }`. submit_review allows a guest with a live
@@ -49,7 +52,7 @@ export async function submitReview(projectId: unknown, input: unknown): Promise<
     if (error.code === STALE_VERSION) {
       return { ok: false, error: "A track has a new mix since you opened the page, so nothing was sent.", staleTrackId: error.details ?? undefined };
     }
-    if (error.code === "42501") return { ok: false, error: "You can't review this project any more. Ask the engineer for a new link." };
+    if (error.code === "42501") return { ok: false, error: refusal(error.message, "You can't review this project any more. Ask the engineer for a new link.") };
     if (error.code === "22023") return { ok: false, error: `${error.message}.`, unexplained: trackIds(error.details) };
     console.error("submitReview:", error.code, error.message);
     return { ok: false, error: "Couldn't send your review. Try again." };
@@ -109,7 +112,7 @@ export async function withdrawApproval(actionId: unknown): Promise<ReviewResult>
   const supabase = await createClient();
   const { error } = await supabase.rpc("withdraw_approval", { p_action_id: actionId });
   if (error) {
-    if (error.code === "42501") return { ok: false, error: "You can't withdraw this approval." };
+    if (error.code === "42501") return { ok: false, error: refusal(error.message, "You can't withdraw this approval.") };
     if (error.code === "22023") return { ok: false, error: "That approval is already withdrawn." };
     console.error("withdrawApproval:", error.code, error.message);
     return { ok: false, error: "Couldn't withdraw. Try again." };

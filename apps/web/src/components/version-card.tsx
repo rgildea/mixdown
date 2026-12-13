@@ -37,7 +37,7 @@ export function VersionCard({
   comments: Record<string, CommentRow[]>;
   commenter: Commenter;
   postVariant: "primary" | "secondary";
-  /** The client's link has comments off (#230): no composer, and their own comments are read only. */
+  /** The client's link has comments and reviews off (#230, #639): no composer, and their own comments are read only. */
   commentsOff?: boolean;
   /** The client's Preview line says the files wait on payment, not on a release (#583): released, Require payment unpaid. */
   previewUntilPaid?: boolean;

@@ -146,8 +146,8 @@ type Props = {
   /** "primary" where commenting is the view's main action (the client's listen page). */
   postVariant: "primary" | "secondary";
   /**
-   * The client's link has comments off (#230, mockup 230-client-off): the composer becomes one line pointing at the
-   * review note, and the client's own comments are read only. Earlier comments and their pins stay. Never for the studio.
+   * The client's link has comments and reviews off (#230, mockup 230-client-off; #639): the composer becomes one line
+   * saying so, and the client's own comments are read only. Earlier comments and their pins stay. Never for the studio.
    */
   commentsOff?: boolean;
   /** The client's Preview line says the files wait on payment, not on a release (#583): released, Require payment unpaid. */
@@ -726,7 +726,7 @@ export function VersionReview({
 
           {commentsOff ? (
             <p className="text-sm text-subtle" data-testid="comments-off">
-              Comments are off for this link. To ask for changes, use the note in your review below.
+              Comments and reviews are off for this link.
             </p>
           ) : (
             <form

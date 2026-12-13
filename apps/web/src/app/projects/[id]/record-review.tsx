@@ -66,7 +66,7 @@ export const RecordReviewDialog = forwardRef<
     versionId: t.versionId,
     verdict: picks[t.id]!,
   }));
-  const missing = requestsWithoutReason(verdicts, myComments, note);
+  const missing = requestsWithoutReason(verdicts, myComments);
   const counts = reviewCounts(tracks.map((t) => t.id), picks);
   const clientLabel = name.trim() || "Your client";
 

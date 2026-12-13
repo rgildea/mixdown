@@ -33,6 +33,7 @@ insert into documented_functions values
   ('private.append_track_position()'),
   ('private.can_access_track(tid uuid)'),
   ('private.can_comment_on_track(tid uuid)'),
+  ('private.can_review_project(pid uuid)'),
   ('private.check_comment_within_version()'),
   ('private.check_link_closing_date()'),
   ('private.claim_version_number()'),

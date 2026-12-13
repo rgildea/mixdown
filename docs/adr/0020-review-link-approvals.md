@@ -38,10 +38,13 @@ post live (ADR 0013); only the verdicts and the note wait for Submit.
   review adds no second kind of note per track.
 - **Request changes must say why, when it is submitted:** a `request_changes` verdict needs at least one comment by
   the caller (`comments.author_user_id = auth.uid()`, resolved or not) on that track's current version. The overall
-  note doesn't count (#637, RG 2026-12-10: one note covering every request read as convoluted), except for a guest
-  whose link has comments off (#230), for whom the note is the only place left. Otherwise the whole submission is
-  refused (22023). The same rule applies to `record_review_for_client`, where the caller is the member recording it
-  (their comments on that version; the client's note doesn't count).
+  note doesn't count (#637, RG 2026-12-10: one note covering every request read as convoluted). Otherwise the whole
+  submission is refused (22023). The same rule applies to `record_review_for_client`, where the caller is the member
+  recording it (their comments on that version; the client's note doesn't count).
+- **One switch for comments and reviews** (#639, RG 2026-12-10: a link with comments off but reviews on made little
+  sense). With the link's switch (`share_links.clients_can_comment`, #230) off, its clients only listen (and download,
+  if the share settings allow): no comments, no review, no withdrawing an approval (`can_review_project` in
+  `submit_review` and `withdraw_approval`). Members still record a review for the client.
 - **The rule is checked at submit only.** Comments stay editable and deletable (ADR 0013), so a reason can later
   disappear (the author or a member deletes the comment, or a cleanup nulls an anonymous author). That is accepted:
   the request stays open, and the studio sees the track with "Changes requested" and no open comments, which reads as
@@ -208,12 +211,12 @@ mix_versions.sha256         -- hex; hashed in the browser before upload, signed 
   song of another project, and a granted song passed with a foreign `project_id` are refused; approve v3, approve v4,
   make v3 current → the track is approved and the newest approved version is v4; approve v3, request changes on v4, make v3 current → approved,
   with no open request; with v4 current, A approves v4 and B requests changes on v4 (and in the other order) →
-  Approved, with B's request still reported open; a request_changes verdict with no comment by the caller on that version (with or without an overall note, unless the
-  link has comments off), and an empty review, are refused (a comment by someone else, or on another version,
+  Approved, with B's request still reported open; a request_changes verdict with no comment by the caller on that version (with or without an overall note), and an empty review, are refused (a comment by someone else, or on another version,
   doesn't count; the caller's resolved comment does);
   deleting that comment after submit leaves the request open (checked at submit only);
   a guest of another song, a revoked guest and `anon` can't act; a member can't submit a review without the record path, and
-  the record path stores `recorded_by`; withdraw of a named approval works for the guest who made it and for a member, and for no one else; with two
+  the record path stores `recorded_by`; withdraw of a named approval works for the guest who made it and for a member, and for no one else; with the link's
+  switch off a guest can't submit any review or withdraw (#639); with two
   approvals of one version, the earlier counts and withdrawing it promotes the later one, and withdrawing the newer of two versions' approvals moves the
   newest approved version back; a member who also holds a `song_access` grant can't use the guest functions;
   direct writes to `review_submissions` and `review_actions` are refused; guests can't read other people's
@@ -249,3 +252,4 @@ mix_versions.sha256         -- hex; hashed in the browser before upload, signed 
 | 2026-12-03 | The newest approved version is computed by `project_review_status` on read; `songs.approved_version_id` and `recompute_approved_version` are dropped. Status rules unchanged. | ADR 0023 S3 (#374): a stored copy every writer had to remember to recompute, read by one function. |
 | 2026-12-05 | Delivery sends the approved version (or its marked delivery render) by default, not the current one. | ADR 0025, built in #103. PR #560 |
 | 2026-12-10 | Request changes needs the reviewer's own comment on that track's current version; the overall note no longer stands in for it, except for a guest whose link has comments off. Same for recorded reviews (the member's comment). A review with nothing picked and no note says "Approve or request changes on at least one track, or add an overall note." (single: without "on at least one track"). | RG, 2026-12-10 (#637): one overall note covering every request was convoluted for clients; picked "Comment on that track" by card. PR #638. |
+| 2026-12-13 | One switch for comments and reviews: with a link's switch off its clients can't submit a review or withdraw an approval (`can_review_project`), and the comments-off exception of 2026-12-10 is gone, so the overall note never stands in for a comment. Members still record reviews for the client. Existing links with comments off became listen-only. | #639 (RG 2026-12-10: comments off but reviews on made little sense). PR #657 |

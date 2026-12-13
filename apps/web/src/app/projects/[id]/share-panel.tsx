@@ -406,10 +406,10 @@ function LinkSettings({
       <div className="flex items-start justify-between gap-4">
         <div>
           <p id={ids.comments} className="text-sm font-medium">
-            Comments
+            Comments and reviews
           </p>
           <p className="text-sm text-subtle">
-            Clients with this link can leave comments on the waveform. Turn off to take approvals and notes only.
+            Clients with this link can comment on the waveform and send you a review. Turn off for listening only.
           </p>
         </div>
         <Switch

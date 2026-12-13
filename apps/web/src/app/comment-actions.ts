@@ -44,13 +44,13 @@ export async function postComment(input: unknown): Promise<CommentResult> {
   if (error) {
     // 42501: RLS refused (no access, or the link was revoked). 23503: the version isn't this track's.
     if (error.code === "42501" || error.code === "23503") {
-      // Comments off for the link (#230): the client can still read the project, so say so rather than "ended".
+      // Comments and reviews off for the link (#230, #639): the client can still listen, so say so rather than "ended".
       const { data: track } = await supabase.from("tracks").select("project_id").eq("id", c.trackId).maybeSingle();
       const { data: link } = track
         ? await supabase.rpc("review_link_settings", { p_project_id: track.project_id }).maybeSingle()
         : { data: null };
       if (link?.clients_can_comment === false) {
-        return { ok: false, error: "Comments are off for this link. To ask for changes, use the note in your review." };
+        return { ok: false, error: "Comments and reviews are off for this link." };
       }
       return { ok: false, error: "You can't comment on this mix any more. Ask the engineer for a new link." };
     }
