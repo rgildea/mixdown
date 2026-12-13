@@ -51,7 +51,8 @@ jobs:
       #   full  - lint, typecheck, unit tests, build. Off only for docs-only changes (`*.md`, `docs/`).
       #   stack - the local stack and pgTAP: the app (see e2e) or anything under supabase/ changed.
       #   e2e   - Chromium and E2E: something outside docs, unit specs (`apps/web/unit/*.spec.ts`; helpers there count
-      #           as app, since E2E imports some), pgTAP tests and .github/ changed (ci.yml itself always counts as app).
+      #           as app, since E2E imports some), the encode tests (`apps/web/encode/` and their config, run by the
+      #           job below), pgTAP tests and .github/ changed (ci.yml itself always counts as app).
       # The diff is HEAD^1..HEAD: on a PR that's the base vs GitHub's merge commit; on main the previous main vs the
       # merge. These are skips INSIDE the job, not a `paths` filter on the trigger: with a trigger filter the required
       # check would never report, and those PRs could never merge.
@@ -170,7 +171,7 @@ jobs:
               if ! grep -vE "$docs" <<<"$changed" >/dev/null; then
                 full=false; stack=false; e2e=false
                 echo "::notice::Docs-only change: skipping checks, build, pgTAP and E2E"
-              elif ! grep -vE '(\.md$|^docs/|^apps/web/unit/[^/]+\.spec\.ts$|^supabase/tests/|^\.github/)' <<<"$changed" >/dev/null \
+              elif ! grep -vE '(\.md$|^docs/|^apps/web/unit/[^/]+\.spec\.ts$|^apps/web/encode/|^apps/web/playwright\.encode\.config\.ts$|^supabase/tests/|^\.github/)' <<<"$changed" >/dev/null \
                 && ! grep -qx '.github/workflows/ci.yml' <<<"$changed"; then
                 e2e=false
                 grep -q '^supabase/' <<<"$changed" || stack=false
@@ -353,3 +354,69 @@ jobs:
           echo "::notice title=Tested tree::tested-tree=${TREE}"
           echo "::notice title=Tested tree::tested-base=${BASE}"
           echo "::notice title=Tested tree::tested-head=${HEAD_SHA}"
+
+  # The full-size preview encodes (apps/web/encode/, ADR 0026 point 8, #633): two encodes of a file just under 3 hours,
+  # at once, both within the 480 s kill, plus one just over 3 hours refused. They take 2-4 minutes and need no stack or
+  # browser, so they run in this job, beside the one above (no added wait), and only when the encode could have changed:
+  # ffmpeg.ts, audio-job-rules.ts, the worker and its route, these tests, the ffmpeg-static version, or this workflow.
+  # Manual runs always run them. Not a required check: a red run here shows on the PR without blocking the merge.
+  encode:
+    name: Full-size preview encodes
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      # A PR diffs its merge commit against the base (HEAD^1). A push to main diffs against the previous commit only
+      # when the push is that one commit AND this job's own run on it succeeded, like the main job: the concurrency
+      # group drops queued runs on main, so otherwise an encode change in a dropped run could go untested. If not, it runs.
+      - name: What changed?
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          CHECK: Full-size preview encodes
+        run: |
+          run=true
+          if [[ "$EVENT" != "workflow_dispatch" ]]; then
+            from=HEAD^1
+            if [[ "$EVENT" == "push" ]]; then
+              from=""
+              parent=$(git rev-parse HEAD^1)
+              if [[ "$BEFORE" == "$parent" ]]; then
+                last=$(gh api "repos/${REPO}/commits/${parent}/check-runs?per_page=100" -f check_name="$CHECK" -f status=completed \
+                  -X GET --jq '.check_runs | sort_by(.completed_at) | last | .conclusion // empty' || true)
+                [[ "$last" == "success" ]] && from="$parent"
+              fi
+              [[ -n "$from" ]] || echo "::notice::Main's previous commit wasn't checked green by this job (${last:-no run}), or this push has several commits: running the encodes."
+            fi
+            if [[ -n "$from" ]]; then
+              paths='^(apps/web/src/lib/(ffmpeg|audio-job-rules|audio-worker)\.ts|apps/web/src/app/api/audio/|apps/web/encode/|apps/web/playwright\.encode\.config\.ts|\.github/workflows/ci\.yml)'
+              changed=$(git diff --no-renames --name-only "$from" HEAD)
+              if ! grep -qE "$paths" <<<"$changed" && ! git diff "$from" HEAD -- package-lock.json | grep -q 'ffmpeg-static'; then
+                run=false
+                echo "::notice::The encode code didn't change: skipping the full-size preview encodes."
+              fi
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        if: steps.changes.outputs.run == 'true'
+        with:
+          node-version: 22
+          cache: npm
+
+      # Also downloads ffmpeg-static's binary (its install script).
+      - name: npm ci
+        if: steps.changes.outputs.run == 'true'
+        run: npm ci
+
+      - name: Encodes
+        if: steps.changes.outputs.run == 'true'
+        run: npm run test:encode

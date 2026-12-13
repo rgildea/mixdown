@@ -8,15 +8,14 @@ import path from "node:path";
 import { ENCODE_TIMEOUT_MS } from "../src/lib/audio-job-rules";
 import { encodePreview, ffmpegPath, PREVIEW_MAX_SECONDS } from "../src/lib/ffmpeg";
 
-// The 3-hour preview limit at full size (ADR 0026, point 8, #455), with the real binary and the real time limit. Long
-// compressed files are made at a low bit rate (8 kHz mono MP3: a few MB for 3 hours); the encode still runs through
-// every sample, so these take minutes, which is why they run here, alone, after the rest (*.serial.spec.ts), and not
-// in the unit tests (which cover the same rules with the limit scaled down). No browser, no stack.
+// The 3-hour preview limit at full size (ADR 0026, point 8, #455), with the real binary and the real time limit: two
+// encodes of a file just under 3 hours, at once, must both finish within the 480 s kill. Long compressed files are made
+// at a low bit rate (8 kHz mono MP3: a few MB for 3 hours); the encode still runs through every sample, so these take
+// minutes (135-265 s on a CI runner). That's why they're not in E2E (they added that much to every run, #633) nor in
+// the unit tests (which cover the length rule with the limit scaled down, but not the time budget). CI runs them in
+// their own job, beside the main one, when the encode code changes (`npm run test:encode`). No browser, no stack.
 
 test.describe.configure({ mode: "serial" });
-// Skipped for now (#633): these encodes added ~2.5 min to every CI run, after the rest. Bring them back in a cheaper
-// form when #633 is picked up. The unit tests still cover the same rules with the limit scaled down.
-test.skip(true, "Skipped for now (#633): ~2.5 min per CI run");
 
 let dir: string;
 let server: Server;
