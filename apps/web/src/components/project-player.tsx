@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useRouter } from "next/navigation";
 import { PlaybackDeck, type DeckEvents, type DeckSnapshot, type Signed } from "@/components/playback-deck";
 import { useLoudnessMatch, type MeterTap } from "@/components/use-loudness-match";
-import { atTrackEnd, escapeHtml, isStale, STALE_MS } from "@/lib/deck-rules";
+import { atTrackEnd, escapeHtml, STALE_MS } from "@/lib/deck-rules";
 
 /** The track after the one on screen (#432): what plays on, signed ahead so it starts the moment this one ends. */
 export type NextTrack = { trackId: string; versionId: string; title: string; number: string; href: string };
@@ -124,7 +124,8 @@ export function ProjectPlayer({ track, children }: { track: PlayerTrack | null; 
     let signing = false;
     const sign = () => {
       const have = signedNext.current;
-      if (signing || (have?.versionId === nextId && !isStale(have.signed.signedAt, Date.now()))) return;
+      // Early, at half the stale age (25 min), checked every 5: the URL is never stale at a join.
+      if (signing || (have?.versionId === nextId && Date.now() - have.signed.signedAt < STALE_MS / 2)) return;
       signing = true;
       deck.presign(nextId).then(
         (signed) => {
@@ -134,7 +135,7 @@ export function ProjectPlayer({ track, children }: { track: PlayerTrack | null; 
       ).finally(() => (signing = false));
     };
     sign();
-    const timer = setInterval(sign, STALE_MS / 5);
+    const timer = setInterval(sign, STALE_MS / 10);
     audible?.addEventListener("play", sign);
     return () => {
       cancelled = true;
