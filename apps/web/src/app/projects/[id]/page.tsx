@@ -246,6 +246,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       ? null
       : { trackId: tracks[i].id, versionId: cur.id, title: tracks[i].title, number: trackNumber(i), href: trackHref(project.id, tracks[i].id) };
   })();
+  // When the URL below is signed (#432): the deck re-signs it once stale, even on a page restored by Back.
+  const signedAt = new Date().getTime();
   const [audioUrl, trackComments, user] = await Promise.all([
     version ? presignPlayback(playbackObjectKey(version)) : null,
     track && version ? getTrackComments(track.id) : {},
@@ -350,7 +352,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       <ProjectPlayer
         track={
           track && version && audioUrl
-            ? { trackId: track.id, versionId: version.id, audioUrl, label: playLabel(version), next: nextTrack }
+            ? { trackId: track.id, versionId: version.id, audioUrl, signedAt, label: playLabel(version), next: nextTrack }
             : null
         }
       >

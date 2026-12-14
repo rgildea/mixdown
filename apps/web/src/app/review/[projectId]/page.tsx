@@ -97,6 +97,8 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   if (audioError) throw audioError;
   const audioOf = new Map((audioRows ?? []).map((r) => [r.version_id, r]));
   const playKey = version ? audioOf.get(version.id)?.object_key : null;
+  // When it's signed (#432): the deck re-signs it once stale, even on a page restored by Back.
+  const signedAt = new Date().getTime();
   const audioUrl = version ? (playKey ? await presignPlayback(playKey) : "") : null;
   const comments = track && version ? await getTrackComments(track.id) : {};
 
@@ -185,7 +187,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
         <ProjectPlayer
           track={
             track && version && audioUrl !== null
-              ? { trackId: track.id, versionId: version.id, audioUrl, label: playLabel(version), next: nextTrack }
+              ? { trackId: track.id, versionId: version.id, audioUrl, signedAt, label: playLabel(version), next: nextTrack }
               : null
           }
         >

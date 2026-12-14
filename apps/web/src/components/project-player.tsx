@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useRouter } from "next/navigation";
 import { PlaybackDeck, type DeckEvents, type DeckSnapshot, type Signed } from "@/components/playback-deck";
 import { useLoudnessMatch, type MeterTap } from "@/components/use-loudness-match";
-import { atTrackEnd, escapeHtml } from "@/lib/deck-rules";
+import { atTrackEnd, escapeHtml, isStale, STALE_MS } from "@/lib/deck-rules";
 
 /** The track after the one on screen (#432): what plays on, signed ahead so it starts the moment this one ends. */
 export type NextTrack = { trackId: string; versionId: string; title: string; number: string; href: string };
@@ -15,6 +15,8 @@ export type PlayerTrack = {
   versionId: string;
   /** Signed by this render (ADR 0003): the first one starts the page's `<audio>`, a later one starts its track at once. */
   audioUrl: string;
+  /** When the server signed `audioUrl` (Date.now()): a page restored by Back an hour later must not count it as fresh. */
+  signedAt: number;
   /** The `<audio>`'s name until the player names it: "Play v2, Vocal up". */
   label: string;
   /** Null on a single and on the last track: play stops at its end. */
@@ -108,25 +110,38 @@ export function ProjectPlayer({ track, children }: { track: PlayerTrack | null; 
       audio.pause(); // a track with no mix (#629): nothing plays under it
       return;
     }
-    if (t.trackId !== deck.playingTrack) void deck.startTrack(t.trackId, t.versionId, !audio.paused, { url: t.audioUrl, signedAt: Date.now() });
+    if (t.trackId !== deck.playingTrack) void deck.startTrack(t.trackId, t.versionId, !audio.paused, { url: t.audioUrl, signedAt: t.signedAt });
   }, [deck, trackId]);
 
-  // The next track's URL, signed ahead: the join needs no round trip.
+  // The next track's URL, signed ahead: the join needs no round trip. Signed again before it goes stale (a long pause,
+  // a long track), since a locked iPhone won't wait for a fresh one at the join.
   const nextId = track?.next?.versionId ?? null;
   const signedNext = useRef<{ versionId: string; signed: Signed } | null>(null);
+  const audible = snapshot?.audio ?? null;
   useEffect(() => {
     if (!deck || !nextId) return;
     let cancelled = false;
-    deck.presign(nextId).then(
-      (signed) => {
-        if (!cancelled) signedNext.current = { versionId: nextId, signed };
-      },
-      (e) => console.error(e), // startTrack signs it again, and says why if that fails too
-    );
+    let signing = false;
+    const sign = () => {
+      const have = signedNext.current;
+      if (signing || (have?.versionId === nextId && !isStale(have.signed.signedAt, Date.now()))) return;
+      signing = true;
+      deck.presign(nextId).then(
+        (signed) => {
+          if (!cancelled) signedNext.current = { versionId: nextId, signed };
+        },
+        (e) => console.error(e), // startTrack signs it again, and says why if that fails too
+      ).finally(() => (signing = false));
+    };
+    sign();
+    const timer = setInterval(sign, STALE_MS / 5);
+    audible?.addEventListener("play", sign);
     return () => {
       cancelled = true;
+      clearInterval(timer);
+      audible?.removeEventListener("play", sign);
     };
-  }, [deck, nextId]);
+  }, [deck, nextId, audible]);
 
   const [held, setHeld] = useState<NextTrack | null>(null);
   const goOn = useCallback(
