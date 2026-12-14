@@ -106,7 +106,7 @@ The review doesn't set the next sprint's goal; the kickoff does.
 Input: the milestone (its epic plus what the review pulled in). Output: the sprint's one goal and an ordered list of
 `ready` stories in the milestone.
 0. **Set the sprint's one goal**, in one sentence, from the milestone. Write it in the epic's description, and update
-   "Current phase" in `PROJECT.md` (every AI session reads it).
+   "Current sprint" in `PROJECT.md` (every AI session reads it).
    Write the sprint's row in the road above (goal, done when, epic).
 1. **ADR review.** For the sprint's epic and pull-ins:
    - Every `needs-adr` issue they depend on gets an ADR drafted (status Proposed) and decided by Ryan, or its
