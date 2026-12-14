@@ -73,12 +73,12 @@ export class LoudnessMeter {
   private readonly blockFrames: number;
   readonly slices: number;
 
-  constructor(
-    sampleRate: number,
-    private readonly channels: number,
-    private readonly frames: number,
-    slices: number,
-  ) {
+  private readonly channels: number;
+  private readonly frames: number;
+
+  constructor(sampleRate: number, channels: number, frames: number, slices: number) {
+    this.channels = channels;
+    this.frames = frames;
     const { shelf, highpass } = kWeighting(sampleRate);
     this.s = shelf;
     this.h = highpass;

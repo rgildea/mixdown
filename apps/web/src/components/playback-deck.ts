@@ -39,15 +39,21 @@ const CANPLAY_WAIT_MS = 3_000;
 
 /** A signing request that failed: `status` is the response's, null when the request itself failed. */
 class SignError extends Error {
-  constructor(readonly status: number | null) {
+  readonly status: number | null;
+
+  constructor(status: number | null) {
     super(`playback URL: ${status ?? "no response"}`);
+    this.status = status;
   }
 }
 
 /** A fresh URL for the audible version loaded no better: `code` is its MediaError's. */
 class FreshUrlFailed extends Error {
-  constructor(readonly code: number | undefined) {
+  readonly code: number | undefined;
+
+  constructor(code: number | undefined) {
     super("fresh URL failed too");
+    this.code = code;
   }
 }
 
@@ -134,6 +140,8 @@ export function canSetVolume() {
  * `volume`. Where neither works (iOS without Web Audio) the swap is a hard cut, never two versions at once.
  */
 export class PlaybackDeck {
+  private readonly slot: HTMLElement;
+  private readonly events: () => DeckEvents;
   private entries = new Map<string, Entry>();
   private active: Entry;
   private target: string;
@@ -162,11 +170,9 @@ export class PlaybackDeck {
    * @param slot holds the server-rendered `<audio>` for `versionId`; switched-in elements take its place there.
    * @param events read on each use, so the caller can pass fresh callbacks every render.
    */
-  constructor(
-    private slot: HTMLElement,
-    versionId: string,
-    private events: () => DeckEvents,
-  ) {
+  constructor(slot: HTMLElement, versionId: string, events: () => DeckEvents) {
+    this.slot = slot;
+    this.events = events;
     const el = slot.querySelector("audio");
     if (!el) throw new Error("PlaybackDeck: no <audio> in the slot");
     this.active = this.track(el, versionId, Date.now());

@@ -12,12 +12,15 @@ export type ZipProgress = { entry: number; written: number; total: number };
 
 /** Thrown when a file's bytes don't add up to the size it was released with: the zip would be broken. */
 export class ZipSizeError extends Error {
-  constructor(
-    readonly entry: number,
-    readonly expected: number,
-    readonly got: number,
-  ) {
+  readonly entry: number;
+  readonly expected: number;
+  readonly got: number;
+
+  constructor(entry: number, expected: number, got: number) {
     super(`File ${entry + 1} had ${got} bytes, expected ${expected}`);
+    this.entry = entry;
+    this.expected = expected;
+    this.got = got;
   }
 }
 
