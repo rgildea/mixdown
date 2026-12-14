@@ -181,15 +181,16 @@ export class PlaybackDeck {
 
   /**
    * @param slot holds the server-rendered `<audio>` for `versionId`; switched-in elements take its place there.
+   * @param signedAt when that element's URL was signed, on this browser's clock.
    * @param events read on each use, so the caller can pass fresh callbacks every render.
    */
-  constructor(slot: HTMLElement, trackId: string, versionId: string, events: () => DeckEvents) {
+  constructor(slot: HTMLElement, trackId: string, versionId: string, signedAt: number, events: () => DeckEvents) {
     this.slot = slot;
     this.events = events;
     this.trackId = trackId;
     const el = slot.querySelector("audio");
     if (!el) throw new Error("PlaybackDeck: no <audio> in the slot");
-    this.active = this.track(el, versionId, Date.now());
+    this.active = this.track(el, versionId, signedAt);
     this.active.ready = el.readyState >= HAVE_METADATA;
     this.entries.set(versionId, this.active);
     this.target = versionId;

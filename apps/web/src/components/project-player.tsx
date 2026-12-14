@@ -78,7 +78,7 @@ export function ProjectPlayer({ track, children }: { track: PlayerTrack | null; 
     const el = slotRef.current;
     if (!el || !first) return;
     // Re-adopts the slot's element if React runs this twice (Strict Mode): it's whichever one was audible.
-    const d = new PlaybackDeck(el, first.trackId, first.versionId, () => events.current);
+    const d = new PlaybackDeck(el, first.trackId, first.versionId, clientTime(first.signedAt), () => events.current);
     setDeck(d);
     return () => {
       d.destroy();
@@ -110,7 +110,7 @@ export function ProjectPlayer({ track, children }: { track: PlayerTrack | null; 
       audio.pause(); // a track with no mix (#629): nothing plays under it
       return;
     }
-    if (t.trackId !== deck.playingTrack) void deck.startTrack(t.trackId, t.versionId, !audio.paused, { url: t.audioUrl, signedAt: t.signedAt });
+    if (t.trackId !== deck.playingTrack) void deck.startTrack(t.trackId, t.versionId, !audio.paused, { url: t.audioUrl, signedAt: clientTime(t.signedAt) });
   }, [deck, trackId]);
 
   // The next track's URL, signed ahead: the join needs no round trip. Signed again before it goes stale (a long pause,
@@ -216,6 +216,11 @@ function audioHtml(t: PlayerTrack) {
     `<audio preload="metadata" crossorigin="anonymous" class="w-full" src="${escapeHtml(t.audioUrl)}" aria-label="${escapeHtml(t.label)}">` +
     "Your browser can&#39;t play this file.</audio>"
   );
+}
+
+/** The server's sign time on this browser's clock: a clock running behind the server's must not see the URL as signed in the future, and so fresh past its expiry. */
+function clientTime(serverSignedAt: number) {
+  return Math.min(serverSignedAt, Date.now());
 }
 
 function sameGains(a: Record<string, number> | null, b: Record<string, number> | null) {
