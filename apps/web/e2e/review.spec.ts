@@ -259,10 +259,10 @@ test("a single shows the overall note above its player, without change requests 
   await expect(notes).toContainText("J.M.");
   await expect(notes).toContainText("Perfect, send the master.");
   await expect(page.getByLabel("Change requests")).toHaveCount(0);
-  // Above the player: the notes come before the audio element.
+  // Above the player: the notes come before the Mix card (the page's <audio> sits at the top of the page, #432).
   const above = await page.evaluate(() => {
     const n = document.querySelector('[aria-label="Review notes"]');
-    const a = document.querySelector("audio");
+    const a = document.querySelector('[aria-label="Mix"]');
     return !!n && !!a && !!(n.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING);
   });
   expect(above).toBe(true);

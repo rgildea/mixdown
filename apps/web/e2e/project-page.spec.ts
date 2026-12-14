@@ -251,10 +251,10 @@ test("a track with no mix, picked while another plays, leaves nothing to start a
   await page.goto(path);
   await page.getByTestId("play-pause").click();
   await expect.poll(() => audio(page).evaluate((el: HTMLAudioElement) => !el.paused)).toBe(true);
-  // No player opens for it, so nothing may be left for the next one to pick up and play unasked.
+  // No player opens for it, so nothing plays under it (#432: the page's deck pauses), nor starts unasked later.
   await sheet(page).getByRole("link", { name: empty }).click();
   await expect(page.getByText("No mix uploaded yet")).toBeVisible();
-  expect(await page.evaluate(() => sessionStorage.getItem("mixdown:autoplay"))).toBeNull();
+  await expect.poll(() => audio(page).evaluate((el: HTMLAudioElement) => el.paused)).toBe(true);
 });
 
 test("a row's upload keeps its progress, error and Try again while the engineer switches tracks", async ({ page }) => {
