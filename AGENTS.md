@@ -59,12 +59,12 @@ know: read `node_modules/next/dist/docs/` before an API you're unsure of). Comma
   `notes/s<sprint>/<issue>.md` and delete `NOTES.md`. (Temporary: remove once no open branch touches `NOTES.md`.)
 
 ## Code style
-- TypeScript for new code, scripts included. A new script goes in `apps/web/scripts/` as `.mts`, so `typecheck`
-  covers it and Node runs it as is (`node scripts/x.mts`, Node 22.18+). Node only strips types, so the tsconfig
-  refuses syntax it can't strip (`erasableSyntaxOnly`); import types with `import type` and local files with their
-  `.ts` extension. A script can't import `src/` code (it uses `@/` and no extensions). JavaScript only where a tool
-  or the browser loads it as is (`eslint.config.mjs`, `public/zip-sw.js`); `.mjs` scripts stay until a story
-  changes them anyway.
+- TypeScript for new code, scripts included. A new script (and its helpers) goes in `apps/web/scripts/` as `.mts`,
+  so `typecheck` covers it and Node runs it as is (`node scripts/x.mts`, Node 22.18+). Node only strips types, so the
+  tsconfig refuses syntax it can't strip (`erasableSyntaxOnly`); import types with `import type` and local files with
+  their real extension (`./helper.mts`). A script can't import `src/` code (it uses `@/` and no extensions).
+  JavaScript only where a tool or the browser loads it as is (`eslint.config.mjs`, `public/zip-sw.js`); `.mjs`
+  scripts stay until a story changes them anyway.
 - Names in the app's own words (ADR 0024). A short doc comment on each exported function: what and why, not how.
   Other comments only for a non-obvious why (a browser quirk, the issue that taught it).
 - No defensive code that no rule needs: don't guard against what the types or the database already rule out. Fail
