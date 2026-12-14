@@ -5,7 +5,7 @@ project with a client, they listen on any device, leave comments pinned to exact
 each track or ask for changes. Who it's for and why: [docs/positioning.md](docs/positioning.md).
 
 > Status: the current sprint, its goal and the road to the private beta are in [PROJECT.md](PROJECT.md#current-sprint);
-> every sprint so far is in [the plan](docs/plan.md). Work is tracked in [issues](../../issues?q=is%3Aopen).
+> every sprint so far is in [notes/sprints.md](notes/sprints.md). Work is tracked in [issues](../../issues?q=is%3Aopen).
 
 ## What works today
 - **Invite-only sign-in** for engineers with magic links (no passwords; links work across devices).
@@ -94,7 +94,7 @@ Supabase preview branch, so its migrations are tested before merge ([#11](../../
 | `docs/development.md` | Developer guide: setup, workflow, every command |
 | `docs/architecture.md` | One-page map: areas, key files, flows, where rules live, glossary, hotspots |
 | `docs/database.md` | Every trigger and database function, data flows, where each rule lives |
-| `docs/plan.md` | Plan and every sprint, ground rules, how work is tracked, sprint review and kickoff |
+| `docs/plan.md` | Plan and the road ahead, ground rules, how work is tracked, sprint review and kickoff |
 | `docs/how-we-work.md` | The habits behind the rules, each with the miss that taught it; how work is counted |
 | `docs/throughput.md` | Stories closed per sprint by label, and the misses that lowered throughput |
 | `docs/positioning.md` | Who it's for and why |
@@ -106,7 +106,7 @@ Supabase preview branch, so its migrations are tested before merge ([#11](../../
 | `docs/lessons-from-earlier-attempts.md` | What the earlier prototypes taught |
 | `PROJECT.md` | Goal, current sprint, stack, conventions |
 | `AGENTS.md`, `CLAUDE.md` | Rules for AI coding tools (tool-neutral); Claude Code entry point |
-| `notes/` | Log of how I worked with AI tools: a note per story, a summary per sprint |
+| `notes/` | Log of how I worked with AI tools: a note per story, a summary per sprint, every sprint's plan and result |
 
 ## License
 
