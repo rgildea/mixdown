@@ -306,6 +306,9 @@ export function VersionReview({
   useEffect(() => {
     bodyRef.current = body;
   }, [body]);
+  // Stopped at the end for a comment: Play goes on with the next track, but not over unsent text, which a new track's
+  // page would drop. With text, Play replays this track (RG, PR #669 review).
+  const goesOn = player.held !== null && body.trim() === "";
   useEffect(() => {
     setHolding(() => bodyRef.current.trim() !== "" || (textRef.current !== null && document.activeElement === textRef.current));
     return () => setHolding(() => false);
@@ -567,7 +570,7 @@ export function VersionReview({
             tracks={tracks}
             // The lock screen's Next starts the next track at once (#432); its Play after a stop for a comment goes on.
             onNext={tracks?.next ? player.playOn : undefined}
-            onPlay={player.held ? player.playOn : undefined}
+            onPlay={goesOn ? player.playOn : undefined}
           />
           {/* The head (#226 B, #405): the version once, in the picker or, with one version, as this label, so there's no
               blank row; then Download (or Make current, or the client's way to the current version) and a single's Upload
@@ -715,7 +718,7 @@ export function VersionReview({
                 tracks={tracks}
                 trailing={matchControl}
                 failed={message !== null}
-                onPlay={player.held ? player.playOn : undefined}
+                onPlay={goesOn ? player.playOn : undefined}
               />
             }
             // The live meter (#191): everyone's, like the Stats panel (ADR 0010).
@@ -751,7 +754,7 @@ export function VersionReview({
 
           {player.held && (
             <p className="text-sm text-subtle" data-testid="stopped-for-comment">
-              Stopped at the end while you write. Play goes on with{" "}
+              Stopped at the end while you write. {goesOn ? "Play goes on" : "Once it's posted, Play goes on"} with{" "}
               <span className="text-foreground">
                 {player.held.number} {player.held.title}
               </span>

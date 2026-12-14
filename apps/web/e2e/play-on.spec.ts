@@ -72,13 +72,23 @@ test("an album plays on to the next track in place, stops at the last, and stops
   await expect(page).toHaveURL(`${path}?track=${trackA}`);
   await page.getByTestId("play-pause").click();
   await expect.poll(() => playing(page)).toBe(true);
-  await page.getByLabel("Comment", { exact: true }).fill("Ring out a bar longer?");
+  const box = page.getByLabel("Comment", { exact: true });
+  await box.fill("Ring out a bar longer?");
   await nearEnd(page);
-  await expect(page.getByTestId("stopped-for-comment")).toHaveText(`Stopped at the end while you write. Play goes on with 02 ${b}.`, {
-    timeout: 10_000,
-  });
+  const line = page.getByTestId("stopped-for-comment");
+  await expect(line).toHaveText(`Stopped at the end while you write. Once it's posted, Play goes on with 02 ${b}.`, { timeout: 10_000 });
   await expect(page).toHaveURL(`${path}?track=${trackA}`);
   expect(await playing(page)).toBe(false);
+  // With text in the comment, Play replays A: the unsent comment stays.
+  await page.getByTestId("play-pause").click();
+  await expect.poll(() => playing(page)).toBe(true);
+  await expect(page).toHaveURL(`${path}?track=${trackA}`);
+  await expect(box).toHaveValue("Ring out a bar longer?");
+  await nearEnd(page);
+  await expect(line).toBeVisible({ timeout: 10_000 });
+  // Cleared (or posted), Play goes on with B.
+  await box.fill("");
+  await expect(line).toHaveText(`Stopped at the end while you write. Play goes on with 02 ${b}.`);
   await page.getByTestId("play-pause").click();
   await expect(page).toHaveURL(`${path}?track=${trackB}`);
   await expect.poll(() => playing(page), { timeout: 10_000 }).toBe(true);
@@ -106,4 +116,26 @@ test("the client's album plays on too", async ({ page, browser }) => {
   await expect.poll(() => playing(client.page), { timeout: 10_000 }).toBe(true);
   expect(await tagged(client.page)).toBe(true);
   await client.ctx.close();
+});
+
+test("a next track that can't be signed at the join says so on its page, and Try again starts it from 0:00", async ({ page }) => {
+  const stamp = Date.now();
+  await signIn(page, DEV);
+  const path = await newProject(page, `Play on unsigned ${stamp}`);
+  const trackA = await addTrack(page, path, `Long ${stamp}`, 4);
+  const trackB = await addTrack(page, path, `Short ${stamp}`, 2);
+  // Every fresh URL fails: the one signed ahead and the one at the join.
+  await page.route("**/api/versions/*/playback**", (route) => route.fulfill({ status: 500, body: "{}" }));
+  await page.goto(`${path}?track=${trackA}`);
+  await page.getByTestId("play-pause").click();
+  await expect.poll(() => playing(page)).toBe(true);
+  await nearEnd(page);
+  await expect(page).toHaveURL(`${path}?track=${trackB}`, { timeout: 10_000 });
+  const problem = page.getByRole("region", { name: "Mix" }).getByTestId("playback-problem");
+  await expect(problem).toContainText("Couldn't load v1.");
+  await page.unroute("**/api/versions/*/playback**");
+  await problem.getByRole("button", { name: "Try again" }).click();
+  await expect(problem).toHaveCount(0);
+  await expect.poll(() => audio(page).evaluate((a: HTMLAudioElement) => a.duration), { timeout: 10_000 }).toBeCloseTo(2, 0);
+  expect(await audio(page).evaluate((a: HTMLAudioElement) => a.currentTime)).toBeLessThan(0.5);
 });

@@ -273,6 +273,10 @@ export class PlaybackDeck {
         s = await this.sign(versionId);
       } catch (e) {
         console.error(e);
+        if (this.destroyed || this.target !== versionId) return;
+        // The element still moves to the new track, empty, so Try again signs it again from 0:00 (`retry`'s re-sign of
+        // the audible version), not from where the last track ended.
+        this.put(versionId, null, false);
         this.fail(versionId, problemFromSigning(e instanceof SignError ? e.status : null));
         return;
       }
@@ -317,22 +321,31 @@ export class PlaybackDeck {
 
   // --- Internals ---
 
-  /** `startTrack`'s swap: the audible element takes the new track's URL; every other element is the old track's. */
-  private put(versionId: string, signed: Signed, play: boolean) {
+  /**
+   * `startTrack`'s swap: the audible element takes the new track's URL; every other element is the old track's. With no
+   * URL (signing failed) it's emptied, its entry stale so the next try signs again.
+   */
+  private put(versionId: string, signed: Signed | null, play: boolean) {
     const from = this.active;
     for (const e of [...this.entries.values()]) if (e !== from) this.release(e);
     from.off();
     this.fades.get(from.el)?.();
     this.entries.clear();
     // A new entry on the same element: a switch or re-sign still holding the old one sees it's no longer audible.
-    const entry = this.track(from.el, versionId, signed.signedAt);
+    const entry = this.track(from.el, versionId, signed?.signedAt ?? 0);
     this.active = entry;
     this.entries.set(versionId, entry);
     this.recent = [versionId];
     const el = entry.el;
     el.preload = "auto";
-    el.src = signed.url; // from 0:00
     this.level(el, 1, 0);
+    if (!signed) {
+      el.removeAttribute("src");
+      el.load();
+      this.emit();
+      return;
+    }
+    el.src = signed.url; // from 0:00
     when(el, "loadedmetadata", false).then(
       () => (entry.ready = true),
       () => {}, // its "error" listener re-signs or says why
