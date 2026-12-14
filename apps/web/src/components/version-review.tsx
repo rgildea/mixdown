@@ -6,6 +6,8 @@ import { WaveformPlayer } from "@/components/waveform-player";
 import { MediaSession, Transport, useMediaTime, usePlaying, type TrackLink } from "@/components/transport";
 import { usePlaybackDeck } from "@/components/use-playback-deck";
 import { VersionSwitcher } from "@/components/version-switcher";
+import { AbButton } from "@/components/ab-button";
+import { abTarget } from "@/lib/ab-rules";
 import { DownloadIcon } from "@/components/download-icon";
 import { formatBytes } from "@/lib/upload-rules";
 import { clipNote, playbackLabel, PREVIEW_LABEL } from "@/lib/playback-label-rules";
@@ -15,7 +17,7 @@ import { formatDuration } from "@/lib/waveform-rules";
 import { formatGainDb, masteringStats, unmeasuredNote, type Match } from "@/lib/loudness-rules";
 import { fileDetailsUnread, fileInfoRows } from "@/lib/file-info-rules";
 import { STATS_HELP_PATH, statsHelpHref } from "@/lib/stats-help";
-import { showsFileName, splitFileName } from "@/lib/version-rules";
+import { pickerOrder, showsFileName, splitFileName } from "@/lib/version-rules";
 import { LoudnessMatchPanel } from "@/components/loudness-match-panel";
 import { useLoudnessMatch } from "@/components/use-loudness-match";
 import { LiveMeter } from "@/components/live-meter";
@@ -222,6 +224,10 @@ export function VersionReview({
   // per version picked. A new upload re-mounts this component (VersionCard keys it by the latest version).
   const [versionId, setVersionId] = useState(initialVersionId);
   const version = versions.find((v) => v.id === versionId) ?? versions[0];
+  // What was on screen just before this one (#651): where A/B goes back to. Nothing is stored; a page view starts fresh.
+  const [lastHeardId, setLastHeardId] = useState<string | null>(null);
+  const abId = abTarget(pickerOrder(versions).map((v) => v.id), version.id, lastHeardId);
+  const ab = versions.find((v) => v.id === abId) ?? null;
   const label = `Play v${version.version_number}, ${version.name}`;
   const [slotHtml] = useState(
     () =>
@@ -408,6 +414,7 @@ export function VersionReview({
   function showVersion(id: string) {
     const next = versions.find((v) => v.id === id);
     if (!next) return;
+    if (id !== version.id) setLastHeardId(version.id);
     setVersionId(id);
     setActiveId(null);
     const params = new URLSearchParams(window.location.search);
@@ -553,14 +560,19 @@ export function VersionReview({
               and ⋯ (#246). Always the height of a button (#311), so switching versions doesn't move the player. */}
           <div className="flex min-h-control flex-wrap items-center gap-x-2 gap-y-3">
             {versions.length > 1 ? (
-              <div className="mr-auto min-w-0 max-sm:flex-1">
-                <VersionSwitcher
-                  versions={versions}
-                  value={version.id}
-                  currentId={currentVersionId}
-                  onChange={switchTo}
-                  onManage={canSetCurrent && openManageVersions ? () => openManageVersions(trackId) : undefined}
-                />
+              // The picker, then A/B (#651) naming where it flips to. On a phone neither shrinks past its number, tag
+              // and icons; at 320 px the row's other buttons wrap under them rather than the A/B button covering the picker.
+              <div className="mr-auto flex items-center gap-2 max-sm:flex-1 sm:min-w-0">
+                <div className="max-sm:flex-1 sm:min-w-0">
+                  <VersionSwitcher
+                    versions={versions}
+                    value={version.id}
+                    currentId={currentVersionId}
+                    onChange={switchTo}
+                    onManage={canSetCurrent && openManageVersions ? () => openManageVersions(trackId) : undefined}
+                  />
+                </div>
+                {ab && <AbButton targetNumber={ab.version_number} onFlip={() => switchTo(ab.id)} />}
               </div>
             ) : (
               <p className="mr-auto flex min-w-0 flex-1 items-baseline gap-2" data-testid="version-label">
