@@ -62,7 +62,8 @@ know: read `node_modules/next/dist/docs/` before an API you're unsure of). Comma
 - TypeScript for new code, scripts included. A new script (and its helpers) goes in `apps/web/scripts/` as `.mts`,
   so `typecheck` covers it and Node runs it as is (`node scripts/x.mts`, Node 22.18+). Node only strips types, so the
   tsconfig refuses syntax it can't strip (`erasableSyntaxOnly`); import types with `import type` and local files with
-  their real extension (`./helper.mts`). A script can't import `src/` code (it uses `@/` and no extensions).
+  their real extension (`./helper.mts`). A script can't import `src/` code (it uses `@/` and no extensions); if one
+  needs that logic, ask Ryan rather than copy it.
   JavaScript only where a tool or the browser loads it as is (`eslint.config.mjs`, `public/zip-sw.js`); `.mjs`
   scripts stay until a story changes them anyway.
 - Names in the app's own words (ADR 0024). A short doc comment on each exported function: what and why, not how.
