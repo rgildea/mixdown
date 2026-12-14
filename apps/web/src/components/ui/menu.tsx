@@ -102,13 +102,13 @@ export function Menu({
 
   /** Opens on the first or last item; `highlight` is false when a pointer opened it, so nothing looks picked yet. */
   function openAt(which: "first" | "last", highlight = true) {
+    const i = which === "first" ? enabled[0] : enabled[enabled.length - 1];
+    // The highlight renders with the list, so a key pressed as soon as focus lands already sees it: set a frame later,
+    // the first ArrowDown only highlighted the first item instead of moving on (#656).
     setOpen(true);
-    // After the list renders.
-    requestAnimationFrame(() => {
-      const i = which === "first" ? enabled[0] : enabled[enabled.length - 1];
-      itemRefs.current[i]?.focus();
-      setActive(highlight ? i : -1);
-    });
+    setActive(highlight ? i : -1);
+    // Focus after the list renders.
+    requestAnimationFrame(() => itemRefs.current[i]?.focus());
   }
 
   function close(refocus = true) {
