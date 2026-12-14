@@ -276,6 +276,40 @@ test("switching versions keeps the playhead and shows that version's waveform an
   await ctx.close();
 });
 
+test("A/B flips to the version heard just before, at the same spot; B does too, outside a text field (#651)", async ({ page }) => {
+  await trackWithV1(page, `AB ${Date.now()}`, 20);
+  const ab = page.getByTestId("ab");
+  await expect(ab).toHaveCount(0); // one version: nothing to flip to
+  await uploadVersion(page, 2, "second mix.wav", 20);
+  await expect(versionRegion(page)).toContainText("second mix", { timeout: 30_000 });
+  await uploadVersion(page, 3, "third mix.wav", 20);
+  await expect(versionRegion(page)).toContainText("third mix", { timeout: 30_000 });
+
+  // Before any switch it names the version below the one playing in the picker's order.
+  await expect(picker(page)).toHaveAccessibleName(/^Mix version: v3\b/);
+  await expect(ab).toHaveAccessibleName("A/B v2");
+  await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(20, 0);
+  await seekTo(page, 12);
+  const v3Id = await versionRegion(page).getAttribute("data-version-id");
+
+  await ab.click();
+  await expect(picker(page)).toHaveAccessibleName(/^Mix version: v2\b/);
+  await expect(versionRegion(page)).not.toHaveAttribute("data-version-id", v3Id!);
+  await expect.poll(async () => (await audioState(page)).at).toBeCloseTo(12, 0);
+  await expect(ab).toHaveAccessibleName("A/B v3"); // now names the one left
+
+  await page.keyboard.press("b");
+  await expect(picker(page)).toHaveAccessibleName(/^Mix version: v3\b/);
+  await expect(versionRegion(page)).toHaveAttribute("data-version-id", v3Id!);
+  await expect(ab).toHaveAccessibleName("A/B v2");
+
+  // Picking from the menu sets what A/B goes back to as well; typing a "b" in the comment box doesn't flip.
+  await choose(page, 1);
+  await expect(ab).toHaveAccessibleName("A/B v3");
+  await page.getByLabel("Comment", { exact: true }).fill("bb");
+  await expect(picker(page)).toHaveAccessibleName(/^Mix version: v1\b/);
+});
+
 test("the open version menu covers the waveform's playhead (#168)", async ({ page }) => {
   // A long menu (6 versions here) reaches down over the waveform. v2–v6 are rows only (no audio), so open v1.
   const trackId = await trackWithV1(page, `Menu layer ${Date.now()}`, 20);
