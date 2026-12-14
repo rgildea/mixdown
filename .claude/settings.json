@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "rgildea-agent-skills": {
+      "source": {
+        "source": "github",
+        "repo": "rgildea/agent-skills"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "workflow@rgildea-agent-skills": true
+  }
+}
