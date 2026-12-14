@@ -307,7 +307,7 @@ export function VersionReview({
     bodyRef.current = body;
   }, [body]);
   // Stopped at the end for a comment: Play goes on with the next track, but not over unsent text, which a new track's
-  // page would drop. With text, Play replays this track (PR #669 review).
+  // page would drop. With text, Play replays this track (RG, 2026-12-14).
   const goesOn = player.held !== null && body.trim() === "";
   useEffect(() => {
     setHolding(() => bodyRef.current.trim() !== "" || (textRef.current !== null && document.activeElement === textRef.current));
