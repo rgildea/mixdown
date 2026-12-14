@@ -198,6 +198,16 @@ test("an album: select a track in the sheet to hear it and see its comments; upl
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
   await expect(menuB).toBeFocused();
+  // An arrow pressed the moment the first item takes focus moves on (#656): the open highlights the item as the list
+  // renders, not a frame later, so the keys never see the menu as opened with nothing picked.
+  await page.evaluate(() => {
+    const press = (e: FocusEvent) => queueMicrotask(() => e.target?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
+    document.addEventListener("focusin", press, { once: true });
+  });
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Rename…" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menuB).toBeFocused();
 
   // Opened with a click, nothing is highlighted though the first item has focus; hovering highlights and focuses one
   // item only, and leaving the list clears it (#495).
