@@ -11,6 +11,8 @@ write-up and interviews.
   shipped, what was cut, what slowed us down and what the AI got wrong, triage, and the next kickoff, linking to the
   story notes where they help. Story notes stay as they are. New lessons go into the list below, with a one-line row
   in the index.
+- **Every sprint's plan and result:** [sprints.md](sprints.md), one row per finished sprint (goal, done when, what
+  it met), moved there from `docs/plan.md` at each review.
 - Weeks 1 to 3 are `w1` to `w3`. Everything up to Sprint 10 was one `NOTES.md`, split into these files on 2026-12-04
   (#478) without changing a word.
 

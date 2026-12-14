@@ -12,8 +12,9 @@ against what they heard last, a project plays through from track to track with n
 one visual design (UI) and UX review (flaky test #656, then #651, #432, #658, then review #627). The design freeze
 holds except for #627. Stories and their order: epic #660's sub-issues. Next: Sprint 16 "Open the door" (invite
 email, Terms at first sign-in, monitoring, runbook, #627's accepted changes, wipe production), then the first
-invites to the private beta (#145). Every sprint so far, the road and how a sprint
-is run: [docs/plan.md](docs/plan.md); sprint summaries and story notes in [notes/](notes/README.md).
+invites to the private beta (#145). The road and how a sprint is run:
+[docs/plan.md](docs/plan.md); every sprint so far in [notes/sprints.md](notes/sprints.md); sprint summaries and story
+notes in [notes/](notes/README.md).
 
 ## Stack
 Next.js 16 App Router + TypeScript, Tailwind v4, Supabase (Auth + Postgres with RLS), Cloudflare R2 for audio
