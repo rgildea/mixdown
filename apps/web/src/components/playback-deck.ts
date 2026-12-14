@@ -73,7 +73,13 @@ async function canFetch(url: string): Promise<boolean> {
   }
 }
 
-/** Resolves on the first of `ok` (or at once when `already`), rejects on the element's "error". */
+/**
+ * Fired on an element the deck lets go of. Dropping its source fires neither "error" nor `ok` (and clears a seek without
+ * "seeked"), so without it a switch or load waiting on that element would never settle and hold the deck (#432).
+ */
+const RELEASED = "mixdown:released";
+
+/** Resolves on the first of `ok` (or at once when `already`), rejects on the element's "error" or its release. */
 function when(el: HTMLAudioElement, ok: string, already: boolean, timeoutMs?: number): Promise<void> {
   if (el.error) return Promise.reject(el.error);
   if (already) return Promise.resolve();
@@ -81,14 +87,17 @@ function when(el: HTMLAudioElement, ok: string, already: boolean, timeoutMs?: nu
     const done = (fn: () => void) => () => {
       el.removeEventListener(ok, onOk);
       el.removeEventListener("error", onError);
+      el.removeEventListener(RELEASED, onReleased);
       clearTimeout(timer);
       fn();
     };
     const onOk = done(resolve);
     const onError = done(() => reject(el.error ?? new Error("audio error")));
+    const onReleased = done(() => reject(new Error("audio released")));
     const timer = timeoutMs === undefined ? undefined : setTimeout(onOk, timeoutMs);
     el.addEventListener(ok, onOk);
     el.addEventListener("error", onError);
+    el.addEventListener(RELEASED, onReleased);
   });
 }
 
@@ -472,6 +481,7 @@ export class PlaybackDeck {
     this.fades.get(entry.el)?.();
     this.fadeEnds.delete(entry.el);
     entry.el.pause();
+    entry.el.dispatchEvent(new Event(RELEASED));
     entry.el.removeAttribute("src");
     entry.el.load(); // frees its buffered audio
     if (this.entries.get(entry.versionId) === entry) this.entries.delete(entry.versionId);
