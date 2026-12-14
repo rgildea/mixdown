@@ -137,7 +137,9 @@ export function VersionSwitcher({
         )}
       >
         <span className="font-mono font-medium text-accent-text">v{selected.version_number}</span>
-        <span className="max-w-[16rem] min-w-0 truncate max-sm:max-w-none">{selected.name}</span>
+        {/* On a phone the name takes what's left and asks for no room of its own, so the picker never shrinks under its
+            number, tag and chevron beside the A/B button (#651). */}
+        <span className="max-w-[16rem] min-w-0 truncate max-sm:w-0 max-sm:max-w-none max-sm:flex-1">{selected.name}</span>
         {selected.id === currentId ? <CurrentTag /> : selected.delivers_for_version_id && <RenderTag />}
         <Chevron />
       </button>

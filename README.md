@@ -19,7 +19,8 @@ each track or ask for changes. Who it's for and why: [docs/positioning.md](docs/
   **straight from the browser to Cloudflare R2**, up to three at once, with progress you can follow from any page
   and a cancel; the server only signs and verifies (it never handles the audio).
 - **Versions:** upload v2, v3… to a track and name them. A dropdown picker switches versions seamlessly at the same
-  playhead position; the engineer marks which version is current (what clients open first) and can delete one.
+  playhead position, and an A/B button (or `B`) flips back to the one heard just before; the engineer marks which
+  version is current (what clients open first) and can delete one.
 - **Lossless playback:** originals play as uploaded; AIFF gets a FLAC copy made in the browser for playback. A label
   says what's playing, and a clear message says why a file can't play. The original of the current version can be
   downloaded.
