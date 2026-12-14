@@ -31,12 +31,16 @@ that breaks its own spec.
 - **2.4.3** Logical focus order
 - **2.4.7** Visible focus indicator
 - **2.4.11** Focus not hidden behind sticky headers or the player
+- **2.5.7** Anything done by dragging also works with single taps or clicks: reordering tracks (#261), picking a
+  stretch of the waveform for a range comment (#139)
 - **2.5.8** Touch target >= 24x24 CSS px (44x44 is AAA, 2.5.5; the `lg` button is 44 px tall)
 
 ### Understandable
 - **3.2.1** Nothing changes unexpectedly on focus
 - **3.3.1** Errors identified and described in text
 - **3.3.2** Inputs have labels or instructions
+- **3.3.8** Signing in needs no memory test or puzzle: magic links pass; a password field (the review link's, ADR
+  0028) must allow paste and password-manager autofill (`autocomplete`, no blocked paste)
 
 ### Robust
 - **4.1.2** Name, role and value for every control (custom player controls especially)
