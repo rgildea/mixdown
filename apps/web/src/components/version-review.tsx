@@ -4,7 +4,7 @@ import { createContext, useEffect, useId, useMemo, useRef, useState, useSyncExte
 import { Button, ButtonLink, Card, cx, ErrorText, Input, Popover, Switch, tagClasses, Tooltip } from "@/components/ui";
 import { WaveformPlayer } from "@/components/waveform-player";
 import { MediaSession, Transport, useMediaTime, usePlaying, type TrackLink } from "@/components/transport";
-import { usePlaybackDeck } from "@/components/use-playback-deck";
+import { useProjectPlayer } from "@/components/project-player";
 import { VersionSwitcher } from "@/components/version-switcher";
 import { AbButton } from "@/components/ab-button";
 import { abTarget } from "@/lib/ab-rules";
@@ -12,14 +12,12 @@ import { DownloadIcon } from "@/components/download-icon";
 import { formatBytes } from "@/lib/upload-rules";
 import { clipNote, playbackLabel, PREVIEW_LABEL } from "@/lib/playback-label-rules";
 import { playbackMessage } from "@/lib/playback-problem-rules";
-import { escapeHtml } from "@/lib/deck-rules";
 import { formatDuration } from "@/lib/waveform-rules";
 import { formatGainDb, masteringStats, unmeasuredNote, type Match } from "@/lib/loudness-rules";
 import { fileDetailsUnread, fileInfoRows } from "@/lib/file-info-rules";
 import { STATS_HELP_PATH, statsHelpHref } from "@/lib/stats-help";
-import { pickerOrder, showsFileName, splitFileName } from "@/lib/version-rules";
+import { pickerOrder, playLabel, showsFileName, splitFileName } from "@/lib/version-rules";
 import { LoudnessMatchPanel } from "@/components/loudness-match-panel";
-import { useLoudnessMatch } from "@/components/use-loudness-match";
 import { LiveMeter } from "@/components/live-meter";
 import { CommentList } from "@/components/comment-list";
 import { useReportCommentCount } from "@/components/comments-link";
@@ -139,8 +137,6 @@ type Props = {
    * Clients only see the tag, and actions on their own comments. The database enforces both.
    */
   canSetCurrent: boolean;
-  /** A signed URL for the initial version only. Other versions are signed when picked. */
-  audioUrl: string;
   /** Every version's comments, by version id. */
   comments: Record<string, CommentRow[]>;
   /** Who posts: an engineer (profile name) or a client (the name from their last comment). */
@@ -200,7 +196,6 @@ export function VersionReview({
   initialVersionId,
   currentVersionId,
   canSetCurrent,
-  audioUrl,
   comments: initial,
   commenter,
   postVariant,
@@ -216,32 +211,21 @@ export function VersionReview({
   downloads = true,
   studio = null,
 }: Props) {
-  const slotRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
-  // Each server render signs a new audio URL. Keep the first one for this page view (a new src from a
-  // re-render would reload <audio> and stop playback): the server renders that element once, as raw HTML React never
-  // touches again, and the deck (#159) takes it over, re-signing in place when it expires (#72) and adding one element
-  // per version picked. A new upload re-mounts this component (VersionCard keys it by the latest version).
+  // The page's deck (#159, #432): it outlives this player, which a new track or a new upload re-mounts.
+  const player = useProjectPlayer();
+  const { deck, snapshot, unmatched, tap } = player;
   const [versionId, setVersionId] = useState(initialVersionId);
   const version = versions.find((v) => v.id === versionId) ?? versions[0];
   // What was on screen just before this one (#651): where A/B goes back to. Nothing is stored; a page view starts fresh.
   const [lastHeardId, setLastHeardId] = useState<string | null>(null);
   const abId = abTarget(pickerOrder(versions).map((v) => v.id), version.id, lastHeardId);
   const ab = versions.find((v) => v.id === abId) ?? null;
-  const label = `Play v${version.version_number}, ${version.name}`;
-  const [slotHtml] = useState(
-    () =>
-      `<audio preload="metadata" crossorigin="anonymous" class="w-full" src="${escapeHtml(audioUrl)}" aria-label="${escapeHtml(label)}">` +
-      "Your browser can&#39;t play this file.</audio>",
-  );
-  const { deck, snapshot } = usePlaybackDeck(slotRef, initialVersionId, version.id, {
-    // An open draft keeps its time, but not past the end of a shorter version (PR #140 review). Only once the
-    // switch has worked: a failed one goes back to where the listener was.
-    onSwitched(id) {
-      const end = versions.find((v) => v.id === id)?.duration_ms;
-      if (typeof end === "number") setHeld((h) => postedTimes(h.atMs, h.endMs, end));
-    },
-  });
+  const label = playLabel(version);
+  // The version on screen plays: switched to within this track (#159). Another track's is the page's to start (#432).
+  useEffect(() => {
+    deck?.switchTo(trackId, version.id);
+  }, [deck, trackId, version.id]);
   // The audible element: null only before hydration. Between picking a version and its audio loading, it's still the
   // previous version's, playing on.
   const audio = snapshot?.audio ?? null;
@@ -273,7 +257,8 @@ export function VersionReview({
     () => (matchApplies ? Object.fromEntries(versions.map((v) => [v.id, matchOn ? (v.gain_db ?? 0) : 0])) : null),
     [matchApplies, matchOn, versions],
   );
-  const { unmatched, tap } = useLoudnessMatch(deck, gains);
+  const { setGains, setHolding } = player;
+  useEffect(() => setGains(gains), [setGains, gains]);
   // The browser hasn't let the audio through the gain yet (no tap on the player): say what's heard, not the gain.
   const readout = matchOn && !unmatched ? formatGainDb(playingGain) : "real level";
   const note = unmeasured ? unmeasuredNote(unmeasured) : null;
@@ -299,12 +284,35 @@ export function VersionReview({
   const [drafting, setDrafting] = useState(false);
   // The draft's time: a start (null = the whole mix) and, for a range (#139), an end.
   const [held, setHeld] = useState<CommentTimes>({ atMs: null, endMs: null });
+  useEffect(() => {
+    player.setEvents({
+      // An open draft keeps its time, but not past the end of a shorter version (PR #140 review). Only once the
+      // switch has worked: a failed one goes back to where the listener was.
+      onSwitched(id) {
+        const end = versions.find((v) => v.id === id)?.duration_ms;
+        if (typeof end === "number") setHeld((h) => postedTimes(h.atMs, h.endMs, end));
+      },
+    });
+  });
   // A version that can't play after a switch (#38): the audible element is still the old version's, so a time taken
   // from it can be past this version's end. Clamp it, as a switch that works does (onSwitched).
   const stranded = problem !== null && loaded !== version.id;
   const draft = stranded && typeof version.duration_ms === "number" ? postedTimes(held.atMs, held.endMs, version.duration_ms) : held;
   const draftAt = draft.atMs;
   const [body, setBody] = useState("");
+  // A comment being written (#432, spike #609 mockup B): text in the draft, or its box focused. Play stops at the end of
+  // the track instead of playing on, so the page never moves away from the draft.
+  const bodyRef = useRef(body);
+  useEffect(() => {
+    bodyRef.current = body;
+  }, [body]);
+  // Stopped at the end for a comment: Play goes on with the next track, but not over unsent text, which a new track's
+  // page would drop. With text, Play replays this track (RG, 2026-12-14).
+  const goesOn = player.held !== null && body.trim() === "";
+  useEffect(() => {
+    setHolding(() => bodyRef.current.trim() !== "" || (textRef.current !== null && document.activeElement === textRef.current));
+    return () => setHolding(() => false);
+  }, [setHolding]);
   // One name per reviewer, set once (#634): the field shows only until a name is saved (here or by Submit review, which
   // arrives as a new commenter.name after refresh()); after that it's "Posting as …" and can't change.
   const [typedName, setTypedName] = useState("");
@@ -554,7 +562,16 @@ export function VersionReview({
     <div className="flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,1fr)_24rem] xl:items-start" data-testid="panes">
       <div className="flex min-w-0 flex-col gap-6">
         <Card aria-label="Mix" data-version-id={version.id}>
-          <MediaSession audio={audio} playing={isPlaying} durationMs={version.duration_ms} {...nowPlaying} tracks={tracks} />
+          <MediaSession
+            audio={audio}
+            playing={isPlaying}
+            durationMs={version.duration_ms}
+            {...nowPlaying}
+            tracks={tracks}
+            // The lock screen's Next starts the next track at once (#432); its Play after a stop for a comment goes on.
+            onNext={tracks?.next ? player.playOn : undefined}
+            onPlay={goesOn ? player.playOn : undefined}
+          />
           {/* The head (#226 B, #405): the version once, in the picker or, with one version, as this label, so there's no
               blank row; then Download (or Make current, or the client's way to the current version) and a single's Upload
               and ⋯ (#246). Always the height of a button (#311), so switching versions doesn't move the player. */}
@@ -691,8 +708,6 @@ export function VersionReview({
           {currentError && <ErrorText>{currentError}</ErrorText>}
           {downloadError && <ErrorText>{downloadError}</ErrorText>}
           <WaveformPlayer
-            // Raw HTML so React never re-renders the element: the deck owns it once hydrated, and swaps in others.
-            slot={<div ref={slotRef} className="hidden" dangerouslySetInnerHTML={{ __html: slotHtml }} />}
             transport={
               <Transport
                 audio={audio}
@@ -703,6 +718,7 @@ export function VersionReview({
                 tracks={tracks}
                 trailing={matchControl}
                 failed={message !== null}
+                onPlay={goesOn ? player.playOn : undefined}
               />
             }
             // The live meter (#191): everyone's, like the Stats panel (ADR 0010).
@@ -735,6 +751,16 @@ export function VersionReview({
               }
             }
           />
+
+          {player.held && (
+            <p className="text-sm text-subtle" data-testid="stopped-for-comment">
+              Stopped at the end while you write. {goesOn ? "Play goes on" : "Once it's posted, Play goes on"} with{" "}
+              <span className="text-foreground">
+                {player.held.number} {player.held.title}
+              </span>
+              .
+            </p>
+          )}
 
           {commentsOff ? (
             <p className="text-sm text-subtle" data-testid="comments-off">

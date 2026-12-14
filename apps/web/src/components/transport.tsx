@@ -9,29 +9,6 @@ import { formatTimecode } from "@/lib/comment-rules";
 /** Previous or Next track (#105, #226): its title (for the label) and where it opens. */
 export type TrackLink = { title: string; href: string };
 
-/** Set when Previous or Next is pressed while playing: the next track's player starts playing as it opens. */
-const AUTOPLAY_KEY = "mixdown:autoplay";
-
-/**
- * Opening another track while one plays: the next track's player starts as it opens, as Previous / Next do. For a
- * track link outside the player (the review sheet, #626), which can't see the player's state: pass nothing, and it asks
- * the page's own `<audio>` elements.
- */
-export function carryPlayback(playing?: boolean) {
-  const on = playing ?? Array.from(document.querySelectorAll("audio")).some((a) => !a.paused);
-  if (!on) return;
-  try {
-    sessionStorage.setItem(AUTOPLAY_KEY, "1");
-  } catch {}
-}
-
-/**
- * A plain click on a track link: the track opens in this tab. A Cmd/Ctrl/Shift/Alt or middle click opens it elsewhere,
- * so this tab must not keep the flag for its next player (#628 review).
- */
-export function opensHere(e: { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }) {
-  return e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
-}
 /** The listener's volume, remembered per browser (desktop only: a phone's buttons set it). */
 const VOLUME_KEY = "mixdown:volume";
 
@@ -183,7 +160,11 @@ const roundButton = "inline-flex shrink-0 items-center justify-center rounded-fu
 const playSize = "size-control-lg";
 const skipSize = "size-control-lg max-sm:size-control";
 
-function SkipTrack({ dir, track, playing }: { dir: "prev" | "next"; track: TrackLink | null; playing: boolean }) {
+/**
+ * Previous or Next: opens that track in place (#432), and the page's deck carries playback into it (or stays paused).
+ * The page stays where it is.
+ */
+function SkipTrack({ dir, track }: { dir: "prev" | "next"; track: TrackLink | null }) {
   const name = dir === "prev" ? "Previous track" : "Next track";
   const icon = dir === "prev" ? <PrevIcon /> : <NextIcon />;
   if (!track) {
@@ -199,10 +180,8 @@ function SkipTrack({ dir, track, playing }: { dir: "prev" | "next"; track: Track
       href={track.href}
       aria-label={`${name}: ${track.title}`}
       title={`${name}: ${track.title}`}
+      scroll={false}
       data-testid={`${dir}-track`}
-      onClick={(e) => {
-        if (opensHere(e)) carryPlayback(playing);
-      }}
       className={cx(roundButton, skipSize, "text-foreground hover:bg-surface-raised")}
     >
       {icon}
@@ -244,6 +223,7 @@ export function Transport({
   tracks,
   trailing,
   failed = false,
+  onPlay,
 }: {
   audio: HTMLAudioElement | null;
   deck: PlaybackDeck | null;
@@ -258,6 +238,8 @@ export function Transport({
   /** The version can't play (#38): Play, the time and volume stay where they are, faded and out of reach (inert). Previous /
    * Next and Match still work. */
   failed?: boolean;
+  /** Play does this instead of playing the element (#432: after a stop for a comment, Play goes on with the next track). */
+  onPlay?: () => void;
 }) {
   const off = cx("transition-opacity", failed && "opacity-40");
   // The saved volume (the server has no localStorage: full volume until hydrated).
@@ -271,29 +253,16 @@ export function Transport({
   }, [deck, volume, narrow]);
   const setVolume = writeVolume;
 
-  // Previous / Next pressed while playing: this track's player starts as it opens (where the browser allows it).
-  const autoplayed = useRef(false);
-  useEffect(() => {
-    if (!audio || autoplayed.current) return;
-    autoplayed.current = true;
-    try {
-      if (sessionStorage.getItem(AUTOPLAY_KEY)) {
-        sessionStorage.removeItem(AUTOPLAY_KEY);
-        audio.play().catch(() => {});
-      }
-    } catch {}
-  }, [audio]);
-
   return (
     // Wraps only where the screen is too narrow for Match beside the buttons (under ~390 px): Match's readout has one
     // width for every version (#311), so whether it wraps depends on the screen, never on the version.
     <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2" data-testid="transport">
       <div className="flex items-center gap-1.5 max-sm:gap-0.5">
-        {tracks && <SkipTrack dir="prev" track={tracks.prev} playing={playing} />}
+        {tracks && <SkipTrack dir="prev" track={tracks.prev} />}
         <span inert={failed} className={cx("inline-flex", off)} data-testid="player-controls">
           <button
             type="button"
-            onClick={() => togglePlay(audio)}
+            onClick={() => (onPlay && !playing ? onPlay() : togglePlay(audio))}
             disabled={!audio}
             aria-label={`${playing ? "Pause" : "Play"} ${label}`}
             data-testid="play-pause"
@@ -302,7 +271,7 @@ export function Transport({
             {playing ? <PauseIcon /> : <PlayIcon />}
           </button>
         </span>
-        {tracks && <SkipTrack dir="next" track={tracks.next} playing={playing} />}
+        {tracks && <SkipTrack dir="next" track={tracks.next} />}
         <TimeReadout audio={audio} fallbackDurationMs={durationMs} className={cx("ml-2 max-sm:hidden", off)} />
       </div>
       <div className="ml-auto flex items-center gap-5">
@@ -350,6 +319,8 @@ export function MediaSession({
   artist,
   album,
   tracks,
+  onNext,
+  onPlay,
 }: {
   audio: HTMLAudioElement | null;
   playing: boolean;
@@ -358,28 +329,33 @@ export function MediaSession({
   artist: string;
   album: string;
   tracks?: { prev: TrackLink | null; next: TrackLink | null };
+  /** Next track, at once (#432): the page's deck starts it from a URL signed ahead. */
+  onNext?: () => void;
+  /** Play does this instead (#432: after a stop for a comment, it goes on with the next track). */
+  onPlay?: () => void;
 }) {
   const router = useRouter();
   const prev = tracks?.prev?.href ?? null;
   const next = tracks?.next?.href ?? null;
   const audioRef = useRef(audio);
-  const playingRef = useRef(playing);
+  const onNextRef = useRef(onNext);
+  const onPlayRef = useRef(onPlay);
   useEffect(() => {
     audioRef.current = audio;
-    playingRef.current = playing;
+    onNextRef.current = onNext;
+    onPlayRef.current = onPlay;
   });
 
   useEffect(() => {
     if (!("mediaSession" in navigator)) return;
     const ms = navigator.mediaSession;
     ms.metadata = new MediaMetadata({ title, artist, album, artwork: [{ src: "/apple-icon.png", sizes: "180x180", type: "image/png" }] });
+    // The page's deck carries playback into the track it opens (#432).
     const go = (href: string | null) => () => {
-      if (!href) return;
-      carryPlayback(playingRef.current);
-      router.push(href);
+      if (href) router.push(href, { scroll: false });
     };
     const handlers: [MediaSessionAction, MediaSessionActionHandler | null][] = [
-      ["play", () => audioRef.current?.play().catch(() => {})],
+      ["play", () => (onPlayRef.current ? onPlayRef.current() : audioRef.current?.play().catch(() => {}))],
       ["pause", () => audioRef.current?.pause()],
       ["seekbackward", (d) => skip(audioRef.current, -(d.seekOffset ?? 10))],
       ["seekforward", (d) => skip(audioRef.current, d.seekOffset ?? 10)],
@@ -390,7 +366,7 @@ export function MediaSession({
         },
       ],
       ["previoustrack", prev ? go(prev) : null],
-      ["nexttrack", next ? go(next) : null],
+      ["nexttrack", next ? () => (onNextRef.current ? onNextRef.current() : go(next)()) : null],
     ];
     for (const [action, fn] of handlers) {
       try {
