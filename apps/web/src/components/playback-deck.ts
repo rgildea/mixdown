@@ -273,16 +273,19 @@ export class PlaybackDeck {
         s = await this.sign(versionId);
       } catch (e) {
         console.error(e);
-        if (this.destroyed || this.target !== versionId) return;
+        // Still this track, even if a version was picked on its page meanwhile: the element must leave the last track.
+        if (this.destroyed || this.trackId !== trackId) return;
         // The element still moves to the new track, empty, so Try again signs it again from 0:00 (`retry`'s re-sign of
         // the audible version), not from where the last track ended.
         this.put(versionId, null, false);
         this.fail(versionId, problemFromSigning(e instanceof SignError ? e.status : null));
+        this.pump();
         return;
       }
-      if (this.destroyed || this.target !== versionId) return;
+      if (this.destroyed || this.trackId !== trackId) return;
     }
     this.put(versionId, s, play);
+    this.pump(); // a version picked on the new track's page while this one signed
   }
 
   /** A signed URL for `versionId`, to start it later without waiting (#432: the next track, signed ahead). */
