@@ -58,6 +58,24 @@ know: read `node_modules/next/dist/docs/` before an API you're unsure of). Comma
   `NOTES.md` is gone (#478): if merging `main` gives a modify/delete conflict on it, move your entry into
   `notes/s<sprint>/<issue>.md` and delete `NOTES.md`. (Temporary: remove once no open branch touches `NOTES.md`.)
 
+## Code style
+- TypeScript for new code, scripts included. A new script (and its helpers) goes in `apps/web/scripts/` as `.mts`,
+  so `typecheck` covers it and Node runs it as is (`node scripts/x.mts`, Node 22.18+). Node only strips types, so the
+  tsconfig refuses syntax it can't strip (`erasableSyntaxOnly`); import types with `import type` and local files with
+  their real extension (`./helper.mts`). A script can't import `src/` code (it uses `@/` and no extensions); if one
+  needs that logic, ask Ryan rather than copy it.
+  JavaScript only where a tool or the browser loads it as is (`eslint.config.mjs`, `public/zip-sw.js`); `.mjs`
+  scripts stay until a story changes them anyway.
+- Names in the app's own words (ADR 0024). A short doc comment on each exported function: what and why, not how.
+  Other comments only for a non-obvious why (a browser quirk, the issue that taught it).
+- No defensive code that no rule needs: don't guard against what the types or the database already rule out. Fail
+  loudly; no silent, plausible fallback (production share links fell back to `localhost`).
+- Use the current API of the version we're on, never a deprecated one. A new dependency is rare (`PROJECT.md`); add
+  its latest stable version.
+- Python only for one-off scripts under `docs/`, run with `uv run`; never `pip install`. No emojis in code, UI
+  copy, commits, issues or docs.
+- README stays short (what Mixdown is, how to start); one home per fact, details in `docs/` (#408).
+
 ## Tests
 - Every edge case of a pure function in `src/lib` (the `*-rules.ts` modules, `safe-next.ts`, …) gets a unit test in
   `apps/web/unit/`. E2E keeps one test per rule proving the server enforces it (the tamper tests), not every edge case.

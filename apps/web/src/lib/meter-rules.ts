@@ -113,10 +113,12 @@ export class LiveMeter {
   private sum = 0;
   private count = 0;
 
-  constructor(
-    private readonly sampleRate: number,
-    readonly channels: number,
-  ) {
+  private readonly sampleRate: number;
+  readonly channels: number;
+
+  constructor(sampleRate: number, channels: number) {
+    this.sampleRate = sampleRate;
+    this.channels = channels;
     this.peaks = Array.from({ length: channels }, () => new TruePeakMeter(sampleRate, 1));
     this.filter = new LoudnessMeter(sampleRate, channels, 1, 1);
     this.blockFrames = Math.max(1, Math.round(sampleRate / 10));

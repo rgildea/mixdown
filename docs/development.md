@@ -4,7 +4,7 @@ How to set up a machine, the everyday loop, and every command. Rules for AI tool
 [AGENTS.md](../AGENTS.md); this guide is for humans.
 
 ## One-time setup
-1. Install Node 22+ and a Docker runtime ([OrbStack](https://orbstack.dev) or Docker Desktop). Start it.
+1. Install Node 22.18+ and a Docker runtime ([OrbStack](https://orbstack.dev) or Docker Desktop). Start it.
 2. Clone the repo and install dependencies (all workspaces):
    ```bash
    npm install

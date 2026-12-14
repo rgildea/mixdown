@@ -51,11 +51,11 @@ export async function callAction<T extends { ok: boolean }>(action: () => Promis
 
 /** Why a PUT failed (`putFailure`, #21), or `aborted` when it was stopped on purpose. */
 export class PutError extends Error {
-  constructor(
-    message: string,
-    readonly kind: "retry" | "stored" | "refused" | "aborted",
-  ) {
+  readonly kind: "retry" | "stored" | "refused" | "aborted";
+
+  constructor(message: string, kind: PutError["kind"]) {
     super(message);
+    this.kind = kind;
   }
 }
 
