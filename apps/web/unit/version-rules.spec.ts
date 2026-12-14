@@ -2,6 +2,7 @@
 // skips ahead…"; server-checks.spec.ts for foreign keys) proves finishUpload enforces them; these cover the edge cases.
 import { expect, test } from "@playwright/test";
 import {
+  playLabel,
   currentVersion,
   parseVersionName,
   parseVersionOrder,
@@ -236,4 +237,8 @@ test("splitFileName keeps the last characters whole, so the extension and the pa
   // Characters, not UTF-16 units: an emoji is never split in two.
   expect(splitFileName("🎛🎛🎛.wav", 5)).toEqual({ start: "🎛🎛", end: "🎛.wav" });
   expect(splitFileName("")).toEqual({ start: "", end: "" });
+});
+
+test("playLabel names a version's audio element", () => {
+  expect(playLabel({ version_number: 2, name: "Vocal up" })).toBe("Play v2, Vocal up");
 });

@@ -5,11 +5,12 @@ import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
 import { presignPlayback } from "@/lib/r2";
 import { VersionCard } from "@/components/version-card";
+import { ProjectPlayer, type NextTrack } from "@/components/project-player";
 import { getCommenter, getCurrentVersionCommentCounts, getTrackComments } from "@/lib/comments";
 import { cx, EmptyState } from "@/components/ui";
 import { ClientPreviewLine, ReviewHeader } from "@/components/review-header";
 import { BetaFooter } from "@/components/terms-note";
-import { currentVersion, pickVersion } from "@/lib/version-rules";
+import { currentVersion, pickVersion, playLabel } from "@/lib/version-rules";
 import { neighbourTracks, pickTrack, sortTracks, trackCount, trackNumber } from "@/lib/project-rules";
 import { isUuid } from "@/lib/comment-rules";
 import { ReviewSheet } from "./review-sheet";
@@ -75,6 +76,14 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   // The player's Previous / Next (#105): the nearest tracks with a mix, on an album.
   const near = neighbourTracks(tracks.map((t) => ({ playable: t.versions.length > 0 })), open);
   const trackLink = (i: number | null) => (i === null ? null : { title: tracks[i].title, href: `/review/${project.id}?track=${tracks[i].id}` });
+  // What plays on after this track (#432): the next track with a mix, its current version (the client's copy of it).
+  const nextTrack = ((): NextTrack | null => {
+    const i = album ? near.next : null;
+    const cur = i === null ? null : currentVersion(tracks[i].versions, tracks[i].current_version_id);
+    return i === null || !cur
+      ? null
+      : { trackId: tracks[i].id, versionId: cur.id, title: tracks[i].title, number: trackNumber(i), href: trackLink(i)!.href };
+  })();
 
   // Clients see every version (ADR 0003). `?v=N` opens that one (#87), else the current version the studio picked (#90).
   const version = track ? pickVersion(track.versions, v, track.current_version_id) : null;
@@ -172,6 +181,14 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
       <ReviewHeader user={user} />
       {membership.data && <ClientPreviewLine projectId={project.id} />}
       <main className="flex flex-col gap-6">
+        {/* One deck for the page (#432): it outlives the track's player, so a track change keeps playing. */}
+        <ProjectPlayer
+          track={
+            track && version && audioUrl !== null
+              ? { trackId: track.id, versionId: version.id, audioUrl, label: playLabel(version), next: nextTrack }
+              : null
+          }
+        >
         <CommentCountProvider initial={version ? (comments[version.id]?.length ?? 0) : 0} versionId={version?.id ?? null}>
           <div className="flex flex-col gap-1">
             {/* Who sent it (#80, mockup A): one quiet line once the studio has a name; none until then. */}
@@ -268,7 +285,6 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
               initialVersionId={version.id}
               currentVersionId={current?.id ?? version.id}
               canSetCurrent={false}
-              audioUrl={audioUrl}
               comments={comments}
               commenter={commenter}
               postVariant="secondary"
@@ -288,6 +304,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
             </>
           )}
         </CommentCountProvider>
+        </ProjectPlayer>
         <BetaFooter />
       </main>
     </div>

@@ -3,12 +3,13 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentWorkspace } from "@/lib/workspace";
 import { formatDuration } from "@/lib/waveform-rules";
-import { currentVersion, pickVersion, playbackObjectKey } from "@/lib/version-rules";
+import { currentVersion, pickVersion, playbackObjectKey, playLabel } from "@/lib/version-rules";
 import { isUuid } from "@/lib/comment-rules";
 import { neighbourTracks, pickStudioTrack, sortTracks, trackCount, trackHref, trackNumber } from "@/lib/project-rules";
 import { getSessionUser } from "@/lib/auth";
 import { presignPlayback } from "@/lib/r2";
 import { VersionCard } from "@/components/version-card";
+import { ProjectPlayer, type NextTrack } from "@/components/project-player";
 import { getCommenter, getCurrentVersionCommentCounts, getTrackComments } from "@/lib/comments";
 import { StudioSheet } from "./studio-sheet";
 import { TrackTitle } from "./track-title";
@@ -237,6 +238,14 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const version = track ? pickVersion(track.versions, v, track.current_version_id) : null;
   const current = track ? currentVersion(track.versions, track.current_version_id) : null;
   // A fresh 1-hour signed URL on every request (ADR 0003): reloading restores playback.
+  // What plays on after this track (#432): the next track with a mix, its current version.
+  const nextTrack = ((): NextTrack | null => {
+    const i = album ? near.next : null;
+    const cur = i === null ? null : currentVersion(tracks[i].versions, tracks[i].current_version_id);
+    return i === null || !cur
+      ? null
+      : { trackId: tracks[i].id, versionId: cur.id, title: tracks[i].title, number: trackNumber(i), href: trackHref(project.id, tracks[i].id) };
+  })();
   const [audioUrl, trackComments, user] = await Promise.all([
     version ? presignPlayback(playbackObjectKey(version)) : null,
     track && version ? getTrackComments(track.id) : {},
@@ -337,6 +346,14 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
 
   return (
     <main className="flex flex-col gap-6">
+      {/* One deck for the page (#432): it outlives the track's player, so a track change keeps playing. */}
+      <ProjectPlayer
+        track={
+          track && version && audioUrl
+            ? { trackId: track.id, versionId: version.id, audioUrl, label: playLabel(version), next: nextTrack }
+            : null
+        }
+      >
       <CommentCountProvider initial={version ? (byVersion[version.id]?.length ?? 0) : 0} versionId={version?.id ?? null}>
         {/* Files dropped on the page become new tracks; on a track row, its next version (#329). */}
         {/* Manage versions opens from the track's ⋯ menu or the player's version picker (#138, ADR 0022). */}
@@ -503,7 +520,6 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                 initialVersionId={version.id}
                 currentVersionId={current?.id ?? version.id}
                 canSetCurrent={true}
-                audioUrl={audioUrl}
                 comments={trackComments}
                 commenter={await getCommenter(user)}
                 postVariant="secondary"
@@ -548,6 +564,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           </ProjectDrop>
         </ManageVersionsProvider>
       </CommentCountProvider>
+      </ProjectPlayer>
     </main>
   );
 }

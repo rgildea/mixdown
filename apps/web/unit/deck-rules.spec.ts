@@ -2,6 +2,7 @@
 // and the crossfade's level.
 import { expect, test } from "@playwright/test";
 import {
+  atTrackEnd,
   canRetry,
   clampTime,
   escapeHtml,
@@ -90,4 +91,11 @@ test("escapeHtml makes a URL or a mix name safe inside the server-rendered audio
   expect(escapeHtml(`Play v1, "Mix" <b>&'x'`)).toBe("Play v1, &quot;Mix&quot; &lt;b&gt;&amp;&#39;x&#39;");
   expect(escapeHtml(`"><script>alert(1)</script>`)).not.toMatch(/[<>"]/);
   expect(escapeHtml("plain")).toBe("plain");
+});
+
+test("at the end of a track an album plays on, stops for a comment being written, and a single or last track stops (#432)", () => {
+  expect(atTrackEnd(true, false)).toBe("play-on");
+  expect(atTrackEnd(true, true)).toBe("hold");
+  expect(atTrackEnd(false, false)).toBe("stop");
+  expect(atTrackEnd(false, true)).toBe("stop");
 });

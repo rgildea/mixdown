@@ -177,8 +177,11 @@ export function useLoudnessMatch(deck: PlaybackDeck | null, gains: Record<string
       context();
       route();
     };
-    const onPointerDown = (e: PointerEvent) => e.pointerType === "mouse" && onGesture();
-    const onPointerUp = (e: PointerEvent) => e.pointerType !== "mouse" && onGesture();
+    // A press in a player: the deck's elements sit outside it, at the top of the page (#432).
+    const inPlayer = (e: Event) => e.target instanceof Element && e.target.closest("[data-player]") !== null;
+    const onPress = (e: Event) => inPlayer(e) && onGesture();
+    const onPointerDown = (e: PointerEvent) => e.pointerType === "mouse" && onPress(e);
+    const onPointerUp = (e: PointerEvent) => e.pointerType !== "mouse" && onPress(e);
     const sync = () => setPlaying(!deck.getSnapshot().audio.paused);
     const onPlay = () => {
       sync();
@@ -219,13 +222,13 @@ export function useLoudnessMatch(deck: PlaybackDeck | null, gains: Record<string
       sync();
       route();
     };
-    const scope = deck.scope;
+    const scope = document;
     const gestures = [
       ["pointerdown", onPointerDown],
       ["pointerup", onPointerUp],
-      ["touchend", onGesture],
-      ["click", onGesture],
-      ["keydown", onGesture],
+      ["touchend", onPress],
+      ["click", onPress],
+      ["keydown", onPress],
     ] as const;
     // Capture: the transport's own handlers can't stop it reaching us.
     for (const [type, fn] of gestures) scope.addEventListener(type, fn as EventListener, true);

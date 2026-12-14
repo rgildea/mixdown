@@ -14,7 +14,6 @@ export function VersionCard({
   initialVersionId,
   currentVersionId,
   canSetCurrent,
-  audioUrl,
   comments,
   commenter,
   postVariant,
@@ -33,7 +32,6 @@ export function VersionCard({
   initialVersionId: string;
   currentVersionId: string;
   canSetCurrent: boolean;
-  audioUrl: string;
   comments: Record<string, CommentRow[]>;
   commenter: Commenter;
   postVariant: "primary" | "secondary";
@@ -116,7 +114,6 @@ export function VersionCard({
       initialVersionId={initialVersionId}
       currentVersionId={currentVersionId}
       canSetCurrent={canSetCurrent}
-      audioUrl={audioUrl}
       comments={comments}
       commenter={commenter}
       postVariant={postVariant}
