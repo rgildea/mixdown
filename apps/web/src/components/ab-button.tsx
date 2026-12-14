@@ -4,8 +4,9 @@ import { Button } from "@/components/ui";
 
 /**
  * The A/B button (#651, spec docs/specs/141-reference-tracks section 1): beside the version picker, it names where one
- * press goes (`A/B v2`) and flips there; so does `B` anywhere on the page outside a text field or a dialog. A phone
- * shows the flip icon and the target only, so the version's name keeps its room; the name read out stays "A/B v2".
+ * press goes (`A/B v2`) and flips there; so does `B` anywhere on the page outside a text field, a dialog, a popover or
+ * a menu. A phone shows the flip icon and the target only, so the version's name keeps its room; the name read out
+ * stays "A/B v2".
  */
 export function AbButton({ targetNumber, onFlip }: { targetNumber: number; onFlip: () => void }) {
   // The latest flip, so the key listener is added once and never flips to a stale target.
@@ -41,13 +42,13 @@ export function AbButton({ targetNumber, onFlip }: { targetNumber: number; onFli
   );
 }
 
-/** A key pressed here types (a field, an editable area) or belongs to an open dialog, not to the page. */
+/** A key pressed here types (a field, an editable area) or belongs to an open dialog, popover or menu, not the page. */
 function typesText(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return (
     target.isContentEditable ||
     target.matches("input, textarea, select") ||
-    target.closest("dialog") !== null
+    target.closest('dialog, [role="dialog"], [role="listbox"], [role="menu"]') !== null
   );
 }
 

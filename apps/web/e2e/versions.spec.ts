@@ -306,7 +306,9 @@ test("A/B flips to the version heard just before, at the same spot; B does too, 
   // Picking from the menu sets what A/B goes back to as well; typing a "b" in the comment box doesn't flip.
   await choose(page, 1);
   await expect(ab).toHaveAccessibleName("A/B v3");
-  await page.getByLabel("Comment", { exact: true }).fill("bb");
+  const box = page.getByLabel("Comment", { exact: true });
+  await box.pressSequentially("bb"); // real key presses, which reach the page's key listener
+  await expect(box).toHaveValue("bb");
   await expect(picker(page)).toHaveAccessibleName(/^Mix version: v1\b/);
 });
 

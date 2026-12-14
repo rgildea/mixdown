@@ -560,10 +560,10 @@ export function VersionReview({
               and ⋯ (#246). Always the height of a button (#311), so switching versions doesn't move the player. */}
           <div className="flex min-h-control flex-wrap items-center gap-x-2 gap-y-3">
             {versions.length > 1 ? (
-              // The picker, then A/B (#651) naming where it flips to. On a phone the picker keeps room for its number,
-              // tag and chevron: at 320 px the row's other buttons wrap under it instead of the A/B button covering it.
+              // The picker, then A/B (#651) naming where it flips to. On a phone neither shrinks past its number, tag
+              // and icons; at 320 px the row's other buttons wrap under them rather than the A/B button covering the picker.
               <div className="mr-auto flex items-center gap-2 max-sm:flex-1 sm:min-w-0">
-                <div className="min-w-0 max-sm:w-0 max-sm:min-w-36 max-sm:flex-1">
+                <div className="max-sm:flex-1 sm:min-w-0">
                   <VersionSwitcher
                     versions={versions}
                     value={version.id}
