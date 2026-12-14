@@ -358,6 +358,8 @@ export class PlaybackDeck {
     for (const e of [...this.entries.values()]) if (e !== from) this.release(e);
     from.off();
     this.fades.get(from.el)?.();
+    // The element stays, but its old source goes: an iOS-fallback switch waiting on it gives up.
+    from.el.dispatchEvent(new Event(RELEASED));
     this.entries.clear();
     // A new entry on the same element: a switch or re-sign still holding the old one sees it's no longer audible.
     const entry = this.track(from.el, versionId, signed?.signedAt ?? 0);
@@ -668,10 +670,11 @@ export class PlaybackDeck {
       await when(from.el, "loadedmetadata", false);
     } catch {
       this.refreshing = false;
-      void this.failElement(from.versionId, from.el.error?.code);
+      if (this.active === from) void this.failElement(from.versionId, from.el.error?.code);
       return false;
     }
     this.refreshing = false;
+    if (this.active !== from) return false; // the track changed meanwhile: the element plays that one now
     this.restoring = true;
     from.el.addEventListener("seeked", () => (this.restoring = false), { once: true });
     from.el.currentTime = clampTime(time, from.el.duration);
