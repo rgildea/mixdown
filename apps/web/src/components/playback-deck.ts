@@ -153,6 +153,8 @@ export class PlaybackDeck {
   private readonly events: () => DeckEvents;
   /** The track the deck plays (#432): versions switch inside it, `startTrack` moves to another. */
   private trackId: string;
+  /** True while `startTrack` signs: a version picked meanwhile waits until the element has left the last track. */
+  private trackPending = false;
   private entries = new Map<string, Entry>();
   private active: Entry;
   private target: string;
@@ -249,6 +251,10 @@ export class PlaybackDeck {
   switchTo(trackId: string, versionId: string) {
     if (this.destroyed || trackId !== this.trackId || versionId === this.target) return;
     this.target = versionId;
+    if (this.trackPending) {
+      this.emit(); // loaded once `startTrack` has moved the element
+      return;
+    }
     // Another version's problem doesn't follow the listener; going back to it tries it again.
     if (this.problem?.versionId !== versionId) this.problem = null;
     this.emit();
@@ -268,24 +274,33 @@ export class PlaybackDeck {
     this.target = versionId;
     this.problem = null;
     let s = signed && !isStale(signed.signedAt, Date.now()) ? signed : null;
+    this.trackPending = !s; // a newer track change takes over the flag from an older one still signing
     if (!s) {
       try {
         s = await this.sign(versionId);
       } catch (e) {
         console.error(e);
-        // Still this track, even if a version was picked on its page meanwhile: the element must leave the last track.
         if (this.destroyed || this.trackId !== trackId) return;
         // The element still moves to the new track, empty, so Try again signs it again from 0:00 (`retry`'s re-sign of
         // the audible version), not from where the last track ended.
         this.put(versionId, null, false);
         this.fail(versionId, problemFromSigning(e instanceof SignError ? e.status : null));
-        this.pump();
+        this.afterTrackChange(versionId);
         return;
+      } finally {
+        if (this.trackId === trackId) this.trackPending = false;
       }
       if (this.destroyed || this.trackId !== trackId) return;
     }
     this.put(versionId, s, play);
-    this.pump(); // a version picked on the new track's page while this one signed
+    this.afterTrackChange(versionId);
+  }
+
+  /** A version picked on the new track's page while `startTrack` signed: now it loads and switches in. */
+  private afterTrackChange(versionId: string) {
+    if (this.target === versionId) return;
+    void this.load(this.target);
+    this.pump();
   }
 
   /** A signed URL for `versionId`, to start it later without waiting (#432: the next track, signed ahead). */
