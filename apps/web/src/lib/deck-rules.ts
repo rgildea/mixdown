@@ -57,3 +57,12 @@ export function fadeLevel(from: number, to: number, elapsed: number, duration: n
 export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
+
+/**
+ * What happens when the track on screen ends (#432, spike #609): the next track plays on, unless a comment is being
+ * written (mockup B: stop at the end, Play goes on). A single, or the last track, stops.
+ */
+export function atTrackEnd(hasNext: boolean, holding: boolean): "play-on" | "hold" | "stop" {
+  if (!hasNext) return "stop";
+  return holding ? "hold" : "play-on";
+}

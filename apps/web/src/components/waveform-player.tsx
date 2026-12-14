@@ -21,8 +21,6 @@ export type Marker = {
 };
 
 type Props = {
-  /** Where the audio element goes: the deck's slot (#159), holding the server-rendered `<audio>` (no controls of its own). */
-  slot: ReactNode;
   /** The player's own transport (#105), under the waveform. */
   transport: ReactNode;
   /** Stored at upload (ADR 0010). Without both, this is the plain audio player (no pins either). */
@@ -121,7 +119,6 @@ function ProblemMessage({ problem }: { problem: PlayerProblem }) {
  * which we draw ourselves (wavesurfer's own cursor is off) so the layering is ours.
  */
 export function WaveformPlayer({
-  slot,
   transport,
   peaks,
   loudness = null,
@@ -461,8 +458,6 @@ export function WaveformPlayer({
       )}
       </div>
       {meter}
-      {/* The audio element has no controls, so the browser shows nothing for it. */}
-      {slot}
       {transport}
     </div>
   );

@@ -27,6 +27,9 @@ export type DeckSnapshot = {
   elements: readonly HTMLAudioElement[];
 };
 
+/** A signed playback URL and when it was signed (Date.now()), so a stale one is signed again (#72). */
+export type Signed = { url: string; signedAt: number };
+
 export type DeckEvents = {
   /** A picked version is now the one playing, at the carried time. */
   onSwitched?: (versionId: string) => void;
@@ -70,7 +73,13 @@ async function canFetch(url: string): Promise<boolean> {
   }
 }
 
-/** Resolves on the first of `ok` (or at once when `already`), rejects on the element's "error". */
+/**
+ * Fired on an element the deck lets go of. Dropping its source fires neither "error" nor `ok` (and clears a seek without
+ * "seeked"), so without it a switch or load waiting on that element would never settle and hold the deck (#432).
+ */
+const RELEASED = "mixdown:released";
+
+/** Resolves on the first of `ok` (or at once when `already`), rejects on the element's "error" or its release. */
 function when(el: HTMLAudioElement, ok: string, already: boolean, timeoutMs?: number): Promise<void> {
   if (el.error) return Promise.reject(el.error);
   if (already) return Promise.resolve();
@@ -78,14 +87,17 @@ function when(el: HTMLAudioElement, ok: string, already: boolean, timeoutMs?: nu
     const done = (fn: () => void) => () => {
       el.removeEventListener(ok, onOk);
       el.removeEventListener("error", onError);
+      el.removeEventListener(RELEASED, onReleased);
       clearTimeout(timer);
       fn();
     };
     const onOk = done(resolve);
     const onError = done(() => reject(el.error ?? new Error("audio error")));
+    const onReleased = done(() => reject(new Error("audio released")));
     const timer = timeoutMs === undefined ? undefined : setTimeout(onOk, timeoutMs);
     el.addEventListener(ok, onOk);
     el.addEventListener("error", onError);
+    el.addEventListener(RELEASED, onReleased);
   });
 }
 
@@ -117,7 +129,8 @@ export function canSetVolume() {
 }
 
 /**
- * The player's audio (#159): one `<audio>` per version the page has played, so a switch never waits in silence.
+ * The project page's audio (#159, #432): one `<audio>` per version the page has played, so a switch never waits in
+ * silence, and one deck per page (ADR 0029), so the audio carries on when the track on screen changes.
  *
  * Picking a version loads it on its own element, off screen, while the current one keeps playing. Once it has data at
  * the current time, it starts and the two cross-fade over FADE_S; then it takes the old one's place on screen (the
@@ -136,12 +149,21 @@ export function canSetVolume() {
  * A browser that won't start an element the listener never pressed play on (iOS may refuse) gets today's swap
  * instead: the new URL goes on the element that's playing, which carries the time over once it loads.
  *
+ * Another track (#432, ADR 0029 point 1): `startTrack` puts it on the audible element from its start, playing or not as
+ * asked. The same element: a browser that let it play once lets it play on (iOS, a locked phone), and loudness
+ * matching's graph stays. The old track's other versions are released. `switchTo` only switches within the deck's track,
+ * so a player still showing the last track can't switch the new one back.
+ *
  * Fades go through `fadeNode` (loudness matching's per-element GainNode, once it routes an element) or the element's
  * `volume`. Where neither works (iOS without Web Audio) the swap is a hard cut, never two versions at once.
  */
 export class PlaybackDeck {
   private readonly slot: HTMLElement;
   private readonly events: () => DeckEvents;
+  /** The track the deck plays (#432): versions switch inside it, `startTrack` moves to another. */
+  private trackId: string;
+  /** True while `startTrack` signs: a version picked meanwhile waits until the element has left the last track. */
+  private trackPending = false;
   private entries = new Map<string, Entry>();
   private active: Entry;
   private target: string;
@@ -168,14 +190,16 @@ export class PlaybackDeck {
 
   /**
    * @param slot holds the server-rendered `<audio>` for `versionId`; switched-in elements take its place there.
+   * @param signedAt when that element's URL was signed, on this browser's clock.
    * @param events read on each use, so the caller can pass fresh callbacks every render.
    */
-  constructor(slot: HTMLElement, versionId: string, events: () => DeckEvents) {
+  constructor(slot: HTMLElement, trackId: string, versionId: string, signedAt: number, events: () => DeckEvents) {
     this.slot = slot;
     this.events = events;
+    this.trackId = trackId;
     const el = slot.querySelector("audio");
     if (!el) throw new Error("PlaybackDeck: no <audio> in the slot");
-    this.active = this.track(el, versionId, Date.now());
+    this.active = this.track(el, versionId, signedAt);
     this.active.ready = el.readyState >= HAVE_METADATA;
     this.entries.set(versionId, this.active);
     this.target = versionId;
@@ -188,9 +212,9 @@ export class PlaybackDeck {
     });
   }
 
-  /** Where a press counts as the gesture that starts loudness matching's audio (#91). */
-  get scope(): Element {
-    return this.slot.closest("[data-player]") ?? this.slot;
+  /** The track playing, or paused on (#432). */
+  get playingTrack() {
+    return this.trackId;
   }
 
   subscribe = (listener: () => void) => {
@@ -233,16 +257,65 @@ export class PlaybackDeck {
     this.fadeNode = fn;
   }
 
-  /** Puts `versionId` on: at once for one the page holds ready, else once it has loaded. */
-  switchTo(versionId: string) {
-    if (this.destroyed || versionId === this.target) return;
+  /** Puts `versionId` of `trackId` on: at once for one the page holds ready, else once it has loaded. Only within the deck's track. */
+  switchTo(trackId: string, versionId: string) {
+    if (this.destroyed || trackId !== this.trackId || versionId === this.target) return;
     this.target = versionId;
+    if (this.trackPending) {
+      this.emit(); // loaded once `startTrack` has moved the element
+      return;
+    }
     // Another version's problem doesn't follow the listener; going back to it tries it again.
     if (this.problem?.versionId !== versionId) this.problem = null;
     this.emit();
     if (versionId === this.active.versionId) return; // back to the one playing: the switch in progress is dropped
     void this.load(versionId);
     this.pump();
+  }
+
+  /**
+   * Puts another track on (#432): `versionId` of `trackId`, from its start, on the audible element, playing if `play`.
+   * With a fresh `signed` URL it starts at once (from a track's "ended", a locked iPhone allows only that); else it
+   * signs one first.
+   */
+  async startTrack(trackId: string, versionId: string, play: boolean, signed?: Signed | null) {
+    if (this.destroyed || trackId === this.trackId) return;
+    this.trackId = trackId;
+    this.target = versionId;
+    this.problem = null;
+    let s = signed && !isStale(signed.signedAt, Date.now()) ? signed : null;
+    this.trackPending = !s; // a newer track change takes over the flag from an older one still signing
+    if (!s) {
+      try {
+        s = await this.sign(versionId);
+      } catch (e) {
+        console.error(e);
+        if (this.destroyed || this.trackId !== trackId) return;
+        // The element still moves to the new track, empty, so Try again signs it again from 0:00 (`retry`'s re-sign of
+        // the audible version), not from where the last track ended.
+        this.put(versionId, null, false);
+        this.fail(versionId, problemFromSigning(e instanceof SignError ? e.status : null));
+        this.afterTrackChange(versionId);
+        return;
+      } finally {
+        if (this.trackId === trackId) this.trackPending = false;
+      }
+      if (this.destroyed || this.trackId !== trackId) return;
+    }
+    this.put(versionId, s, play);
+    this.afterTrackChange(versionId);
+  }
+
+  /** A version picked on the new track's page while `startTrack` signed: now it loads and switches in. */
+  private afterTrackChange(versionId: string) {
+    if (this.target === versionId) return;
+    void this.load(this.target);
+    this.pump();
+  }
+
+  /** A signed URL for `versionId`, to start it later without waiting (#432: the next track, signed ahead). */
+  presign(versionId: string): Promise<Signed> {
+    return this.sign(versionId);
   }
 
   /** Try again (#38): signs and loads the version on screen again, without reloading the page. */
@@ -276,6 +349,41 @@ export class PlaybackDeck {
 
   // --- Internals ---
 
+  /**
+   * `startTrack`'s swap: the audible element takes the new track's URL; every other element is the old track's. With no
+   * URL (signing failed) it's emptied, its entry stale so the next try signs again.
+   */
+  private put(versionId: string, signed: Signed | null, play: boolean) {
+    const from = this.active;
+    for (const e of [...this.entries.values()]) if (e !== from) this.release(e);
+    from.off();
+    this.fades.get(from.el)?.();
+    // The element stays, but its old source goes: an iOS-fallback switch waiting on it gives up.
+    from.el.dispatchEvent(new Event(RELEASED));
+    this.entries.clear();
+    // A new entry on the same element: a switch or re-sign still holding the old one sees it's no longer audible.
+    const entry = this.track(from.el, versionId, signed?.signedAt ?? 0);
+    this.active = entry;
+    this.entries.set(versionId, entry);
+    this.recent = [versionId];
+    const el = entry.el;
+    el.preload = "auto";
+    this.level(el, 1, 0);
+    if (!signed) {
+      el.removeAttribute("src");
+      el.load();
+      this.emit();
+      return;
+    }
+    el.src = signed.url; // from 0:00
+    when(el, "loadedmetadata", false).then(
+      () => (entry.ready = true),
+      () => {}, // its "error" listener re-signs or says why
+    );
+    if (play) el.play().catch(() => {});
+    this.emit();
+  }
+
   private emit() {
     this.snapshot = this.makeSnapshot();
     for (const l of this.listeners) l();
@@ -288,7 +396,7 @@ export class PlaybackDeck {
   }
 
   /** A fresh signed URL. `check` (#38): storage confirms the file exists first, answering 410 if it doesn't. */
-  private async sign(versionId: string, check = false): Promise<{ url: string; signedAt: number }> {
+  private async sign(versionId: string, check = false): Promise<Signed> {
     let res: Response;
     try {
       res = await fetch(`/api/versions/${versionId}/playback${check ? "?check=1" : ""}`, { cache: "no-store" });
@@ -375,6 +483,7 @@ export class PlaybackDeck {
     this.fades.get(entry.el)?.();
     this.fadeEnds.delete(entry.el);
     entry.el.pause();
+    entry.el.dispatchEvent(new Event(RELEASED));
     entry.el.removeAttribute("src");
     entry.el.load(); // frees its buffered audio
     if (this.entries.get(entry.versionId) === entry) this.entries.delete(entry.versionId);
@@ -561,10 +670,11 @@ export class PlaybackDeck {
       await when(from.el, "loadedmetadata", false);
     } catch {
       this.refreshing = false;
-      void this.failElement(from.versionId, from.el.error?.code);
+      if (this.active === from) void this.failElement(from.versionId, from.el.error?.code);
       return false;
     }
     this.refreshing = false;
+    if (this.active !== from) return false; // the track changed meanwhile: the element plays that one now
     this.restoring = true;
     from.el.addEventListener("seeked", () => (this.restoring = false), { once: true });
     from.el.currentTime = clampTime(time, from.el.duration);

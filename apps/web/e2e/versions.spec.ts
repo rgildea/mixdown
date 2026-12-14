@@ -387,6 +387,8 @@ test("a version whose URL can't be signed says so in its own player, and Try aga
   await trackWithV1(page); // 4 s
   await uploadVersion(page, 2, "second mix.wav", 6);
   await expect(versionRegion(page)).toContainText("second mix", { timeout: 30_000 });
+  // A fresh page view: the page's deck (#432) still holds v1's element from before the upload, which needs no URL.
+  await page.reload();
   await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(6, 0);
   await seekTo(page, 5);
   await page.getByLabel("Comment", { exact: true }).focus(); // a draft at 0:05, past v1's end
@@ -540,6 +542,8 @@ test("switching while playing has no gap and the playhead stays put; a version h
   await trackWithV1(page, `Seamless ${Date.now()}`, 40);
   await uploadVersion(page, 2, "second mix.wav", 45);
   await expect(versionRegion(page)).toContainText("second mix", { timeout: 30_000 });
+  // A fresh page view: the page's deck (#432) still holds v1's element from before the upload.
+  await page.reload();
   await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(45, 0);
   await expect(page.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
   // Silent test files: no loudness matching, but since #191 the graph is built anyway (the live meter), so fades are on

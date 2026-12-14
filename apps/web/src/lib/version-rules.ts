@@ -177,3 +177,8 @@ export function splitFileName(filename: string, tail = FILE_NAME_TAIL): { start:
   if (chars.length <= tail) return { start: "", end: filename };
   return { start: chars.slice(0, -tail).join(""), end: chars.slice(-tail).join("") };
 }
+
+/** The `<audio>`'s name for a version: "Play v2, Vocal up" (#432: the page renders it before the player names it). */
+export function playLabel(v: { version_number: number; name: string }): string {
+  return `Play v${v.version_number}, ${v.name}`;
+}
