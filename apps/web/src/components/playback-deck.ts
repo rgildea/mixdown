@@ -289,6 +289,11 @@ export class PlaybackDeck {
     } else this.level(el, 1, 0);
   }
 
+  /** The comment box changed: a decoded play-through re-checks `canJoin` now rather than on its next tick (#658). */
+  holdChanged() {
+    this.decoded?.holdChanged();
+  }
+
   /** Set by loudness matching: its audio graph, once it routes the deck's media through Web Audio (null to stop). */
   setRouting(routing: DeckRouting | null) {
     this.routing = routing;

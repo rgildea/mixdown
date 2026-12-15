@@ -48,7 +48,7 @@ type Playing = { source: AudioBufferSourceNode; gain: GainNode };
  * from 0:00.
  *
  * A join is made only while `canJoin()` says so (a comment being written stops play at the end of its track, spike
- * mockup B): checked on each tick, so the next track is unscheduled or scheduled again as that changes. A track with no
+ * mockup B): checked on each tick and as the comment box changes, so the next track is unscheduled or scheduled again as that changes. A track with no
  * next decoded ends, and the page plays on from an element (part 1's join, with a short gap).
  *
  * Everything plays through `output`, which loudness matching routes as it does an element's source (its fade, its
@@ -290,11 +290,19 @@ export class DecodedMedia extends EventTarget implements DeckMedia {
   private onTick() {
     if (this.destroyed || !this.playing) return;
     this.advance();
-    // A comment started or posted since the last tick: hold at the end, or join after all.
+    this.holdChanged();
+    this.dispatch("timeupdate");
+  }
+
+  /**
+   * A comment was started or posted: hold at the end, or join after all. Called on each tick and the moment the comment
+   * box changes, so a comment started in the last tick before a join still holds (#658 review).
+   */
+  holdChanged() {
+    if (this.destroyed || !this.playing) return;
     const allowed = this.canJoin();
     if (!allowed && this.queued) this.unschedule();
     else if (allowed && !this.queued) this.schedule();
-    this.dispatch("timeupdate");
   }
 
   /** The playing track ran out with nothing joined on: paused at its end, as an element is. */

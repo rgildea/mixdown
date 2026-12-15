@@ -97,6 +97,15 @@ export function ProjectPlayer({ track, children }: { track: PlayerTrack | null; 
       setDeck(null);
     };
   }, [first]);
+  useEffect(() => {
+    if (!deck) return;
+    // The comment box is what holds play at a track's end: re-check as it gets focus or text, not on the next tick.
+    const changed = () => deck.holdChanged();
+    for (const type of ["focusin", "focusout", "input"]) document.addEventListener(type, changed);
+    return () => {
+      for (const type of ["focusin", "focusout", "input"]) document.removeEventListener(type, changed);
+    };
+  }, [deck]);
 
   const snapshot: DeckSnapshot | null = useSyncExternalStore(
     deck?.subscribe ?? noDeck,
