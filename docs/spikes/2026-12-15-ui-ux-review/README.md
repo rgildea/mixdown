@@ -8,7 +8,7 @@ way) and a one-line recommendation. Tick **Accept** or **Drop** in the tables, o
 
 ## Summary
 
-**Findings:** 34 | **High:** 4 | **Medium:** 16 | **Low:** 14
+**Findings:** 35 | **High:** 5 | **Medium:** 13 | **Low:** 17
 
 The pieces are good: the player, the track sheet, the dialogs and both themes are consistent and calm, and nothing is
 broken. What gets in the way is between the pieces:
@@ -52,8 +52,8 @@ broken. What gets in the way is between the pieces:
 | S8 | Projects list on a phone: the long title runs off the card, and TRACKS, STATUS and UPDATED are gone, so the list shows no status at all ([shot](shots/s8-projects-phone.png), #694). | High | Two-line rows on a phone, like the track sheet: title (ellipsis), then artist, track count and the status tag. The ⋯ of #615 goes at the row's end. | |
 | S9 | A track with no mix shows "Upload mix" twice (the player slot and its row), against "one way per action on screen". | Low | Keep the player slot's button; the row keeps its ⋯. | |
 | S10 | An empty project says "Add the first track, or delete the project." It offers Share with nothing to share, and doesn't show that files can be dropped there (they can). | Low | The empty state is the drop zone ("Drop mixes here, or choose files"); Share appears once a track has a mix. | |
-| S11 | A studio answer to a client's comment is a new comment at wherever the playhead is (0:00 in the walk), not under the comment it answers. With several comments the conversation can't be followed. | Medium | A Reply under each comment. It needs a data model call, so a spike or ADR amendment (0013) first, not a design-only story. | |
-| S12 | The Share dialog is nine sections in one scroll: about 880 px tall on desktop, over two screens on a phone, with the link, payment, downloads, emails, password, closing date, message and comments all at one weight ([shot](shots/s12-share.png)). | Medium | #619 as approved (link on top, one row per setting). No change to its design. | |
+| S11 | A studio answer to a client's comment is a new comment at wherever the playhead is (0:00 in the walk), not under the comment it answers. With several comments the conversation can't be followed. | Medium | Already filed as #266 (reply to a comment, one level deep, `later`). Nothing new to file; this finding is one more reason to schedule it. | Already filed: #266 (RG, 2026-12-15) |
+| S12 | The Share dialog is nine sections in one scroll: about 860 px tall on desktop, over two screens on a phone, with the link, payment, downloads, emails, password, closing date, message and comments all at one weight ([shot](shots/s12-share.png)). | Medium | #619 as approved (link on top, one row per setting). No change to its design. | |
 | S13 | "Get paid before files go out?" is asked at Share, then Release files asks Free download or Require payment again with nothing picked, even after "Yes". | Medium | Release files starts on the answer given at Share; the question is asked once. Add to #619. | |
 | S14 | The version picker shows each version's name and, under it, its file name, which is the same words plus ".mp3". Versions uploaded the same day all carry the same date. | Low | Show the file line only when it differs from the name (the rule the player's details line already uses); add the time when two versions share a date. | |
 | S15 | Comments pane: three filters (This version, All versions, Open) and a Show resolved switch sit over a list of one to three comments; the switch is top right on desktop and under the list on a phone. | Low | Show the filters once a track has a second version or a resolved comment; keep the switch on the filters' row at both widths. | |
@@ -67,11 +67,11 @@ broken. What gets in the way is between the pieces:
 
 | # | Finding | Severity | Recommendation | Accept / Drop |
 |---|---------|----------|----------------|---------------|
-| C1 | The link page says "{Studio} shared mixes with you" but not what: no project, no artist. A client with two links can't tell them apart before tapping. | Low | Add the project title and artist under the heading when the link has no password. Check ADR 0028 first: if hiding it was deliberate, drop this. | |
+| C1 | The link page says "{Studio} shared mixes with you" but not what: no project, no artist. A client with two links can't tell them apart before tapping. | Low | Add the project title and artist under the heading when the link has no password. The build story checks ADRs 0005 and 0028 for what a password link may show before the password. | **Accept** (RG, 2026-12-15: show the project name on the link page) |
 | C2 | On a phone the review is far from the listening. With 8 tracks, Submit review is about 1,500 px down and the comments list about 1,800 px, under the review card and the email ask ([shot](shots/c2-client-first.png)). | High | #624 as approved (verdict in the player, a bar at the bottom with Submit review). No change to its design. | |
 | C3 | After a review the page has three shapes. Straight after sending: a "Review sent" line, an email card and "Want to add something?" ([shot](shots/c3-after-submit.png)). After a reload on a part-reviewed album: the open review card again with an amber Submit review and old picks ([shot](shots/c3-after-reload.png)). After a reload when all is approved: "Your review … Change your review". | Medium | One state after sending, the same on reload: what you sent and when, and one "Change your review". Part of #624. | |
 | C4 | A reviewed row says it three times: "Approved by J.M.", "Withdraw mine", "You approved this mix". On a phone that's three lines a row, and the red "Withdraw mine" is the loudest thing in every row ([shot](shots/c4-files-phone.png)). | Medium | One line per row ("Approved · you"); withdrawing lives in Change your review. Removes D6 (the 16 px target). Add to #624. | |
-| C5 | The client's player carries the studio's instruments: an always-on L/R meter with dBTP and LUFS readouts, Match loudness with a "0.0 dB" readout, the format tag and file size. Before play that's about 90 px of empty meter and dashes; on a phone "Momentary" wraps to its own line. | Medium | For clients the live meter and Match readout move behind Stats (RG decided on 2026-12-04 that clients see stats; this keeps that). The studio's player is unchanged. RG's call: it removes something built on purpose. | |
+| C5 | The client's player carries the studio's instruments: an always-on L/R meter with dBTP and LUFS readouts, Match loudness with a "0.0 dB" readout, the format tag and file size. Before play that's about 90 px of empty meter and dashes; on a phone "Momentary" wraps to its own line. | Medium | For clients the live meter and Match readout move behind Stats (RG decided on 2026-12-04 that clients see stats; this keeps that). The studio's player is unchanged. RG's call: it removes something built on purpose. | **Drop** (RG, 2026-12-15: the client sees the meter) |
 | C6 | "Request changes" needs a comment on that track. The message appears in the row, but the composer is at the top of the page and belongs to another track; the client has to tap the track's title, scroll up, comment, scroll back ([shot](shots/c6-request-changes.png)). | Medium | Request changes opens the comment field for that track where the client is. Add to #624 (its bar makes this natural). | |
 | C7 | First comment on a phone: Your name, the time pill, "+ End at 0:04" and the hint "Play to where it ends, then tap. Or post it as a point." all appear at once. | Low | Show the hint after "+ End at" is tapped, not before. | |
 | C8 | Files card on a phone: extra file names are cut at the end ("Harbour Lights - credi…", "Harbour Lights - cove…"), which hides the part that tells them apart. | Low | Cut in the middle and keep the end, as the player's file name does. | |
@@ -115,12 +115,12 @@ In the order I'd build them. Each needs a mockup at RG's real width first, excep
 7. **Page widths** (S3): what's left after 3.
 8. **Home page** (#378, S20): before the first invite whatever else is cut.
 
-Needs a decision before it's a story: S11 (replies, ADR 0013), C5 (what the client's player shows), C1 (ADR 0028).
+Decided by RG on 2026-12-15: S11 is #266, already filed; C5 is dropped (the client keeps the meter); C1 is accepted and joins story 6.
 
 ## Not covered
 
 - **Mixup and Soneam, dense but clear** (the issue's References). Not studied in this pass: their logged-in screens
-  need RG's screenshots (kept out of the repo). With them, S7, S12 and C5 are where the comparison would help most.
+  need RG's screenshots (kept out of the repo), which he is sending (said 2026-12-15). With them, S7, S12 and C5 are where the comparison would help most.
 - **Emails**: none were rendered. The local walk queued them but the worker didn't send inside the session, so the
   six emails still need a look in a real mail client (already on RG's list from #677).
 - **Loading and error states**, the upload progress beyond its first second, unsubscribe with a real token, and
@@ -136,7 +136,7 @@ Needs a decision before it's a story: S11 (replies, ADR 0013), C5 (what the clie
 - Walked as a client on a phone first: link, Listen, play, a comment at a time, a whole-mix comment, verdicts, a
   refused Submit, a comment on the refused track, Submit, the record. Then a desktop client: a dragged range comment,
   Approve all. Then the studio: reply, resolve, release, mark for payment, archive.
-- 32 pages in both themes at 1440 and 390 px, and 15 dialogs, menus and popovers at both widths: 159 screenshots.
-  They, the walk's 41 step shots and the scripts are in the project files (`627-ui-ux-review/`), not in the repo; the
+- 32 pages in both themes at 1440 and 390 px, and 16 dialogs, menus and popovers at both widths: 159 screenshots.
+  They, the walk's 48 step shots and the scripts are in the project files (`627-ui-ux-review/`), not in the repo; the
   12 in `shots/` are the ones this page links.
 - Judged with the `design-critique` and `ux-copy` skills against `docs/design-system.md` and the page-layout rule.
