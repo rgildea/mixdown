@@ -20,7 +20,7 @@ test("emojis are refused in code and docs, kept in unit test data, and text symb
   expect(noEmojis([{ path: "apps/web/src/a.tsx", text: "ok\n<p>Saved 🎉</p>" }])).toEqual([
     "apps/web/src/a.tsx:2: emoji (no emojis in code, UI copy or docs)",
   ]);
-  expect(noEmojis([{ path: "docs/x.md", text: "Warning ⚠️" }])).toHaveLength(1);
+  expect(noEmojis([{ path: "docs/x.md", text: "Warning \u26A0\uFE0F" }])).toHaveLength(1);
   expect(noEmojis([{ path: "notes/s16/708.md", text: "✅ done" }])).toHaveLength(1);
   expect(noEmojis([{ path: "apps/web/unit/x.spec.ts", text: '"🎧"' }])).toEqual([]);
   // Text-style symbols the UI uses as glyphs: check, cross, warning sign, star, ellipsis.

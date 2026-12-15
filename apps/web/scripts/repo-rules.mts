@@ -8,7 +8,7 @@
 export type RepoFile = { path: string; text: string };
 
 /** Emoji drawn as pictures: characters with emoji presentation, or any character forced to it by U+FE0F. */
-const EMOJI = /\p{Emoji_Presentation}|️/u;
+const EMOJI = /\p{Emoji_Presentation}|\uFE0F/u;
 
 /** Where emojis are refused: code, UI copy and docs. Unit tests keep theirs: they are test data for Unicode handling. */
 const EMOJI_SCOPE = /^(apps\/web\/(src|e2e|scripts)\/|supabase\/|\.github\/|\.claude\/)|\.md$/;

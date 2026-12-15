@@ -47,9 +47,8 @@ The project rules live in the root `AGENTS.md` and in the `AGENTS.md` of each fo
   since older versions. Check `apps/web/node_modules/next/dist/docs/` if unsure, and say so if you
   couldn't.
 - **Public repo hygiene**: no secrets, no client names, emails, or unreleased music details.
-- **Process rules** (`supabase/AGENTS.md`, `docs/adr/README.md`, root `AGENTS.md`): schema only via migrations,
-  `db:types` regenerated after a migration, ADR body and `## Changelog` updated when a decision changes, no service-role key in
-  the app, no Vercel-only services.
+- **Process rules** (`supabase/AGENTS.md`): schema only via migrations, `db:types` regenerated after a migration.
+  The Rules check already enforces the ADR changelog, the service-role key and denied packages: don't report those.
 
 ## Severity
 
