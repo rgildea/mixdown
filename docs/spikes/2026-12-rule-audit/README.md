@@ -233,7 +233,7 @@ The five workflow skills already carry most rules above (marked dup). Rules foun
 
 | # | Rule | Bucket | Destination | Why |
 |---|---|---|---|---|
-| I1 | One pushed feature branch per story named by repo convention; no `claude/project-thread-*`; if the push is refused, stop | Keep | project instructions, with the example fixed from `w2/<issue>-<slug>` to `s<sprint>/<issue>-<slug>` | The harness reads it before the repo; RG edits it in Project settings |
+| I1 | One pushed feature branch per story named by repo convention; no `claude/project-thread-*`; if the push is refused, stop | Keep | project instructions; DONE 2026-12-15: now points at the repo's AGENTS.md pattern (today `s<sprint>/<issue>-<slug>`) | The harness reads it before the repo; RG edits it in Project settings |
 
 ## Project memory (not in the repo)
 
