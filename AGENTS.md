@@ -3,8 +3,10 @@
 Rules for any AI coding tool (Claude Code, Cursor, Codex…). Read first: `PROJECT.md` (goal, sprint, stack,
 conventions), `docs/architecture.md` (areas, flows, glossary), `apps/web/AGENTS.md` (Next.js 16 is not the Next.js you
 know: read `node_modules/next/dist/docs/` before an API you're unsure of). Commands: `docs/development.md`.
-Process skills (optional, private repo): the `workflow` plugin in `rgildea/agent-skills` holds the general method
+Process skills (optional): the `workflow` plugin in the public `rgildea/agent-skills` repo holds the general method
 (start-story, pr-watch, spike-to-decision, sprint-review, sprint-kickoff); the rules in this repo win where they differ.
+Cloud threads get it from RG's claude.ai account; a local clone runs
+`claude plugin install workflow@rgildea-agent-skills --scope project` once (`.claude/settings.json` only lists it).
 
 ## How we work
 - Ryan is the tech lead and makes architecture calls (data model, security policies, upload approach). If a change
