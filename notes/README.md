@@ -43,9 +43,10 @@ A story note is a few lines. No client names or details of unreleased music: ini
 | [Sprint 12](s12/README.md) Delivery | Dec 7 | Release files free or paid, client downloads, previews from a server worker (ADR 0026); 14 issues closed |
 | [Sprint 13](s13/README.md) Ready to invite | Dec 9 | Files-ready email, delivery log, Download all zip, 20 GB storage cap; 10 design sittings, 7 unplanned |
 | [Sprint 14](s14/README.md) Review features, part 1 | Dec 13 | Link password and closing date, range comments, ADRs 0028-0030; design freeze; 9 of 18 unplanned |
+| [Sprint 15](s15/README.md) A/B, gapless and the UI/UX review | Dec 15 | A/B button, gapless play-through, accessibility audit and UI/UX review; two days early; 7 of 14 were process chores |
 
 ## What the AI got wrong, and the rule each taught
-Grouped by kind across Weeks 1 to Sprint 14. Each rule now lives in `AGENTS.md` or `docs/how-we-work.md`.
+Grouped by kind across Weeks 1 to Sprint 15. Each rule now lives in `AGENTS.md` or `docs/how-we-work.md`.
 - **Tests that could never fail.** A pgTAP "attack" that selected through RLS and got zero rows (#5), an insert that
   inserted nothing (#43), counts across the whole database (#44), auth tests with random ids. Rule: loosen the policy
   and watch the test fail (habit 6).
@@ -100,3 +101,7 @@ Grouped by kind across Weeks 1 to Sprint 14. Each rule now lives in `AGENTS.md` 
 - **Caught by a second reader, not the author.** The review bot was blind at first and its "No issues found" meant
   nothing until canary-tested (#55: 3 of 3 planted bugs). Since then most permission bugs were found by the Claude
   review or an independent one (habit 7).
+- **Assuming instead of looking it up.** #627 proposed a new story for comment replies while #266 already existed;
+  #675 assumed `.claude/settings.json` installs plugins in cloud threads, which the Claude Code docs say it doesn't
+  (#681). Rule, to be placed by the Sprint 16 rule audit (#705): search open issues before proposing a story, and read
+  a tool's current docs before building on how it behaves.

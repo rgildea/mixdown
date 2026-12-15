@@ -7,12 +7,10 @@ the engineer sees it) has worked on production since Week 2; the goal now is a p
 today: [README.md](README.md#what-works-today).
 
 ## Current sprint
-**Sprint 15 (due Thu Dec 17), A/B, gapless and the UI/UX review (epic #660).** Goal: a client can A/B the mix
-against what they heard last, a project plays through from track to track with no gap, and the whole site has had
-one visual design (UI) and UX review (flaky test #656, then #651, #432, #658, then review #627). The design freeze
-holds except for #627. Stories and their order: epic #660's sub-issues. Next: Sprint 16 "Open the door" (invite
-email, Terms at first sign-in, monitoring, runbook, #627's accepted changes, wipe production), then the first
-invites to the private beta (#145). The road and how a sprint is run:
+**Sprint 16 (due Sat Dec 19), Clean house (epic #711).** Goal: agents follow a short, sharp set of rules, checks
+enforce what prose used to, and each fact lives in one place. No feature work: the beta prep ("Open the door") and the
+fixes from the UI and UX review (#627) and accessibility audit (#677) come back after it. Stories and their order:
+epic #711's sub-issues. The road and how a sprint is run:
 [docs/plan.md](docs/plan.md); every sprint so far in [notes/sprints.md](notes/sprints.md); sprint summaries and story
 notes in [notes/](notes/README.md).
 
