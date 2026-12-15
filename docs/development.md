@@ -400,7 +400,7 @@ Rules a check enforces instead of a sentence an agent must remember (#708). The 
 The Rules job (`.github/workflows/rules.yml`) also checks the PR itself, and reruns when its title or body is edited:
 - Closing keywords (`close`, `fix`, `resolve` and their forms) in the title, body and commit messages may only name
   the branch's own issue (`s16/708-...` is #708); any other number gets `Refs` or `Part of`.
-- No emojis in the title, body or commit messages.
+- No emojis in the title or commit messages (the body is exempt: the PR tool adds its own attribution line).
 - An ADR whose body changes gets a new `## Changelog` row.
 - No personal email address (test domains, noreply and `mixdown.audio` are fine) and no name from the private list in
   the lines the PR adds or in its text. The list is the `PRIVATE_NAMES` repo secret, one name per line (Settings ->

@@ -1,6 +1,6 @@
-// Runs the pull request rules of `repo-rules.mts` (#708) in CI's Rules job: closing keywords and emojis in the PR's
-// title, body and commit messages; a Changelog row for every changed ADR; and no personal emails or private names in
-// the lines the PR adds. Reads the PR from the environment the workflow sets:
+// Runs the pull request rules of `repo-rules.mts` (#708) in CI's Rules job: closing keywords in the PR's title, body
+// and commit messages, and emojis in its title and commit messages; a Changelog row for every changed ADR; and no
+// personal emails or private names in the lines the PR adds. Reads the PR from the environment the workflow sets:
 //   PR_TITLE, PR_BODY, PR_BRANCH, BASE_SHA, HEAD_SHA, and PRIVATE_NAMES (newline-separated, a repo secret).
 // Run from a checkout that has both commits. Exits 1 with one line per problem.
 import { execFileSync } from "node:child_process";
@@ -29,7 +29,9 @@ for (const sha of git("rev-list", "--no-merges", `${mergeBase}..${head}`).split(
   texts.push([`commit ${sha.slice(0, 7)}`, git("log", "-1", "--format=%B", sha)]);
 for (const [where, text] of texts) {
   problems.push(...closingKeywords(where, text, own));
-  problems.push(...emojiLines(where, text).map((at) => `${at.replace(/:(\d+)$/, " line $1")}: emoji`));
+  // The PR body is exempt: the tool that opens a PR adds its own attribution line, emoji included.
+  if (where !== "PR body")
+    problems.push(...emojiLines(where, text).map((at) => `${at.replace(/:(\d+)$/, " line $1")}: emoji`));
   problems.push(...privateDetails(where, text.split("\n").map((t, i) => ({ line: i + 1, text: t })), names));
 }
 
