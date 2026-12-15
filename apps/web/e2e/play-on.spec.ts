@@ -3,6 +3,7 @@ import { clientPage, createProjectLink, wav } from "./share";
 import { signIn } from "./mailpit";
 import { DEV } from "./users";
 import { newProject, TRACK_URL, trackIdOf } from "./projects";
+import { heard, heardPlaying, seekFromEnd } from "./heard";
 
 // Play-on (#432 part 1, ADR 0029): one deck per project page, so a track change keeps the page's one <audio>, and at the
 // end of a track the next one plays on, the page following it in place. Not while a comment is being written.
@@ -20,14 +21,14 @@ async function addTrack(page: Page, path: string, title: string, seconds: number
 }
 
 const audio = (page: Page) => page.locator("audio");
-const playing = (page: Page) => audio(page).evaluate((a: HTMLAudioElement) => !a.paused && !a.ended);
+const playing = heardPlaying;
 /** Tags the page's <audio>: still tagged later means it's the same element, so the audio never stopped for a reload. */
 const tag = (page: Page) => audio(page).evaluate((a) => ((a as HTMLAudioElement & { __probe?: number }).__probe = 1));
 const tagged = (page: Page) => audio(page).evaluate((a) => (a as HTMLAudioElement & { __probe?: number }).__probe === 1);
-/** Jumps to just before the end of the track that plays. */
+/** Jumps to just before the end of the track that plays (its element, or its decoded copy, #658). */
 const nearEnd = (page: Page) =>
   expect
-    .poll(() => audio(page).evaluate((a: HTMLAudioElement) => (Number.isFinite(a.duration) ? ((a.currentTime = a.duration - 0.4), true) : false)))
+    .poll(() => seekFromEnd(page, 0.4))
     .toBe(true);
 
 test("an album plays on to the next track in place, stops at the last, and stops at the end for a comment being written", async ({ page }) => {
@@ -62,7 +63,7 @@ test("an album plays on to the next track in place, stops at the last, and stops
 
   // The last track stops at its end.
   await nearEnd(page);
-  await expect.poll(() => audio(page).evaluate((el: HTMLAudioElement) => el.ended), { timeout: 10_000 }).toBe(true);
+  await expect.poll(() => heard(page).then((s) => s.ended), { timeout: 10_000 }).toBe(true);
   await expect(page).toHaveURL(`${path}?track=${trackC}`);
 
   // A comment being written on A: play stops at A's end and says why; Play goes on with B.
@@ -136,6 +137,6 @@ test("a next track that can't be signed at the join says so on its page, and Try
   await page.unroute("**/api/versions/*/playback**");
   await problem.getByRole("button", { name: "Try again" }).click();
   await expect(problem).toHaveCount(0);
-  await expect.poll(() => audio(page).evaluate((a: HTMLAudioElement) => a.duration), { timeout: 10_000 }).toBeCloseTo(2, 0);
-  expect(await audio(page).evaluate((a: HTMLAudioElement) => a.currentTime)).toBeLessThan(0.5);
+  await expect.poll(() => heard(page).then((s) => s.d), { timeout: 10_000 }).toBeCloseTo(2, 0);
+  expect((await heard(page)).t).toBeLessThan(0.5);
 });

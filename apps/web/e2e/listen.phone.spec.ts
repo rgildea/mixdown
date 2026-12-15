@@ -5,14 +5,15 @@ import { outputRms, sineWav } from "./loudness-helpers";
 import { newProject, TRACK_URL } from "./projects";
 import { DEV } from "./users";
 import { adminSetClientAccess } from "./tamper";
+import { heard } from "./heard";
 
 // The listen page on a phone (#105, mockup 105-b): runs in the "phone" project (iPhone 13 profile, in Chromium). Our
 // own transport replaces the browser's audio bar; the card fits the screen; touch targets are a finger's size.
 
 const version = (page: Page) => page.getByRole("region", { name: "Mix" });
 const playButton = (page: Page) => page.getByTestId("play-pause");
-const audioState = (page: Page) =>
-  page.locator("audio").evaluate((a: HTMLAudioElement) => ({ paused: a.paused, t: a.currentTime, d: a.duration }));
+/** What's audible: the <audio>, or the decoded play-through once a track has handed over to it (#658). */
+const audioState = heard;
 
 async function addTrack(page: Page, projectPath: string, title: string, dbfs = -6) {
   await page.goto(`${projectPath}/tracks/new`);

@@ -3,11 +3,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { PlaybackDeck, type DeckEvents, type DeckSnapshot, type Signed } from "@/components/playback-deck";
+import { JOINED, type JoinedDetail } from "@/components/decoded-media";
 import { useLoudnessMatch, type MeterTap } from "@/components/use-loudness-match";
 import { atTrackEnd, escapeHtml, STALE_MS } from "@/lib/deck-rules";
 
-/** The track after the one on screen (#432): what plays on, signed ahead so it starts the moment this one ends. */
-export type NextTrack = { trackId: string; versionId: string; title: string; number: string; href: string };
+/**
+ * The track after the one on screen (#432): what plays on, signed ahead so it starts the moment this one ends, and
+ * decoded ahead so it joins on the sample (#658; its length decides whether it's decoded, ADR 0029 point 4).
+ */
+export type NextTrack = { trackId: string; versionId: string; title: string; number: string; href: string; durationMs: number | null };
 
 /** The track on screen with a mix, from the server on every render of the page. */
 export type PlayerTrack = {
@@ -19,6 +23,8 @@ export type PlayerTrack = {
   signedAt: number;
   /** The `<audio>`'s name until the player names it: "Play v2, Vocal up". */
   label: string;
+  /** The version's stored length (ADR 0010): a decoded copy is cut to it, and a track over 20 minutes isn't decoded (#658). */
+  durationMs: number | null;
   /** Null on a single and on the last track: play stops at its end. */
   next: NextTrack | null;
 };
@@ -60,7 +66,10 @@ const noDeck = () => () => {};
  * Play-on: when the track on screen ends, the next track with a mix starts (from a URL signed ahead, so it needs no
  * round trip, which a locked iPhone wouldn't wait for) and the page follows it in place (`router.replace`, no scroll).
  * Not while a comment is being written: play stops at the end and says so, and Play goes on with the next track.
- * A short gap at each join until part 2 (#658).
+ *
+ * Gapless (#658, ADR 0029 point 2): while a track plays, the deck decodes it and the next one, hands over to the decoded
+ * copy on the sample, and joins the next track on the sample; the page follows each join in place (JOINED). A join it
+ * can't make gaplessly (a track over 20 minutes, raw AAC, a failed decode) is the play-on above, with a short gap.
  */
 export function ProjectPlayer({ track, children }: { track: PlayerTrack | null; children: React.ReactNode }) {
   const router = useRouter();
@@ -79,12 +88,24 @@ export function ProjectPlayer({ track, children }: { track: PlayerTrack | null; 
     if (!el || !first) return;
     // Re-adopts the slot's element if React runs this twice (Strict Mode): it's whichever one was audible.
     const d = new PlaybackDeck(el, first.trackId, first.versionId, clientTime(first.signedAt), () => events.current);
+    d.canJoin = () => !holding.current();
+    // Test hook: the e2e suite reads what's audible (an element, or the decoded play-through) from the deck.
+    (window as Window & { __mixdownDeck?: PlaybackDeck }).__mixdownDeck = d;
     setDeck(d);
     return () => {
       d.destroy();
       setDeck(null);
     };
   }, [first]);
+  useEffect(() => {
+    if (!deck) return;
+    // The comment box is what holds play at a track's end: re-check as it gets focus or text, not on the next tick.
+    const changed = () => deck.holdChanged();
+    for (const type of ["focusin", "focusout", "input"]) document.addEventListener(type, changed);
+    return () => {
+      for (const type of ["focusin", "focusout", "input"]) document.removeEventListener(type, changed);
+    };
+  }, [deck]);
 
   const snapshot: DeckSnapshot | null = useSyncExternalStore(
     deck?.subscribe ?? noDeck,
@@ -112,6 +133,21 @@ export function ProjectPlayer({ track, children }: { track: PlayerTrack | null; 
     }
     if (t.trackId !== deck.playingTrack) void deck.startTrack(t.trackId, t.versionId, !audio.paused, { url: t.audioUrl, signedAt: clientTime(t.signedAt) });
   }, [deck, trackId]);
+
+  // What to decode for a gapless join (#658): the track on screen (the version on screen) and the next one.
+  const versionId = track?.versionId ?? null;
+  const durationMs = track?.durationMs ?? null;
+  const next = track?.next ?? null;
+  const nextVersion = next?.versionId ?? null;
+  const nextDuration = next?.durationMs ?? null;
+  useEffect(() => {
+    if (!deck) return;
+    const t = trackRef.current;
+    deck.setTracks(
+      t && versionId ? { trackId: t.trackId, versionId, durationMs } : null,
+      t?.next && nextVersion ? { trackId: t.next.trackId, versionId: nextVersion, durationMs: nextDuration } : null,
+    );
+  }, [deck, trackId, versionId, durationMs, nextVersion, nextDuration]);
 
   // The next track's URL, signed ahead: the join needs no round trip. Signed again before it goes stale (a long pause,
   // a long track), since a locked iPhone won't wait for a fresh one at the join.
@@ -173,15 +209,23 @@ export function ProjectPlayer({ track, children }: { track: PlayerTrack | null; 
     };
     // Back into the track (a seek, Play from the start): the stop no longer stands.
     const onMove = () => setHeld(null);
+    // A gapless join (#658): the deck already plays the next track; the page follows it in place, as play-on does.
+    const onJoined = (e: Event) => {
+      const t = trackRef.current;
+      const { trackId: joined } = (e as CustomEvent<JoinedDetail>).detail;
+      if (t?.next?.trackId === joined) router.replace(t.next.href, { scroll: false });
+    };
+    audio.addEventListener(JOINED, onJoined);
     audio.addEventListener("ended", onEnded);
     audio.addEventListener("seeking", onMove);
     audio.addEventListener("play", onMove);
     return () => {
+      audio.removeEventListener(JOINED, onJoined);
       audio.removeEventListener("ended", onEnded);
       audio.removeEventListener("seeking", onMove);
       audio.removeEventListener("play", onMove);
     };
-  }, [audio, deck, goOn]);
+  }, [audio, deck, goOn, router]);
   // Another track on screen: a stop for the last one doesn't carry over.
   const [heldFor, setHeldFor] = useState(trackId);
   if (heldFor !== trackId) {

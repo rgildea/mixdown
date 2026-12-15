@@ -4,6 +4,7 @@ import { clientPage, wav, openShare, closeShare, createLinkIn } from "./share";
 import { newProject, TRACK_URL, trackIdOf } from "./projects";
 import { adminAddVersion, adminCreateTrack, adminSql, decodeSession, publicAuth, tamperAction } from "./tamper";
 import { DEV } from "./users";
+import { heardPlaying } from "./heard";
 
 // Submit a review (#93, ADR 0020, mockup A): a verdict per track in the client's track sheet, sent once. Comments say
 // what should change (#292): Request changes needs the reviewer's comment on that mix, or the note to the studio.
@@ -94,14 +95,14 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await expect(why.locator("p")).not.toHaveClass(/text-danger/);
   // A track from the sheet moves like the player's Next (#626): A plays, B opens and plays on, the page stays put.
   await g1.page.getByTestId("play-pause").click();
-  await expect.poll(() => g1.page.locator("audio").evaluate((el: HTMLAudioElement) => !el.paused)).toBe(true);
+  await expect.poll(() => heardPlaying(g1.page)).toBe(true);
   await row(g1.page, b).scrollIntoViewIfNeeded();
   const scrolled = await g1.page.evaluate(() => window.scrollY);
   expect(scrolled).toBeGreaterThan(0);
   await row(g1.page, b).getByRole("link", { name: b }).click();
   await expect(row(g1.page, b)).toHaveAttribute("aria-current", "true");
   await expect(g1.page.getByRole("heading", { name: new RegExp(b) })).toBeVisible();
-  await expect.poll(() => g1.page.locator("audio").evaluate((el: HTMLAudioElement) => !el.paused), { timeout: 10_000 }).toBe(true);
+  await expect.poll(() => heardPlaying(g1.page), { timeout: 10_000 }).toBe(true);
   expect(Math.abs((await g1.page.evaluate(() => window.scrollY)) - scrolled)).toBeLessThan(50);
   await g1.page.getByTestId("play-pause").click();
   // On B itself, Submit never focuses the comment box: no comment draft starts (#626).

@@ -1,6 +1,9 @@
 import "client-only";
 import { canRetry, clampTime, FADE_S, fadeLevel, inSync, isStale, pushRecent, versionsToKeep } from "@/lib/deck-rules";
 import { needsCheck, problemFromMediaError, problemFromSigning, type PlaybackProblem } from "@/lib/playback-problem-rules";
+import { alignCopy, canDecode, guessFrame, HANDOVER_FADE_S, MATCH_WINDOW } from "@/lib/gapless-rules";
+import { DecodedMedia, JOINED, type DeckMedia, type JoinedDetail } from "@/components/decoded-media";
+import { fetchDecoded, NotDecodable, Refused, tapSource } from "@/components/gapless";
 
 type Entry = {
   el: HTMLAudioElement;
@@ -14,8 +17,11 @@ type Entry = {
 };
 
 export type DeckSnapshot = {
-  /** The element audible: the transport, the waveform and the playhead follow it. */
-  audio: HTMLAudioElement;
+  /**
+   * What's audible: the transport, the waveform and the playhead follow it. An `<audio>`, or the decoded play-through
+   * once a track has handed over to it (#658).
+   */
+  audio: DeckMedia;
   /** The version `audio` plays. During a switch it still names the old one, so the caller can hold off posting. */
   loaded: string;
   /**
@@ -23,9 +29,26 @@ export type DeckSnapshot = {
    * missing or the browser can't decode it. Nothing plays meanwhile; `retry()` tries again.
    */
   problem: { versionId: string; kind: PlaybackProblem } | null;
-  /** Every element the deck holds, the audible one included (loudness matching routes each one). */
-  elements: readonly HTMLAudioElement[];
+  /** Every element the deck holds, the audible one included, and the decoded play-through (loudness matching routes each one). */
+  elements: readonly DeckMedia[];
 };
+
+/** A track the page shows or plays on to (#658): what the deck decodes for gapless joins, and how long it is. */
+export type TrackInfo = { trackId: string; versionId: string; durationMs: number | null };
+
+/**
+ * Loudness matching's audio graph, as the deck needs it (#159, #658): the page's context once it runs, each media's fade
+ * GainNode (the deck's cross-fades), and an element's source node (the hand-over's tap listens to it).
+ */
+export type DeckRouting = {
+  context(): AudioContext | null;
+  fade(media: DeckMedia): GainNode | undefined;
+  source(media: DeckMedia): AudioNode | undefined;
+};
+
+/** A decoded copy on its way or done (#658). Null: it couldn't be fetched or decoded, or won't be (raw AAC). */
+type Decoded = { buffer: AudioBuffer; frames: number };
+type Copy = { versionId: string; done: Promise<Decoded | null>; abort: AbortController };
 
 /** A signed playback URL and when it was signed (Date.now()), so a stale one is signed again (#72). */
 export type Signed = { url: string; signedAt: number };
@@ -178,15 +201,28 @@ export class PlaybackDeck {
   private destroyed = false;
   private listeners = new Set<() => void>();
   private snapshot: DeckSnapshot;
-  private fades = new Map<HTMLAudioElement, () => void>();
+  private fades = new Map<DeckMedia, () => void>();
   /** True while the deck moves the audible element's playhead itself, so the caller can ignore that seek. */
   restoring = false;
-  private fadeNode: ((el: HTMLAudioElement) => GainNode | undefined) | null = null;
+  private routing: DeckRouting | null = null;
   /** The listener's volume (#105, the transport's slider): every level the deck sets is scaled by it. */
   private vol = 1;
   /** When each element's running fade ends (performance.now()), so a volume change waits for it. */
-  private fadeEnds = new Map<HTMLAudioElement, number>();
+  private fadeEnds = new Map<DeckMedia, number>();
   private volumeTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The decoded play-through (#658): built for a hand-over, audible from it (`decodedAudible`) until a jump or a switch drops it. */
+  private decoded: DecodedMedia | null = null;
+  private decodedAudible = false;
+  /** The track on screen and the one after it, from the page: what's decoded (ADR 0029 point 4). */
+  private onScreen: TrackInfo | null = null;
+  private upNext: TrackInfo | null = null;
+  /** Decoded copies on their way or done: the playing track's and the next one's, never more. */
+  private copies = new Map<string, Copy>();
+  private handing = false;
+  /** Versions whose hand-over gave up (no match, can't decode): their track joins with play-on's gap. */
+  private noHandOver = new Set<string>();
+  /** Checked before each gapless join: false holds play at the end of the track (a comment being written, #432). */
+  canJoin: () => boolean = () => true;
 
   /**
    * @param slot holds the server-rendered `<audio>` for `versionId`; switched-in elements take its place there.
@@ -224,8 +260,9 @@ export class PlaybackDeck {
 
   getSnapshot = () => this.snapshot;
 
-  /** The version an element holds (an element keeps its version, except after the iOS fallback swap). */
-  versionOf(el: HTMLAudioElement): string | undefined {
+  /** The version a media holds (an element keeps its version, except after the iOS fallback swap; the decoded play-through moves on at each join). */
+  versionOf(el: DeckMedia): string | undefined {
+    if (el === this.decoded) return this.decoded.versionId;
     if (this.active.el === el) return this.active.versionId;
     for (const e of this.entries.values()) if (e.el === el) return e.versionId;
     return undefined;
@@ -244,17 +281,40 @@ export class PlaybackDeck {
     this.vol = Math.min(1, Math.max(0, v));
     // A switch's fade-in still running (#159): let it finish, then set the new level, so the incoming version never
     // jumps to full level while the outgoing one is still fading out.
-    const el = this.active.el;
+    const el = this.media;
     const left = (this.fadeEnds.get(el) ?? 0) - performance.now();
     if (left > 0) {
       clearTimeout(this.volumeTimer);
-      this.volumeTimer = setTimeout(() => !this.destroyed && this.active.el === el && this.level(el, 1, 0), left + 10);
+      this.volumeTimer = setTimeout(() => !this.destroyed && this.media === el && this.level(el, 1, 0), left + 10);
     } else this.level(el, 1, 0);
   }
 
-  /** Set by loudness matching: an element's own fade GainNode, once it plays through Web Audio (null to stop). */
-  setFadeNode(fn: ((el: HTMLAudioElement) => GainNode | undefined) | null) {
-    this.fadeNode = fn;
+  /** The comment box changed: a decoded play-through re-checks `canJoin` now rather than on its next tick (#658). */
+  holdChanged() {
+    this.decoded?.holdChanged();
+  }
+
+  /** Set by loudness matching: its audio graph, once it routes the deck's media through Web Audio (null to stop). */
+  setRouting(routing: DeckRouting | null) {
+    this.routing = routing;
+    if (!routing) this.dropDecoded();
+    else this.maybeHandOver();
+  }
+
+  /**
+   * The track on screen and the one that plays on after it (#658), from the page on every render: while the deck plays
+   * the track on screen, the next one is decoded for a gapless join. A page showing another track says nothing about
+   * what follows the one playing.
+   */
+  setTracks(onScreen: TrackInfo | null, next: TrackInfo | null) {
+    if (this.destroyed) return;
+    this.onScreen = onScreen;
+    if (onScreen?.trackId !== this.trackId) return;
+    if (next?.trackId !== this.upNext?.trackId || next?.versionId !== this.upNext?.versionId) {
+      this.upNext = next;
+      this.syncNext();
+    }
+    this.maybeHandOver();
   }
 
   /** Puts `versionId` of `trackId` on: at once for one the page holds ready, else once it has loaded. Only within the deck's track. */
@@ -280,6 +340,13 @@ export class PlaybackDeck {
    */
   async startTrack(trackId: string, versionId: string, play: boolean, signed?: Signed | null) {
     if (this.destroyed || trackId === this.trackId) return;
+    // Next to the track already decoded (#658): it starts at once, from memory, and its own next join stays gapless.
+    const d = this.decoded;
+    if (this.decodedAudible && d?.next && d.next.trackId === trackId && d.next.versionId === versionId) {
+      d.skipToNext(play);
+      this.adoptTrack(trackId, versionId);
+      return;
+    }
     this.trackId = trackId;
     this.target = versionId;
     this.problem = null;
@@ -334,6 +401,7 @@ export class PlaybackDeck {
   }
 
   destroy() {
+    this.dropDecoded();
     this.destroyed = true;
     clearTimeout(this.volumeTimer);
     for (const stop of this.fades.values()) stop();
@@ -349,11 +417,229 @@ export class PlaybackDeck {
 
   // --- Internals ---
 
+  // --- Gapless joins (#658, ADR 0029 point 2) ---
+
+  /**
+   * Starts a hand-over when it can: the element plays the track on screen, the context runs (the listener has pressed
+   * the player), and both it and the next track can be decoded. Called on the element's time updates, so it waits for
+   * whatever is missing.
+   */
+  private maybeHandOver() {
+    if (this.destroyed || this.handing || this.decoded || this.trackPending || this.committing || this.refreshing) return;
+    const ctx = this.routing?.context();
+    const entry = this.active;
+    const cur = this.onScreen;
+    const next = this.upNext;
+    if (!ctx || ctx.state !== "running" || entry.el.paused || entry.el.seeking || entry.el.readyState < HAVE_METADATA) return;
+    if (!cur || cur.trackId !== this.trackId || cur.versionId !== entry.versionId || this.target !== entry.versionId) return;
+    if (!next || !canDecode(next.durationMs) || !canDecode(cur.durationMs) || this.noHandOver.has(entry.versionId)) return;
+    this.handing = true;
+    void this.handOver(ctx, entry, cur).finally(() => (this.handing = false));
+  }
+
+  /**
+   * The hand-over (spike #609): the playing track is decoded while its element streams; then what the element just played
+   * is matched against the copy to find the exact sample, and the copy starts there, cross-fading over 20 ms. Tried
+   * three times (the element may be seeking, or playing a part that's hard to match); after that this track joins the
+   * next with play-on's gap.
+   */
+  private async handOver(ctx: AudioContext, entry: Entry, cur: TrackInfo) {
+    const still = () => !this.destroyed && this.active === entry && !this.committing && this.target === entry.versionId && this.trackId === cur.trackId;
+    this.syncNext();
+    const decoded = await this.copy(cur, entry);
+    if (!still()) return;
+    if (!decoded) {
+      this.noHandOver.add(entry.versionId);
+      return;
+    }
+    const { buffer, frames } = decoded;
+    const media = new DecodedMedia(ctx, { trackId: cur.trackId, versionId: cur.versionId, buffer, frames });
+    media.canJoin = () => this.canJoin();
+    media.addEventListener(JOINED, (e) => {
+      if (this.decoded === media) this.adoptTrack((e as CustomEvent<JoinedDetail>).detail.trackId, (e as CustomEvent<JoinedDetail>).detail.versionId);
+    });
+    this.decoded = media;
+    this.emit(); // loudness matching routes it like an element, before it's heard
+    const fadeEl = this.routing?.fade(entry.el);
+    const source = this.routing?.source(entry.el);
+    if (!fadeEl || !source || !this.routing?.fade(media)) {
+      this.dropDecoded(media, true); // routed on the next try
+      return;
+    }
+    this.level(media, 1, 0);
+    let tap;
+    try {
+      tap = await tapSource(ctx, source);
+    } catch (e) {
+      console.error(e);
+      this.noHandOver.add(entry.versionId);
+      this.dropDecoded(media);
+      return;
+    }
+    let committed = false;
+    let paused = false;
+    try {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await new Promise((r) => setTimeout(r, attempt === 0 ? 150 : 1000));
+        if (!still() || this.decoded !== media) return;
+        // Paused: tried again when it plays, with the copies already decoded.
+        if (entry.el.paused) return void (paused = true);
+        if (entry.el.seeking) continue;
+        const elementTime = entry.el.currentTime;
+        const contextTime = ctx.currentTime;
+        const heard = await tap.read();
+        if (!still() || this.decoded !== media) return;
+        if (heard.filled < MATCH_WINDOW || heard.endFrame < 0 || entry.el.paused || entry.el.seeking) continue;
+        const rate = ctx.sampleRate;
+        const window = heard.data.subarray(heard.data.length - MATCH_WINDOW);
+        const match = alignCopy(window, buffer.getChannelData(0), guessFrame(elementTime, contextTime, heard.endFrame, rate));
+        if (!match.ok) continue;
+        const handFrame = Math.ceil((ctx.currentTime + 0.1) * rate);
+        const offset = match.at + (handFrame - heard.endFrame);
+        if (offset >= frames - rate) break; // under a second left: play-on's join will do
+        this.commitHandOver(ctx, entry, media, handFrame / rate, offset, fadeEl);
+        committed = true;
+        return;
+      }
+      this.noHandOver.add(entry.versionId);
+    } finally {
+      tap.close();
+      // Given up, or overtaken (a switch, a jump, a pause mid-try): the element plays on, as it was.
+      if (!committed) this.dropDecoded(media, paused);
+    }
+  }
+
+  /** The copy takes over at context time `at` from frame `offset`: the element fades out under it, then stops and lets go of its file. */
+  private commitHandOver(ctx: AudioContext, entry: Entry, media: DecodedMedia, at: number, offset: number, fadeEl: GainNode) {
+    media.startAt(at, offset, HANDOVER_FADE_S);
+    this.fades.get(entry.el)?.();
+    const p = fadeEl.gain;
+    p.cancelScheduledValues(ctx.currentTime);
+    p.setValueAtTime(p.value, ctx.currentTime);
+    p.setValueAtTime(p.value, at);
+    p.linearRampToValueAtTime(0, at + HANDOVER_FADE_S);
+    // The player follows the copy from now: its time is the element's, to the sample.
+    this.decodedAudible = true;
+    const stop = () => {
+      media.removeEventListener("pause", stop);
+      clearTimeout(timer);
+      if (this.active !== entry || this.destroyed) return;
+      entry.el.pause();
+      // Its streamed audio isn't needed any more (memory, ADR 0029 point 4). It stays the audible element: a jump or a
+      // fallback join puts the next URL on it, which a locked iPhone allows.
+      entry.ready = false;
+      entry.signedAt = 0;
+      entry.el.removeAttribute("src");
+      entry.el.load();
+    };
+    // Paused before the hand-over's moment: the element mustn't play on alone.
+    media.addEventListener("pause", stop);
+    const timer = setTimeout(stop, (at - ctx.currentTime + HANDOVER_FADE_S) * 1000 + 50);
+    this.emit();
+    this.syncNext();
+  }
+
+  /**
+   * The decoded play-through moved on to another track (a join, or Next to the track decoded ahead): the deck plays that
+   * track now. Its element lets go of the last track's versions; the page follows (`JOINED`) and says what comes next.
+   */
+  private adoptTrack(trackId: string, versionId: string) {
+    this.trackId = trackId;
+    this.target = versionId;
+    this.problem = null;
+    this.trackPending = false;
+    this.noHandOver.clear();
+    this.upNext = null; // the page says what follows this one when it shows it
+    const from = this.active;
+    for (const e of [...this.entries.values()]) if (e !== from) this.release(e);
+    from.off();
+    this.entries.clear();
+    const entry = this.track(from.el, versionId, 0);
+    this.active = entry;
+    this.entries.set(versionId, entry);
+    this.recent = [versionId];
+    this.syncNext();
+    this.emit();
+  }
+
+  /**
+   * Keeps the decoded copies to the playing track's and the next one's (at most two, ADR 0029 point 4), and gives the
+   * play-through its next track once decoded.
+   */
+  private syncNext() {
+    const d = this.decoded;
+    const playing = d ? d.current.versionId : this.handing ? this.active.versionId : null;
+    const next = this.upNext && canDecode(this.upNext.durationMs) ? this.upNext : null;
+    for (const [id, c] of this.copies)
+      if (id !== playing && id !== next?.versionId) {
+        c.abort.abort();
+        this.copies.delete(id);
+      }
+    if (!d && !this.handing) return;
+    if (d && d.next && d.next.versionId !== next?.versionId) d.setNext(null);
+    if (!next || (d?.next && d.next.versionId === next.versionId)) return;
+    void this.copy(next).then((copy) => {
+      const now = this.decoded;
+      if (!copy || !now || this.upNext?.versionId !== next.versionId || now.current.versionId === next.versionId) return;
+      now.setNext({ trackId: next.trackId, versionId: next.versionId, ...copy });
+    });
+  }
+
+  /**
+   * A track's decoded copy, fetched once per version: from the playing element's own URL while it's fresh (the HTTP cache
+   * may answer), else a fresh one; a 403 (expired, ADR 0029 point 4) gets one fresh URL and tries again.
+   */
+  private copy(t: TrackInfo, playing?: Entry): Promise<Decoded | null> {
+    const have = this.copies.get(t.versionId);
+    if (have) return have.done;
+    const ctx = this.routing?.context();
+    if (!ctx) return Promise.resolve(null);
+    const abort = new AbortController();
+    const done = (async () => {
+      const own = playing && !isStale(playing.signedAt, Date.now()) ? playing.el.currentSrc || playing.el.src : "";
+      for (let i = 0; i < 2; i++) {
+        const url = i === 0 && own ? own : (await this.sign(t.versionId)).url;
+        try {
+          return await fetchDecoded(ctx, url, t.durationMs, abort.signal);
+        } catch (e) {
+          if (!(e instanceof Refused) || i === 1) throw e;
+        }
+      }
+      return null;
+    })().catch((e) => {
+      if (!abort.signal.aborted && !(e instanceof NotDecodable)) console.error(e);
+      return null;
+    });
+    this.copies.set(t.versionId, { versionId: t.versionId, done, abort });
+    return done;
+  }
+
+  /** Drops the decoded play-through (or only `which`, if it's still the one) and its copies unless `keepCopies`: the element plays again. */
+  private dropDecoded(which?: DecodedMedia, keepCopies = false) {
+    const d = this.decoded;
+    if (which && d !== which) return;
+    if (!keepCopies) {
+      for (const c of this.copies.values()) c.abort.abort();
+      this.copies.clear();
+    }
+    if (!d) return;
+    this.decoded = null;
+    this.decodedAudible = false;
+    this.fades.get(d)?.();
+    this.fadeEnds.delete(d);
+    d.destroy();
+    this.emit();
+  }
+
   /**
    * `startTrack`'s swap: the audible element takes the new track's URL; every other element is the old track's. With no
    * URL (signing failed) it's emptied, its entry stale so the next try signs again.
    */
   private put(versionId: string, signed: Signed | null, play: boolean) {
+    // A jump drops the decoded play-through (ADR 0029 point 2): the picked track streams on the element at once.
+    this.dropDecoded();
+    this.noHandOver.clear();
+    this.upNext = null;
     const from = this.active;
     for (const e of [...this.entries.values()]) if (e !== from) this.release(e);
     from.off();
@@ -390,9 +676,15 @@ export class PlaybackDeck {
   }
 
   private makeSnapshot(): DeckSnapshot {
-    const elements = [...this.entries.values()].map((e) => e.el);
+    const elements: DeckMedia[] = [...this.entries.values()].map((e) => e.el);
     if (!elements.includes(this.active.el)) elements.push(this.active.el);
-    return { audio: this.active.el, loaded: this.active.versionId, problem: this.problem, elements };
+    if (this.decoded) elements.push(this.decoded);
+    return { audio: this.media, loaded: this.active.versionId, problem: this.problem, elements };
+  }
+
+  /** What's audible: the decoded play-through once a track has handed over to it, else the active element. */
+  private get media(): DeckMedia {
+    return this.decodedAudible && this.decoded ? this.decoded : this.active.el;
   }
 
   /** A fresh signed URL. `check` (#38): storage confirms the file exists first, answering 410 if it doesn't. */
@@ -443,13 +735,17 @@ export class PlaybackDeck {
     const onPlay = () => audible() && isStale(entry.signedAt, Date.now()) && void this.refreshActive();
     const onSeeking = () => audible() && !this.restoring && isStale(entry.signedAt, Date.now()) && void this.refreshActive();
     const onError = () => audible() && this.onActiveError();
+    // While it plays, it may hand over to its decoded copy (#658).
+    const onTime = () => audible() && this.maybeHandOver();
     el.addEventListener("play", onPlay);
     el.addEventListener("seeking", onSeeking);
     el.addEventListener("error", onError);
+    el.addEventListener("timeupdate", onTime);
     entry.off = () => {
       el.removeEventListener("play", onPlay);
       el.removeEventListener("seeking", onSeeking);
       el.removeEventListener("error", onError);
+      el.removeEventListener("timeupdate", onTime);
     };
     return entry;
   }
@@ -468,7 +764,7 @@ export class PlaybackDeck {
   private fail(versionId: string, kind: PlaybackProblem) {
     if (this.destroyed || this.target !== versionId) return;
     this.problem = { versionId, kind };
-    this.active.el.pause();
+    this.media.pause();
     this.emit();
   }
 
@@ -557,7 +853,9 @@ export class PlaybackDeck {
     // A re-sign and a switch can both be on their way: whichever swaps first wins, and the other gives up (its `from`
     // isn't audible any more), so two versions never play and no element is orphaned. pump() then tries again.
     const wanted = () => wantedBy() && this.active === from;
-    const at = () => clampTime(from.el.currentTime, entry.el.duration);
+    // The decoded play-through, if it's what plays (#658): the switch lines up with it and fades it out.
+    const heard = this.media;
+    const at = () => clampTime(heard.currentTime, entry.el.duration);
     const ready = () => entry.el.readyState >= HAVE_FUTURE_DATA || atEnd(entry.el, at());
     try {
       // The audible one plays on while this one seeks: try again if it moved too far meanwhile (or was seeked).
@@ -575,10 +873,11 @@ export class PlaybackDeck {
     if (!wanted()) return false;
 
     // Past a shorter version's end: it waits at its end, paused, as if it had played to there.
-    if (from.el.paused || atEnd(entry.el, at())) {
+    if (heard.paused || atEnd(entry.el, at())) {
       if (!inSync(entry.el.currentTime, at(), 0.01)) entry.el.currentTime = at();
+      heard.pause();
       this.level(entry.el, 1, 0);
-      this.makeActive(entry, from, false);
+      this.makeActive(entry, from, false, heard);
       return true;
     }
     this.level(entry.el, 0, 0);
@@ -596,33 +895,41 @@ export class PlaybackDeck {
       entry.el.pause();
       return false;
     }
-    if (from.el.paused) {
+    if (heard.paused) {
       // Paused while this one was starting.
       entry.el.pause();
       entry.el.currentTime = at();
       this.level(entry.el, 1, 0);
-      this.makeActive(entry, from, false);
+      this.makeActive(entry, from, false, heard);
       return true;
     }
     // Holds the lock (pump's `committing`) until the fade is over, so no other swap commits inside it.
-    await this.makeActive(entry, from, true);
+    await this.makeActive(entry, from, true, heard);
     return true;
   }
 
-  /** Makes `entry` the audible one; with `fade`, cross-fades from `from` and stops it after. */
-  private makeActive(entry: Entry, from: Entry, fade: boolean): Promise<void> {
+  /**
+   * Makes `entry` the audible one; with `fade`, cross-fades from `heard` (`from`'s element, or the decoded play-through,
+   * which a version switch drops, ADR 0029 point 6) and stops it after.
+   */
+  private makeActive(entry: Entry, from: Entry, fade: boolean, heard: DeckMedia = from.el): Promise<void> {
     let faded: Promise<void> = Promise.resolve();
+    const decoded = heard === this.decoded ? this.decoded : null;
+    this.decodedAudible = false;
     this.active = entry;
     this.entries.set(entry.versionId, entry);
     this.recent = pushRecent(this.recent, entry.versionId);
     this.problem = null;
-    const cut = !fade || !this.canFade(from.el) || !this.canFade(entry.el);
-    if (cut) this.finishSwap(from);
-    else {
-      this.level(from.el, 0, FADE_S);
+    const cut = !fade || !this.canFade(heard) || !this.canFade(entry.el);
+    if (cut) {
+      if (decoded) this.dropDecoded(decoded);
+      this.finishSwap(from);
+    } else {
+      this.level(heard, 0, FADE_S);
       this.level(entry.el, 1, FADE_S);
       faded = new Promise((resolve) =>
         setTimeout(() => {
+          if (decoded) this.dropDecoded(decoded);
           this.finishSwap(from);
           resolve();
         }, FADE_S * 1000 + 15),
@@ -658,7 +965,7 @@ export class PlaybackDeck {
   /** iOS fallback: the listener's element is the one allowed to play, so it takes the new URL (the pre-#159 swap). */
   private async swapOnPlayingElement(entry: Entry, from: Entry): Promise<boolean> {
     const url = entry.el.currentSrc || entry.el.src;
-    const time = from.el.currentTime;
+    const time = this.media.currentTime;
     this.release(entry);
     if (this.entries.get(from.versionId) === from) this.entries.delete(from.versionId);
     from.versionId = entry.versionId;
@@ -678,6 +985,11 @@ export class PlaybackDeck {
     this.restoring = true;
     from.el.addEventListener("seeked", () => (this.restoring = false), { once: true });
     from.el.currentTime = clampTime(time, from.el.duration);
+    // After a hand-over (#658) the element was silent: it takes over from the decoded play-through.
+    if (this.decoded) {
+      this.dropDecoded();
+      this.level(from.el, 1, 0);
+    }
     from.el.play().catch(() => {});
     this.recent = pushRecent(this.recent, from.versionId);
     this.evict();
@@ -755,17 +1067,17 @@ export class PlaybackDeck {
     }
   }
 
-  private canFade(el: HTMLAudioElement) {
-    return Boolean(this.fadeNode?.(el)) || canSetVolume();
+  private canFade(el: DeckMedia) {
+    return Boolean(this.routing?.fade(el)) || canSetVolume();
   }
 
   /** Sets an element's level now (`seconds` 0) or as a linear fade, scaled by the listener's volume (#105). */
-  private level(el: HTMLAudioElement, level: number, seconds: number) {
+  private level(el: DeckMedia, level: number, seconds: number) {
     const to = level * this.vol;
     this.fades.get(el)?.();
     if (seconds > 0) this.fadeEnds.set(el, performance.now() + seconds * 1000);
     else this.fadeEnds.delete(el);
-    const node = this.fadeNode?.(el);
+    const node = this.routing?.fade(el);
     if (node) {
       const p = node.gain;
       const now = node.context.currentTime;

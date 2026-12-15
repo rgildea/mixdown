@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { cx } from "@/components/ui";
 import type { PlaybackDeck } from "@/components/playback-deck";
 import { formatTimecode } from "@/lib/comment-rules";
+import type { DeckMedia } from "@/components/decoded-media";
 
 /** Previous or Next track (#105, #226): its title (for the label) and where it opens. */
 export type TrackLink = { title: string; href: string };
@@ -17,7 +18,7 @@ export type MediaTime = { timeMs: number; durationMs: number | null };
 
 const MEDIA_EVENTS = ["play", "pause", "ended", "timeupdate", "seeking", "seeked", "durationchange", "loadedmetadata", "emptied"];
 
-function useMediaEvents<T>(audio: HTMLAudioElement | null, read: (a: HTMLAudioElement) => T, initial: T, same: (a: T, b: T) => boolean): T {
+function useMediaEvents<T>(audio: DeckMedia | null, read: (a: DeckMedia) => T, initial: T, same: (a: T, b: T) => boolean): T {
   const [state, setState] = useState<T>(initial);
   const readRef = useRef(read);
   const sameRef = useRef(same);
@@ -42,7 +43,7 @@ function useMediaEvents<T>(audio: HTMLAudioElement | null, read: (a: HTMLAudioEl
 }
 
 /** Whether the audible element is playing. A switch hands over a new element in the same state. */
-export function usePlaying(audio: HTMLAudioElement | null): boolean {
+export function usePlaying(audio: DeckMedia | null): boolean {
   return useMediaEvents(audio, (a) => !a.paused && !a.ended, false, (a, b) => a === b);
 }
 
@@ -51,7 +52,7 @@ export function usePlaying(audio: HTMLAudioElement | null): boolean {
  * seek slider, the lock screen), so the player around them doesn't re-render as the audio plays (the playhead itself
  * moves without React).
  */
-export function useMediaTime(audio: HTMLAudioElement | null, fallbackDurationMs: number | null): MediaTime {
+export function useMediaTime(audio: DeckMedia | null, fallbackDurationMs: number | null): MediaTime {
   const t = useMediaEvents(
     audio,
     (a) => {
@@ -65,21 +66,21 @@ export function useMediaTime(audio: HTMLAudioElement | null, fallbackDurationMs:
 }
 
 /** Plays or pauses. From a press, so it counts as the gesture browsers want (and loudness matching's, #91). */
-export function togglePlay(audio: HTMLAudioElement | null) {
+export function togglePlay(audio: DeckMedia | null) {
   if (!audio) return;
   if (audio.paused || audio.ended) audio.play().catch(() => {});
   else audio.pause();
 }
 
 /** Moves the playhead to `seconds`, within the mix. */
-export function seekTo(audio: HTMLAudioElement | null, seconds: number) {
+export function seekTo(audio: DeckMedia | null, seconds: number) {
   if (!audio) return;
   const end = Number.isFinite(audio.duration) ? audio.duration : Infinity;
   audio.currentTime = Math.min(end, Math.max(0, seconds));
 }
 
 /** Moves the playhead by `deltaS` seconds, within the mix. */
-export function skip(audio: HTMLAudioElement | null, deltaS: number) {
+export function skip(audio: DeckMedia | null, deltaS: number) {
   if (!audio) return;
   const end = Number.isFinite(audio.duration) ? audio.duration : Infinity;
   audio.currentTime = Math.min(end, Math.max(0, audio.currentTime + deltaS));
@@ -195,7 +196,7 @@ export function TimeReadout({
   fallbackDurationMs,
   className,
 }: {
-  audio: HTMLAudioElement | null;
+  audio: DeckMedia | null;
   fallbackDurationMs: number | null;
   className?: string;
 }) {
@@ -225,7 +226,7 @@ export function Transport({
   failed = false,
   onPlay,
 }: {
-  audio: HTMLAudioElement | null;
+  audio: DeckMedia | null;
   deck: PlaybackDeck | null;
   playing: boolean;
   /** The stored length, until the element knows its own. */
@@ -322,7 +323,7 @@ export function MediaSession({
   onNext,
   onPlay,
 }: {
-  audio: HTMLAudioElement | null;
+  audio: DeckMedia | null;
   playing: boolean;
   durationMs: number | null;
   title: string;
