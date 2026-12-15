@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { cx } from "@/components/ui";
 import type { MeterTap } from "@/components/use-loudness-match";
 import { formatReadout, LiveMeter as Signal, METER_TICKS, PeakWindow, REST, scalePosition, settle, type Bar } from "@/lib/meter-rules";
+import type { DeckMedia } from "@/components/decoded-media";
 
 /**
  * The audio thread's side, as source text so no bundler has to know about worklets: it copies what it hears into blocks
@@ -72,7 +73,7 @@ const READOUT_MS = 100;
  * Decorative for screen readers except the readouts, which are plain text and not a live region (they'd talk
  * constantly).
  */
-export function LiveMeter({ tap, audio }: { tap: MeterTap | null; audio: HTMLAudioElement | null }) {
+export function LiveMeter({ tap, audio }: { tap: MeterTap | null; audio: DeckMedia | null }) {
   const root = useRef<HTMLDivElement>(null);
   const signal = useRef<Signal | null>(null);
   const bars = useRef<Bar[]>([REST, REST]);

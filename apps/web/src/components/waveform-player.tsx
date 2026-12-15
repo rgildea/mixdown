@@ -6,6 +6,7 @@ import { formatCommentTime, formatTimecode, rangeFromDrag } from "@/lib/comment-
 import { barHeights } from "@/lib/loudness-rules";
 import { seekTo, skip, togglePlay, TimeReadout, useMediaTime } from "@/components/transport";
 import { onThemeChange } from "@/components/theme-events";
+import type { DeckMedia } from "@/components/decoded-media";
 
 /** What the player says when the version on screen can't play (#38), and Try again where a retry can help. */
 export type PlayerProblem = { headline: string; detail: string; action?: ReactNode };
@@ -29,7 +30,7 @@ type Props = {
   loudness?: number[] | null;
   durationMs: number | null;
   /** The audible element (the deck's, #159): the waveform and playhead follow it, and clicks seek it. Null until hydrated. */
-  audio: HTMLAudioElement | null;
+  audio: DeckMedia | null;
   /** Saved comments with a timestamp: solid pins on the rail. */
   markers?: Marker[];
   /** The draft comment's timestamp: a hollow pin on the rail and a dashed line through the bars. */
@@ -169,7 +170,8 @@ export function WaveformPlayer({
       if (destroyed || !media) return;
       const w = WaveSurfer.create({
         container,
-        media,
+        // wavesurfer reads any media-like object (it ships one for Web Audio): the decoded play-through is one (#658).
+        media: media as HTMLMediaElement,
         peaks: [bars],
         duration: durationMs / 1000,
         height: 80,
@@ -198,12 +200,12 @@ export function WaveformPlayer({
     };
   }, [hasWaveform, bars, durationMs, hasAudio]);
 
-  // Follow the audible element: a version switch (#159) hands wavesurfer the new one, already at the same time, so
-  // the playhead never jumps.
+  // Follow what's audible: a version switch (#159) hands wavesurfer the new element, and a hand-over the decoded
+  // play-through (#658), already at the same time, so the playhead never jumps.
   useEffect(() => {
     if (!hasWaveform || !audio) return;
     const ws = wsRef.current;
-    if (ws && ws.getMediaElement() !== audio) ws.setMediaElement(audio);
+    if (ws && ws.getMediaElement() !== audio) ws.setMediaElement(audio as HTMLMediaElement);
     const movePlayhead = () => {
       if (playheadRef.current) playheadRef.current.style.left = pct(audio.currentTime * 1000, durationMs);
     };

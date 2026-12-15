@@ -3,6 +3,7 @@ import { requestMagicLink, signIn } from "./mailpit";
 import { adminAddTrack, adminCreateTrack } from "./tamper";
 import { DEV, DEV2 } from "./users";
 import { newProject, openAddTrack, projectPathOf, trackIdOf, TRACK_URL, untilNextSigningSecond, uploadNextVersion } from "./projects";
+import { heard, heardPlaying } from "./heard";
 
 // The studio's project page around one player (#246, mockup A): the selected track plays on top, the track sheet sits
 // beneath it, then that track's comments.
@@ -148,20 +149,20 @@ test("an album: select a track in the sheet to hear it and see its comments; upl
   const viewport = page.viewportSize()!;
   await page.setViewportSize({ width: viewport.width, height: 480 });
   await page.getByTestId("play-pause").click();
-  await expect.poll(() => audio(page).evaluate((el: HTMLAudioElement) => !el.paused)).toBe(true);
+  await expect.poll(() => heardPlaying(page)).toBe(true);
   await sheet(page).getByRole("link", { name: b }).scrollIntoViewIfNeeded();
   const scrolled = await page.evaluate(() => window.scrollY);
   expect(scrolled).toBeGreaterThan(0);
   await sheet(page).getByRole("link", { name: b }).click();
   await expect(page).toHaveURL(`${path}?track=${trackB}`);
-  await expect.poll(() => audio(page).evaluate((el: HTMLAudioElement) => !el.paused), { timeout: 10_000 }).toBe(true);
+  await expect.poll(() => heardPlaying(page), { timeout: 10_000 }).toBe(true);
   expect(Math.abs((await page.evaluate(() => window.scrollY)) - scrolled)).toBeLessThan(50);
   await page.getByTestId("play-pause").click();
   await page.setViewportSize(viewport);
   await expect(page.getByText("Track 2 of 2")).toBeVisible();
   await expect(sheet(page).getByRole("row", { name: b, exact: true })).toHaveAttribute("aria-current", "true");
   await expect(versionRegion(page)).toContainText(`${b}`);
-  await expect.poll(() => duration(page), { timeout: 15_000 }).toBeCloseTo(5, 0);
+  await expect.poll(() => heard(page).then((h) => h.d), { timeout: 15_000 }).toBeCloseTo(5, 0);
   await expect(page.getByText("Note on Alpha")).toHaveCount(0);
   await expect(audio(page)).toHaveCount(1); // one player on the page
 
