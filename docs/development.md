@@ -39,16 +39,17 @@ For work against the hosted project (`mixdown-dev`, which is production: see [En
 | App | http://localhost:3000 | `npm run dev` |
 | Supabase API | http://127.0.0.1:55321 | Ports are 553xx to avoid clashes on 54321 |
 | Mailpit | http://127.0.0.1:55324 | Catches all email; API at `/api/v1`. SMTP on 55325 for the app's notification email |
-| Studio | http://127.0.0.1:55323 | Local dashboard (off in cloud sessions unless `MIXDOWN_STUDIO=1`). Bypasses RLS: never evidence of what a user can see |
+| Studio | http://127.0.0.1:55323 | Local dashboard (off in cloud sessions unless `MIXDOWN_STUDIO=1`). Bypasses RLS |
 | RustFS | http://127.0.0.1:55340 | S3-compatible storage, bucket `mixdown-local` |
 
 Dev users: `dev@example.test` and `dev2@example.test`. Sign in at the app, then click the magic link
 in Mailpit. Local Supabase allows one email per user per second.
 
 ## The core loop
-Each piece of work starts from a GitHub issue.
+Each piece of work starts from a GitHub issue. These are the commands; the rules for each step (branch name, tests,
+docs to update, PRs) are in `AGENTS.md`.
 
-1. **Branch** from up-to-date main, named `s<sprint>/<issue>-<slug>` (Weeks 1–3 used `w<week>/`), and push it:
+1. **Branch** from up-to-date main and push it:
    ```bash
    git switch main && git pull
    git switch -c s4/169-invite-approver && git push -u origin s4/169-invite-approver
@@ -68,25 +69,18 @@ Each piece of work starts from a GitHub issue.
    npm run db:reset                    # rebuild local DB from migrations and re-seed (proves the migration rebuilds it)
    npm run db:types                    # regenerate DB types; commit the result
    ```
-   A new or changed trigger or function also gets its row in [database.md](database.md), a `comment on`, and an entry
-   in `supabase/tests/database/database_rules.test.sql` (AGENTS.md).
-   Every new table or policy gets a pgTAP test in `supabase/tests/database/`. Check it fails when the
-   policy is loosened.
-4. **Write code and tests.** Unit tests for pure functions in `src/lib` live in `apps/web/unit/` (every
-   edge case goes there); E2E tests live in `apps/web/e2e/` (one per rule proving the server enforces it).
+4. **Write code and tests:** unit tests in `apps/web/unit/`, E2E in `apps/web/e2e/`, pgTAP in
+   `supabase/tests/database/`.
 5. **Verify** before pushing:
    ```bash
    npm run check && npm run build      # check = lint + Next plugin check + typecheck + unit tests (no stack needed)
    npm run db:test
    npx playwright test e2e/<file>.spec.ts   # from apps/web: only the specs you changed, if quick
    ```
-   The full `npm run test:e2e` runs in CI on the ready PR. Agents never run it in their own container (AGENTS.md);
-   a person can run it locally.
-6. **Open a PR** that closes the issue (template in `.github/pull_request_template.md`). The Claude
-   review comments on every push. Check the change on the Vercel preview (login required). If the PR changes
-   `supabase/`, its preview runs on its own database with the PR's migrations ([below](#testing-a-migration-on-a-preview)).
-7. **After merge,** Supabase applies new migrations to production ("Deploy to production", ADR 0018): check the
-   Supabase check on `main` is green. `db push` by hand is only the fallback
+   The full `npm run test:e2e` runs in CI on the ready PR; a person can also run it locally.
+6. **Open a PR** (template in `.github/pull_request_template.md`) and check it on its Vercel preview
+   ([below](#testing-on-a-preview)).
+7. **After merge,** check the Supabase check on `main` is green; `db push` by hand is only the fallback
    ([below](#applying-migrations-to-production-by-hand-fallback)).
 
 ## Environments
@@ -380,17 +374,12 @@ so they fail fast.
 - E2E runs against the production build from the step before (`next start`; `next dev` compiles each route on its
   first visit, which made E2E about twice as slow). Locally it's still `next dev`; `E2E_SERVER=start` after
   `npm run build` runs it the CI way (the workflow sets it on the E2E step; `CI` alone doesn't switch). The env file is copied before the build, since `NEXT_PUBLIC_*` is inlined then.
-- E2E runs with 3 workers. Each worker uses its own pair of users (`dev-w0@example.test`, `dev2-w0@example.test`, …),
-  created by the E2E global setup, so parallel tests don't share sessions, tracks or the one-email-per-second limit.
-  Tests that must count ALL anonymous users, or measure a timing budget, go in `*.serial.spec.ts`: the `serial` Playwright project runs them
-  after every parallel test has finished. `signIn()` signs each user in by magic link once per worker and reuses that
-  session afterwards (it signs in again if a test signed the user out). Supabase Realtime isn't started (the app
-  doesn't use it).
+- E2E runs with 3 workers, each signed in as its own users, then the `serial` Playwright project
+  (`*.serial.spec.ts`) alone; how to write tests for that is in `AGENTS.md` (Tests). Supabase Realtime isn't started
+  (the app doesn't use it).
 - "Checks, build, pgTAP and E2E" is a required check on `main` (ruleset); renaming the job means updating the ruleset.
 
 ## Troubleshooting
 - **"Docker isn't running":** start OrbStack or Docker Desktop.
 - **Port 55321 already in use:** find the app with `lsof -nP -iTCP:55321 -sTCP:LISTEN`.
-- **Auth settings not picked up after pulling `supabase/config.toml`:** `npx supabase stop && npm run db:start`.
-  `db:reset` does not reload them.
 - **Magic link email missing:** wait a second and retry (rate limit), then check Mailpit.

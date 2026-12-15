@@ -11,8 +11,8 @@ write-up and interviews.
   shipped, what was cut, what slowed us down and what the AI got wrong, triage, and the next kickoff, linking to the
   story notes where they help. Story notes stay as they are. New lessons go into the list below, with a one-line row
   in the index.
-- **Every sprint's plan and result:** [sprints.md](sprints.md), one row per finished sprint (goal, done when, what
-  it met), moved there from `docs/plan.md` at each review.
+- **Every sprint's plan and result, Week 1 to Sprint 15:** [sprints.md](sprints.md), frozen. From Sprint 16 the
+  sprint's milestone and epic hold its plan, and its summary holds the result.
 - Weeks 1 to 3 are `w1` to `w3`. Everything up to Sprint 10 was one `NOTES.md`, split into these files on 2026-12-04
   (#478) without changing a word.
 
@@ -46,7 +46,8 @@ A story note is a few lines. No client names or details of unreleased music: ini
 | [Sprint 15](s15/README.md) A/B, gapless and the UI/UX review | Dec 15 | A/B button, gapless play-through, accessibility audit and UI/UX review; two days early; 7 of 14 were process chores |
 
 ## What the AI got wrong, and the rule each taught
-Grouped by kind across Weeks 1 to Sprint 15. Each rule now lives in `AGENTS.md` or `docs/how-we-work.md`.
+Grouped by kind across Weeks 1 to Sprint 15. Each rule now lives in `AGENTS.md`, the skills in `.claude/skills/` or `docs/plan.md`;
+`docs/how-we-work.md` keeps their history.
 - **Tests that could never fail.** A pgTAP "attack" that selected through RLS and got zero rows (#5), an insert that
   inserted nothing (#43), counts across the whole database (#44), auth tests with random ids. Rule: loosen the policy
   and watch the test fail (habit 6).
@@ -87,7 +88,7 @@ Grouped by kind across Weeks 1 to Sprint 15. Each rule now lives in `AGENTS.md` 
 - **A lock without its unlock.** Require payment shipped with nothing to mark a delivery paid (#94). Rule: the kickoff
   walks each new state end to end (`docs/plan.md`).
 - **Answering a question with options.** RG asked why the Delivery page had two lists; Claude went straight to
-  mockups (#601). Rule: answer the question asked; offer options only when asked (`docs/how-we-work.md` habit 2).
+  mockups (#601). Rule: answer the question asked; offer options only when asked (spike-to-decision skill).
 - **Building a rule change from a misreading.** #631 read "the note is optional" as dropping the request-changes rule
   and built it, database and ADR included; it was reverted in #637. Rule: say a rule change back in one sentence and
   get a yes first (habit 1).

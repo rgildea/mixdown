@@ -1,8 +1,7 @@
 # Every sprint: what it planned and what it met
 
-One row per finished iteration, moved here from the road in [docs/plan.md](../docs/plan.md) at each sprint review
-(step 5). Rows are kept as written. The current and next sprints are in `docs/plan.md`; what each sprint taught is
-in its summary, indexed in [README.md](README.md).
+**Frozen at Sprint 15 (2026-12-15, #706): history, not updated.** From Sprint 16 a sprint's plan is its GitHub
+milestone and epic, and its result is its summary, indexed in [README.md](README.md). Rows are kept as written.
 
 | Iteration | Milestone due | Goal | Done when |
 |---|---|---|---|

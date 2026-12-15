@@ -1,9 +1,10 @@
 # How we work
 
-The habits behind the rules in `AGENTS.md` and `docs/plan.md`, each with the incident that taught it. Rules say
-what to do; this file says why, so a new person (or a new AI session) can tell when a rule still applies. Agents
-follow the **Agents** lines; Ryan follows the **Ryan** lines. Add a habit only when a real miss taught it, and name
-the miss.
+**History, not instructions.** The habits behind the rules, each with the miss that taught it, so a person can tell
+when a rule still applies. Agents don't read this file during normal work: the rules themselves live once, in
+`AGENTS.md`, the skills in `.claude/skills/` and `docs/plan.md`, and those win wherever this file differs. The
+**Agents** and **Ryan** lines say how each habit was applied when it was written. When a rule is added, its rule goes
+in the instructions and its story goes here.
 
 ## 1. Ryan's attention is the bottleneck, not build time
 AI sessions build fast and in parallel; what limits a sprint is Ryan's time (about 6 hours in Week 2, about 9 in
@@ -115,6 +116,33 @@ No points, no estimate matrix, no velocity (Ryan, 2026-12-03). At kickoff, the s
 line: a sprint takes only a few heavy items (`type:spike`, `ryan:adr`, `ryan:design`), and anything that would push
 past them waits or becomes a stretch. At each sprint review, count what closed in the milestone, by label: stories,
 spikes, `unplanned`, `ryan:adr`, `ryan:design`, `ryan:checks`, `radius:migration`, `radius:wide`, plus the number of
-PRs merged as the light-work count, into one row of [throughput.md](throughput.md). Over a few sprints that shows
+PRs merged as the light-work count, in the sprint summary (Sprints 10 to 15 are rows of the frozen
+[throughput.md](throughput.md)). Over a few sprints that shows
 where Ryan's time went, how much unclear work each sprint absorbed, and the outliers worth a look. The review's retro
 names the misses that lowered throughput (habit 11). The labels are in `docs/plan.md`.
+
+## Where the rules came from
+The misses behind rules whose story was taken out of the instructions (#706). Rules whose story is told in a habit
+above aren't repeated.
+
+| Rule | The miss that taught it |
+|---|---|
+| Never run the full E2E suite in your own container | Full runs in thread containers hid Ryan's messages for minutes (#484) |
+| No closing keyword next to another issue's number, even negated | PR #477's "doesn't close #226" closed #226, #405 and #242 early; the overcorrection left #441 open (#507) |
+| Open PRs as drafts; drafts get no CI | Actions minutes ran out while the repo was private (#341) |
+| Mark a PR ready only after the last push's CI run started | PR #591 was marked ready seconds after a push, which cancelled the ready run |
+| Move a `NOTES.md` entry into `notes/` on a merge conflict | `NOTES.md` was split into `notes/` (#478) while PRs still touched it |
+| Light theme in E2E by cookie, not `colorScheme` | The theme switch made dark the default whatever the device (#242) |
+| Over ~30 s of independent tests: `mode: "parallel"` | The biggest spec files ran on one worker each, so workers didn't finish together (#446) |
+| Sign `if-none-match` on a retry's re-sign | Automatic upload retry (#21) re-signs a PUT; `If-None-Match: *` makes storage itself refuse to write over an object already there |
+| Fail loudly; no silent, plausible fallback | Production share links fell back to `localhost` when an env var was missing |
+| One home per fact; README short | README, `PROJECT.md` and the plan drifted apart (#408, then #706) |
+| An ADR draft opens with its value and its cost | #529 drafted multipart uploads in full before asking "for what value?"; there was none yet, and it would have weakened the storage-checked SHA-256 |
+| A new list or card checks what the page already shows | #103 and #360 each listed the delivered files, so both pages showed them twice (#601, #603) |
+| A flaky-test bug is at least `p2` and goes in the next sprint | Retries hid #421 and #438, and every flake cost a rerun |
+| Every lock has its unlock | Sprint 12 shipped Require payment with no way to mark a delivery paid; #94 was pulled in |
+| Ready with the approval | #358 and #359 reached their builds still `needs-design` after PR #545 approved them; #573, #456, #360, #384 after flow review #541; in Sprint 14 #608, #428, #139, #609 and #141 each cost an extra card |
+| Name inherited choices at kickoff and in the build PR | #384 built the zip in the client's browser, as ADR 0025 decided; Ryan expected a server-built zip and found out in review (#598) |
+| Story order is the sprint epic's sub-issues | Cloud sessions can't reach a Projects board (spike #469, #515, 2026-12-04) |
+| A gated story above yours: ask before taking a lower one | #585 was picked over #573, whose label was stale (2026-12-08) |
+| Superseded ADRs move to `docs/adr/archive/` | Superseded decisions sat beside binding ones, and agents had to work out which applied (#706) |

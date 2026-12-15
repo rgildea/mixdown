@@ -40,11 +40,13 @@ Stop and tell the lead, instead of starting, when any of these fail:
 - Stay inside the story. Anything else becomes a parked ("later") issue, not code.
 - A change to the data model, security rules, or another area the project reserves for the lead stops for a decision record proposal.
 - If the build has to depart from the approved mockup, stop and ask.
+- When the lead asks to change how a rule behaves, say the new rule back in one sentence and get a yes before building it.
 - Keep the docs true in the same PR when the change alters what they describe.
 
 ## 5. Verify, then say what you did not verify
 - Run the project's full local checks and build. Run only the tests you changed locally if the suite is long; let CI run the rest.
 - Try the obvious user path yourself before calling it done.
+- Screenshots show each state a value moves through (before, during, after), not one moment.
 - List every check CI can't do (a real phone, a real email client, a hosted dashboard) as the lead's to do, plainly.
 
 ## 6. Write the story note

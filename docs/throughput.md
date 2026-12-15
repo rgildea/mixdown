@@ -1,6 +1,7 @@
 # Throughput
 
-One row per sprint, updated at the sprint review (`docs/plan.md`, step 1). It counts what closed in the sprint's
+**Frozen at Sprint 15 (2026-12-15, #706): history, not updated.** From Sprint 16 the count goes in each sprint's
+summary (`docs/plan.md`, review step 1). Each row counts what closed in the sprint's
 milestone, by the labels in `docs/plan.md`, so trends and outliers show over time. No points, no velocity, no target:
 it's for spotting where Ryan's time and the unclear work went. Why: [how-we-work.md](how-we-work.md).
 

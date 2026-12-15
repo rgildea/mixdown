@@ -4,8 +4,12 @@
 project with a client, they listen on any device, leave comments pinned to exact moments on the waveform, and approve
 each track or ask for changes. Who it's for and why: [docs/positioning.md](docs/positioning.md).
 
-> Status: the current sprint, its goal and the road to the private beta are in [PROJECT.md](PROJECT.md#current-sprint);
-> every sprint so far is in [notes/sprints.md](notes/sprints.md). Work is tracked in [issues](../../issues?q=is%3Aopen).
+## Now: to the private beta
+The core loop (send a link, the client listens and comments, the engineer sees it) has worked on production since
+Week 2. The goal now is a private beta for a few invited engineers ([#145](../../issues/145)): the app ready to hand
+to someone who isn't me, then the first invites. Public beta, with invites removed, comes after
+([#146](../../issues/146)). This paragraph changes only when the product phase does. The current sprint is the open
+[milestone](../../milestones) and its epic; work is tracked in [issues](../../issues?q=is%3Aopen).
 
 ## What works today
 - **Invite-only sign-in** for engineers with magic links (no passwords; links work across devices).
@@ -94,19 +98,18 @@ Supabase preview branch, so its migrations are tested before merge ([#11](../../
 | `docs/development.md` | Developer guide: setup, workflow, every command |
 | `docs/architecture.md` | One-page map: areas, key files, flows, where rules live, glossary, hotspots |
 | `docs/database.md` | Every trigger and database function, data flows, where each rule lives |
-| `docs/plan.md` | Plan and the road ahead, ground rules, how work is tracked, sprint review and kickoff |
-| `docs/how-we-work.md` | The habits behind the rules, each with the miss that taught it; how work is counted |
-| `docs/throughput.md` | Stories closed per sprint by label, and the misses that lowered throughput |
+| `docs/plan.md` | How work is tracked (labels, triage, story order), sprint review and kickoff |
+| `docs/how-we-work.md` | History: the habits behind the rules and the miss behind each (not read during normal work) |
+| `docs/throughput.md` | Stories closed per sprint by label, Sprints 10 to 15 (frozen) |
 | `docs/positioning.md` | Who it's for and why |
 | `docs/design-system.md` | "Control room" design system: rules, tokens, components |
-| `docs/adr/` | Architecture decision records |
+| `docs/adr/` | Architecture decision records; superseded ones in `docs/adr/archive/` |
 | `docs/specs/` | Per-feature specs and mockups handed to the AI coding tool |
 | `docs/spikes/` | Spike write-ups behind ADRs and stories |
 | `docs/research/` | Competitor research and tool evaluations |
 | `docs/lessons-from-earlier-attempts.md` | What the earlier prototypes taught |
-| `PROJECT.md` | Goal, current sprint, stack, conventions |
 | `AGENTS.md`, `CLAUDE.md` | Rules for AI coding tools (tool-neutral); Claude Code entry point |
-| `notes/` | Log of how I worked with AI tools: a note per story, a summary per sprint, every sprint's plan and result |
+| `notes/` | Log of how I worked with AI tools: a note per story, a summary per sprint |
 
 ## License
 

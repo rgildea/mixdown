@@ -10,10 +10,8 @@ key (AGENTS.md), and supabase-js has no transactions. A rule that must hold agai
 than one row at once, lives in the database. Shapes and messages that only the UI needs live in `src/lib/*-rules.ts`. ADR 0023
 (assessment #353) keeps this split and lists which rules could get simpler in place.
 
-**Keep this page current.** A migration that adds, changes or drops a trigger or function also updates this page, its
-`comment on function` / `comment on trigger` (as in `20261128070000_document_triggers_functions.sql`), and the lists in
-`supabase/tests/database/database_rules.test.sql`. That test fails when the catalog and the lists disagree, or when a
-trigger or function has no comment (AGENTS.md).
+A migration that adds, changes or drops a trigger or function updates this page in the same PR (the rule is in
+`AGENTS.md`).
 
 **Names** follow ADR 0024 (#352, `20261203050000_rename_tracks_versions`): the tables are `tracks` and `versions`,
 formerly `songs` and `mix_versions`, and every `song_id` is now `track_id`. Migrations before that one keep the old names;
