@@ -1,0 +1,64 @@
+// Runs the pull request rules of `repo-rules.mts` (#708) in CI's Rules job: closing keywords and emojis in the PR's
+// title, body and commit messages; a Changelog row for every changed ADR; and no personal emails or private names in
+// the lines the PR adds. Reads the PR from the environment the workflow sets:
+//   PR_TITLE, PR_BODY, PR_BRANCH, BASE_SHA, HEAD_SHA, and PRIVATE_NAMES (newline-separated, a repo secret).
+// Run from a checkout that has both commits. Exits 1 with one line per problem.
+import { execFileSync } from "node:child_process";
+import { adrChangelog, branchIssue, closingKeywords, emojiLines, privateDetails } from "./repo-rules.mts";
+
+function env(name: string): string {
+  const v = process.env[name];
+  if (v === undefined) throw new Error(`${name} is not set`);
+  return v;
+}
+const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+
+const base = env("BASE_SHA");
+const head = env("HEAD_SHA");
+const names = env("PRIVATE_NAMES").split("\n");
+if (names.every((n) => !n.trim())) throw new Error("PRIVATE_NAMES is empty: set the repo secret (docs/development.md)");
+const own = branchIssue(env("PR_BRANCH"));
+const mergeBase = git("merge-base", base, head).trim();
+
+const problems: string[] = [];
+const texts: [string, string][] = [
+  ["PR title", env("PR_TITLE")],
+  ["PR body", env("PR_BODY")],
+];
+for (const sha of git("rev-list", "--no-merges", `${mergeBase}..${head}`).split("\n").filter(Boolean))
+  texts.push([`commit ${sha.slice(0, 7)}`, git("log", "-1", "--format=%B", sha)]);
+for (const [where, text] of texts) {
+  problems.push(...closingKeywords(where, text, own));
+  problems.push(...emojiLines(where, text).map((at) => `${at.replace(/:(\d+)$/, " line $1")}: emoji`));
+  problems.push(...privateDetails(where, text.split("\n").map((t, i) => ({ line: i + 1, text: t })), names));
+}
+
+// Files the PR changes, with the lines it adds (new-side line numbers).
+const diff = git("diff", "--no-renames", "--unified=0", "--no-color", mergeBase, head);
+let file = "";
+let line = 0;
+const added = new Map<string, { line: number; text: string }[]>();
+for (const l of diff.split("\n")) {
+  if (l.startsWith("+++ ")) file = l === "+++ /dev/null" ? "" : l.slice(6);
+  else if (l.startsWith("@@")) line = Number(/\+(\d+)/.exec(l)?.[1]);
+  else if (file && l.startsWith("+")) {
+    const list = added.get(file) ?? [];
+    list.push({ line, text: l.slice(1) });
+    added.set(file, list);
+    line++;
+  }
+}
+for (const [path, lines] of added) problems.push(...privateDetails(path, lines, names));
+
+for (const row of git("diff", "--no-renames", "--name-status", mergeBase, head).split("\n")) {
+  const [status, path] = row.split("\t");
+  if (status !== "M" || !/^docs\/adr\/\d{4}-.+\.md$/.test(path)) continue;
+  problems.push(...adrChangelog(path, git("show", `${mergeBase}:${path}`), git("show", `${head}:${path}`)));
+}
+
+for (const p of problems) console.error(p);
+if (problems.length > 0) {
+  console.error(`\n${problems.length} PR rule problem(s). The rules: apps/web/scripts/repo-rules.mts`);
+  process.exit(1);
+}
+console.log(`PR rules: ${texts.length} texts and ${added.size} changed files checked, no problems.`);

@@ -24,7 +24,7 @@ project.**
   (only migrations not yet applied), and deleted when the PR merges or closes.
 - **Supabase's Vercel integration** sets that PR's preview env vars (`NEXT_PUBLIC_SUPABASE_URL`,
   `NEXT_PUBLIC_SUPABASE_ANON_KEY`, …) to the branch and redeploys the preview. Previews built before a branch exists
-  (pushes before the PR is opened, which AGENTS.md asks for, and each PR's first build) use the project-wide Vercel
+  (pushes before the PR is opened, which the start-story skill asks for, and each PR's first build) use the project-wide Vercel
   **Preview** env vars, so those **point at no database** (`NEXT_PUBLIC_SUPABASE_URL=https://no-preview-database.invalid`):
   they fail closed instead of reading or writing production. Project-wide Preview also holds none of production's
   **Supabase** secret keys or database URLs, which the integration may add (the setup removes them). It does still
@@ -90,7 +90,7 @@ project.**
   a branch holds only test data, its URL and anon key are only in a preview behind Vercel Deployment Protection, and
   it has no `email_drain_url`, so nothing drains its outbox or sends email. Never put a real secret in `seed.sql`.
 - Branches don't get the table grants Supabase used to add by default (production and the local stack still have
-  them), so every table needs explicit grants in its migration (`20261124180000_explicit_table_grants.sql`, AGENTS.md).
+  them), so every table needs explicit grants in its migration (`20261124180000_explicit_table_grants.sql`, `supabase/AGENTS.md`).
   That migration also turns the old defaults off on production and locally for future tables (Ryan), so a missing
   grant fails in CI, not only on the preview.
 - Migrations run in one transaction on branches, so `create index concurrently` can't be used in a migration.
@@ -116,3 +116,4 @@ project.**
 | 2026-11-24 | Email on branches corrected: they copy production's SMTP settings without the password, so they sent nothing. `config.toml` turns custom SMTP off for branches so they use the built-in sender (Ryan); never give them our SMTP without re-accepting the redirect-glob risk. | The first branch (PR #210) failed `/otp` with SMTP 535; the ADR assumed Supabase's built-in sender. Claude review on PR #211 |
 | 2026-11-24 | Accepted. | Setup done by Ryan and verified end to end: test PR #212 got a fresh branch, invite and built-in-sender sign-in worked, songs page loaded; PR #211 was the first Deploy to production, and Ryan checked production's Redirect URLs (no `*.vercel.app` glob) and Resend SMTP were unchanged after it. PR #213 |
 | 2026-11-24 | `scripts/vercel-ignore-build.sh` also skips preview builds (never production) whose HEAD is an agent bug fixer commit. | ADR 0019 (PR #215): untrusted agent code must not build with the Preview env's production R2 token (#209). |
+| 2026-12-15 | Pointers: the rules now live in `supabase/AGENTS.md` and the start-story skill. | #708: rules moved out of the root AGENTS.md (#707). |

@@ -112,7 +112,7 @@ export const STATS_HELP: HelpGroup[] = [
         gist: "How loud the loudest 3 seconds are.",
         rows: [
           ["How we measure it", "The loudness of every 3-second stretch, stepped every 100 ms (EBU Tech 3341), with nothing left out; we show the highest."],
-          ["Typical", "A few LU above Integrated for a steady master; more for a song that builds from quiet to loud."],
+          ["Typical", "A few LU above Integrated for a steady master; more for a track that builds from quiet to loud."],
           ["What it doesn’t tell you", "How long the loud part lasts."],
         ],
       },

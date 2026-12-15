@@ -257,7 +257,7 @@ export const TP_PHASES: readonly (readonly number[])[] = [
 const TP_TAPS = 12;
 /** The filter's worst-case gain: the largest Σ|h| over its phases. No output can exceed this × the largest |x| it reads. */
 export const TP_MAX_GAIN = Math.max(...TP_PHASES.map((h) => h.reduce((a, c) => a + Math.abs(c), 0)));
-/** Samples per stretch the skip test covers: short enough to skip most of a song, long enough to be cheap. */
+/** Samples per stretch the skip test covers: short enough to skip most of a track, long enough to be cheap. */
 const TP_STRETCH = 64;
 /** From this rate up, BS.1770-4 asks for no oversampling (ADR 0010). */
 const TP_NO_OVERSAMPLE_RATE = 176400;
@@ -268,7 +268,7 @@ const TP_NO_OVERSAMPLE_RATE = 176400;
  * between two chunks is found. `finish()` runs the filter out over 11 zeros, so the end of the file is interpolated too.
  *
  * Exact shortcut (ADR 0010): an output reads only the 12 samples before it, so a stretch whose outputs read nothing
- * louder than `best / TP_MAX_GAIN` can't beat `best`, and is skipped without filtering. On a mastered song that's most of it.
+ * louder than `best / TP_MAX_GAIN` can't beat `best`, and is skipped without filtering. On a mastered track that's most of it.
  */
 export class TruePeakMeter {
   private readonly history: Float64Array[];

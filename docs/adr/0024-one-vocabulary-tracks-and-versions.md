@@ -27,7 +27,7 @@ Things a rename must respect:
   and triggers attached (they point at the table, not its name). PL/pgSQL and plain SQL function bodies are stored
   as text, so every function that names `songs` or `mix_versions` breaks until it is re-created.
 - **A parameter can't be renamed with `create or replace`.** Renaming `song_ids` means drop and create, which loses the
-  function's grants and `comment on function`; both must be re-applied (AGENTS.md rule for triggers and functions).
+  function's grants and `comment on function`; both must be re-applied (`supabase/AGENTS.md` rule for triggers and functions).
 - **Applied migrations are history** (ADR 0006): old migration files keep the old names.
 - **Merge order** (ADR 0018): the migration runs on production when the PR merges; the app deploys a few minutes later.
 
@@ -120,3 +120,4 @@ listening. Undo is a reverse rename migration, as mechanical as the forward one.
 | 2026-12-01 | Accepted as proposed (`versions`, no redirects, two PRs). | Ryan accepted the recommendations in the project thread. | #376 |
 | 2026-12-01 | Footprint: added the email tables' `song_id` columns and index; `approved_version_id` no longer listed as staying (#374 drops it). | Claude review of #376 (two lows). | #376 |
 | 2026-12-01 | Rename table names every JSON key again (`p_verdicts`, email payloads, `delete_version`) and their readers. | Claude review of #376: the previous fix narrowed it to the email keys. | #376 |
+| 2026-12-15 | Pointer: the rule now lives in `supabase/AGENTS.md`. | #708: rules moved to nested AGENTS.md files (#707). | #708 |
