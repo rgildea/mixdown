@@ -46,8 +46,8 @@ Dev users: `dev@example.test` and `dev2@example.test`. Sign in at the app, then 
 in Mailpit. Local Supabase allows one email per user per second.
 
 ## The core loop
-Each piece of work starts from a GitHub issue. These are the commands; the rules for each step (branch name, tests,
-docs to update, PRs) are in `AGENTS.md`.
+Each piece of work starts from a GitHub issue. These are the commands; the rules for each step are in the start-story and
+pr-watch skills (`.claude/skills/`, branch name, docs to update, PRs) and the `AGENTS.md` of each folder (tests).
 
 1. **Branch** from up-to-date main and push it:
    ```bash

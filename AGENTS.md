@@ -17,7 +17,7 @@ pr-watch once its PR is open, spike-to-decision, sprint-review, sprint-kickoff. 
 |---|---|
 | `README.md` | What Mixdown is, the stack, where it's headed |
 | `docs/architecture.md` | Areas, flows, glossary |
-| `docs/adr/` | Binding decisions. Ignore `docs/adr/archive/`: superseded |
+| `docs/adr/` | Binding decisions; an amendment updates the body and adds a `## Changelog` row. Ignore `docs/adr/archive/`: superseded |
 | `docs/database.md` | Every trigger and function, and where each rule lives |
 | `docs/design-system.md` | The "Control room" UI rules |
 | `docs/development.md` | Commands, local stack, hosted setup, runbooks |
