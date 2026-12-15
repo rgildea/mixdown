@@ -289,7 +289,6 @@ export class DecodedMedia extends EventTarget implements DeckMedia {
 
   private onTick() {
     if (this.destroyed || !this.playing) return;
-    this.advance();
     this.holdChanged();
     this.dispatch("timeupdate");
   }
@@ -300,6 +299,7 @@ export class DecodedMedia extends EventTarget implements DeckMedia {
    */
   holdChanged() {
     if (this.destroyed || !this.playing) return;
+    this.advance(); // a join already made on the audio clock isn't undone
     const allowed = this.canJoin();
     if (!allowed && this.queued) this.unschedule();
     else if (allowed && !this.queued) this.schedule();
