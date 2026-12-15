@@ -1,6 +1,6 @@
 # Rule audit (#705, Sprint 16)
 
-Every rule agents follow today, each sorted into one bucket. Nothing has moved yet: RG approves this list (by row id,
+**Approved by RG 2026-12-15: all rows.** Every rule agents follow today, each sorted into one bucket. Nothing has moved yet: RG approves this list (by row id,
 for example "all, except A21 and C11"), then #706 to #710 carry it out.
 
 ## Buckets
