@@ -53,3 +53,20 @@ Stop and tell the lead, instead of starting, when any of these fail:
 Add the project's story note (asked, done, what the AI got wrong, what the lead decided) in the same PR. No private names or details: initials only.
 
 Then hand over to the pr-watch skill.
+
+## In Mixdown
+- **Lead:** Ryan. Only he adds `ready`; a bug, or Ryan asking for the story directly, is enough without it.
+- **Next story:** the first open `ready` sub-issue of the sprint epic that isn't `watching` (command: `docs/plan.md`,
+  kickoff step 4).
+- **Branch:** `s<sprint>/<issue>-<slug>` (e.g. `s4/169-invite-approver`), pushed before the first commit.
+- **Labels:** out of scope becomes a `later` issue; search open issues first so it isn't a duplicate. Shape labels
+  (`ryan:*`, `radius:*`, `unplanned`, `type:spike`) to add when you file or build a story: `docs/plan.md` (How work is
+  tracked).
+- **Mockups:** a story that changes what a user sees needs a mockup or wireframe linked in the issue, approved by
+  Ryan in a comment, and no `needs-design` label (`docs/plan.md`, Definition of Ready). Mockups for a `needs-design`
+  story are fine before it's `ready`. Bugs and Ryan's direct asks are exempt (his ask counts as approval) unless they
+  change a layout; then show a mockup first.
+- **Docs to keep true:** a new area, `window` event or cross-area flow, or a renamed concept updates
+  `docs/architecture.md`. Database docs: `supabase/AGENTS.md`.
+- **Verify:** the commands in the root `AGENTS.md`. Vercel previews are behind Deployment Protection (login
+  required); production isn't. Test anything "opened on another device" on production or while logged into Vercel.

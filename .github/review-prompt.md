@@ -36,7 +36,7 @@ The project rules live in the root `AGENTS.md` and in the `AGENTS.md` of each fo
   such as un-revoking or re-pointing a foreign key). Invite-only must stay enforced by the database.
 - **Presigned URLs (ADR 0003)**: signed only after an RLS-checked read; key scoped to that track or
   version; short expiry; PUTs sign every header storage must enforce (the `signableHeaders` rule in
-  `AGENTS.md`); R2 credentials read only in `src/lib/r2.ts`; audio never streamed through Next.js.
+  `apps/web/AGENTS.md`); R2 credentials read only in `src/lib/r2.ts`; audio never streamed through Next.js.
 - **Tests that pass vacuously.** A pgTAP or E2E "attack" must actually attempt the attack: an attack
   that selects its target through RLS gets zero rows and inserts or updates nothing, so it "passes".
   Look for ids captured as the attacker (should be captured as admin/owner), `throws_ok` on the wrong
@@ -47,8 +47,8 @@ The project rules live in the root `AGENTS.md` and in the `AGENTS.md` of each fo
   since older versions. Check `apps/web/node_modules/next/dist/docs/` if unsure, and say so if you
   couldn't.
 - **Public repo hygiene**: no secrets, no client names, emails, or unreleased music details.
-- **AGENTS.md process rules**: schema only via migrations, `db:types` regenerated after a
-  migration, ADR body and `## Changelog` updated when a decision changes, no service-role key in
+- **Process rules** (`supabase/AGENTS.md`, `docs/adr/README.md`, root `AGENTS.md`): schema only via migrations,
+  `db:types` regenerated after a migration, ADR body and `## Changelog` updated when a decision changes, no service-role key in
   the app, no Vercel-only services.
 
 ## Severity

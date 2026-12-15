@@ -11,7 +11,7 @@ than one row at once, lives in the database. Shapes and messages that only the U
 (assessment #353) keeps this split and lists which rules could get simpler in place.
 
 A migration that adds, changes or drops a trigger or function updates this page in the same PR (the rule is in
-`AGENTS.md`).
+`supabase/AGENTS.md`).
 
 **Names** follow ADR 0024 (#352, `20261203050000_rename_tracks_versions`): the tables are `tracks` and `versions`,
 formerly `songs` and `mix_versions`, and every `song_id` is now `track_id`. Migrations before that one keep the old names;

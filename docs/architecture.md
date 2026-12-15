@@ -321,7 +321,7 @@ on each push.
 | A version has no client preview ("No client preview yet", or "Making…" for minutes) | `private.audio_jobs` for the version: `attempts`, `last_error`, `next_attempt_at`, `claimed_until` | Vercel logs for `/api/audio/work` and the upload's Server Action (`audio worker`); `AUDIO_WORKER_KEY` matches Vault's `audio_worker_key` |
 | One part of the page doesn't update after an action | Does the Server Action call `refresh()`, and does that part read props (not a copy in `useState`)? | Reloading the page shows the database's truth |
 | A database error code (23505, 42501, MX409…) | database.md: the function that raises it says why | The route maps it to a message |
-| A PR's preview or migration fails | The Supabase preview branch logs in the PR's checks | Missing `grant`s on a new table (AGENTS.md gotcha) |
+| A PR's preview or migration fails | The Supabase preview branch logs in the PR's checks | Missing `grant`s on a new table (`supabase/AGENTS.md`) |
 
 ## Glossary
 
