@@ -85,7 +85,9 @@ that comes up there becomes a `later` issue and waits for the next review.
    label, and PRs merged. Note any trend or outlier against earlier rows.
 2. What did I cut or move to Later?
 3. What slowed me down? A short retro on the misses that lowered throughput: one line each in the throughput row,
-   and the rule that would have caught it goes in the right doc.
+   and the rule that would have caught it goes in the right doc. If that rule changes how a story, PR, spike or
+   sprint is run, update the matching skill in `rgildea/agent-skills` too (the general method only; Mixdown's
+   specifics stay here).
 4. **Triage.** Work through the three "needs" filters above until all are empty (type first, so an untyped bug gets
    a severity), then the backlog filter:
    - Close what no longer matters (reason "not planned"), and merge duplicates.
