@@ -47,7 +47,8 @@ export type DeckRouting = {
 };
 
 /** A decoded copy on its way or done (#658). Null: it couldn't be fetched or decoded, or won't be (raw AAC). */
-type Copy = { versionId: string; done: Promise<AudioBuffer | null>; abort: AbortController };
+type Decoded = { buffer: AudioBuffer; frames: number };
+type Copy = { versionId: string; done: Promise<Decoded | null>; abort: AbortController };
 
 /** A signed playback URL and when it was signed (Date.now()), so a stale one is signed again (#72). */
 export type Signed = { url: string; signedAt: number };
@@ -440,13 +441,14 @@ export class PlaybackDeck {
   private async handOver(ctx: AudioContext, entry: Entry, cur: TrackInfo) {
     const still = () => !this.destroyed && this.active === entry && !this.committing && this.target === entry.versionId && this.trackId === cur.trackId;
     this.syncNext();
-    const buffer = await this.copy(cur, entry);
+    const decoded = await this.copy(cur, entry);
     if (!still()) return;
-    if (!buffer) {
+    if (!decoded) {
       this.noHandOver.add(entry.versionId);
       return;
     }
-    const media = new DecodedMedia(ctx, { trackId: cur.trackId, versionId: cur.versionId, buffer });
+    const { buffer, frames } = decoded;
+    const media = new DecodedMedia(ctx, { trackId: cur.trackId, versionId: cur.versionId, buffer, frames });
     media.canJoin = () => this.canJoin();
     media.addEventListener(JOINED, (e) => {
       if (this.decoded === media) this.adoptTrack((e as CustomEvent<JoinedDetail>).detail.trackId, (e as CustomEvent<JoinedDetail>).detail.versionId);
@@ -489,7 +491,7 @@ export class PlaybackDeck {
         if (!match.ok) continue;
         const handFrame = Math.ceil((ctx.currentTime + 0.1) * rate);
         const offset = match.at + (handFrame - heard.endFrame);
-        if (offset >= buffer.length - rate) break; // under a second left: play-on's join will do
+        if (offset >= frames - rate) break; // under a second left: play-on's join will do
         this.commitHandOver(ctx, entry, media, handFrame / rate, offset, fadeEl);
         committed = true;
         return;
@@ -571,10 +573,10 @@ export class PlaybackDeck {
     if (!d && !this.handing) return;
     if (d && d.next && d.next.versionId !== next?.versionId) d.setNext(null);
     if (!next || (d?.next && d.next.versionId === next.versionId)) return;
-    void this.copy(next).then((buffer) => {
+    void this.copy(next).then((copy) => {
       const now = this.decoded;
-      if (!buffer || !now || this.upNext?.versionId !== next.versionId || now.current.versionId === next.versionId) return;
-      now.setNext({ trackId: next.trackId, versionId: next.versionId, buffer });
+      if (!copy || !now || this.upNext?.versionId !== next.versionId || now.current.versionId === next.versionId) return;
+      now.setNext({ trackId: next.trackId, versionId: next.versionId, ...copy });
     });
   }
 
@@ -582,7 +584,7 @@ export class PlaybackDeck {
    * A track's decoded copy, fetched once per version: from the playing element's own URL while it's fresh (the HTTP cache
    * may answer), else a fresh one; a 403 (expired, ADR 0029 point 4) gets one fresh URL and tries again.
    */
-  private copy(t: TrackInfo, playing?: Entry): Promise<AudioBuffer | null> {
+  private copy(t: TrackInfo, playing?: Entry): Promise<Decoded | null> {
     const have = this.copies.get(t.versionId);
     if (have) return have.done;
     const ctx = this.routing?.context();

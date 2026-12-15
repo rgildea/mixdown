@@ -8,22 +8,24 @@ export class NotDecodable extends Error {}
 export class Refused extends Error {}
 
 /**
- * Fetches a signed file whole and decodes it in `context` (#658), cut to `durationMs` if the browser left encoder
- * padding in (ADR 0029 point 3). The bytes are dropped once decoded: only the decoded copy is kept, in memory.
+ * Fetches a signed file whole and decodes it in `context` (#658), with how many of its frames play: the stored length
+ * `durationMs` if the browser left encoder padding in (ADR 0029 point 3). The bytes are dropped once decoded: only the
+ * decoded copy is kept, in memory, and the padding isn't copied away (a second buffer would double a phone's peak).
  */
-export async function fetchDecoded(context: BaseAudioContext, url: string, durationMs: number | null, signal: AbortSignal): Promise<AudioBuffer> {
+export async function fetchDecoded(
+  context: BaseAudioContext,
+  url: string,
+  durationMs: number | null,
+  signal: AbortSignal,
+): Promise<{ buffer: AudioBuffer; frames: number }> {
   const res = await fetch(url, { mode: "cors", signal });
   if (res.status === 403) throw new Refused(`decode fetch: ${res.status}`);
   if (!res.ok) throw new Error(`decode fetch: ${res.status}`);
   const bytes = await res.arrayBuffer();
-  if (isRawAac(new Uint8Array(bytes, 0, Math.min(bytes.byteLength, 64 * 1024)))) throw new NotDecodable("raw AAC");
-  const decoded = await context.decodeAudioData(bytes);
+  if (isRawAac(new Uint8Array(bytes))) throw new NotDecodable("raw AAC");
+  const buffer = await context.decodeAudioData(bytes);
   signal.throwIfAborted();
-  const frames = keptFrames(decoded.length, decoded.sampleRate, durationMs);
-  if (frames === decoded.length) return decoded;
-  const cut = context.createBuffer(decoded.numberOfChannels, frames, decoded.sampleRate);
-  for (let c = 0; c < decoded.numberOfChannels; c++) cut.copyToChannel(decoded.getChannelData(c).subarray(0, frames), c);
-  return cut;
+  return { buffer, frames: keptFrames(buffer.length, buffer.sampleRate, durationMs) };
 }
 
 /**

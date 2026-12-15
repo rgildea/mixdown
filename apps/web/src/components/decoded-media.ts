@@ -17,8 +17,14 @@ export interface DeckMedia extends EventTarget {
   setAttribute(name: string, value: string): void;
 }
 
-/** A track decoded whole for gapless joins: its buffer is already cut to the stored length (ADR 0029 point 3). */
-export type DecodedTrack = { trackId: string; versionId: string; buffer: AudioBuffer };
+/**
+ * A track decoded whole for gapless joins. `frames`: how much of `buffer` plays, the stored length when the browser left
+ * encoder padding in (ADR 0029 point 3); the padding is never played, and never copied away (memory on a phone).
+ */
+export type DecodedTrack = { trackId: string; versionId: string; buffer: AudioBuffer; frames: number };
+
+/** A decoded track's length in seconds: what plays of it. */
+const lengthOf = (t: DecodedTrack) => t.frames / t.buffer.sampleRate;
 
 /** Fired on the decoded media when the next track takes over on the sample: `detail` is the track now playing. */
 export const JOINED = "mixdown:joined";
@@ -98,7 +104,7 @@ export class DecodedMedia extends EventTarget implements DeckMedia {
 
   /** The playing track's length, the next's once it has taken over. */
   get duration() {
-    return this.now().track.buffer.duration;
+    return lengthOf(this.now().track);
   }
 
   get currentTime() {
@@ -140,7 +146,7 @@ export class DecodedMedia extends EventTarget implements DeckMedia {
     const wasPaused = this.playing === null;
     this.stopSources();
     const rate = this.current.buffer.sampleRate;
-    this.playing = this.source(this.current.buffer, when, offset / rate);
+    this.playing = this.source(this.current, when, offset);
     if (fade > 0) {
       const g = this.playing.gain.gain;
       g.setValueAtTime(0, when);
@@ -157,7 +163,7 @@ export class DecodedMedia extends EventTarget implements DeckMedia {
 
   /** Paused at `time` of `current` (a hand-over while paused). */
   positionAt(time: number) {
-    this.pos = Math.min(Math.max(0, time), this.current.buffer.duration);
+    this.pos = Math.min(Math.max(0, time), lengthOf(this.current));
   }
 
   /** The next track to join on, or none; scheduled at once when playing (and allowed). */
@@ -208,14 +214,16 @@ export class DecodedMedia extends EventTarget implements DeckMedia {
 
   // --- Internals ---
 
-  private source(buffer: AudioBuffer, when: number, offsetS: number): Playing {
+  /** Plays `track` from frame `offset` at context time `when`, up to its kept length. */
+  private source(track: DecodedTrack, when: number, offset: number): Playing {
     const source = this.context.createBufferSource();
-    source.buffer = buffer;
+    source.buffer = track.buffer;
+    const rate = track.buffer.sampleRate;
     const gain = this.context.createGain();
     source.connect(gain).connect(this.output);
     const p: Playing = { source, gain };
     source.onended = () => this.onSourceEnded(p);
-    source.start(when, offsetS);
+    source.start(when, offset / rate, Math.max(0, track.frames - offset) / rate);
     return p;
   }
 
@@ -223,15 +231,15 @@ export class DecodedMedia extends EventTarget implements DeckMedia {
   private now(): { track: DecodedTrack; time: number } {
     if (!this.playing) return { track: this.current, time: this.pos };
     const t = this.context.currentTime - this.t0;
-    const length = this.current.buffer.duration;
-    if (this.queued && this.next && t >= length) return { track: this.next, time: Math.min(t - length, this.next.buffer.duration) };
+    const length = lengthOf(this.current);
+    if (this.queued && this.next && t >= length) return { track: this.next, time: Math.min(t - length, lengthOf(this.next)) };
     return { track: this.current, time: Math.min(Math.max(0, t), length) };
   }
 
   /** The join has happened: the next track becomes the playing one, and the page is told. */
   private advance() {
     if (!this.playing || !this.queued || !this.next) return;
-    const length = this.current.buffer.duration;
+    const length = lengthOf(this.current);
     if (this.context.currentTime - this.t0 < length) return;
     const old = this.playing;
     this.playing = this.queued;
@@ -250,9 +258,9 @@ export class DecodedMedia extends EventTarget implements DeckMedia {
   /** Schedules the next track on the sample the playing one ends, if allowed and there's time. */
   private schedule() {
     if (!this.playing || this.queued || !this.next || !this.canJoin()) return;
-    const at = this.t0 + this.current.buffer.duration;
+    const at = this.t0 + lengthOf(this.current);
     if (at - this.context.currentTime < MIN_LEAD_S) return;
-    this.queued = this.source(this.next.buffer, at, 0);
+    this.queued = this.source(this.next, at, 0);
   }
 
   private unschedule() {
@@ -294,11 +302,11 @@ export class DecodedMedia extends EventTarget implements DeckMedia {
     if (this.destroyed) return;
     this.advance();
     // Stopped by a seek or a pause (onended was cleared), or the track that just joined out: not the end.
-    if (p !== this.playing || this.context.currentTime - this.t0 < this.current.buffer.duration - 0.05) return;
+    if (p !== this.playing || this.context.currentTime - this.t0 < lengthOf(this.current) - 0.05) return;
     this.playing = null;
     clearInterval(this.tick);
     p.gain.disconnect();
-    this.pos = this.current.buffer.duration;
+    this.pos = lengthOf(this.current);
     this.isEnded = true;
     this.dispatch("timeupdate");
     this.dispatch("pause");
@@ -308,7 +316,7 @@ export class DecodedMedia extends EventTarget implements DeckMedia {
   private seek(t: number) {
     if (this.destroyed) return;
     this.advance();
-    const to = Math.min(Math.max(0, Number.isFinite(t) ? t : 0), this.current.buffer.duration);
+    const to = Math.min(Math.max(0, Number.isFinite(t) ? t : 0), lengthOf(this.current));
     this.dispatch("seeking");
     if (this.playing) {
       // From memory: no buffering, so it restarts at once, and the next track is scheduled again from there.

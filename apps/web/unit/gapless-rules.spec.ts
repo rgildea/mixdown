@@ -26,6 +26,11 @@ test.describe("isRawAac", () => {
     expect(isRawAac(new Uint8Array([...id3(200), ...new Array(200).fill(0), 0xff, 0xf1]))).toBe(true);
     expect(isRawAac(new Uint8Array([...id3(2, true), 0, 0, ...new Array(10).fill(0), 0xff, 0xf1]))).toBe(true);
   });
+  test("after a tag bigger than 64 KB (cover art): the whole file is read, not its start", () => {
+    const size = 100_000;
+    const tag = [0x49, 0x44, 0x33, 4, 0, 0, (size >> 21) & 0x7f, (size >> 14) & 0x7f, (size >> 7) & 0x7f, size & 0x7f];
+    expect(isRawAac(new Uint8Array([...tag, ...new Array(size).fill(0), 0xff, 0xf1]))).toBe(true);
+  });
   test("not an MP3 frame (layer III, II or I), even after a tag", () => {
     expect(isRawAac(new Uint8Array([0xff, 0xfb, 0x90, 0x64]))).toBe(false);
     expect(isRawAac(new Uint8Array([0xff, 0xf3, 0x90, 0x64]))).toBe(false);
