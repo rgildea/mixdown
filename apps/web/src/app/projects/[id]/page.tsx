@@ -244,7 +244,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     const cur = i === null ? null : currentVersion(tracks[i].versions, tracks[i].current_version_id);
     return i === null || !cur
       ? null
-      : { trackId: tracks[i].id, versionId: cur.id, title: tracks[i].title, number: trackNumber(i), href: trackHref(project.id, tracks[i].id) };
+      : { trackId: tracks[i].id, versionId: cur.id, title: tracks[i].title, number: trackNumber(i), href: trackHref(project.id, tracks[i].id), durationMs: cur.duration_ms };
   })();
   // When the URL below is signed (#432): the deck re-signs it once stale, even on a page restored by Back.
   const signedAt = new Date().getTime();
@@ -352,7 +352,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       <ProjectPlayer
         track={
           track && version && audioUrl
-            ? { trackId: track.id, versionId: version.id, audioUrl, signedAt, label: playLabel(version), next: nextTrack }
+            ? { trackId: track.id, versionId: version.id, audioUrl, signedAt, label: playLabel(version), durationMs: version.duration_ms, next: nextTrack }
             : null
         }
       >

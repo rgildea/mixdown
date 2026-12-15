@@ -82,7 +82,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
     const cur = i === null ? null : currentVersion(tracks[i].versions, tracks[i].current_version_id);
     return i === null || !cur
       ? null
-      : { trackId: tracks[i].id, versionId: cur.id, title: tracks[i].title, number: trackNumber(i), href: trackLink(i)!.href };
+      : { trackId: tracks[i].id, versionId: cur.id, title: tracks[i].title, number: trackNumber(i), href: trackLink(i)!.href, durationMs: cur.duration_ms };
   })();
 
   // Clients see every version (ADR 0003). `?v=N` opens that one (#87), else the current version the studio picked (#90).
@@ -187,7 +187,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
         <ProjectPlayer
           track={
             track && version && audioUrl !== null
-              ? { trackId: track.id, versionId: version.id, audioUrl, signedAt, label: playLabel(version), next: nextTrack }
+              ? { trackId: track.id, versionId: version.id, audioUrl, signedAt, label: playLabel(version), durationMs: version.duration_ms, next: nextTrack }
               : null
           }
         >

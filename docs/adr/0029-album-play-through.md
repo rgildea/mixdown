@@ -30,8 +30,10 @@ list) padding exactly. Decoding a whole file before the first sound would make e
    start: the decoded copies are dropped, the picked track streams on its element at once, and the hand-over repeats.
    A seek inside the playing track keeps its decoded copies: before the hand-over the element seeks as today; after
    it the deck restarts the copy at the new sample (from memory, no buffering) and schedules the next track again.
-3. **Each decoded copy is cut to the version's exact length** in samples (stored at upload for originals, ADR 0010, and
-   by the audio worker for preview copies, ADR 0026): iOS keeps an M4A's end padding (spike: 14 ms at each join).
+3. **Each decoded copy is cut to the version's stored length** (`duration_ms`, measured at upload, ADR 0010; a preview
+   copy is encoded from the same samples, ADR 0026) when it runs more than 2 ms past it: iOS keeps an M4A's end padding
+   (spike: 14 ms at each join). Within 2 ms the copy is kept whole, since WAV, FLAC and MP3 with a LAME header decode
+   exactly and a length rounded to the millisecond must never cut real audio. No sample count is stored (#658).
 4. **At most two tracks fetched and decoded** (playing and next), released as they're passed; nothing is kept on
    disk or between visits. The next track is fetched and decoded while the current one plays, normally minutes before
    the join, so a short loss of signal mid-track doesn't break the join. A fetch that starts after its signed URL has
@@ -84,3 +86,4 @@ list) padding exactly. Decoding a whole file before the first sound would make e
 | 2026-12-12 | Point 4: expired signed URLs are re-signed via the playback route; revoke/close cleanup happens on the next load only. | Claude review lows on PR #644, RG yes. |
 | 2026-12-12 | Point 4: the playback route returns the signed file's SHA-256; a re-signed download is stored under it. | Claude review low on PR #644, RG yes. |
 | 2026-12-12 | Point 4 back to two tracks fetched and decoded, nothing kept between visits; the album download moved to Alternatives (offline listening is a later opt-in story). | RG: the album download over-corrected for dropouts at the cost of data, disk and risk. |
+| 2026-12-15 | Point 3: the cut uses the stored `duration_ms`, only past a 2 ms tolerance, instead of a new sample count. | #658 build: no migration (the story's scope); the only padding left in is iOS's 14 ms on M4A, well past the tolerance, and a millisecond-rounded length can't trim exact formats. |

@@ -38,6 +38,7 @@ import {
 import { postComment } from "@/app/comment-actions";
 import { makeCurrent as saveCurrent } from "@/app/version-actions";
 import { useOpenManageVersions } from "@/components/manage-versions-context";
+import type { DeckMedia } from "@/components/decoded-media";
 
 export type Version = {
   id: string;
@@ -82,7 +83,7 @@ export type Version = {
 };
 
 /** Moves an element's playhead (outside the component: React treats what it renders from as read-only). */
-function setTime(el: HTMLMediaElement, seconds: number) {
+function setTime(el: DeckMedia, seconds: number) {
   el.currentTime = seconds;
 }
 
@@ -229,7 +230,7 @@ export function VersionReview({
   // The audible element: null only before hydration. Between picking a version and its audio loading, it's still the
   // previous version's, playing on.
   const audio = snapshot?.audio ?? null;
-  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioRef = useRef<DeckMedia | null>(null);
   // Play / Pause and the lock screen follow the audible element (#105). Only the play state: the time is read by the
   // leaves that show it, so this card doesn't re-render as the audio plays.
   const isPlaying = usePlaying(audio);
@@ -336,7 +337,7 @@ export function VersionReview({
 
   // `?t=`: move the playhead there once, as soon as the audio knows its length. It never starts playback.
   // The first element only: hydration hands it over once.
-  const startAudio = useRef<HTMLAudioElement | null>(null);
+  const startAudio = useRef<DeckMedia | null>(null);
   useEffect(() => {
     if (!audio || !startMs || startAudio.current) return;
     startAudio.current = audio;
@@ -1093,7 +1094,7 @@ function EndAtButton({
   durationMs,
   onClick,
 }: {
-  audio: HTMLAudioElement | null;
+  audio: DeckMedia | null;
   atMs: number;
   durationMs: number;
   onClick: () => void;
