@@ -26,7 +26,7 @@ headed: the north star in [README.md](../README.md#now-to-the-private-beta).
   - **Shape** (any that apply; kept after the issue closes, so the sprint review can count them). The kickoff sets
     them on each story; whoever files or builds one mid-sprint adds what it learns. `type:spike`, `ryan:adr` and
     `ryan:design` are Ryan's heavy work; every PR's spot-check is light work, counted as PRs merged. Why and how
-    they're counted: [how-we-work.md](how-we-work.md).
+    they're counted: the sprint-review skill (the history behind them: [how-we-work.md](how-we-work.md)).
     - `ryan:adr`: Ryan decided an ADR or ADR amendment for it. Added with `needs-adr`, and stays after it's removed.
     - `ryan:design`: Ryan reviewed a mockup for it, usually choosing between visual options. Added with
       `needs-design`, and stays after it's removed.
@@ -124,7 +124,7 @@ Input: the milestone (its epic plus what the review pulled in). Output: the spri
      kickoff says that choice in one line (in the epic), so Ryan re-checks it before the build, and the build PR
      says it in its first line.
 4. **Draw the cut line** with the shape labels and judgment, not points: only a few heavy items (`type:spike`,
-   `ryan:adr`, `ryan:design`) per sprint ([how-we-work.md](how-we-work.md#counting-the-work-and-where-the-sprints-cut-line-goes)).
+   `ryan:adr`, `ryan:design`) per sprint; anything past them waits or becomes a stretch.
    **Order them** (dependencies first). **Story order** has one source: the order of the sprint epic's
    **sub-issues**. The kickoff adds the sprint's stories to the epic as
    sub-issues in order; Ryan reorders them by dragging in the epic. A story pulled in mid-sprint is added as a
