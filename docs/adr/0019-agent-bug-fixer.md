@@ -68,7 +68,7 @@ defence against an injected instruction in a stranger's issue text (see Conseque
 3. **guard** (deterministic, inside **publish**): before anything is pushed, the patch is refused (→ blocked) if:
    - it touches a **protected path**: `supabase/**` (migrations, RLS, config, email templates), `.github/**`,
      `.claude/**`, `scripts/**`, `apps/web/scripts/**`, `apps/web/src/proxy.ts`, `apps/web/src/lib/r2.ts`, `apps/web/src/lib/supabase/**`,
-     any `package.json` or `package-lock.json`, `.env*`, `.npmrc`, `next.config.*`, `playwright*.config.*`,
+     any `package.json` or `package-lock.json`, `.env*`, `.npmrc`, `.gitleaks*`, `next.config.*`, `playwright*.config.*`,
      `vercel.json`, `docs/adr/**`, `README.md`, any `AGENTS.md` or `CLAUDE.md` (paths read NUL-separated with
      `git apply --numstat -z`, so quoting can't hide one);
    - a file name has characters outside `[A-Za-z0-9._/@+-]`, or it adds or changes a symlink;
@@ -162,3 +162,4 @@ ambiguous; `npm run check` or `npm run build` still fails; or a limit was hit.
 | 2026-11-24 | A failed comments fetch fails the run; Cf added back next to Default_Ignorable; link-definition stripping described as first line only. | Fifth Claude review of PR #215 (1 medium, 2 low). |
 | 2026-12-15 | Protected paths: `PROJECT.md` (deleted) replaced by `README.md`; every `AGENTS.md` and `CLAUDE.md`, not only the root ones. Rules line repointed to `AGENTS.md` and the start-story skill. | #707 added nested `AGENTS.md` and `CLAUDE.md` files in `apps/web/`, `apps/web/e2e/` and `supabase/`; #706 folded `PROJECT.md` into `README.md` (PR #717 follow-up). |
 | 2026-12-15 | Protected paths add `apps/web/scripts/**`; Consequences: the Rules job holds a secret, only for base-commit rule scripts. | Claude review of PR #720 (#708): the new Rules job holds `PRIVATE_NAMES`, and agent code must not edit the rules or run beside it. |
+| 2026-12-15 | Protected paths add `.gitleaks*` (the secret scan's config and ignore list). | Second Claude review of PR #720 (low). |

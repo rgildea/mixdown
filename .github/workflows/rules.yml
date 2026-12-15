@@ -70,7 +70,9 @@ jobs:
           PRIVATE_NAMES: ${{ secrets.PRIVATE_NAMES }}
         run: node "$RUNNER_TEMP/rules/apps/web/scripts/check-pr.mts"
 
-      # gitleaks scans only the PR's own commits; `.gitleaksignore` holds the accepted findings (#326).
+      # gitleaks scans only the PR's own commits; `.gitleaksignore` holds the accepted findings (#326). Like the rule
+      # scripts, its config and ignore list come from the base commit, so a PR can't allow its own leak: gitleaks'
+      # built-in rules (a repo `.gitleaks.toml` in the PR is ignored) and the base's `.gitleaksignore`.
       - name: Secrets (gitleaks)
         env:
           VERSION: 8.30.1
@@ -81,4 +83,8 @@ jobs:
           curl -sSLf -o gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
           echo "${SHA256}  gitleaks.tgz" | sha256sum -c -
           tar xzf gitleaks.tgz gitleaks
-          ./gitleaks git --no-banner --redact --log-opts="$(git merge-base "$BASE_SHA" "$HEAD_SHA")..${HEAD_SHA}" .
+          printf '[extend]\nuseDefault = true\n' > "$RUNNER_TEMP/gitleaks.toml"
+          git show "${BASE_SHA}:.gitleaksignore" > "$RUNNER_TEMP/.gitleaksignore"
+          ./gitleaks git --no-banner --redact --config "$RUNNER_TEMP/gitleaks.toml" \
+            --gitleaks-ignore-path "$RUNNER_TEMP/.gitleaksignore" \
+            --log-opts="$(git merge-base "$BASE_SHA" "$HEAD_SHA")..${HEAD_SHA}" .

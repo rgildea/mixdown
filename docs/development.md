@@ -407,11 +407,16 @@ The Rules job (`.github/workflows/rules.yml`) also checks the PR itself, and rer
   the lines the PR adds or in its text. The list is the `PRIVATE_NAMES` repo secret, one name per line (Settings ->
   Secrets and variables -> Actions); the job fails if it is empty. A PR from a fork gets no secrets, so it skips the
   name check and says so.
-- gitleaks over the PR's commits; accepted findings go in `.gitleaksignore` (#326).
+- gitleaks over the PR's commits, with its built-in rules and the base commit's `.gitleaksignore`; accepted findings
+  go in `.gitleaksignore` (#326), so a new one takes effect only after it merges.
 
 The job runs the rule scripts from the base commit, not the PR: a PR can't loosen the rules that judge it, and no PR
 code runs beside the secret. A PR that changes a rule is judged by the old one until it merges; `npm run check` runs
-the new rule's unit tests. The agent bug fixer can't touch `apps/web/scripts/` (ADR 0019).
+the new rule's unit tests. The agent bug fixer can't touch `apps/web/scripts/` or `.gitleaks*` (ADR 0019).
+
+When a rule is wrong (a false positive, a file `JS_ALLOWED` must list, a finding `.gitleaksignore` must accept), the
+fix can't pass the old rule. Fix the rule in its own small PR; Ryan reviews it and merges it with an admin bypass of
+the Rules check. Then the change that needed it passes.
 
 ## Troubleshooting
 - **"Docker isn't running":** start OrbStack or Docker Desktop.
