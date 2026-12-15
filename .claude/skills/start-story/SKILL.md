@@ -1,0 +1,53 @@
+---
+name: start-story
+description: Start and build one story from the project's tracker on its own branch and draft PR, after checking it is really ready. Use when asked to pick up the next story, start an issue, or build a ready item.
+---
+
+# Start a story
+
+One session, one story, one branch, one PR. The method is here; the project's names live in its repo.
+
+## 0. Read the project's specifics first
+Read the repo's agent file (AGENTS.md, CLAUDE.md or similar) and the docs it links. Find, and use exactly as written:
+- who the lead is (makes architecture calls, approves designs, merges);
+- how the next story is chosen (for example the order of a sprint epic's sub-issues, with a query to run);
+- the labels for ready, needs-design, needs-adr, later, watching, and any shape labels;
+- the branch pattern, the verify commands, where story notes go and their format.
+If something you need isn't written down, ask the lead once, then propose a one-line addition to the doc the agent file points to. The project's docs win over this skill wherever they differ.
+
+## 1. Pick the story
+- Take the story the project's order gives you; never pick one yourself. A bug, or the lead asking directly, is enough without the order.
+- If nothing is ready, say so and wait for the lead.
+- If a story above yours looks finished with its design or decision but still carries a gate label, ask the lead before taking the lower one: the label may be stale.
+- One story in flight per thread: don't start another until this one's PR merges.
+
+## 2. Check it is really ready
+Stop and tell the lead, instead of starting, when any of these fail:
+- It carries the ready label (only the lead adds it).
+- It has a What, Out of scope and a Done when list, and each box can be checked by a test or on production.
+- No open needs-adr or blocked label; its decision records are accepted and its spikes closed.
+- If it changes what a user sees: a mockup is linked and the lead approved it in writing, and no needs-design label. A design-system component on its own is not a mockup.
+- Inherited choices: if it builds on a technical choice an older decision record made, say that choice in one line at the top of the PR, so the lead can re-check it before review.
+
+## 3. Branch and draft PR
+- Create the story branch with the project's pattern, push it at once, and do all work there. Never work on a tool-generated branch. If the push is refused, stop and say why.
+- Open the PR as a draft early. Its body closes only this story's issue with a closing keyword; any other issue number gets "Refs" or "Part of", never next to a closing word (even "doesn't close #N" closes it).
+
+## 4. Build in small steps
+- List the files you will create or change before you start.
+- Then one change at a time: make it, show the diff, run it, run the project's pre-commit checks, commit.
+- A choice that would take over ~30 minutes: take the common default and say why in one line.
+- Stay inside the story. Anything else becomes a parked ("later") issue, not code.
+- A change to the data model, security rules, or another area the project reserves for the lead stops for a decision record proposal.
+- If the build has to depart from the approved mockup, stop and ask.
+- Keep the docs true in the same PR when the change alters what they describe.
+
+## 5. Verify, then say what you did not verify
+- Run the project's full local checks and build. Run only the tests you changed locally if the suite is long; let CI run the rest.
+- Try the obvious user path yourself before calling it done.
+- List every check CI can't do (a real phone, a real email client, a hosted dashboard) as the lead's to do, plainly.
+
+## 6. Write the story note
+Add the project's story note (asked, done, what the AI got wrong, what the lead decided) in the same PR. No private names or details: initials only.
+
+Then hand over to the pr-watch skill.
