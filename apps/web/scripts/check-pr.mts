@@ -1,8 +1,10 @@
 // Runs the pull request rules of `repo-rules.mts` (#708) in CI's Rules job: closing keywords in the PR's title, body
 // and commit messages, and emojis in its title and commit messages; a Changelog row for every changed ADR; and no
 // personal emails or private names in the lines the PR adds. Reads the PR from the environment the workflow sets:
-//   PR_TITLE, PR_BODY, PR_BRANCH, BASE_SHA, HEAD_SHA, and PRIVATE_NAMES (newline-separated, a repo secret).
-// Run from a checkout that has both commits. Exits 1 with one line per problem.
+//   PR_TITLE, PR_BODY, PR_BRANCH, BASE_SHA, HEAD_SHA, FORK ("true" for a PR from a fork), and PRIVATE_NAMES
+//   (newline-separated, a repo secret; GitHub gives forks no secrets, so a fork PR skips the name check and says so).
+// Run from inside a checkout that has both commits; CI runs the BASE branch's copy of this script, so a PR can't
+// change the rules that judge it (rules.yml). Exits 1 with one line per problem.
 import { execFileSync } from "node:child_process";
 import { adrChangelog, branchIssue, closingKeywords, emojiLines, privateDetails } from "./repo-rules.mts";
 
@@ -15,8 +17,10 @@ const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8",
 
 const base = env("BASE_SHA");
 const head = env("HEAD_SHA");
-const names = env("PRIVATE_NAMES").split("\n");
-if (names.every((n) => !n.trim())) throw new Error("PRIVATE_NAMES is empty: set the repo secret (docs/development.md)");
+const fork = env("FORK") === "true";
+const names = fork ? [] : env("PRIVATE_NAMES").split("\n");
+if (fork) console.log("A PR from a fork gets no repo secrets: the private-name check is skipped.");
+else if (names.every((n) => !n.trim())) throw new Error("PRIVATE_NAMES is empty: set the repo secret (docs/development.md)");
 const own = branchIssue(env("PR_BRANCH"));
 const mergeBase = git("merge-base", base, head).trim();
 
@@ -37,11 +41,16 @@ for (const [where, text] of texts) {
 
 // Files the PR changes, with the lines it adds (new-side line numbers).
 const diff = git("diff", "--no-renames", "--unified=0", "--no-color", mergeBase, head);
+// A `+++ ` line is a file header only right after its `--- ` line: an added line whose text starts with `++ ` looks
+// the same.
 let file = "";
 let line = 0;
+let prev = "";
 const added = new Map<string, { line: number; text: string }[]>();
 for (const l of diff.split("\n")) {
-  if (l.startsWith("+++ ")) file = l === "+++ /dev/null" ? "" : l.slice(6);
+  const header = l.startsWith("+++ ") && prev.startsWith("--- ");
+  prev = l;
+  if (header) file = l === "+++ /dev/null" ? "" : l.slice(6);
   else if (l.startsWith("@@")) line = Number(/\+(\d+)/.exec(l)?.[1]);
   else if (file && l.startsWith("+")) {
     const list = added.get(file) ?? [];

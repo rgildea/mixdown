@@ -123,13 +123,13 @@ export function appVocabulary(files: RepoFile[]): string[] {
     );
 }
 
-/** No service-role key in the app: all data access goes through RLS with the user's session. */
+/** No key that bypasses RLS in the app (the service-role key, or a `sb_secret_` secret key): all data access uses the user's session. */
 export function noServiceRole(files: RepoFile[]): string[] {
   return files
     .filter((f) => f.path.startsWith("apps/web/src/"))
     .flatMap((f) =>
       f.text.split("\n").flatMap((line, i) =>
-        /SERVICE_ROLE|service_role|serviceRole/.test(line)
+        /SERVICE_ROLE|service_role|serviceRole|SECRET_KEY|secretKey|sb_secret_/.test(line)
           ? [`${f.path}:${i + 1}: service role (all data access uses the user's session and RLS)`]
           : [],
       ),
@@ -283,7 +283,7 @@ const SAFE_EMAIL = /@(example\.(test|com|org|net)|[\w.-]+\.example|localhost|use
 
 /** Added lines must not hold a personal email address, or any name from the private list (the repo is public). */
 export function privateDetails(path: string, addedLines: { line: number; text: string }[], names: string[]): string[] {
-  const nameRes = names.map((n) => n.trim()).filter(Boolean).map((n) => new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i"));
+  const nameRes = names.map((n) => n.trim()).filter(Boolean).map((n) => new RegExp(`(?<![\\p{L}\\p{N}_])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}_])`, "iu"));
   return addedLines.flatMap(({ line, text }) => {
     const out: string[] = [];
     for (const m of text.matchAll(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g))

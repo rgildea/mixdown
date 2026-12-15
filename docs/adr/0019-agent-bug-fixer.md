@@ -67,7 +67,7 @@ defence against an injected instruction in a stranger's issue text (see Conseque
    (prompt rules); E2E and pgTAP are left to CI because they need the Docker stack.
 3. **guard** (deterministic, inside **publish**): before anything is pushed, the patch is refused (→ blocked) if:
    - it touches a **protected path**: `supabase/**` (migrations, RLS, config, email templates), `.github/**`,
-     `.claude/**`, `scripts/**`, `apps/web/src/proxy.ts`, `apps/web/src/lib/r2.ts`, `apps/web/src/lib/supabase/**`,
+     `.claude/**`, `scripts/**`, `apps/web/scripts/**`, `apps/web/src/proxy.ts`, `apps/web/src/lib/r2.ts`, `apps/web/src/lib/supabase/**`,
      any `package.json` or `package-lock.json`, `.env*`, `.npmrc`, `next.config.*`, `playwright*.config.*`,
      `vercel.json`, `docs/adr/**`, `README.md`, any `AGENTS.md` or `CLAUDE.md` (paths read NUL-separated with
      `git apply --numstat -z`, so quoting can't hide one);
@@ -141,6 +141,8 @@ ambiguous; `npm run check` or `npm run build` still fails; or a limit was hit.
 - Residual risk: code the model runs is on a GitHub-hosted runner (passwordless sudo), and could write Actions cache
   entries in `main`'s scope directly with the runner's token ("Cacheract"). CI holds no secrets and a read-only
   token, so the worst case is CI integrity (e.g. a faked green run); accepted for now, revisit with outside contributors.
+  The one secret a PR job holds, the Rules job's private-name list (#708), is only given to rule scripts taken from
+  the base commit, never to the PR's own code, and `apps/web/scripts/**` is a protected path.
 - Each draft PR also gets a Supabase preview branch (ADR 0018, every PR; no Vercel build until a human commit), so an open agent PR
   costs about $0.013/hour of branch compute (~$0.32/day) until it's merged or closed. Close a bad draft quickly.
 - Actions minutes are free (public repo). Runs use `CLAUDE_CODE_OAUTH_TOKEN`, so they count against the Claude plan's
@@ -159,3 +161,4 @@ ambiguous; `npm run check` or `npm run build` still fails; or a limit was hit.
 | 2026-11-24 | Strip each body on its own (no state across comments), with visible markers; all possible link definitions (no fence tracking); Perl's Default_Ignorable_Code_Point class; sanitising called best effort, and Ryan reads the raw source of any text he didn't write before `agent:go`. | Fourth Claude review of PR #215 (2 medium, 1 low): fence tracking could be fooled, and an unclosed comment hid later comments. |
 | 2026-11-24 | A failed comments fetch fails the run; Cf added back next to Default_Ignorable; link-definition stripping described as first line only. | Fifth Claude review of PR #215 (1 medium, 2 low). |
 | 2026-12-15 | Protected paths: `PROJECT.md` (deleted) replaced by `README.md`; every `AGENTS.md` and `CLAUDE.md`, not only the root ones. Rules line repointed to `AGENTS.md` and the start-story skill. | #707 added nested `AGENTS.md` and `CLAUDE.md` files in `apps/web/`, `apps/web/e2e/` and `supabase/`; #706 folded `PROJECT.md` into `README.md` (PR #717 follow-up). |
+| 2026-12-15 | Protected paths add `apps/web/scripts/**`; Consequences: the Rules job holds a secret, only for base-commit rule scripts. | Claude review of PR #720 (#708): the new Rules job holds `PRIVATE_NAMES`, and agent code must not edit the rules or run beside it. |

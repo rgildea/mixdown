@@ -1,9 +1,9 @@
-// Runs the file rules of `repo-rules.mts` over every tracked file (#708). Part of `npm run check`, and CI's Rules job
-// runs it on every PR, docs-only ones included. Exits 1 with one line per problem.
+// Runs the file rules of `repo-rules.mts` over every tracked file of the git checkout it is run from (#708). Part of
+// `npm run check`, and CI's Rules job runs the base branch's copy of it on every PR, docs-only ones included. Exits 1
+// with one line per problem.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   adrIndex,
   appVocabulary,
@@ -18,7 +18,7 @@ import {
   type RepoFile,
 } from "./repo-rules.mts";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
 const paths = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean);
 const TEXT = /\.(md|ts|tsx|mts|mjs|js|cjs|css|sql|ya?ml|json|toml|sh|txt)$|(^|\/)(AGENTS|CLAUDE)\.md$/;
 // A path git lists but the working tree no longer has (deleted, not yet staged) is skipped.

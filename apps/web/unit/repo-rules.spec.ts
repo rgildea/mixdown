@@ -56,6 +56,8 @@ test("old names fail in the app", () => {
 
 test("the service-role key fails in the app; prose about it passes", () => {
   expect(noServiceRole([{ path: "apps/web/src/a.ts", text: "process.env.SUPABASE_SERVICE_ROLE_KEY" }])).toHaveLength(1);
+  expect(noServiceRole([{ path: "apps/web/src/a.ts", text: "process.env.SUPABASE_SECRET_KEY" }])).toHaveLength(1);
+  expect(noServiceRole([{ path: "apps/web/src/a.ts", text: 'createClient(url, "sb_secret_abc")' }])).toHaveLength(1);
   expect(noServiceRole([{ path: "apps/web/src/a.ts", text: "// Never the service-role key." }])).toEqual([]);
 });
 
@@ -128,4 +130,7 @@ test("personal emails and private names fail in added lines", () => {
     "a.md:2: a name from the private list (public repo: use initials)",
   ]);
   expect(privateDetails("a.md", lines("Zedd"), ["Zed"])).toEqual([]);
+  // Names that start or end with an accent or punctuation still match as whole words.
+  expect(privateDetails("a.md", lines("mix for Renée tonight", "Ølstad sent notes", "the Panic! master"), ["Renée", "Ølstad", "Panic!"])).toHaveLength(3);
+  expect(privateDetails("a.md", lines("Renéex", "xØlstad"), ["Renée", "Ølstad"])).toEqual([]);
 });

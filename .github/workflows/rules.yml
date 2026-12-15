@@ -6,6 +6,11 @@ name: Rules
 #   - PR rules over the title, body, commits and diff (`apps/web/scripts/check-pr.mts`);
 #   - gitleaks over the PR's commits.
 # What each rule checks: `apps/web/scripts/repo-rules.mts`.
+#
+# The rule scripts run from the BASE commit, never the PR's head: a PR can't weaken the rules that judge it, and code a
+# PR adds (the agent bug fixer's included, ADR 0019) never runs beside the PRIVATE_NAMES secret. A PR that changes the
+# rules is judged by the old ones; its unit tests (`npm run check`, CI) test the new ones. Only while the base has no
+# rule scripts yet (the PR that adds them, #708) does the job use the head's copy.
 
 on:
   pull_request:
@@ -37,8 +42,20 @@ jobs:
         with:
           node-version-file: .nvmrc
 
+      - name: Rule scripts from the base commit
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/rules"
+          if git cat-file -e "${BASE_SHA}:apps/web/scripts/repo-rules.mts" 2>/dev/null; then
+            git archive "$BASE_SHA" apps/web/scripts | tar -x -C "$RUNNER_TEMP/rules"
+          else
+            echo "::notice::The base has no rule scripts yet: using this PR's own copy."
+            git archive HEAD apps/web/scripts | tar -x -C "$RUNNER_TEMP/rules"
+          fi
+
       - name: File rules
-        run: node apps/web/scripts/check-repo.mts
+        run: node "$RUNNER_TEMP/rules/apps/web/scripts/check-repo.mts"
 
       - name: PR rules
         env:
@@ -47,10 +64,11 @@ jobs:
           PR_BRANCH: ${{ github.event.pull_request.head.ref }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
           # Names that must never appear in the public repo (clients, unreleased music), one per line. A secret, so the
           # list itself stays private; how to change it: docs/development.md.
           PRIVATE_NAMES: ${{ secrets.PRIVATE_NAMES }}
-        run: node apps/web/scripts/check-pr.mts
+        run: node "$RUNNER_TEMP/rules/apps/web/scripts/check-pr.mts"
 
       # gitleaks scans only the PR's own commits; `.gitleaksignore` holds the accepted findings (#326).
       - name: Secrets (gitleaks)

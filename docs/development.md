@@ -391,7 +391,8 @@ Rules a check enforces instead of a sentence an agent must remember (#708). The 
   `apps/web/public/vendor/`, or it is listed in `JS_ALLOWED` (scripts written before the rule).
 - Python only under `docs/`.
 - The app says track and version: `song`, `songs`, `mix_version` and their spellings fail in `apps/web/src` (ADR 0024).
-- No service-role key in `apps/web/src`.
+- No key that bypasses RLS in `apps/web/src`: `SERVICE_ROLE`, `service_role`, `serviceRole`, `SECRET_KEY`,
+  `secretKey`, `sb_secret_`.
 - Voice: no "please" or "successfully" in `apps/web/src` (`docs/design-system.md`).
 - Denied packages in any `package.json`: Vercel-only services, state libraries, ORMs, component libraries.
 - The ADR index (`docs/adr/README.md`) lists every ADR, with its file's status.
@@ -404,8 +405,13 @@ The Rules job (`.github/workflows/rules.yml`) also checks the PR itself, and rer
 - An ADR whose body changes gets a new `## Changelog` row.
 - No personal email address (test domains, noreply and `mixdown.audio` are fine) and no name from the private list in
   the lines the PR adds or in its text. The list is the `PRIVATE_NAMES` repo secret, one name per line (Settings ->
-  Secrets and variables -> Actions); the job fails if it is empty.
+  Secrets and variables -> Actions); the job fails if it is empty. A PR from a fork gets no secrets, so it skips the
+  name check and says so.
 - gitleaks over the PR's commits; accepted findings go in `.gitleaksignore` (#326).
+
+The job runs the rule scripts from the base commit, not the PR: a PR can't loosen the rules that judge it, and no PR
+code runs beside the secret. A PR that changes a rule is judged by the old one until it merges; `npm run check` runs
+the new rule's unit tests. The agent bug fixer can't touch `apps/web/scripts/` (ADR 0019).
 
 ## Troubleshooting
 - **"Docker isn't running":** start OrbStack or Docker Desktop.
