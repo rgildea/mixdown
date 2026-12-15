@@ -18,17 +18,17 @@ copies.
 
 ## Summary
 
-160 rules. Counted by each row's first bucket; 15 rows split a rule across two (for example "Keep + Automate": one
+205 rules. Counted by each row's first bucket; 18 rows split a rule across two (for example "Keep + Automate": one
 line stays, a check backs it).
 
 | Bucket | Rows | Where they go |
 |---|---|---|
-| Keep | 19 | root `AGENTS.md`: commands, map, hard boundaries, stop triggers |
-| Localize | 98 | nested `AGENTS.md` files (`supabase/`, `apps/web/e2e/`, `apps/web/`) and the skills; 40 already sit where they belong (marked dup or stays) and only lose their other copies |
-| Automate | 16 (24 rows involve a check) | 18 checks for #708, 13 of them *new*; 6 counts and flags for the #709 sprint scripts |
-| Delete | 27 | duplicates, obsolete or contradicted rules, memory copies |
+| Keep | 20 | root `AGENTS.md` (commands pointer, map, hard boundaries, stop triggers); the commands themselves stay in `docs/development.md` |
+| Localize | 120 | nested `AGENTS.md` files (`supabase/`, `apps/web/e2e/`, `apps/web/`), the skills, or the one reference doc for that workflow ("stays"); 40 of the first 160 already sit where they belong and only lose their other copies |
+| Automate | 22 (31 rows involve a check) | 25 rows for #708, 18 of them proposing a check #708 didn't list (*new*); 6 for the #709 sprint scripts |
+| Delete | 43 | duplicates, obsolete or contradicted rules, stale wording, memory copies |
 
-Three findings worth RG's eye before the table:
+Five findings worth RG's eye before the table:
 
 1. **Most rules exist two to four times.** The skills already carry nearly every lifecycle rule of `AGENTS.md`'s
    "How we work" and of `docs/plan.md`'s review and kickoff steps, in other words. After the moves, each lives once.
@@ -36,9 +36,17 @@ Three findings worth RG's eye before the table:
    that #223 is never a sprint item; "live in week 1" and "fresh start" are done.
 3. **Project memory holds a third copy of many repo rules** (branches, merges, closing keywords, PR review, costs).
    Proposed: memory keeps decisions and state, and drops each rule once the repo carries it (part of #710).
+4. **Nested `AGENTS.md` files don't load on their own in Claude Code.** Claude Code reads `CLAUDE.md` files, and
+   only the root `CLAUDE.md` imports `AGENTS.md` files today. So `apps/web/AGENTS.md` loads in every session through
+   that root import, not just when an agent works in `apps/web/`. For #707's nested files to load only where they
+   apply, each needs a `CLAUDE.md` beside it containing `@AGENTS.md`, and the root import of `apps/web/AGENTS.md`
+   goes. (From the Claude Code memory docs; #707's "a fresh thread shows them" check confirms it.)
+5. **The CI reviewer's prompt has stale rules** (V3, V4): it still says "song" and lists the old presigned-PUT
+   headers. The ADR index has a stale status too (R4).
 
-Not audited (reference docs, not rule lists): `docs/development.md`, `docs/design-system.md`, `docs/database.md`,
-`docs/adr/README.md`, `.github/review-prompt.md`. Their rules stay where they are.
+The reference docs (`docs/development.md`, `docs/design-system.md`, `docs/database.md`, `docs/adr/README.md`,
+`.github/review-prompt.md`) are audited at the end. Most of what they hold is reference, not rules; only their rules
+are listed. "Stays" means the rule is already in the one doc for its workflow and doesn't move.
 
 ## Root `AGENTS.md`
 
@@ -80,7 +88,7 @@ Not audited (reference docs, not rule lists): `docs/development.md`, `docs/desig
 | C1 | TypeScript for new code, scripts included; `.js`/`.mjs` only where a tool loads it as is | Automate (*new*) | #708: check fails on a new `.js`/`.mjs`/`.cjs` file outside an allowlist | A file-list check, no judgment |
 | C2 | Scripts in `apps/web/scripts/*.mts`; `import type`; real extensions; `erasableSyntaxOnly` | Localize | `apps/web/AGENTS.md` | The tsconfig already rejects the syntax; only the location is prose |
 | C3 | A script can't import `src/`; ask RG rather than copy | Localize | `apps/web/AGENTS.md` | Scripts only |
-| C4 | Names in the app's own words (track, version; ADR 0024) | Automate (*new*) + Localize | #708: check bans `song`/`mix_version` identifiers and strings in `apps/web/src`; ux-copy keeps the wording | Old names are a grep away |
+| C4 | Names in the app's own words (track, version; ADR 0024) | Automate (*new*) + Localize | #708: check bans `song`/`mix_version` identifiers and strings in `apps/web/src`; ux-copy keeps the wording | Old names are a grep away; pgTAP already guards the database side (B2) |
 | C5 | Short doc comment on each exported function; other comments only for a non-obvious why | Localize | `apps/web/AGENTS.md` | Code-only; a lint rule needs a new dependency (RG's call) |
 | C6 | No defensive code; fail loudly; no silent fallback | Keep | root convention, without the `localhost` story | Universal |
 | C7 | Use the current API, never a deprecated one | Automate (*new*) | #708: `@typescript-eslint/no-deprecated` (already installed with `eslint-config-next`) | Lint can see `@deprecated` |
@@ -138,7 +146,7 @@ Not audited (reference docs, not rule lists): `docs/development.md`, `docs/desig
 
 | # | Rule | Bucket | Destination | Why |
 |---|---|---|---|---|
-| W1 | Next.js 16 differs; read its docs in `node_modules` | Localize | stays in `apps/web/AGENTS.md` | Already nested; `next dev` rewrites it |
+| W1 | Next.js 16 differs; read its docs in `node_modules` | Localize | stays in `apps/web/AGENTS.md`, loaded by an `apps/web/CLAUDE.md` instead of the root import (finding 4) | `next dev` rewrites it |
 | W2 | The block is re-added by `next dev`; commit it | Localize | stays | Same block |
 
 ## `docs/plan.md`
@@ -254,12 +262,90 @@ Rules found in the project's chat memory. Memory should keep decisions and state
 | M11 | If a story above yours may have stale gate labels, ask before taking a lower one | Delete | memory copy (repo has L34) | Third copy |
 | M10 | Sprint 15 retro proposals, never applied: `ryan:checks` asked with the ready message and an unticked box | Localize | pr-watch (ready step) | Pending since the review; placed here |
 
+## `docs/development.md`
+
+The person's guide, and the home of the commands (A3). Its core-loop steps repeat agent rules that live elsewhere.
+
+| # | Rule | Bucket | Destination | Why |
+|---|---|---|---|---|
+| D1 | Core loop 1: branch `s<sprint>/<issue>-<slug>` and push | Delete | (dup of A10) | Third copy |
+| D2 | Core loop 3: schema only via a migration; capture a Studio prototype with `db diff` first | Localize | `supabase/AGENTS.md` (with P10); the commands stay here | Database-only |
+| D3 | Core loop 3: `db:reset`, then `db:types` and commit | Delete | (dup of T4) | Becomes a check |
+| D4 | Core loop 3: a trigger or function gets its `database.md` row, `comment on`, test list entry | Delete | (dup of A30) | Third copy (B1 is the fourth) |
+| D5 | Core loop 3: every new table or policy gets pgTAP that fails when loosened | Delete | (dup of T3) | Two copies |
+| D6 | Core loop 4: unit tests in `apps/web/unit/`, one E2E per rule | Delete | (dup of T1, T2) | Two copies |
+| D7 | Core loop 5: the verify commands; only changed specs locally | Keep | stays here, the home of commands; root `AGENTS.md` points to it | One home for commands |
+| D8 | Core loop 5: agents never run the full E2E suite in their container | Delete | (dup of A21) | Root stop trigger |
+| D9 | Core loop 6-7: PR closes the issue; check the Vercel preview; after merge, check the Supabase check on `main` | Delete | (dup of A23, G13, G1) | Copies |
+| D10 | Hosted setup: no `*.vercel.app` redirect glob, custom SMTP stays, never `supabase config push` to production, don't move nameservers | Localize | stays (runbook RG follows) | Hosted-dashboard steps, not agent work |
+| D11 | Re-run the R2 CORS set whenever `infra/r2-cors.json` changes, before merging | Localize | stays; G7's line in `apps/web/AGENTS.md` points here | Upload-header changes only |
+| D12 | Migration repair only for the exact file; `db diff` must show nothing, else capture a migration | Localize | stays (fallback runbook) | Recovery only |
+| D13 | Only production stores `email_drain_url` / `audio_work_url`; `net` not exposed | Localize | stays (runbook) | Setup facts |
+| D14 | Renaming the required CI job means updating the ruleset | Localize | a comment at the job in `ci.yml` | Only matters to whoever edits `ci.yml` |
+| D15 | E2E: 3 workers, own users, serial specs, `signIn()` reuse | Delete | (dup of T5, T8) | `apps/web/e2e/AGENTS.md` becomes the home; this section links to it |
+| D16 | Troubleshooting: after a `config.toml` change, stop and start the stack | Delete | (dup of G11) | `supabase/AGENTS.md` becomes the home |
+| D17 | Studio bypasses RLS: never evidence of what a user sees | Delete | (dup of T11) | Two copies |
+
+## `docs/design-system.md`
+
+The home of the UI rules. The copies in `PROJECT.md` (P12), `AGENTS.md` and the skills point here instead.
+
+| # | Rule | Bucket | Destination | Why |
+|---|---|---|---|---|
+| Y1 | Semantic tokens and our components only; no raw palette shades, hex or one-off button styles | Automate | #708, the P12 lint; the prose stays here once | One home plus a check |
+| Y2 | Claude Design is the source of truth; change it first, then here and `globals.css`, in one PR | Localize | stays ("Changing the system") | Design-system changes only |
+| Y3 | Principles: audio is the largest thing; one amber primary per view; timecodes, versions and file names in mono; lines not shadows (only `shadow-popover`); dark first, light equal | Localize | stays; `shadow-*` other than `shadow-popover` joins the P12 lint | Judgment, except the shadow ban |
+| Y4 | Voice: sentence case; no exclamation marks, "successfully" or "please" | Automate (*new*) + Localize | #708: check fails on "successfully" or "please" in UI strings in `apps/web/src`; the voice stays here, and ux-copy points here instead of repeating it | The two words are greppable; tone isn't |
+| Y5 | Amber text is `accent-text`, never `primary`; `faint` only for text nobody must read; state never on colour alone; text on `primary` never white | Localize + Automate (*new*) | stays; `text-primary` joins the P12 lint | Only the class ban is mechanical |
+| Y6 | Follow the type scale; no `tracking-tight` | Automate (*new*) | `tracking-*` joins the P12 lint | Mechanical |
+| Y7 | Never remove an outline without the focus ring | Localize | stays; accessibility-review checks it | Judgment |
+| Y8 | Tooltips use `Tooltip`, never the browser's `title` | Localize | stays | A lint can't tell `Tooltip`'s own `title` prop from the attribute cheaply |
+| Y9 | Favicon: re-run `scripts/favicon.mjs`, never hand-edit the images | Localize | stays | One file area |
+| Y10 | Don't restyle a component with a conflicting `className`; add a variant or prop | Localize | stays; the `apps/web/AGENTS.md` pointer (P12) leads here | UI code only |
+| Y11 | No component library | Delete | (dup of P11) | Becomes a check |
+| Y12 | What's always visible: placement by how often it's used; one ⋯ per object, destructive last; one way per action on screen | Localize | stays; design-critique already points here | Design rule |
+| Y13 | A design-system change: both themes, contrast in both, before/after screenshots in dark and light | Localize | stays | Design-system changes only |
+| Y14 | Screen specs (player, waveform, pins, pages) | Localize | stays | Reference, not rules |
+
+## `docs/database.md`
+
+| # | Rule | Bucket | Destination | Why |
+|---|---|---|---|---|
+| B1 | Keep this page current: a trigger or function change updates the page, its `comment on` and the test lists | Delete | (dup of A30) | Fourth copy; A30's check makes it enforced |
+| B2 | Names follow ADR 0024; a pgTAP guard fails if a `song` or `mix` name comes back | Localize | stays (already automated) | Already a check |
+| B3 | Every function: `set search_path = ''`, fully qualified names; `security definer` only when needed, and then it checks the caller | Automate (*new*) + Localize | #708: `database_rules.test.sql` fails on a function in `public` or `private` without a pinned `search_path`; the rest to `supabase/AGENTS.md` | `search_path` is in the catalog; the caller check is judgment (the reviewer checks it, V2) |
+| B4 | The error codes the app relies on; "Where does this rule live?" | Localize | stays | Reference |
+
+## `docs/adr/README.md`
+
+| # | Rule | Bucket | Destination | Why |
+|---|---|---|---|---|
+| R1 | One file per expensive-to-reverse decision; Context, Decision, Consequences; status values; copy `template.md` | Localize | stays; spike-to-decision points here | ADR work only |
+| R2 | Every ADR ends with `## Changelog`; an amendment updates the body and adds a row; a full change gets a new ADR that supersedes | Automate | (with A5) | One home here, plus the check |
+| R3 | A draft opens with its value and its cost (with the #529 story) | Delete | (dup of S4); the #529 story to `docs/how-we-work.md` (#706) | Two copies plus backstory |
+| R4 | The index table lists each ADR's status | Automate (*new*) | #708: check fails when an ADR file's `Status:` line and its index row disagree, or a file has no row | Stale today: 0017 is Accepted in its file but Proposed in the index; 0020 says Proposed in both, though RG accepted it in PR #225 |
+
+## `.github/review-prompt.md` (the CI reviewer's instructions)
+
+The reviewer is the check for rules a script can't see (authorization, RLS, vacuous tests). It should check those
+and point at the rule files, not hold its own copies of rules that checks now enforce.
+
+| # | Rule | Bucket | Destination | Why |
+|---|---|---|---|---|
+| V1 | The project rules are `AGENTS.md`, `PROJECT.md`, `apps/web/AGENTS.md` | Localize | stays, updated by #706/#707: root `AGENTS.md` plus the nested `AGENTS.md` of each folder the diff touches | `PROJECT.md` goes; the nested files only load if named |
+| V2 | Risks: actions and routes authorize themselves; RLS right on its own; `security definer` hygiene; UI not a boundary; vacuous tests; Next 16 drift; public-repo hygiene | Localize | stays (the reviewer's checklist) | The one place judgment rules get checked on every PR |
+| V3 | "song ownership", "key scoped to that song or version" | Delete | fix the words (ADR 0024) in #706; C4's check could cover `.github/` too | Stale vocabulary |
+| V4 | Presigned PUTs sign `content-type` and `content-length` | Delete | replace with a pointer to G7 (`content-type`, the SHA-256, `if-none-match` on a re-sign) | Stale: contradicts `AGENTS.md` |
+| V5 | "AGENTS.md process rules": migrations only, `db:types`, ADR changelog, no service-role key, no Vercel-only services | Delete | once T4, A5, P6, P9 land as checks (#708); keep "schema only via migrations" | The reviewer re-checking what a check enforces is noise |
+| V6 | Severity scale; report mediums, lows only if few, no style or lint findings; confidence; honesty | Localize | stays; #710 adds "does the PR meet its issue's Done when" | Already the "no line-by-line style review" RG wants |
+
 ## What happens after approval
 
-1. #706 one source of truth: P1, P2, P5, P13, L1-L9, L18, L24, L23 (road row), N3, H5, H10, and backstory out of every
-   instruction file.
+1. #706 one source of truth: P1, P2, P5, P13, L1-L9, L18, L24, L23 (road row), N3, H5, H10, D1-D17's duplicates, B1,
+   R3, V1, V3, V4, and backstory out of every instruction file.
 2. #707 contract and nested files: every Keep row, every Localize row to a nested `AGENTS.md`, start-story or
-   pr-watch.
-3. #708 checks: every Automate row marked for #708; each prose rule goes only when its check lands.
+   pr-watch, a `CLAUDE.md` beside each nested `AGENTS.md` (finding 4), and D14's `ci.yml` comment.
+3. #708 checks: every Automate row marked for #708 (Y4-Y6, B3, R4 included); each prose rule goes only when its check
+   lands, then V5.
 4. #709 sprint scripts: L11, L17, L20, L27, L33, H15, and the sprint-skill Localize rows.
-5. #710 lighter loops: A13, A26, A32, L21, H9, H14, N1, S7, M1-M11.
+5. #710 lighter loops: A13, A26, A32, L21, H9, H14, N1, S7, V6, M1-M11.
