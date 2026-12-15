@@ -18,7 +18,7 @@ copies.
 
 ## Summary
 
-159 rules. Counted by each row's first bucket; 15 rows split a rule across two (for example "Keep + Automate": one
+160 rules. Counted by each row's first bucket; 15 rows split a rule across two (for example "Keep + Automate": one
 line stays, a check backs it).
 
 | Bucket | Rows | Where they go |
@@ -26,7 +26,7 @@ line stays, a check backs it).
 | Keep | 19 | root `AGENTS.md`: commands, map, hard boundaries, stop triggers |
 | Localize | 98 | nested `AGENTS.md` files (`supabase/`, `apps/web/e2e/`, `apps/web/`) and the skills; 40 already sit where they belong (marked dup or stays) and only lose their other copies |
 | Automate | 16 (24 rows involve a check) | 18 checks for #708, 13 of them *new*; 6 counts and flags for the #709 sprint scripts |
-| Delete | 26 | duplicates, obsolete or contradicted rules, memory copies |
+| Delete | 27 | duplicates, obsolete or contradicted rules, memory copies |
 
 Three findings worth RG's eye before the table:
 
@@ -246,11 +246,12 @@ Rules found in the project's chat memory. Memory should keep decisions and state
 | M2 | Agents watch PRs, fix high/medium, report lows; long runs on GitHub; one thread = one story in flight | Delete | memory copies (repo has A26, A21, start-story) | Third copies |
 | M3 | State every recurring cost before recommending a paid option | Delete | memory copy (repo has H13) | Third copy |
 | M4 | UI stories need mockups RG reviewed before `ready` | Delete | memory copy (repo has A13, changing in #710) | Would contradict #710 once it lands |
-| M5 | Competitor wording: naming is fine, never copy their copy or screenshots into the repo | Localize | ux-copy skill (and the Sprint 15 retro's "competitor studies stay out of GitHub") | Repo has no copy today |
+| M5 | Competitor wording: naming is fine, never copy their copy or screenshots into the repo; competitor studies stay out of GitHub | Localize | ux-copy skill (and the Sprint 15 retro's "competitor studies stay out of GitHub") | Repo has no copy today |
 | M6 | No "preview copy" in engineer-facing text | Localize | ux-copy skill | Copy rule, repo has no copy today |
-| M7 | Page layout: simple forms become dialogs; dense pages use the 960 column; never a narrow column in the 1280 shell | Localize | `docs/design-system.md`, pointed to from design-critique | Design rule, repo has no copy today |
+| M7 | Page layout: simple forms become dialogs; dense pages use the 960 column; never a narrow column in the 1280 shell; a table's title column grows to take the space it needs | Localize | `docs/design-system.md`, pointed to from design-critique | Design rule, repo has no copy today |
 | M8 | Loudness labels name the measure (LUFS-I, sample peak dBFS, no dBTP) | Localize | ux-copy skill | Copy rule, repo has no copy today |
 | M9 | Only materially different options; push back with costs first | Delete | memory copy (repo has H7 and spike-to-decision) | Third copy |
+| M11 | If a story above yours may have stale gate labels, ask before taking a lower one | Delete | memory copy (repo has L34) | Third copy |
 | M10 | Sprint 15 retro proposals, never applied: `ryan:checks` asked with the ready message and an unticked box | Localize | pr-watch (ready step) | Pending since the review; placed here |
 
 ## What happens after approval
@@ -261,4 +262,4 @@ Rules found in the project's chat memory. Memory should keep decisions and state
    pr-watch.
 3. #708 checks: every Automate row marked for #708; each prose rule goes only when its check lands.
 4. #709 sprint scripts: L11, L17, L20, L27, L33, H15, and the sprint-skill Localize rows.
-5. #710 lighter loops: A13, A26, A32, L21, H9, H14, N1, S7, M1-M10.
+5. #710 lighter loops: A13, A26, A32, L21, H9, H14, N1, S7, M1-M11.
