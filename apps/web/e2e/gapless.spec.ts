@@ -98,7 +98,14 @@ test("an album joins on the sample: the first track hands over to its decoded co
   const trackB = await addTrack(page, path, `Segue B ${stamp}`, tone(RATE * 4, 3));
 
   await page.goto(`${path}?track=${trackA}`);
+  // B's page is rendered ahead while A plays (#684): a full RSC request, not a navigation (that comes at the join) and
+  // not a link's partial prefetch (which carries next-router-prefetch).
+  const ahead = page.waitForRequest(
+    (r) => r.url().includes(`track=${trackB}`) && r.headers()["rsc"] === "1" && r.headers()["next-router-prefetch"] === undefined,
+    { timeout: 10_000 },
+  );
   await page.getByTestId("play-pause").click();
+  await ahead;
   // The hand-over: the deck now plays A's decoded copy, and the element has stopped.
   await expect.poll(() => decoded(page), { timeout: 10_000 }).toBe(true);
   await expect.poll(() => page.locator("audio").evaluate((a: HTMLAudioElement) => a.paused)).toBe(true);

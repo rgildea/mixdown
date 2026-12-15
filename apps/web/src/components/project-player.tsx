@@ -49,6 +49,11 @@ type Player = {
 
 const PlayerContext = createContext<Player | null>(null);
 
+/** How long before the end of a track its next track's page is rendered ahead (#684): far more than a slow render. */
+const PREFETCH_LEAD_S = 30;
+// "full" isn't in the documented options of router.prefetch, but it's what <Link prefetch={true}> does for a dynamic page.
+const FULL_PREFETCH = { kind: "full" } as unknown as NonNullable<Parameters<ReturnType<typeof useRouter>["prefetch"]>[1]>;
+
 /** The project page's player (#432): its deck, loudness matching and play-on. Only inside `ProjectPlayer`. */
 export function useProjectPlayer(): Player {
   const p = useContext(PlayerContext);
@@ -180,6 +185,7 @@ export function ProjectPlayer({ track, children }: { track: PlayerTrack | null; 
     };
   }, [deck, nextId, audible]);
 
+  const prefetched = useRef<string | null>(null);
   const [held, setHeld] = useState<NextTrack | null>(null);
   const goOn = useCallback(
     (next: NextTrack) => {
@@ -215,12 +221,24 @@ export function ProjectPlayer({ track, children }: { track: PlayerTrack | null; 
       const { trackId: joined } = (e as CustomEvent<JoinedDetail>).detail;
       if (t?.next?.trackId === joined) router.replace(t.next.href, { scroll: false });
     };
+    // Near the end, the next track's page is rendered ahead (#684), so the details change with the audio at the join or
+    // play-on, not a server round trip later. A plain prefetch of a dynamic page fetches no data; "full" does, and it
+    // keeps for 5 minutes (staleTimes.static), so it's made late, not when the next track is decoded.
+    const onTime = () => {
+      const t = trackRef.current;
+      if (!t?.next || prefetched.current === t.next.href || t.trackId !== deck.playingTrack) return;
+      if (audio.duration - audio.currentTime > PREFETCH_LEAD_S) return;
+      prefetched.current = t.next.href;
+      router.prefetch(t.next.href, FULL_PREFETCH);
+    };
     audio.addEventListener(JOINED, onJoined);
+    audio.addEventListener("timeupdate", onTime);
     audio.addEventListener("ended", onEnded);
     audio.addEventListener("seeking", onMove);
     audio.addEventListener("play", onMove);
     return () => {
       audio.removeEventListener(JOINED, onJoined);
+      audio.removeEventListener("timeupdate", onTime);
       audio.removeEventListener("ended", onEnded);
       audio.removeEventListener("seeking", onMove);
       audio.removeEventListener("play", onMove);
