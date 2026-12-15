@@ -126,8 +126,7 @@ Not a new story: S11 is #266 (replies, already filed). Dropped: C5. Closed by th
 
 ## Not covered
 
-- **Mixup and Soneam, dense but clear** (the issue's References). Not studied in this pass: their logged-in screens
-  need RG's screenshots (kept out of the repo), which he is sending (said 2026-12-15). With them, S7, S12 and C5 are where the comparison would help most.
+- **Reference apps** (the issue's References): not studied in this review.
 - **Emails**: none were rendered. The local walk queued them but the worker didn't send inside the session, so the
   six emails still need a look in a real mail client (already on RG's list from #677).
 - **Loading and error states**, the upload progress beyond its first second, unsubscribe with a real token, and
