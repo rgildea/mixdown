@@ -82,7 +82,8 @@ There are no other studio or client pages: the old `/songs/*` and `/listen/*` ad
 - **Play:** the page signs GETs at render; `playback-deck` opens the version picked; another track (Previous, Next, a
   row, play-on) goes on the same `<audio>` from 0:00, the page following it in place (`?track=`, #432), or, once decoded,
   joins on the sample from Web Audio (#658); the next
-  track's URL is signed ahead so play-on needs no round trip; after an hour the player asks
+  track's URL is signed ahead so play-on needs no round trip, and 30 s before the end its page is rendered ahead (a
+  full `router.prefetch`, #684) so the details change with the audio; after an hour the player asks
   `/api/versions/:id/playback` for a fresh URL. Which file is the database's call (`version_audio()`, #427): the
   original, or for a client on a Preview project the 192 kbit/s preview (409 while it isn't made, never the original). Loudness matching uses the numbers stored at upload (ADR 0010, #310).
 - **Download (#92):** the player's Download asks `/api/versions/:id/download`, which reads the version through RLS, refuses
