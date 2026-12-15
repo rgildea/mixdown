@@ -51,6 +51,8 @@ const PlayerContext = createContext<Player | null>(null);
 
 /** How long before the end of a track its next track's page is rendered ahead (#684): far more than a slow render. */
 const PREFETCH_LEAD_S = 30;
+/** A full prefetch keeps 5 minutes (staleTimes.static): after a replay, seek back or long pause it's made again. */
+const PREFETCH_KEEP_MS = 4 * 60_000;
 // "full" isn't in the documented options of router.prefetch, but it's what <Link prefetch={true}> does for a dynamic page.
 const FULL_PREFETCH = { kind: "full" } as unknown as NonNullable<Parameters<ReturnType<typeof useRouter>["prefetch"]>[1]>;
 
@@ -185,7 +187,7 @@ export function ProjectPlayer({ track, children }: { track: PlayerTrack | null; 
     };
   }, [deck, nextId, audible]);
 
-  const prefetched = useRef<string | null>(null);
+  const prefetched = useRef<{ href: string; at: number } | null>(null);
   const [held, setHeld] = useState<NextTrack | null>(null);
   const goOn = useCallback(
     (next: NextTrack) => {
@@ -223,12 +225,15 @@ export function ProjectPlayer({ track, children }: { track: PlayerTrack | null; 
     };
     // Near the end, the next track's page is rendered ahead (#684), so the details change with the audio at the join or
     // play-on, not a server round trip later. A plain prefetch of a dynamic page fetches no data; "full" does, and it
-    // keeps for 5 minutes (staleTimes.static), so it's made late, not when the next track is decoded.
+    // keeps for 5 minutes (staleTimes.static), so it's made late, not when the next track is decoded, and again if older.
     const onTime = () => {
       const t = trackRef.current;
-      if (!t?.next || prefetched.current === t.next.href || t.trackId !== deck.playingTrack) return;
-      if (audio.duration - audio.currentTime > PREFETCH_LEAD_S) return;
-      prefetched.current = t.next.href;
+      if (!t?.next || t.trackId !== deck.playingTrack) return;
+      // Unknown while a new source loads (a row, Previous, Next): that's no end, it's the start.
+      if (!Number.isFinite(audio.duration) || audio.duration - audio.currentTime > PREFETCH_LEAD_S) return;
+      const had = prefetched.current;
+      if (had?.href === t.next.href && Date.now() - had.at < PREFETCH_KEEP_MS) return;
+      prefetched.current = { href: t.next.href, at: Date.now() };
       router.prefetch(t.next.href, FULL_PREFETCH);
     };
     audio.addEventListener(JOINED, onJoined);

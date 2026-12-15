@@ -98,14 +98,16 @@ test("an album joins on the sample: the first track hands over to its decoded co
   const trackB = await addTrack(page, path, `Segue B ${stamp}`, tone(RATE * 4, 3));
 
   await page.goto(`${path}?track=${trackA}`);
-  // B's page is rendered ahead while A plays (#684): a full RSC request, not a navigation (that comes at the join) and
-  // not a link's partial prefetch (which carries next-router-prefetch).
-  const ahead = page.waitForRequest(
-    (r) => r.url().includes(`track=${trackB}`) && r.headers()["rsc"] === "1" && r.headers()["next-router-prefetch"] === undefined,
-    { timeout: 10_000 },
-  );
+  // B's page is rendered ahead while A plays (#684): a full RSC request (a link's partial prefetch carries
+  // next-router-prefetch) within 3 s of Play, long before A's 4 s run out and the join's own navigation could be one.
+  // Next prefetches only in a production build (E2E_SERVER=start, as in CI).
+  let fullRenders = 0;
+  page.on("request", (r) => {
+    const h = r.headers();
+    if (r.url().includes(`track=${trackB}`) && h["rsc"] === "1" && h["next-router-prefetch"] === undefined) fullRenders++;
+  });
   await page.getByTestId("play-pause").click();
-  await ahead;
+  if (process.env.E2E_SERVER === "start") await expect.poll(() => fullRenders, { timeout: 3_000 }).toBeGreaterThan(0);
   // The hand-over: the deck now plays A's decoded copy, and the element has stopped.
   await expect.poll(() => decoded(page), { timeout: 10_000 }).toBe(true);
   await expect.poll(() => page.locator("audio").evaluate((a: HTMLAudioElement) => a.paused)).toBe(true);
