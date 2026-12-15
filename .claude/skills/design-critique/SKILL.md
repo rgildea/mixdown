@@ -13,7 +13,7 @@ Critique: $ARGUMENTS
 
 Open the page in the browser on the local stack (`docs/development.md`), or read the mockup. Look at
 the whole page, not one part, in dark and light, and on a phone width. Judge it against `docs/design-system.md` and
-`PROJECT.md` (Conventions). If the stage or the user (studio or client) isn't clear, ask.
+`AGENTS.md` (Conventions). If the stage or the user (studio or client) isn't clear, ask.
 
 ## Framework
 
@@ -23,7 +23,7 @@ the whole page, not one part, in dark and light, and on a phone width. Judge it 
    `primary` action per view.
 4. **Consistency:** semantic tokens only (no raw shades or hex), our own components from `src/components/ui/`,
    lines not shadows, timecodes, links and file names in mono, the words track and version (ADR 0024). Does the page
-   repeat what it already shows elsewhere (#601, #603)?
+   repeat what it already shows elsewhere?
 5. **Layout:** the page sizes and two-pane split (*Shape, space and size*), and where each control goes by how often
    it's used (*What's always visible*), both in `docs/design-system.md`.
 6. **Accessibility:** contrast, touch targets, readability. For a full audit, use `/accessibility-review`.
@@ -33,7 +33,8 @@ the whole page, not one part, in dark and light, and on a phone width. Judge it 
 - Specific: "The Share button competes with Upload" rather than "the layout is busy".
 - Say why: tie it to the design system, the user's task or a past miss.
 - Give each finding a one-line recommendation. Mockups are a later step, only for the findings Ryan picks; then
-  show only variants that differ materially (`docs/how-we-work.md`, habit 3).
+  show only variants that differ materially, side by side on the same screen, naming what differs and
+  recommending one.
 - Say what works.
 
 ## Output

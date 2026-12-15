@@ -31,8 +31,8 @@ that breaks its own spec.
 - **2.4.3** Logical focus order
 - **2.4.7** Visible focus indicator
 - **2.4.11** Focus not hidden behind sticky headers or the player
-- **2.5.7** Anything done by dragging also works with single taps or clicks: reordering tracks (#261), picking a
-  stretch of the waveform for a range comment (#139)
+- **2.5.7** Anything done by dragging also works with single taps or clicks: reordering tracks, picking a
+  stretch of the waveform for a range comment
 - **2.5.8** Touch target >= 24x24 CSS px (44x44 is AAA, 2.5.5; the `lg` button is 44 px tall)
 
 ### Understandable

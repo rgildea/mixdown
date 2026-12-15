@@ -12,7 +12,7 @@ Propose the whole kickoff to the lead as one write-up with recommendations, and 
 0. **One goal**, in one sentence. Write it in the epic and wherever every agent session reads the current goal.
 1. **Decision records.** Every needs-adr issue the sprint depends on gets a record drafted and decided by the lead, or its stories wait. Re-read the accepted records the sprint touches; if the work changes one, amend it now (body plus changelog row).
 2. **Stories.** One issue per story, one PR the lead can review in one sitting; split anything bigger. A spike comes first wherever a question is open. Set the shape labels.
-   - **Design gate.** List every issue in the milestone that changes what a user sees, including pulled-in ones. If there are any, the sprint starts with one mockup pass for all of them, and the goal doesn't promise that nothing visible changes. A mockup shows the change on the real screen, in context.
+   - **Design gate.** List every issue in the milestone that changes what a user sees, including pulled-in ones. If there are any, the sprint starts with one mockup pass for all of them, and the goal doesn't promise that nothing visible changes. A mockup shows the change on the real screen, in context: the whole page, not the new part alone, in dark and light, at the lead's real width. Variants go side by side on the same screen, name what differs, and recommend one; only materially different options.
 3. **Definition of Ready.** The lead marks each story ready only when:
    - What, Out of scope and Done when are filled in, and every box can be checked by a test or on production;
    - its decision records are accepted, its spikes closed, no gate labels left;

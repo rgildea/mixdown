@@ -290,7 +290,7 @@ Don't restyle a component by passing a conflicting utility in `className` (e.g. 
 `cx()` joins classes without merging them, so Tailwind's CSS order decides which wins. Add a variant or
 prop instead; `className` is for layout (`w-fit`, margins).
 
-Components are plain Tailwind and React, with no component library (PROJECT.md).
+Components are plain Tailwind and React, with no component library (`AGENTS.md`, Conventions).
 
 ## What's always visible (#398)
 

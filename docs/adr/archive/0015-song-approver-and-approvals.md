@@ -1,6 +1,6 @@
 # 0015. One approver per song, through a personal approver link; approvals are a log plus one pointer
 
-- Status: Superseded by [0020](0020-review-link-approvals.md) (2026-11-25; never built). Was: Accepted, amended 2026-11-23
+- Status: Superseded by [0020](../0020-review-link-approvals.md) (2026-11-25; never built). Was: Accepted, amended 2026-11-23
 - Date: 2026-11-22
 - Decided by: Ryan (2026-11-22, in the #95 spike thread; amended 2026-11-23 in the #85 roles thread)
 

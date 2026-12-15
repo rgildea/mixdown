@@ -5,11 +5,11 @@ description: Close a sprint - what shipped and how it was counted, what was cut,
 
 # Sprint review
 
-The review closes a sprint and decides what goes into the next milestone. It does not set the next sprint's goal: the kickoff does. Read the project's specifics (milestones, labels, triage filters, throughput log, notes location) from its agent file and the docs it links. The project's docs win where they differ.
+The review closes a sprint and decides what goes into the next milestone. It does not set the next sprint's goal: the kickoff does. Read the project's specifics (milestones, labels, triage filters, how work is counted, notes location) from its agent file and the docs it links. The project's docs win where they differ.
 
 Propose the whole review to the lead as one write-up with recommendations, and change nothing in the tracker until they agree.
 
-1. **What shipped.** Link what closed in the milestone. Count it by type and by shape: heavy work for the lead (spikes, decision records, design reviews), checks only the lead could do, and PRs merged as the light-work count. Add the row to the project's throughput log and note any trend or outlier against earlier rows. No points, no hour estimates.
+1. **What shipped.** Link what closed in the milestone. Count it by type and by shape: heavy work for the lead (spikes, decision records, design reviews), checks only the lead could do, and PRs merged as the light-work count. Write the count in the sprint summary and note any trend or outlier against earlier sprints. No points, no hour estimates.
 2. **What was cut or parked.** List it, with where it went.
 3. **What slowed it down.** One line per miss that lowered throughput, and for each, the one rule that would have caught it, added to the right doc. No rule "just in case"; every rule names the miss that taught it.
 4. **Triage.** Work the project's "needs" filters until each is empty (type first, so an untyped bug gets a severity), then the oldest-touched backlog:

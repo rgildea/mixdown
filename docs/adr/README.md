@@ -2,7 +2,8 @@
 
 One short file per decision that would be expensive to reverse or that a reviewer
 would ask "why?" about. Format: Context → Decision → Consequences. Status is
-`Proposed`, `Accepted`, or `Superseded by NNNN`. Copy `template.md` to add one.
+`Proposed`, `Accepted`, or `Superseded by NNNN`. Copy `template.md` to add one. A superseded ADR moves to
+[`archive/`](archive/): kept for the history, no longer binding.
 
 **Every ADR ends with a `## Changelog`.** When a decision is amended, update the ADR body to the
 current truth **and** add a changelog row: date, what changed, why (the trigger: a review finding,
@@ -10,10 +11,6 @@ a production surprise, new information), and the PR/commit. Never rewrite histor
 without a row. The point is to look back later and see how solid each decision was: what held,
 what changed, and what we learned. A decision that changes completely gets a new ADR that
 supersedes the old one, which keeps its changelog.
-
-**A draft opens with the value and the cost.** Before any of the how, say what the decision buys today and what it
-costs the guarantees we already have (and every recurring cost). #529 drafted multipart uploads in full before
-asking "for what value?"; the answer was none yet, and it would have weakened the storage-checked SHA-256.
 
 | # | Decision | Status |
 |---|---|---|
@@ -31,7 +28,7 @@ asking "for what value?"; the answer was none yet, and it would have weakened th
 | [0012](0012-roles-and-permissions.md) | Studio roles (owner/admin/member) for members; per-song grants for listeners (approve via ADR 0020) | Accepted (amended 2026-11-25) |
 | [0013](0013-comment-edit-delete-resolve.md) | Comment edit, delete and resolve through security-definer functions; no direct update/delete grants | Accepted (amended 2026-12-09: range comments, #607) |
 | [0014](0014-notification-email.md) | Notification email: Postgres outbox filled by triggers, sent over SMTP by the Next.js server | Accepted (amended 2026-12-07: files-ready email) |
-| [0015](0015-song-approver-and-approvals.md) | One approver per song via a personal approver link (no login); approvals log + approved pointer | Superseded by 0020 |
+| [0015](archive/0015-song-approver-and-approvals.md) | One approver per song via a personal approver link (no login); approvals log + approved pointer | Superseded by 0020 |
 | [0016](0016-archive-and-delete-songs.md) | Projects and tracks: hard delete (database first, then R2), project archive, rename, version names, reorder by definer function | Accepted (amended 2026-11-28) |
 | [0017](0017-projects.md) | Every song in one project (single = one track); links and listener grants per project, checked live | Proposed |
 | [0018](0018-preview-databases-supabase-branching.md) | A preview database for every PR with Supabase Branching; `mixdown-dev` is production at mixdown.audio | Accepted |
