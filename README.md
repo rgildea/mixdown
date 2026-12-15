@@ -108,7 +108,7 @@ Supabase preview branch, so its migrations are tested before merge ([#11](../../
 | `docs/spikes/` | Spike write-ups behind ADRs and stories |
 | `docs/research/` | Competitor research and tool evaluations |
 | `docs/lessons-from-earlier-attempts.md` | What the earlier prototypes taught |
-| `AGENTS.md`, `CLAUDE.md` | Rules for AI coding tools (tool-neutral); Claude Code entry point |
+| `AGENTS.md`, `CLAUDE.md` | Rules for AI coding tools (tool-neutral); Claude Code entry point. `apps/web/`, `apps/web/e2e/` and `supabase/` have their own |
 | `notes/` | Log of how I worked with AI tools: a note per story, a summary per sprint |
 
 ## License

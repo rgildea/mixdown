@@ -69,7 +69,7 @@ defence against an injected instruction in a stranger's issue text (see Conseque
    - it touches a **protected path**: `supabase/**` (migrations, RLS, config, email templates), `.github/**`,
      `.claude/**`, `scripts/**`, `apps/web/src/proxy.ts`, `apps/web/src/lib/r2.ts`, `apps/web/src/lib/supabase/**`,
      any `package.json` or `package-lock.json`, `.env*`, `.npmrc`, `next.config.*`, `playwright*.config.*`,
-     `vercel.json`, `docs/adr/**`, `AGENTS.md`, `CLAUDE.md`, `PROJECT.md` (paths read NUL-separated with
+     `vercel.json`, `docs/adr/**`, `README.md`, any `AGENTS.md` or `CLAUDE.md` (paths read NUL-separated with
      `git apply --numstat -z`, so quoting can't hide one);
    - a file name has characters outside `[A-Za-z0-9._/@+-]`, or it adds or changes a symlink;
    - it changes more than **15 files or 400 lines**;
@@ -158,3 +158,4 @@ ambiguous; `npm run check` or `npm run build` still fails; or a limit was hit.
 | 2026-11-24 | Strip also variation selectors and blank letters; link definitions only outside code fences; link URLs and alt text named as a residual risk; the Vercel skip never applies to production. | Third Claude review of PR #215 (2 medium, 1 low). |
 | 2026-11-24 | Strip each body on its own (no state across comments), with visible markers; all possible link definitions (no fence tracking); Perl's Default_Ignorable_Code_Point class; sanitising called best effort, and Ryan reads the raw source of any text he didn't write before `agent:go`. | Fourth Claude review of PR #215 (2 medium, 1 low): fence tracking could be fooled, and an unclosed comment hid later comments. |
 | 2026-11-24 | A failed comments fetch fails the run; Cf added back next to Default_Ignorable; link-definition stripping described as first line only. | Fifth Claude review of PR #215 (1 medium, 2 low). |
+| 2026-12-15 | Protected paths: `PROJECT.md` (deleted) replaced by `README.md`; every `AGENTS.md` and `CLAUDE.md`, not only the root ones. | #707 added nested `AGENTS.md` and `CLAUDE.md` files in `apps/web/`, `apps/web/e2e/` and `supabase/`; #706 folded `PROJECT.md` into `README.md` (PR #717 follow-up). |

@@ -13,7 +13,7 @@ Critique: $ARGUMENTS
 
 Open the page in the browser on the local stack (`docs/development.md`), or read the mockup. Look at
 the whole page, not one part, in dark and light, and on a phone width. Judge it against `docs/design-system.md` and
-`AGENTS.md` (Conventions). If the stage or the user (studio or client) isn't clear, ask.
+`apps/web/AGENTS.md` (UI). If the stage or the user (studio or client) isn't clear, ask.
 
 ## Framework
 

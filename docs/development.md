@@ -375,9 +375,8 @@ so they fail fast.
   first visit, which made E2E about twice as slow). Locally it's still `next dev`; `E2E_SERVER=start` after
   `npm run build` runs it the CI way (the workflow sets it on the E2E step; `CI` alone doesn't switch). The env file is copied before the build, since `NEXT_PUBLIC_*` is inlined then.
 - E2E runs with 3 workers, each signed in as its own users, then the `serial` Playwright project
-  (`*.serial.spec.ts`) alone; how to write tests for that is in `AGENTS.md` (Tests). Supabase Realtime isn't started
+  (`*.serial.spec.ts`) alone; how to write tests for that is in `apps/web/e2e/AGENTS.md`. Supabase Realtime isn't started
   (the app doesn't use it).
-- "Checks, build, pgTAP and E2E" is a required check on `main` (ruleset); renaming the job means updating the ruleset.
 
 ## Troubleshooting
 - **"Docker isn't running":** start OrbStack or Docker Desktop.
