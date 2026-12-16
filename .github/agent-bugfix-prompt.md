@@ -28,7 +28,7 @@ return the structured result. A later job checks your diff and opens a draft PR,
   lockfile change; `.npmrc`, `next.config.*`, `playwright*.config.*` or `vercel.json`; an env var; a symlink or a
   file name with spaces or non-ASCII characters; `docs/adr/`, `README.md`, any `AGENTS.md` or `CLAUDE.md` (these are
   architecture calls for Ryan: say what change you would propose);
-- the fix adds a new page or shifts a layout (that needs an approved mockup);
+- the fix changes what a user sees beyond restoring the intended behaviour (that needs an approved mockup);
 - it would touch more than ~15 files or ~400 lines;
 - `npm run check` or `npm run build` still fails after a reasonable attempt.
 On `blocked`, leave the working tree as it is; nothing is pushed.
