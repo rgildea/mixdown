@@ -823,3 +823,4 @@ export const Constants = {
           }
         }
 } as const
+// DEMO (#719, reverted next commit): a hand edit the generator wouldn't make.

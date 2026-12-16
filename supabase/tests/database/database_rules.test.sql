@@ -10,6 +10,9 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(12);
 
+-- DEMO (#719, reverted next commit): a function without a pinned search_path.
+create function private.zz_demo() returns int language sql as 'select 1';
+
 -- Our functions: public and private, not owned by an extension.
 create temp table our_functions as
   select p.oid, n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as sig
