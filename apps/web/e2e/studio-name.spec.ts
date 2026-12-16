@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { clientPage, openShare, closeShare, createLinkIn } from "./share";
 import { adminCreateTrack, adminSql, decodeSession, publicAuth } from "./tamper";
-import { DEV2 } from "./users";
+import { DEV, DEV2 } from "./users";
 
 // The studio name clients see (#80, mockup A): the owner sets it on Profile; clients see "From <studio>" above the
 // project title, in the browser tab, and on the link's landing page. No name, no line.
@@ -47,6 +47,23 @@ test("the owner names the studio, and clients see it on the link and the review 
     await expect(client.getByRole("heading", { name: title })).toBeVisible();
     await expect(client.getByText(`From ${studio}`)).toBeVisible();
     await expect(client).toHaveTitle(`${title} · ${studio}`);
+    // The approval record names itself first (#686).
+    await client.goto(`/review/${track.project_id}/record`);
+    await expect(client).toHaveTitle(`Approval record · ${title} · ${studio}`);
+    await client.goto(`/review/${track.project_id}`);
+
+    // An engineer of another studio who is also this project's client: its studio pages are a plain 404, with no
+    // project name in the tab (#686), though they can read the project through the link.
+    const guestCtx = await browser.newContext();
+    const guest = await guestCtx.newPage();
+    await signIn(guest, DEV);
+    await guest.goto(sharePath);
+    await guest.getByRole("button", { name: "Listen" }).click();
+    await expect(guest).toHaveTitle(`${title} · ${studio}`);
+    await guest.goto(`/projects/${track.project_id}/record`);
+    await expect(guest.getByRole("heading", { name: "Project not found" })).toBeVisible();
+    await expect(guest).toHaveTitle("Mixdown");
+    await guestCtx.close();
 
     // The raw API: the client can't rename the studio, and still can't read the workspaces table.
     const token = decodeSession(await ctx.cookies())?.access_token;
@@ -70,7 +87,9 @@ test("the owner names the studio, and clients see it on the link and the review 
     await client.reload();
     await expect(client.getByRole("heading", { name: title })).toBeVisible();
     await expect(client.getByText(/^From /)).toHaveCount(0);
-    await expect(client).toHaveTitle("Mixdown");
+    await expect(client).toHaveTitle(`${title} · Mixdown`);
+    await client.goto(`/review/${track.project_id}/record`);
+    await expect(client).toHaveTitle(`Approval record · ${title} · Mixdown`);
     await client.goto(sharePath);
     await expect(client.getByRole("heading", { name: "Mixes have been shared with you" })).toBeVisible();
     await ctx.close();
