@@ -9,10 +9,10 @@ The review closes a sprint and decides what goes into the next milestone. It doe
 
 Propose the whole review to the lead as one write-up with recommendations, and change nothing in the tracker until they agree.
 
-1. **What shipped.** Link what closed in the milestone. Count it by type and by shape: heavy work for the lead (spikes, decision records, design reviews), checks only the lead could do, and PRs merged as the light-work count. Write the count in the sprint summary and note any trend or outlier against earlier sprints. No points, no hour estimates.
+1. **What shipped.** Run `node .claude/skills/sprint-review/sprint-counts.mts "<milestone>"` and paste its output into the sprint summary: what closed by type and by shape, the heavy work for the lead (spikes, decision records, design reviews), the PRs merged as the light-work count, and what is still open. Link the stories worth reading and note any trend or outlier against earlier sprints. No points, no hour estimates.
 2. **What was cut or parked.** List it, with where it went.
 3. **What slowed it down.** One line per miss that lowered throughput, and for each, the one rule that would have caught it, added to the right doc. No rule "just in case"; every rule names the miss that taught it.
-4. **Triage.** Work the project's "needs" filters until each is empty (type first, so an untyped bug gets a severity), then the oldest-touched backlog:
+4. **Triage.** Work the project's "needs" filters until each is empty (type first, so an untyped bug gets a severity; the counts script lists what is in each, so run it again until all three say empty), then the oldest-touched backlog:
    - close what no longer matters, and merge duplicates;
    - a flaky test is never parked: it goes into the next sprint;
    - every issue gets a priority and every bug a severity; anything the next milestone depends on is top priority whatever its age;
