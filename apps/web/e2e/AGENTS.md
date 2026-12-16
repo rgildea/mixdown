@@ -6,7 +6,7 @@ locally; CI runs the whole suite.
 - E2E keeps one test per rule proving the server enforces it (the tamper tests), not every edge case: edge cases of
   a pure function are unit tests in `apps/web/unit/`.
 - 3 workers run in parallel, each signed in as its own users (`dev-w<N>@` / `dev2-w<N>@example.test`, `users.ts`):
-  never hardcode `dev@`, never assert global counts (all users, all anonymous users), scope assertions to the test's
+  never assert global counts (all users, all anonymous users), scope assertions to the test's
   own track or browser.
 - A rule only a global count or a timing budget can prove goes in a `*.serial.spec.ts` file (runs alone, after the
   rest).

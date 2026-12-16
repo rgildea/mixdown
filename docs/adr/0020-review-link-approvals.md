@@ -1,6 +1,6 @@
 # 0020. Approvals on the review link: anyone with the link submits a review (approve or request changes per track)
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-25
 - Decided by: Ryan (direction, 2026-11-24/25, in the approvals product review; drafted by AI). Supersedes ADR 0015.
 
@@ -253,3 +253,4 @@ mix_versions.sha256         -- hex; hashed in the browser before upload, signed 
 | 2026-12-05 | Delivery sends the approved version (or its marked delivery render) by default, not the current one. | ADR 0025, built in #103. PR #560 |
 | 2026-12-10 | Request changes needs the reviewer's own comment on that track's current version; the overall note no longer stands in for it, except for a guest whose link has comments off. Same for recorded reviews (the member's comment). A review with nothing picked and no note says "Approve or request changes on at least one track, or add an overall note." (single: without "on at least one track"). | RG, 2026-12-10 (#637): one overall note covering every request was convoluted for clients; picked "Comment on that track" by card. PR #638. |
 | 2026-12-13 | One switch for comments and reviews: with a link's switch off its clients can't submit a review or withdraw an approval (`can_review_project`), and the comments-off exception of 2026-12-10 is gone, so the overall note never stands in for a comment. Members still record reviews for the client. Existing links with comments off became listen-only. | #639 (RG 2026-12-10: comments off but reviews on made little sense). PR #657 |
+| 2026-12-15 | Status line corrected to Accepted. | Ryan accepted it in PR #225; the file and index still said Proposed (rule audit R4, #705). |

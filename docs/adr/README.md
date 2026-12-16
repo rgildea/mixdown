@@ -30,10 +30,10 @@ supersedes the old one, which keeps its changelog.
 | [0014](0014-notification-email.md) | Notification email: Postgres outbox filled by triggers, sent over SMTP by the Next.js server | Accepted (amended 2026-12-07: files-ready email) |
 | [0015](archive/0015-song-approver-and-approvals.md) | One approver per song via a personal approver link (no login); approvals log + approved pointer | Superseded by 0020 |
 | [0016](0016-archive-and-delete-songs.md) | Projects and tracks: hard delete (database first, then R2), project archive, rename, version names, reorder by definer function | Accepted (amended 2026-11-28) |
-| [0017](0017-projects.md) | Every song in one project (single = one track); links and listener grants per project, checked live | Proposed |
+| [0017](0017-projects.md) | Every song in one project (single = one track); links and listener grants per project, checked live | Accepted |
 | [0018](0018-preview-databases-supabase-branching.md) | A preview database for every PR with Supabase Branching; `mixdown-dev` is production at mixdown.audio | Accepted |
 | [0019](0019-agent-bug-fixer.md) | Agent bug fixer: `agent:go` label → read-only model job → guarded draft PR or `agent:blocked` | Accepted |
-| [0020](0020-review-link-approvals.md) | Anyone with the review link submits a review (approve or request changes per track); per-song-version log; studio can record for the client | Proposed |
+| [0020](0020-review-link-approvals.md) | Anyone with the review link submits a review (approve or request changes per track); per-song-version log; studio can record for the client | Accepted |
 | [0021](0021-playback-copies-flac.md) | Playback: lossless originals by default, a browser-made FLAC copy only for AIFF; one progressive file per version, no HLS, lossy data-saver copy later | Accepted |
 | [0022](0022-server-actions-refresh-and-app-wide-uploads.md) | Changes are Server Actions that `refresh()` the page (no `window` events); the upload queue lives in the `/projects` layout | Accepted |
 | [0023](0023-rules-that-must-hold-stay-in-postgres.md) | Rules that must hold against the API stay in Postgres; no move to the app before the beta; simplify the SQL in place | Accepted |

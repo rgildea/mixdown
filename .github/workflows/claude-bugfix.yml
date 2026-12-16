@@ -259,7 +259,7 @@ jobs:
               files+="${path}"$'\n'
               [[ "$path" =~ ^[A-Za-z0-9._/@+-]+$ ]] || odd+="${path} "
             done < <(git apply --numstat -z "$patch")
-            protected='^(supabase/|\.github/|\.claude/|docs/adr/|scripts/|apps/web/src/lib/supabase/)|^(apps/web/src/proxy\.ts|apps/web/src/lib/r2\.ts|README\.md)$|(^|/)(AGENTS|CLAUDE)\.md$|(^|/)package(-lock)?\.json$|(^|/)\.env|(^|/)\.npmrc$|(^|/)next\.config\.|(^|/)playwright[^/]*\.config\.[cm]?[jt]s$|(^|/)vercel\.json$'
+            protected='^(supabase/|\.github/|\.claude/|docs/adr/|scripts/|apps/web/scripts/|apps/web/src/lib/supabase/)|^(apps/web/src/proxy\.ts|apps/web/src/lib/r2\.ts|README\.md)$|(^|/)(AGENTS|CLAUDE)\.md$|(^|/)package(-lock)?\.json$|(^|/)\.env|(^|/)\.npmrc$|(^|/)\.gitleaks|(^|/)next\.config\.|(^|/)playwright[^/]*\.config\.[cm]?[jt]s$|(^|/)vercel\.json$'
             hits=$(grep -E "$protected" <<<"$files" || true)
             if [[ -n "$odd" ]]; then
               refused="The diff has file names outside [A-Za-z0-9._/@+-]: ${odd}"

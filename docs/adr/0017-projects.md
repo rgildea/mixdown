@@ -71,7 +71,7 @@ songs.position    int not null                   -- track order within the proje
   from any other project. They never read `client_name`: `project_studio_notes` returns
   no rows to them.
 - Projects RLS: `is_member(workspace_id) or private.has_project_grant(id)`. The helper reads `project_access` and
-  `share_links`, never `projects`, so `insert … returning` works (AGENTS.md gotcha).
+  `share_links`, never `projects`, so `insert … returning` works (`supabase/AGENTS.md` gotcha).
 - **Between #199 and #20 (links still per song):** guests read a project through a song they could access
   (`private.has_song_grant_in_project`, reading `songs`, not `projects`). #20 dropped that path for `has_project_grant`.
 
@@ -170,3 +170,4 @@ project_access (project_id, user_id, role, share_link_id, created_at)   -- repla
 | 2026-11-26 | #20 built: links and grants moved to projects; the client's project view is `/review/[projectId]` (mockup A2: player on top, track sheet beneath, then comments). A project left by #199 with several active song links keeps the oldest and revokes the others, moving their clients' grants onto it (which widens those clients to every track of the album; accepted by RG, production holds only test data). Deleting a track no longer revokes a link. | Building #20: one active link per project needed a rule for albums made between #199 and #20; the link now belongs to the project. |
 | 2026-11-28 | Track reorder is `reorder_tracks` (ADR 0016), not an update grant. | ADR 0016 Sprint 6 amendment (epic #263). |
 | 2026-12-01 | The review link's settings (#230) live on each share link: `client_message` (with `client_message_from`, stamped by a trigger) and `clients_can_comment`. A new link starts with no message and comments on. Members change an active link through a column grant and one update policy (settings or revoke; a revoked link can't be updated). Clients read their own link's settings through `review_link_settings`. | RG: each link gets its own note, since a new link often means a new person (the mockup had said they carry over). Mockup A approved by RG 2026-12-01. |
+| 2026-12-15 | Pointer: the rule now lives in `supabase/AGENTS.md`. | #708: rules moved to nested AGENTS.md files (#707). |

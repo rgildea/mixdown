@@ -1,0 +1,86 @@
+name: Rules
+
+# The repo's mechanical rules (#708), as checks instead of prose in AGENTS.md. Separate from CI so docs-only PRs, which
+# CI skips, are checked too, and so it reruns when the PR's title or body is edited. About 20 s, beside CI, not after it.
+#   - file rules over the whole tree (`apps/web/scripts/check-repo.mts`, also in `npm run check`);
+#   - PR rules over the title, body, commits and diff (`apps/web/scripts/check-pr.mts`);
+#   - gitleaks over the PR's commits.
+# What each rule checks: `apps/web/scripts/repo-rules.mts`.
+#
+# The rule scripts run from the BASE commit, never the PR's head: a PR can't weaken the rules that judge it (the agent
+# bug fixer's included, ADR 0019). The job holds no secrets. A PR that changes the
+# rules is judged by the old ones; its unit tests (`npm run check`, CI) test the new ones. Only while the base has no
+# rule scripts yet (the PR that adds them, #708) does the job use the head's copy.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+
+concurrency:
+  group: rules-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  rules:
+    # A required check on `main` (ruleset): renaming this job means updating the ruleset.
+    name: Rules
+    # Drafts run no checks (#341), like CI; marking the PR ready starts this.
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          # The PR's commits and its base, for the commit messages, the diff and gitleaks.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Rule scripts from the base commit
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/rules"
+          if git cat-file -e "${BASE_SHA}:apps/web/scripts/repo-rules.mts" 2>/dev/null; then
+            git archive "$BASE_SHA" apps/web/scripts | tar -x -C "$RUNNER_TEMP/rules"
+          else
+            echo "::notice::The base has no rule scripts yet: using this PR's own copy."
+            git archive HEAD apps/web/scripts | tar -x -C "$RUNNER_TEMP/rules"
+          fi
+
+      - name: File rules
+        run: node "$RUNNER_TEMP/rules/apps/web/scripts/check-repo.mts"
+
+      - name: PR rules
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_BRANCH: ${{ github.event.pull_request.head.ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node "$RUNNER_TEMP/rules/apps/web/scripts/check-pr.mts"
+
+      # gitleaks scans only the PR's own commits; `.gitleaksignore` holds the accepted findings (#326). Like the rule
+      # scripts, its config and ignore list come from the base commit, so a PR can't allow its own leak: gitleaks'
+      # built-in rules (a repo `.gitleaks.toml` in the PR is ignored) and the base's `.gitleaksignore`.
+      - name: Secrets (gitleaks)
+        env:
+          VERSION: 8.30.1
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          curl -sSLf -o gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "${SHA256}  gitleaks.tgz" | sha256sum -c -
+          tar xzf gitleaks.tgz gitleaks
+          printf '[extend]\nuseDefault = true\n' > "$RUNNER_TEMP/gitleaks.toml"
+          git show "${BASE_SHA}:.gitleaksignore" > "$RUNNER_TEMP/.gitleaksignore"
+          ./gitleaks git --no-banner --redact --config "$RUNNER_TEMP/gitleaks.toml" \
+            --gitleaks-ignore-path "$RUNNER_TEMP/.gitleaksignore" \
+            --log-opts="$(git merge-base "$BASE_SHA" "$HEAD_SHA")..${HEAD_SHA}" .

@@ -17,7 +17,7 @@ pr-watch once its PR is open, spike-to-decision, sprint-review, sprint-kickoff. 
 |---|---|
 | `README.md` | What Mixdown is, the stack, where it's headed |
 | `docs/architecture.md` | Areas, flows, glossary |
-| `docs/adr/` | Binding decisions; an amendment updates the body and adds a `## Changelog` row. Ignore `docs/adr/archive/`: superseded |
+| `docs/adr/` | Binding decisions. Ignore `docs/adr/archive/`: superseded |
 | `docs/database.md` | Every trigger and function, and where each rule lives |
 | `docs/design-system.md` | The "Control room" UI rules |
 | `docs/development.md` | Commands, local stack, hosted setup, runbooks |
@@ -45,9 +45,9 @@ Also stop, and say why, if the story branch can't be pushed: never work on a too
 - All data access goes through Supabase with RLS, using the user's session. No service-role key.
 - Rules that must always hold live in Postgres (ADR 0023). The UI is not a security boundary: anyone can call the
   Supabase Auth API and PostgREST with the public anon key, so test security rules against the raw API too.
-- A new dependency is rare; add its latest stable version. No Vercel-only services (KV, Blob, Edge Config), state
-  libraries, ORMs or component libraries.
-- TypeScript for new code. Python only for one-off scripts under `docs/`, run with `uv run`; never `pip install`.
-- No emojis in code, UI copy, commits, issues or docs.
+- A new dependency is rare; add its latest stable version.
+- Never `pip install`: a one-off Python script under `docs/` runs with `uv run`.
+- `npm run check` and the Rules check on every PR enforce the mechanical rules (closing keywords, emojis, TypeScript
+  only, denied packages, ADR changelog and index, secrets and personal emails): `docs/development.md`, "Checked by".
 - No defensive code that no rule needs: don't guard against what the types or the database already rule out. Fail
   loudly; no silent, plausible fallback.

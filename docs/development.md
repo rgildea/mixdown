@@ -299,7 +299,8 @@ Run from the repo root.
 | `npm run db:test` | pgTAP database tests (RLS policies) |
 | `npm run db:types` | Regenerate `apps/web/src/lib/database.types.ts` |
 | `npm run dev` | App on http://localhost:3000 against the local stack |
-| `npm run check` | Lint, Next plugin check, typecheck and unit tests (no stack needed) |
+| `npm run check` | Repo rules, lint, Next plugin check, typecheck and unit tests (no stack needed) |
+| `npm run check:repo` | The repo's file rules alone (part of `check`; see "Checked by") |
 | `npm run lint:next` | Next's TypeScript plugin: the warnings the editor shows that `tsc` and ESLint miss (#299; part of `check`) |
 | `npm run build` / `lint` / `typecheck` | Production build, ESLint, TypeScript |
 | `npm run test:unit` | Pure-function tests in `apps/web/unit/` (no browser, stack or dev server) |
@@ -377,6 +378,44 @@ so they fail fast.
 - E2E runs with 3 workers, each signed in as its own users, then the `serial` Playwright project
   (`*.serial.spec.ts`) alone; how to write tests for that is in `apps/web/e2e/AGENTS.md`. Supabase Realtime isn't started
   (the app doesn't use it).
+
+## Checked by
+Rules a check enforces instead of a sentence an agent must remember (#708). The rules themselves, one function each:
+`apps/web/scripts/repo-rules.mts`; their tests: `apps/web/unit/repo-rules.spec.ts`.
+
+`npm run check:repo` (in `npm run check`, and in the Rules job on every ready PR, docs-only ones included):
+- No emojis in code, UI copy or docs (`apps/web/src`, `e2e`, `scripts`, `supabase/`, `.github/`, `.claude/`, every
+  `.md`). Unit tests keep theirs as Unicode test data. Text symbols the UI draws (check, cross, warning sign) pass.
+- No literal `dev@` user in E2E code outside `apps/web/e2e/users.ts`.
+- New code is TypeScript: a `.js`, `.mjs` or `.cjs` file fails unless a tool loads it as is, it is vendored under
+  `apps/web/public/vendor/`, or it is listed in `JS_ALLOWED` (scripts written before the rule).
+- Python only under `docs/`.
+- The app says track and version: `song`, `songs`, `mix_version` and their spellings fail in `apps/web/src` (ADR 0024).
+- No key that bypasses RLS in `apps/web/src`: `SERVICE_ROLE`, `service_role`, `serviceRole`, `SECRET_KEY`,
+  `secretKey`, `sb_secret_`.
+- Voice: no "please" or "successfully" in `apps/web/src` (`docs/design-system.md`).
+- Denied packages in any `package.json`: Vercel-only services, state libraries, ORMs, component libraries.
+- The ADR index (`docs/adr/README.md`) lists every ADR, with its file's status.
+- Relative Markdown links point at a tracked file or folder.
+
+The Rules job (`.github/workflows/rules.yml`) also checks the PR itself, and reruns when its title or body is edited:
+- Closing keywords (`close`, `fix`, `resolve` and their forms) in the title, body and commit messages may only name
+  the branch's own issue (`s16/708-...` is #708); any other number gets `Refs` or `Part of`.
+- No emojis in the title or commit messages (the body is exempt: the PR tool adds its own attribution line).
+- An ADR whose body changes gets a new `## Changelog` row.
+- No personal email address (test domains, noreply and `mixdown.audio` are fine) in the lines the PR adds or in its
+  text. Client and band names aren't checked (Ryan, 2026-12-16: no list to protect yet); AGENTS.md keeps "use
+  initials".
+- gitleaks over the PR's commits, with its built-in rules and the base commit's `.gitleaksignore`; accepted findings
+  go in `.gitleaksignore` (#326), so a new one takes effect only after it merges.
+
+The job runs the rule scripts from the base commit, not the PR: a PR can't loosen the rules that judge it, and no PR
+code judges itself. A PR that changes a rule is judged by the old one until it merges; `npm run check` runs
+the new rule's unit tests. The agent bug fixer can't touch `apps/web/scripts/` or `.gitleaks*` (ADR 0019).
+
+When a rule is wrong (a false positive, a file `JS_ALLOWED` must list, a finding `.gitleaksignore` must accept), the
+fix can't pass the old rule. Fix the rule in its own small PR; Ryan reviews it and merges it with an admin bypass of
+the Rules check. Then the change that needed it passes.
 
 ## Troubleshooting
 - **"Docker isn't running":** start OrbStack or Docker Desktop.

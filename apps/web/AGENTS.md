@@ -32,7 +32,6 @@ Loaded when you work in `apps/web/` (through `CLAUDE.md` beside this file). E2E 
   components in `src/components/ui/`, never raw palette shades, hex values or one-off button styles. One amber
   `primary` action per view (`Button` defaults to `secondary`); timecodes, links and file names in mono; lines, not
   shadows; dark (the default) and light both defined and checked.
-- Names in the app's own words: track and version, never song or mix (ADR 0024).
 
 ## Code
 - A short doc comment on each exported function: what and why, not how. Other comments only for a non-obvious why
@@ -42,8 +41,7 @@ Loaded when you work in `apps/web/` (through `CLAUDE.md` beside this file). E2E 
 - A new script (and its helpers) goes in `scripts/` as `.mts`, so `typecheck` covers it and Node runs it as is
   (`node scripts/x.mts`, Node 22.18+). Import types with `import type` and local files with their real extension
   (`./helper.mts`). A script can't import `src/` code (it uses `@/` and no extensions); if one needs that logic, ask
-  Ryan rather than copy it. JavaScript only where a tool or the browser loads it as is (`eslint.config.mjs`,
-  `public/zip-sw.js`); `.mjs` scripts stay until a story changes them anyway.
+  Ryan rather than copy it.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

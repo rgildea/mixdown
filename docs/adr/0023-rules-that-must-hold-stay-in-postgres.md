@@ -42,7 +42,7 @@ Make the SQL smaller where it can be, without moving it (Simplify stories for Sp
 
 ## Consequences
 - Contributors still need to read some PL/pgSQL. `docs/database.md` stays the map, and every trigger or function change
-  keeps updating it (AGENTS.md).
+  keeps updating it (`supabase/AGENTS.md`).
 - S1 keeps behaviour, and its existing pgTAP and tamper E2E tests pin it. S2 changes a raw-API edge case on purpose (a
   version inserted without a name is refused) and touches about 32 pgTAP fixtures, so it's the lowest-value of the
   three. S3 first moves the approval assertions from `songs.approved_version_id` onto `project_review_status` output.
@@ -54,3 +54,4 @@ Make the SQL smaller where it can be, without moving it (Simplify stories for Sp
 |---|---|---|---|
 | 2026-12-01 | Created (Proposed). | Assessment #353. | #372 |
 | 2026-12-01 | Accepted. | Ryan accepted it in the project thread. | #372 |
+| 2026-12-15 | Pointer: the rule now lives in `supabase/AGENTS.md`. | #708: rules moved to nested AGENTS.md files (#707). | #708 |
