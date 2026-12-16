@@ -482,10 +482,11 @@ export function VersionReview({
     }
     // The version on screen when Post is pressed, even if the listener switches while it's sending.
     const onVersion = version.id;
+    // Emptied first, so a second comment at the same time still changes the status line and is announced. Outside the
+    // transition: an update inside an async action only commits when the action ends, after the new text.
+    setPosted("");
     start(async () => {
       setError(null);
-      // Emptied first, so posting a second comment at the same time still changes the status line and is announced.
-      setPosted("");
       try {
         // A Server Action that refreshes the page (ADR 0022): the new comment arrives in the server's props, and the
         // playing <audio> carries on through the re-render (#393).

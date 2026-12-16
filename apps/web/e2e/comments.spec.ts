@@ -71,6 +71,21 @@ test("a client comments at 1:23; the engineer sees it at 1:23 and clicking it se
   await expect(client.getByTestId("draft-pin")).toHaveCount(0); // the draft is gone once posted
   // Screen readers hear where it went (#688).
   await expect(client.getByRole("status").filter({ hasText: "Comment posted" })).toHaveText("Comment posted at 1:23");
+  // A second comment at the same time empties the line before refilling it, so it's announced again.
+  const status = client.getByTestId("comment-status");
+  await status.evaluate((el) => {
+    const seen: string[] = [];
+    (window as unknown as { statusSeen: string[] }).statusSeen = seen;
+    new MutationObserver(() => seen.push(el.textContent ?? "")).observe(el, { childList: true, characterData: true, subtree: true });
+  });
+  await client.getByLabel("Comment", { exact: true }).focus();
+  await expect(client.getByTestId("draft-time")).toContainText("1:23");
+  await client.getByLabel("Comment", { exact: true }).fill("And the snare");
+  await client.getByRole("button", { name: "Post comment" }).click();
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await expect
+    .poll(() => client.evaluate(() => (window as unknown as { statusSeen: string[] }).statusSeen))
+    .toEqual(["", "Comment posted at 1:23"]);
 
   // The name is remembered for the next comment.
   await client.reload();
