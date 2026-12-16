@@ -11,28 +11,28 @@ import { cx, EmptyState } from "@/components/ui";
 import { ClientPreviewLine, ReviewHeader } from "@/components/review-header";
 import { BetaFooter } from "@/components/terms-note";
 import { currentVersion, pickVersion, playLabel } from "@/lib/version-rules";
-import { neighbourTracks, pickTrack, sortTracks, trackCount, trackNumber } from "@/lib/project-rules";
+import { neighbourTracks, pageTitle, pickTrack, sortTracks, trackCount, trackNumber } from "@/lib/project-rules";
 import { isUuid } from "@/lib/comment-rules";
 import { ReviewSheet } from "./review-sheet";
 import { getReviewStatus } from "@/lib/reviews";
 import { CommentCountProvider, CommentsLink } from "@/components/comments-link";
-import { getProjectStudioName } from "@/lib/workspace";
+import { getProjectStudioName, getProjectTitle } from "@/lib/workspace";
 import { clientFiles, isDelivered } from "@/lib/delivery-rules";
 import { DeliveryFiles } from "@/components/delivery-files";
 import { LocalDate } from "@/components/local-date";
 import { lastOpenMoment } from "@/lib/link-rules";
 
 // The browser tab names the project and its studio once the studio has a name (#80): "Night drive · Northside Studio".
-// Without one it stays as before. Same access as the page: RLS and project_studio_name return nothing to anyone else.
+// Without one, "Night drive · Mixdown" (#686). Same access as the page: RLS and project_studio_name return nothing to
+// anyone else.
 export async function generateMetadata({ params }: PageProps<"/review/[projectId]">): Promise<Metadata> {
   const { projectId } = await params;
   const robots = { index: false };
-  if (!isUuid(projectId) || !(await getSessionUser())) return { robots };
+  if (!(await getSessionUser())) return { robots };
+  const title = await getProjectTitle(projectId);
+  if (!title) return { robots };
   const studio = await getProjectStudioName(projectId);
-  if (!studio) return { robots };
-  const supabase = await createClient();
-  const { data } = await supabase.from("projects").select("title").eq("id", projectId).maybeSingle();
-  return data ? { title: `${data.title} · ${studio}`, robots } : { robots };
+  return { title: studio ? `${title} · ${studio}` : pageTitle(title), robots };
 }
 
 // The client's view of a shared project (#20, ADR 0017, mockup A2): the open track's player, the project's track sheet

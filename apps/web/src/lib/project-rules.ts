@@ -4,6 +4,11 @@ import { isUuid } from "./comment-rules";
 
 export const TEXT_MAX = 200;
 
+/** A browser tab title (#686, WCAG 2.4.2 Page Titled): the page first, then its project where there is one, then the app. */
+export function pageTitle(...parts: string[]): string {
+  return [...parts, "Mixdown"].join(" · ");
+}
+
 export type ProjectDetails = { title: string; artist: string | null; clientName: string | null };
 
 type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };

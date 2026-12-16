@@ -1,14 +1,19 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentWorkspace, getProjectStudioName } from "@/lib/workspace";
+import { getCurrentWorkspace, getProjectStudioName, getStudioProjectTitle } from "@/lib/workspace";
 import { isUuid } from "@/lib/comment-rules";
-import { sortTracks, trackCount } from "@/lib/project-rules";
+import { pageTitle, sortTracks, trackCount } from "@/lib/project-rules";
 import { getApprovalRecord, getReviewStatus } from "@/lib/reviews";
 import { approvedCount, recordTracks, trackStatus } from "@/lib/review-rules";
 import { ApprovalRecord } from "@/components/approval-record";
 
-export const metadata: Metadata = { title: "Approval record" };
+// "Approval record · Night drive · Mixdown" (#686).
+export async function generateMetadata({ params }: PageProps<"/projects/[id]/record">): Promise<Metadata> {
+  const { id } = await params;
+  const title = await getStudioProjectTitle(id);
+  return title ? { title: pageTitle("Approval record", title) } : {};
+}
 
 // The studio's approval record of a project (#235, mockup A): reached from "Approval record" under the project title.
 // Studio members only, scoped to the user's own workspace like the project page (a guest of the project reads it at

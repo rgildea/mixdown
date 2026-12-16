@@ -1,6 +1,6 @@
 // Project rules (ADR 0017, #199).
 import { expect, test } from "@playwright/test";
-import { REORDER_STALE, clientLinkPhrase, lastUpdated, moveItem, neighbourTracks, parseArchive, parseProjectDetails, parseTrackOrder, reorderTracksOutcome, parseTitle, pickStudioTrack, pickTrack, sortTracks, trackHref, trackCount, trackNumber } from "../src/lib/project-rules";
+import { REORDER_STALE, clientLinkPhrase, lastUpdated, moveItem, neighbourTracks, pageTitle, parseArchive, parseProjectDetails, parseTrackOrder, reorderTracksOutcome, parseTitle, pickStudioTrack, pickTrack, sortTracks, trackHref, trackCount, trackNumber } from "../src/lib/project-rules";
 
 test("parseTitle: 1–200 characters once trimmed", () => {
   expect(parseTitle("  Night drive ")).toEqual({ ok: true, value: "Night drive" });
@@ -203,4 +203,10 @@ test("neighbourTracks: the nearest playable track either side, skipping tracks w
   expect(neighbourTracks([], 0)).toEqual({ prev: null, next: null });
   expect(neighbourTracks(t(true, true), -1)).toEqual({ prev: null, next: null });
   expect(neighbourTracks(t(true, true), 2)).toEqual({ prev: null, next: null });
+});
+
+test("pageTitle: the page, then its project, then the app (#686)", () => {
+  expect(pageTitle("Projects")).toBe("Projects · Mixdown");
+  expect(pageTitle("Release files", "Night drive")).toBe("Release files · Night drive · Mixdown");
+  expect(pageTitle("Night drive")).toBe("Night drive · Mixdown");
 });

@@ -105,7 +105,33 @@ test("another workspace's track or project is a 404, same as a missing one", asy
     const res = await page.goto(`/projects/${id}?track=${foreign.id}`);
     expect(res?.status(), id).toBe(404);
     await expect(page.getByRole("heading", { name: "Project not found" })).toBeVisible();
+    await expect(page).toHaveTitle("Mixdown"); // no title for a project that isn't the studio's (#686)
     await expect(page.getByText(foreign.id)).toHaveCount(0);
+  }
+});
+
+test("every studio page names itself, and its project, in the browser tab (#686)", async ({ page }) => {
+  const title = `Titled ${Date.now()}`;
+  const track = await adminCreateTrack(DEV, title);
+  await page.goto("/login");
+  await expect(page).toHaveTitle("Sign in · Mixdown");
+  await page.goto("/");
+  await expect(page).toHaveTitle("Mix review and approval · Mixdown");
+
+  await signIn(page, DEV);
+  const project = `/projects/${track.project_id}`;
+  for (const [path, tab] of [
+    ["/projects", "Projects · Mixdown"],
+    ["/projects/archived", "Archived projects · Mixdown"],
+    ["/projects/new", "New project · Mixdown"],
+    [project, `${title} · Mixdown`],
+    [`${project}?track=${track.id}`, `${title} · Mixdown`],
+    [`${project}/tracks/new`, `Add track · ${title} · Mixdown`],
+    [`${project}/delivery`, `Release files · ${title} · Mixdown`],
+    [`${project}/record`, `Approval record · ${title} · Mixdown`],
+  ]) {
+    await page.goto(path);
+    await expect(page, path).toHaveTitle(tab);
   }
 });
 

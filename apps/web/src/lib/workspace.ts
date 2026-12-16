@@ -3,6 +3,7 @@ import { cache } from "react";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth";
+import { isUuid } from "@/lib/comment-rules";
 
 /** `name` is the studio name clients see (#80), null until the owner sets it. `role` is the user's own: only an owner may name the studio (ADR 0012). */
 export type Workspace = { id: string; name: string | null; role: string };
@@ -41,3 +42,25 @@ export const getProjectStudioName = cache(async (projectId: string): Promise<str
   }
   return data ?? null;
 });
+
+/**
+ * A project's title, for the browser tab (#686): whoever RLS lets read the project, else null (the page itself then
+ * 404s). Cached per request, for the metadata. Client pages use it as is; studio pages use getStudioProjectTitle.
+ */
+export const getProjectTitle = cache(async (projectId: string, workspaceId?: string): Promise<string | null> => {
+  if (!isUuid(projectId)) return null;
+  const supabase = await createClient();
+  let query = supabase.from("projects").select("title").eq("id", projectId);
+  if (workspaceId) query = query.eq("workspace_id", workspaceId);
+  const { data, error } = await query.maybeSingle();
+  if (error) throw error;
+  return data?.title ?? null;
+});
+
+/**
+ * The title of a project in the user's own studio, for a studio page's tab: scoped like the page, so a guest of
+ * someone else's project gets no title on the 404 it sees there.
+ */
+export async function getStudioProjectTitle(projectId: string): Promise<string | null> {
+  return getProjectTitle(projectId, (await getCurrentWorkspace()).id);
+}

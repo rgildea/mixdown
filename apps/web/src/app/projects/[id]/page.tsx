@@ -1,11 +1,12 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentWorkspace } from "@/lib/workspace";
+import { getCurrentWorkspace, getStudioProjectTitle } from "@/lib/workspace";
 import { formatDuration } from "@/lib/waveform-rules";
 import { currentVersion, pickVersion, playbackObjectKey, playLabel } from "@/lib/version-rules";
 import { isUuid } from "@/lib/comment-rules";
-import { neighbourTracks, pickStudioTrack, sortTracks, trackCount, trackHref, trackNumber } from "@/lib/project-rules";
+import { neighbourTracks, pageTitle, pickStudioTrack, sortTracks, trackCount, trackHref, trackNumber } from "@/lib/project-rules";
 import { getSessionUser } from "@/lib/auth";
 import { presignPlayback } from "@/lib/r2";
 import { VersionCard } from "@/components/version-card";
@@ -39,6 +40,13 @@ import { ExtraFilesLine, ExtraFilesProvider } from "./extra-files-dialog";
 import type { ListedFile } from "./delivery/extra-files";
 import { waitingFilesLine } from "@/lib/delivery-file-rules";
 import { CommentCountProvider, CommentsLink } from "@/components/comments-link";
+
+// "Night drive · Mixdown" (#686), whichever track is open: the page is the project.
+export async function generateMetadata({ params }: PageProps<"/projects/[id]">): Promise<Metadata> {
+  const { id } = await params;
+  const title = await getStudioProjectTitle(id);
+  return title ? { title: pageTitle(title) } : {};
+}
 
 // A project and its tracks (#199), reworked around one player (#246, mockup A): the selected track's player, the track
 // sheet beneath it (Upload vN and ⋯ on every row; its last row the review notes, #290), then that track's comments.
