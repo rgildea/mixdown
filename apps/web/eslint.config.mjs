@@ -13,6 +13,7 @@ const HEX = ["^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$|-\\[#[0-9a-fA-
 const DESIGN_RULES = [
   [`(^|[\\s:])${COLOUR_UTILITY}-(${PALETTE}|white|black)(\\b|$)`, "Raw palette colour: use a semantic token (docs/design-system.md)."],
   [`(^|[\\s:])${COLOUR_UTILITY}-\\[(rgba?|hsla?|oklch|oklab|lab|lch|hwb|color:)`, "Arbitrary colour: use a semantic token (docs/design-system.md)."],
+  [`--color-${PALETTE.slice(0, PALETTE.lastIndexOf(")") + 1)}-`, "Raw palette colour: use a semantic token (docs/design-system.md)."],
   ["(^|[\\s:])(inset-|drop-)?shadow(?!-popover(\\s|$))(?!-\\[inset)(-\\S*)?(\\s|$)", "Lines, not depth: the only shadow is shadow-popover (docs/design-system.md)."],
   ["(^|[\\s:])text-primary(\\s|$)", "Amber text is text-accent-text, never text-primary (docs/design-system.md)."],
   ["(^|[\\s:])tracking-(tighter|tight|normal|wide|wider|widest)(\\s|$)", "Tracking is built into the type scale (docs/design-system.md)."],

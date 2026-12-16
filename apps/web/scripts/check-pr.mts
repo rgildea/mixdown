@@ -60,13 +60,18 @@ function addedLines(diff: string): Map<string, { line: number; text: string }[]>
   return added;
 }
 
-// Each commit's own added lines (merges of main left out: their lines are main's).
-const changedFiles = new Set<string>();
+// The lines the PR adds overall (a merge's conflict resolution included), then the lines each of its own commits adds
+// that the net diff no longer has (merges of main left out: their lines are main's).
+const net = addedLines(git("diff", "--no-renames", "--unified=0", "--no-color", mergeBase, head));
+for (const [path, lines] of net) problems.push(...personalEmails(path, lines), ...gitleaksAllow(path, lines));
+const changedFiles = new Set(net.keys());
 for (const sha of commits) {
   for (const [path, lines] of addedLines(git("show", "--format=", "--no-renames", "--unified=0", "--no-color", sha))) {
     changedFiles.add(path);
+    const kept = new Set((net.get(path) ?? []).map((l) => l.text));
+    const gone = lines.filter((l) => !kept.has(l.text));
     const where = `${path} (commit ${sha.slice(0, 7)})`;
-    problems.push(...personalEmails(where, lines), ...gitleaksAllow(where, lines));
+    problems.push(...personalEmails(where, gone), ...gitleaksAllow(where, gone));
   }
 }
 
