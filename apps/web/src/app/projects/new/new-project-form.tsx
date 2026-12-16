@@ -86,7 +86,7 @@ export function NewProjectForm() {
   }, []);
   const drag = useFileDrop({ enabled: !locked, onDrop: (files) => void add(files) });
 
-  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+  async function onSubmit(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     if (checking || saving) return;
     const form = new FormData(e.currentTarget);
