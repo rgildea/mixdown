@@ -1,11 +1,12 @@
 // Runs the pull request rules of `repo-rules.mts` (#708) in CI's Rules job: closing keywords in the PR's title, body
 // and commit messages, and emojis in its title and commit messages; a Changelog row for every changed ADR; and no
-// personal emails in the lines the PR adds. Reads the PR from the environment the workflow sets:
+// personal emails or inline gitleaks allow markers in the lines the PR adds. Reads the PR from the environment the
+// workflow sets:
 //   PR_TITLE, PR_BODY, PR_BRANCH, BASE_SHA, HEAD_SHA.
 // Run from inside a checkout that has both commits; CI runs the BASE branch's copy of this script, so a PR can't
 // change the rules that judge it (rules.yml). Exits 1 with one line per problem.
 import { execFileSync } from "node:child_process";
-import { adrChangelog, branchIssue, closingKeywords, emojiLines, personalEmails } from "./repo-rules.mts";
+import { adrChangelog, branchIssue, closingKeywords, emojiLines, gitleaksAllow, personalEmails } from "./repo-rules.mts";
 
 function env(name: string): string {
   const v = process.env[name];
@@ -54,7 +55,7 @@ for (const l of diff.split("\n")) {
     line++;
   }
 }
-for (const [path, lines] of added) problems.push(...personalEmails(path, lines));
+for (const [path, lines] of added) problems.push(...personalEmails(path, lines), ...gitleaksAllow(path, lines));
 
 for (const row of git("diff", "--no-renames", "--name-status", mergeBase, head).split("\n")) {
   const [status, path] = row.split("\t");

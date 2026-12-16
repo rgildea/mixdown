@@ -242,6 +242,46 @@ function resolve(from: string, target: string): string | null {
   return parts.join("/");
 }
 
+/** The pgTAP test that holds the documented function list, and the page that documents each function. */
+export const DB_RULES_TEST = "supabase/tests/database/database_rules.test.sql";
+export const DB_DOCS = "docs/database.md";
+
+/** The `## heading` section of a Markdown text, up to the next `## ` heading. */
+function section(text: string, heading: string): string {
+  const at = text.indexOf(`\n## ${heading}\n`);
+  if (at < 0) return "";
+  const rest = text.slice(at + heading.length + 5);
+  const end = rest.search(/^## /m);
+  return end < 0 ? rest : rest.slice(0, end);
+}
+
+/**
+ * Every function in the pgTAP list (which the test proves equals the database's) has its row in `docs/database.md`,
+ * and every row names a listed function (#719): "Functions the app calls" rows are `public`, "Helpers" rows `private`,
+ * and a trigger function is documented by its trigger's row naming it (`private.name()`).
+ */
+export function databaseDocs(files: RepoFile[]): string[] {
+  const test = files.find((f) => f.path === DB_RULES_TEST)?.text;
+  const docs = files.find((f) => f.path === DB_DOCS)?.text;
+  if (test === undefined || docs === undefined) return [`${DB_RULES_TEST} or ${DB_DOCS} is missing`];
+  const listStart = test.indexOf("insert into documented_functions values");
+  const list = test.slice(listStart, test.indexOf(";", listStart));
+  const listed = new Set([...list.matchAll(/\('((?:public|private)\.\w+)\(/g)].map((m) => m[1]));
+  const rowNames = (heading: string, schema: string) =>
+    [...section(docs, heading).matchAll(/^\| `(\w+)\(/gm)].map((m) => `${schema}.${m[1]}`);
+  const rows = new Set([...rowNames("Functions the app calls", "public"), ...rowNames("Helpers (private schema)", "private")]);
+  const triggerFunctions = new Set([...section(docs, "Triggers").matchAll(/`(private\.\w+)\(/g)].map((m) => m[1]));
+  if (listed.size === 0 || rows.size === 0) return [`${DB_RULES_TEST} or ${DB_DOCS}: couldn't find the function list or rows`];
+  return [
+    ...[...listed]
+      .filter((fn) => !rows.has(fn) && !triggerFunctions.has(fn))
+      .map((fn) => `${DB_DOCS}: no row for ${fn} (add it under "Functions the app calls", "Helpers" or its trigger's row)`),
+    ...[...rows]
+      .filter((fn) => !listed.has(fn))
+      .map((fn) => `${DB_DOCS}: row for ${fn}, which ${DB_RULES_TEST} doesn't list (a dropped or renamed function?)`),
+  ];
+}
+
 // ---- Pull request rules -------------------------------------------------------------------------------------------
 
 /** GitHub's closing keywords, then an issue: `#N`, `owner/repo#N` or an issue URL. */
@@ -288,4 +328,14 @@ export function personalEmails(path: string, addedLines: { line: number; text: s
       .filter((m) => !SAFE_EMAIL.test(m[0]))
       .map((m) => `${path}:${line}: email address ${m[0]} (public repo: use initials, no emails)`),
   );
+}
+
+/** gitleaks skips a line marked with its inline allow comment, so an added one would hide a secret from the scan. */
+const GITLEAKS_ALLOW = new RegExp("gitleaks" + ":allow", "i");
+
+/** No added line carries gitleaks' inline allow marker: an accepted finding goes in `.gitleaksignore` (#326, #719). */
+export function gitleaksAllow(path: string, addedLines: { line: number; text: string }[]): string[] {
+  return addedLines
+    .filter(({ text }) => GITLEAKS_ALLOW.test(text))
+    .map(({ line }) => `${path}:${line}: inline gitleaks allow marker (accepted findings go in .gitleaksignore)`);
 }
