@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { pageTitle } from "@/lib/project-rules";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentWorkspace } from "@/lib/workspace";
@@ -7,6 +9,8 @@ import { DeletedAlert } from "@/components/deleted-alert";
 import { ButtonLink, PageHeader } from "@/components/ui";
 import { loadProjects, ProjectsTable } from "./projects-table";
 import { ProjectsDrop } from "./projects-drop";
+
+export const metadata: Metadata = { title: pageTitle("Projects") };
 
 // The engineer's home (#199, mockup "Home 1"): one track sheet, a row per active project, newest activity first.
 // Tracks aren't listed here; every row opens its project page, singles too. Archived projects (#136) leave the list

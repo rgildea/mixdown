@@ -1,5 +1,9 @@
+import type { Metadata } from "next";
+import { pageTitle } from "@/lib/project-rules";
 import { getCurrentWorkspace } from "@/lib/workspace";
 import { NewProjectForm } from "./new-project-form";
+
+export const metadata: Metadata = { title: pageTitle("New project") };
 
 export default async function NewProjectPage() {
   await getCurrentWorkspace(); // authorizes (signed-in engineer with a studio)
