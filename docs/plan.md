@@ -43,8 +43,8 @@ headed: the north star in [README.md](../README.md#now-to-the-private-beta).
   `gh issue create -l later -l type:feature -t "Idea: …" -b "why it might matter"` (`type:bug` or `type:chore` if
   it fits better). Triaged at every sprint review (step 4 below), never at kickoff.
 - **Triage filters** (bookmark these):
-  - [Needs type](../../../issues?q=is%3Aissue+is%3Aopen+-label%3Atype%3Afeature+-label%3Atype%3Abug+-label%3Atype%3Achore+-label%3Atype%3Adocs+-label%3Aepic):
-    `is:issue is:open -label:type:feature -label:type:bug -label:type:chore -label:type:docs -label:epic`
+  - [Needs type](../../../issues?q=is%3Aissue+is%3Aopen+-label%3Atype%3Afeature+-label%3Atype%3Abug+-label%3Atype%3Achore+-label%3Atype%3Adocs+-label%3Atype%3Aspike+-label%3Aepic):
+    `is:issue is:open -label:type:feature -label:type:bug -label:type:chore -label:type:docs -label:type:spike -label:epic`
   - [Needs priority](../../../issues?q=is%3Aissue+is%3Aopen+-label%3Aepic+-label%3Ap1+-label%3Ap2+-label%3Ap3):
     `is:issue is:open -label:epic -label:p1 -label:p2 -label:p3`
   - [Bugs without a severity](../../../issues?q=is%3Aissue+is%3Aopen+label%3Atype%3Abug+-label%3Asev%3Ahigh+-label%3Asev%3Amedium+-label%3Asev%3Alow):

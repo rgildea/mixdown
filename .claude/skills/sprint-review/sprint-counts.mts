@@ -5,8 +5,8 @@
 //   node .claude/skills/sprint-review/sprint-counts.mts "Sprint 15"     (a milestone's title or number)
 //
 // REST only (`gh api`): cloud sessions can't use GraphQL. The repo is the checkout's `origin`.
-// The sprint runs from the previous milestone's close (its review) to this one's close, or now while it's open; a
-// sprint whose milestone was made before the previous one closed still counts each PR once.
+// The sprint runs from the close of the milestone closed last before it (its review) to this one's close, or now
+// while it's open, so each PR counts in one sprint. With no earlier closed milestone it stops instead of guessing.
 import { execFileSync } from "node:child_process";
 
 type Label = { name: string };
@@ -48,15 +48,16 @@ function all<T>(path: string, stop?: (page: T[]) => boolean): T[] {
 
 const arg = process.argv[2];
 if (!arg) throw new Error('usage: sprint-counts.mts <milestone title or number>, e.g. "Sprint 15"');
-const milestones = all<Milestone>("milestones?state=all").sort((a, b) =>
-  (a.due_on ?? a.created_at).localeCompare(b.due_on ?? b.created_at),
-);
-const at = milestones.findIndex((m) => m.title === arg || String(m.number) === arg);
-if (at < 0) throw new Error(`no milestone titled or numbered ${arg}`);
-const milestone = milestones[at];
-const previous = milestones[at - 1];
-const from = previous?.closed_at ?? milestone.created_at;
+const milestones = all<Milestone>("milestones?state=all");
+const milestone = milestones.find((m) => m.title === arg || String(m.number) === arg);
+if (!milestone) throw new Error(`no milestone titled or numbered ${arg}`);
 const to = milestone.closed_at ?? new Date().toISOString();
+// The previous sprint is the milestone closed last before this one closed (or before now, while it's open).
+const previous = milestones
+  .filter((m) => m !== milestone && m.closed_at && m.closed_at < to)
+  .sort((a, b) => b.closed_at!.localeCompare(a.closed_at!))[0];
+if (!previous) throw new Error(`no milestone closed before ${milestone.title}, so its start is unknown`);
+const from = previous.closed_at!;
 
 const has = (i: Issue, name: string) => i.labels.some((l) => l.name === name);
 const names = (i: Issue) => i.labels.map((l) => l.name);
