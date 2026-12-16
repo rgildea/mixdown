@@ -27,6 +27,7 @@ import {
   clampToDuration,
   formatCommentTime,
   formatTimecode,
+  postedNotice,
   postedTimes,
   rangeFromDrag,
   MAX_BODY,
@@ -323,6 +324,7 @@ export function VersionReview({
   const [pillHot, setPillHot] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [posted, setPosted] = useState("");
   const [pending, start] = useTransition();
   const openManageVersions = useOpenManageVersions();
   const [currentError, setCurrentError] = useState<string | null>(null);
@@ -482,6 +484,8 @@ export function VersionReview({
     const onVersion = version.id;
     start(async () => {
       setError(null);
+      // Emptied first, so posting a second comment at the same time still changes the status line and is announced.
+      setPosted("");
       try {
         // A Server Action that refreshes the page (ADR 0022): the new comment arrives in the server's props, and the
         // playing <audio> carries on through the re-render (#393).
@@ -494,6 +498,7 @@ export function VersionReview({
         }
         setActiveId(r.comment.id);
         reset();
+        setPosted(postedNotice(r.comment.at_ms, r.comment.end_ms));
       } catch {
         setError("Couldn't reach the server. Try again.");
       }
@@ -894,6 +899,10 @@ export function VersionReview({
                 </div>
               )}
               {error && <ErrorText>{error}</ErrorText>}
+              {/* Mounted with the composer so it's in the page before it changes; focus stays in the composer (#688). */}
+              <p role="status" className="sr-only" data-testid="comment-status">
+                {posted}
+              </p>
             </form>
           )}
         </Card>

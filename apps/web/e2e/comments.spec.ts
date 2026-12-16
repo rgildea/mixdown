@@ -69,6 +69,8 @@ test("a client comments at 1:23; the engineer sees it at 1:23 and clicking it se
   await expect(list).toContainText("Vocal a touch loud here");
   await expect(client.getByTestId("comment-pin")).toHaveAttribute("data-at-ms", "83400");
   await expect(client.getByTestId("draft-pin")).toHaveCount(0); // the draft is gone once posted
+  // Screen readers hear where it went (#688).
+  await expect(client.getByRole("status").filter({ hasText: "Comment posted" })).toHaveText("Comment posted at 1:23");
 
   // The name is remembered for the next comment.
   await client.reload();
