@@ -13,7 +13,7 @@ const HEX = ["^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$|-\\[#[0-9a-fA-
 const DESIGN_RULES = [
   [`(^|[\\s:])${COLOUR_UTILITY}-(${PALETTE}|white|black)(\\b|$)`, "Raw palette colour: use a semantic token (docs/design-system.md)."],
   [`(^|[\\s:])${COLOUR_UTILITY}-\\[(rgba?|hsla?|oklch|oklab|lab|lch|hwb|color:)`, "Arbitrary colour: use a semantic token (docs/design-system.md)."],
-  [`--color-${PALETTE.slice(0, PALETTE.lastIndexOf(")") + 1)}-`, "Raw palette colour: use a semantic token (docs/design-system.md)."],
+  [`--color-(${PALETTE.slice(1, PALETTE.lastIndexOf(")"))}|white|black)\\b`, "Raw palette colour: use a semantic token (docs/design-system.md)."],
   ["(^|[\\s:])(inset-|drop-)?shadow(?!-popover(\\s|$))(?!-\\[inset)(-\\S*)?(\\s|$)", "Lines, not depth: the only shadow is shadow-popover (docs/design-system.md)."],
   ["(^|[\\s:])text-primary(\\s|$)", "Amber text is text-accent-text, never text-primary (docs/design-system.md)."],
   ["(^|[\\s:])tracking-(tighter|tight|normal|wide|wider|widest)(\\s|$)", "Tracking is built into the type scale (docs/design-system.md)."],
@@ -27,12 +27,12 @@ const restrict = (rules) =>
 // R2 credentials are server-only: only src/lib/r2.ts (which imports `server-only`) reads them (ADR 0003, #719).
 const R2_ONLY_IN_R2_TS = [
   {
-    selector: "MemberExpression[object.object.name='process'][object.property.name='env'][property.name=/^R2_/]",
+    selector: "MemberExpression[property.name=/^R2_/]",
     message: "R2 env vars are read only in src/lib/r2.ts (server-only).",
   },
   { selector: "Literal[value=/^R2_/]", message: "R2 env vars are read only in src/lib/r2.ts (server-only)." },
   {
-    selector: "VariableDeclarator[init.object.name='process'][init.property.name='env'] > ObjectPattern > Property[key.name=/^R2_/]",
+    selector: "VariableDeclarator > ObjectPattern > Property[key.name=/^R2_/]",
     message: "R2 env vars are read only in src/lib/r2.ts (server-only).",
   },
 ];
