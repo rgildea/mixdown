@@ -59,15 +59,15 @@ milestone; the **kickoff** opens a sprint and sets its goal and how to get there
 that comes up there becomes a `later` issue and waits for the next review.
 
 ## Sprint review (end of the sprint, 15–20 min, written up as the sprint's `notes/s<N>/README.md`)
-1. What did I ship? (link) Count what closed in the milestone, by type and shape label, and PRs merged, in the
-   sprint summary. Note any trend or outlier against earlier sprints (Sprints 10 to 15 are in the frozen
-   [throughput.md](throughput.md)).
+1. What did I ship? Paste the output of `node .claude/skills/sprint-review/sprint-counts.mts "Sprint <N>"` into the
+   sprint summary (what closed by type and shape label, PRs merged, what is still open, the "needs" filters). Note
+   any trend or outlier against earlier sprints (Sprints 10 to 15 are in the frozen [throughput.md](throughput.md)).
 2. What did I cut or move to Later?
 3. What slowed me down? A short retro on the misses that lowered throughput: one line each in the sprint summary,
    and the rule that would have caught it goes in the right doc. If that rule changes how a story, PR, spike or
    sprint is run, update the matching skill in `.claude/skills/` too.
 4. **Triage.** Work through the three "needs" filters above until all are empty (type first, so an untyped bug gets
-   a severity), then the backlog filter:
+   a severity; the counts script lists each), then the backlog filter:
    - Close what no longer matters (reason "not planned"), and merge duplicates.
    - A flaky-test bug is at least `p2` and goes into the next sprint, never Later: retries hide it and every flake
      costs a rerun.
@@ -142,3 +142,6 @@ Input: the milestone (its epic plus what the review pulled in). Output: the spri
    If it prints `none ready: ask Ryan`, don't pick a story yourself: tell Ryan the sprint's ready stories are done
    (or the epic number is wrong) and wait for him. If a story above the one it prints looks done with its design or
    ADR but still carries `needs-design` or `needs-adr`, ask Ryan before picking the lower one.
+
+   At the kickoff, `node .claude/skills/sprint-kickoff/sprint-queue.mts "Sprint <N>"` prints the whole queue with
+   each story's missing labels and gates, the next story, and any milestone issue left out of the order.
