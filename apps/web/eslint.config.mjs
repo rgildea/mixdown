@@ -3,15 +3,17 @@ import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
 // The "Control room" design rules a lint can see (docs/design-system.md, #719): semantic tokens, never Tailwind's raw
-// palette, white/black or hex colours; no depth shadow but `shadow-popover` (an inset `shadow-[inset_…]` is a line, and
-// passes); amber text is `text-accent-text`, never `text-primary`; tracking is built into the type scale, so no named
-// `tracking-*` utility (the mono labels' `tracking-[…em]` passes). Checked in every string and template literal.
-const PALETTE = "(slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-[0-9]{2,3}";
+// palette, white/black, hex or other arbitrary colours; no depth shadow but `shadow-popover` (an inset
+// `shadow-[inset_…]` is a line, and passes); amber text is `text-accent-text`, never `text-primary`; tracking is built
+// into the type scale, so no named `tracking-*` utility (the mono labels' `tracking-[…em]` passes). Checked in every
+// string and template literal. The palette list is Tailwind 4.3's (`tailwindcss/theme.css`).
+const PALETTE = "(slate|gray|zinc|neutral|stone|mauve|olive|mist|taupe|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-[0-9]{2,3}";
 const COLOUR_UTILITY = "(bg|text|border|ring|fill|stroke|from|via|to|outline|divide|decoration|caret|accent|placeholder|shadow)";
 const HEX = ["^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$|-\\[#[0-9a-fA-F]", "Hex colour: use a semantic token from globals.css (docs/design-system.md)."];
 const DESIGN_RULES = [
   [`(^|[\\s:])${COLOUR_UTILITY}-(${PALETTE}|white|black)(\\b|$)`, "Raw palette colour: use a semantic token (docs/design-system.md)."],
-  ["(^|[\\s:])shadow(-(sm|md|lg|xl|2xl|inner|none|\\[(?!inset)[^\\]]*\\]))?(\\s|$)", "Lines, not depth: the only shadow is shadow-popover (docs/design-system.md)."],
+  [`(^|[\\s:])${COLOUR_UTILITY}-\\[(rgba?|hsla?|oklch|oklab|lab|lch|hwb|color:)`, "Arbitrary colour: use a semantic token (docs/design-system.md)."],
+  ["(^|[\\s:])(inset-|drop-)?shadow(?!-popover(\\s|$))(?!-\\[inset)(-\\S*)?(\\s|$)", "Lines, not depth: the only shadow is shadow-popover (docs/design-system.md)."],
   ["(^|[\\s:])text-primary(\\s|$)", "Amber text is text-accent-text, never text-primary (docs/design-system.md)."],
   ["(^|[\\s:])tracking-(tighter|tight|normal|wide|wider|widest)(\\s|$)", "Tracking is built into the type scale (docs/design-system.md)."],
 ];
@@ -28,6 +30,10 @@ const R2_ONLY_IN_R2_TS = [
     message: "R2 env vars are read only in src/lib/r2.ts (server-only).",
   },
   { selector: "Literal[value=/^R2_/]", message: "R2 env vars are read only in src/lib/r2.ts (server-only)." },
+  {
+    selector: "VariableDeclarator[init.object.name='process'][init.property.name='env'] > ObjectPattern > Property[key.name=/^R2_/]",
+    message: "R2 env vars are read only in src/lib/r2.ts (server-only).",
+  },
 ];
 
 const eslintConfig = defineConfig([

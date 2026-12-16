@@ -401,10 +401,12 @@ Rules a check enforces instead of a sentence an agent must remember (#708). The 
 
 `npm run lint` (ESLint, `apps/web/eslint.config.mjs`; in `npm run check`), #719:
 - No deprecated API (`@typescript-eslint/no-deprecated`, with type information), in `apps/web` and `.claude/skills/`.
-- R2 env vars (`process.env.R2_*`, or an `"R2_…"` string) only in `apps/web/src/lib/r2.ts`.
+- R2 env vars (`process.env.R2_*`, destructured from `process.env`, or an `"R2_…"` string) only in
+  `apps/web/src/lib/r2.ts`.
 - The Control room's tokens in `apps/web/src`: no raw palette colour (`zinc-500`, `bg-white`…), hex colour (the email
-  templates excepted: email clients don't read CSS variables), shadow other than `shadow-popover` (an inset
-  `shadow-[inset_…]` is a line and passes), `text-primary` (amber text is `text-accent-text`) or named `tracking-*`.
+  templates excepted: email clients don't read CSS variables) or other arbitrary colour (`bg-[oklch(…)]`), shadow
+  other than `shadow-popover` (`drop-shadow-*` and `inset-shadow-*` too; an inset `shadow-[inset_…]` is a line and
+  passes), `text-primary` (amber text is `text-accent-text`) or named `tracking-*`.
 
 `npm run check:skills` (in `npm run check`): the `.claude/skills/` scripts typecheck (`strict`) and lint.
 
@@ -422,12 +424,12 @@ The Rules job (`.github/workflows/rules.yml`) also checks the PR itself, and rer
   the branch's own issue (`s16/708-...` is #708); any other number gets `Refs` or `Part of`.
 - No emojis in the title or commit messages (the body is exempt: the PR tool adds its own attribution line).
 - An ADR whose body changes gets a new `## Changelog` row.
-- No personal email address (test domains, noreply and `mixdown.audio` are fine) in the lines the PR adds or in its
-  text. Client and band names aren't checked (Ryan, 2026-12-16: no list to protect yet); AGENTS.md keeps "use
+- No personal email address (test domains, noreply and `mixdown.audio` are fine) in the lines any of the PR's commits
+  adds (a line removed again later stays in the public history) or in its text. Client and band names aren't checked (Ryan, 2026-12-16: no list to protect yet); AGENTS.md keeps "use
   initials".
 - gitleaks over the PR's commits, with its built-in rules and `main`'s `.gitleaksignore`; accepted findings go in
-  `.gitleaksignore` (#326), so a new one takes effect only after it merges. An added line with gitleaks' inline allow
-  comment fails (#719).
+  `.gitleaksignore` (#326), so a new one takes effect only after it merges. A line any of the PR's commits adds with
+  gitleaks' inline allow comment fails (#719).
 
 The job runs the rule scripts and `.gitleaksignore` from `main`, not the PR or its base (#719): a PR can't loosen the
 rules that judge it, and no PR code, a stacked PR's base branch included, judges itself. A PR that changes a rule is
