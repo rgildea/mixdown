@@ -1,4 +1,8 @@
+import type { Metadata } from "next";
 import { ButtonLink } from "@/components/ui";
+import { pageTitle } from "@/lib/project-rules";
+
+export const metadata: Metadata = { title: pageTitle("Mix review and approval") };
 
 export default function Home() {
   return (

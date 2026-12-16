@@ -1,6 +1,10 @@
+import type { Metadata } from "next";
+import { pageTitle } from "@/lib/project-rules";
 import { Alert } from "@/components/ui";
 import { TermsNote } from "@/components/terms-note";
 import { LoginForm } from "./login-form";
+
+export const metadata: Metadata = { title: pageTitle("Sign in") };
 
 const LINK_ERROR = "That sign-in link is invalid or has expired. Request a new one.";
 

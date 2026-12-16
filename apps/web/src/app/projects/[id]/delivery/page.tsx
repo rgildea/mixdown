@@ -3,9 +3,9 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentWorkspace } from "@/lib/workspace";
+import { getCurrentWorkspace, getProjectTitle } from "@/lib/workspace";
 import { isUuid } from "@/lib/comment-rules";
-import { sortTracks, trackNumber } from "@/lib/project-rules";
+import { pageTitle, sortTracks, trackNumber } from "@/lib/project-rules";
 import { getReviewStatus } from "@/lib/reviews";
 import { clientWords, defaultDeliveryVersion, filesEmailMoment, newerThanDelivered, releasedLine } from "@/lib/delivery-rules";
 import { formatSize } from "@/lib/delivery-file-rules";
@@ -21,7 +21,12 @@ import { siteUrl } from "@/lib/site-url";
 import { clientDownloads, downloadsBefore, earlierDeliveries, memberWord, type LoggedDownload } from "@/lib/delivery-log-rules";
 import { DeliveredFiles, downloadsNote, EarlierDeliveries, type EarlierDelivery } from "./delivery-log";
 
-export const metadata: Metadata = { title: "Release files" };
+// "Release files · Night drive · Mixdown" (#686).
+export async function generateMetadata({ params }: PageProps<"/projects/[id]/delivery">): Promise<Metadata> {
+  const { id } = await params;
+  const title = await getProjectTitle(id);
+  return title ? { title: pageTitle("Release files", title) } : {};
+}
 
 // Release files (#103, ADR 0025, mockup B approved by RG 2026-12-05): its own page in the 960 px column, opened from
 // Release files (or ● Delivered) in the project header. Without an active delivery it's the release form; with one, the

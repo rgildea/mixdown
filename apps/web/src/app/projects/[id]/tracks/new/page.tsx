@@ -1,9 +1,17 @@
 import { notFound } from "next/navigation";
+import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentWorkspace } from "@/lib/workspace";
+import { getCurrentWorkspace, getProjectTitle } from "@/lib/workspace";
 import { isUuid } from "@/lib/comment-rules";
-import { trackNumber } from "@/lib/project-rules";
+import { pageTitle, trackNumber } from "@/lib/project-rules";
 import { AddTrackForm } from "./add-track-form";
+
+// "Add track · Night drive · Mixdown" (#686).
+export async function generateMetadata({ params }: PageProps<"/projects/[id]/tracks/new">): Promise<Metadata> {
+  const { id } = await params;
+  const title = await getProjectTitle(id);
+  return title ? { title: pageTitle("Add track", title) } : {};
+}
 
 export default async function AddTrackPage({ params }: PageProps<"/projects/[id]/tracks/new">) {
   const { id } = await params;

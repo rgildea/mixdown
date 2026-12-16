@@ -3,6 +3,7 @@ import { cache } from "react";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth";
+import { isUuid } from "@/lib/comment-rules";
 
 /** `name` is the studio name clients see (#80), null until the owner sets it. `role` is the user's own: only an owner may name the studio (ADR 0012). */
 export type Workspace = { id: string; name: string | null; role: string };
@@ -40,4 +41,16 @@ export const getProjectStudioName = cache(async (projectId: string): Promise<str
     return null;
   }
   return data ?? null;
+});
+
+/**
+ * A project's title, for the browser tab (#686): whoever RLS lets read the project, else null (the page itself then
+ * 404s). Cached per request, for the page and its metadata.
+ */
+export const getProjectTitle = cache(async (projectId: string): Promise<string | null> => {
+  if (!isUuid(projectId)) return null;
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("projects").select("title").eq("id", projectId).maybeSingle();
+  if (error) throw error;
+  return data?.title ?? null;
 });

@@ -70,7 +70,7 @@ test("the owner names the studio, and clients see it on the link and the review 
     await client.reload();
     await expect(client.getByRole("heading", { name: title })).toBeVisible();
     await expect(client.getByText(/^From /)).toHaveCount(0);
-    await expect(client).toHaveTitle("Mixdown");
+    await expect(client).toHaveTitle(`${title} · Mixdown`);
     await client.goto(sharePath);
     await expect(client.getByRole("heading", { name: "Mixes have been shared with you" })).toBeVisible();
     await ctx.close();
