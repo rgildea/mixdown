@@ -34,7 +34,7 @@ function EmailForm({
   const [value, setValue] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  function submit(e: React.FormEvent) {
+  function submit(e: React.SubmitEvent) {
     e.preventDefault();
     const checked = checkVersionEmail(value);
     if (!checked.ok || checked.value === null) {

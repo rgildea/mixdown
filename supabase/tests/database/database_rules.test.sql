@@ -1,12 +1,14 @@
 -- The database's own logic, checked against its documentation (#276, docs/database.md). Run: npm run db:test
 -- * The documented lists below must match the catalog: a migration that adds, renames or drops a trigger or function
 --   fails here until docs/database.md and these lists are updated with it (AGENTS.md).
+-- * Every function pins `search_path = ''` (#719): with the caller's path, a definer function could resolve an
+--   unqualified name to an object the caller made. Its names are then fully qualified, or it fails when it runs.
 -- * Every trigger and function carries a comment (20261128070000_document_triggers_functions.sql); create or replace
 --   keeps it, drop and create loses it. This checks that a comment exists, not that it is still true.
 -- * Rules of triggers that no feature file checks yet, each named after its rule.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(11);
+select plan(12);
 
 -- Our functions: public and private, not owned by an extension.
 create temp table our_functions as
@@ -179,6 +181,9 @@ select set_eq('select tbl, name from our_triggers', 'select tbl, name from docum
   'every trigger on our tables or firing our functions is listed in docs/database.md (and in this file), and every listed trigger exists');
 select is((select coalesce(array_agg(sig order by sig), '{}') from our_functions where obj_description(oid, 'pg_proc') is null),
   '{}'::text[], 'every function in public and private has a comment saying what it does');
+select is((select coalesce(array_agg(sig order by sig), '{}') from our_functions f join pg_proc p on p.oid = f.oid
+           where not coalesce('search_path=""' = any(p.proconfig), false)),
+  '{}'::text[], 'every function in public and private pins search_path to empty (set search_path = '''')');
 -- auth.users belongs to supabase_auth_admin, so its triggers can't take a comment from a migration (their functions do).
 select is((select coalesce(array_agg(tbl || '.' || name order by 1), '{}') from our_triggers
            where tbl <> 'auth.users' and obj_description(oid, 'pg_trigger') is null),

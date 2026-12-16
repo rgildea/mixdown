@@ -489,12 +489,15 @@ async function recordAudioElements(page: Page) {
       childList: true,
       subtree: true,
     });
+    // Wraps every overload of createElement, lib.dom's deprecated-tag one included: nothing here calls a deprecated API.
+    /* eslint-disable @typescript-eslint/no-deprecated */
     const create = Document.prototype.createElement;
     Document.prototype.createElement = function (this: Document, tag: string, opts?: ElementCreationOptions) {
       const el = create.call(this, tag, opts);
       if (el instanceof HTMLAudioElement) w.__audios.add(el);
       return el;
     } as typeof Document.prototype.createElement;
+    /* eslint-enable @typescript-eslint/no-deprecated */
     const play = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
       if (this instanceof HTMLAudioElement) w.__audios.add(this);

@@ -67,17 +67,17 @@ pr-watch skills (`.claude/skills/`, branch name, docs to update, PRs) and the `A
    Then, either way:
    ```bash
    npm run db:reset                    # rebuild local DB from migrations and re-seed (proves the migration rebuilds it)
-   npm run db:types                    # regenerate DB types; commit the result
+   npm run db:types                    # regenerate DB types; commit the result (CI fails on a stale file)
    ```
 4. **Write code and tests:** unit tests in `apps/web/unit/`, E2E in `apps/web/e2e/`, pgTAP in
    `supabase/tests/database/`.
 5. **Verify** before pushing:
    ```bash
-   npm run check && npm run build      # check = lint + Next plugin check + typecheck + unit tests (no stack needed)
+   npm run check && npm run build      # check = repo rules, then lint + Next plugin check + typecheck side by side, then unit tests
    npm run db:test
    npx playwright test e2e/<file>.spec.ts   # from apps/web: only the specs you changed, if quick
    ```
-   The full `npm run test:e2e` runs in CI on the ready PR; a person can also run it locally.
+   The full `npm run test:e2e` runs in CI on the ready PR; locally it refuses to run every test unless `E2E_ALL=1`.
 6. **Open a PR** (template in `.github/pull_request_template.md`) and check it on its Vercel preview
    ([below](#testing-on-a-preview)).
 7. **After merge,** check the Supabase check on `main` is green; `db push` by hand is only the fallback
@@ -299,12 +299,13 @@ Run from the repo root.
 | `npm run db:test` | pgTAP database tests (RLS policies) |
 | `npm run db:types` | Regenerate `apps/web/src/lib/database.types.ts` |
 | `npm run dev` | App on http://localhost:3000 against the local stack |
-| `npm run check` | Repo rules, lint, Next plugin check, typecheck and unit tests (no stack needed) |
+| `npm run check` | Repo rules, lint, Next plugin check, typecheck and unit tests (no stack needed); the middle four run side by side (`apps/web/scripts/parallel.mts`) |
 | `npm run check:repo` | The repo's file rules alone (part of `check`; see "Checked by") |
+| `npm run check:skills` | Typecheck and lint the `.mts` scripts under `.claude/skills/` (part of `check`) |
 | `npm run lint:next` | Next's TypeScript plugin: the warnings the editor shows that `tsc` and ESLint miss (#299; part of `check`) |
 | `npm run build` / `lint` / `typecheck` | Production build, ESLint, TypeScript |
 | `npm run test:unit` | Pure-function tests in `apps/web/unit/` (no browser, stack or dev server) |
-| `npm run test:e2e` | Playwright tests (local stack must be running; starts the app itself) |
+| `npm run test:e2e` | Playwright tests (local stack must be running; starts the app itself). Outside CI, name the specs, or set `E2E_ALL=1` for all |
 | `npm run test:encode` | The full-size preview encodes in `apps/web/encode/` (2-4 minutes; no browser or stack, #633) |
 | `npm run invite -- a@b.com` | Invite and create a user locally |
 | `op run --env-file=.env.invite -- npm run invite -- --remote a@b.com` | Invite and create a user on hosted |
@@ -313,7 +314,7 @@ Run from the repo root.
 
 ## CI
 `.github/workflows/ci.yml` runs on every pull request that isn't a draft and every push to `main`, in one job: `npm ci`,
-`npm run check`, `npm run build`, `npm run db:test` and `npm run test:e2e` (Chromium). The stack-free steps come first
+`npm run check`, `npm run build`, `npm run db:test`, the database types check and `npm run test:e2e` (Chromium). The stack-free steps come first
 so they fail fast.
 - `npm run db:start` (the same local stack, in Docker on the runner, ~65 s) starts in the background right after
   `npm ci` and runs alongside check and build (#442). "Wait for local stack" joins it before pgTAP: it prints the
@@ -398,19 +399,41 @@ Rules a check enforces instead of a sentence an agent must remember (#708). The 
 - The ADR index (`docs/adr/README.md`) lists every ADR, with its file's status.
 - Relative Markdown links point at a tracked file or folder.
 
+`npm run lint` (ESLint, `apps/web/eslint.config.mjs`; in `npm run check`), #719:
+- No deprecated API (`@typescript-eslint/no-deprecated`, with type information), in `apps/web` and `.claude/skills/`.
+- R2 env vars (`process.env.R2_*`, destructured from `process.env`, or an `"R2_…"` string) only in
+  `apps/web/src/lib/r2.ts`.
+- The Control room's tokens in `apps/web/src`: no raw palette colour (`zinc-500`, `bg-white`…), hex colour (the email
+  templates excepted: email clients don't read CSS variables) or other arbitrary colour (`bg-[oklch(…)]`), shadow
+  other than `shadow-popover` (`drop-shadow-*` and `inset-shadow-*` too; an inset `shadow-[inset_…]` is a line and
+  passes), `text-primary` (amber text is `text-accent-text`) or named `tracking-*`.
+
+`npm run check:skills` (in `npm run check`): the `.claude/skills/` scripts typecheck (`strict`) and lint.
+
+`npm run check:repo` also checks that every function in `database_rules.test.sql`'s list has its row in
+`docs/database.md`, and every row a listed function (#719). The pgTAP test (`npm run db:test`, CI) proves that list
+equals the database's functions and that each one has a comment and pins `search_path = ''`.
+
+CI regenerates `apps/web/src/lib/database.types.ts` on its local stack after pgTAP and fails on any difference (#719).
+
+`npm run test:e2e` refuses a run of the whole suite outside CI (`CI` unset) unless `E2E_ALL=1`
+(`apps/web/e2e/whole-suite.ts`, #719).
+
 The Rules job (`.github/workflows/rules.yml`) also checks the PR itself, and reruns when its title or body is edited:
 - Closing keywords (`close`, `fix`, `resolve` and their forms) in the title, body and commit messages may only name
   the branch's own issue (`s16/708-...` is #708); any other number gets `Refs` or `Part of`.
 - No emojis in the title or commit messages (the body is exempt: the PR tool adds its own attribution line).
 - An ADR whose body changes gets a new `## Changelog` row.
-- No personal email address (test domains, noreply and `mixdown.audio` are fine) in the lines the PR adds or in its
-  text. Client and band names aren't checked (Ryan, 2026-12-16: no list to protect yet); AGENTS.md keeps "use
+- No personal email address (test domains, noreply and `mixdown.audio` are fine) in the lines any of the PR's commits
+  adds (a line removed again later stays in the public history) or in its text. Client and band names aren't checked (Ryan, 2026-12-16: no list to protect yet); AGENTS.md keeps "use
   initials".
-- gitleaks over the PR's commits, with its built-in rules and the base commit's `.gitleaksignore`; accepted findings
-  go in `.gitleaksignore` (#326), so a new one takes effect only after it merges.
+- gitleaks over the PR's commits, with its built-in rules and `main`'s `.gitleaksignore`; accepted findings go in
+  `.gitleaksignore` (#326), so a new one takes effect only after it merges. A line any of the PR's commits adds with
+  gitleaks' inline allow comment fails (#719).
 
-The job runs the rule scripts from the base commit, not the PR: a PR can't loosen the rules that judge it, and no PR
-code judges itself. A PR that changes a rule is judged by the old one until it merges; `npm run check` runs
+The job runs the rule scripts and `.gitleaksignore` from `main`, not the PR or its base (#719): a PR can't loosen the
+rules that judge it, and no PR code, a stacked PR's base branch included, judges itself. A PR that changes a rule is
+judged by main's until it merges; `npm run check` runs
 the new rule's unit tests. The agent bug fixer can't touch `apps/web/scripts/` or `.gitleaks*` (ADR 0019).
 
 When a rule is wrong (a false positive, a file `JS_ALLOWED` must list, a finding `.gitleaksignore` must accept), the

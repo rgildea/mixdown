@@ -302,7 +302,7 @@ export function ManageVersionsDialog({
                     }}
                     className={cx(
                       "mt-0.5 inline-flex size-8 items-center justify-center rounded-control",
-                      isCurrent ? "cursor-default text-primary" : "cursor-pointer text-faint hover:bg-surface hover:text-foreground",
+                      isCurrent ? "cursor-default text-accent-text" : "cursor-pointer text-faint hover:bg-surface hover:text-foreground",
                     )}
                   >
                     <StarIcon filled={isCurrent} />

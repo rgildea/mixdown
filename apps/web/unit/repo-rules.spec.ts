@@ -5,7 +5,11 @@ import {
   appVocabulary,
   branchIssue,
   closingKeywords,
+  databaseDocs,
+  DB_DOCS,
+  DB_RULES_TEST,
   deniedDependencies,
+  gitleaksAllow,
   markdownLinks,
   noEmojis,
   noHardcodedDevUser,
@@ -126,4 +130,55 @@ test("personal emails fail in added lines; test, bot and app addresses pass", ()
     `a.md:2: email address ${personal} (public repo: use initials, no emails)`,
   ]);
   expect(personalEmails("a.md", lines("dev-w1@example.test", "noreply@anthropic.com", "hello@mixdown.audio"))).toEqual([]);
+});
+
+test("every listed database function has its row in docs/database.md, and every row a listed function", () => {
+  const test = `insert into documented_functions values
+  ('private.helper(p uuid)'),
+  ('private.touch()'),
+  ('public.do_it(p_id uuid)');
+create temp table documented_triggers (tbl text, name text);
+insert into documented_triggers values ('public.t', 'x');`;
+  const docs = (rows: string) => `# Database
+
+## Triggers
+
+| Trigger | Table | Function |
+|---|---|---|
+| \`t_touch\` | \`t\` | \`private.touch()\` (invoker) |
+
+## Functions the app calls
+
+| Function | Who |
+|---|---|
+${rows}
+
+## Helpers (private schema)
+
+| Function | Used by |
+|---|---|
+| \`helper(p)\` | policies |
+| Trigger functions | the triggers above |
+`;
+  const files = (rows: string) => [
+    { path: DB_RULES_TEST, text: test },
+    { path: DB_DOCS, text: docs(rows) },
+  ];
+  expect(databaseDocs(files("| `do_it(p_id)` | authenticated |"))).toEqual([]);
+  expect(databaseDocs(files("| `other(p_id)` | authenticated |"))).toEqual([
+    `${DB_DOCS}: no row for public.do_it (add it under "Functions the app calls", "Helpers" or its trigger's row)`,
+    `${DB_DOCS}: row for public.other, which ${DB_RULES_TEST} doesn't list (a dropped or renamed function?)`,
+  ]);
+  // A public function's row under Helpers doesn't count: the section says the schema.
+  expect(databaseDocs(files("").map((f) => (f.path === DB_DOCS ? { ...f, text: f.text.replace("`helper(p)`", "`do_it(p_id)`") } : f))))
+    .toHaveLength(3);
+  expect(databaseDocs([{ path: DB_DOCS, text: docs("") }])).toEqual([`${DB_RULES_TEST} or ${DB_DOCS} is missing`]);
+});
+
+test("an added line with gitleaks' inline allow marker fails the PR", () => {
+  const marker = "gitleaks" + ":allow";
+  expect(gitleaksAllow("a.ts", [{ line: 3, text: `const key = "x"; // ${marker}` }])).toEqual([
+    "a.ts:3: inline gitleaks allow marker (accepted findings go in .gitleaksignore)",
+  ]);
+  expect(gitleaksAllow("a.ts", [{ line: 3, text: "gitleaks runs over the PR's commits" }])).toEqual([]);
 });

@@ -7,6 +7,7 @@ import path from "node:path";
 import {
   adrIndex,
   appVocabulary,
+  databaseDocs,
   deniedDependencies,
   markdownLinks,
   noEmojis,
@@ -41,6 +42,7 @@ const problems = [
   ...uiVoice(files),
   ...deniedDependencies(files),
   ...adrIndex(files),
+  ...databaseDocs(files),
   ...markdownLinks(files, new Set(paths)),
 ];
 for (const p of problems) console.error(p);

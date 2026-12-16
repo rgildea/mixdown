@@ -90,7 +90,7 @@ function AddOneTrack({ projectId, onPickMany }: { projectId: string; onPickMany:
     if ((await uploads.send(projectId, id, f, 1, title)) && here.current) router.push(trackHref(projectId, id));
   }
 
-  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+  async function onSubmit(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     const title = String(new FormData(e.currentTarget).get("title") ?? "");
     if (trackId && file) return uploadAndOpen(trackId, file, title);
@@ -227,7 +227,7 @@ function AddTracksForm({
     if (fresh.length > 0) setRows(addFiles(rowsRef.current, fresh));
   }
 
-  function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+  function onSubmit(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     if (checking || started) return;
     const list = rowsRef.current;
