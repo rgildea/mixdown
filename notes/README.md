@@ -48,6 +48,7 @@ A story note is a few lines. No client names or details of unreleased music: ini
 | [Sprint 13](s13/README.md) Ready to invite | Dec 9 | Files-ready email, delivery log, Download all zip, 20 GB storage cap; 10 design sittings, 7 unplanned |
 | [Sprint 14](s14/README.md) Review features, part 1 | Dec 13 | Link password and closing date, range comments, ADRs 0028-0030; design freeze; 9 of 18 unplanned |
 | [Sprint 15](s15/README.md) A/B, gapless and the UI/UX review | Dec 15 | A/B button, gapless play-through, accessibility audit and UI/UX review; two days early; 7 of 14 were process chores |
+| [Sprint 16](s16/README.md) Clean house | Dec 16 | Rule audit, AGENTS.md as a contract, checks instead of rules, sprint scripts, three flaky tests fixed; 11 issues closed, no features |
 
 ## What the AI got wrong, and the rule each taught
 Grouped by kind across Weeks 1 to Sprint 15. From Sprint 16 a repeated mistake becomes a test or check first. Each rule now lives in `AGENTS.md`, the skills in `.claude/skills/` or `docs/plan.md`;
