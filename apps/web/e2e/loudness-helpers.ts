@@ -43,7 +43,16 @@ export async function trackWith(page: Page, files: { name: string; dbfs: number 
     await uploadNextVersion(page, n, { name: f.name, mimeType: "audio/wav", buffer: sineWav(6, f.dbfs) });
     await expect(versionPanel(page).getByRole("button", { name: new RegExp(`^Upload v${n + 1} of `) })).toBeVisible({ timeout: 30_000 });
   }
+  await untilAudioHolds(page, files.length);
   return trackIdOf(page.url());
+}
+
+/**
+ * Waits until the page's `<audio>` is version `n`'s (its storage key starts `v<n>-`). After an upload the deck swaps
+ * the new version in on a new element; a play() aimed at the element it replaces is lost with it (#722).
+ */
+export async function untilAudioHolds(page: Page, n: number) {
+  await expect(page.locator("audio")).toHaveAttribute("src", new RegExp(`/v${n}-`), { timeout: 15_000 });
 }
 
 /** The GainNode's value in dB, or null when no Web Audio graph was built. */
