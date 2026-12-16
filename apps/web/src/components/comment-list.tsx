@@ -65,6 +65,7 @@ export function CommentList({
   // #687: where focus goes next, the first enabled match (else the heading, if `orHeading`), and the comments around
   // each one being changed, noted when the change starts, while it's still on screen. A target can show up a render
   // or two after the change (the refreshed page comes in on its own), so every render tries until one is there.
+  // Picking another view drops it.
   const focusTo = useRef<{ selectors: readonly string[]; orHeading: boolean } | null>(null);
   const around = useRef(new Map<string, string[]>());
   useEffect(() => {
@@ -97,13 +98,16 @@ export function CommentList({
   const here = byVersion[playerVersionId] ?? [];
   const everything = versions.flatMap((v) => byVersion[v.id] ?? []);
 
-  /** Selectors for the comments after `id`, then before it, nearest first, in list order. */
+  /**
+   * Selectors for the comments after `id`, then before it, nearest first, in list order: only rows that take focus,
+   * not a "Resolved … Undo" line.
+   */
   function neighbours(id: string) {
     const ids = [...(listRef.current?.querySelectorAll<HTMLElement>("[data-comment-id]") ?? [])].map(
       (e) => e.dataset.commentId!, // the selector picks only rows that have it
     );
     const i = ids.indexOf(id);
-    return [...ids.slice(i + 1), ...ids.slice(0, i).reverse()].map(rowSelector);
+    return [...ids.slice(i + 1), ...ids.slice(0, i).reverse()].map((n) => `${rowSelector(n)}[tabindex]`);
   }
 
   /** Focus moves on from comment `id`, which is leaving the list. */
@@ -141,6 +145,7 @@ export function CommentList({
   }
 
   function pick(next: CommentView) {
+    focusTo.current = null;
     timers.current.forEach((ts) => ts.forEach(clearTimeout));
     timers.current.clear();
     setLeaving(new Map());
@@ -163,7 +168,10 @@ export function CommentList({
           } else if (change === "resolved" && view === "open") {
             // It becomes the "Resolved … Undo" line.
             linger(c.id);
-            focusTo.current = { selectors: [`${rowSelector(c.id)}[data-testid="resolved-undo"] button`], orHeading: false };
+            focusTo.current = {
+              selectors: [`${rowSelector(c.id)}[data-testid="resolved-undo"] button`],
+              orHeading: false,
+            };
           } else if (change === "resolved" && !showResolved) {
             moveOn(c.id);
           } // Otherwise it's still listed: the comment takes focus back to its Reopen or Resolve itself.
@@ -257,7 +265,10 @@ export function CommentList({
                   onHold={() => hold(c.id)}
                   onUndone={() => {
                     forget(c.id);
-                    focusTo.current = { selectors: [`${rowSelector(c.id)} [data-focus="toggle"]`], orHeading: false };
+                    focusTo.current = {
+                      selectors: [`${rowSelector(c.id)} [data-focus="toggle"]`],
+                      orHeading: false,
+                    };
                   }}
                 />
               ) : (

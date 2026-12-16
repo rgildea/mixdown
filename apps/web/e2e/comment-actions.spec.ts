@@ -165,9 +165,9 @@ test("a client deletes their comment and the engineer deletes a client's; both g
 
 test("comment actions keep keyboard focus in the comments (#687)", async ({ page }) => {
   await engineerShares(page, `Focus ${Date.now()}`);
-  const names = ["Alpha", "Bravo", "Charlie", "Delta", "Echo"];
+  const names = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot"];
   for (const n of names) await post(page, `${n} note`);
-  const [alpha, bravo, charlie, delta, echo] = names.map((n) => row(page, `${n} note`));
+  const [alpha, bravo, charlie, delta, echo, foxtrot] = names.map((n) => row(page, `${n} note`));
   // In the confirm strip the only Delete is the strip's own button.
   const deleteButton = (r: typeof alpha) => r.getByRole("button", { name: "Delete" });
 
@@ -222,10 +222,12 @@ test("comment actions keep keyboard focus in the comments (#687)", async ({ page
   await undo.press("Enter");
   await expect(delta.getByRole("button", { name: "Resolve" })).toBeFocused();
 
-  // Deleting the last comment: the previous one; deleting the only one left: the Comments heading.
-  await deleteButton(echo).press("Enter");
-  await deleteButton(echo).press("Enter");
-  await expect(echo).toHaveCount(0);
+  // Deleting the last comment: the previous one, passing over an Undo line; deleting the only one left: the heading.
+  await echo.getByRole("button", { name: "Resolve" }).press("Enter");
+  await expect(undo).toBeFocused();
+  await deleteButton(foxtrot).press("Enter");
+  await deleteButton(foxtrot).press("Enter");
+  await expect(foxtrot).toHaveCount(0);
   await expect(delta).toBeFocused();
   await deleteButton(delta).press("Enter");
   await deleteButton(delta).press("Enter");
