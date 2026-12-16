@@ -12,11 +12,11 @@ Propose the whole kickoff to the lead as one write-up with recommendations, and 
 0. **One goal**, in one sentence. Write it in the epic and wherever every agent session reads the current goal.
 1. **Decision records.** Every needs-adr issue the sprint depends on gets a record drafted and decided by the lead, or its stories wait. Re-read the accepted records the sprint touches; if the work changes one, amend it now (body plus changelog row).
 2. **Stories.** One issue per story, one PR the lead can review in one sitting; split anything bigger. A spike comes first wherever a question is open. Set the shape labels.
-   - **Design gate.** List every issue in the milestone that changes what a user sees, including pulled-in ones. If there are any, the sprint starts with one mockup pass for all of them, and the goal doesn't promise that nothing visible changes. A mockup shows the change on the real screen, in context: the whole page, not the new part alone, in dark and light, at the lead's real width. Variants go side by side on the same screen, name what differs, and recommend one; only materially different options.
+   - **Design gate.** Only a new page or a layout shift needs a mockup (the project's docs define both); other visible changes are built straight away and reviewed on the preview. List every gated issue in the milestone, including pulled-in ones. If there are any, the sprint starts with one mockup pass for all of them, and the goal doesn't promise that nothing visible changes. A mockup shows the change on the real screen, in context: the whole page, not the new part alone, in dark and light, at the lead's real width. Variants go side by side on the same screen, name what differs, and recommend one; only materially different options.
 3. **Definition of Ready.** The lead marks each story ready only when:
    - What, Out of scope and Done when are filled in, and every box can be checked by a test or on production;
    - its decision records are accepted, its spikes closed, no gate labels left;
-   - if visible, an approved mockup is linked;
+   - if it adds a new page or shifts a layout, an approved mockup is linked;
    - **every lock has its unlock**: anything that holds a user back (a lock, a gate, a pending state) has the step that releases it in the same sprint, or the goal says it doesn't;
    - **ready with the approval**: the ask that approves a design or a record also asks to ready the stories it covers;
    - **inherited choices are named**: a story built on an older record's technical choice says that choice in one line, so the lead re-checks it now, not in review.

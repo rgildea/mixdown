@@ -43,11 +43,13 @@ Spikes are real work and get counted (`type:spike`); before Sprint 10 they hid u
 - **Ryan:** challenge the recommendations; Ryan's challenges to #357 changed ADR 0025 in several places.
 
 ## 3. Decide what it looks like before building it
-A story that changes the screen needs a mockup Ryan approved first. **Why:** #87 shipped a segmented row where Ryan
+A new page or a layout shift needs a mockup Ryan approved first; other visible changes, built from existing
+components inside an existing page, are built straight away and reviewed on the Vercel preview (#710: a mockup for
+every visible change pulled Ryan in for small things). **Why the gate:** #87 shipped a segmented row where Ryan
 pictured a dropdown (#142); a design-system component on its own is not a mockup. #365 reached Sprint 10 with
 `needs-design` and no mockup pass planned, so the kickoff now lists every `needs-design` issue and starts with one
 mockup pass for all of them.
-- **Agents:** make mockups before the story is `ready`; show the change on the real screen, in dark and light.
+- **Agents:** make mockups for gated stories before they're `ready`; show the change on the real screen, in dark and light.
   Comparing visual options is the slowest review Ryan does: show variants side by side on the same screen, name what
   differs between them, and recommend one. Show only options that are materially different: no filler variant
   drawn to lose (#399's "full width" was the recommended layout without its max width, not a real full-width design;
@@ -85,8 +87,10 @@ Every ready PR gets a Claude review, and some get an independent one. Both Sprin
 caught by review, not by the author. PR #34's independent review found issues the review action called clean.
 - **Agents:** after marking a PR ready or pushing to it, check that a CI run started for that commit. Runs can start
   several minutes late (about 5 on #473), so wait 10 minutes before calling one missing, then tell Ryan (#461).
-- **Agents:** watch your PR; fix confirmed high and medium findings in one push and tell Ryan what you fixed; report
-  each low with a recommendation. A review that didn't complete isn't clean.
+- **Agents:** watch your PR; fix confirmed high and medium findings in one push and tell Ryan what you fixed; list
+  each low, and each finding judged not real, with a recommendation in a collapsed `<details>` block in the PR body,
+  not in chat (#710: chat reports pulled Ryan in for nothing). Chat only for a blocker or an ADR question. A review
+  that didn't complete isn't clean.
 
 ## 8. Say what you did not verify
 CI can't check an iPhone, a real email in Gmail, Safari's print or a hosted dashboard. Those checks fall to Ryan, so
@@ -104,12 +108,14 @@ loses scope, not days. **Why:** six earlier attempts stalled on infrastructure a
 
 ## 10. Write it down where the next session will read it
 Sessions start with no memory, so the repo is the memory: one home per fact (#408), `AGENTS.md` short with detail in
-`docs/`, a note per story in `notes/` (asked, got wrong, decided), and a summary per sprint. A rule that changes
+`docs/`, a note in `notes/` for a story where something broke or surprised (from Sprint 16, #710; before that every
+story wrote one), and a summary per sprint. A rule that changes
 updates its doc in the same PR.
 
 ## 11. Fix the process at the miss, once
 Each process rule above names the miss that caused it, and none was added "just in case". When something slips, the
-sprint review asks what rule would have caught it, adds one line in the right doc, and moves on. No new meetings.
+sprint review asks what would have caught it: a test or lint check first, a line in the right doc only when no check
+can (#710), and marks the story notes distilled. No new meetings.
 
 ## Counting the work, and where the sprint's cut line goes
 No points, no estimate matrix, no velocity (Ryan, 2026-12-03). At kickoff, the shape labels and judgment set the cut

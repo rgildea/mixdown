@@ -65,4 +65,5 @@ the whole page, not one part, in dark and light, and on a phone width. Judge it 
 1. **[change]**: why and how
 ```
 
-A change to what users see still needs an approved mockup before it's built (`AGENTS.md`).
+A new page or a layout shift still needs an approved mockup before it's built (`docs/plan.md`, Definition of Ready);
+other changes are built and reviewed on the Vercel preview.

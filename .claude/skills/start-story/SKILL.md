@@ -26,7 +26,7 @@ Stop and tell the lead, instead of starting, when any of these fail:
 - It carries the ready label (only the lead adds it).
 - It has a What, Out of scope and a Done when list, and each box can be checked by a test or on production.
 - No open needs-adr or blocked label; its decision records are accepted and its spikes closed.
-- If it changes what a user sees: a mockup is linked and the lead approved it in writing, and no needs-design label. A design-system component on its own is not a mockup.
+- If it adds a new page or shifts a layout (the project's docs say which counts): a mockup is linked and the lead approved it in writing, and no needs-design label. A design-system component on its own is not a mockup. Other visible changes are built straight away and reviewed on the preview.
 - Inherited choices: if it builds on a technical choice an older decision record made, say that choice in one line at the top of the PR, so the lead can re-check it before review.
 
 ## 3. Branch and draft PR
@@ -49,8 +49,8 @@ Stop and tell the lead, instead of starting, when any of these fail:
 - Screenshots show each state a value moves through (before, during, after), not one moment.
 - List every check CI can't do (a real phone, a real email client, a hosted dashboard) as the lead's to do, plainly.
 
-## 6. Write the story note
-Add the project's story note (asked, done, what the AI got wrong, what the lead decided) in the same PR. No private names or details: initials only.
+## 6. Write a story note only if something surprised
+If something broke or surprised (an unplanned bug, a flaky test, a missed rule), add the project's story note in the same PR. A clean story writes none: the merged PR is its record. No private names or details: initials only.
 
 Then hand over to the pr-watch skill.
 
@@ -62,10 +62,11 @@ Then hand over to the pr-watch skill.
 - **Labels:** out of scope becomes a `later` issue; search open issues first so it isn't a duplicate. Shape labels
   (`ryan:*`, `radius:*`, `unplanned`, `type:spike`) to add when you file or build a story: `docs/plan.md` (How work is
   tracked).
-- **Mockups:** a story that changes what a user sees needs a mockup or wireframe linked in the issue, approved by
-  Ryan in a comment, and no `needs-design` label (`docs/plan.md`, Definition of Ready). Mockups for a `needs-design`
-  story are fine before it's `ready`. Bugs and Ryan's direct asks are exempt (his ask counts as approval) unless they
-  change a layout; then show a mockup first.
+- **Design gate:** only a new page, or a layout shift (a page's columns, panes or main-block order change), needs
+  `needs-design` and a mockup Ryan approved in an issue comment (`docs/plan.md`, Definition of Ready). Mockups for a
+  `needs-design` story are fine before it's `ready`. Anything else visible (a new dialog, card, control or copy) built
+  from existing design-system components inside an existing page is built straight away; Ryan reviews it on the
+  Vercel preview. A new list or card still checks what the page already shows.
 - **Docs to keep true:** a new area, `window` event or cross-area flow, or a renamed concept updates
   `docs/architecture.md`. Database docs: `supabase/AGENTS.md`.
 - **Verify:** the commands in the root `AGENTS.md`. Vercel previews are behind Deployment Protection (login
