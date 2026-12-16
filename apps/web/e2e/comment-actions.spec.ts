@@ -163,6 +163,76 @@ test("a client deletes their comment and the engineer deletes a client's; both g
   await ctx.close();
 });
 
+test("comment actions keep keyboard focus in the comments (#687)", async ({ page }) => {
+  await engineerShares(page, `Focus ${Date.now()}`);
+  const names = ["Alpha", "Bravo", "Charlie", "Delta", "Echo"];
+  for (const n of names) await post(page, `${n} note`);
+  const [alpha, bravo, charlie, delta, echo] = names.map((n) => row(page, `${n} note`));
+  // In the confirm strip the only Delete is the strip's own button.
+  const deleteButton = (r: typeof alpha) => r.getByRole("button", { name: "Delete" });
+
+  // Esc or Cancel on the confirm: back to Delete. The confirm's button carries the question.
+  await deleteButton(alpha).press("Enter");
+  await expect(alpha).toContainText("Delete this comment for everyone?");
+  await expect(deleteButton(alpha)).toBeFocused();
+  await expect(deleteButton(alpha)).toHaveAccessibleDescription("Delete this comment for everyone? This can't be undone.");
+  await page.keyboard.press("Escape");
+  await expect(alpha).not.toContainText("Delete this comment for everyone?");
+  await expect(deleteButton(alpha)).toBeFocused();
+  await deleteButton(alpha).press("Enter");
+  await alpha.getByRole("button", { name: "Cancel" }).press("Enter");
+  await expect(deleteButton(alpha)).toBeFocused();
+
+  // Esc or Save on the edit box: back to Edit.
+  await bravo.getByRole("button", { name: "Edit" }).press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(bravo.getByRole("button", { name: "Edit" })).toBeFocused();
+  await bravo.getByRole("button", { name: "Edit" }).press("Enter");
+  await page.keyboard.type(" again");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(bravo).toContainText("Bravo note again");
+  await expect(bravo.getByRole("button", { name: "Edit" })).toBeFocused();
+
+  // Resolve with resolved comments shown: it stays, so focus goes to its Reopen, and back.
+  await bravo.getByRole("button", { name: "Resolve" }).press("Enter");
+  await expect(bravo.getByRole("button", { name: "Reopen" })).toBeFocused();
+  await bravo.getByRole("button", { name: "Reopen" }).press("Enter");
+  await expect(bravo.getByRole("button", { name: "Resolve" })).toBeFocused();
+
+  // With resolved comments hidden, a resolved comment goes: focus moves to the next one.
+  await alpha.getByRole("button", { name: "Resolve" }).press("Enter");
+  await expect(alpha.getByRole("button", { name: "Reopen" })).toBeFocused();
+  await page.getByTestId("show-resolved").click();
+  await expect(alpha).toHaveCount(0);
+  await bravo.getByRole("button", { name: "Resolve" }).press("Enter");
+  await expect(bravo).toHaveCount(0);
+  await expect(charlie).toBeFocused();
+
+  // Delete: the next comment.
+  await deleteButton(charlie).press("Enter");
+  await deleteButton(charlie).press("Enter");
+  await expect(charlie).toHaveCount(0);
+  await expect(delta).toBeFocused();
+
+  // Open: Resolve moves focus to its Undo; Undo back to Resolve.
+  await page.getByRole("group", { name: "Show comments" }).getByRole("button", { name: /^Open \d+$/ }).click();
+  await delta.getByRole("button", { name: "Resolve" }).press("Enter");
+  const undo = page.getByTestId("resolved-undo").getByRole("button", { name: "Undo" });
+  await expect(undo).toBeFocused();
+  await undo.press("Enter");
+  await expect(delta.getByRole("button", { name: "Resolve" })).toBeFocused();
+
+  // Deleting the last comment: the previous one; deleting the only one left: the Comments heading.
+  await deleteButton(echo).press("Enter");
+  await deleteButton(echo).press("Enter");
+  await expect(echo).toHaveCount(0);
+  await expect(delta).toBeFocused();
+  await deleteButton(delta).press("Enter");
+  await deleteButton(delta).press("Enter");
+  await expect(delta).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Comments", exact: true })).toBeFocused();
+});
+
 test("the server refuses changes the rules don't allow (another client, the studio editing)", async ({ page, browser }) => {
   const { trackUrl, projectUrl, sharePath } = await engineerShares(page, `Refuse ${Date.now()}`);
   const { ctx, page: carol } = await clientPage(browser);
