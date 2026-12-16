@@ -20,10 +20,13 @@
   #39, #209, #378, #537 and #266 (replies before the first invites, RG). #727, #454, #728, #548 set to p2 for a
   "Review features, part 2" sprint after the first invites; #434 stays with the public beta.
 - **Kickoff:** Sprint 17 "Build the review fixes", due Sun Dec 20, epic #731 (order = its sub-issues): accessibility
-  bugs #686 to #692, #699, #694, #619, then mockup pass 1 (#696, #697, #534, #624) and their builds; pass 2 (#698,
-  #702, #700, #701) is stretch. `ready` taken off #624 until its mockup is approved. Sprint 18 "Open the door", due
+  bugs #686 to #692, #699, #694, #619, then #696, #697, #534 and #624; #698, #702, #700, #701 are stretch. Only #702
+  needs a mockup (a layout shift); the rest are reviewed on the preview. Sprint 18 "Open the door", due
   Wed Dec 23, filed so the road is visible: beta operations spike #732, invite email #733, Terms at first sign-in
   #734, monitoring #735, audio recovery #736, runbook and usage report #737, #39, #209, #537, #378, #266, and
   wiping production test data #738 last. Then the first invites, then Sprint 19 "Review features, part 2".
+- **Got wrong (Claude):** the kickoff carried `needs-design` from stories filed on Dec 15, a day before #710 narrowed
+  the bar, and added `ryan:design` to five more, planning two mockup passes; RG asked why. Under the bar only #702
+  needs one, and #624's mockup was already approved (Dec 10). Labels and Design sections fixed the same day.
 - **Decided (RG):** 2026-12-16: option B, the review fixes before Open the door; #266 before the first invites; a big
   Sprint 18 is fine since sprints have run one to two days.
