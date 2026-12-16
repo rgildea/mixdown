@@ -7,8 +7,8 @@ name: Rules
 #   - gitleaks over the PR's commits.
 # What each rule checks: `apps/web/scripts/repo-rules.mts`.
 #
-# The rule scripts run from the BASE commit, never the PR's head: a PR can't weaken the rules that judge it, and code a
-# PR adds (the agent bug fixer's included, ADR 0019) never runs beside the PRIVATE_NAMES secret. A PR that changes the
+# The rule scripts run from the BASE commit, never the PR's head: a PR can't weaken the rules that judge it (the agent
+# bug fixer's included, ADR 0019). The job holds no secrets. A PR that changes the
 # rules is judged by the old ones; its unit tests (`npm run check`, CI) test the new ones. Only while the base has no
 # rule scripts yet (the PR that adds them, #708) does the job use the head's copy.
 
@@ -64,10 +64,6 @@ jobs:
           PR_BRANCH: ${{ github.event.pull_request.head.ref }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
-          # Names that must never appear in the public repo (clients, unreleased music), one per line. A secret, so the
-          # list itself stays private; how to change it: docs/development.md.
-          PRIVATE_NAMES: ${{ secrets.PRIVATE_NAMES }}
         run: node "$RUNNER_TEMP/rules/apps/web/scripts/check-pr.mts"
 
       # gitleaks scans only the PR's own commits; `.gitleaksignore` holds the accepted findings (#326). Like the rule

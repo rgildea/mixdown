@@ -10,7 +10,7 @@ import {
   noEmojis,
   noHardcodedDevUser,
   noServiceRole,
-  privateDetails,
+  personalEmails,
   pythonOnlyInDocs,
   typeScriptOnly,
   uiVoice,
@@ -118,19 +118,12 @@ test("an ADR whose decision changes needs a new Changelog row", () => {
   expect(adrChangelog("docs/adr/0001-x.md", before, adr("We do A.", ["| 2026-01-01 | Created! | X |"]))).toEqual([]);
 });
 
-test("personal emails and private names fail in added lines", () => {
+test("personal emails fail in added lines; test, bot and app addresses pass", () => {
   const lines = (...t: string[]) => t.map((text, i) => ({ line: i + 1, text }));
   // Built at run time, so this file's own lines don't trip the PR check.
   const personal = ["jane.doe", "gmail.com"].join("@");
-  expect(privateDetails("a.md", lines(`mail ${personal}`), ["Zed"])).toEqual([
-    `a.md:1: email address ${personal} (public repo: use initials, no emails)`,
+  expect(personalEmails("a.md", lines("ok", `mail ${personal}`))).toEqual([
+    `a.md:2: email address ${personal} (public repo: use initials, no emails)`,
   ]);
-  expect(privateDetails("a.md", lines("dev-w1@example.test", "noreply@anthropic.com", "hello@mixdown.audio"), ["Zed"])).toEqual([]);
-  expect(privateDetails("a.md", lines("ok", "Mix for zed's band"), ["Zed", ""])).toEqual([
-    "a.md:2: a name from the private list (public repo: use initials)",
-  ]);
-  expect(privateDetails("a.md", lines("Zedd"), ["Zed"])).toEqual([]);
-  // Names that start or end with an accent or punctuation still match as whole words.
-  expect(privateDetails("a.md", lines("mix for Renée tonight", "Ølstad sent notes", "the Panic! master"), ["Renée", "Ølstad", "Panic!"])).toHaveLength(3);
-  expect(privateDetails("a.md", lines("Renéex", "xØlstad"), ["Renée", "Ølstad"])).toEqual([]);
+  expect(personalEmails("a.md", lines("dev-w1@example.test", "noreply@anthropic.com", "hello@mixdown.audio"))).toEqual([]);
 });

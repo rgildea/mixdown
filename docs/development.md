@@ -403,15 +403,14 @@ The Rules job (`.github/workflows/rules.yml`) also checks the PR itself, and rer
   the branch's own issue (`s16/708-...` is #708); any other number gets `Refs` or `Part of`.
 - No emojis in the title or commit messages (the body is exempt: the PR tool adds its own attribution line).
 - An ADR whose body changes gets a new `## Changelog` row.
-- No personal email address (test domains, noreply and `mixdown.audio` are fine) and no name from the private list in
-  the lines the PR adds or in its text. The list is the `PRIVATE_NAMES` repo secret, one name per line (Settings ->
-  Secrets and variables -> Actions); the job fails if it is empty. A PR from a fork gets no secrets, so it skips the
-  name check and says so.
+- No personal email address (test domains, noreply and `mixdown.audio` are fine) in the lines the PR adds or in its
+  text. Client and band names aren't checked (Ryan, 2026-12-16: no list to protect yet); AGENTS.md keeps "use
+  initials".
 - gitleaks over the PR's commits, with its built-in rules and the base commit's `.gitleaksignore`; accepted findings
   go in `.gitleaksignore` (#326), so a new one takes effect only after it merges.
 
 The job runs the rule scripts from the base commit, not the PR: a PR can't loosen the rules that judge it, and no PR
-code runs beside the secret. A PR that changes a rule is judged by the old one until it merges; `npm run check` runs
+code judges itself. A PR that changes a rule is judged by the old one until it merges; `npm run check` runs
 the new rule's unit tests. The agent bug fixer can't touch `apps/web/scripts/` or `.gitleaks*` (ADR 0019).
 
 When a rule is wrong (a false positive, a file `JS_ALLOWED` must list, a finding `.gitleaksignore` must accept), the

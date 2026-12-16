@@ -281,14 +281,11 @@ export function adrChangelog(path: string, before: string, after: string): strin
 /** Email addresses that are not personal: test domains, GitHub and bot noreply addresses, and the app's own domain. */
 const SAFE_EMAIL = /@(example\.(test|com|org|net)|[\w.-]+\.example|localhost|users\.noreply\.github\.com|anthropic\.com|mixdown\.audio|github\.com)$/i;
 
-/** Added lines must not hold a personal email address, or any name from the private list (the repo is public). */
-export function privateDetails(path: string, addedLines: { line: number; text: string }[], names: string[]): string[] {
-  const nameRes = names.map((n) => n.trim()).filter(Boolean).map((n) => new RegExp(`(?<![\\p{L}\\p{N}_])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}_])`, "iu"));
-  return addedLines.flatMap(({ line, text }) => {
-    const out: string[] = [];
-    for (const m of text.matchAll(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g))
-      if (!SAFE_EMAIL.test(m[0])) out.push(`${path}:${line}: email address ${m[0]} (public repo: use initials, no emails)`);
-    if (nameRes.some((re) => re.test(text))) out.push(`${path}:${line}: a name from the private list (public repo: use initials)`);
-    return out;
-  });
+/** Added lines must not hold a personal email address (the repo is public: use initials). */
+export function personalEmails(path: string, addedLines: { line: number; text: string }[]): string[] {
+  return addedLines.flatMap(({ line, text }) =>
+    [...text.matchAll(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g)]
+      .filter((m) => !SAFE_EMAIL.test(m[0]))
+      .map((m) => `${path}:${line}: email address ${m[0]} (public repo: use initials, no emails)`),
+  );
 }

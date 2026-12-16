@@ -141,8 +141,8 @@ ambiguous; `npm run check` or `npm run build` still fails; or a limit was hit.
 - Residual risk: code the model runs is on a GitHub-hosted runner (passwordless sudo), and could write Actions cache
   entries in `main`'s scope directly with the runner's token ("Cacheract"). CI holds no secrets and a read-only
   token, so the worst case is CI integrity (e.g. a faked green run); accepted for now, revisit with outside contributors.
-  The one secret a PR job holds, the Rules job's private-name list (#708), is only given to rule scripts taken from
-  the base commit, never to the PR's own code, and `apps/web/scripts/**` is a protected path.
+  The Rules job (#708) runs rule scripts taken from the base commit, never the PR's own code, and
+  `apps/web/scripts/**` is a protected path, so an agent PR can't loosen the rules that judge it.
 - Each draft PR also gets a Supabase preview branch (ADR 0018, every PR; no Vercel build until a human commit), so an open agent PR
   costs about $0.013/hour of branch compute (~$0.32/day) until it's merged or closed. Close a bad draft quickly.
 - Actions minutes are free (public repo). Runs use `CLAUDE_CODE_OAUTH_TOKEN`, so they count against the Claude plan's
@@ -163,3 +163,4 @@ ambiguous; `npm run check` or `npm run build` still fails; or a limit was hit.
 | 2026-12-15 | Protected paths: `PROJECT.md` (deleted) replaced by `README.md`; every `AGENTS.md` and `CLAUDE.md`, not only the root ones. Rules line repointed to `AGENTS.md` and the start-story skill. | #707 added nested `AGENTS.md` and `CLAUDE.md` files in `apps/web/`, `apps/web/e2e/` and `supabase/`; #706 folded `PROJECT.md` into `README.md` (PR #717 follow-up). |
 | 2026-12-15 | Protected paths add `apps/web/scripts/**`; Consequences: the Rules job holds a secret, only for base-commit rule scripts. | Claude review of PR #720 (#708): the new Rules job holds `PRIVATE_NAMES`, and agent code must not edit the rules or run beside it. |
 | 2026-12-15 | Protected paths add `.gitleaks*` (the secret scan's config and ignore list). | Second Claude review of PR #720 (low). |
+| 2026-12-16 | Consequences: the Rules job holds no secret after all (its private-name check was dropped). | Ryan, PR #720: no client names to protect yet. |
