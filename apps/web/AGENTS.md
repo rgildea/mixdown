@@ -13,13 +13,11 @@ Loaded when you work in `apps/web/` (through `CLAUDE.md` beside this file). E2E 
   `import "client-only";` instead, so a Server Component importing it fails the build.
 - Route protection lives in `src/proxy.ts` (Next.js 16's name for middleware). `NEXT_PUBLIC_*` env vars are inlined
   at build time; reference them literally.
-- Use the current API of the version we're on, never a deprecated one.
 
 ## Audio and storage
 - Audio goes browser to R2 directly via presigned PUT, and plays via presigned GET. The server only signs URLs after
   an RLS-checked ownership read (ADR 0003). Never stream audio through Next.js.
-- R2 credentials are server-only: only `src/lib/r2.ts` (which imports `server-only`) may read them. Locally, audio
-  goes to RustFS (`R2_ENDPOINT=http://127.0.0.1:55340`, started by `db:start`); hosted uses real R2 (no
+- Locally, audio goes to RustFS (`R2_ENDPOINT=http://127.0.0.1:55340`, started by `db:start`); hosted uses real R2 (no
   `R2_ENDPOINT`).
 - Presigned PUTs must pass `signableHeaders` with every header storage must enforce (content-type, the SHA-256, and
   `if-none-match` on a retry's re-sign): the SDK signs only content-length by default. A new header the browser sends
@@ -28,10 +26,9 @@ Loaded when you work in `apps/web/` (through `CLAUDE.md` beside this file). E2E 
   the CORS set before merging (`docs/development.md`).
 
 ## UI
-- Follow the "Control room" design system (`docs/design-system.md`): semantic tokens in `globals.css` and our own
-  components in `src/components/ui/`, never raw palette shades, hex values or one-off button styles. One amber
-  `primary` action per view (`Button` defaults to `secondary`); timecodes, links and file names in mono; lines, not
-  shadows; dark (the default) and light both defined and checked.
+- Follow the "Control room" design system (`docs/design-system.md`): our own components in `src/components/ui/`,
+  never one-off button styles. One amber `primary` action per view (`Button` defaults to `secondary`); timecodes,
+  links and file names in mono; dark (the default) and light both defined and checked.
 
 ## Code
 - A short doc comment on each exported function: what and why, not how. Other comments only for a non-obvious why

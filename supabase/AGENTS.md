@@ -5,18 +5,16 @@ Loaded when you work in `supabase/` (through `CLAUDE.md` beside this file). Comm
 ## Migrations
 - Schema changes only via migrations in `migrations/`, never by clicking in the dashboard. A prototype made in
   Studio is captured with `db diff` into a migration.
-- After each migration, `npm run db:types` and commit the result.
 - Every new table, view or sequence in `public` needs explicit `grant`s in its migration: tables and views to
   `authenticated` (and `service_role`), and `grant usage, select on sequence …` where users insert into an identity
   or serial column. New objects start with no privileges (`20261124180000_explicit_table_grants.sql`), so a missing
   grant fails with "permission denied for …" in `db:test`/E2E, as on the preview branch. Grants on the 8 tables
   created before that migration are only proved on a preview branch (they keep the old defaults locally).
-- A migration that adds, changes or drops a trigger or function (`public` or `private`) updates its row in
-  `docs/database.md` (and its flows or "Where does this rule live?"), gives it a `comment on`, and updates the lists
-  in `tests/database/database_rules.test.sql`, which fails on a missing or uncommented one but not a stale comment:
-  a `create or replace` that changes behaviour re-runs `comment on`.
-- Every function: `set search_path = ''` and fully qualified names; `security definer` only when needed, and then it
-  checks the caller itself.
+- A `create or replace` that changes a trigger's or function's behaviour re-runs its `comment on` and updates its
+  `docs/database.md` row (and its flows or "Where does this rule live?"): the checks catch a missing row or comment,
+  not a stale one.
+- Every function uses fully qualified names; `security definer` only when needed, and then it checks the caller
+  itself.
 
 ## Policies and tests
 - Every new table or policy gets pgTAP tests (`npm run db:test`); confirm they FAIL when the policy is loosened (a

@@ -1,7 +1,7 @@
 # Rules for E2E tests (`apps/web/e2e/`)
 
 Loaded when you work in `apps/web/e2e/` (through `CLAUDE.md` beside this file). Run only the specs you changed
-locally; CI runs the whole suite.
+locally (`test:e2e` refuses the whole suite outside CI unless `E2E_ALL=1`); CI runs the whole suite.
 
 - E2E keeps one test per rule proving the server enforces it (the tamper tests), not every edge case: edge cases of
   a pure function are unit tests in `apps/web/unit/`.

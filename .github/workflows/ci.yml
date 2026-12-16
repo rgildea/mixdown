@@ -1,7 +1,8 @@
 name: CI
 
 # Lint, typecheck, unit tests and build, while the local stack (Supabase + Mailpit + RustFS in Docker on
-# the runner) starts in the background (#442); then pgTAP and Playwright against it. Issue #71.
+# the runner) starts in the background (#442); then pgTAP, the generated database types (#719) and Playwright against
+# it. Issue #71.
 #
 # Runs on every pull request (each push to a PR branch) and on every push to main. Not on every branch
 # push as well: that would run the same commit twice for each PR push.
@@ -234,6 +235,7 @@ jobs:
       # Joins the background start above: waits for it to finish (5 minutes at most), prints its whole output, and fails
       # with its exit code. Only reached when check and build passed; if they failed, the stack's log doesn't matter.
       - name: Wait for local stack
+        id: stack
         if: steps.changes.outputs.stack == 'true'
         run: |
           log="$RUNNER_TEMP/db-start.log"; exit_file="$RUNNER_TEMP/db-start.exit"
@@ -254,6 +256,18 @@ jobs:
       - name: pgTAP
         if: steps.changes.outputs.stack == 'true'
         run: npm run db:test
+
+      # `database.types.ts` is generated from the schema (`npm run db:types`, committed with each migration). This
+      # regenerates it from the stack the migrations just built and fails on any difference (#719). It runs even when
+      # pgTAP failed, so one run shows both.
+      - name: Database types match the migrations
+        if: ${{ !cancelled() && steps.changes.outputs.stack == 'true' && steps.stack.outcome == 'success' }}
+        run: |
+          npm run db:types
+          if ! git diff --exit-code -- apps/web/src/lib/database.types.ts; then
+            echo "::error title=Database types::apps/web/src/lib/database.types.ts doesn't match the migrations: run npm run db:types and commit the result."
+            exit 1
+          fi
 
       - name: Cache Playwright browsers
         if: steps.changes.outputs.e2e == 'true'

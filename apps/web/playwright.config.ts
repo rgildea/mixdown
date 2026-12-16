@@ -1,4 +1,14 @@
 import { defineConfig, devices } from "@playwright/test";
+import { runsWholeSuite } from "./e2e/whole-suite";
+
+// Outside CI, a run of the whole suite needs E2E_ALL=1 (#719): it takes minutes, so agents run only the specs they
+// changed and push, and CI runs everything. Only the runner checks: its workers load this file too.
+if (!process.env.CI && process.env.E2E_ALL !== "1" && !process.env.TEST_WORKER_INDEX && runsWholeSuite(process.argv)) {
+  throw new Error(
+    "Refusing to run the whole E2E suite outside CI: name the spec files you changed (npm run test:e2e -- e2e/x.spec.ts), " +
+      "or set E2E_ALL=1 to run everything on purpose.",
+  );
+}
 
 // E2E tests run against the LOCAL Supabase stack (`npm run db:start` from the repo root) and
 // read magic-link emails from Mailpit. See docs/adr/0009-local-first-development.md.
