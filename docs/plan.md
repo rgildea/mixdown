@@ -19,8 +19,8 @@ headed: the north star in [README.md](../README.md#now-to-the-private-beta).
       whatever the plan.
     - `sev:medium`: a feature broken or wrong, with a workaround.
     - `sev:low`: cosmetic or rare.
-  - **State:** `later` (parked: no milestone), `needs-adr`, `needs-design` (changes the UI: needs a mockup Ryan
-    approved), `blocked`, `ready` (passed the Definition of Ready
+  - **State:** `later` (parked: no milestone), `needs-adr`, `needs-design` (a new page or a layout shift: needs a
+    mockup Ryan approved; see the Definition of Ready), `blocked`, `ready` (passed the Definition of Ready
     at kickoff; only Ryan adds it), `watching` (kept open only to catch evidence, such as a flaky test with a logging
     step merged; not a story to build, so the next-story command skips it).
   - **Shape** (any that apply; kept after the issue closes, so the sprint review can count them). The kickoff sets
@@ -63,9 +63,10 @@ that comes up there becomes a `later` issue and waits for the next review.
    sprint summary (what closed by type and shape label, PRs merged, what is still open, the "needs" filters). Note
    any trend or outlier against earlier sprints (Sprints 10 to 15 are in the frozen [throughput.md](throughput.md)).
 2. What did I cut or move to Later?
-3. What slowed me down? A short retro on the misses that lowered throughput: one line each in the sprint summary,
-   and the rule that would have caught it goes in the right doc. If that rule changes how a story, PR, spike or
-   sprint is run, update the matching skill in `.claude/skills/` too.
+3. What slowed me down? A short retro on the misses that lowered throughput: one line each in the sprint summary.
+   A mistake that repeated becomes a test or lint check (`npm run check` or the Rules check); a prose rule only when
+   no check can, in the one doc where it applies. If that rule changes how a story, PR, spike or sprint is run,
+   update the matching skill in `.claude/skills/` too.
 4. **Triage.** Work through the three "needs" filters above until all are empty (type first, so an untyped bug gets
    a severity; the counts script lists each), then the backlog filter:
    - Close what no longer matters (reason "not planned"), and merge duplicates.
@@ -77,7 +78,8 @@ that comes up there becomes a `later` issue and waits for the next review.
      `later`. No fixed limit. Record what was pulled in and why in the sprint summary.
 5. **Notes.** Write `notes/s<N>/README.md` from steps 1 to 4 and the sprint's story notes (link the ones worth
    reading; leave them in place), add the sprint's row to the index in `notes/README.md`, and fold any new kind of
-   AI mistake into its "What the AI got wrong" list with the rule it taught.
+   AI mistake into its "What the AI got wrong" list with the check or rule it taught. Add a `**Distilled (Sprint <N>
+   review):**` line to each of the sprint's story notes saying what it became (a test, a check, a rule, or nothing).
 
 The review doesn't set the next sprint's goal; the kickoff does.
 
@@ -94,8 +96,8 @@ Input: the milestone (its epic plus what the review pulled in). Output: the spri
    in the sprint's milestone, added to the epic as a sub-issue. A spike comes first wherever a product or technical
    question is still open (`type:spike`). Too big for one PR Ryan can review in one sitting: split it. Set the
    shape labels.
-   - **Design review.** A story that changes what a user sees gets `needs-design`, and a mockup or wireframe
-     is linked in its *Design* section (see the Definition of Ready). Ryan approves it in an issue comment and
+   - **Design review.** A story that adds a new page or shifts a layout gets `needs-design`, and a mockup or
+     wireframe is linked in its *Design* section (see the Definition of Ready). Ryan approves it in an issue comment and
      removes the label, or the story waits. Making the mockup is prep work: a session can do it before the story
      is `ready`.
    - **Needs-design check.** List every issue in the milestone with `needs-design`, including the ones the review
@@ -107,12 +109,13 @@ Input: the milestone (its epic plus what the review pulled in). Output: the spri
    - *What*, *Out of scope* and *Done when* are filled in, and every *Done when* box can be checked by a test or
      on production.
    - Its ADRs are accepted and its spikes are closed; no `needs-adr` or `blocked` label.
-   - If it changes what a user sees, a mockup or wireframe is linked in the issue's *Design* section and Ryan
-     approved it in an issue comment; no `needs-design` label. A mockup shows the change on the real screen, in
+   - **Design gate.** If it adds a new page, or shifts a layout (a page's columns, panes or main-block order
+     change), a mockup or wireframe is linked in the issue's *Design* section and Ryan approved it in an issue
+     comment; no `needs-design` label. Anything else visible (a new dialog, card, control or copy) built from
+     existing design-system components inside an existing page needs no mockup: it's built straight away and Ryan
+     reviews it on the Vercel preview. A new list or card still checks what the page already shows. A mockup shows the change on the real screen, in
      context: usually a Claude Design frame built from Control room (two or three variants when there's a choice),
      or a sketch or annotated screenshot for a small change. A design-system component on its own doesn't count.
-     Bugs and Ryan's direct asks skip this unless
-     they change a layout.
    - It fits one PR Ryan can review in one sitting.
    - **Every lock has its unlock.** Walk each new state a story adds end to end: anything that holds a user back
      (a lock, a gate, a pending state) has the step that releases it in the same sprint, or the sprint's goal says

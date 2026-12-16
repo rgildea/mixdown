@@ -25,7 +25,7 @@ pr-watch once its PR is open, spike-to-decision, sprint-review, sprint-kickoff. 
 | `supabase/` | Migrations, pgTAP tests, email templates, local config |
 | `.claude/skills/` | Process: starting a story, watching a PR, spikes, sprint review and kickoff |
 | `.github/` | CI, the Claude review and its prompt, the agent bug fixer |
-| `notes/` | One note per story, one summary per sprint |
+| `notes/` | A note per story that broke or surprised, one summary per sprint |
 
 ## Stop and ask Ryan
 Ryan is the tech lead: he makes architecture calls, approves designs and merges. Stop, say why, and wait when:

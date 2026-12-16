@@ -4,13 +4,16 @@ How I worked with AI tools on this project: what I asked, what it got wrong, wha
 write-up and interviews.
 
 ## How it's organised
-- **One note per story:** `notes/s<sprint>/<issue>.md` (e.g. `notes/s11/462.md`), written by the session that did
-  the story, in the story's own PR. Work that isn't one issue (a review, a cross-cutting question) uses a short slug
-  instead of the number. Each story writes its own file, so parallel PRs never conflict here.
+- **A note per story, only when something broke or surprised** (an unplanned bug, a flaky test, a missed rule):
+  `notes/s<sprint>/<issue>.md` (e.g. `notes/s11/462.md`), written by the session that did the story, in the story's
+  own PR. A clean story writes none: the merged PR is its record. Work that isn't one issue (a review, a
+  cross-cutting question) uses a short slug instead of the number. Each story writes its own file, so parallel PRs
+  never conflict here. Up to Sprint 15 every story wrote one.
 - **One summary per sprint:** `notes/s<sprint>/README.md`, written at the sprint review (`docs/plan.md`): what
   shipped, what was cut, what slowed us down and what the AI got wrong, triage, and the next kickoff, linking to the
-  story notes where they help. Story notes stay as they are. New lessons go into the list below, with a one-line row
-  in the index.
+  story notes where they help. The review turns each repeated mistake into a test or lint check (a prose rule only
+  when no check can) and adds a **Distilled** line to each story note saying what it became. New lessons go into
+  the list below, with a one-line row in the index.
 - **Every sprint's plan and result, Week 1 to Sprint 15:** [sprints.md](sprints.md), frozen. From Sprint 16 the
   sprint's milestone and epic hold its plan, and its summary holds the result.
 - Weeks 1 to 3 are `w1` to `w3`. Everything up to Sprint 10 was one `NOTES.md`, split into these files on 2026-12-04
@@ -24,6 +27,7 @@ A story note is a few lines. No client names or details of unreleased music: ini
 - **Done:** what shipped, with the PR.
 - **Got wrong (Claude):** each miss and how it was caught.
 - **Decided (RG):** decisions, with dates.
+- **Distilled (Sprint 11 review):** what it became: a test, a check, a rule, or nothing.
 ```
 
 ## Sprints
@@ -46,7 +50,7 @@ A story note is a few lines. No client names or details of unreleased music: ini
 | [Sprint 15](s15/README.md) A/B, gapless and the UI/UX review | Dec 15 | A/B button, gapless play-through, accessibility audit and UI/UX review; two days early; 7 of 14 were process chores |
 
 ## What the AI got wrong, and the rule each taught
-Grouped by kind across Weeks 1 to Sprint 15. Each rule now lives in `AGENTS.md`, the skills in `.claude/skills/` or `docs/plan.md`;
+Grouped by kind across Weeks 1 to Sprint 15. From Sprint 16 a repeated mistake becomes a test or check first. Each rule now lives in `AGENTS.md`, the skills in `.claude/skills/` or `docs/plan.md`;
 `docs/how-we-work.md` keeps their history.
 - **Tests that could never fail.** A pgTAP "attack" that selected through RLS and got zero rows (#5), an insert that
   inserted nothing (#43), counts across the whole database (#44), auth tests with random ids. Rule: loosen the policy

@@ -22,7 +22,8 @@ A PR you open is yours until the lead merges it. The method is here; read the pr
 - High and medium findings that are real and in scope: fix all of them in one push, without asking, and tell the lead in a short note what changed.
 - A finding that needs a decision record still stops for the lead.
 - Out of scope: suggest a parked ("later") issue.
-- Each low finding, and each high or medium one you judged not real: tell the lead whether it should be fixed and, if not, why, with a recommendation.
+- Each low finding, and each high or medium one you judged not real: list it in a collapsed `<details>` block in the PR body, with whether it should be fixed and, if not, why. Not in chat: the lead reads it when he reviews the PR.
+- Interrupt the lead in chat only for a blocker or a decision-record question.
 - A review that didn't complete is not a clean review: say so.
 
 ## Keep it current
@@ -43,9 +44,11 @@ A PR you open is yours until the lead merges it. The method is here; read the pr
 - **Claude review:** `.github/workflows/claude-code-review.yml` edits one "## Claude review" comment on every push.
   Its instructions (`.github/review-prompt.md`) are read from the BASE branch, so a PR changing them is reviewed with
   the old ones; a PR changing the workflow itself isn't reviewed ("did not complete", which never means "no
-  findings"). It doesn't replace an independent review. Report lows and dismissed findings to Ryan in your chat
-  thread.
+  findings"). It doesn't replace an independent review. Lows and dismissed findings go in the PR body under
+  `<details><summary>Review findings not fixed</summary>`, one line each with a recommendation; update the block
+  after each review round.
 - **Ready message:** if the issue carries `ryan:checks`, the message that says it's ready names each check CI can't do
   (an iPhone, a real email client, a hosted dashboard), and the PR body lists them as unticked boxes.
-- **Story note:** write `notes/s<sprint>/<issue>.md` (asked, got wrong, decided; format in `notes/README.md`) in the
-  story's PR.
+- **Story note:** only when something broke or surprised (an unplanned bug, a flaky test, a missed rule), write
+  `notes/s<sprint>/<issue>.md` (format in `notes/README.md`) in the story's PR. A clean story writes none: the merged
+  PR is its record.

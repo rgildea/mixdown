@@ -56,7 +56,7 @@ Every non-obvious decision has an [ADR in `docs/adr/`](docs/adr/) (stack, audio 
 client access, email, approvals, playback, how code is organised). The rules that live in Postgres (triggers,
 security-definer functions, the email job) are listed, with data-flow diagrams and a "where does this rule live?"
 table, in [docs/database.md](docs/database.md). The AI-assisted process (what the AI got wrong, what I decided) is
-logged in [notes/](notes/README.md), one note per story and a summary per sprint.
+logged in [notes/](notes/README.md): a note per story where something broke or surprised, and a summary per sprint.
 
 Testing: [pgTAP](supabase/tests/database/) tests for the security policies (each checked to fail when its policy
 is loosened); unit tests for the pure rules in `src/lib`; Playwright end-to-end tests that drive the real magic-link
