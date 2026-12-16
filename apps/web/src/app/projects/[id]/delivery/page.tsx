@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentWorkspace, getProjectTitle } from "@/lib/workspace";
+import { getCurrentWorkspace, getStudioProjectTitle } from "@/lib/workspace";
 import { isUuid } from "@/lib/comment-rules";
 import { pageTitle, sortTracks, trackNumber } from "@/lib/project-rules";
 import { getReviewStatus } from "@/lib/reviews";
@@ -24,7 +24,7 @@ import { DeliveredFiles, downloadsNote, EarlierDeliveries, type EarlierDelivery 
 // "Release files · Night drive · Mixdown" (#686).
 export async function generateMetadata({ params }: PageProps<"/projects/[id]/delivery">): Promise<Metadata> {
   const { id } = await params;
-  const title = await getProjectTitle(id);
+  const title = await getStudioProjectTitle(id);
   return title ? { title: pageTitle("Release files", title) } : {};
 }
 

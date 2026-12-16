@@ -105,6 +105,7 @@ test("another workspace's track or project is a 404, same as a missing one", asy
     const res = await page.goto(`/projects/${id}?track=${foreign.id}`);
     expect(res?.status(), id).toBe(404);
     await expect(page.getByRole("heading", { name: "Project not found" })).toBeVisible();
+    await expect(page).toHaveTitle("Mixdown"); // no title for a project that isn't the studio's (#686)
     await expect(page.getByText(foreign.id)).toHaveCount(0);
   }
 });

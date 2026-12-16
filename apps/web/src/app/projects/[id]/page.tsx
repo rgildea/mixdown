@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentWorkspace, getProjectTitle } from "@/lib/workspace";
+import { getCurrentWorkspace, getStudioProjectTitle } from "@/lib/workspace";
 import { formatDuration } from "@/lib/waveform-rules";
 import { currentVersion, pickVersion, playbackObjectKey, playLabel } from "@/lib/version-rules";
 import { isUuid } from "@/lib/comment-rules";
@@ -44,7 +44,7 @@ import { CommentCountProvider, CommentsLink } from "@/components/comments-link";
 // "Night drive · Mixdown" (#686), whichever track is open: the page is the project.
 export async function generateMetadata({ params }: PageProps<"/projects/[id]">): Promise<Metadata> {
   const { id } = await params;
-  const title = await getProjectTitle(id);
+  const title = await getStudioProjectTitle(id);
   return title ? { title: pageTitle(title) } : {};
 }
 

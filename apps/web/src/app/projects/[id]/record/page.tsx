@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentWorkspace, getProjectStudioName, getProjectTitle } from "@/lib/workspace";
+import { getCurrentWorkspace, getProjectStudioName, getStudioProjectTitle } from "@/lib/workspace";
 import { isUuid } from "@/lib/comment-rules";
 import { pageTitle, sortTracks, trackCount } from "@/lib/project-rules";
 import { getApprovalRecord, getReviewStatus } from "@/lib/reviews";
@@ -11,7 +11,7 @@ import { ApprovalRecord } from "@/components/approval-record";
 // "Approval record · Night drive · Mixdown" (#686).
 export async function generateMetadata({ params }: PageProps<"/projects/[id]/record">): Promise<Metadata> {
   const { id } = await params;
-  const title = await getProjectTitle(id);
+  const title = await getStudioProjectTitle(id);
   return title ? { title: pageTitle("Approval record", title) } : {};
 }
 
