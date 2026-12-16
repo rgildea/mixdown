@@ -89,10 +89,11 @@ test("a first load whose fresh URL can't be signed offers Try again, which plays
 }) => {
   const { sharePath } = await engineerShares(page, `Signing fails ${Date.now()}`);
   let navigations = 0;
+  // Storage refuses the page's own URL (as if it expired), and signing a fresh one fails. Every request is refused, not
+  // only the first: Chromium may ask for the same media URL twice on its own (#703), and a second one let through played.
+  let expired = true;
   const { ctx, client } = await clientOpens(browser, sharePath, async (p) => {
-    // The page's own URL is refused (as if it expired), and signing a fresh one fails.
-    let refused = false;
-    await p.route(storage, (route) => (refused ? route.continue() : ((refused = true), route.fulfill({ status: 403, body: "expired" }))));
+    await p.route(storage, (route) => (expired ? route.fulfill({ status: 403, body: "expired" }) : route.continue()));
     await p.route("**/api/versions/*/playback*", (route) => route.fulfill({ status: 500, body: "{}" }));
   });
   client.on("framenavigated", (f) => f === client.mainFrame() && navigations++);
@@ -100,7 +101,9 @@ test("a first load whose fresh URL can't be signed offers Try again, which plays
   await expect(problem).toContainText("Couldn't load v1.");
   await expect(problem).toContainText("Check your connection, then try again.");
 
+  // Signing works again, so Try again loads a fresh URL, which storage serves.
   await client.unroute("**/api/versions/*/playback*");
+  expired = false;
   await problem.getByRole("button", { name: "Try again" }).click();
   await expect(problem).toHaveCount(0);
   await expect.poll(() => client.locator("audio").evaluate((a: HTMLAudioElement) => a.duration)).toBeCloseTo(6, 0);
