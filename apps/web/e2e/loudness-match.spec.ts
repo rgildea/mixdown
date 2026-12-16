@@ -5,7 +5,7 @@ import { adminVersionLoudness, isFinishUpload, tamperAction } from "./tamper";
 import { formatGainDb, formatLevel, matchGains } from "../src/lib/loudness-rules";
 import type { MatchedAudio } from "../src/components/use-loudness-match";
 import { uploadNextVersion } from "./projects";
-import { choose, DEV, matchPanel, matchReadout, matchSwitch, versionRegion, nodeGainDb, outputRms, play, sineWav, trackWith, TRACK_URL, versionPanel } from "./loudness-helpers";
+import { choose, DEV, matchPanel, matchReadout, matchSwitch, versionRegion, nodeGainDb, outputRms, play, sineWav, trackWith, TRACK_URL, untilAudioHolds, versionPanel } from "./loudness-helpers";
 import { openAddTrack } from "./projects";
 
 // Loudness-matched playback when switching versions (#91, #310, ADR 0010): gains from matchGains, applied with a Web
@@ -167,6 +167,7 @@ test("an unmeasured version turns matching off for the track, and the studio is 
 
   await expect(matchSwitch(page)).toHaveCount(0);
   await expect(versionRegion(page).getByTestId("match-unmeasured")).toContainText("v1 has no loudness measurement");
+  await untilAudioHolds(page, 2);
   await play(page);
   await expect.poll(() => nodeGainDb(page)).toBeCloseTo(0, 1); // routed for the meter, not matched
 });
