@@ -100,7 +100,7 @@ test("a client comments at 1:23; the engineer sees it at 1:23 and clicking it se
   await expect(engineerList).toContainText("Vocal a touch loud here");
   await expect(engineerList).toContainText("C.S.");
   await expect.poll(() => page.locator("audio").evaluate((a: HTMLAudioElement) => a.duration)).toBeCloseTo(100, 0);
-  await engineerList.getByRole("button", { name: "Seek to 1:23" }).click();
+  await engineerList.getByRole("button", { name: "Seek to 1:23" }).first().click(); // both comments are at 1:23
   await expect.poll(() => audioTime(page)).toBeCloseTo(83.4, 1);
   expect(await audioPaused(page)).toBe(true);
 });
