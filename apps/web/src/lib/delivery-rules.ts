@@ -116,7 +116,7 @@ export function deliveredLabel(item: DeliveredItem): { tag: string; note: string
 
 /**
  * Whether a delivered track's status says no more than "Delivered vN" (#584, finding 5 of #541): no "for approved vM",
- * no changes asked, no newer version in review. A single's status then repeats the header's ● Delivered, so it goes;
+ * no changes asked, no newer version in review. A single's status then repeats the header's Delivered tag (#696), so it goes;
  * an album's cells keep it (one per track is information).
  */
 export function deliveredOnly(item: DeliveredItem, status: TrackStatus): boolean {
