@@ -9,8 +9,10 @@ import { DEV, DEV2 } from "./users";
 
 const sheet = (page: Page) => page.getByRole("table", { name: "Tracks" });
 const row = (page: Page, title: string) => sheet(page).getByRole("row", { name: title, exact: true });
+/** The open track's verdict in the player (#624). */
 const pick = (page: Page, title: string, verdict: "Approve" | "Request changes") =>
-  row(page, title).getByRole("group", { name: `Your review of ${title}` }).getByRole("button", { name: verdict, exact: true });
+  page.getByRole("group", { name: `Your review of ${title}` }).getByRole("button", { name: verdict, exact: true });
+const bar = (page: Page) => page.getByRole("region", { name: "Your review", exact: true });
 const block = (page: Page, title: string) => page.getByRole("region", { name: title, exact: true });
 
 /** A 2-track project with one version each (admin setup) and its share link. Track A is named after the project. */
@@ -45,7 +47,7 @@ test("the record lists every review, withdrawn approvals kept, for the studio an
   await g.page.goto(sharePath);
   await g.page.getByRole("button", { name: "Listen" }).click();
   await expect(g.page).toHaveURL(/\/review\//);
-  await expect(g.page.getByRole("region", { name: "Your review" })).toBeVisible();
+  await expect(bar(g.page)).toBeVisible();
   const guestIdToken = decodeSession(await gctx.cookies())?.access_token ?? "";
   const guestId = (JSON.parse(Buffer.from(guestIdToken.split(".")[1] ?? "", "base64url").toString() || "{}") as { sub?: string }).sub;
   adminSql(
@@ -54,15 +56,19 @@ test("the record lists every review, withdrawn approvals kept, for the studio an
   );
   await g.page.reload();
   await pick(g.page, a, "Approve").click();
+  await row(g.page, b).getByRole("link", { name: b }).click();
   await pick(g.page, b, "Request changes").click();
-  await g.page.getByRole("region", { name: "Your review" }).getByLabel(/Note to the studio/).fill("Bass is muddy under the bridge.");
-  await g.page.getByRole("region", { name: "Your review" }).getByRole("button", { name: "Submit review" }).click();
-  const dialog = g.page.getByRole("dialog", { name: "Submit your review?" });
+  await bar(g.page).getByRole("button", { name: "Submit review" }).click();
+  const dialog = g.page.getByRole("dialog", { name: "Send your review?" });
+  await dialog.getByLabel(/Note to the studio/).fill("Bass is muddy under the bridge.");
   await dialog.getByLabel("Your name").fill("D.K.");
-  await dialog.getByRole("button", { name: "Submit review" }).click();
-  await expect(g.page.getByText("Review sent to the studio.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Send review" }).click();
+  await expect(bar(g.page).getByText("Review sent")).toBeVisible();
   await expect(row(g.page, a).getByTestId("withdrawn-line")).toHaveCount(0);
-  await row(g.page, a).getByRole("button", { name: "Withdraw mine" }).first().click();
+  // Withdrawing lives in Change (#624, review C4), on the track's own verdict in the player.
+  await bar(g.page).getByRole("button", { name: "Change" }).click();
+  await row(g.page, a).getByRole("link", { name: a }).click();
+  await g.page.getByTestId("verdict").getByRole("button", { name: "Withdraw" }).click();
   // The withdrawal doesn't vanish: a quiet line under the title, live from the fresh status.
   const line = row(g.page, a).getByTestId("withdrawn-line");
   await expect(line).toHaveText(/^Approved by D\.K\. \w{3} \d{1,2} · withdrawn \w{3} \d{1,2}$/);

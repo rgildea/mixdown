@@ -12,6 +12,7 @@ import {
   commentsFromYou,
   openComments,
   reasonMissing,
+  reviewMode,
   requestsWithoutReason,
   trackIds,
   startAt,
@@ -461,4 +462,16 @@ test("showsReviewNotes: only once a review has a note (#584)", () => {
   expect(showsReviewNotes([{ note: null }, { note: "Finals by Friday?" }], 2)).toBe(true);
   // More reviews than shown: one of them may have a note.
   expect(showsReviewNotes([{ note: null }], 51)).toBe(true);
+});
+
+test("reviewMode: status for whoever can't review, sent once a review is on record, reviewing while changing it (#624)", () => {
+  const base = { canReview: true, commentsOff: false, sentAt: null, dirty: false, changing: false };
+  expect(reviewMode(base)).toBe("reviewing");
+  expect(reviewMode({ ...base, canReview: false, sentAt: "2026-12-10T03:44:00Z" })).toBe("status");
+  expect(reviewMode({ ...base, commentsOff: true })).toBe("status");
+  const sent = { ...base, sentAt: "2026-12-10T03:44:00Z" };
+  expect(reviewMode(sent)).toBe("sent");
+  // A pick on a new mix, or Change, opens the review again; nothing on record yet stays reviewing.
+  expect(reviewMode({ ...sent, dirty: true })).toBe("reviewing");
+  expect(reviewMode({ ...sent, changing: true })).toBe("reviewing");
 });

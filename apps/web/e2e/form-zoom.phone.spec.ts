@@ -113,18 +113,18 @@ test("on a phone, no text field is small enough for iOS to zoom into, and Edit d
   await expect(page.getByLabel("Comment text")).toBeVisible();
   expect(await zoomingFields(page)).toEqual([]);
 
-  // The client's review page: comment composer with its name field, the note to the studio, the submit dialog's name.
+  // The client's review page: comment composer with its name field; the send dialog's note and name (#624).
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
   await client.getByLabel("Comment", { exact: true }).focus();
   await expect(client.getByLabel("Your name")).toBeVisible();
-  await expect(client.getByLabel(/Note to the studio/)).toBeVisible();
   expect(await zoomingFields(client)).toEqual([]);
   await client.getByRole("group", { name: /^Your review of / }).getByRole("button", { name: "Approve" }).click();
   await client.getByRole("button", { name: "Submit review" }).click();
-  const submit = client.getByRole("dialog", { name: "Submit your review?" });
+  const submit = client.getByRole("dialog", { name: "Send your review?" });
   await expect(submit.getByLabel("Your name")).toBeVisible();
+  await expect(submit.getByLabel(/Note to the studio/)).toBeVisible();
   expect(await zoomingFields(client)).toEqual([]);
   await ctx.close();
 });

@@ -14,6 +14,9 @@ import { currentVersion, pickVersion, playLabel } from "@/lib/version-rules";
 import { neighbourTracks, pageTitle, pickTrack, sortTracks, trackCount, trackNumber } from "@/lib/project-rules";
 import { isUuid } from "@/lib/comment-rules";
 import { ReviewSheet } from "./review-sheet";
+import { ReviewProvider, type ReviewTrack } from "./review-context";
+import { ReviewVerdict } from "./review-verdict";
+import { ReviewBar } from "./review-bar";
 import { getReviewStatus } from "@/lib/reviews";
 import { CommentCountProvider, CommentsLink } from "@/components/comments-link";
 import { getProjectStudioName, getProjectTitle } from "@/lib/workspace";
@@ -136,39 +139,29 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   // The link's closing date, while it's open (#608): no row once it has passed, so the page never shows a past one.
   const openUntil = link?.expires_at ?? null;
 
-  // The track sheet with the client's review (#93, mockup A), between the player and the comments. On a single there's
-  // no sheet, only the review card.
+  const reviewTracks: ReviewTrack[] = tracks.map((t) => {
+    const cur = currentVersion(t.versions, t.current_version_id);
+    return {
+      id: t.id,
+      title: t.title,
+      durationMs: cur?.duration_ms ?? null,
+      currentVersionId: cur?.id ?? null,
+      currentVersionNumber: cur?.version_number ?? null,
+      // Its released file (#603): the delivered version is one of the track's (the approved one, or its render).
+      file: (() => {
+        if (!released) return null;
+        const f = files.files.find((x) => !x.extra && t.versions.some((v) => v.id === x.versionId));
+        return f ? { itemId: f.id, fileName: f.fileName, locked: files.state === "locked" } : null;
+      })(),
+    };
+  });
+
+  // The track sheet, between the player and the comments (#20; tags only since #624). On a single there's no sheet.
   const sheet = (
     <ReviewSheet
-      projectId={project.id}
-      open={open}
-      canReview={!membership.data}
-      folded={released}
-      checksumsOnRecord={files.state === "released" && files.checksumsOnRecord}
-      recordHref={`/review/${project.id}/record`}
-      reviewStatus={reviewStatus}
-      initialName={commenter.name}
-      myComments={myComments}
-      commentsOff={commentsOff}
       projectTitle={project.title}
-      studio={studio}
+      checksumsOnRecord={files.state === "released" && files.checksumsOnRecord}
       versionEmail={!membership.data && emailStatus.data ? { email: emailStatus.data.email, atCap: emailStatus.data.at_cap } : null}
-      tracks={tracks.map((t) => {
-        const cur = currentVersion(t.versions, t.current_version_id);
-        return {
-          id: t.id,
-          title: t.title,
-          durationMs: cur?.duration_ms ?? null,
-          currentVersionId: cur?.id ?? null,
-          currentVersionNumber: cur?.version_number ?? null,
-          // Its released file (#603): the delivered version is one of the track's (the approved one, or its render).
-          file: (() => {
-            if (!released) return null;
-            const f = files.files.find((x) => !x.extra && t.versions.some((v) => v.id === x.versionId));
-            return f ? { itemId: f.id, fileName: f.fileName, locked: files.state === "locked" } : null;
-          })(),
-        };
-      })}
     />
   );
 
@@ -184,6 +177,19 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
       {membership.data && <ClientPreviewLine projectId={project.id} />}
       <main className="flex flex-col gap-6">
         {/* One deck for the page (#432): it outlives the track's player, so a track change keeps playing. */}
+        {/* The client's review (#624, #539 B): the verdict in the player, the bar along the bottom, tags in the sheet. */}
+        <ReviewProvider
+          projectId={project.id}
+          tracks={reviewTracks}
+          open={open}
+          reviewStatus={reviewStatus}
+          initialName={commenter.name}
+          canReview={!membership.data}
+          commentsOff={commentsOff}
+          myComments={myComments}
+          studio={studio}
+          recordHref={`/review/${project.id}/record`}
+        >
         <ProjectPlayer
           track={
             track && version && audioUrl !== null
@@ -293,6 +299,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
               commentsOff={commentsOff}
               previewUntilPaid={files.state === "locked"}
               between={sheet}
+              verdict={<ReviewVerdict trackId={track.id} />}
               nowPlaying={{ title: track.title, artist: project.artist || project.title, album: project.title }}
               tracks={album ? { prev: trackLink(near.prev), next: trackLink(near.next) } : undefined}
             />
@@ -308,6 +315,8 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
         </CommentCountProvider>
         </ProjectPlayer>
         <BetaFooter />
+        <ReviewBar />
+        </ReviewProvider>
       </main>
     </div>
   );

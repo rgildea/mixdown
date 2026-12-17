@@ -211,6 +211,11 @@ export function postedNotice(atMs: number | null, endMs: number | null): string 
   return endMs === null ? at : `${at} to ${formatTimecode(endMs)}`;
 }
 
+/** The line under the composer once a comment is posted (#624, finding 2 of #539): "Posted at 0:42–0:58." */
+export function postedLine(atMs: number | null, endMs: number | null): string {
+  return atMs === null ? "Posted on the whole mix." : `Posted at ${formatCommentTime(atMs, endMs)}.`;
+}
+
 /** Timeline order: whole-mix comments first, then by time, then oldest first. */
 export function byTimeline(a: CommentRow, b: CommentRow): number {
   if (a.at_ms !== b.at_ms) {

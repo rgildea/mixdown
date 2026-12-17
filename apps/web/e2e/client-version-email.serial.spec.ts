@@ -116,10 +116,10 @@ test("B asks after a review; the studio removes the address; the unsubscribe pag
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
   await client.getByRole("group", { name: `Your review of ${title}` }).getByRole("button", { name: "Approve", exact: true }).click();
-  await client.getByRole("region", { name: "Your review" }).getByRole("button", { name: "Submit review" }).click();
-  const dialog = client.getByRole("dialog", { name: "Submit your review?" });
+  await client.getByRole("region", { name: "Your review", exact: true }).getByRole("button", { name: "Submit review" }).click();
+  const dialog = client.getByRole("dialog", { name: "Send your review?" });
   await dialog.getByLabel("Your name").fill("K.L.");
-  await dialog.getByRole("button", { name: "Submit review" }).click();
+  await dialog.getByRole("button", { name: "Send review" }).click();
 
   // B: right after the review, naming the project.
   const ask = client.getByRole("region", { name: "Hear about the next version" });

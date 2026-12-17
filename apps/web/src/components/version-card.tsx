@@ -20,6 +20,7 @@ export function VersionCard({
   commentsOff,
   previewUntilPaid = false,
   between,
+  verdict,
   actions,
   startMs,
   nowPlaying,
@@ -41,6 +42,8 @@ export function VersionCard({
   previewUntilPaid?: boolean;
   /** Rendered between the player and the comments (the client's track sheet, #20). */
   between?: React.ReactNode;
+  /** The client's verdict on the open track, under the transport (#624). */
+  verdict?: React.ReactNode;
   /** Studio only: a single's Upload and ⋯ menu in the player (#246). */
   actions?: React.ReactNode;
   /** Start the playhead here (`?t=`). */
@@ -120,6 +123,7 @@ export function VersionCard({
       commentsOff={commentsOff}
       previewUntilPaid={previewUntilPaid}
       between={between}
+      verdict={verdict}
       actions={actions}
       startMs={startMs}
       nowPlaying={nowPlaying}

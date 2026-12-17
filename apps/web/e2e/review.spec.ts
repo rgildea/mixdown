@@ -6,15 +6,19 @@ import { adminAddVersion, adminCreateTrack, adminSql, decodeSession, publicAuth,
 import { DEV } from "./users";
 import { heardPlaying } from "./heard";
 
-// Submit a review (#93, ADR 0020, mockup A): a verdict per track in the client's track sheet, sent once. Comments say
-// what should change (#292): Request changes needs the reviewer's comment on that mix, or the note to the studio.
-// One approval counts per track version; a new mix puts a track back in review; withdraw promotes the next approval.
+// Submit a review (#93, ADR 0020; where you listen since #624, #539 B): the open track's verdict in the player, sent
+// once from the bar. Comments say what should change (#292): Request changes needs the reviewer's comment on that mix
+// (#637). One approval counts per track version; a new mix puts a track back in review; withdraw promotes the next one.
 
 const sheet = (page: Page) => page.getByRole("table", { name: "Tracks" });
 const row = (page: Page, title: string) => sheet(page).getByRole("row", { name: title, exact: true });
+/** The open track's verdict row in the player (#624). */
+const verdictRow = (page: Page, title: string) => page.getByTestId("verdict").filter({ hasText: `Your review of ${title}` });
 const pick = (page: Page, title: string, verdict: "Approve" | "Request changes") =>
-  row(page, title).getByRole("group", { name: `Your review of ${title}` }).getByRole("button", { name: verdict, exact: true });
-const reviewCard = (page: Page) => page.getByRole("region", { name: "Your review" });
+  verdictRow(page, title).getByRole("group", { name: `Your review of ${title}` }).getByRole("button", { name: verdict, exact: true });
+/** The bar along the bottom (#624). */
+const bar = (page: Page) => page.getByRole("region", { name: "Your review", exact: true });
+const sendDialog = (page: Page) => page.getByRole("dialog", { name: "Send your review?" });
 
 async function addTrack(page: Page, projectPath: string, title: string) {
   await page.goto(projectPath);
@@ -33,14 +37,15 @@ async function comment(page: Page, text: string, name: string) {
 }
 
 async function submitAs(page: Page, name: string) {
-  await reviewCard(page).getByRole("button", { name: "Submit review" }).click();
-  const dialog = page.getByRole("dialog", { name: "Submit your review?" });
+  await bar(page).getByRole("button", { name: "Submit review" }).click();
+  const dialog = sendDialog(page);
   await expect(dialog).toBeVisible();
   // A guest who has commented already has a name (#634): the dialog shows it instead of asking.
   if (await dialog.getByLabel("Your name").count()) await dialog.getByLabel("Your name").fill(name);
   else await expect(dialog.getByText(`Sending as ${name}`)).toBeVisible();
-  await dialog.getByRole("button", { name: "Submit review" }).click();
-  await expect(page.getByText(`Review sent to the studio. ${name.endsWith(".") ? `Thanks, ${name}` : `Thanks, ${name}.`}`)).toBeVisible();
+  await dialog.getByRole("button", { name: "Send review" }).click();
+  await expect(bar(page).getByText("Review sent")).toBeVisible();
+  await expect(bar(page).getByTestId("review-sent")).toContainText(`as ${name}`);
   return dialog;
 }
 
@@ -60,36 +65,24 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
   await closeShare(page);
 
-  // Guest 1: approve A, request changes on B. B needs a comment on B (#292, #637; the note doesn't count): with none,
-  // Submit stops and the line under B turns red; a comment on B counts as it's posted (no reload); picks survive a reload.
+  // Guest 1: approve A, request changes on B. B needs a comment on B (#292, #637; the note doesn't count).
   const g1 = await clientPage(browser);
   await g1.page.goto(sharePath);
   await g1.page.getByRole("button", { name: "Listen" }).click();
   await expect(sheet(g1.page)).toBeVisible();
-  // Nothing picked and no note: Submit says what's missing (#631), and a pick clears it.
-  const empty = reviewCard(g1.page).getByText("Approve or request changes on at least one track, or add an overall note.");
-  await reviewCard(g1.page).getByRole("button", { name: "Submit review" }).click();
-  await expect(empty).toBeVisible();
-  await expect(g1.page.getByRole("dialog")).toHaveCount(0);
+  await expect(bar(g1.page).getByTestId("review-counts")).toHaveText("2 to goApprove all");
+  // Nothing picked and no note: Send says what's missing (#631), beside the note.
+  await bar(g1.page).getByRole("button", { name: "Submit review" }).click();
+  await expect(sendDialog(g1.page)).toContainText("Just your note, no tracks reviewed.");
+  await sendDialog(g1.page).getByRole("button", { name: "Send review" }).click();
+  await expect(sendDialog(g1.page).getByText("Approve or request changes on at least one track, or add an overall note.")).toBeVisible();
+  await sendDialog(g1.page).getByRole("button", { name: "Back" }).click();
+  await expect(sendDialog(g1.page)).toBeHidden();
+  // A's verdict is in the player; the sheet shows it as a tag.
   await pick(g1.page, a, "Approve").click();
-  await expect(empty).toHaveCount(0);
-  await pick(g1.page, b, "Request changes").click();
   await expect(pick(g1.page, a, "Approve")).toHaveAttribute("aria-pressed", "true");
-  await expect(reviewCard(g1.page).getByTestId("review-counts")).toHaveText("1 approve1 request changes0 not reviewed");
-  const why = sheet(g1.page).getByRole("row", { name: `Why changes on ${b}` });
-  await expect(why).toContainText(`Say what should change: leave a comment on ${b}`);
-  // A note doesn't stand in for the comment (#637): Submit still stops, the line under B is red, the note isn't flagged.
-  await reviewCard(g1.page).getByLabel(/Note to the studio/).fill("Nearly there.");
-  await reviewCard(g1.page).getByRole("button", { name: "Submit review" }).click();
-  await expect(g1.page.getByRole("dialog")).toHaveCount(0);
-  await expect(why.locator("p")).toHaveClass(/text-danger/);
-  // Focus moves to that line, so a keyboard or screen-reader user hears what's missing.
-  await expect(why.locator("p")).toBeFocused();
-  await expect(reviewCard(g1.page).getByLabel(/Note to the studio/)).not.toHaveAttribute("aria-invalid", "true");
-  // Switching B to Approve takes the red away; back on Request changes, its hint starts grey again.
-  await pick(g1.page, b, "Approve").click();
-  await pick(g1.page, b, "Request changes").click();
-  await expect(why.locator("p")).not.toHaveClass(/text-danger/);
+  await expect(row(g1.page, a).getByTestId("sheet-status")).toHaveText("Approve");
+  await expect(bar(g1.page).getByTestId("review-counts")).toContainText("1 approve1 to go");
   // A track from the sheet moves like the player's Next (#626): A plays, B opens and plays on, the page stays put.
   await g1.page.getByTestId("play-pause").click();
   await expect.poll(() => heardPlaying(g1.page)).toBe(true);
@@ -102,21 +95,54 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await expect.poll(() => heardPlaying(g1.page), { timeout: 10_000 }).toBe(true);
   expect(Math.abs((await g1.page.evaluate(() => window.scrollY)) - scrolled)).toBeLessThan(50);
   await g1.page.getByTestId("play-pause").click();
-  // On B itself, Submit never focuses the comment box: no comment draft starts (#626).
-  await reviewCard(g1.page).getByRole("button", { name: "Submit review" }).click();
-  await expect(g1.page.getByRole("dialog")).toHaveCount(0);
+  // Request changes with no comment yet opens the comment box right there (review C6).
+  await pick(g1.page, b, "Request changes").click();
+  await expect(g1.page.getByLabel("Comment", { exact: true })).toBeFocused();
+  await expect(verdictRow(g1.page, b).getByTestId("verdict-reason")).toHaveText(
+    "Say what should change in a comment below. It can be for the whole mix.",
+  );
+  await g1.page.keyboard.press("Escape");
   await expect(g1.page.getByTestId("draft-time")).toHaveCount(0);
+  await expect(bar(g1.page).getByTestId("review-counts")).toContainText("1 approve1 request changes0 to go");
+  // The dialog names each track and version the name goes on (RG's check). A note doesn't stand in for the comment
+  // (#637): Send stops, B's line turns red and takes focus, and no comment draft opens (#626).
+  await bar(g1.page).getByRole("button", { name: "Submit review" }).click();
+  const d1 = sendDialog(g1.page);
+  const verdicts = d1.getByRole("list", { name: "Verdicts" });
+  await expect(verdicts.getByRole("listitem").nth(0)).toContainText(`01${a} v1Approve`);
+  await expect(verdicts.getByRole("listitem").nth(1)).toContainText(`02${b} v1Request changes`);
+  await d1.getByLabel(/Note to the studio/).fill("Nearly there.");
+  await d1.getByRole("button", { name: "Send review" }).click();
+  const gap = verdicts.getByText(`Say what should change: leave a comment on ${b}`);
+  await expect(gap).toHaveClass(/text-danger/);
+  await expect(gap).toBeFocused();
+  await expect(d1.getByLabel(/Note to the studio/)).not.toHaveAttribute("aria-invalid", "true");
+  await expect(g1.page.getByTestId("draft-time")).toHaveCount(0);
+  // "Comment now" goes back to the comment box under B's player.
+  await d1.getByRole("button", { name: "Comment now" }).click();
+  await expect(d1).toBeHidden();
+  await expect(g1.page.getByLabel("Comment", { exact: true })).toBeFocused();
   await comment(g1.page, "Vocal buried in the chorus.", "J.M.");
-  await expect(why).toContainText("1 comment from you on this mix say what should change.");
+  await expect(verdictRow(g1.page, b).getByTestId("verdict-reason")).toHaveText("1 comment from you on this mix say what should change.");
+  // Said under the box, where it was typed (#539 finding 2).
+  await expect(g1.page.getByTestId("posted-line")).toContainText(/^Posted at 0:0\d\./);
+  // Picks and the note survive a reload.
   await g1.page.reload();
   await expect(pick(g1.page, b, "Request changes")).toHaveAttribute("aria-pressed", "true");
-  await expect(why).toContainText("1 comment from you");
-  await reviewCard(g1.page).getByLabel(/Note to the studio/).fill("Nearly there. Finals by Friday?");
-  const d1 = await submitAs(g1.page, "J.M.");
+  await bar(g1.page).getByRole("button", { name: "Submit review" }).click();
+  await expect(d1.getByLabel(/Note to the studio/)).toHaveValue("Nearly there.");
+  await d1.getByLabel(/Note to the studio/).fill("Nearly there. Finals by Friday?");
+  await d1.getByRole("button", { name: "Back" }).click();
+  await submitAs(g1.page, "J.M.");
   await expect(d1).toBeHidden();
   await expect(row(g1.page, a)).toContainText("Approved");
   await expect(row(g1.page, b)).toContainText("Changes requested");
-
+  await expect(verdictRow(g1.page, b).getByTestId("my-verdict")).toContainText("Changes requested");
+  // One state after sending, the same on reload (review C3).
+  await g1.page.reload();
+  await expect(bar(g1.page).getByText("Review sent")).toBeVisible();
+  await expect(bar(g1.page).getByTestId("review-sent")).toContainText("as J.M.");
+  await expect(bar(g1.page).getByRole("button", { name: "Submit review" })).toHaveCount(0);
   // The studio sees status, the count and the note.
   await page.goto(projectPath);
   await expect(page.getByText("1 of 2 approved")).toBeVisible();
@@ -177,15 +203,16 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await expect(titleB).toContainText("1 open comment");
   await expect(requestsB).toHaveCount(0);
 
-  // Guest 2: Approve all. A is already approved, so theirs is "also approved".
+  // Guest 2: Approve all, in the bar. A is already approved, so theirs is "also approved".
   const g2 = await clientPage(browser);
   await g2.page.goto(sharePath);
   await g2.page.getByRole("button", { name: "Listen" }).click();
-  await expect(row(g2.page, a)).toContainText("Approved by J.M.");
-  await sheet(g2.page).getByRole("button", { name: "Approve all" }).click();
-  await expect(pick(g2.page, b, "Approve")).toHaveAttribute("aria-pressed", "true");
-  await reviewCard(g2.page).getByRole("button", { name: "Submit review" }).click();
-  const d2 = g2.page.getByRole("dialog", { name: "Submit your review?" });
+  await expect(row(g2.page, a)).toContainText("ApprovedJ.M.");
+  await bar(g2.page).getByRole("button", { name: "Approve all" }).click();
+  await expect(pick(g2.page, a, "Approve")).toHaveAttribute("aria-pressed", "true");
+  await expect(row(g2.page, b).getByTestId("sheet-status")).toHaveText("Approve");
+  await bar(g2.page).getByRole("button", { name: "Submit review" }).click();
+  const d2 = sendDialog(g2.page);
   await expect(d2).toContainText("Approve 2.");
   await expect(d2).toContainText("Already approved by J.M. Yours is recorded as also approved.");
   await d2.getByRole("button", { name: "Back" }).click();
@@ -207,24 +234,24 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await page.goto("/projects");
   await expect(page.getByRole("row", { name: title })).toContainText("Approved");
 
-  // Guest 1 withdraws their approval of A: K.'s takes over, so A stays approved.
+  // Guest 1 withdraws their approval of A: K.'s takes over, so A stays approved. Withdrawing lives in Change (review C4).
   await g1.page.reload();
-  await expect(row(g1.page, a)).toContainText("Approved by J.M. · also K.");
-  // Back on the sheet, A (their own approval stands) has no toggle and Approve all skips it. Approve all turns B's
-  // Request changes into Approve; Undo puts it back. B's comment was on v1, so on v2 there's none from them yet.
-  await expect(row(g1.page, a)).toContainText("You approved this mix");
+  await row(g1.page, a).getByRole("link", { name: a }).click();
+  await expect(row(g1.page, a)).toContainText("J.M. · also K.");
+  await expect(verdictRow(g1.page, a).getByRole("button", { name: "Withdraw" })).toHaveCount(0);
+  await bar(g1.page).getByRole("button", { name: "Change" }).click();
+  // A (their own approval stands) has no toggle and Approve all skips it. B's comment was on v1, so B is to go on v2.
+  await expect(verdictRow(g1.page, a)).toContainText("Approvedyou");
   await expect(pick(g1.page, a, "Approve")).toHaveCount(0);
-  await pick(g1.page, b, "Request changes").click();
-  await expect(sheet(g1.page).getByRole("row", { name: `Why changes on ${b}` })).toContainText("Say what should change");
-  await sheet(g1.page).getByRole("button", { name: "Approve all" }).click();
-  await expect(reviewCard(g1.page).getByTestId("review-counts")).toHaveText("1 approve0 not reviewed");
-  await expect(sheet(g1.page).getByText("All approved")).toBeVisible();
-  await sheet(g1.page).getByRole("button", { name: "Undo" }).click();
-  await expect(pick(g1.page, b, "Request changes")).toHaveAttribute("aria-pressed", "true");
-  await expect(sheet(g1.page).getByRole("button", { name: "Approve all" })).toBeEnabled();
-  await row(g1.page, a).getByRole("button", { name: "Withdraw mine" }).click();
-  await expect(row(g1.page, a)).toContainText("Approved by K.");
-  await expect(row(g1.page, a).getByRole("button", { name: "Withdraw mine" })).toHaveCount(0);
+  await bar(g1.page).getByRole("button", { name: "Approve all" }).click();
+  await expect(bar(g1.page).getByTestId("review-counts")).toContainText("1 approve0 to go");
+  await expect(bar(g1.page).getByText("All approved")).toBeVisible();
+  await bar(g1.page).getByRole("button", { name: "Undo" }).click();
+  await expect(bar(g1.page).getByRole("button", { name: "Approve all" })).toBeEnabled();
+  await expect(bar(g1.page).getByTestId("review-counts")).toContainText("1 to go");
+  await verdictRow(g1.page, a).getByRole("button", { name: "Withdraw" }).click();
+  await expect(row(g1.page, a)).toContainText("ApprovedK.");
+  await expect(verdictRow(g1.page, a).getByRole("button", { name: "Withdraw" })).toHaveCount(0);
   await page.goto(projectPath);
   await expect(page.getByText("2 of 2 approved")).toBeVisible();
   await g1.ctx.close();
@@ -247,7 +274,11 @@ test("a single shows the overall note above its player, without change requests 
   await g.page.goto(sharePath);
   await g.page.getByRole("button", { name: "Listen" }).click();
   await g.page.getByRole("group", { name: `Your review of ${title}` }).getByRole("button", { name: "Approve", exact: true }).click();
-  await reviewCard(g.page).getByLabel(/Note to the studio/).fill("Perfect, send the master.");
+  await bar(g.page).getByRole("button", { name: "Submit review" }).click();
+  // A single's dialog has no track number (#539 finding 7).
+  await expect(sendDialog(g.page).getByRole("list", { name: "Verdicts" })).toHaveText(`${title} v1Approve`);
+  await sendDialog(g.page).getByLabel(/Note to the studio/).fill("Perfect, send the master.");
+  await sendDialog(g.page).getByRole("button", { name: "Back" }).click();
   await submitAs(g.page, "J.M.");
   await g.ctx.close();
 
@@ -297,8 +328,8 @@ test("a guest has one name, asked once: comments and the review always share it 
 
   // Then the review, with no reload between: it goes out under the comment's name, with no field to change it.
   await approve(g1.page).click();
-  await reviewCard(g1.page).getByRole("button", { name: "Submit review" }).click();
-  const dialog = g1.page.getByRole("dialog", { name: "Submit your review?" });
+  await bar(g1.page).getByRole("button", { name: "Submit review" }).click();
+  const dialog = sendDialog(g1.page);
   await expect(dialog.getByText("Sending as A.B.")).toBeVisible();
   await expect(dialog.getByLabel("Your name")).toHaveCount(0);
   // Tamper: the review sent under another name (a hand-made Server Action call) still goes out under the saved one.
@@ -315,8 +346,8 @@ test("a guest has one name, asked once: comments and the review always share it 
     if (!Array.isArray(args) || typeof args[1]?.name !== "string") return route.fallback();
     return route.continue({ postData: JSON.stringify([args[0], { ...args[1], name: "X.Y." }]) });
   });
-  await dialog.getByRole("button", { name: "Submit review" }).click();
-  await expect(g1.page.getByText("Review sent to the studio. Thanks, A.B.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Send review" }).click();
+  await expect(bar(g1.page).getByTestId("review-sent")).toContainText("as A.B.");
   await g1.page.unrouteAll();
   await g1.page.reload(); // the review's status, as the server saved it
   await expect(g1.page.getByText("A.B.", { exact: true }).first()).toBeVisible();
@@ -333,10 +364,10 @@ test("a guest has one name, asked once: comments and the review always share it 
   await g2.page.getByRole("button", { name: "Listen" }).click();
   await approve(g2.page).click();
   // A name of only spaces says why, like the comment box.
-  await reviewCard(g2.page).getByRole("button", { name: "Submit review" }).click();
-  const d2 = g2.page.getByRole("dialog", { name: "Submit your review?" });
+  await bar(g2.page).getByRole("button", { name: "Submit review" }).click();
+  const d2 = sendDialog(g2.page);
   await d2.getByLabel("Your name").fill("   ");
-  await d2.getByRole("button", { name: "Submit review" }).click();
+  await d2.getByRole("button", { name: "Send review" }).click();
   await expect(d2.getByText("Enter your name to send your review.")).toBeVisible();
   await d2.getByRole("button", { name: "Back" }).click();
   await submitAs(g2.page, "C.D.");
@@ -473,7 +504,7 @@ test("past one API page of comments, all load and the reviewer's own still count
   await client.reload();
   await expect(comments.getByRole("button", { name: /^This version / })).toHaveText("This version 1001");
   await expect(comments).toContainText("Last one, from me.");
-  await reviewCard(client).getByRole("group", { name: `Your review of ${title}` }).getByRole("button", { name: "Request changes", exact: true }).click();
-  await expect(reviewCard(client)).toContainText("1 comment from you on this mix say what should change.");
+  await pick(client, title, "Request changes").click();
+  await expect(verdictRow(client, title)).toContainText("1 comment from you on this mix say what should change.");
   await ctx.close();
 });

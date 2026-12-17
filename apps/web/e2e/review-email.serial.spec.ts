@@ -52,12 +52,14 @@ test("a client's review emails the studio; the review that approves the last tra
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen" }).click();
-  await sheet(client).getByRole("row", { name: a, exact: true }).getByRole("group", { name: `Your review of ${a}` }).getByRole("button", { name: "Approve", exact: true }).click();
-  await sheet(client).getByRole("row", { name: b, exact: true }).getByRole("group", { name: `Your review of ${b}` }).getByRole("button", { name: "Request changes" }).click();
+  // The open track's verdict is in the player (#624): A first, then B from the sheet.
+  await client.getByRole("group", { name: `Your review of ${a}` }).getByRole("button", { name: "Approve", exact: true }).click();
+  await sheet(client).getByRole("row", { name: b, exact: true }).getByRole("link", { name: b }).click();
+  await client.getByRole("group", { name: `Your review of ${b}` }).getByRole("button", { name: "Request changes" }).click();
   // Its reason is the client's comment on B (#637), written past the page; its own comment email is marked sent so
   // only the review's is left. The note goes with the review.
   await expect(client).toHaveURL(/\/review\//);
-  await expect(client.getByRole("region", { name: "Your review" })).toBeVisible();
+  await expect(client.getByRole("region", { name: "Your review", exact: true })).toBeVisible();
   const clientIdToken = decodeSession(await ctx.cookies())?.access_token ?? "";
   const clientId = (JSON.parse(Buffer.from(clientIdToken.split(".")[1] ?? "", "base64url").toString() || "{}") as { sub?: string }).sub;
   adminSql(
@@ -66,11 +68,11 @@ test("a client's review emails the studio; the review that approves the last tra
      update private.email_outbox set sent_at = now(), last_error = 'e2e' where sent_at is null;`,
   );
   await client.reload();
-  await client.getByRole("region", { name: "Your review" }).getByLabel(/Note to the studio/).fill(`Vocal <up> & "louder"`);
-  await client.getByRole("region", { name: "Your review" }).getByRole("button", { name: "Submit review" }).click();
-  const dialog = client.getByRole("dialog", { name: "Submit your review?" });
+  await client.getByRole("region", { name: "Your review", exact: true }).getByRole("button", { name: "Submit review" }).click();
+  const dialog = client.getByRole("dialog", { name: "Send your review?" });
+  await dialog.getByLabel(/Note to the studio/).fill(`Vocal <up> & "louder"`);
   await dialog.getByLabel("Your name").fill("J.M.");
-  await dialog.getByRole("button", { name: "Submit review" }).click();
+  await dialog.getByRole("button", { name: "Send review" }).click();
   await expect(dialog).toBeHidden();
   expect(adminSql(`select kind from private.email_outbox where project_id = '${projectId}' and sent_at is null`)).toBe("review_submitted");
 

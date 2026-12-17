@@ -110,11 +110,11 @@ test("comments and reviews off: the composer is a line, earlier comments are rea
   // By id: while it's being edited, its text is in a textarea, which hasText doesn't see.
   const { change, remove } = await commentActionCalls(client, client.locator(`[data-comment-id="${commentId}"]`));
   // And a review, captured, never sent: an approval of the one track.
-  const review = client.getByRole("region", { name: "Your review" });
-  await review.getByRole("button", { name: "Approve", exact: true }).click();
+  const review = client.getByRole("region", { name: "Your review", exact: true });
+  await client.getByRole("group", { name: /^Your review of / }).getByRole("button", { name: "Approve", exact: true }).click();
   await review.getByRole("button", { name: "Submit review" }).click();
-  const dialog = client.getByRole("dialog", { name: "Submit your review?" });
-  const submitCall = await captureAction(client, () => dialog.getByRole("button", { name: "Submit review" }).click());
+  const dialog = client.getByRole("dialog", { name: "Send your review?" });
+  const submitCall = await captureAction(client, () => dialog.getByRole("button", { name: "Send review" }).click());
   // Sent for real by replaying it while the switch is on, so the track has a status to keep showing once it's off.
   const reviewArgs = [
     new URL(client.url()).pathname.split("/")[2],
@@ -145,11 +145,11 @@ test("comments and reviews off: the composer is a line, earlier comments are rea
   await client.reload();
   await expect(client.getByTestId("comments-off")).toHaveText("Comments and reviews are off for this link.");
   // Listening only (#639): no review card, no verdicts.
-  await expect(client.getByRole("region", { name: "Your review" })).toHaveCount(0);
+  await expect(client.getByRole("region", { name: "Your review", exact: true })).toHaveCount(0);
   await expect(client.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
   // A single has no sheet, so its status stays in view, read only: the approval, with no Withdraw.
   await expect(client.getByLabel("Status", { exact: true })).toContainText("Approved");
-  await expect(client.getByRole("button", { name: "Withdraw mine" })).toHaveCount(0);
+  await expect(client.getByRole("button", { name: "Withdraw" })).toHaveCount(0);
   await expect(client.getByLabel("Comment", { exact: true })).toHaveCount(0);
   await expect(mine).toBeVisible(); // still there, read only
   await expect(mine.getByRole("button", { name: /^(Edit|Resolve|Reopen|Delete)$/ })).toHaveCount(0);
@@ -190,7 +190,8 @@ test("comments and reviews off: the composer is a line, earlier comments are rea
   await client.reload();
   await expect(client.getByLabel("Comment", { exact: true })).toBeVisible();
   await expect(mine.getByRole("button", { name: "Delete" })).toBeVisible();
-  await expect(client.getByRole("button", { name: "Withdraw mine" })).toBeVisible();
+  // The review is back too: sent, with Change (withdrawing lives there, #624).
+  await expect(client.getByRole("region", { name: "Your review", exact: true }).getByRole("button", { name: "Change" })).toBeVisible();
   await ctx.close();
 });
 

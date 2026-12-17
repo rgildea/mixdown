@@ -131,7 +131,8 @@ test("a client's album on a phone: one-row transport, tap to play and seek, Next
   // Back to the first track from the sheet, while playing (#626): like Next, it opens and plays on, and the page stays
   // where the sheet is.
   const first = client.getByRole("table", { name: "Tracks" }).getByRole("link", { name: `Headlights ${stamp}` });
-  await first.scrollIntoViewIfNeeded();
+  // Mid-screen: at the bottom edge the review bar (#624) covers it, and the tap would scroll first.
+  await first.evaluate((el) => el.scrollIntoView({ block: "center" }));
   const scrolled = await client.evaluate(() => window.scrollY);
   expect(scrolled).toBeGreaterThan(0);
   await first.tap();
