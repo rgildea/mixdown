@@ -138,7 +138,8 @@ test("the studio records a client's review, the client sees it, and the studio w
   const guest = await clientPage(browser);
   await guest.page.goto(sharePath);
   await guest.page.getByRole("button", { name: "Listen" }).click();
-  await expect(sheet(guest.page).getByRole("row", { name: a, exact: true })).toContainText("Approved by J.M., recorded by the studio");
+  await expect(sheet(guest.page).getByRole("row", { name: a, exact: true })).toContainText("Approved");
+  await expect(sheet(guest.page).getByRole("row", { name: a, exact: true })).toContainText("J.M. · recorded by the studio");
   await expect(sheet(guest.page).getByRole("row", { name: b, exact: true })).toContainText("recorded by the studio");
 
   // The studio withdraws A's approval at the client's request: A goes back to In review.

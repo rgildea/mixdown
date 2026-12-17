@@ -116,8 +116,9 @@ test("comments and reviews off: the composer is a line, earlier comments are rea
   const dialog = client.getByRole("dialog", { name: "Send your review?" });
   const submitCall = await captureAction(client, () => dialog.getByRole("button", { name: "Send review" }).click());
   // Sent for real by replaying it while the switch is on, so the track has a status to keep showing once it's off.
+  const projectId = new URL(client.url()).pathname.split("/")[2];
   const reviewArgs = [
-    new URL(client.url()).pathname.split("/")[2],
+    projectId,
     {
       verdicts: [
         {
@@ -131,6 +132,8 @@ test("comments and reviews off: the composer is a line, earlier comments are rea
     },
   ];
   expect(await replayAction(client.request, submitCall, reviewArgs)).toMatchObject({ ok: true });
+  // A real send clears the draft (the capture stopped this one), or the page would still show it as unsent.
+  await client.evaluate((key) => localStorage.removeItem(key), `mixdown:review:${projectId}`);
   await client.reload();
 
   // The studio turns comments off: the switch saves on change.
