@@ -137,6 +137,38 @@ test("the engineer reorders versions and stars one current; Cancel drops it, Sav
   expect(currentOf(trackId)).toBe("v4");
 });
 
+test("Move up and Move down in a version row's ⋯ menu move it one place, by click only; Save keeps it (#699)", async ({ page }) => {
+  const title = `Move versions ${Date.now()}`;
+  const { trackId } = await threeVersions(page, title);
+  await openManage(page, title);
+  expect(await rows(page)).toEqual(["v3", "v2", "v1"]);
+  const menu = (n: number) => row(page, n).getByRole("button", { name: `Actions for v${n}` });
+  const items = () => page.getByRole("menuitem", { name: /^Move (up|down)$/ });
+
+  // The top row has no Move up, the bottom one no Move down.
+  await menu(3).click();
+  await expect(items()).toHaveText(["Move down"]);
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toBeVisible(); // Escape closed only the menu
+  await menu(1).click();
+  await expect(items()).toHaveText(["Move up"]);
+  await page.getByRole("menuitem", { name: "Move up" }).click();
+  await expect.poll(() => rows(page)).toEqual(["v3", "v1", "v2"]);
+  // Announced as a keyboard drop is, and focus stays on the moved row's ⋯.
+  await expect(dialog(page).getByText("Moved v1 to 2 of 3. Save to keep it.", { exact: true })).toBeAttached();
+  await expect(menu(1)).toBeFocused();
+  await menu(1).click();
+  await expect(items()).toHaveText(["Move up", "Move down"]);
+  await page.getByRole("menuitem", { name: "Move up" }).click();
+  await expect.poll(() => rows(page)).toEqual(["v1", "v3", "v2"]);
+  await expect(menu(1)).toBeFocused();
+  expect(dbOrder(trackId)).toEqual(["v3", "v2", "v1"]); // nothing saved yet
+
+  await dialog(page).getByRole("button", { name: "Save" }).click();
+  await expect(dialog(page)).toBeHidden();
+  await expect.poll(() => dbOrder(trackId)).toEqual(["v1", "v3", "v2"]);
+});
+
 test("a client, another studio, a cross-origin request and a stale list can't reorder versions", async ({ page, browser }) => {
   const title = `Keep my order ${Date.now()}`;
   const { trackId, sharePath } = await threeVersions(page, title);

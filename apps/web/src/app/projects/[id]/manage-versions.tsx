@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState, useTransition, type CS
 import { DndContext, DragOverlay, closestCenter, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Button, ErrorText, Input, cx } from "@/components/ui";
+import { Button, ErrorText, Input, Menu, cx } from "@/components/ui";
 import { CurrentTag } from "@/components/version-switcher";
 import { GripIcon } from "@/components/grip-icon";
 import { LocalDate } from "@/components/local-date";
@@ -19,6 +19,7 @@ import {
   reorderDropAnimation,
   reorderModifiers,
   slotClass,
+  useMoveItems,
   useReorderSensors,
 } from "@/components/sortable";
 import { VERSION_NAME_MAX, pickerOrder, versionNameError } from "@/lib/version-rules";
@@ -53,7 +54,7 @@ const StarIcon = ({ filled }: { filled: boolean }) => (
  *
  * Rename (#131), reorder and make current (#248) are edits the dialog holds until Save: type a new name, drag a row's handle
  * (the row lifts and an empty slot moves through the list, see `sortable.tsx`; from the keyboard Space picks it up, the
- * arrows move it, Space drops, Escape cancels), or press an outlined star to make that version current. Save is one
+ * arrows move it, Space drops, Escape cancels; or Move up / Move down in the row's ⋯ menu, #699), or press an outlined star to make that version current. Save is one
  * Server Action (`saveVersions`, ADR 0022) that saves the changed names, then the whole order, then the new current
  * version, and refreshes the page; Cancel or Escape drops the edits. The database decides who may and refuses a stale
  * list.
@@ -171,11 +172,14 @@ export function ManageVersionsDialog({
 
   function drop({ active, over }: DragEndEvent) {
     endDrag();
-    if (!over || active.id === over.id || pending) return;
-    const id = String(active.id);
+    if (!over || active.id === over.id) return;
+    moveTo(String(active.id), ids.indexOf(String(over.id)));
+  }
+
+  /** Moves version `id` to place `to` in the draft: a drop, or Move up / Move down in its row's ⋯ menu (#699). */
+  function moveTo(id: string, to: number) {
     const from = ids.indexOf(id);
-    const to = ids.indexOf(String(over.id));
-    if (from < 0 || to < 0) return;
+    if (pending || from < 0 || to < 0 || to >= ids.length) return;
     edit({ ids: moveItem(ids, from, to) });
     setGlow((g) => ({ id, n: (g?.n ?? 0) + 1 }));
     setAnnounce(`Moved ${label(id)} to ${to + 1} of ${ids.length}. Save to keep it.`);
@@ -351,6 +355,13 @@ export function ManageVersionsDialog({
                   >
                     <TrashIcon />
                   </button>
+                  <MoveMenu
+                    label={`Actions for v${v.version_number}`}
+                    place={ids.indexOf(id)}
+                    count={ids.length}
+                    move={(by) => moveTo(id, ids.indexOf(id) + by)}
+                    disabled={pending}
+                  />
                 </SortableRow>
               );
             })}
@@ -424,7 +435,7 @@ function SortableRow({
       aria-label={label}
       style={style}
       className={cx(
-        "grid grid-cols-[1.5rem_2rem_2.5rem_1fr_9rem_2.25rem] items-start gap-x-2.5 border-t border-line bg-surface-raised px-3 py-2.5 first:border-t-0 max-sm:grid-cols-[1.5rem_2rem_auto_1fr_2.25rem] max-sm:gap-y-2",
+        "grid grid-cols-[1.5rem_2rem_2.5rem_1fr_9rem_2.25rem_2rem] items-start gap-x-2.5 border-t border-line bg-surface-raised px-3 py-2.5 first:border-t-0 max-sm:grid-cols-[1.5rem_2rem_auto_1fr_2.25rem_2rem] max-sm:gap-y-2",
         isDragging && slotClass,
       )}
     >
@@ -432,6 +443,12 @@ function SortableRow({
       {cells}
     </li>
   );
+}
+
+/** A version row's ⋯ menu (#699): Move up and Move down, for a pointer that can't drag. */
+function MoveMenu({ label, place, count, move, disabled }: { label: string; place: number; count: number; move: (by: -1 | 1) => void; disabled: boolean }) {
+  const items = useMoveItems(place, count, move, disabled);
+  return items.length > 0 ? <Menu label={label} items={items} className="mt-0.5" /> : <span />;
 }
 
 /** The lifted version while it's dragged: its handle, number, name and Current tag, on a raised card. */

@@ -165,6 +165,11 @@ export function Menu({
           } else if (e.key === "ArrowUp") {
             e.preventDefault();
             openAt("last");
+          } else if (e.key === "Escape" && open) {
+            // Escape before focus has reached the list (it moves a frame after the open) closes the menu too, and
+            // only the menu: not a dialog the menu is in (#699, Manage versions).
+            e.preventDefault();
+            close();
           }
         }}
         className={cx(

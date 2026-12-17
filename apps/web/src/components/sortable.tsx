@@ -1,10 +1,11 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { KeyboardSensor, PointerSensor, useSensor, useSensors, type Announcements, type DropAnimation, type Modifier } from "@dnd-kit/core";
 import { sortableKeyboardCoordinates, type useSortable } from "@dnd-kit/sortable";
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { GripIcon } from "./grip-icon";
-import { cx } from "./ui";
+import { cx, type MenuItem } from "./ui";
 
 /**
  * Shared pieces of drag to reorder (tracks #261, versions #248), built on dnd-kit (MIT, the approved lift-and-placeholder
@@ -86,4 +87,30 @@ export function glowRow(el: HTMLElement | null) {
   if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const tint = getComputedStyle(el).getPropertyValue("--accent-surface").trim();
   if (tint) el.animate([{ backgroundColor: tint }, {}], { duration: 1200, easing: "ease-out" });
+}
+
+/**
+ * Move up / Move down (#699, WCAG 2.5.7): a row's ⋯ menu items for a pointer user who can't drag. `place` is the row's
+ * 0-based place and `count` the list's length: the first row has no Move up, the last no Move down. `move(by)` moves the
+ * row one place (-1 up, 1 down), and focus goes back to the menu's ⋯ button when the row moves (and moves back, if the
+ * save is refused): React moves a row's element to reorder the list, and an element that moves loses focus.
+ */
+export function useMoveItems(place: number, count: number, move: (by: -1 | 1) => void, disabled = false): MenuItem[] {
+  const refocus = useRef<HTMLElement | null>(null);
+  // When the row moves, and moves back if the save is refused, but only when focus was lost (it's on the page's body):
+  // focus the user has put elsewhere, Undo say, stays there. Once the move has settled (`disabled` is the save in
+  // flight) the row lets go, so a later change of place (another row's move or delete) never pulls focus here.
+  useEffect(() => {
+    if (document.activeElement === document.body) refocus.current?.focus();
+    if (!disabled) refocus.current = null;
+  }, [place, disabled]);
+  const by = (step: -1 | 1) => () => {
+    // The menu has put focus back on its ⋯ button by now.
+    refocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    move(step);
+  };
+  return [
+    ...(place > 0 ? [{ label: "Move up", onSelect: by(-1), disabled }] : []),
+    ...(place < count - 1 ? [{ label: "Move down", onSelect: by(1), disabled }] : []),
+  ];
 }
