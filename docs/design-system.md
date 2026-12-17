@@ -129,7 +129,9 @@ Tailwind's other sizes (`text-lg`, `text-2xl`…): add a step here first if one 
 - **Spacing:** Tailwind's 4px scale. `gap-1` label → control; `gap-3` inside a card; `p-4` card
   padding; `gap-6` between page blocks; app shell `px-6 py-8` (`px-4` on a phone, #105: the 16 px gutter the phone mockups use).
 - **Size:** `max-w-wide` (1280px) for the signed-in app and the client's pages (#399, RG 2026-12-04; built in #471), so the header
-  doesn't change width between pages; `max-w-shell` (960px) for reading pages that print (the approval record). From `xl`
+  doesn't change width between pages; `max-w-shell` (960px) for every one-column page (Profile, Release files, Delivery, the approval record): inside the
+  1280 shell it starts at the wordmark's left edge, never centred, so the title stays put between pages (#702, mockup A). The
+  public pages with their own mark row (/terms, /help/stats) are a centred 960 column, mark included, with text at a 680px reading measure. From `xl`
   (1280px) the project page and the review page split into two panes: the player and track sheet on the left, the
   Comments card on the right (24rem, sticky, scrolling on its own). Below `xl` they're one column in source order:
   player, sheet, comments. Narrower columns (`max-w-sm`, `max-w-md`) for single forms and centered messages. `h-control` (36px)

@@ -153,7 +153,7 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
       return n === null ? [] : [{ title: i.track_title, newer: n, delivered: i.version_number }];
     });
     return (
-      <main className="mx-auto flex w-full max-w-shell flex-col gap-6">
+      <main className="flex w-full max-w-shell flex-col gap-6">
         <div className="flex flex-col gap-1">
           {back}
           <h1 className="text-title font-semibold">Delivery</h1>
@@ -255,7 +255,7 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
   const approvedCount = releaseTracks.filter((t) => t.approval.approvedVersion !== null).length;
 
   return (
-    <main className="mx-auto flex w-full max-w-shell flex-col gap-6">
+    <main className="flex w-full max-w-shell flex-col gap-6">
       <div className="flex flex-col gap-1">
         {back}
         <h1 className="text-title font-semibold">{delivery ? "Release again" : "Release files"}</h1>
