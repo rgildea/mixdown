@@ -219,6 +219,8 @@ test("headerAction: amber follows the project's next step (#696)", () => {
   // Tracks but no live link (none, or a closed one): Share, even with every track approved (a recorded review, #178).
   expect(headerAction({ ...p, liveLink: false })).toBe("share");
   expect(headerAction({ ...p, liveLink: false, allApproved: true })).toBe("share");
+  // Released, then the link revoked or closed: Share again, since clients collect released files through the link.
+  expect(headerAction({ ...p, liveLink: false, allApproved: true, released: true })).toBe("share");
   // A live link, every track approved, nothing released: Release files.
   expect(headerAction({ ...p, allApproved: true })).toBe("release");
   // Otherwise none: in review, or already released.

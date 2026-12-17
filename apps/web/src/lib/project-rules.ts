@@ -53,7 +53,8 @@ export type HeaderAction = "add-track" | "share" | "release";
 
 /**
  * The project header's one amber button (#696): the project's next step. No tracks: Add track. Tracks but no live link:
- * Share. Every track approved and nothing released: Release files. Otherwise none, so amber never marks a step that's done.
+ * Share (released files too: clients collect them through the link). Every track approved and nothing released: Release
+ * files. Otherwise none, so amber never marks a step that's done.
  */
 export function headerAction(p: { tracks: number; liveLink: boolean; allApproved: boolean; released: boolean }): HeaderAction | null {
   if (p.tracks === 0) return "add-track";

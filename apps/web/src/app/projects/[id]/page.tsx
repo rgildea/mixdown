@@ -396,7 +396,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                     <Link
                       href={`/projects/${project.id}/delivery`}
                       aria-label={awaitingPayment ? "Waiting for payment, open the delivery" : "Delivered, open the delivery"}
-                      className={tagClasses(awaitingPayment ? "accent" : "success", "ml-2 align-middle hover:underline")}
+                      // A 20 px tag, with a 32 px hit area for phones (design system: touch targets).
+                      className={tagClasses(awaitingPayment ? "accent" : "success", "relative ml-2 align-middle hover:underline after:absolute after:inset-x-0 after:-inset-y-1.5")}
                     >
                       {awaitingPayment ? "Waiting for payment" : "Delivered"}
                     </Link>
