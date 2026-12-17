@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { isAuthApiError, isAuthSessionMissingError } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { Button, ErrorText, Input } from "@/components/ui";
@@ -28,6 +28,13 @@ export function OpenButton({
   const [typed, setTyped] = useState("");
   const fieldId = useId();
   const errorId = useId();
+  const fieldRef = useRef<HTMLInputElement>(null);
+
+  // A refusal puts focus back in the field, once the error is its description (#690): the field stays focusable
+  // while the password is checked, so the person types the next try without hunting for it.
+  useEffect(() => {
+    if (error && !pending) fieldRef.current?.focus();
+  }, [error, pending]);
 
   // An empty field still goes to the server: it lets in a studio member, or a client who already typed the current
   // password in this browser, without one (Claude review of #642). Only its refusal asks for the password.
@@ -89,17 +96,18 @@ export function OpenButton({
             Password
           </label>
           <Input
+            ref={fieldRef}
             id={fieldId}
             type="password"
             value={typed}
-            autoComplete="off"
+            autoComplete="current-password"
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}
             onChange={(e) => setTyped(e.target.value)}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? errorId : undefined}
-            disabled={pending}
+            readOnly={pending}
             className="w-full"
           />
           {error && (

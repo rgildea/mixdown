@@ -75,6 +75,11 @@ test("the studio adds a password; a client already in types it; the raw API can'
   await client.getByLabel("Password").fill("paper-lanterns");
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client.getByText(/^That isn't the password\. Check it with/)).toBeVisible();
+  // A refusal puts focus back in the field, described by the error, and password managers may fill it (#690).
+  const field = client.getByLabel("Password");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveAccessibleDescription(/^That isn't the password\./);
+  await expect(field).toHaveAttribute("autocomplete", "current-password");
   await client.getByLabel("Password").fill(PASSWORD);
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(reviewUrl);
