@@ -56,6 +56,9 @@ export function AddTracksProvider({
   );
 }
 
+/** Where the engineer is: page, selected track and anything else in the query. */
+const here = () => window.location.pathname + window.location.search;
+
 /** The header's Add track. */
 export function AddTracksButton() {
   const open = useAddTracks();
@@ -101,13 +104,18 @@ function AddTracksForm({
     if (bad) return setError(bad);
     started.current = true;
     onClose();
-    // The page shows them being made, then opens the first, with its upload in the player slot.
+    // The page shows them being made, then opens the first, with its upload in the player slot: but only if the
+    // engineer is still where they were (making them can take seconds; the queue's own navigation checks the same).
+    const from = here();
     void uploads
       .addTracks(
         projectId,
         list.map((r, i) => ({ file: r.file, title: titles[i] })),
       )
-      .then((made) => made.trackIds.length > 0 && router.push(trackHref(projectId, made.trackIds[0]), { scroll: false }));
+      .then(
+        (made) =>
+          made.trackIds.length > 0 && here() === from && router.push(trackHref(projectId, made.trackIds[0]), { scroll: false }),
+      );
   }
 
   const n = rows.length;

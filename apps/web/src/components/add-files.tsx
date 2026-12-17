@@ -9,7 +9,7 @@ import { LeftOutNote, TrackFileList, type FileListRow, type LeftOut } from "@/co
 /**
  * The dialog New project and Add tracks open in (#534, RG 2026-12-05: a simple form is a dialog on the page it belongs
  * to). Built like Edit details and Share: a native modal dialog, a bottom sheet on a phone, but wider for the file list,
- * and it scrolls inside when the list is long. Esc closes it unless `busy` (the project or its tracks being made).
+ * and it scrolls inside when the list is long. Esc closes it unless `busy` (the project or its tracks being made), and the parent's `open` is the dialog's state.
  */
 export function FilesDialog({
   open,
@@ -41,6 +41,13 @@ export function FilesDialog({
       onCancel={(e) => {
         e.preventDefault(); // closing is the parent's call, so its state never disagrees with the dialog
         if (!busy) onClose();
+      }}
+      onClose={() => {
+        // A close the parent didn't ask for: Chrome lets a second Esc through even when cancel is prevented (close
+        // watchers). Busy, it opens again, so the form and any error stay in view; otherwise the parent hears it.
+        if (!open) return;
+        if (busy) ref.current?.showModal();
+        else onClose();
       }}
       className="m-auto max-h-[calc(100dvh-2rem)] w-[640px] max-w-[calc(100%-2rem)] overflow-y-auto rounded-card border border-line-strong bg-surface-raised p-5 text-foreground shadow-popover backdrop:bg-scrim max-sm:mb-0 max-sm:max-h-[calc(100dvh-1rem)] max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none"
     >

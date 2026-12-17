@@ -168,6 +168,28 @@ test("Add tracks takes several files: the list numbered after the last track, th
   await expect(page.getByRole("button", { name: /^Upload mix of / })).toHaveCount(0, { timeout: 30_000 });
 });
 
+test("Add tracks doesn't open its first track if the engineer opened another while they were being made (#534 review)", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, DEV);
+  await projectWith(page, `Riptide ${Date.now()}`, ["01 Headlights.wav", "02 Overpass.wav"]);
+  await page.getByRole("button", { name: "Add track", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Add tracks" });
+  await dialog.getByTestId("add-files-input").setInputFiles(
+    ["03 A.wav", "04 B.wav"].map((name) => ({ name, mimeType: "audio/wav", buffer: wav(1) })),
+  );
+  await slowActions(page, 1500); // making each track takes a while
+  await dialog.getByRole("button", { name: "Add 2 tracks" }).click();
+  await expect(dialog).toBeHidden();
+  const overpass = trackRows(page).filter({ hasText: "Overpass" });
+  await overpass.getByRole("link", { name: "Overpass" }).click();
+  const id = await overpassId(page);
+  await expect(page).toHaveURL(new RegExp(`track=${id}`));
+  await expect(trackRows(page)).toHaveCount(4, { timeout: 30_000 });
+  await expect(page.getByTestId("pending-uploads")).toHaveCount(0, { timeout: 60_000 }); // made and uploaded
+  await expect(page).toHaveURL(new RegExp(`track=${id}`));
+  await expect(page.getByRole("heading", { name: "02 Overpass", level: 2 })).toBeVisible();
+});
+
 // Cancelling uploads of dropped tracks (#344, mockup A). Storage holds every upload, so nothing finishes on its own.
 const storagePut = /127\.0\.0\.1:55340\//;
 const holdUploads = (page: Page) => page.route(storagePut, (route) => (route.request().method() === "PUT" ? undefined : route.continue()));
