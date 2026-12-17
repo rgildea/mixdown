@@ -45,7 +45,7 @@ test("an album plays on to the next track in place, stops at the last, and stops
   await tag(page);
   await page.getByTestId("next-track").click();
   await expect(page).toHaveURL(`${path}?track=${trackB}`);
-  await expect(page.getByText("Track 2 of 3")).toBeVisible();
+  await expect(page.getByRole("table", { name: "Tracks" }).getByRole("row", { name: b, exact: true })).toHaveAttribute("aria-current", "true");
   await expect(audio(page)).toHaveCount(1);
   expect(await tagged(page)).toBe(true);
   expect(await playing(page)).toBe(false);
@@ -55,7 +55,6 @@ test("an album plays on to the next track in place, stops at the last, and stops
   await expect.poll(() => playing(page)).toBe(true);
   await nearEnd(page);
   await expect(page).toHaveURL(`${path}?track=${trackC}`, { timeout: 10_000 });
-  await expect(page.getByText("Track 3 of 3")).toBeVisible();
   await expect(page.getByRole("table", { name: "Tracks" }).getByRole("row", { name: c, exact: true })).toHaveAttribute("aria-current", "true");
   await expect.poll(() => playing(page), { timeout: 10_000 }).toBe(true);
   expect(await tagged(page)).toBe(true);

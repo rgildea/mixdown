@@ -79,7 +79,6 @@ test("the engineer drags a track to a new place, undoes it, and moves one with t
   await expect(sheet(page).getByRole("row", { name: "Middle" })).toContainText("03");
   await expect.poll(() => dbOrder(projectId)).toEqual(["Closer", "Opener", "Middle"]);
   // The page refreshes from the server, so the open track's heading and Record client review follow: Opener is now 02.
-  await expect(page.getByText("Track 2 of 3", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: /^02\s*Opener/ })).toBeVisible();
   await projectMenu(page, "Record client review…");
   await expect(page.getByRole("dialog").getByRole("list", { name: "Tracks" })).toContainText(/02\s*Opener/);

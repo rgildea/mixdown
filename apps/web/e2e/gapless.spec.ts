@@ -120,7 +120,7 @@ test("an album joins on the sample: the first track hands over to its decoded co
   await page.waitForTimeout(150);
   await startRecording(page);
   await expect(page).toHaveURL(`${path}?track=${trackB}`, { timeout: 5_000 });
-  await expect(page.getByText("Track 2 of 2")).toBeVisible();
+  await expect(page.getByRole("table", { name: "Tracks" }).getByRole("row", { name: `Segue B ${stamp}`, exact: true })).toHaveAttribute("aria-current", "true");
   await page.waitForTimeout(700);
   const m = await measure(page);
   expect(m.playedMs).toBeGreaterThan(1000);

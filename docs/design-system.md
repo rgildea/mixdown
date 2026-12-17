@@ -312,15 +312,22 @@ Where a control goes is decided by how often it's used, not by when it was added
   "New project", then one **track sheet** table with a row per project: a `TrackMeter` (one bar per track, up to 10),
   the title (link to the project page, singles too), artist, track count and last updated. Headers are mono caps
   `text-xs` `subtle` on a `line` rule; numbers and dates in mono. Empty: "No projects yet".
-- **Project** (`/projects/[id]`): back "← Projects", the title, a meta line `artist · N tracks · N of M approved`, then
-  `Client: …` with the `StudioOnly` mark (lock + "Studio only", `text-xs subtle`); on the right a secondary **Share**
-  (a `success` dot while a link is live, named "Share, link on", #463), a primary "Add track" and the project's ⋯ `Menu` (`secondary` trigger, "Project actions", #462): Edit details…, Approval record (once the
+- **Project** (`/projects/[id]`): back "← Projects", the title, a meta line `artist · N tracks · N of M approved`, ending
+  with the delivery's status as a `Tag` linking to the Delivery page once files are released (`success` "Delivered", or
+  `accent` "Waiting for payment", #696; a 32 px hit area around the tag), then `Client: …` with the `StudioOnly` mark (lock + "Studio only", `text-xs
+  subtle`); on the right, in a row that wraps so ⋯ stays on screen at 320 px, **Share** (a `success` dot while a link
+  is live, named "Share, link on", #463), "Release files" (until a delivery is out), "Add track" and the project's ⋯
+  `Menu` (`secondary` trigger, "Project actions", #462). One of them is amber, the project's next step (#696,
+  `headerAction`): no tracks, Add track; tracks but no live link, Share (released too: clients collect files through the
+  link); every track approved and nothing released,
+  Release files; otherwise none. The ⋯ menu: Edit details…, Approval record (once the
   project has a review), Record client review… (hint "A review the client sent by email or call"; once a track has a
   mix), a divider, Archive project… (until archived: Unarchive is on the archived banner) and Delete project… in danger
   text. Each opens a modal `<dialog>` (bottom sheet under 640px): **Edit details** (Title, Artist (shown to clients),
   Client (studio only), primary Save, Esc cancels), the recorded review, **Archive** (the confirm dialog's layout,
   "Archive {title}?", one muted line, secondary Cancel and Archive) and **Delete** (the confirm dialog, with track,
-  version, comment and link counts, the title typed). Then the selected track's player, the track sheet (an album) or a
+  version, comment and link counts, the title typed). Then the selected track's heading (no "Track N of M": the
+  sheet's highlighted row says it, #696), its player, the track sheet (an album) or a
   dashed empty state "No tracks yet". Track rows stay quiet (#464): only the selected row shows its secondary "Upload
   v{n}"; no row has a pencil (the heading's pencil renames the selected track); each row's ⋯ has Upload v{n}… and
   Rename…, which selects that track and opens the heading's rename field. Any row still takes a dropped file.

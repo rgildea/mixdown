@@ -6,7 +6,7 @@ import { getCurrentWorkspace, getStudioProjectTitle } from "@/lib/workspace";
 import { formatDuration } from "@/lib/waveform-rules";
 import { currentVersion, pickVersion, playbackObjectKey, playLabel } from "@/lib/version-rules";
 import { isUuid } from "@/lib/comment-rules";
-import { neighbourTracks, pageTitle, pickStudioTrack, sortTracks, trackCount, trackHref, trackNumber } from "@/lib/project-rules";
+import { headerAction, neighbourTracks, pageTitle, pickStudioTrack, sortTracks, trackCount, trackHref, trackNumber } from "@/lib/project-rules";
 import { getSessionUser } from "@/lib/auth";
 import { presignPlayback } from "@/lib/r2";
 import { VersionCard } from "@/components/version-card";
@@ -19,7 +19,7 @@ import { ManageVersionsProvider } from "@/components/manage-versions-context";
 import { TrackActionsBar, type TrackActionsProps } from "./track-actions";
 import { DeletedAlert } from "@/components/deleted-alert";
 import { StudioOnly } from "@/components/studio-only";
-import { ButtonLink } from "@/components/ui";
+import { ButtonLink, tagClasses } from "@/components/ui";
 import { ArchivedBanner } from "./archive-project";
 import { ProjectMenu } from "./project-menu";
 import { ShareButton } from "./share-panel";
@@ -27,7 +27,7 @@ import { isClosed } from "@/lib/link-rules";
 import { isClientAccess } from "@/lib/access-rules";
 import { siteUrl } from "@/lib/site-url";
 import { getReviewStatus } from "@/lib/reviews";
-import { approvedCount, showsReviewNotes, startAt, trackStatus, withdrawnLine } from "@/lib/review-rules";
+import { approvedCount, projectStatus, showsReviewNotes, startAt, trackStatus, withdrawnLine } from "@/lib/review-rules";
 import { ReviewNotes, type ReviewNote } from "./review-notes";
 import { DeliveredStatus, StatusCell, WithdrawnLine } from "@/components/review-status";
 import { deliveredOnly, newerThanDelivered, renderAsk } from "@/lib/delivery-rules";
@@ -52,8 +52,9 @@ export async function generateMetadata({ params }: PageProps<"/projects/[id]">):
 // sheet beneath it (Upload vN and ⋯ on every row; its last row the review notes, #290), then that track's comments.
 // Sharing (#463) and the project's rare actions (#462) are in the header.
 // `?track=<id>` selects a track, `?v=N` a version of it (#87) and `?t=` a start time (#93); the old track page redirects
-// here. Add track stays the page's one primary action. Studio members only: scoped to the user's own workspace, not
-// just RLS, because a track guest can read a project too (ADR 0017); a foreign project is simply not found.
+// here. The header's one amber action follows the project's next step (headerAction, #696). Studio members only: scoped
+// to the user's own workspace, not just RLS, because a track guest can read a project too (ADR 0017); a foreign project
+// is simply not found.
 /** How many reviews the page lists (#290); the full record is #235. */
 const REVIEWS_SHOWN = 50;
 
@@ -136,7 +137,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       .order("id", { ascending: false })
       .limit(REVIEWS_SHOWN),
     getSessionUser().then((u) => getCurrentVersionCommentCounts(currentIds, u?.id ?? null)),
-    // The active delivery (#103): what each track delivered, for its status and the header's ● Delivered.
+    // The active delivery (#103): what each track delivered, for its status and the meta line's Delivered tag (#696).
     supabase
       .from("deliveries")
       .select("id, payment, paid_at, delivery_items (track_id, version_number, approved_version_number, delivery_file_id)")
@@ -221,11 +222,18 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     const w = withdrawnLine(rowOf.get(t.id), t.current_version_id);
     return w ? <WithdrawnLine withdrawn={w} href={`${recordHref}#track-${t.id}`} /> : null;
   };
-  const hasApproval = statusRows.some((r) => r.approved_version_number !== null);
   const playableCount = tracks.filter((t) => t.versions.length > 0).length;
-  const approved = approvedCount(tracks.map((t) => statusOf.get(t.id) ?? trackStatus(undefined)));
+  const statuses = tracks.map((t) => statusOf.get(t.id) ?? trackStatus(undefined));
+  const approved = approvedCount(statuses);
+  // The header's one amber button follows the project's next step (#696); a closed link isn't live (#608).
+  const amber = headerAction({
+    tracks: tracks.length,
+    liveLink: link !== null && !isClosed(link.expires_at, new Date()),
+    allApproved: projectStatus(statuses).kind === "approved",
+    released: delivery !== null,
+  });
   // A track's status cell: what it delivered, when the active delivery lists it (#103), else its review status. A single's
-  // plain "Delivered vN" goes: the header's ● Delivered says it (#584); "for approved vM" or a newer mix in review stays.
+  // plain "Delivered vN" goes: the meta line's Delivered tag says it (#584, #696); "for approved vM" or a newer mix in review stays.
   const statusCell = (t: (typeof tracks)[number], single = false) => {
     const status = statusOf.get(t.id) ?? trackStatus(undefined);
     const item = deliveredOf.get(t.id);
@@ -396,6 +404,17 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                 <p className="text-sm text-subtle">
                   <span>{[project.artist, trackCount(tracks.length)].filter(Boolean).join(" · ")}</span>
                   {approved && <span className="text-foreground"> · {approved}</span>}
+                  {/* Delivery status is a tag, not a button (#696): it links to the delivery (#103; waiting for payment, #94). */}
+                  {delivery && (
+                    <Link
+                      href={`/projects/${project.id}/delivery`}
+                      aria-label={awaitingPayment ? "Waiting for payment, open the delivery" : "Delivered, open the delivery"}
+                      // A 20 px tag, with a 32 px hit area for phones (design system: touch targets).
+                      className={tagClasses(awaitingPayment ? "accent" : "success", "relative ml-2 align-middle hover:underline after:absolute after:inset-x-0 after:-inset-y-1.5")}
+                    >
+                      {awaitingPayment ? "Waiting for payment" : "Delivered"}
+                    </Link>
+                  )}
                   {singleTitled && singleStatus && (
                     <span className="ml-2 inline-flex flex-wrap items-center gap-1.5 align-middle" data-testid="track-status">
                       {singleStatus}
@@ -413,8 +432,9 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                 )}
                 {extrasLine && <ExtraFilesLine text={extrasLine} />}
               </div>
-              {/* Share (#463), then Add track, the one primary; the rare actions are in the ⋯ menu (#462). Design audit #398. */}
-              <div className="flex gap-2">
+              {/* Share (#463), Release files (#103), Add track; the rare actions are in the ⋯ menu (#462). One of them is amber,
+                  the project's next step (#696). The row wraps so ⋯ stays on screen at 320 px (#683). */}
+              <div className="flex flex-wrap gap-2">
                 <ShareButton
                   projectId={project.id}
                   projectTitle={project.title}
@@ -437,25 +457,15 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                   }}
                   unpaidDelivery={awaitingPayment}
                   openOnLoad={share !== undefined}
+                  primary={amber === "share"}
                 />
-                {/* Release files (#103): the amber action once any track is approved; ● Delivered once released (● Waiting for
-                    payment while a Require payment delivery isn't marked paid, #94). */}
-                {delivery ? (
-                  <ButtonLink
-                    href={`/projects/${project.id}/delivery`}
-                    aria-label={awaitingPayment ? "Waiting for payment, open the delivery" : "Delivered, open the delivery"}
-                  >
-                    <span aria-hidden="true" className={`size-2 rounded-full ${awaitingPayment ? "bg-primary" : "bg-success"}`} />
-                    {awaitingPayment ? "Waiting for payment" : "Delivered"}
+                {/* Until a delivery is out (then the meta line's tag links to it). */}
+                {!delivery && playableCount > 0 && (
+                  <ButtonLink href={`/projects/${project.id}/delivery`} variant={amber === "release" ? "primary" : "secondary"}>
+                    Release files
                   </ButtonLink>
-                ) : (
-                  playableCount > 0 && (
-                    <ButtonLink href={`/projects/${project.id}/delivery`} variant={hasApproval ? "primary" : "secondary"}>
-                      Release files
-                    </ButtonLink>
-                  )
                 )}
-                <ButtonLink href={`/projects/${project.id}/tracks/new`} variant={hasApproval ? "secondary" : "primary"}>
+                <ButtonLink href={`/projects/${project.id}/tracks/new`} variant={amber === "add-track" ? "primary" : "secondary"}>
                   Add track
                 </ButtonLink>
                 <ProjectMenu
@@ -492,12 +502,9 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                     inputClassName="h-9 text-base font-normal"
                   />
                 </div>
+                {/* No "Track 2 of 3" (#696): the sheet's highlighted row says where you are. */}
                 {album ? (
-                  <span className="shrink-0 text-sm text-subtle">
-                    {/* Its own element, so "Track 2 of 3" is findable as it stands. */}
-                    <span>{`Track ${open + 1} of ${tracks.length}`}</span>
-                    {commentsLink && <CommentsLink separator />}
-                  </span>
+                  commentsLink && <CommentsLink className="shrink-0 text-sm text-subtle" />
                 ) : (
                   <span className="flex flex-col items-end gap-1">
                     {singleStatus && (
