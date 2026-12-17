@@ -162,3 +162,9 @@ test("trackUrl selects the track on the project page and opens its comments", ()
   expect(trackUrl("https://x.test/projects/p", "s1")).toBe("https://x.test/projects/p?track=s1#comments");
   expect(trackUrl("https://x.test/projects/p?a=1", "s 1")).toBe("https://x.test/projects/p?a=1&track=s%201#comments");
 });
+
+test("review and all-approved emails declare English for screen readers (#692)", () => {
+  const tracks = [{ n: 1, title: "Headlights", version_number: 3, approved_by: "J.M.", recorder: null }];
+  expect(renderReviewEmail(group(review()), URL).html).toMatch(/^<!doctype html><html lang="en">/);
+  expect(renderProjectApprovedEmail(group(review({ tracks, track_count: 1 })), URL).html).toMatch(/^<!doctype html><html lang="en">/);
+});

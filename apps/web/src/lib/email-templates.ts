@@ -194,7 +194,7 @@ ${c.at_ms === null
     )
     .join("");
 
-  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">
 <title>${e(subject)}</title><style>${DARK_CSS}</style></head>
 <body class="bg" style="margin:0;padding:0;background:${L.bg};font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif">
@@ -286,7 +286,7 @@ type Shell = {
 };
 const SIGN_IN_HINT = "You'll be asked to sign in. Reply in Mixdown; replies to this email aren't read.";
 function shell(x: Shell): string {
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">
 <title>${e(x.subject)}</title><style>${DARK_CSS}</style></head>
 <body class="bg" style="margin:0;padding:0;background:${L.bg};font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif">

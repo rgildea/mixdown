@@ -1,4 +1,6 @@
 // Notification email content (ADR 0014, #116).
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { expect, test } from "@playwright/test";
 import {
   cutBody,
@@ -125,4 +127,16 @@ test("mayStartSend: no send starts 4 minutes or more after the claim", () => {
   expect(mayStartSend(0, SEND_DEADLINE_MS)).toBe(false);
   expect(mayStartSend(0, SEND_DEADLINE_MS + 60_000)).toBe(false);
   expect(SEND_DEADLINE_MS).toBe(240_000);
+});
+
+test("the comment email declares English for screen readers (#692)", () => {
+  expect(renderClientCommentEmail({ track_title: "Slow dissolve", studio: "S", comments: [c()] }, URL).html).toMatch(/^<!doctype html><html lang="en">/);
+});
+
+test("the Supabase sign-in and invite emails are whole documents that declare English (#692)", () => {
+  for (const name of ["magic_link.html", "invite.html"]) {
+    const html = readFileSync(path.join(__dirname, "..", "..", "..", "supabase", "templates", name), "utf8");
+    expect(html, name).toMatch(/^<!doctype html>\n<html lang="en">/);
+    expect(html.trimEnd(), name).toMatch(/<\/html>$/);
+  }
 });

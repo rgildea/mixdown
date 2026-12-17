@@ -128,3 +128,8 @@ test("the client email escapes what the studio and client typed", () => {
   expect(m.html).not.toContain("<i>x</i>");
   expect(m.html).toContain("A &amp; B");
 });
+
+test("studio and client version emails declare English for screen readers (#692)", () => {
+  expect(renderVersionEmail(group([ver(1, 4)]), URL).html).toMatch(/^<!doctype html><html lang="en">/);
+  expect(renderClientVersionEmail(group([ver(1, 4)]), REVIEW, UNSUB).html).toMatch(/^<!doctype html><html lang="en">/);
+});

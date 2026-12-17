@@ -64,3 +64,7 @@ test("studio-written values are escaped, and no studio name says your engineer",
   expect(m.text).toContain("From your engineer");
   expect(m.text).toContain("This is the review link your engineer shared with you, where you can download each file.");
 });
+
+test("the files email declares English for screen readers (#692)", () => {
+  expect(render(files()).html).toMatch(/^<!doctype html><html lang="en">/);
+});
