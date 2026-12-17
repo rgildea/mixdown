@@ -1,11 +1,14 @@
 import type { ComponentProps } from "react";
 import { cx } from "./cx";
 
+// `busy` ignores typing by not passing the change on, which only stops a controlled input: so it needs `value`.
+type InputProps = ComponentProps<"input"> &
+  ({ busy?: false } | { busy: boolean; value: NonNullable<ComponentProps<"input">["value"]> });
+
 /**
  * Text input. Read-only inputs sit in the sunken well with muted text. A `busy` input (its value is being saved or
  * checked) keeps its look and keyboard focus but ignores typing, and says it's busy to screen readers: never
- * `disabled` (the browser drops focus to the top of the page) or `readOnly` (it sinks) for that (#690). `busy` needs
- * a controlled input: it works by not passing the change on.
+ * `disabled` (the browser drops focus to the top of the page) or `readOnly` (it sinks) for that (#690).
  */
 export function Input({
   className,
@@ -13,7 +16,7 @@ export function Input({
   busy = false,
   onChange,
   ...props
-}: ComponentProps<"input"> & { busy?: boolean }) {
+}: InputProps) {
   return (
     <input
       readOnly={readOnly}

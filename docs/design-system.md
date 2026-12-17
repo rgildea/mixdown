@@ -159,7 +159,7 @@ replacing it.
 | `Button` | `variant`: `secondary` (default), `primary`, `danger`, `ghost`, `link`, `subtle-link`, `danger-link`. `size`: `sm` (default, 13px), `md` (15px), `lg` (44px tall, semibold). | `type="button"` unless set. Disabled = 50% opacity. |
 | `ButtonLink` | Same as `Button`, plus Next `Link` props | Navigation that looks like a button |
 | `buttonClasses()` | `{ variant, size, className }` | For an element that's neither of the above |
-| `Input` | `<input>` props | `surface` with a `line-strong` border; `readOnly` sinks it (`surface-sunken`, `muted` text); `busy` (a controlled field whose value is being saved or checked) keeps its look and focus, ignores typing and sets `aria-busy`: use it, never `disabled` or `readOnly`, for that (#690); on a device with a touch screen (`any-pointer: coarse`) every editable field (input, textarea, select) is 16 px, or iOS zooms into it on focus (#324, `globals.css`) |
+| `Input` | `<input>` props | `surface` with a `line-strong` border; `readOnly` sinks it (`surface-sunken`, `muted` text); `busy` (a controlled field, so its type needs `value`, whose value is being saved or checked) keeps its look and focus, ignores typing and sets `aria-busy`: use it, never `disabled` or `readOnly`, for that (#690); on a device with a touch screen (`any-pointer: coarse`) every editable field (input, textarea, select) is 16 px, or iOS zooms into it on focus (#324, `globals.css`) |
 | `Field` | `label`, `htmlFor`, `optional`, `hint`, `hintId`, `error` | Label + control + hint + inline error |
 | `ErrorText` | children | Inline error, `role="alert"` |
 | `Alert` | `tone`: `danger` or `success` | Boxed page-level message (`alert` or `status` role) |
