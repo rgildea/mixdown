@@ -4,6 +4,10 @@ import { useActionState } from "react";
 import { Alert, Button, Field, Input } from "@/components/ui";
 import { sendMagicLink, type LoginState } from "./actions";
 
+// The confirmation replaces the form, so the button that had focus is gone: focus the confirmation instead, which also
+// has screen readers read it (a status region that mounts with its text already in it is often skipped).
+const focusOnMount = (el: HTMLElement | null) => el?.focus();
+
 export function LoginForm({ next }: { next?: string }) {
   const [state, action, pending] = useActionState<LoginState, FormData>(sendMagicLink, {
     status: "idle",
@@ -11,7 +15,7 @@ export function LoginForm({ next }: { next?: string }) {
 
   if (state.status === "sent") {
     return (
-      <Alert tone="success">
+      <Alert tone="success" tabIndex={-1} ref={focusOnMount}>
         If <strong>{state.email}</strong> has an account, a sign-in link is on its way. Open it in
         this browser.
       </Alert>
