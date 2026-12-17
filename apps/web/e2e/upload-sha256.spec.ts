@@ -26,6 +26,7 @@ async function submit(page: Page, file: { name: string; mimeType: string; buffer
 }
 
 async function newTrack(page: Page, file: { name: string; mimeType: string; buffer: Buffer }) {
+  await signIn(page, DEV);
   await openAddTrack(page);
   return addTrack(page, `Hash ${Date.now()}`, file);
 }
