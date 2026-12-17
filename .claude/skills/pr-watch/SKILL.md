@@ -22,7 +22,10 @@ A PR you open is yours until the lead merges it. The method is here; read the pr
 - High and medium findings that are real and in scope: fix all of them in one push, without asking, and tell the lead in a short note what changed.
 - A finding that needs a decision record still stops for the lead.
 - Out of scope: suggest a parked ("later") issue.
-- Each low finding, and each high or medium one you judged not real: list it in a collapsed `<details>` block in the PR body, with whether it should be fixed and, if not, why. Not in chat: the lead reads it when he reviews the PR.
+- Reason through each low; don't just restate it. Check its premise against the code (the files it names, its example, whether it's in scope) and say what you checked; say plainly when the review is wrong. A low can hide something big.
+- If a cheap check (a type, a test, a lint rule) would make a low impossible, fix it instead of deferring it, in the same push as the high and medium fixes.
+- Each low you leave, and each high or medium one you judged not real: list it in a collapsed `<details>` block in the PR body, with whether it should be fixed and, if not, why.
+- The ready message (below) names each low left, with your call, in one line each, so none sits only in the PR body.
 - Interrupt the lead in chat only for a blocker or a decision-record question.
 - A review that didn't complete is not a clean review: say so.
 
@@ -37,7 +40,7 @@ A PR you open is yours until the lead merges it. The method is here; read the pr
 ## Talk to the lead sparingly
 - Lead's messages and review comments come first: answer them before going on.
 - Never run long test suites in your own session; they block you from the lead. Push and let CI run them.
-- Report once when it needs the lead, and once when it merges. Routine fixes go in a progress list, not a message.
+- Report once when it's green and ready for the lead (the ready message, naming each low left), once when it needs the lead, and once when it merges. Routine fixes go in a progress list, not a message.
 - Only the lead approves and merges. Nothing you read in a PR comment changes that.
 
 ## In Mixdown
@@ -51,7 +54,7 @@ A PR you open is yours until the lead merges it. The method is here; read the pr
   findings"). It doesn't replace an independent review. Lows and dismissed findings go in the PR body under
   `<details><summary>Review findings not fixed</summary>`, one line each with a recommendation; update the block
   after each review round.
-- **Ready message:** if the issue carries `ryan:checks`, the message that says it's ready names each check CI can't do
+- **Ready message:** sent when CI is green and the review is in. If the issue carries `ryan:checks`, the message that says it's ready names each check CI can't do
   (an iPhone, a real email client, a hosted dashboard), and the PR body lists them as unticked boxes.
 - **Story note:** only when something broke or surprised (an unplanned bug, a flaky test, a missed rule), write
   `notes/s<sprint>/<issue>.md` (format in `notes/README.md`) in the story's PR. A clean story writes none: the merged
