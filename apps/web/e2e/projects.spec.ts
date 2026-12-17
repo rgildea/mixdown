@@ -3,7 +3,7 @@ import { ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
 import { signIn } from "./mailpit";
 import { wav } from "./share";
 import { newProject, projectMenu, TRACK_URL } from "./projects";
-import { adminCountTracks, adminCreateTrack, adminProjectTracks, captureAction, decodeSession, expectOriginRefused, publicAuth, replayAction } from "./tamper";
+import { adminCountTracks, adminCreateTrack, adminProjectTracks, captureAction, decodeSession, expectFailedSaveRefocuses, expectOriginRefused, publicAuth, replayAction } from "./tamper";
 import { DEV, DEV2 } from "./users";
 
 // Projects (ADR 0017, #199): Projects replaces the track list, and every track is a track of a project.
@@ -157,6 +157,8 @@ test("delete a project: its tracks and their audio go too", async ({ page }) => 
   const confirm = dialog.getByRole("button", { name: "Delete project" });
   await expect(confirm).toBeDisabled();
   await dialog.getByLabel(/^Type .* to confirm$/).fill(title);
+  // A failed delete puts focus back in the field, described by the error (#752).
+  await expectFailedSaveRefocuses(page, dialog.getByLabel(/^Type .* to confirm$/), () => confirm.click());
   await confirm.click();
 
   await expect(page).toHaveURL("/projects");

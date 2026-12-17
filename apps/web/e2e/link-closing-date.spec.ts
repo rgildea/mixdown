@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { clientPage, closeShare, engineerShares, openShare } from "./share";
-import { decodeSession, publicAuth } from "./tamper";
+import { decodeSession, expectFailedSaveRefocuses, publicAuth } from "./tamper";
 import { dayValue } from "../src/lib/link-rules";
 
 // A review link's closing date (#608, ADR 0028, flow review #538). The studio sets it in Share; the client sees "Open
@@ -38,6 +38,8 @@ test("the studio closes the link on a date; the client sees it coming, then a cl
   await expect(closes).toContainText("Never");
   await closes.getByRole("button", { name: "Set a closing date" }).click();
   await closes.getByLabel("Closes").fill(dayValue(ahead));
+  // A failed save puts focus back in the date field, described by the error (#752).
+  await expectFailedSaveRefocuses(page, closes.getByLabel("Closes"), () => closes.getByRole("button", { name: "Save date" }).click());
   await closes.getByRole("button", { name: "Save date" }).click();
   await expect(dialog.getByTestId("link-closes-value")).toContainText("End of");
   await page.reload();
