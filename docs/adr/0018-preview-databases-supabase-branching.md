@@ -58,8 +58,9 @@ project.**
 - Plans: Supabase **Pro** ($25/month; production no longer pauses after 7 idle days). A preview branch costs
   $0.01344/hour on Micro compute, about $0.65 for a PR open two days; Pro's compute credits don't cover branches.
   Vercel **Pro** (Hobby is non-commercial and capped at 100 deployments a day, which we hit on 2026-11-23).
-- Fewer preview builds: `apps/web/vercel.json` skips a build when every file changed since the last deployment is
-  Markdown or under `docs/` (the same rule CI uses for its docs-only fast path).
+- Fewer builds: `apps/web/vercel.json` skips a build when every file changed since the branch's last deployment (on
+  its first deployment: since `main`'s tip, fetched from GitHub) is one no deployment reads: docs, notes, skills, CI,
+  tests and scripts. Migrations and anything else build, and so does any failure to tell.
 
 ## Alternatives considered
 - **Separate `mixdown-prod` project (ADR 0006's plan):** a clean production with no test songs, but $10/month more
@@ -117,3 +118,4 @@ project.**
 | 2026-11-24 | Accepted. | Setup done by Ryan and verified end to end: test PR #212 got a fresh branch, invite and built-in-sender sign-in worked, songs page loaded; PR #211 was the first Deploy to production, and Ryan checked production's Redirect URLs (no `*.vercel.app` glob) and Resend SMTP were unchanged after it. PR #213 |
 | 2026-11-24 | `scripts/vercel-ignore-build.sh` also skips preview builds (never production) whose HEAD is an agent bug fixer commit. | ADR 0019 (PR #215): untrusted agent code must not build with the Preview env's production R2 token (#209). |
 | 2026-12-15 | Pointers: the rules now live in `supabase/AGENTS.md` and the start-story skill. | #708: rules moved out of the root AGENTS.md (#707). |
+| 2026-12-16 | The build skip also covers a branch's first deployment (compared with `main`) and changes to tests, CI, skills, notes and scripts, not only docs. | Build CPU minutes were nearly all of the Vercel bill; about 30% of builds changed no app code (#742). |

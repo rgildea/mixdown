@@ -1,7 +1,7 @@
 import "client-only";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Button, Card, cx, ErrorText, Switch } from "@/components/ui";
-import { CommentItem } from "@/components/comment-item";
+import { CommentItem, focusIfLost } from "@/components/comment-item";
 import { changeComment } from "@/app/comment-actions";
 import {
   commentActions,
@@ -28,6 +28,8 @@ type Version = ViewVersion & { name: string };
  * default), All versions (grouped by version, newest first) and Open (every unresolved comment, a to-do list). Pins on
  * the waveform stay the player's version's only; a comment's time seeks the version in the player, whatever version
  * it's on. Show resolved (#115) works in This version and All versions. The view is remembered for the page view only.
+ * When a comment leaves the list (deleted, resolved out of view, or its Undo line gone), keyboard focus moves to the
+ * next comment, else the previous one, else the Comments heading (#687).
  */
 export function CommentList({
   versions,
@@ -58,7 +60,26 @@ export function CommentList({
   className?: string;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const [view, setView] = useState<CommentView>("version");
+  // #687: where focus goes next, the first enabled match (else the heading, if `orHeading`), and the comments around
+  // each one being changed, noted when the change starts, while it's still on screen. A target can show up a render
+  // or two after the change (the refreshed page comes in on its own), so every render tries until one is there.
+  // Picking another view drops it.
+  const focusTo = useRef<{ selectors: readonly string[]; orHeading: boolean } | null>(null);
+  const around = useRef(new Map<string, string[]>());
+  useEffect(() => {
+    const want = focusTo.current;
+    if (!want) return;
+    const el =
+      want.selectors
+        .map((s) => listRef.current?.querySelector<HTMLElement>(s))
+        .find((e) => e && !(e instanceof HTMLButtonElement && e.disabled)) ??
+      (want.orHeading ? headingRef.current : null);
+    if (!el) return;
+    focusTo.current = null;
+    focusIfLost(el);
+  });
   // Comments resolved from Open a moment ago: they stay, as an Undo line, until they fade out.
   const [leaving, setLeaving] = useState<ReadonlyMap<string, "shown" | "fading">>(new Map());
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>[]>());
@@ -76,6 +97,23 @@ export function CommentList({
   const counts = commentViewCounts(byVersion, versions, playerVersionId);
   const here = byVersion[playerVersionId] ?? [];
   const everything = versions.flatMap((v) => byVersion[v.id] ?? []);
+
+  /**
+   * Selectors for the comments after `id`, then before it, nearest first, in list order: only rows that take focus,
+   * not a "Resolved … Undo" line.
+   */
+  function neighbours(id: string) {
+    const ids = [...(listRef.current?.querySelectorAll<HTMLElement>("[data-comment-id]") ?? [])].map(
+      (e) => e.dataset.commentId!, // the selector picks only rows that have it
+    );
+    const i = ids.indexOf(id);
+    return [...ids.slice(i + 1), ...ids.slice(0, i).reverse()].map((n) => `${rowSelector(n)}[tabindex]`);
+  }
+
+  /** Focus moves on from comment `id`, which is leaving the list. */
+  function moveOn(id: string) {
+    focusTo.current = { selectors: around.current.get(id) ?? neighbours(id), orHeading: true };
+  }
 
   function forget(id: string) {
     timers.current.get(id)?.forEach(clearTimeout);
@@ -98,11 +136,16 @@ export function CommentList({
     setLeaving((m) => new Map(m).set(id, "shown"));
     timers.current.set(id, [
       setTimeout(() => setLeaving((m) => (m.has(id) ? new Map(m).set(id, "fading") : m)), LINGER_MS - FADE_MS),
-      setTimeout(() => forget(id), LINGER_MS),
+      setTimeout(() => {
+        // Focus on its Undo would drop to the top of the page with the line.
+        if (listRef.current?.querySelector(rowSelector(id))?.contains(document.activeElement)) moveOn(id);
+        forget(id);
+      }, LINGER_MS),
     ]);
   }
 
   function pick(next: CommentView) {
+    focusTo.current = null;
     timers.current.forEach((ts) => ts.forEach(clearTimeout));
     timers.current.clear();
     setLeaving(new Map());
@@ -117,10 +160,23 @@ export function CommentList({
         active={c.id === activeId}
         actions={commentActions(c, viewer, versionId === currentId)}
         onSelect={() => onSelect(c)}
-        onResolved={() => {
-          if (view === "open") linger(c.id);
+        onStart={() => around.current.set(c.id, neighbours(c.id))}
+        onDone={(change) => {
+          if (change === "deleted") {
+            onDeleted(c.id);
+            moveOn(c.id);
+          } else if (change === "resolved" && view === "open") {
+            // It becomes the "Resolved … Undo" line.
+            linger(c.id);
+            focusTo.current = {
+              selectors: [`${rowSelector(c.id)}[data-testid="resolved-undo"] button`],
+              orHeading: false,
+            };
+          } else if (change === "resolved" && !showResolved) {
+            moveOn(c.id);
+          } // Otherwise it's still listed: the comment takes focus back to its Reopen or Resolve itself.
+          around.current.delete(c.id);
         }}
-        onDeleted={() => onDeleted(c.id)}
         versionTag={versionTag}
       />
     );
@@ -207,7 +263,13 @@ export function CommentList({
                   versionTag={`v${version.version_number}`}
                   fading={state === "fading"}
                   onHold={() => hold(c.id)}
-                  onUndone={() => forget(c.id)}
+                  onUndone={() => {
+                    forget(c.id);
+                    focusTo.current = {
+                      selectors: [`${rowSelector(c.id)} [data-focus="toggle"]`],
+                      orHeading: false,
+                    };
+                  }}
                 />
               ) : (
                 item(version.id, c, `v${version.version_number}`)
@@ -222,7 +284,9 @@ export function CommentList({
   return (
     <Card aria-label="Comments" id="comments" className={cx("scroll-mt-4", className)}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-heading font-semibold">Comments</h2>
+        <h2 ref={headingRef} tabIndex={-1} className="text-heading font-semibold">
+          Comments
+        </h2>
         {counts.all > 0 && <ViewSwitch view={view} counts={counts} onPick={pick} />}
       </div>
       {hasResolved && (
@@ -246,6 +310,10 @@ export function CommentList({
       )}
     </Card>
   );
+}
+
+function rowSelector(id: string) {
+  return `[data-comment-id="${id}"]`;
 }
 
 /** A line under the list, across the card, above a rule. */
