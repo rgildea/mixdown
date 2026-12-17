@@ -74,7 +74,7 @@ function Who({ names }: { names: string[] }) {
     <span key={i}>
       {i > 0 && ", "}
       <span className="font-medium text-foreground">{n}</span>
-      <span className="ml-1 text-xs text-faint">guest</span>
+      <span className="ml-1 text-xs text-subtle">guest</span>
     </span>
   ));
 }
@@ -146,7 +146,7 @@ function ByFile(
                   {times && ` · ${times}`}
                 </>
               ) : (
-                <span className="text-faint">Not downloaded yet</span>
+                <span className="text-subtle">Not downloaded yet</span>
               )}
             </span>
           </li>
@@ -307,7 +307,7 @@ export function EarlierDeliveries({
               )}
               <div className="sm:pl-32">
                 {mine.length === 0 ? (
-                  <p className="text-sm text-faint">No downloads</p>
+                  <p className="text-sm text-subtle">No downloads</p>
                 ) : (
                   <Disclosure label={downloadsWord(mine)}>
                     <ByFile files={d.files} rows={mine} />

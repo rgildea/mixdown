@@ -27,7 +27,7 @@ function Note({ note }: { note: string | null }) {
   return note ? (
     <p className="whitespace-pre-wrap break-words border-l-2 border-line-strong pl-2.5">{note}</p>
   ) : (
-    <p className="text-sm text-faint">No note</p>
+    <p className="text-sm text-subtle">No note</p>
   );
 }
 

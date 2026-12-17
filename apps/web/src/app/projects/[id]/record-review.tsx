@@ -22,7 +22,7 @@ export type RecordReviewHandle = { open: () => void };
 export type RecordTrack = { id: string; title: string; versionId: string; versionNumber: number };
 
 const textarea =
-  "w-full rounded-control border border-line-strong bg-surface px-2.5 py-2 text-sm text-foreground placeholder:text-faint hover:border-line-active focus-visible:border-focus-ring focus-visible:outline-offset-0";
+  "w-full rounded-control border border-line-active bg-surface px-2.5 py-2 text-sm text-foreground placeholder:text-subtle hover:border-subtle focus-visible:border-focus-ring focus-visible:outline-offset-0";
 
 /**
  * "Record client review…" (ADR 0020, #178, mockup A): a studio member records what their client said outside

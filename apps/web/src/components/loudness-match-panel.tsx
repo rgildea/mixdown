@@ -55,7 +55,7 @@ export function LoudnessMatchPanel({
       >
         <table className="w-full border-separate border-spacing-0 text-left">
           <thead>
-            <tr className="font-mono text-[11px] tracking-[0.06em] text-faint">
+            <tr className="font-mono text-[11px] tracking-[0.06em] text-subtle">
               <th scope="col" className="w-0 border-b border-line pr-3.5 pb-1 font-normal">
                 <span className="sr-only">Version</span>
               </th>
@@ -116,11 +116,11 @@ export function LoudnessMatchPanel({
           })}
         </table>
       </div>
-      <p className="border-t border-line pt-2 text-xs text-faint">
+      <p className="border-t border-line pt-2 text-xs text-subtle">
         The loudest version stays as uploaded unless a quieter one can&apos;t be raised to meet it. Boosts keep 1 dB of
         room under 0 dBTP (true peak, BS.1770-4) and stop at +12 dB.
       </p>
-      {match.standIn.length > 0 && <p className="-mt-1.5 text-xs text-faint" data-testid="match-stand-in">{standInNote(match.standIn)}</p>}
+      {match.standIn.length > 0 && <p className="-mt-1.5 text-xs text-subtle" data-testid="match-stand-in">{standInNote(match.standIn)}</p>}
     </div>
   );
 }

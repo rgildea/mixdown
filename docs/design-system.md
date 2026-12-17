@@ -57,10 +57,10 @@ check the theme.
 | `foreground` | `#ece7de` | `#1a1815` | Body text, headings |
 | `muted` | `#b5aea3` | `#4f4a43` | Paragraphs under a heading, progress text, link buttons |
 | `subtle` | `#9a9388` | `#655f56` | Meta lines, hints, secondary list text |
-| `faint` | `#77716a` | `#8a8378` | Non-essential text only (file under a song, error IDs), placeholders |
+| `faint` | `#77716a` | `#8a8378` | Decoration only: icon buttons at rest, drag handles, disabled controls. Never text someone reads (#698) |
 | `line` | `#2b2925` | `#e3ded5` | Dividers, card borders, progress track |
-| `line-strong` | `#3d3a34` | `#cbc4b8` | Input borders, empty states, drop zone, secondary button ring |
-| `line-active` | `#6b655c` | `#8f887d` | Input and button hover, drop zone with a file picked |
+| `line-strong` | `#3d3a34` | `#cbc4b8` | Empty states, drop zone, secondary button ring |
+| `line-active` | `#6b655c` | `#8f887d` | Text field borders at rest (input, textarea, select: 3:1, #698), button hover, drop zone with a file picked |
 | `primary` | `#e8a54b` | `#e39a3b` | The one primary action per view, progress fill |
 | `primary-hover` | `#f2b867` | `#d38a2a` | Primary button hover |
 | `on-primary` | `#1a1206` | `#1a1206` | Text on `primary`: near-black, never white |
@@ -69,10 +69,10 @@ check the theme.
 | `accent-line` | `#5c4321` | `#ecc78f` | Border of an `accent-surface` block |
 | `focus-ring` | `#f2b867` | `#b86e16` | Keyboard focus (applied globally) |
 | `waveform-played` | `#ece7de` | `#1a1815` | Waveform bars left of the playhead |
-| `waveform-rest` | `#4a463f` | `#b3ab9e` | Waveform bars not yet played |
+| `waveform-rest` | `#736d63` | `#857e73` | Waveform bars not yet played (3:1 on the well and `surface`) |
 | `playhead` | `#e8a54b` | `#b86e16` | The playhead line |
 | `marker` | `#e8a54b` | `#b86e16` | A comment's pin on the waveform rail (solid saved, hollow draft) |
-| `marker-resolved` | `#5f5a52` | `#a39b8e` | A resolved comment's pin (#115) |
+| `marker-resolved` | `#7d776e` | `#7d766b` | A resolved comment's pin (#115; 3:1 on the well and `surface`) |
 | `danger` | `#f08473` | `#b3261e` | Inline errors, destructive links |
 | `danger-strong` | `#f7a99c` | `#8c1d17` | Text on `danger-surface` |
 | `danger-surface` | `#2c1714` | `#fbeae7` | Error alerts, drop zone with a bad file |
@@ -94,10 +94,12 @@ The design system also defines tokens for features that don't exist yet (
   (#329, #328, RG 2026-11-30, PR #333).
 - Amber as text is `accent-text`, never `primary`: light needs a darker amber to reach 4.5:1.
 - Text on `primary` is `on-primary` (near-black) in both themes.
-- `faint` is for text nobody needs to read (3:1+). Anything someone must read is `subtle` or stronger.
+- `faint` is decoration only (3:1+): icons at rest, drag handles, disabled controls. Any text someone reads, placeholders,
+  table headers, units and "guest" included, is `subtle` or stronger (#698).
 - State never rests on colour alone: errors have words, Approved (later) carries a check.
 - Contrast: body and meta text ≥ 4.5:1 on `background`, `surface` and `surface-sunken` in both themes;
-  `playhead`, `line-active` and `focus-ring` ≥ 3:1. Check both themes when adding a token.
+  `playhead`, `line-active`, `waveform-rest`, `marker-resolved` and `focus-ring` ≥ 3:1 on `surface` and `surface-sunken`.
+  Check both themes when adding a token.
 
 ### Type
 
@@ -159,7 +161,7 @@ replacing it.
 | `Button` | `variant`: `secondary` (default), `primary`, `danger`, `ghost`, `link`, `subtle-link`, `danger-link`. `size`: `sm` (default, 13px), `md` (15px), `lg` (44px tall, semibold). | `type="button"` unless set. Disabled = 50% opacity. |
 | `ButtonLink` | Same as `Button`, plus Next `Link` props | Navigation that looks like a button |
 | `buttonClasses()` | `{ variant, size, className }` | For an element that's neither of the above |
-| `Input` | `<input>` props | `surface` with a `line-strong` border; `readOnly` sinks it (`surface-sunken`, `muted` text); `busy` (a controlled field, so its type needs `value`, whose value is being saved or checked) keeps its look and focus, ignores typing and sets `aria-busy`: use it, never `disabled` or `readOnly`, for that (#690); on a device with a touch screen (`any-pointer: coarse`) every editable field (input, textarea, select) is 16 px, or iOS zooms into it on focus (#324, `globals.css`) |
+| `Input` | `<input>` props | `surface` with a `line-active` border (`subtle` on hover); `readOnly` sinks it (`surface-sunken`, `muted` text); `busy` (a controlled field, so its type needs `value`, whose value is being saved or checked) keeps its look and focus, ignores typing and sets `aria-busy`: use it, never `disabled` or `readOnly`, for that (#690); on a device with a touch screen (`any-pointer: coarse`) every editable field (input, textarea, select) is 16 px, or iOS zooms into it on focus (#324, `globals.css`) |
 | `Field` | `label`, `htmlFor`, `optional`, `hint`, `hintId`, `error` | Label + control + hint + inline error |
 | `ErrorText` | children | Inline error, `role="alert"` |
 | `Alert` | `tone`: `danger` or `success`; `ref`, `tabIndex={-1}` | Boxed page-level message (`alert` or `status` role). When it replaces the control that had focus, set `tabIndex={-1}` and focus it on mount through `ref` (#691) |
@@ -208,7 +210,7 @@ version (studio), or "Download the current version (v3)" (client); a single's Up
 `subtle` details line: the file name in mono `text-xs` (studio only, and only when the version's name isn't the file name
 without its extension), the length, the size, the what's-playing tag, and **Stats** for everyone (#190: a 24 px
 `Popover` trigger, `align="start"`, a 340 px panel: "This version" and the version number in amber, then Loudness, Peaks
-and Dynamics, each a mono `faint` caps heading over rows of label + measure in mono `faint` (LUFS-I, PLR…) and the value
+and Dynamics, each a mono `subtle` caps heading over rows of label + measure in mono `subtle` (LUFS-I, PLR…) and the value
 in mono with its unit; a `danger` "Over 0" tag before a true peak above 0.0 dBTP; "Too short", "Silent" and "Not
 measured" in `subtle`; a foot line on how the figures were made). On a phone the file name has
 its own line and a long one is cut in the middle: its start ellipsed, its last 15 characters (the extension, and what
@@ -262,7 +264,7 @@ card header (shown once any comment is resolved, default on) hides resolved comm
 `Card` once a song has 2+ versions. The trigger is a secondary-style control (`h-control`, `surface` with a `line-strong`
 ring, `line-active` on hover and while open) showing the selected version: `v{n}` in mono `accent-text`, then `· date` in
 `subtle` and a chevron. It opens a custom listbox on `surface-raised` with a `line-strong` ring and `shadow-popover`,
-headed "N versions · newest first"; each option shows `v{n}` in mono, the file name (mono `text-xs`, `faint`, truncated)
+headed "N versions · newest first"; each option shows `v{n}` in mono, the file name (mono `text-xs`, `subtle`, truncated)
 and the upload date. The selected option has a check and its number in `accent-text`; the keyboard highlight is
 `accent-surface` with an `accent-line` ring. Keys: ↓/↑ (or Enter/Space) open it, ↑↓/Home/End move, Enter/Space pick,
 Esc closes and returns focus to the trigger; a press outside closes it. Long lists scroll inside the menu (no "Older"

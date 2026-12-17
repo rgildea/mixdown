@@ -330,7 +330,7 @@ export function ManageVersionsDialog({
                       }}
                       className="w-full text-sm"
                     />
-                    <span id={`${helpId}-${id}`} className="mt-1 block truncate font-mono text-xs text-faint">
+                    <span id={`${helpId}-${id}`} className="mt-1 block truncate font-mono text-xs text-subtle">
                       {nameErrors.has(id) ? (
                         <span className="font-sans text-danger">{nameErrors.get(id)}</span>
                       ) : (
@@ -351,7 +351,7 @@ export function ManageVersionsDialog({
                       setError(null);
                       setConfirming(v);
                     }}
-                    className="mt-0.5 inline-flex size-8 cursor-pointer items-center justify-center justify-self-end rounded-control text-danger hover:bg-surface hover:ring-1 hover:ring-danger-line hover:ring-inset disabled:cursor-default disabled:text-faint disabled:opacity-60 disabled:hover:bg-transparent disabled:hover:ring-0"
+                    className="mt-0.5 inline-flex size-8 cursor-pointer items-center justify-center justify-self-end rounded-control text-danger hover:bg-surface hover:ring-1 hover:ring-danger-line hover:ring-inset disabled:cursor-default disabled:text-subtle disabled:opacity-60 disabled:hover:bg-transparent disabled:hover:ring-0"
                   >
                     <TrashIcon />
                   </button>

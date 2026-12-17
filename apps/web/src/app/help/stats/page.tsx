@@ -37,7 +37,7 @@ function Entry({ entry }: { entry: HelpEntry }) {
       <h3 id={`${entry.id}-h`} className="flex flex-wrap items-baseline gap-2 text-heading font-semibold">
         {entry.flag ? <span className={tagClasses("danger", "h-6 px-2 text-sm")}>{entry.label}</span> : entry.label}
         {entry.measure && <span className="font-mono text-[13px] font-normal text-subtle">{entry.measure}</span>}
-        {entry.unit && <span className="ml-auto font-mono text-xs font-normal text-faint">{entry.unit}</span>}
+        {entry.unit && <span className="ml-auto font-mono text-xs font-normal text-subtle">{entry.unit}</span>}
       </h3>
       <p>
         <HelpText text={entry.gist} />
@@ -90,7 +90,7 @@ export default function StatsHelpPage() {
         <div className="flex min-w-0 flex-col gap-7">
           {STATS_HELP.map((g) => (
             <section key={g.id} aria-labelledby={`${g.id}-h`} className="flex flex-col">
-              <h2 id={`${g.id}-h`} className="pb-2 font-mono text-xs font-normal tracking-[0.08em] text-faint uppercase">
+              <h2 id={`${g.id}-h`} className="pb-2 font-mono text-xs font-normal tracking-[0.08em] text-subtle uppercase">
                 {g.title}
               </h2>
               {g.lede && <p className="pb-3 text-sm text-subtle">{g.lede}</p>}

@@ -193,7 +193,7 @@ export function StudioSheet({
               and ⋯ are laid out from the right at the width their content needs. The version, length and open comments
               are on the line under the title. */}
           <table className="w-full border-collapse text-left" aria-label="Tracks">
-            <thead className="bg-surface-sunken font-mono text-xs text-faint">
+            <thead className="bg-surface-sunken font-mono text-xs text-subtle">
               <tr className="border-b border-line">
                 <th scope="col" className="w-10 py-2 pl-3 font-normal max-sm:w-8 max-sm:pl-2">
                   <span className="block min-w-7 max-sm:min-w-6">
@@ -369,10 +369,10 @@ function TrackRow({
             href={selected ? undefined : t.href}
             className={cx(
               selected
-                ? cx("font-medium", !t.playable && "text-faint")
+                ? cx("font-medium", !t.playable && "text-subtle")
                 : cx(
                     "underline underline-offset-4 hover:decoration-line-active",
-                    t.playable ? "font-medium decoration-line-strong" : "text-faint decoration-line",
+                    t.playable ? "font-medium decoration-line-strong" : "text-subtle decoration-line",
                   ),
             )}
             below={
@@ -380,7 +380,7 @@ function TrackRow({
                 <>
                     {/* "v2 · 3:57 · 2 versions · 1 open comment" (#621): the old VERSION and OPEN CMTS columns. A withdrawn
                         approval goes on its own line under it, so the version and count always show. */}
-                    <p className={cx("truncate text-xs", t.playable ? "text-subtle" : "text-faint")}>
+                    <p className={cx("truncate text-xs", t.playable ? "text-subtle" : "text-subtle")}>
                       {version && `${version} · `}
                       {t.sub}
                       {t.currentVersionId && open > 0 && (

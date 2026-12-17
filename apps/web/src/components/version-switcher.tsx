@@ -192,7 +192,7 @@ export function VersionSwitcher({
                       <span className="min-w-0 truncate">{v.name}</span>
                     </span>
                     {v.original_filename && (
-                      <span className="block truncate pl-[calc(2ch+0.375rem)] font-mono text-xs text-faint">{v.original_filename}</span>
+                      <span className="block truncate pl-[calc(2ch+0.375rem)] font-mono text-xs text-subtle">{v.original_filename}</span>
                     )}
                   </span>
                   <span className="flex shrink-0 items-center gap-2 text-subtle">

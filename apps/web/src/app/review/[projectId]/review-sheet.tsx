@@ -48,7 +48,7 @@ export function ReviewSheet({
   // Released files (#603): each track downloads from its own row.
   const files = tracks.some((t) => t.file);
   const cell = (t: ReviewTrack) => {
-    if (!t.currentVersionId) return reviewing ? <span className="text-xs text-faint">Nothing to review</span> : null;
+    if (!t.currentVersionId) return reviewing ? <span className="text-xs text-subtle">Nothing to review</span> : null;
     const st = trackStatus(r.status.get(t.id));
     const picked = reviewing ? r.picks[t.id] : undefined;
     if (picked) return picked === "approve" ? <Tag tone="success">Approve</Tag> : <Tag tone="danger">Request changes</Tag>;
@@ -60,7 +60,7 @@ export function ReviewSheet({
     <div className="flex flex-col gap-2">
       <div className="overflow-hidden rounded-card border border-line bg-surface">
         <table className="w-full table-fixed border-collapse text-left" aria-label="Tracks">
-          <thead className="bg-surface-sunken font-mono text-xs text-faint">
+          <thead className="bg-surface-sunken font-mono text-xs text-subtle">
             <tr className="border-b border-line">
               <th scope="col" className="w-14 px-4 py-2 font-normal">TRK</th>
               <th scope="col" className="px-4 py-2 font-normal">TITLE</th>
@@ -113,14 +113,14 @@ export function ReviewSheet({
                         {t.title}
                       </Link>
                     ) : (
-                      <span className="block truncate text-faint">{t.title}</span>
+                      <span className="block truncate text-subtle">{t.title}</span>
                     )}
-                    {!playable && <span className="block text-xs text-faint">No mix yet</span>}
+                    {!playable && <span className="block text-xs text-subtle">No mix yet</span>}
                     {w && <WithdrawnLine withdrawn={w} href={`${recordHref}#track-${t.id}`} />}
                     {/* Two lines a row on a phone (review C9): the tag under the title. */}
                     {playable && <div className="mt-1.5 flex flex-wrap items-center gap-1.5 sm:hidden">{cell(t)}</div>}
                   </td>
-                  <td className={cx("px-4 py-2.5 align-top font-mono text-sm sm:align-middle", t.durationMs === null ? "text-faint" : "text-subtle")}>
+                  <td className={cx("px-4 py-2.5 align-top font-mono text-sm sm:align-middle", t.durationMs === null ? "text-subtle" : "text-subtle")}>
                     {t.durationMs === null ? "—" : formatDuration(t.durationMs)}
                   </td>
                   <td className="px-4 py-2.5 max-sm:hidden" data-testid="sheet-status">
