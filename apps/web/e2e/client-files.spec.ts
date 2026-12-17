@@ -61,7 +61,7 @@ test("a client sees nothing before release, downloads a released file, and sees 
   const mixBox = (await client.getByRole("region", { name: "Mix" }).boundingBox())!;
   expect(cardBox.y + cardBox.height).toBeLessThanOrEqual(mixBox.y);
   await expect(client.getByTestId("panes").getByRole("region", { name: "Files" })).toHaveCount(0);
-  // The review stays one line in the bar, which opens again (#624, review C3).
+  // The review stays one line in the bar, which opens again (#624, review C3; folded after release, #583).
   await expect(review.getByTestId("review-sent")).toContainText("as J.M.");
   await review.getByRole("button", { name: "Change" }).click();
   await expect(review.getByRole("button", { name: "Submit review" })).toBeVisible();
@@ -128,6 +128,12 @@ test("on an album, each track downloads from its row in the track list, once (#6
   await expect(files(client).getByRole("heading", { name: "Your files are ready" })).toBeVisible();
   await expect(files(client).getByRole("listitem")).toHaveCount(0);
   await expect(sheet.getByRole("columnheader", { name: "FILE" })).toBeVisible();
+  // No review sent: after release the bar folds to one line until the client opens it (#583, #624).
+  const review = client.getByRole("region", { name: "Your review", exact: true });
+  await expect(review.getByTestId("review-folded")).toHaveText("You haven't sent a review of these mixes.");
+  await expect(review.getByRole("button", { name: "Submit review" })).toHaveCount(0);
+  await review.getByRole("button", { name: "Review the mixes" }).click();
+  await expect(review.getByRole("button", { name: "Submit review" })).toBeVisible();
   const row = sheet.getByRole("row", { name: title, exact: true });
   await expect(sheet.getByRole("button", { name: /^Download / })).toHaveCount(2);
   const saved = client.waitForEvent("download");

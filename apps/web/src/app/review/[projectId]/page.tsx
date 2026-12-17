@@ -122,7 +122,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   ]);
   if (delivery.error) throw delivery.error;
   const files = clientFiles(delivery.data);
-  // Released or waiting on payment (#583): the files lead the page and the review folds to one line.
+  // Released or waiting on payment (#583): the files lead the page and the review bar folds to one line (#624).
   const released = files.state === "released" || files.state === "locked";
   // One way to download (#583, finding 8): the Files card has the delivered versions, so the player's own Download goes
   // on those. Any other version (one uploaded after the release, on an Open project) is the database's call, as before
@@ -189,6 +189,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
           myComments={myComments}
           studio={studio}
           recordHref={`/review/${project.id}/record`}
+          released={released}
         >
         <ProjectPlayer
           track={

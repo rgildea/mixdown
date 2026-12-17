@@ -243,12 +243,20 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   // A (their own approval stands) has no toggle and Approve all skips it. B's comment was on v1, so B is to go on v2.
   await expect(verdictRow(g1.page, a)).toContainText("Approvedyou");
   await expect(pick(g1.page, a, "Approve")).toHaveCount(0);
+  // Approve all turns B's Request changes into Approve; Undo puts it back.
+  await row(g1.page, b).getByRole("link", { name: b }).click();
+  await pick(g1.page, b, "Request changes").click();
+  await g1.page.keyboard.press("Escape");
   await bar(g1.page).getByRole("button", { name: "Approve all" }).click();
   await expect(bar(g1.page).getByTestId("review-counts")).toContainText("1 approve0 to go");
   await expect(bar(g1.page).getByText("All approved")).toBeVisible();
   await bar(g1.page).getByRole("button", { name: "Undo" }).click();
+  await expect(pick(g1.page, b, "Request changes")).toHaveAttribute("aria-pressed", "true");
+  await expect(row(g1.page, b).getByTestId("sheet-status")).toHaveText("Request changes");
   await expect(bar(g1.page).getByRole("button", { name: "Approve all" })).toBeEnabled();
+  await pick(g1.page, b, "Request changes").click();
   await expect(bar(g1.page).getByTestId("review-counts")).toContainText("1 to go");
+  await row(g1.page, a).getByRole("link", { name: a }).click();
   await verdictRow(g1.page, a).getByRole("button", { name: "Withdraw" }).click();
   await expect(row(g1.page, a)).toContainText("ApprovedK.");
   await expect(verdictRow(g1.page, a).getByRole("button", { name: "Withdraw" })).toHaveCount(0);
@@ -506,5 +514,33 @@ test("past one API page of comments, all load and the reviewer's own still count
   await expect(comments).toContainText("Last one, from me.");
   await pick(client, title, "Request changes").click();
   await expect(verdictRow(client, title)).toContainText("1 comment from you on this mix say what should change.");
+  await ctx.close();
+});
+
+test("Request changes while an older version plays opens the comment box on the current one (#624)", async ({ page, browser }) => {
+  const title = `Older version ${Date.now()}`;
+  const shared = await adminCreateTrack(DEV, title);
+  await signIn(page, DEV);
+  await page.goto(`/projects/${shared.project_id}`);
+  const panel = await openShare(page);
+  await createLinkIn(panel);
+  const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
+  await closeShare(page);
+  await adminAddVersion(DEV, shared.id, 1);
+  await adminAddVersion(DEV, shared.id, 2);
+
+  const { ctx, page: client } = await clientPage(browser);
+  await client.goto(sharePath);
+  await client.getByRole("button", { name: "Listen" }).click();
+  await expect(client).toHaveURL(/\/review\//);
+  // On v1 (a link with ?v=1): the verdict is still on v2, so the reason comment must go on v2.
+  await client.goto(`${new URL(client.url()).pathname}?v=1`);
+  await expect(verdictRow(client, title)).toContainText(`Your review of ${title} v2`);
+  const v1 = await client.getByRole("region", { name: "Mix" }).getAttribute("data-version-id");
+  await pick(client, title, "Request changes").click();
+  await expect(client.getByRole("region", { name: "Mix" })).not.toHaveAttribute("data-version-id", v1!);
+  await expect(client.getByLabel("Comment", { exact: true })).toBeFocused();
+  await comment(client, "Too dark.", "J.M.");
+  await expect(verdictRow(client, title).getByTestId("verdict-reason")).toHaveText("1 comment from you on this mix say what should change.");
   await ctx.close();
 });

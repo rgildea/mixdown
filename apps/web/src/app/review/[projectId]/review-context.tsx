@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, use, useEffect, useMemo, useState, useSyncExternalStore, useTransition } from "react";
+import { createContext, use, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import {
   draftKey,
   hasDraft,
@@ -83,6 +83,8 @@ type Props = {
   myComments: Record<string, number>;
   studio: string | null;
   recordHref: string;
+  /** Files released or waiting on payment (#583): a client with nothing to change sees the review folded to one line. */
+  released: boolean;
 };
 
 function useReviewState(p: Props) {
@@ -146,6 +148,14 @@ function useReviewState(p: Props) {
   const onRecord = myReviewLine(tracks, rows);
   const sentAt = onRecord?.at ?? justSent?.at ?? null;
   const mode: ReviewMode = reviewMode({ canReview: p.canReview, commentsOff: p.commentsOff, sentAt, dirty, changing });
+  // After release the review stops leading (#583): one line until the client opens it.
+  const folded = mode === "reviewing" && p.released && !dirty && !changing;
+  // Set by the open track's verdict row: puts the current version on screen and opens its comment box (C6).
+  const commentRef = useRef<(() => void) | null>(null);
+  const setCommentOnCurrent = (fn: (() => void) | null) => {
+    commentRef.current = fn;
+  };
+  const commentOnCurrent = () => (commentRef.current ?? focusComposer)();
 
   // Leaving the project with an unsent review: the browser's own prompt. Moving between tracks is a client-side
   // navigation, which never fires this, and the draft survives it anyway.
@@ -216,6 +226,9 @@ function useReviewState(p: Props) {
     dirty,
     sentAt,
     mode,
+    folded,
+    commentOnCurrent,
+    setCommentOnCurrent,
     withdraw,
   };
 }

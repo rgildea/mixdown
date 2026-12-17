@@ -21,7 +21,7 @@ import {
   trackStatus,
 } from "@/lib/review-rules";
 import { submitReview } from "@/app/review-actions";
-import { focusComposer, useReview } from "./review-context";
+import { useReview } from "./review-context";
 
 /**
  * The review bar along the bottom of the client's page, on every track (#624, mockup B2): "Your review · 1 approve ·
@@ -64,7 +64,7 @@ export function ReviewBar() {
   /** Out of the dialog to where the reason goes: the comment box under the open track, or that track's page. */
   function goComment(trackId: string) {
     close();
-    if (openTrack?.id === trackId) focusComposer();
+    if (openTrack?.id === trackId) r.commentOnCurrent();
     else router.push(`/review/${r.projectId}?track=${trackId}`, { scroll: false });
   }
 
@@ -141,7 +141,17 @@ export function ReviewBar() {
         className="fixed inset-x-0 bottom-0 z-30 border-t border-line-strong bg-surface-raised pb-[env(safe-area-inset-bottom)]"
       >
         <div className="mx-auto flex w-full max-w-wide items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          {r.mode === "sent" ? (
+          {r.folded ? (
+            <>
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <h2 className="text-sm font-medium">Your review</h2>
+                <p className="text-xs text-subtle" data-testid="review-folded">
+                  You haven&apos;t sent a review of these mixes.
+                </p>
+              </div>
+              <Button onClick={() => r.setChanging(true)}>Review the mixes</Button>
+            </>
+          ) : r.mode === "sent" ? (
             <>
               <div className="flex min-w-0 flex-col gap-0.5">
                 <h2 className="text-sm font-medium text-success">Review sent</h2>

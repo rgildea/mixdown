@@ -178,6 +178,10 @@ type Props = {
 /** The playhead, for what's rendered `between` (the review sheet's "Add 1:21" in a track note). */
 export const PlayheadContext = createContext<{ now: () => number } | null>(null);
 
+/** The version on screen, for what's rendered as `verdict` (#624): a verdict is on the current version, so a reason
+ * comment must be too. `show` puts another version on screen, as the picker does. */
+export const PlayerVersionContext = createContext<{ versionId: string; show: (id: string) => void } | null>(null);
+
 /**
  * The player plus timestamped comments (#46), for one version of the track at a time (#87).
  *
@@ -776,7 +780,7 @@ export function VersionReview({
             </p>
           )}
 
-          {verdict}
+          {verdict && <PlayerVersionContext value={{ versionId: version.id, show: switchTo }}>{verdict}</PlayerVersionContext>}
 
           {commentsOff ? (
             <p className="text-sm text-subtle" data-testid="comments-off">

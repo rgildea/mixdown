@@ -1,6 +1,8 @@
 "use client";
 
+import { use, useEffect } from "react";
 import { Button, Tag, cx } from "@/components/ui";
+import { PlayerVersionContext } from "@/components/version-review";
 import { LocalDate } from "@/components/local-date";
 import { StatusCell, WithdrawnLine } from "@/components/review-status";
 import { VerdictToggle } from "@/components/verdict-toggle";
@@ -15,7 +17,21 @@ import { focusComposer, useReview } from "./review-context";
  */
 export function ReviewVerdict({ trackId }: { trackId: string }) {
   const r = useReview();
+  const player = use(PlayerVersionContext);
   const t = r.tracks.find((x) => x.id === trackId);
+  const currentId = t?.currentVersionId ?? null;
+  // The reason must be a comment on the current version (#637), whatever is playing (`?v=`, the picker, A/B): put it
+  // on screen first, then open its comment box once it has rendered.
+  const { setCommentOnCurrent } = r;
+  useEffect(() => {
+    setCommentOnCurrent(() => {
+      if (player && currentId && player.versionId !== currentId) {
+        player.show(currentId);
+        requestAnimationFrame(() => requestAnimationFrame(focusComposer));
+      } else focusComposer();
+    });
+    return () => setCommentOnCurrent(null);
+  }, [setCommentOnCurrent, player, currentId]);
   if (!t?.currentVersionId) return null;
   const row = r.status.get(t.id);
   const withdrawn = withdrawnLine(row, t.currentVersionId);
@@ -84,7 +100,7 @@ export function ReviewVerdict({ trackId }: { trackId: string }) {
         value={picked}
         onChange={(v) => {
           r.pick(t.id, v);
-          if (v === "request_changes" && count === 0) focusComposer();
+          if (v === "request_changes" && count === 0) r.commentOnCurrent();
         }}
       />
       {picked === "request_changes" && (
