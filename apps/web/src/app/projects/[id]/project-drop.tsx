@@ -1,8 +1,9 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { DropFeedback, useFileDrop, type FileDrag } from "@/components/file-drop";
 import { checkPickedFile, isBusy } from "@/components/version-upload";
+import { ACCEPT_ATTR, FORMATS_TEXT, MAX_UPLOAD_BYTES } from "@/lib/upload-rules";
 import { Alert, Button, cx } from "@/components/ui";
 import { UploadIcon } from "@/components/upload-icon";
 import {
@@ -19,6 +20,7 @@ import { useProjectUploads } from "../track-uploads";
 import { LeftOutNote } from "@/components/track-file-list";
 import type { RenderAsk } from "@/lib/delivery-rules";
 import { RenderAskDialog, type RenderAskHandle } from "./render-ask";
+import { useAddTracks } from "./add-tracks";
 
 /** A track as a drop on its row needs it: its title and the version the next upload becomes. */
 /** `renderAsk` and `delivered`: a drop on an approved track asks first, as its Upload does (#585). */
@@ -243,5 +245,57 @@ export function DropNotices({ className }: { className?: string }) {
       <LeftOutNote leftOut={ctx.leftOut} />
       {ctx.error && <Alert tone="danger">{ctx.error}</Alert>}
     </div>
+  );
+}
+
+/**
+ * A project with no tracks (#534, review finding S10; RG's check 2026-12-16): the empty state is the drop zone, with one
+ * action and one sentence saying what happens to the files. Dropped files go straight in (`ProjectDrop`); chosen ones
+ * open Add tracks with them, where their titles can change first.
+ */
+export function EmptyProject() {
+  const ctx = useContext(DropContext);
+  const addTracks = useAddTracks();
+  const input = useRef<HTMLInputElement>(null);
+  const headingId = useId();
+  const drag = ctx?.drag ?? null;
+  return (
+    <section
+      aria-labelledby={headingId}
+      className={cx(
+        "flex flex-col items-start gap-3 rounded-card p-6",
+        drag ? "border-2 border-dashed border-primary bg-accent-surface" : "border border-dashed border-line-strong",
+      )}
+    >
+      <div className="flex flex-col gap-1">
+        <h2 id={headingId} className="font-medium">
+          No tracks yet
+        </h2>
+        <p className="text-sm text-subtle">
+          <span className="pointer-coarse:hidden">Drop mixes here, or choose files. </span>Each file becomes a track and starts uploading.
+        </p>
+      </div>
+      <input
+        ref={input}
+        type="file"
+        multiple
+        accept={ACCEPT_ATTR}
+        tabIndex={-1}
+        aria-label="Mix files"
+        data-testid="empty-project-input"
+        className="sr-only"
+        onChange={(e) => {
+          const files = Array.from(e.currentTarget.files ?? []);
+          e.currentTarget.value = "";
+          if (files.length > 0) addTracks(files);
+        }}
+      />
+      <Button variant="primary" onClick={() => input.current?.click()}>
+        Choose files
+      </Button>
+      <p className="text-xs text-subtle">
+        {FORMATS_TEXT}, up to {MAX_UPLOAD_BYTES / 1024 / 1024} MB each
+      </p>
+    </section>
   );
 }

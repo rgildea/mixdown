@@ -35,7 +35,9 @@ import { NewerThanDelivered } from "./delivery-notices";
 import { PreviewNotice, PreviewRefresh } from "./preview-notice";
 import { isPreviewState, refreshEveryMs, type PreviewState } from "@/lib/audio-job-rules";
 import { ChangeRequests } from "@/components/change-requests";
-import { DropNotices, NewTracksSlot, ProjectDrop } from "./project-drop";
+import { DropNotices, EmptyProject, NewTracksSlot, ProjectDrop } from "./project-drop";
+import { AddTracksButton, AddTracksProvider } from "./add-tracks";
+import { NoMixSlot } from "./track-actions";
 import { ExtraFilesLine, ExtraFilesProvider } from "./extra-files-dialog";
 import type { ListedFile } from "./delivery/extra-files";
 import { waitingFilesLine } from "@/lib/delivery-file-rules";
@@ -228,6 +230,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   // The header's one amber button follows the project's next step (#696); a closed link isn't live (#608).
   const amber = headerAction({
     tracks: tracks.length,
+    mixes: playableCount,
     liveLink: link !== null && !isClosed(link.expires_at, new Date()),
     allApproved: projectStatus(statuses).kind === "approved",
     released: delivery !== null,
@@ -390,6 +393,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
         {refreshMs !== null && <PreviewRefresh everyMs={refreshMs} />}
         <ManageVersionsProvider>
           <ProjectDrop projectId={project.id} title={project.title} tracks={tracks.map((t) => ({ id: t.id, title: t.title, nextVersion: t.next_version_number, ...askOf(t) }))}>
+            <AddTracksProvider projectId={project.id} title={[project.title, project.artist].filter(Boolean).join(" · ")} trackCount={tracks.length}>
             {project.archived_at && <ArchivedBanner projectId={project.id} archivedAt={project.archived_at} clientName={clientName} />}
             {/* Keyed by the track count: deleting a track from its ⋯ menu re-renders this page, and the alert reads on mount. */}
             <DeletedAlert key={tracks.length} />
@@ -435,6 +439,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
               {/* Share (#463), Release files (#103), Add track; the rare actions are in the ⋯ menu (#462). One of them is amber,
                   the project's next step (#696). The row wraps so ⋯ stays on screen at 320 px (#683). */}
               <div className="flex flex-wrap gap-2">
+                {/* Share waits for a mix (#534, review finding S10), unless a link is out already. */}
+                {(playableCount > 0 || link !== null) && (
                 <ShareButton
                   projectId={project.id}
                   projectTitle={project.title}
@@ -459,15 +465,15 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                   openOnLoad={share !== undefined}
                   primary={amber === "share"}
                 />
+                )}
                 {/* Until a delivery is out (then the meta line's tag links to it). */}
                 {!delivery && playableCount > 0 && (
                   <ButtonLink href={`/projects/${project.id}/delivery`} variant={amber === "release" ? "primary" : "secondary"}>
                     Release files
                   </ButtonLink>
                 )}
-                <ButtonLink href={`/projects/${project.id}/tracks/new`} variant={amber === "add-track" ? "primary" : "secondary"}>
-                  Add track
-                </ButtonLink>
+                {/* An empty project's own empty state adds the first tracks (#534). */}
+                {tracks.length > 0 && <AddTracksButton />}
                 <ProjectMenu
                   projectId={project.id}
                   title={project.title}
@@ -538,10 +544,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             )}
 
             {!track ? (
-              <section aria-label="Tracks" className="flex flex-col gap-1 rounded-card border border-dashed border-line-strong p-4">
-                <h2 className="font-medium">No tracks yet</h2>
-                <p className="text-sm text-subtle">Add the first track, or delete the project.</p>
-              </section>
+              <EmptyProject />
             ) : version && audioUrl ? (
               <VersionCard
                 // Another track starts a fresh player and composer.
@@ -562,20 +565,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
               />
             ) : (
               <>
-                <section
-                  aria-label="Mix"
-                  className="flex flex-col items-start gap-3 rounded-card border border-dashed border-line-strong p-4"
-                >
-                  <div className="flex w-full flex-wrap items-start justify-between gap-3">
-                    <div className="flex flex-col gap-1">
-                      <h2 className="font-medium">No mix uploaded yet</h2>
-                      <p className="text-sm text-subtle">
-                        Upload the first mix for {track.title}. Your client hears it as soon as it finishes.
-                      </p>
-                    </div>
-                    <TrackActionsBar projectId={project.id} trackId={track.id} title={track.title} {...actionsFor(track)} rename={singleTitled} />
-                  </div>
-                </section>
+                <NoMixSlot projectId={project.id} trackId={track.id} title={track.title} {...actionsFor(track)} rename={singleTitled} />
                 {sheet}
               </>
             )}
@@ -592,6 +582,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             {tracks.map((t) =>
               t.versions.length > 0 ? <ManageVersionsDialog key={t.id} trackId={t.id} title={t.title} {...managedVersions(t)} /> : null,
             )}
+            </AddTracksProvider>
           </ProjectDrop>
         </ManageVersionsProvider>
       </CommentCountProvider>

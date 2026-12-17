@@ -2,11 +2,12 @@
 
 import { createContext, useContext, useEffect, type ComponentProps, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { DropFeedback, filesLabel, handOverFiles, useFileDrop, type FileDrag } from "@/components/file-drop";
+import { DropFeedback, filesLabel, useFileDrop, type FileDrag } from "@/components/file-drop";
 import { UploadIcon } from "@/components/upload-icon";
 import { buttonClasses, cx } from "@/components/ui";
 import { addTracksLabel, projectRowBadge } from "@/lib/drop-rules";
 import { useProjectUploads } from "./track-uploads";
+import { useNewProject } from "./new-project";
 
 const DragContext = createContext<FileDrag | null>(null);
 
@@ -14,8 +15,8 @@ const DragContext = createContext<FileDrag | null>(null);
 const projectTarget = (id: string) => `project:${id}`;
 
 /**
- * The Projects page takes files dropped from the desktop (#328, mockup 328-drop-a): a drop anywhere opens New project
- * with them; a drop on a project row (#329, 328-drop-a-row) adds the files to that project's upload queue as new tracks
+ * The Projects page takes files dropped from the desktop (#328, mockup 328-drop-a): a drop anywhere opens the New project dialog
+ * with them (#534); a drop on a project row (#329, 328-drop-a-row) adds the files to that project's upload queue as new tracks
  * at the end (#365: the queue lives in the /projects layout) and opens the project, where they upload in order. At rest, one quiet line under the list says so (hidden where there's no drag and
  * drop, as on a phone). While files are dragged, the page gets an amber edge (grey over a row), the line becomes the
  * "new project" slot (quiet over a row), the row under the pointer takes the edge and says "Add N tracks", and a badge
@@ -24,6 +25,7 @@ const projectTarget = (id: string) => `project:${id}`;
 export function ProjectsDrop({ projects, children }: { projects: { id: string; title: string }[]; children: ReactNode }) {
   const router = useRouter();
   const uploads = useProjectUploads();
+  const newProject = useNewProject();
   const titleOf = new Map(projects.map((p) => [projectTarget(p.id), p]));
   // Names the rows' projects for the header's upload panel (#365).
   useEffect(() => {
@@ -38,8 +40,7 @@ export function ProjectsDrop({ projects, children }: { projects: { id: string; t
         router.push(`/projects/${p.id}`);
         return;
       }
-      handOverFiles(files);
-      router.push("/projects/new");
+      newProject(files);
     },
   });
   const over = drag?.target ? titleOf.get(drag.target) : undefined;

@@ -7,6 +7,8 @@ import { cx } from "@/components/ui";
 // Only drags that carry files count: reordering tracks (dnd-kit) uses pointer events, not HTML drag and drop.
 // A page can have drop targets inside it (#329: a track row, a project row): an element marked `data-file-drop="<id>"`
 // is the target while the pointer is over it or anything inside it; elsewhere the target is null (the page itself).
+// While a modal dialog is open (#534: Add tracks, New project), only a hook marked `modal` takes drops: the page behind
+// it swallows them, so a drop meant for the dialog never also lands on the page.
 
 /**
  * A drag of files over the page: how many (null where the browser doesn't say), where the pointer is, and the
@@ -33,23 +35,30 @@ function fileCount(e: DragEvent): number | null {
  */
 export function useFileDrop({
   enabled,
+  modal = false,
   onDrop,
 }: {
   enabled: boolean;
+  /** A modal dialog's own drop (#534): it takes drops while open; every other hook stands aside meanwhile. */
+  modal?: boolean;
   /** The dropped files and the target they were dropped on (null: the page). */
   onDrop: (files: File[], target: string | null) => void;
 }): FileDrag | null {
   const [drag, setDrag] = useState<FileDrag | null>(null);
   const handler = useRef(onDrop);
-  const on = useRef(enabled);
+  const enabledRef = useRef(enabled);
+  const modalRef = useRef(modal);
   useEffect(() => {
     handler.current = onDrop;
-    on.current = enabled;
+    enabledRef.current = enabled;
+    modalRef.current = modal;
   });
 
   useEffect(() => {
     // dragenter and dragleave fire for every element crossed: the drag has left the window when they even out.
     let depth = 0;
+    // Read at each event: a page's drop stands aside while a modal dialog is open over it.
+    const on = { get current() { return enabledRef.current && (modalRef.current || document.querySelector("dialog:modal") === null); } };
     const enter = (e: DragEvent) => {
       if (!carriesFiles(e)) return;
       depth++;
@@ -137,20 +146,4 @@ export function DropFeedback({
       </div>
     </>
   );
-}
-
-// Files dropped on the Projects page (not on a row) reach the New project form through this module (a client-side
-// navigation keeps it), since a File can't travel in a URL. A reload forgets them, which only means dropping again.
-// Every other way of adding files hands them to the upload queue directly (#351).
-let pending: File[] | null = null;
-
-export function handOverFiles(files: File[]) {
-  pending = files;
-}
-
-/** The files handed over by the Projects page for New project, once: the next call returns null. */
-export function takeHandedOverFiles(): File[] | null {
-  const files = pending;
-  pending = null;
-  return files;
 }
