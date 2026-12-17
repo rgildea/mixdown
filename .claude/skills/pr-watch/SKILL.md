@@ -22,7 +22,10 @@ A PR you open is yours until the lead merges it. The method is here; read the pr
 - High and medium findings that are real and in scope: fix all of them in one push, without asking, and tell the lead in a short note what changed.
 - A finding that needs a decision record still stops for the lead.
 - Out of scope: suggest a parked ("later") issue.
-- Each low finding, and each high or medium one you judged not real: list it in a collapsed `<details>` block in the PR body, with whether it should be fixed and, if not, why. Not in chat: the lead reads it when he reviews the PR.
+- Reason through each low; don't just restate it. Check its premise against the code (the files it names, its example, whether it's in scope) and say what you checked; say plainly when the review is wrong. A low can hide something big.
+- If a cheap check (a type, a test, a lint rule) would make a low impossible, fix it instead of deferring it.
+- Each low you leave, and each high or medium one you judged not real: list it in a collapsed `<details>` block in the PR body, with whether it should be fixed and, if not, why.
+- The message that says the PR is green names each low left, with your call, in one line each, so none sits only in the PR body.
 - Interrupt the lead in chat only for a blocker or a decision-record question.
 - A review that didn't complete is not a clean review: say so.
 
