@@ -310,8 +310,12 @@ Where a control goes is decided by how often it's used, not by when it was added
 - **Login**: `text-title`, `Field` + `Input`, a primary `Button`; `Alert` for the sent link, which takes focus as it replaces the form.
 - **Projects** (`/projects`, the engineer's home since #199): `PageHeader` with a primary
   "New project", then one **track sheet** table with a row per project: a `TrackMeter` (one bar per track, up to 10),
-  the title (link to the project page, singles too), artist, track count and last updated. Headers are mono caps
-  `text-xs` `subtle` on a `line` rule; numbers and dates in mono. Empty: "No projects yet".
+  the title (link to the project page, singles too) with artist and open comments (`accent-text`) under it, track
+  count, status and last updated. STATUS is the furthest state (#697): Released (`success`), Waiting for payment
+  (`accent`), else the review status (Approved, Changes requested, "n of m approved", In review). UPDATED is relative
+  ("2 h ago") for a week, then the date. On a phone only the title cell shows: the title, then artist, track count,
+  open comments and the status tag, which wraps under them when the line is full. Headers are mono caps `text-xs`
+  `subtle` on a `line` rule; numbers in mono. Empty: "No projects yet".
 - **Project** (`/projects/[id]`): back "← Projects", the title, a meta line `artist · N tracks · N of M approved`, ending
   with the delivery's status as a `Tag` linking to the Delivery page once files are released (`success` "Delivered", or
   `accent` "Waiting for payment", #696; a 32 px hit area around the tag), then `Client: …` with the `StudioOnly` mark (lock + "Studio only", `text-xs

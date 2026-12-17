@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { relativeAge } from "@/lib/project-rules";
 
 /** A timestamp as a date in the viewer's own time zone ("Nov 22, 2026"). Client-only text, e.g. an aria-label. */
 export function localDate(iso: string): string {
@@ -53,6 +54,48 @@ export function LocalDate({ iso, format = "date" }: { iso: string; format?: "dat
     () => null,
   );
   return <time dateTime={iso}>{text}</time>;
+}
+
+// The clock RelativeDate reads: one value per minute, shared by every date on the page, so the snapshot stays the
+// same between renders and the text moves on while the page is open.
+let minuteNow = Date.now();
+// Set once the last date unmounts: the next read takes the time afresh, so a page navigated back to later doesn't
+// render its first frame with the old time.
+let minuteStale = false;
+const minuteListeners = new Set<() => void>();
+let minuteTimer: ReturnType<typeof setInterval> | undefined;
+function readMinute() {
+  if (minuteStale) {
+    minuteNow = Date.now();
+    minuteStale = false;
+  }
+  return minuteNow;
+}
+function subscribeMinute(onChange: () => void) {
+  if (!minuteListeners.size) {
+    minuteNow = Date.now();
+    minuteTimer = setInterval(() => {
+      minuteNow = Date.now();
+      minuteListeners.forEach((l) => l());
+    }, 60_000);
+  }
+  minuteListeners.add(onChange);
+  return () => {
+    minuteListeners.delete(onChange);
+    if (!minuteListeners.size) {
+      clearInterval(minuteTimer);
+      minuteStale = true;
+    }
+  };
+}
+
+/**
+ * "2 h ago" for the last week, then the date (UPDATED on the Projects list, #697). In the browser only, like LocalDate,
+ * with the date in the viewer's time zone; the age follows the viewer's clock, a minute at a time.
+ */
+export function RelativeDate({ iso }: { iso: string }) {
+  const now = useSyncExternalStore(subscribeMinute, readMinute, () => null);
+  return <time dateTime={iso}>{now === null ? null : (relativeAge(iso, now) ?? localDate(iso))}</time>;
 }
 
 /** The viewer's UTC offset as text, after hydration (the server doesn't know the viewer's time zone). */
