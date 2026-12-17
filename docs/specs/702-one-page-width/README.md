@@ -10,7 +10,7 @@ under `702-one-page-width/`.
 **Start with `702-compare-titles-dark.png`:** the top of Projects, Profile and Release files for today, A and B, with a
 red line at the wordmark's left edge.
 
-Status: **waiting for RG's pick.**
+Status: **A picked by RG (card, 2026-12-17).**
 
 ## The pick
 - **A, the header stays; the column starts at the wordmark (recommended)** (`702-*-A-*`): the shell stays 1280 on every
