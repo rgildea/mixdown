@@ -1,4 +1,4 @@
-// Starting a project from files (#328): one track per file. Pure rules shared by the New project form and its tests.
+// Starting a project from files (#328): one track per file. Pure rules shared by the New project and Add tracks dialogs and their tests.
 
 import { parseTitle, TEXT_MAX, trackNumber } from "./project-rules";
 

@@ -68,7 +68,7 @@ type Uploads = {
   reset: (trackId: string) => void;
   /**
    * Makes a track at the end of the project for each file, in order, then uploads them up to 3 at a time (#329, #338).
-   * Every way to add tracks from files ends here (#351): a drop, New project, Add track's several files. Resolves once
+   * Every way to add tracks from files ends here (#351): a drop, New project, Add tracks (#534). Resolves once
    * the tracks are made (or one couldn't be: the ones before it still upload), with their ids and the error if any.
    * `keep` (New project): the tracks stay if their uploads are cancelled, as before #351 (Cancel only stops the upload,
    * as for a new version); otherwise they're new tracks that Cancel and Cancel all remove (#344).
@@ -174,7 +174,7 @@ export function TrackUploads({ children }: { children: ReactNode }) {
   // Files waiting for their turn, and how many of them are uploading now (#338): new tracks from files (#329) and, since
   // #365, new versions too, so the cap of 3 holds for every upload. A new version carries the number its button showed
   // and where the engineer was when it was picked.
-  // `done` hears how a new version's upload ended (Add track's one file waits for it, #351).
+  // `done` hears how a new version's upload ended: `send` resolves with it (#351).
   type Queued = {
     projectId: string;
     trackId: string;
