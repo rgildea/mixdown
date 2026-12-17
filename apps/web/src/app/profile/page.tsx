@@ -19,13 +19,13 @@ export default async function ProfilePage() {
   const usage = await studioUsage(workspace.id);
 
   return (
-    <main className="flex flex-col gap-6">
+    <main className="flex w-full max-w-shell flex-col gap-6">
       <PageHeader title="Profile" meta="How you and your studio appear to clients." />
-      <Card aria-label="Name" className="max-w-md">
+      <Card aria-label="Name">
         <ProfileForm name={name} />
       </Card>
       {workspace.role === "owner" && (
-        <Card aria-label="Studio" className="max-w-md">
+        <Card aria-label="Studio">
           <StudioForm name={workspace.name} />
         </Card>
       )}

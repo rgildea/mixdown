@@ -25,7 +25,7 @@ function Meter({ usage }: { usage: StorageUsage }) {
 /** The Storage card on Profile (frames A1 to A3). */
 export function StorageCard({ usage }: { usage: StorageUsage }) {
   return (
-    <Card aria-label="Storage" id="storage" className="max-w-md scroll-mt-6">
+    <Card aria-label="Storage" id="storage" className="scroll-mt-6">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-sm font-medium">Storage</h2>
         {usage.state === "full" ? <Tag tone="danger">Full</Tag> : usage.state === "near" ? <Tag tone="accent">Almost full</Tag> : null}

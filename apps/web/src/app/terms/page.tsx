@@ -57,154 +57,157 @@ const STORED: [who: string, what: string][] = [
 
 export default function TermsPage() {
   return (
-    <main className="mx-auto flex w-full max-w-[680px] flex-col gap-7 px-4 py-10 sm:px-6">
+    <main className="mx-auto flex w-full max-w-shell flex-col gap-7 px-4 py-10 sm:px-6">
       {/* The theme switch (#242 A) beside the mark, as in every header. */}
       <div className="flex items-center justify-between gap-4 print:hidden">
         <Wordmark href="/" />
         <ThemeSwitch />
       </div>
-      <header className="flex flex-col gap-1.5">
-        <h1 className="text-title font-semibold">Terms and privacy</h1>
-        <p className="flex flex-wrap items-center gap-2 text-sm text-subtle">
-          <Tag tone="accent">Beta</Tag>
-          <span className="font-mono">Version {TERMS_VERSION}</span>
-          <span aria-hidden="true" className="hidden sm:inline">·</span>
-          <span>Last updated {updated}</span>
+      {/* The one-column layout (#702): the 960 px column from the mark, text at a reading measure as on /help/stats. */}
+      <div className="flex max-w-[680px] flex-col gap-7">
+        <header className="flex flex-col gap-1.5">
+          <h1 className="text-title font-semibold">Terms and privacy</h1>
+          <p className="flex flex-wrap items-center gap-2 text-sm text-subtle">
+            <Tag tone="accent">Beta</Tag>
+            <span className="font-mono">Version {TERMS_VERSION}</span>
+            <span aria-hidden="true" className="hidden sm:inline">·</span>
+            <span>Last updated {updated}</span>
+          </p>
+        </header>
+
+        <p className="rounded-card border border-line bg-surface px-4 py-3.5 text-sm text-muted">
+          <strong className="font-semibold text-foreground">The short version.</strong> Mixdown is a free, invite-only beta.
+          Your mixes stay yours, keep your own copies, only share audio you&apos;re allowed to, and anyone with a review link
+          can listen, comment and approve. We store as little as we can and never sell it.
         </p>
-      </header>
 
-      <p className="rounded-card border border-line bg-surface px-4 py-3.5 text-sm text-muted">
-        <strong className="font-semibold text-foreground">The short version.</strong> Mixdown is a free, invite-only beta.
-        Your mixes stay yours, keep your own copies, only share audio you&apos;re allowed to, and anyone with a review link
-        can listen, comment and approve. We store as little as we can and never sell it.
-      </p>
+        <nav aria-label="On this page" className="flex gap-4 border-b border-line pb-3 text-sm">
+          <a href="#terms" className="text-muted hover:text-foreground">Terms</a>
+          <a href="#privacy" className="text-muted hover:text-foreground">Privacy</a>
+          <a href="#contact" className="text-muted hover:text-foreground">Contact</a>
+        </nav>
 
-      <nav aria-label="On this page" className="flex gap-4 border-b border-line pb-3 text-sm">
-        <a href="#terms" className="text-muted hover:text-foreground">Terms</a>
-        <a href="#privacy" className="text-muted hover:text-foreground">Privacy</a>
-        <a href="#contact" className="text-muted hover:text-foreground">Contact</a>
-      </nav>
+        <Part id="terms" title="Terms">
+          <p className="text-muted">
+            These terms cover using Mixdown while it is in beta. Mixdown is run by Ryan Gildea Productions, LLC
+            (&ldquo;we&rdquo;). By using Mixdown, or opening a review link, you agree to them.
+          </p>
+          <Section n="01" title="It's a beta">
+            <p>
+              Mixdown is free and still being built. Features may change, break or be removed, and there&apos;s no promise
+              it will be available at any given time. Keep your own copies of every mix: don&apos;t use Mixdown as your only
+              backup. The beta may change or end at any time.
+            </p>
+          </Section>
+          <Section n="02" title="Your audio stays yours">
+            <p>
+              You own what you upload and write: mixes, comments, notes and reviews. You give Mixdown permission only to
+              store, process and play them so the people you share them with can review them. Mixdown doesn&apos;t sell,
+              publish or train AI models on your audio.
+            </p>
+          </Section>
+          <Section n="03" title="Upload only what you may share">
+            <p>
+              Only upload audio you own or have permission to share. Don&apos;t upload anything unlawful, and don&apos;t try
+              to break, overload or get around Mixdown&apos;s access controls.
+            </p>
+          </Section>
+          <Section n="04" title="Review links are open to anyone who has them">
+            <p>
+              Anyone with a project&apos;s review link can listen to its mixes, read and leave comments, and submit a
+              review. Mixdown doesn&apos;t check who they are. Share a link only with people who should hear the mixes, and
+              revoke it when they shouldn&apos;t.
+            </p>
+          </Section>
+          <Section n="05" title="Approvals are a record, not a contract">
+            <p>
+              A submitted review records what someone with the link said about a specific version, and when. Payment,
+              delivery and anything else agreed between an engineer and a client stays between them.
+            </p>
+          </Section>
+          <Section n="06" title="Access can be removed">
+            <p>
+              Mixdown may suspend or remove an account or a link that breaks these terms or puts the service or other
+              people at risk. Engineers can revoke their own links at any time.
+            </p>
+          </Section>
+          <Section n="07" title="Limits of liability">
+            <p>
+              Mixdown is provided as it is, without warranties. As far as the law allows, Mixdown isn&apos;t liable for
+              lost files or data, lost work, or indirect losses. Nothing here limits liability that the law doesn&apos;t
+              allow to be limited.
+            </p>
+          </Section>
+          <Section n="08" title="Changes">
+            <p>These terms may change. When they do, the version and date at the top change with them.</p>
+          </Section>
+        </Part>
 
-      <Part id="terms" title="Terms">
-        <p className="text-muted">
-          These terms cover using Mixdown while it is in beta. Mixdown is run by Ryan Gildea Productions, LLC
-          (&ldquo;we&rdquo;). By using Mixdown, or opening a review link, you agree to them.
-        </p>
-        <Section n="01" title="It's a beta">
-          <p>
-            Mixdown is free and still being built. Features may change, break or be removed, and there&apos;s no promise
-            it will be available at any given time. Keep your own copies of every mix: don&apos;t use Mixdown as your only
-            backup. The beta may change or end at any time.
-          </p>
-        </Section>
-        <Section n="02" title="Your audio stays yours">
-          <p>
-            You own what you upload and write: mixes, comments, notes and reviews. You give Mixdown permission only to
-            store, process and play them so the people you share them with can review them. Mixdown doesn&apos;t sell,
-            publish or train AI models on your audio.
-          </p>
-        </Section>
-        <Section n="03" title="Upload only what you may share">
-          <p>
-            Only upload audio you own or have permission to share. Don&apos;t upload anything unlawful, and don&apos;t try
-            to break, overload or get around Mixdown&apos;s access controls.
-          </p>
-        </Section>
-        <Section n="04" title="Review links are open to anyone who has them">
-          <p>
-            Anyone with a project&apos;s review link can listen to its mixes, read and leave comments, and submit a
-            review. Mixdown doesn&apos;t check who they are. Share a link only with people who should hear the mixes, and
-            revoke it when they shouldn&apos;t.
-          </p>
-        </Section>
-        <Section n="05" title="Approvals are a record, not a contract">
-          <p>
-            A submitted review records what someone with the link said about a specific version, and when. Payment,
-            delivery and anything else agreed between an engineer and a client stays between them.
-          </p>
-        </Section>
-        <Section n="06" title="Access can be removed">
-          <p>
-            Mixdown may suspend or remove an account or a link that breaks these terms or puts the service or other
-            people at risk. Engineers can revoke their own links at any time.
-          </p>
-        </Section>
-        <Section n="07" title="Limits of liability">
-          <p>
-            Mixdown is provided as it is, without warranties. As far as the law allows, Mixdown isn&apos;t liable for
-            lost files or data, lost work, or indirect losses. Nothing here limits liability that the law doesn&apos;t
-            allow to be limited.
-          </p>
-        </Section>
-        <Section n="08" title="Changes">
-          <p>These terms may change. When they do, the version and date at the top change with them.</p>
-        </Section>
-      </Part>
-
-      <Part id="privacy" title="Privacy">
-        <Section n="01" title="What we store">
-          <table className="w-full border-collapse text-sm">
-            <thead>
-              <tr>
-                <th scope="col" className="pb-2 pr-3 text-left text-xs font-medium text-subtle">Who</th>
-                <th scope="col" className="pb-2 text-left text-xs font-medium text-subtle">What</th>
-              </tr>
-            </thead>
-            <tbody>
-              {STORED.map(([who, what]) => (
-                <tr key={who} className="border-t border-line align-top">
-                  <th scope="row" className="py-2 pr-3 text-left font-medium text-foreground sm:whitespace-nowrap">
-                    {who}
-                  </th>
-                  <td className="py-2">{what}</td>
+        <Part id="privacy" title="Privacy">
+          <Section n="01" title="What we store">
+            <table className="w-full border-collapse text-sm">
+              <thead>
+                <tr>
+                  <th scope="col" className="pb-2 pr-3 text-left text-xs font-medium text-subtle">Who</th>
+                  <th scope="col" className="pb-2 text-left text-xs font-medium text-subtle">What</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </Section>
-        <Section n="02" title="Who can see it">
-          <p>
-            An engineer and their studio see everything on their projects. Anyone with a project&apos;s review link sees
-            its mixes, comments and reviews, including the names people typed. An address you give for emails about new versions and files
-            is seen only by you and the studio.
-          </p>
-        </Section>
-        <Section n="03" title="What it's used for">
-          <p>
-            Only to run Mixdown: playing mixes, showing comments and reviews, sending the emails you&apos;d expect
-            (sign-in links, a client commented, a new version or your files being ready, when you asked to hear about them), and fixing problems. Never for ads, and never sold.
-          </p>
-        </Section>
-        <Section n="04" title="Who processes it">
-          <ul className="flex list-disc flex-col gap-1 pl-5">
-            <li><strong className="font-semibold text-foreground">Supabase</strong>: database and sign-in</li>
-            <li><strong className="font-semibold text-foreground">Cloudflare R2</strong>: audio storage</li>
-            <li><strong className="font-semibold text-foreground">Vercel</strong>: hosting</li>
-            <li><strong className="font-semibold text-foreground">Resend</strong>: email</li>
-          </ul>
-          <p>These providers may store data outside your country.</p>
-        </Section>
-        <Section n="05" title="Deleting your data">
-          <p>
-            Engineers can delete tracks and projects themselves. To delete your account, or anything you left through a
-            review link, email <Mono>{CONTACT}</Mono>. An address for client emails is removed when you turn it off on the
-            review link or unsubscribe from an email, when the studio removes it or revokes the link, or when the project is
-            deleted. While a link is expired, its addresses are kept but get no email. Copies in provider backups expire on
-            their own schedule.
-          </p>
-        </Section>
-      </Part>
+              </thead>
+              <tbody>
+                {STORED.map(([who, what]) => (
+                  <tr key={who} className="border-t border-line align-top">
+                    <th scope="row" className="py-2 pr-3 text-left font-medium text-foreground sm:whitespace-nowrap">
+                      {who}
+                    </th>
+                    <td className="py-2">{what}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Section>
+          <Section n="02" title="Who can see it">
+            <p>
+              An engineer and their studio see everything on their projects. Anyone with a project&apos;s review link sees
+              its mixes, comments and reviews, including the names people typed. An address you give for emails about new versions and files
+              is seen only by you and the studio.
+            </p>
+          </Section>
+          <Section n="03" title="What it's used for">
+            <p>
+              Only to run Mixdown: playing mixes, showing comments and reviews, sending the emails you&apos;d expect
+              (sign-in links, a client commented, a new version or your files being ready, when you asked to hear about them), and fixing problems. Never for ads, and never sold.
+            </p>
+          </Section>
+          <Section n="04" title="Who processes it">
+            <ul className="flex list-disc flex-col gap-1 pl-5">
+              <li><strong className="font-semibold text-foreground">Supabase</strong>: database and sign-in</li>
+              <li><strong className="font-semibold text-foreground">Cloudflare R2</strong>: audio storage</li>
+              <li><strong className="font-semibold text-foreground">Vercel</strong>: hosting</li>
+              <li><strong className="font-semibold text-foreground">Resend</strong>: email</li>
+            </ul>
+            <p>These providers may store data outside your country.</p>
+          </Section>
+          <Section n="05" title="Deleting your data">
+            <p>
+              Engineers can delete tracks and projects themselves. To delete your account, or anything you left through a
+              review link, email <Mono>{CONTACT}</Mono>. An address for client emails is removed when you turn it off on the
+              review link or unsubscribe from an email, when the studio removes it or revokes the link, or when the project is
+              deleted. While a link is expired, its addresses are kept but get no email. Copies in provider backups expire on
+              their own schedule.
+            </p>
+          </Section>
+        </Part>
 
-      <Part id="contact" title="Contact">
-        <p className="text-muted">
-          Questions, or a request about your data: <Mono>{CONTACT}</Mono>.
+        <Part id="contact" title="Contact">
+          <p className="text-muted">
+            Questions, or a request about your data: <Mono>{CONTACT}</Mono>.
+          </p>
+        </Part>
+
+        <p className="border-t border-line pt-3.5 text-sm text-subtle">
+          This is a plain-language beta draft, not the final terms. Full Terms of Service and a privacy policy replace it
+          before Mixdown opens to the public.
         </p>
-      </Part>
-
-      <p className="border-t border-line pt-3.5 text-sm text-subtle">
-        This is a plain-language beta draft, not the final terms. Full Terms of Service and a privacy policy replace it
-        before Mixdown opens to the public.
-      </p>
+      </div>
     </main>
   );
 }
