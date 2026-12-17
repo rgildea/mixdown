@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button, ErrorText, Input } from "@/components/ui";
 import { DELETED_KEY, plural, titleConfirmed } from "@/lib/track-delete-rules";
 import { deleteTrack } from "@/app/project-actions";
+import { useRefocusOnError } from "@/components/use-refocus-on-error";
 
 export type DeleteTrackHandle = { open: () => void };
 
@@ -31,7 +32,8 @@ export const DeleteTrackDialog = forwardRef<
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const ids = { title: useId(), field: useId() };
+  const ids = { title: useId(), field: useId(), error: useId() };
+  const fieldRef = useRefocusOnError(error, pending);
   const confirmed = titleConfirmed(typed, title);
 
   useImperativeHandle(ref, () => ({
@@ -98,16 +100,22 @@ export const DeleteTrackDialog = forwardRef<
             Type <span className="font-semibold">{title}</span> to confirm
           </label>
           <Input
+            ref={fieldRef}
             id={ids.field}
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
             autoComplete="off"
             spellCheck={false}
-            disabled={pending}
+            aria-describedby={error ? ids.error : undefined}
+            busy={pending}
             className="w-full"
           />
         </div>
-        {error && <ErrorText>{error}</ErrorText>}
+        {error && (
+          <div id={ids.error}>
+            <ErrorText>{error}</ErrorText>
+          </div>
+        )}
         <div className="flex justify-end gap-3 max-sm:flex-col-reverse">
           <Button onClick={close} disabled={pending} className="max-sm:w-full">
             Cancel

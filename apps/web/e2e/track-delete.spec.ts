@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
 import { signIn } from "./mailpit";
 import { clientPage, engineerShares } from "./share";
-import { captureAction, expectOriginRefused, replayAction } from "./tamper";
+import { captureAction, expectFailedSaveRefocuses, expectOriginRefused, replayAction } from "./tamper";
 import { DEV2 } from "./users";
 import { projectPathOf, trackIdOf } from "./projects";
 
@@ -73,6 +73,9 @@ test("the engineer deletes a track from its ⋯ menu: it and its audio are gone,
   await page.getByRole("menuitem", { name: "Delete track…" }).click();
   await field.fill(`  ${title} `);
   await expect(confirm).toBeEnabled();
+  // A failed delete puts focus back in the field, described by the error (#752): the clicked button is disabled while
+  // it saves, which would otherwise drop focus to the top of the page.
+  await expectFailedSaveRefocuses(page, field, () => confirm.click());
   await field.press("Enter");
 
   // Back on its project, now empty: deleting the last track keeps the project (ADR 0017).

@@ -514,3 +514,16 @@ export async function userRpc(page: Page, fn: string, args: Record<string, unkno
   const text = await res.text();
   return { status: res.status, body: text ? JSON.parse(text) : null };
 }
+
+/**
+ * Runs `act` while every Server Action call from `page` fails as a network error, then expects focus back in `field`
+ * with `error` as its description (#690, #752: a failed save hands focus back to the field).
+ */
+export async function expectFailedSaveRefocuses(page: Page, field: Locator, act: () => Promise<void>, error = "Couldn't reach the server. Try again.") {
+  const refuse = (route: Route) => (route.request().headers()["next-action"] ? route.abort() : route.fallback());
+  await page.route("**/*", refuse);
+  await act();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveAccessibleDescription(new RegExp(`^${error.replace(/[.?]/g, "\\$&")}`));
+  await page.unroute("**/*", refuse);
+}
