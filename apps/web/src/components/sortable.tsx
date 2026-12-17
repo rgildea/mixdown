@@ -92,14 +92,15 @@ export function glowRow(el: HTMLElement | null) {
 /**
  * Move up / Move down (#699, WCAG 2.5.7): a row's ⋯ menu items for a pointer user who can't drag. `place` is the row's
  * 0-based place and `count` the list's length: the first row has no Move up, the last no Move down. `move(by)` moves the
- * row one place (-1 up, 1 down), and afterwards focus goes back to the menu's ⋯ button: React moves a row's element to
- * reorder the list, and an element that moves loses focus.
+ * row one place (-1 up, 1 down), and focus goes back to the menu's ⋯ button when the row moves (and moves back, if the
+ * save is refused): React moves a row's element to reorder the list, and an element that moves loses focus.
  */
 export function useMoveItems(place: number, count: number, move: (by: -1 | 1) => void, disabled = false): MenuItem[] {
   const refocus = useRef<HTMLElement | null>(null);
+  // On every change of place, the move's and a refused save's roll-back alike, but only when focus was lost (it's on
+  // the page's body): focus the user has put elsewhere since, Undo say, stays there.
   useEffect(() => {
-    refocus.current?.focus();
-    refocus.current = null;
+    if (document.activeElement === document.body) refocus.current?.focus();
   }, [place]);
   const by = (step: -1 | 1) => () => {
     // The menu has put focus back on its ⋯ button by now.

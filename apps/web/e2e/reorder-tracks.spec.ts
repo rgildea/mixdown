@@ -160,9 +160,15 @@ test("Move up and Move down in a track's ⋯ menu move it one place, by click on
   await expect.poll(() => dbOrder(projectId)).toEqual(["Closer", "Opener", "Middle"]);
   await expect(menu("Opener")).toBeFocused();
 
-  // A middle track has both.
+  // A middle track has both. A refused save puts the track back, and focus stays on its ⋯.
   await menu("Opener").click();
   await expect(items()).toHaveText(["Move up", "Move down"]);
+  await onActions(page, "abort");
+  await page.getByRole("menuitem", { name: "Move down" }).click();
+  await expect(page.getByText("Couldn't reach the server. Try again.").first()).toBeVisible();
+  await page.unrouteAll();
+  await expect.poll(() => order(page)).toEqual(["Closer", "Opener", "Middle"]);
+  await expect(menu("Opener")).toBeFocused();
 });
 
 test("reordering tracks refreshes the page, and the same <audio> keeps playing (#288, ADR 0022)", async ({ page }) => {
