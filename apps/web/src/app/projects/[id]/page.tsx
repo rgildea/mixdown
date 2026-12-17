@@ -85,6 +85,18 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     .is("revoked_at", null)
     .maybeSingle();
   if (linkError) throw linkError;
+  // With no live link, when the last one was revoked: the Share dialog says so above Create link (#619).
+  const { data: lastRevoked, error: revokedError } = link
+    ? { data: null, error: null }
+    : await supabase
+        .from("share_links")
+        .select("revoked_at")
+        .eq("project_id", project.id)
+        .not("revoked_at", "is", null)
+        .order("revoked_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+  if (revokedError) throw revokedError;
   // Clients' new-version email addresses on the live link (#262); revoking it clears them, so only it can hold any.
   const { data: emailRows, error: emailError } = link
     ? await supabase
@@ -406,6 +418,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                 <ShareButton
                   projectId={project.id}
                   projectTitle={project.title}
+                  clientName={clientName}
                   url={shareUrl}
                   linkId={link?.id ?? null}
                   message={link?.client_message ?? null}
@@ -414,6 +427,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                   closesAt={link?.expires_at ?? null}
                   passwordOn={Boolean(link?.password_set_at)}
                   closed={isClosed(link?.expires_at ?? null, new Date())}
+                  revokedAt={lastRevoked?.revoked_at ?? null}
                   filesReleased={delivery !== null}
                   versionEmails={versionEmails}
                   // What clients get before release (#427): asked on the first share, editable on the live link.

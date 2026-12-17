@@ -30,13 +30,22 @@ export async function openShare(page: Page) {
 }
 
 /**
- * Presses Create share link in an open Share dialog. On a first share (#427) it answers "Get paid before files go out?"
+ * Presses Create link in an open Share dialog. On a first share (#427) it answers "Get paid before files go out?"
  * with No first (Listen only, the default), as the button is disabled until it's answered.
  */
 export async function createLinkIn(panel: Locator) {
   const no = panel.getByRole("group", { name: "Get paid before files go out?" }).getByRole("button", { name: "No" });
   if ((await no.getAttribute("aria-pressed")) !== "true") await no.click();
-  await panel.getByRole("button", { name: "Create share link" }).click();
+  await panel.getByRole("button", { name: "Create link" }).click();
+}
+
+/** Revoke link… in an open Share dialog, then the app's own confirm (#619). Waits for the empty slot. */
+export async function revokeIn(page: Page, panel: Locator) {
+  await panel.getByRole("button", { name: "Revoke link…" }).click();
+  const confirm = page.getByRole("dialog", { name: "Revoke this link?" });
+  await confirm.getByRole("button", { name: "Revoke link" }).click();
+  await expect(confirm).toBeHidden();
+  await expect(panel.getByRole("button", { name: "Create link" })).toBeVisible();
 }
 
 /** Closes the Share dialog with Done. */
@@ -67,14 +76,13 @@ export async function createProjectLink(page: Page) {
   return { projectUrl, projectId: projectUrl.split("/").pop()!, sharePath };
 }
 
-/** Opens the project page and revokes its share link (accepting the confirm). */
+/** Opens the project page and revokes its share link (through the confirm), then closes the dialog. */
 export async function revokeProjectLink(page: Page, projectUrl: string) {
   await page.goto(projectUrl);
   const panel = await openShare(page);
-  page.once("dialog", (d) => d.accept());
-  await panel.getByRole("button", { name: "Revoke" }).click();
-  await expect(panel.getByRole("button", { name: "Create share link" })).toBeVisible();
-  await closeShare(page);
+  await revokeIn(page, panel);
+  await panel.getByRole("button", { name: "Cancel" }).click();
+  await expect(panel).toBeHidden();
   // The button no longer says a link is live, in its name or with the dot: the share icon is back (#542).
   await expect(page.getByRole("button", { name: "Share", exact: true })).toBeVisible();
   await expect(page.getByTestId("share-dot")).toHaveCount(0);

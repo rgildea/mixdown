@@ -29,15 +29,15 @@ test("the first share asks what clients get, and the live link changes it", asyn
   const track = await adminCreateTrack(DEV, `First share ${Date.now()}`);
   await page.goto(`/projects/${track.project_id}`);
   const panel = await openShare(page);
-  const section = panel.getByRole("region", { name: "Before you share" });
+  const section = panel.getByRole("region", { name: "What clients get before release" });
   const paid = section.getByRole("group", { name: "Get paid before files go out?" });
   const downloads = section.getByRole("switch", { name: "Allow downloads before release?" });
-  const create = panel.getByRole("button", { name: "Create share link" });
+  const create = panel.getByRole("button", { name: "Create link" });
 
   // Nothing picked: no link until the first question is answered.
   await expect(paid.getByRole("button", { pressed: true })).toHaveCount(0);
   await expect(create).toBeDisabled();
-  await expect(panel).toContainText("Answer the first question to create the link.");
+  await expect(panel.getByTestId("no-link")).toContainText("No link yet. Answer “Get paid” below");
 
   // Yes: the preview, and no downloads question. Never "preview copy" to the studio (RG, 2026-12-05).
   await paid.getByRole("button", { name: "Yes" }).click();

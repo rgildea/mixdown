@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
-import { clientPage, wav, openShare, closeShare, createLinkIn } from "./share";
+import { clientPage, wav, openShare, closeShare, createLinkIn, revokeIn } from "./share";
 import { newProject, TRACK_URL, trackIdOf } from "./projects";
 import { adminAddTrack, adminCreateTrack, decodeSession, publicAuth } from "./tamper";
 import { DEV } from "./users";
@@ -88,9 +88,7 @@ test("a client opens a project link, switches tracks and comments on track 2", a
   // Revoking the project's link cuts off every track.
   await page.goto(projectPath);
   await openShare(page);
-  page.once("dialog", (d) => d.accept());
-  await panel.getByRole("button", { name: "Revoke" }).click();
-  await expect(panel.getByRole("button", { name: "Create share link" })).toBeVisible();
+  await revokeIn(page, panel);
   for (const url of [oneUrl, twoUrl]) {
     const res = await client.goto(`/review/${projectId}?track=${idOf(url)}`);
     expect(res?.status()).toBe(404);

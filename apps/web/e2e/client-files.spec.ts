@@ -106,9 +106,9 @@ test("a client sees nothing before release, downloads a released file, and sees 
   await client.reload();
   await expect(files(client)).toContainText("withdrew the files on");
   await expect(files(client).getByRole("button")).toHaveCount(0);
-  // Withdrawn: the landing is the generic one again.
+  // Withdrawn: the landing is the returning client's welcome again (#619).
   await client.goto(sharePath);
-  await expect(client.getByRole("button", { name: "Listen" })).toBeVisible();
+  await expect(client.getByRole("heading", { name: /^Welcome back to / })).toBeVisible();
   await ctx.close();
 });
 

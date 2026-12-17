@@ -90,8 +90,10 @@ test("the owner names the studio, and clients see it on the link and the review 
     await expect(client).toHaveTitle(`${title} · Mixdown`);
     await client.goto(`/review/${track.project_id}/record`);
     await expect(client).toHaveTitle(`Approval record · ${title} · Mixdown`);
+    // Back on the link, a returning client is welcomed back (#619), with no studio line.
     await client.goto(sharePath);
-    await expect(client.getByRole("heading", { name: "Mixes have been shared with you" })).toBeVisible();
+    await expect(client.getByRole("heading", { name: /^Welcome back to / })).toBeVisible();
+    await expect(client.getByText(/^From /)).toHaveCount(0);
     await ctx.close();
   } finally {
     clearStudioName(DEV2); // other tests in this worker expect an unnamed studio

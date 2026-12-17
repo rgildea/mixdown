@@ -135,7 +135,8 @@ test("B asks after a review; the studio removes the address; the unsubscribe pag
   await page.goto(projectUrl);
   const list = (await openShare(page)).getByRole("region", { name: "Client emails" });
   await list.getByRole("button", { name: `Remove ${email}` }).click();
-  await expect(list).toContainText("No client has asked for emails yet.");
+  // The row shows only while someone has asked (#619): the last address gone, it goes too.
+  await expect(list).toHaveCount(0);
   expect(addressOf(projectId)).toBe("");
   await client.reload();
   await expect(optIn(client)).toContainText("Want an email when there's a new version or your files are ready? Email me");
@@ -151,9 +152,9 @@ test("B asks after a review; the studio removes the address; the unsubscribe pag
   await expect(client.getByText("You're unsubscribed. Your review link still works; you can ask for emails again on it.")).toBeVisible();
   expect(addressOf(projectId)).toBe("");
 
-  // Turn off on the card: opt in once more, then Turn off.
+  // Turn off on the card: opt in once more, then Turn off. Back on the link: welcome back, and Open (#619).
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("link", { name: "Open" }).click();
   await optIn(client).getByRole("button", { name: "Email me" }).click(); // opens the field (#465)
   await optIn(client).getByLabel("Email for new versions and files").fill(email);
   await optIn(client).getByRole("button", { name: "Email me" }).click();
