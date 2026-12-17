@@ -220,7 +220,7 @@ export const RecordReviewDialog = forwardRef<
             <label htmlFor={ids.name} className="text-sm font-medium">
               Client&apos;s name
             </label>
-            <Input id={ids.name} value={name} maxLength={NAME_MAX} required onChange={(e) => setName(e.target.value)} disabled={pending} />
+            <Input id={ids.name} value={name} maxLength={NAME_MAX} required onChange={(e) => setName(e.target.value)} busy={pending} />
             <span className="text-xs text-subtle">
               {clientName ? "Filled in from the project's client. " : ""}Shown as &ldquo;{clientLabel} · recorded by you&rdquo;.
             </span>

@@ -316,7 +316,7 @@ export function ManageVersionsDialog({
                       aria-describedby={`${helpId}-${id}`}
                       value={nameOf(v)}
                       maxLength={VERSION_NAME_MAX * 2}
-                      disabled={pending}
+                      busy={pending}
                       onChange={(e) => edit({ names: { ...names, [id]: e.target.value } })}
                       onKeyDown={(e) => {
                         if (e.key === "Enter") {

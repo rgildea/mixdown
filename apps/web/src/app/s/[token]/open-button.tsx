@@ -1,10 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import { isAuthApiError, isAuthSessionMissingError } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { Button, ErrorText, Input } from "@/components/ui";
+import { useRefocusOnError } from "@/components/use-refocus-on-error";
 import { redeemSharedVersion } from "./actions";
 
 /**
@@ -28,13 +29,8 @@ export function OpenButton({
   const [typed, setTyped] = useState("");
   const fieldId = useId();
   const errorId = useId();
-  const fieldRef = useRef<HTMLInputElement>(null);
-
-  // A refusal puts focus back in the field, once the error is its description (#690): the field stays focusable
-  // while the password is checked, so the person types the next try without hunting for it.
-  useEffect(() => {
-    if (error && !pending) fieldRef.current?.focus();
-  }, [error, pending]);
+  // A refusal puts focus back in the field, so the next try can be typed without hunting for it.
+  const fieldRef = useRefocusOnError(error, pending);
 
   // An empty field still goes to the server: it lets in a studio member, or a client who already typed the current
   // password in this browser, without one (Claude review of #642). Only its refusal asks for the password.

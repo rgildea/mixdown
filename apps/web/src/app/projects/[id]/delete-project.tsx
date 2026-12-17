@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button, ErrorText, Input } from "@/components/ui";
 import { DELETED_KEY, plural, titleConfirmed } from "@/lib/track-delete-rules";
 import { deleteProject } from "@/app/project-actions";
+import { useRefocusOnError } from "@/components/use-refocus-on-error";
 
 export type DeleteProjectHandle = { open: () => void };
 
@@ -29,7 +30,8 @@ export const DeleteProjectDialog = forwardRef<
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const ids = { title: useId(), field: useId() };
+  const ids = { title: useId(), field: useId(), error: useId() };
+  const fieldRef = useRefocusOnError(error, pending);
   const confirmed = titleConfirmed(typed, title);
   const tracks = trackTitles.length;
   const names = tracks > 2 ? `${trackTitles.slice(0, 2).join(", ")}, +${tracks - 2}` : trackTitles.join(", ");
@@ -98,16 +100,22 @@ export const DeleteProjectDialog = forwardRef<
             Type <span className="font-semibold">{title}</span> to confirm
           </label>
           <Input
+            ref={fieldRef}
             id={ids.field}
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
             autoComplete="off"
             spellCheck={false}
-            disabled={pending}
+            aria-describedby={error ? ids.error : undefined}
+            busy={pending}
             className="w-full"
           />
         </div>
-        {error && <ErrorText>{error}</ErrorText>}
+        {error && (
+          <div id={ids.error}>
+            <ErrorText>{error}</ErrorText>
+          </div>
+        )}
         <div className="flex justify-end gap-3 max-sm:flex-col-reverse">
           <Button onClick={() => !pending && dialogRef.current?.close()} disabled={pending} className="max-sm:w-full">
             Cancel

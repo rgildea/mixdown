@@ -6,6 +6,7 @@ import { answerPaid, downloadsQuestion, setDownloads, setPreview, type AccessAns
 import { CLIENT_MESSAGE_MAX, checkLinkPassword, closingMoment, dayValue, lastOpenMoment, PASSWORD_MAX } from "@/lib/link-rules";
 import { LocalDate } from "@/components/local-date";
 import { ShareIcon } from "@/components/share-icon";
+import { useRefocusOnError } from "@/components/use-refocus-on-error";
 import {
   createShareLink,
   removeVersionEmail,
@@ -570,11 +571,12 @@ function ClosingDate({
   closed: boolean;
   filesReleased: boolean;
 }) {
-  const ids = { label: useId(), field: useId(), hint: useId() };
+  const ids = { label: useId(), field: useId(), hint: useId(), error: useId() };
   const [editing, setEditing] = useState(false);
   const [day, setDay] = useState("");
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const fieldRef = useRefocusOnError(error, pending);
 
   function save(value: string | null) {
     start(async () => {
@@ -639,6 +641,7 @@ function ClosingDate({
         >
           <div className="flex flex-wrap items-center gap-3">
             <Input
+              ref={fieldRef}
               id={ids.field}
               type="date"
               required
@@ -646,8 +649,8 @@ function ClosingDate({
               min={dayValue(new Date())}
               onChange={(e) => setDay(e.target.value)}
               aria-labelledby={ids.label}
-              aria-describedby={ids.hint}
-              disabled={pending}
+              aria-describedby={error ? `${ids.error} ${ids.hint}` : ids.hint}
+              busy={pending}
               className="w-auto"
             />
             <Button type="submit" disabled={pending || !day}>
@@ -668,7 +671,11 @@ function ClosingDate({
           Released files close with the link.
         </p>
       )}
-      {error && <ErrorText>{error}</ErrorText>}
+      {error && (
+        <div id={ids.error}>
+          <ErrorText>{error}</ErrorText>
+        </div>
+      )}
     </div>
   );
 }
