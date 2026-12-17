@@ -97,11 +97,13 @@ export function glowRow(el: HTMLElement | null) {
  */
 export function useMoveItems(place: number, count: number, move: (by: -1 | 1) => void, disabled = false): MenuItem[] {
   const refocus = useRef<HTMLElement | null>(null);
-  // On every change of place, the move's and a refused save's roll-back alike, but only when focus was lost (it's on
-  // the page's body): focus the user has put elsewhere since, Undo say, stays there.
+  // When the row moves, and moves back if the save is refused, but only when focus was lost (it's on the page's body):
+  // focus the user has put elsewhere, Undo say, stays there. Once the move has settled (`disabled` is the save in
+  // flight) the row lets go, so a later change of place (another row's move or delete) never pulls focus here.
   useEffect(() => {
     if (document.activeElement === document.body) refocus.current?.focus();
-  }, [place]);
+    if (!disabled) refocus.current = null;
+  }, [place, disabled]);
   const by = (step: -1 | 1) => () => {
     // The menu has put focus back on its ⋯ button by now.
     refocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
