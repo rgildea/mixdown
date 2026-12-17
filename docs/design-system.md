@@ -320,7 +320,7 @@ Where a control goes is decided by how often it's used, not by when it was added
   with the delivery's status as a `Tag` linking to the Delivery page once files are released (`success` "Delivered", or
   `accent` "Waiting for payment", #696; a 32 px hit area around the tag), then `Client: …` with the `StudioOnly` mark (lock + "Studio only", `text-xs
   subtle`); on the right, in a row that wraps so ⋯ stays on screen at 320 px, **Share** (a `success` dot while a link
-  is live, named "Share, link on", #463; only once a track has a mix or a link is out, #534), "Release files" (until a
+  is live, named "Share, link on", #463; only once the project has a track or a link is out, #534), "Release files" (until a
   delivery is out), "Add track" (once the project has a track) and the project's ⋯
   `Menu` (`secondary` trigger, "Project actions", #462). One of them is amber, the project's next step (#696,
   `headerAction`): no tracks, the empty state's Choose files; tracks but no mix yet, none (each player slot has its

@@ -439,8 +439,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
               {/* Share (#463), Release files (#103), Add track; the rare actions are in the ⋯ menu (#462). One of them is amber,
                   the project's next step (#696). The row wraps so ⋯ stays on screen at 320 px (#683). */}
               <div className="flex flex-wrap gap-2">
-                {/* Share waits for a mix (#534, review finding S10), unless a link is out already. */}
-                {(playableCount > 0 || link !== null) && (
+                {/* An empty project has nothing to share (#534, review finding S10), unless a link is out already. */}
+                {(tracks.length > 0 || link !== null) && (
                 <ShareButton
                   projectId={project.id}
                   projectTitle={project.title}

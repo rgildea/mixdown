@@ -83,9 +83,9 @@ test("the engineer deletes a track from its ⋯ menu: it and its audio are gone,
   await expect(page.getByText(`Deleted ${title}.`, { exact: true })).toBeVisible();
   await expect(page.getByText("No tracks yet")).toBeVisible();
   // Shown once: not on a later in-app visit, nor after a reload.
-  await page.getByRole("link", { name: "Add track" }).click();
-  await expect(page).toHaveURL(/\/tracks\/new$/);
   await page.getByRole("link", { name: /^← / }).click();
+  await expect(page).toHaveURL(/\/projects$/);
+  await page.locator(`main a[href="${projectUrl}"]`).first().click();
   await expect(page).toHaveURL(new RegExp(`${projectUrl}$`));
   await expect(page.getByText("No tracks yet")).toBeVisible();
   await expect(page.getByText(`Deleted ${title}.`)).toHaveCount(0);

@@ -8,11 +8,11 @@ import { DEV } from "./users";
 // release-files.spec.ts (Delivered) and client-files.spec.ts (Waiting for payment, at 320 px).
 
 const share = (page: Page) => page.getByRole("button", { name: /^Share/ });
-const addTrack = (page: Page) => page.getByRole("link", { name: "Add track" });
+const addTrack = (page: Page) => page.getByRole("button", { name: "Add track", exact: true });
 const release = (page: Page) => page.getByRole("link", { name: "Release files" });
 const amber = /bg-primary/;
 
-test("amber follows the project: Add track, then Share, then none in review, then Release files", async ({ page }) => {
+test("amber follows the project: Choose files, then Share, then none in review, then Release files", async ({ page }) => {
   const stamp = Date.now();
   // Sign in first: adminAddVersion mints a magic link for DEV, and a sign-in email right after one is refused (1 s apart).
   await signIn(page, DEV);
@@ -21,11 +21,10 @@ test("amber follows the project: Add track, then Share, then none in review, the
   adminSql(`delete from public.tracks where id = '${single.id}'`);
   const path = `/projects/${projectId}`;
 
-  // No tracks: Add track.
+  // No tracks: the empty state's Choose files, and nothing in the header but ⋯ (#534, S10).
   await page.goto(path);
-  await expect(addTrack(page)).toHaveClass(amber);
-  await expect(share(page)).not.toHaveClass(amber);
-  await expect(release(page)).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "No tracks yet" }).getByRole("button", { name: "Choose files" })).toHaveClass(amber);
+  for (const control of [share(page), addTrack(page), release(page)]) await expect(control).toHaveCount(0);
 
   // A track but no link: Share; Add track steps down.
   const trackId = await adminAddTrack(DEV, projectId, `Opener ${stamp}`);

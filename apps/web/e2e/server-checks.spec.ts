@@ -98,7 +98,7 @@ test("a lost finishUpload response can be retried (idempotent)", async ({ page }
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page).toHaveURL(TRACK_URL);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Mix" })).toContainText("mix");
+  await expect(page.getByRole("region", { name: "Mix" }).getByTestId("playback-tag")).toBeVisible({ timeout: 30_000 }); // saved, not just uploading
 });
 
 // #21: a PUT that fails on the network or with a 5xx retries by itself, twice, for the same key (ADR 0003 step 3).
@@ -114,7 +114,7 @@ test("a dropped upload retries by itself, for the same key, with If-None-Match",
   });
   const title = await submitNewTrack(page);
   await expect(page).toHaveURL(TRACK_URL);
-  await expect(page.getByRole("region", { name: "Mix" })).toContainText("mix");
+  await expect(page.getByRole("region", { name: "Mix" }).getByTestId("playback-tag")).toBeVisible({ timeout: 30_000 }); // saved, not just uploading
   expect(puts).toEqual([
     { path: puts[0].path, ifNoneMatch: undefined },
     { path: puts[0].path, ifNoneMatch: "*" },
@@ -133,7 +133,7 @@ test("a PUT whose response was lost isn't sent again: the retry finds the stored
   });
   await submitNewTrack(page);
   await expect(page).toHaveURL(TRACK_URL);
-  await expect(page.getByRole("region", { name: "Mix" })).toContainText("mix");
+  await expect(page.getByRole("region", { name: "Mix" }).getByTestId("playback-tag")).toBeVisible({ timeout: 30_000 }); // saved, not just uploading
   expect(puts).toBe(1);
 });
 
@@ -152,7 +152,7 @@ test("after two failed retries the row offers Try again", async ({ page }) => {
   expect(failures).toBe(0);
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page).toHaveURL(TRACK_URL);
-  await expect(page.getByRole("region", { name: "Mix" })).toContainText("mix");
+  await expect(page.getByRole("region", { name: "Mix" }).getByTestId("playback-tag")).toBeVisible({ timeout: 30_000 }); // saved, not just uploading
   expect(await adminCountTracks(title)).toBe(1);
 });
 
@@ -198,7 +198,7 @@ test("re-signing the key of a saved version is refused", async ({ page }) => {
   });
   await submitNewTrack(page);
   await expect(page).toHaveURL(TRACK_URL);
-  await expect(page.getByRole("region", { name: "Mix" })).toContainText("mix");
+  await expect(page.getByRole("region", { name: "Mix" }).getByTestId("playback-tag")).toBeVisible({ timeout: 30_000 }); // saved, not just uploading
   expect(call).not.toBeNull();
   // The same key, now held by a saved version: no URL.
   expect(await replayAction(page.request, call!, args)).toEqual({ ok: false, error: "This upload is already saved.", retryable: false });
