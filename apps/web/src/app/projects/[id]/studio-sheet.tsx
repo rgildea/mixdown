@@ -380,7 +380,7 @@ function TrackRow({
                 <>
                     {/* "v2 · 3:57 · 2 versions · 1 open comment" (#621): the old VERSION and OPEN CMTS columns. A withdrawn
                         approval goes on its own line under it, so the version and count always show. */}
-                    <p className={cx("truncate text-xs", t.playable ? "text-subtle" : "text-subtle")}>
+                    <p className="truncate text-xs text-subtle">
                       {version && `${version} · `}
                       {t.sub}
                       {t.currentVersionId && open > 0 && (

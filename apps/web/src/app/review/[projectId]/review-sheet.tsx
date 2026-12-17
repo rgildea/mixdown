@@ -120,7 +120,7 @@ export function ReviewSheet({
                     {/* Two lines a row on a phone (review C9): the tag under the title. */}
                     {playable && <div className="mt-1.5 flex flex-wrap items-center gap-1.5 sm:hidden">{cell(t)}</div>}
                   </td>
-                  <td className={cx("px-4 py-2.5 align-top font-mono text-sm sm:align-middle", t.durationMs === null ? "text-subtle" : "text-subtle")}>
+                  <td className="px-4 py-2.5 align-top font-mono text-sm text-subtle sm:align-middle">
                     {t.durationMs === null ? "—" : formatDuration(t.durationMs)}
                   </td>
                   <td className="px-4 py-2.5 max-sm:hidden" data-testid="sheet-status">

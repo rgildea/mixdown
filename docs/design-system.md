@@ -60,7 +60,7 @@ check the theme.
 | `faint` | `#77716a` | `#8a8378` | Decoration only: icon buttons at rest, drag handles, disabled controls. Never text someone reads (#698) |
 | `line` | `#2b2925` | `#e3ded5` | Dividers, card borders, progress track |
 | `line-strong` | `#3d3a34` | `#cbc4b8` | Empty states, drop zone, secondary button ring |
-| `line-active` | `#6b655c` | `#8f887d` | Text field borders at rest (input, textarea, select: 3:1, #698), button hover, drop zone with a file picked |
+| `line-active` | `#736d63` | `#8f887d` | Text field borders at rest (input, textarea, select: 3:1, #698), button hover, drop zone with a file picked |
 | `primary` | `#e8a54b` | `#e39a3b` | The one primary action per view, progress fill |
 | `primary-hover` | `#f2b867` | `#d38a2a` | Primary button hover |
 | `on-primary` | `#1a1206` | `#1a1206` | Text on `primary`: near-black, never white |
@@ -98,7 +98,7 @@ The design system also defines tokens for features that don't exist yet (
   table headers, units and "guest" included, is `subtle` or stronger (#698).
 - State never rests on colour alone: errors have words, Approved (later) carries a check.
 - Contrast: body and meta text ≥ 4.5:1 on `background`, `surface` and `surface-sunken` in both themes;
-  `playhead`, `line-active`, `waveform-rest`, `marker-resolved` and `focus-ring` ≥ 3:1 on `surface` and `surface-sunken`.
+  `playhead`, `line-active`, `waveform-rest`, `marker-resolved` and `focus-ring` ≥ 3:1 on `surface`, `surface-raised` (dialogs) and `surface-sunken`.
   Check both themes when adding a token.
 
 ### Type

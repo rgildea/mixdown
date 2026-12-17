@@ -22,7 +22,7 @@
   /* Lines */
   --line: #2b2925; /* dividers, card borders, progress track */
   --line-strong: #3d3a34; /* empty states, drop zone, secondary button ring */
-  --line-active: #6b655c; /* text field borders at rest, picked file (3:1 on surface) */
+  --line-active: #736d63; /* text field borders at rest, picked file (3:1 on surface and surface-raised) */
 
   /* The one amber */
   --primary: #e8a54b; /* the one primary action per view, progress fill */
