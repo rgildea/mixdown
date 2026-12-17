@@ -114,7 +114,7 @@ export function ReleaseForm({
                     value={v.id}
                     onChange={(e) => setPicked((p) => ({ ...p, [t.id]: e.target.value }))}
                     disabled={pending}
-                    className="h-control max-w-full cursor-pointer truncate rounded-control border border-line-strong bg-surface px-3 font-mono text-sm text-foreground hover:border-line-active focus-visible:border-focus-ring focus-visible:outline-offset-0 max-sm:ml-10 max-sm:w-[calc(100%-2.5rem)] sm:max-w-[60%]"
+                    className="h-control max-w-full cursor-pointer truncate rounded-control border border-line-active bg-surface px-3 font-mono text-sm text-foreground hover:border-subtle focus-visible:border-focus-ring focus-visible:outline-offset-0 max-sm:ml-10 max-sm:w-[calc(100%-2.5rem)] sm:max-w-[60%]"
                   >
                     {t.versions.map((x) => (
                       <option key={x.id} value={x.id}>

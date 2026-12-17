@@ -144,7 +144,7 @@ function ReviewsBlock({ reviews }: { reviews: RecordReview[] }) {
                 {r.recorder ? (
                   <span className="ml-1">recorded by {r.recorder}</span>
                 ) : (
-                  <span className="ml-1 text-xs text-faint">guest</span>
+                  <span className="ml-1 text-xs text-subtle">guest</span>
                 )}
               </span>
               <span>{reviewDecided(r)}</span>
@@ -181,7 +181,7 @@ function TrackBlock({ track: t }: { track: RecordTrack }) {
         <p className="px-4 py-3 text-sm text-subtle">No reviews of this track yet.</p>
       ) : (
         <>
-          <div aria-hidden="true" className={cx(GRID, "hidden bg-surface-sunken px-4 py-2 font-mono text-xs text-faint")}>
+          <div aria-hidden="true" className={cx(GRID, "hidden bg-surface-sunken px-4 py-2 font-mono text-xs text-subtle")}>
             <span>WHEN</span>
             <span>VER</span>
             <span>WHAT</span>
@@ -236,7 +236,7 @@ function Entry({ r }: { r: RecordRow }) {
       </span>
       <span className="min-w-0 break-words text-sm">
         <span className={withdrawn ? undefined : "text-foreground"}>{r.display_name}</span>
-        {!r.recorder && <span className="ml-1 text-xs text-faint">guest</span>}
+        {!r.recorder && <span className="ml-1 text-xs text-subtle">guest</span>}
       </span>
       <span className="font-mono text-xs text-subtle max-sm:hidden sm:pt-0.5" title={r.file_sha256 ?? undefined}>
         {hash ?? "—"}

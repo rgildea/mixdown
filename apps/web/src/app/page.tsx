@@ -12,7 +12,7 @@ export default function Home() {
         Hello, universe! Mix review &amp; approval portal: share a mix, get comments pinned to the exact
         moment, approve the final version.
       </p>
-      <p className="text-sm text-faint">
+      <p className="text-sm text-subtle">
         Week 2: the core loop. Send a client a link; they listen and comment on the waveform; you see
         their comments.
       </p>

@@ -853,7 +853,7 @@ function MessageRow({
                 onChange={(e) => {
                   if (!pending) setText(e.target.value);
                 }}
-                className="min-h-16 rounded-control border border-line-strong bg-surface px-3 py-2.5 text-foreground placeholder:text-faint hover:border-line-active focus-visible:border-focus-ring focus-visible:outline-offset-0"
+                className="min-h-16 rounded-control border border-line-active bg-surface px-3 py-2.5 text-foreground placeholder:text-subtle hover:border-subtle focus-visible:border-focus-ring focus-visible:outline-offset-0"
               />
               <div className="flex items-start justify-between gap-3">
                 <p id={ids.hint} className="text-xs text-subtle">

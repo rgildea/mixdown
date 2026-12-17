@@ -17,12 +17,12 @@
   --foreground: #ece7de; /* body text, headings */
   --muted: #b5aea3; /* paragraphs under a heading, progress text */
   --subtle: #9a9388; /* meta lines, hints (4.5:1 on every surface) */
-  --faint: #77716a; /* non-essential text only (3:1+) */
+  --faint: #77716a; /* decoration only: icons, disabled controls (3:1+); never text someone reads */
 
   /* Lines */
   --line: #2b2925; /* dividers, card borders, progress track */
-  --line-strong: #3d3a34; /* input borders, empty states, drop zone, secondary button ring */
-  --line-active: #6b655c; /* picked file, input hover (3:1 on surface) */
+  --line-strong: #3d3a34; /* empty states, drop zone, secondary button ring */
+  --line-active: #736d63; /* text field borders at rest, picked file (3:1 on surface and surface-raised) */
 
   /* The one amber */
   --primary: #e8a54b; /* the one primary action per view, progress fill */
@@ -35,10 +35,10 @@
 
   /* Audio */
   --waveform-played: #ece7de; /* bars left of the playhead */
-  --waveform-rest: #4a463f; /* bars not yet played */
+  --waveform-rest: #736d63; /* bars not yet played (3:1 on the well and surface) */
   --playhead: #e8a54b; /* the playhead line (3:1 on the well) */
   --marker: #e8a54b; /* a comment's pin on the waveform rail */
-  --marker-resolved: #5f5a52; /* a resolved comment's pin (#115) */
+  --marker-resolved: #7d776e; /* a resolved comment's pin (#115; 3:1 on the well and surface) */
 
   /* Feedback */
   --danger: #f08473; /* inline errors, destructive links */
@@ -80,10 +80,10 @@
   --focus-ring: #b86e16;
 
   --waveform-played: #1a1815;
-  --waveform-rest: #b3ab9e;
+  --waveform-rest: #857e73;
   --playhead: #b86e16;
   --marker: #b86e16;
-  --marker-resolved: #a39b8e;
+  --marker-resolved: #7d766b;
 
   --danger: #b3261e;
   --danger-strong: #8c1d17;
@@ -123,10 +123,10 @@
     --focus-ring: #b86e16;
 
     --waveform-played: #1a1815;
-    --waveform-rest: #b3ab9e;
+    --waveform-rest: #857e73;
     --playhead: #b86e16;
     --marker: #b86e16;
-    --marker-resolved: #a39b8e;
+    --marker-resolved: #7d766b;
 
     --danger: #b3261e;
     --danger-strong: #8c1d17;

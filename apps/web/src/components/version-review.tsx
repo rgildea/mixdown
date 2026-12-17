@@ -832,7 +832,7 @@ export function VersionReview({
               )}
 
               {/* On a phone the field itself is 32 px tall (#105), so a tap anywhere in the box lands in it. */}
-              <div className="flex flex-col gap-1.5 rounded-control border border-line-strong bg-surface p-3 focus-within:border-focus-ring max-sm:py-2">
+              <div className="flex flex-col gap-1.5 rounded-control border border-line-active bg-surface p-3 focus-within:border-focus-ring max-sm:py-2">
                 {drafting && (
                   <div className="flex items-center gap-2" id={ids.hint}>
                     {draftAt !== null ? (
@@ -897,7 +897,7 @@ export function VersionReview({
                     }
                   }}
                   data-composer
-                  className="resize-y bg-transparent text-foreground placeholder:text-faint max-sm:min-h-8 max-sm:py-1"
+                  className="resize-y bg-transparent text-foreground placeholder:text-subtle max-sm:min-h-8 max-sm:py-1"
                 />
               </div>
 
@@ -1045,7 +1045,7 @@ function VersionStats({ version }: { version: Version }) {
           {groups.map((g) => (
             <tbody key={g.title} data-testid={`stats-group-${g.title.toLowerCase()}`}>
               <tr>
-                <th scope="rowgroup" colSpan={2} className="pt-2 pb-1 text-left font-mono text-[11px] font-normal tracking-[0.08em] text-faint uppercase">
+                <th scope="rowgroup" colSpan={2} className="pt-2 pb-1 text-left font-mono text-[11px] font-normal tracking-[0.08em] text-subtle uppercase">
                   {g.title}
                 </th>
               </tr>
@@ -1055,7 +1055,7 @@ function VersionStats({ version }: { version: Version }) {
                     <HelpLink href={statsHelpHref(r.key)} className="decoration-dotted">
                       {r.label}
                     </HelpLink>
-                    {r.measure && <span className="ml-1.5 font-mono text-xs text-faint">{r.measure}</span>}
+                    {r.measure && <span className="ml-1.5 font-mono text-xs text-subtle">{r.measure}</span>}
                   </th>
                   <td className="py-1.5 pl-3 text-right whitespace-nowrap">
                     {r.over && <span className={tagClasses("danger", "mr-2")}>Over 0</span>}

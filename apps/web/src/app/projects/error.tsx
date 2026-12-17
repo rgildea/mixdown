@@ -20,7 +20,7 @@ export default function ProjectsError({ error, retry }: { error: unknown; retry:
           Back to projects
         </ButtonLink>
       </div>
-      {digest && <p className="text-xs text-faint">Error ID: {digest}</p>}
+      {digest && <p className="text-xs text-subtle">Error ID: {digest}</p>}
     </main>
   );
 }

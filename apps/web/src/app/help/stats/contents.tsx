@@ -22,13 +22,13 @@ export function HelpContents({ groups }: { groups: ContentsGroup[] }) {
   const current = useSyncExternalStore(subscribe, readHash, () => "");
   return (
     <nav aria-labelledby="contents-h" className="flex flex-col gap-4 lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto">
-      <h2 id="contents-h" className="font-mono text-[11px] font-normal tracking-[0.08em] text-faint uppercase">
+      <h2 id="contents-h" className="font-mono text-[11px] font-normal tracking-[0.08em] text-subtle uppercase">
         Contents
       </h2>
       <div className="grid grid-cols-2 gap-x-6 gap-y-4 border-y border-line py-4 lg:grid-cols-1 lg:border-0 lg:py-0">
         {groups.map((g) => (
           <div key={g.id} className="flex flex-col gap-1">
-            <span className="font-mono text-[11px] tracking-[0.08em] text-faint uppercase">{g.title}</span>
+            <span className="font-mono text-[11px] tracking-[0.08em] text-subtle uppercase">{g.title}</span>
             <ul className="flex flex-col gap-1">
               {g.entries.map((e) => (
                 <li key={e.id}>
@@ -44,7 +44,7 @@ export function HelpContents({ groups }: { groups: ContentsGroup[] }) {
                     {e.measure && e.measure !== "average" && (
                       <>
                         {" "}
-                        <span className="ml-0.5 font-mono text-xs text-faint">{e.measure}</span>
+                        <span className="ml-0.5 font-mono text-xs text-subtle">{e.measure}</span>
                       </>
                     )}
                   </a>

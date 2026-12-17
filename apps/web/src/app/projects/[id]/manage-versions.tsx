@@ -330,7 +330,7 @@ export function ManageVersionsDialog({
                       }}
                       className="w-full text-sm"
                     />
-                    <span id={`${helpId}-${id}`} className="mt-1 block truncate font-mono text-xs text-faint">
+                    <span id={`${helpId}-${id}`} className="mt-1 block truncate font-mono text-xs text-subtle">
                       {nameErrors.has(id) ? (
                         <span className="font-sans text-danger">{nameErrors.get(id)}</span>
                       ) : (

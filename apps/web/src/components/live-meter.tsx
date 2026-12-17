@@ -250,7 +250,7 @@ function Readout({ label, part, unit }: { label: string; part: string; unit: str
 function Scale({ ticks }: { ticks: readonly number[] }) {
   const step = 100 / (ticks.length - 1);
   return (
-    <div className="relative h-3 font-mono text-xs leading-3 text-faint">
+    <div className="relative h-3 font-mono text-xs leading-3 text-subtle">
       {ticks.map((t, i) => (
         <span key={t} className="absolute translate-x-[-50%] first:translate-x-[-100%] last:translate-x-0" style={{ left: `${100 - i * step}%` }}>
           {t === 0 ? "0" : `−${-t}`}

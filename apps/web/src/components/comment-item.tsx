@@ -193,7 +193,7 @@ export function CommentItem({
             save();
           }}
         >
-          <div className="mt-0.5 flex flex-col rounded-control border border-line-strong bg-surface px-3 py-2.5 focus-within:border-focus-ring">
+          <div className="mt-0.5 flex flex-col rounded-control border border-line-active bg-surface px-3 py-2.5 focus-within:border-focus-ring">
             <textarea
               ref={textRef}
               aria-label="Comment text"

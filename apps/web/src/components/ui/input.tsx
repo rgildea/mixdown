@@ -24,8 +24,8 @@ export function Input({
       // A no-op, not undefined: React warns about a controlled input with no onChange.
       onChange={busy ? () => {} : onChange}
       className={cx(
-        "h-control rounded-control border border-line-strong px-3 placeholder:text-faint",
-        "hover:border-line-active focus-visible:border-focus-ring focus-visible:outline-offset-0",
+        "h-control rounded-control border border-line-active px-3 placeholder:text-subtle",
+        "hover:border-subtle focus-visible:border-focus-ring focus-visible:outline-offset-0",
         // Either/or, never both: cx() doesn't merge classes, so two utilities for one property would
         // be decided by Tailwind's CSS order, not by the order here.
         readOnly ? "bg-surface-sunken text-muted" : "bg-surface text-foreground",

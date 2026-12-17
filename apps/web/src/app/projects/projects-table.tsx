@@ -81,7 +81,7 @@ export function ProjectsTable({
   return (
     <div className="overflow-hidden rounded-card border border-line bg-surface">
       <table className="w-full border-collapse text-left" aria-label={label}>
-        <thead className="bg-surface-sunken font-mono text-xs text-faint">
+        <thead className="bg-surface-sunken font-mono text-xs text-subtle">
           <tr className="border-b border-line">
             <th scope="col" className="px-4 py-2 font-normal">PROJECT</th>
             <th scope="col" className="w-20 px-4 py-2 font-normal max-sm:hidden">TRACKS</th>

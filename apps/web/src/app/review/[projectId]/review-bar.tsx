@@ -279,8 +279,8 @@ export function ReviewBar() {
                   r.setNote(e.target.value);
                 }}
                 className={cx(
-                  "min-h-16 rounded-control border bg-surface px-3 py-2.5 text-foreground placeholder:text-faint hover:border-line-active focus-visible:border-focus-ring focus-visible:outline-offset-0",
-                  noteError ? "border-danger" : "border-line-strong",
+                  "min-h-16 rounded-control border bg-surface px-3 py-2.5 text-foreground placeholder:text-subtle hover:border-subtle focus-visible:border-focus-ring focus-visible:outline-offset-0",
+                  noteError ? "border-danger" : "border-line-active",
                 )}
               />
               {noteError && <ErrorText>{noteError}</ErrorText>}
