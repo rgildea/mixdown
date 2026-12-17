@@ -72,7 +72,9 @@ export function ProjectsTable({
           {projects.map((p) => (
             // A drop target on the Projects page (#329): files dropped on the row become new tracks in that project.
             <ProjectDropRow key={p.id} id={p.id} aria-label={p.title} className="border-t border-line first:border-t-0">
-              <td className="px-4 py-2.5">
+              {/* max-w-0: the cell takes the free width but no more, so a long title or artist ends in an ellipsis inside the
+                  card instead of widening the table past it and pushing TRACKS off a phone (#694). */}
+              <td className="max-w-0 px-4 py-2.5">
                 <div className="flex min-w-0 items-center gap-3">
                   <TrackMeter count={p.tracks} />
                   <div className="min-w-0">

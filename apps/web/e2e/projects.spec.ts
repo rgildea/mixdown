@@ -235,3 +235,25 @@ test("an engineer can't add a track to another workspace's project through the r
   }
   expect(await adminCountTracks(title)).toBe(0);
 });
+
+test("#694 a long title and artist end in an ellipsis inside the Projects card on a phone", async ({ page }) => {
+  const title = `The Machines Of God (25th Anniversary Deluxe Remaster) ${Date.now()}`;
+  await signIn(page, DEV);
+  await newProject(page, title, { artist: "An Artist With A Very Long Name And Several Featured Guests" });
+  // Wider than the card would let the table grow past it (auto layout): the text must cut with an ellipsis instead.
+  const cutInside = (el: Element) => {
+    const card = el.closest("table")!.parentElement!.getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    return { truncated: el.scrollWidth > el.clientWidth, inside: box.left >= card.left && box.right <= card.right };
+  };
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto("/projects");
+    const row = page.getByRole("table", { name: "Projects" }).getByRole("row", { name: title });
+    expect(await row.getByRole("link", { name: title }).evaluate(cutInside)).toEqual({ truncated: true, inside: true });
+    expect(await row.getByText(/^An Artist With/).evaluate(cutInside)).toEqual({ truncated: true, inside: true });
+    // TRACKS stays on a phone row, inside the card.
+    expect(await row.getByRole("cell").nth(1).evaluate(cutInside)).toMatchObject({ inside: true });
+    await expect(row.getByRole("cell").nth(1)).toBeVisible();
+  }
+});
