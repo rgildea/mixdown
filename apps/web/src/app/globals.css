@@ -228,7 +228,7 @@
   --text-xs--line-height: 16px;
 
   --container-wide: 1280px; /* app shell (max-w-wide, #471): two panes from xl, one column below */
-  --container-shell: 960px; /* reading column (max-w-shell): the approval record, which prints */
+  --container-shell: 960px; /* one-column pages (max-w-shell, #702): from the wordmark inside the 1280 shell */
   --spacing-control: 36px; /* h-control: buttons and inputs */
   --spacing-control-lg: 44px; /* h-control-lg: large buttons */
 }
