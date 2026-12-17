@@ -220,6 +220,9 @@ test("an album: select a track in the sheet to hear it and see its comments; upl
   await page.keyboard.press("ArrowDown");
   await expect(page.getByRole("menuitem", { name: "Rename…" })).toBeFocused(); // #464
   await page.keyboard.press("ArrowDown");
+  // The last track moves up only (#699).
+  await expect(page.getByRole("menuitem", { name: "Move up" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
   await expect(page.getByRole("menuitem", { name: "Delete track…" })).toBeFocused();
   await expect(highlighted).toHaveAccessibleName("Delete track…");
   await page.keyboard.press("Escape");
