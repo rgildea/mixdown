@@ -26,8 +26,13 @@ test("amber follows the project: Choose files, then Share, then none in review, 
   await expect(page.getByRole("region", { name: "No tracks yet" }).getByRole("button", { name: "Choose files" })).toHaveClass(amber);
   for (const control of [share(page), addTrack(page), release(page)]) await expect(control).toHaveCount(0);
 
-  // A track but no link: Share; Add track steps down.
+  // A track with no mix yet: Share and Add track show, neither amber (each player slot has its Upload mix, #534).
   const trackId = await adminAddTrack(DEV, projectId, `Opener ${stamp}`);
+  await page.reload();
+  await expect(share(page)).toBeVisible();
+  for (const control of [share(page), addTrack(page)]) await expect(control).not.toHaveClass(amber);
+
+  // A mix but no link: Share; Add track steps down.
   await adminAddVersion(DEV, trackId, 1);
   await page.reload();
   await expect(share(page)).toHaveClass(amber);

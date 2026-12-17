@@ -240,7 +240,7 @@ test("headerAction: amber follows the project's next step (#696)", () => {
   // No tracks: Add track, whatever else is true.
   expect(headerAction({ ...p, tracks: 0, mixes: 0, liveLink: false })).toBe("add-track");
   expect(headerAction({ ...p, tracks: 0, mixes: 0 })).toBe("add-track");
-  // Tracks but no mix yet (#534): none, since Share waits for a mix; live link or not.
+  // Tracks but no mix yet (#534): none (Share shows, with nothing to play yet); live link or not.
   expect(headerAction({ ...p, mixes: 0, liveLink: false })).toBeNull();
   expect(headerAction({ ...p, mixes: 0 })).toBeNull();
   // One mix is enough for Share.

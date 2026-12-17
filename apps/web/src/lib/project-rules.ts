@@ -54,7 +54,7 @@ export type HeaderAction = "add-track" | "share" | "release";
 
 /**
  * The project header's one amber button (#696): the project's next step. No tracks: add them ("add-track": the empty
- * state's Choose files, #534). Tracks but no mix yet: none, since Share waits for a mix (#534) and each track's player slot
+ * state's Choose files, #534). Tracks but no mix yet: none; Share shows but has nothing to play yet (#534), and each track's player slot
  * has its Upload mix. Mixes but no live link:
  * Share (released files too: clients collect them through the link). Every track approved and nothing released: Release
  * files. Otherwise none, so amber never marks a step that's done.
