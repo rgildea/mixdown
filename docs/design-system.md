@@ -162,7 +162,7 @@ replacing it.
 | `Input` | `<input>` props | `surface` with a `line-strong` border; `readOnly` sinks it (`surface-sunken`, `muted` text); `busy` (a controlled field, so its type needs `value`, whose value is being saved or checked) keeps its look and focus, ignores typing and sets `aria-busy`: use it, never `disabled` or `readOnly`, for that (#690); on a device with a touch screen (`any-pointer: coarse`) every editable field (input, textarea, select) is 16 px, or iOS zooms into it on focus (#324, `globals.css`) |
 | `Field` | `label`, `htmlFor`, `optional`, `hint`, `hintId`, `error` | Label + control + hint + inline error |
 | `ErrorText` | children | Inline error, `role="alert"` |
-| `Alert` | `tone`: `danger` or `success` | Boxed page-level message (`alert` or `status` role) |
+| `Alert` | `tone`: `danger` or `success`; `ref`, `tabIndex={-1}` | Boxed page-level message (`alert` or `status` role). When it replaces the control that had focus, set `tabIndex={-1}` and focus it on mount through `ref` (#691) |
 | `Tag` | `tone`: `neutral` (default), `success`, `danger`, `accent` | Small status label: In review, Approved, Changes requested (#93). `tagClasses(tone)` gives the look to another element (the what's-playing tag is a `Tooltip` button: Lossless and 24-bit preview in `foreground`, a codec in `subtle` on a `line` ring, #227). |
 | `Tooltip` | `title`, `text`, `className` (the trigger's, e.g. `tagClasses()`), children (the trigger's content) | A short explanation behind a small button (#227: the what's-playing tag). Menu look (`surface-raised`, `line-strong` ring, `shadow-popover`), under the trigger and right-aligned to it, over what's below (never moves it). Opens after a 300 ms hover, on keyboard focus, or on a tap; Esc, a tap elsewhere or blur closes it; the pointer can move onto it. The trigger is `aria-describedby` the tooltip. Never the browser's `title`. |
 | `Popover` | `label` (the panel's name), `trigger`, children, `triggerClassName`, `panelClassName`, `aria-label`, `align` | A panel of details behind a small button (#310: the loudness match readout). Menu look, `position: fixed` under the trigger and right-aligned to it (`align="start"`: left-aligned, #190's Stats) (above when there's no room), inside the page gutter, so it floats over the player and never changes its height. The trigger has `aria-expanded`; opening moves focus to the panel (`tabIndex={-1}`, so the keyboard can scroll it when capped, even in Safari); Esc (focus back to the trigger), a click outside or a second press closes it. A non-modal `dialog`; a scroll area inside it takes focus too (`tabIndex={0}`). Use `Tooltip` for one line of text, `Popover` for a table or more. |
@@ -307,7 +307,7 @@ Where a control goes is decided by how often it's used, not by when it was added
 ## Screens
 
 - **Landing** (`/`): `text-display` title, one `muted` line, a `lg` primary `ButtonLink`.
-- **Login**: `text-title`, `Field` + `Input`, a primary `Button`; `Alert` for the sent link.
+- **Login**: `text-title`, `Field` + `Input`, a primary `Button`; `Alert` for the sent link, which takes focus as it replaces the form.
 - **Projects** (`/projects`, the engineer's home since #199): `PageHeader` with a primary
   "New project", then one **track sheet** table with a row per project: a `TrackMeter` (one bar per track, up to 10),
   the title (link to the project page, singles too), artist, track count and last updated. Headers are mono caps
