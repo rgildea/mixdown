@@ -407,15 +407,16 @@ function RevokeLinkDialog({
  * A row's in-place editor: open or closed, and back to the row's action when it closes, so a keyboard user isn't
  * dropped at the top of the page (#687, #752) when the field they were in goes away.
  */
-function useRowEditor() {
+function useRowEditor(busy: boolean) {
   const [editing, setEditing] = useState(false);
   const back = useRef(false);
   const actionRef = useRef<HTMLButtonElement>(null);
+  // The action is disabled while the save that closed the editor finishes: focus it once it's enabled again.
   useEffect(() => {
-    if (editing || !back.current) return;
+    if (editing || busy || !back.current) return;
     back.current = false;
     actionRef.current?.focus();
-  }, [editing]);
+  }, [editing, busy]);
   return {
     editing,
     open: () => setEditing(true),
@@ -485,13 +486,13 @@ function PasswordRow({
   disabled: boolean;
 }) {
   const ids = { label: useId(), hint: useId(), error: useId() };
-  const row = useRowEditor();
   const [value, setValue] = useState("");
   const [hidden, setHidden] = useState(false);
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const fieldRef = useRefocusOnError(error, pending);
   const busy = pending || disabled;
+  const row = useRowEditor(busy);
 
   function submit(password: string) {
     start(async () => {
@@ -620,12 +621,12 @@ function ClosesRow({
   disabled: boolean;
 }) {
   const ids = { label: useId(), hint: useId(), error: useId() };
-  const row = useRowEditor();
   const [day, setDay] = useState("");
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const fieldRef = useRefocusOnError(error, pending);
   const busy = pending || disabled;
+  const row = useRowEditor(busy);
 
   function submit(at: string | null) {
     start(async () => {
@@ -739,12 +740,12 @@ function MessageRow({
   disabled: boolean;
 }) {
   const ids = { label: useId(), hint: useId(), error: useId() };
-  const row = useRowEditor();
   const [text, setText] = useState("");
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const busy = pending || disabled;
+  const row = useRowEditor(busy);
   useEffect(() => {
     if (error && !pending) fieldRef.current?.focus();
   }, [error, pending]);

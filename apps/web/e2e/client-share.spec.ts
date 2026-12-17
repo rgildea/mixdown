@@ -79,9 +79,10 @@ test("a client opens the link, clicks Listen and the mix plays, with no account"
   expect(clientId).not.toBeNull();
   expect(await adminProjectGrants(projectId)).toEqual([{ userId: clientId, anonymous: true }]); // one anonymous client
 
-  // Coming back: one more click, same anonymous user (the session is reused, not recreated).
+  // Coming back: "Welcome back" and Open (#619), same anonymous user (the session is reused, not recreated).
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await expect(client.getByRole("heading", { name: /^Welcome back to / })).toBeVisible();
+  await client.getByRole("link", { name: "Open" }).click();
   await expect(client).toHaveURL(/\/review\//);
   expect(await sessionUserId(ctx)).toBe(clientId);
   expect(await adminProjectGrants(projectId)).toEqual([{ userId: clientId, anonymous: true }]);

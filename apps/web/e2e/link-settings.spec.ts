@@ -240,7 +240,8 @@ test("the link's settings can be set before it exists and go with Create link (#
   await expect(again.getByTestId("link-closes-value")).toContainText("End of");
   await expect(again.getByRole("button", { name: "Revoke link…" })).toBeVisible();
 
-  // The client is asked for the password, then reads the message with comments off.
+  // The client is asked for the password, then reads the message. (The track has no mix, so no composer to check
+  // comments off on: the dialog showed it saved off above.)
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
   await expect(client.getByText("They added a password.")).toBeVisible();
@@ -248,7 +249,6 @@ test("the link's settings can be set before it exists and go with Create link (#
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(/\/review\//);
   await expect(client.getByRole("region", { name: "Message from the studio" })).toContainText("Draft note for the first visit");
-  await expect(client.getByTestId("comments-off")).toBeVisible();
 
   // Back on the link: welcome back, and Open goes straight in (#619, ADR 0028 point 11).
   await client.goto(sharePath);
