@@ -3,7 +3,7 @@ import { ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
 import { signIn } from "./mailpit";
 import { wav } from "./share";
 import { newProject, projectMenu, TRACK_URL } from "./projects";
-import { adminCountTracks, adminCreateTrack, adminProjectTracks, captureAction, decodeSession, expectFailedSaveRefocuses, expectOriginRefused, publicAuth, replayAction } from "./tamper";
+import { adminAddTrack, adminAddVersion, adminCountTracks, adminCreateTrack, adminProjectTracks, adminSql, captureAction, decodeSession, expectFailedSaveRefocuses, expectOriginRefused, publicAuth, replayAction } from "./tamper";
 import { DEV, DEV2 } from "./users";
 
 // Projects (ADR 0017, #199): Projects replaces the track list, and every track is a track of a project.
@@ -252,8 +252,44 @@ test("#694 a long title and artist end in an ellipsis inside the Projects card o
     const row = page.getByRole("table", { name: "Projects" }).getByRole("row", { name: title });
     expect(await row.getByRole("link", { name: title }).evaluate(cutInside)).toEqual({ truncated: true, inside: true });
     expect(await row.getByText(/^An Artist With/).evaluate(cutInside)).toEqual({ truncated: true, inside: true });
-    // TRACKS stays on a phone row, inside the card.
-    expect(await row.getByRole("cell").nth(1).evaluate(cutInside)).toMatchObject({ inside: true });
-    await expect(row.getByRole("cell").nth(1)).toBeVisible();
+    // The track count stays on a phone row (on the line under the title since #697), inside the card.
+    expect(await row.getByText("Empty", { exact: true }).evaluate(cutInside)).toMatchObject({ inside: true });
+  }
+});
+
+test("#697 a row says its status, open comments and how long ago it changed; on a phone, all under the title", async ({ page }) => {
+  const title = `Long Night In The Control Room (Extended Version) ${Date.now()}`;
+  const artist = "An Artist With A Very Long Name And Several Featured Guests";
+  await signIn(page, DEV);
+  const projectId = (await newProject(page, title, { artist })).split("/")[2];
+  await adminAddVersion(DEV, await adminAddTrack(DEV, projectId, "Opener"), 1);
+  adminSql(
+    `insert into public.comments (track_id, version_id, at_ms, body, author_user_id, author_name)
+     select id, current_version_id, n * 1000, 'Note ' || n, created_by, 'R.G.' from public.tracks, generate_series(1, 2) n
+     where project_id = '${projectId}'`,
+  );
+  const row = page.getByRole("table", { name: "Projects" }).getByRole("row", { name: title });
+
+  await page.goto("/projects");
+  await expect(row.getByTestId("project-meta")).toHaveText(new RegExp(`^${artist}\\s*·\\s*2 open comments$`), { useInnerText: true });
+  await expect(row.getByRole("cell").nth(2)).toHaveText("In review");
+  await expect(row.getByRole("cell").nth(3)).toHaveText(/^(Just now|\d+ min ago)$/);
+  // Desktop: only the title and artist give way; TRACKS, STATUS and UPDATED show whole.
+  const whole = (el: Element) => el.scrollWidth <= el.clientWidth;
+  for (const i of [1, 2, 3]) expect(await row.getByRole("cell").nth(i).evaluate(whole)).toBe(true);
+
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto("/projects");
+    const card = await page.getByRole("table", { name: "Projects" }).locator("..").boundingBox();
+    // Title, then artist (cut short), track count, open comments and the status tag, each inside the card.
+    for (const part of [row.getByRole("link", { name: title }), row.getByText("1 track", { exact: true }), row.getByText("2 open comments"), row.getByText("In review").locator("visible=true")]) {
+      await expect(part).toBeVisible();
+      const box = (await part.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(card!.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(card!.x + card!.width);
+    }
+    await expect(row.getByText(artist)).toBeVisible();
+    await expect(row.getByRole("cell").nth(2)).toBeHidden();
   }
 });

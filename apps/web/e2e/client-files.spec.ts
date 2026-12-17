@@ -142,6 +142,13 @@ test("on an album, each track downloads from its row in the track list, once (#6
 test("tamper: the route refuses a file until the studio marks it paid, and to another studio (#359, #94)", async ({ page, browser }) => {
   const { sharePath, projectUrl, projectId } = await engineerShares(page, `Files paid ${Date.now()}`);
   await release(page, projectUrl, /Require payment/);
+  // The Projects list says how far the project has gone (#697): waiting for payment, then (below) released.
+  const listed = page
+    .getByRole("table", { name: "Projects" })
+    .getByRole("row")
+    .filter({ has: page.locator(`a[href="/projects/${projectId}"]`) });
+  await page.goto("/projects");
+  await expect(listed.getByRole("cell").nth(2)).toHaveText("Waiting for payment");
   const { ctx, client } = await clientOpens(browser, sharePath);
   // The page lists the files with a lock and no Download, and the words wait on payment, not on a release (#583)…
   await expect(files(client).getByRole("heading", { name: "Your files are ready once paid" })).toBeVisible();
@@ -178,6 +185,9 @@ test("tamper: the route refuses a file until the studio marks it paid, and to an
   await page.getByRole("link", { name: "Waiting for payment, open the delivery" }).click();
   await page.getByTestId("delivery-payment").getByRole("button", { name: "Mark as paid" }).click();
   await expect(page.getByTestId("delivery-payment")).toContainText("Marked paid");
+  await page.goto("/projects");
+  await expect(listed.getByRole("cell").nth(2)).toHaveText("Released");
+  await page.goBack();
   await client.reload();
   await expect(files(client)).not.toContainText("once paid");
   await expect(files(client).getByRole("button", { name: `Download ${CLIENT_MIX.name}` })).toBeVisible();

@@ -96,46 +96,47 @@ export function ProjectsTable({
           </tr>
         </thead>
         <tbody>
-          {projects.map((p) => {
-            // While the project uploads, its progress in place of the status (#365).
-            const status = (
-              <RowUploadStatus id={p.id} title={p.title}>
-                <ProjectStatusTag status={p.status} />
-              </RowUploadStatus>
-            );
-            return (
-              // A drop target on the Projects page (#329): files dropped on the row become new tracks in that project.
-              <ProjectDropRow key={p.id} id={p.id} aria-label={p.title} className="border-t border-line first:border-t-0">
-                {/* max-w-0: the cell takes the free width but no more, so a long title or artist ends in an ellipsis inside
-                    the card instead of widening the table past it (#694). */}
-                <td className="max-w-0 px-4 py-2.5">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <TrackMeter count={p.tracks} />
-                    <div className="min-w-0 flex-1">
-                      <Link
-                        href={`/projects/${p.id}`}
-                        className="block truncate font-medium underline decoration-line-strong underline-offset-4 hover:decoration-line-active"
-                      >
-                        {p.title}
-                      </Link>
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <Meta row={p} />
-                        <div className="sm:hidden">{status}</div>
+          {projects.map((p) => (
+            // A drop target on the Projects page (#329): files dropped on the row become new tracks in that project.
+            <ProjectDropRow key={p.id} id={p.id} aria-label={p.title} className="border-t border-line first:border-t-0">
+              {/* max-w-0: the cell takes the free width but no more, so a long title or artist ends in an ellipsis inside
+                  the card instead of widening the table past it (#694). */}
+              <td className="max-w-0 px-4 py-2.5">
+                <div className="flex min-w-0 items-center gap-3">
+                  <TrackMeter count={p.tracks} />
+                  <div className="min-w-0 flex-1">
+                    <Link
+                      href={`/projects/${p.id}`}
+                      className="block truncate font-medium underline decoration-line-strong underline-offset-4 hover:decoration-line-active"
+                    >
+                      {p.title}
+                    </Link>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <Meta row={p} />
+                      {/* The tag again for a phone, where STATUS is hidden: CSS shows one copy at a time. Upload
+                          progress stays in STATUS only, as before #697 (its test ids must be unique per row). */}
+                      <div className="sm:hidden">
+                        <ProjectStatusTag status={p.status} />
                       </div>
                     </div>
                   </div>
-                </td>
-                <td className="px-4 py-2.5 font-mono text-sm text-subtle max-sm:hidden">{p.tracks || "—"}</td>
-                <td className="px-4 py-2.5 max-sm:hidden">{status}</td>
-                <td className="px-4 py-2.5 text-sm whitespace-nowrap text-subtle max-sm:hidden">
-                  <ProjectUpdatedCell id={p.id}>
-                    <RelativeDate iso={p.updated} />
-                  </ProjectUpdatedCell>
-                </td>
-                {action && <td className="px-4 py-2.5 text-right whitespace-nowrap max-sm:pl-0 max-sm:pr-3">{action(p)}</td>}
-              </ProjectDropRow>
-            );
-          })}
+                </div>
+              </td>
+              <td className="px-4 py-2.5 font-mono text-sm text-subtle max-sm:hidden">{p.tracks || "—"}</td>
+              <td className="px-4 py-2.5 max-sm:hidden">
+                {/* While the project uploads, its progress in place of the status (#365). */}
+                <RowUploadStatus id={p.id} title={p.title}>
+                  <ProjectStatusTag status={p.status} />
+                </RowUploadStatus>
+              </td>
+              <td className="px-4 py-2.5 text-sm whitespace-nowrap text-subtle max-sm:hidden">
+                <ProjectUpdatedCell id={p.id}>
+                  <RelativeDate iso={p.updated} />
+                </ProjectUpdatedCell>
+              </td>
+              {action && <td className="px-4 py-2.5 text-right whitespace-nowrap max-sm:pl-0 max-sm:pr-3">{action(p)}</td>}
+            </ProjectDropRow>
+          ))}
         </tbody>
       </table>
     </div>
@@ -149,11 +150,11 @@ export function ProjectsTable({
 function Meta({ row }: { row: ProjectRow }) {
   const dot = <span aria-hidden="true">·</span>;
   return (
-    <p className={cx("flex min-w-0 max-w-full items-baseline gap-1 text-xs text-subtle", !row.artist && !row.open && "sm:hidden")}>
+    <p data-testid="project-meta" className={cx("flex min-w-0 max-w-full items-baseline gap-1 text-xs text-subtle", !row.artist && !row.open && "sm:hidden")}>
       {row.artist && <span className="min-w-0 truncate">{row.artist}</span>}
       <span className="flex shrink-0 gap-1 sm:hidden">
         {row.artist && dot}
-        {trackCount(row.tracks)}
+        <span>{trackCount(row.tracks)}</span>
       </span>
       {row.open > 0 && (
         <span className="flex shrink-0 gap-1">
