@@ -1,6 +1,7 @@
 // Projects (ADR 0017, #199): the rules shared by the forms, the Server Actions and the project Route Handler.
 
 import { isUuid } from "./comment-rules";
+import type { ProjectStatus } from "./review-rules";
 
 export const TEXT_MAX = 200;
 
@@ -52,6 +53,32 @@ export function trackCount(n: number): string {
 /** The newest activity in a project: its own creation or its latest track's. */
 export function lastUpdated(project: { created_at: string }, tracks: readonly { created_at: string }[]): string {
   return tracks.reduce((latest, t) => (t.created_at > latest ? t.created_at : latest), project.created_at);
+}
+
+/**
+ * UPDATED on the Projects list (#697): "Just now", "5 min ago", "2 h ago", "3 d ago" for the last week, then null so
+ * the caller shows the date. A time ahead of `now` (another device's clock) reads "Just now".
+ */
+export function relativeAge(iso: string, now: number): string | null {
+  const minutes = Math.floor((now - Date.parse(iso)) / 60_000);
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  const days = Math.floor(hours / 24);
+  return days < 7 ? `${days} d ago` : null;
+}
+
+/** A project's status on the Projects list (#697): its review status, or how far its delivery has gone. */
+export type ListStatus = ProjectStatus | { kind: "payment" } | { kind: "released" };
+
+/**
+ * The furthest state a project has reached (#697): an active delivery wins over the review status, Waiting for
+ * payment until the studio marks it paid, then Released, even with a newer mix in review.
+ */
+export function listStatus(review: ProjectStatus, delivery: { payment: string; paid_at: string | null } | null): ListStatus {
+  if (!delivery) return review;
+  return delivery.payment === "required" && delivery.paid_at === null ? { kind: "payment" } : { kind: "released" };
 }
 
 /** What deleteProject answers. Its audio is deleted by the audio worker from the ledger rows the delete wrote (ADR 0027). */

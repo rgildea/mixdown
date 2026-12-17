@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Tag, cx } from "@/components/ui";
 import { LocalDate } from "@/components/local-date";
-import { nameList, type ProjectStatus, type TrackStatus, type Withdrawn } from "@/lib/review-rules";
+import { nameList, type TrackStatus, type Withdrawn } from "@/lib/review-rules";
+import type { ListStatus } from "@/lib/project-rules";
 import { deliveredLabel, type DeliveredItem } from "@/lib/delivery-rules";
 
 /** A track's review status (ADR 0020, #93): a tag plus who. The client's sheet after submitting, and the studio's pages. */
@@ -59,9 +60,14 @@ export function DeliveredStatus({ item, status }: { item: DeliveredItem; status:
   );
 }
 
-/** A project's review status on the projects list (#93): Approved, Changes requested, "n of m approved", In review. */
-export function ProjectStatusTag({ status }: { status: ProjectStatus }) {
+/**
+ * A project's status on the projects list (#93, #697): Released, Waiting for payment, Approved, Changes requested,
+ * "n of m approved", In review.
+ */
+export function ProjectStatusTag({ status }: { status: ListStatus }) {
   if (status.kind === "none") return null;
+  if (status.kind === "released") return <Tag tone="success">Released</Tag>;
+  if (status.kind === "payment") return <Tag tone="accent">Waiting for payment</Tag>;
   if (status.kind === "approved") return <Tag tone="success">Approved</Tag>;
   if (status.kind === "changes") return <Tag tone="danger">Changes requested</Tag>;
   if (status.kind === "partial") return <span className="text-sm text-subtle">{status.approved} of {status.total} approved</span>;

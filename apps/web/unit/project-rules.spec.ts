@@ -1,6 +1,6 @@
 // Project rules (ADR 0017, #199).
 import { expect, test } from "@playwright/test";
-import { REORDER_STALE, clientLinkPhrase, lastUpdated, moveItem, neighbourTracks, pageTitle, parseArchive, parseProjectDetails, parseTrackOrder, reorderTracksOutcome, parseTitle, pickStudioTrack, pickTrack, sortTracks, trackHref, trackCount, trackNumber } from "../src/lib/project-rules";
+import { REORDER_STALE, clientLinkPhrase, lastUpdated, listStatus, moveItem, neighbourTracks, pageTitle, parseArchive, parseProjectDetails, parseTrackOrder, reorderTracksOutcome, parseTitle, pickStudioTrack, pickTrack, relativeAge, sortTracks, trackHref, trackCount, trackNumber } from "../src/lib/project-rules";
 
 test("parseTitle: 1–200 characters once trimmed", () => {
   expect(parseTitle("  Night drive ")).toEqual({ ok: true, value: "Night drive" });
@@ -78,6 +78,30 @@ test("lastUpdated: the newest of the project and its tracks", () => {
   expect(lastUpdated(p, [])).toBe(p.created_at);
   expect(lastUpdated(p, [{ created_at: "2026-11-19T10:00:00Z" }])).toBe(p.created_at);
   expect(lastUpdated(p, [{ created_at: "2026-11-21T10:00:00Z" }, { created_at: "2026-11-22T10:00:00Z" }])).toBe("2026-11-22T10:00:00Z");
+});
+
+test("relativeAge: minutes, hours and days for the last week, then null for the date", () => {
+  const now = Date.parse("2026-12-17T12:00:00Z");
+  const ago = (ms: number) => relativeAge(new Date(now - ms).toISOString(), now);
+  expect(ago(0)).toBe("Just now");
+  expect(ago(59_999)).toBe("Just now");
+  expect(ago(-5 * 60_000)).toBe("Just now");
+  expect(ago(60_000)).toBe("1 min ago");
+  expect(ago(59 * 60_000)).toBe("59 min ago");
+  expect(ago(60 * 60_000)).toBe("1 h ago");
+  expect(ago(23 * 3_600_000 + 59 * 60_000)).toBe("23 h ago");
+  expect(ago(24 * 3_600_000)).toBe("1 d ago");
+  expect(ago(7 * 86_400_000 - 1)).toBe("6 d ago");
+  expect(ago(7 * 86_400_000)).toBeNull();
+});
+
+test("listStatus: an active delivery wins over the review status", () => {
+  const changes = { kind: "changes" } as const;
+  expect(listStatus(changes, null)).toEqual(changes);
+  expect(listStatus({ kind: "none" }, null)).toEqual({ kind: "none" });
+  expect(listStatus(changes, { payment: "free", paid_at: null })).toEqual({ kind: "released" });
+  expect(listStatus(changes, { payment: "required", paid_at: null })).toEqual({ kind: "payment" });
+  expect(listStatus({ kind: "approved" }, { payment: "required", paid_at: "2026-12-17T12:00:00Z" })).toEqual({ kind: "released" });
 });
 
 test("deleteProjectOutcome: database error, no row, deleted", async () => {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { relativeAge } from "@/lib/project-rules";
 
 /** A timestamp as a date in the viewer's own time zone ("Nov 22, 2026"). Client-only text, e.g. an aria-label. */
 export function localDate(iso: string): string {
@@ -52,6 +53,15 @@ export function LocalDate({ iso, format = "date" }: { iso: string; format?: "dat
             : localDate(iso),
     () => null,
   );
+  return <time dateTime={iso}>{text}</time>;
+}
+
+/**
+ * "2 h ago" for the last week, then the date (UPDATED on the Projects list, #697). In the browser only, like LocalDate:
+ * the age is counted from the viewer's clock when the page renders, and the date is in their time zone.
+ */
+export function RelativeDate({ iso }: { iso: string }) {
+  const text = useSyncExternalStore(noSubscribe, () => relativeAge(iso, Date.now()) ?? localDate(iso), () => null);
   return <time dateTime={iso}>{text}</time>;
 }
 
