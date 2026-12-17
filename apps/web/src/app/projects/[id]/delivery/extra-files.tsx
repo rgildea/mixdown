@@ -100,7 +100,9 @@ export function ExtraFiles({
       </div>
       <div
         className={cx(
+          // The file input is visually hidden, so its focus ring would be invisible: the zone draws it instead (#689).
           "flex flex-col items-center gap-1 rounded-card border border-dashed px-4 py-4 text-center",
+          "has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus-ring",
           highlight ? "border-primary bg-accent-surface" : "border-line-strong bg-surface-sunken",
         )}
       >

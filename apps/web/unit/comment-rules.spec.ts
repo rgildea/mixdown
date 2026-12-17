@@ -9,6 +9,7 @@ import {
   clampToDuration,
   formatCommentTime,
   MIN_RANGE_MS,
+  postedNotice,
   postedTimes,
   rangeFromDrag,
   checkCommentChange,
@@ -116,6 +117,12 @@ test("formatCommentTime: 0:42–0:58 for a range, 0:42 for a point", () => {
   expect(formatCommentTime(42_000, 58_000)).toBe("0:42–0:58");
   expect(formatCommentTime(42_000, null)).toBe("0:42");
   expect(formatCommentTime(3_599_000, 3_661_000)).toBe("59:59–1:01:01");
+});
+
+test("postedNotice names where the comment went: a point, a range, or the whole mix (#688)", () => {
+  expect(postedNotice(12_000, null)).toBe("Comment posted at 0:12");
+  expect(postedNotice(12_000, 20_000)).toBe("Comment posted at 0:12 to 0:20");
+  expect(postedNotice(null, null)).toBe("Comment posted on the whole mix");
 });
 
 test("track and version ids must be UUIDs", () => {

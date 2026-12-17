@@ -29,7 +29,16 @@ test("extra files upload on the release page, go out with the tracks, and downlo
   const { sharePath, projectUrl, projectId } = await engineerShares(page, `Extras ${Date.now()}`);
   await page.goto(`${projectUrl}/delivery`);
   await expect(extras(page)).toContainText("0 GB of 20 GB");
-  await extras(page).getByLabel("choose files").setInputFiles([PDF, ART]);
+  // The picker is visually hidden, so tabbing to it rings its drop zone instead (#689).
+  const picker = extras(page).getByLabel("choose files");
+  const zone = picker.locator("..");
+  await expect(zone).toHaveCSS("outline-style", "none");
+  await picker.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(picker).toBeFocused();
+  await expect(zone).toHaveCSS("outline-style", "solid");
+  await picker.setInputFiles([PDF, ART]);
   const rows = extras(page).getByTestId("extra-file");
   await expect(rows.filter({ hasText: PDF.name })).toContainText(`sha ${sha(PDF.buffer).slice(0, 4)}`, { timeout: 30_000 });
   await expect(rows.filter({ hasText: ART.name })).toContainText("9 KB");
