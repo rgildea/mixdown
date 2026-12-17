@@ -133,6 +133,38 @@ test("the engineer drags a track to a new place, undoes it, and moves one with t
   await ctx.close();
 });
 
+test("Move up and Move down in a track's ⋯ menu move it one place, by click only (#699)", async ({ page }) => {
+  const { projectId } = await threeTracks(page);
+  const menu = (track: string) => sheet(page).getByRole("button", { name: `Actions for ${track}` });
+  const items = () => page.getByRole("menuitem", { name: /^Move (up|down)$/ });
+
+  // The last track has no Move down, the first no Move up.
+  await menu("Closer").click();
+  await expect(items()).toHaveText(["Move up"]);
+  await page.getByRole("menuitem", { name: "Move up" }).click();
+  await expect.poll(() => order(page)).toEqual(["Opener", "Closer", "Middle"]);
+  // Said and shown as a drop is: the notice (with Undo) and the same words for a screen reader.
+  await expect(page.getByRole("status").filter({ hasText: "Your client sees the new order." })).toHaveText(
+    /Moved Closer to 02\. Your client sees the new order\./,
+  );
+  await expect(page.getByText("Moved Closer to 02.", { exact: true })).toBeAttached();
+  await expect.poll(() => dbOrder(projectId)).toEqual(["Opener", "Closer", "Middle"]);
+  // Focus stays on the moved track's ⋯, though its row moved.
+  await expect(menu("Closer")).toBeFocused();
+
+  await menu("Opener").click();
+  await expect(items()).toHaveText(["Move down"]);
+  await page.getByRole("menuitem", { name: "Move down" }).click();
+  await expect.poll(() => order(page)).toEqual(["Closer", "Opener", "Middle"]);
+  await expect(page.getByText("Moved Opener to 02.", { exact: true })).toBeAttached();
+  await expect.poll(() => dbOrder(projectId)).toEqual(["Closer", "Opener", "Middle"]);
+  await expect(menu("Opener")).toBeFocused();
+
+  // A middle track has both.
+  await menu("Opener").click();
+  await expect(items()).toHaveText(["Move up", "Move down"]);
+});
+
 test("reordering tracks refreshes the page, and the same <audio> keeps playing (#288, ADR 0022)", async ({ page }) => {
   const { projectId } = await threeTracks(page);
   // Tag the page and the audio element: a reload or a re-mounted player would lose the tags.

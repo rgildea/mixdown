@@ -16,6 +16,7 @@ import {
   reorderDropAnimation,
   reorderModifiers,
   slotClass,
+  useMoveItems,
   useReorderSensors,
 } from "@/components/sortable";
 import { ChangeRequests } from "@/components/change-requests";
@@ -79,7 +80,8 @@ const phoneCollapsed = "max-sm:invisible max-sm:w-0 max-sm:overflow-hidden max-s
  * Reorder (#261; lift and placeholder, approved prototype): every row has a drag handle (see `sortable.tsx`). A drop
  * saves the whole list at once (`reorderTracks`, a Server Action that refreshes the page, ADR 0022); the dropped order
  * shows meanwhile (`useOptimistic`) and the player keeps playing. The numbers follow, the moved row glows, and a short
- * notice offers Undo. The database decides
+ * notice offers Undo. Each row's ⋯ menu also has Move up and Move down (#699), for a pointer that can't drag: the same
+ * save, notice and announcement. The database decides
  * who may and refuses a stale list. Each track is its own `<tbody>` (its row and its change requests move together).
  */
 export function StudioSheet({
@@ -137,11 +139,14 @@ export function StudioSheet({
 
   function onDragEnd({ active, over }: DragEndEvent) {
     setActiveId(null);
-    if (!over || active.id === over.id || busy) return;
-    const id = String(active.id);
+    if (!over || active.id === over.id) return;
+    move(String(active.id), ids.indexOf(String(over.id)));
+  }
+
+  /** Moves track `id` to place `to` and saves: a drop, or Move up / Move down in its ⋯ menu (#699). */
+  function move(id: string, to: number) {
     const from = ids.indexOf(id);
-    const to = ids.indexOf(String(over.id));
-    if (from < 0 || to < 0) return;
+    if (busy || from < 0 || to < 0 || to >= ids.length) return;
     const previous = ids;
     const title = titleOf(id);
     setMoved(null);
@@ -216,6 +221,9 @@ export function StudioSheet({
                     track={t}
                     number={trackNumber(i)}
                     first={i === 0}
+                    place={i}
+                    count={ids.length}
+                    move={(by) => move(id, i + by)}
                     selected={id === selectedId}
                     busy={busy || ids.length < 2}
                     helpId={helpId}
@@ -277,6 +285,9 @@ function TrackRow({
   track: t,
   number,
   first,
+  place,
+  count,
+  move,
   selected,
   busy,
   helpId,
@@ -286,6 +297,10 @@ function TrackRow({
   track: StudioSheetTrack;
   number: string;
   first: boolean;
+  /** The row's 0-based place in the sheet, and the number of tracks (Move up / Move down, #699). */
+  place: number;
+  count: number;
+  move: (by: -1 | 1) => void;
   selected: boolean;
   busy: boolean;
   helpId: string;
@@ -297,7 +312,9 @@ function TrackRow({
     requestRename(t.id);
     if (!selected) router.push(t.href, { scroll: false });
   };
-  const { uploadIconButton, menu, status, hidden } = useTrackActions({ projectId, trackId: t.id, title: t.title, ...t.actions }, rename);
+  // Move up / Move down (#699): the same save as a drop, for a pointer that can't drag.
+  const moves = useMoveItems(place, count, move, busy);
+  const { uploadIconButton, menu, status, hidden } = useTrackActions({ projectId, trackId: t.id, title: t.title, ...t.actions }, { rename, moves });
   // Files dragged from the desktop over this row (#329): its next version, or refused.
   const drop = useRowDrop(t.id);
   // A track made from a dropped file shows the file's name in place of "No mix yet" until it's uploaded (329-progress).
