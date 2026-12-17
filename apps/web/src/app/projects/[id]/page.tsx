@@ -52,8 +52,9 @@ export async function generateMetadata({ params }: PageProps<"/projects/[id]">):
 // sheet beneath it (Upload vN and ⋯ on every row; its last row the review notes, #290), then that track's comments.
 // Sharing (#463) and the project's rare actions (#462) are in the header.
 // `?track=<id>` selects a track, `?v=N` a version of it (#87) and `?t=` a start time (#93); the old track page redirects
-// here. Add track stays the page's one primary action. Studio members only: scoped to the user's own workspace, not
-// just RLS, because a track guest can read a project too (ADR 0017); a foreign project is simply not found.
+// here. The header's one amber action follows the project's next step (headerAction, #696). Studio members only: scoped
+// to the user's own workspace, not just RLS, because a track guest can read a project too (ADR 0017); a foreign project
+// is simply not found.
 /** How many reviews the page lists (#290); the full record is #235. */
 const REVIEWS_SHOWN = 50;
 
@@ -136,7 +137,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       .order("id", { ascending: false })
       .limit(REVIEWS_SHOWN),
     getSessionUser().then((u) => getCurrentVersionCommentCounts(currentIds, u?.id ?? null)),
-    // The active delivery (#103): what each track delivered, for its status and the header's ● Delivered.
+    // The active delivery (#103): what each track delivered, for its status and the meta line's Delivered tag (#696).
     supabase
       .from("deliveries")
       .select("id, payment, paid_at, delivery_items (track_id, version_number, approved_version_number, delivery_file_id)")
@@ -232,7 +233,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     released: delivery !== null,
   });
   // A track's status cell: what it delivered, when the active delivery lists it (#103), else its review status. A single's
-  // plain "Delivered vN" goes: the header's ● Delivered says it (#584); "for approved vM" or a newer mix in review stays.
+  // plain "Delivered vN" goes: the meta line's Delivered tag says it (#584, #696); "for approved vM" or a newer mix in review stays.
   const statusCell = (t: (typeof tracks)[number], single = false) => {
     const status = statusOf.get(t.id) ?? trackStatus(undefined);
     const item = deliveredOf.get(t.id);
