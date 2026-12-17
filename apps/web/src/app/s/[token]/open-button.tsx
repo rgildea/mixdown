@@ -107,7 +107,7 @@ export function OpenButton({
             onChange={(e) => setTyped(e.target.value)}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? errorId : undefined}
-            readOnly={pending}
+            busy={pending}
             className="w-full"
           />
           {error && (
