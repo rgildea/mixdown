@@ -137,6 +137,7 @@ above aren't repeated.
 | No closing keyword next to another issue's number, even negated | PR #477's "doesn't close #226" closed #226, #405 and #242 early; the overcorrection left #441 open (#507) |
 | Open PRs as drafts; drafts get no CI | Actions minutes ran out while the repo was private (#341) |
 | Mark a PR ready only after the last push's CI run started | PR #591 was marked ready seconds after a push, which cancelled the ready run |
+| A waiting PR gets `main` merged in only on a conflict or when Ryan is about to merge | Threads merged `main` into every open PR after each merge (#478), so each merge restarted CI on all of them and most runs were thrown away (#747) |
 | Move a `NOTES.md` entry into `notes/` on a merge conflict | `NOTES.md` was split into `notes/` (#478) while PRs still touched it |
 | Light theme in E2E by cookie, not `colorScheme` | The theme switch made dark the default whatever the device (#242) |
 | Over ~30 s of independent tests: `mode: "parallel"` | The biggest spec files ran on one worker each, so workers didn't finish together (#446) |
