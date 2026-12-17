@@ -56,13 +56,33 @@ export function LocalDate({ iso, format = "date" }: { iso: string; format?: "dat
   return <time dateTime={iso}>{text}</time>;
 }
 
+// The clock RelativeDate reads: one value per minute, shared by every date on the page, so the snapshot stays the
+// same between renders and the text moves on while the page is open.
+let minuteNow = Date.now();
+const minuteListeners = new Set<() => void>();
+let minuteTimer: ReturnType<typeof setInterval> | undefined;
+function subscribeMinute(onChange: () => void) {
+  if (!minuteListeners.size) {
+    minuteNow = Date.now();
+    minuteTimer = setInterval(() => {
+      minuteNow = Date.now();
+      minuteListeners.forEach((l) => l());
+    }, 60_000);
+  }
+  minuteListeners.add(onChange);
+  return () => {
+    minuteListeners.delete(onChange);
+    if (!minuteListeners.size) clearInterval(minuteTimer);
+  };
+}
+
 /**
- * "2 h ago" for the last week, then the date (UPDATED on the Projects list, #697). In the browser only, like LocalDate:
- * the age is counted from the viewer's clock when the page renders, and the date is in their time zone.
+ * "2 h ago" for the last week, then the date (UPDATED on the Projects list, #697). In the browser only, like LocalDate,
+ * with the date in the viewer's time zone; the age follows the viewer's clock, a minute at a time.
  */
 export function RelativeDate({ iso }: { iso: string }) {
-  const text = useSyncExternalStore(noSubscribe, () => relativeAge(iso, Date.now()) ?? localDate(iso), () => null);
-  return <time dateTime={iso}>{text}</time>;
+  const now = useSyncExternalStore(subscribeMinute, () => minuteNow, () => null);
+  return <time dateTime={iso}>{now === null ? null : (relativeAge(iso, now) ?? localDate(iso))}</time>;
 }
 
 /** The viewer's UTC offset as text, after hydration (the server doesn't know the viewer's time zone). */

@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { RelativeDate } from "@/components/local-date";
 import { TrackMeter } from "@/components/track-meter";
-import { getCurrentVersionCommentCounts } from "@/lib/comments";
 import { lastUpdated, listStatus, trackCount, type ListStatus } from "@/lib/project-rules";
 import { getReviewStatus } from "@/lib/reviews";
 import { openComments, projectStatus, trackStatus } from "@/lib/review-rules";
@@ -31,37 +30,37 @@ export type ProjectRow = {
  */
 export async function loadProjects(workspaceId: string, archived: boolean): Promise<ProjectRow[]> {
   const supabase = await createClient();
+  // One request, its filters on the server: every project's active delivery (#103, at most one) and each track's
+  // open comments on its current version (#292), counted by the database. No id list goes in the URL, which a big
+  // studio's catalogue would push past the gateway's URL limit.
   const query = supabase
     .from("projects")
-    .select("id, title, artist, created_at, tracks!tracks_project_fkey (id, created_at, current_version_id)")
-    .eq("workspace_id", workspaceId);
+    .select(
+      `id, title, artist, created_at,
+       deliveries!deliveries_project_id_fkey (payment, paid_at),
+       tracks!tracks_project_fkey (id, created_at,
+         current:versions!tracks_current_version_fkey (open:comments!comments_track_id_version_id_fkey (count)))`,
+    )
+    .eq("workspace_id", workspaceId)
+    .is("deliveries.withdrawn_at", null)
+    .is("deliveries.replaced_by", null)
+    .is("tracks.current.open.resolved_at", null);
   const { data, error } = await (archived ? query.not("archived_at", "is", null) : query.is("archived_at", null));
   if (error) throw error;
   const rows = data
     .map((p) => ({ ...p, updated: lastUpdated(p, p.tracks) }))
     .sort((a, b) => b.updated.localeCompare(a.updated));
-  const currentIds = rows.flatMap((p) => p.tracks.flatMap((t) => (t.current_version_id ? [t.current_version_id] : [])));
-  const [statuses, deliveries, counts] = await Promise.all([
-    Promise.all(rows.map(async (p) => projectStatus((await getReviewStatus(p.id)).map((r) => trackStatus(r))))),
-    // Each project's active delivery (#103): at most one, not withdrawn or replaced.
-    supabase
-      .from("deliveries")
-      .select("project_id, payment, paid_at")
-      .in("project_id", rows.map((p) => p.id))
-      .is("withdrawn_at", null)
-      .is("replaced_by", null),
-    getCurrentVersionCommentCounts(currentIds, null),
-  ]);
-  if (deliveries.error) throw deliveries.error;
-  const delivery = new Map(deliveries.data.map((d) => [d.project_id, d]));
+  const statuses = await Promise.all(
+    rows.map(async (p) => projectStatus((await getReviewStatus(p.id)).map((r) => trackStatus(r)))),
+  );
   return rows.map((p, i) => ({
     id: p.id,
     title: p.title,
     artist: p.artist,
     tracks: p.tracks.length,
     updated: p.updated,
-    status: listStatus(statuses[i], delivery.get(p.id) ?? null),
-    open: p.tracks.reduce((n, t) => n + (counts.open[t.id] ?? 0), 0),
+    status: listStatus(statuses[i], p.deliveries[0] ?? null),
+    open: p.tracks.reduce((n, t) => n + (t.current?.open[0]?.count ?? 0), 0),
   }));
 }
 
