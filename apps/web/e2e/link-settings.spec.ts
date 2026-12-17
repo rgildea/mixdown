@@ -210,9 +210,13 @@ test("the link's settings can be set before it exists and go with Create link (#
   await saveMessage(page, "Draft note for the first visit");
   await rows.getByRole("switch", { name: "Comments and reviews" }).click();
   await expect(rows.getByRole("switch", { name: "Comments and reviews" })).toHaveAttribute("aria-checked", "false");
+  // A row open with typed text holds Create link back, so the password can't be left behind (#762 review).
   await rows.getByRole("button", { name: "Add a password" }).click();
   await rows.getByLabel("Password").fill("paper-lanterns-draft");
+  await expect(panel.getByRole("button", { name: "Create link" })).toBeDisabled();
+  await expect(panel.getByTestId("no-link")).toContainText("Save or cancel the row you're editing");
   await rows.getByRole("button", { name: "Set password" }).click();
+  await expect(panel.getByTestId("no-link")).toContainText("No link yet.");
   await expect(rows.getByTestId("link-password-value")).toHaveText("On");
   await rows.getByRole("button", { name: "Set a closing date" }).click();
   const day = new Date(Date.now() + 5 * 86_400_000);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useTransition, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useTransition, type ReactNode, type RefObject } from "react";
 import { Button, cx, ErrorText, Input, Switch } from "@/components/ui";
 import { answerPaid, downloadsQuestion, setDownloads, setPreview, type AccessAnswers } from "@/lib/access-rules";
 import {
@@ -124,6 +124,24 @@ export function ShareButton({
   // Before a link exists the answers and the link's settings are a draft, sent with Create link.
   const [draft, setDraft] = useState(access);
   const [linkDraft, setLinkDraft] = useState(NO_DRAFT);
+  // Rows open in place: while one is, Create link waits, so a typed password or message can't be left behind.
+  const [openRows, setOpenRows] = useState<ReadonlySet<string>>(new Set());
+  const editingRow = useCallback(
+    (row: string) => (open: boolean) =>
+      setOpenRows((rows) => {
+        if (rows.has(row) === open) return rows;
+        const next = new Set(rows);
+        if (open) next.add(row);
+        else next.delete(row);
+        return next;
+      }),
+    [],
+  );
+  const [onPasswordEditing, onClosesEditing, onMessageEditing] = useMemo(
+    () => [editingRow("password"), editingRow("closes"), editingRow("message")],
+    [editingRow],
+  );
+  const rowOpen = openRows.size > 0;
 
   function open() {
     setError(null);
@@ -263,7 +281,9 @@ export function ShareButton({
                 data-testid="no-link"
               >
                 <p className="min-w-0 flex-1 basis-60 text-sm text-muted">
-                  {revokedAt ? (
+                  {rowOpen ? (
+                    "Save or cancel the row you're editing below, then create the link."
+                  ) : revokedAt ? (
                     <>
                       You revoked the old link on <LocalDate iso={revokedAt} format="day" />; anyone who has it sees
                       &ldquo;no longer active&rdquo;.
@@ -277,7 +297,7 @@ export function ShareButton({
                 <Button
                   ref={createRef}
                   variant="primary"
-                  disabled={pending || draft.paid === null}
+                  disabled={pending || draft.paid === null || rowOpen}
                   onClick={create}
                   className="max-sm:w-full"
                 >
@@ -303,6 +323,7 @@ export function ShareButton({
               live={hasLink}
               save={saves.password}
               disabled={pending}
+              onEditing={onPasswordEditing}
             />
             <ClosesRow
               closesAt={hasLink ? closesAt : linkDraft.closesAt}
@@ -310,12 +331,14 @@ export function ShareButton({
               filesReleased={filesReleased}
               save={saves.closesAt}
               disabled={pending}
+              onEditing={onClosesEditing}
             />
             <MessageRow
               client={client}
               message={hasLink ? message : linkDraft.message}
               save={saves.message}
               disabled={pending}
+              onEditing={onMessageEditing}
             />
             <CommentsRow on={hasLink ? clientsCanComment : linkDraft.comments} save={saves.comments} disabled={pending} />
             {hasLink && versionEmails.length > 0 && <VersionEmails projectId={projectId} rows={versionEmails} />}
@@ -407,8 +430,13 @@ function RevokeLinkDialog({
  * A row's in-place editor: open or closed, and back to the row's action when it closes, so a keyboard user isn't
  * dropped at the top of the page (#687, #752) when the field they were in goes away.
  */
-function useRowEditor(busy: boolean) {
+function useRowEditor(busy: boolean, onEditing: (open: boolean) => void) {
   const [editing, setEditing] = useState(false);
+  // The dialog keeps Create link back while a row is open, so typed text is never dropped (#762 review).
+  useEffect(() => {
+    onEditing(editing);
+    return () => onEditing(false);
+  }, [editing, onEditing]);
   const back = useRef(false);
   const actionRef = useRef<HTMLButtonElement>(null);
   // The action is disabled while the save that closed the editor finishes: focus it once it's enabled again.
@@ -484,11 +512,13 @@ function PasswordRow({
   live,
   save,
   disabled,
+  onEditing,
 }: {
   on: boolean;
   live: boolean;
   save: RowSaves["password"];
   disabled: boolean;
+  onEditing: (open: boolean) => void;
 }) {
   const ids = { label: useId(), hint: useId(), error: useId() };
   const [value, setValue] = useState("");
@@ -497,7 +527,7 @@ function PasswordRow({
   const [error, setError] = useState<string | null>(null);
   const fieldRef = useRefocusOnError(error, pending);
   const busy = pending || disabled;
-  const row = useRowEditor(busy);
+  const row = useRowEditor(busy, onEditing);
 
   function submit(password: string) {
     start(async () => {
@@ -618,12 +648,14 @@ function ClosesRow({
   filesReleased,
   save,
   disabled,
+  onEditing,
 }: {
   closesAt: string | null;
   closed: boolean;
   filesReleased: boolean;
   save: RowSaves["closesAt"];
   disabled: boolean;
+  onEditing: (open: boolean) => void;
 }) {
   const ids = { label: useId(), hint: useId(), error: useId() };
   const [day, setDay] = useState("");
@@ -631,7 +663,7 @@ function ClosesRow({
   const [error, setError] = useState<string | null>(null);
   const fieldRef = useRefocusOnError(error, pending);
   const busy = pending || disabled;
-  const row = useRowEditor(busy);
+  const row = useRowEditor(busy, onEditing);
 
   function submit(at: string | null) {
     start(async () => {
@@ -738,11 +770,13 @@ function MessageRow({
   message,
   save,
   disabled,
+  onEditing,
 }: {
   client: string;
   message: string | null;
   save: RowSaves["message"];
   disabled: boolean;
+  onEditing: (open: boolean) => void;
 }) {
   const ids = { label: useId(), hint: useId(), error: useId() };
   const [text, setText] = useState("");
@@ -750,7 +784,7 @@ function MessageRow({
   const [error, setError] = useState<string | null>(null);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const busy = pending || disabled;
-  const row = useRowEditor(busy);
+  const row = useRowEditor(busy, onEditing);
   useEffect(() => {
     if (error && !pending) fieldRef.current?.focus();
   }, [error, pending]);
