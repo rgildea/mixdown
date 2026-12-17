@@ -70,6 +70,8 @@ test("a drag on the waveform marks a range, either way, without scrubbing; poste
   await expect(list).toContainText("Vocals too loud through the whole chorus");
   const time = list.getByRole("button", { name: /^Seek to 0:4\d–/ });
   await expect(time).toBeVisible();
+  // The studio's page announces it too, with both ends (#688).
+  await expect(page.getByTestId("comment-status")).toHaveText(/^Comment posted at 0:4\d to (0:59|1:0\d)$/);
   const bar = page.getByTestId("comment-range");
   await expect(bar).toHaveCount(1);
   const at = Number(await bar.getAttribute("data-at-ms"));

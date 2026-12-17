@@ -1,5 +1,5 @@
 import "client-only";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Button, cx, ErrorText } from "@/components/ui";
 import { changeComment, deleteComment } from "@/app/comment-actions";
 import { checkBody, formatCommentTime, MAX_BODY, type CommentRow } from "@/lib/comment-rules";
@@ -16,23 +16,26 @@ function localDateTime(iso: string) {
  * · Delete as link buttons under the body, only where `actions` allows. Edit swaps the body for a box in place
  * (Save / Cancel, ⌘/Ctrl+Enter saves, Esc cancels); Delete asks in the row, no dialog. Each change is a Server Action
  * that refreshes the page (ADR 0022), so the row comes back from the server; the player keeps playing through it.
+ * Keyboard focus never drops to the top of the page (#687): closing the edit box or the confirm returns it to the
+ * button that opened them, and the list moves it on when the comment changes or goes.
  */
 export function CommentItem({
   c,
   active,
   actions,
   onSelect,
-  onResolved,
-  onDeleted,
+  onStart,
+  onDone,
   versionTag,
 }: {
   c: CommentRow;
   active: boolean;
   actions: Actions;
   onSelect: () => void;
-  /** Resolved here (not reopened): the Open view keeps it a moment, with Undo (#102). */
-  onResolved: () => void;
-  onDeleted: () => void;
+  /** Resolve, Reopen or Delete sent: the list notes the comments around this one, for focus if it goes (#687). */
+  onStart: () => void;
+  /** That change worked (the page has refreshed with it). */
+  onDone: (change: "resolved" | "reopened" | "deleted") => void;
   /** The comment's version ("v2"), shown first where the list mixes versions (Open, #102). */
   versionTag?: string;
 }) {
@@ -42,6 +45,13 @@ export function CommentItem({
   const [pending, start] = useTransition();
   const textRef = useRef<HTMLTextAreaElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const editRef = useRef<HTMLButtonElement>(null);
+  const deleteRef = useRef<HTMLButtonElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  // The button to take focus back to once the action row is back and enabled (#687): the one that opened the edit
+  // box or the confirm, or Resolve / Reopen after it worked.
+  const refocus = useRef<"edit" | "confirm" | "toggle" | null>(null);
+  const questionId = useId();
   const resolved = c.resolved_at !== null;
 
   // Edit opens with the cursor at the end; the confirm strip takes focus so Esc cancels it.
@@ -54,6 +64,19 @@ export function CommentItem({
       confirmRef.current?.focus();
     }
   }, [mode]);
+
+  // A disabled button can't take focus, so this waits for the change to finish too.
+  useEffect(() => {
+    if (mode !== "view" || pending || !refocus.current) return;
+    const el = { edit: editRef, confirm: deleteRef, toggle: toggleRef }[refocus.current].current;
+    refocus.current = null;
+    if (el) focusIfLost(el);
+  }, [mode, pending]);
+
+  function open(next: "edit" | "confirm") {
+    refocus.current = next;
+    setMode(next);
+  }
 
   function cancel() {
     setMode("view");
@@ -82,13 +105,16 @@ export function CommentItem({
   }
 
   function toggleResolved() {
+    onStart();
     send(() => changeComment({ commentId: c.id, action: resolved ? "reopen" : "resolve" }), () => {
-      if (!resolved) onResolved();
+      refocus.current = "toggle";
+      onDone(resolved ? "reopened" : "resolved");
     });
   }
 
   function remove() {
-    send(() => deleteComment({ commentId: c.id }), onDeleted);
+    onStart();
+    send(() => deleteComment({ commentId: c.id }), () => onDone("deleted"));
   }
 
   const trimmed = draft.trim();
@@ -98,7 +124,11 @@ export function CommentItem({
     <li
       data-comment-id={c.id}
       data-resolved={resolved ? "" : undefined}
-      className={cx("flex flex-col gap-1 px-4 py-3 [&+&]:border-t [&+&]:border-line", active && "bg-accent-surface")}
+      tabIndex={-1}
+      className={cx(
+        "flex flex-col gap-1 px-4 py-3 focus-visible:-outline-offset-2 [&+&]:border-t [&+&]:border-line",
+        active && "bg-accent-surface",
+      )}
     >
       <div className="flex flex-wrap items-baseline gap-2">
         {versionTag && (
@@ -207,8 +237,10 @@ export function CommentItem({
             }
           }}
         >
-          <p className="min-w-44 flex-1 text-sm text-danger-strong">Delete this comment for everyone? This can&apos;t be undone.</p>
-          <Button ref={confirmRef} variant="danger" onClick={remove} disabled={pending}>
+          <p id={questionId} className="min-w-44 flex-1 text-sm text-danger-strong">
+            Delete this comment for everyone? This can&apos;t be undone.
+          </p>
+          <Button ref={confirmRef} variant="danger" onClick={remove} disabled={pending} aria-describedby={questionId}>
             {pending ? "Deleting…" : "Delete"}
           </Button>
           <Button variant="link" size="sm" onClick={cancel} disabled={pending}>
@@ -220,17 +252,24 @@ export function CommentItem({
       {mode === "view" && hasActions && (
         <div className="mt-0.5 flex gap-4">
           {actions.edit && (
-            <Button variant="subtle-link" size="sm" onClick={() => setMode("edit")} disabled={pending}>
+            <Button ref={editRef} variant="subtle-link" size="sm" onClick={() => open("edit")} disabled={pending}>
               Edit
             </Button>
           )}
           {actions.resolve && (
-            <Button variant="subtle-link" size="sm" onClick={toggleResolved} disabled={pending}>
+            <Button
+              ref={toggleRef}
+              variant="subtle-link"
+              size="sm"
+              onClick={toggleResolved}
+              disabled={pending}
+              data-focus="toggle"
+            >
               {resolved ? "Reopen" : "Resolve"}
             </Button>
           )}
           {actions.delete && (
-            <Button variant="danger-link" size="sm" onClick={() => setMode("confirm")} disabled={pending}>
+            <Button ref={deleteRef} variant="danger-link" size="sm" onClick={() => open("confirm")} disabled={pending}>
               Delete
             </Button>
           )}
@@ -239,4 +278,13 @@ export function CommentItem({
       {error && <ErrorText>{error}</ErrorText>}
     </li>
   );
+}
+
+/**
+ * Focuses `el` if keyboard focus was lost (on the page body, where a removed or disabled button leaves it), so a change
+ * that lands late never takes focus from wherever the person has moved on to (#687).
+ */
+export function focusIfLost(el: HTMLElement) {
+  const now = document.activeElement;
+  if (!now || now === document.body) el.focus();
 }

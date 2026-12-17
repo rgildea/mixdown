@@ -117,8 +117,9 @@ Every PR gets its own database (ADR 0018), so this is how any PR is tested, with
    and open `<preview URL>/auth/callback?token_hash=<hashed_token>&type=magiclink`.
 4. Merging deletes the branch and applies the migrations to production. Closing the PR deletes the branch.
 
-Previews skip the build when every file changed since the last deployment is Markdown or under `docs/`
-(`apps/web/vercel.json` → `scripts/vercel-ignore-build.sh`, the same rule as CI's docs-only fast path). They also
+Vercel skips the build when every file changed since the branch's last deployment (on its first deployment: since
+`main`'s tip) is one no deployment reads: Markdown, `docs/`, `notes/`, `.claude/`, `.github/`, `infra/`, `scripts/`,
+tests and their configs (`apps/web/vercel.json` → `scripts/vercel-ignore-build.sh`, #742). Previews also
 skip any branch whose latest commit is the agent bug fixer's (ADR 0019): previews hold production's R2 token, so an
 agent fix gets a preview only after a human pushes a commit to its branch.
 
