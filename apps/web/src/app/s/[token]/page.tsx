@@ -24,7 +24,11 @@ function Shell({ children }: { children: React.ReactNode }) {
  * with that date) or gone (unknown or revoked, alike), and a live link's studio name (null when the studio has none).
  * Both functions are open to anon: the token is the secret. Neither has side effects.
  */
-type Landing = { state: "live" } | { state: "password" } | { state: "closed"; closesAt: string } | { state: "gone" };
+type Landing =
+  | { state: "live"; closesAt: string | null }
+  | { state: "password"; closesAt: string | null }
+  | { state: "closed"; closesAt: string }
+  | { state: "gone" };
 async function linkLanding(token: string, signedIn: boolean): Promise<{ landing: Landing; studio: string | null }> {
   const supabase = await createClient();
   const [link, studio] = await Promise.all([
@@ -34,21 +38,22 @@ async function linkLanding(token: string, signedIn: boolean): Promise<{ landing:
   if (link.error) console.error("share_link_state:", link.error.code, link.error.message);
   if (studio.error) console.error("share_link_studio_name:", studio.error.code, studio.error.message);
   // A failed check offers Listen as before: the tap still refuses a dead link, so failing open only costs a tap.
+  const closesAt = link.data?.expires_at ?? null;
   const landing: Landing = link.error
-    ? { state: "live" }
+    ? { state: "live", closesAt: null }
     : !link.data
       ? { state: "gone" }
-      : link.data.state === "closed" && link.data.expires_at
-        ? { state: "closed", closesAt: link.data.expires_at }
+      : link.data.state === "closed" && closesAt
+        ? { state: "closed", closesAt }
         : link.data.state === "password"
-          ? { state: "password" }
-          : { state: "live" };
+          ? { state: "password", closesAt }
+          : { state: "live", closesAt };
   // A password link (#428, ADR 0028 point 11): a visitor whose own grant on it is live (they typed the current one in
   // this browser) gets Listen with no field. Anyone else, a cookie-less preview included, sees the field.
   if (landing.state === "password" && signedIn) {
     const { data: granted, error } = await supabase.rpc("share_link_granted_project", { link_token: token });
     if (error) console.error("share_link_granted_project:", error.code, error.message);
-    if (granted) return { landing: { state: "live" }, studio: studio.data ?? null };
+    if (granted) return { landing: { state: "live", closesAt }, studio: studio.data ?? null };
   }
   return { landing, studio: studio.data ?? null };
 }
@@ -70,7 +75,7 @@ function ClosedLink({ closesAt }: { closesAt: string }) {
 function InactiveLink() {
   return (
     <Shell>
-      <h1 className="text-title font-semibold">This link is no longer active</h1>
+      <h1 className="text-title font-semibold text-balance">This link is no longer active</h1>
       <p className="text-muted">Ask for a new one.</p>
     </Shell>
   );
@@ -79,19 +84,20 @@ function InactiveLink() {
 // "Northside Studio shared mixes with you" (#80, 80-landing); the generic line when the studio has no name.
 function SharedHeading({ studio }: { studio: string | null }) {
   return (
-    <h1 className="break-words text-title font-semibold">
+    <h1 className="break-words text-title font-semibold text-balance">
       {studio ? `${studio} shared mixes with you` : "Mixes have been shared with you"}
     </h1>
   );
 }
 
 /**
- * "Your files for <project> are ready" (#583, flow review #541, finding 9): only for a visitor whose own session already
- * holds a live grant on the link's project (share_link_granted_project), then the title and delivery read through RLS as
- * that visitor. Anyone else, a cookie-less link preview included, gets null and today's generic landing; so does a
- * withdrawn delivery, or none yet. The grant exists, so Open goes straight to the review page (no redeem).
+ * A returning visitor: only one whose own session already holds a live grant on the link's project
+ * (share_link_granted_project); then the title and delivery read through RLS as that visitor. Anyone else, a cookie-less
+ * link preview included, gets null and the first-visit landing. The grant exists, so Open goes straight to the review
+ * page (no redeem). Released files lead (#583, flow review #541 finding 9): "Your files for <project> are ready";
+ * otherwise "Welcome back to <project>" (#619, flow review #538 finding 7, ADR 0028 point 11).
  */
-async function ReleasedLanding({ token, studio }: { token: string; studio: string | null }) {
+async function ReturningLanding({ token, studio, closesAt }: { token: string; studio: string | null; closesAt: string | null }) {
   const supabase = await createClient();
   const { data: projectId, error } = await supabase.rpc("share_link_granted_project", { link_token: token });
   if (error) console.error("share_link_granted_project:", error.code, error.message);
@@ -100,23 +106,45 @@ async function ReleasedLanding({ token, studio }: { token: string; studio: strin
     supabase.from("projects").select("title").eq("id", projectId).maybeSingle(),
     supabase.rpc("client_delivery", { p_project_id: projectId }),
   ]);
-  if (project.error || delivery.error || !project.data) return null;
-  const files = clientFiles(delivery.data);
-  if (files.state !== "released" && files.state !== "locked") return null;
-  const locked = files.state === "locked";
+  if (project.error || !project.data) return null;
+  if (delivery.error) console.error("client_delivery:", delivery.error.code, delivery.error.message);
+  const files = delivery.error ? null : clientFiles(delivery.data);
+  if (files && (files.state === "released" || files.state === "locked")) {
+    const locked = files.state === "locked";
+    return (
+      <Shell>
+        <h1 className="break-words text-title font-semibold text-balance">
+          Your files for {project.data.title} are ready{locked && " once paid"}
+        </h1>
+        <p className="text-muted">
+          {studio ?? "The studio"} released {filesCount(files.files)} on <LocalDate iso={files.releasedAt} format="day" />.
+          {locked && " They unlock as soon as the studio marks your payment as received."}
+        </p>
+        <ButtonLink href={`/review/${projectId}`} variant="primary" size="lg">
+          Open your files
+        </ButtonLink>
+        <TermsNote action="listening" />
+      </Shell>
+    );
+  }
+  const from = studio ? `From ${studio}` : null;
   return (
     <Shell>
-      <h1 className="break-words text-title font-semibold">
-        Your files for {project.data.title} are ready{locked && " once paid"}
-      </h1>
-      <p className="text-muted">
-        {studio ?? "The studio"} released {filesCount(files.files)} on <LocalDate iso={files.releasedAt} format="day" />.
-        {locked && " They unlock as soon as the studio marks your payment as received."}
-      </p>
+      <h1 className="break-words text-title font-semibold text-balance">Welcome back to {project.data.title}</h1>
+      {(from || closesAt) && (
+        <p className="text-muted">
+          {from}
+          {from && closesAt && " · "}
+          {closesAt && (
+            <>
+              {from ? "open" : "Open"} until <LocalDate iso={lastOpenMoment(closesAt)} format="day" />
+            </>
+          )}
+        </p>
+      )}
       <ButtonLink href={`/review/${projectId}`} variant="primary" size="lg">
-        Open your files
+        Open
       </ButtonLink>
-      <TermsNote action="listening" />
     </Shell>
   );
 }
@@ -126,7 +154,7 @@ export default async function SharePage({ params }: PageProps<"/s/[token]">) {
   if (!SHARE_TOKEN.test(token)) {
     return (
       <Shell>
-        <h1 className="text-title font-semibold">This link isn&apos;t valid</h1>
+        <h1 className="text-title font-semibold text-balance">This link isn&apos;t valid</h1>
         <p className="text-muted">Check that you copied the whole link, or ask for a new one.</p>
       </Shell>
     );
@@ -142,16 +170,17 @@ export default async function SharePage({ params }: PageProps<"/s/[token]">) {
     // RLS lets studio members (and only them) read their projects' links, so a row means "your own link".
     const { data: own, error } = await supabase
       .from("share_links")
-      .select("project_id, revoked_at, expires_at")
+      .select("project_id, revoked_at, expires_at, projects (project_studio_notes (client_name))")
       .eq("token", token)
       .maybeSingle();
     if (error) console.error("share page own-link check:", error.code, error.message);
 
     if (own) {
       const closed = !own.revoked_at && isClosed(own.expires_at, new Date());
+      const client = own.projects?.project_studio_notes[0]?.client_name ?? "Your client";
       return (
         <Shell>
-          <h1 className="text-title font-semibold">This is your share link</h1>
+          <h1 className="text-title font-semibold text-balance">This is your share link</h1>
           <p className="text-muted">
             {own.revoked_at ? (
               "You revoked it, so your client now sees \"This link is no longer active\"."
@@ -161,7 +190,8 @@ export default async function SharePage({ params }: PageProps<"/s/[token]">) {
                 &ldquo;This link closed&rdquo;. Change or clear the date in Share to reopen it.
               </>
             ) : (
-              "This is the page your client sees."
+              // What the client gets is the landing with a Listen button, not this page (#538 finding 9).
+              `${client} first sees a short page with your studio name and a Listen button, then the review page.`
             )}
           </p>
           {!own.revoked_at && !closed && <OpenButton token={token} label="Preview as client" />}
@@ -175,8 +205,8 @@ export default async function SharePage({ params }: PageProps<"/s/[token]">) {
     const { landing, studio } = await linkLanding(token, true);
     if (landing.state === "closed") return <ClosedLink closesAt={landing.closesAt} />;
     if (landing.state === "gone") return <InactiveLink />;
-    const released = await ReleasedLanding({ token, studio });
-    if (released) return released;
+    const returning = await ReturningLanding({ token, studio, closesAt: landing.closesAt });
+    if (returning) return returning;
     return (
       <Shell>
         <SharedHeading studio={studio} />
@@ -194,9 +224,9 @@ export default async function SharePage({ params }: PageProps<"/s/[token]">) {
   const { landing, studio } = await linkLanding(token, Boolean(user));
   if (landing.state === "closed") return <ClosedLink closesAt={landing.closesAt} />;
   if (landing.state === "gone") return <InactiveLink />;
-  // A returning client (an anonymous session with a grant) hears the files are out (#583); nobody else does.
-  const released = user ? await ReleasedLanding({ token, studio }) : null;
-  if (released) return released;
+  // A returning client (an anonymous session with a live grant): welcome back, or the files are out (#583, #619).
+  const returning = user ? await ReturningLanding({ token, studio, closesAt: landing.closesAt }) : null;
+  if (returning) return returning;
   return (
     <Shell>
       <SharedHeading studio={studio} />
