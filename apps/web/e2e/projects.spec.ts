@@ -261,12 +261,20 @@ test("#697 a row says its status, open comments and how long ago it changed; on 
   const artist = "An Artist With A Very Long Name And Several Featured Guests";
   await signIn(page, DEV);
   const projectId = (await newProject(page, title, { artist })).split("/")[2];
-  await adminAddVersion(DEV, await adminAddTrack(DEV, projectId, "Opener"), 1);
-  adminSql(
-    `insert into public.comments (track_id, version_id, at_ms, body, author_user_id, author_name)
-     select id, current_version_id, n * 1000, 'Note ' || n, created_by, 'R.G.' from public.tracks, generate_series(1, 2) n
-     where project_id = '${projectId}'`,
-  );
+  const trackId = await adminAddTrack(DEV, projectId, "Opener");
+  const note = (n: number, resolved = false) =>
+    adminSql(
+      `insert into public.comments (track_id, version_id, at_ms, body, author_user_id, author_name, resolved_at)
+       select id, current_version_id, ${n * 1000}, 'Note ${n}', created_by, 'R.G.', ${resolved ? "now()" : "null"}
+       from public.tracks where id = '${trackId}'`,
+    );
+  // Counted: the current version's unresolved comments only. Not counted: one on v1, one resolved on v2.
+  await adminAddVersion(DEV, trackId, 1);
+  note(1);
+  await adminAddVersion(DEV, trackId, 2);
+  note(2);
+  note(3);
+  note(4, true);
   const row = page.getByRole("table", { name: "Projects" }).getByRole("row", { name: title });
 
   await page.goto("/projects");
