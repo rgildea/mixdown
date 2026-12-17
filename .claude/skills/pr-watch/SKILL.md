@@ -1,6 +1,6 @@
 ---
 name: pr-watch
-description: Drive your own pull request to merge - mark it ready at the right time, confirm CI ran, fix confirmed review findings in one push, report the rest, keep it current with main. Use after opening a PR or when asked to watch one.
+description: Drive your own pull request to merge - mark it ready at the right time, confirm CI ran, fix confirmed review findings in one push, report the rest, merge main in only when it's needed. Use after opening a PR or when asked to watch one.
 ---
 
 # Watch a PR until it merges
@@ -26,8 +26,12 @@ A PR you open is yours until the lead merges it. The method is here; read the pr
 - Interrupt the lead in chat only for a blocker or a decision-record question.
 - A review that didn't complete is not a clean review: say so.
 
-## Keep it current
-- Each time you look at the PR, before marking it ready, and before telling the lead it's ready: if the main branch moved, merge it in (merge, never rebase or force-push), resolve conflicts, run the checks, push once.
+## Merge main in only when it's needed
+- Just before marking the draft ready: if the main branch moved, merge it in, so the ready run tests today's main.
+- Once the PR is ready and green, leave it alone while main moves: each merge would restart CI, and the next merge to
+  main throws that run away. Merge main in only when the PR conflicts with it, or when the lead asks because he's
+  about to merge (he may press "Update branch" himself).
+- Always merge, never rebase or force-push; resolve conflicts, run the checks, push once.
 - Ask the lead only about a conflict whose resolution changes behaviour.
 
 ## Talk to the lead sparingly
@@ -40,7 +44,7 @@ A PR you open is yours until the lead merges it. The method is here; read the pr
 - **Closing keywords:** the PR that finishes an issue says `Closes #N` for it; the Rules check refuses any other
   number after a closing word.
 - **CI:** drafts get no CI or Claude review; marking ready starts both, and each push to a ready PR reruns both.
-  `main` requires up-to-date branches, so merge `origin/main` in as above.
+  `main` requires up-to-date branches, so a waiting PR falls behind; that's expected, and the merge happens as above.
 - **Claude review:** `.github/workflows/claude-code-review.yml` edits one "## Claude review" comment on every push.
   Its instructions (`.github/review-prompt.md`) are read from the BASE branch, so a PR changing them is reviewed with
   the old ones; a PR changing the workflow itself isn't reviewed ("did not complete", which never means "no
