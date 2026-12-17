@@ -42,10 +42,10 @@ test("upload a delivery render, release, see it delivered, withdraw", async ({ p
   const { a, b, projectId, trackA } = await setUp(page, { v2: false });
   await page.goto(`/projects/${projectId}?track=${trackA}`);
 
-  // A has an approval: Release files is the amber action, Add track steps down.
+  // A has an approval but B doesn't, and there's no link: Share is the amber action (#696), Release files is there but quiet.
   const release = page.getByRole("link", { name: "Release files" });
-  await expect(release).toHaveClass(/bg-primary/);
-  await expect(page.getByRole("link", { name: "Add track" })).not.toHaveClass(/bg-primary/);
+  await expect(release).not.toHaveClass(/bg-primary/);
+  await expect(page.getByRole("button", { name: "Share", exact: true })).toHaveClass(/bg-primary/);
 
   // Upload v2 of an approved track asks first (#585): the file to deliver instead of v1 (picked), or a new mix for review.
   const file = { name: "a master.wav", mimeType: "audio/wav", buffer: wav(2) };
@@ -161,10 +161,11 @@ test("upload a delivery render, release, see it delivered, withdraw", async ({ p
   await page.reload();
   await expect(released.getByTestId("downloads")).toHaveText("1 of 2 files taken · 1001 downloads");
 
-  // The project page says so once: ● Delivered in the header (no meta tag), and each track's delivered version.
+  // The project page says so once: a Delivered tag on the meta line, not a button (#696), and each track's delivered version.
   await page.getByRole("link", { name: "Done" }).click();
   await expect(page.getByRole("link", { name: "Delivered, open the delivery" })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1 }).locator("xpath=..").getByText(/^Delivered/)).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 }).locator("xpath=..").getByText(/^Delivered/)).toHaveCount(1);
+  await expect(page.getByRole("link", { name: "Release files" })).toHaveCount(0);
   await expect(row(page, a).getByTestId("track-status")).toContainText("Delivered v2for approved v1");
   await expect(row(page, b).getByTestId("track-status")).toContainText("Delivered v1");
   // A newer upload of A asks again, now that v1 is in the delivery (#585), and the render says it's newer than delivered.

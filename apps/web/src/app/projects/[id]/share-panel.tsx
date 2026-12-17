@@ -45,6 +45,7 @@ export function ShareButton({
   access,
   unpaidDelivery,
   openOnLoad,
+  primary = false,
 }: {
   projectId: string;
   projectTitle: string;
@@ -69,6 +70,8 @@ export function ShareButton({
   unpaidDelivery: boolean;
   /** `?share` (the release page's "in Share" link): open the dialog at once. */
   openOnLoad?: boolean;
+  /** The header's amber action (#696): the project has tracks and no live link. */
+  primary?: boolean;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -115,7 +118,7 @@ export function ShareButton({
 
   return (
     <>
-      <Button onClick={open} aria-label={live ? "Share, link on" : "Share"} aria-haspopup="dialog">
+      <Button variant={primary ? "primary" : "secondary"} onClick={open} aria-label={live ? "Share, link on" : "Share"} aria-haspopup="dialog">
         {live ? <span aria-hidden="true" className="size-2 rounded-full bg-success" data-testid="share-dot" /> : <ShareIcon />}
         Share
       </Button>

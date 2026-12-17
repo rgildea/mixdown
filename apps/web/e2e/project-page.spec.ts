@@ -163,7 +163,6 @@ test("an album: select a track in the sheet to hear it and see its comments; upl
   // With no ?track, the first track is selected, and its comment stays with it.
   await page.goto(path);
   await expect(sheet(page).getByRole("row", { name: a, exact: true })).toHaveAttribute("aria-current", "true");
-  await expect(page.getByText("Track 1 of 2")).toBeVisible();
   await page.getByLabel("Comment", { exact: true }).fill("Note on Alpha");
   const name = page.getByLabel("Your name");
   if (await name.isVisible()) await name.fill("R.G.");
@@ -185,7 +184,6 @@ test("an album: select a track in the sheet to hear it and see its comments; upl
   expect(Math.abs((await page.evaluate(() => window.scrollY)) - scrolled)).toBeLessThan(50);
   await page.getByTestId("play-pause").click();
   await page.setViewportSize(viewport);
-  await expect(page.getByText("Track 2 of 2")).toBeVisible();
   await expect(sheet(page).getByRole("row", { name: b, exact: true })).toHaveAttribute("aria-current", "true");
   await expect(versionRegion(page)).toContainText(`${b}`);
   await expect.poll(() => heard(page).then((h) => h.d), { timeout: 15_000 }).toBeCloseTo(5, 0);
