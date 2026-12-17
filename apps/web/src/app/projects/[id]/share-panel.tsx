@@ -462,9 +462,14 @@ function RowActions({ children }: { children: ReactNode }) {
 const rowAction = (
   text: string,
   onClick: () => void,
-  { label, disabled, ref }: { label?: string; disabled: boolean; ref?: RefObject<HTMLButtonElement | null> },
+  {
+    label,
+    disabled,
+    ref,
+    danger,
+  }: { label?: string; disabled: boolean; ref?: RefObject<HTMLButtonElement | null>; danger?: boolean },
 ) => (
-  <Button ref={ref} variant="link" size="sm" disabled={disabled} onClick={onClick} aria-label={label}>
+  <Button ref={ref} variant={danger ? "danger-link" : "link"} size="sm" disabled={disabled} onClick={onClick} aria-label={label}>
     {text}
   </Button>
 );
@@ -525,7 +530,7 @@ function PasswordRow({
                   On
                 </span>
                 {rowAction("Change", edit, { label: "Change the password", disabled: busy, ref: row.actionRef })}
-                {rowAction("Remove", () => submit(""), { label: "Remove the password", disabled: busy })}
+                {rowAction("Remove", () => submit(""), { label: "Remove the password", disabled: busy, danger: true })}
               </>
             ) : (
               <>
