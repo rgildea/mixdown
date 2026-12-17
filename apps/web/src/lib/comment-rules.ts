@@ -204,6 +204,13 @@ export function formatCommentTime(atMs: number, endMs: number | null): string {
   return endMs === null ? formatTimecode(atMs) : `${formatTimecode(atMs)}–${formatTimecode(endMs)}`;
 }
 
+/** What the composer's status line says once a comment is posted (#688): screen readers hear where it went. */
+export function postedNotice(atMs: number | null, endMs: number | null): string {
+  if (atMs === null) return "Comment posted on the whole mix";
+  const at = `Comment posted at ${formatTimecode(atMs)}`;
+  return endMs === null ? at : `${at} to ${formatTimecode(endMs)}`;
+}
+
 /** Timeline order: whole-mix comments first, then by time, then oldest first. */
 export function byTimeline(a: CommentRow, b: CommentRow): number {
   if (a.at_ms !== b.at_ms) {

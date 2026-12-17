@@ -27,6 +27,7 @@ import {
   clampToDuration,
   formatCommentTime,
   formatTimecode,
+  postedNotice,
   postedTimes,
   rangeFromDrag,
   MAX_BODY,
@@ -323,6 +324,7 @@ export function VersionReview({
   const [pillHot, setPillHot] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [posted, setPosted] = useState("");
   const [pending, start] = useTransition();
   const openManageVersions = useOpenManageVersions();
   const [currentError, setCurrentError] = useState<string | null>(null);
@@ -480,6 +482,9 @@ export function VersionReview({
     }
     // The version on screen when Post is pressed, even if the listener switches while it's sending.
     const onVersion = version.id;
+    // Emptied first, so a second comment at the same time still changes the status line and is announced. Outside the
+    // transition: an update inside an async action only commits when the action ends, after the new text.
+    setPosted("");
     start(async () => {
       setError(null);
       try {
@@ -494,6 +499,7 @@ export function VersionReview({
         }
         setActiveId(r.comment.id);
         reset();
+        setPosted(postedNotice(r.comment.at_ms, r.comment.end_ms));
       } catch {
         setError("Couldn't reach the server. Try again.");
       }
@@ -894,6 +900,10 @@ export function VersionReview({
                 </div>
               )}
               {error && <ErrorText>{error}</ErrorText>}
+              {/* Mounted with the composer so it's in the page before it changes; focus stays in the composer (#688). */}
+              <p role="status" className="sr-only" data-testid="comment-status">
+                {posted}
+              </p>
             </form>
           )}
         </Card>
