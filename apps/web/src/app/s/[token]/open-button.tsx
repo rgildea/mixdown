@@ -91,6 +91,19 @@ export function OpenButton({
           open();
         }}
       >
+        {/* Password managers key a saved password by site and username, and every link shares one site: without a
+            username a second link's password overwrites the first (Ryan's 1Password check, #690). This one names the
+            link, so each gets its own entry. Out of sight and the tab order, but still filled in for the manager. */}
+        <input
+          type="text"
+          name="username"
+          autoComplete="username"
+          value={`${studio ?? "Review link"} · ${token.slice(0, 8)}`}
+          readOnly
+          tabIndex={-1}
+          aria-hidden
+          className="sr-only"
+        />
         <div className="flex flex-col gap-1.5">
           <label htmlFor={fieldId} className="text-sm font-medium">
             Password
@@ -99,6 +112,7 @@ export function OpenButton({
             ref={fieldRef}
             id={fieldId}
             type="password"
+            name="password"
             value={typed}
             autoComplete="current-password"
             autoCapitalize="off"

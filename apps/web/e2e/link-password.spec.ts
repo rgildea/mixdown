@@ -80,6 +80,8 @@ test("the studio adds a password; a client already in types it; the raw API can'
   await expect(field).toBeFocused();
   await expect(field).toHaveAccessibleDescription(/^That isn't the password\./);
   await expect(field).toHaveAttribute("autocomplete", "current-password");
+  // A username names the link, so a password manager saves one password per link, not one for the whole site.
+  await expect(client.locator('input[autocomplete="username"]')).toHaveValue(new RegExp(` · ${token?.slice(0, 8)}$`));
   await client.getByLabel("Password").fill(PASSWORD);
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(reviewUrl);
