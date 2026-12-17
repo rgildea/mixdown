@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { isAuthApiError, isAuthSessionMissingError } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { Button, ErrorText, Input } from "@/components/ui";
@@ -28,6 +28,13 @@ export function OpenButton({
   const [typed, setTyped] = useState("");
   const fieldId = useId();
   const errorId = useId();
+  const fieldRef = useRef<HTMLInputElement>(null);
+
+  // A refusal puts focus back in the field, once the error is its description (#690): the field stays focusable
+  // while the password is checked, so the person types the next try without hunting for it.
+  useEffect(() => {
+    if (error && !pending) fieldRef.current?.focus();
+  }, [error, pending]);
 
   // An empty field still goes to the server: it lets in a studio member, or a client who already typed the current
   // password in this browser, without one (Claude review of #642). Only its refusal asks for the password.
@@ -84,22 +91,37 @@ export function OpenButton({
           open();
         }}
       >
+        {/* Password managers key a saved password by site and username, and every link shares one site: without a
+            username a second link's password overwrites the first (Ryan's 1Password check, #690). This one names the
+            link, so each gets its own entry. Out of sight and the tab order, but still filled in for the manager. */}
+        <input
+          type="text"
+          name="username"
+          autoComplete="username"
+          value={`${studio ?? "Review link"} · ${token.slice(0, 8)}`}
+          readOnly
+          tabIndex={-1}
+          aria-hidden
+          className="sr-only"
+        />
         <div className="flex flex-col gap-1.5">
           <label htmlFor={fieldId} className="text-sm font-medium">
             Password
           </label>
           <Input
+            ref={fieldRef}
             id={fieldId}
             type="password"
+            name="password"
             value={typed}
-            autoComplete="off"
+            autoComplete="current-password"
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}
             onChange={(e) => setTyped(e.target.value)}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? errorId : undefined}
-            disabled={pending}
+            busy={pending}
             className="w-full"
           />
           {error && (
