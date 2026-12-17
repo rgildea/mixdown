@@ -87,9 +87,10 @@ test("the studio adds a password; a client already in types it; the raw API can'
   await expect(client).toHaveURL(reviewUrl);
   await expect(client.getByRole("heading", { name: title })).toBeVisible();
 
-  // Typed once in this browser: the landing offers Listen with no field.
+  // Typed once in this browser: the landing welcomes them back with Open and no field (#619, ADR 0028 point 11).
   await client.goto(sharePath);
-  await expect(client.getByRole("button", { name: "Listen" })).toBeVisible();
+  await expect(client.getByRole("heading", { name: /^Welcome back to / })).toBeVisible();
+  await expect(client.getByRole("link", { name: "Open" })).toBeVisible();
   await expect(client.getByLabel("Password")).toHaveCount(0);
 
   // The studio removes it.

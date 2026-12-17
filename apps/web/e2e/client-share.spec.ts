@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
-import { clientPage, engineerShares, engineerSharesByHand, revokeProjectLink, withoutCookie, openShare, createLinkIn } from "./share";
+import { clientPage, engineerShares, engineerSharesByHand, revokeProjectLink, withoutCookie, openShare, createLinkIn, revokeIn } from "./share";
 import { adminActiveLinkCount, adminDeleteUser, adminGrantCount, adminProjectGrants, sessionUserId } from "./tamper";
 import { DEV2 } from "./users";
 
@@ -79,9 +79,10 @@ test("a client opens the link, clicks Listen and the mix plays, with no account"
   expect(clientId).not.toBeNull();
   expect(await adminProjectGrants(projectId)).toEqual([{ userId: clientId, anonymous: true }]); // one anonymous client
 
-  // Coming back: one more click, same anonymous user (the session is reused, not recreated).
+  // Coming back: "Welcome back" and Open (#619), same anonymous user (the session is reused, not recreated).
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await expect(client.getByRole("heading", { name: /^Welcome back to / })).toBeVisible();
+  await client.getByRole("link", { name: "Open" }).click();
   await expect(client).toHaveURL(/\/review\//);
   expect(await sessionUserId(ctx)).toBe(clientId);
   expect(await adminProjectGrants(projectId)).toEqual([{ userId: clientId, anonymous: true }]);
@@ -138,6 +139,8 @@ test("the engineer opening their own link is told so, and can preview the client
   await page.goto(sharePath);
   await expect(page.getByRole("heading", { name: "This is your share link" })).toBeVisible();
   await expect(page.getByText("No account needed")).toHaveCount(0);
+  // What the client really sees first (#538 finding 9): not this page.
+  await expect(page.getByText("C.S. first sees a short page with your studio name and a Listen button, then the review page.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to project" })).toHaveAttribute("href", new URL(projectUrl).pathname);
   const errors = await watchErrorFlash(page); // the owner saw an error flash here (#62)
   await page.getByRole("button", { name: "Preview as client" }).click(); // signed in already: no anonymous user
@@ -194,15 +197,12 @@ test("engineer Server Actions refuse an anonymous session (with a positive contr
   });
   await page.goto(projectUrl);
   const panel = await openShare(page);
-  page.once("dialog", (d) => d.accept());
-  await panel.getByRole("button", { name: "Revoke" }).click();
+  await revokeIn(page, panel);
   await createLinkIn(panel);
   await expect(panel.getByLabel("Share link")).toHaveValue(/\/s\//);
   const createCall = calls.at(-1)!;
   expect(createCall.body).toContain(projectId);
-  page.once("dialog", (d) => d.accept());
-  await panel.getByRole("button", { name: "Revoke" }).click();
-  await expect(panel.getByRole("button", { name: "Create share link" })).toBeVisible();
+  await revokeIn(page, panel);
   expect(await adminActiveLinkCount(projectId)).toBe(0);
 
   // Replay it with the ANONYMOUS client's session. Posted to "/" so the proxy's redirect for /tracks/**
@@ -236,9 +236,12 @@ test("a stale session (its anonymous user was deleted) recovers instead of getti
 });
 
 test("a failed session check (offline, 5xx) keeps the client's session instead of replacing it", async ({ page, browser }) => {
-  const { sharePath } = await engineerShares(page, `Flaky check ${Date.now()}`);
+  // Two links: the client gets a session on the first, then taps Listen on the second (one they hold no grant on,
+  // so it isn't the returning client's Open, #619).
+  const { sharePath: first } = await engineerShares(page, `Flaky check ${Date.now()}`);
+  const { sharePath } = await engineerShares(page, `Flaky check 2 ${Date.now()}`);
   const { ctx, page: client } = await clientPage(browser);
-  await client.goto(sharePath);
+  await client.goto(first);
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(/\/review\//);
   const session = await sessionUserId(ctx);

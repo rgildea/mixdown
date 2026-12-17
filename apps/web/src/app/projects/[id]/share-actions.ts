@@ -29,9 +29,23 @@ async function ownProject(projectId: unknown) {
 /**
  * Creates the project's link. The dialog always sends its two answers (#427), on a first share and after a revoke, and
  * they're saved first: if they're refused (a preview not made yet), no link is made, so the client never opens a project
- * set up differently than the studio chose. Callers that send none (E2E seeds) keep the project's settings.
+ * set up differently than the studio chose. It also sends the link's own settings set before it existed (#619): the
+ * message, the Comments switch and the closing date go in with the insert; a password follows through
+ * set_link_password, the only writer of its hash. Callers that send none (E2E seeds) keep the defaults.
  */
-export async function createShareLink(projectId: string, answers?: { paid: unknown; access: unknown }): Promise<Result> {
+export async function createShareLink(
+  projectId: string,
+  answers?: { paid: unknown; access: unknown },
+  settings?: { password: unknown; closesAt: unknown; message: unknown; comments: unknown },
+): Promise<Result> {
+  const message = checkClientMessage(settings?.message ?? "");
+  if (!message.ok) return message;
+  const closesAt = checkClosingDate(settings?.closesAt ?? null, new Date());
+  if (!closesAt.ok) return closesAt;
+  const password = checkLinkPassword(settings?.password ?? "");
+  if (!password.ok) return password;
+  const comments = settings?.comments ?? true;
+  if (typeof comments !== "boolean") return { ok: false, error: "Invalid request." };
   const own = await ownProject(projectId);
   if (!own) return { ok: false, error: "Project not found." };
   if (answers !== undefined) {
@@ -41,13 +55,34 @@ export async function createShareLink(projectId: string, answers?: { paid: unkno
 
   // 192 bits of randomness, URL-safe. Stored so the engineer can re-copy it (Ryan's call, ADR 0005).
   const token = randomBytes(24).toString("base64url");
-  const { error } = await own.supabase.from("share_links").insert({ project_id: own.projectId, token });
-  // 23505 = an active link already exists (e.g. a double click): fine, the page shows it.
-  if (error && error.code !== "23505") {
+  const { data: link, error } = await own.supabase
+    .from("share_links")
+    .insert({
+      project_id: own.projectId,
+      token,
+      client_message: message.value,
+      clients_can_comment: comments,
+      expires_at: closesAt.value,
+    })
+    .select("id")
+    .single();
+  if (error) {
+    // 23505 = an active link already exists (made in another tab): its settings aren't these, so say so.
+    if (error.code === "23505") return { ok: false, error: "This project already has a link. Reload the page." };
+    if (error.code === "22023") return { ok: false, error: CLOSING_DATE_PAST };
     console.error("createShareLink:", error.code, error.message);
     return { ok: false, error: "Couldn't create the link. Try again." };
   }
   revalidatePath(`/projects/${own.projectId}`);
+
+  if (password.value !== null) {
+    const { error: pwError } = await own.supabase.rpc("set_link_password", { p_link_id: link.id, p_password: password.value });
+    if (pwError) {
+      // The link exists and the dialog shows it with Password: None. Loud, so the studio adds it before sending the link.
+      console.error("createShareLink password:", pwError.code);
+      return { ok: false, error: "The link was made without its password. Add the password again before you send it." };
+    }
+  }
   return { ok: true };
 }
 

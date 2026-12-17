@@ -17,8 +17,9 @@ test("Listen creates exactly one anonymous user, and coming back creates none", 
   await expect(client).toHaveURL(/\/review\//);
   expect(await adminAnonymousUserCount()).toBe(anonBefore + 1); // one, not one per retry or render
 
+  // Coming back: "Welcome back" and Open (#619), which goes straight in with the same session.
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("link", { name: "Open" }).click();
   await expect(client).toHaveURL(/\/review\//);
   expect(await adminAnonymousUserCount()).toBe(anonBefore + 1);
   await ctx.close();

@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { adminCreateTrack } from "./tamper";
 import { DEV } from "./users";
-import { clientPage, openShare, createLinkIn } from "./share";
+import { clientPage, openShare, createLinkIn, revokeIn } from "./share";
 
 
 test("create, copy, re-copy after reload, revoke, and recreate a share link", async ({ page, context }) => {
@@ -25,9 +25,10 @@ test("create, copy, re-copy after reload, revoke, and recreate a share link", as
   await openShare(page);
   await expect(panel.getByLabel("Share link")).toHaveValue(url1);
 
-  page.once("dialog", (d) => d.accept());
-  await panel.getByRole("button", { name: "Revoke" }).click();
-  await expect(panel.getByRole("button", { name: "Create share link" })).toBeVisible();
+  await revokeIn(page, panel);
+  // The empty slot says a link was revoked (#619), above Create link.
+  await expect(panel.getByTestId("no-link")).toContainText("You revoked the old link on");
+  await expect(panel.getByRole("button", { name: "Cancel" })).toBeVisible();
 
   await createLinkIn(panel);
   await expect(field).toHaveValue(/\/s\/[A-Za-z0-9_-]{32}$/);
@@ -42,8 +43,12 @@ test("cancelling the revoke confirmation keeps the link", async ({ page }) => {
   await createLinkIn(panel);
   const url = await panel.getByLabel("Share link").inputValue();
 
-  page.once("dialog", (d) => d.dismiss());
-  await panel.getByRole("button", { name: "Revoke" }).click();
+  // The app's own confirm (#619): Cancel closes it and keeps the link; the Share dialog stays open beneath.
+  await panel.getByRole("button", { name: "Revoke link…" }).click();
+  const confirm = page.getByRole("dialog", { name: "Revoke this link?" });
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await expect(confirm).toBeHidden();
+  await expect(panel.getByLabel("Share link")).toHaveValue(url);
   await page.reload();
   await openShare(page);
   await expect(panel.getByLabel("Share link")).toHaveValue(url);
@@ -63,8 +68,7 @@ test("Revoke on a stale card revokes only the link it shows, never a newer one (
   const other = await context.newPage();
   await other.goto(projectUrl);
   const otherPanel = await openShare(other);
-  other.once("dialog", (d) => d.accept());
-  await otherPanel.getByRole("button", { name: "Revoke" }).click();
+  await revokeIn(other, otherPanel);
   await createLinkIn(otherPanel);
   await expect(otherPanel.getByLabel("Share link")).toHaveValue(/\/s\//);
   const url2 = await otherPanel.getByLabel("Share link").inputValue();
@@ -72,9 +76,10 @@ test("Revoke on a stale card revokes only the link it shows, never a newer one (
   await other.close();
 
   // Revoke on the first tab's card (still showing the old link) is refused, and the new link stays live.
-  page.once("dialog", (d) => d.accept());
-  await panel.getByRole("button", { name: "Revoke" }).click();
-  await expect(panel.getByText("This link was already revoked. Reload the page.")).toBeVisible();
+  await panel.getByRole("button", { name: "Revoke link…" }).click();
+  const confirm = page.getByRole("dialog", { name: "Revoke this link?" });
+  await confirm.getByRole("button", { name: "Revoke link" }).click();
+  await expect(confirm.getByText("This link was already revoked. Reload the page.")).toBeVisible();
   await page.reload();
   await openShare(page);
   await expect(panel.getByLabel("Share link")).toHaveValue(url2);

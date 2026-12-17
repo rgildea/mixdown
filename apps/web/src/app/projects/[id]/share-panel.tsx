@@ -1,9 +1,18 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useTransition, type ReactNode, type RefObject } from "react";
 import { Button, cx, ErrorText, Input, Switch } from "@/components/ui";
 import { answerPaid, downloadsQuestion, setDownloads, setPreview, type AccessAnswers } from "@/lib/access-rules";
-import { CLIENT_MESSAGE_MAX, checkLinkPassword, closingMoment, dayValue, lastOpenMoment, PASSWORD_MAX } from "@/lib/link-rules";
+import {
+  CLIENT_MESSAGE_MAX,
+  checkClientMessage,
+  checkClosingDate,
+  checkLinkPassword,
+  closingMoment,
+  dayValue,
+  lastOpenMoment,
+  PASSWORD_MAX,
+} from "@/lib/link-rules";
 import { LocalDate } from "@/components/local-date";
 import { ShareIcon } from "@/components/share-icon";
 import { useRefocusOnError } from "@/components/use-refocus-on-error";
@@ -21,18 +30,44 @@ import {
 /** A client's new-version email address on this project's live link (#262). */
 export type VersionEmailRow = { userId: string; email: string; since: string };
 
-// The project's one share link (#20): it covers every track, including ones added later. Its settings (#230, mockup A)
-// sit under a line once the link exists: the message to the client and the Comments switch. Each link has its own: a
-// new link starts with no message and comments on.
-// Since #462/#463 (design audit #398, change #2 A) it's a Share button in the page header, opening all of it in a dialog
-// (a bottom sheet under 640 px). Esc or Done closes it. The button shows a share icon until the project is shared and a
-// green dot while a link is live (#542; its name says so too); revoking the last link brings the icon back. A link whose
-// closing date has passed (#608, ADR 0028 point 14) isn't live: no dot, and the dialog says it closed.
-// What clients get before release (#427, mockups approved in PR #545): two questions before a link exists ("Before you
-// share" the first time; the button is disabled until "Get paid?" is answered), then under the live link, saved on change.
+type Result = { ok: true } | { ok: false; error: string };
+const OK: Result = { ok: true };
+
+/** A Server Action's result, or the words for a request that never got an answer. */
+async function reach(action: Promise<Result>): Promise<Result> {
+  try {
+    return await action;
+  } catch {
+    return { ok: false, error: "Couldn't reach the server. Try again." };
+  }
+}
+
+/** The link's own settings before it exists (#619): a draft, sent with Create link like the access answers. */
+type LinkDraft = { password: string | null; closesAt: string | null; message: string | null; comments: boolean };
+const NO_DRAFT: LinkDraft = { password: null, closesAt: null, message: null, comments: true };
+
+/** How each "This link" row saves: to the link once it exists, else into the draft. */
+type RowSaves = {
+  password: (password: string) => Promise<Result>;
+  closesAt: (at: string | null) => Promise<Result>;
+  message: (text: string) => Promise<Result>;
+  comments: (on: boolean) => Promise<Result>;
+};
+
+// The project's one share link (#20): it covers every track, including ones added later. A Share button in the page
+// header (#462/#463) opens it all in a dialog (a bottom sheet under 640 px). The button shows a share icon until the
+// project is shared and a green dot while a link is live (#542; its name says so too). A link whose closing date has
+// passed (#608, ADR 0028 point 14) isn't live: no dot, and the dialog says it closed.
+//
+// One view (#619, choice B of the #538 flow review): the link on top with Copy link as the one amber action (Create link
+// before there is one, in the same slot, so nothing below moves), then "What clients get before release" (#427) and
+// "This link": a one-line row per setting with its value and an action, opening in place. Before the link every row is
+// a draft sent with Create link; after it each row saves on its own. Revoke link… sits bottom-left, away from Copy, with
+// its own confirm, and leaves a line in the empty slot afterwards.
 export function ShareButton({
   projectId,
   projectTitle,
+  clientName,
   url,
   linkId,
   message,
@@ -40,6 +75,7 @@ export function ShareButton({
   closesAt,
   passwordOn,
   closed,
+  revokedAt,
   filesReleased,
   versionEmails,
   access,
@@ -49,6 +85,8 @@ export function ShareButton({
 }: {
   projectId: string;
   projectTitle: string;
+  /** The client's name from the studio's notes ("J.M."), or null: "Send it to J.M.", "Message to J.M.". */
+  clientName: string | null;
   /** Clients' addresses for new-version emails (#262), oldest first. */
   versionEmails: VersionEmailRow[];
   url: string | null;
@@ -62,6 +100,8 @@ export function ShareButton({
   passwordOn: boolean;
   /** The closing date has passed (decided on the server, as the database does). */
   closed: boolean;
+  /** When the project's last link was revoked, while it has none: the empty slot says so. */
+  revokedAt: string | null;
   /** A delivery is out: its files close with the link (ADR 0028 point 5). */
   filesReleased: boolean;
   /** The project's answers: `paid` is null until the first share. */
@@ -74,19 +114,43 @@ export function ShareButton({
   primary?: boolean;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const revokeRef = useRef<HTMLDialogElement>(null);
+  const copyRef = useRef<HTMLButtonElement>(null);
+  const createRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const live = Boolean(url && linkId) && !closed;
-  const firstShare = access.paid === null;
-  // Before a link exists the answers are a draft, sent with Create share link.
+  const hasLink = url !== null && linkId !== null;
+  const live = hasLink && !closed;
+  const client = clientName ?? "your client";
+  // Before a link exists the answers and the link's settings are a draft, sent with Create link.
   const [draft, setDraft] = useState(access);
+  const [linkDraft, setLinkDraft] = useState(NO_DRAFT);
+  // Rows open in place: while one is, Create link waits, so a typed password or message can't be left behind.
+  const [openRows, setOpenRows] = useState<ReadonlySet<string>>(new Set());
+  const editingRow = useCallback(
+    (row: string) => (open: boolean) =>
+      setOpenRows((rows) => {
+        if (rows.has(row) === open) return rows;
+        const next = new Set(rows);
+        if (open) next.add(row);
+        else next.delete(row);
+        return next;
+      }),
+    [],
+  );
+  const [onPasswordEditing, onClosesEditing, onMessageEditing] = useMemo(
+    () => [editingRow("password"), editingRow("closes"), editingRow("message")],
+    [editingRow],
+  );
+  const rowOpen = openRows.size > 0;
 
   function open() {
     setError(null);
     setCopied(false);
     setDraft(access);
+    setLinkDraft(NO_DRAFT);
     dialogRef.current?.showModal();
   }
 
@@ -94,17 +158,13 @@ export function ShareButton({
     if (openOnLoad) dialogRef.current?.showModal();
   }, [openOnLoad]);
 
-  const run = (action: () => Promise<{ ok: boolean; error?: string }>) =>
-    start(async () => {
-      setError(null);
-      setCopied(false);
-      try {
-        const r = await action();
-        if (!r.ok) setError(r.error ?? "Something went wrong.");
-      } catch {
-        setError("Couldn't reach the server. Try again.");
-      }
-    });
+  // The button that was pressed goes away when the link appears or goes: keep focus in the slot, on its new action.
+  const hadLink = useRef(hasLink);
+  useEffect(() => {
+    if (hadLink.current === hasLink) return;
+    hadLink.current = hasLink;
+    if (dialogRef.current?.open) (hasLink ? copyRef : createRef).current?.focus();
+  }, [hasLink]);
 
   async function copy() {
     if (!url) return;
@@ -115,6 +175,46 @@ export function ShareButton({
       setError("Couldn't copy. Select the link and copy it manually.");
     }
   }
+
+  function create() {
+    start(async () => {
+      setError(null);
+      const r = await reach(createShareLink(projectId, { paid: draft.paid, access: draft.access }, linkDraft));
+      if (!r.ok) setError(r.error);
+    });
+  }
+
+  const saves: RowSaves = hasLink
+    ? {
+        password: (p) => reach(setLinkPassword(projectId, linkId, p)),
+        closesAt: (at) => reach(setLinkClosingDate(projectId, linkId, at)),
+        message: (text) => reach(saveClientMessage(projectId, linkId, text)),
+        comments: (on) => reach(setClientsCanComment(projectId, linkId, on)),
+      }
+    : {
+        password: async (p) => {
+          const checked = checkLinkPassword(p);
+          if (!checked.ok) return checked;
+          setLinkDraft((d) => ({ ...d, password: checked.value }));
+          return OK;
+        },
+        closesAt: async (at) => {
+          const checked = checkClosingDate(at, new Date());
+          if (!checked.ok) return checked;
+          setLinkDraft((d) => ({ ...d, closesAt: checked.value }));
+          return OK;
+        },
+        message: async (text) => {
+          const checked = checkClientMessage(text);
+          if (!checked.ok) return checked;
+          setLinkDraft((d) => ({ ...d, message: checked.value }));
+          return OK;
+        },
+        comments: async (on) => {
+          setLinkDraft((d) => ({ ...d, comments: on }));
+          return OK;
+        },
+      };
 
   return (
     <>
@@ -131,333 +231,314 @@ export function ShareButton({
         }}
         className="m-auto w-[560px] max-w-[calc(100%-2rem)] rounded-card border border-line-strong bg-surface-raised p-5 text-foreground shadow-popover backdrop:bg-scrim max-sm:mb-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none"
       >
-        <div className="flex flex-col gap-3">
-          <div>
-            <h2 id={titleId} className="text-heading font-semibold">
-              Share with your client
-            </h2>
-            <p className="text-sm text-subtle">
-              One link for every track in {projectTitle}, including tracks you add later. Anyone with it can listen and
-              leave comments without an account. Revoking it cuts off every track (audio already open can keep playing
-              for up to an hour).
-            </p>
-          </div>
-
-          {url && linkId ? (
-            <>
-              <Input
-                readOnly
-                value={url}
-                aria-label="Share link"
-                onFocus={(e) => e.currentTarget.select()}
-                className="w-full font-mono text-sm"
-              />
-              <div className="flex items-center gap-3">
-                <Button onClick={copy}>{copied ? "Copied" : "Copy link"}</Button>
-                <Button
-                  variant="danger-link"
-                  disabled={pending}
-                  onClick={() => {
-                    if (confirm("Revoke this link? It stops working right away for every track; audio someone already has open can keep playing for up to an hour. This can't be undone.")) {
-                      run(() => revokeShareLink(projectId, linkId));
-                    }
-                  }}
-                >
-                  Revoke
-                </Button>
-              </div>
-              {closed && closesAt && (
-                <p className="rounded-control border border-accent-line bg-accent-surface px-3 py-2 text-sm text-foreground" data-testid="link-closed">
-                  <span aria-hidden="true" className="mr-2 text-accent-text">
-                    ⚠
-                  </span>
-                  <span className="font-medium">
-                    Closed on <LocalDate iso={lastOpenMoment(closesAt)} format="weekday" />.
-                  </span>{" "}
-                  Clients see &ldquo;This link closed on <LocalDate iso={lastOpenMoment(closesAt)} format="day" />&rdquo;. Set a later date or
-                  clear it to reopen the same link.
-                </p>
-              )}
-              <LiveAccess key={`${access.paid}-${access.access}`} projectId={projectId} saved={access} unpaidDelivery={unpaidDelivery} />
-              <VersionEmails projectId={projectId} rows={versionEmails} />
-              {/* Keyed by the link: a new link starts from its own (empty) settings, not the old link's draft. */}
-              <LinkSettings
-                key={linkId}
-                projectId={projectId}
-                linkId={linkId}
-                message={message}
-                clientsCanComment={clientsCanComment}
-                closesAt={closesAt}
-                passwordOn={passwordOn}
-                closed={closed}
-                filesReleased={filesReleased}
-              />
-            </>
-          ) : (
-            <>
-              <div className="-mx-5 border-t border-line" />
-              <AccessQuestions
-                title={firstShare ? "Before you share" : "What clients get before release"}
-                answers={draft}
-                onChange={setDraft}
-                unpaidDelivery={unpaidDelivery}
-                disabled={pending}
-              />
-            </>
-          )}
-
-          {error && <ErrorText>{error}</ErrorText>}
-          {/* A closed link is still the project's link (#608): Done, not Create share link. */}
-          {url && linkId ? (
-            <div className="flex justify-end">
-              <Button onClick={() => dialogRef.current?.close()} disabled={pending} className="max-sm:w-full">
-                Done
-              </Button>
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-3">
+            <div>
+              <h2 id={titleId} className="text-heading font-semibold">
+                Share with your client
+              </h2>
+              <p className="text-sm text-subtle">
+                One link for every track in {projectTitle}, including tracks you add later.
+              </p>
             </div>
-          ) : (
-            <>
-              <div className="-mx-5 border-t border-line" />
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-xs text-subtle">
-                  {draft.paid === null ? "Answer the first question to create the link." : "You can change these later, here."}
-                </p>
-                <div className="ml-auto flex gap-3 max-sm:w-full max-sm:flex-col-reverse">
-                  <Button onClick={() => dialogRef.current?.close()} disabled={pending}>
-                    Done
-                  </Button>
-                  <Button
-                    variant="primary"
-                    disabled={pending || draft.paid === null}
-                    onClick={() => run(() => createShareLink(projectId, { paid: draft.paid, access: draft.access }))}
-                  >
-                    {pending ? "Creating…" : "Create share link"}
+
+            {hasLink ? (
+              <div className="flex flex-col gap-2">
+                <div className="flex gap-3 max-sm:flex-col">
+                  <Input
+                    readOnly
+                    value={url}
+                    aria-label="Share link"
+                    onFocus={(e) => e.currentTarget.select()}
+                    className={cx("w-full min-w-0 flex-1 font-mono text-sm", closed && "text-subtle")}
+                  />
+                  {/* A closed link isn't worth sending: Copy steps down from the amber action (#538 B4). */}
+                  <Button ref={copyRef} variant={closed ? "secondary" : "primary"} onClick={copy}>
+                    {copied ? "Copied" : "Copy link"}
                   </Button>
                 </div>
+                {closed && closesAt ? (
+                  <p
+                    className="rounded-control border border-accent-line bg-accent-surface px-3 py-2 text-sm text-foreground"
+                    data-testid="link-closed"
+                  >
+                    <span aria-hidden="true" className="mr-2 text-accent-text">
+                      ⚠
+                    </span>
+                    <span className="font-medium">
+                      Closed on <LocalDate iso={lastOpenMoment(closesAt)} format="weekday" />.
+                    </span>{" "}
+                    {clientName ? `${clientName} sees` : "Clients see"} &ldquo;This link closed on{" "}
+                    <LocalDate iso={lastOpenMoment(closesAt)} format="day" />
+                    &rdquo;. Set a later date or clear it to reopen the same link.
+                  </p>
+                ) : (
+                  <p className="text-xs text-subtle">
+                    Send it to {client} in your own email or chat. Mixdown doesn&apos;t send it.
+                  </p>
+                )}
               </div>
-            </>
+            ) : (
+              <div
+                className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-dashed border-line-strong px-3 py-2.5"
+                data-testid="no-link"
+              >
+                <p className="min-w-0 flex-1 basis-60 text-sm text-muted">
+                  {rowOpen ? (
+                    "Save or cancel the row you're editing below, then create the link."
+                  ) : revokedAt ? (
+                    <>
+                      You revoked the old link on <LocalDate iso={revokedAt} format="day" />; anyone who has it sees
+                      &ldquo;no longer active&rdquo;.
+                    </>
+                  ) : draft.paid === null ? (
+                    <>No link yet. Answer &ldquo;Get paid&rdquo; below, set anything else you want, then create it.</>
+                  ) : (
+                    "No link yet. Set anything you want below, then create it."
+                  )}
+                </p>
+                <Button
+                  ref={createRef}
+                  variant="primary"
+                  disabled={pending || draft.paid === null || rowOpen}
+                  onClick={create}
+                  className="max-sm:w-full"
+                >
+                  {pending ? "Creating…" : "Create link"}
+                </Button>
+              </div>
+            )}
+          </div>
+
+          <div className="-mx-5 border-t border-line" />
+          {hasLink ? (
+            <LiveAccess key={`${access.paid}-${access.access}`} projectId={projectId} saved={access} unpaidDelivery={unpaidDelivery} />
+          ) : (
+            <AccessQuestions answers={draft} onChange={setDraft} unpaidDelivery={unpaidDelivery} disabled={pending} />
           )}
+
+          <div className="-mx-5 border-t border-line" />
+          {/* Keyed by the link: a new link starts from its own settings, not the old link's or the draft's open rows. */}
+          <section key={linkId ?? "draft"} aria-label="This link" className="flex flex-col gap-3">
+            <h3 className="font-mono text-xs text-subtle uppercase">This link</h3>
+            <PasswordRow
+              on={hasLink ? passwordOn : linkDraft.password !== null}
+              live={hasLink}
+              save={saves.password}
+              disabled={pending}
+              onEditing={onPasswordEditing}
+            />
+            <ClosesRow
+              closesAt={hasLink ? closesAt : linkDraft.closesAt}
+              closed={hasLink && closed}
+              filesReleased={filesReleased}
+              save={saves.closesAt}
+              disabled={pending}
+              onEditing={onClosesEditing}
+            />
+            <MessageRow
+              client={client}
+              message={hasLink ? message : linkDraft.message}
+              save={saves.message}
+              disabled={pending}
+              onEditing={onMessageEditing}
+            />
+            <CommentsRow on={hasLink ? clientsCanComment : linkDraft.comments} save={saves.comments} disabled={pending} />
+            {hasLink && versionEmails.length > 0 && <VersionEmails projectId={projectId} rows={versionEmails} />}
+          </section>
+
+          {error && <ErrorText>{error}</ErrorText>}
+          <div className="-mx-5 border-t border-line" />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {hasLink ? (
+              <Button variant="danger-link" disabled={pending} onClick={() => revokeRef.current?.showModal()}>
+                Revoke link…
+              </Button>
+            ) : (
+              <span />
+            )}
+            {/* Before a link, nothing is kept: Cancel. Once there is one, every row has saved itself: Done. */}
+            <Button onClick={() => dialogRef.current?.close()} disabled={pending}>
+              {hasLink ? "Done" : "Cancel"}
+            </Button>
+          </div>
         </div>
       </dialog>
-    </>
-  );
-}
-
-// Who gets client emails, new versions (#262, mockup 262-share) and released files (#456, mockup 456-share): under the link, before the message. Each address with when it
-// was added and a Remove (no confirm: the client can add it again). Revoking the link clears them in the database.
-function VersionEmails({ projectId, rows }: { projectId: string; rows: VersionEmailRow[] }) {
-  const [pending, start] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-  return (
-    <>
-      <div className="-mx-5 mt-1 border-t border-line" />
-      <section aria-label="Client emails" className="flex flex-col gap-2">
-        <div>
-          <h3 className="text-sm font-medium">Client emails</h3>
-          <p className="text-sm text-subtle">
-            {rows.length
-              ? "Clients can ask for an email when you upload a new version and when you release files. These addresses get them."
-              : "No client has asked for emails yet."}
-          </p>
-        </div>
-        {rows.length > 0 && (
-          <ul className="flex flex-col gap-1">
-            {rows.map((r) => (
-              <li key={r.userId} className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
-                <span className="min-w-0 break-all">
-                  <span className="font-mono">{r.email}</span>{" "}
-                  <span className="text-subtle">
-                    since <LocalDate iso={r.since} format="day" />
-                  </span>
-                </span>
-                <Button
-                  variant="danger-link"
-                  size="sm"
-                  disabled={pending}
-                  aria-label={`Remove ${r.email}`}
-                  onClick={() =>
-                    start(async () => {
-                      setError(null);
-                      try {
-                        const res = await removeVersionEmail(projectId, r.userId);
-                        if (!res.ok) setError(res.error);
-                      } catch {
-                        setError("Couldn't reach the server. Try again.");
-                      }
-                    })
-                  }
-                >
-                  Remove
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <p className="text-xs text-subtle">Revoking the link removes these addresses. At most 5 per project.</p>
-        {error && <ErrorText>{error}</ErrorText>}
-      </section>
-    </>
-  );
-}
-
-function LinkSettings({
-  projectId,
-  linkId,
-  message,
-  clientsCanComment,
-  closesAt,
-  passwordOn,
-  closed,
-  filesReleased,
-}: {
-  projectId: string;
-  linkId: string;
-  message: string | null;
-  clientsCanComment: boolean;
-  closesAt: string | null;
-  passwordOn: boolean;
-  closed: boolean;
-  filesReleased: boolean;
-}) {
-  const ids = { message: useId(), hint: useId(), comments: useId() };
-  const [draft, setDraft] = useState(message ?? "");
-  const [saving, startSaving] = useTransition();
-  const [saved, setSaved] = useState(false);
-  const [messageError, setMessageError] = useState<string | null>(null);
-  // Saves on change, like Show resolved. Shown at once; set back if the save fails.
-  const [comments, setComments] = useState(clientsCanComment);
-  const [switching, startSwitching] = useTransition();
-  const [commentsError, setCommentsError] = useState<string | null>(null);
-  const unchanged = draft.trim() === (message ?? "");
-
-  function save() {
-    startSaving(async () => {
-      setMessageError(null);
-      setSaved(false);
-      try {
-        const r = await saveClientMessage(projectId, linkId, draft);
-        if (r.ok) {
-          setDraft(draft.trim());
-          setSaved(true);
-        } else setMessageError(r.error);
-      } catch {
-        setMessageError("Couldn't reach the server. Try again.");
-      }
-    });
-  }
-
-  function toggle(on: boolean) {
-    setComments(on);
-    startSwitching(async () => {
-      setCommentsError(null);
-      try {
-        const r = await setClientsCanComment(projectId, linkId, on);
-        if (!r.ok) {
-          setComments(!on);
-          setCommentsError(r.error);
-        }
-      } catch {
-        setComments(!on);
-        setCommentsError("Couldn't reach the server. Try again.");
-      }
-    });
-  }
-
-  return (
-    <>
-      <div className="-mx-5 mt-1 border-t border-line" />
-      <LinkPassword projectId={projectId} linkId={linkId} on={passwordOn} />
-      <ClosingDate projectId={projectId} linkId={linkId} closesAt={closesAt} closed={closed} filesReleased={filesReleased} />
-      <div className="flex flex-col gap-1">
-        <label htmlFor={ids.message} className="text-sm font-medium">
-          Message to your client <span className="font-normal text-subtle">(optional)</span>
-        </label>
-        <textarea
-          id={ids.message}
-          rows={2}
-          maxLength={CLIENT_MESSAGE_MAX}
-          value={draft}
-          aria-describedby={ids.hint}
-          aria-invalid={messageError ? true : undefined}
-          placeholder="Who should send the review, what to listen for…"
-          onChange={(e) => {
-            setDraft(e.target.value);
-            setSaved(false);
-          }}
-          className="min-h-16 rounded-control border border-line-strong bg-surface px-3 py-2.5 text-foreground placeholder:text-faint hover:border-line-active focus-visible:border-focus-ring focus-visible:outline-offset-0"
-        />
-        <div className="flex items-start justify-between gap-3">
-          <p id={ids.hint} className="text-xs text-subtle">
-            Shown at the top of the review page, under the project title. Changes show on their next visit.
-          </p>
-          <span className="shrink-0 font-mono text-xs text-subtle" data-testid="message-count">
-            {draft.length} / {CLIENT_MESSAGE_MAX}
-          </span>
-        </div>
-        {messageError && <ErrorText>{messageError}</ErrorText>}
-      </div>
-      <div className="flex items-center gap-3">
-        <Button onClick={save} disabled={saving || unchanged} className="w-fit">
-          {saving ? "Saving…" : "Save message"}
-        </Button>
-        {saved && unchanged && (
-          <span className="text-sm text-subtle" role="status">
-            {draft.trim() ? "Saved" : "Message removed"}
-          </span>
-        )}
-        {/* Done doesn't save it (#463 review): say so while the draft differs from what's saved. */}
-        {!unchanged && !saving && <span className="text-sm text-subtle">Not saved</span>}
-      </div>
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p id={ids.comments} className="text-sm font-medium">
-            Comments and reviews
-          </p>
-          <p className="text-sm text-subtle">
-            Clients with this link can comment on the waveform and send you a review. Turn off for listening only.
-          </p>
-        </div>
-        <Switch
-          checked={comments}
-          onCheckedChange={toggle}
-          disabled={switching}
-          aria-labelledby={ids.comments}
-          data-testid="client-comments"
-          className="shrink-0"
-        >
-          {comments ? "On" : "Off"}
-        </Switch>
-      </div>
-      {commentsError && <ErrorText>{commentsError}</ErrorText>}
+      {hasLink && <RevokeLinkDialog ref={revokeRef} projectId={projectId} linkId={linkId} client={client} />}
     </>
   );
 }
 
 /**
- * The link's "Password" row (#428, mockups B2/B3 of the #538 flow review, on today's dialog): None · Add, or On · Change
- * · Remove. Add and Change open the field in place, typed in clear with Hide (the studio has to send it on), with the
- * hint and Set password. Nothing reads it back: the database keeps a hash (ADR 0028 point 8). Each change saves on its
- * own; adding or changing it asks every client already in to type it on their next visit (point 10).
+ * The app's own confirm for Revoke link… (#619, finding 5 of the #538 flow review; it was the browser's `confirm()`),
+ * opened over the Share dialog. Revoking is final (ADR 0005): a new link is a new address.
  */
-function LinkPassword({ projectId, linkId, on }: { projectId: string; linkId: string; on: boolean }) {
-  const ids = { label: useId(), field: useId(), hint: useId() };
+function RevokeLinkDialog({
+  ref,
+  projectId,
+  linkId,
+  client,
+}: {
+  ref: RefObject<HTMLDialogElement | null>;
+  projectId: string;
+  linkId: string;
+  client: string;
+}) {
+  const titleId = useId();
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+
+  function revoke() {
+    start(async () => {
+      setError(null);
+      const r = await reach(revokeShareLink(projectId, linkId));
+      if (r.ok) ref.current?.close();
+      else setError(r.error);
+    });
+  }
+
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby={titleId}
+      onCancel={(e) => {
+        if (pending) e.preventDefault();
+      }}
+      onClose={() => setError(null)}
+      className="m-auto w-[440px] max-w-[calc(100%-2rem)] rounded-card border border-line-strong bg-surface-raised p-5 text-foreground shadow-popover backdrop:bg-scrim max-sm:mb-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none"
+    >
+      <div className="flex flex-col gap-3.5">
+        <h2 id={titleId} className="text-heading font-semibold">
+          Revoke this link?
+        </h2>
+        <p className="text-muted">
+          It stops working right away for every track, and {client} sees &ldquo;This link is no longer active&rdquo;. Audio
+          someone already has open can keep playing for up to an hour. A new link is a new address: you send it again.
+        </p>
+        {error && <ErrorText>{error}</ErrorText>}
+        <div className="flex justify-end gap-3 max-sm:flex-col-reverse">
+          <Button onClick={() => ref.current?.close()} disabled={pending} className="max-sm:w-full">
+            Cancel
+          </Button>
+          <Button variant="danger" onClick={revoke} disabled={pending} className="max-sm:w-full">
+            {pending ? "Revoking…" : "Revoke link"}
+          </Button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+/**
+ * A row's in-place editor: open or closed, and back to the row's action when it closes, so a keyboard user isn't
+ * dropped at the top of the page (#687, #752) when the field they were in goes away.
+ */
+function useRowEditor(busy: boolean, onEditing: (open: boolean) => void) {
   const [editing, setEditing] = useState(false);
+  // The dialog keeps Create link back while a row is open, so typed text is never dropped (#762 review).
+  useEffect(() => {
+    onEditing(editing);
+    return () => onEditing(false);
+  }, [editing, onEditing]);
+  const back = useRef(false);
+  const actionRef = useRef<HTMLButtonElement>(null);
+  // The action is disabled while the save that closed the editor finishes: focus it once it's enabled again.
+  useEffect(() => {
+    if (editing || busy || !back.current) return;
+    back.current = false;
+    actionRef.current?.focus();
+  }, [editing, busy]);
+  return {
+    editing,
+    open: () => setEditing(true),
+    close: () => {
+      back.current = true;
+      setEditing(false);
+    },
+    actionRef,
+  };
+}
+
+/** One "This link" row (#538 B2): the label left, its value and actions right, an editor below when open. */
+function Row({
+  labelId,
+  label,
+  value,
+  editor,
+  testId,
+}: {
+  labelId: string;
+  label: string;
+  value: ReactNode;
+  editor?: ReactNode;
+  testId: string;
+}) {
+  return (
+    <div className="flex flex-col gap-2" data-testid={testId}>
+      <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <p id={labelId} className="text-sm font-medium">
+          {label}
+        </p>
+        {value}
+      </div>
+      {editor}
+    </div>
+  );
+}
+
+function RowActions({ children }: { children: ReactNode }) {
+  return <div className="flex min-w-0 items-baseline gap-3 text-sm">{children}</div>;
+}
+
+const rowAction = (
+  text: string,
+  onClick: () => void,
+  {
+    label,
+    disabled,
+    ref,
+    danger,
+  }: { label?: string; disabled: boolean; ref?: RefObject<HTMLButtonElement | null>; danger?: boolean },
+) => (
+  <Button ref={ref} variant={danger ? "danger-link" : "link"} size="sm" disabled={disabled} onClick={onClick} aria-label={label}>
+    {text}
+  </Button>
+);
+
+/**
+ * "Password" (#428, #538 B2/B3): None · Add, or On · Change · Remove. Add and Change open the field in place, typed in
+ * clear with Hide (the studio has to send it on). Nothing reads it back: the database keeps a hash (ADR 0028 point 8).
+ * On a live link, adding or changing it asks every client already in to type it on their next visit (point 10).
+ */
+function PasswordRow({
+  on,
+  live,
+  save,
+  disabled,
+  onEditing,
+}: {
+  on: boolean;
+  live: boolean;
+  save: RowSaves["password"];
+  disabled: boolean;
+  onEditing: (open: boolean) => void;
+}) {
+  const ids = { label: useId(), hint: useId(), error: useId() };
   const [value, setValue] = useState("");
   const [hidden, setHidden] = useState(false);
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const fieldRef = useRefocusOnError(error, pending);
+  const busy = pending || disabled;
+  const row = useRowEditor(busy, onEditing);
 
-  function save(password: string) {
+  function submit(password: string) {
     start(async () => {
       setError(null);
-      try {
-        const r = await setLinkPassword(projectId, linkId, password);
-        if (r.ok) {
-          setEditing(false);
-          setValue("");
-        } else setError(r.error);
-      } catch {
-        setError("Couldn't reach the server. Try again.");
-      }
+      const r = await save(password);
+      if (!r.ok) return setError(r.error);
+      setValue("");
+      if (row.editing) row.close();
     });
   }
 
@@ -465,159 +546,155 @@ function LinkPassword({ projectId, linkId, on }: { projectId: string; linkId: st
     setError(null);
     setValue("");
     setHidden(false);
-    setEditing(true);
+    row.open();
   }
 
-  const action = (text: string, onClick: () => void, label?: string) => (
-    <Button variant="link" size="sm" disabled={pending} onClick={onClick} aria-label={label}>
-      {text}
-    </Button>
-  );
-
   return (
-    <div className="flex flex-col gap-2" data-testid="link-password">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <p id={ids.label} className="text-sm font-medium">
-          Password
-        </p>
-        {!editing && (
-          <div className="flex items-baseline gap-3 text-sm">
+    <Row
+      testId="link-password"
+      labelId={ids.label}
+      label="Password"
+      value={
+        !row.editing && (
+          <RowActions>
             {on ? (
               <>
                 <span className="text-foreground" data-testid="link-password-value">
                   On
                 </span>
-                {action("Change", edit, "Change the password")}
-                {action("Remove", () => save(""), "Remove the password")}
+                {rowAction("Change", edit, { label: "Change the password", disabled: busy, ref: row.actionRef })}
+                {rowAction("Remove", () => submit(""), { label: "Remove the password", disabled: busy, danger: true })}
               </>
             ) : (
               <>
                 <span className="text-subtle" data-testid="link-password-value">
                   None
                 </span>
-                {action("Add", edit, "Add a password")}
+                {rowAction("Add", edit, { label: "Add a password", disabled: busy, ref: row.actionRef })}
               </>
             )}
-          </div>
-        )}
-      </div>
-      {editing && (
-        <form
-          className="flex flex-col gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const checked = checkLinkPassword(value);
-            if (!checked.ok) setError(checked.error);
-            else if (checked.value === null) setError("Type a password.");
-            else save(checked.value);
-          }}
-        >
-          <div className="flex items-center gap-3">
-            <Input
-              id={ids.field}
-              type={hidden ? "password" : "text"}
-              required
-              value={value}
-              maxLength={PASSWORD_MAX * 2}
-              autoComplete="off"
-              autoCapitalize="off"
-              autoCorrect="off"
-              spellCheck={false}
-              onChange={(e) => setValue(e.target.value)}
-              aria-labelledby={ids.label}
-              aria-describedby={ids.hint}
-              aria-invalid={error ? true : undefined}
-              disabled={pending}
-              className="w-full min-w-0 flex-1"
-            />
-            <Button variant="link" size="sm" onClick={() => setHidden(!hidden)} aria-pressed={hidden}>
-              {hidden ? "Show" : "Hide"}
-            </Button>
-          </div>
-          <p id={ids.hint} className="text-xs text-subtle">
-            6 to 64 characters, case-sensitive. Clients type it once in each browser. Use a phrase: a common word can be
-            guessed.
-            {on
-              ? " Everyone already in types the new one on their next visit."
-              : " Clients already in type it on their next visit too."}
-          </p>
-          <div className="flex items-center gap-3">
-            <Button type="submit" disabled={pending || !value}>
-              {pending ? "Saving…" : "Set password"}
-            </Button>
-            <Button variant="link" onClick={() => setEditing(false)} disabled={pending}>
-              Cancel
-            </Button>
-          </div>
-        </form>
-      )}
-      {error && <ErrorText>{error}</ErrorText>}
-    </div>
+          </RowActions>
+        )
+      }
+      editor={
+        <>
+          {row.editing && (
+            <form
+              className="flex flex-col gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const checked = checkLinkPassword(value);
+                if (!checked.ok) setError(checked.error);
+                else if (checked.value === null) setError("Type a password.");
+                else submit(checked.value);
+              }}
+            >
+              <div className="flex items-center gap-3">
+                <Input
+                  ref={fieldRef}
+                  type={hidden ? "password" : "text"}
+                  required
+                  autoFocus
+                  value={value}
+                  busy={pending}
+                  maxLength={PASSWORD_MAX * 2}
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  onChange={(e) => setValue(e.target.value)}
+                  aria-labelledby={ids.label}
+                  aria-describedby={error ? `${ids.error} ${ids.hint}` : ids.hint}
+                  className="w-full min-w-0 flex-1"
+                />
+                <Button variant="link" size="sm" onClick={() => setHidden(!hidden)} aria-pressed={hidden}>
+                  {hidden ? "Show" : "Hide"}
+                </Button>
+              </div>
+              <p id={ids.hint} className="text-xs text-subtle">
+                6 to 64 characters, case-sensitive. Clients type it once in each browser. Use a phrase: a common word can
+                be guessed.
+                {live &&
+                  (on
+                    ? " Everyone already in types the new one on their next visit."
+                    : " Clients already in type it on their next visit too.")}
+              </p>
+              <div className="flex items-center gap-3">
+                <Button type="submit" disabled={busy || !value}>
+                  {pending ? "Saving…" : "Set password"}
+                </Button>
+                <Button variant="link" onClick={row.close} disabled={pending}>
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          )}
+          {error && (
+            <div id={ids.error}>
+              <ErrorText>{error}</ErrorText>
+            </div>
+          )}
+        </>
+      }
+    />
   );
 }
 
 /**
- * The link's "Closes" row (#608, mockups B2/B4 of the #538 flow review, on today's dialog): Never · Set a date, or End
- * of Sun, Dec 20 · Change · Clear, or Closed Tue, Dec 8 · Change · Clear. Set a date and Change open the browser's own
- * date field in place; the day closes at its end in the studio's time zone. Each change saves on its own.
+ * "Closes" (#608, #538 B2/B4): Never · Set a date, or End of Sun, Dec 20 · Change · Clear, or Closed Tue, Dec 8 ·
+ * Change · Clear. Set a date and Change open the browser's own date field in place; the day closes at its end in the
+ * studio's time zone.
  */
-function ClosingDate({
-  projectId,
-  linkId,
+function ClosesRow({
   closesAt,
   closed,
   filesReleased,
+  save,
+  disabled,
+  onEditing,
 }: {
-  projectId: string;
-  linkId: string;
   closesAt: string | null;
   closed: boolean;
   filesReleased: boolean;
+  save: RowSaves["closesAt"];
+  disabled: boolean;
+  onEditing: (open: boolean) => void;
 }) {
-  const ids = { label: useId(), field: useId(), hint: useId(), error: useId() };
-  const [editing, setEditing] = useState(false);
+  const ids = { label: useId(), hint: useId(), error: useId() };
   const [day, setDay] = useState("");
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const fieldRef = useRefocusOnError(error, pending);
+  const busy = pending || disabled;
+  const row = useRowEditor(busy, onEditing);
 
-  function save(value: string | null) {
+  function submit(at: string | null) {
     start(async () => {
       setError(null);
-      try {
-        const r = await setLinkClosingDate(projectId, linkId, value);
-        if (r.ok) setEditing(false);
-        else setError(r.error);
-      } catch {
-        setError("Couldn't reach the server. Try again.");
-      }
+      const r = await save(at);
+      if (!r.ok) return setError(r.error);
+      if (row.editing) row.close();
     });
   }
 
   function edit() {
     setError(null);
     setDay(closesAt && !closed ? dayValue(new Date(lastOpenMoment(closesAt))) : "");
-    setEditing(true);
+    row.open();
   }
 
-  const action = (text: string, onClick: () => void, label?: string) => (
-    <Button variant="link" size="sm" disabled={pending} onClick={onClick} aria-label={label}>
-      {text}
-    </Button>
-  );
-
   return (
-    <div className="flex flex-col gap-2" data-testid="link-closes">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <p id={ids.label} className="text-sm font-medium">
-          Closes
-        </p>
-        {!editing && (
-          <div className="flex items-baseline gap-3 text-sm">
+    <Row
+      testId="link-closes"
+      labelId={ids.label}
+      label="Closes"
+      value={
+        !row.editing && (
+          <RowActions>
             {closesAt === null ? (
               <>
                 <span className="text-subtle">Never</span>
-                {action("Set a date", edit, "Set a closing date")}
+                {rowAction("Set a date", edit, { label: "Set a closing date", disabled: busy, ref: row.actionRef })}
               </>
             ) : (
               <>
@@ -625,61 +702,280 @@ function ClosingDate({
                   {closed ? "Closed " : "End of "}
                   <LocalDate iso={lastOpenMoment(closesAt)} format="weekday" />
                 </span>
-                {action("Change", edit, "Change the closing date")}
-                {action("Clear", () => save(null), "Clear the closing date")}
+                {rowAction("Change", edit, { label: "Change the closing date", disabled: busy, ref: row.actionRef })}
+                {rowAction("Clear", () => submit(null), { label: "Clear the closing date", disabled: busy })}
               </>
             )}
-          </div>
-        )}
-      </div>
-      {editing && (
-        <form
-          className="flex flex-col gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const at = closingMoment(day);
-            if (!at) setError("Pick a day.");
-            else save(at);
-          }}
+          </RowActions>
+        )
+      }
+      editor={
+        <>
+          {row.editing && (
+            <form
+              className="flex flex-col gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const at = closingMoment(day);
+                if (!at) setError("Pick a day.");
+                else submit(at);
+              }}
+            >
+              <div className="flex flex-wrap items-center gap-3">
+                <Input
+                  ref={fieldRef}
+                  type="date"
+                  required
+                  autoFocus
+                  value={day}
+                  min={dayValue(new Date())}
+                  onChange={(e) => setDay(e.target.value)}
+                  aria-labelledby={ids.label}
+                  aria-describedby={error ? `${ids.error} ${ids.hint}` : ids.hint}
+                  busy={pending}
+                  className="w-auto"
+                />
+                <Button type="submit" disabled={busy || !day}>
+                  {pending ? "Saving…" : "Save date"}
+                </Button>
+                <Button variant="link" onClick={row.close} disabled={pending}>
+                  Cancel
+                </Button>
+              </div>
+              <p id={ids.hint} className="text-xs text-subtle">
+                Closes at the end of that day, your time. Clients already in lose access too; change or clear the date to
+                reopen the same link.
+              </p>
+            </form>
+          )}
+          {filesReleased && (closesAt !== null || row.editing) && (
+            <p className="text-xs text-subtle" data-testid="link-closes-files">
+              Released files close with the link.
+            </p>
+          )}
+          {error && (
+            <div id={ids.error}>
+              <ErrorText>{error}</ErrorText>
+            </div>
+          )}
+        </>
+      }
+    />
+  );
+}
+
+/**
+ * "Message to J.M." (#230, #538 B2): None · Add, or its first words · Edit. It opens in place and saves like the other
+ * rows (#619, finding 3: it had its own Save under an open box). Saving it empty removes it.
+ */
+function MessageRow({
+  client,
+  message,
+  save,
+  disabled,
+  onEditing,
+}: {
+  client: string;
+  message: string | null;
+  save: RowSaves["message"];
+  disabled: boolean;
+  onEditing: (open: boolean) => void;
+}) {
+  const ids = { label: useId(), hint: useId(), error: useId() };
+  const [text, setText] = useState("");
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  const busy = pending || disabled;
+  const row = useRowEditor(busy, onEditing);
+  useEffect(() => {
+    if (error && !pending) fieldRef.current?.focus();
+  }, [error, pending]);
+
+  function edit() {
+    setError(null);
+    setText(message ?? "");
+    row.open();
+  }
+
+  return (
+    <Row
+      testId="link-message"
+      labelId={ids.label}
+      label={`Message to ${client}`}
+      value={
+        !row.editing && (
+          <RowActions>
+            {message ? (
+              <>
+                <span className="max-w-64 truncate text-muted max-sm:max-w-40" data-testid="link-message-value">
+                  {message}
+                </span>
+                {rowAction("Edit", edit, { label: "Edit the message", disabled: busy, ref: row.actionRef })}
+              </>
+            ) : (
+              <>
+                <span className="text-subtle" data-testid="link-message-value">
+                  None
+                </span>
+                {rowAction("Add", edit, { label: "Add a message", disabled: busy, ref: row.actionRef })}
+              </>
+            )}
+          </RowActions>
+        )
+      }
+      editor={
+        <>
+          {row.editing && (
+            <form
+              className="flex flex-col gap-1"
+              onSubmit={(e) => {
+                e.preventDefault();
+                start(async () => {
+                  setError(null);
+                  const r = await save(text);
+                  if (r.ok) row.close();
+                  else setError(r.error);
+                });
+              }}
+            >
+              <textarea
+                ref={fieldRef}
+                rows={3}
+                autoFocus
+                maxLength={CLIENT_MESSAGE_MAX}
+                value={text}
+                aria-labelledby={ids.label}
+                aria-describedby={error ? `${ids.error} ${ids.hint}` : ids.hint}
+                aria-invalid={error ? true : undefined}
+                aria-busy={pending || undefined}
+                placeholder="Who should send the review, what to listen for…"
+                onChange={(e) => {
+                  if (!pending) setText(e.target.value);
+                }}
+                className="min-h-16 rounded-control border border-line-strong bg-surface px-3 py-2.5 text-foreground placeholder:text-faint hover:border-line-active focus-visible:border-focus-ring focus-visible:outline-offset-0"
+              />
+              <div className="flex items-start justify-between gap-3">
+                <p id={ids.hint} className="text-xs text-subtle">
+                  Shown at the top of the review page, under the project title. Save it empty to remove it.
+                </p>
+                <span className="shrink-0 font-mono text-xs text-subtle" data-testid="message-count">
+                  {text.length} / {CLIENT_MESSAGE_MAX}
+                </span>
+              </div>
+              <div className="mt-1 flex items-center gap-3">
+                <Button type="submit" disabled={busy || text.trim() === (message ?? "")}>
+                  {pending ? "Saving…" : "Save message"}
+                </Button>
+                <Button variant="link" onClick={row.close} disabled={pending}>
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          )}
+          {error && (
+            <div id={ids.error}>
+              <ErrorText>{error}</ErrorText>
+            </div>
+          )}
+        </>
+      }
+    />
+  );
+}
+
+/**
+ * "Comments and reviews" (#230, #639): one switch for both, saved on change. Shown at once; set back if the save fails.
+ */
+function CommentsRow({ on, save, disabled }: { on: boolean; save: RowSaves["comments"]; disabled: boolean }) {
+  const labelId = useId();
+  const [checked, setChecked] = useState(on);
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+
+  function toggle(next: boolean) {
+    setChecked(next);
+    start(async () => {
+      setError(null);
+      const r = await save(next);
+      if (!r.ok) {
+        setChecked(!next);
+        setError(r.error);
+      }
+    });
+  }
+
+  return (
+    <Row
+      testId="link-comments"
+      labelId={labelId}
+      label="Comments and reviews"
+      value={
+        <Switch
+          checked={checked}
+          onCheckedChange={toggle}
+          disabled={pending || disabled}
+          aria-labelledby={labelId}
+          data-testid="client-comments"
+          className="shrink-0"
         >
-          <div className="flex flex-wrap items-center gap-3">
-            <Input
-              ref={fieldRef}
-              id={ids.field}
-              type="date"
-              required
-              value={day}
-              min={dayValue(new Date())}
-              onChange={(e) => setDay(e.target.value)}
-              aria-labelledby={ids.label}
-              aria-describedby={error ? `${ids.error} ${ids.hint}` : ids.hint}
-              busy={pending}
-              className="w-auto"
-            />
-            <Button type="submit" disabled={pending || !day}>
-              {pending ? "Saving…" : "Save date"}
+          {checked ? "On" : "Off"}
+        </Switch>
+      }
+      editor={error && <ErrorText>{error}</ErrorText>}
+    />
+  );
+}
+
+/**
+ * "Client emails" (#262 new versions, #456 released files): only once a client has asked (#619, finding 4). Each
+ * address with when it was added and a Remove (no confirm: the client can add it again). Revoking the link clears them
+ * in the database.
+ */
+function VersionEmails({ projectId, rows }: { projectId: string; rows: VersionEmailRow[] }) {
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <section aria-label="Client emails" className="flex flex-col gap-2">
+      <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4">
+        <h4 className="text-sm font-medium">Client emails</h4>
+        <span className="text-sm text-subtle">
+          {rows.length} {rows.length === 1 ? "address" : "addresses"}
+        </span>
+      </div>
+      <ul className="flex flex-col gap-1">
+        {rows.map((r) => (
+          <li key={r.userId} className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+            <span className="min-w-0 break-all">
+              <span className="font-mono">{r.email}</span>{" "}
+              <span className="text-subtle">
+                since <LocalDate iso={r.since} format="day" />
+              </span>
+            </span>
+            <Button
+              variant="danger-link"
+              size="sm"
+              disabled={pending}
+              aria-label={`Remove ${r.email}`}
+              onClick={() =>
+                start(async () => {
+                  setError(null);
+                  const res = await reach(removeVersionEmail(projectId, r.userId));
+                  if (!res.ok) setError(res.error);
+                })
+              }
+            >
+              Remove
             </Button>
-            <Button variant="link" onClick={() => setEditing(false)} disabled={pending}>
-              Cancel
-            </Button>
-          </div>
-          <p id={ids.hint} className="text-xs text-subtle">
-            Closes at the end of that day, your time. Clients already in lose access too; change or clear the date to
-            reopen the same link.
-          </p>
-        </form>
-      )}
-      {filesReleased && (closesAt !== null || editing) && (
-        <p className="text-xs text-subtle" data-testid="link-closes-files">
-          Released files close with the link.
-        </p>
-      )}
-      {error && (
-        <div id={ids.error}>
-          <ErrorText>{error}</ErrorText>
-        </div>
-      )}
-    </div>
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs text-subtle">
+        They get an email when you upload a new version and when you release files. Revoking the link removes them. At
+        most 5 per project.
+      </p>
+      {error && <ErrorText>{error}</ErrorText>}
+    </section>
   );
 }
 
@@ -711,9 +1007,7 @@ function LiveAccess({ projectId, saved, unpaidDelivery }: { projectId: string; s
 
   return (
     <>
-      <div className="-mx-5 mt-1 border-t border-line" />
       <AccessQuestions
-        title="What clients get before release"
         answers={answers}
         onChange={change}
         unpaidDelivery={unpaidDelivery}
@@ -731,13 +1025,11 @@ function LiveAccess({ projectId, saved, unpaidDelivery }: { projectId: string; s
  * "preview copy" to the studio (RG, 2026-12-05).
  */
 function AccessQuestions({
-  title,
   answers,
   onChange,
   unpaidDelivery,
   disabled,
 }: {
-  title: string;
   answers: AccessAnswers;
   onChange: (a: AccessAnswers) => void;
   unpaidDelivery: boolean;
@@ -771,6 +1063,7 @@ function AccessQuestions({
     </button>
   );
 
+  const title = "What clients get before release";
   return (
     <section aria-label={title} className="flex flex-col gap-3" data-testid="client-access">
       <h3 className="font-mono text-xs text-subtle uppercase">{title}</h3>
