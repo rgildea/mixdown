@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { createProjectLink, clientPage } from "./share";
 import { outputRms, sineWav } from "./loudness-helpers";
-import { newProject, TRACK_URL } from "./projects";
+import { addTrack as addTrackOnPage, newProject } from "./projects";
 import { DEV } from "./users";
 import { adminSetClientAccess } from "./tamper";
 import { heard } from "./heard";
@@ -16,11 +16,8 @@ const playButton = (page: Page) => page.getByTestId("play-pause");
 const audioState = heard;
 
 async function addTrack(page: Page, projectPath: string, title: string, dbfs = -6) {
-  await page.goto(`${projectPath}/tracks/new`);
-  await page.getByLabel("Title").fill(title);
-  await page.getByLabel("Mix").setInputFiles({ name: `${title}.wav`, mimeType: "audio/wav", buffer: sineWav(6, dbfs) });
-  await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+  await page.goto(projectPath);
+  await addTrackOnPage(page, title, { name: `${title}.wav`, mimeType: "audio/wav", buffer: sineWav(6, dbfs) });
 }
 
 /** On a phone the Upload button is the ⋯ menu's first item (mockup 105-b). */

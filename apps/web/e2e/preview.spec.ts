@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { signIn } from "./mailpit";
 import { DEV } from "./users";
-import { openAddTrack, trackIdOf, TRACK_URL } from "./projects";
+import { addTrack, openAddTrack } from "./projects";
 import { adminAddVersion, adminCreateTrack, adminSql } from "./tamper";
 
 // Client previews made by the server (ADR 0026, #455). After an upload, the audio worker (started by finishUpload in
@@ -57,15 +57,7 @@ function peakAt(file: string): number {
 async function uploadTrack(page: Page, file: { name: string; buffer: Buffer }) {
   await signIn(page, DEV);
   await openAddTrack(page);
-  await page.getByLabel("Title").fill(`Preview ${file.name} ${Date.now()}`);
-  // Picked again if the form hadn't hydrated yet (the file input's change went nowhere under a busy dev server).
-  await expect(async () => {
-    await page.getByLabel("Mix").setInputFiles({ name: file.name, mimeType: "application/octet-stream", buffer: file.buffer });
-    await expect(page.getByText(`Ready to upload: ${file.name}`)).toBeVisible({ timeout: 2_000 });
-  }).toPass({ timeout: 15_000 });
-  await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
-  return trackIdOf(page.url());
+  return addTrack(page, `Preview ${file.name} ${Date.now()}`, { name: file.name, mimeType: "application/octet-stream", buffer: file.buffer });
 }
 
 // Each format holds the same 2 s: silence with one click at exactly 1.000 s, so the preview's click must land within

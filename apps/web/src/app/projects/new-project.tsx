@@ -10,11 +10,9 @@ import { AddFilesField, DialogActions, FilesDialog } from "@/components/add-file
 import { createProject } from "./actions";
 import { useUploadQueue, type NewTrack } from "./track-uploads";
 import { moveItem, trackHref } from "@/lib/project-rules";
-import { formatBytes } from "@/lib/upload-rules";
 import { badTitleMessage } from "@/lib/track-file-rules";
 import { LEAVE_SAVING_MESSAGE } from "@/lib/drop-rules";
 import { addInOrder, listOrderText, projectFields, type ListOrder } from "@/lib/tag-rules";
-import { TagListBox } from "@/components/tag-list";
 import { rowTitle, useFileRows } from "@/components/track-file-list";
 
 /** Opens New project, with files when they were dropped on the Projects page (#328). */
@@ -168,7 +166,6 @@ function NewProjectForm({ initial, onBusy, onClose }: { initial: File[]; onBusy:
   }
 
   const n = rows.length;
-  const single = n === 1 ? rows[0] : null;
   const dragLabel = drag ? filesLabel(drag.count) : "";
   const { legend, hint: listHint } = listOrderText(order, rows);
 
@@ -191,28 +188,7 @@ function NewProjectForm({ initial, onBusy, onClose }: { initial: File[]; onBusy:
         }}
         onChange={update}
         onRemove={remove}
-        single={
-          single && (
-            <div className="flex flex-col gap-2">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card border border-dashed border-line-active bg-surface p-4">
-                <span className="min-w-0 truncate font-mono text-sm">{single.name}</span>
-                <span className="text-sm text-subtle">{formatBytes(single.size)}</span>
-                <button
-                  type="button"
-                  disabled={locked}
-                  aria-label={`Remove ${single.name}`}
-                  onClick={() => setRows([])}
-                  className="ml-auto inline-flex size-8 items-center justify-center rounded-control text-faint hover:text-foreground"
-                >
-                  ×
-                </button>
-              </div>
-              <p className="text-xs text-subtle">One file makes a single. Add more files to make an album, one track each.</p>
-              {single.note && <p className="text-xs text-muted">{single.note}</p>}
-              {single.lines.length > 0 && <TagListBox lines={single.lines} label={`Tags in ${single.name}`} />}
-            </div>
-          )
-        }
+        singleHint="One file makes a single. Add more files to make an album, one track each."
       />
 
       <fieldset disabled={locked} className="flex flex-col gap-4">

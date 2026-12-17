@@ -4,7 +4,7 @@ import { signIn } from "./mailpit";
 import { clientPage, createProjectLink } from "./share";
 import { adminVersionWaveform } from "./tamper";
 import { DEV } from "./users";
-import { openAddTrack, trackIdOf, TRACK_URL } from "./projects";
+import { addTrack, openAddTrack, openAddTracks, trackIdOf } from "./projects";
 
 // FLAC, AAC and M4A uploads (#24, ADR 0003, ADR 0021): each one uploads, gets a waveform and loudness, and plays as
 // uploaded for the engineer and for the client on the review link. Fixtures are generated 5 s tones (440 Hz, 48 kHz
@@ -25,11 +25,7 @@ for (const file of ["tone-5s.flac", "tone-5s.aac", "tone-5s.m4a"]) {
   test(`${path.extname(file).slice(1).toUpperCase()} uploads, is measured, and plays for the engineer and the client`, async ({ page, browser }) => {
     await signIn(page, DEV);
     await openAddTrack(page);
-    await page.getByLabel("Title").fill(`Format ${file} ${Date.now()}`);
-    await page.getByLabel("Mix").setInputFiles(path.join(FIXTURES, file));
-    await expect(page.getByText(`Ready to upload: ${file}`)).toBeVisible();
-    await page.getByRole("button", { name: "Add track and upload" }).click();
-    await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+    await addTrack(page, `Format ${file} ${Date.now()}`, path.join(FIXTURES, file));
     await expect(page.getByRole("region", { name: "Mix" })).toContainText(path.parse(file).name); // the name; the file is the same (#405)
     await expect(page.getByTestId("playback-tag")).toHaveText(TAG[file]);
 
@@ -61,12 +57,12 @@ for (const file of ["tone-5s.flac", "tone-5s.aac", "tone-5s.m4a"]) {
 test("a file whose content doesn't match its extension is refused when picked", async ({ page }) => {
   await signIn(page, DEV);
   await openAddTrack(page);
-  // An MP3 renamed to .flac.
-  await page.getByLabel("Mix").setInputFiles({ name: "mix.flac", mimeType: "audio/flac", buffer: Buffer.from("ID3\u0004\0\0\0\0\0\0junk") });
-  await expect(page.getByText("This doesn't look like a FLAC file inside. Export it again as WAV, AIFF, FLAC, MP3, AAC or M4A.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add track and upload" })).toBeDisabled();
-  // Picking a real file afterwards clears the error.
-  await page.getByLabel("Mix").setInputFiles(path.join(FIXTURES, "tone-5s.flac"));
-  await expect(page.getByText("Ready to upload: tone-5s.flac")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add track and upload" })).toBeEnabled();
+  // An MP3 renamed to .flac: left out of the list, with why.
+  const dialog = await openAddTracks(page, { name: "mix.flac", mimeType: "audio/flac", buffer: Buffer.from("ID3\u0004\0\0\0\0\0\0junk") });
+  await expect(dialog).toContainText("Left out mix.flac. This doesn't look like a FLAC file inside. Export it again as WAV, AIFF, FLAC, MP3, AAC or M4A.");
+  await expect(dialog.getByRole("button", { name: "Add tracks" })).toBeDisabled();
+  // Picking a real file afterwards lists it.
+  await dialog.getByTestId("add-files-input").setInputFiles(path.join(FIXTURES, "tone-5s.flac"));
+  await expect(dialog.getByRole("listitem", { name: "tone-5s.flac" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Add 1 track" })).toBeEnabled();
 });

@@ -6,7 +6,7 @@ import { signIn } from "./mailpit";
 import { wavHeader } from "./share";
 import { adminVersionSha256, adminVersionWaveform } from "./tamper";
 import { DEV } from "./users";
-import { openAddTrack, TRACK_URL, trackIdOf } from "./projects";
+import { openAddTrack, openAddTracks, trackIdOf } from "./projects";
 
 // The main-thread budget below is a timing measurement, so it runs alone in the "serial" project
 // (playwright.config.ts), away from other workers' browsers (#163). Runner noise remains; see the budget (#173).
@@ -35,17 +35,17 @@ test("a 300 MB WAV is scanned and hashed (#170) without freezing the tab", async
       last = now;
     }, 20);
   });
-  await page.getByLabel("Title").fill(`Long ${Date.now()}`);
-  await page.getByLabel("Mix").setInputFiles(big);
-  await page.getByRole("button", { name: "Add track and upload" }).click();
+  const dialog = await openAddTracks(page, big);
+  await dialog.getByLabel(/^Title of track /).fill(`Long ${Date.now()}`);
+  await dialog.getByRole("button", { name: "Add 1 track" }).click();
   await expect(page.getByText("Finishing…").or(page.getByLabel("Upload progress"))).toBeVisible({ timeout: 30_000 });
-  // Sample just before the app navigates away (the heartbeat dies with the page).
+  // Sampled until the new track's player is in (the heartbeat keeps going: the page only refreshes).
   let maxGap = 0;
   await expect
     .poll(
       async () => {
         maxGap = (await page.evaluate(() => (window as unknown as { maxGap?: number }).maxGap).catch(() => undefined)) ?? maxGap;
-        return TRACK_URL.test(page.url());
+        return page.getByRole("region", { name: "Mix" }).getByTestId("playback-tag").isVisible();
       },
       { timeout: 200_000, intervals: [250] },
     )

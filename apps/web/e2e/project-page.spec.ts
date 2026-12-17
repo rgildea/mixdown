@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { requestMagicLink, signIn } from "./mailpit";
 import { adminAddTrack, adminCreateTrack } from "./tamper";
 import { DEV, DEV2 } from "./users";
-import { newProject, openAddTrack, projectPathOf, trackIdOf, TRACK_URL, untilNextSigningSecond, uploadNextVersion } from "./projects";
+import { addTrack as addTrackOnPage, newProject, openAddTrack, openAddTracks, projectPathOf, startTrack, TRACK_URL, trackIdOf, untilNextSigningSecond, uploadNextVersion } from "./projects";
 import { heard, heardPlaying } from "./heard";
 
 // The studio's project page around one player (#246, mockup A): the selected track plays on top, the track sheet sits
@@ -21,21 +21,14 @@ function wav(seconds: number): Buffer {
 
 async function uploadTrack(page: Page, title: string) {
   await openAddTrack(page, { artist: "P.B." });
-  await page.getByLabel("Title").fill(title);
-  await page.getByLabel("Mix").setInputFiles({ name: "playback test.wav", mimeType: "audio/wav", buffer: wav(8) });
-  await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+  await addTrackOnPage(page, title, { name: "playback test.wav", mimeType: "audio/wav", buffer: wav(8) });
   return page.url();
 }
 
 /** Adds a track with a `seconds`-long mix to the project at `path`; lands on the project page with it selected. */
 async function addTrack(page: Page, path: string, title: string, seconds: number) {
-  await page.goto(`${path}/tracks/new`);
-  await page.getByLabel("Title").fill(title);
-  await page.getByLabel("Mix").setInputFiles({ name: `${title}.wav`, mimeType: "audio/wav", buffer: wav(seconds) });
-  await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
-  return trackIdOf(page.url());
+  await page.goto(path);
+  return addTrackOnPage(page, title, { name: `${title}.wav`, mimeType: "audio/wav", buffer: wav(seconds) });
 }
 
 const audio = (page: Page) => page.locator("audio");
@@ -123,10 +116,8 @@ test("every studio page names itself, and its project, in the browser tab (#686)
   for (const [path, tab] of [
     ["/projects", "Projects · Mixdown"],
     ["/projects/archived", "Archived projects · Mixdown"],
-    ["/projects/new", "New project · Mixdown"],
     [project, `${title} · Mixdown`],
     [`${project}?track=${track.id}`, `${title} · Mixdown`],
-    [`${project}/tracks/new`, `Add track · ${title} · Mixdown`],
     [`${project}/delivery`, `Release files · ${title} · Mixdown`],
     [`${project}/record`, `Approval record · ${title} · Mixdown`],
   ]) {
@@ -282,6 +273,9 @@ test("a track with no mix, picked while another plays, leaves nothing to start a
   // No player opens for it, so nothing plays under it (#432: the page's deck pauses), nor starts unasked later.
   await sheet(page).getByRole("link", { name: empty }).click();
   await expect(page.getByText("No mix uploaded yet")).toBeVisible();
+  // Upload mix once (#534, S9): the player slot's; its selected sheet row keeps only ⋯.
+  await expect(page.getByRole("button", { name: `Upload mix of ${empty}` })).toHaveCount(1);
+  await expect(versionRegion(page).getByRole("button", { name: `Upload mix of ${empty}` })).toBeVisible();
   await expect.poll(() => audio(page).evaluate((el: HTMLAudioElement) => el.paused)).toBe(true);
 });
 
@@ -321,7 +315,7 @@ test("a row's upload keeps its progress, error and Try again while the engineer 
   await expect(rowB.getByRole("button", { name: `Upload v3 of ${b}` })).toBeVisible();
 });
 
-test("a row's upload that finishes while the engineer is on Add track leaves them there", async ({ page }) => {
+test("a row's upload that finishes while Add tracks is open leaves the dialog as it is (#534)", async ({ page }) => {
   const stamp = Date.now();
   await signIn(page, DEV);
   const path = await newProject(page, `Away ${stamp}`);
@@ -340,21 +334,70 @@ test("a row's upload that finishes while the engineer is on Add track leaves the
   await uploadNextVersion(page, 2, { name: "bravo v2.wav", mimeType: "audio/wav", buffer: wav(2) }, b);
   await expect(sheet(page).getByRole("row", { name: b, exact: true })).toContainText("Uploading…", { timeout: 15_000 });
 
-  // Add track is in the same layout, so the upload carries on; when it's saved, the form stays put.
-  await page.getByRole("link", { name: "Add track" }).click();
-  await expect(page).toHaveURL(`${path}/tracks/new`);
-  await page.getByLabel("Title").fill(`Charlie ${stamp}`);
+  // The upload's save refreshes the page under the dialog, which keeps its files and the title typed.
+  const dialog = await openAddTracks(page, { name: "charlie.wav", mimeType: "audio/wav", buffer: wav(1) });
+  await dialog.getByLabel(/^Title of track /).fill(`Charlie ${stamp}`);
   const saved = page.waitForResponse((r) => r.request().method() === "POST" && r.url().includes(path), { timeout: 30_000 });
   release();
   await saved;
-  // Proves a navigation did NOT happen, so only time can show it (#447): one would start right after the save.
-  await page.waitForTimeout(1_000);
-  await expect(page).toHaveURL(`${path}/tracks/new`);
-  await expect(page.getByLabel("Title")).toHaveValue(`Charlie ${stamp}`);
+  await expect(sheet(page).getByRole("row", { name: b, exact: true })).toContainText("v2", { timeout: 15_000 });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel(/^Title of track /)).toHaveValue(`Charlie ${stamp}`);
   await page.unroute("http://127.0.0.1:55340/**");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+});
 
-  await page.goto(path);
-  await expect(sheet(page).getByRole("row", { name: b, exact: true })).toContainText("v2");
+test("a new track's first upload shows in its player slot, never 'No mix uploaded yet' (#534, S1)", async ({ page }) => {
+  const stamp = Date.now();
+  await signIn(page, DEV);
+  const path = await newProject(page, `First upload ${stamp}`);
+  await addTrack(page, path, `Alpha ${stamp}`, 2);
+
+  let release!: () => void;
+  const stalled = new Promise<void>((r) => (release = r));
+  await page.route("http://127.0.0.1:55340/**", async (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    await stalled;
+    await route.continue();
+  });
+  const bravo = `Bravo ${stamp}`;
+  await startTrack(page, bravo, { name: "bravo first.wav", mimeType: "audio/wav", buffer: wav(2) });
+  const slot = versionRegion(page);
+  await expect(slot).toContainText("Uploading the first mix", { timeout: 15_000 });
+  await expect(slot).toContainText("bravo first.wav");
+  await expect(slot.getByRole("button", { name: `Cancel: ${bravo}` })).toBeVisible();
+  await expect(page.getByText("No mix uploaded yet")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: `Upload mix of ${bravo}` })).toHaveCount(0);
+
+  release();
+  await expect(slot.getByTestId("playback-tag")).toBeVisible({ timeout: 30_000 });
+  await page.unroute("http://127.0.0.1:55340/**");
+});
+
+test("an empty project is its drop zone: one action, one sentence, no Share yet (#534, S10)", async ({ page }) => {
+  const stamp = Date.now();
+  await signIn(page, DEV);
+  await newProject(page, `Empty ${stamp}`);
+  const empty = page.getByRole("region", { name: "No tracks yet" });
+  await expect(empty).toContainText("Each file becomes a track and starts uploading.");
+  await expect(empty.locator("button")).toHaveCount(1); // the file input is only its picker
+  await expect(empty.getByRole("button", { name: "Choose files" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Share/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add track", exact: true })).toHaveCount(0);
+
+  // Choose files opens Add tracks with them, numbered from 01; adding opens the first new track.
+  const dialog = await openAddTracks(page, [
+    { name: "b side.wav", mimeType: "audio/wav", buffer: wav(1) },
+    { name: "a side.wav", mimeType: "audio/wav", buffer: wav(1) },
+  ]);
+  await expect(dialog.getByLabel("Title of track 01")).toHaveValue("a side");
+  await expect(dialog.getByLabel("Title of track 02")).toHaveValue("b side");
+  await dialog.getByRole("button", { name: "Add 2 tracks" }).click();
+  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+  await expect(sheet(page).getByRole("row", { name: / side$/ })).toHaveCount(2, { timeout: 30_000 });
+  await expect(page.getByRole("button", { name: /^Share/ })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: "Add track", exact: true })).toBeVisible();
 });
 
 test("a track link keeps ?v and ?t: that version, from that time", async ({ page }) => {

@@ -5,7 +5,7 @@ import { signIn } from "./mailpit";
 import { clientPage, engineerShares, revokeProjectLink, wav } from "./share";
 import { adminSetClientAccess, adminSql } from "./tamper";
 import { DEV } from "./users";
-import { openAddTrack, trackIdOf, TRACK_URL, uploadNextVersion } from "./projects";
+import { addTrack, openAddTrack, trackIdOf, uploadNextVersion } from "./projects";
 
 // Download the original of the current version (#92, mockup A): exactly the uploaded file, byte for byte, under its
 // original file name (RG, 2026-12-01), for the studio, and for everyone with the link once the project allows downloads
@@ -89,11 +89,8 @@ test("a client downloads the current version's original under its file name; an 
 test("the studio downloads too, and an AIFF gives the AIFF itself, not its FLAC playback copy (#92)", async ({ page }) => {
   await signIn(page, DEV);
   await openAddTrack(page);
-  await page.getByLabel("Title").fill(`Download AIFF ${Date.now()}`);
   const fixture = path.join(__dirname, "fixtures", "tone-3s.aiff");
-  await page.getByLabel("Mix").setInputFiles(fixture);
-  await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+  await addTrack(page, `Download AIFF ${Date.now()}`, fixture);
   const playbackKey = adminSql(`select playback_object_key from public.versions where track_id = '${trackIdOf(page.url())}';`);
   expect(playbackKey).toMatch(/\.play\.flac$/); // a copy exists, and isn't what downloads
 

@@ -1,6 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
-import { PROJECT_URL, projectMenu, uploadNextVersion } from "./projects";
+import { openAddTracks, openNewProject, PROJECT_URL, projectMenu, uploadNextVersion } from "./projects";
 import { clientPage, engineerShares, wav } from "./share";
 import { DEV } from "./users";
 
@@ -9,6 +9,16 @@ import { DEV } from "./users";
 // screen every editable text field is at least 16px. Runs in the "phone" project (iPhone 13 profile).
 
 /** Font sizes under 16px of the page's visible, editable text fields (empty when none would zoom). */
+/** A dialog sits inside the screen, side to side and top to bottom (it scrolls inside when it's taller). */
+async function fitsScreen(page: Page, dialog: Locator) {
+  const box = (await dialog.boundingBox())!;
+  const { width, height } = page.viewportSize()!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(width);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(height);
+}
+
 async function zoomingFields(page: Page) {
   return page.evaluate(() =>
     [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("input, textarea, select")]
@@ -31,18 +41,27 @@ test("on a phone, no text field is small enough for iOS to zoom into, and Edit d
   await page.goto("/login");
   expect(await zoomingFields(page)).toEqual([]);
   await signIn(page, DEV);
-  await page.goto("/projects/new");
-  await expect(page.getByLabel("Title", { exact: true })).toBeVisible();
+  // New project, a bottom sheet with two files listed (#534): no zoom, and it fits the 390 px screen.
+  const newProject = await openNewProject(page);
+  await newProject.getByTestId("add-files-input").setInputFiles(
+    ["01 Headlights.wav", "02 Overpass.wav"].map((name) => ({ name, mimeType: "audio/wav", buffer: wav(1) })),
+  );
+  await expect(newProject.getByLabel("Title of track 02")).toBeVisible();
   expect(await zoomingFields(page)).toEqual([]);
+  await fitsScreen(page, newProject);
+  await newProject.getByRole("button", { name: "Cancel" }).click();
   await page.goto("/profile");
   expect(await zoomingFields(page)).toEqual([]);
 
   const title = `Zoom ${Date.now()}`;
   const { sharePath, projectUrl } = await engineerShares(page, title);
   const projectPage = new URL(projectUrl).pathname;
-  await page.goto(`${projectPage}/tracks/new`);
-  await expect(page.getByLabel("Title")).toBeVisible();
-  expect(await zoomingFields(page)).toEqual([]); // Add track
+  await page.goto(projectPage);
+  const addTracks = await openAddTracks(page, { name: "second.wav", mimeType: "audio/wav", buffer: wav(1) });
+  await expect(addTracks.getByLabel("Title of track 02")).toBeVisible();
+  expect(await zoomingFields(page)).toEqual([]); // Add tracks
+  await fitsScreen(page, addTracks);
+  await addTracks.getByRole("button", { name: "Cancel" }).click();
 
   // Edit details: Title has focus as it opens (kept for keyboards and screen readers), at 16px, and the modal fits.
   await page.goto(projectPage);

@@ -14,16 +14,14 @@ import {
   type ActionCall,
 } from "./tamper";
 import { DEV, DEV2 } from "./users";
-import { openAddTrack, TRACK_URL } from "./projects";
+import { openAddTrack, startTrack, TRACK_URL } from "./projects";
 import { unscannableMp3 } from "./share";
 
 const mp3 = { ...unscannableMp3(2000), name: "mix.mp3" };
 
 async function submitNewTrack(page: Page, title = `Server check ${Date.now()}`) {
   await openAddTrack(page);
-  await page.getByLabel("Title").fill(title);
-  await page.getByLabel("Mix").setInputFiles(mp3);
-  await page.getByRole("button", { name: "Add track and upload" }).click();
+  await startTrack(page, title, mp3);
   return title;
 }
 

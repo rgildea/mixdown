@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { wav } from "./share";
-import { TRACK_URL } from "./projects";
+import { openNewProject, TRACK_URL } from "./projects";
 import { DEV } from "./users";
 import { pickedUp } from "./reorder";
 
@@ -40,7 +40,7 @@ test("files dropped on Projects open New project with one track each, in file-na
   await expect(page.getByText("New project · 4 files", { exact: true })).toBeVisible(); // the badge by the pointer
   await page.dispatchEvent("main", "drop", { dataTransfer: dt });
 
-  await expect(page).toHaveURL("/projects/new");
+  await expect(page.getByRole("dialog", { name: "New project" })).toBeVisible(); // a dialog over Projects (#534)
   await expect(fileRows(page)).toHaveCount(3);
   // File-name order, numbers as numbers; titles lose the leading track number.
   expect(await fileRows(page).evaluateAll((rows) => rows.map((r) => r.getAttribute("aria-label")))).toEqual([
@@ -56,7 +56,7 @@ test("files dropped on Projects open New project with one track each, in file-na
   await expect(page.getByText("Left out notes.txt: not an audio file we can play.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Create project and upload 3 tracks" })).toBeVisible();
 
-  // The form takes drops too: new files go after the listed ones.
+  // The dialog takes drops too: new files go after the listed ones.
   const more = await dragFiles(page, [audio("03 Coda.wav")]);
   await page.dispatchEvent("main", "drop", { dataTransfer: more });
   await expect(fileRows(page)).toHaveCount(4);
@@ -68,8 +68,8 @@ test("several files: reorder and rename, create, they upload; a failed file retr
   test.setTimeout(90_000);
   const title = `Night drive ${Date.now()}`;
   await signIn(page, DEV);
-  await page.goto("/projects/new");
-  await page.getByLabel("Mix").setInputFiles(
+  const dialog = await openNewProject(page);
+  await dialog.getByTestId("add-files-input").setInputFiles(
     // Headlights is a little longer, so its upload can be told apart: up to 3 go at once (#338), in no fixed order.
     ["01 Headlights.wav", "02 Overpass.wav", "03 Long way round.wav"].map((name) => ({ name, mimeType: "audio/wav", buffer: wav(name.includes("Headlights") ? 3 : 2) })),
   );
@@ -136,9 +136,9 @@ test("several files: reorder and rename, create, they upload; a failed file retr
 
 test("one file fills the project title from its name until you type; a second file makes the list", async ({ page }) => {
   await signIn(page, DEV);
-  await page.goto("/projects/new");
+  const dialog = await openNewProject(page);
   const titleField = page.getByLabel("Title", { exact: true });
-  await page.getByLabel("Mix").setInputFiles({ name: "01 Gold leaf master v2.wav", mimeType: "audio/wav", buffer: wav(1) });
+  await dialog.getByTestId("add-files-input").setInputFiles({ name: "01 Gold leaf master v2.wav", mimeType: "audio/wav", buffer: wav(1) });
   await expect(titleField).toHaveValue("Gold leaf master v2");
   await expect(page.getByText("From the file name. The single or album name your client sees.")).toBeVisible();
   await expect(fileRows(page)).toHaveCount(0); // one file: no list
@@ -147,9 +147,9 @@ test("one file fills the project title from its name until you type; a second fi
   await expect(titleField).toHaveValue("");
 
   // A second file makes an album: a title that only came from the first file's name goes, to be typed.
-  await page.getByLabel("Mix").setInputFiles({ name: "01 Headlights.wav", mimeType: "audio/wav", buffer: wav(1) });
+  await dialog.getByTestId("add-files-input").setInputFiles({ name: "01 Headlights.wav", mimeType: "audio/wav", buffer: wav(1) });
   await expect(titleField).toHaveValue("Headlights");
-  await page.getByLabel("Mix").setInputFiles({ name: "02 Overpass.wav", mimeType: "audio/wav", buffer: wav(1) });
+  await dialog.getByTestId("add-files-input").setInputFiles({ name: "02 Overpass.wav", mimeType: "audio/wav", buffer: wav(1) });
   await expect(fileRows(page)).toHaveCount(2);
   await expect(titleField).toHaveValue("");
   await page.getByRole("button", { name: "Remove 02 Overpass.wav" }).click();
@@ -157,9 +157,9 @@ test("one file fills the project title from its name until you type; a second fi
   await expect(fileRows(page)).toHaveCount(0);
 
   await titleField.fill("Gold leaf");
-  await page.getByLabel("Mix").setInputFiles({ name: "gold leaf.wav", mimeType: "audio/wav", buffer: wav(1) });
+  await dialog.getByTestId("add-files-input").setInputFiles({ name: "gold leaf.wav", mimeType: "audio/wav", buffer: wav(1) });
   await expect(titleField).toHaveValue("Gold leaf"); // typed: kept
-  await page.getByLabel("Mix").setInputFiles({ name: "gold leaf (instrumental).wav", mimeType: "audio/wav", buffer: wav(1) });
+  await dialog.getByTestId("add-files-input").setInputFiles({ name: "gold leaf (instrumental).wav", mimeType: "audio/wav", buffer: wav(1) });
   await expect(fileRows(page)).toHaveCount(2);
   await expect(titleField).toHaveValue("Gold leaf");
   await expect(page.getByRole("button", { name: "Create project and upload 2 tracks" })).toBeVisible();

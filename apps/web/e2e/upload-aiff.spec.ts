@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Locator } from "@playwright/test";
 import { ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -6,7 +6,7 @@ import { signIn } from "./mailpit";
 import { clientPage, createProjectLink, wav } from "./share";
 import { adminVersionWaveform, adminSql, isFinishUpload, tamperAction } from "./tamper";
 import { DEV } from "./users";
-import { openAddTrack, trackIdOf, TRACK_URL, uploadNextVersion } from "./projects";
+import { openAddTrack, openAddTracks, TRACK_URL, trackIdOf, uploadNextVersion } from "./projects";
 
 // AIFF uploads (#305, ADR 0021): the engineer's browser makes a FLAC playback copy in a Worker, both files upload, and
 // every listener plays the copy. Fixtures are generated tones (`ffmpeg -f lavfi -i "aevalsrc=…"`, 16-bit 48 kHz stereo
@@ -43,19 +43,30 @@ const playbackRow = (trackId: string) =>
     source_bits: number;
   };
 
+/** A new project with its Add tracks dialog open on `file`, titled; returns the dialog. */
 async function addTrack(page: Page, file: string) {
   await openAddTrack(page);
-  await page.getByLabel("Title").fill(`AIFF ${file} ${Date.now()}`);
-  await page.getByLabel("Mix").setInputFiles(path.join(FIXTURES, file));
-  await expect(page.getByText(`Ready to upload: ${file}`)).toBeVisible();
+  const dialog = await openAddTracks(page, path.join(FIXTURES, file));
+  await dialog.getByLabel(/^Title of track /).fill(`AIFF ${file} ${Date.now()}`);
+  return dialog;
 }
+
+/** Adds the track from the dialog: on the new track as its upload starts (#534). */
+async function submit(dialog: Locator) {
+  await dialog.getByRole("button", { name: "Add 1 track" }).click();
+  await expect(dialog.page()).toHaveURL(TRACK_URL, { timeout: 30_000 });
+}
+
+/** Its upload is in: the player plays it. */
+const uploaded = (page: Page) => expect(page.getByRole("region", { name: "Mix" }).getByTestId("playback-tag")).toBeVisible({ timeout: 30_000 });
 
 test("an AIFF uploads with its lossless FLAC copy, and the engineer and the client play the copy", async ({ page, browser }) => {
   await signIn(page, DEV);
-  await addTrack(page, "tone-3s.aiff");
+  const dialog = await addTrack(page, "tone-3s.aiff");
+  await expect(dialog.getByRole("listitem", { name: "tone-3s.aiff" })).toBeVisible();
   await expect(page.getByText("listeners will hear a 24-bit preview")).toHaveCount(0); // 16-bit: no line
-  await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+  await submit(dialog);
+  await uploaded(page);
   await expect(page.getByRole("region", { name: "Mix" })).toContainText("tone-3s");
 
   const trackId = trackIdOf(page.url());
@@ -102,12 +113,12 @@ test("an AIFF uploads with its lossless FLAC copy, and the engineer and the clie
 
 test("a 32-bit float AIFF is said to play as a 24-bit preview on pick, and its clipped samples are counted", async ({ page }) => {
   await signIn(page, DEV);
-  await addTrack(page, "tone-1s-float-clipped.aif");
+  const dialog = await addTrack(page, "tone-1s-float-clipped.aif");
   await expect(
-    page.getByText("32-bit float AIFF: listeners will hear a 24-bit preview made from it. Your file is stored as uploaded."),
+    dialog.getByText("32-bit float AIFF: listeners will hear a 24-bit preview made from it. Your file is stored as uploaded."),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+  await submit(dialog);
+  await uploaded(page);
   const row = playbackRow(trackIdOf(page.url()));
   expect(row.playback_kind).toBe("preview_24bit");
   expect(row.playback_clipped_samples).toBeGreaterThan(1000); // exact count: unit/playback-copy.spec.ts
@@ -137,13 +148,12 @@ test("if the encoder can't start, Try again makes the copy again and the upload 
       return new Real(url, opts);
     } as unknown as typeof Worker;
   });
-  await addTrack(page, "tone-3s.aiff");
-  await page.getByRole("button", { name: "Add track and upload" }).click();
+  await submit(await addTrack(page, "tone-3s.aiff"));
   await expect(page.getByText("Couldn't prepare this AIFF for playback. Try again, or export it as WAV or FLAC.")).toBeVisible({
     timeout: 30_000,
   });
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+  await uploaded(page);
   expect(playbackRow(trackIdOf(page.url())).playback_kind).toBe("lossless");
   expect(await page.evaluate(() => (window as unknown as { workerTries: number }).workerTries)).toBe(2);
   await playsCopy(page, 3);
@@ -156,8 +166,7 @@ test("the server refuses an AIFF without its playback copy, a copy at another ke
     delete rest.playback;
     return rest;
   });
-  await addTrack(page, "tone-3s.aiff");
-  await page.getByRole("button", { name: "Add track and upload" }).click();
+  await submit(await addTrack(page, "tone-3s.aiff"));
   await expect(page.getByText("Invalid upload.")).toBeVisible({ timeout: 30_000 });
 
   await page.unrouteAll();
@@ -165,8 +174,7 @@ test("the server refuses an AIFF without its playback copy, a copy at another ke
     ...a,
     playback: { ...(a.playback as object), key: String(a.key).replace(/v(\d+)-[0-9a-f-]{36}/, `v$1-${crypto.randomUUID()}`).replace(/\.aiff$/, ".play.flac") },
   }));
-  await addTrack(page, "tone-3s.aiff");
-  await page.getByRole("button", { name: "Add track and upload" }).click();
+  await submit(await addTrack(page, "tone-3s.aiff"));
   await expect(page.getByText("Invalid upload.")).toBeVisible({ timeout: 30_000 });
 
   // A 16-bit AIFF whose format is claimed as 32-bit float (#227): the tooltip would say the wrong thing.
@@ -175,8 +183,7 @@ test("the server refuses an AIFF without its playback copy, a copy at another ke
     ...a,
     playback: { ...(a.playback as object), source: { format: "float", bits: 32 } },
   }));
-  await addTrack(page, "tone-3s.aiff");
-  await page.getByRole("button", { name: "Add track and upload" }).click();
+  await submit(await addTrack(page, "tone-3s.aiff"));
   await expect(page.getByText("Invalid upload.")).toBeVisible({ timeout: 30_000 });
 });
 
@@ -193,9 +200,8 @@ test("deleting an AIFF version deletes its playback copy from storage too", asyn
       .sort();
 
   await signIn(page, DEV);
-  await addTrack(page, "tone-3s.aiff");
-  await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+  await submit(await addTrack(page, "tone-3s.aiff"));
+  await uploaded(page);
   const trackId = trackIdOf(page.url());
   await uploadNextVersion(page, 2, { name: "mix v2.wav", mimeType: "audio/wav", buffer: wav(3) });
   await expect(page.getByRole("region", { name: "Mix" })).toContainText("mix v2", { timeout: 30_000 });

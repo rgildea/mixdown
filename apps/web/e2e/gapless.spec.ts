@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { DEV } from "./users";
-import { newProject, TRACK_URL, trackIdOf } from "./projects";
+import { addTrack as addTrackOnPage, newProject, trackIdOf } from "./projects";
 import { wavHeader } from "./share";
 
 // Gapless joins (#658, ADR 0029): spike #609's join check, on the real page. One unbroken 441 Hz tone is cut into two
@@ -26,11 +26,8 @@ function tone(fromSample: number, seconds: number): Buffer {
 }
 
 async function addTrack(page: Page, path: string, title: string, file: Buffer) {
-  await page.goto(`${path}/tracks/new`);
-  await page.getByLabel("Title").fill(title);
-  await page.getByLabel("Mix").setInputFiles({ name: `${title}.wav`, mimeType: "audio/wav", buffer: file });
-  await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+  await page.goto(path);
+  await addTrackOnPage(page, title, { name: `${title}.wav`, mimeType: "audio/wav", buffer: file });
   return trackIdOf(page.url());
 }
 

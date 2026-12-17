@@ -2,7 +2,8 @@ import "client-only";
 
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Button, cx } from "@/components/ui";
-import { ACCEPT_ATTR, FORMATS_TEXT, MAX_UPLOAD_BYTES } from "@/lib/upload-rules";
+import { ACCEPT_ATTR, formatBytes, FORMATS_TEXT, MAX_UPLOAD_BYTES } from "@/lib/upload-rules";
+import { TagListBox } from "@/components/tag-list";
 import { LeftOutNote, TrackFileList, type FileListRow, type LeftOut } from "@/components/track-file-list";
 
 /**
@@ -78,7 +79,7 @@ export function AddFilesField({
   dragging,
   checking,
   leftOut,
-  single,
+  singleHint,
   onAdd,
   onMove,
   onChange,
@@ -95,7 +96,8 @@ export function AddFilesField({
   dragging: boolean;
   checking: boolean;
   leftOut: LeftOut[];
-  single?: ReactNode;
+  /** New project (#199): one file is a single, shown as its own box with this line under it instead of a list. */
+  singleHint?: string;
   onAdd: (files: File[]) => void;
   onMove: (from: number, to: number) => void;
   onChange: (key: string, change: Partial<FileListRow>) => void;
@@ -143,8 +145,8 @@ export function AddFilesField({
             {emptyHint}
           </p>
         </>
-      ) : single !== undefined && n === 1 ? (
-        single
+      ) : singleHint !== undefined && n === 1 ? (
+        <SingleFile row={rows[0]} busy={busy} hint={singleHint} onPick={pick} onRemove={() => onRemove(rows[0].key)} />
       ) : (
         <TrackFileList
           rows={rows}
@@ -162,5 +164,30 @@ export function AddFilesField({
       {checking && <p className="text-sm text-muted">Checking the files…</p>}
       <LeftOutNote leftOut={leftOut} />
     </div>
+  );
+}
+
+/** New project's one file (#199, #328): its name and size, Add files for more, × to remove it, its pick note and tags. */
+function SingleFile({ row, busy, hint, onPick, onRemove }: { row: FileListRow; busy: boolean; hint: string; onPick: () => void; onRemove: () => void }) {
+  return (
+    <fieldset disabled={busy} className="flex flex-col gap-2">
+      <legend className="sr-only">Mix file</legend>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card border border-dashed border-line-active bg-surface p-4">
+        <Button onClick={onPick}>Add files</Button>
+        <span className="min-w-0 truncate font-mono text-sm">{row.name}</span>
+        <span className="text-sm text-subtle">{formatBytes(row.size)}</span>
+        <button
+          type="button"
+          aria-label={`Remove ${row.name}`}
+          onClick={onRemove}
+          className="ml-auto inline-flex size-8 items-center justify-center rounded-control text-faint hover:text-foreground"
+        >
+          ×
+        </button>
+      </div>
+      <p className="text-xs text-subtle">{hint}</p>
+      {row.note && <p className="text-xs text-muted">{row.note}</p>}
+      {row.lines.length > 0 && <TagListBox lines={row.lines} label={`Tags in ${row.name}`} />}
+    </fieldset>
   );
 }
