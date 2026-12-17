@@ -50,6 +50,20 @@ export function trackCount(n: number): string {
   return n === 0 ? "Empty" : `${n} ${n === 1 ? "track" : "tracks"}`;
 }
 
+export type HeaderAction = "add-track" | "share" | "release";
+
+/**
+ * The project header's one amber button (#696): the project's next step. No tracks: Add track. Tracks but no live link:
+ * Share (released files too: clients collect them through the link). Every track approved and nothing released: Release
+ * files. Otherwise none, so amber never marks a step that's done.
+ */
+export function headerAction(p: { tracks: number; liveLink: boolean; allApproved: boolean; released: boolean }): HeaderAction | null {
+  if (p.tracks === 0) return "add-track";
+  if (!p.liveLink) return "share";
+  if (p.allApproved && !p.released) return "release";
+  return null;
+}
+
 /** The newest activity in a project: its own creation or its latest track's. */
 export function lastUpdated(project: { created_at: string }, tracks: readonly { created_at: string }[]): string {
   return tracks.reduce((latest, t) => (t.created_at > latest ? t.created_at : latest), project.created_at);

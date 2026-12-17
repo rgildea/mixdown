@@ -165,7 +165,7 @@ There are no other studio or client pages: the old `/songs/*` and `/listen/*` ad
   payment" with Mark as paid (`delivery/delivery-payment.tsx` → `markDeliveryPaid` in `app/delivery-actions.ts` →
   `mark_delivery_paid()`, which sets `deliveries.paid_at` and logs a `delivery_payments` row); Mark as unpaid… locks
   it again. Paid unlocks what free does (the Files card, downloads, lossless on Preview, Open in Share), and the project
-  header reads "● Waiting for payment" until then. Releasing again with Require payment keeps a paid delivery paid.
+  header's meta line carries a "Waiting for payment" tag until then (#696). Releasing again with Require payment keeps a paid delivery paid.
 - **Client access:** the studio makes a link → the client opens `/s/{token}` → an anonymous session redeems it into a
   `project_access` grant, checked live on every read (ADR 0005, 0020).
 

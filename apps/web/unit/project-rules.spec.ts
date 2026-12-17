@@ -1,6 +1,6 @@
 // Project rules (ADR 0017, #199).
 import { expect, test } from "@playwright/test";
-import { REORDER_STALE, clientLinkPhrase, lastUpdated, listStatus, moveItem, neighbourTracks, pageTitle, parseArchive, parseProjectDetails, parseTrackOrder, reorderTracksOutcome, parseTitle, pickStudioTrack, pickTrack, relativeAge, sortTracks, trackHref, trackCount, trackNumber } from "../src/lib/project-rules";
+import { REORDER_STALE, clientLinkPhrase, headerAction, lastUpdated, listStatus, moveItem, neighbourTracks, pageTitle, parseArchive, parseProjectDetails, parseTrackOrder, reorderTracksOutcome, parseTitle, pickStudioTrack, pickTrack, relativeAge, sortTracks, trackHref, trackCount, trackNumber } from "../src/lib/project-rules";
 
 test("parseTitle: 1–200 characters once trimmed", () => {
   expect(parseTitle("  Night drive ")).toEqual({ ok: true, value: "Night drive" });
@@ -233,4 +233,22 @@ test("pageTitle: the page, then its project, then the app (#686)", () => {
   expect(pageTitle("Projects")).toBe("Projects · Mixdown");
   expect(pageTitle("Release files", "Night drive")).toBe("Release files · Night drive · Mixdown");
   expect(pageTitle("Night drive")).toBe("Night drive · Mixdown");
+});
+
+test("headerAction: amber follows the project's next step (#696)", () => {
+  const p = { tracks: 2, liveLink: true, allApproved: false, released: false };
+  // No tracks: Add track, whatever else is true.
+  expect(headerAction({ ...p, tracks: 0, liveLink: false })).toBe("add-track");
+  expect(headerAction({ ...p, tracks: 0 })).toBe("add-track");
+  // Tracks but no live link (none, or a closed one): Share, even with every track approved (a recorded review, #178).
+  expect(headerAction({ ...p, liveLink: false })).toBe("share");
+  expect(headerAction({ ...p, liveLink: false, allApproved: true })).toBe("share");
+  // Released, then the link revoked or closed: Share again, since clients collect released files through the link.
+  expect(headerAction({ ...p, liveLink: false, allApproved: true, released: true })).toBe("share");
+  // A live link, every track approved, nothing released: Release files.
+  expect(headerAction({ ...p, allApproved: true })).toBe("release");
+  // Otherwise none: in review, or already released.
+  expect(headerAction(p)).toBeNull();
+  expect(headerAction({ ...p, allApproved: true, released: true })).toBeNull();
+  expect(headerAction({ ...p, released: true })).toBeNull();
 });

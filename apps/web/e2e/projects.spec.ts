@@ -34,12 +34,11 @@ test("create a project, add two tracks in order, and edit its details", async ({
   await expect(page.getByText(/goes in as track 01/)).toBeVisible();
   await back(page).click();
   await addTrack(page, "Headlights");
-  // Back on the project page with the track selected (#246); a single doesn't number its track or list a sheet.
+  // Back on the project page with the track selected (#246); a single doesn't list a sheet.
   await expect(page).toHaveURL(new RegExp(`${path}\\?track=`));
-  await expect(page.getByText(/Track 1 of/)).toHaveCount(0);
   await expect(tracks(page)).toHaveCount(0);
   await addTrack(page, "Overpass");
-  await expect(page.getByText("Track 2 of 2")).toBeVisible();
+  await expect(tracks(page).getByRole("row", { name: "Overpass", exact: true })).toHaveAttribute("aria-current", "true");
 
   const rows = tracks(page).getByRole("row");
   await expect(rows.nth(1)).toContainText("01");
