@@ -42,14 +42,14 @@ test("a client sees nothing before release, downloads a released file, and sees 
   const { ctx, client } = await clientOpens(browser, sharePath);
   await expect(client.getByRole("region", { name: "Mix" })).toBeVisible();
   await expect(files(client)).toHaveCount(0);
-  // The client approves before release; the review card is the full one.
-  const review = client.getByRole("region", { name: "Your review" });
-  await review.getByRole("button", { name: "Approve", exact: true }).click();
+  // The client approves before release, in the player; the bar sends (#624).
+  const review = client.getByRole("region", { name: "Your review", exact: true });
+  await client.getByRole("group", { name: `Your review of ${title}` }).getByRole("button", { name: "Approve", exact: true }).click();
   await review.getByRole("button", { name: "Submit review" }).click();
-  const dialog = client.getByRole("dialog", { name: "Submit your review?" });
+  const dialog = client.getByRole("dialog", { name: "Send your review?" });
   await dialog.getByLabel("Your name").fill("J.M.");
-  await dialog.getByRole("button", { name: "Submit review" }).click();
-  await expect(client.getByText("Review sent to the studio.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Send review" }).click();
+  await expect(review.getByText("Review sent")).toBeVisible();
 
   await release(page, projectUrl, /Free download/);
   await client.reload();
@@ -61,10 +61,10 @@ test("a client sees nothing before release, downloads a released file, and sees 
   const mixBox = (await client.getByRole("region", { name: "Mix" }).boundingBox())!;
   expect(cardBox.y + cardBox.height).toBeLessThanOrEqual(mixBox.y);
   await expect(client.getByTestId("panes").getByRole("region", { name: "Files" })).toHaveCount(0);
-  // The review folds to one line, which opens again.
-  await expect(client.getByTestId("review-folded")).toHaveText(new RegExp(`^You approved ${title}, \\w{3} \\d{1,2}\\.$`));
-  await review.getByRole("button", { name: "Change your review" }).click();
-  await expect(review.getByLabel(/Note to the studio/)).toBeVisible();
+  // The review stays one line in the bar, which opens again (#624, review C3; folded after release, #583).
+  await expect(review.getByTestId("review-sent")).toContainText("as J.M.");
+  await review.getByRole("button", { name: "Change" }).click();
+  await expect(review.getByRole("button", { name: "Submit review" })).toBeVisible();
   // One way to download: the player's own Download goes.
   await expect(client.getByRole("region", { name: "Mix" }).getByTestId("download")).toHaveCount(0);
   const button = files(client).getByRole("button", { name: `Download ${CLIENT_MIX.name}` });
@@ -128,6 +128,12 @@ test("on an album, each track downloads from its row in the track list, once (#6
   await expect(files(client).getByRole("heading", { name: "Your files are ready" })).toBeVisible();
   await expect(files(client).getByRole("listitem")).toHaveCount(0);
   await expect(sheet.getByRole("columnheader", { name: "FILE" })).toBeVisible();
+  // No review sent: after release the bar folds to one line until the client opens it (#583, #624).
+  const review = client.getByRole("region", { name: "Your review", exact: true });
+  await expect(review.getByTestId("review-folded")).toHaveText("You haven't sent a review of these mixes.");
+  await expect(review.getByRole("button", { name: "Submit review" })).toHaveCount(0);
+  await review.getByRole("button", { name: "Review the mixes" }).click();
+  await expect(review.getByRole("button", { name: "Submit review" })).toBeVisible();
   const row = sheet.getByRole("row", { name: title, exact: true });
   await expect(sheet.getByRole("button", { name: /^Download / })).toHaveCount(2);
   const saved = client.waitForEvent("download");

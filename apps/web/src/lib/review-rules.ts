@@ -47,6 +47,8 @@ export function parseReview(input: unknown): Parsed<ReviewInput> {
 /** Under a Request changes row with no reason yet (mockup 2, #292): a comment on that track (#637). */
 export const reasonMissing = (title: string) =>
   `Say what should change: leave a comment on ${title} (it can be for the whole mix).`;
+/** Under the open track's verdict in the player (#624, review C6): the comment box is right below it. */
+export const REASON_BELOW = "Say what should change in a comment below. It can be for the whole mix.";
 export const EMPTY_REVIEW = "Approve or request changes on at least one track, or add an overall note.";
 /** The same on a one-track project, which has no "track" to pick among (#631). */
 export const EMPTY_REVIEW_SINGLE = "Approve or request changes, or add an overall note.";
@@ -491,6 +493,18 @@ export function myReviewLine(
   ].filter(Boolean);
   const at = mine.reduce((a, m) => (Date.parse(m.at) > Date.parse(a) ? m.at : a), mine[0].at);
   return { text: `You ${parts.join(" and ")}`, at };
+}
+
+export type ReviewMode = "status" | "reviewing" | "sent";
+
+/**
+ * What the client's review page shows (#624, review C3): "status" for anyone who can't review here (a studio member, or
+ * a link with comments and reviews off, #639); "sent" once they have a review on record and aren't changing it, the
+ * same after a reload; else "reviewing". A pick or a note in progress is always reviewing.
+ */
+export function reviewMode(p: { canReview: boolean; commentsOff: boolean; sentAt: string | null; dirty: boolean; changing: boolean }): ReviewMode {
+  if (!p.canReview || p.commentsOff) return "status";
+  return p.sentAt && !p.dirty && !p.changing ? "sent" : "reviewing";
 }
 
 /**

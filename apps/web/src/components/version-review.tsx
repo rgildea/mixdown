@@ -28,6 +28,7 @@ import {
   formatCommentTime,
   formatTimecode,
   postedNotice,
+  postedLine,
   postedTimes,
   rangeFromDrag,
   MAX_BODY,
@@ -154,6 +155,8 @@ type Props = {
   previewUntilPaid?: boolean;
   /** Shown between the player and the comments: the track sheet on a project page (#20, #246). */
   between?: React.ReactNode;
+  /** The client's verdict on the open track (#624, mockup B2): under the transport, above the comment box. */
+  verdict?: React.ReactNode;
   /** Studio only (#246): a single's Upload and ⋯ menu, at the end of the player's top row. */
   actions?: React.ReactNode;
   /** Studio only (#91): version numbers without a usable measurement, which keep loudness matching off. */
@@ -174,6 +177,10 @@ type Props = {
 
 /** The playhead, for what's rendered `between` (the review sheet's "Add 1:21" in a track note). */
 export const PlayheadContext = createContext<{ now: () => number } | null>(null);
+
+/** The version on screen, for what's rendered as `verdict` (#624): a verdict is on the current version, so a reason
+ * comment must be too. `show` puts another version on screen, as the picker does. */
+export const PlayerVersionContext = createContext<{ versionId: string; show: (id: string) => void } | null>(null);
 
 /**
  * The player plus timestamped comments (#46), for one version of the track at a time (#87).
@@ -204,6 +211,7 @@ export function VersionReview({
   commentsOff = false,
   previewUntilPaid = false,
   between,
+  verdict,
   actions,
   unmeasured,
   match,
@@ -325,6 +333,8 @@ export function VersionReview({
   const [activeId, setActiveId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [posted, setPosted] = useState("");
+  // Where the last comment went, said under the box until the next draft (#624, finding 2 of #539).
+  const [postedAt, setPostedAt] = useState<{ atMs: number | null; endMs: number | null } | null>(null);
   const [pending, start] = useTransition();
   const openManageVersions = useOpenManageVersions();
   const [currentError, setCurrentError] = useState<string | null>(null);
@@ -500,6 +510,7 @@ export function VersionReview({
         setActiveId(r.comment.id);
         reset();
         setPosted(postedNotice(r.comment.at_ms, r.comment.end_ms));
+        setPostedAt({ atMs: r.comment.at_ms, endMs: r.comment.end_ms });
       } catch {
         setError("Couldn't reach the server. Try again.");
       }
@@ -769,6 +780,8 @@ export function VersionReview({
             </p>
           )}
 
+          {verdict && <PlayerVersionContext value={{ versionId: version.id, show: switchTo }}>{verdict}</PlayerVersionContext>}
+
           {commentsOff ? (
             <p className="text-sm text-subtle" data-testid="comments-off">
               Comments and reviews are off for this link.
@@ -900,6 +913,14 @@ export function VersionReview({
                 </div>
               )}
               {error && <ErrorText>{error}</ErrorText>}
+              {/* Seen, not read out: the status line below already announces it (#688). */}
+              {postedAt && !drafting && (
+                <p aria-hidden="true" className="text-sm text-subtle" data-testid="posted-line">
+                  {postedLine(postedAt.atMs, postedAt.endMs)}
+                  {/* One column: the list is further down the page. */}
+                  <span className="xl:hidden"> It&apos;s in Comments ↓</span>
+                </p>
+              )}
               {/* Mounted with the composer so it's in the page before it changes; focus stays in the composer (#688). */}
               <p role="status" className="sr-only" data-testid="comment-status">
                 {posted}

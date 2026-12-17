@@ -10,6 +10,7 @@ import {
   formatCommentTime,
   MIN_RANGE_MS,
   postedNotice,
+  postedLine,
   postedTimes,
   rangeFromDrag,
   checkCommentChange,
@@ -394,4 +395,10 @@ test("reviewerName: a client's saved name wins over the one sent; the sent one o
   expect(reviewerName("  A.B. ", "X.Y.")).toBe("A.B."); // trimmed, as a typed name is
   expect(reviewerName("a".repeat(80), "X.Y.")).toBe("a".repeat(80));
   expect(reviewerName("a".repeat(81), "X.Y.")).toBe("X.Y."); // too long to save: the sent name, checked as usual
+});
+
+test("postedLine says where a posted comment went, under the box (#624)", () => {
+  expect(postedLine(2_000, null)).toBe("Posted at 0:02.");
+  expect(postedLine(42_000, 58_000)).toBe("Posted at 0:42–0:58.");
+  expect(postedLine(null, null)).toBe("Posted on the whole mix.");
 });
