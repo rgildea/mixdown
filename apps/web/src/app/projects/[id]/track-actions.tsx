@@ -238,3 +238,32 @@ export function TrackActionsBar(props: TrackActionsProps) {
     </>
   );
 }
+
+/**
+ * The player's slot for a track with no mix yet (#246). It holds the track's one Upload mix (#534, review finding S9:
+ * its sheet row keeps only ⋯), on a phone too. While the first upload runs (a drop, Add tracks, New project), the slot
+ * shows that upload, its file, progress and Cancel, never "No mix uploaded yet" (S1).
+ */
+export function NoMixSlot(props: TrackActionsProps) {
+  const { uploadButton, menu, status, hidden, busy } = useTrackActions(props);
+  return (
+    <section aria-label="Mix" className="flex flex-col gap-3 rounded-card border border-dashed border-line-strong p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        {busy ? (
+          <h2 className="font-medium">Uploading the first mix</h2>
+        ) : (
+          <div className="flex flex-col gap-1">
+            <h2 className="font-medium">No mix uploaded yet</h2>
+            <p className="text-sm text-subtle">Upload the first mix for {props.title}. Your client hears it as soon as it finishes.</p>
+          </div>
+        )}
+        <div className="flex items-center gap-1">
+          {!busy && uploadButton}
+          {menu}
+        </div>
+      </div>
+      {status}
+      {hidden}
+    </section>
+  );
+}

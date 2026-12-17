@@ -19,7 +19,7 @@ import { isMd5Hex } from "@/lib/md5";
 import { isPreview } from "@/lib/pcm-format";
 import { playbackKeyFor, versionFromKey, versionKeyPrefix, versionNameFromFile } from "@/lib/version-rules";
 
-// Uploading a mix to a track: its first version (new-project and Add track forms) or v2, v3… (project page, #113, #246).
+// Uploading a mix to a track: its first version (the New project and Add tracks dialogs, #534) or v2, v3… (project page, #113, #246).
 // An AIFF also uploads its FLAC playback copy, made in the browser (ADR 0021, #305): one more presigned PUT beside the
 // original's, and one finishUpload that checks both objects and saves them in one row.
 // Server Actions are public endpoints and their arguments are untrusted (anyone can POST them).

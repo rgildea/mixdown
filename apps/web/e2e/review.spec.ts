@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { clientPage, wav, openShare, closeShare, createLinkIn } from "./share";
-import { newProject, TRACK_URL, trackIdOf } from "./projects";
+import { addTrack as addTrackOnPage, newProject, trackIdOf } from "./projects";
 import { adminAddVersion, adminCreateTrack, adminSql, decodeSession, publicAuth, tamperAction } from "./tamper";
 import { DEV } from "./users";
 import { heardPlaying } from "./heard";
@@ -17,11 +17,8 @@ const pick = (page: Page, title: string, verdict: "Approve" | "Request changes")
 const reviewCard = (page: Page) => page.getByRole("region", { name: "Your review" });
 
 async function addTrack(page: Page, projectPath: string, title: string) {
-  await page.goto(`${projectPath}/tracks/new`);
-  await page.getByLabel("Title").fill(title);
-  await page.getByLabel("Mix").setInputFiles({ name: `${title}.wav`, mimeType: "audio/wav", buffer: wav(4) });
-  await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+  await page.goto(projectPath);
+  await addTrackOnPage(page, title, { name: `${title}.wav`, mimeType: "audio/wav", buffer: wav(4) });
   return trackIdOf(page.url());
 }
 

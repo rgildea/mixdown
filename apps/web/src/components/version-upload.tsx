@@ -1,6 +1,6 @@
 import "client-only";
-import { useEffect, useState, type ReactNode } from "react";
-import { ACCEPT_ATTR, checkUpload, formatBytes, FORMATS_TEXT, MAX_UPLOAD_BYTES, needsPlaybackCopy } from "@/lib/upload-rules";
+import { useEffect } from "react";
+import { checkUpload, formatBytes, needsPlaybackCopy } from "@/lib/upload-rules";
 import { blobReader, checkAudioContent, previewNote } from "@/lib/audio-content";
 import { startPlaybackCopy, type CopyResult } from "@/lib/playback-copy-client";
 import { scanAudio } from "@/lib/scan-audio";
@@ -10,10 +10,10 @@ import { hashFile } from "@/lib/hash-file";
 import { putFailure, RETRY_DELAYS_MS, retryDelay } from "@/lib/upload-retry-rules";
 import { LEAVE_UPLOADS_MESSAGE, leavesUploads } from "@/lib/drop-rules";
 import type { Waveform } from "@/lib/waveform-rules";
-import { Field, cx } from "@/components/ui";
+import { cx } from "@/components/ui";
 import { cancelUpload, checkStorageRoom, createUploadUrl, finishUpload, resignUpload, type Resigned } from "@/app/projects/upload-actions";
 
-// Uploading a mix to a track, shared by the new-project and Add track forms (v1) and the project page's track actions (v2, v3…, #113, #246).
+// Uploading a mix to a track, shared by the New project and Add tracks dialogs (v1, #534) and the project page's track actions (v2, v3…, #113, #246).
 // Flow: ADR 0003 (hash → create URL → PUT straight to storage → finish). Waveform scan: ADR 0010.
 // SHA-256 (#170): hashed BEFORE the upload, because it is signed into the upload URL and storage checks the bytes
 // against it, so the hash the approval record quotes is storage's, not just the browser's word (ADR 0020).
@@ -413,80 +413,6 @@ export async function pickNote(f: File): Promise<string | null> {
   } catch {
     return null;
   }
-}
-
-export function VersionFileField({
-  id = "file",
-  label = "Mix",
-  required = true,
-  error,
-  picked,
-  onPick,
-  onPickMany,
-  children,
-}: {
-  id?: string;
-  label?: ReactNode;
-  required?: boolean;
-  error: string | null;
-  picked: { name: string; size: number } | null;
-  onPick: (file: File | null, error: string | null) => void;
-  /** Takes several files at once (Add track, #329): they go here, unchecked, and `onPick` isn't called. */
-  onPickMany?: (files: File[]) => void;
-  /** Shown under the picked file, inside the box (Add track: the file's tags, #253). */
-  children?: ReactNode;
-}) {
-  // A float or 32-bit AIFF plays as a 24-bit preview: said on pick, from its header (#305 mockup A).
-  const [note, setNote] = useState<{ file: File; text: string } | null>(null);
-  return (
-    <Field label={label} htmlFor={id} error={error}>
-      <div
-        className={cx(
-          "flex flex-col gap-2 rounded-card border border-dashed p-4",
-          error ? "border-danger-line bg-danger-surface" : picked ? "border-line-active bg-surface" : "border-line-strong",
-        )}
-      >
-        <input
-          id={id}
-          name="file"
-          type="file"
-          required={required}
-          accept={ACCEPT_ATTR}
-          multiple={onPickMany !== undefined}
-          aria-describedby={`${id}-hint`}
-          onChange={async (e) => {
-            const input = e.currentTarget;
-            if (onPickMany && input.files && input.files.length > 1) {
-              const files = Array.from(input.files);
-              input.value = "";
-              onPick(null, null);
-              return onPickMany(files);
-            }
-            const f = input.files?.[0] ?? null;
-            // Forget the earlier pick first: submitting while this one is checked must not upload the old file.
-            onPick(null, null);
-            if (!f) return;
-            const error = await checkPickedFile(f);
-            if (input.files?.[0] !== f) return; // another file was picked meanwhile
-            const text = error ? null : await pickNote(f);
-            if (input.files?.[0] !== f) return;
-            setNote(text ? { file: f, text } : null);
-            onPick(error ? null : f, error);
-          }}
-          className="text-sm text-muted file:mr-3 file:cursor-pointer file:rounded-control file:border-0 file:h-control file:bg-surface-raised file:px-4 file:text-sm file:font-medium file:text-foreground file:ring-1 file:ring-line-strong file:ring-inset hover:file:ring-line-active"
-        />
-        <p id={`${id}-hint`} className="text-xs text-subtle">
-          {picked
-            ? `Ready to upload: ${picked.name} (${formatBytes(picked.size)})`
-            : `${FORMATS_TEXT}, up to ${MAX_UPLOAD_BYTES / 1024 / 1024} MB${onPickMany ? " each. Pick several to add a track for each." : ""}`}
-        </p>
-        {picked && note && note.file.name === picked.name && note.file.size === picked.size && (
-          <p className="text-xs text-muted">{note.text}</p>
-        )}
-        {children}
-      </div>
-    </Field>
-  );
 }
 
 /** The thin amber progress bar of every upload (rows, the Projects row and the header indicator, #365). */

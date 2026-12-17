@@ -413,8 +413,8 @@ function TrackRow({
         <td className="relative py-2.5 pr-3">
           <div className="flex items-center justify-end gap-1">
             {/* The upload icon on the selected row only (#464, icon-only since #621); the others have Upload in ⋯ and
-                still take a dropped file. */}
-            <span className="max-sm:hidden">{selected && uploadIconButton}</span>
+                still take a dropped file. Not on a track with no mix: its player slot has Upload mix (#534, S9). */}
+            <span className="max-sm:hidden">{selected && t.currentVersionId !== null && uploadIconButton}</span>
             {menu}
           </div>
           {drop && (

@@ -6,16 +6,17 @@ import { getCurrentWorkspace } from "@/lib/workspace";
 import { studioUsage } from "@/lib/storage";
 import { StorageWarning } from "@/components/storage-usage";
 import { DeletedAlert } from "@/components/deleted-alert";
-import { ButtonLink, PageHeader } from "@/components/ui";
+import { PageHeader } from "@/components/ui";
 import { loadProjects, ProjectsTable } from "./projects-table";
 import { ProjectsDrop } from "./projects-drop";
+import { NewProjectButton, NewProjectProvider } from "./new-project";
 
 export const metadata: Metadata = { title: pageTitle("Projects") };
 
 // The engineer's home (#199, mockup "Home 1"): one track sheet, a row per active project, newest activity first.
 // Tracks aren't listed here; every row opens its project page, singles too. Archived projects (#136) leave the list
-// for "Archived (n)" below it. #229 adds a Stage column in place of Tracks. Files dropped on the page start a new
-// project (#328); on a project's row, they're added to it as new tracks (#329, ProjectsDrop). From 90% of the studio's
+// for "Archived (n)" below it. #229 adds a Stage column in place of Tracks. New project is a dialog here (#534), and
+// files dropped on the page open it with them (#328); on a project's row, they're added to it as new tracks (#329, ProjectsDrop). From 90% of the studio's
 // storage used, a note under the heading says how much is left (#573).
 export default async function ProjectsPage() {
   const workspace = await getCurrentWorkspace();
@@ -34,7 +35,8 @@ export default async function ProjectsPage() {
 
   return (
     <main className="flex flex-col gap-6">
-      <PageHeader title="Projects" actions={<ButtonLink href="/projects/new" variant="primary">New project</ButtonLink>} />
+      <NewProjectProvider>
+      <PageHeader title="Projects" actions={<NewProjectButton />} />
       {usage && <StorageWarning usage={usage} />}
       <DeletedAlert />
 
@@ -59,6 +61,7 @@ export default async function ProjectsPage() {
           </Link>
         </p>
       )}
+      </NewProjectProvider>
     </main>
   );
 }

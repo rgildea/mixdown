@@ -179,7 +179,7 @@ own pixel grid so the bars stay sharp) and `src/app/apple-icon.png` (180 px, ful
 re-run `node scripts/favicon.mjs`; never hand-edit the image files.
 
 **Buttons:** pick the variant by role, not looks. `primary` is the one action the view exists for
-(Create project, Add track, Create share link, Listen, New project; Try again when recovering is the view's
+(Create project, Add N tracks, Create share link, Listen, New project; Try again when recovering is the view's
 main action). `secondary` is every other button (Copy link). `danger` (`danger-surface`, `danger-line` ring,
 `danger-strong` text; never a solid red block) confirms a destructive action after the user asked for it (Delete in a
 comment's confirm strip, #122; Delete song… and the delete dialog's Delete song, #25). `ghost` is for toolbars. `link` and `danger-link` are inline actions (Sign out, Back to
@@ -320,9 +320,11 @@ Where a control goes is decided by how often it's used, not by when it was added
   with the delivery's status as a `Tag` linking to the Delivery page once files are released (`success` "Delivered", or
   `accent` "Waiting for payment", #696; a 32 px hit area around the tag), then `Client: …` with the `StudioOnly` mark (lock + "Studio only", `text-xs
   subtle`); on the right, in a row that wraps so ⋯ stays on screen at 320 px, **Share** (a `success` dot while a link
-  is live, named "Share, link on", #463), "Release files" (until a delivery is out), "Add track" and the project's ⋯
+  is live, named "Share, link on", #463; only once the project has a track or a link is out, #534), "Release files" (until a
+  delivery is out), "Add track" (once the project has a track) and the project's ⋯
   `Menu` (`secondary` trigger, "Project actions", #462). One of them is amber, the project's next step (#696,
-  `headerAction`): no tracks, Add track; tracks but no live link, Share (released too: clients collect files through the
+  `headerAction`): no tracks, the empty state's Choose files; tracks but no mix yet, none (each player slot has its
+  Upload mix); mixes but no live link, Share (released too: clients collect files through the
   link); every track approved and nothing released,
   Release files; otherwise none. The ⋯ menu: Edit details…, Approval record (once the
   project has a review), Record client review… (hint "A review the client sent by email or call"; once a track has a
@@ -331,19 +333,29 @@ Where a control goes is decided by how often it's used, not by when it was added
   Client (studio only), primary Save, Esc cancels), the recorded review, **Archive** (the confirm dialog's layout,
   "Archive {title}?", one muted line, secondary Cancel and Archive) and **Delete** (the confirm dialog, with track,
   version, comment and link counts, the title typed). Then the selected track's heading (no "Track N of M": the
-  sheet's highlighted row says it, #696), its player, the track sheet (an album) or a
-  dashed empty state "No tracks yet". Track rows stay quiet (#464): only the selected row shows its secondary "Upload
-  v{n}"; no row has a pencil (the heading's pencil renames the selected track); each row's ⋯ has Upload v{n}… and
+  sheet's highlighted row says it, #696), its player, the track sheet (an album) or, with no tracks, the empty state as
+  the drop zone (#534, S10): "No tracks yet", one sentence ("Drop mixes here, or choose files. Each file becomes a track
+  and starts uploading.") and one primary "Choose files", which opens Add tracks with the files; the dashed edge turns
+  amber while files are dragged over the page. A track with no mix has a dashed player slot, "No mix uploaded yet" with
+  its one "Upload mix" (S9: its sheet row shows only ⋯); while its first upload runs the slot shows that upload, its file,
+  progress and Cancel (S1). Track rows stay quiet (#464): only the selected row shows its secondary "Upload
+  v{n}" (none before its first mix); no row has a pencil (the heading's pencil renames the selected track); each row's ⋯ has Upload v{n}… and
   Rename…, which selects that track and opens the heading's rename field. Any row still takes a dropped file.
   **Share** opens a modal `<dialog>` (bottom sheet under 640px) with the whole share card: "Share with your client" and
   its line, then the link (read-only mono `Input`), secondary Copy link, `danger-link` Revoke, new-version emails, the
   message to the client and the Comments switch, each part under a `line` rule, and a secondary Done. With no link yet
   it shows a primary "Create share link". Esc or Done closes it.
-- **New project**: `Field`s for Title, Artist and Client (studio only), an optional "First track" drop zone (with a file,
-  it's a single: the track takes the project's title and the form goes on to its song page), one primary
-  "Create project".
-- **Add a track** (`/projects/[id]/tracks/new`): Track title, Mix file (says which track number it goes in as), one
-  primary "Add track and upload".
+- **New project** and **Add tracks** (#534: dialogs, not pages; a simple form is a dialog on the page it belongs to):
+  a modal `<dialog>` like Share and Edit details, 640 px wide for the file list, a bottom sheet under 640px that scrolls
+  inside when it's taller than the screen. Both start with the one add-files part (`AddFilesField`): with no file, a
+  dashed drop zone with a secondary "Choose files" and the formats line, and one line saying what the files become;
+  with files, the track list (grip, number, title, file name and size, title tag chip, tags, ×) and its "Add files" row.
+  The dialog takes dropped files while it's open; the page behind it doesn't. New project (from the Projects page's
+  primary "New project", or a drop on that page with the files): the files, then Title, Artist and Client (studio
+  only); one file is a single (its own box, no list; the track takes the project's title); secondary Cancel and primary
+  "Create project" or "Create project and upload N tracks". Add tracks (the project header's "Add track", or an empty
+  project's Choose files): heading "Add tracks", the project's title and artist under it, the list numbered after the
+  last track; secondary Cancel and primary "Add N tracks", which closes it and opens the first new track.
 - **Song** (`/songs/[id]`): `PageHeader` (back to its project, the artist, "Track NN of M" in an album), the mix `Card` (version switcher with 2+ versions and Match loudness where it applies, waveform player + composer), the Comments `Card`, the "Upload a new
   version" `Card` (the dashed drop zone, the progress bar, a secondary "Upload v{n}"), then the share
   `Card` (link in a read-only mono `Input`, secondary Copy link, `danger-link` Revoke).

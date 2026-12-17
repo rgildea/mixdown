@@ -3,7 +3,7 @@ import { signIn } from "./mailpit";
 import { createProjectLink, unscannableMp3 } from "./share";
 import { adminAddVersion, adminSql, tamperAction, isFinishUpload, recordActions, replayAction, postedTo, expectOriginRefused } from "./tamper";
 import { DEV } from "./users";
-import { openAddTrack, TRACK_URL, trackIdOf, uploadNextVersion } from "./projects";
+import { addTrack, openAddTrack, uploadNextVersion } from "./projects";
 
 // Uploading v2, v3… of a track (#113). The latest version plays on the track page and the share link, and
 // the version picker switches between them (#87).
@@ -25,11 +25,7 @@ function wav(seconds: number): Buffer {
 async function trackWithV1(page: Page, title = `Versions ${Date.now()}`, seconds = 4) {
   await signIn(page, DEV);
   await openAddTrack(page);
-  await page.getByLabel("Title").fill(title);
-  await page.getByLabel("Mix").setInputFiles({ name: "first mix.wav", mimeType: "audio/wav", buffer: wav(seconds) });
-  await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
-  return trackIdOf(page.url());
+  return addTrack(page, title, { name: "first mix.wav", mimeType: "audio/wav", buffer: wav(seconds) });
 }
 
 /** The project page with this track selected (its project read by admin SQL), plus any extra query. */

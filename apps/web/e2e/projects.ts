@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 // Shared by the specs that need a project or a track (#199). Every track lives in a project (ADR 0017).
 
@@ -18,22 +18,69 @@ export async function projectMenu(page: Page, item: string) {
   await page.getByRole("menuitem", { name: item, exact: true }).click();
 }
 
-/** New project from the form, without a first track; returns the project page's path. */
+/** Files as Playwright's setInputFiles takes them: paths, or names, types and bytes. */
+export type TestFile = Parameters<Locator["setInputFiles"]>[0];
+
+/** Opens the Projects page's New project dialog (#534) and returns it. */
+export async function openNewProject(page: Page): Promise<Locator> {
+  await page.goto("/projects");
+  await page.getByRole("button", { name: "New project" }).click();
+  const dialog = page.getByRole("dialog", { name: "New project" });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+/** New project from its dialog, without a first track; returns the project page's path. */
 export async function newProject(page: Page, title: string, opts: { artist?: string; client?: string } = {}) {
-  await page.goto("/projects/new");
-  await page.getByLabel("Title", { exact: true }).fill(title);
-  if (opts.artist) await page.getByLabel("Artist").fill(opts.artist);
-  if (opts.client) await page.getByLabel(/^Client/).fill(opts.client);
-  await page.getByRole("button", { name: "Create project" }).click();
+  const dialog = await openNewProject(page);
+  await dialog.getByLabel("Title", { exact: true }).fill(title);
+  if (opts.artist) await dialog.getByLabel("Artist").fill(opts.artist);
+  if (opts.client) await dialog.getByLabel(/^Client/).fill(opts.client);
+  await dialog.getByRole("button", { name: "Create project" }).click();
   await expect(page).toHaveURL(PROJECT_URL);
   return new URL(page.url()).pathname;
 }
 
-/** A new empty project, then its Add a track form (fields "Track title" and "Mix file", "Add track and upload"). */
+/**
+ * Opens the project page's Add tracks dialog (#534) with `files` in it and returns the dialog: from the header's Add
+ * track, or from an empty project's Choose files, which opens it with the files picked.
+ */
+export async function openAddTracks(page: Page, files: TestFile): Promise<Locator> {
+  const dialog = page.getByRole("dialog", { name: "Add tracks" });
+  const add = page.getByRole("button", { name: "Add track", exact: true });
+  if (await add.isVisible()) {
+    await add.click();
+    await dialog.getByTestId("add-files-input").setInputFiles(files);
+  } else await page.getByTestId("empty-project-input").setInputFiles(files);
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+/**
+ * Adds a track with its mix to the project page that's open, the way the engineer does (#534): Add tracks, the file,
+ * its title, "Add 1 track". Waits on the new track (TRACK_URL) until its mix is in and plays; returns its id.
+ */
+export async function addTrack(page: Page, title: string, file: TestFile, { timeout = 30_000 } = {}) {
+  await startTrack(page, title, file);
+  await expect(page.getByRole("region", { name: "Mix" }).getByTestId("playback-tag")).toBeVisible({ timeout });
+  return trackIdOf(page.url());
+}
+
+/** `addTrack` without waiting for the upload: on the new track (TRACK_URL) as its upload starts; returns its id. */
+export async function startTrack(page: Page, title: string, file: TestFile) {
+  const before = page.url();
+  const dialog = await openAddTracks(page, file);
+  await dialog.getByLabel(/^Title of track /).fill(title);
+  await dialog.getByRole("button", { name: "Add 1 track" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page).not.toHaveURL(before, { timeout: 30_000 });
+  await expect(page).toHaveURL(TRACK_URL);
+  return trackIdOf(page.url());
+}
+
+/** A new empty project (artist and client as given), open on its page; returns its path. */
 export async function openAddTrack(page: Page, opts: { artist?: string; client?: string } = {}) {
-  const path = await newProject(page, `Project ${Date.now()}`, opts);
-  await page.goto(`${path}/tracks/new`);
-  return path;
+  return newProject(page, `Project ${Date.now()}`, opts);
 }
 
 /**

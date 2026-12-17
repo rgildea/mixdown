@@ -4,8 +4,8 @@ import { createProjectLink } from "./share";
 import { adminVersionLoudness, isFinishUpload, tamperAction } from "./tamper";
 import { formatGainDb, formatLevel, matchGains } from "../src/lib/loudness-rules";
 import type { MatchedAudio } from "../src/components/use-loudness-match";
-import { uploadNextVersion } from "./projects";
-import { choose, DEV, matchPanel, matchReadout, matchSwitch, versionRegion, nodeGainDb, outputRms, play, sineWav, trackWith, TRACK_URL, untilAudioHolds, versionPanel } from "./loudness-helpers";
+import { addTrack, uploadNextVersion } from "./projects";
+import { choose, DEV, matchPanel, matchReadout, matchSwitch, versionRegion, nodeGainDb, outputRms, play, sineWav, trackWith, untilAudioHolds, versionPanel } from "./loudness-helpers";
 import { openAddTrack } from "./projects";
 
 // Loudness-matched playback when switching versions (#91, #310, ADR 0010): gains from matchGains, applied with a Web
@@ -152,15 +152,12 @@ test("one version: no switch, and it plays through the graph at 0 dB (the live m
 test("an unmeasured version turns matching off for the track, and the studio is told which", async ({ page }) => {
   await signIn(page, DEV);
   await openAddTrack(page);
-  await page.getByLabel("Title").fill(`Unmeasured ${Date.now()}`);
   // v1 uploaded as before the measurement existed: no loudness numbers.
   await tamperAction(page, isFinishUpload, (a) => {
     const w = a.waveform as Record<string, unknown> | undefined;
     return w ? { ...a, waveform: { ...w, integratedLufs: undefined, samplePeakDbfs: undefined } } : a;
   });
-  await page.getByLabel("Mix").setInputFiles({ name: "old.wav", mimeType: "audio/wav", buffer: sineWav(4, -12) });
-  await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+  await addTrack(page, `Unmeasured ${Date.now()}`, { name: "old.wav", mimeType: "audio/wav", buffer: sineWav(4, -12) });
   await page.unrouteAll({ behavior: "wait" });
   await uploadNextVersion(page, 2, { name: "new.wav", mimeType: "audio/wav", buffer: sineWav(4, -6) });
   await expect(versionPanel(page).getByRole("button", { name: /^Upload v3 of / })).toBeVisible({ timeout: 30_000 });

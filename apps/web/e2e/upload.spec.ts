@@ -3,7 +3,7 @@ import { closeSync, openSync, ftruncateSync, mkdirSync, writeSync } from "node:f
 import path from "node:path";
 import { signIn } from "./mailpit";
 import { DEV } from "./users";
-import { openAddTrack, TRACK_URL } from "./projects";
+import { addTrack, openAddTrack, openAddTracks } from "./projects";
 import { wavHeader } from "./share";
 
 
@@ -18,19 +18,12 @@ function wav(seconds: number): Buffer {
   return b;
 }
 
-async function startNewTrack(page: import("@playwright/test").Page, title: string) {
-  await openAddTrack(page);
-  await page.getByLabel("Title").fill(title);
-}
 
 test("upload a WAV, then the project page plays its mix", async ({ page }) => {
   const title = `Upload ${Date.now()}`;
   await signIn(page, DEV);
-  await startNewTrack(page, title);
-  await page.getByLabel("Mix").setInputFiles({ name: "final mix.wav", mimeType: "audio/wav", buffer: wav(10) });
-  await page.getByRole("button", { name: "Add track and upload" }).click();
-
-  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+  await openAddTrack(page);
+  await addTrack(page, title, { name: "final mix.wav", mimeType: "audio/wav", buffer: wav(10) });
   // Its project page, with the track selected in the player (#246).
   const version = page.getByRole("region", { name: "Mix" });
   await expect(version).toContainText("final mix");
@@ -61,15 +54,17 @@ test("the progress bar advances during a slow upload", async ({ page }, testInfo
   closeSync(fd);
 
   await signIn(page, DEV);
-  await startNewTrack(page, `Progress ${Date.now()}`);
-  await page.getByLabel("Mix").setInputFiles(big);
+  await openAddTrack(page);
+  const dialog = await openAddTracks(page, big);
+  await dialog.getByLabel(/^Title of track /).fill(`Progress ${Date.now()}`);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Network.emulateNetworkConditions", {
     offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: 20 * 1024 * 1024,
   });
-  await page.getByRole("button", { name: "Add track and upload" }).click();
+  await dialog.getByRole("button", { name: "Add 1 track" }).click();
 
-  const bar = page.getByLabel("Upload progress");
+  // The new track's player slot shows its upload (#534).
+  const bar = page.getByRole("region", { name: "Mix" }).getByLabel("Upload progress");
   await expect(bar).toBeVisible({ timeout: 30_000 });
   const value = () => bar.getAttribute("value").then(Number);
   await expect.poll(value).toBeGreaterThan(0);
@@ -81,21 +76,20 @@ test("the progress bar advances during a slow upload", async ({ page }, testInfo
 test("an MP3 uploads too", async ({ page }) => {
   const title = `MP3 ${Date.now()}`;
   await signIn(page, DEV);
-  await startNewTrack(page, title);
-  await page.getByLabel("Mix").setInputFiles(path.join(__dirname, "fixtures", "tone-5s.mp3"));
-  await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+  await openAddTrack(page);
+  await addTrack(page, title, path.join(__dirname, "fixtures", "tone-5s.mp3"));
   await expect(page.getByRole("region", { name: "Mix" })).toContainText("tone-5s");
   await expect(page.getByTestId("playback-tag")).toHaveText("MP3"); // #227
 });
 
-test("a mix is required, and the picked file is confirmed", async ({ page }) => {
+test("Add tracks lists the picked file, and adds nothing without one (#534)", async ({ page }) => {
   await signIn(page, DEV);
-  await startNewTrack(page, `Needs file ${Date.now()}`);
-  await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(/\/tracks\/new$/); // browser blocks submit: file input is required
-  expect(await page.getByLabel("Mix").evaluate((el: HTMLInputElement) => el.validity.valueMissing)).toBe(true);
-
-  await page.getByLabel("Mix").setInputFiles({ name: "take 3.wav", mimeType: "audio/wav", buffer: wav(1) });
-  await expect(page.getByText("Ready to upload: take 3.wav (172 KB)")).toBeVisible();
+  await openAddTrack(page);
+  const dialog = await openAddTracks(page, { name: "take 3.wav", mimeType: "audio/wav", buffer: wav(1) });
+  const row = dialog.getByRole("listitem", { name: "take 3.wav" });
+  await expect(row).toContainText("172 KB");
+  await expect(dialog.getByLabel("Title of track 01")).toHaveValue("take 3");
+  await row.getByRole("button", { name: "Remove take 3.wav" }).click();
+  await expect(dialog.getByRole("button", { name: "Choose files" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Add tracks" })).toBeDisabled();
 });

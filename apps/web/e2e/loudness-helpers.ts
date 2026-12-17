@@ -3,7 +3,7 @@ import { expect, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { DEV } from "./users";
 import type { MatchedAudio } from "../src/components/use-loudness-match";
-import { openAddTrack, TRACK_URL, trackIdOf, uploadNextVersion } from "./projects";
+import { addTrack, openAddTrack, TRACK_URL, trackIdOf, uploadNextVersion } from "./projects";
 
 export { DEV }; // per-worker user (#163)
 export { TRACK_URL };
@@ -34,10 +34,7 @@ export const versionPanel = versionRegion;
 export async function trackWith(page: Page, files: { name: string; dbfs: number }[]) {
   await signIn(page, DEV);
   await openAddTrack(page);
-  await page.getByLabel("Title").fill(`Match ${Date.now()}`);
-  await page.getByLabel("Mix").setInputFiles({ name: files[0].name, mimeType: "audio/wav", buffer: sineWav(6, files[0].dbfs) });
-  await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+  await addTrack(page, `Match ${Date.now()}`, { name: files[0].name, mimeType: "audio/wav", buffer: sineWav(6, files[0].dbfs) });
   for (const [i, f] of files.slice(1).entries()) {
     const n = i + 2;
     await uploadNextVersion(page, n, { name: f.name, mimeType: "audio/wav", buffer: sineWav(6, f.dbfs) });

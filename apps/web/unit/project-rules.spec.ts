@@ -236,10 +236,15 @@ test("pageTitle: the page, then its project, then the app (#686)", () => {
 });
 
 test("headerAction: amber follows the project's next step (#696)", () => {
-  const p = { tracks: 2, liveLink: true, allApproved: false, released: false };
+  const p = { tracks: 2, mixes: 2, liveLink: true, allApproved: false, released: false };
   // No tracks: Add track, whatever else is true.
-  expect(headerAction({ ...p, tracks: 0, liveLink: false })).toBe("add-track");
-  expect(headerAction({ ...p, tracks: 0 })).toBe("add-track");
+  expect(headerAction({ ...p, tracks: 0, mixes: 0, liveLink: false })).toBe("add-track");
+  expect(headerAction({ ...p, tracks: 0, mixes: 0 })).toBe("add-track");
+  // Tracks but no mix yet (#534): none (Share shows, with nothing to play yet); live link or not.
+  expect(headerAction({ ...p, mixes: 0, liveLink: false })).toBeNull();
+  expect(headerAction({ ...p, mixes: 0 })).toBeNull();
+  // One mix is enough for Share.
+  expect(headerAction({ ...p, mixes: 1, liveLink: false })).toBe("share");
   // Tracks but no live link (none, or a closed one): Share, even with every track approved (a recorded review, #178).
   expect(headerAction({ ...p, liveLink: false })).toBe("share");
   expect(headerAction({ ...p, liveLink: false, allApproved: true })).toBe("share");

@@ -4,7 +4,7 @@ import { signIn } from "./mailpit";
 import { adminVersionFileInfo, adminVersionWaveform, isFinishUpload, tamperAction } from "./tamper";
 import { createProjectLink, unscannableMp3, wavHeader } from "./share";
 import { DEV } from "./users";
-import { openAddTrack, TRACK_URL, trackIdOf } from "./projects";
+import { addTrack, openAddTrack } from "./projects";
 
 // Waveform peaks + duration measured in the browser at upload (ADR 0010, issue #45).
 // Each test here sets up its own tracks, so none depends on another: Playwright spreads them over the workers
@@ -31,11 +31,7 @@ function quietThenLoudWav(): Buffer {
 
 async function upload(page: Page, title: string, file: Parameters<Page["setInputFiles"]>[1]) {
   await openAddTrack(page);
-  await page.getByLabel("Title").fill(title);
-  await page.getByLabel("Mix").setInputFiles(file);
-  await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(TRACK_URL, { timeout: 120_000 });
-  return trackIdOf(page.url());
+  return addTrack(page, title, file, { timeout: 120_000 });
 }
 
 test("upload measures the duration and peaks, and the track page draws the waveform", async ({ page }) => {

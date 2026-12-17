@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
 import { signIn } from "./mailpit";
 import { wav } from "./share";
-import { newProject, projectMenu, TRACK_URL } from "./projects";
+import { addTrack as addTrackOnPage, newProject, openNewProject, projectMenu, TRACK_URL } from "./projects";
 import { adminAddTrack, adminAddVersion, adminCountTracks, adminCreateTrack, adminProjectTracks, adminSql, captureAction, decodeSession, expectFailedSaveRefocuses, expectOriginRefused, publicAuth, replayAction } from "./tamper";
 import { DEV, DEV2 } from "./users";
 
@@ -12,17 +12,12 @@ const tracks = (page: Page) => page.getByRole("table", { name: "Tracks" });
 const back = (page: Page) => page.getByRole("link", { name: /^← / });
 
 async function addTrack(page: Page, title: string) {
-  await page.getByRole("link", { name: "Add track" }).click();
-  await page.getByLabel("Track title").fill(title);
-  await page.getByLabel("Mix file").setInputFiles({ name: `${title}.wav`, mimeType: "audio/wav", buffer: wav(1) });
-  await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+  await addTrackOnPage(page, title, { name: `${title}.wav`, mimeType: "audio/wav", buffer: wav(1) });
 }
 
 test("create a project, add two tracks in order, and edit its details", async ({ page }) => {
   const title = `Night drive ${Date.now()}`;
   await signIn(page, DEV);
-  await page.getByRole("link", { name: "New project" }).click();
   const path = await newProject(page, title, { artist: "The Vales", client: "J.M." });
   await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
   await expect(page.getByText("The Vales · Empty")).toBeVisible();
@@ -30,9 +25,6 @@ test("create a project, add two tracks in order, and edit its details", async ({
   await expect(page.getByText("Studio only").first()).toBeVisible();
   await expect(page.getByText("No tracks yet")).toBeVisible();
 
-  await page.getByRole("link", { name: "Add track" }).click();
-  await expect(page.getByText(/goes in as track 01/)).toBeVisible();
-  await back(page).click();
   await addTrack(page, "Headlights");
   // Back on the project page with the track selected (#246); a single doesn't list a sheet.
   await expect(page).toHaveURL(new RegExp(`${path}\\?track=`));
@@ -83,11 +75,11 @@ test("create a project, add two tracks in order, and edit its details", async ({
 test("a single in one form: New project with a first track opens its track page", async ({ page }) => {
   const title = `Gold leaf ${Date.now()}`;
   await signIn(page, DEV);
-  await page.goto("/projects/new");
-  await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByLabel("Artist").fill("Mira Sol");
-  await page.getByLabel("Mix").setInputFiles({ name: "gold leaf.wav", mimeType: "audio/wav", buffer: wav(1) });
-  await page.getByRole("button", { name: "Create project" }).click();
+  const dialog = await openNewProject(page);
+  await dialog.getByLabel("Title", { exact: true }).fill(title);
+  await dialog.getByLabel("Artist").fill("Mira Sol");
+  await dialog.getByTestId("add-files-input").setInputFiles({ name: "gold leaf.wav", mimeType: "audio/wav", buffer: wav(1) });
+  await dialog.getByRole("button", { name: "Create project" }).click();
   await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
   await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible(); // the track takes the project title
   await expect(page.getByText("Mira Sol · 1 track")).toBeVisible();
@@ -96,11 +88,11 @@ test("a single in one form: New project with a first track opens its track page"
 
 test("a whitespace-only project title is rejected by the server", async ({ page }) => {
   await signIn(page, DEV);
-  await page.goto("/projects/new");
-  await page.getByLabel("Title", { exact: true }).fill("   "); // passes the browser's `required` check
-  await page.getByRole("button", { name: "Create project" }).click();
-  await expect(page.getByText("Title must be 1–200 characters.")).toBeVisible();
-  await expect(page).toHaveURL("/projects/new");
+  const dialog = await openNewProject(page);
+  await dialog.getByLabel("Title", { exact: true }).fill("   "); // passes the browser's `required` check
+  await dialog.getByRole("button", { name: "Create project" }).click();
+  await expect(dialog.getByText("Title must be 1–200 characters.")).toBeVisible();
+  await expect(page).toHaveURL("/projects");
 });
 
 test("another workspace can't see or open my projects", async ({ page, browser }) => {
@@ -115,8 +107,6 @@ test("another workspace can't see or open my projects", async ({ page, browser }
   await expect(page2.getByText(title)).toHaveCount(0);
   await page2.goto(path);
   await expect(page2.getByRole("heading", { name: "Project not found" })).toBeVisible();
-  await page2.goto(`${path}/tracks/new`);
-  await expect(page2.getByLabel("Track title")).toHaveCount(0);
   await other.close();
 });
 

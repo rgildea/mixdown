@@ -2,7 +2,7 @@ import { expect, type Browser, type Locator, type Page, type Request } from "@pl
 import { signIn } from "./mailpit";
 import { DEV } from "./users";
 import { createHash } from "node:crypto";
-import { openAddTrack, PROJECT_URL, TRACK_URL } from "./projects";
+import { addTrack, openAddTrack, PROJECT_URL } from "./projects";
 import { adminShareToken, isCreateUploadUrl, isFinishUpload, replayAction, type ActionCall } from "./tamper";
 
 // Shared by the share-link specs (client-share.spec.ts and client-share.serial.spec.ts).
@@ -150,10 +150,7 @@ export async function engineerShares(page: Page, title: string, file: MixFile = 
 export async function engineerSharesByHand(page: Page, title: string, file: MixFile = CLIENT_MIX) {
   await signIn(page, DEV);
   await openAddTrack(page, { artist: "The Testers", client: "C.S." });
-  await page.getByLabel("Title").fill(title);
-  await page.getByLabel("Mix").setInputFiles(file);
-  await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(TRACK_URL, { timeout: 60_000 });
+  await addTrack(page, title, file, { timeout: 60_000 });
   const trackUrl = page.url();
   return { trackUrl, ...(await createProjectLink(page)) };
 }

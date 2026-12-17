@@ -6,7 +6,7 @@ import { signIn } from "./mailpit";
 import { adminVersionSha256, isCreateUploadUrl, isFinishUpload, tamperAction } from "./tamper";
 import { wavHeader } from "./share";
 import { DEV } from "./users";
-import { openAddTrack, TRACK_URL, trackIdOf, uploadNextVersion } from "./projects";
+import { addTrack, openAddTrack, startTrack, uploadNextVersion } from "./projects";
 
 // SHA-256 of each upload (#170). The browser hashes the file before the upload, the hash is signed into the upload URL,
 // storage checks the bytes against it, and the saved hash is storage's. It must equal the file's own SHA-256, computed
@@ -22,15 +22,13 @@ function noiseWav(seconds: number): Buffer {
 async function submit(page: Page, file: { name: string; mimeType: string; buffer: Buffer }) {
   await signIn(page, DEV);
   await openAddTrack(page);
-  await page.getByLabel("Title").fill(`Hash ${Date.now()}`);
-  await page.getByLabel("Mix").setInputFiles(file);
-  await page.getByRole("button", { name: "Add track and upload" }).click();
+  return startTrack(page, `Hash ${Date.now()}`, file);
 }
 
 async function newTrack(page: Page, file: { name: string; mimeType: string; buffer: Buffer }) {
-  await submit(page, file);
-  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
-  return trackIdOf(page.url());
+  await signIn(page, DEV);
+  await openAddTrack(page);
+  return addTrack(page, `Hash ${Date.now()}`, file);
 }
 
 test("a new track's v1 and its v2 store the SHA-256 of their own files", async ({ page }) => {

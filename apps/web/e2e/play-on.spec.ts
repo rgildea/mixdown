@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { clientPage, createProjectLink, wav } from "./share";
 import { signIn } from "./mailpit";
 import { DEV } from "./users";
-import { newProject, TRACK_URL, trackIdOf } from "./projects";
+import { addTrack as addTrackOnPage, newProject, trackIdOf } from "./projects";
 import { heard, heardPlaying, seekFromEnd } from "./heard";
 
 // Play-on (#432 part 1, ADR 0029): one deck per project page, so a track change keeps the page's one <audio>, and at the
@@ -12,11 +12,8 @@ test.describe.configure({ mode: "parallel" });
 
 /** Adds a track with a `seconds`-long mix to the project at `path`; lands on it. */
 async function addTrack(page: Page, path: string, title: string, seconds: number) {
-  await page.goto(`${path}/tracks/new`);
-  await page.getByLabel("Title").fill(title);
-  await page.getByLabel("Mix").setInputFiles({ name: `${title}.wav`, mimeType: "audio/wav", buffer: wav(seconds) });
-  await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+  await page.goto(path);
+  await addTrackOnPage(page, title, { name: `${title}.wav`, mimeType: "audio/wav", buffer: wav(seconds) });
   return trackIdOf(page.url());
 }
 

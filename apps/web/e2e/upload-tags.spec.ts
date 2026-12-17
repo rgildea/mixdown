@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { wav as plainWav } from "./share";
-import { openAddTrack, TRACK_URL } from "./projects";
+import { openAddTrack, openAddTracks, openNewProject, TRACK_URL } from "./projects";
 import { DEV } from "./users";
 import { bytes, id3Frames, riffChunk, textBody, wav, wavFmt } from "../unit/tag-builders";
 
@@ -29,8 +29,8 @@ test("several tagged files: track number order, tag titles, album and album arti
   const album = `Night drive ${Date.now()}`;
   const common = { album, albumArtist: "The Lanterns", artist: "The Lanterns" };
   await signIn(page, DEV);
-  await page.goto("/projects/new");
-  await page.getByLabel("Mix").setInputFiles([
+  const dialog = await openNewProject(page);
+  await dialog.getByTestId("add-files-input").setInputFiles([
     file("a_static.wav", { ...common, title: "Static bloom", track: "3/3" }),
     file("b_hdl.wav", { ...common, title: "Headlights", track: "1/3", isrc: "GBXYZ2600001" }),
     file("c_ovp.wav", { ...common, title: "Overpass", track: "2/3" }),
@@ -75,25 +75,22 @@ test("several tagged files: track number order, tag titles, album and album arti
   ]);
 });
 
-test("Add track: the title tag fills the title (no artist, no order), typed text is kept, clearing goes back", async ({ page }) => {
+test("Add tracks: the title tag fills the row's title (no artist, no order), typed text is kept, clearing goes back", async ({ page }) => {
   await signIn(page, DEV);
   await openAddTrack(page);
-  const title = page.getByLabel("Track title");
-  await page.getByLabel("Mix file").setInputFiles(file("static_bloom_v1.wav", { title: "Static Bloom", artist: "The Lanterns", track: "4" }));
+  const dialog = await openAddTracks(page, file("static_bloom_v1.wav", { title: "Static Bloom", artist: "The Lanterns", track: "4" }));
+  const title = dialog.getByLabel("Title of track 01");
   await expect(title).toHaveValue("Static Bloom");
-  await expect(page.getByText("From the file's title tag. Type to change it; clear it to go back to the tag.")).toBeVisible();
+  await expect(rowOf(page, "static_bloom_v1.wav").getByText("Title tag", { exact: true })).toBeVisible();
+  await rowOf(page, "static_bloom_v1.wav").getByRole("button", { name: /^\d+ tags$/ }).click();
   await expect(page.getByLabel("Tags in static_bloom_v1.wav")).toContainText("The Lanterns");
 
   await title.fill("Static bloom (edit)");
-  await page.getByLabel("Mix file").setInputFiles(file("other.wav", { title: "Other" }));
-  await expect(page.getByLabel("Tags in other.wav")).toBeVisible();
+  await dialog.getByTestId("add-files-input").setInputFiles(file("03 Plain mix.wav"));
+  await expect(dialog.getByLabel("Title of track 02")).toHaveValue("Plain mix");
   await expect(title).toHaveValue("Static bloom (edit)"); // typed: never overwritten
   await title.fill("");
   await title.blur();
-  await expect(title).toHaveValue("Other");
-
-  await page.getByLabel("Mix file").setInputFiles(file("03 Plain mix.wav"));
-  await expect(title).toHaveValue("Plain mix");
-  await expect(page.getByText("From the file name. Type to change it; clear it to go back to the file name.")).toBeVisible();
-  await expect(page.getByLabel(/^Tags in /)).toHaveCount(0);
+  await expect(title).toHaveValue("Static Bloom");
+  await expect(rowOf(page, "03 Plain mix.wav").getByText("Title tag", { exact: true })).toHaveCount(0);
 });

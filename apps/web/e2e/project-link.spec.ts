@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { clientPage, wav, openShare, closeShare, createLinkIn, revokeIn } from "./share";
-import { newProject, TRACK_URL, trackIdOf } from "./projects";
+import { addTrack as addTrackOnPage, newProject, trackIdOf } from "./projects";
 import { adminAddTrack, adminCreateTrack, decodeSession, publicAuth } from "./tamper";
 import { DEV } from "./users";
 
@@ -13,11 +13,8 @@ const row = (page: Page, title: string) => sheet(page).getByRole("row").filter({
 
 /** Adds a track with a mix from the project page's Add track form; returns the track page URL. */
 async function addTrack(page: Page, projectPath: string, title: string, seconds: number) {
-  await page.goto(`${projectPath}/tracks/new`);
-  await page.getByLabel("Title").fill(title);
-  await page.getByLabel("Mix").setInputFiles({ name: `${title}.wav`, mimeType: "audio/wav", buffer: wav(seconds) });
-  await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+  await page.goto(projectPath);
+  await addTrackOnPage(page, title, { name: `${title}.wav`, mimeType: "audio/wav", buffer: wav(seconds) });
   return page.url();
 }
 

@@ -3,7 +3,7 @@ import { signIn } from "./mailpit";
 import { clientPage, engineerShares, wav } from "./share";
 import { adminCreateTrack, adminProjectTracks, captureAction, expectOriginRefused, replayAction } from "./tamper";
 import { DEV2 } from "./users";
-import { newProject, trackIdOf, TRACK_URL } from "./projects";
+import { addTrack, newProject, trackIdOf } from "./projects";
 import { DEV } from "./users";
 
 // Rename a track (#137, ADR 0016): a pencil to the right of the player's heading; a track sheet row has none and renames
@@ -24,12 +24,9 @@ async function saved(page: Page, act: () => Promise<void>) {
 async function album(page: Page, stamp: number) {
   const first = `Night drive ${stamp}`;
   const { trackUrl, projectUrl, projectId, sharePath } = await engineerShares(page, first);
-  await page.goto(`${projectUrl}/tracks/new`);
+  await page.goto(projectUrl);
   const second = `Overpass ${stamp}`;
-  await page.getByLabel("Title").fill(second);
-  await page.getByLabel("Mix").setInputFiles({ name: "second.wav", mimeType: "audio/wav", buffer: wav(4) });
-  await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+  await addTrack(page, second, { name: "second.wav", mimeType: "audio/wav", buffer: wav(4) });
   return { first, second, firstId: trackIdOf(trackUrl), secondId: trackIdOf(page.url()), projectId, sharePath };
 }
 
@@ -140,11 +137,8 @@ test("a single named like its project shows the title once, its status on the me
   await signIn(page, DEV);
   const title = `Slow burn ${Date.now()}`;
   const path = await newProject(page, title);
-  await page.goto(`${path}/tracks/new`);
-  await page.getByLabel("Title").fill(title);
-  await page.getByLabel("Mix").setInputFiles({ name: "slow burn.wav", mimeType: "audio/wav", buffer: wav(4) });
-  await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+  await expect(page).toHaveURL(path);
+  await addTrack(page, title, { name: "slow burn.wav", mimeType: "audio/wav", buffer: wav(4) });
 
   // The title once: the project's heading, no track heading row and no pencil; the status joins the meta line.
   await expect(page.getByRole("heading", { name: title })).toHaveCount(1);

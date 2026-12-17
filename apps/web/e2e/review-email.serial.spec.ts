@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { clientPage, wav, openShare, closeShare, createLinkIn } from "./share";
-import { newProject, projectMenu, TRACK_URL } from "./projects";
+import { addTrack as addTrackOnPage, newProject, projectMenu } from "./projects";
 import { adminSql, decodeSession } from "./tamper";
 import { DEV } from "./users";
 
@@ -22,11 +22,8 @@ async function mailTo(email: string, subjectHas: string): Promise<Message[]> {
 const sheet = (page: Page) => page.getByRole("table", { name: "Tracks" });
 
 async function addTrack(page: Page, projectPath: string, title: string) {
-  await page.goto(`${projectPath}/tracks/new`);
-  await page.getByLabel("Title").fill(title);
-  await page.getByLabel("Mix").setInputFiles({ name: `${title}.wav`, mimeType: "audio/wav", buffer: wav(4) });
-  await page.getByRole("button", { name: "Add track and upload" }).click();
-  await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });
+  await page.goto(projectPath);
+  await addTrackOnPage(page, title, { name: `${title}.wav`, mimeType: "audio/wav", buffer: wav(4) });
 }
 
 test("a client's review emails the studio; the review that approves the last track sends one 'all approved' email", async ({ page, browser }) => {
