@@ -16,6 +16,8 @@ test("the studio adds a password; a client already in types it; the raw API can'
   // A client opens the link before there is a password.
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
+  // Without a password the landing names the project and its artist (#701 C1).
+  await expect(client.getByTestId("shared-project")).toContainText("The Testers");
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(/\/review\//);
   const reviewUrl = client.url();
@@ -70,6 +72,8 @@ test("the studio adds a password; a client already in types it; the raw API can'
   await client.goto(reviewUrl);
   await expect(client).toHaveURL(new RegExp(`${sharePath}$`));
   await expect(client.getByText("They added a password. Type the one they gave you.")).toBeVisible();
+  // With one it says nothing about the project until the password is typed (#701 C1, ADR 0004 amended).
+  await expect(client.getByTestId("shared-project")).toHaveCount(0);
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client.getByText("Type the password.")).toBeVisible();
   await client.getByLabel("Password").fill("paper-lanterns");

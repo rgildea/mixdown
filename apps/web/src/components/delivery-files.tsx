@@ -10,6 +10,7 @@ import { formatSize } from "@/lib/delivery-file-rules";
 import { filesCount, filesSummary } from "@/lib/delivery-rules";
 import { trackNumber } from "@/lib/project-rules";
 import { FileIcon } from "@/components/file-icon";
+import { FileName } from "@/components/file-name";
 import { useDownloadAll, type DownloadAllState } from "@/components/use-download-all";
 import { zipProgressLine, zipStoppedLine } from "@/lib/zip-rules";
 
@@ -21,7 +22,8 @@ import { zipProgressLine, zipStoppedLine } from "@/lib/zip-rules";
  * and the words say it waits on the studio marking payment, not on a release. Withdrawn: one line. Before release the
  * page doesn't render it. Download all (#384) takes every file as one zip on a computer; a phone takes them one at a time
  * (ADR 0025), so it hides below the sm breakpoint. Extra files (#358) follow the tracks with a file mark instead of a
- * number, named once by their file name.
+ * number, named once by their file name. A long file name is cut in the middle and keeps its end, as the player's does
+ * (#701 C8).
  * #603 (mockup A, picked by RG 2026-12-09): on an album the tracks are already in the track list, so each track's
  * Download moves there (`FileDownload` in its FILE column) and this card keeps its heading, Download all and the extra
  * files only (`tracksInSheet`); the checksum line goes under the track list. A single has no track list: its file stays
@@ -107,18 +109,14 @@ export function DeliveryFiles({
                 <span className="flex w-6 shrink-0 text-subtle">
                   <FileIcon />
                 </span>
-                <span className="min-w-0 flex-1 truncate font-mono text-sm" title={f.fileName}>
-                  {f.fileName}
-                </span>
+                <FileName name={f.fileName} className="flex-1 text-sm" />
               </>
             ) : (
               <>
                 <span className="w-6 shrink-0 font-mono text-sm text-subtle">{trackNumber(i)}</span>
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="break-words">{f.title}</span>
-                  <span className="truncate font-mono text-xs text-subtle" title={f.fileName}>
-                    {f.fileName}
-                  </span>
+                  <FileName name={f.fileName} className="text-xs text-subtle" />
                 </span>
               </>
             )}

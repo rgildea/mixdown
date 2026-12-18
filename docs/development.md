@@ -307,6 +307,7 @@ Run from the repo root.
 | `npm run build` / `lint` / `typecheck` | Production build, ESLint, TypeScript |
 | `npm run test:unit` | Pure-function tests in `apps/web/unit/` (no browser, stack or dev server) |
 | `npm run test:e2e` | Playwright tests (local stack must be running; starts the app itself). Outside CI, name the specs, or set `E2E_ALL=1` for all |
+| `npm run test:parity` | The CHECK constraints against the `*-rules.ts` constants (local stack must be running; no browser or dev server, #780) |
 | `npm run test:encode` | The full-size preview encodes in `apps/web/encode/` (2-4 minutes; no browser or stack, #633) |
 | `npm run invite -- a@b.com` | Invite and create a user locally |
 | `op run --env-file=.env.invite -- npm run invite -- --remote a@b.com` | Invite and create a user on hosted |
@@ -315,7 +316,8 @@ Run from the repo root.
 
 ## CI
 `.github/workflows/ci.yml` runs on every pull request that isn't a draft and every push to `main`, in one job: `npm ci`,
-`npm run check`, `npm run build`, `npm run db:test`, the database types check and `npm run test:e2e` (Chromium). The stack-free steps come first
+`npm run check`, `npm run build`, `npm run db:test`, the database types check, `npm run test:parity` and
+`npm run test:e2e` (Chromium). The stack-free steps come first
 so they fail fast.
 - `npm run db:start` (the same local stack, in Docker on the runner, ~65 s) starts in the background right after
   `npm ci` and runs alongside check and build (#442). "Wait for local stack" joins it before pgTAP: it prints the

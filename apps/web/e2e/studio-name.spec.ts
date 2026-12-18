@@ -38,11 +38,11 @@ test("the owner names the studio, and clients see it on the link and the review 
     const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
     await closeShare(page);
 
-    // The landing page names the studio, never the project (decided on #80).
+    // The landing page names the studio, and under it the project (#701 C1: this link has no password).
     const { ctx, page: client } = await clientPage(browser);
     await client.goto(sharePath);
     await expect(client.getByRole("heading", { name: `${studio} shared mixes with you` })).toBeVisible();
-    await expect(client.getByText(title)).toHaveCount(0);
+    await expect(client.getByTestId("shared-project")).toContainText(title);
 
     await client.getByRole("button", { name: "Listen" }).click();
     await expect(client).toHaveURL(/\/review\//);
