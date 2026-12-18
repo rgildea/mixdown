@@ -90,15 +90,25 @@ export const say = (n: number) => (n === 1 ? "says" : "say");
 
 export type ReviewCounts = { approve: number; requestChanges: number; none: number };
 
-/** Counts for the review card: how many reviewable tracks got each verdict. */
-export function reviewCounts(reviewable: readonly string[], picks: Readonly<Record<string, Verdict | undefined>>): ReviewCounts {
+/**
+ * Counts for the review card: how many reviewable tracks got each verdict in this draft, and how many are still to go.
+ * A track whose current version already has the reviewer's sent change request (`sent`, #774) isn't to go: changing a
+ * sent review starts from an empty draft, and that track has had its say.
+ */
+export function reviewCounts(
+  reviewable: readonly string[],
+  picks: Readonly<Record<string, Verdict | undefined>>,
+  sent: ReadonlySet<string> = new Set(),
+): ReviewCounts {
   let approve = 0;
   let requestChanges = 0;
+  let none = 0;
   for (const id of reviewable) {
     if (picks[id] === "approve") approve++;
     else if (picks[id] === "request_changes") requestChanges++;
+    else if (!sent.has(id)) none++;
   }
-  return { approve, requestChanges, none: reviewable.length - approve - requestChanges };
+  return { approve, requestChanges, none };
 }
 
 /** "Approve 3, request changes on 1." for the confirm step. */

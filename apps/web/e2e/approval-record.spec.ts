@@ -69,6 +69,7 @@ test("the record lists every review, withdrawn approvals kept, for the studio an
   await bar(g.page).getByRole("button", { name: "Change" }).click();
   await row(g.page, a).getByRole("link", { name: a }).click();
   await g.page.getByTestId("verdict").getByRole("button", { name: "Withdraw" }).click();
+  await g.page.getByRole("dialog", { name: /^Withdraw your approval of / }).getByRole("button", { name: "Withdraw approval" }).click();
   // The withdrawal doesn't vanish: a quiet line under the title, live from the fresh status.
   const line = row(g.page, a).getByTestId("withdrawn-line");
   await expect(line).toHaveText(/^Approved by D\.K\. \w{3} \d{1,2} · withdrawn \w{3} \d{1,2}$/);

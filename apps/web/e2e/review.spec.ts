@@ -251,6 +251,8 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await bar(g1.page).getByRole("button", { name: "Approve all" }).click();
   await expect(bar(g1.page).getByTestId("review-counts")).toContainText("1 approve0 to go");
   await expect(bar(g1.page).getByText("All approved")).toBeVisible();
+  // Cancel stays while the draft holds picks (#774): it would drop them and go back to the sent review.
+  await expect(bar(g1.page).getByRole("button", { name: "Cancel" })).toBeVisible();
   await bar(g1.page).getByRole("button", { name: "Undo" }).click();
   await expect(pick(g1.page, b, "Request changes")).toHaveAttribute("aria-pressed", "true");
   await expect(row(g1.page, b).getByTestId("sheet-status")).toHaveText("Request changes");
@@ -258,7 +260,14 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await pick(g1.page, b, "Request changes").click();
   await expect(bar(g1.page).getByTestId("review-counts")).toContainText("1 to go");
   await row(g1.page, a).getByRole("link", { name: a }).click();
+  // Withdraw asks first (#774): Keep it changes nothing.
   await verdictRow(g1.page, a).getByRole("button", { name: "Withdraw" }).click();
+  const withdrawDialog = g1.page.getByRole("dialog", { name: new RegExp(`^Withdraw your approval of ${a} v\\d+\\?$`) });
+  await withdrawDialog.getByRole("button", { name: "Keep it" }).click();
+  await expect(withdrawDialog).toBeHidden();
+  await expect(verdictRow(g1.page, a)).toContainText("Approvedyou");
+  await verdictRow(g1.page, a).getByRole("button", { name: "Withdraw" }).click();
+  await withdrawDialog.getByRole("button", { name: "Withdraw approval" }).click();
   await expect(row(g1.page, a)).toContainText("ApprovedK.");
   await expect(verdictRow(g1.page, a).getByRole("button", { name: "Withdraw" })).toHaveCount(0);
   await page.goto(projectPath);

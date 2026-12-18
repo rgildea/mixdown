@@ -12,7 +12,6 @@ import {
   type ReviewStatusRow,
   type Verdict,
 } from "@/lib/review-rules";
-import { withdrawApproval } from "@/app/review-actions";
 import type { TrackFile } from "@/components/delivery-files";
 
 export type ReviewTrack = {
@@ -99,6 +98,11 @@ function useReviewState(p: Props) {
   // toggle and Approve all skips them (submit_review would refuse a repeat-only review).
   const mine = useMemo(() => new Set(rows.filter((r) => r.my_approval_id).map((r) => r.track_id)), [rows]);
   const reviewable = tracks.filter((t) => t.currentVersionId && !mine.has(t.id)).map((t) => t.id);
+  // Tracks whose current mix has this reviewer's sent change request (#774): not "to go" when they change their review.
+  const sentRequests = useMemo(
+    () => new Set(rows.filter((r) => r.my_verdict === "request_changes" && !r.my_approval_id).map((r) => r.track_id)),
+    [rows],
+  );
   const picks = useMemo(
     () =>
       Object.fromEntries(
@@ -176,16 +180,12 @@ function useReviewState(p: Props) {
     setUndo(null);
   }
 
-  function withdraw(actionId: string) {
-    setError(null);
-    startTransition(async () => {
-      try {
-        const body = await withdrawApproval(actionId);
-        if (!body.ok) setError(body.error);
-      } catch {
-        setError("Couldn't reach the server. Try again.");
-      }
-    });
+  /** Cancel while changing a sent review (#774): the draft goes, whatever it holds, and the bar says "Review sent". */
+  function discard() {
+    clearDraft();
+    setUndo(null);
+    setMissing(new Set());
+    setChanging(false);
   }
 
   /** Once sent: the draft goes, the bar turns to "Review sent". */
@@ -203,6 +203,7 @@ function useReviewState(p: Props) {
     draft,
     status,
     mine,
+    sentRequests,
     reviewable,
     picks,
     pick,
@@ -229,7 +230,7 @@ function useReviewState(p: Props) {
     folded,
     commentOnCurrent,
     setCommentOnCurrent,
-    withdraw,
+    discard,
   };
 }
 
