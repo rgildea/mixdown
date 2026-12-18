@@ -364,8 +364,9 @@ Where a control goes is decided by how often it's used, not by when it was added
   2+ versions, A/B (`B` flips it while focus is in the card, #701), Match loudness where it applies, the waveform
   player, the details line (file name cut in the middle, length, size, Stats), then the composer. There is no track
   page of its own (old `/songs` URLs are gone, ADR 0024).
-- **Share redeem** (`/s/[token]`): the link pages' header (below), then centered `text-title`, one `muted` line, a `lg`
-  primary "Listen". The not-available pages use the same layout.
+- **Share redeem** (`/s/[token]`): the link pages' header (below), then centered `text-title` ("{Studio} shared mixes
+  with you") with the project's title (`font-medium`) and ` · artist` (`muted`) under it when the link has no password
+  (#701), one `muted` line, a `lg` primary "Listen". The not-available pages use the same layout.
 - **Review** (`/review/[projectId]`): the link pages' header, "From {studio}", the title, then one meta line: the
   project's artist (never the client), the track count, "Open until" a closing date and, once a track has a mix, an
   "Approval record" link (#465). Then the Files card once files are released (#583), the studio's message, the track

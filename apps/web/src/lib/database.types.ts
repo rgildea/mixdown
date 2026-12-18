@@ -653,6 +653,11 @@ isOneToOne: false
 "share_link_granted_project":
 { Args: { "link_token": string }; Returns: string
                            },
+"share_link_project":
+{ Args: { "link_token": string }; Returns: {
+              "artist": string,"title": string
+            }[]
+                           },
 "share_link_state":
 { Args: { "link_token": string }; Returns: {
               "expires_at": string,"state": string
