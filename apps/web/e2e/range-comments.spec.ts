@@ -93,8 +93,9 @@ test("+ End at the playhead turns a point draft into a range; under 1 s past the
   const hint = page.getByText("Play to where it ends, then tap. Or post it as a point.");
   await expect(endAt).toHaveAttribute("aria-disabled", "true");
   await expect(hint).toHaveCount(0);
-  // Greyed out but tappable: the tap explains instead of doing nothing, and leaves the draft a point.
-  await endAt.click();
+  // Greyed out but tappable: the tap explains instead of doing nothing, and leaves the draft a point. Playwright counts
+  // aria-disabled as not enabled, so the click is forced (a real tap reaches it).
+  await endAt.click({ force: true });
   await expect(hint).toBeVisible();
   await expect(page.getByTestId("draft-time")).not.toContainText("–");
 
