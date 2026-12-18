@@ -151,6 +151,9 @@ test("trackIds: the track ids in a refusal's detail, else undefined", () => {
 test("reviewCounts, reviewSummary and approveAll", () => {
   const c = reviewCounts([S1, S2, "x"], { [S1]: "approve", [S2]: "request_changes", other: "approve" });
   expect(c).toEqual({ approve: 1, requestChanges: 1, none: 1 });
+  // A sent change request isn't to go (#774), unless the draft picks something else for it.
+  expect(reviewCounts([S1, S2, "x"], {}, new Set([S1, S2]))).toEqual({ approve: 0, requestChanges: 0, none: 1 });
+  expect(reviewCounts([S1, S2, "x"], { [S1]: "approve" }, new Set([S1, S2]))).toEqual({ approve: 1, requestChanges: 0, none: 1 });
   expect(reviewSummary(c)).toBe("Approve 1, request changes on 1.");
   expect(reviewSummary({ approve: 0, requestChanges: 2, none: 0 })).toBe("Request changes on 2.");
   expect(reviewSummary({ approve: 0, requestChanges: 0, none: 3 })).toBe("Just your note, no tracks reviewed.");

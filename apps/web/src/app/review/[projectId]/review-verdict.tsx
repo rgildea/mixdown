@@ -1,19 +1,20 @@
 "use client";
 
 import { use, useEffect } from "react";
-import { Button, Tag, cx } from "@/components/ui";
+import { Tag, cx } from "@/components/ui";
 import { PlayerVersionContext } from "@/components/version-review";
 import { LocalDate } from "@/components/local-date";
 import { StatusCell, WithdrawnLine } from "@/components/review-status";
 import { VerdictToggle } from "@/components/verdict-toggle";
 import { commentsFromYou, REASON_BELOW, say, trackStatus, withdrawnLine } from "@/lib/review-rules";
 import { focusComposer, useReview } from "./review-context";
+import { WithdrawMine } from "./withdraw-mine";
 
 /**
  * The open track's verdict, in the player under the transport (#624, mockup B2): "Your review of Low Tide v2" with
  * Approve / Request changes for its current version. Request changes opens the comment box below it when the client
  * hasn't said why yet (review C6). Once sent: the verdict and when (B4). Their own standing approval is Withdrawn only
- * while they change their review (review C4). A single shows its status here for anyone who can't review.
+ * while they change their review (review C4), after a confirm (#774). A single shows its status here for anyone who can't review.
  */
 export function ReviewVerdict({ trackId }: { trackId: string }) {
   const r = useReview();
@@ -79,9 +80,7 @@ export function ReviewVerdict({ trackId }: { trackId: string }) {
         <span className="flex flex-wrap items-center gap-2 text-xs text-subtle" data-testid="my-verdict">
           <Tag tone="success">Approved</Tag>
           <span>you</span>
-          <Button variant="danger-link" size="sm" className="py-1" disabled={r.pending} onClick={() => r.withdraw(row!.my_approval_id!)}>
-            Withdraw
-          </Button>
+          <WithdrawMine actionId={row!.my_approval_id!} title={t.title} versionNumber={t.currentVersionNumber} />
         </span>
       </Row>
     );

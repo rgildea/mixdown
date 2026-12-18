@@ -45,7 +45,7 @@ export function ReviewBar() {
 
   // One name per reviewer, set once (#634): a name saved by a comment is the review's too, shown and not editable.
   const name = r.initialName || typedName;
-  const counts = reviewCounts(r.reviewable, r.picks);
+  const counts = reviewCounts(r.reviewable, r.picks, r.sentRequests);
   const chosen = r.tracks.filter((t) => r.picks[t.id]);
   const gaps = requestsWithoutReason(
     chosen.map((t) => ({ trackId: t.id, verdict: r.picks[t.id]! })),
@@ -181,8 +181,9 @@ export function ReviewBar() {
                 </p>
               </div>
               <span className="flex shrink-0 items-center gap-3">
-                {r.changing && !r.dirty && (
-                  <Button variant="link" onClick={() => r.setChanging(false)}>
+                {/* With a review sent, Cancel goes back to it and drops the draft (#774), even once something is picked. */}
+                {r.sentAt && (
+                  <Button variant="link" onClick={r.discard}>
                     Cancel
                   </Button>
                 )}
@@ -222,10 +223,10 @@ export function ReviewBar() {
             </h2>
             <p className="text-sm text-muted">
               {reviewSummary(counts)}
-              {counts.none > 0 &&
-                counts.none < r.reviewable.length &&
+              {chosen.length > 0 &&
+                counts.none > 0 &&
                 !r.single &&
-                ` ${nameList(r.tracks.filter((t) => r.reviewable.includes(t.id) && !r.picks[t.id]).map((t) => t.title))} ${counts.none === 1 ? "isn't" : "aren't"} reviewed.`}
+                ` ${nameList(r.tracks.filter((t) => r.reviewable.includes(t.id) && !r.picks[t.id] && !r.sentRequests.has(t.id)).map((t) => t.title))} ${counts.none === 1 ? "isn't" : "aren't"} reviewed.`}
             </p>
             {/* Exactly what the client's name goes on (RG's check, 2026-12-16): each track and its version. */}
             {chosen.length > 0 && (
