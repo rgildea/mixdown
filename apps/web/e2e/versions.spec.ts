@@ -300,11 +300,19 @@ test("A/B flips to the version heard just before, at the same spot; B does too, 
   await expect(versionRegion(page)).toHaveAttribute("data-version-id", v3Id!);
   await expect(ab).toHaveAccessibleName("A/B v2");
 
-  // Focus outside the player card: B is just a key again (#701 X5, WCAG 2.1.4).
+  // Nothing focused after a click elsewhere on the page: B is just a key again (#701 X5, WCAG 2.1.4)…
+  await page.locator("main h1").click();
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press("b");
   await expect(picker(page)).toHaveAccessibleName(/^Mix version: v3\b/);
   await expect(ab).toHaveAccessibleName("A/B v2");
+  // …but after a click in the card that focuses nothing (its padding; Safari doesn't focus a clicked button), B flips.
+  await versionRegion(page).click({ position: { x: 4, y: 4 } }); // the card's padding
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("b");
+  await expect(picker(page)).toHaveAccessibleName(/^Mix version: v2\b/);
+  await page.keyboard.press("b");
+  await expect(picker(page)).toHaveAccessibleName(/^Mix version: v3\b/);
 
   // Picking from the menu sets what A/B goes back to as well; typing a "b" in the comment box doesn't flip.
   await choose(page, 1);
