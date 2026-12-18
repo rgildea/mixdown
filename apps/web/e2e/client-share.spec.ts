@@ -140,7 +140,7 @@ test("the engineer opening their own link is told so, and can preview the client
   await expect(page.getByRole("heading", { name: "This is your share link" })).toBeVisible();
   await expect(page.getByText("No account needed")).toHaveCount(0);
   // What the client really sees first (#538 finding 9): not this page.
-  await expect(page.getByText("C.S. first sees a short page with your studio name and a Listen button, then the review page.")).toBeVisible();
+  await expect(page.getByText("C.S. first sees a short page with your studio name, the project and a Listen button, then the review page.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to project" })).toHaveAttribute("href", new URL(projectUrl).pathname);
   const errors = await watchErrorFlash(page); // the owner saw an error flash here (#62)
   await page.getByRole("button", { name: "Preview as client" }).click(); // signed in already: no anonymous user

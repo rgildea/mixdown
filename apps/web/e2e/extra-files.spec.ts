@@ -58,6 +58,10 @@ test("extra files upload on the release page, go out with the tracks, and downlo
 
   const { ctx, client } = await clientOpens(browser, sharePath);
   await expect(files(client)).toContainText("1 track and 2 extra files");
+  // On a narrow phone a long name is cut in the middle and keeps its end, which tells the files apart (#701 C8).
+  await client.setViewportSize({ width: 320, height: 700 });
+  await expect(files(client).getByTestId("file-name-end").filter({ hasText: /^_and_splits\.pdf$/ })).toBeInViewport();
+  await client.setViewportSize({ width: 1280, height: 720 });
   const fromStorage = client.waitForResponse((r) => /^http:\/\/127\.0\.0\.1:55340\//.test(r.url()));
   const saved = client.waitForEvent("download");
   await files(client).getByRole("button", { name: `Download ${ART.name}` }).click();

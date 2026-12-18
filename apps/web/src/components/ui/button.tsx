@@ -6,7 +6,7 @@ export type ButtonVariant = "primary" | "secondary" | "danger" | "ghost" | "link
 export type ButtonSize = "sm" | "md" | "lg";
 
 const base =
-  "inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap transition-colors duration-[120ms] disabled:cursor-default disabled:opacity-50";
+  "inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap transition-colors duration-[120ms] disabled:cursor-default disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50";
 
 // `primary` is the one amber action per view. `secondary` (the default) is most buttons; `danger` confirms a
 // destructive action; `ghost` is for toolbars.

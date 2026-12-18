@@ -129,6 +129,7 @@ insert into documented_functions values
   ('public.share_link_state(link_token text)'),
   ('public.share_link_granted_project(link_token text)'),
   ('public.share_link_studio_name(link_token text)'),
+  ('public.share_link_project(link_token text)'),
   ('public.submit_review(p_project_id uuid, p_verdicts jsonb, p_note text, p_display_name text)'),
   ('public.take_removed_delivery_files(p_project_id uuid)'),
   ('public.unsubscribe_version_email(p_token uuid)'),
