@@ -123,7 +123,7 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await expect(d1).toBeHidden();
   await expect(g1.page.getByLabel("Comment", { exact: true })).toBeFocused();
   await comment(g1.page, "Vocal buried in the chorus.", "J.M.");
-  await expect(verdictRow(g1.page, b).getByTestId("verdict-reason")).toHaveText("1 comment from you on this mix say what should change.");
+  await expect(verdictRow(g1.page, b).getByTestId("verdict-reason")).toHaveText("1 comment from you on this mix says what should change.");
   // Said under the box, where it was typed (#539 finding 2).
   await expect(g1.page.getByTestId("posted-line")).toContainText(/^Posted at 0:0\d\./);
   // Picks and the note survive a reload.
@@ -515,7 +515,7 @@ test("past one API page of comments, all load and the reviewer's own still count
   await expect(rows).toHaveCount(1001);
   await expect(comments).toContainText("Last one, from me.");
   await pick(client, title, "Request changes").click();
-  await expect(verdictRow(client, title)).toContainText("1 comment from you on this mix say what should change.");
+  await expect(verdictRow(client, title)).toContainText("1 comment from you on this mix says what should change.");
   await ctx.close();
 });
 
@@ -543,6 +543,6 @@ test("Request changes while an older version plays opens the comment box on the 
   await expect(client.getByRole("region", { name: "Mix" })).not.toHaveAttribute("data-version-id", v1!);
   await expect(client.getByLabel("Comment", { exact: true })).toBeFocused();
   await comment(client, "Too dark.", "J.M.");
-  await expect(verdictRow(client, title).getByTestId("verdict-reason")).toHaveText("1 comment from you on this mix say what should change.");
+  await expect(verdictRow(client, title).getByTestId("verdict-reason")).toHaveText("1 comment from you on this mix says what should change.");
   await ctx.close();
 });

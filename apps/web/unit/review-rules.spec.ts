@@ -10,6 +10,7 @@ import {
   EMPTY_REVIEW,
   EMPTY_REVIEW_SINGLE,
   commentsFromYou,
+  say,
   openComments,
   reasonMissing,
   reviewMode,
@@ -124,6 +125,8 @@ test("requestsWithoutReason: change requests with no comment from the reviewer (
 test("comment count phrases", () => {
   expect(commentsFromYou(1)).toBe("1 comment from you");
   expect(commentsFromYou(2)).toBe("2 comments from you");
+  expect(`${commentsFromYou(1)} ${say(1)}`).toBe("1 comment from you says");
+  expect(`${commentsFromYou(2)} ${say(2)}`).toBe("2 comments from you say");
   expect(openComments(1)).toBe("1 open comment");
   expect(openComments(3)).toBe("3 open comments");
   expect(reasonMissing("Overpass")).toBe(
