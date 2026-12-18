@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { trackHref } from "@/lib/project-rules";
-import { nameList, openComments } from "@/lib/review-rules";
+import { allResolved, nameList, openComments, resolvedProgress } from "@/lib/review-rules";
 
 /**
  * Open change requests on a track's current version (#292, studio mockup 4): who asked, and a link to the open
- * comments that say what should change (it selects the track and scrolls to its comments). With none open, the line
- * says so: the request stands until a new version or an approval, so ask the client.
+ * comments that say what should change (it selects the track and scrolls to its comments). Once some are resolved, how
+ * far the studio has come: "2 of 5 comments resolved" (#773). With all resolved, the next step is a new version; with
+ * none at all, the line says so: the request stands until a new version or an approval, so ask the client.
  */
 export function ChangeRequests({
   projectId,
@@ -13,6 +14,7 @@ export function ChangeRequests({
   versionNumber,
   requests,
   open,
+  resolved,
 }: {
   projectId: string;
   trackId: string;
@@ -20,22 +22,29 @@ export function ChangeRequests({
   requests: readonly { name: string; recorder?: string | null }[];
   /** Unresolved comments by anyone on the current version, as the server counted them. */
   open: number;
+  /** Resolved comments by anyone on the current version (#773). */
+  resolved: number;
 }) {
   const names = nameList([...new Set(requests.map((r) => r.name))]);
   const recorders = [...new Set(requests.flatMap((r) => (r.recorder ? [r.recorder] : [])))];
   const on = versionNumber !== null ? ` on v${versionNumber}` : "";
+  // Selects the track and scrolls to its comments.
+  const href = `${trackHref(projectId, trackId)}#comments`;
   return (
     <p aria-label="Change requests" className="text-sm text-muted">
-      {open > 0 ? (
+      {open > 0 && resolved === 0 ? (
         <>
-          <span className="text-foreground">{names}</span> asked for changes in{" "}
-          <Link
-            href={`${trackHref(projectId, trackId)}#comments`}
-            className="text-accent-text underline decoration-accent-line underline-offset-4"
-          >
-            {openComments(open)}
-          </Link>
+          <span className="text-foreground">{names}</span> asked for changes in <CommentsLink href={href}>{openComments(open)}</CommentsLink>
           {on}.
+        </>
+      ) : open > 0 ? (
+        <>
+          <span className="text-foreground">{names}</span> asked for changes{on}: <CommentsLink href={href}>{resolvedProgress(open, resolved)}</CommentsLink>.
+        </>
+      ) : resolved > 0 ? (
+        <>
+          <span className="text-foreground">{names}</span> asked for changes{on}. {allResolved(resolved)}: upload a new version
+          when it’s ready.
         </>
       ) : (
         <>
@@ -45,5 +54,13 @@ export function ChangeRequests({
       )}
       {recorders.length > 0 && <span className="text-subtle"> Recorded by {nameList(recorders)}.</span>}
     </p>
+  );
+}
+
+function CommentsLink({ href, children }: { href: string; children: string }) {
+  return (
+    <Link href={href} className="text-accent-text underline decoration-accent-line underline-offset-4">
+      {children}
+    </Link>
   );
 }

@@ -76,6 +76,12 @@ export function requestsWithoutReason(
 /** "2 open comments" / "1 open comment": the studio's fix list on a track's current version (#292). */
 export const openComments = (n: number) => `${n} open ${n === 1 ? "comment" : "comments"}`;
 
+/** "2 of 5 comments resolved": how far the studio is through a change request's comments (#773). */
+export const resolvedProgress = (open: number, resolved: number) => `${resolved} of ${open + resolved} comments resolved`;
+
+/** Every comment on the version is resolved (#773): "The comment is resolved" / "All 5 comments are resolved". */
+export const allResolved = (n: number) => (n === 1 ? "The comment is resolved" : `All ${n} comments are resolved`);
+
 /** "2 comments from you" / "1 comment from you": a reviewer's own comments on a track's current version. */
 export const commentsFromYou = (n: number) => `${n} ${n === 1 ? "comment" : "comments"} from you`;
 
