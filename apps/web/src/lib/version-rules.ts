@@ -158,11 +158,21 @@ export function versionNameError(name: string): { ok: false; error: string } | n
 }
 
 /**
- * The player's details line (#405): a version's file name shows only when it says something its name doesn't, that is,
+ * The player's details line (#405) and the version picker (#700): a version's file name shows only when it says something its name doesn't, that is,
  * when the name isn't the file name without its extension (what an upload names a version by default).
  */
 export function showsFileName(filename: string | null | undefined, name: string, versionNumber: number): filename is string {
   return typeof filename === "string" && filename !== "" && versionNameFromFile(filename, versionNumber) !== name.trim();
+}
+
+/**
+ * The versions in the picker that share their upload day with another (#700, S14): those show the time too, so two
+ * uploads of one day can be told apart. `day` gives a timestamp's day in the viewer's time zone.
+ */
+export function sharedDayIds(versions: readonly { id: string; created_at: string }[], day: (iso: string) => string): Set<string> {
+  const counts = new Map<string, number>();
+  for (const v of versions) counts.set(day(v.created_at), (counts.get(day(v.created_at)) ?? 0) + 1);
+  return new Set(versions.filter((v) => counts.get(day(v.created_at))! > 1).map((v) => v.id));
 }
 
 /** How many characters a cut file name keeps at its end (#405): the part that tells files apart, and the extension. */

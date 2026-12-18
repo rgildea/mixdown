@@ -20,8 +20,12 @@ export function localWeekday(iso: string): string {
 
 /** "Nov 27 14:02": a day and 24-hour time in the viewer's time zone (the approval record, #235). */
 export function localDayTime(iso: string): string {
-  const d = new Date(iso);
-  return `${localDay(iso)} ${d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}`;
+  return `${localDay(iso)} ${localTime(iso)}`;
+}
+
+/** "14:02": a 24-hour time in the viewer's time zone. */
+export function localTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
 
 /** "UTC−5", "UTC+5:30", "UTC": the viewer's offset now. */

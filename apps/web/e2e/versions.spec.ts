@@ -169,10 +169,11 @@ test("switching versions keeps the playhead and shows that version's waveform an
   await expect(versionRegion(page)).toContainText("second mix", { timeout: 30_000 });
   await comment(page, "Note on v2");
 
-  // v2 (the latest) is selected; the menu lists both, newest first, with their file names.
+  // v2 (the latest) is selected; the menu lists both, newest first. Each is named after its file, so no file line
+  // repeats it, and both were uploaded today, so each shows its time (#700).
   await expect(picker(page)).toHaveAccessibleName(/^Mix version: v2\b/);
   await picker(page).click();
-  await expect(versionList(page).getByRole("option")).toHaveText([/^v2.*second mix\.wav/, /^v1.*first mix\.wav/]);
+  await expect(versionList(page).getByRole("option")).toHaveText([/^v2second mix(?!\.wav).*\d\d:\d\d$/, /^v1first mix(?!\.wav).*\d\d:\d\d$/]);
   await expect(versionList(page).getByRole("option", { name: /^v2/ })).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Escape"); // closes without switching, focus back on the button
   await expect(versionList(page)).toHaveCount(0);

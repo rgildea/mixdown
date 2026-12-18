@@ -9,6 +9,7 @@ import {
   versionNameError,
   versionNameFromFile,
   showsFileName,
+  sharedDayIds,
   splitFileName,
   FILE_NAME_TAIL,
   pickerOrder,
@@ -241,4 +242,20 @@ test("splitFileName keeps the last characters whole, so the extension and the pa
 
 test("playLabel names a version's audio element", () => {
   expect(playLabel({ version_number: 2, name: "Vocal up" })).toBe("Play v2, Vocal up");
+});
+
+test("sharedDayIds: the versions whose day another version shares, by the viewer's day (#700)", () => {
+  const day = (iso: string) => iso.slice(0, 10);
+  const v = (id: string, created_at: string) => ({ id, created_at });
+  expect(sharedDayIds([], day)).toEqual(new Set());
+  expect(sharedDayIds([v("a", "2026-12-01T10:00:00Z")], day)).toEqual(new Set());
+  expect(
+    sharedDayIds(
+      [v("a", "2026-12-01T10:00:00Z"), v("b", "2026-12-02T10:00:00Z"), v("c", "2026-12-01T23:00:00Z"), v("d", "2026-12-01T09:00:00Z")],
+      day,
+    ),
+  ).toEqual(new Set(["a", "c", "d"]));
+  // The day is the caller's: in a time zone where 23:00 UTC is the next day, c no longer shares a's.
+  const shifted = (iso: string) => new Date(Date.parse(iso) + 2 * 3600_000).toISOString().slice(0, 10);
+  expect(sharedDayIds([v("a", "2026-12-01T10:00:00Z"), v("c", "2026-12-01T23:00:00Z")], shifted)).toEqual(new Set());
 });
