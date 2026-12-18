@@ -10,7 +10,7 @@ test("an engineer sets their display name on the profile page", async ({ page })
   await expect(page).toHaveURL(/\/profile$/);
   await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible();
 
-  const card = page.getByRole("region", { name: "Name" }); // the Studio card (#80) has its own Save
+  const card = page.getByRole("region", { name: "Profile details" }); // with the studio name, one Save (#700)
   const name = `D2 ${Date.now() % 100000}`;
   const field = page.getByLabel("Display name");
   await field.fill(`  ${name}  `);
@@ -19,6 +19,9 @@ test("an engineer sets their display name on the profile page", async ({ page })
 
   await page.reload();
   await expect(page.getByLabel("Display name")).toHaveValue(name); // trimmed and kept
+  // The owner's studio name sits in the same form, with no Save of its own (#700).
+  await expect(card.getByLabel("Studio name")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save" })).toHaveCount(1);
 
   // An empty name is refused (the browser's `required` aside, the server checks too).
   await page.getByLabel("Display name").evaluate((el: HTMLInputElement) => el.removeAttribute("required"));
