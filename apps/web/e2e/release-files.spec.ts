@@ -114,6 +114,12 @@ test("upload a delivery render, release, see it delivered, withdraw", async ({ p
   await expect(released.getByTestId("download-file").nth(0)).toContainText("stands for approved v1");
   await expect(released.getByTestId("download-file").nth(1)).toContainText("not approved");
   await expect(released.getByTestId("download-file").nth(1)).toContainText("Not downloaded yet");
+  // The hashes are off the rows, behind Details under the list (#700): one per file.
+  await expect(released.getByTestId("download-file").nth(0)).not.toContainText("sha ");
+  const hashes = released.getByTestId("file-hashes");
+  await hashes.getByText("Details").click();
+  await expect(hashes.locator("dd")).toHaveCount(2);
+  await expect(hashes.locator("dd").nth(0)).toHaveText(/^[0-9a-f]{64}$/);
 
   // Released to the client (#584): tell them yourself, and the project has no live link yet, so Share makes one.
   await expect(released.getByRole("heading", { name: "Released" })).toBeVisible();
@@ -162,7 +168,9 @@ test("upload a delivery render, release, see it delivered, withdraw", async ({ p
   await expect(released.getByTestId("downloads")).toHaveText("1 of 2 files taken · 1001 downloads");
 
   // The project page says so once: a Delivered tag on the meta line, not a button (#696), and each track's delivered version.
-  await page.getByRole("link", { name: "Done" }).click();
+  // No Done button (#700): the back link goes to the project.
+  await expect(page.getByRole("link", { name: "Done" })).toHaveCount(0);
+  await page.getByRole("link", { name: /^← / }).click();
   await expect(page.getByRole("link", { name: "Delivered, open the delivery" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 }).locator("xpath=..").getByText(/^Delivered/)).toHaveCount(1);
   await expect(page.getByRole("link", { name: "Release files" })).toHaveCount(0);

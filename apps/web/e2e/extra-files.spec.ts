@@ -40,7 +40,9 @@ test("extra files upload on the release page, go out with the tracks, and downlo
   await expect(zone).toHaveCSS("outline-style", "solid");
   await picker.setInputFiles([PDF, ART]);
   const rows = extras(page).getByTestId("extra-file");
-  await expect(rows.filter({ hasText: PDF.name })).toContainText(`sha ${sha(PDF.buffer).slice(0, 4)}`, { timeout: 30_000 });
+  // Stored: its full hash is behind Details under the list, not on the row (#700).
+  await expect(extras(page).getByTestId("file-hashes")).toContainText(sha(PDF.buffer), { timeout: 30_000 });
+  await expect(rows.filter({ hasText: PDF.name })).not.toContainText("sha ");
   await expect(rows.filter({ hasText: ART.name })).toContainText("9 KB");
   await expect(rows).toHaveCount(2);
   // Stored exactly: storage's own SHA-256 is what the row saves.
@@ -98,7 +100,7 @@ test("extra files go up from the project before any release, and say what waits 
   await expect(dialog).toContainText("They go out with the next release");
   await extras(page).getByLabel("choose files").setInputFiles([PDF, ART]);
   const rows = extras(page).getByTestId("extra-file");
-  await expect(rows.filter({ hasText: PDF.name })).toContainText(`sha ${sha(PDF.buffer).slice(0, 4)}`, { timeout: 30_000 });
+  await expect(extras(page).getByTestId("file-hashes")).toContainText(sha(PDF.buffer), { timeout: 30_000 });
   await expect(rows.filter({ hasText: ART.name })).toContainText("9 KB");
   // Before any release, no Released / Next release tags.
   await expect(extras(page)).not.toContainText("Released");
@@ -112,7 +114,7 @@ test("extra files go up from the project before any release, and say what waits 
     dt.items.add(new File([new Uint8Array(f.bytes)], f.name, { type: "audio/wav" }));
     for (const type of ["dragenter", "dragover", "drop"]) el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }));
   }, { name: "stem_vox.wav", bytes: [...stem] });
-  await expect(rows.filter({ hasText: "stem_vox.wav" })).toContainText(`sha ${sha(stem).slice(0, 4)}`, { timeout: 30_000 });
+  await expect(extras(page).getByTestId("file-hashes")).toContainText(sha(stem), { timeout: 30_000 });
   expect(adminSql(`select count(*) from public.tracks where project_id = '${projectId}'`)).toBe(tracksBefore);
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect(page.getByTestId("extra-files-line")).toHaveText("3 extra files ready for release · 30 KB");

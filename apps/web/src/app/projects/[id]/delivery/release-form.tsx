@@ -12,7 +12,8 @@ import {
   type Payment,
   type TrackApproval,
 } from "@/lib/delivery-rules";
-import { nameList, shortHash } from "@/lib/review-rules";
+import { nameList } from "@/lib/review-rules";
+import { FileHashes } from "@/components/file-hashes";
 import { formatBytes } from "@/lib/upload-rules";
 import type { ClientAccess } from "@/lib/access-rules";
 import { ExtraFiles, useExtrasUploading, type ListedFile } from "./extra-files";
@@ -27,8 +28,8 @@ export type ReleaseTrack = {
   approval: TrackApproval;
 };
 
-// The release form (#103, mockup B): Tracks (the version that goes out, picked per track, with its size, SHA-256 and
-// why it's the default; an unapproved track warns, never blocks), then Payment with neither choice picked, so Release
+// The release form (#103, mockup B): Tracks (the version that goes out, picked per track, with its size and why it's
+// the default, the SHA-256s behind Details (#700); an unapproved track warns, never blocks), then Payment with neither choice picked, so Release
 // stays disabled until the studio picks one (ADR 0025: free is chosen, never a default). Extra files (#358) sit between
 // them; Release waits until every one has finished uploading.
 export function ReleaseForm({
@@ -128,9 +129,7 @@ export function ReleaseForm({
                   {reason.kind === "approved" && (
                     <Tag tone="success">{reason.by ? `Approved by ${reason.by}` : `Approved v${reason.version}`}</Tag>
                   )}
-                  <span className="font-mono">
-                    {formatBytes(v.size_bytes)} · {v.sha256 ? `sha ${shortHash(v.sha256)}` : "no hash"}
-                  </span>
+                  <span className="font-mono">{formatBytes(v.size_bytes)}</span>
                 </div>
                 {reason.kind === "unapproved" && (
                   <p className="ml-10 rounded-control border border-accent-line bg-accent-surface px-3 py-2 text-sm text-foreground" data-testid="unapproved-warning">
@@ -144,6 +143,12 @@ export function ReleaseForm({
             );
           })}
         </ol>
+        <FileHashes
+          files={tracks.map((t) => {
+            const v = t.versions.find((x) => x.id === picked[t.id]) ?? t.versions[0];
+            return { name: v.original_filename, sha256: v.sha256 };
+          })}
+        />
       </section>
 
       <ExtraFiles projectId={projectId} listed={files} disabled={pending} />
