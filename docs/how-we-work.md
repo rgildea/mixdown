@@ -87,6 +87,11 @@ Every ready PR gets a Claude review, and some get an independent one. Both Sprin
 caught by review, not by the author. PR #34's independent review found issues the review action called clean.
 - **Agents:** after marking a PR ready or pushing to it, check that a CI run started for that commit. Runs can start
   several minutes late (about 5 on #473), so wait 10 minutes before calling one missing, then tell Ryan (#461).
+- **Agents:** a test that flakes once is a bug. When an E2E or CI test fails and then passes (on its retry, which
+  leaves a "Flaky E2E" warning, or on the next push) in code your change didn't touch, file a `type:bug` at once with
+  the run link and the failure as evidence, or add them to its open bug, before going on. Don't wait to see it twice:
+  #777 failed on both tries on PR #776, in code it didn't touch, then passed on the next push, so a rerun would have
+  hidden it (#778).
 - **Agents:** watch your PR; fix confirmed high and medium findings in one push and tell Ryan what you fixed; list
   each low, and each finding judged not real, with a recommendation in a collapsed `<details>` block in the PR body,
   not in chat (#710: chat reports pulled Ryan in for nothing). Chat only for a blocker or an ADR question. A review
