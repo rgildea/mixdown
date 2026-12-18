@@ -314,7 +314,7 @@ test("A/B flips to the version heard just before, at the same spot; B does too, 
   await page.keyboard.press("b");
   await expect(picker(page)).toHaveAccessibleName(/^Mix version: v3\b/);
   // Focus moved out of the card since that click: B on <body> no longer counts.
-  await page.getByLabel("Comment", { exact: true }).focus();
+  await page.locator("main").getByRole("link", { name: "Projects" }).focus();
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press("b");
   await expect(picker(page)).toHaveAccessibleName(/^Mix version: v3\b/);
