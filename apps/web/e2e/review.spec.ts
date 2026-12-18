@@ -170,7 +170,8 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   // Resolving it updates the count and the line in place (no page refresh).
   await studioComments.getByRole("button", { name: "Resolve" }).click();
   await expect(rowB).not.toContainText("1 open");
-  await expect(requestsB).toHaveText("J.M. asked for changes on v1, and no comments are open. Ask what should change.");
+  // Resolved is not "no comments" (#773): the next step is a new version.
+  await expect(requestsB).toHaveText("J.M. asked for changes on v1. The comment is resolved: upload a new version when it’s ready.");
   await page.goto(projectPath);
 
   // A new mix of B puts it back in review.
@@ -195,7 +196,7 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   const titleB = rowB.getByRole("cell").nth(2);
   await expect(titleB).toContainText("v1 · ");
   await expect(titleB).not.toContainText("open comment");
-  await expect(requestsB).toHaveText("J.M. asked for changes on v1, and no comments are open. Ask what should change.");
+  await expect(requestsB).toHaveText("J.M. asked for changes on v1. The comment is resolved: upload a new version when it’s ready.");
   await page.getByRole("button", { name: /^Mix version/ }).click();
   await page.getByRole("listbox", { name: "Mix version" }).getByRole("option", { name: /^v2\b/ }).click();
   await page.getByRole("button", { name: "Make v2 current" }).click();

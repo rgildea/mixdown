@@ -50,32 +50,36 @@ export async function getCommenter(user: User | null): Promise<Commenter> {
 
 /**
  * Comments on each track's current version (#292), counted by the database so no row limit (PostgREST max_rows) can
- * cut them short: the open ones (unresolved, by anyone: the studio's fix list) and `userId`'s own, which a Request
- * changes can point to. By track id; a track with none is left out. RLS decides what is counted, as for the track.
+ * cut them short: the open ones (unresolved, by anyone: the studio's fix list), the resolved ones (how far the fix list
+ * has come, #773) and `userId`'s own, which a Request changes can point to. By track id; a track with none is left out. RLS decides what is counted, as for the track.
  */
 export async function getCurrentVersionCommentCounts(
   currentVersionIds: string[],
   userId: string | null,
-): Promise<{ open: Record<string, number>; mine: Record<string, number> }> {
+): Promise<{ open: Record<string, number>; resolved: Record<string, number>; mine: Record<string, number> }> {
   const open: Record<string, number> = {};
+  const resolved: Record<string, number> = {};
   const mine: Record<string, number> = {};
-  if (!currentVersionIds.length) return { open, mine };
+  if (!currentVersionIds.length) return { open, resolved, mine };
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("versions")
     .select(
-      "track_id, open:comments!comments_track_id_version_id_fkey (count), mine:comments!comments_track_id_version_id_fkey (count)",
+      "track_id, open:comments!comments_track_id_version_id_fkey (count), resolved:comments!comments_track_id_version_id_fkey (count), mine:comments!comments_track_id_version_id_fkey (count)",
     )
     .in("id", currentVersionIds)
     .is("open.resolved_at", null)
+    .not("resolved.resolved_at", "is", null)
     // No user: match nobody (the nil uuid is never an author).
     .eq("mine.author_user_id", userId ?? "00000000-0000-0000-0000-000000000000");
   if (error) throw error;
   for (const v of data) {
     const o = v.open[0]?.count ?? 0;
+    const r = v.resolved[0]?.count ?? 0;
     const m = v.mine[0]?.count ?? 0;
     if (o) open[v.track_id] = o;
+    if (r) resolved[v.track_id] = r;
     if (m) mine[v.track_id] = m;
   }
-  return { open, mine };
+  return { open, resolved, mine };
 }
