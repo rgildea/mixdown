@@ -24,6 +24,7 @@
     "test:e2e": "npm run test:e2e -w @mixdown/web",
     "test:unit": "npm run test:unit -w @mixdown/web",
     "test:encode": "npm run test:encode -w @mixdown/web",
+    "test:parity": "npm run test:parity -w @mixdown/web",
     "db:test": "scripts/db-test.sh",
     "db:types": "supabase gen types typescript --schema public > apps/web/src/lib/database.types.ts",
     "invite": "node scripts/invite.mjs"

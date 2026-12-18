@@ -7,8 +7,8 @@ pr-watch once its PR is open, spike-to-decision, sprint-review, sprint-kickoff. 
 
 ## Commands
 - Before every commit: `npm run check` (lint, Next plugin check, typecheck, unit tests).
-- Before saying it's done: `npm run build`, plus `npm run db:test` and the E2E specs you changed when the change
-  touches what they cover. Say plainly what you did not verify.
+- Before saying it's done: `npm run build`, plus `npm run db:test`, `npm run test:parity` (a limit in a migration or
+  a `*-rules.ts` file) and the E2E specs you changed when the change touches what they cover. Say plainly what you did not verify.
 - CI runs all of it on every ready PR and push to `main`; red CI means not done.
 - Every other command (local stack, migrations, invites, E2E options): `docs/development.md`.
 

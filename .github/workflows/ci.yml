@@ -269,6 +269,14 @@ jobs:
             exit 1
           fi
 
+      # The limits in `apps/web/src/lib/*-rules.ts` are also CHECK constraints in the migrations. This probes each
+      # constraint on the stack's database with values just inside and just outside the TypeScript constant, and fails
+      # on any value the two sides answer differently (`apps/web/parity/`, #780). No browser, so it runs before
+      # Chromium is installed, and it runs even when pgTAP failed.
+      - name: Database checks match the TypeScript rules
+        if: ${{ !cancelled() && steps.changes.outputs.stack == 'true' && steps.stack.outcome == 'success' }}
+        run: npm run test:parity
+
       - name: Cache Playwright browsers
         if: steps.changes.outputs.e2e == 'true'
         id: playwright
