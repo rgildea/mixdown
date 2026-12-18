@@ -318,8 +318,11 @@ export function adrChangelog(path: string, before: string, after: string): strin
   return [`${path}: the decision changed but its ## Changelog has no new row (date, what changed, why)`];
 }
 
-/** Email addresses that are not personal: test domains, GitHub and bot noreply addresses, and the app's own domain. */
-const SAFE_EMAIL = /@(example\.(test|com|org|net)|[\w.-]+\.example|localhost|users\.noreply\.github\.com|anthropic\.com|mixdown\.audio|github\.com)$/i;
+/**
+ * Email addresses that are not personal: test domains, GitHub and bot noreply addresses (the Claude and Perplexity
+ * co-author trailers), and the app's own domain.
+ */
+const SAFE_EMAIL = /@(example\.(test|com|org|net)|[\w.-]+\.example|localhost|users\.noreply\.github\.com|anthropic\.com|perplexity\.ai|mixdown\.audio|github\.com)$/i;
 
 /** Added lines must not hold a personal email address (the repo is public: use initials). */
 export function personalEmails(path: string, addedLines: { line: number; text: string }[]): string[] {
