@@ -9,6 +9,7 @@ import {
   approveAll,
   canApproveAll,
   commentsFromYou,
+  say,
   endSentence,
   NAME_MAX,
   nameList,
@@ -246,7 +247,7 @@ export function ReviewBar() {
                         <span className="text-xs text-subtle">{endSentence(`Already approved by ${st.by}`)} Yours is recorded as also approved.</span>
                       )}
                       {r.picks[t.id] === "request_changes" && !gap && (
-                        <span className="text-xs text-muted">{commentsFromYou(r.myComments[t.id])} say what should change.</span>
+                        <span className="text-xs text-muted">{commentsFromYou(r.myComments[t.id])} {say(r.myComments[t.id])} what should change.</span>
                       )}
                       {gap && (
                         // tabIndex -1: Send with no reason moves focus here, so keyboard and screen-reader users hear it.
