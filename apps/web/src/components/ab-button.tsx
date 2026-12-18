@@ -5,8 +5,8 @@ import { Button } from "@/components/ui";
 /**
  * The A/B button (#651, spec docs/specs/141-reference-tracks section 1): beside the version picker, it names where one
  * press goes (`A/B v2`) and flips there; so does `B` while focus is in the player card (`data-ab-scope`; #701 X5, WCAG
- * 2.1.4: a one-key shortcut only where it's meant), or nothing has focus and the last click was in it, outside a text
- * field, a dialog, a popover or a menu. A phone shows the flip icon and the target only, so the version's name keeps its room; the name read out
+ * 2.1.4: a one-key shortcut only where it's meant), or nothing has focus and the last click was in it with focus not
+ * moved out since, outside a text field, a dialog, a popover or a menu. A phone shows the flip icon and the target only, so the version's name keeps its room; the name read out
  * stays "A/B v2".
  */
 export function AbButton({ targetNumber, onFlip }: { targetNumber: number; onFlip: () => void }) {
@@ -25,6 +25,10 @@ export function AbButton({ targetNumber, onFlip }: { targetNumber: number; onFli
     const onPointer = (e: PointerEvent) => {
       clickedIn = e.target instanceof Node && !!scope()?.contains(e.target);
     };
+    // Focus moving out of the card (Tab, a control elsewhere) forgets that click.
+    const onFocus = (e: FocusEvent) => {
+      if (!(e.target instanceof Node) || !scope()?.contains(e.target)) clickedIn = false;
+    };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "b" && e.key !== "B") return;
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.defaultPrevented) return;
@@ -35,9 +39,11 @@ export function AbButton({ targetNumber, onFlip }: { targetNumber: number; onFli
       flip.current();
     };
     document.addEventListener("pointerdown", onPointer, true);
+    document.addEventListener("focusin", onFocus);
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("pointerdown", onPointer, true);
+      document.removeEventListener("focusin", onFocus);
       document.removeEventListener("keydown", onKey);
     };
   }, []);
