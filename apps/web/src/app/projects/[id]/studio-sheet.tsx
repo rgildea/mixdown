@@ -41,6 +41,8 @@ export type StudioSheetTrack = {
   currentVersionNumber: number | null;
   /** Unresolved comments by anyone on the current version (#292): the studio's fix list for this track. */
   openComments: number;
+  /** Resolved comments on the current version (#773): how far the change requests have come. */
+  resolvedComments: number;
   /** The review status cell (#93), rendered on the server. */
   status: ReactNode;
   /** Open change requests on the current version (#93): who asked; the open comments say what (#292). */
@@ -462,6 +464,7 @@ function TrackRow({
               versionNumber={t.currentVersionNumber}
               requests={t.requests}
               open={t.openComments}
+              resolved={t.resolvedComments}
             />
           </td>
         </tr>

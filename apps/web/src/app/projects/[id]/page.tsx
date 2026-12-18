@@ -358,6 +358,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           currentVersionId: cur?.id ?? null,
           currentVersionNumber: cur?.version_number ?? null,
           openComments: openOf.get(t.id) ?? 0,
+          resolvedComments: counts.resolved[t.id] ?? 0,
           status: statusCell(t),
           notice: trackNotice(t),
           requests,
@@ -536,6 +537,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                     versionNumber={current?.version_number ?? null}
                     requests={singleRequests}
                     open={openOf.get(track.id) ?? 0}
+                    resolved={counts.resolved[track.id] ?? 0}
                   />
                 )}
                 {singleRequests.length > 0 && notesShown && <hr className="border-line" />}
