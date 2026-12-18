@@ -129,7 +129,7 @@ test("personal emails fail in added lines; test, bot and app addresses pass", ()
   expect(personalEmails("a.md", lines("ok", `mail ${personal}`))).toEqual([
     `a.md:2: email address ${personal} (public repo: use initials, no emails)`,
   ]);
-  expect(personalEmails("a.md", lines("dev-w1@example.test", "noreply@anthropic.com", "hello@mixdown.audio"))).toEqual([]);
+  expect(personalEmails("a.md", lines("dev-w1@example.test", "noreply@anthropic.com", "noreply@perplexity.ai", "hello@mixdown.audio"))).toEqual([]);
 });
 
 test("every listed database function has its row in docs/database.md, and every row a listed function", () => {
