@@ -380,6 +380,7 @@ Where a control goes is decided by how often it's used, not by when it was added
 - **Link pages' header** (`ReviewHeader`, #83): a signed-in engineer gets `SiteHeader`; a client (or no session) gets
   the `Wordmark` alone, not a link, with the same rule under it: no email, no Sign out. A studio member of the project
   also gets `ClientPreviewLine` ("Client preview", sunken bar, accent "Back to project") on the review and record pages.
+  Sign in has the client's version too (wordmark and theme switch, #700).
 - **Profile** (`/profile`): `PageHeader` ("How you and your studio appear to clients."), one `Card` with the display
   name `Field`, the studio name `Field` for the studio's owner, and one primary Save for both (#700); then Storage.
   The engineer header (`SiteHeader`: wordmark, Profile link, mono email, Sign out) is shared by `/projects` and
