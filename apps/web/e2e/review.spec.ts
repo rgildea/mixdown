@@ -506,11 +506,13 @@ test("past one API page of comments, all load and the reviewer's own still count
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(/\/review\//);
   const comments = client.getByRole("region", { name: "Comments" });
-  await expect(comments.getByRole("button", { name: /^This version / })).toHaveText("This version 1000");
+  // One version and nothing resolved, so no view switch (#700): count the rows themselves.
+  const rows = comments.locator("[data-comment-id]");
+  await expect(rows).toHaveCount(1000);
   await comment(client, "Last one, from me.", "J.M.");
   // After a reload, the guest's comment is row 1001: it loads, and Request changes counts it.
   await client.reload();
-  await expect(comments.getByRole("button", { name: /^This version / })).toHaveText("This version 1001");
+  await expect(rows).toHaveCount(1001);
   await expect(comments).toContainText("Last one, from me.");
   await pick(client, title, "Request changes").click();
   await expect(verdictRow(client, title)).toContainText("1 comment from you on this mix says what should change.");

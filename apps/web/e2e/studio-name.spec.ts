@@ -13,7 +13,9 @@ const clearStudioName = (email: string) =>
 
 async function saveStudioName(page: Page, name: string) {
   await page.goto("/profile");
-  const card = page.getByRole("region", { name: "Studio" });
+  // One form with one Save (#700): the display name it needs is saved too.
+  const card = page.getByRole("region", { name: "Profile details" });
+  await card.getByLabel("Display name").fill("D2");
   await card.getByLabel("Studio name").fill(name);
   await card.getByRole("button", { name: "Save" }).click();
   return card;
@@ -25,7 +27,7 @@ test("the owner names the studio, and clients see it on the link and the review 
   await signIn(page, DEV2);
   try {
     const card = await saveStudioName(page, `  ${studio}  `);
-    await expect(card.getByRole("status")).toHaveText("Saved. Clients see it on their next visit.");
+    await expect(card.getByRole("status")).toHaveText("Saved.");
     await page.reload();
     await expect(page.getByLabel("Studio name")).toHaveValue(studio); // trimmed and kept
 
@@ -83,7 +85,7 @@ test("the owner names the studio, and clients see it on the link and the review 
 
     // Cleared: no line, the tab and the landing page as before.
     const cleared = await saveStudioName(page, "");
-    await expect(cleared.getByRole("status")).toHaveText("Saved. Clients see no studio name.");
+    await expect(cleared.getByRole("status")).toHaveText("Saved.");
     await client.reload();
     await expect(client.getByRole("heading", { name: title })).toBeVisible();
     await expect(client.getByText(/^From /)).toHaveCount(0);

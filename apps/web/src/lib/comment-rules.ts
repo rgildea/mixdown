@@ -257,6 +257,15 @@ export function commentViewCounts(
 }
 
 /**
+ * Whether the Comments card shows its This version / All versions / Open switch (#700, S15): only once the views can
+ * differ, that is, the track has a second version or a resolved comment. Otherwise all three list the same comments.
+ */
+export function showsCommentViews(byVersion: Readonly<Record<string, readonly CommentRow[]>>, versions: readonly ViewVersion[]): boolean {
+  const all = versions.flatMap((v) => byVersion[v.id] ?? []);
+  return all.length > 0 && (versions.length > 1 || !all.every(isOpen));
+}
+
+/**
  * All versions: one group per version that has a comment to show, in the picker's order (newest first), each in
  * timeline order. `showResolved` off drops resolved comments, and a group left empty. Comments on a version not in
  * `versions` (deleted meanwhile) are left out.

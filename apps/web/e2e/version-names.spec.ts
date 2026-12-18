@@ -32,10 +32,10 @@ test("a version is named from its file, renamed in Manage versions, and the clie
   await expect(versionRegion(page).getByTestId("version-file")).toHaveCount(0);
   expect(nameOf(trackId, 1)).toBe("client mix");
   expect(nameOf(trackId, 2)).toBe("Night Drive_v2_FINAL");
-  // The studio's picker shows the name, and the file name small under it.
+  // The studio's picker shows the name, and no file line while it says the same words (#700).
   await expect(picker(page)).toHaveAccessibleName(/^Mix version: v2 Night Drive_v2_FINAL Current/);
   await picker(page).click();
-  await expect(page.getByRole("option", { name: /^v2 \(current\), Night Drive_v2_FINAL, Night Drive_v2_FINAL\.wav, / })).toBeVisible();
+  await expect(page.getByRole("option", { name: /^v2 \(current\), Night Drive_v2_FINAL, (?!Night)/ })).toBeVisible();
   await page.keyboard.press("Escape");
 
   // Rename v2; Cancel drops it.
@@ -64,6 +64,10 @@ test("a version is named from its file, renamed in Manage versions, and the clie
   await expect(versionRegion(page)).toContainText("Vocal up 1 dB");
   // Renamed, so the details line names its file (#405).
   await expect(versionRegion(page).getByTestId("version-file")).toHaveText("Night Drive_v2_FINAL.wav");
+  // And so does the picker, small under the name (#700).
+  await picker(page).click();
+  await expect(page.getByRole("option", { name: /^v2 \(current\), Vocal up 1 dB, Night Drive_v2_FINAL\.wav, / })).toBeVisible();
+  await page.keyboard.press("Escape");
 
   // The client sees the names and never a file name.
   const { ctx, page: client } = await clientPage(browser);

@@ -17,6 +17,7 @@ import {
   commentActions,
   commentGroups,
   commentViewCounts,
+  showsCommentViews,
   elsewhereNote,
   formatTimecode,
   openComments,
@@ -315,6 +316,16 @@ const BY_VERSION = {
   v1: [vrow("c1b", 168_000), vrow("c1a", 12_000, true)],
 };
 const ids = (cs: { id: string }[]) => cs.map((c) => c.id);
+
+test("the view switch shows once the views can differ: a second version or a resolved comment (#700)", () => {
+  expect(showsCommentViews({}, [v1])).toBe(false); // no comments at all
+  expect(showsCommentViews({ v1: [vrow("a", 1), vrow("b", 2)] }, [v1])).toBe(false); // one version, all open
+  expect(showsCommentViews({ v1: [vrow("a", 1), vrow("b", 2, true)] }, [v1])).toBe(true); // a resolved one
+  expect(showsCommentViews({ v1: [vrow("a", 1)] }, [v1, v2])).toBe(true); // a second version
+  expect(showsCommentViews({}, [v1, v2])).toBe(false); // two versions, no comments
+  // A resolved comment on a version no longer listed doesn't count.
+  expect(showsCommentViews({ v1: [vrow("a", 1)], gone: [vrow("x", 1, true)] }, [v1])).toBe(false);
+});
 
 test("view counts: every comment on the player's version, every comment, the open ones (mockup 102-a)", () => {
   expect(commentViewCounts(BY_VERSION, VERSIONS, "v3")).toEqual({ version: 2, all: 7, open: 3 });

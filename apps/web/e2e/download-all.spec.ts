@@ -32,7 +32,7 @@ async function releasedToClient(page: Page, browser: Browser, title = `Zip ${Dat
   const { sharePath, projectUrl, projectId } = await engineerShares(page, title);
   await page.goto(`${projectUrl}/delivery`);
   await page.getByTestId("extra-files").getByLabel("choose files").setInputFiles([PDF]);
-  await expect(page.getByTestId("extra-file")).toContainText("sha ", { timeout: 30_000 });
+  await expect(page.getByTestId("extra-files").getByTestId("file-hashes")).toContainText(sha(PDF.buffer), { timeout: 30_000 });
   await page.getByRole("radio", { name: /Free download/ }).check();
   await page.getByRole("button", { name: /^Release (files|to )/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Delivery" })).toBeVisible();

@@ -6,10 +6,10 @@ import { DropFeedback, filesLabel, useFileDrop } from "@/components/file-drop";
 import { barClass, isBusy } from "@/components/version-upload";
 import { RETRY_DELAYS_MS } from "@/lib/upload-retry-rules";
 import { capLine, extraFileRows, formatSize } from "@/lib/delivery-file-rules";
-import { shortHash } from "@/lib/review-rules";
 import { removeDeliveryFile } from "@/app/delivery-file-actions";
 import { useUploadQueue, type DeliveryFileUpload } from "@/app/projects/track-uploads";
 import { FileIcon } from "@/components/file-icon";
+import { FileHashes } from "@/components/file-hashes";
 
 /** An extra file in the project's list, as the page read it. */
 export type ListedFile = {
@@ -137,6 +137,7 @@ export function ExtraFiles({
           )}
         </ul>
       )}
+      <FileHashes files={listed} />
     </section>
   );
 }
@@ -258,9 +259,7 @@ function ListedRow({ file, disabled }: { file: ListedFile; disabled: boolean }) 
         </Button>
       }
     >
-      <span className="font-mono text-xs text-subtle" title={file.sha256}>
-        {formatSize(file.size)} · sha {shortHash(file.sha256)}
-      </span>
+      <span className="font-mono text-xs text-subtle">{formatSize(file.size)}</span>
       {error && <ErrorText>{error}</ErrorText>}
     </Row>
   );

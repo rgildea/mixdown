@@ -137,18 +137,22 @@ export const RecordReviewDialog = forwardRef<
           <ul className="flex flex-col rounded-control border border-line text-sm" aria-label="Tracks">
             {tracks.map((t) => (
               <li key={t.id} className="flex flex-col gap-2 border-t border-line px-3 py-2.5 first:border-t-0">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="flex min-w-0 items-baseline gap-2.5">
-                    <span className="font-mono text-subtle">{numberOf(t.id)}</span>
-                    <span className="truncate font-medium">{t.title}</span>
-                    <span className="font-mono text-xs text-subtle">v{t.versionNumber}</span>
+                {/* A long title wraps and Approve / Request changes stay at the right (#700, S18). On a phone the pair
+                    may need its own line: it still sits at the right. */}
+                <div className="flex items-center gap-2 max-sm:flex-wrap">
+                  <span className="flex min-w-0 flex-1 items-baseline gap-2.5 max-sm:basis-auto">
+                    <span className="shrink-0 font-mono text-subtle">{numberOf(t.id)}</span>
+                    <span className="min-w-0 font-medium break-words">{t.title}</span>
+                    <span className="shrink-0 font-mono text-xs text-subtle">v{t.versionNumber}</span>
                   </span>
-                  <VerdictToggle
-                    title={t.title}
-                    label={`Client's review of ${t.title}`}
-                    value={picks[t.id]}
-                    onChange={(v) => setPicks((p) => ({ ...p, [t.id]: v }))}
-                  />
+                  <span className="ml-auto shrink-0">
+                    <VerdictToggle
+                      title={t.title}
+                      label={`Client's review of ${t.title}`}
+                      value={picks[t.id]}
+                      onChange={(v) => setPicks((p) => ({ ...p, [t.id]: v }))}
+                    />
+                  </span>
                 </div>
                 {picks[t.id] === "request_changes" &&
                   ((myComments[t.id] ?? 0) > 0 ? (
@@ -207,12 +211,14 @@ export const RecordReviewDialog = forwardRef<
             <ul className="flex flex-col rounded-control border border-line text-sm" aria-label="Verdicts">
               {chosen.map((t) => (
                 <li key={t.id} className="flex items-center justify-between gap-2.5 border-t border-line px-3 py-2 first:border-t-0">
-                  <span>
+                  <span className="min-w-0 break-words">
                     <span className="mr-2.5 font-mono text-subtle">{numberOf(t.id)}</span>
                     <span className="font-medium">{t.title}</span>{" "}
                     <span className="font-mono text-xs text-subtle">v{t.versionNumber}</span>
                   </span>
-                  {picks[t.id] === "approve" ? <Tag tone="success">Approve</Tag> : <Tag tone="danger">Request changes</Tag>}
+                  <span className="shrink-0">
+                    {picks[t.id] === "approve" ? <Tag tone="success">Approve</Tag> : <Tag tone="danger">Request changes</Tag>}
+                  </span>
                 </li>
               ))}
             </ul>
