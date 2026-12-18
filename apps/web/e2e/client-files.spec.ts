@@ -86,7 +86,7 @@ test("a client sees nothing before release, downloads a released file, and sees 
   expect(adminSql(`select count(*) from public.delivery_downloads where project_id = '${projectId}' and user_id <> '${await clientUser(client)}'`)).toBe("1");
 
   // The link knows the files are out (#583), for this client's session only: a fresh browser (no cookies, like a link
-  // preview) gets the generic landing.
+  // preview) gets the first-visit landing.
   await client.goto(sharePath);
   const projectTitle = adminSql(`select title from public.projects where id = '${projectId}'`);
   await expect(client.getByRole("heading", { level: 1, name: `Your files for ${projectTitle} are ready` })).toBeVisible();
@@ -95,7 +95,9 @@ test("a client sees nothing before release, downloads a released file, and sees 
   const fresh = await stranger.newPage();
   await fresh.goto(sharePath);
   await expect(fresh.getByRole("heading", { level: 1 })).toHaveText(/shared with you$/);
-  await expect(fresh.getByText(projectTitle)).toHaveCount(0);
+  // It names the project, as any link without a password does (#701 C1), but not that the files are out.
+  await expect(fresh.getByTestId("shared-project")).toContainText(projectTitle);
+  await expect(fresh.getByText(/are ready/)).toHaveCount(0);
   await stranger.close();
   await client.getByRole("link", { name: "Open your files" }).click();
   await expect(client).toHaveURL(new RegExp(`/review/${projectId}$`));

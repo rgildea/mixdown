@@ -16,7 +16,8 @@ import { formatDuration } from "@/lib/waveform-rules";
 import { formatGainDb, masteringStats, unmeasuredNote, type Match } from "@/lib/loudness-rules";
 import { fileDetailsUnread, fileInfoRows } from "@/lib/file-info-rules";
 import { STATS_HELP_PATH, statsHelpHref } from "@/lib/stats-help";
-import { pickerOrder, playLabel, showsFileName, splitFileName } from "@/lib/version-rules";
+import { pickerOrder, playLabel, showsFileName } from "@/lib/version-rules";
+import { FileName } from "@/components/file-name";
 import { LoudnessMatchPanel } from "@/components/loudness-match-panel";
 import { LiveMeter } from "@/components/live-meter";
 import { CommentList } from "@/components/comment-list";
@@ -294,6 +295,8 @@ export function VersionReview({
   const [drafting, setDrafting] = useState(false);
   // The draft's time: a start (null = the whole mix) and, for a range (#139), an end.
   const [held, setHeld] = useState<CommentTimes>({ atMs: null, endMs: null });
+  // "Play to where it ends…" shows once "+ End at" is tapped too close to the start, not before (#701 C7).
+  const [endAtHint, setEndAtHint] = useState(false);
   useEffect(() => {
     player.setEvents({
       // An open draft keeps its time, but not past the end of a shorter version (PR #140 review). Only once the
@@ -402,7 +405,10 @@ export function VersionReview({
   /** "+ End at {playhead}" (#139 R2): the draft's end is the playhead, clamped to the end of the mix. */
   function endAtPlayhead() {
     const end = playheadMs();
-    setHeld((h) => (canEndAt(h.atMs, end, version.duration_ms) ? { atMs: h.atMs, endMs: clampToDuration(end, version.duration_ms) } : h));
+    // Too close to the start: say how it works instead (#701 C7), keeping focus on the button.
+    if (!canEndAt(held.atMs, end, version.duration_ms)) return setEndAtHint(true);
+    setEndAtHint(false);
+    setHeld((h) => ({ atMs: h.atMs, endMs: clampToDuration(end, version.duration_ms) }));
     textRef.current?.focus({ preventScroll: true });
   }
 
@@ -414,6 +420,7 @@ export function VersionReview({
     setPillHot(false);
     setError(null);
     setNameError(null);
+    setEndAtHint(false);
   }
 
   /** Moves the playhead without starting playback (only the play button plays). */
@@ -579,7 +586,7 @@ export function VersionReview({
     // card on the right, sticky and scrolling on its own. Below xl one column in source order: player, sheet, comments.
     <div className="flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,1fr)_24rem] xl:items-start" data-testid="panes">
       <div className="flex min-w-0 flex-col gap-6">
-        <Card aria-label="Mix" data-version-id={version.id}>
+        <Card aria-label="Mix" data-version-id={version.id} data-ab-scope>
           <MediaSession
             audio={audio}
             playing={isPlaying}
@@ -665,7 +672,7 @@ export function VersionReview({
               length, the size and the what's-playing tag (#227), then Stats (#226 B, everyone's since #190). On a phone the file name
               has a line of its own, cut in the middle when it's long, so its end and extension stay. */}
           <div className="-mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-subtle" data-testid="version-details">
-            {showFile && <FileName name={version.original_filename!} />}
+            {showFile && <FileName name={version.original_filename!} className="text-xs max-sm:basis-full" data-testid="version-file" />}
             {showFile && <Dot className="max-sm:hidden" />}
             {version.duration_ms !== null && (
               <>
@@ -872,9 +879,11 @@ export function VersionReview({
                     )}
                   </div>
                 )}
-                {drafting && draftAt !== null && draft.endMs === null && version.duration_ms !== null && (
-                  <p className="text-xs text-subtle">Play to where it ends, then tap. Or post it as a point.</p>
-                )}
+                <p aria-live="polite" className="text-xs text-subtle empty:hidden">
+                  {endAtHint && drafting && draftAt !== null && draft.endMs === null && version.duration_ms !== null
+                    ? "Play to where it ends, then tap. Or post it as a point."
+                    : null}
+                </p>
                 <textarea
                   ref={textRef}
                   id={ids.text}
@@ -954,21 +963,6 @@ function Dot({ className }: { className?: string }) {
   return (
     <span aria-hidden="true" className={className}>
       ·
-    </span>
-  );
-}
-
-/**
- * A file name in the details line (#405), in mono. When the line is too narrow its start is cut with an ellipsis, so its
- * last characters (what tells two mixes apart, and the extension) always show. The whole name is its tooltip; a screen
- * reader reads it whole.
- */
-function FileName({ name }: { name: string }) {
-  const { start, end } = splitFileName(name);
-  return (
-    <span className="flex min-w-0 font-mono text-xs max-sm:basis-full" title={name} data-testid="version-file">
-      {start && <span className="truncate">{start}</span>}
-      <span className="shrink-0 whitespace-pre">{end}</span>
     </span>
   );
 }
@@ -1117,7 +1111,8 @@ function InfoIcon() {
 /**
  * "+ End at {playhead}" (#139 R2): the touch and keyboard way to make a range. Play on to where the stretch ends and
  * press it. Its own leaf, so only it re-renders each second as the playhead moves. Greyed out while the playhead is
- * before the start or under 1 s past it; the end is clamped to the end of the mix.
+ * before the start or under 1 s past it, but still tappable: a tap then shows how it works (#701 C7). The end is
+ * clamped to the end of the mix.
  */
 function EndAtButton({
   audio,
@@ -1139,7 +1134,7 @@ function EndAtButton({
       size="sm"
       data-testid="end-at"
       onClick={onClick}
-      disabled={!canEndAt(atMs, end, durationMs)}
+      aria-disabled={!canEndAt(atMs, end, durationMs)}
       aria-label={`End the range at ${formatTimecode(end)}`}
     >
       + End at <span className="font-mono">{formatTimecode(end)}</span>

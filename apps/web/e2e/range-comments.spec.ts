@@ -83,21 +83,27 @@ test("a drag on the waveform marks a range, either way, without scrubbing; poste
   expect(await audioPaused(page)).toBe(true);
 });
 
-test("+ End at the playhead turns a point draft into a range; greyed out under 1 s past the start", async ({ page }) => {
+test("+ End at the playhead turns a point draft into a range; under 1 s past the start a tap shows how (#701 C7)", async ({ page }) => {
   await engineerShares(page, `End at ${Date.now()}`);
   await ready(page);
   await page.locator("audio").evaluate((a: HTMLAudioElement) => (a.currentTime = 2));
   await page.getByLabel("Comment", { exact: true }).focus();
   await expect(page.getByTestId("draft-time")).toContainText("0:02");
   const endAt = page.getByTestId("end-at");
-  await expect(endAt).toBeDisabled();
-  await expect(page.getByText("Play to where it ends, then tap. Or post it as a point.")).toBeVisible();
+  const hint = page.getByText("Play to where it ends, then tap. Or post it as a point.");
+  await expect(endAt).toHaveAttribute("aria-disabled", "true");
+  await expect(hint).toHaveCount(0);
+  // Greyed out but tappable: the tap explains instead of doing nothing, and leaves the draft a point. Playwright counts
+  // aria-disabled as not enabled, so the click is forced (a real tap reaches it).
+  await endAt.click({ force: true });
+  await expect(hint).toBeVisible();
+  await expect(page.getByTestId("draft-time")).not.toContainText("–");
 
   // Play on past the start (playback never moves the draft), then press it.
   await page.getByRole("button", { name: /^Play v/ }).click();
   await expect.poll(() => audioTime(page), { timeout: 10_000 }).toBeGreaterThan(3.5);
   await page.getByRole("button", { name: /^Pause v/ }).click();
-  await expect(endAt).toBeEnabled();
+  await expect(endAt).toHaveAttribute("aria-disabled", "false");
   await endAt.click();
   await expect(page.getByTestId("draft-time")).toContainText(/^Comment at 0:02–0:0[3-9]/);
   await expect(endAt).toHaveCount(0);

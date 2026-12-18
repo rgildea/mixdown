@@ -41,6 +41,10 @@ mix_versions      (id, song_id → songs, version_number, object_key, original_f
   live grant, and `share_link_studio_name(token)` for an active link's landing page (anon too; the token is the
   secret, as for redeeming). `share_link_active(token)` (#380) tells that page whether the link is live, which the
   name can't (an unnamed studio reads null too); anon too, for the same reason.
+- **The project on the landing** (#701): `share_link_project(token)` returns the project's title and artist behind a
+  live link (not revoked, not closed) **without a password**, so the landing can say what was shared; anon too, the
+  token being the secret. A password link returns nothing until the password is typed: a password guards against a
+  link travelling further than meant (ADR 0028), and the title of unreleased music is part of what it guards.
 - v1 UI assumes one workspace per user (their first). Adding members, a workspace switcher, and
   role-based permissions go on the Later list. `role` exists now so no migration is needed later.
 - R2 keys are prefixed by workspace: `{workspace_id}/{song_id}/v{n}-{uuid}.{ext}`.
@@ -99,3 +103,4 @@ mix_versions      (id, song_id → songs, version_number, object_key, original_f
 | 2026-12-01 | **Studio name (#80):** `workspaces.name` is now nullable and owner-editable (name column only); generated "<email>'s studio" names cleared and new studios start unnamed; clients read only the name through `project_studio_name` and `share_link_studio_name`. | Clients should see who sent a link (mockup A, approved by RG 2026-12-01). The generated name leaked the start of the engineer's email, so nothing shows until the owner types one. PR for #80. |
 | 2026-12-03 | **`share_link_active(token)`** (anon, definer, stable): true for a link that exists and is neither revoked nor expired. | A revoked or expired link's landing page offered Listen and said "no longer active" only after the tap (#380). The token is the secret, so its holder learns nothing new. PR for #380. |
 | 2026-12-10 | `share_link_active(token)` became **`share_link_state(token)`** (#608, ADR 0028 point 4): `live` or `closed` with the closing date, no row for an unknown or revoked token. Still anon, definer, stable, nothing else about the link. | The landing needs to tell a closed link from a revoked one ("This link closed on {date}"). |
+| 2026-12-18 | **`share_link_project(token)`** (anon, definer, stable): the title and artist behind a live link without a password; nothing for an unknown, revoked, closed or password link. | The landing said who shared but not what, so a client with two links couldn't tell them apart (UI/UX review C1, #701). RG picked "only links without a password" (2026-12-18). |
