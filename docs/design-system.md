@@ -360,17 +360,19 @@ Where a control goes is decided by how often it's used, not by when it was added
   "Create project" or "Create project and upload N tracks". Add tracks (the project header's "Add track", or an empty
   project's Choose files): heading "Add tracks", the project's title and artist under it, the list numbered after the
   last track; secondary Cancel and primary "Add N tracks", which closes it and opens the first new track.
-- **Song** (`/songs/[id]`): `PageHeader` (back to its project, the artist, "Track NN of M" in an album), the mix `Card` (version switcher with 2+ versions and Match loudness where it applies, waveform player + composer), the Comments `Card`, the "Upload a new
-  version" `Card` (the dashed drop zone, the progress bar, a secondary "Upload v{n}"), then the share
-  `Card` (link in a read-only mono `Input`, secondary Copy link, `danger-link` Revoke).
+- **Player card** (the studio's project page and the client's review page): the mix `Card`: the version switcher with
+  2+ versions, A/B (`B` flips it while focus is in the card, #701), Match loudness where it applies, the waveform
+  player, the details line (file name cut in the middle, length, size, Stats), then the composer. There is no track
+  page of its own (old `/songs` URLs are gone, ADR 0024).
 - **Share redeem** (`/s/[token]`): the link pages' header (below), then centered `text-title`, one `muted` line, a `lg`
   primary "Listen". The not-available pages use the same layout.
-- **Review** (`/review/[projectId]`, and its approval record): the link pages' header, title, then one meta line: the
-  project's artist (never the client), the track count and, once a track has a mix, an "Approval record" link (#465).
-  The mix `Card` (version switcher with 2+ versions and Match loudness where it applies, a primary "Post comment"), the
-  track sheet and Your review, then one muted line "Want to hear when there's a new version? Email me": Email me opens
-  the address field and its Email me button in place, with Cancel (#465; once on, the card with Change and Turn off),
-  then the Comments `Card`.
+- **Review** (`/review/[projectId]`): the link pages' header, "From {studio}", the title, then one meta line: the
+  project's artist (never the client), the track count, "Open until" a closing date and, once a track has a mix, an
+  "Approval record" link (#465). Then the Files card once files are released (#583), the studio's message, the track
+  heading on an album, and the player card with the client's verdict under the transport (Approve / Request changes,
+  #624) and a secondary "Post comment": the page's one primary is Submit review in the review bar along the bottom
+  (counts, Approve all on an album; "Review sent" and Change once sent). The track sheet follows, with the one muted
+  "Email me" line for new-version emails under it (#465), then the Comments `Card` (the right pane from xl, #471).
 - **Approval record** (`/projects/[id]/record`, `/review/[projectId]/record`, #235, #466 B): a **Reviews** card first
   (each review once, newest first: the time in mono, who with `guest` or "recorded by", what it decided across the
   tracks ("4 tracks: 2 approved, 2 changes requested"), and its note as a quote with a 2 px `line-strong` left rule),

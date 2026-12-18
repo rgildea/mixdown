@@ -273,7 +273,7 @@ test("switching versions keeps the playhead and shows that version's waveform an
   await ctx.close();
 });
 
-test("A/B flips to the version heard just before, at the same spot; B does too, outside a text field (#651)", async ({ page }) => {
+test("A/B flips to the version heard just before, at the same spot; B does too, in the player card outside a text field (#651, #701)", async ({ page }) => {
   await trackWithV1(page, `AB ${Date.now()}`, 20);
   const ab = page.getByTestId("ab");
   await expect(ab).toHaveCount(0); // one version: nothing to flip to
@@ -298,6 +298,12 @@ test("A/B flips to the version heard just before, at the same spot; B does too, 
   await page.keyboard.press("b");
   await expect(picker(page)).toHaveAccessibleName(/^Mix version: v3\b/);
   await expect(versionRegion(page)).toHaveAttribute("data-version-id", v3Id!);
+  await expect(ab).toHaveAccessibleName("A/B v2");
+
+  // Focus outside the player card: B is just a key again (#701 X5, WCAG 2.1.4).
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("b");
+  await expect(picker(page)).toHaveAccessibleName(/^Mix version: v3\b/);
   await expect(ab).toHaveAccessibleName("A/B v2");
 
   // Picking from the menu sets what A/B goes back to as well; typing a "b" in the comment box doesn't flip.
