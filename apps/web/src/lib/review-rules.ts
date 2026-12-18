@@ -79,6 +79,9 @@ export const openComments = (n: number) => `${n} open ${n === 1 ? "comment" : "c
 /** "2 comments from you" / "1 comment from you": a reviewer's own comments on a track's current version. */
 export const commentsFromYou = (n: number) => `${n} ${n === 1 ? "comment" : "comments"} from you`;
 
+/** The verb after commentsFromYou(n) (#772): "1 comment from you says", "2 comments from you say". */
+export const say = (n: number) => (n === 1 ? "says" : "say");
+
 export type ReviewCounts = { approve: number; requestChanges: number; none: number };
 
 /** Counts for the review card: how many reviewable tracks got each verdict. */

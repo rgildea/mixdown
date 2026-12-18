@@ -6,7 +6,7 @@ import { PlayerVersionContext } from "@/components/version-review";
 import { LocalDate } from "@/components/local-date";
 import { StatusCell, WithdrawnLine } from "@/components/review-status";
 import { VerdictToggle } from "@/components/verdict-toggle";
-import { commentsFromYou, REASON_BELOW, trackStatus, withdrawnLine } from "@/lib/review-rules";
+import { commentsFromYou, REASON_BELOW, say, trackStatus, withdrawnLine } from "@/lib/review-rules";
 import { focusComposer, useReview } from "./review-context";
 
 /**
@@ -111,7 +111,7 @@ export function ReviewVerdict({ trackId }: { trackId: string }) {
         >
           {count > 0 ? (
             <>
-              <span className="font-medium text-foreground">{commentsFromYou(count)}</span> on this mix say what should change.
+              <span className="font-medium text-foreground">{commentsFromYou(count)}</span> on this mix {say(count)} what should change.
             </>
           ) : (
             REASON_BELOW

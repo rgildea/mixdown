@@ -8,6 +8,7 @@ import {
   NAME_MAX,
   NOTE_MAX,
   commentsFromYou,
+  say,
   requestsWithoutReason,
   reviewCounts,
   reviewSummary,
@@ -152,8 +153,8 @@ export const RecordReviewDialog = forwardRef<
                 {picks[t.id] === "request_changes" &&
                   ((myComments[t.id] ?? 0) > 0 ? (
                     <p className="text-xs text-muted">
-                      <span className="font-medium text-foreground">{commentsFromYou(myComments[t.id])}</span> on v{t.versionNumber} say
-                      what should change.
+                      <span className="font-medium text-foreground">{commentsFromYou(myComments[t.id])}</span> on v{t.versionNumber}{" "}
+                      {say(myComments[t.id])} what should change.
                     </p>
                   ) : (
                     <p className={cx("text-xs", shown && missing.includes(t.id) ? "text-danger" : "text-subtle")}>
