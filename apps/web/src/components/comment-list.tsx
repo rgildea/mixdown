@@ -7,6 +7,7 @@ import {
   commentActions,
   commentGroups,
   commentViewCounts,
+  showsCommentViews,
   elsewhereNote,
   formatCommentTime,
   openComments,
@@ -27,7 +28,8 @@ type Version = ViewVersion & { name: string };
  * The Comments card (#46, #102 mockup A): a switch on its header between This version (the version in the player, the
  * default), All versions (grouped by version, newest first) and Open (every unresolved comment, a to-do list). Pins on
  * the waveform stay the player's version's only; a comment's time seeks the version in the player, whatever version
- * it's on. Show resolved (#115) works in This version and All versions. The view is remembered for the page view only.
+ * it's on. The switch shows only once the views can differ (#700). Show resolved (#115), right under the switch, works
+ * in This version and All versions. The view is remembered for the page view only.
  * When a comment leaves the list (deleted, resolved out of view, or its Undo line gone), keyboard focus moves to the
  * next comment, else the previous one, else the Comments heading (#687).
  */
@@ -61,7 +63,7 @@ export function CommentList({
 }) {
   const listRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const [view, setView] = useState<CommentView>("version");
+  const [picked, setView] = useState<CommentView>("version");
   // #687: where focus goes next, the first enabled match (else the heading, if `orHeading`), and the comments around
   // each one being changed, noted when the change starts, while it's still on screen. A target can show up a render
   // or two after the change (the refreshed page comes in on its own), so every render tries until one is there.
@@ -95,6 +97,9 @@ export function CommentList({
 
   const player = versions.find((v) => v.id === playerVersionId);
   const counts = commentViewCounts(byVersion, versions, playerVersionId);
+  // Without the switch (one version, nothing resolved) every view lists the same comments: This version stands.
+  const switchable = showsCommentViews(byVersion, versions);
+  const view = switchable ? picked : "version";
   const here = byVersion[playerVersionId] ?? [];
   const everything = versions.flatMap((v) => byVersion[v.id] ?? []);
 
@@ -287,16 +292,19 @@ export function CommentList({
         <h2 ref={headingRef} tabIndex={-1} className="text-heading font-semibold">
           Comments
         </h2>
-        {counts.all > 0 && <ViewSwitch view={view} counts={counts} onPick={pick} />}
+        {switchable && (
+          // Show resolved goes with the views, after them, at both widths (#700, S15). The pane is too narrow for both on
+          // one line, so it wraps to the right under them, above the list.
+          <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2 max-sm:w-full">
+            <ViewSwitch view={view} counts={counts} onPick={pick} />
+            {hasResolved && (
+              <Switch checked={showResolved} onCheckedChange={onShowResolved} data-testid="show-resolved">
+                Show resolved
+              </Switch>
+            )}
+          </div>
+        )}
       </div>
-      {hasResolved && (
-        // Under the header on a desktop (mockup 102-a-all); under the list on a phone, as before (102-phone).
-        <div className="-mt-1 flex justify-end max-sm:order-last max-sm:mt-0">
-          <Switch checked={showResolved} onCheckedChange={onShowResolved} data-testid="show-resolved">
-            Show resolved
-          </Switch>
-        </div>
-      )}
       <div ref={listRef} className="flex flex-col gap-3">
         {body}
       </div>
