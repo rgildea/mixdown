@@ -48,6 +48,9 @@ A PR you open is yours until the lead merges it. The method is here; read the pr
   number after a closing word.
 - **CI:** drafts get no CI or Claude review; marking ready starts both, and each push to a ready PR reruns both.
   `main` requires up-to-date branches, so a waiting PR falls behind; that's expected, and the merge happens as above.
+- **Flaky tests:** a test that fails and then passes (its retry, a "Flaky E2E" warning, or the next push) in code
+  the PR didn't touch is filed as a `type:bug` at once, with the run link and the failure (or they're added to its
+  open bug), even the first time (`docs/how-we-work.md`, habit 7).
 - **Claude review:** `.github/workflows/claude-code-review.yml` edits one "## Claude review" comment on every push.
   Its instructions (`.github/review-prompt.md`) are read from the BASE branch, so a PR changing them is reviewed with
   the old ones; a PR changing the workflow itself isn't reviewed ("did not complete", which never means "no
