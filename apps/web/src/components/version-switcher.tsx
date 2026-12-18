@@ -1,8 +1,8 @@
 import "client-only";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { cx } from "@/components/ui";
-import { LocalDate, localDate } from "@/components/local-date";
-import { pickerOrder } from "@/lib/version-rules";
+import { localDate, localTime } from "@/components/local-date";
+import { pickerOrder, sharedDayIds, showsFileName } from "@/lib/version-rules";
 
 export type VersionOption = {
   id: string;
@@ -20,8 +20,8 @@ export type VersionOption = {
 /**
  * The design system's VersionSwitcher, a dropdown (#142, variant B): a trigger showing the selected version
  * (`v3 Vocal up 1 dB`, the number in mono `accent-text`, then the version's name, #131) that opens a custom listbox of
- * every version in the saved order (#248), each with its number, name and upload date; the studio also sees the file
- * name, small in mono. The selected one carries a check; the keyboard
+ * every version in the saved order (#248), each with its number, name and upload date (and time, when another version
+ * shares the day, #700); the studio also sees the file name, small in mono, where it differs from the name (#700). The selected one carries a check; the keyboard
  * highlight is the `accent-surface` tint. Keyboard: ↓/↑ (or Enter/Space, as a button) open it, ↑↓/Home/End move,
  * Enter/Space pick, Esc closes; focus goes back to the trigger. Many versions scroll inside the menu. The track's
  * current version (#90) carries a "Current" tag, in the trigger and in the list. The studio gets "Manage versions…"
@@ -43,6 +43,8 @@ export function VersionSwitcher({
   onManage?: () => void;
 }) {
   const ordered = pickerOrder(versions);
+  // The list renders only once opened, in the browser, so the viewer's own time zone is known here.
+  const timed = sharedDayIds(ordered, localDate);
   const selected = ordered.find((v) => v.id === value) ?? ordered[0];
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(value);
@@ -164,6 +166,8 @@ export function VersionSwitcher({
           >
             {ordered.map((v) => {
               const on = v.id === value;
+              const file = showsFileName(v.original_filename, v.name, v.version_number) ? v.original_filename : undefined;
+              const when = timed.has(v.id) ? `${localDate(v.created_at)} ${localTime(v.created_at)}` : localDate(v.created_at);
               return (
                 <li
                   key={v.id}
@@ -173,8 +177,8 @@ export function VersionSwitcher({
                   aria-label={[
                     `v${v.version_number}${v.id === currentId ? " (current)" : ""}`,
                     v.name,
-                    v.original_filename,
-                    localDate(v.created_at),
+                    file,
+                    when,
                   ]
                     .filter(Boolean)
                     .join(", ")}
@@ -191,13 +195,13 @@ export function VersionSwitcher({
                       <span className={cx("shrink-0 font-mono font-medium", on && "text-accent-text")}>v{v.version_number}</span>
                       <span className="min-w-0 truncate">{v.name}</span>
                     </span>
-                    {v.original_filename && (
-                      <span className="block truncate pl-[calc(2ch+0.375rem)] font-mono text-xs text-subtle">{v.original_filename}</span>
+                    {file && (
+                      <span className="block truncate pl-[calc(2ch+0.375rem)] font-mono text-xs text-subtle">{file}</span>
                     )}
                   </span>
                   <span className="flex shrink-0 items-center gap-2 text-subtle">
                     {v.id === currentId ? <CurrentTag /> : v.delivers_for_version_id && <RenderTag />}
-                    <LocalDate iso={v.created_at} />
+                    <time dateTime={v.created_at}>{when}</time>
                   </span>
                 </li>
               );

@@ -209,10 +209,7 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
           </p>
           <div className="flex items-center justify-between gap-3 max-sm:flex-col-reverse max-sm:items-stretch">
             <WithdrawDelivery deliveryId={delivery.id} projectTitle={project.title} />
-            <div className="flex gap-2 max-sm:flex-col">
-              <ButtonLink href={`/projects/${project.id}`}>Done</ButtonLink>
-              <ButtonLink href={`/projects/${project.id}/delivery?again`}>Release again…</ButtonLink>
-            </div>
+            <ButtonLink href={`/projects/${project.id}/delivery?again`}>Release again…</ButtonLink>
           </div>
         </ReleasedPanel>
         {earlierLog}

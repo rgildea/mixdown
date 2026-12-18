@@ -16,7 +16,7 @@ import {
   type LoggedDownload,
 } from "@/lib/delivery-log-rules";
 import { trackNumber } from "@/lib/project-rules";
-import { shortHash } from "@/lib/review-rules";
+import { FileHashes } from "@/components/file-hashes";
 
 // The studio's delivery log (#360, mockup A approved by RG 2026-12-08; docs/specs/360-delivery-log/). Server-rendered: the
 // disclosures are native <details>, so no client code. The rows are the client's downloads only (the page filters out
@@ -110,8 +110,7 @@ function FileName({ file, number, record }: { file: LogFile; number: string | nu
 
 /**
  * One line per delivered file (who took it and when, or Not downloaded yet). With `record` (the active delivery, #601),
- * each line also carries the record's facts and the hash, in its own column so a long name never hides it (hidden on
- * phones, as the record hid it). The page says which list it is, not the shape of the rows.
+ * each line also carries the record's facts; the hashes are behind Details under the list (#700). The page says which list it is, not the shape of the rows.
  */
 function ByFile(
   props: { files: readonly DeliveredFile[]; rows: readonly LoggedDownload[]; record: true } | { files: readonly LogFile[]; rows: readonly LoggedDownload[]; record?: false },
@@ -134,11 +133,6 @@ function ByFile(
             className="flex items-baseline gap-x-4 gap-y-1 border-t border-line py-2.5 max-sm:flex-wrap"
           >
             <FileName file={f} number={f.kind === "version" ? trackNumber(track++) : null} record={record} />
-            {record && (
-              <span className="shrink-0 font-mono text-xs text-subtle max-sm:hidden" title={record.sha256 ?? undefined}>
-                {record.sha256 ? `sha ${shortHash(record.sha256)}` : "no hash"}
-              </span>
-            )}
             <span className="shrink-0 text-right text-sm text-muted max-sm:basis-full max-sm:pl-10 max-sm:text-left">
               {l.latest ? (
                 <>
@@ -215,6 +209,7 @@ export function DeliveredFiles({ files, rows }: { files: readonly DeliveredFile[
         </span>
       </h3>
       <ByFile files={files} rows={rows} record />
+      <FileHashes files={[...files].sort((a, b) => a.position - b.position).map((f) => ({ name: f.file_name, sha256: f.sha256 }))} />
       {rows.length > 0 && (
         <Disclosure label="Every download" testId="every-download">
           <OneByOne files={files} rows={rows} />
