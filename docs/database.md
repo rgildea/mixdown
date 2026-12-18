@@ -335,7 +335,9 @@ The database decides who gets what and when; the app only renders and sends (ADR
 ## Where does this rule live?
 
 "DB" means a rule that holds against the raw API. "App" means a check that only shapes the UI or gives a better
-message; the database still enforces the rule where one is listed.
+message; the database still enforces the rule where one is listed. Where a limit is on both sides (a CHECK constraint and a
+`*-rules.ts` constant), `npm run test:parity` (CI) probes the constraint either side of the constant and fails when the
+two answer differently (#780).
 
 | Rule | Database | App |
 |---|---|---|
