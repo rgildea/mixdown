@@ -3,6 +3,12 @@
 // else ties the two: pgTAP tests the SQL and the unit tests the TypeScript, so changing one side alone kept both green.
 // Here every bound is probed at its ends against the local stack's real constraints, with the values imported from the
 // rules modules: change one side and this fails until the other agrees. Needs the stack (`npm run db:start`).
+//
+// Not covered: what counts as whitespace, except for version and studio names. The other trimmed columns (comments,
+// project and track titles, the profile name, the link's client message, the review tables) get length probes only,
+// and their CHECKs don't trim what JavaScript's trim() does: plain btrim() strips only U+0020, the client message
+// strips space, tab, CR and LF, and the review tables use private.trim_ws (`\s`, locale-dependent). A whitespace
+// probe on them would fail today. One rule for all of them, then probes here: #797.
 import { expect, test } from "@playwright/test";
 import { MAX_BODY, MAX_NAME, MIN_RANGE_MS } from "../src/lib/comment-rules";
 import { checkDeliveryFile, MAX_DELIVERY_FILE_BYTES } from "../src/lib/delivery-file-rules";
@@ -74,6 +80,7 @@ test("names and titles: profiles, studios, projects, tracks, versions", () => {
 });
 
 test("version and studio names trim exactly what JavaScript's trim() does", () => {
+  // Only these two CHECKs list trim()'s set; the other trimmed columns don't yet (#797, see the top of the file).
   const samples = [...edges(TRIMMED), ...edges(KEPT)];
   // What the app would save unchanged: the database stores names already trimmed and refuses any other.
   const versionOk = (v: string) => versionNameError(v) === null && v.trim() === v;
