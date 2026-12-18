@@ -183,6 +183,7 @@ function useReviewState(p: Props) {
   /** Cancel while changing a sent review (#774): the draft goes, whatever it holds, and the bar says "Review sent". */
   function discard() {
     clearDraft();
+    setError(null);
     setUndo(null);
     setMissing(new Set());
     setChanging(false);

@@ -223,8 +223,8 @@ export function ReviewBar() {
             </h2>
             <p className="text-sm text-muted">
               {reviewSummary(counts)}
-              {counts.none > 0 &&
-                counts.none < r.reviewable.length &&
+              {chosen.length > 0 &&
+                counts.none > 0 &&
                 !r.single &&
                 ` ${nameList(r.tracks.filter((t) => r.reviewable.includes(t.id) && !r.picks[t.id] && !r.sentRequests.has(t.id)).map((t) => t.title))} ${counts.none === 1 ? "isn't" : "aren't"} reviewed.`}
             </p>

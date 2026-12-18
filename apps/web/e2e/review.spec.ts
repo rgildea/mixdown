@@ -259,6 +259,12 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await expect(bar(g1.page).getByRole("button", { name: "Approve all" })).toBeEnabled();
   await pick(g1.page, b, "Request changes").click();
   await expect(bar(g1.page).getByTestId("review-counts")).toContainText("1 to go");
+  // Cancel drops a draft with picks and goes back to the sent review (#774).
+  await pick(g1.page, b, "Approve").click();
+  await bar(g1.page).getByRole("button", { name: "Cancel" }).click();
+  await expect(bar(g1.page).getByText("Review sent")).toBeVisible();
+  await bar(g1.page).getByRole("button", { name: "Change" }).click();
+  await expect(pick(g1.page, b, "Approve")).toHaveAttribute("aria-pressed", "false");
   await row(g1.page, a).getByRole("link", { name: a }).click();
   // Withdraw asks first (#774): Keep it changes nothing.
   await verdictRow(g1.page, a).getByRole("button", { name: "Withdraw" }).click();
