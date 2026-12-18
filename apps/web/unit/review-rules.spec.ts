@@ -12,6 +12,8 @@ import {
   commentsFromYou,
   say,
   openComments,
+  resolvedProgress,
+  allResolved,
   reasonMissing,
   reviewMode,
   requestsWithoutReason,
@@ -129,6 +131,9 @@ test("comment count phrases", () => {
   expect(`${commentsFromYou(2)} ${say(2)}`).toBe("2 comments from you say");
   expect(openComments(1)).toBe("1 open comment");
   expect(openComments(3)).toBe("3 open comments");
+  expect(resolvedProgress(3, 2)).toBe("2 of 5 comments resolved");
+  expect(allResolved(1)).toBe("The comment is resolved");
+  expect(allResolved(5)).toBe("All 5 comments are resolved");
   expect(reasonMissing("Overpass")).toBe(
     "Say what should change: leave a comment on Overpass (it can be for the whole mix).",
   );
