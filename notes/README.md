@@ -49,9 +49,10 @@ A story note is a few lines. No client names or details of unreleased music: ini
 | [Sprint 14](s14/README.md) Review features, part 1 | Dec 13 | Link password and closing date, range comments, ADRs 0028-0030; design freeze; 9 of 18 unplanned |
 | [Sprint 15](s15/README.md) A/B, gapless and the UI/UX review | Dec 15 | A/B button, gapless play-through, accessibility audit and UI/UX review; two days early; 7 of 14 were process chores |
 | [Sprint 16](s16/README.md) Clean house | Dec 16 | Rule audit, AGENTS.md as a contract, checks instead of rules, sprint scripts, three flaky tests fixed; 11 issues closed, no features |
+| [Sprint 17](s17/README.md) Build the review fixes | Dec 18 | UI/UX review and accessibility fixes built, review-flow bugs fixed, flake-once rule; 30 issues closed, 14 unplanned |
 
 ## What the AI got wrong, and the rule each taught
-Grouped by kind across Weeks 1 to Sprint 15. From Sprint 16 a repeated mistake becomes a test or check first. Each rule now lives in `AGENTS.md`, the skills in `.claude/skills/` or `docs/plan.md`;
+Grouped by kind, from Week 1 on. From Sprint 16 a repeated mistake becomes a test or check first. Each rule now lives in `AGENTS.md`, the skills in `.claude/skills/` or `docs/plan.md`;
 `docs/how-we-work.md` keeps their history.
 - **Tests that could never fail.** A pgTAP "attack" that selected through RLS and got zero rows (#5), an insert that
   inserted nothing (#43), counts across the whole database (#44), auth tests with random ids. Rule: loosen the policy
@@ -111,3 +112,5 @@ Grouped by kind across Weeks 1 to Sprint 15. From Sprint 16 a repeated mistake b
   #675 assumed `.claude/settings.json` installs plugins in cloud threads, which the Claude Code docs say it doesn't
   (#681). Rule, to be placed by the Sprint 16 rule audit (#705): search open issues before proposing a story, and read
   a tool's current docs before building on how it behaves.
+- **Existing tests left behind.** #688 and #619 changed behaviour that older E2E specs asserted, and the PRs went
+  red on CI. `AGENTS.md` asks only for the specs a story edits; spike #766 decides on a check.
