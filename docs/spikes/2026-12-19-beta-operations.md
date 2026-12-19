@@ -13,7 +13,8 @@
    **$0/month.** Past 5,000 errors a month new errors are not recorded until the month resets; the paid step is Team,
    $29/month ($26 billed yearly).
 2. **Audio: a nightly copy to a second R2 bucket, kept 30 days after a delete.** R2 has no versioning, so the copy
-   is the only way back for a file deleted by mistake, by a bug or by a bad script. A scheduled GitHub Actions job
+   is the only way back for audio lost while its rows remain (a bug, a bad script, a leaked token, a wiped bucket).
+   It does not undo a delete made in the app: the rows go too, and a Supabase restore is whole-project. A scheduled GitHub Actions job
    runs `rclone sync` with a "deleted" folder per night; a lifecycle rule on the backup bucket empties that folder
    after 30 days. **$0/month today** (under R2's free 10 GB); it doubles the bytes stored, so each GB of audio costs
    about $0.015/month more ($0.0185 from 15 March 2027). Actions minutes are free: the repo is public.
@@ -50,8 +51,10 @@ What it doesn't catch by itself, from reading our code:
 
 Privacy, which the build story's Done when already checks: the SDK sends the user's IP, request bodies and URL query
 strings by default. Turn those off (`dataCollection`), and strip query strings from URLs in breadcrumbs, because a
-signed R2 URL carries its signature there. No session replay and no tracing: both cost quota and record more than
-we need.
+signed R2 URL carries its signature there, and replace the tokens that sit in URL paths (`/s/<token>` opens a
+client's project, `/unsubscribe/<token>`) in event URLs, breadcrumbs and transaction names, with one helper and a test.
+No session replay and no tracing: both cost quota and record more than we need. Sentry joins the Terms page's
+processor list in the same PR.
 
 **Why not the others**
 - **PostHog error tracking** (100,000 exceptions a month free, [pricing](https://posthog.com/docs/error-tracking/pricing)):
@@ -90,12 +93,15 @@ rclone sync r2:mixdown-dev r2:mixdown-backup/current --backup-dir r2:mixdown-bac
   "deleted" is the case that matters.
 - Runs as a scheduled GitHub Actions workflow (public repo: no minutes charged) with its own two R2 tokens:
   read-only on `mixdown-dev`, read and write on `mixdown-backup`. The app's token never touches the backup.
-- **Restore one file**: `rclone copyto r2:mixdown-backup/deleted/<date>/<key> r2:mixdown-dev/<key>`; seconds.
+- **Restore one file** whose rows still exist (object lost by a bug or script):
+  `rclone copyto r2:mixdown-backup/deleted/<date>/<key> r2:mixdown-dev/<key>`; seconds.
   **Restore everything** (a wiped bucket): `rclone copy r2:mixdown-backup/current r2:mixdown-dev`; time depends on
   the bytes, R2 to R2 with no egress charge.
-- **What it doesn't do**: bring back the database rows. Hard delete removes the rows first (ADR 0016), so a restored
-  file shows up in the app only when its rows come back too, from a Supabase backup of the same day. Undoing one
-  track's delete is a product feature (a trash), not this; filed as a later idea if wanted.
+- **What it doesn't do**: undo a delete made in the app. Hard delete removes the rows first (ADR 0016), and Supabase
+  restores only the whole project, rolling back every workspace's later comments, uploads and reviews. So a track
+  deleted by mistake in the app is, in practice, gone; a trash (soft delete) would be its own feature.
+- **Restores stay inside the storage ledger** (ADR 0027): copy back only keys that have rows; after a whole-bucket
+  copy, delete objects with no row.
 - **Window**: a file uploaded and deleted on the same day, between runs, is never copied.
 
 **Cost at sizes that matter** (Standard, $0.015/GB-month; $0.0185 from 15 March 2027). The backup holds about the

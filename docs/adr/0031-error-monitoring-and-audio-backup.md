@@ -5,7 +5,9 @@
 - Spike: #732, [write-up](../spikes/2026-12-19-beta-operations.md)
 
 **Value:** before the first invite (#145), RG hears about a production error by email instead of from a client, and
-an audio file deleted by mistake, by a bug or by a bad script can be put back. **Cost:** $0/month today. Sentry's free
+audio lost from R2 while its rows remain (a bug, a bad script, a leaked token, a wiped bucket) can be put back. It does
+**not** undo a track or project deleted in the app: those rows are gone too (ADR 0016), and Supabase restores only the
+whole project, rolling back everyone's later changes. Undoing an app delete would be a trash feature, not this. **Cost:** $0/month today. Sentry's free
 plan can't be billed (past 5,000 errors a month, the rest of the month goes unrecorded; the paid step is Team,
 $29/month or $26 billed yearly). The backup doubles the audio bytes in R2: free while the total stays under 10 GB,
 then about $0.015 per GB of audio per month ($0.0185 from 15 March 2027), e.g. $0.30/month at 20 GB of audio. One
@@ -25,8 +27,12 @@ starts with a deliberate wipe of production (#738). Prices and sources are in th
      plus one `captureException` in each catch of the audio worker that records a failure, and the console
      integration at level `error` on the server, so errors we log and carry on from are seen too.
    - Browser: `instrumentation-client.ts` and `app/global-error.tsx`.
-   - Nothing private leaves: IP, request bodies and URL query strings off (`dataCollection`), query strings stripped
-     from breadcrumb URLs (a signed R2 URL carries its signature there). No session replay, no tracing.
+   - Nothing private leaves: IP, request bodies and URL query strings off (`dataCollection`). One helper, used by
+     `beforeSend` and `beforeBreadcrumb`, rewrites every URL, breadcrumb and transaction name: query strings dropped
+     (a signed R2 URL carries its signature there) and path tokens replaced (`/s/<token>`, `/unsubscribe/<token>`
+     become `/s/[token]`, `/unsubscribe/[token]`; a review link token opens a client's project). A test throws on
+     `/s/<token>` and checks the event holds no token. No session replay, no tracing.
+   - The Terms page's "Who processes it" list gains Sentry (error reports) in the same PR as the SDK.
    - Alerts: Sentry's default email on a new issue, to RG.
    - Env: `NEXT_PUBLIC_SENTRY_DSN` (public by design) and `SENTRY_AUTH_TOKEN` (build only, for source maps), in
      `apps/web/.env.example`. Local and preview builds without a DSN send nothing.
@@ -35,8 +41,9 @@ starts with a deliberate wipe of production (#738). Prices and sources are in th
    A lifecycle rule on the backup bucket deletes `deleted/` objects after 30 days.
    - Two R2 tokens only for this job: read-only on `mixdown-dev`, read and write on `mixdown-backup`. The app's token
      never sees the backup bucket.
-   - Restore steps (one file, and the whole bucket) live in the beta runbook (#737), with the database side: a file
-     comes back in the app only with its rows, from the Supabase backup of the same day.
+   - Restore steps live in the beta runbook (#737): copy back only keys that still have rows (the usual case: rows
+     kept, object lost). After a whole-project database restore plus a whole-bucket copy, a reconcile step lists
+     objects with no row and deletes them, so nothing sits in R2 outside the storage ledger (ADR 0027).
 
 ## Alternatives considered
 - PostHog error tracking (100,000 exceptions a month free): an analytics product first, more wiring for server
@@ -55,7 +62,9 @@ starts with a deliberate wipe of production (#738). Prices and sources are in th
 - 5,000 errors a month is the ceiling on the free plan. If it is reached, errors go unrecorded until the month resets;
   moving to Team ($29/month) is RG's call then, not automatic.
 - A file uploaded and deleted on the same day, between two runs, can't be recovered.
-- Undoing one track's delete in the app is not part of this (it needs the rows too); it would be its own feature.
+- Undoing a track or project deleted in the app is not covered: getting it back means a whole-project database
+  restore that loses every workspace's later changes, so in practice it won't be used for one mistake. A trash
+  (soft delete for some days) would be its own feature and ADR, if wanted before the beta.
 - The backup's storage counts against R2's free 10 GB first, so production audio is billed sooner than before.
 - Previews keep their own bucket (#209) and are not backed up.
 
