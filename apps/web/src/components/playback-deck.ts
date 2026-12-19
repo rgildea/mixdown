@@ -1,5 +1,5 @@
 import "client-only";
-import { canRetry, clampTime, FADE_S, fadeLevel, inSync, isStale, pushRecent, versionsToKeep } from "@/lib/deck-rules";
+import { canRetry, clampTime, FADE_S, fadeLevel, inSync, isStale, pushRecent, SWAP_LOCK_MS, versionsToKeep } from "@/lib/deck-rules";
 import { needsCheck, problemFromMediaError, problemFromSigning, type PlaybackProblem } from "@/lib/playback-problem-rules";
 import { alignCopy, canDecode, guessFrame, HANDOVER_FADE_S, MATCH_WINDOW } from "@/lib/gapless-rules";
 import { DecodedMedia, JOINED, type DeckMedia, type JoinedDetail } from "@/components/decoded-media";
@@ -932,7 +932,7 @@ export class PlaybackDeck {
           if (decoded) this.dropDecoded(decoded);
           this.finishSwap(from);
           resolve();
-        }, FADE_S * 1000 + 15),
+        }, SWAP_LOCK_MS),
       );
     }
     if (from.versionId === entry.versionId) this.lastRefresh = Date.now();

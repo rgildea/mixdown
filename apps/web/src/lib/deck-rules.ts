@@ -7,6 +7,8 @@ export const STALE_MS = 50 * 60 * 1000;
 export const RETRY_GAP_MS = 30_000;
 /** The crossfade at a switch: long enough that it can't click, short enough to sound like a hard A/B (#159). */
 export const FADE_S = 0.02;
+/** A swap holds the deck's lock this long after it starts fading: the fade plus a little, so nothing commits inside it. */
+export const SWAP_LOCK_MS = FADE_S * 1000 + 15;
 /** Two elements this close in time play "the same moment": closer than a switch can be heard to jump. */
 export const IN_SYNC_S = 0.15;
 /** Elements kept at once: the one playing and the last one heard (#159). A buffered WAV is big on a phone. */

@@ -246,6 +246,38 @@ test("postComment refuses calls from another site and calls without a session (#
   await ctx.close();
 });
 
+/**
+ * Counts each storage URL a script gives an <audio> to load (a src set, or load() with one), however often the browser
+ * then requests it. An element in the page's HTML isn't counted.
+ */
+async function countAudioLoads(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __audioLoads: number };
+    w.__audioLoads = 0;
+    const storage = (v: unknown) => typeof v === "string" && v.startsWith("http://127.0.0.1:55340/");
+    const proto = HTMLMediaElement.prototype;
+    const src = Object.getOwnPropertyDescriptor(proto, "src")!;
+    Object.defineProperty(proto, "src", {
+      ...src,
+      set(this: HTMLMediaElement, v: string) {
+        if (storage(v)) w.__audioLoads++;
+        src.set!.call(this, v);
+      },
+    });
+    const setAttribute = Element.prototype.setAttribute;
+    Element.prototype.setAttribute = function (this: Element, name: string, v: string) {
+      if (this instanceof HTMLMediaElement && name === "src" && storage(v)) w.__audioLoads++;
+      return setAttribute.call(this, name, v);
+    };
+    const load = proto.load;
+    proto.load = function (this: HTMLMediaElement) {
+      if (storage(this.getAttribute("src"))) w.__audioLoads++;
+      return load.call(this);
+    };
+  });
+}
+const audioLoads = (page: Page) => page.evaluate(() => (window as unknown as { __audioLoads: number }).__audioLoads);
+
 /** Opens the client's listen page for a fresh share link, with the player loaded. */
 async function clientListens(browser: Browser, sharePath: string, before?: (p: Page) => Promise<unknown>) {
   const ctx = await browser.newContext();
@@ -310,11 +342,12 @@ test("audio that fails to load (an expired or refused URL) gets a fresh URL and 
 
 test("if a fresh audio URL fails too, the player says so instead of retrying, and Try again loads it (#72, #38)", async ({ page, browser }) => {
   const { sharePath } = await engineerShares(page, `Refused twice ${Date.now()}`);
-  let refusals = 0;
   let resigns = 0;
+  let probes = 0;
   const { ctx, client } = await clientListens(browser, sharePath, async (p) => {
     p.on("request", (r) => /\/playback(\?|$)/.test(r.url()) && resigns++);
-    await p.route(/127\.0\.0\.1:55340\//, (route) => (refusals++, route.fulfill({ status: 403, body: "expired" })));
+    await countAudioLoads(p);
+    await p.route(/127\.0\.0\.1:55340\//, (route) => (route.request().resourceType() === "fetch" && probes++, route.fulfill({ status: 403, body: "expired" })));
   });
   // The file exists (the re-sign checked), but storage refuses this browser the bytes: a retry may help, not "format".
   const problem = client.getByTestId("playback-problem");
@@ -323,7 +356,10 @@ test("if a fresh audio URL fails too, the player says so instead of retrying, an
   // Proves a retry loop did NOT start, so only time can show it (#447): a loop would add requests within this second.
   await client.waitForTimeout(1000);
   expect(resigns).toBe(1);
-  expect(refusals).toBe(3); // the page's URL, the fresh one, and the bytes probe: no loop
+  // After the page's own URL (in its HTML): one load of the fresh URL, and one bytes probe. Counted as loads the page
+  // started, not as storage requests: Chromium may request a refused media URL again on its own (#789, #703).
+  expect(await audioLoads(client)).toBe(1);
+  expect(probes).toBe(1);
 
   await client.unroute(/127\.0\.0\.1:55340\//);
   await problem.getByRole("button", { name: "Try again" }).click();

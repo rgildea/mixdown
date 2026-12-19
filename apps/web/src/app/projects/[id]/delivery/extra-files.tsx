@@ -10,6 +10,7 @@ import { removeDeliveryFile } from "@/app/delivery-file-actions";
 import { useUploadQueue, type DeliveryFileUpload } from "@/app/projects/track-uploads";
 import { FileIcon } from "@/components/file-icon";
 import { FileHashes } from "@/components/file-hashes";
+import { useHydrated } from "@/components/use-hydrated";
 
 /** An extra file in the project's list, as the page read it. */
 export type ListedFile = {
@@ -57,6 +58,8 @@ export function ExtraFiles({
   const queue = useUploadQueue();
   const uploads = queue.deliveryFiles(projectId);
   const inputId = useId();
+  // The picker works once hydrated: before that, a pick would be lost (#787).
+  const hydrated = useHydrated();
   const add = (files: File[]) => addExtraFiles(queue, projectId, listed, files);
   const drag = useFileDrop({ enabled: !disabled && !inDialog, onDrop: (files) => add(files) });
   const highlight = drag !== null || (inDialog?.dragging ?? false);
@@ -117,7 +120,7 @@ export function ExtraFiles({
           id={inputId}
           type="file"
           multiple
-          disabled={disabled}
+          disabled={disabled || !hydrated}
           className="sr-only"
           onChange={(e) => {
             const files = Array.from(e.currentTarget.files ?? []);
