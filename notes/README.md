@@ -52,7 +52,7 @@ A story note is a few lines. No client names or details of unreleased music: ini
 | [Sprint 17](s17/README.md) Build the review fixes | Dec 18 | UI/UX review and accessibility fixes built, review-flow bugs fixed, flake-once rule; 30 issues closed, 14 unplanned |
 
 ## What the AI got wrong, and the rule each taught
-Grouped by kind across Weeks 1 to Sprint 15. From Sprint 16 a repeated mistake becomes a test or check first. Each rule now lives in `AGENTS.md`, the skills in `.claude/skills/` or `docs/plan.md`;
+Grouped by kind, from Week 1 on. From Sprint 16 a repeated mistake becomes a test or check first. Each rule now lives in `AGENTS.md`, the skills in `.claude/skills/` or `docs/plan.md`;
 `docs/how-we-work.md` keeps their history.
 - **Tests that could never fail.** A pgTAP "attack" that selected through RLS and got zero rows (#5), an insert that
   inserted nothing (#43), counts across the whole database (#44), auth tests with random ids. Rule: loosen the policy
@@ -113,4 +113,4 @@ Grouped by kind across Weeks 1 to Sprint 15. From Sprint 16 a repeated mistake b
   (#681). Rule, to be placed by the Sprint 16 rule audit (#705): search open issues before proposing a story, and read
   a tool's current docs before building on how it behaves.
 - **Existing tests left behind.** #688 and #619 changed behaviour that older E2E specs asserted, and the PRs went
-  red on CI. Check, in spike #766: run the specs that touch changed files before pushing.
+  red on CI. `AGENTS.md` already asks for the E2E specs a change touches; spike #766 may make it a check.

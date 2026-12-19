@@ -21,12 +21,14 @@
 - **Slowed us (retro):**
   - CI over 10 minutes on about 1 run in 5: slower runner regions, not more tests (median job 8.4 min). Spike #766.
   - Existing E2E specs not updated for the behaviour a story changed (#688, #619) turned two PRs red. #766's "run
-    the touched specs before push" is the check, so no prose rule.
+    the touched specs before push" would make it a check; until then
+    the rule already in `AGENTS.md` (run the E2E specs a change touches) covers it, so no new rule.
   - Six flaky tests surfaced once the flake-once rule (#778) made them visible; filed with run links.
   - A review low logged as "leave it" without checking (#749): fixed in the sprint by #753.
   - Merging `main` into every waiting PR restarted CI on all of them: fixed in the sprint by #747.
   - A promised re-run not followed up during the GitHub outage (#774): one-off.
-  - No new rule or check: each repeated miss already has its fix merged or in #766.
+  - No new rule or check: the repeated misses are fixed (#747, #753, #778) or covered by an `AGENTS.md` rule
+    until #766 decides on a check.
 - **Triage:** the three "needs" filters are empty. Pulled into Sprint 18: flaky #777, #787, #789, #790, #793, #798
   (p2, never parked); #781 (500 MB cap as a CHECK, option A) and #785 (one "trimmed" rule), p2, because tightening a
   CHECK is cheaper before the wipe makes production data real; spike #770 (moving feedback for heavy work, RG). #782
