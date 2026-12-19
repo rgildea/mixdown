@@ -1,7 +1,8 @@
 # Flow review: the invite and first sign-in (#537)
 
 - Date: 2026-12-19 (Sprint 18, epic #799). Spike: write-up and mockups, no app code.
-- Status: **proposed**, waiting for RG's pick.
+- Status: **approved**. All four as recommended: home page **B**, first sign-in **B**, the invite email and replies as
+  drawn (RG, card 2026-12-19 21:22 UTC).
 - Flow: `npm run invite` → (no email today) → the home page → `/login` → the sign-in email → `/auth/callback` → the
   first pages a new engineer sees (`/projects`, `/profile`). Part of #536 (critical flows before the private beta,
   #145); first slice of #153 phase 1.
@@ -20,12 +21,12 @@
 
 | # | Question | Options | Recommendation |
 | --- | --- | --- | --- |
-| 1 | What does the home page (#378) say? | **A** one screen: the sentence, Sign in, the client line, the developer footer; **B** A plus "What it does" in three rows | **B** |
-| 2 | What does a new engineer meet at first sign-in (#734)? | **A** the Terms only; **B** "Welcome": your name and studio name (both optional) above the Terms, one Agree and continue | **B** |
-| 3 | The invite email (#733), the re-run rule, and its look on the sign-in email | One treatment, below | As drawn |
-| 4 | How a reply thread looks (#266) | One treatment, below; collapsed threads drawn only to show why not | As drawn |
+| 1 | What does the home page (#378) say? | **A** one screen: the sentence, Sign in, the client line, the developer footer; **B** A plus "What it does" in three rows | **B** (picked, RG 2026-12-19) |
+| 2 | What does a new engineer meet at first sign-in (#734)? | **A** the Terms only; **B** "Welcome": your name and studio name (both optional) above the Terms, one Agree and continue | **B** (picked, RG 2026-12-19) |
+| 3 | The invite email (#733), the re-run rule, and its look on the sign-in email | One treatment, below | As drawn (approved, RG 2026-12-19) |
+| 4 | How a reply thread looks (#266) | One treatment, below; collapsed threads drawn only to show why not | As drawn (approved, RG 2026-12-19) |
 
-On a yes, `needs-design` comes off #378, #734 and #266. #378 is then `ready`; #734 and #266 still wait on their
+On RG's yes, `needs-design` came off #378, #734 and #266. #378 is `ready`; #734 and #266 still wait on their
 ADRs (`needs-adr`); #733 is already `ready` and builds what point 3 says.
 
 ## The states, in order
