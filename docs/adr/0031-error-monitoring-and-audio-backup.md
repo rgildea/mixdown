@@ -30,8 +30,9 @@ starts with a deliberate wipe of production (#738). Prices and sources are in th
    - Nothing private leaves: IP, request bodies and URL query strings off (`dataCollection`). One helper, used by
      `beforeSend` and `beforeBreadcrumb`, rewrites every URL, breadcrumb and transaction name: query strings dropped
      (a signed R2 URL carries its signature there) and every `[token]` path segment replaced by `[token]` (today
-     `/s/`, `/unsubscribe/` and `/api/unsubscribe/`; a review link token opens a client's project), read from the
-     route files so a new token route is covered. A test throws on each token route and checks the event holds no token. No session replay, no tracing.
+     `/s/`, `/unsubscribe/` and `/api/unsubscribe/`; a review link token opens a client's project), from a
+     list of token route prefixes, with a unit test that finds every `[token]` folder under `src/app` and fails when one
+     is missing from the list. A test throws on each token route and checks the event holds no token. No session replay, no tracing.
    - The Terms page's "Who processes it" list gains Sentry (error reports) in the same PR as the SDK.
    - Alerts: Sentry's default email on a new issue, to RG.
    - Env: `NEXT_PUBLIC_SENTRY_DSN` (public by design) and `SENTRY_AUTH_TOKEN` (build only, for source maps), in
@@ -42,8 +43,10 @@ starts with a deliberate wipe of production (#738). Prices and sources are in th
    - Two R2 tokens only for this job: read-only on `mixdown-dev`, read and write on `mixdown-backup`. The app's token
      never sees the backup bucket.
    - Restore steps live in the beta runbook (#737): copy back only keys that still have rows (the usual case: rows
-     kept, object lost). After a whole-project database restore plus a whole-bucket copy, a reconcile step lists
-     objects with no row and deletes them, so nothing sits in R2 outside the storage ledger (ADR 0027).
+     kept, object lost). After a whole-project database restore plus a whole-bucket copy, a reconcile step keeps every
+     object whose key a row still names (the three keys on `versions`, `delivery_files`, any `private.storage_pending`
+     row) and deletes the rest, so no stored byte goes uncounted (ADR 0027). This one-off delete outside the audio
+     worker is an exception to ADR 0027 point 4, allowed because nothing counts those objects.
 
 ## Alternatives considered
 - PostHog error tracking (100,000 exceptions a month free): an analytics product first, more wiring for server
