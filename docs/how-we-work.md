@@ -12,8 +12,8 @@ Sprint 9). Hour estimates of the code tell us little, so we don't make them. Rya
 2026-12-03):
 - **Heavy, few:** deciding an ADR, choosing between visual options in a mockup review, and reading a long spike
   skeptically and answering it. These need deep thinking, and comparing visual options takes the longest.
-  `needs-adr`, `needs-design` and `type:spike` mark them before the work; `ryan:adr` and `ryan:design` keep the
-  record after the gate label comes off.
+  `needs-adr`, `needs-design`, `type:spike` and `ryan:adr` (alone on a story whose PR holds a small ADR) mark them
+  before the work; `ryan:adr` and `ryan:design` keep the record after any gate label comes off.
 - **Light, many:** spot-checking the code on each PR, reading the Claude review's findings and the fixes pushed for
   them. Easy, but one or more per story, so the count of PRs and review rounds is the measure, not a label.
 - **Agents:** size a story by what it asks of Ryan, heaviest first. Batch questions into one decision with a
@@ -158,3 +158,4 @@ above aren't repeated.
 | Story order is the sprint epic's sub-issues | Cloud sessions can't reach a Projects board (spike #469, #515, 2026-12-04) |
 | A gated story above yours: ask before taking a lower one | #585 was picked over #573, whose label was stale (2026-12-08) |
 | Superseded ADRs move to `docs/adr/archive/` | Superseded decisions sat beside binding ones, and agents had to work out which applied (#706) |
+| `needs-adr` marks a story waiting on an ADR, never a spike | It was on spike #732, whose output is the ADR, and on story #266, which waits for one, so it no longer said which (#806) |
