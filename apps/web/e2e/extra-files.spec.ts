@@ -32,6 +32,7 @@ test("extra files upload on the release page, go out with the tracks, and downlo
   // The picker is visually hidden, so tabbing to it rings its drop zone instead (#689).
   const picker = extras(page).getByLabel("choose files");
   const zone = picker.locator("..");
+  await expect(picker).toBeEnabled(); // once hydrated (#787)
   await expect(zone).toHaveCSS("outline-style", "none");
   await picker.focus();
   await page.keyboard.press("Shift+Tab");

@@ -31,7 +31,10 @@ print(json.dumps([{"name": i.filename, "sha256": hashlib.sha256(z.read(i)).hexdi
 async function releasedToClient(page: Page, browser: Browser, title = `Zip ${Date.now()}`) {
   const { sharePath, projectUrl, projectId } = await engineerShares(page, title);
   await page.goto(`${projectUrl}/delivery`);
-  await page.getByTestId("extra-files").getByLabel("choose files").setInputFiles([PDF]);
+  const picker = page.getByTestId("extra-files").getByLabel("choose files");
+  // Enabled once the page has hydrated: a file set before that never reached the list (#787).
+  await expect(picker).toBeEnabled();
+  await picker.setInputFiles([PDF]);
   await expect(page.getByTestId("extra-files").getByTestId("file-hashes")).toContainText(sha(PDF.buffer), { timeout: 30_000 });
   await page.getByRole("radio", { name: /Free download/ }).check();
   await page.getByRole("button", { name: /^Release (files|to )/ }).click();

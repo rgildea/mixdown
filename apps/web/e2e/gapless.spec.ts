@@ -37,6 +37,29 @@ type Win = Window & { __mixdownDeck?: Deck; __rec?: Float32Array[]; __recNode?: 
 /** True once what's audible is the decoded play-through (it has a Web Audio output), not the <audio>. */
 const decoded = (page: Page) => page.evaluate(() => Boolean((window as Win).__mixdownDeck?.getSnapshot().audio.output));
 
+/**
+ * Logs every Web Audio source start and stop with the audio clock, so a failed join check says what played when (#798:
+ * a 27.5 ms gap seen once on CI, never locally).
+ */
+async function logSources(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __sources: string[] };
+    w.__sources = [];
+    const t = (n: number | undefined) => (n === undefined ? "-" : n.toFixed(4));
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (this: AudioBufferSourceNode, when?: number, offset?: number, duration?: number) {
+      w.__sources.push(`start at ${t(when)} (now ${t(this.context.currentTime)}) from ${t(offset)} for ${t(duration)} of ${t(this.buffer?.duration)}`);
+      return start.call(this, when, offset, duration);
+    };
+    const stop = AudioScheduledSourceNode.prototype.stop;
+    AudioScheduledSourceNode.prototype.stop = function (this: AudioScheduledSourceNode, when?: number) {
+      w.__sources.push(`stop at ${t(when)} (now ${t(this.context.currentTime)})`);
+      return stop.call(this, when);
+    };
+  });
+}
+const sourceLog = (page: Page) => page.evaluate(() => (window as unknown as { __sources: string[] }).__sources.join("\n"));
+
 /** Records what the decoded play-through plays (its output, before the fade and the volume), first channel. */
 async function startRecording(page: Page) {
   await page.evaluate(async () => {
@@ -89,6 +112,7 @@ function measure(page: Page) {
 
 test("an album joins on the sample: the first track hands over to its decoded copy, the next starts where it ends", async ({ page }) => {
   const stamp = Date.now();
+  await logSources(page);
   await signIn(page, DEV);
   const path = await newProject(page, `Gapless ${stamp}`);
   const trackA = await addTrack(page, path, `Segue A ${stamp}`, tone(0, 4));
@@ -121,7 +145,7 @@ test("an album joins on the sample: the first track hands over to its decoded co
   await page.waitForTimeout(700);
   const m = await measure(page);
   expect(m.playedMs).toBeGreaterThan(1000);
-  expect(m.silenceMs).toBeLessThan(0.5); // a tone's zero crossing, never a gap
+  expect(m.silenceMs, await sourceLog(page)).toBeLessThan(0.5); // a tone's zero crossing, never a gap
   expect(m.jump).toBeLessThan(1.5); // no click
   expect(await page.evaluate(() => (window as Win).__mixdownDeck!.getSnapshot().audio.paused)).toBe(false);
 });
