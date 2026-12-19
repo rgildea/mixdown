@@ -71,6 +71,9 @@ Give: severity, confidence (high/medium/low), file and line in the PR head, a sh
 wrong and for whom (the concrete scenario), and the fix. Name the rule or ADR it breaks when there
 is one. Don't @-mention anyone.
 
+Write `#N` only for a real issue or PR number: GitHub links every `#N` to that issue. Name a finding,
+including one from the previous review, by its title or as "finding 1", never as "#1".
+
 ## Honesty
 
 `checked` lists what you actually examined (files, policies, tests). `not_checked` lists what you
