@@ -100,7 +100,8 @@ rclone sync r2:mixdown-dev r2:mixdown-backup/current --backup-dir r2:mixdown-bac
 - **What it doesn't do**: undo a delete made in the app. Hard delete removes the rows first (ADR 0016), and Supabase
   restores only the whole project, rolling back every workspace's later comments, uploads and reviews. So a track
   deleted by mistake in the app is, in practice, gone; a trash (soft delete) would be its own feature.
-- **Restores stay inside the storage ledger** (ADR 0027): copy back only keys that have rows; after a whole-bucket
+- **Restores stay inside the storage ledger** (ADR 0027): copy back only keys that have rows, from `current/` or else the newest
+  `deleted/<date>/` that holds them (a restored database can name files deleted since); after a whole-bucket
   copy, delete only objects whose key no row names (`versions`' three keys, `delivery_files`, `private.storage_pending`).
 - **Window**: a file uploaded and deleted on the same day, between runs, is never copied.
 

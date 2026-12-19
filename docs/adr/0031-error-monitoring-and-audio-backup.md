@@ -43,7 +43,8 @@ starts with a deliberate wipe of production (#738). Prices and sources are in th
    - Two R2 tokens only for this job: read-only on `mixdown-dev`, read and write on `mixdown-backup`. The app's token
      never sees the backup bucket.
    - Restore steps live in the beta runbook (#737): copy back only keys that still have rows (the usual case: rows
-     kept, object lost). After a whole-project database restore plus a whole-bucket copy, a reconcile step keeps every
+     kept, object lost). After a whole-project database restore, each key a row names is copied back from `current/`,
+     else from the newest `deleted/<date>/` that holds it (within the 30 days). A reconcile step then keeps every
      object whose key a row still names (the three keys on `versions`, `delivery_files`, any `private.storage_pending`
      row) and deletes the rest, so no stored byte goes uncounted (ADR 0027). This one-off delete outside the audio
      worker is an exception to ADR 0027 point 4, allowed because nothing counts those objects.
@@ -69,7 +70,8 @@ starts with a deliberate wipe of production (#738). Prices and sources are in th
   restore that loses every workspace's later changes, so in practice it won't be used for one mistake. A trash
   (soft delete for some days) would be its own feature and ADR, if wanted before the beta.
 - The backup's storage counts against R2's free 10 GB first, so production audio is billed sooner than before.
-- Previews keep their own bucket (#209) and are not backed up.
+- Preview deployments keep their own bucket (#209) and are not backed up; version preview copies are in production
+  and are.
 
 ## Changelog
 | Date | Change | Why |
