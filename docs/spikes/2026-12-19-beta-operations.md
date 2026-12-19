@@ -51,8 +51,8 @@ What it doesn't catch by itself, from reading our code:
 
 Privacy, which the build story's Done when already checks: the SDK sends the user's IP, request bodies and URL query
 strings by default. Turn those off (`dataCollection`), and strip query strings from URLs in breadcrumbs, because a
-signed R2 URL carries its signature there, and replace the tokens that sit in URL paths (`/s/<token>` opens a
-client's project, `/unsubscribe/<token>`) in event URLs, breadcrumbs and transaction names, with one helper and a test.
+signed R2 URL carries its signature there, and replace every `[token]` path segment (`/s/<token>` opens a client's
+project; `/unsubscribe/<token>`, `/api/unsubscribe/<token>`) in event URLs, breadcrumbs and transaction names, with one helper and a test.
 No session replay and no tracing: both cost quota and record more than we need. Sentry joins the Terms page's
 processor list in the same PR.
 

@@ -29,9 +29,9 @@ starts with a deliberate wipe of production (#738). Prices and sources are in th
    - Browser: `instrumentation-client.ts` and `app/global-error.tsx`.
    - Nothing private leaves: IP, request bodies and URL query strings off (`dataCollection`). One helper, used by
      `beforeSend` and `beforeBreadcrumb`, rewrites every URL, breadcrumb and transaction name: query strings dropped
-     (a signed R2 URL carries its signature there) and path tokens replaced (`/s/<token>`, `/unsubscribe/<token>`
-     become `/s/[token]`, `/unsubscribe/[token]`; a review link token opens a client's project). A test throws on
-     `/s/<token>` and checks the event holds no token. No session replay, no tracing.
+     (a signed R2 URL carries its signature there) and every `[token]` path segment replaced by `[token]` (today
+     `/s/`, `/unsubscribe/` and `/api/unsubscribe/`; a review link token opens a client's project), read from the
+     route files so a new token route is covered. A test throws on each token route and checks the event holds no token. No session replay, no tracing.
    - The Terms page's "Who processes it" list gains Sentry (error reports) in the same PR as the SDK.
    - Alerts: Sentry's default email on a new issue, to RG.
    - Env: `NEXT_PUBLIC_SENTRY_DSN` (public by design) and `SENTRY_AUTH_TOKEN` (build only, for source maps), in
