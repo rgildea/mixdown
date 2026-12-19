@@ -115,7 +115,8 @@ Input: the milestone (its epic plus what the review pulled in). Output: the spri
    Definition of Ready:
    - *What*, *Out of scope* and *Done when* are filled in, and every *Done when* box can be checked by a test or
      on production.
-   - Its ADRs are accepted and its spikes are closed; no `needs-adr` or `blocked` label.
+   - Its ADRs are accepted and its spikes are closed; no `needs-adr` or `blocked` label. The one exception is a small
+     ADR its own PR holds (see `needs-adr`): that one is written and accepted at the start of the build.
    - **Design gate.** If it adds a new page, or shifts a layout (a page's columns, panes or main-block order
      change), a mockup or wireframe is linked in the issue's *Design* section and Ryan approved it in an issue
      comment; no `needs-design` label. Anything else visible (a new dialog, card, control or copy) built from

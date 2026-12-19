@@ -25,7 +25,7 @@ If something you need isn't written down, ask the lead once, then propose a one-
 Stop and tell the lead, instead of starting, when any of these fail:
 - It carries the ready label (only the lead adds it).
 - It has a What, Out of scope and a Done when list, and each box can be checked by a test or on production.
-- No open needs-adr or blocked label; its decision records are accepted and its spikes closed.
+- No open needs-adr or blocked label; its decision records are accepted and its spikes closed, except a small record its own PR holds (written as the first commit, see step 4).
 - If it adds a new page or shifts a layout (the project's docs say which counts): a mockup is linked and the lead approved it in writing, and no needs-design label. A design-system component on its own is not a mockup. Other visible changes are built straight away and reviewed on the preview.
 - Inherited choices: if it builds on a technical choice an older decision record made, say that choice in one line at the top of the PR, so the lead can re-check it before review.
 
