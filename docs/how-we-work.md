@@ -158,3 +158,4 @@ above aren't repeated.
 | Story order is the sprint epic's sub-issues | Cloud sessions can't reach a Projects board (spike #469, #515, 2026-12-04) |
 | A gated story above yours: ask before taking a lower one | #585 was picked over #573, whose label was stale (2026-12-08) |
 | Superseded ADRs move to `docs/adr/archive/` | Superseded decisions sat beside binding ones, and agents had to work out which applied (#706) |
+| `needs-adr` marks a story waiting on an ADR, never a spike | It was on spike #732, whose output is the ADR, and on story #266, which waits for one, so it no longer said which (#806) |

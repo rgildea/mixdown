@@ -39,6 +39,7 @@ Stop and tell the lead, instead of starting, when any of these fail:
 - A choice that would take over ~30 minutes: take the common default and say why in one line.
 - Stay inside the story. Anything else becomes a parked ("later") issue, not code.
 - A change to the data model, security rules, or another area the project reserves for the lead stops for a decision record proposal.
+- A story whose own PR holds a small decision record (the project's docs say when): the record is the first commit, and the lead accepts it before any build commit.
 - If the build has to depart from the approved mockup, stop and ask.
 - When the lead asks to change how a rule behaves, say the new rule back in one sentence and get a yes before building it.
 - Keep the docs true in the same PR when the change alters what they describe.

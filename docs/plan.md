@@ -19,15 +19,22 @@ headed: the north star in [README.md](../README.md#now-to-the-private-beta).
       whatever the plan.
     - `sev:medium`: a feature broken or wrong, with a workaround.
     - `sev:low`: cosmetic or rare.
-  - **State:** `later` (parked: no milestone), `needs-adr`, `needs-design` (a new page or a layout shift: needs a
-    mockup Ryan approved; see the Definition of Ready), `blocked`, `ready` (passed the Definition of Ready
+  - **State:** `later` (parked: no milestone), `needs-adr` (below), `needs-design` (a new page or a layout shift:
+    needs a mockup Ryan approved; see the Definition of Ready), `blocked`, `ready` (passed the Definition of Ready
     at kickoff; only Ryan adds it), `watching` (kept open only to catch evidence, such as a flaky test with a logging
     step merged; not a story to build, so the next-story command skips it).
+    - `needs-adr`: the story can't be built until an ADR (or amendment) is accepted. A spike or an ADR story never
+      carries it: its output is the ADR. Where the ADR gets written:
+      - **Small decision** the story's own PR can hold: the story is readied with `ryan:adr` and no `needs-adr`. The
+        ADR (Proposed) is the PR's first commit, and Ryan accepts it before any build commit.
+      - **Big decision, or real options:** a separate spike (`type:spike`, `ryan:adr`) writes it. The story keeps
+        `needs-adr` until that spike merges with the ADR accepted.
   - **Shape** (any that apply; kept after the issue closes, so the sprint review can count them). The kickoff sets
     them on each story; whoever files or builds one mid-sprint adds what it learns. `type:spike`, `ryan:adr` and
     `ryan:design` are Ryan's heavy work; every PR's spot-check is light work, counted as PRs merged. Why and how
     they're counted: the sprint-review skill (the history behind them: [how-we-work.md](how-we-work.md)).
-    - `ryan:adr`: Ryan decided an ADR or ADR amendment for it. Added with `needs-adr`, and stays after it's removed.
+    - `ryan:adr`: Ryan decided an ADR or ADR amendment for it (a spike, a story whose PR holds a small ADR, or a
+      story waiting on a spike's ADR beside `needs-adr`). It stays after `needs-adr` comes off.
     - `ryan:design`: Ryan reviewed a mockup for it, usually choosing between visual options. Added with
       `needs-design`, and stays after it's removed.
     - `ryan:checks`: done only after a check CI can't do (an iPhone, a real email client, a hosted dashboard).
@@ -89,8 +96,8 @@ Input: the milestone (its epic plus what the review pulled in). Output: the spri
 0. **Set the sprint's one goal**, in one sentence, from the milestone. Write it in the epic's description: the
    epic is where every session reads the current goal.
 1. **ADR review.** For the sprint's epic and pull-ins:
-   - Every `needs-adr` issue they depend on gets an ADR drafted (status Proposed) and decided by Ryan, or its
-     stories wait for a later sprint.
+   - Every `needs-adr` story they depend on gets its spike in the sprint, ahead of it, or waits for a later sprint.
+     A small decision the story's own PR can hold goes there instead (see `needs-adr` above).
    - Re-read the accepted ADRs they touch. If the sprint's work changes one, amend it now (body + changelog row).
 2. **Break the epic into stories.** One issue per story, from the Feature / task template,
    in the sprint's milestone, added to the epic as a sub-issue. A spike comes first wherever a product or technical
