@@ -46,6 +46,11 @@ const badge = (page: Page) => page.getByTestId("drop-badge");
 async function projectWith(page: Page, title: string, names: string[]) {
   const dialog = await openNewProject(page);
   await dialog.getByTestId("add-files-input").setInputFiles(names.map((name) => ({ name, mimeType: "audio/wav", buffer: wav(1) })));
+  // A single's title fills from its file name once the file is read. `fill` selects the field, then types: a name that
+  // lands between the two moves the caret to its end, and the typed title goes after it ("UndertowUndertow …", #790,
+  // #793). So the files are in first.
+  if (names.length === 1) await expect(dialog.getByLabel("Title", { exact: true })).not.toHaveValue("");
+  else await expect(dialog.getByRole("list", { name: "Tracks" }).getByRole("listitem")).toHaveCount(names.length);
   await dialog.getByLabel("Title", { exact: true }).fill(title);
   await dialog.getByRole("button", { name: names.length > 1 ? `Create project and upload ${names.length} tracks` : "Create project" }).click();
   await expect(page).toHaveURL(TRACK_URL, { timeout: 30_000 });

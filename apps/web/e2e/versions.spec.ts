@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { SWAP_LOCK_MS } from "../src/lib/deck-rules";
 import { signIn } from "./mailpit";
 import { createProjectLink, unscannableMp3 } from "./share";
 import { adminAddVersion, adminSql, tamperAction, isFinishUpload, recordActions, replayAction, postedTo, expectOriginRefused } from "./tamper";
@@ -613,28 +614,45 @@ test("switching while playing has no gap and the playhead stays put; a version h
   expect(await heldElements(page)).toBe(2);
 
   // A switch the moment a re-sign starts fading in: v1's audio fails (as an expired URL would), a fresh v1 element
-  // loads and fades in, and v2 is picked as soon as it does. Checks the end state: one player on screen, one version
+  // loads and fades in, and v2 is picked while it does. Checks the end state: one player on screen, one version
   // audible, the old v1 released. The pick lands inside the re-sign's fade, so the switch has to wait for the deck's
   // lock (a swap holds it through its fade) instead of committing on top of it.
-  const overlapMs = await page.evaluate(
-    async ([v1, v2]) => {
+  // The re-sign's end-of-fade timer is held until the pick has had its chance to commit, so the pick always lands
+  // inside the lock however slow the runner is (#777: a wall-clock guard on the test's own clicks failed at 39 ms).
+  const pick = await page.evaluate(
+    async ([v1, v2, lockMs]) => {
       const w = window as unknown as { __audios: Set<HTMLAudioElement & { __mixdownFade?: GainNode }> };
+      const realSetTimeout = window.setTimeout;
+      let release: (() => void) | null = null;
+      // Only the first timer of the lock's length: the re-sign's swap. The pick's own swap, if it ever got in, runs as usual.
+      window.setTimeout = ((fn: () => void, ms?: number) => {
+        if (ms !== lockMs || release) return realSetTimeout(fn, ms);
+        window.setTimeout = realSetTimeout;
+        release = fn;
+        return 0;
+      }) as typeof window.setTimeout;
       v1.dispatchEvent(new Event("error"));
       // Fading in (its level above 0): the deck has just made the fresh element the audible one.
       const until = performance.now() + 10_000;
       const level = (a: HTMLAudioElement & { __mixdownFade?: GainNode }) => a.__mixdownFade?.gain.value ?? a.volume;
       while (![...w.__audios].some((a) => a !== v1 && a !== v2 && !a.isConnected && !a.paused && level(a) > 0) && performance.now() < until)
-        await new Promise((r) => setTimeout(r, 1));
-      const started = performance.now();
+        await new Promise((r) => realSetTimeout(r, 1));
+      window.setTimeout = realSetTimeout;
+      const held = release !== null;
       document.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!.click();
-      await new Promise((r) => setTimeout(r, 0));
+      await new Promise((r) => realSetTimeout(r, 0));
       const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
       options.find((o) => /^v2\b/.test(o.getAttribute("aria-label") ?? ""))!.click();
-      return performance.now() - started;
+      // Time for a switch that didn't wait for the lock to start v2; one that waits leaves it paused.
+      await new Promise((r) => realSetTimeout(r, 300));
+      const v2Started = !(v2 as HTMLAudioElement).paused;
+      (release as (() => void) | null)?.();
+      return { held, v2Started };
     },
-    [v1El, v2El] as const,
+    [v1El, v2El, SWAP_LOCK_MS] as const,
   );
-  expect(overlapMs).toBeLessThan(35); // picked while the re-sign was still fading in
+  expect(pick.held).toBe(true); // the re-sign's fade was still holding the lock when v2 was picked
+  expect(pick.v2Started).toBe(false); // the switch waited for it
   await expect.poll(() => page.evaluate((e) => document.querySelector("audio") === e, v2El)).toBe(true);
   await page.waitForTimeout(300); // lets the crossfade end; then proves the old v1 did NOT stay held
   await expect(page.locator("audio")).toHaveCount(1);
