@@ -3,7 +3,7 @@
 - Date: 2026-12-19 (Sprint 18, epic #799)
 - Questions: (1) which tool tells RG about production errors, by email, at what cost? (2) how does a deleted or lost
   audio file in the production R2 bucket come back, at what cost?
-- Result: [ADR 0031](../adr/0031-error-monitoring-and-audio-backup.md) (Proposed).
+- Result: [ADR 0031](../adr/0031-error-monitoring-and-audio-backup.md), **Accepted** by RG 2026-12-19 (both recommendations).
 
 ## Recommendations
 

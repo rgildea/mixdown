@@ -1,6 +1,6 @@
 # 0031. Production errors go to Sentry (free plan); audio is copied nightly to a second R2 bucket, deletes kept 30 days
 
-- Status: Proposed
+- Status: Accepted (RG, 2026-12-19)
 - Date: 2026-12-19
 - Spike: #732, [write-up](../spikes/2026-12-19-beta-operations.md)
 
@@ -77,3 +77,4 @@ starts with a deliberate wipe of production (#738). Prices and sources are in th
 | Date | Change | Why |
 |---|---|---|
 | 2026-12-19 | Created (Proposed). | Spike #732 for the private beta (#145). |
+| 2026-12-19 | Accepted by RG (card). Review rounds on PR #805 added: path-token scrubbing, Terms processor list, what the backup recovers, ledger-safe restores. | PR #805 review. |
