@@ -12,8 +12,8 @@ Sprint 9). Hour estimates of the code tell us little, so we don't make them. Rya
 2026-12-03):
 - **Heavy, few:** deciding an ADR, choosing between visual options in a mockup review, and reading a long spike
   skeptically and answering it. These need deep thinking, and comparing visual options takes the longest.
-  `needs-adr`, `needs-design` and `type:spike` mark them before the work; `ryan:adr` and `ryan:design` keep the
-  record after the gate label comes off.
+  `needs-adr`, `needs-design`, `type:spike` and `ryan:adr` (alone on a story whose PR holds a small ADR) mark them
+  before the work; `ryan:adr` and `ryan:design` keep the record after any gate label comes off.
 - **Light, many:** spot-checking the code on each PR, reading the Claude review's findings and the fixes pushed for
   them. Easy, but one or more per story, so the count of PRs and review rounds is the measure, not a label.
 - **Agents:** size a story by what it asks of Ryan, heaviest first. Batch questions into one decision with a
