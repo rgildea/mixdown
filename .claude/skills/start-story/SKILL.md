@@ -25,7 +25,7 @@ If something you need isn't written down, ask the lead once, then propose a one-
 Stop and tell the lead, instead of starting, when any of these fail:
 - It carries the ready label (only the lead adds it).
 - It has a What, Out of scope and a Done when list, and each box can be checked by a test or on production.
-- No open needs-adr or blocked label; its decision records are accepted and its spikes closed.
+- No open needs-adr or blocked label; its decision records are accepted and its spikes closed, except a small record its own PR holds (written as the first commit, see step 4).
 - If it adds a new page or shifts a layout (the project's docs say which counts): a mockup is linked and the lead approved it in writing, and no needs-design label. A design-system component on its own is not a mockup. Other visible changes are built straight away and reviewed on the preview.
 - Inherited choices: if it builds on a technical choice an older decision record made, say that choice in one line at the top of the PR, so the lead can re-check it before review.
 
@@ -39,6 +39,7 @@ Stop and tell the lead, instead of starting, when any of these fail:
 - A choice that would take over ~30 minutes: take the common default and say why in one line.
 - Stay inside the story. Anything else becomes a parked ("later") issue, not code.
 - A change to the data model, security rules, or another area the project reserves for the lead stops for a decision record proposal.
+- A story whose own PR holds a small decision record (the project's docs say when): the record is the first commit, and the lead accepts it before any build commit.
 - If the build has to depart from the approved mockup, stop and ask.
 - When the lead asks to change how a rule behaves, say the new rule back in one sentence and get a yes before building it.
 - Keep the docs true in the same PR when the change alters what they describe.
