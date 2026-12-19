@@ -113,4 +113,4 @@ Grouped by kind, from Week 1 on. From Sprint 16 a repeated mistake becomes a tes
   (#681). Rule, to be placed by the Sprint 16 rule audit (#705): search open issues before proposing a story, and read
   a tool's current docs before building on how it behaves.
 - **Existing tests left behind.** #688 and #619 changed behaviour that older E2E specs asserted, and the PRs went
-  red on CI. `AGENTS.md` already asks for the E2E specs a change touches; spike #766 may make it a check.
+  red on CI. `AGENTS.md` asks only for the specs a story edits; spike #766 decides on a check.
