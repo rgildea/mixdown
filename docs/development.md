@@ -173,7 +173,9 @@ tier (10 GB-month, shared with production); the 30-day rule keeps preview audio 
 3. Vercel → `mixdown` → Settings → Environment Variables: give **Preview** its own `R2_BUCKET=mixdown-preview`,
    `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` (the new token's). Where a variable is shared by Production and
    Preview, untick Preview on it and add a Preview-only one; Production keeps `mixdown-dev` and its token.
-   `R2_ACCOUNT_ID` stays shared. Env changes reach a preview on its next build, so push to an open PR to try it.
+   `R2_ACCOUNT_ID` stays shared. Env changes reach a preview only on its next build, so try it on a preview built
+   after this step, from a PR that changes app code: a docs-only PR's builds are skipped (above) and its preview keeps
+   the old env.
 4. Check the token is refused on production's bucket. In a shell (zsh or bash) with the new token's values in
    `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` (macOS's curl signs the requests):
    ```bash
