@@ -43,7 +43,7 @@ headed: the north star in [README.md](../README.md#now-to-the-private-beta).
     - `unplanned`: joined the sprint after kickoff (a bug, a follow-up, Ryan's ask).
   - **Agent bug fixer (ADR 0019):** `agent:go` (only Ryan adds it, on a triaged `type:bug` with a priority and a
     Sprint milestone) starts the workflow; it sets `agent:working`, then `agent:needs-review` (a draft PR) or
-    `agent:blocked` (a comment says why). Re-add `agent:go` to retry. Before adding it to an issue with text from
+    `agent:blocked` (a comment says why). Re-add `agent:go` to retry after `agent:blocked`; after `agent:needs-review`, close the draft PR and remove that label first. Before adding it to an issue with text from
     anyone else, read that text's raw source (Edit view): hidden markdown is stripped only on a best-effort basis.
 - **Later list:** [`label:later`](../../../issues?q=is%3Aopen+label%3Alater), with no milestone. Every idea becomes
   an issue there, not code; capture one in 10 seconds with
