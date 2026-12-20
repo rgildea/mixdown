@@ -1,0 +1,24 @@
+{
+  "newProject": [
+    "    39 ms  /projects :: Creating…",
+    "   265 ms  /projects :: Creating the tracks…",
+    "   698 ms  /projects :: ",
+    "  1214 ms  /projects/1a6f5292-0cec-41a1-af8c-a4f928bfd295?… :: Uploading the first mix | Preparing the upload…",
+    "  1565 ms  DONE"
+  ],
+  "openProject": [
+    "    72 ms  /projects :: ",
+    "   450 ms  /projects/1a6f5292-0cec-41a1-af8c-a4f928bfd295 :: ",
+    "   465 ms  DONE"
+  ],
+  "addTracks": [
+    "    49 ms  /projects/1a6f5292-0cec-41a1-af8c-a4f928bfd295 :: Adding 2 tracks…",
+    "    88 ms  DONE"
+  ],
+  "deleteProject": [
+    "    38 ms  /projects/1a6f5292-0cec-41a1-af8c-a4f928bfd295 :: Deleting… | Adding 1 track · 1 waiting",
+    "   177 ms  /projects/1a6f5292-0cec-41a1-af8c-a4f928bfd295 :: Deleting…",
+    "   386 ms  /projects/1a6f5292-0cec-41a1-af8c-a4f928bfd295 :: Deleting… | Adding 1 track · 1 uploading",
+    "   597 ms  DONE"
+  ]
+}
