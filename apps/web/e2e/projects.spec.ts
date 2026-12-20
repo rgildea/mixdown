@@ -265,6 +265,12 @@ test("#697 a row says its status, open comments and how long ago it changed; on 
   note(2);
   note(3);
   note(4, true);
+  // Not counted either (#266): a reply, which belongs to note 2's thread.
+  adminSql(
+    `insert into public.comments (track_id, version_id, parent_id, body, author_user_id, author_name)
+     select track_id, version_id, id, 'Reply', author_user_id, 'R.G.' from public.comments
+     where track_id = '${trackId}' and body = 'Note 2'`,
+  );
   const row = page.getByRole("table", { name: "Projects" }).getByRole("row", { name: title });
 
   await page.goto("/projects");

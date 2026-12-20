@@ -2,7 +2,7 @@
 -- parent kept as a placeholder, a reply deleted by its author only, Resolve all for the studio. Run: npm run db:test
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(32);
+select plan(34);
 \ir helpers/app_reserves_storage.psql
 
 -- Personas: Alice (engineer, owns the track), Bob (engineer, another studio), Carol and Erin (clients on Alice's link),
@@ -142,7 +142,13 @@ select pg_temp.post('one', null, 1000);
 select pg_temp.post('two', null, 2000);
 select pg_temp.post('a reply', pg_temp.id_of('two'));
 select pg_temp.post('other version', null, 1000, '7a000000-0000-0000-0000-00000000000c');
+-- A deleted, unresolved parent kept for its reply: Resolve all leaves it alone.
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
+select pg_temp.post('to go', null, 9000);
+select pg_temp.login_as('e5555555-5555-5555-5555-555555555555');
+select pg_temp.post('kept reply', pg_temp.id_of('to go'));
+select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
+select public.delete_comment(pg_temp.id_of('to go'));
 select throws_ok($$ select public.resolve_version_comments('7a000000-0000-0000-0000-00000000000a') $$, '42501', null,
   'a client can''t Resolve all');
 select pg_temp.login_as('b2222222-2222-2222-2222-222222222222');
@@ -155,6 +161,14 @@ select results_eq($$ select body, resolved_at is not null, resolved_by_name from
                      where body in ('one', 'two', 'a reply', 'other version') order by body $$,
   $$ values ('a reply', false, null::text), ('one', true, 'A.G.'), ('other version', false, null), ('two', true, 'A.G.') $$,
   '…under their name, leaving replies and other versions alone');
+select is((select resolved_at from public.comments where at_ms = 9000), null, '…and deleted placeholders alone');
+
+-- ---------- A reply's author deletes it only while they may comment ----------
+reset role;
+update public.share_links set clients_can_comment = false where token = 'tok-alice-xxxxxxxxxxxxxxxxxxxxxxxxxxxx';
+select pg_temp.login_as('e5555555-5555-5555-5555-555555555555');
+select throws_ok($$ select public.delete_comment(pg_temp.id_of('kept reply')) $$, '42501', null,
+  'with comments off, a client can''t delete their own reply');
 
 select * from finish();
 rollback;

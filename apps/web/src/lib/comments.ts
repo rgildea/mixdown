@@ -75,6 +75,7 @@ export async function getCurrentVersionCommentCounts(
     .is("open.deleted_at", null)
     .not("resolved.resolved_at", "is", null)
     .is("resolved.parent_id", null)
+    .is("resolved.deleted_at", null)
     // No user: match nobody (the nil uuid is never an author).
     .eq("mine.author_user_id", userId ?? "00000000-0000-0000-0000-000000000000");
   if (error) throw error;

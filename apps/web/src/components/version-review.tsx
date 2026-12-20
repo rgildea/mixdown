@@ -27,9 +27,9 @@ import {
   canEndAt,
   clampToDuration,
   formatCommentTime,
-  commentViewCounts,
   formatTimecode,
   pinLabel,
+  threadCount,
   postedNotice,
   postedLine,
   postedTimes,
@@ -287,7 +287,7 @@ export function VersionReview({
   );
   const allComments = byVersion[version.id] ?? [];
   // The "N comments ↓" link above the player (#471): the This version count, resolved comments included, threads only (#266).
-  useReportCommentCount(commentViewCounts(byVersion, versions, version.id).version);
+  useReportCommentCount(threadCount(allComments));
   // "Show resolved" (#115): on by default; off hides resolved comments (in This version and All versions, #102) and
   // their pins for this page view.
   const [showResolved, setShowResolved] = useState(true);

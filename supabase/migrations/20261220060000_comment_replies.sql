@@ -74,7 +74,15 @@ language plpgsql security definer set search_path = ''
 as $$
 declare
   c public.comments%rowtype;
+  parent uuid;
 begin
+  -- Parent before reply, in every path: a reply's delete waits for its parent's lock, so its "last reply under a
+  -- deleted parent" check runs after any concurrent delete of the parent or a sibling reply has committed, and two
+  -- deletes can't deadlock.
+  select c0.parent_id into parent from public.comments c0 where c0.id = comment_id;
+  if parent is not null then
+    perform 1 from public.comments p where p.id = parent for update;
+  end if;
   select * into c from public.comments where id = comment_id for update;
   if not found then
     raise exception 'Comment not found or not allowed' using errcode = '42501';

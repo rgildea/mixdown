@@ -366,6 +366,11 @@ export function elsewhereNote<V extends ViewVersion>(
   return `See ${n} on ${earlier ? "earlier" : "other"} versions`;
 }
 
+/** The "N comments" a version shows (#471): its threads, resolved ones included, no replies or deleted placeholders (#266). */
+export function threadCount(comments: readonly CommentRow[]): number {
+  return comments.filter(counted).length;
+}
+
 /** How many threads Resolve all would resolve on a version (#266 Q2): its open top-level comments. */
 export function openThreadCount(comments: readonly CommentRow[]): number {
   return comments.filter(isOpen).length;
