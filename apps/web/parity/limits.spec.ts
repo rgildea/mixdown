@@ -28,7 +28,7 @@ import {
 import { checkStudioName, MAX_STUDIO_NAME } from "../src/lib/profile-rules";
 import { TEXT_MAX } from "../src/lib/project-rules";
 import { NAME_MAX, NOTE_MAX } from "../src/lib/review-rules";
-import { checkUpload, UPLOAD_EXTS } from "../src/lib/upload-rules";
+import { checkUpload, MAX_COPY_BYTES, MAX_UPLOAD_BYTES, UPLOAD_EXTS } from "../src/lib/upload-rules";
 import { checkVersionEmail, VERSION_EMAIL_MAX } from "../src/lib/version-email-rules";
 import { VERSION_NAME_MAX, versionNameError } from "../src/lib/version-rules";
 import { MAX_DURATION_MS, MAX_PEAKS } from "../src/lib/waveform-rules";
@@ -132,6 +132,8 @@ test("versions: duration, waveform and audio stats", () => {
       ...numberRange("public.versions", "sample_rate", SAMPLE_RATE_MIN, SAMPLE_RATE_MAX, "file-info-rules SAMPLE_RATE_*"),
       ...numberRange("public.versions", "channels", 1, CHANNELS_MAX, "file-info-rules CHANNELS_MAX"),
       ...numberRange("public.versions", "bit_rate_kbps", BIT_RATE_MIN, BIT_RATE_MAX, "file-info-rules BIT_RATE_*"),
+      ...numberRange("public.versions", "size_bytes", 1, MAX_UPLOAD_BYTES, "upload-rules MAX_UPLOAD_BYTES"),
+      ...numberRange("public.versions", "playback_size_bytes", 1, MAX_COPY_BYTES, "upload-rules MAX_COPY_BYTES"),
     ]),
   ).toEqual([]);
 });
