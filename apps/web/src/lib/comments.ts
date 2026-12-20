@@ -51,7 +51,8 @@ export async function getCommenter(user: User | null): Promise<Commenter> {
 /**
  * Comments on each track's current version (#292), counted by the database so no row limit (PostgREST max_rows) can
  * cut them short: the open ones (unresolved, by anyone: the studio's fix list), the resolved ones (how far the fix list
- * has come, #773) and `userId`'s own, which a Request changes can point to. By track id; a track with none is left out. RLS decides what is counted, as for the track.
+ * has come, #773), both counting threads only (#266), and `userId`'s own, replies included, which a Request changes
+ * can point to. By track id; a track with none is left out. RLS decides what is counted, as for the track.
  */
 export async function getCurrentVersionCommentCounts(
   currentVersionIds: string[],
@@ -68,8 +69,12 @@ export async function getCurrentVersionCommentCounts(
       "track_id, open:comments!comments_track_id_version_id_fkey (count), resolved:comments!comments_track_id_version_id_fkey (count), mine:comments!comments_track_id_version_id_fkey (count)",
     )
     .in("id", currentVersionIds)
+    // Threads (#266): top-level comments, not replies; open ones not deleted placeholders either.
     .is("open.resolved_at", null)
+    .is("open.parent_id", null)
+    .is("open.deleted_at", null)
     .not("resolved.resolved_at", "is", null)
+    .is("resolved.parent_id", null)
     // No user: match nobody (the nil uuid is never an author).
     .eq("mine.author_user_id", userId ?? "00000000-0000-0000-0000-000000000000");
   if (error) throw error;

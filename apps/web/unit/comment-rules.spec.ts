@@ -21,7 +21,11 @@ import {
   elsewhereNote,
   formatTimecode,
   openComments,
+  isNewReply,
   isUuid,
+  openThreadCount,
+  pinLabel,
+  repliesByParent,
   MAX_BODY,
   MAX_NAME,
   type CommentRow,
@@ -30,7 +34,7 @@ import { MAX_DURATION_MS } from "../src/lib/waveform-rules";
 
 const TRACK = "0b9a4c1e-2f3d-4e5a-8b6c-7d8e9f0a1b2c";
 const VERSION = "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
-const ok = { trackId: TRACK, versionId: VERSION, atMs: 83_000, endMs: null, body: "Vocal is buried here", authorName: "R.G." };
+const ok = { trackId: TRACK, versionId: VERSION, atMs: 83_000, endMs: null, parentId: null, body: "Vocal is buried here", authorName: "R.G." };
 
 test("a valid comment comes back trimmed", () => {
   expect(checkComment({ ...ok, body: "  Vocal is buried here \n", authorName: " R.G. " })).toEqual(ok);
@@ -165,6 +169,8 @@ test("formatTimecode floors, so a comment shows the second it was made in", () =
 
 const row = (id: string, at_ms: number | null, created_at: string): CommentRow => ({
   id,
+  parent_id: null,
+  deleted_at: null,
   at_ms,
   end_ms: null,
   body: "",
@@ -226,8 +232,8 @@ test("isUuid", () => {
 
 const ME = "11111111-1111-4111-8111-111111111111";
 const OTHER = "22222222-2222-4222-8222-222222222222";
-const open = { author_user_id: ME, resolved_at: null };
-const resolved = { author_user_id: ME, resolved_at: "2026-11-23T10:00:00Z" };
+const open = { author_user_id: ME, resolved_at: null, parent_id: null, deleted_at: null };
+const resolved = { author_user_id: ME, resolved_at: "2026-11-23T10:00:00Z", parent_id: null, deleted_at: null };
 
 const CURRENT = true;
 const NOT_CURRENT = false;
@@ -235,23 +241,23 @@ const client = { id: ME, moderator: false };
 const studio = { id: ME, moderator: true };
 
 test("commentActions: on the current version a client's own open comment offers Edit and Delete, not Resolve (#249)", () => {
-  expect(commentActions(open, client, CURRENT)).toEqual({ edit: true, resolve: false, delete: true });
+  expect(commentActions(open, client, CURRENT)).toEqual({ reply: true, edit: true, resolve: false, delete: true });
 });
 
 test("commentActions: on a version other than the current one a client may resolve their own comment", () => {
-  expect(commentActions(open, client, NOT_CURRENT)).toEqual({ edit: true, resolve: true, delete: true });
+  expect(commentActions(open, client, NOT_CURRENT)).toEqual({ reply: true, edit: true, resolve: true, delete: true });
 });
 
 test("commentActions: a client's own resolved comment can be reopened on any version", () => {
-  expect(commentActions(resolved, client, CURRENT)).toEqual({ edit: false, resolve: true, delete: true });
-  expect(commentActions(resolved, client, NOT_CURRENT)).toEqual({ edit: false, resolve: true, delete: true });
+  expect(commentActions(resolved, client, CURRENT)).toEqual({ reply: true, edit: false, resolve: true, delete: true });
+  expect(commentActions(resolved, client, NOT_CURRENT)).toEqual({ reply: true, edit: false, resolve: true, delete: true });
 });
 
 test("commentActions: a client gets nothing on someone else's comment, on any version, open or resolved", () => {
   for (const onCurrent of [CURRENT, NOT_CURRENT]) {
     for (const c of [open, resolved]) {
-      expect(commentActions({ ...c, author_user_id: OTHER }, client, onCurrent)).toEqual({ edit: false, resolve: false, delete: false });
-      expect(commentActions({ ...c, author_user_id: null }, client, onCurrent)).toEqual({ edit: false, resolve: false, delete: false });
+      expect(commentActions({ ...c, author_user_id: OTHER }, client, onCurrent)).toEqual({ reply: true, edit: false, resolve: false, delete: false });
+      expect(commentActions({ ...c, author_user_id: null }, client, onCurrent)).toEqual({ reply: true, edit: false, resolve: false, delete: false });
     }
   }
 });
@@ -259,7 +265,7 @@ test("commentActions: a client gets nothing on someone else's comment, on any ve
 test("commentActions: with comments off a client's own comments are read only, open or resolved, on any version (#230)", () => {
   for (const onCurrent of [CURRENT, NOT_CURRENT]) {
     for (const c of [open, resolved]) {
-      expect(commentActions(c, { ...client, closed: true }, onCurrent)).toEqual({ edit: false, resolve: false, delete: false });
+      expect(commentActions(c, { ...client, closed: true }, onCurrent)).toEqual({ reply: false, edit: false, resolve: false, delete: false });
     }
   }
 });
@@ -274,17 +280,18 @@ test("commentActions: comments off changes nothing for the studio (#230)", () =>
 
 test("commentActions: the studio resolves and deletes any comment on any version, its own included (#249)", () => {
   for (const onCurrent of [CURRENT, NOT_CURRENT]) {
-    expect(commentActions(open, studio, onCurrent)).toEqual({ edit: true, resolve: true, delete: true });
-    expect(commentActions({ ...open, author_user_id: OTHER }, studio, onCurrent)).toEqual({ edit: false, resolve: true, delete: true });
-    expect(commentActions({ ...open, author_user_id: null }, studio, onCurrent)).toEqual({ edit: false, resolve: true, delete: true });
-    expect(commentActions(resolved, studio, onCurrent)).toEqual({ edit: false, resolve: true, delete: true });
-    expect(commentActions({ ...resolved, author_user_id: OTHER }, studio, onCurrent)).toEqual({ edit: false, resolve: true, delete: true });
+    expect(commentActions(open, studio, onCurrent)).toEqual({ reply: true, edit: true, resolve: true, delete: true });
+    expect(commentActions({ ...open, author_user_id: OTHER }, studio, onCurrent)).toEqual({ reply: true, edit: false, resolve: true, delete: true });
+    expect(commentActions({ ...open, author_user_id: null }, studio, onCurrent)).toEqual({ reply: true, edit: false, resolve: true, delete: true });
+    expect(commentActions(resolved, studio, onCurrent)).toEqual({ reply: true, edit: false, resolve: true, delete: true });
+    expect(commentActions({ ...resolved, author_user_id: OTHER }, studio, onCurrent)).toEqual({ reply: true, edit: false, resolve: true, delete: true });
   }
 });
 
 test("commentActions: no session (null id) never matches an orphaned comment's null author", () => {
   for (const onCurrent of [CURRENT, NOT_CURRENT]) {
     expect(commentActions({ ...open, author_user_id: null }, { id: null, moderator: false }, onCurrent)).toEqual({
+      reply: true,
       edit: false,
       resolve: false,
       delete: false,
@@ -295,6 +302,8 @@ test("commentActions: no session (null id) never matches an orphaned comment's n
 // #102: This version / All versions / Open.
 const vrow = (id: string, at_ms: number | null, resolved = false): CommentRow => ({
   id,
+  parent_id: null,
+  deleted_at: null,
   at_ms,
   end_ms: null,
   body: id,
@@ -412,4 +421,68 @@ test("postedLine says where a posted comment went, under the box (#624)", () => 
   expect(postedLine(2_000, null)).toBe("Posted at 0:02.");
   expect(postedLine(42_000, 58_000)).toBe("Posted at 0:42–0:58.");
   expect(postedLine(null, null)).toBe("Posted on the whole mix.");
+});
+
+// #266: replies (ADR 0013 "Replies").
+const PARENT = "33333333-3333-4333-8333-333333333333";
+
+test("checkComment: a reply names its parent and carries no time", () => {
+  expect(checkComment({ ...ok, atMs: null, parentId: PARENT })).toEqual({ ...ok, atMs: null, parentId: PARENT });
+  for (const bad of [{ atMs: 1000 }, { atMs: 1000, endMs: 3000 }, { atMs: null, parentId: "nope" }, { atMs: null, parentId: 7 }]) {
+    expect(checkComment({ ...ok, parentId: PARENT, ...bad }), JSON.stringify(bad)).toEqual({ error: "Invalid reply." });
+  }
+});
+
+test("commentActions: a reply is edited and deleted by its author only, and has no Reply or Resolve (Q1)", () => {
+  const reply = { ...open, parent_id: PARENT };
+  for (const onCurrent of [CURRENT, NOT_CURRENT]) {
+    expect(commentActions(reply, client, onCurrent)).toEqual({ reply: false, edit: true, resolve: false, delete: true });
+    expect(commentActions(reply, studio, onCurrent)).toEqual({ reply: false, edit: true, resolve: false, delete: true });
+    expect(commentActions({ ...reply, author_user_id: OTHER }, studio, onCurrent)).toEqual({
+      reply: false,
+      edit: false,
+      resolve: false,
+      delete: false,
+    });
+    expect(commentActions({ ...reply, author_user_id: OTHER }, client, onCurrent)).toEqual({
+      reply: false,
+      edit: false,
+      resolve: false,
+      delete: false,
+    });
+  }
+});
+
+test("commentActions: a deleted comment kept for its replies takes nothing, for anyone", () => {
+  const gone = { ...open, author_user_id: null, deleted_at: "2026-12-20T10:00:00Z" };
+  const none = { reply: false, edit: false, resolve: false, delete: false };
+  expect(commentActions(gone, studio, CURRENT)).toEqual(none);
+  expect(commentActions(gone, client, NOT_CURRENT)).toEqual(none);
+});
+
+test("commentActions: once the studio has replied, the author may resolve on the current version too (author confirms)", () => {
+  expect(commentActions(open, client, CURRENT, true)).toEqual({ reply: true, edit: true, resolve: true, delete: true });
+  expect(commentActions({ ...open, author_user_id: OTHER }, client, CURRENT, true).resolve).toBe(false);
+});
+
+test("repliesByParent and isNewReply: oldest first; New only for replies after the thread was resolved", () => {
+  const reply = (id: string, created_at: string): CommentRow => ({ ...row(id, null, created_at), parent_id: PARENT });
+  const by = repliesByParent([row(PARENT, 1000, "2026-12-01T10:00:00Z"), reply("b", "2026-12-01T12:00:00Z"), reply("a", "2026-12-01T11:00:00Z")]);
+  expect(by.get(PARENT)?.map((r) => r.id)).toEqual(["a", "b"]);
+  expect([...by.keys()]).toEqual([PARENT]);
+  const parent = { resolved_at: "2026-12-01T11:30:00Z" };
+  expect(isNewReply({ created_at: "2026-12-01T11:00:00Z" }, parent)).toBe(false);
+  expect(isNewReply({ created_at: "2026-12-01T12:00:00Z" }, parent)).toBe(true);
+  expect(isNewReply({ created_at: "2026-12-01T12:00:00Z" }, { resolved_at: null })).toBe(false);
+});
+
+test("views count threads: replies and deleted placeholders never count; Resolve all counts open threads", () => {
+  const reply: CommentRow = { ...vrow("r1", null), parent_id: "c1" };
+  const gone: CommentRow = { ...vrow("gone", 5000), body: null, deleted_at: "2026-12-01T12:00:00Z" };
+  const by = { v1: [vrow("c1", 1000), vrow("c2", 2000, true), reply, gone] };
+  expect(commentViewCounts(by, [v1], "v1")).toEqual({ version: 2, all: 2, open: 1 });
+  expect(openThreadCount(by.v1)).toBe(1);
+  expect(commentGroups(by, [v1], true)[0].comments.map((c) => c.id)).toEqual(["c1", "c2", "gone"]);
+  expect(openComments(by, [v1]).map((r) => r.comment.id)).toEqual(["c1"]);
+  expect(pinLabel(gone)).toBe("Comment deleted");
 });

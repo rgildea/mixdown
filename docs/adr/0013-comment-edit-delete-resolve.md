@@ -211,12 +211,13 @@ top-level comment with replies keeps an empty placeholder row (point 5) so its r
      resolved comment is not a verdict: approving and requesting changes stay with the review (#292).
 5. **Deleting a parent with replies keeps the thread.** `delete_comment` on a top-level comment that has replies
    doesn't delete the row: it sets `deleted_at = now()`, clears `body` (the words are gone from the API, not only
-   from the page) and drops the comment's pending emails. The list shows "Comment deleted" at its time, with its
+   from the page) and `author_user_id` (so it no longer counts as its author's comment anywhere, a Request changes
+   included, and nobody can edit it), and drops the comment's pending emails. The list shows "Comment deleted" at its time, with its
    replies, and it takes no new replies (point 2). A top-level comment without replies, and every reply, is still a
    hard delete. When the last reply under a deleted parent is deleted, the parent row goes in the same call, so no
    empty placeholder is left behind. Columns: `deleted_at timestamptz`, written only by `delete_comment`; `body`
    loses `not null`, and a check keeps `body is null` exactly when `deleted_at` is set, and `deleted_at` only on a
-   top-level comment. `edit_comment` refuses a deleted comment (42501). Who may delete is unchanged for top-level
+   top-level comment. `edit_comment` refuses a deleted comment (42501), since it has no author. Who may delete is unchanged for top-level
    comments: the author (while they may comment) or a studio member.
 6. **A reply is edited or deleted by its author only** (Q1, RG 2026-12-16), while they may comment on the track. A
    studio member can't delete a client's reply; they still delete top-level comments, and revoking the link removes
@@ -312,3 +313,4 @@ threads open; a long thread can collapse later if one appears).
 | 2026-12-09 | Order stated: clamp a drag's ends to the duration first, then apply the 1 s minimum. | Claude review on PR #613 (low; Ryan: fix). |
 | 2026-12-20 | Replies section added (Proposed): `parent_id` one level deep, no time on a reply, only the top-level comment resolves, a parent with replies kept as "Comment deleted", author confirms, counts and emails per thread. Q1 (who deletes a reply) and Q2 (Resolve all here or later) open for Ryan. | #266 (Sprint 18, epic #799), from RG's rules on #266 and the #537 design. |
 | 2026-12-20 | Replies Accepted: Q1 A (a reply is deleted by its author only), Q2 A (Resolve all ships in #266). | Ryan, decision card in the project thread; PR #826. |
+| 2026-12-20 | Building: a deleted parent also loses `author_user_id`, so it never counts as its author's comment (a Request changes needs one, #637) and `edit_comment` refuses it with no change of its own. | #266, PR #826. |
