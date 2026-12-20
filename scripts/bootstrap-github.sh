@@ -24,7 +24,7 @@ label "needs-design" d4c5f9 "A new page or a layout shift: needs a mockup Ryan a
 label "blocked"      b60205 "Waiting on something external"
 label "watching"     c5def5 "Kept open only to catch evidence (e.g. a flaky test); the next-story command skips it"
 label "epic"         0052cc "Sprint-level goal; split into issues at sprint kickoff"
-label "ready"        0e8a16 "Passed the Definition of Ready at kickoff (Ryan adds it)"
+label "ready"        0e8a16 "Passed the Definition of Ready at kickoff (added only on Ryan's yes)"
 label "p1"           b60205 "Priority: next up; the next milestone or first real client depends on it"
 label "p2"           d93f0b "Priority: soon, within ~2-3 weeks"
 label "p3"           fbca04 "Priority: someday; fine to stay parked"
