@@ -55,6 +55,7 @@ const queue = all<Issue>(`issues/${epic.number}/sub_issues`);
 const TYPES = ["type:feature", "type:bug", "type:chore", "type:docs", "type:spike"];
 const SHAPES = ["type:spike", "ryan:adr", "ryan:design", "ryan:checks", "radius:migration", "radius:wide", "unplanned"];
 const HEAVY = ["type:spike", "ryan:adr", "ryan:design"];
+const GATES = ["needs-design", "needs-adr", "blocked"];
 
 /** A `## <name>` section of the issue template, without its template comments; "" when missing or empty. */
 function section(i: Issue, name: string): string {
@@ -67,7 +68,7 @@ function flags(i: Issue): string[] {
   if (!TYPES.some((t) => has(i, t))) f.push("no type");
   if (!["p1", "p2", "p3"].some((p) => has(i, p))) f.push("no priority");
   if (!SHAPES.some((s) => has(i, s))) f.push("no shape label");
-  for (const gate of ["needs-design", "needs-adr", "blocked"])
+  for (const gate of GATES)
     if (has(i, gate)) f.push(has(i, "ready") ? `ready but ${gate}` : gate);
   if (!has(i, "type:bug") && !has(i, "type:spike")) {
     for (const name of ["What", "Out of scope", "Done when"]) if (!section(i, name)) f.push(`no ${name}`);
@@ -79,7 +80,7 @@ function flags(i: Issue): string[] {
 }
 
 const open = queue.filter((i) => i.state === "open");
-const next = open.find((i) => has(i, "ready") && !has(i, "watching"));
+const next = open.find((i) => has(i, "ready") && !has(i, "watching") && !GATES.some((g) => has(i, g)));
 const heavy = open.filter((i) => HEAVY.some((h) => has(i, h)));
 const ordered = new Set(queue.map((i) => i.number));
 const outside = inMilestone.filter((i) => i !== epic && i.state === "open" && !ordered.has(i.number));
