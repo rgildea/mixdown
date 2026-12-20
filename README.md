@@ -85,7 +85,8 @@ npm run dev               # http://localhost:3000
 Sign in as `dev@example.test`, then click the link in Mailpit at http://127.0.0.1:55324.
 
 Hosted: one Supabase project and R2 bucket (`mixdown-dev`) serve production. Each PR's Vercel preview gets its own
-Supabase preview branch, so its migrations are tested before merge ([#11](../../issues/11)). See [ADR 0018](docs/adr/0018-preview-databases-supabase-branching.md),
+Supabase preview branch, so its migrations are tested before merge ([#11](../../issues/11)), and stores audio in a
+separate R2 bucket, `mixdown-preview` ([#209](../../issues/209)). See [ADR 0018](docs/adr/0018-preview-databases-supabase-branching.md),
 [ADR 0009](docs/adr/0009-local-first-development.md) and [ADR 0006](docs/adr/0006-schema-as-migrations.md).
 
 ## Repo layout

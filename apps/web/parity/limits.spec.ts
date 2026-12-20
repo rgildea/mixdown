@@ -4,16 +4,13 @@
 // Here every bound is probed at its ends against the local stack's real constraints, with the values imported from the
 // rules modules: change one side and this fails until the other agrees. Needs the stack (`npm run db:start`).
 //
-// Not covered: what counts as whitespace, except for version and studio names. The other trimmed columns (comments,
-// project and track titles, the profile name, the link's client message, the review tables) get length probes only,
-// and their CHECKs don't trim what JavaScript's trim() does: plain btrim() strips only U+0020, the client message
-// strips space, tab, CR and LF, and the review tables use private.trim_ws (`\s`, locale-dependent). A whitespace
-// probe on them would fail today. One rule for all of them, then probes here: #797.
+// Whitespace: every trimmed column is probed with each character JavaScript's trim() strips and the space-like ones it
+// keeps, alone and at either end, so the database's one "trimmed" rule (#785) and trim() can't drift apart.
 import { expect, test } from "@playwright/test";
-import { MAX_BODY, MAX_NAME, MIN_RANGE_MS } from "../src/lib/comment-rules";
+import { checkBody, checkComment, MAX_BODY, MAX_NAME, MIN_RANGE_MS } from "../src/lib/comment-rules";
 import { checkDeliveryFile, MAX_DELIVERY_FILE_BYTES } from "../src/lib/delivery-file-rules";
 import { BIT_RATE_MAX, BIT_RATE_MIN, CHANNELS_MAX, SAMPLE_RATE_MAX, SAMPLE_RATE_MIN } from "../src/lib/file-info-rules";
-import { CLIENT_MESSAGE_MAX } from "../src/lib/link-rules";
+import { CLIENT_MESSAGE_MAX, checkClientMessage } from "../src/lib/link-rules";
 import {
   DR_MAX,
   DR_MIN,
@@ -25,9 +22,9 @@ import {
   TRUE_PEAK_MAX,
   TRUE_PEAK_MIN,
 } from "../src/lib/loudness-rules";
-import { checkStudioName, MAX_STUDIO_NAME } from "../src/lib/profile-rules";
-import { TEXT_MAX } from "../src/lib/project-rules";
-import { NAME_MAX, NOTE_MAX } from "../src/lib/review-rules";
+import { checkDisplayName, checkStudioName, MAX_STUDIO_NAME } from "../src/lib/profile-rules";
+import { parseTitle, TEXT_MAX } from "../src/lib/project-rules";
+import { NAME_MAX, NOTE_MAX, parseReview } from "../src/lib/review-rules";
 import { checkUpload, UPLOAD_EXTS } from "../src/lib/upload-rules";
 import { checkVersionEmail, VERSION_EMAIL_MAX } from "../src/lib/version-email-rules";
 import { VERSION_NAME_MAX, versionNameError } from "../src/lib/version-rules";
@@ -38,7 +35,7 @@ import { asciiJson, mismatches, numberRange, textLength, type Probe } from "./pr
 const agree = (table: string, column: string, values: readonly string[], rule: string, ok: (v: string) => boolean): Probe[] =>
   values.map((v) => ({ table, row: { [column]: v }, passes: ok(v), why: `${column} ${asciiJson(v)} (${rule})` }));
 
-/** Every UTF-16 code unit JavaScript's trim() removes: the set the name CHECKs list by hand. */
+/** Every UTF-16 code unit JavaScript's trim() removes: the set every trimmed CHECK lists by hand (#785). */
 const TRIMMED = Array.from({ length: 0x10000 }, (_, c) => String.fromCharCode(c)).filter((ch) => ch.trim() === "");
 /** Space-like characters trim() keeps (next line, the Mongolian vowel separator, zero-width space and joiners, word joiner). */
 const KEPT = ["\u0085", "\u180e", "\u200b", "\u200c", "\u200d", "\u2060"];
@@ -79,19 +76,51 @@ test("names and titles: profiles, studios, projects, tracks, versions", () => {
   ).toEqual([]);
 });
 
-test("version and studio names trim exactly what JavaScript's trim() does", () => {
-  // Only these two CHECKs list trim()'s set; the other trimmed columns don't yet (#797, see the top of the file).
-  const samples = [...edges(TRIMMED), ...edges(KEPT)];
-  // What the app would save unchanged: the database stores names already trimmed and refuses any other.
+test("every trimmed column trims exactly what JavaScript's trim() does", () => {
+  const samples = [...TRIMMED, ...KEPT, ...edges(TRIMMED), ...edges(KEPT)];
+  // Columns stored as typed whose CHECK counts the trimmed text: the app's check accepts the value.
+  const body = (v: string) => "body" in checkBody(v);
+  const commentName = (v: string) => {
+    const id = "00000000-0000-4000-8000-000000000000";
+    return !("error" in checkComment({ trackId: id, versionId: id, atMs: null, endMs: null, body: "x", authorName: v }));
+  };
+  const title = (v: string) => parseTitle(v).ok;
+  const message = (v: string) => {
+    const r = checkClientMessage(v);
+    return r.ok && r.value !== null;
+  };
+  // Columns stored already trimmed: what the app would save unchanged, since the database refuses any other.
   const versionOk = (v: string) => versionNameError(v) === null && v.trim() === v;
   const studioOk = (v: string) => {
     const r = checkStudioName(v);
     return "name" in r && r.name === v;
   };
+  const profileOk = (v: string) => {
+    const r = checkDisplayName(v);
+    return "name" in r && r.name === v;
+  };
+  const reviewNameOk = (v: string) => {
+    const r = parseReview({ verdicts: [], note: "n", name: v });
+    return r.ok && r.value.name === v;
+  };
+  const reviewNoteOk = (v: string) => {
+    const r = parseReview({ verdicts: [], note: v, name: "n" });
+    return r.ok && r.value.note === v;
+  };
   expect(
     mismatches([
+      ...agree("public.comments", "body", samples, "comment-rules checkBody", body),
+      ...agree("public.comments", "author_name", samples, "comment-rules checkComment", commentName),
+      ...agree("public.comments", "resolved_by_name", samples, "comment-rules checkComment (the name it copies)", commentName),
+      ...agree("public.projects", "title", samples, "project-rules parseTitle", title),
+      ...agree("public.tracks", "title", samples, "project-rules parseTitle", title),
+      ...agree("public.share_links", "client_message", samples, "link-rules checkClientMessage", message),
       ...agree("public.versions", "name", samples, "version-rules versionNameError, trim()", versionOk),
       ...agree("public.workspaces", "name", samples, "profile-rules checkStudioName, trim()", studioOk),
+      ...agree("public.profiles", "display_name", samples, "profile-rules checkDisplayName, trim()", profileOk),
+      ...agree("public.review_submissions", "display_name", samples, "review-rules parseReview, trim()", reviewNameOk),
+      ...agree("public.review_actions", "display_name", samples, "review-rules parseReview, trim()", reviewNameOk),
+      ...agree("public.review_submissions", "note", samples, "review-rules parseReview, trim()", reviewNoteOk),
     ]),
   ).toEqual([]);
 });
