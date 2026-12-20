@@ -5,7 +5,7 @@
 - Decided by: Ryan, 2026-11-23 (in the project chat; drafted by AI for #119)
 - Amended 2026-12-09: range comments (#607, for #139), in "Range comments" below. Decided by Ryan 2026-12-09
   (Q1 A, Q2 A, Q3 A; drafted by AI).
-- Amended 2026-12-20: replies (#266), in "Replies" below. Proposed: Q1 and Q2 open for Ryan (drafted by AI).
+- Amended 2026-12-20: replies (#266), in "Replies" below. Decided by Ryan 2026-12-20 (Q1 A, Q2 A; drafted by AI).
 
 ## Context
 Comments (ADR 0005, #46) are insert-only today: `authenticated` holds an `insert` grant on five columns and no
@@ -162,7 +162,7 @@ at the duration are accepted; a version with no duration accepts any range under
 Looping the range (#548), carrying ranges to the next version, DAW marker export, overlapping-range layout beyond
 simple stacking.
 
-## Replies (#266): Proposed 2026-12-20
+## Replies (#266): Accepted 2026-12-20
 Anyone who can comment on a track can reply to a top-level comment, so a question and its answer stay together
 ("Is the vocal too loud at 1:23?" then "Pulled it down 1 dB in v3"). Today a studio answer posts as a new comment at
 the playhead (0:00 in the #627 walk), not under the comment it answers.
@@ -176,7 +176,7 @@ looks for it. Six of the eight closest tools have replies, the widest gap in our
 (`docs/research/2026-12-feature-gap-comparison.md`); RG pulled it into Sprint 18 so it lands before the first invites.
 
 **What it costs (every recurring cost):** two nullable columns (`parent_id`, `deleted_at`), two checks, one small
-trigger, one new function (Resolve all, if Q2 is A) and changes to `delete_comment`, `resolve_comment`,
+trigger, one new function (Resolve all) and changes to `delete_comment`, `resolve_comment`,
 `reopen_comment`, `email_claim_batch` and `email_review_payload`. No new table, route, service, key or storage.
 **$0 more** on every service.
 
@@ -218,7 +218,9 @@ top-level comment with replies keeps an empty placeholder row (point 5) so its r
    loses `not null`, and a check keeps `body is null` exactly when `deleted_at` is set, and `deleted_at` only on a
    top-level comment. `edit_comment` refuses a deleted comment (42501). Who may delete is unchanged for top-level
    comments: the author (while they may comment) or a studio member.
-6. **Who may edit or delete a reply (Q1).** Edit: its author only, as for every comment. Delete: see Q1.
+6. **A reply is edited or deleted by its author only** (Q1, RG 2026-12-16), while they may comment on the track. A
+   studio member can't delete a client's reply; they still delete top-level comments, and revoking the link removes
+   a client who misbehaves. `delete_comment` checks `parent_id`: a reply takes the author branch only.
 7. **Each reply shows its writer's side** (Studio or Client) beside the name, from `author_is_studio`, which
    `comments_stamp_author` already sets on every row. No new column.
 8. **Counts and emails count threads, not replies.** "Open comments" (the player, the Projects list, the review
@@ -232,7 +234,7 @@ top-level comment with replies keeps an empty placeholder row (point 5) so its r
 10. **Comments across versions (#102):** a thread belongs to its parent's version; All versions shows it under the
     parent with its version tag. Nothing is carried to a newer version. Comments off for a link (#230): a reply is a
     comment, so `can_comment_on_track` covers it in the insert policy and the functions, unchanged.
-11. **Resolve all (Q2):** if it rides here, `resolve_version_comments(version_id)`: a studio member only, in one
+11. **Resolve all (Q2):** `resolve_version_comments(version_id)`: a studio member only, in one
     transaction, resolves every open, not deleted top-level comment on that version (as `resolve_comment` would,
     keeping each first resolver) and returns how many. Definer, same rules as the four functions above; anyone else
     gets 42501. The app shows it for the studio above a version's open comments.
@@ -242,7 +244,7 @@ top-level comment with replies keeps an empty placeholder row (point 5) so its r
     mirrors them as pure functions (thread grouping, which reply is New, when the author sees Resolve, open counts),
     unit-tested.
 
-### Questions for Ryan
+### Questions Ryan decided (2026-12-20: A for both)
 - **Q1. Who may delete a reply.** A: **its author only (recommended)**, as you wrote on #266 (2026-12-16); the
   approved frames showed a studio Delete on a client's reply, which the build would drop. The studio still deletes
   top-level comments, and revoking the link removes a client who misbehaves. B: the author or a studio member, like
@@ -257,8 +259,8 @@ accepted; a reply to a reply, a reply to a deleted parent, a reply on another ve
 `at_ms` or `end_ms` are refused; a caller with no access gets 42501, not 23514; `resolve_comment` and
 `reopen_comment` refuse a reply; deleting a parent with replies keeps the row with `body` null, `deleted_at` set and
 its pending emails gone; deleting a parent without replies, and any reply, removes the row; deleting the last reply of
-a deleted parent removes the parent too; `edit_comment` refuses a deleted comment; reply delete rights per Q1;
-`resolve_version_comments` (if Q2 is A) for a member, refused for a client and a stranger, skipping replies and deleted
+a deleted parent removes the parent too; `edit_comment` refuses a deleted comment; a studio member can't delete a client's reply (Q1);
+`resolve_version_comments` for a member, refused for a client and a stranger, skipping replies and deleted
 parents. `comments_reply_to_top_level` joins the trigger lists (`database_rules.test.sql`, `docs/database.md`).
 
 ### Out of scope
@@ -309,3 +311,4 @@ threads open; a long thread can collapse later if one appears).
 | 2026-12-09 | The browser clamps point times to the stored `duration_ms` too, not only drags (a point taken at the very end of an AAC preview could otherwise be refused); the 23514 message fits a point or a range. | Claude review on PR #613 (medium). |
 | 2026-12-09 | Order stated: clamp a drag's ends to the duration first, then apply the 1 s minimum. | Claude review on PR #613 (low; Ryan: fix). |
 | 2026-12-20 | Replies section added (Proposed): `parent_id` one level deep, no time on a reply, only the top-level comment resolves, a parent with replies kept as "Comment deleted", author confirms, counts and emails per thread. Q1 (who deletes a reply) and Q2 (Resolve all here or later) open for Ryan. | #266 (Sprint 18, epic #799), from RG's rules on #266 and the #537 design. |
+| 2026-12-20 | Replies Accepted: Q1 A (a reply is deleted by its author only), Q2 A (Resolve all ships in #266). | Ryan, decision card in the project thread; PR #826. |
