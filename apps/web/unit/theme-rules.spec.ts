@@ -2,7 +2,7 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { parseTheme, THEME_COOKIE, THEME_COOKIE_MAX_AGE, themeCookie } from "../src/lib/theme-rules";
+import { parseTheme, THEME_COOKIE, THEME_COOKIE_MAX_AGE, themeCookie, themeFromCookies } from "../src/lib/theme-rules";
 
 test("parseTheme: the three choices, and Dark for anything else", () => {
   expect(parseTheme("dark")).toBe("dark");
@@ -14,6 +14,15 @@ test("parseTheme: the three choices, and Dark for anything else", () => {
   expect(parseTheme("Light")).toBe("dark"); // exact values only
   expect(parseTheme("toString")).toBe("dark");
   expect(parseTheme("light; Path=/")).toBe("dark");
+});
+
+test("themeFromCookies: the stored choice among other cookies, and Dark when it's missing or unknown", () => {
+  expect(themeFromCookies(`${THEME_COOKIE}=light`)).toBe("light");
+  expect(themeFromCookies(`a=1; ${THEME_COOKIE}=system; b=2`)).toBe("system");
+  expect(themeFromCookies(`x${THEME_COOKIE}=light`)).toBe("dark"); // another cookie whose name ends the same
+  expect(themeFromCookies(`${THEME_COOKIE}=Light`)).toBe("dark");
+  expect(themeFromCookies("")).toBe("dark");
+  expect(themeFromCookies("a=1")).toBe("dark");
 });
 
 test("themeCookie: the whole site for a year, Lax, and Secure on https", () => {
