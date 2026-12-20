@@ -1,6 +1,6 @@
 # 0032. Engineers accept the beta Terms at first sign-in: one row per version accepted, written only by a definer function
 
-- Status: Proposed
+- Status: Accepted (RG, 2026-12-20)
 - Date: 2026-12-20
 - Story: #734 (design: mockup B from #537)
 
@@ -65,3 +65,4 @@ studio name above the Terms' short version, and one **Agree and continue**; a ve
 | Date | Change | Why |
 |---|---|---|
 | 2026-12-20 | Created. | #734 (first sign-in Terms step, mockup B of #537). |
+| 2026-12-20 | Accepted by the tech lead. | Decision card on PR #827. |
