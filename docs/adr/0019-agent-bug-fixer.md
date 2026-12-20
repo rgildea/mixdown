@@ -80,7 +80,8 @@ defence against an injected instruction in a stranger's issue text (see Conseque
    `s<N>/<issue>-<slug>` from the commit the fix job tested (not a newer `main`), commits as `github-actions[bot]`, pushes, and opens a **draft** PR in the
    template's shape (`Closes #N`, what changed, root cause, how verified, not verified). Label `agent:working` →
    `agent:needs-review`. **Vercel doesn't build it:** `scripts/vercel-ignore-build.sh` (a protected path) skips any
-   branch whose HEAD commit is the bot's, because previews hold production's R2 read-write token (ADR 0018, #209).
+   branch whose HEAD commit is the bot's, because previews hold the Preview env's secrets (since #209 an R2 token for
+   `mixdown-preview` only, not production's bucket; ADR 0018).
    A preview appears once a human pushes a commit to the branch. Production always builds (Ryan's merge is the
    review, and a squash merge may keep the bot as author).
 5. **escalate** (deterministic; runs whenever no draft PR came out: "blocked", a guard refusal, or any job
@@ -166,3 +167,4 @@ ambiguous; `npm run check` or `npm run build` still fails; or a limit was hit.
 | 2026-12-15 | Protected paths add `.gitleaks*` (the secret scan's config and ignore list). | Second Claude review of PR #720 (low). |
 | 2026-12-16 | Consequences: the Rules job holds no secret after all (its private-name check was dropped). | Ryan, PR #720: no client names to protect yet. |
 | 2026-12-19 | The gate refuses `radius:migration` and `agent:needs-review`; a retry removes `agent:blocked`; the model job gets the full git history. | #816: the agent can't write migrations, so those runs always end blocked (#380, the first run); a retry over an open draft would open a second PR for the same issue (Claude review of PR #817). |
+| 2026-12-20 | The preview build skip's reason: previews hold the Preview env's secrets; their R2 token now reaches only `mixdown-preview`. The skip itself is unchanged. | #209 gave previews their own bucket and token (ADR 0018). PR #823 |
