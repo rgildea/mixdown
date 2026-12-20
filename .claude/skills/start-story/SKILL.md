@@ -23,7 +23,7 @@ If something you need isn't written down, ask the lead once, then propose a one-
 
 ## 2. Check it is really ready
 Stop and tell the lead, instead of starting, when any of these fail:
-- It carries the ready label (only the lead adds it).
+- It carries the ready label (added only on the lead's yes).
 - It has a What, Out of scope and a Done when list, and each box can be checked by a test or on production.
 - No open needs-adr or blocked label; its decision records are accepted and its spikes closed, except a small record its own PR holds (written as the first commit, see step 4).
 - If it adds a new page or shifts a layout (the project's docs say which counts): a mockup is linked and the lead approved it in writing, and no needs-design label. A design-system component on its own is not a mockup. Other visible changes are built straight away and reviewed on the preview.
@@ -56,7 +56,7 @@ If something broke or surprised (an unplanned bug, a flaky test, a missed rule),
 Then hand over to the pr-watch skill.
 
 ## In Mixdown
-- **Lead:** Ryan. Only he adds `ready`; a bug, or Ryan asking for the story directly, is enough without it.
+- **Lead:** Ryan. `ready` is added only on his yes; a bug, or Ryan asking for the story directly, is enough without it.
 - **Next story:** the first open `ready` sub-issue of the sprint epic that isn't `watching` (command: `docs/plan.md`,
   kickoff step 4).
 - **Branch:** `s<sprint>/<issue>-<slug>` (e.g. `s4/169-invite-approver`), pushed before the first commit.

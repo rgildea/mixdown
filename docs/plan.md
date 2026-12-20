@@ -21,7 +21,7 @@ headed: the north star in [README.md](../README.md#now-to-the-private-beta).
     - `sev:low`: cosmetic or rare.
   - **State:** `later` (parked: no milestone), `needs-adr` (below), `needs-design` (a new page or a layout shift:
     needs a mockup Ryan approved; see the Definition of Ready), `blocked`, `ready` (passed the Definition of Ready
-    at kickoff; only Ryan adds it), `watching` (kept open only to catch evidence, such as a flaky test with a logging
+    at kickoff; added only on Ryan's yes), `watching` (kept open only to catch evidence, such as a flaky test with a logging
     step merged; not a story to build, so the next-story command skips it).
     - `needs-adr`: the story can't be built until an ADR (or amendment) is accepted. A spike or an ADR story never
       carries it: its output is the ADR. Where the ADR gets written:
