@@ -155,7 +155,9 @@ Previews get their own R2 bucket, `mixdown-preview`, and a token that reaches on
 can't read, overwrite or delete production audio (ADR 0018). Production keeps `mixdown-dev`. Cost: $0 within R2's free
 tier (10 GB-month, shared with production); the 30-day rule keeps preview audio small.
 1. Create the bucket, its CORS (`*.vercel.app` and localhost, no production origin) and the 30-day expiry. Preview
-   databases are deleted on merge, so their audio has no row left pointing at it:
+   databases are deleted on merge, so their audio has no row left pointing at it. The rule counts from each upload,
+   whatever the PR's state: on a PR open longer than 30 days, older audio is gone and plays as missing, so upload
+   again to test playback. `unit/r2-cors.spec.ts` keeps the two CORS files' methods and headers the same:
    ```bash
    npx wrangler r2 bucket create mixdown-preview
    npx wrangler r2 bucket cors set mixdown-preview --file infra/r2-cors-preview.json

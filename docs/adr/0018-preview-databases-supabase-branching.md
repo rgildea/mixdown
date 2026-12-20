@@ -100,7 +100,8 @@ project.**
 - Audio: previews use their own R2 bucket, `mixdown-preview`, with a token scoped to it in Vercel's Preview env, so
   unmerged preview code can't read, overwrite or delete production audio in `mixdown-dev` (#209; $0 within R2's free
   tier). Objects from songs created on a deleted branch have no database row left pointing at them; a lifecycle rule
-  on `mixdown-preview` deletes every object after 30 days (`docs/development.md`, "Preview audio bucket").
+  on `mixdown-preview` deletes every object 30 days after upload, even on a PR still open, whose older audio then
+  plays as missing until uploaded again (`docs/development.md`, "Preview audio bucket").
 - Production keeps the test songs made during development until they are deleted (#25).
 - Moving production changes the share links handed out (they use `NEXT_PUBLIC_SITE_URL`) and the email drain URL.
   Old `mixdown-three.vercel.app` links keep working while that domain stays on the project and in Supabase's
