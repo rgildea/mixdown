@@ -31,6 +31,7 @@ Stop and tell the lead, instead of starting, when any of these fail:
 
 ## 3. Branch and draft PR
 - Create the story branch with the project's pattern, push it at once, and do all work there. Never work on a tool-generated branch. If the push is refused, stop and say why.
+- Before opening the PR, check the project's limit on open PRs, if it has one. At the limit, keep committing on the pushed branch, tell the lead which PRs hold the slots, and open it when one closes.
 - Open the PR as a draft early. Its body closes only this story's issue with a closing keyword; any other issue number gets "Refs" or "Part of", never next to a closing word (even "doesn't close #N" closes it).
 
 ## 4. Build in small steps
