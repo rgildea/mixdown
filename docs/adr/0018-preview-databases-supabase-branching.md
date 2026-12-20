@@ -97,11 +97,10 @@ project.**
 - Migrations run in one transaction on branches, so `create index concurrently` can't be used in a migration.
 - Merging deploys migrations; a migration must still be backward-compatible with the code deployed while Vercel
   builds (ADR 0006's ordering rule). A failed production deploy shows on the PR and needs a fix-forward migration.
-- Audio: previews still use the `mixdown-dev` R2 bucket, production's, with its **read-write** token in Vercel's
-  Preview env. Unmerged preview code could read, overwrite or delete production audio. This was already true before
-  this ADR and is not fixed by it: a separate preview bucket and token is #209 (likely free under R2's free tier).
-  Objects from songs created on a deleted branch stay in R2 (no database row points at them); clean them up with the
-  orphan sweep in ADR 0016 if it becomes a cost.
+- Audio: previews use their own R2 bucket, `mixdown-preview`, with a token scoped to it in Vercel's Preview env, so
+  unmerged preview code can't read, overwrite or delete production audio in `mixdown-dev` (#209; $0 within R2's free
+  tier). Objects from songs created on a deleted branch have no database row left pointing at them; a lifecycle rule
+  on `mixdown-preview` deletes every object after 30 days (`docs/development.md`, "Preview audio bucket").
 - Production keeps the test songs made during development until they are deleted (#25).
 - Moving production changes the share links handed out (they use `NEXT_PUBLIC_SITE_URL`) and the email drain URL.
   Old `mixdown-three.vercel.app` links keep working while that domain stays on the project and in Supabase's
@@ -119,3 +118,4 @@ project.**
 | 2026-11-24 | `scripts/vercel-ignore-build.sh` also skips preview builds (never production) whose HEAD is an agent bug fixer commit. | ADR 0019 (PR #215): untrusted agent code must not build with the Preview env's production R2 token (#209). |
 | 2026-12-15 | Pointers: the rules now live in `supabase/AGENTS.md` and the start-story skill. | #708: rules moved out of the root AGENTS.md (#707). |
 | 2026-12-16 | The build skip also covers a branch's first deployment (compared with `main`) and changes to tests, CI, skills, notes and scripts, not only docs. | Build CPU minutes were nearly all of the Vercel bill; about 30% of builds changed no app code (#742). |
+| 2026-12-20 | Audio consequence: previews get their own bucket `mixdown-preview` and a token scoped to it, with a 30-day expiry, instead of production's bucket and read-write token. | #209: unmerged preview code could reach production audio before engineers are invited. |

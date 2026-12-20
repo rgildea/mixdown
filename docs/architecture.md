@@ -248,7 +248,8 @@ of comments. *Check on real devices* after changing it: tests run in desktop Chr
 **Storage: R2 and presigned URLs** (`lib/r2.ts`, ADR 0003). R2 is Cloudflare's file storage. A *presigned URL* is a
 link the server signs that lets the browser upload or download one file for a limited time, so audio never passes
 through our server. On upload the signature fixes the size, type and SHA-256, so R2 itself refuses a different file.
-CORS (`infra/r2-cors.json`) must allow the app's domains, or browsers block uploads. Locally RustFS stands in for R2.
+CORS (`infra/r2-cors.json`) must allow the app's domains, or browsers block uploads. Previews use their own bucket,
+`mixdown-preview` (CORS `infra/r2-cors-preview.json`), so they never touch production audio. Locally RustFS stands in for R2.
 
 **Supabase Auth** (`lib/auth.ts`, `lib/supabase/*`, `proxy.ts`). Supabase runs sign-in for us. Engineers sign in with
 a magic link sent by email. Clients never sign in: opening a review link quietly creates an *anonymous* user. The

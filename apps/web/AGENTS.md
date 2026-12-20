@@ -21,7 +21,7 @@ Loaded when you work in `apps/web/` (through `CLAUDE.md` beside this file). E2E 
   `R2_ENDPOINT`).
 - Presigned PUTs must pass `signableHeaders` with every header storage must enforce (content-type, the SHA-256, and
   `if-none-match` on a retry's re-sign): the SDK signs only content-length by default. A new header the browser sends
-  also goes in the bucket CORS (`infra/r2-cors.json` and `scripts/dev-storage.mjs`, both at the repo root), or
+  also goes in the bucket CORS (`infra/r2-cors.json`, `infra/r2-cors-preview.json` and `scripts/dev-storage.mjs`, all at the repo root), or
   browsers block the PUT; re-run
   the CORS set before merging (`docs/development.md`).
 
