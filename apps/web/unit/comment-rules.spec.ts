@@ -24,6 +24,7 @@ import {
   isNewReply,
   isUuid,
   openThreadCount,
+  threadCount,
   pinLabel,
   repliesByParent,
   MAX_BODY,
@@ -482,6 +483,7 @@ test("views count threads: replies and deleted placeholders never count; Resolve
   const by = { v1: [vrow("c1", 1000), vrow("c2", 2000, true), reply, gone] };
   expect(commentViewCounts(by, [v1], "v1")).toEqual({ version: 2, all: 2, open: 1 });
   expect(openThreadCount(by.v1)).toBe(1);
+  expect(threadCount(by.v1)).toBe(2);
   expect(commentGroups(by, [v1], true)[0].comments.map((c) => c.id)).toEqual(["c1", "c2", "gone"]);
   expect(openComments(by, [v1]).map((r) => r.comment.id)).toEqual(["c1"]);
   expect(pinLabel(gone)).toBe("Comment deleted");
