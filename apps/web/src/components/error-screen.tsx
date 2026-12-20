@@ -4,17 +4,20 @@ import { useEffect } from "react";
 import { Button, ButtonLink, PageHeader, cx } from "@/components/ui";
 
 /**
- * The "Something went wrong" screen every error boundary shows (#39): the action that may fix it, Back to projects, and
- * the error ID that matches the server log. `standalone` adds the page shell's padding, for boundaries that render
- * without a layout around them (the root `error.tsx` and `global-error.tsx`).
+ * The "Something went wrong" screen every error boundary shows (#39): the action that may fix it, Back to projects (only
+ * where an engineer is: a client on a review link would land on sign-in), and the error ID that matches the server log.
+ * `standalone` adds the page shell's padding, for boundaries that render without a layout around them (the root
+ * `error.tsx` and `global-error.tsx`).
  */
 export function ErrorScreen({
   error,
   action,
+  backToProjects,
   standalone = false,
 }: {
   error: unknown;
   action: { label: string; onClick: () => void };
+  backToProjects: boolean;
   standalone?: boolean;
 }) {
   useEffect(() => {
@@ -31,9 +34,11 @@ export function ErrorScreen({
         <Button variant="primary" onClick={() => action.onClick()}>
           {action.label}
         </Button>
-        <ButtonLink href="/projects" variant="link">
-          Back to projects
-        </ButtonLink>
+        {backToProjects && (
+          <ButtonLink href="/projects" variant="link">
+            Back to projects
+          </ButtonLink>
+        )}
       </div>
       {digest && <p className="text-xs text-subtle">Error ID: {digest}</p>}
     </main>
