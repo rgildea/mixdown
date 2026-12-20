@@ -4,7 +4,7 @@
 -- track's or workspace's object); the columns can't be changed after insert; delete_version returns the copy's key.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(36);
+select plan(38);
 \ir helpers/app_reserves_storage.psql
 
 select public.invite_user('alice@example.test');
@@ -36,10 +36,10 @@ $$;
 create function pg_temp.track_a() returns uuid language sql as $$ select '5a000000-0000-0000-0000-00000000000a'::uuid $$;
 
 -- Inserts track A's next version with this MIME type and playback copy key; the other copy columns are filled when the
--- key is (`with_md5` false leaves pcm_md5 out), `kind` and `clipped` as given. The AIFF's own format (#227) defaults to
+-- key is (`with_md5` false leaves pcm_md5 out), `kind`, `clipped` and `copy_size` as given. The AIFF's own format (#227) defaults to
 -- one that fits the kind (16-bit integer for lossless, 32-bit float for a preview); `fmt` 'none' leaves it out.
 create function pg_temp.add(mime text, copy_key text, kind text default 'lossless', clipped bigint default 0, md5 text default repeat('a', 32), with_md5 boolean default true,
-  fmt text default null, bits int default null)
+  fmt text default null, bits int default null, copy_size bigint default 7)
 returns void language sql as $$
   insert into public.versions (track_id, version_number, object_key, original_filename, name, mime_type, size_bytes,
     playback_object_key, playback_size_bytes, playback_sha256, pcm_md5, playback_kind, playback_clipped_samples,
@@ -48,7 +48,7 @@ returns void language sql as $$
          pg_temp.folder(pg_temp.track_a()) || 'v' || pg_temp.next_number(pg_temp.track_a()) || '-' || gen_random_uuid() || '.aiff',
          'a.aiff', 'a', mime, 10,
          copy_key,
-         case when copy_key is null then null else 7 end,
+         case when copy_key is null then null else copy_size end,
          case when copy_key is null then null else repeat('b', 64) end,
          case when copy_key is null or not with_md5 then null else md5 end,
          case when copy_key is null then null else kind end,
@@ -130,6 +130,12 @@ select lives_ok($$ select public.reorder_versions('5a000000-0000-0000-0000-00000
   '…and its track''s versions reordered');
 select is((select position from public.versions where id = '1e000000-0000-0000-0000-000000000001'), 2,
   '…and the new order is saved');
+
+-- ---------- The copy's size cap (#781, upload-rules MAX_COPY_BYTES) ----------
+select lives_ok($$ select pg_temp.add('audio/aiff', pg_temp.good_key(), copy_size => 530579456) $$,
+  'a copy of exactly 500 MB + 1% + 1 MiB is accepted (incompressible audio makes it a bit larger than the AIFF)');
+select throws_ok($$ select pg_temp.add('audio/aiff', pg_temp.good_key(), copy_size => 530579457) $$, '23514', null,
+  'a copy one byte over that is refused');
 
 -- ---------- The copy sits in its own version's folder ----------
 select throws_ok($$ select pg_temp.add('audio/aiff',
