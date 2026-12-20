@@ -1,6 +1,8 @@
 // Prints a sprint's story queue for its kickoff (#709): the sprint epic's sub-issues in their order, each open one
-// flagged where it falls short of the Definition of Ready's labels (no type, no priority, no shape label, a gate
-// label, not `ready`), the next story an agent would take, and any milestone issue missing from the order.
+// flagged where it falls short of the Definition of Ready (no type, no priority, no shape label, a gate label, `ready`
+// beside a gate label, a missing or empty What, Out of scope or Done when, an empty Done when box, not `ready`), the
+// next story an agent would take, and any milestone issue missing from the order. Bugs and spikes have their
+// own shapes, so only stories from the Feature / task template get the body checks (#818).
 //
 //   node .claude/skills/sprint-kickoff/sprint-queue.mts "Sprint 16"     (a milestone's title or number)
 //
@@ -9,7 +11,14 @@
 import { execFileSync } from "node:child_process";
 
 type Label = { name: string };
-type Issue = { number: number; title: string; state: string; labels: Label[]; pull_request?: unknown };
+type Issue = {
+  number: number;
+  title: string;
+  state: string;
+  labels: Label[];
+  body: string | null;
+  pull_request?: unknown;
+};
 type Milestone = { number: number; title: string; due_on: string | null };
 
 const repo = /github\.com[:/]([^/]+\/[^/]+?)(\.git)?$/.exec(
@@ -47,12 +56,23 @@ const TYPES = ["type:feature", "type:bug", "type:chore", "type:docs", "type:spik
 const SHAPES = ["type:spike", "ryan:adr", "ryan:design", "ryan:checks", "radius:migration", "radius:wide", "unplanned"];
 const HEAVY = ["type:spike", "ryan:adr", "ryan:design"];
 
+/** A `## <name>` section of the issue template, without its template comments; "" when missing or empty. */
+function section(i: Issue, name: string): string {
+  const text = new RegExp(`^## ${name}[ \\t]*$([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, "m").exec(i.body ?? "")?.[1] ?? "";
+  return text.replace(/<!--[\s\S]*?-->/g, "").trim();
+}
+
 function flags(i: Issue): string[] {
   const f: string[] = [];
   if (!TYPES.some((t) => has(i, t))) f.push("no type");
   if (!["p1", "p2", "p3"].some((p) => has(i, p))) f.push("no priority");
   if (!SHAPES.some((s) => has(i, s))) f.push("no shape label");
-  for (const gate of ["needs-design", "needs-adr", "blocked"]) if (has(i, gate)) f.push(gate);
+  for (const gate of ["needs-design", "needs-adr", "blocked"])
+    if (has(i, gate)) f.push(has(i, "ready") ? `ready but ${gate}` : gate);
+  if (!has(i, "type:bug") && !has(i, "type:spike")) {
+    for (const name of ["What", "Out of scope", "Done when"]) if (!section(i, name)) f.push(`no ${name}`);
+    if (/^- \[ \][ \t]*$/m.test(section(i, "Done when"))) f.push("empty Done when box");
+  }
   if (has(i, "watching")) f.push("watching (skipped)");
   else if (!has(i, "ready")) f.push("not ready");
   return f;
