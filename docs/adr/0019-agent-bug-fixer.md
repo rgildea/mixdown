@@ -35,14 +35,15 @@ by the model):
 - the label was added by the repository owner (`github.event.sender.login == github.repository_owner`);
 - the issue has `type:bug`, a priority (`p1`/`p2`/`p3`) and a `Sprint N` milestone (that is "verified and
   prioritized", and the milestone gives the branch its `s<N>/` prefix);
-- it has none of `needs-adr`, `needs-design`, `blocked`, `radius:migration`, `agent:working`.
+- it has none of `needs-adr`, `needs-design`, `blocked`, `radius:migration`, `agent:working`, `agent:needs-review` (an
+  earlier draft PR is waiting: close it and remove the label to retry).
 
 Otherwise the workflow comments why and stops. Adding `agent:go` means Ryan has read the issue: it is the only
 defence against an injected instruction in a stranger's issue text (see Consequences).
 
 ### Jobs
 1. **claim** (deterministic; `issues: write`): reads the issue's labels live, swaps `agent:go` for
-   `agent:working` (and removes an earlier run's `agent:blocked` or `agent:needs-review`), comments with the run link. Concurrency is per job (claim, and fix), per issue: at workflow level
+   `agent:working` (and removes an earlier run's `agent:blocked`), comments with the run link. Concurrency is per job (claim, and fix), per issue: at workflow level
    any later label event would replace a pending `agent:go` run. A second `agent:go` waits and then sees
    `agent:working`. Removing `agent:go` means re-adding it retries.
 2. **fix** (the model; `contents: read`, `issues: read`; `persist-credentials: false`; **no `id-token: write`**,
@@ -164,4 +165,4 @@ ambiguous; `npm run check` or `npm run build` still fails; or a limit was hit.
 | 2026-12-15 | Protected paths add `apps/web/scripts/**`; Consequences: the Rules job holds a secret, only for base-commit rule scripts. | Claude review of PR #720 (#708): the new Rules job holds `PRIVATE_NAMES`, and agent code must not edit the rules or run beside it. |
 | 2026-12-15 | Protected paths add `.gitleaks*` (the secret scan's config and ignore list). | Second Claude review of PR #720 (low). |
 | 2026-12-16 | Consequences: the Rules job holds no secret after all (its private-name check was dropped). | Ryan, PR #720: no client names to protect yet. |
-| 2026-12-19 | The gate refuses `radius:migration`; a retry removes the last run's result label; the model job gets the full git history. | #816: the agent can't write migrations, so those runs always end blocked (#380, the first run). |
+| 2026-12-19 | The gate refuses `radius:migration` and `agent:needs-review`; a retry removes `agent:blocked`; the model job gets the full git history. | #816: the agent can't write migrations, so those runs always end blocked (#380, the first run); a retry over an open draft would open a second PR for the same issue (Claude review of PR #817). |

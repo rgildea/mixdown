@@ -54,6 +54,9 @@ jobs:
             for (const l of ["needs-adr", "needs-design", "blocked", "radius:migration", "agent:working"]) {
               if (labels.includes(l)) problems.push(`Has \`${l}\`.`);
             }
+            if (labels.includes("agent:needs-review")) {
+              problems.push("Has `agent:needs-review`: close the earlier draft PR and remove the label to retry.");
+            }
 
             await github.rest.issues.removeLabel({ owner, repo, issue_number, name: "agent:go" }).catch(() => {});
             if (problems.length) {
@@ -65,10 +68,8 @@ jobs:
               }
               return;
             }
-            // A retry starts clean: the last run's result label goes.
-            for (const name of ["agent:blocked", "agent:needs-review"]) {
-              if (labels.includes(name)) await github.rest.issues.removeLabel({ owner, repo, issue_number, name });
-            }
+            // A retry after a blocked run starts clean.
+            await github.rest.issues.removeLabel({ owner, repo, issue_number, name: "agent:blocked" }).catch(() => {});
             await github.rest.issues.addLabels({ owner, repo, issue_number, labels: ["agent:working"] });
             await github.rest.issues.createComment({ owner, repo, issue_number,
               body: `Agent bug fixer picked this up ([run](${process.env.RUN_URL})). It will open a draft PR or explain why it stopped.` });
