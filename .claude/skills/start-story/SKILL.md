@@ -58,7 +58,7 @@ Then hand over to the pr-watch skill.
 
 ## In Mixdown
 - **Lead:** Ryan. `ready` is added only on his yes; a bug, or Ryan asking for the story directly, is enough without it.
-- **Next story:** the first open `ready` sub-issue of the sprint epic that isn't `watching` (command: `docs/plan.md`,
+- **Next story:** the first open `ready` sub-issue of the sprint epic that isn't `watching` and carries no gate label (command: `docs/plan.md`,
   kickoff step 4).
 - **Branch:** `s<sprint>/<issue>-<slug>` (e.g. `s4/169-invite-approver`), pushed before the first commit.
 - **Labels:** out of scope becomes a `later` issue; search open issues first so it isn't a duplicate. Shape labels
