@@ -1,21 +1,16 @@
 import type { Metadata } from "next";
 import { Tag, Wordmark } from "@/components/ui";
 import { ThemeSwitch } from "@/components/theme-switch";
-import { TERMS_UPDATED, TERMS_VERSION } from "@/lib/terms";
+import { TERMS_SHORT, TERMS_VERSION, termsUpdatedLabel } from "@/lib/terms";
 
 // The basic beta Terms and privacy notice (#222), text approved by RG on 2026-11-27; client email lines added by #262 and #456. Public: no sign-in, no data.
 // The full Terms of Service and privacy policy replace it before public beta (#146). Changing the text below means
-// bumping TERMS_VERSION and TERMS_UPDATED.
+// bumping TERMS_VERSION and TERMS_UPDATED, and a migration replacing private.terms_version() (ADR 0032).
 export const metadata: Metadata = { title: "Terms and privacy · Mixdown" };
 
 const CONTACT = "privacy@mixdown.audio";
 
-const updated = new Date(`${TERMS_UPDATED}T00:00:00Z`).toLocaleDateString("en-GB", {
-  day: "numeric",
-  month: "long",
-  year: "numeric",
-  timeZone: "UTC",
-});
+const updated = termsUpdatedLabel();
 
 function Section({ n, title, children }: { n: string; title: string; children: React.ReactNode }) {
   return (
@@ -76,9 +71,7 @@ export default function TermsPage() {
         </header>
 
         <p className="rounded-card border border-line bg-surface px-4 py-3.5 text-sm text-muted">
-          <strong className="font-semibold text-foreground">The short version.</strong> Mixdown is a free, invite-only beta.
-          Your mixes stay yours, keep your own copies, only share audio you&apos;re allowed to, and anyone with a review link
-          can listen, comment and approve. We store as little as we can and never sell it.
+          <strong className="font-semibold text-foreground">The short version.</strong> {TERMS_SHORT}
         </p>
 
         <nav aria-label="On this page" className="flex gap-4 border-b border-line pb-3 text-sm">

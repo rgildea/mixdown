@@ -1,18 +1,43 @@
 import "server-only";
 import { cache } from "react";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth";
 import { isUuid } from "@/lib/comment-rules";
+import { TERMS_VERSION } from "@/lib/terms";
 
 /** `name` is the studio name clients see (#80), null until the owner sets it. `role` is the user's own: only an owner may name the studio (ADR 0012). */
 export type Workspace = { id: string; name: string | null; role: string };
 
 /**
- * The current user's workspace. v1 assumes one per user: the personal workspace created by the
- * on_auth_user_created trigger (ADR 0004). A switcher for multiple workspaces is on the Later list.
+ * The current user's workspace, for every studio page (and the actions that read it): also the beta Terms gate (ADR 0032, #734). An
+ * engineer who hasn't accepted the current Terms version is sent to /welcome, so no studio page renders before they do.
  */
 export const getCurrentWorkspace = cache(async (): Promise<Workspace> => {
+  const [workspace, terms] = await Promise.all([getOwnWorkspace(), getTermsState()]);
+  if (terms !== "current") redirect("/welcome");
+  return workspace;
+});
+
+/**
+ * Has the current engineer accepted the current Terms version (`current`), only an older one (`older`: the Terms
+ * changed since), or none yet (`none`: their first sign-in)? Their own rows only (RLS). Cached per request.
+ */
+export const getTermsState = cache(async (): Promise<"current" | "older" | "none"> => {
+  const user = await getCurrentUser();
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("terms_acceptances").select("version").eq("user_id", user.id);
+  if (error) throw error;
+  if (data.some((row) => row.version === TERMS_VERSION)) return "current";
+  return data.length > 0 ? "older" : "none";
+});
+
+/**
+ * The current user's workspace without the Terms gate: only for /welcome, which saves the studio name before the
+ * Terms are accepted. v1 assumes one per user: the personal workspace created by the on_auth_user_created trigger
+ * (ADR 0004). A switcher for multiple workspaces is on the Later list.
+ */
+export const getOwnWorkspace = cache(async (): Promise<Workspace> => {
   const user = await getCurrentUser();
   const supabase = await createClient();
   const { data, error } = await supabase

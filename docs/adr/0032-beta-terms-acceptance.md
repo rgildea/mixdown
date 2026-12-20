@@ -37,7 +37,7 @@ studio name above the Terms' short version, and one **Agree and continue**; a ve
    (the `/login` shell) shows mockup B when the user has no acceptance at all, and the "The beta terms changed"
    screen when they accepted an older version. Its Server Action saves the name to `profiles` and the studio name to
    `workspaces` through their existing writes (both optional, owner-only for the studio name as today), then calls
-   `accept_terms`, then returns to where the engineer was going.
+   `accept_terms`, then opens their projects.
 
 ## Alternatives considered
 - **Columns on `profiles`** (`terms_version`, `terms_accepted_at`): no history, and `profiles` is user-writable by
@@ -66,3 +66,4 @@ studio name above the Terms' short version, and one **Agree and continue**; a ve
 |---|---|---|
 | 2026-12-20 | Created. | #734 (first sign-in Terms step, mockup B of #537). |
 | 2026-12-20 | Accepted by the tech lead. | Decision card on PR #827. |
+| 2026-12-20 | After agreeing, the step opens Projects instead of the page the engineer was going to. | Built in PR #827: `getCurrentWorkspace()` doesn't know the page's path, and carrying it would mean a header set in the proxy for one redirect. A first sign-in lands on Projects anyway. |

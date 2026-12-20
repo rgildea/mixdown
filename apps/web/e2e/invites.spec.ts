@@ -11,6 +11,8 @@ test("an invited person signs in and gets their own studio", async ({ page }) =>
   const email = unique("invited");
   await adminInviteAndCreate(email);
   await page.goto(await requestMagicLink(page, email));
+  await expect(page).toHaveURL("/welcome"); // the beta Terms first (#734, welcome.spec.ts)
+  await page.getByRole("button", { name: "Agree and continue" }).click();
   await expect(page).toHaveURL("/projects");
   await expect(page.getByRole("banner")).toContainText(email);
   await expect(page.getByText(/No projects yet/)).toBeVisible();
@@ -42,7 +44,7 @@ test("invites are case-insensitive", async ({ page }) => {
   const email = unique("MixedCase").replace("example", "Example");
   await adminInviteAndCreate(email.toLowerCase());
   await page.goto(await requestMagicLink(page, email.toLowerCase()));
-  await expect(page).toHaveURL("/projects");
+  await expect(page).toHaveURL("/welcome"); // signed in, at the beta Terms step (#734)
 });
 
 // ---------- Attacks against the public auth API (anyone has the anon key) ----------

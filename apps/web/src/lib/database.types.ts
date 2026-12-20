@@ -343,6 +343,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"terms_acceptances": {
+                  Row: {
+                    "accepted_at": string,"user_id": string,"version": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "accepted_at"?: string,"user_id": string,"version": string
+                  }
+                  Update: {
+                    "accepted_at"?: string,"user_id"?: string,"version"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"tracks": {
                   Row: {
                     "created_at": string,"created_by": string,"current_version_id": string | null,"id": string,"next_version_number": number,"position": number,"project_id": string,"title": string,"workspace_id": string
@@ -441,7 +455,10 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "add_delivery_file":
+            "accept_terms":
+{ Args: { "p_version": string }; Returns: undefined
+                           },
+"add_delivery_file":
 { Args: { "p_file_name": string,"p_object_key": string,"p_project_id": string,"p_sha256": string,"p_size": number }; Returns: {
               "file_id": string,"replaced_key": string
             }[]
