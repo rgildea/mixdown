@@ -96,6 +96,9 @@ The name is historical: `mixdown-dev` **is** production (ADR 0018). There is no 
 Every PR gets its own database (ADR 0018), so this is how any PR is tested, with or without a migration:
 1. Push the branch and open the PR. Supabase creates a preview branch, runs the migrations and `seed.sql`, and
    comments on the PR with its status. Each later push applies only the new migrations.
+   Supabase holds at most 3 preview branches at once (the integration's concurrent-branch limit, so AGENTS.md caps
+   open PRs at 3). A PR past it gets a "limit of concurrent preview branches" comment and no database, and its
+   preview fails closed.
 2. Supabase's Vercel integration sets the preview's Supabase env vars to that branch and redeploys the preview.
    Use the branch alias `mixdown-git-<branch>-ryan-gildeas-projects.vercel.app` from that redeploy (Vercel → the
    PR's deployments, newest). Builds before the branch exists (pushes before the PR, the PR's first build) point at

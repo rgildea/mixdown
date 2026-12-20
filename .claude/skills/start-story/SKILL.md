@@ -31,6 +31,7 @@ Stop and tell the lead, instead of starting, when any of these fail:
 
 ## 3. Branch and draft PR
 - Create the story branch with the project's pattern, push it at once, and do all work there. Never work on a tool-generated branch. If the push is refused, stop and say why.
+- Before opening the PR, check the project's limit on open PRs, if it has one. At the limit, keep committing on the pushed branch, tell the lead which PRs hold the slots, and open it when one closes.
 - Open the PR as a draft early. Its body closes only this story's issue with a closing keyword; any other issue number gets "Refs" or "Part of", never next to a closing word (even "doesn't close #N" closes it).
 
 ## 4. Build in small steps
@@ -57,7 +58,7 @@ Then hand over to the pr-watch skill.
 
 ## In Mixdown
 - **Lead:** Ryan. `ready` is added only on his yes; a bug, or Ryan asking for the story directly, is enough without it.
-- **Next story:** the first open `ready` sub-issue of the sprint epic that isn't `watching` (command: `docs/plan.md`,
+- **Next story:** the first open `ready` sub-issue of the sprint epic that isn't `watching` and carries no gate label (command: `docs/plan.md`,
   kickoff step 4).
 - **Branch:** `s<sprint>/<issue>-<slug>` (e.g. `s4/169-invite-approver`), pushed before the first commit.
 - **Labels:** out of scope becomes a `later` issue; search open issues first so it isn't a duplicate. Shape labels
