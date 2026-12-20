@@ -44,7 +44,8 @@ Also stop, and say why, if the story branch can't be pushed: never work on a too
   gets a preview database: never `db push` before merging. Develop and test against the local stack (ADR 0009).
 - At most 3 open PRs at once, drafts included: each holds a Supabase preview branch, and the limit is 3. Before
   opening one, count them (`gh api 'repos/rgildea/mixdown/pulls?state=open' --jq length`). At 3, keep working on the
-  pushed branch, tell Ryan which PRs hold the slots, and open yours when one closes.
+  pushed branch, tell Ryan which PRs hold the slots, and open yours when one closes. The agent bug fixer's drafts
+  count too; they start only when Ryan adds `agent:go`.
 - All data access goes through Supabase with RLS, using the user's session. No service-role key.
 - Rules that must always hold live in Postgres (ADR 0023). The UI is not a security boundary: anyone can call the
   Supabase Auth API and PostgREST with the public anon key, so test security rules against the raw API too.
