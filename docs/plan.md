@@ -111,8 +111,10 @@ Input: the milestone (its epic plus what the review pulled in). Output: the spri
      pulled in, not only the stories made here. If there are any, the sprint starts with one mockup pass for all of
      them, named in the kickoff's order before the first story that needs it, and the goal doesn't promise that
      nothing users see changes.
-3. **Review the stories and mark them ready.** Ryan reads each one and adds `ready` when it meets the
-   Definition of Ready:
+3. **Review the stories and mark them ready.** The kickoff write-up lists each story as **Ready** (meets every
+   point below, read from its body as well as its labels) or **Not ready** (the point it fails and what would fix
+   it). Ryan's yes readies only the Ready list; a Not ready story is fixed and checked again, or it waits. A story
+   never carries `ready` beside `needs-adr`, `needs-design` or `blocked`. The Definition of Ready:
    - *What*, *Out of scope* and *Done when* are filled in, and every *Done when* box can be checked by a test or
      on production.
    - Its ADRs are accepted and its spikes are closed; no `needs-adr` or `blocked` label. The one exception is a small
@@ -142,11 +144,12 @@ Input: the milestone (its epic plus what the review pulled in). Output: the spri
    sub-issue where Ryan wants it. The milestone stays for the due date and holds everything in the sprint; it has no
    order of its own, and the epic's description keeps the goal and heavy items but no ordered checklist. Only the
    sprint epic uses sub-issues (an issue has one parent): theme epics (#449, #228, #145) keep their checklists.
-   AI sessions take the first open `ready` sub-issue that isn't `watching`:
+   AI sessions take the first open `ready` sub-issue that isn't `watching` and carries no gate label:
 
    ```sh
    gh api 'repos/rgildea/mixdown/issues/<epic>/sub_issues?per_page=100' --jq '[.[] | select(.state=="open"
-     and any(.labels[]; .name=="ready") and all(.labels[]; .name!="watching"))][0]
+     and any(.labels[]; .name=="ready") and all(.labels[]; .name | IN("watching", "needs-adr", "needs-design",
+     "blocked") | not))][0]
      | if . then "\(.number) \(.title)" else "none ready: ask Ryan" end'
    ```
 
@@ -155,4 +158,6 @@ Input: the milestone (its epic plus what the review pulled in). Output: the spri
    ADR but still carries `needs-design` or `needs-adr`, ask Ryan before picking the lower one.
 
    At the kickoff, `node .claude/skills/sprint-kickoff/sprint-queue.mts "Sprint <N>"` prints the whole queue with
-   each story's missing labels and gates, the next story, and any milestone issue left out of the order.
+   each story's missing labels, gates, empty template sections and empty *Done when* boxes (bugs and spikes skip
+   the body checks), the next story, and any milestone issue left out
+   of the order. The kickoff isn't done while it flags a `ready` story.
