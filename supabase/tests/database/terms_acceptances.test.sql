@@ -1,7 +1,7 @@
 -- Beta Terms acceptance (ADR 0032, #734). Run: npm run db:test
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(15);
+select plan(16);
 
 -- Fixtures: engineers Alice and Bob, anonymous client Carol. Bob accepted an older version long ago.
 select public.invite_user('alice@example.test'), public.invite_user('bob@example.test');
@@ -60,6 +60,13 @@ select is((select accepted_at from public.terms_acceptances where user_id = 'b22
 set local role anon;
 select throws_ok(format('select public.accept_terms(%L)', current_setting('test.terms')), '42501', null,
   'signed-out callers cannot call accept_terms');
+
+-- ---------- A bump takes effect in a session that already called accept_terms (no cached old version) ----------
+reset role;
+create or replace function private.terms_version() returns text language sql stable set search_path = '' as $$ select 'beta-next' $$;
+select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
+select lives_ok($$ select public.accept_terms('beta-next') $$,
+  'after a bump, the new version is accepted in a session that accepted the old one');
 
 select * from finish();
 rollback;

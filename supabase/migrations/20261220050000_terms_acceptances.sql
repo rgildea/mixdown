@@ -26,9 +26,10 @@ create policy "users read their own terms acceptances"
   using (user_id = (select auth.uid()));
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- The current Terms version. Replaced by the migration that bumps the Terms.
+-- The current Terms version. Replaced by the migration that bumps the Terms, so stable, not immutable: its value changes
+-- between migrations.
 create function private.terms_version()
-returns text language sql immutable set search_path = ''
+returns text language sql stable set search_path = ''
 as $$ select 'beta-2' $$;
 
 revoke all on function private.terms_version() from public;
