@@ -3,10 +3,11 @@ import { cookies } from "next/headers";
 import "./globals.css";
 import { fontVariables } from "./fonts";
 import { parseTheme, THEME_COOKIE } from "@/lib/theme-rules";
+import { SITE_DESCRIPTION } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Mixdown",
-  description: "Mix review & approval portal",
+  description: SITE_DESCRIPTION,
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
