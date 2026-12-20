@@ -18,7 +18,12 @@ export type EmailComment = {
   body: string;
   author_name: string;
   created_at: string;
+  /** What a reply answers (#266): its parent's name and time; null or missing for a top-level comment. */
+  reply_to?: { author_name: string; at_ms: number | null; end_ms: number | null } | null;
 };
+
+/** Where a comment sits: its own time, or for a reply its parent's (#266: a reply has no time of its own). */
+const place = (c: EmailComment) => (c.reply_to ? { at: c.reply_to.at_ms, end: c.reply_to.end_ms } : { at: c.at_ms, end: c.end_ms ?? null });
 
 /** One verdict of a review email (#171), numbered as on the project page, with the open (unresolved, by anyone)
  * comments on the reviewed version (#292): they say what should change. */
@@ -112,23 +117,43 @@ export function joinNames(names: string[]): string {
   return `${unique.slice(0, -1).join(", ")} and ${unique.at(-1)}`;
 }
 
-/** The app's order (#116): whole-mix comments first, then by version and timecode, then oldest first. */
+/**
+ * The app's order (#116): whole-mix comments first, then by version and timecode, then oldest first. A reply sorts at
+ * its parent's time (#266).
+ */
 export function emailOrder(a: EmailComment, b: EmailComment): number {
-  if ((a.at_ms === null) !== (b.at_ms === null)) return a.at_ms === null ? -1 : 1;
+  const pa = place(a).at;
+  const pb = place(b).at;
+  if ((pa === null) !== (pb === null)) return pa === null ? -1 : 1;
   if (a.version_number !== b.version_number) return a.version_number - b.version_number;
-  if (a.at_ms !== b.at_ms) return (a.at_ms ?? 0) - (b.at_ms ?? 0);
+  if (pa !== pb) return (pa ?? 0) - (pb ?? 0);
   return a.created_at.localeCompare(b.created_at);
 }
 
-/** A comment's time: `0:42`, or `0:42–0:58` for a range (#139). */
-const time = (atMs: number, c: EmailComment) => formatCommentTime(atMs, c.end_ms ?? null);
-const where = (c: EmailComment) => (c.at_ms === null ? "Whole mix" : time(c.at_ms, c));
+/** A comment's time: `0:42`, or `0:42–0:58` for a range (#139); a reply's is its parent's. Null for the whole mix. */
+const time = (c: EmailComment) => {
+  const { at, end } = place(c);
+  return at === null ? null : formatCommentTime(at, end);
+};
+/** "0:42", "Whole mix", or for a reply "Reply to J.M. at 0:42" (#266). */
+const where = (c: EmailComment) => {
+  const t = time(c);
+  if (c.reply_to) return `Reply to ${c.reply_to.author_name} ${t === null ? "on the whole mix" : `at ${t}`}`;
+  return t ?? "Whole mix";
+};
 
-/** The subject line: "{track}: N new comments from {names}", or for one, "{track}: {name} commented at 0:42". */
+/**
+ * The subject line: "{track}: N new comments from {names}", or for one, "{track}: {name} commented at 0:42", or
+ * "{track}: {name} replied to J.M. at 0:42" (#266).
+ */
 export function emailSubject(track: string, comments: EmailComment[]): string {
   if (comments.length === 1) {
     const c = comments[0];
-    return `${track}: ${c.author_name} commented ${c.at_ms === null ? "on the whole mix" : `at ${time(c.at_ms, c)}`}`;
+    const t = time(c);
+    const at = t === null ? "on the whole mix" : `at ${t}`;
+    return c.reply_to
+      ? `${track}: ${c.author_name} replied to ${c.reply_to.author_name} ${at}`
+      : `${track}: ${c.author_name} commented ${at}`;
   }
   return `${track}: ${comments.length} new comments from ${joinNames(comments.map((c) => c.author_name))}`;
 }
@@ -160,7 +185,11 @@ export function renderClientCommentEmail(group: Pick<EmailGroup, "track_title" |
   const comments = group.comments.toSorted(emailOrder);
   const one = comments.length === 1;
   const subject = emailSubject(track, comments);
-  const heading = one ? `${comments[0].author_name} commented on ${track}` : `${comments.length} new comments on ${track}`;
+  const heading = !one
+    ? `${comments.length} new comments on ${track}`
+    : comments[0].reply_to
+      ? `${comments[0].author_name} replied to ${comments[0].reply_to.author_name} on ${track}`
+      : `${comments[0].author_name} commented on ${track}`;
   const from = one ? null : `From ${joinNames(group.comments.toSorted((a, b) => a.created_at.localeCompare(b.created_at)).map((c) => c.author_name))}`;
   const footer = [
     `You're getting this because you're a member of ${studio} on Mixdown.`,
@@ -186,10 +215,10 @@ export function renderClientCommentEmail(group: Pick<EmailGroup, "track_title" |
       (c) => `<tr><td class="row" style="padding:12px 0;border-top:1px solid ${L.line}">
 <div style="font-size:12px;line-height:16px;margin-bottom:4px">
 <span class="subtle" style="font-family:ui-monospace,Menlo,monospace;color:${L.subtle}">v${c.version_number}</span>&nbsp;
-${c.at_ms === null
+${time(c) === null
   ? `<span class="whole" style="background:#ede9e2;color:${L.subtle};padding:1px 6px;border-radius:2px;font-weight:500">Whole mix</span>`
-  : `<span class="tc" style="background:${L.accentSurface};color:${L.accentText};padding:1px 6px;border-radius:2px;font-family:ui-monospace,Menlo,monospace;font-weight:500">${time(c.at_ms, c)}</span>`}&nbsp;
-<span class="fg" style="color:${L.fg};font-weight:500;font-size:14px">${e(c.author_name)}</span></div>
+  : `<span class="tc" style="background:${L.accentSurface};color:${L.accentText};padding:1px 6px;border-radius:2px;font-family:ui-monospace,Menlo,monospace;font-weight:500">${time(c)}</span>`}&nbsp;
+${c.reply_to ? `<span class="subtle" style="color:${L.subtle}">Reply to ${e(c.reply_to.author_name)} ·</span>&nbsp;` : ""}<span class="fg" style="color:${L.fg};font-weight:500;font-size:14px">${e(c.author_name)}</span></div>
 <div class="fg" style="color:${L.fg};font-size:15px;line-height:22px;white-space:pre-wrap">${e(cutBody(c.body))}</div></td></tr>`,
     )
     .join("");

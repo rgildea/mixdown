@@ -8,14 +8,17 @@ export const MAX_NAME = 80;
 
 /** The columns of a CommentRow, for every comments select (the list and the row postComment returns). */
 export const COMMENT_COLUMNS =
-  "id, at_ms, end_ms, body, author_name, author_user_id, author_is_studio, created_at, edited_at, resolved_at, resolved_by_name";
+  "id, parent_id, at_ms, end_ms, body, author_name, author_user_id, author_is_studio, created_at, edited_at, resolved_at, resolved_by_name, deleted_at";
 
 export type CommentRow = {
   id: string;
+  /** The top-level comment a reply answers (#266, ADR 0013); null for a top-level comment. One level deep. */
+  parent_id: string | null;
   at_ms: number | null;
   /** Where a range comment ends (#139, ADR 0013); null for a point or whole-mix comment. Fixed once posted. */
   end_ms: number | null;
-  body: string;
+  /** Null only once deleted (`deleted_at`): a top-level comment with replies stays as "Comment deleted" (#266). */
+  body: string | null;
   author_name: string;
   /** Set by the database, never from the name: the author is in the track's studio (ADR 0011, #69). */
   author_is_studio: boolean;
@@ -28,6 +31,8 @@ export type CommentRow = {
   resolved_at: string | null;
   /** The resolver's display name at the time ("Resolved by R.G."). */
   resolved_by_name: string | null;
+  /** Set when a top-level comment with replies was deleted: it shows as "Comment deleted", with its replies (#266). */
+  deleted_at: string | null;
 };
 
 /** Who the composer posts as. Never an email. */
@@ -49,6 +54,8 @@ export type NewComment = {
   atMs: number | null;
   /** A range's end (#139): null for a point or whole-mix comment. */
   endMs: number | null;
+  /** The top-level comment this replies to (#266); null for a new comment. A reply has no time. */
+  parentId: string | null;
   body: string;
   authorName: string;
 };
@@ -76,11 +83,16 @@ export function checkBody(body: unknown): { body: string } | { error: string } {
 /** Validates untrusted input (postComment's argument). Returns a trimmed copy, or an error message. */
 export function checkComment(input: unknown): NewComment | { error: string } {
   if (typeof input !== "object" || input === null) return { error: "Invalid comment." };
-  const { trackId, versionId, atMs, endMs: end, body, authorName } = input as Record<string, unknown>;
-  // Optional: a caller that sends no end posts a point, as before #139.
+  const { trackId, versionId, atMs, endMs: end, parentId: parent, body, authorName } = input as Record<string, unknown>;
+  // Optional: a caller that sends no end posts a point, as before #139; no parent, a top-level comment (#266).
   const endMs = end === undefined ? null : end;
+  const parentId = parent === undefined ? null : parent;
   if (typeof trackId !== "string" || !UUID.test(trackId) || typeof versionId !== "string" || !UUID.test(versionId)) {
     return { error: "Invalid comment." };
+  }
+  // A reply sits under its parent's pin and has no time of its own (ADR 0013 replies, point 3).
+  if (parentId !== null && (typeof parentId !== "string" || !UUID.test(parentId) || atMs !== null || endMs !== null)) {
+    return { error: "Invalid reply." };
   }
   if (atMs !== null && (!Number.isSafeInteger(atMs) || (atMs as number) < 0 || (atMs as number) > MAX_DURATION_MS)) {
     return { error: "Invalid timestamp." };
@@ -93,7 +105,15 @@ export function checkComment(input: unknown): NewComment | { error: string } {
   const name = typeof authorName === "string" ? authorName.trim() : "";
   if (name.length < 1) return { error: "Add your name so the engineer knows who's commenting." };
   if (name.length > MAX_NAME) return { error: `Keep your name under ${MAX_NAME} characters.` };
-  return { trackId, versionId, atMs: atMs as number | null, endMs: endMs as number | null, body: text.body, authorName: name };
+  return {
+    trackId,
+    versionId,
+    atMs: atMs as number | null,
+    endMs: endMs as number | null,
+    parentId: parentId as string | null,
+    body: text.body,
+    authorName: name,
+  };
 }
 
 /** What changeComment may do (ADR 0013). */
@@ -114,32 +134,58 @@ export function isUuid(s: string): boolean {
 }
 
 /**
- * Which actions to show on a comment (ADR 0013; mockup A, #121/#122/#115). The database functions are the
- * boundary; this only hides links that would fail or make no sense. The author edits (not once resolved, as in the
- * mockup), and the author or the studio (`moderator`) deletes. Never on someone else's comment for a client.
+ * Which actions to show on a comment (ADR 0013; mockup A, #121/#122/#115; replies #266). The database functions are
+ * the boundary; this only hides links that would fail or make no sense. Never on someone else's comment for a client.
  *
- * Resolve (#249, Ryan's rule): the studio resolves any comment on any version. A client resolves their own comment
- * only on a version other than the current one, where it means "fixed in a later version"; on the current version
- * nobody has had a chance to act on it yet. Reopen (`resolve` on a resolved comment) stays wherever the author or the
- * studio may resolve. Display only: the database still lets the author resolve anywhere (ADR 0013).
+ * A top-level comment: anyone who may comment replies; the author edits (not once resolved, as in the mockup); the
+ * author or the studio (`moderator`) deletes. Resolve (#249, Ryan's rule): the studio resolves any comment on any
+ * version. A client resolves their own comment on a version other than the current one ("fixed in a later version"),
+ * or once the studio has replied to it (`studioReplied`, #266: "listened, happy with the answer"); otherwise nobody has
+ * acted on it yet. Reopen (`resolve` on a resolved comment) stays wherever the author or the studio may resolve.
+ * Display only: the database still lets the author resolve anywhere (ADR 0013).
+ *
+ * A reply (#266): its author edits and deletes it, nobody else (Q1); no Reply, Resolve or pin. A deleted comment kept
+ * for its replies: nothing.
  *
  * Comments off (#230, `closed`): a client's comments are read only, so a client gets nothing; the studio is unaffected.
  */
 export function commentActions(
-  c: Pick<CommentRow, "author_user_id" | "resolved_at">,
+  c: Pick<CommentRow, "author_user_id" | "resolved_at" | "parent_id" | "deleted_at">,
   viewer: { id: string | null; moderator: boolean; closed?: boolean },
   onCurrentVersion: boolean,
-): { edit: boolean; resolve: boolean; delete: boolean } {
-  if (viewer.closed && !viewer.moderator) return { edit: false, resolve: false, delete: false };
+  studioReplied = false,
+): { reply: boolean; edit: boolean; resolve: boolean; delete: boolean } {
+  const none = { reply: false, edit: false, resolve: false, delete: false };
+  if ((viewer.closed && !viewer.moderator) || c.deleted_at !== null) return none;
   const mine = viewer.id !== null && c.author_user_id === viewer.id;
-  const may = mine || viewer.moderator;
+  if (c.parent_id !== null) return { ...none, edit: mine, delete: mine };
   const resolved = c.resolved_at !== null;
   return {
+    reply: true,
     edit: mine && !resolved,
-    resolve: viewer.moderator || (mine && (resolved || !onCurrentVersion)),
-    delete: may,
+    resolve: viewer.moderator || (mine && (resolved || !onCurrentVersion || studioReplied)),
+    delete: mine || viewer.moderator,
   };
 }
+
+/** A top-level comment (#266): what the lists, the counts and the pins are made of. Replies sit under one. */
+export const isTopLevel = (c: Pick<CommentRow, "parent_id">) => c.parent_id === null;
+
+/** Each top-level comment's replies, oldest first, by its id (#266). */
+export function repliesByParent(comments: readonly CommentRow[]): Map<string, CommentRow[]> {
+  const by = new Map<string, CommentRow[]>();
+  for (const c of comments) if (c.parent_id !== null) (by.get(c.parent_id) ?? by.set(c.parent_id, []).get(c.parent_id)!).push(c);
+  for (const rs of by.values()) rs.sort((a, b) => a.created_at.localeCompare(b.created_at));
+  return by;
+}
+
+/** A reply posted after its thread was resolved (#266): shown as New, since it doesn't reopen the thread. */
+export function isNewReply(reply: Pick<CommentRow, "created_at">, parent: Pick<CommentRow, "resolved_at">): boolean {
+  return parent.resolved_at !== null && reply.created_at > parent.resolved_at;
+}
+
+/** What a client is invited to do once the studio has answered their comment (#266, "author confirms"). */
+export const RESOLVE_INVITE = "Happy with the answer? Mark it resolved.";
 
 /** A position in the mix: 1:23, 1:02:09. Floors, so a comment made at 1:23.9 reads 1:23 (where it is). */
 export function formatTimecode(ms: number): string {
@@ -240,20 +286,24 @@ function newestFirst<V extends ViewVersion>(versions: readonly V[]): V[] {
   return versions.toSorted((a, b) => b.position - a.position || b.version_number - a.version_number);
 }
 
-const isOpen = (c: CommentRow) => c.resolved_at === null;
+/** A thread still to act on: top-level, not deleted, unresolved (#266: replies and deleted placeholders don't count). */
+const isOpen = (c: CommentRow) => c.parent_id === null && c.deleted_at === null && c.resolved_at === null;
+/** A comment the counts count: a top-level one that isn't a deleted placeholder (#266). */
+const counted = (c: CommentRow) => c.parent_id === null && c.deleted_at === null;
 
 /**
  * The switch's counts: every comment on the version in the player, every comment on the track, the unresolved ones.
- * Only `versions`' comments, as the lists show.
+ * Only `versions`' comments, as the lists show. Threads, not replies or deleted placeholders (#266).
  */
 export function commentViewCounts(
   byVersion: Readonly<Record<string, readonly CommentRow[]>>,
   versions: readonly ViewVersion[],
   versionId: string,
 ): Record<CommentView, number> {
-  const all = versions.flatMap((v) => byVersion[v.id] ?? []);
+  const all = versions.flatMap((v) => byVersion[v.id] ?? []).filter(counted);
   const listed = versions.some((v) => v.id === versionId);
-  return { version: listed ? (byVersion[versionId]?.length ?? 0) : 0, all: all.length, open: all.filter(isOpen).length };
+  const here = listed ? (byVersion[versionId] ?? []).filter(counted).length : 0;
+  return { version: here, all: all.length, open: all.filter(isOpen).length };
 }
 
 /**
@@ -261,7 +311,7 @@ export function commentViewCounts(
  * differ, that is, the track has a second version or a resolved comment. Otherwise all three list the same comments.
  */
 export function showsCommentViews(byVersion: Readonly<Record<string, readonly CommentRow[]>>, versions: readonly ViewVersion[]): boolean {
-  const all = versions.flatMap((v) => byVersion[v.id] ?? []);
+  const all = versions.flatMap((v) => byVersion[v.id] ?? []).filter(counted);
   return all.length > 0 && (versions.length > 1 || !all.every(isOpen));
 }
 
@@ -276,7 +326,9 @@ export function commentGroups<V extends ViewVersion>(
   showResolved: boolean,
 ): { version: V; comments: CommentRow[] }[] {
   return newestFirst(versions).flatMap((version) => {
-    const comments = (byVersion[version.id] ?? []).filter((c) => showResolved || isOpen(c)).toSorted(byTimeline);
+    const comments = (byVersion[version.id] ?? [])
+      .filter((c) => isTopLevel(c) && (showResolved || c.resolved_at === null))
+      .toSorted(byTimeline);
     return comments.length ? [{ version, comments }] : [];
   });
 }
@@ -305,10 +357,26 @@ export function elsewhereNote<V extends ViewVersion>(
   versionId: string,
 ): string | null {
   const here = versions.find((v) => v.id === versionId);
-  const others = versions.filter((v) => v.id !== versionId && (byVersion[v.id]?.length ?? 0) > 0);
-  const n = others.reduce((sum, v) => sum + (byVersion[v.id]?.length ?? 0), 0);
+  const count = (id: string) => (byVersion[id] ?? []).filter(counted).length;
+  const others = versions.filter((v) => v.id !== versionId && count(v.id) > 0);
+  const n = others.reduce((sum, v) => sum + count(v.id), 0);
   if (!here || n === 0) return null;
   const earlier = others.every((v) => v.version_number < here.version_number);
   if (n === 1) return `See 1 on ${earlier ? "an earlier" : "another"} version`;
   return `See ${n} on ${earlier ? "earlier" : "other"} versions`;
+}
+
+/** The "N comments" a version shows (#471): its threads, resolved ones included, no replies or deleted placeholders (#266). */
+export function threadCount(comments: readonly CommentRow[]): number {
+  return comments.filter(counted).length;
+}
+
+/** How many threads Resolve all would resolve on a version (#266 Q2): its open top-level comments. */
+export function openThreadCount(comments: readonly CommentRow[]): number {
+  return comments.filter(isOpen).length;
+}
+
+/** The pin's label for a comment: its author and the start of its text, or "Comment deleted" (#266). */
+export function pinLabel(c: Pick<CommentRow, "author_name" | "body">): string {
+  return c.body === null ? "Comment deleted" : `${c.author_name}: ${c.body.slice(0, 80)}`;
 }

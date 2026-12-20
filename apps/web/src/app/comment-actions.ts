@@ -36,13 +36,15 @@ export async function postComment(input: unknown): Promise<CommentResult> {
       version_id: c.versionId,
       at_ms: c.atMs,
       end_ms: c.endMs,
+      parent_id: c.parentId,
       body: c.body,
       author_name: authorName,
     })
     .select(COMMENT_COLUMNS)
     .single();
   if (error) {
-    // 42501: RLS refused (no access, or the link was revoked). 23503: the version isn't this track's.
+    // 42501: RLS refused (no access, or the link was revoked). 23503: the version isn't this track's, or the comment
+    // a reply answers is gone.
     if (error.code === "42501" || error.code === "23503") {
       // Comments and reviews off for the link (#230, #639): the client can still listen, so say so rather than "ended".
       const { data: track } = await supabase.from("tracks").select("project_id").eq("id", c.trackId).maybeSingle();
@@ -54,9 +56,15 @@ export async function postComment(input: unknown): Promise<CommentResult> {
       }
       return { ok: false, error: "You can't comment on this mix any more. Ask the engineer for a new link." };
     }
-    // 23514: a time past the version's end (comments_within_version, ADR 0013); the app clamps, so only a hand-made
-    // call or a version whose duration changed gets here. checkComment caught every other check first.
-    if (error.code === "23514") return { ok: false, error: "That time is past the end of the mix." };
+    // 23514: a reply to a deleted comment (comments_reply_to_top_level, #266), or a time past the version's end
+    // (comments_within_version, ADR 0013); the app clamps, so only a hand-made call or a version whose duration
+    // changed gets the second. checkComment caught every other check first.
+    if (error.code === "23514") {
+      return {
+        ok: false,
+        error: c.parentId ? "That comment was deleted, so it can't take replies." : "That time is past the end of the mix.",
+      };
+    }
     console.error("postComment:", error.code, error.message);
     return { ok: false, error: "Couldn't post your comment. Try again." };
   }
@@ -128,4 +136,23 @@ export async function deleteComment(input: unknown): Promise<DeleteResult> {
   }
   refresh();
   return { ok: true };
+}
+
+export type ResolveAllResult = { ok: true; resolved: number } | { ok: false; error: string };
+
+/** Resolve all (`{ versionId }`, #266 Q2): a studio member resolves every open comment on one version. */
+export async function resolveAllComments(input: unknown): Promise<ResolveAllResult> {
+  const versionId = typeof input === "object" && input !== null ? (input as Record<string, unknown>).versionId : null;
+  if (typeof versionId !== "string" || !isUuid(versionId)) return { ok: false, error: "Invalid request." };
+  if (!(await getSessionUser())) return { ok: false, error: "Your session ended. Sign in again." };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("resolve_version_comments", { p_version_id: versionId });
+  if (error) {
+    if (error.code === "42501") return { ok: false, error: "Only the studio can resolve every comment." };
+    console.error("resolveAllComments:", error.code, error.message);
+    return { ok: false, error: "Couldn't resolve the comments. Try again." };
+  }
+  refresh();
+  return { ok: true, resolved: data };
 }
