@@ -1,7 +1,7 @@
 # Spike: moving feedback for heavy work (#770)
 
 - Date: 2026-12-20 (Sprint 18, epic #799). Spike: write-up, timings and mockups, no app code.
-- Status: **proposed**, waiting on RG.
+- Status: **approved**. A, both stories filed (RG, card 2026-12-20 02:12 UTC): #812 busy block in heavy dialogs, #813 a line at the top while a page loads.
 - Question: when Mixdown does heavy work (several calls, an upload, a server job, a page change), how does it show the
   work is moving, so the page never looks stalled? RG's rule (2026-12-17): heavy multi-step work shows feedback with
   motion; static text alone reads as a stall.
@@ -80,7 +80,7 @@ Costs, and why not now:
 - It earns its place when there's long work you leave behind: a 10-minute client preview encode, a big delivery zip
   made on the server. Today only uploads are like that, and they're covered.
 
-## Stories to file on RG's yes
+## Stories (filed: #812, #813)
 
 1. **Moving feedback in heavy dialogs** (`type:feature`, no `needs-design`: these frames are its design). `BusyBar`
    in `components/ui`; the busy block in New project (making the tracks with a count, then opening, held through the
