@@ -21,3 +21,10 @@ export function parseTheme(value: string | null | undefined): Theme {
 export function themeCookie(theme: Theme, secure: boolean): string {
   return `${THEME_COOKIE}=${theme}; Path=/; Max-Age=${THEME_COOKIE_MAX_AGE}; SameSite=Lax${secure ? "; Secure" : ""}`;
 }
+
+/** The theme stored in a `document.cookie` string: for global-error.tsx, which replaces the root layout that would
+ * otherwise set it from the request's cookies. */
+export function themeFromCookies(cookies: string): Theme {
+  const pair = cookies.split("; ").find((c) => c.startsWith(`${THEME_COOKIE}=`));
+  return parseTheme(pair?.slice(THEME_COOKIE.length + 1));
+}

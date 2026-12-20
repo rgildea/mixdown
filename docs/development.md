@@ -87,7 +87,7 @@ pr-watch skills (`.claude/skills/`, branch name, docs to update, PRs) and the `A
 | Where | Supabase | Audio | Email |
 |---|---|---|---|
 | Local (Mac, cloud sessions, CI) | CLI stack in Docker | RustFS | Mailpit |
-| Preview of a PR (`mixdown-git-<branch>-ryan-gildeas-projects.vercel.app`) | Its own preview branch of `mixdown-dev`: migrations + `seed.sql`, deleted on merge/close | R2 `mixdown-dev` | Supabase's built-in sender (org members only, a few an hour; `config.toml` turns custom SMTP off for branches) |
+| Preview of a PR (`mixdown-git-<branch>-ryan-gildeas-projects.vercel.app`) | Its own preview branch of `mixdown-dev`: migrations + `seed.sql`, deleted on merge/close | R2 `mixdown-preview` (objects deleted after 30 days; [below](#preview-audio-bucket-once-209)) | Supabase's built-in sender (org members only, a few an hour; `config.toml` turns custom SMTP off for branches) |
 | Production (https://mixdown.audio; mixdown-three.vercel.app still works) | `mixdown-dev` (Pro) | R2 `mixdown-dev` | Custom SMTP (Resend) |
 
 The name is historical: `mixdown-dev` **is** production (ADR 0018). There is no separate prod project.
@@ -96,6 +96,9 @@ The name is historical: `mixdown-dev` **is** production (ADR 0018). There is no 
 Every PR gets its own database (ADR 0018), so this is how any PR is tested, with or without a migration:
 1. Push the branch and open the PR. Supabase creates a preview branch, runs the migrations and `seed.sql`, and
    comments on the PR with its status. Each later push applies only the new migrations.
+   Supabase holds at most 3 preview branches at once (the integration's concurrent-branch limit, so AGENTS.md caps
+   open PRs at 3). A PR past it gets a "limit of concurrent preview branches" comment and no database, and its
+   preview fails closed.
 2. Supabase's Vercel integration sets the preview's Supabase env vars to that branch and redeploys the preview.
    Use the branch alias `mixdown-git-<branch>-ryan-gildeas-projects.vercel.app` from that redeploy (Vercel → the
    PR's deployments, newest). Builds before the branch exists (pushes before the PR, the PR's first build) point at
@@ -120,8 +123,9 @@ Every PR gets its own database (ADR 0018), so this is how any PR is tested, with
 Vercel skips the build when every file changed since the branch's last deployment (on its first deployment: since
 `main`'s tip) is one no deployment reads: Markdown, `docs/`, `notes/`, `.claude/`, `.github/`, `infra/`, `scripts/`,
 tests and their configs (`apps/web/vercel.json` → `scripts/vercel-ignore-build.sh`, #742). Previews also
-skip any branch whose latest commit is the agent bug fixer's (ADR 0019): previews hold production's R2 token, so an
-agent fix gets a preview only after a human pushes a commit to its branch.
+skip any branch whose latest commit is the agent bug fixer's (ADR 0019): previews hold the Preview env's secrets, so an
+agent fix gets a preview only after a human pushes a commit to its branch. Since #209 that env's R2 token reaches only
+`mixdown-preview`, never production's bucket.
 
 ## Domains setup (once, #11, #16)
 Production is `https://mixdown.audio`; previews stay on `vercel.app` (ADR 0018; no Preview Deployment Suffix, it's
@@ -130,7 +134,8 @@ $100/month). DNS stays at the current provider (Resend's records are there); don
    a day).
 2. R2 CORS first, or uploads and playback fail on the new origins (ADR 0003):
    `npx wrangler r2 bucket cors set mixdown-dev --file infra/r2-cors.json`
-   (Run it again whenever `infra/r2-cors.json` changes, before merging: #21 added `if-none-match`. To check what R2
+   (Run it again whenever `infra/r2-cors.json` changes, before merging: #21 added `if-none-match`. The preview
+   bucket has its own file, `infra/r2-cors-preview.json`: change both together. To check what R2
    does with the upload retry's signed PUTs: `node --env-file=<file with R2_ACCOUNT_ID, R2_ACCESS_KEY_ID,
    R2_SECRET_ACCESS_KEY, R2_BUCKET> scripts/r2-put-checks.mjs`.)
 3. Vercel → `mixdown` → Settings → Domains: add `mixdown.audio` and `www.mixdown.audio` (redirect `www` to the apex).
@@ -147,6 +152,46 @@ $100/month). DNS stays at the current provider (Resend's records are there); don
    ```
    Then the outcome check from "Notification email on production", step 4.
 7. Smoke test on `https://mixdown.audio`: sign in, upload, play, share link in a private window, comment, email.
+
+## Preview audio bucket (once, #209)
+Previews get their own R2 bucket, `mixdown-preview`, and a token that reaches only it, so unmerged code on a preview
+can't read, overwrite or delete production audio (ADR 0018). Production keeps `mixdown-dev`. Cost: $0 within R2's free
+tier (10 GB-month, shared with production); the 30-day rule keeps preview audio small.
+1. Create the bucket, its CORS (`*.vercel.app` and localhost, no production origin) and the 30-day expiry. Preview
+   databases are deleted on merge, so their audio has no row left pointing at it. The rule counts from each upload,
+   whatever the PR's state: on a PR open longer than 30 days, older audio is gone and plays as missing, so upload
+   again to test playback. `unit/r2-cors.spec.ts` keeps the two CORS files' methods and headers the same:
+   ```bash
+   npx wrangler r2 bucket create mixdown-preview
+   npx wrangler r2 bucket cors set mixdown-preview --file infra/r2-cors-preview.json
+   npx wrangler r2 bucket lifecycle add mixdown-preview expire-after-30-days --expire-days 30 --force
+   npx wrangler r2 bucket lifecycle list mixdown-preview
+   ```
+2. The token (Wrangler can't make one): Cloudflare → R2 → Manage API tokens → Create Account API token. Permission
+   **Object Read & Write**, applied to **specific buckets only**: `mixdown-preview`. Keep the Access Key ID and Secret
+   Access Key it shows once (1Password).
+3. Vercel → `mixdown` → Settings → Environment Variables: give **Preview** its own `R2_BUCKET=mixdown-preview`,
+   `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` (the new token's). Where a variable is shared by Production and
+   Preview, untick Preview on it and add a Preview-only one; Production keeps `mixdown-dev` and its token.
+   `R2_ACCOUNT_ID` stays shared. Env changes reach a preview only on its next build, so try it on a preview built
+   after this step: push a commit that changes app files. A push that touches only docs, tests, scripts, infra or CI
+   skips the build (above), and that preview keeps the old env.
+4. Check the token is refused on production's bucket. In a shell (zsh or bash) with the new token's values in
+   `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` (macOS's curl signs the requests):
+   ```bash
+   r2() { curl -s -o /dev/null -w "%{http_code} $1 $2\n" -X "$1" --aws-sigv4 "aws:amz:auto:s3" \
+     --user "$R2_ACCESS_KEY_ID:$R2_SECRET_ACCESS_KEY" -H "x-amz-content-sha256: UNSIGNED-PAYLOAD" \
+     "${@:3}" "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com/$2"; }
+   r2 GET 'mixdown-preview?list-type=2&max-keys=1'
+   r2 GET 'mixdown-dev?list-type=2&max-keys=1'
+   r2 GET mixdown-dev/r2-preview-check
+   r2 PUT mixdown-dev/r2-preview-check --data-binary x
+   ```
+   Expect `200` for `mixdown-preview` (the token works on its own bucket), then `403` three times: it can't list,
+   read or write production. (No comments on those lines: zsh doesn't treat `#` as a comment when typed.)
+5. On a preview: upload a track and play it. It's in `mixdown-preview` (Cloudflare → R2 → `mixdown-preview` →
+   Objects) and nothing new is in `mixdown-dev`. Previews built before step 3 still point at production's bucket until
+   their next build.
 
 ## Supabase Branching setup (once, #11; done 2026-11-24)
 1. Supabase → Organization → Billing: upgrade to **Pro** ($25/month; each preview branch about $0.32 a day).

@@ -337,9 +337,9 @@ rollback to savepoint withdraw_off;
 select lives_ok(format('select public.withdraw_approval(%L)', pg_temp.action_id('71000000-0000-0000-0000-00000000000c',
   '72000000-0000-0000-0000-0000000000c1', 'd4444444-4444-4444-4444-444444444444')), 'the guest who approved withdraws it');
 select is(pg_temp.approved_by('71000000-0000-0000-0000-00000000000c'), 'Carol', '…and the later approval now counts');
--- The member's profile name ends in a line break (profiles' own check only trims spaces): the withdraw still logs.
+-- The member withdraws under their profile name (which can't end in a line break since #785, trimmed_text.test.sql).
 reset role;
-insert into public.profiles (user_id, display_name) values ('a1111111-1111-1111-1111-111111111111', E'Ann\n')
+insert into public.profiles (user_id, display_name) values ('a1111111-1111-1111-1111-111111111111', 'Ann')
   on conflict (user_id) do update set display_name = excluded.display_name;
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 select lives_ok(format('select public.withdraw_approval(%L)', pg_temp.action_id('71000000-0000-0000-0000-00000000000c',
@@ -351,7 +351,7 @@ reset role;
 select ok(exists (select 1 from public.review_actions where action = 'withdraw'
   and actor_id = 'a1111111-1111-1111-1111-111111111111' and recorded_by = 'a1111111-1111-1111-1111-111111111111'
   and display_name = 'Ann'),
-  '…logged as the member''s, under their profile name trimmed of the line break');
+  '…logged as the member''s, under their profile name');
 
 -- Withdrawing the newer of two versions' approvals moves the newest approved version back (A: v1 and v2 approved by Carol).
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
