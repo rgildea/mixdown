@@ -51,7 +51,7 @@ jobs:
             if (!labels.some((l) => ["p1", "p2", "p3"].includes(l))) problems.push("Needs a priority (`p1`/`p2`/`p3`).");
             const m = /^Sprint (\d+)$/.exec(issue.milestone?.title ?? "");
             if (!m) problems.push("Needs a `Sprint N` milestone (it names the branch).");
-            for (const l of ["needs-adr", "needs-design", "blocked", "agent:working"]) {
+            for (const l of ["needs-adr", "needs-design", "blocked", "radius:migration", "agent:working"]) {
               if (labels.includes(l)) problems.push(`Has \`${l}\`.`);
             }
 
@@ -64,6 +64,10 @@ jobs:
                   body: `Agent bug fixer did not start:\n${problems.map((p) => `- ${p}`).join("\n")}` });
               }
               return;
+            }
+            // A retry starts clean: the last run's result label goes.
+            for (const name of ["agent:blocked", "agent:needs-review"]) {
+              if (labels.includes(name)) await github.rest.issues.removeLabel({ owner, repo, issue_number, name });
             }
             await github.rest.issues.addLabels({ owner, repo, issue_number, labels: ["agent:working"] });
             await github.rest.issues.createComment({ owner, repo, issue_number,
@@ -96,6 +100,8 @@ jobs:
         with:
           ref: main
           persist-credentials: false
+          # Full history: the model may use git log and git show to find when a bug came in.
+          fetch-depth: 0
 
       # publish applies the patch on this exact commit, the one the model's checks ran against.
       - name: Record the base commit
@@ -104,7 +110,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
 
       - run: npm ci
 
@@ -319,7 +325,7 @@ jobs:
               "## How I verified it", r.verification, "",
               "**Not verified:**", ...(r.not_verified.length ? r.not_verified.map((x) => `- ${x}`) : ["- (none listed)"]), "",
               "- [ ] CI is green (check, build, pgTAP, E2E)",
-              "- [ ] Checked on the Vercel preview URL", "",
+              "- [ ] Checked on the Vercel preview URL (it appears once a person pushes a commit to this branch)", "",
               `<sub>[run](${process.env.RUN_URL})</sub>`,
             ].join("\n")).slice(0, 60000);
             const pr = await github.rest.pulls.create({ owner, repo, head: process.env.BRANCH, base: "main", draft: true,
