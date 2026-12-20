@@ -174,17 +174,19 @@ tier (10 GB-month, shared with production); the 30-day rule keeps preview audio 
    `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` (the new token's). Where a variable is shared by Production and
    Preview, untick Preview on it and add a Preview-only one; Production keeps `mixdown-dev` and its token.
    `R2_ACCOUNT_ID` stays shared. Env changes reach a preview on its next build, so push to an open PR to try it.
-4. Check the token is refused on production's bucket. In a shell with the new token's values in
+4. Check the token is refused on production's bucket. In a shell (zsh or bash) with the new token's values in
    `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` (macOS's curl signs the requests):
    ```bash
    r2() { curl -s -o /dev/null -w "%{http_code} $1 $2\n" -X "$1" --aws-sigv4 "aws:amz:auto:s3" \
      --user "$R2_ACCESS_KEY_ID:$R2_SECRET_ACCESS_KEY" -H "x-amz-content-sha256: UNSIGNED-PAYLOAD" \
-     ${3:+--data-binary "$3"} "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com/$2"; }
-   r2 GET 'mixdown-preview?list-type=2&max-keys=1'   # 200: the token works on its own bucket
-   r2 GET 'mixdown-dev?list-type=2&max-keys=1'       # 403: can't list production
-   r2 GET mixdown-dev/r2-preview-check               # 403: can't read production
-   r2 PUT mixdown-dev/r2-preview-check x             # 403: can't write production
+     "${@:3}" "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com/$2"; }
+   r2 GET 'mixdown-preview?list-type=2&max-keys=1'
+   r2 GET 'mixdown-dev?list-type=2&max-keys=1'
+   r2 GET mixdown-dev/r2-preview-check
+   r2 PUT mixdown-dev/r2-preview-check --data-binary x
    ```
+   Expect `200` for `mixdown-preview` (the token works on its own bucket), then `403` three times: it can't list,
+   read or write production. (No comments on those lines: zsh doesn't treat `#` as a comment when typed.)
 5. On a preview: upload a track and play it. It's in `mixdown-preview` (Cloudflare → R2 → `mixdown-preview` →
    Objects) and nothing new is in `mixdown-dev`. Previews built before step 3 still point at production's bucket until
    their next build.
