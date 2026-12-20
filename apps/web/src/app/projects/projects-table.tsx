@@ -44,7 +44,10 @@ export async function loadProjects(workspaceId: string, archived: boolean): Prom
     .eq("workspace_id", workspaceId)
     .is("deliveries.withdrawn_at", null)
     .is("deliveries.replaced_by", null)
-    .is("tracks.current.open.resolved_at", null);
+    // Open threads (#266): unresolved top-level comments that aren't deleted placeholders, never replies.
+    .is("tracks.current.open.resolved_at", null)
+    .is("tracks.current.open.parent_id", null)
+    .is("tracks.current.open.deleted_at", null);
   const { data, error } = await (archived ? query.not("archived_at", "is", null) : query.is("archived_at", null));
   if (error) throw error;
   const rows = data

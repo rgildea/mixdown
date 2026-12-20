@@ -2,9 +2,12 @@ import "client-only";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Button, Card, cx, ErrorText, Switch } from "@/components/ui";
 import { CommentItem, focusIfLost } from "@/components/comment-item";
-import { changeComment } from "@/app/comment-actions";
+import { changeComment, resolveAllComments } from "@/app/comment-actions";
 import {
   commentActions,
+  isTopLevel,
+  openThreadCount,
+  repliesByParent,
   commentGroups,
   commentViewCounts,
   showsCommentViews,
@@ -32,6 +35,8 @@ type Version = ViewVersion & { name: string };
  * in This version and All versions. The view is remembered for the page view only.
  * When a comment leaves the list (deleted, resolved out of view, or its Undo line gone), keyboard focus moves to the
  * next comment, else the previous one, else the Comments heading (#687).
+ * Replies (#266) show open under their comment in every view; the views and counts list threads. The studio gets
+ * Resolve all on the version in the player once it has two or more open comments.
  */
 export function CommentList({
   versions,
@@ -39,6 +44,8 @@ export function CommentList({
   playerVersionId,
   currentId,
   viewer,
+  trackId,
+  commenterName,
   showResolved,
   onShowResolved,
   activeId,
@@ -53,6 +60,9 @@ export function CommentList({
   /** The track's current version (#90): tagged in the group labels, and decides a client's Resolve (#249). */
   currentId: string;
   viewer: { id: string | null; moderator: boolean; closed: boolean };
+  trackId: string;
+  /** The name a reply posts under (#266); "" while a client hasn't given one. */
+  commenterName: string;
   showResolved: boolean;
   onShowResolved: (on: boolean) => void;
   activeId: string | null;
@@ -100,8 +110,10 @@ export function CommentList({
   // Without the switch (one version, nothing resolved) every view lists the same comments: This version stands.
   const switchable = showsCommentViews(byVersion, versions);
   const view = switchable ? picked : "version";
-  const here = byVersion[playerVersionId] ?? [];
-  const everything = versions.flatMap((v) => byVersion[v.id] ?? []);
+  // The lists are threads: top-level comments, each with its replies under it (#266).
+  const replies = repliesByParent(versions.flatMap((v) => byVersion[v.id] ?? []));
+  const here = (byVersion[playerVersionId] ?? []).filter(isTopLevel);
+  const everything = versions.flatMap((v) => byVersion[v.id] ?? []).filter(isTopLevel);
 
   /**
    * Selectors for the comments after `id`, then before it, nearest first, in list order: only rows that take focus,
@@ -158,12 +170,26 @@ export function CommentList({
   }
 
   function item(versionId: string, c: CommentRow, versionTag?: string) {
+    const current = versionId === currentId;
+    const thread = replies.get(c.id) ?? [];
+    const studioReplied = thread.some((r) => r.author_is_studio);
+    const actions = commentActions(c, viewer, current, studioReplied);
+    const mine = viewer.id !== null && c.author_user_id === viewer.id;
     return (
       <CommentItem
         key={c.id}
         c={c}
         active={c.id === activeId}
-        actions={commentActions(c, viewer, versionId === currentId)}
+        actions={actions}
+        thread={{
+          replies: thread,
+          replyActions: (r) => commentActions(r, viewer, current),
+          trackId,
+          versionId,
+          commenterName,
+          // "Author confirms" (RG, #266): the studio has answered the client's own comment.
+          invite: !viewer.moderator && mine && studioReplied && actions.resolve,
+        }}
         onSelect={() => onSelect(c)}
         onStart={() => around.current.set(c.id, neighbours(c.id))}
         onDone={(change) => {
@@ -193,7 +219,7 @@ export function CommentList({
   const hiddenCount = view === "open" || showResolved ? 0 : pool.filter((c) => c.resolved_at !== null).length;
 
   let body: React.ReactNode;
-  if (counts.all === 0) {
+  if (everything.length === 0) {
     body = <p className="text-sm text-subtle">No comments yet.</p>;
   } else if (view === "version") {
     const shown = showResolved ? here : here.filter((c) => c.resolved_at === null);
@@ -212,6 +238,9 @@ export function CommentList({
               </>
             )}
           </p>
+        )}
+        {viewer.moderator && openThreadCount(here) >= 2 && (
+          <ResolveAll key={playerVersionId} versionId={playerVersionId} open={openThreadCount(here)} versionNumber={player?.version_number} />
         )}
         {shown.length > 0 && (
           <ol className="-mx-4 flex flex-col">{shown.map((c) => item(playerVersionId, c))}</ol>
@@ -423,5 +452,72 @@ function Resolved({
       </div>
       {error && <ErrorText>{error}</ErrorText>}
     </li>
+  );
+}
+
+/**
+ * Resolve all (#266 Q2): the studio resolves every open comment on the version in the player, after a yes in the row
+ * (no dialog, like Delete). Each comment can be reopened on its own afterwards.
+ */
+function ResolveAll({ versionId, open, versionNumber }: { versionId: string; open: number; versionNumber?: number }) {
+  const [asking, setAsking] = useState(false);
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const askRef = useRef<HTMLButtonElement>(null);
+  const yesRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (asking) yesRef.current?.focus();
+  }, [asking]);
+
+  function cancel() {
+    setAsking(false);
+    setError(null);
+    requestAnimationFrame(() => askRef.current && focusIfLost(askRef.current));
+  }
+
+  function resolveAll() {
+    start(async () => {
+      setError(null);
+      try {
+        const r = await resolveAllComments({ versionId });
+        if (!r.ok) setError(r.error);
+        else setAsking(false);
+      } catch {
+        setError("Couldn't reach the server. Try again.");
+      }
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-1.5" data-testid="resolve-all">
+      {asking ? (
+        <div
+          className="flex flex-wrap items-center gap-3 rounded-control bg-surface-sunken px-3 py-2.5 ring-1 ring-line ring-inset"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              cancel();
+            }
+          }}
+        >
+          <p className="min-w-44 flex-1 text-sm">
+            Resolve all {open} open comments on v{versionNumber}? You can reopen each one afterwards.
+          </p>
+          <Button ref={yesRef} onClick={resolveAll} disabled={pending}>
+            {pending ? "Resolving…" : "Resolve all"}
+          </Button>
+          <Button variant="link" size="sm" onClick={cancel} disabled={pending}>
+            Cancel
+          </Button>
+        </div>
+      ) : (
+        <div className="flex justify-end">
+          <Button ref={askRef} variant="subtle-link" size="sm" onClick={() => setAsking(true)}>
+            Resolve all {open}
+          </Button>
+        </div>
+      )}
+      {error && <ErrorText>{error}</ErrorText>}
+    </div>
   );
 }

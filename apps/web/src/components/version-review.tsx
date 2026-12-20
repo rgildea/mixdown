@@ -28,6 +28,8 @@ import {
   clampToDuration,
   formatCommentTime,
   formatTimecode,
+  pinLabel,
+  threadCount,
   postedNotice,
   postedLine,
   postedTimes,
@@ -284,8 +286,8 @@ export function VersionReview({
     [initial],
   );
   const allComments = byVersion[version.id] ?? [];
-  // The "N comments ↓" link above the player (#471): the This version count, resolved comments included.
-  useReportCommentCount(allComments.length);
+  // The "N comments ↓" link above the player (#471): the This version count, resolved comments included, threads only (#266).
+  useReportCommentCount(threadCount(allComments));
   // "Show resolved" (#115): on by default; off hides resolved comments (in This version and All versions, #102) and
   // their pins for this page view.
   const [showResolved, setShowResolved] = useState(true);
@@ -536,7 +538,7 @@ export function VersionReview({
             id: c.id,
             atMs: c.at_ms,
             endMs: c.end_ms,
-            label: `${c.author_name}: ${c.body.slice(0, 80)}`,
+            label: pinLabel(c),
             resolved: c.resolved_at !== null,
           },
         ],
@@ -948,6 +950,8 @@ export function VersionReview({
         playerVersionId={version.id}
         currentId={currentVersionId}
         viewer={viewer}
+        trackId={trackId}
+        commenterName={commenter.name}
         showResolved={showResolved}
         onShowResolved={setShowResolved}
         activeId={activeId}
