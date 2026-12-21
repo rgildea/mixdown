@@ -211,3 +211,31 @@ r2head mixdown-dev/backup-check/test.txt
 Whether a restored file keeps its stored SHA-256: not checked on R2 yet. Either way it plays and downloads: the app
 reads storage's SHA-256 only once, when an upload is added (`statObject` in `upload-actions.ts` and
 `delivery-file-actions.ts`), and the database keeps the value shown on the file's details.
+
+## Wipe test data (once, #738)
+Before the first invite, production's test data goes, so everything after it is real (#145). The SQL is
+`supabase/scripts/wipe-test-data.sql`; its header lists what goes and what stays. Run it in the Supabase dashboard
+(`mixdown-dev` → SQL Editor) one step at a time, with your sign-in email in place of `you@example.com` in steps 1
+and 3. Steps 1 and 3 can't be undone. Nobody uploads while it runs.
+
+What goes: every project and all it holds (tracks, versions, comments and replies, reviews, deliveries, extra files,
+share links, download log, payments, queued and sent emails); every account but yours, client guests included, the
+workspaces they leave empty and the invites they leave without an account (an invite with no account lets anyone sign
+up as that address, ADR 0004; `npm run invite` makes both again); every stored file (the audio worker deletes them, as
+for a delete in the app). What stays: your account, profile, Terms acceptance, invite and workspace (name, members,
+storage limit).
+The nightly audio backup keeps each deleted file under `deleted/<date>/` for 30 days, then it is gone.
+
+1. **Step 0** (read only): the counts of what goes, and the other accounts (the commented query). Check the counts look
+   like test data and that your account is in the list.
+2. **Step 1**: withdraws any active delivery (a project with one can't be deleted) and deletes every project. It stops
+   unless exactly one account has your email. The notice says how many projects went.
+3. **Step 2** (read only): run it every minute or so until `delete_rows` reads 0. `stored_bytes` then equals
+   `upload_bytes`, uploads nobody finished, which the worker clears within 24 hours: it reads 0 by the next day.
+4. **Step 3**: deletes every other account, then every workspace with no member and every invite with no account. It
+   refuses while the worker is still deleting.
+5. **Storage**: `rclone lsf -R --files-only prod:mixdown-dev` (remotes as in "Restore audio") lists nothing, or only
+   keys step 2's `upload_rows` still name (`select object_key from private.storage_pending`). Anything else predates
+   the storage ledger (#573) and nothing counts it: read the list, save it as `leftovers.txt` and
+   `rclone delete prod:mixdown-dev --files-from-raw leftovers.txt --no-traverse`.
+6. **Check**: sign in, upload a version, share the project, and comment from a private window with the link.
