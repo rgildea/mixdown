@@ -121,7 +121,7 @@ There are no other studio or client pages: the old `/songs/*` and `/listen/*` ad
   environment, never one from the request; pg_cron pokes it every minute on production for retries. The route claims a
   job (`audio_claim_job()`: at most two at once), ffmpeg reads the original from R2 and writes AAC to `/tmp` (at most
   3 hours; a longer version gets none), the worker PUTs it beside the original and `audio_finish_preview()` saves it.
-  The project page shows the job's state per track and refreshes while one is open. [Diagram](database.md#client-previews).
+  On a Preview project, the project page shows the job's state per track and refreshes while one is open. [Diagram](database.md#client-previews).
 - **Release files (#103, ADR 0025):** Release files in the project header opens `/projects/:id/delivery`
   (`app/projects/[id]/delivery/`), which offers each track's approved version (or its marked delivery render,
   `lib/delivery-rules.ts`) and an explicit Free download or Require payment; `releaseDelivery` (`app/delivery-actions.ts`)

@@ -102,7 +102,8 @@ what the worker may write.** It is the email worker's shape (ADR 0014) with a di
 9. **What the engineer and the client see.** The original plays as soon as it is uploaded, as today. The row shows
    that a preview is being made, with no percentage and no "keep this tab open", then nothing; a job that gave up
    shows a Retry, which queues the job again and pokes the route; a version longer than 3 hours says it has no
-   preview and why, with no Retry. The page refreshes itself while a job is open (ADR 0022). On a Preview project, clients don't get a
+   preview and why, with no Retry. Only a project set to Preview shows any of this (#847); on a full-quality project
+   the preview is made silently, and choosing Preview starts again one that gave up. The page refreshes itself while a job is open (ADR 0022). On a Preview project, clients don't get a
    version until its copy exists (ADR 0025, unchanged). **This departs from #455's approved mockup B** (a percentage
    bar and the tab line); RG approved the new row states when he accepted this ADR (2026-12-05).
 10. **Seeing what it does.** The job row is the monitor RG asked for: attempts, the last error, how long the job took
@@ -168,3 +169,4 @@ what the worker may write.** It is the email worker's shape (ADR 0014) with a di
 | 2026-12-06 | A preview is at most 3 hours long (longer versions get none, a final failure); ffmpeg killed at 480 s, not 600 s; a full disk is final too; the largest copy corrected from 39 MB to about 260 MB. Off production only the first attempt starts by itself: the row's Retry pokes the route and E2E calls it. | Second Claude review of PR #558 (2 low); RG chose the 3-hour limit over leaving the cutoff to the disk and the clock. |
 | 2026-12-06 | ffmpeg stops 10 s past 3 hours and only a longer copy is too long (a version of exactly 3 hours gets its preview); the time limit and a full disk are final on the second attempt, not the first. | Third Claude review of PR #558 (2 low): two encodes can share one instance's disk and CPU. RG said yes. |
 | 2026-12-08 | The worker also deletes files from R2 (storage ledger rows: `audio_claim_storage`, `audio_storage_gone`); `audio_work_tick` pokes when a ledger row is due; a delete action pokes the route. | ADR 0027, built in #573. |
+| 2026-12-21 | Point 9: the row's preview states show only on a project set to Preview; choosing Preview restarts a preview that gave up. | #847: "Making a 192 kbps preview for clients…" on a full-quality project read as if clients would hear it. RG chose to fix it now. |

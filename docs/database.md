@@ -282,8 +282,9 @@ sequenceDiagram
     end
 ```
 
-The project page asks `version_preview_states` for versions without a preview and shows "Making a 192 kbps preview for
-clients…" (refreshing itself every 5 s while a job is due or running, every 60 s while one waits to retry, stopping after 20 minutes), "No client preview yet" with Try again (`retry_preview`, then a poke), or "No client preview: longer than 3 hours" with no Try again.
+On a project set to Preview (#847), the project page asks `version_preview_states` for versions without a preview and shows "Making a 192 kbps preview for
+clients…" (refreshing itself every 5 s while a job is due or running, every 60 s while one waits to retry, stopping after 20 minutes), "No client preview yet" with Try again (`retry_preview`, then a poke), or "No client preview: longer than 3 hours" with no Try again. A full-quality project shows none of this;
+choosing Preview there while a preview is missing is refused (MX424) and starts again any that gave up.
 
 ### Submitting a review
 

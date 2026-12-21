@@ -9,7 +9,8 @@ import { PREVIEW_TEXT, REFRESH_FOR_MS } from "@/lib/audio-job-rules";
 // A track's client preview line on the project page (ADR 0026 point 9, #455): while the server makes a version's
 // preview, "v4 · Making a 192 kbps preview for clients…" (no percentage, nothing to keep open); when its job gave up,
 // "v4 · No client preview yet" and Try again; a version over the 3-hour limit, "v4 · No client preview: longer than 3
-// hours", with no Try again (ADR 0026, point 8). Nothing once the preview exists. The original plays meanwhile.
+// hours", with no Try again (ADR 0026, point 8). Nothing once the preview exists. The original plays meanwhile. Only on a
+// project set to Preview (#847).
 
 export type PreviewNoticeProps = {
   making: number[];

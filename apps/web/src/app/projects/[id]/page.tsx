@@ -181,8 +181,12 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       i.track_id && i.version_number !== null ? [[i.track_id, { versionNumber: i.version_number, approvedVersion: i.approved_version_number }] as const] : [],
     ),
   );
-  // Client previews still being made, given up, or too long (ADR 0026, #455): only versions without one can be any.
-  const waiting = tracks.flatMap((t) => t.versions.filter((v) => !v.preview_object_key).map((v) => v.id));
+  // Client previews still being made, given up, or too long (ADR 0026, #455): only versions without one can be any. Shown
+  // only where clients hear the preview; on a full-quality project it's made without a word (#847).
+  const waiting =
+    project.client_access === "preview"
+      ? tracks.flatMap((t) => t.versions.filter((v) => !v.preview_object_key).map((v) => v.id))
+      : [];
   const previewStates = new Map<string, PreviewState>();
   if (waiting.length > 0) {
     const { data: states, error: statesError } = await supabase.rpc("version_preview_states", { p_version_ids: waiting });
