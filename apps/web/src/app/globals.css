@@ -6,7 +6,9 @@
  * Dark is the default theme, whatever the device (#242); Light (picked, or System on a light device) redefines the same
  * names, nothing else.
  */
-:root {
+:root,
+.on-photo {
+  /* .on-photo (#846): the home page's hero, dark in both themes because its photo is. */
   color-scheme: dark;
 
   /* Surfaces and text */
@@ -51,6 +53,7 @@
 
   --shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.5);
   --scrim: rgba(0, 0, 0, 0.6); /* behind a modal dialog (#25) */
+  --photo: #0b0b09; /* the home page hero: the black its photo fades into (#846) */
 }
 
 /* Light (#242): picked in the header's theme switch, or System on a device set to light. The two blocks must stay the
@@ -146,9 +149,11 @@
 @media print {
   /* `[data-theme]` too, so paper wins over a picked Light theme (#242). */
   :root,
-  :root[data-theme] {
+  :root[data-theme],
+  .on-photo {
     color-scheme: light;
 
+    --photo: #ffffff;
     --background: #ffffff;
     --surface: #ffffff;
     --surface-sunken: #ffffff;
@@ -197,6 +202,7 @@
   --color-success-surface: var(--success-surface);
   --color-success-line: var(--success-line);
   --color-scrim: var(--scrim);
+  --color-photo: var(--photo);
 
   --shadow-popover: var(--shadow-popover);
 
@@ -231,6 +237,7 @@
   --container-shell: 960px; /* one-column pages (max-w-shell, #702): from the wordmark inside the 1280 shell */
   --spacing-control: 36px; /* h-control: buttons and inputs */
   --spacing-control-lg: 44px; /* h-control-lg: large buttons */
+  --spacing-control-xl: 52px; /* h-control-xl: the home page's one button (#846) */
 }
 
 body {
