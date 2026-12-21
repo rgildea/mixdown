@@ -184,8 +184,8 @@ hold files no restored row names. Restore the database first ([Restore the datab
 2. List what no row names: `op run --env-file=.env.ops -- scripts/audio-restore.sh reconcile objects.txt keys.csv`.
    Objects under a ledger folder row (a key ending in `/`) are kept: the audio worker deletes those.
 3. Read the list. If it's what you expect (files uploaded after the restore point), delete them so nothing stored goes
-uncounted: `op run --env-file=.env.ops -- scripts/audio-restore.sh reconcile objects.txt keys.csv --delete`. This one
-delete outside the audio worker is allowed by ADR 0031 (an exception to ADR 0027 point 4).
+   uncounted: `op run --env-file=.env.ops -- scripts/audio-restore.sh reconcile objects.txt keys.csv --delete`. This one
+   delete outside the audio worker is allowed by ADR 0031 (an exception to ADR 0027 point 4).
 
 ### Check the restore works (once, #736)
 On real R2, with the `r2` and `r2head` helpers and production's own token. `r2head` shows the stored SHA-256
