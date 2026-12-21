@@ -354,8 +354,8 @@ Run from the repo root.
 | `npm run test:e2e` | Playwright tests (local stack must be running; starts the app itself). Outside CI, name the specs, or set `E2E_ALL=1` for all |
 | `npm run test:parity` | The CHECK constraints against the `*-rules.ts` constants (local stack must be running; no browser or dev server, #780) |
 | `npm run test:encode` | The full-size preview encodes in `apps/web/encode/` (2-4 minutes; no browser or stack, #633) |
-| `npm run invite -- a@b.com` | Invite and create a user locally |
-| `op run --env-file=.env.invite -- npm run invite -- --remote a@b.com` | Invite and create a user on hosted |
+| `npm run invite -- someone@example.com` | Invite and create a user locally; the invite email lands in Mailpit. Run again: re-sends until their first sign-in, then sends nothing |
+| `op run --env-file=.env.invite -- npm run invite -- --remote someone@example.com` | Invite and create a user on hosted; the invite email goes through Supabase Auth's SMTP (Resend) |
 | `npx supabase migration new <name>` | New SQL migration |
 | `REPO=owner/name scripts/bootstrap-github.sh` | Create or update labels; create missing milestones (re-runnable; creates no issues) |
 

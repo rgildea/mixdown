@@ -5,7 +5,7 @@ import { sessionIsLive } from "./tamper";
 const MAILPIT = process.env.MAILPIT_URL ?? "http://127.0.0.1:55324";
 const MIN_GAP_MS = 1_100; // Supabase allows one email per user per second (auth.email.max_frequency)
 
-type Summary = { ID: string; To: { Address: string }[] };
+type Summary = { ID: string; Subject: string; To: { Address: string }[] };
 const lastRequest = new Map<string, number>();
 
 export async function messagesTo(email: string): Promise<Summary[]> {
@@ -19,7 +19,7 @@ export async function messagesTo(email: string): Promise<Summary[]> {
  * Uses message IDs, not timestamps: on macOS, Docker's VM clock can drift from the host's
  * (e.g. after sleep), so comparing Mailpit's `Created` with the test's clock is unreliable.
  */
-async function newLink(email: string, seenIds: Set<string>, timeoutMs = 20_000): Promise<string> {
+export async function newLink(email: string, seenIds: Set<string>, timeoutMs = 20_000): Promise<string> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const fresh = (await messagesTo(email)).find((m) => !seenIds.has(m.ID));
