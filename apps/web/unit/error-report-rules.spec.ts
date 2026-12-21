@@ -111,6 +111,11 @@ test("scrubText never cuts inside an email address", () => {
     const out = scrubText(text);
     expect(out).toBe(`${"y".repeat(8192 - kept - 1)} ${TRUNCATED}`);
   }
+  // An apostrophe or brace inside the local part is not a place to cut.
+  for (const [address, kept] of [["mary.o'neil@example.test", 7], ["a{b}c@example.test", 2], ["a{b}c@example.test", 4]] as const) {
+    const out = scrubText(`${"y".repeat(8192 - kept - 1)} ${address} tail`);
+    expect(out).toBe(`${"y".repeat(8192 - kept - 1)} ${TRUNCATED}`);
+  }
 });
 
 test("scrubText leaves text with no URL or path alone", () => {

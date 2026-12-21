@@ -68,8 +68,9 @@ export const EMAIL_PLACEHOLDER = "[email]";
 const MAX_TEXT = 8192;
 export const TRUNCATED = "…[truncated]";
 
-// Where text may be cut: an address, URL or token never holds these, so the cut can't leave part of one behind.
-const CUT_AFTER = new Set([..." \t\n\r<>\"'`(),;[]{}"]);
+// Where text may be cut: EMAIL_IN_TEXT's local part never holds these, so the cut can't leave part of an address.
+// Not ' { }: an address may hold them (o'brien@…).
+const CUT_AFTER = new Set([..." \t\n\r<>\"`(),;[]"]);
 
 /** Text up to its last delimiter: a cut inside an address would leave part of it that no pattern matches. */
 function cutAtDelimiter(text: string): string {
