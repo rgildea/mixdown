@@ -1,8 +1,126 @@
 # Beta runbook
 
-What RG does by hand while the private beta runs. Each step names what it was tried on. The beta runbook story (#737)
-adds the rest: inviting and removing people, deleting an account on request, restoring the database, where errors are
-reported.
+What RG does by hand while the private beta runs: who's in, what they use, taking someone out, and getting data
+back. Each section says what it was tried on. SQL runs in the Supabase dashboard (`mixdown-dev` → SQL Editor), which
+runs as `postgres`: it bypasses RLS, so read each query before running it. There is no admin page, and the app never
+holds the service-role key.
+
+## Invite someone
+```bash
+op run --env-file=.env.invite -- npm run invite -- --remote someone@example.com
+```
+It allowlists the address and creates the account in one step (ADR 0004), then sends the invite email with their
+first sign-in link (#733). Run it again to re-send, until they first sign in; after that it sends nothing and says
+so: they get a link at `/login`. At first sign-in they accept the beta Terms (#734) and name their studio. Who's in
+and what they use: [the usage report](#usage-report).
+
+Tried on the local stack (2026-12-21): `npm run invite -- beta1@example.test`, the email in Mailpit, its link signed
+in. Not tried here: the hosted send, which needs `supabase/templates/magic_link.html` pasted into the hosted
+dashboard's Magic Link email template (ADR 0009, `supabase/AGENTS.md`).
+
+## Usage report
+`supabase/scripts/usage.sql`, read only: paste it into the SQL Editor and run it. One row per studio, biggest first:
+its members, when it started, the last sign-in, projects, tracks, versions, comments on its tracks, the storage the
+20 GB cap counts (ADR 0027) and its share of the cap. The last row totals them, counts accounts, and counts
+`reviewers`: the anonymous accounts review-link clients get (ADR 0005). Locally:
+`psql "$(npx supabase status -o json | jq -r .DB_URL)" -f supabase/scripts/usage.sql`.
+
+Tried on the local stack (2026-12-21) with seeded studios: the counts and sizes matched what was seeded (55 MB from
+a WAV, an AIFF with its copy and preview, and an extra file; 7 MB from a version and an upload in progress), and
+the total row counted the anonymous account.
+
+## Remove someone's access
+Keeps their studio and everything in it; they can't sign in again until you undo it. Replace the address in both
+lines:
+```sql
+update auth.users set banned_until = now() + interval '100 years' where email = 'someone@example.com' and not is_anonymous;
+delete from auth.sessions where user_id = (select id from auth.users where email = 'someone@example.com' and not is_anonymous);
+```
+The app signs them out at their next page load (pages ask Auth, which no longer finds the session). The access token
+they already hold still passes the database API until it expires, up to an hour (`jwt_expiry`). Their clients' review
+links keep working, and so do the notification emails their clients' comments and reviews send them (the
+email drain doesn't look at `banned_until`). To stop both, revoke the links:
+`update public.share_links set revoked_at = now() where revoked_at is null and project_id in (select id from public.projects where workspace_id = (select workspace_id from public.workspace_members m join auth.users u on u.id = m.user_id where u.email = 'someone@example.com' and m.role = 'owner'));`.
+Undo: `update auth.users set banned_until = null where email = 'someone@example.com' and not is_anonymous;`.
+
+Tried on the local stack (2026-12-21): after the two lines their refresh token was refused (`refresh_token_not_found`),
+a new sign-in link was refused (`user_banned`), and the old access token still read their workspace through the API;
+after the undo a new link signed in.
+
+## Delete an account on request
+By hand until #82. It deletes their studio and everything in it (projects, tracks, versions, comments, review links,
+reviews, deliveries), their profile and Terms acceptance, and their allowlist row; their comments on other studios'
+tracks stay, with no author (ADR 0013). Replace the address, then run it; it's one block, so it all happens or none
+does:
+```sql
+do $$
+declare
+  target constant text := 'someone@example.com'; -- the account to delete, lower case
+  uid uuid := (select id from auth.users where email = target and not is_anonymous);
+  studios uuid[] := array(select workspace_id from public.workspace_members where user_id = uid and role = 'owner');
+begin
+  if uid is null then raise exception 'No account for %', target; end if;
+  if exists (select 1 from public.workspace_members where workspace_id = any(studios) and user_id <> uid) then
+    raise exception 'Someone else is a member of their studio: decide what happens to it first';
+  end if;
+  -- A released delivery blocks deleting its project (MX423): withdraw it, as the owner.
+  update public.deliveries set withdrawn_at = now(), withdrawn_by = uid
+   where withdrawn_at is null and replaced_by is null
+     and project_id in (select id from public.projects where workspace_id = any(studios));
+  -- Projects, tracks, versions, comments, review links, reviews and deliveries go with the studio; the delete
+  -- triggers queue every stored file for the audio worker (ADR 0027).
+  delete from public.workspaces where id = any(studios);
+  delete from private.invites where email = target; -- can't be invited back by accident (ADR 0004)
+  delete from auth.users where id = uid;            -- profile, Terms acceptance and sessions go with it
+  raise notice 'Deleted % and % studio(s)', target, cardinality(studios);
+end $$;
+```
+- **Their audio**: the audio worker deletes it from `mixdown-dev` on its next run (minutes). The nightly backup keeps
+  it in `deleted/<date>/` for 30 days ([Restore audio](#restore-audio)), so it is gone everywhere about 31 days after.
+- **If it fails with `review_submissions_actor_id_fkey` or `review_actions_actor_id_fkey`**, they reviewed another
+  studio's project while signed in, and that review is on the other studio's approval record. Nothing was deleted.
+  What happens to it is one of #82's open questions: ask before changing anything.
+- Their clients' anonymous accounts stay, with nothing left to open.
+- Outside the database: Resend keeps the emails sent to them in its logs, and Sentry may hold errors from their
+  requests (no email addresses, ADR 0031).
+
+Tried on the local stack (2026-12-21): an invited, signed-in account with a project, a track, a version, a review
+link, a client's approval, a released delivery and a comment on another studio's track. After the block: the account,
+its studio and allowlist row were gone, the comment stayed with no author, the usage report dropped the studio, the
+ledger held delete rows for the track folder, the project's files folder and each object, and a new sign-in link was
+refused (422). A second account that had reviewed another studio's project failed on `review_submissions_actor_id_fkey`
+and was left whole. Not tried: the audio worker deleting the objects, and the hosted SQL Editor.
+
+## Restore the database
+Supabase Pro keeps a daily backup for the last 7 days; point-in-time recovery is an add-on (about $100/month for 7
+days) that Mixdown doesn't have ([Supabase docs](https://supabase.com/docs/guides/platform/backups)). A restore is
+whole-project: every studio loses everything since the backup (comments, uploads, reviews, sign-ups), and the project
+is down while it runs. Use it when data is wrong everywhere (a bad migration, a bad script), not for one studio's
+mistake.
+1. Pick the backup: the newest one made before the damage. Note its time.
+2. Supabase → `mixdown-dev` → Database → Backups → Scheduled backups → Restore, and confirm. Wait until the project
+   is back up.
+3. Migrations merged since the backup are undone too: `npx supabase migration list --remote` shows them, and
+   [Applying migrations to production by hand](development.md#applying-migrations-to-production-by-hand-fallback)
+   puts them back. Until then production's code runs against an older schema.
+4. Audio: [After a database restore](#after-a-database-restore).
+5. Everyone who signed in after the backup is signed out (their sessions aren't in it). An email queued in the minute
+   before the backup and sent after it may go out again.
+
+Not tried: Supabase backups exist only on hosted projects, so nothing here ran on the local stack.
+
+## Where errors are reported
+- **Sentry** (ADR 0031, #735): errors from production's server and browsers, emailed to RG on each new issue. Setup
+  and what is scrubbed: development.md, "Error reports on production".
+- **Vercel** → the project → Logs, filtered to production and Error: every server log, kept 1 day on Pro
+  ([Vercel docs](https://vercel.com/docs/logs/runtime)).
+- **The audio worker**: a failed preview keeps its `last_error` in `private.audio_jobs`
+  (`select version_id, attempts, last_error from private.audio_jobs where done_at is null and last_error is not null;`).
+- **Emails**: a send that failed keeps its `last_error` in `private.email_outbox`
+  (`select kind, attempts, last_error from private.email_outbox where sent_at is null and last_error is not null;`).
+- **The nightly audio backup**: GitHub emails the repo owner when a run fails.
+
+Tried: the two SQL lines on the local stack (no rows). Sentry: checked by its own setup step in development.md.
 
 ## Restore audio
 Production audio is copied every night into `mixdown-backup` (ADR 0031 decision 2; setup and cost in
@@ -59,7 +177,7 @@ scripts/audio-restore.sh restore keys.csv
 
 ### After a database restore
 Supabase restores the whole project to an earlier time, so its rows may name files deleted since, and production may
-hold files no restored row names. Restore the database first (#737), then:
+hold files no restored row names. Restore the database first ([Restore the database](#restore-the-database)), then:
 1. List production's objects first: `scripts/audio-restore.sh list > objects.txt`. Only after it returns, run the query on the
    restored database and export `keys.csv`, as in "Everything" above, and run `restore keys.csv`. The order matters:
    the server reserves a key (a ledger row) before it signs an upload, so every object in the listing has a row when
@@ -95,3 +213,31 @@ A restored file does NOT keep its stored SHA-256 (checked on R2 2026-12-21: `r2h
 no checksum. The file still plays and downloads, and its details still show the right SHA-256: the app reads
 storage's SHA-256 only once, when an upload is added (`statObject` in `upload-actions.ts` and
 `delivery-file-actions.ts`), and the database keeps the value shown on the file's details.
+
+## Wipe test data (once, #738)
+Before the first invite, production's test data goes, so everything after it is real (#145). The SQL is
+`supabase/scripts/wipe-test-data.sql`; its header lists what goes and what stays. Run it in the Supabase dashboard
+(`mixdown-dev` → SQL Editor) one step at a time, with your sign-in email in place of `you@example.com` in steps 1
+and 3. Steps 1 and 3 can't be undone. Nobody uploads while it runs.
+
+What goes: every project and all it holds (tracks, versions, comments and replies, reviews, deliveries, extra files,
+share links, download log, payments, queued and sent emails); every account but yours, client guests included, the
+workspaces they leave empty and the invites they leave without an account (an invite with no account lets anyone sign
+up as that address, ADR 0004; `npm run invite` makes both again); every stored file (the audio worker deletes them, as
+for a delete in the app). What stays: your account, profile, Terms acceptance, invite and workspace (name, members,
+storage limit).
+The nightly audio backup keeps each deleted file under `deleted/<date>/` for 30 days, then it is gone.
+
+1. **Step 0** (read only): the counts of what goes, and the other accounts (the commented query). Check the counts look
+   like test data and that your account is in the list.
+2. **Step 1**: withdraws any active delivery (a project with one can't be deleted) and deletes every project. It stops
+   unless exactly one account has your email. The notice says how many projects went.
+3. **Step 2** (read only): run it every minute or so until `delete_rows` reads 0. `stored_bytes` then equals
+   `upload_bytes`, uploads nobody finished, which the worker clears within 24 hours: it reads 0 by the next day.
+4. **Step 3**: deletes every other account, then every workspace with no member and every invite with no account. It
+   refuses while the worker is still deleting.
+5. **Storage**: `rclone lsf -R --files-only prod:mixdown-dev` (remotes as in "Restore audio") lists nothing, or only
+   keys step 2's `upload_rows` still name (`select object_key from private.storage_pending`). Anything else predates
+   the storage ledger (#573) and nothing counts it: read the list, save it as `leftovers.txt` and
+   `rclone delete prod:mixdown-dev --files-from-raw leftovers.txt --no-traverse`.
+6. **Check**: sign in, upload a version, share the project, and comment from a private window with the link.

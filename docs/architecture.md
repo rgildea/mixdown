@@ -311,6 +311,7 @@ on each push.
 
 | Symptom | Look first | Then |
 |---|---|---|
+| An error on production, or Sentry's new-issue email | The issue in Sentry: its stack, route (`/s/[token]`, tokens scrubbed) and breadcrumbs | Vercel function logs at that time; `docs/development.md`, "Error reports on production" |
 | An upload fails or hangs | The browser console and the message in the upload row | `createUploadUrl` / `resignUpload` / `finishUpload` in `upload-actions.ts` (Vercel function logs); R2 CORS (`infra/r2-cors.json`; previews `infra/r2-cors-preview.json`) if the PUT itself is blocked |
 | A version or extra file is there but its audio is gone (can't play, failed download) | Whether the key is in R2 (`mixdown-dev`) | The nightly backup, `mixdown-backup` (ADR 0031): [runbook](runbook.md#restore-audio) |
 | A file is refused at pick | `audio-content.ts` (content doesn't match the extension) or `upload-rules.ts` (type, size) | The file's real format, e.g. with `ffprobe` |

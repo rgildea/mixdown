@@ -2,6 +2,8 @@
 
 How to set up a machine, the everyday loop, and every command. Rules for AI tools are in
 [AGENTS.md](../AGENTS.md); this guide is for humans.
+Running the private beta by hand (invites, usage, removing or deleting an account, restores, where errors go) is in
+the [beta runbook](runbook.md).
 
 ## One-time setup
 1. Install Node 22.18+ and a Docker runtime ([OrbStack](https://orbstack.dev) or Docker Desktop). Start it.
@@ -362,6 +364,35 @@ job, and a job still queued when a run's 180 s window closes waits for the next 
 calls the route itself, as the email tests call the drain.
 Versions uploaded before this migration have no job and no preview; Try again doesn't show for them (prod data is
 test data, so they aren't backfilled).
+
+## Error reports on production (ADR 0031, #735)
+Errors go to Sentry, one project on the free Developer plan ($0/month; past 5,000 errors in a month the rest of that
+month goes unrecorded, and moving to Team at $29/month is RG's call). What reports: every error Next catches on the
+server (pages, Route Handlers, Server Actions, the proxy) through `onRequestError` in `src/instrumentation.ts`, every
+server `console.error`, each failure the audio worker records, and in the browser uncaught errors, errors an
+`error.tsx` catches and `global-error.tsx`. Sentry emails RG on each new issue (its default alert). No tracing, no
+session replay. The SDK adds about 157 KB of browser JavaScript (56 KB gzipped), measured as the growth of
+`.next/static/chunks` in `npm run build`.
+
+Nothing private leaves (`src/lib/error-report.ts`): no IP, headers, cookies, bodies, query strings or stack-frame
+variables, and every string in a report goes through `scrubDeep` (`src/lib/error-report-rules.ts`), which replaces
+email addresses with `[email]`, drops query strings and fragments, and replaces the token after `/s/`,
+`/unsubscribe/` and `/api/unsubscribe/` with `[token]`. A new `[token]` route folder fails `unit/error-report-rules.spec.ts` until it is added to `TOKEN_ROUTES`;
+`unit/error-report.spec.ts` runs the SDK on each token route and checks nothing private is in what it would send.
+
+Setup, once:
+1. **Sentry**: create the account and organization, then a Next.js project. Note the org and project slugs, and the
+   DSN (Project Settings → Client Keys). Alerts → check the default "new issue" email alert is on and goes to you.
+2. **Sentry** → Settings → Auth Tokens: an organization token (it can upload source maps and nothing else).
+3. **Vercel**, Production: `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`
+   (`apps/web/.env.example`). Redeploy. Previews get none of them, so they send nothing; to try it on a preview, set
+   `NEXT_PUBLIC_SENTRY_DSN` on Preview too and redeploy it.
+4. **Check**: open one of your review links on the deployment with `?check=1` added, and run
+   `setTimeout(() => { throw new Error("Sentry check") })` in the browser console. The error appears in Sentry within
+   a minute, its URL shows `/s/[token]` with no query string, and the alert email arrives. Source maps: Sentry →
+   Project Settings → Source Maps lists the deployment's upload.
+
+Locally and in CI no DSN is set, so nothing is sent.
 
 ## Applying migrations to production by hand (fallback)
 For when "Deploy to production" is off or failed (its status shows on the merged PR and in Supabase → Branches).
