@@ -200,8 +200,11 @@ Production audio is copied every night into a second bucket, `mixdown-backup`, b
 (ADR 0031 decision 2): `current/` mirrors `mixdown-dev`, and a file production deleted moves to `deleted/<date>/`,
 which a lifecycle rule empties after 30 days. Restoring is in the [runbook](runbook.md#restore-audio). Cost: the backup
 holds about as many bytes as production, so R2 storage doubles: $0 while both together stay under R2's free 10 GB,
-then $0.015 per GB-month ($0.0185 from 15 March 2027); the run's "Sizes" summary gives today's bytes. Actions minutes
-are free on the public repo.
+then $0.015 per GB-month ($0.0185 from 15 March 2027); the run's "Sizes" summary gives today's bytes. On 2026-12-21
+production held 234 objects, 14.97 GB, already past the free 10 GB, so the backup costs about $0.22 a month ($0.28 at
+the 2027 price). Its nightly list and copy requests stay inside R2's free 1 million Class A and 10 million Class B a
+month. Source: [R2 pricing](https://developers.cloudflare.com/r2/pricing/). Actions minutes are free on the public
+repo.
 
 These steps use Cloudflare's `cf` CLI (`npm install --global cf`, then `cf auth login`), and `jq`. Commands print JSON.
 1. Pick the account for every command below (Cloudflare dashboard → Account home → the account's ⋯ → Copy account ID):
@@ -232,13 +235,14 @@ These steps use Cloudflare's `cf` CLI (`npm install --global cf`, then `cf auth 
    cf accounts tokens create --name mixdown-backup-target --policies "$(policy "$WRITE" mixdown-backup)" | s3keys
    ```
    Each prints `<Access Key ID> <Secret Access Key>`. Keep both pairs in 1Password: restores use the target pair.
-4. The repo secrets the workflow reads (`gh secret set` asks for each value):
+4. The repo secrets the workflow reads. Paste each line `s3keys` printed after `read -r` so the pair lands in the
+   right two secrets: the Access Key ID is 32 characters, the secret 64 (R2 answers a swapped pair with
+   `Credential access key has length 64, should be 32`, a wrong one with `401 Unauthorized`):
    ```bash
    gh secret set R2_ACCOUNT_ID --body "$CLOUDFLARE_ACCOUNT_ID"
-   gh secret set BACKUP_SOURCE_ACCESS_KEY_ID
-   gh secret set BACKUP_SOURCE_SECRET_ACCESS_KEY
-   gh secret set BACKUP_TARGET_ACCESS_KEY_ID
-   gh secret set BACKUP_TARGET_SECRET_ACCESS_KEY
+   pair() { read -r id secret && gh secret set "$1_ACCESS_KEY_ID" --body "$id" && gh secret set "$1_SECRET_ACCESS_KEY" --body "$secret"; }
+   pair BACKUP_SOURCE   # then paste the source line
+   pair BACKUP_TARGET   # then paste the target line
    ```
 5. Check each token reaches only its own bucket, with the `r2` helper from step 4 of the preview bucket above, the
    source pair in `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`:
