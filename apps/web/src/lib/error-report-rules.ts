@@ -61,14 +61,20 @@ const EMAIL_IN_TEXT =
 
 export const EMAIL_PLACEHOLDER = "[email]";
 
+// The email pattern can take time that grows with the square of one long unbroken token (a form-encoded body), and this
+// runs in beforeSend, on the browser's main thread too: 100 KB took 2 s. Longer text is cut first, and text without an
+// `@` skips the pattern. Sentry cuts long values anyway.
+const MAX_TEXT = 8192;
+export const TRUNCATED = "…[truncated]";
+
 /**
  * Free text (an error message, a console line, a transaction name) with every URL and root-relative path in it
- * scrubbed as scrubUrl does, and every email address replaced by `[email]`.
+ * scrubbed as scrubUrl does, and every email address replaced by `[email]`. Text over 8 KB is cut first.
  */
 export function scrubText(text: string): string {
-  return text
-    .replace(URL_IN_TEXT, (url) => scrubUrl(url))
-    .replace(EMAIL_IN_TEXT, EMAIL_PLACEHOLDER)
+  const capped = text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}${TRUNCATED}` : text;
+  const noUrls = capped.replace(URL_IN_TEXT, (url) => scrubUrl(url));
+  return (noUrls.includes("@") ? noUrls.replace(EMAIL_IN_TEXT, EMAIL_PLACEHOLDER) : noUrls)
     .replace(PATH_IN_TEXT, (_, before: string, path: string) => before + scrubPath(path.split(/[?#]/)[0]));
 }
 

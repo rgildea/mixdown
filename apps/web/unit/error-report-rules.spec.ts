@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { readdirSync } from "node:fs";
 import path from "node:path";
-import { scrubDeep, scrubPath, scrubText, scrubUrl, TOKEN_ROUTES } from "@/lib/error-report-rules";
+import { scrubDeep, scrubPath, scrubText, scrubUrl, TOKEN_ROUTES, TRUNCATED } from "@/lib/error-report-rules";
 
 // What an error report may carry (ADR 0031, #735): no query strings, no fragments, no token path segments.
 
@@ -90,6 +90,17 @@ test("scrubText replaces every email address", () => {
   expect(scrubText("from bounce+jdoe=client.test@example.test failed")).toBe("from [email] failed");
   expect(scrubText("SRS0=hash=tt=client.test=jdoe@example.test")).toBe("[email]");
   expect(scrubText('Key (email)=(a@example.test) already exists')).toBe("Key (email)=([email]) already exists");
+});
+
+test("scrubText cuts long text first, so a long unbroken token stays fast", () => {
+  for (const token of ["a=".repeat(50_000), "k&v".repeat(33_000), `${"a=".repeat(50_000)}@`]) {
+    const started = Date.now();
+    const out = scrubText(token);
+    expect(Date.now() - started).toBeLessThan(200);
+    expect(out.endsWith(TRUNCATED)).toBe(true);
+    expect(out.length).toBe(8192 + TRUNCATED.length);
+  }
+  expect(scrubText("a".repeat(8192))).toBe("a".repeat(8192));
 });
 
 test("scrubText leaves text with no URL or path alone", () => {
