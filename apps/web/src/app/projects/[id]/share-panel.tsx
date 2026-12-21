@@ -1088,8 +1088,8 @@ function AccessQuestions({
         {(preview || answers.paid) && (
           <p className="text-sm text-subtle" data-testid="access-line">
             {preview
-              ? "192 kbps AAC until you release the files, so your masters stay with you. Clients can still record what they hear."
-              : "Downloads stay off until you release the files. Someone determined could still save what the player streams."}
+              ? `192 kbps AAC until ${answers.paid ? "the files are paid for" : "you release the files"}, so your masters stay with you. Clients can still record what they hear.`
+              : "Downloads stay off until the files are paid for. Someone determined could still save what the player streams."}
           </p>
         )}
       </div>

@@ -43,13 +43,13 @@ test("the first share asks what clients get, and the live link changes it", asyn
   const hear = section.getByRole("group", { name: "What do clients hear?" });
   await paid.getByRole("button", { name: "Yes" }).click();
   await expect(hear.getByRole("button", { pressed: true })).toHaveText("Full quality");
-  await expect(section.getByTestId("access-line")).toContainText("Downloads stay off until you release the files.");
+  await expect(section.getByTestId("access-line")).toContainText("Downloads stay off until the files are paid for.");
   await expect(downloads).toBeDisabled();
   await expect(section).toContainText("Turn off “Get paid” to allow downloads.");
   await expect(create).toBeEnabled();
   // The preview, by choice: no downloads question, and the payment answer doesn't change it.
   await hear.getByRole("button", { name: "Lower-quality preview" }).click();
-  await expect(section.getByTestId("access-line")).toContainText("192 kbps AAC until you release the files");
+  await expect(section.getByTestId("access-line")).toContainText("192 kbps AAC until the files are paid for");
   await expect(downloads).toHaveCount(0);
   await paid.getByRole("button", { name: "No" }).click();
   await expect(hear.getByRole("button", { pressed: true })).toHaveText("Lower-quality preview");
