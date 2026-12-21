@@ -60,7 +60,7 @@ scripts/audio-restore.sh restore keys.csv
 ### After a database restore
 Supabase restores the whole project to an earlier time, so its rows may name files deleted since, and production may
 hold files no restored row names. Restore the database first (#737), then:
-1. List production's objects first: `scripts/audio-restore.sh list > objects.txt`. Only then run the query on the
+1. List production's objects first: `scripts/audio-restore.sh list > objects.txt`. Only after it returns, run the query on the
    restored database and export `keys.csv`, as in "Everything" above, and run `restore keys.csv`. The order matters:
    the server reserves a key (a ledger row) before it signs an upload, so every object in the listing has a row when
    the query runs, and an upload that starts after the listing isn't in it, so it can't be deleted below. `reconcile`

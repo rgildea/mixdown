@@ -17,8 +17,9 @@
 # reconcile is for after a whole-bucket copy or a database restore to an earlier time: production may then hold objects
 # no row names, which nothing counts. The query must run AFTER the listing: the server reserves a key (a pending row)
 # before it signs the upload, so every object already listed has its row when the query runs, and an upload that
-# starts later is never in the listing, so it can't be deleted. `list` writes its time as the first line
-# (`# listed <UTC>`) and reconcile refuses a query that ran before it. Without --delete it only lists. The delete is the
+# starts later is never in the listing, so it can't be deleted. `list` writes the time it FINISHED as the first line
+# (`# listed <UTC>`) and reconcile refuses a query that ran before it. The two times come from two clocks (this
+# machine's and the database's), so run the query only after `list` has returned. Without --delete it only lists. The delete is the
 # one exception to the audio worker owning deletes (ADR 0027 point 4, allowed by ADR 0031).
 #
 # Needs rclone and two remotes, `prod` (production's own read and write token) and `backup` (the backup job's
@@ -72,8 +73,9 @@ read_keys() {
 case ${1:-} in
 list)
   [[ $# -eq 1 ]] || usage
+  list "$PROD" >"$work/objects"
   echo "# listed $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  list "$PROD"
+  cat "$work/objects"
   ;;
 restore)
   [[ $# -eq 2 ]] || usage
@@ -106,9 +108,11 @@ reconcile)
   [[ $# -eq 3 || ($# -eq 4 && $4 == --delete) ]] || usage
   [[ -f $2 ]] || fail "$2 is missing: make it with: $0 list > $2"
   read_keys "$3"
+  utc='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'
   listed=$(sed -n '1s/^# listed //p' "$2")
-  [[ $listed =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || fail "$2 isn't from: $0 list"
+  [[ $listed =~ $utc ]] || fail "$2 isn't from: $0 list"
   queried=$(head -n 1 "$work/at")
+  [[ $queried =~ $utc ]] || fail "$3's at column isn't the query's UTC time"
   # Same format on both sides (the query's to_char), so text order is time order.
   [[ $queried > $listed ]] || fail "The query ran at $queried, not after the listing at $listed: run the query again"
   sort -u "$work/held" "$work/pending" >"$work/named"
