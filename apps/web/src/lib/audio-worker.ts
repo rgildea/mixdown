@@ -1,4 +1,5 @@
 import "server-only";
+import * as Sentry from "@sentry/nextjs";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { mkdtemp, rm, stat } from "node:fs/promises";
@@ -26,6 +27,10 @@ import type { Database } from "@/lib/database.types";
 // track's or project's folder), and checks uploads signed 2 hours ago and never finished (deleting any object that
 // landed; the database keeps the row counted for a second pass a day later). Each row: delete, then audio_storage_gone.
 // A failure leaves the row's 5-minute lease to expire, and the next run tries again.
+//
+// Each catch that records a failure reports the thrown error to Sentry, with its stack (ADR 0031, #735), and logs it as
+// a warning: the server's console integration sends every console.error to Sentry too, and one failure is one report.
+// A job that failed without throwing (ffmpeg's own error) is logged with console.error, which reports it.
 
 function workerKey(): string | undefined {
   return process.env.AUDIO_WORKER_KEY || undefined;
@@ -163,7 +168,8 @@ async function runStorage(client: ReturnType<typeof db>, key: string, startedAt:
             cleared++;
           } catch (e) {
             failed++;
-            console.error("audio worker: storage delete failed", { key: row.object_key, error: e instanceof Error ? e.message : e });
+            Sentry.captureException(e);
+            console.warn("audio worker: storage delete failed", { key: row.object_key, error: e instanceof Error ? e.message : e });
           }
         }),
       );
@@ -196,9 +202,12 @@ export async function runAudioWork(): Promise<{ done: number; failed: number; cl
     const job = parseClaim(data);
     if (!job) break;
     let result: JobResult;
+    let thrown = false;
     try {
       result = await runPreview(client, key, job);
     } catch (e) {
+      Sentry.captureException(e);
+      thrown = true;
       result = { error: e instanceof Error ? e.message : String(e), inputBytes: null };
     }
     if (result.error === null) {
@@ -206,7 +215,7 @@ export async function runAudioWork(): Promise<{ done: number; failed: number; cl
       continue;
     }
     failed++;
-    console.error("audio worker: job failed", { job: job.job_id, error: result.error });
+    (thrown ? console.warn : console.error)("audio worker: job failed", { job: job.job_id, error: result.error });
     const { error: failError } = await client.rpc("audio_fail_job", {
       p_key: key,
       p_claim_id: job.claim_id,
@@ -226,6 +235,7 @@ export async function runAudioWorkLogged(from: string): Promise<void> {
     const r = await runAudioWork();
     if (r.done || r.failed || r.cleared || r.clearFailed) console.log(`audio worker (${from}):`, r);
   } catch (e) {
-    console.error(`audio worker (${from}):`, e);
+    Sentry.captureException(e);
+    console.warn(`audio worker (${from}):`, e);
   }
 }

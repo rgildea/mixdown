@@ -3,7 +3,7 @@ import { Tag, Wordmark } from "@/components/ui";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { TERMS_SHORT, TERMS_VERSION, termsUpdatedLabel } from "@/lib/terms";
 
-// The basic beta Terms and privacy notice (#222), text approved by RG on 2026-11-27; client email lines added by #262 and #456. Public: no sign-in, no data.
+// The basic beta Terms and privacy notice (#222), text approved by RG on 2026-11-27; client email lines added by #262 and #456; Sentry by #735. Public: no sign-in, no data.
 // The full Terms of Service and privacy policy replace it before public beta (#146). Changing the text below means
 // bumping TERMS_VERSION and TERMS_UPDATED, and a migration replacing private.terms_version() (ADR 0032).
 export const metadata: Metadata = { title: "Terms and privacy · Mixdown" };
@@ -176,6 +176,7 @@ export default function TermsPage() {
               <li><strong className="font-semibold text-foreground">Cloudflare R2</strong>: audio storage</li>
               <li><strong className="font-semibold text-foreground">Vercel</strong>: hosting</li>
               <li><strong className="font-semibold text-foreground">Resend</strong>: email</li>
+              <li><strong className="font-semibold text-foreground">Sentry</strong>: error reports</li>
             </ul>
             <p>These providers may store data outside your country.</p>
           </Section>
