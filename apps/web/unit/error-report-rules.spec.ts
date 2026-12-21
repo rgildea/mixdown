@@ -84,6 +84,10 @@ test("scrubText replaces every email address", () => {
   expect(scrubText("to o'brien@example.test failed")).toBe("to [email] failed");
   expect(scrubText("to user@exämple.test failed")).toBe("to [email] failed");
   expect(scrubText("sent to a@example.test.")).toBe("sent to [email].");
+  expect(scrubText("'a@example.test'")).toBe("'[email]'");
+  expect(scrubText("`a@example.test`")).toBe("`[email]`");
+  expect(scrubText("email=a@example.test")).toBe("email=[email]");
+  expect(scrubText('Key (email)=(a@example.test) already exists')).toBe("Key (email)=([email]) already exists");
 });
 
 test("scrubText leaves text with no URL or path alone", () => {
