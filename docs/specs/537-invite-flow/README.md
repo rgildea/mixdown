@@ -118,6 +118,10 @@ beta", "From Ryan, who runs Mixdown"; one sentence on what Mixdown is and that t
 **Sign in to Mixdown**; "The button works once, within an hour, on any device. After that, get a new link at
 mixdown.audio/login with this address." (finding 6). Footer: why they got it, and that ignoring it does nothing.
 
+- **Replaced in #733 (PR #828):** the admin `invite` endpoint leaves the account unconfirmed until its link is used,
+  and with confirmations off (local, CI) a public `/signup` for that address returned a session. Invites now go out as
+  the Magic Link email, sent after the account is created confirmed, with an `invite` flag on the account that
+  switches the template's words for that one send. The decision below is kept as it was made.
 - **How it's sent: Supabase Auth's Invite email**, the path the sign-in email already takes (Resend SMTP on
   production, Mailpit locally). Probed locally: after the allowlist row, the admin `invite` endpoint makes the account
   and sends `invite.html`, whose link signs in through `/auth/callback` (Site URL is `/auth/callback` locally and on

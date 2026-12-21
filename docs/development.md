@@ -193,6 +193,65 @@ tier (10 GB-month, shared with production); the 30-day rule keeps preview audio 
    Objects) and nothing new is in `mixdown-dev`. Previews built before step 3 still point at production's bucket until
    their next build.
 
+## Audio backup bucket (once, #736)
+Production audio is copied every night into a second bucket, `mixdown-backup`, by `.github/workflows/audio-backup.yml`
+(ADR 0031 decision 2): `current/` mirrors `mixdown-dev`, and a file production deleted moves to `deleted/<date>/`,
+which a lifecycle rule empties after 30 days. Restoring is in the [runbook](runbook.md#restore-audio). Cost: the backup
+holds about as many bytes as production, so R2 storage doubles: $0 while both together stay under R2's free 10 GB,
+then $0.015 per GB-month ($0.0185 from 15 March 2027); the run's "Sizes" summary gives today's bytes. Actions minutes
+are free on the public repo.
+
+These steps use Cloudflare's `cf` CLI (`npm install --global cf`, then `cf auth login`), and `jq`. Commands print JSON.
+1. Pick the account for every command below (Cloudflare dashboard → Account home → the account's ⋯ → Copy account ID):
+   ```bash
+   export CLOUDFLARE_ACCOUNT_ID=<account id>
+   ```
+2. The bucket and its lifecycle: `deleted/` objects go after 30 days (2,592,000 s); unfinished multipart uploads
+   (rclone uses them for files over 200 MB) after 7 days, the rule R2 gives a new bucket, which `replace` would
+   otherwise drop:
+   ```bash
+   cf r2 buckets create --name mixdown-backup
+   cf r2 buckets lifecycle replace mixdown-backup --force --rules '[
+     {"id": "deleted-after-30-days", "enabled": true, "conditions": {"prefix": "deleted/"},
+      "deleteObjectsTransition": {"condition": {"type": "Age", "maxAge": 2592000}}},
+     {"id": "abort-multipart-after-7-days", "enabled": true, "conditions": {"prefix": ""},
+      "abortMultipartUploadsTransition": {"condition": {"type": "Age", "maxAge": 604800}}}]'
+   cf r2 buckets lifecycle get mixdown-backup
+   ```
+3. The job's two tokens: read-only on `mixdown-dev`, read and write on `mixdown-backup`. An R2 token's S3 Access Key ID
+   is the token's `id` and its Secret Access Key the SHA-256 of its `value`; `s3keys` prints both, once:
+   ```bash
+   group() { cf accounts tokens permission-groups list --name "$1" | jq -r '.[0].id'; }
+   READ=$(group "Workers%20R2%20Storage%20Bucket%20Item%20Read")
+   WRITE=$(group "Workers%20R2%20Storage%20Bucket%20Item%20Write")
+   policy() { printf '[{"effect":"allow","permission_groups":[{"id":"%s"}],"resources":{"com.cloudflare.edge.r2.bucket.%s_default_%s":"*"}}]' "$1" "$CLOUDFLARE_ACCOUNT_ID" "$2"; }
+   s3keys() { jq -j '.id, " ", .value' | { read -r id value; echo "$id $(printf %s "$value" | shasum -a 256 | cut -d' ' -f1)"; }; }
+   cf accounts tokens create --name mixdown-backup-source --policies "$(policy "$READ" mixdown-dev)" | s3keys
+   cf accounts tokens create --name mixdown-backup-target --policies "$(policy "$WRITE" mixdown-backup)" | s3keys
+   ```
+   Each prints `<Access Key ID> <Secret Access Key>`. Keep both pairs in 1Password: restores use the target pair.
+4. The repo secrets the workflow reads (`gh secret set` asks for each value):
+   ```bash
+   gh secret set R2_ACCOUNT_ID --body "$CLOUDFLARE_ACCOUNT_ID"
+   gh secret set BACKUP_SOURCE_ACCESS_KEY_ID
+   gh secret set BACKUP_SOURCE_SECRET_ACCESS_KEY
+   gh secret set BACKUP_TARGET_ACCESS_KEY_ID
+   gh secret set BACKUP_TARGET_SECRET_ACCESS_KEY
+   ```
+5. Check each token reaches only its own bucket, with the `r2` helper from step 4 of the preview bucket above, the
+   source pair in `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`:
+   ```bash
+   r2 GET 'mixdown-dev?list-type=2&max-keys=1'
+   r2 PUT mixdown-dev/backup-check --data-binary x
+   r2 GET 'mixdown-backup?list-type=2&max-keys=1'
+   ```
+   Expect `200`, then `403` twice: it reads production and can't write it or see the backup. With the target pair:
+   `200` for `mixdown-backup`, `403` for `mixdown-dev`.
+6. Run it once by hand (Actions → Audio backup → Run workflow, or `gh workflow run audio-backup.yml`) and check it's
+   green. Its summary lists objects and bytes in production, `current/` and `deleted/`. After that it runs nightly at
+   03:17 UTC; GitHub emails the repo owner when a scheduled run fails.
+7. Restore test on real R2, once: [runbook](runbook.md#restore-audio), "Check the restore works".
+
 ## Supabase Branching setup (once, #11; done 2026-11-24)
 1. Supabase → Organization → Billing: upgrade to **Pro** ($25/month; each preview branch about $0.32 a day).
 2. Supabase → `mixdown-dev` → Project Settings → Integrations → GitHub: connect `rgildea/mixdown`, working
@@ -383,8 +442,8 @@ Run from the repo root.
 | `npm run test:e2e` | Playwright tests (local stack must be running; starts the app itself). Outside CI, name the specs, or set `E2E_ALL=1` for all |
 | `npm run test:parity` | The CHECK constraints against the `*-rules.ts` constants (local stack must be running; no browser or dev server, #780) |
 | `npm run test:encode` | The full-size preview encodes in `apps/web/encode/` (2-4 minutes; no browser or stack, #633) |
-| `npm run invite -- a@b.com` | Invite and create a user locally |
-| `op run --env-file=.env.invite -- npm run invite -- --remote a@b.com` | Invite and create a user on hosted |
+| `npm run invite -- someone@example.com` | Invite and create a user locally; the invite email lands in Mailpit. Run again: re-sends until their first sign-in, then sends nothing |
+| `op run --env-file=.env.invite -- npm run invite -- --remote someone@example.com` | Invite and create a user on hosted; the invite email goes through Supabase Auth's SMTP (Resend) |
 | `npx supabase migration new <name>` | New SQL migration |
 | `REPO=owner/name scripts/bootstrap-github.sh` | Create or update labels; create missing milestones (re-runnable; creates no issues) |
 

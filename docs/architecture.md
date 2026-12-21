@@ -252,7 +252,9 @@ CORS (`infra/r2-cors.json`) must allow the app's domains, or browsers block uplo
 `mixdown-preview` (CORS `infra/r2-cors-preview.json`), so they never touch production audio. Locally RustFS stands in for R2.
 
 **Supabase Auth** (`lib/auth.ts`, `lib/supabase/*`, `proxy.ts`). Supabase runs sign-in for us. Engineers sign in with
-a magic link sent by email. Clients never sign in: opening a review link quietly creates an *anonymous* user. The
+a magic link sent by email; `npm run invite` makes the account, then sends the first link in the invite's words (one
+Magic Link template, switched by an `invite` flag set only for that send, #733). The template is
+`supabase/templates/magic_link.html` (production: pasted into the dashboard, Authentication → Emails). Clients never sign in: opening a review link quietly creates an *anonymous* user. The
 session sits in cookies, and `proxy.ts` refreshes it on each request. Invite-only is enforced by a database trigger
 (`guard_auth_users`), not by a Supabase setting, because anyone can call Supabase's sign-up API directly (ADR 0004).
 Before their first studio page, an engineer accepts the beta Terms at `/welcome` (`app/welcome/`), and again whenever
@@ -311,6 +313,7 @@ on each push.
 |---|---|---|
 | An error on production, or Sentry's new-issue email | The issue in Sentry: its stack, route (`/s/[token]`, tokens scrubbed) and breadcrumbs | Vercel function logs at that time; `docs/development.md`, "Error reports on production" |
 | An upload fails or hangs | The browser console and the message in the upload row | `createUploadUrl` / `resignUpload` / `finishUpload` in `upload-actions.ts` (Vercel function logs); R2 CORS (`infra/r2-cors.json`; previews `infra/r2-cors-preview.json`) if the PUT itself is blocked |
+| A version or extra file is there but its audio is gone (can't play, failed download) | Whether the key is in R2 (`mixdown-dev`) | The nightly backup, `mixdown-backup` (ADR 0031): [runbook](runbook.md#restore-audio) |
 | A file is refused at pick | `audio-content.ts` (content doesn't match the extension) or `upload-rules.ts` (type, size) | The file's real format, e.g. with `ffprobe` |
 | An AIFF won't finish ("making playback copy") | Console errors from `playback-copy.worker.ts` | `playback-copy.ts` checks; the libFLAC files in `public/vendor/` |
 | No waveform or loudness | `scan-audio.ts` returns null when the browser can't decode a file (by design) | The version row's peaks and loudness columns |
