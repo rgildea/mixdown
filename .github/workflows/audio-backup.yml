@@ -69,11 +69,14 @@ jobs:
             echo "| | Objects | Size |"
             echo "|---|---|---|"
             for path in prod:mixdown-dev backup:mixdown-backup/current backup:mixdown-backup/deleted; do
-              # A prefix with no objects (no deletes yet) is "directory not found" to rclone.
-              if size=$(rclone size "$path" --fast-list --json); then
+              # A prefix with no objects (no deletes yet) is "directory not found" to rclone: only that counts as none.
+              if size=$(rclone size "$path" --fast-list --json 2>err.txt); then
                 jq -r --arg p "$path" '"| `\($p)` | \(.count) | \(.bytes / 1e9 * 1000 | round / 1000) GB |"' <<<"$size"
+              elif grep -q "directory not found" err.txt; then
+                echo "| \`$path\` | none yet | |"
               else
-                echo "| \`$path\` | none | |"
+                cat err.txt >&2
+                exit 1
               fi
             done
           } >> "$GITHUB_STEP_SUMMARY"
