@@ -38,7 +38,8 @@ delete from auth.sessions where user_id = (select id from auth.users where email
 ```
 The app signs them out at their next page load (pages ask Auth, which no longer finds the session). The access token
 they already hold still passes the database API until it expires, up to an hour (`jwt_expiry`). Their clients' review
-links keep working; to close those too, revoke them:
+links keep working, and so do the notification emails their clients' comments and reviews send them (the
+email drain doesn't look at `banned_until`). To stop both, revoke the links:
 `update public.share_links set revoked_at = now() where revoked_at is null and project_id in (select id from public.projects where workspace_id = (select workspace_id from public.workspace_members m join auth.users u on u.id = m.user_id where u.email = 'someone@example.com' and m.role = 'owner'));`.
 Undo: `update auth.users set banned_until = null where email = 'someone@example.com' and not is_anonymous;`.
 
