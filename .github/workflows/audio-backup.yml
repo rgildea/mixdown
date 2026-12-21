@@ -30,7 +30,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      RCLONE_VERSION: v1.76.1
+      # No RCLONE_ prefix: rclone reads every RCLONE_<FLAG> variable as that flag (RCLONE_VERSION set --version).
+      INSTALL_RCLONE_VERSION: v1.76.1
       # Remotes from env (no config file). Each token reaches only its own bucket, so rclone must not try to create
       # or check the bucket.
       RCLONE_CONFIG_PROD_TYPE: s3
@@ -49,8 +50,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          zip="rclone-$RCLONE_VERSION-linux-amd64.zip"
-          gh release download "$RCLONE_VERSION" --repo rclone/rclone --pattern "$zip" --pattern SHA256SUMS
+          zip="rclone-$INSTALL_RCLONE_VERSION-linux-amd64.zip"
+          gh release download "$INSTALL_RCLONE_VERSION" --repo rclone/rclone --pattern "$zip" --pattern SHA256SUMS
           grep " $zip\$" SHA256SUMS | sha256sum --check --strict -
           unzip -q "$zip"
           sudo install "${zip%.zip}/rclone" /usr/local/bin/rclone
