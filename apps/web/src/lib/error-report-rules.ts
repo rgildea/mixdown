@@ -63,16 +63,27 @@ export const EMAIL_PLACEHOLDER = "[email]";
 
 // The email pattern can take time that grows with the square of one long unbroken token (a form-encoded body), and this
 // runs in beforeSend, on the browser's main thread too: 100 KB took 2 s. Longer text is cut first, and text without an
-// `@` skips the pattern. Sentry cuts long values anyway.
+// `@` skips the pattern. The cut goes back to the last delimiter, so no part of an address is left. Sentry cuts long
+// values anyway.
 const MAX_TEXT = 8192;
 export const TRUNCATED = "…[truncated]";
+
+// Where text may be cut: an address, URL or token never holds these, so the cut can't leave part of one behind.
+const CUT_AFTER = new Set([..." \t\n\r<>\"'`(),;[]{}"]);
+
+/** Text up to its last delimiter: a cut inside an address would leave part of it that no pattern matches. */
+function cutAtDelimiter(text: string): string {
+  let end = text.length;
+  while (end > 0 && !CUT_AFTER.has(text[end - 1])) end--;
+  return text.slice(0, end);
+}
 
 /**
  * Free text (an error message, a console line, a transaction name) with every URL and root-relative path in it
  * scrubbed as scrubUrl does, and every email address replaced by `[email]`. Text over 8 KB is cut first.
  */
 export function scrubText(text: string): string {
-  const capped = text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}${TRUNCATED}` : text;
+  const capped = text.length > MAX_TEXT ? `${cutAtDelimiter(text.slice(0, MAX_TEXT))}${TRUNCATED}` : text;
   const noUrls = capped.replace(URL_IN_TEXT, (url) => scrubUrl(url));
   return (noUrls.includes("@") ? noUrls.replace(EMAIL_IN_TEXT, EMAIL_PLACEHOLDER) : noUrls)
     .replace(PATH_IN_TEXT, (_, before: string, path: string) => before + scrubPath(path.split(/[?#]/)[0]));

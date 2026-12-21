@@ -93,14 +93,24 @@ test("scrubText replaces every email address", () => {
 });
 
 test("scrubText cuts long text first, so a long unbroken token stays fast", () => {
-  for (const token of ["a=".repeat(50_000), "k&v".repeat(33_000), `${"a=".repeat(50_000)}@`]) {
+  // The last token is under the cut and holds an @, so the email pattern runs on it: the slowest case left.
+  for (const token of ["a=".repeat(50_000), "k&v".repeat(33_000), `${"a=".repeat(4_000)}x@example.test`]) {
     const started = Date.now();
-    const out = scrubText(token);
+    scrubText(token);
     expect(Date.now() - started).toBeLessThan(200);
-    expect(out.endsWith(TRUNCATED)).toBe(true);
-    expect(out.length).toBe(8192 + TRUNCATED.length);
   }
   expect(scrubText("a".repeat(8192))).toBe("a".repeat(8192));
+  expect(scrubText("x ".repeat(5_000))).toBe(`${"x ".repeat(4_096)}${TRUNCATED}`);
+});
+
+test("scrubText never cuts inside an email address", () => {
+  const address = "jane.doe@example.test";
+  // The cut at 8192 keeps the address's first `kept` characters: inside the local part, just after @, mid-domain.
+  for (const kept of [1, 6, 9, 13, 16]) {
+    const text = `${"y".repeat(8192 - kept - 1)} ${address} tail`;
+    const out = scrubText(text);
+    expect(out).toBe(`${"y".repeat(8192 - kept - 1)} ${TRUNCATED}`);
+  }
 });
 
 test("scrubText leaves text with no URL or path alone", () => {
