@@ -22,17 +22,20 @@
 # machine's and the database's), so run the query only after `list` has returned. Without --delete it only lists. The delete is the
 # one exception to the audio worker owning deletes (ADR 0027 point 4, allowed by ADR 0031).
 #
-# Needs rclone and two remotes, `prod` (production's own read and write token) and `backup` (the backup job's
-# read and write token on mixdown-backup): the env lines are in the runbook.
+# Needs the repo's rclone (scripts/rclone.sh install) and two remotes, `prod` (production's own read and write token)
+# and `backup` (the backup job's read and write token on mixdown-backup). Both come from `.env.ops`
+# (docs/development.md, Ops helpers): put `op run --env-file=.env.ops --` in front.
 set -euo pipefail
 
 PROD=prod:mixdown-dev
 BACKUP=backup:mixdown-backup
+rclone_sh=$(dirname "$0")/rclone.sh
 
 usage() {
   echo "usage: $0 restore <keys.csv> | list > objects.txt | reconcile <objects.txt> <keys.csv> [--delete]" >&2
   exit 2
 }
+rclone() { "$rclone_sh" "$@"; }
 fail() { echo "$1" >&2; exit 1; }
 count() { wc -l <"$1" | tr -d ' '; }
 
