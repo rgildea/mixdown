@@ -5,19 +5,20 @@
 #   scripts/audio-restore.sh list > objects.txt                             list production's objects (for reconcile)
 #   scripts/audio-restore.sh reconcile <objects.txt> <keys.csv> [--delete]  list (then delete) objects no row names
 #
-# <keys.csv> is the runbook's one query, exported as CSV: `key,held` lines. held is true for a key whose row holds a
+# <keys.csv> is the runbook's one query, exported as CSV: `key,held,at` lines. held is true for a key whose row holds a
 # stored file (versions' three keys, delivery_files), false for a private.storage_pending key, an object the ledger
 # still counts (an unfinished upload, or a delete the audio worker hasn't done). A pending key ending in `/` is a folder
-# row: every object under it is kept.
+# row: every object under it is kept. at is when the query ran (UTC, the same on every row).
 #
 # restore takes each missing held key from `mixdown-backup/current/`, else from the newest `deleted/<date>/` that holds
 # it, and lists what no copy holds. Only keys with rows are copied, so the storage ledger stays right (ADR 0027). It
 # copies only missing keys: a damaged object that is still there is skipped (the runbook says what to do).
 #
 # reconcile is for after a whole-bucket copy or a database restore to an earlier time: production may then hold objects
-# no row names, which nothing counts. The listing must be taken BEFORE the key export: the server reserves a key (a
-# pending row) before it signs the upload, so every object already listed has its row by the export, and an upload
-# that starts later is never in the listing, so it can't be deleted. Without --delete it only lists. The delete is the
+# no row names, which nothing counts. The query must run AFTER the listing: the server reserves a key (a pending row)
+# before it signs the upload, so every object already listed has its row when the query runs, and an upload that
+# starts later is never in the listing, so it can't be deleted. `list` writes its time as the first line
+# (`# listed <UTC>`) and reconcile refuses a query that ran before it. Without --delete it only lists. The delete is the
 # one exception to the audio worker owning deletes (ADR 0027 point 4, allowed by ADR 0031).
 #
 # Needs rclone and two remotes, `prod` (production's own read and write token) and `backup` (the backup job's
@@ -28,7 +29,7 @@ PROD=prod:mixdown-dev
 BACKUP=backup:mixdown-backup
 
 usage() {
-  echo "usage: $0 restore <keys.csv> | list | reconcile <objects.txt> <keys.csv> [--delete]" >&2
+  echo "usage: $0 restore <keys.csv> | list > objects.txt | reconcile <objects.txt> <keys.csv> [--delete]" >&2
   exit 2
 }
 fail() { echo "$1" >&2; exit 1; }
@@ -52,16 +53,18 @@ deleted_dates() {
   [[ -z $out ]] || sed 's|/$||' <<<"$out" | sort -r
 }
 
-# Splits <keys.csv> into $work/held and $work/pending, sorted, refusing any line that isn't `key,true|false`.
+# Splits <keys.csv> into $work/held and $work/pending, sorted, and the query's time into $work/at, refusing any line
+# that isn't `key,true|false,<time>`.
 read_keys() {
   [[ -s $1 ]] || fail "$1 is missing or empty"
-  tr -d '\r"' <"$1" | sed '/^$/d' | awk -F, -v held="$work/held" -v pending="$work/pending" '
-    NR == 1 && $0 == "key,held" { next }
-    NF == 2 && ($2 == "true" || $2 == "t") { print $1 > held; next }
-    NF == 2 && ($2 == "false" || $2 == "f") { print $1 > pending; next }
-    { print "Not a key,held line: " $0 > "/dev/stderr"; bad = 1 }
+  tr -d '\r"' <"$1" | sed '/^$/d' | awk -F, -v held="$work/held" -v pending="$work/pending" -v at="$work/at" '
+    NR == 1 && $0 == "key,held,at" { next }
+    NF == 3 && ($2 == "true" || $2 == "t") { print $1 > held; print $3 > at; next }
+    NF == 3 && ($2 == "false" || $2 == "f") { print $1 > pending; print $3 > at; next }
+    { print "Not a key,held,at line: " $0 > "/dev/stderr"; bad = 1 }
     END { exit bad }' || fail "$1 isn't the runbook's key export"
   touch "$work/held" "$work/pending"
+  [[ $(sort -u "$work/at" | wc -l) -eq 1 ]] || fail "$1 mixes rows from more than one query"
   sort -u -o "$work/held" "$work/held"
   sort -u -o "$work/pending" "$work/pending"
 }
@@ -69,6 +72,7 @@ read_keys() {
 case ${1:-} in
 list)
   [[ $# -eq 1 ]] || usage
+  echo "# listed $(date -u +%Y-%m-%dT%H:%M:%SZ)"
   list "$PROD"
   ;;
 restore)
@@ -101,11 +105,15 @@ restore)
 reconcile)
   [[ $# -eq 3 || ($# -eq 4 && $4 == --delete) ]] || usage
   [[ -f $2 ]] || fail "$2 is missing: make it with: $0 list > $2"
-  [[ $2 -ot $3 ]] || fail "$2 must be listed before $3 is exported (else an upload in between looks unnamed)"
   read_keys "$3"
+  listed=$(sed -n '1s/^# listed //p' "$2")
+  [[ $listed =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || fail "$2 isn't from: $0 list"
+  queried=$(head -n 1 "$work/at")
+  # Same format on both sides (the query's to_char), so text order is time order.
+  [[ $queried > $listed ]] || fail "The query ran at $queried, not after the listing at $listed: run the query again"
   sort -u "$work/held" "$work/pending" >"$work/named"
   grep '/$' "$work/pending" >"$work/folders" || true
-  sort -u "$2" >"$work/have"
+  sed 1d "$2" | sort -u >"$work/have"
   comm -23 "$work/have" "$work/named" >"$work/unnamed"
   # Keep objects under a folder row: the audio worker deletes those and the row counts them.
   while IFS= read -r folder; do

@@ -13,10 +13,11 @@ app: those rows are gone too (ADR 0016). A file uploaded and lost between two ru
 
 Restores copy back only keys a row still names, so the storage ledger stays right (ADR 0027). `scripts/audio-restore.sh`
 does the copying: for each key production lacks, it takes `current/`, else the newest `deleted/<date>/` that holds it,
-and lists any key no copy holds. It copies only missing objects. The app never overwrites a key (uploads send
-`If-None-Match`), so a damaged object means something outside the app wrote it: delete that object in production,
-then restore it as missing. Do it before the next nightly run, which would copy the damaged bytes into `current/`
-(the good copy is then in that night's `deleted/<date>/`, which restore also reads once the object is gone).
+and lists any key no copy holds. It copies only missing objects. The app never overwrites an object (every key is
+new, and the database refuses a key it already holds), so a damaged object means something outside the app wrote
+it. Before the next nightly run, delete it in production and restore it as missing. After that run `current/` holds
+the damaged bytes too, so copy the good one by hand from the `deleted/<date>/` of the night after the damage:
+`rclone copyto backup:mixdown-backup/deleted/<date>/<key> prod:mixdown-dev/<key>`.
 
 ### Once per machine
 `brew install rclone`. Then, in the shell you restore from, the account and the two remotes: `prod` with production's own
@@ -36,32 +37,34 @@ rclone lsf --max-depth 1 prod:mixdown-dev && rclone lsf --max-depth 1 backup:mix
 A version or extra file whose rows are there but whose audio is gone ("can't play", a failed download). Its key is
 the version's `object_key` (or `playback_object_key`, `preview_object_key`), or the extra file's `object_key`:
 ```bash
-echo '<key>,true' > keys.csv
+echo '<key>,true,now' > keys.csv
 scripts/audio-restore.sh restore keys.csv
 ```
 
 ### Everything (a wiped bucket)
 1. In the Supabase dashboard (`mixdown-dev` → SQL Editor), run this one query (one statement, so one snapshot) and
    export the result as CSV (Results → Export → CSV) to `keys.csv`. `held` is true for a key whose row holds a stored
-   file, false for a ledger key (an unfinished upload, or a delete the audio worker hasn't done yet):
+   file, false for a ledger key (an unfinished upload, or a delete the audio worker hasn't done yet); `at` is when it
+   ran:
    ```sql
-   select object_key as key, true as held from public.versions
-   union select playback_object_key, true from public.versions where playback_object_key is not null
-   union select preview_object_key, true from public.versions where preview_object_key is not null
-   union select object_key, true from public.delivery_files
-   union select object_key, false from private.storage_pending
-   order by 1;
+   select key, held, to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as at from (
+     select object_key as key, true as held from public.versions
+     union select playback_object_key, true from public.versions where playback_object_key is not null
+     union select preview_object_key, true from public.versions where preview_object_key is not null
+     union select object_key, true from public.delivery_files
+     union select object_key, false from private.storage_pending
+   ) k order by 1;
    ```
 2. `scripts/audio-restore.sh restore keys.csv`. Keys it reports no copy of are lost: their versions show "can't play".
 
 ### After a database restore
 Supabase restores the whole project to an earlier time, so its rows may name files deleted since, and production may
 hold files no restored row names. Restore the database first (#737), then:
-1. List production's objects first: `scripts/audio-restore.sh list > objects.txt`. Only then export `keys.csv` from
-   the restored database, as in "Everything" above, and run `restore keys.csv`. The order matters: the server
-   reserves a key (a ledger row) before it signs an upload, so every object in the listing has a row by the export,
-   and an upload that starts after the listing isn't in it, so it can't be deleted below. The script refuses an
-   `objects.txt` newer than `keys.csv`.
+1. List production's objects first: `scripts/audio-restore.sh list > objects.txt`. Only then run the query on the
+   restored database and export `keys.csv`, as in "Everything" above, and run `restore keys.csv`. The order matters:
+   the server reserves a key (a ledger row) before it signs an upload, so every object in the listing has a row when
+   the query runs, and an upload that starts after the listing isn't in it, so it can't be deleted below. `reconcile`
+   refuses a query that ran before the listing (the listing's first line and the query's `at`).
 2. List what no row names: `scripts/audio-restore.sh reconcile objects.txt keys.csv`. Objects under a ledger folder
    row (a key ending in `/`) are kept: the audio worker deletes those.
 3. Read the list. If it's what you expect (files uploaded after the restore point), delete them so nothing stored goes
@@ -83,7 +86,7 @@ r2head mixdown-dev/backup-check/test.txt
 1. Run the backup (Actions → Audio backup → Run workflow). Then `r2 DELETE mixdown-dev/backup-check/test.txt` and run
    it again.
 2. `rclone lsf -R backup:mixdown-backup/deleted` lists `<today>/backup-check/test.txt`.
-3. `echo backup-check/test.txt,true > keys.csv && scripts/audio-restore.sh restore keys.csv`, then
+3. `echo backup-check/test.txt,true,now > keys.csv && scripts/audio-restore.sh restore keys.csv`, then
    `r2head mixdown-dev/backup-check/test.txt`: 200, and note whether `x-amz-checksum-sha256` is still there.
 4. Clean up: `r2 DELETE mixdown-dev/backup-check/test.txt` (the next run moves it to `deleted/`, gone in 30 days).
 
