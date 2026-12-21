@@ -52,11 +52,12 @@ const URL_IN_TEXT = /[a-z][a-z\d+.-]*:\/\/[^\s"'`<>()[\]{}]+/gi;
 const PATH_IN_TEXT = /(^|[\s"'`(=:[{])(\/(?!\/)[^\s"'`<>()[\]{}]*)/g;
 
 // An email address inside free text (a client's address in an SMTP rejection, a Postgres error). Any letters, not only
-// ASCII (`josé@…`, an IDN domain). The local part starts with a letter, digit or `_.+-`, so a quote or `key=` before
-// the address stays outside the match (and never starts mid-name: `o'brien@…` is matched whole, apostrophe included).
-// The match stops at whitespace, brackets, quotes, `=` and the other characters that delimit an address in a message.
+// ASCII (`josé@…`, an IDN domain). The local part starts with a letter, digit or `_.+-`, so a quote before the address
+// stays outside the match, and never mid-name: `o'brien@…` is matched whole. It may hold `=` (bounce addresses carry the
+// recipient as `bounce+name=domain@…`), so `email=a@…` is replaced whole: when in doubt it scrubs more, never less.
+// The match stops at whitespace, brackets, quotes and the other characters that delimit an address in a message.
 const EMAIL_IN_TEXT =
-  /(?<![\p{L}\p{N}_.+-])(?<![\p{L}\p{N}]')[\p{L}\p{N}_.+-][^\s<>"`(),;:=@[\]/]*@(?:[^\s<>"'`(),;:=@[\]/.]+\.)+[^\s<>"'`(),;:=@[\]/.]+/gu;
+  /(?<![\p{L}\p{N}_.+-])(?<![\p{L}\p{N}]')[\p{L}\p{N}_.+-][^\s<>"`(),;:@[\]/]*@(?:[^\s<>"'`(),;:=@[\]/.]+\.)+[^\s<>"'`(),;:=@[\]/.]+/gu;
 
 export const EMAIL_PLACEHOLDER = "[email]";
 

@@ -86,7 +86,9 @@ test("scrubText replaces every email address", () => {
   expect(scrubText("sent to a@example.test.")).toBe("sent to [email].");
   expect(scrubText("'a@example.test'")).toBe("'[email]'");
   expect(scrubText("`a@example.test`")).toBe("`[email]`");
-  expect(scrubText("email=a@example.test")).toBe("email=[email]");
+  expect(scrubText("email=a@example.test")).toBe("[email]");
+  expect(scrubText("from bounce+jdoe=client.test@example.test failed")).toBe("from [email] failed");
+  expect(scrubText("SRS0=hash=tt=client.test=jdoe@example.test")).toBe("[email]");
   expect(scrubText('Key (email)=(a@example.test) already exists')).toBe("Key (email)=([email]) already exists");
 });
 
