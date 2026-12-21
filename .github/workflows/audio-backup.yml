@@ -59,8 +59,10 @@ jobs:
 
       - name: Copy new audio, keep what production deleted
         run: |
-          rclone sync prod:mixdown-dev backup:mixdown-backup/current \
-            --backup-dir "backup:mixdown-backup/deleted/$(date -u +%F)" \
+          # Trailing slashes: without one, rclone HEADs `current` as an object first and, when that fails and nothing
+          # is under it yet (the first run), takes it for a file and stops ("is a file not a directory").
+          rclone sync prod:mixdown-dev backup:mixdown-backup/current/ \
+            --backup-dir "backup:mixdown-backup/deleted/$(date -u +%F)/" \
             --fast-list --stats-one-line --stats 0 --verbose
 
       - name: Sizes
@@ -69,7 +71,7 @@ jobs:
           {
             echo "| | Objects | Size |"
             echo "|---|---|---|"
-            for path in prod:mixdown-dev backup:mixdown-backup/current backup:mixdown-backup/deleted; do
+            for path in prod:mixdown-dev backup:mixdown-backup/current/ backup:mixdown-backup/deleted/; do
               # A prefix with no objects (no deletes yet) is "directory not found" to rclone: only that counts as none.
               if size=$(rclone size "$path" --fast-list --json 2>err.txt); then
                 jq -r --arg p "$path" '"| `\($p)` | \(.count) | \(.bytes / 1e9 * 1000 | round / 1000) GB |"' <<<"$size"
