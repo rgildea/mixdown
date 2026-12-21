@@ -255,7 +255,7 @@ These steps use Cloudflare's `cf` CLI (`npm install --global cf`, then `cf auth 
    `200` for `mixdown-backup`, `403` for `mixdown-dev`.
 6. Run it once by hand (Actions → Audio backup → Run workflow, or `gh workflow run audio-backup.yml`) and check it's
    green. Its summary lists objects and bytes in production, `current/` and `deleted/`. After that it runs nightly at
-   03:17 UTC; GitHub emails the repo owner when a scheduled run fails. A run stops after moving 100 files to
+   03:17 UTC; GitHub emails the repo owner when a scheduled run fails. A run stops after moving about 100 files to
    `deleted/` (`max_delete`, #845): [what to do](runbook.md#the-backup-stopped-on-too-many-deletes).
 7. Restore test on real R2, once: [runbook](runbook.md#restore-audio), "Check the restore works".
 

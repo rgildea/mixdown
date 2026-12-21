@@ -9,8 +9,8 @@ name: Audio backup
 # `mixdown-backup` (BACKUP_TARGET_*). The app's token never sees the backup bucket. The two remotes hold different
 # tokens, so rclone streams each new file through the runner (R2 charges no egress).
 #
-# A run that finds more than 100 files gone from production moves 100, then fails (#845): something may have emptied the
-# bucket. What to do: `docs/runbook.md` (The backup stopped on too many deletes).
+# A run that finds more than 100 files gone from production moves about 100, then fails (#845): something may have
+# emptied the bucket. What to do: `docs/runbook.md` (The backup stopped on too many deletes).
 #
 # A failed scheduled run emails the repo owner (GitHub's default for scheduled workflows).
 
@@ -22,9 +22,9 @@ on:
     inputs:
       max_delete:
         description: "Most files this run may move to deleted/ (-1: no limit, only for a bulk delete you meant)"
-        type: string
+        type: number
         required: true
-        default: "100"
+        default: 100
 
 concurrency:
   group: audio-backup
@@ -68,17 +68,21 @@ jobs:
 
       - name: Copy new audio, keep what production deleted
         env:
-          # A scheduled run has no inputs.
-          MAX_DELETE: ${{ inputs.max_delete || '100' }}
+          # In files. A scheduled run has no inputs.
+          MAX_DELETE: ${{ github.event_name == 'schedule' && 100 || inputs.max_delete }}
         run: |
           # Trailing slashes: without one, rclone HEADs `current` as an object first and, when that fails and nothing
           # is under it yet (the first run), takes it for a file and stops ("is a file not a directory").
+          # --max-delete is twice the files: S3 has no move, so rclone copies a file to deleted/ and then deletes it, and
+          # counts both as deletes (v1.76.1, fs/operations/operations.go). Below 0 stays "no limit".
           rclone sync prod:mixdown-dev backup:mixdown-backup/current/ \
             --backup-dir "backup:mixdown-backup/deleted/$(date -u +%F)/" \
-            --max-delete="$MAX_DELETE" \
+            --max-delete="$((MAX_DELETE * 2))" \
             --fast-list --stats-one-line --stats 0 --verbose
 
       - name: Sizes
+        # Also after the sync stopped on too many deletes: the counts show how much is gone.
+        if: ${{ !cancelled() }}
         # Bucket sizes for the cost the runbook states (R2 bills the backup's bytes too, ADR 0031).
         run: |
           {

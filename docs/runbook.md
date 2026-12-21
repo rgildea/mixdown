@@ -142,10 +142,10 @@ the damaged bytes too, so copy the good one by hand from the `deleted/<date>/` o
 
 ### The backup stopped on too many deletes
 A run fails with `--max-delete threshold reached` when more than 100 files the backup holds are gone from production
-(#845). It has already copied anything new, and moved 100 of the gone files to `deleted/<date>/`; the rest are still in
-`current/`, so nothing is lost yet. But each nightly run moves up to 100 more, and each file is deleted
-for good 30 days after it moved, so settle it within 30 days of the first failure. A version can be three files, so
-deleting one big project can be enough.
+(#845). It has already copied anything new, and moved about 100 of the gone files to `deleted/<date>/`; the rest are
+still in `current/`, so nothing is lost yet. But each nightly run moves about 100 more, and each file is deleted for
+good 30 days after it moved, so settle it within 30 days of the first failure. A version can be three files, so deleting
+one big project can be enough. The run's "Sizes" summary shows how many files production and the backup hold.
 
 Find out what deleted them: a project, track or account deleted in the last day, or nothing you know of.
 - **Not meant** (a bug, a bad script, a leaked token): stop the cause first, and replace the token if it leaked. Then
@@ -154,8 +154,8 @@ Find out what deleted them: a project, track or account deleted in the last day,
 - **Meant**: run the backup once by hand with no limit: Actions → Audio backup → Run workflow, `max_delete` `-1`, or
   `gh workflow run audio-backup.yml -f max_delete=-1`. The nightly runs keep the limit of 100.
 
-Not tried on R2 yet: read from rclone v1.76.1's source (a move into `--backup-dir` counts as a delete, and the one
-past the limit is a fatal error, not retried).
+Not tried on R2 yet: read from rclone v1.76.1's source. On S3 a move into `--backup-dir` counts as two deletes, so the
+workflow passes twice the number of files; the delete past the limit is a fatal error, not retried.
 
 ### Once per machine
 `brew install rclone`. Then, in the shell you restore from, the account and the two remotes: `prod` with production's own
