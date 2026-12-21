@@ -63,6 +63,10 @@ export function checkAccess(
   return { ok: true, paid, access };
 }
 
+/** Why Preview is refused when a track's current version is over the 3-hour preview limit (ADR 0026, point 8). */
+export const PREVIEW_TOO_LONG =
+  "A track is longer than 3 hours, so it can't have a preview. Clients can still hear full quality.";
+
 /** set_client_access's refusals in the studio's words. */
 export function accessRefusal(code: string | undefined): string {
   if (code === "MX424") {

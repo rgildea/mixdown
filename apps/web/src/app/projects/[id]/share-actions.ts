@@ -2,11 +2,13 @@
 
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentWorkspace } from "@/lib/workspace";
 import { checkClientMessage, checkClosingDate, checkLinkPassword, CLOSING_DATE_PAST } from "@/lib/link-rules";
 import { isUuid } from "@/lib/comment-rules";
-import { accessRefusal, checkAccess } from "@/lib/access-rules";
+import { accessRefusal, checkAccess, PREVIEW_TOO_LONG } from "@/lib/access-rules";
+import { pokeAudioWorker } from "@/lib/audio-worker-poke";
 
 // Share links, one per project (ADR 0005, ADR 0017, #20). Server Actions are public endpoints: each authorizes itself, and RLS
 // (studio members only) enforces it again in the database.
@@ -253,9 +255,34 @@ async function writeAccess(
     p_payment_required: checked.paid,
     p_access: checked.access,
   });
+  if (error?.code === "MX424") return { ok: false, error: await missingPreviews(own) };
   if (error) {
-    if (!["MX424", "MX402", "23514"].includes(error.code)) console.error("saveClientAccess:", error.code, error.message);
+    if (!["MX402", "23514"].includes(error.code)) console.error("saveClientAccess:", error.code, error.message);
     return { ok: false, error: accessRefusal(error.code) };
   }
   return { ok: true };
+}
+
+/**
+ * Preview refused because a track's current version has no preview (MX424): the studio's words for it, after starting
+ * again any that gave up. A full-quality project shows no preview line, so it has no Try again of its own (#847).
+ */
+async function missingPreviews(own: NonNullable<Awaited<ReturnType<typeof ownProject>>>): Promise<string> {
+  const { data: tracks, error } = await own.supabase
+    .from("tracks")
+    .select("current_version_id")
+    .eq("project_id", own.projectId);
+  if (error) throw error;
+  const { data: states, error: statesError } = await own.supabase.rpc("version_preview_states", {
+    p_version_ids: tracks.flatMap((t) => t.current_version_id ?? []),
+  });
+  if (statesError) throw statesError;
+  if (states.some((s) => s.state === "too_long")) return PREVIEW_TOO_LONG;
+  const gaveUp = states.filter((s) => s.state === "gave_up");
+  for (const { version_id } of gaveUp) {
+    const { error: retryError } = await own.supabase.rpc("retry_preview", { p_version_id: version_id });
+    if (retryError) throw retryError;
+  }
+  if (gaveUp.length > 0) after(() => pokeAudioWorker("retry"));
+  return accessRefusal("MX424");
 }

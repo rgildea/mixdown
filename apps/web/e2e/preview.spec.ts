@@ -7,7 +7,8 @@ import path from "node:path";
 import { signIn } from "./mailpit";
 import { DEV } from "./users";
 import { addTrack, openAddTrack } from "./projects";
-import { adminAddVersion, adminCreateTrack, adminSql } from "./tamper";
+import { openShare } from "./share";
+import { adminAddVersion, adminCreateTrack, adminSetClientAccess, adminSql } from "./tamper";
 
 // Client previews made by the server (ADR 0026, #455). After an upload, the audio worker (started by finishUpload in
 // after()) makes an AAC-LC preview at 192 kbit/s beside the original, and it lines up with the original within 10 ms
@@ -106,7 +107,8 @@ for (const name of Object.keys(FORMATS)) {
     expect(info).toMatch(/Audio: aac \(LC\)/);
     expect(Math.abs(peakAt(preview) - peakAt(original))).toBeLessThanOrEqual(480); // 10 ms at 48 kHz
 
-    // The row says nothing once the preview exists.
+    // The row says nothing once the preview exists, on a project whose clients hear it.
+    await adminSetClientAccess(adminSql(`select project_id from public.tracks where id = '${trackId}'`), "preview");
     await page.reload();
     await expect(page.getByTestId("preview-notice")).toHaveCount(0);
   });
@@ -123,6 +125,7 @@ test("a preview that gave up shows a retry, and Try again starts it again", asyn
        where version_id in (select id from public.versions where track_id = '${trackId}')`,
     );
   giveUp();
+  await adminSetClientAccess(projectId, "preview");
   await page.goto(`/projects/${projectId}`);
   const notice = page.getByTestId("preview-notice");
   await expect(notice).toContainText("v1 · No client preview yet");
@@ -152,10 +155,36 @@ test("a version over 3 hours says it has no preview and why, with no Try again",
     `update private.audio_jobs set attempts = 5, too_long = true, claimed_until = null, claim_id = null, next_attempt_at = null,
      last_error = 'too long: over 3 hours' where version_id in (select id from public.versions where track_id = '${trackId}')`,
   );
+  await adminSetClientAccess(projectId, "preview");
   await page.goto(`/projects/${projectId}`);
   const notice = page.getByTestId("preview-notice");
   await expect(notice).toContainText("v1 · No client preview: longer than 3 hours");
   await expect(notice.getByRole("button", { name: "Try again" })).toHaveCount(0);
+});
+
+test("a full-quality project shows no preview line, and choosing Preview starts a given-up one again", async ({ page }) => {
+  await signIn(page, DEV);
+  const { id: trackId, project_id: projectId } = await adminCreateTrack(DEV, `Quiet preview ${Date.now()}`);
+  await adminAddVersion(DEV, trackId);
+  const job = `version_id in (select id from public.versions where track_id = '${trackId}')`;
+  adminSql(`update private.audio_jobs set attempts = 5, claimed_until = null, claim_id = null, next_attempt_at = null where ${job}`);
+  await page.goto(`/projects/${projectId}`);
+
+  // The share dialog is there, so the page has loaded; the track's row says nothing about a preview (#847).
+  const panel = await openShare(page);
+  await expect(page.getByTestId("preview-notice")).toHaveCount(0);
+
+  // Preview (Get paid: Yes) is refused while there's none, and the job that gave up starts again.
+  await panel.getByRole("group", { name: "Get paid before files go out?" }).getByRole("button", { name: "Yes" }).click();
+  await panel.getByRole("button", { name: "Create link" }).click();
+  await expect(panel).toContainText("A track's preview is still being made.");
+  expect(Number(adminSql(`select attempts from private.audio_jobs where ${job}`))).toBeLessThan(5);
+
+  // Over 3 hours there will never be one, and the refusal says so.
+  adminSql(`update private.audio_jobs set attempts = 5, too_long = true, claimed_until = null, claim_id = null, next_attempt_at = null where ${job}`);
+  await panel.getByRole("button", { name: "Create link" }).click();
+  await expect(panel).toContainText("A track is longer than 3 hours, so it can't have a preview.");
+  expect(adminSql(`select client_access from public.projects where id = '${projectId}'`)).toBe("listen");
 });
 
 test("the worker route refuses a missing or wrong key", async ({ request }) => {
