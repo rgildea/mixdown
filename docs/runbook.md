@@ -77,6 +77,8 @@ end $$;
 ```
 - **Their audio**: the audio worker deletes it from `mixdown-dev` on its next run (minutes). The nightly backup keeps
   it in `deleted/<date>/` for 30 days ([Restore audio](#restore-audio)), so it is gone everywhere about 31 days after.
+  More than 100 files stop the next backup: once their audio is gone from `mixdown-dev`, run it by hand with no limit
+  ([how](#the-backup-stopped-on-too-many-deletes)), or the rest stay in the backup longer.
 - **If it fails with `review_submissions_actor_id_fkey` or `review_actions_actor_id_fkey`**, they reviewed another
   studio's project while signed in, and that review is on the other studio's approval record. Nothing was deleted.
   What happens to it is one of #82's open questions: ask before changing anything.
@@ -118,7 +120,8 @@ Not tried: Supabase backups exist only on hosted projects, so nothing here ran o
   (`select version_id, attempts, last_error from private.audio_jobs where done_at is null and last_error is not null;`).
 - **Emails**: a send that failed keeps its `last_error` in `private.email_outbox`
   (`select kind, attempts, last_error from private.email_outbox where sent_at is null and last_error is not null;`).
-- **The nightly audio backup**: GitHub emails the repo owner when a run fails.
+- **The nightly audio backup**: GitHub emails the repo owner when a run fails. If its log says `--max-delete threshold
+  reached`: [The backup stopped on too many deletes](#the-backup-stopped-on-too-many-deletes).
 
 Tried: the two SQL lines on the local stack (no rows). Sentry: checked by its own setup step in development.md.
 
@@ -136,6 +139,23 @@ new, and the database refuses a key it already holds), so a damaged object means
 it. Before the next nightly run, delete it in production and restore it as missing. After that run `current/` holds
 the damaged bytes too, so copy the good one by hand from the `deleted/<date>/` of the night after the damage:
 `rclone copyto backup:mixdown-backup/deleted/<date>/<key> prod:mixdown-dev/<key>`.
+
+### The backup stopped on too many deletes
+A run fails with `--max-delete threshold reached` when more than 100 files the backup holds are gone from production
+(#845). It has already copied anything new, and moved 100 of the gone files to `deleted/<date>/`; the rest are still in
+`current/`, so nothing is lost yet. But each nightly run moves up to 100 more, and each file is deleted
+for good 30 days after it moved, so settle it within 30 days of the first failure. A version can be three files, so
+deleting one big project can be enough.
+
+Find out what deleted them: a project, track or account deleted in the last day, or nothing you know of.
+- **Not meant** (a bug, a bad script, a leaked token): stop the cause first, and replace the token if it leaked. Then
+  restore: ["Everything"](#everything-a-wiped-bucket) below. It looks in `current/` and in every `deleted/<date>/`.
+  The next run then passes.
+- **Meant**: run the backup once by hand with no limit: Actions → Audio backup → Run workflow, `max_delete` `-1`, or
+  `gh workflow run audio-backup.yml -f max_delete=-1`. The nightly runs keep the limit of 100.
+
+Not tried on R2 yet: read from rclone v1.76.1's source (a move into `--backup-dir` counts as a delete, and the one
+past the limit is a fatal error, not retried).
 
 ### Once per machine
 `brew install rclone`. Then, in the shell you restore from, the account and the two remotes: `prod` with production's own
