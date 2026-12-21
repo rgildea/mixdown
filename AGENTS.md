@@ -35,7 +35,8 @@ Ryan is the tech lead: he makes architecture calls, approves designs and merges.
 3. You would run the full E2E suite, or anything over a few minutes, in your own container: it blocks you from
    Ryan's messages and PR reviews. Push and let CI on GitHub run it.
 4. A commit, issue or note would hold a secret (env vars: `apps/web/.env.example`), or a client's name or email, or
-   details of unreleased music. The repo is public: use initials.
+   details of unreleased music. The repo is public: use initials. What may be published, and how to write about an
+   unfixed weakness: `docs/development.md`, "What goes in the public docs".
 
 Also stop, and say why, if the story branch can't be pushed: never work on a tool-generated branch (`claude/...`).
 

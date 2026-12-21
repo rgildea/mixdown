@@ -31,7 +31,8 @@ the [beta runbook](runbook.md).
 
 For work against the hosted project (`mixdown-dev`, which is production: see [Environments](#environments)) you also need:
 - The Supabase CLI logged in and linked to `mixdown-dev` (both per machine):
-  `npx supabase login`, then `npx supabase link --project-ref cvkiynxleqeacsfuoojh`.
+  `npx supabase login`, then `npx supabase link --project-ref <project-ref>`. The ref is the
+  Project ID in the Supabase dashboard: `mixdown-dev` → Project Settings → General.
 - The 1Password CLI (`op`) signed in, for hosted invites. `.env.invite` (gitignored) holds 1Password
   references for `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
 - For R2 and its tokens: the [ops helpers](#ops-helpers-once-per-machine-842).
@@ -578,6 +579,19 @@ so they fail fast.
 - E2E runs with 3 workers, each signed in as its own users, then the `serial` Playwright project
   (`*.serial.spec.ts`) alone; how to write tests for that is in `apps/web/e2e/AGENTS.md`. Supabase Realtime isn't started
   (the app doesn't use it).
+
+## What goes in the public docs
+The repo, its issues and its PRs are public (#843). Docs, notes, ADRs and code comments follow one line:
+- **Publish** how things work and why: architecture, decisions, spikes, sprint notes, runbook steps, what each table
+  and bucket is for.
+- **Never publish** a secret or token, a real person's name or email, details of unreleased music, or a private URL
+  (a `claude.ai` page, a signed or review link). Use a placeholder such as `<project-ref>` and say where to find the
+  real value. If a real secret gets in, tell Ryan at once: it has to be rotated, not just deleted.
+- **A known weakness that isn't fixed yet** gets an issue that names it, without steps to exploit it. The doc says
+  only what its reader must know to act safely. Once fixed, describe it in full.
+
+Ryan's own name, `mixdown.audio` and `privacy@mixdown.audio` are public. The automatic part of this (gitleaks,
+personal emails) is under [Checked by](#checked-by); the rest is on the writer.
 
 ## Checked by
 Rules a check enforces instead of a sentence an agent must remember (#708). The rules themselves, one function each:

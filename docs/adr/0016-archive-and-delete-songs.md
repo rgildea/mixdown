@@ -6,7 +6,7 @@
 
 ## Context
 Engineers can't remove anything today: `songs` has no delete policy, and the only update grant is
-`current_version_id` (#90). Ryan asked for a way to manage the song list (2026-11-22, [proposal doc](https://claude.ai/artifact/CG8gQrWWezwq14JoFcVBxD)).
+`current_version_id` (#90). Ryan asked for a way to manage the song list (2026-11-22).
 Sprint 4 builds **delete** (#25); archive (#136), rename (#137) and deleting one version (#138) are `later`, but
 this ADR settles all four so they share one model.
 
@@ -297,3 +297,4 @@ just deleted through RLS. The bucket token already has Object Read & Write, so n
 | 2026-12-03 | Note added: deletes, renames and reorders are Server Actions now (ADR 0022), Next checks the Origin, and `src/lib/same-origin.ts` is gone. Rules unchanged. | Low finding from the Claude review of PR #414, folded into #408. |
 | 2026-12-05 | Deletes of a version, track or project the active delivery lists are refused by `before delete` triggers (MX423) until the delivery is withdrawn or replaced. | ADR 0025, built in #103. PR #560 |
 | 2026-12-08 | R2 deletes move from the Server Actions to the audio worker, driven by delete rows the database writes on every row delete. | ADR 0027, built in #573: a row delete through the raw API used to leave its objects behind, uncounted. |
+| 2026-12-21 | Link to a private proposal page removed from the Context. No decision changed. | #843: public docs carry no private links. |
