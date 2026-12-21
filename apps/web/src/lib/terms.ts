@@ -1,8 +1,8 @@
 // The beta Terms and privacy notice (#222). Bump both when the text on /terms changes. Engineers accept a version at
 // first sign-in and again after each bump (ADR 0032, #734): a bump also needs a migration replacing
 // private.terms_version() with the same value (parity/terms.spec.ts checks they agree).
-export const TERMS_VERSION = "beta-2";
-export const TERMS_UPDATED = "2026-12-02";
+export const TERMS_VERSION = "beta-3";
+export const TERMS_UPDATED = "2026-12-21";
 
 /** The Terms' short version, on `/terms` and on the step that asks an engineer to accept them (`/welcome`). */
 export const TERMS_SHORT =
