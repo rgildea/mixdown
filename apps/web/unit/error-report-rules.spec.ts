@@ -73,6 +73,15 @@ test("scrubText scrubs every URL and path inside free text", () => {
   expect(scrubText("(/projects?x=1)")).toBe("(/projects)");
 });
 
+test("scrubText replaces every email address", () => {
+  expect(
+    scrubText("Can't send mail - all recipients were rejected: 550 5.1.1 <client.name+mix@example.test>: Recipient address rejected"),
+  ).toBe("Can't send mail - all recipients were rejected: 550 5.1.1 <[email]>: Recipient address rejected");
+  expect(scrubText("a@example.test, b@example.test")).toBe("[email], [email]");
+  expect(scrubText("https://user@example.test/s/abc")).toBe("https://example.test/s/[token]");
+  expect(scrubText("not@an-address")).toBe("not@an-address");
+});
+
 test("scrubText leaves text with no URL or path alone", () => {
   expect(scrubText("")).toBe("");
   expect(scrubText("a/s/b is not a path")).toBe("a/s/b is not a path");

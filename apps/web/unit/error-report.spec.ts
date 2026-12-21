@@ -5,10 +5,11 @@ import { errorReportOptions } from "@/lib/error-report";
 
 // The SDK itself, with the app's options and a transport that keeps what would be sent: an error on each token route,
 // reported the way Next reports it (onRequestError), with a console.error, a navigation and a signed fetch before it,
-// leaves no token, signature, cookie or Referer in what goes to Sentry (ADR 0031, #735).
+// leaves no token, signature, email address, cookie or Referer in what goes to Sentry (ADR 0031, #735).
 
 const TOKEN = "tOkEn0123456789secret";
 const SIGNATURE = "sIgNaTuRe9876543210";
+const CLIENT_EMAIL = "client.name@example.test";
 const sent: string[] = [];
 
 test.beforeAll(() => {
@@ -36,6 +37,7 @@ for (const route of TOKEN_ROUTES) {
       Sentry.addBreadcrumb({ category: "navigation", data: { from: "/projects", to: `${route}${TOKEN}?ref=${SIGNATURE}` } });
       Sentry.addBreadcrumb({ category: "fetch", data: { url: `https://acct.r2.example/a.flac?X-Amz-Signature=${SIGNATURE}` } });
       console.error(`load failed for ${page}?sig=${SIGNATURE}`);
+      console.error(`email drain: send failed: 550 5.1.1 <${CLIENT_EMAIL}>: Recipient address rejected`);
       Sentry.captureRequestError(
         new Error(`render failed at ${route}${TOKEN}`),
         {
@@ -57,5 +59,7 @@ for (const route of TOKEN_ROUTES) {
     expect(all).toContain(`load failed for https://mixdown.audio${route}[token]`);
     expect(all).not.toContain(TOKEN);
     expect(all).not.toContain(SIGNATURE);
+    expect(all).toContain("email drain: send failed: 550 5.1.1 <[email]>");
+    expect(all).not.toContain(CLIENT_EMAIL);
   });
 }

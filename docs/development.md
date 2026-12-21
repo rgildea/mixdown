@@ -310,9 +310,9 @@ session replay. The SDK adds about 157 KB of browser JavaScript (56 KB gzipped),
 `.next/static/chunks` in `npm run build`.
 
 Nothing private leaves (`src/lib/error-report.ts`): no IP, headers, cookies, bodies, query strings or stack-frame
-variables, and every string in a report goes through `scrubDeep` (`src/lib/error-report-rules.ts`), which drops query
-strings and fragments and replaces the token after `/s/`, `/unsubscribe/` and `/api/unsubscribe/` with `[token]`. A
-new `[token]` route folder fails `unit/error-report-rules.spec.ts` until it is added to `TOKEN_ROUTES`;
+variables, and every string in a report goes through `scrubDeep` (`src/lib/error-report-rules.ts`), which replaces
+email addresses with `[email]`, drops query strings and fragments, and replaces the token after `/s/`,
+`/unsubscribe/` and `/api/unsubscribe/` with `[token]`. A new `[token]` route folder fails `unit/error-report-rules.spec.ts` until it is added to `TOKEN_ROUTES`;
 `unit/error-report.spec.ts` runs the SDK on each token route and checks nothing private is in what it would send.
 
 Setup, once:
