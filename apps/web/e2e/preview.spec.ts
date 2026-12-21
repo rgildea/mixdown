@@ -174,8 +174,9 @@ test("a full-quality project shows no preview line, and choosing Preview starts 
   const panel = await openShare(page);
   await expect(page.getByTestId("preview-notice")).toHaveCount(0);
 
-  // Preview (Get paid: Yes) is refused while there's none, and the job that gave up starts again.
+  // Preview is refused while there's none, and the job that gave up starts again.
   await panel.getByRole("group", { name: "Get paid before files go out?" }).getByRole("button", { name: "Yes" }).click();
+  await panel.getByRole("button", { name: "Lower-quality preview" }).click();
   await panel.getByRole("button", { name: "Create link" }).click();
   await expect(panel).toContainText("A track's preview is still being made.");
   expect(Number(adminSql(`select attempts from private.audio_jobs where ${job}`))).toBeLessThan(5);
