@@ -13,24 +13,25 @@ import {
 
 const first: AccessAnswers = { paid: null, access: "listen" };
 
-test("Get paid Yes means the preview; No means full quality without downloads", () => {
-  expect(answerPaid(first, true)).toEqual({ paid: true, access: "preview" });
+test("Get paid keeps what clients hear: full quality unless the studio chose the preview", () => {
+  expect(answerPaid(first, true)).toEqual({ paid: true, access: "listen" });
   expect(answerPaid(first, false)).toEqual({ paid: false, access: "listen" });
-  expect(answerPaid({ paid: false, access: "open" }, true)).toEqual({ paid: true, access: "preview" });
-  expect(answerPaid({ paid: true, access: "preview" }, false)).toEqual({ paid: false, access: "listen" });
+  for (const paid of [true, false]) {
+    expect(answerPaid({ paid: null, access: "preview" }, paid)).toEqual({ paid, access: "preview" });
+    expect(answerPaid({ paid: !paid, access: "preview" }, paid)).toEqual({ paid, access: "preview" });
+  }
 });
 
-test("answering the same again keeps the studio's switch", () => {
-  const yesFull: AccessAnswers = { paid: true, access: "listen" };
-  expect(answerPaid(yesFull, true)).toBe(yesFull);
-  const noPreview: AccessAnswers = { paid: false, access: "preview" };
-  expect(answerPaid(noPreview, false)).toBe(noPreview);
+test("Get paid Yes turns downloads off; No leaves them as they are", () => {
+  expect(answerPaid({ paid: false, access: "open" }, true)).toEqual({ paid: true, access: "listen" });
+  expect(answerPaid({ paid: null, access: "open" }, false)).toEqual({ paid: false, access: "open" });
 });
 
-test("switching to or from the preview turns downloads off", () => {
+test("switching to or from the preview turns downloads off; picking the same again changes nothing", () => {
   expect(setPreview({ paid: true, access: "preview" }, false)).toEqual({ paid: true, access: "listen" });
   expect(setPreview({ paid: false, access: "open" }, true)).toEqual({ paid: false, access: "preview" });
   expect(setPreview({ paid: false, access: "preview" }, false)).toEqual({ paid: false, access: "listen" });
+  expect(setPreview({ paid: false, access: "open" }, false)).toEqual({ paid: false, access: "open" });
 });
 
 test("downloads turn on only on full quality without Get paid", () => {

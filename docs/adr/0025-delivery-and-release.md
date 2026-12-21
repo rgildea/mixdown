@@ -38,9 +38,10 @@ Details:
 - **Set up when the project is first shared, not when it's created** (Ryan, 2026-12-03): projects start by dropping
   files, so the questions come in the share card the first time the studio shares, and stay editable there.
   1. **"Get paid before files go out?"** No preselected answer in the card (stored as `projects.payment_required
-     boolean not null default false`, the intent; the release dialog starts from it). Yes → clients hear the preview by default; the studio can switch to
-     lossless, with a caution. No → lossless, with a line saying a preview is available.
-  2. **"Allow downloads before release?"** Default no; yes shows a caution. The switch is disabled whenever
+     boolean not null default false`, the intent; the release dialog starts from it). It doesn't change what clients hear.
+  2. **"What do clients hear?"** Full quality, whatever the first answer (#849), or the lower-quality preview: both
+     always shown. Full quality with Get paid carries one line saying the stream can still be saved.
+  3. **"Allow downloads before release?"** Default no; yes shows a caution. The switch is disabled whenever
      question 1 is Yes (Require payment never pairs with Open), with a quiet hint that turning off "Get paid" allows
      downloads (copy settled in #427's mockup); hidden while clients hear the preview.
 
@@ -183,3 +184,4 @@ Details:
 | 2026-12-07 | Built marking paid (#94): `paid_at`/`paid_marked_by` written only by `mark_delivery_paid` (members; MX410 withdrawn or replaced, 22023 free), every mark and unmark logged in `delivery_payments`; paid unlocks wherever free did (`client_delivery`, `download_delivery_item`, `version_audio`, `client_audio`, `set_client_access`); a release that replaces a paid delivery and requires payment starts paid. | Ryan, 2026-12-07: pulled #94 into Sprint 12 and approved the mockups with "paid carries over" (a fixed master shouldn't re-lock a client who paid). PR #571 |
 | 2026-12-07 | Email bullet points at ADR 0014 point 12 (no change to this decision). | The files-ready email amendment (#579). PR #587 |
 | 2026-12-08 | A delivery render is declared before it uploads (#585): Upload vN on an approved track asks "the file to deliver instead of vM" or "a new mix for review"; `finishUpload` saves `delivers_for_version_id` with the version and `versions_make_current` skips it, so it never becomes current. The question after the upload and its `markDeliveryRender` action went; `mark_delivery_render` stays for the API. | Flow review #541 finding 1 (approved by Ryan 2026-12-07): the track flipped into review and back, and a client could see it in between. PR #599 |
+| 2026-12-21 | Clients hear full quality by default even when the studio gets paid first; the preview is a visible second choice ("What do clients hear?"), and the caution box became one quiet line. Existing projects keep their settings. | #849: RG found it wrong to lead with full quality and then default paid projects to the preview. Accepted cost: before paying, a client could save what the player streams. |

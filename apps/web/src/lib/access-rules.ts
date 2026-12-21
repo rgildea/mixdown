@@ -1,4 +1,4 @@
-// What clients get before release (#427, ADR 0025): the share dialog's two questions, mapped onto `projects.client_access`
+// What clients get before release (#427, ADR 0025): the share dialog's questions, mapped onto `projects.client_access`
 // and `projects.payment_required`. Shared by the dialog (browser) and its Server Action; the database decides again
 // (set_client_access, the projects_payment_not_open check). Pure, so unit/access-rules.spec.ts covers every case.
 
@@ -12,17 +12,16 @@ export function isClientAccess(v: unknown): v is ClientAccess {
 }
 
 /**
- * The answers after the studio answers "Get paid?" (mockup 427): Yes → clients hear the preview; No → full quality,
- * without downloads (Listen only). Answering the same again changes nothing, so a studio that had switched Yes to full
- * quality keeps it.
+ * The answers after the studio answers "Get paid?": what clients hear stays as the studio left it, full quality unless
+ * it chose the preview (#849). Yes turns downloads off, because Get paid never goes with them.
  */
 export function answerPaid(a: AccessAnswers, paid: boolean): AccessAnswers {
-  if (a.paid === paid) return a;
-  return { paid, access: paid ? "preview" : "listen" };
+  return { paid, access: paid && a.access === "open" ? "listen" : a.access };
 }
 
-/** "Use a lower-quality preview instead" / "Let them hear full quality": downloads go off either way. */
+/** "What do clients hear?": the preview has no downloads, and going back to full quality leaves them off. */
 export function setPreview(a: AccessAnswers, preview: boolean): AccessAnswers {
+  if ((a.access === "preview") === preview) return a;
   return { ...a, access: preview ? "preview" : "listen" };
 }
 

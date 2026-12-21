@@ -39,19 +39,22 @@ test("the first share asks what clients get, and the live link changes it", asyn
   await expect(create).toBeDisabled();
   await expect(panel.getByTestId("no-link")).toContainText("No link yet. Answer “Get paid” below");
 
-  // Yes: the preview, and no downloads question. Never "preview copy" to the studio (RG, 2026-12-05).
+  // Yes keeps full quality (#849), with one quiet line; downloads shown but disabled.
+  const hear = section.getByRole("group", { name: "What do clients hear?" });
   await paid.getByRole("button", { name: "Yes" }).click();
-  await expect(section.getByTestId("access-line")).toContainText("Clients hear a lower-quality preview (192 kbps AAC)");
-  await expect(downloads).toHaveCount(0);
-  await expect(create).toBeEnabled();
-  // Yes, full quality: a caution, and downloads shown but disabled.
-  await section.getByRole("button", { name: "Let them hear full quality" }).click();
-  await expect(section.getByTestId("access-line")).toContainText("Clients hear full quality before they pay.");
+  await expect(hear.getByRole("button", { pressed: true })).toHaveText("Full quality");
+  await expect(section.getByTestId("access-line")).toContainText("Downloads stay off until you release the files.");
   await expect(downloads).toBeDisabled();
   await expect(section).toContainText("Turn off “Get paid” to allow downloads.");
-  // No: full quality, downloads allowed, with a caution once on.
+  await expect(create).toBeEnabled();
+  // The preview, by choice: no downloads question, and the payment answer doesn't change it.
+  await hear.getByRole("button", { name: "Lower-quality preview" }).click();
+  await expect(section.getByTestId("access-line")).toContainText("192 kbps AAC until you release the files");
+  await expect(downloads).toHaveCount(0);
   await paid.getByRole("button", { name: "No" }).click();
-  await expect(section.getByTestId("access-line")).toContainText("Clients hear full quality. Want to keep the masters back");
+  await expect(hear.getByRole("button", { pressed: true })).toHaveText("Lower-quality preview");
+  // Full quality without Get paid: downloads allowed, with a caution once on.
+  await hear.getByRole("button", { name: "Full quality" }).click();
   await downloads.click();
   await expect(downloads).toHaveAttribute("aria-checked", "true");
   await expect(section).toContainText("Clients can download every track's current version now");
@@ -65,7 +68,8 @@ test("the first share asks what clients get, and the live link changes it", asyn
   const live = panel.getByRole("region", { name: "What clients get before release" });
   await expect(live.getByRole("switch", { name: "Allow downloads before release?" })).toHaveAttribute("aria-checked", "true");
   await live.getByRole("button", { name: "Yes" }).click();
-  await expect(live.getByTestId("access-line")).toContainText("lower-quality preview");
+  await expect.poll(() => access(track.project_id)).toBe("listen,true");
+  await live.getByRole("button", { name: "Lower-quality preview" }).click();
   await expect.poll(() => access(track.project_id)).toBe("preview,true");
   await closeShare(page);
   await page.reload();
@@ -112,8 +116,8 @@ test("Preview: the client hears the preview, never the original, and a version w
   // The studio picks it in the live link's settings.
   await page.goto(projectUrl);
   const live = (await openShare(page)).getByRole("region", { name: "What clients get before release" });
-  await live.getByRole("button", { name: "Yes" }).click();
-  await expect(live.getByTestId("access-line")).toContainText("lower-quality preview");
+  await live.getByRole("button", { name: "Lower-quality preview" }).click();
+  await expect(live.getByTestId("access-line")).toContainText("192 kbps AAC");
   await closeShare(page);
 
   const { ctx, client } = await clientOpens(browser, sharePath);
