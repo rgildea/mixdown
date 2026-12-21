@@ -86,10 +86,12 @@ r2head mixdown-dev/backup-check/test.txt
 1. Run the backup (Actions → Audio backup → Run workflow). Then `r2 DELETE mixdown-dev/backup-check/test.txt` and run
    it again.
 2. `rclone lsf -R backup:mixdown-backup/deleted/` lists `<today>/backup-check/test.txt`.
-3. `echo backup-check/test.txt,true,now > keys.csv && scripts/audio-restore.sh restore keys.csv`, then
-   `r2head mixdown-dev/backup-check/test.txt`: 200, and note whether `x-amz-checksum-sha256` is still there.
+3. `echo backup-check/test.txt,true,now > keys.csv && scripts/audio-restore.sh restore keys.csv` says
+   `Copying 1 from deleted/<today>/`. Then `r2head mixdown-dev/backup-check/test.txt` shows `200`.
 4. Clean up: `r2 DELETE mixdown-dev/backup-check/test.txt` (the next run moves it to `deleted/`, gone in 30 days).
 
-Whether a restored file keeps its stored SHA-256: not checked on R2 yet. Either way it plays and downloads: the app
-reads storage's SHA-256 only once, when an upload is added (`statObject` in `upload-actions.ts` and
+A restored file does NOT keep its stored SHA-256 (checked on R2 2026-12-21: `r2head` showed `200` and no
+`x-amz-checksum-sha256`): the two remotes use different tokens, so rclone copies by download and upload, and sends
+no checksum. The file still plays and downloads, and its details still show the right SHA-256: the app reads
+storage's SHA-256 only once, when an upload is added (`statObject` in `upload-actions.ts` and
 `delivery-file-actions.ts`), and the database keeps the value shown on the file's details.
