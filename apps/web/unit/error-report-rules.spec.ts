@@ -1,0 +1,114 @@
+import { expect, test } from "@playwright/test";
+import { readdirSync } from "node:fs";
+import path from "node:path";
+import { scrubDeep, scrubPath, scrubText, scrubUrl, TOKEN_ROUTES } from "@/lib/error-report-rules";
+
+// What an error report may carry (ADR 0031, #735): no query strings, no fragments, no token path segments.
+
+const APP = path.join(__dirname, "..", "src", "app");
+
+/** Every route prefix whose next folder is `[token]`, from the folders under src/app (route groups left out). */
+function tokenFolders(dir = APP, route = "/"): string[] {
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((e) => e.isDirectory())
+    .flatMap((e) => {
+      if (e.name === "[token]") return [route];
+      const next = /^\(.*\)$/.test(e.name) ? route : `${route}${e.name}/`;
+      return tokenFolders(path.join(dir, e.name), next);
+    });
+}
+
+test("every [token] folder under src/app is a token route", () => {
+  const folders = tokenFolders();
+  expect(folders.length).toBeGreaterThan(0);
+  for (const route of folders) expect(TOKEN_ROUTES, `${route}[token] is missing from TOKEN_ROUTES`).toContain(route);
+});
+
+test("scrubPath replaces the segment after each token route", () => {
+  expect(scrubPath("/s/abc123")).toBe("/s/[token]");
+  expect(scrubPath("/s/abc123/more")).toBe("/s/[token]/more");
+  expect(scrubPath("/unsubscribe/tok")).toBe("/unsubscribe/[token]");
+  expect(scrubPath("/api/unsubscribe/tok")).toBe("/api/unsubscribe/[token]");
+});
+
+test("scrubPath leaves other paths alone", () => {
+  expect(scrubPath("/projects/1b2c")).toBe("/projects/1b2c");
+  expect(scrubPath("/review/1b2c")).toBe("/review/1b2c");
+  expect(scrubPath("/songs/s/x")).toBe("/songs/s/x");
+  expect(scrubPath("/s/")).toBe("/s/");
+  expect(scrubPath("/s")).toBe("/s");
+  expect(scrubPath("/s/[token]")).toBe("/s/[token]");
+  expect(scrubPath("")).toBe("");
+});
+
+test("scrubUrl drops the query and fragment of an absolute URL and scrubs its path", () => {
+  expect(scrubUrl("https://mixdown.audio/s/abc?x=1#y")).toBe("https://mixdown.audio/s/[token]");
+  expect(scrubUrl("https://acct.r2.cloudflarestorage.com/bucket/key.flac?X-Amz-Signature=sig")).toBe(
+    "https://acct.r2.cloudflarestorage.com/bucket/key.flac",
+  );
+  expect(scrubUrl("https://mixdown.audio/auth/callback#access_token=secret")).toBe("https://mixdown.audio/auth/callback");
+  expect(scrubUrl("http://localhost:3000/projects")).toBe("http://localhost:3000/projects");
+});
+
+test("scrubUrl keeps a relative URL relative", () => {
+  expect(scrubUrl("/s/abc?x=1")).toBe("/s/[token]");
+  expect(scrubUrl("/api/unsubscribe/tok#f")).toBe("/api/unsubscribe/[token]");
+  expect(scrubUrl("/projects?tab=files")).toBe("/projects");
+});
+
+test("scrubUrl treats what isn't a URL as text", () => {
+  expect(scrubUrl("not a url")).toBe("not a url");
+  expect(scrubUrl("http://[bad")).toBe("http://[bad");
+});
+
+test("scrubText scrubs every URL and path inside free text", () => {
+  expect(scrubText("GET /s/abc123")).toBe("GET /s/[token]");
+  expect(scrubText("POST /s/[token]")).toBe("POST /s/[token]");
+  expect(scrubText("failed: https://x.r2.dev/a.flac?sig=1 and https://mixdown.audio/unsubscribe/t2")).toBe(
+    "failed: https://x.r2.dev/a.flac and https://mixdown.audio/unsubscribe/[token]",
+  );
+  expect(scrubText('fetch("/api/unsubscribe/t3?u=1")')).toBe('fetch("/api/unsubscribe/[token]")');
+  expect(scrubText("path=/s/t4 next")).toBe("path=/s/[token] next");
+  expect(scrubText("/s/t5")).toBe("/s/[token]");
+  expect(scrubText("(/projects?x=1)")).toBe("(/projects)");
+});
+
+test("scrubText leaves text with no URL or path alone", () => {
+  expect(scrubText("")).toBe("");
+  expect(scrubText("a/s/b is not a path")).toBe("a/s/b is not a path");
+  expect(scrubText("ffmpeg exited with code 1")).toBe("ffmpeg exited with code 1");
+});
+
+test("scrubDeep scrubs strings at any depth and keeps other values", () => {
+  const event = {
+    transaction: "GET /s/abc",
+    level: "error",
+    count: 3,
+    handled: false,
+    missing: null,
+    nothing: undefined,
+    contexts: { nextjs: { request_path: "/s/abc?x=1" } },
+    breadcrumbs: [{ data: { url: "https://mixdown.audio/s/abc" } }],
+  };
+  expect(scrubDeep(event)).toEqual({
+    transaction: "GET /s/[token]",
+    level: "error",
+    count: 3,
+    handled: false,
+    missing: null,
+    nothing: undefined,
+    contexts: { nextjs: { request_path: "/s/[token]" } },
+    breadcrumbs: [{ data: { url: "https://mixdown.audio/s/[token]" } }],
+  });
+});
+
+test("scrubDeep turns an Error or class instance into its scrubbed string", () => {
+  expect(scrubDeep({ arguments: [new Error("at /s/abc")] })).toEqual({ arguments: ["Error: at /s/[token]"] });
+  expect(scrubDeep([new URL("https://mixdown.audio/s/abc?x=1")])).toEqual(["https://mixdown.audio/s/[token]"]);
+});
+
+test("scrubDeep doesn't change its input", () => {
+  const input = { url: "/s/abc" };
+  scrubDeep(input);
+  expect(input.url).toBe("/s/abc");
+});

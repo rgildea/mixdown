@@ -1,4 +1,5 @@
 import "server-only";
+import * as Sentry from "@sentry/nextjs";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { mkdtemp, rm, stat } from "node:fs/promises";
@@ -26,6 +27,9 @@ import type { Database } from "@/lib/database.types";
 // track's or project's folder), and checks uploads signed 2 hours ago and never finished (deleting any object that
 // landed; the database keeps the row counted for a second pass a day later). Each row: delete, then audio_storage_gone.
 // A failure leaves the row's 5-minute lease to expire, and the next run tries again.
+//
+// Each catch that records a failure also reports the thrown error to Sentry, with its stack (ADR 0031, #735); the
+// console.error beside it reaches Sentry too, through the server's console integration.
 
 function workerKey(): string | undefined {
   return process.env.AUDIO_WORKER_KEY || undefined;
@@ -163,6 +167,7 @@ async function runStorage(client: ReturnType<typeof db>, key: string, startedAt:
             cleared++;
           } catch (e) {
             failed++;
+            Sentry.captureException(e);
             console.error("audio worker: storage delete failed", { key: row.object_key, error: e instanceof Error ? e.message : e });
           }
         }),
@@ -199,6 +204,7 @@ export async function runAudioWork(): Promise<{ done: number; failed: number; cl
     try {
       result = await runPreview(client, key, job);
     } catch (e) {
+      Sentry.captureException(e);
       result = { error: e instanceof Error ? e.message : String(e), inputBytes: null };
     }
     if (result.error === null) {
@@ -226,6 +232,7 @@ export async function runAudioWorkLogged(from: string): Promise<void> {
     const r = await runAudioWork();
     if (r.done || r.failed || r.cleared || r.clearFailed) console.log(`audio worker (${from}):`, r);
   } catch (e) {
+    Sentry.captureException(e);
     console.error(`audio worker (${from}):`, e);
   }
 }
