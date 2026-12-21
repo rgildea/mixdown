@@ -81,6 +81,7 @@ check the theme.
 | `success-surface` | `#15241b` | `#e6f2ea` | Success alerts (link sent, link copied) |
 | `success-line` | `#2f5c42` | `#a9d3b8` | Border of success tags and the Approve verdict (#93) |
 | `scrim` | black 60% | `#1a1815` 35% | Behind a modal dialog (#25) |
+| `photo` | `#0b0b09` | `#0b0b09` | The home page hero's background, which its photo fades into (#846) |
 
 The design system also defines tokens for features that don't exist yet (
 `waveform-hover`, `waveform-range`, `approved`, `approved-surface`, `approved-line`). Add each to
@@ -109,7 +110,7 @@ The design system also defines tokens for features that don't exist yet (
 
 | Utility | Size / line | Weight | Use |
 | --- | --- | --- | --- |
-| `text-display` | 40 / 44, −0.02em | `font-semibold` | Landing title only |
+| `text-display` | 40 / 44, −0.02em | `font-semibold` | Home page section headings only |
 | `text-title` | 28 / 34, −0.015em | `font-semibold` | Page title (`PageHeader`, share and login pages) |
 | `text-heading` | 18 / 26, −0.01em | `font-semibold` | Card and section headings, the wordmark |
 | `text-base` | 15 / 22 | normal or `font-medium` | Body (the default), list item titles, labels |
@@ -160,7 +161,7 @@ replacing it.
 
 | Component | Props | Notes |
 | --- | --- | --- |
-| `Button` | `variant`: `secondary` (default), `primary`, `danger`, `ghost`, `link`, `subtle-link`, `danger-link`. `size`: `sm` (default, 13px), `md` (15px), `lg` (44px tall, semibold). | `type="button"` unless set. Disabled = 50% opacity. |
+| `Button` | `variant`: `secondary` (default), `primary`, `danger`, `ghost`, `link`, `subtle-link`, `danger-link`. `size`: `sm` (default, 13px), `md` (15px), `lg` (44px tall, semibold), `xl` (52px, 17px semibold: the home page only). | `type="button"` unless set. Disabled = 50% opacity. |
 | `ButtonLink` | Same as `Button`, plus Next `Link` props | Navigation that looks like a button |
 | `buttonClasses()` | `{ variant, size, className }` | For an element that's neither of the above |
 | `Input` | `<input>` props | `surface` with a `line-active` border (`subtle` on hover); `readOnly` sinks it (`surface-sunken`, `muted` text); `busy` (a controlled field, so its type needs `value`, whose value is being saved or checked) keeps its look and focus, ignores typing and sets `aria-busy`: use it, never `disabled` or `readOnly`, for that (#690); on a device with a touch screen (`any-pointer: coarse`) every editable field (input, textarea, select) is 16 px, or iOS zooms into it on focus (#324, `globals.css`) |
@@ -310,7 +311,13 @@ Where a control goes is decided by how often it's used, not by when it was added
 
 ## Screens
 
-- **Landing** (`/`): `text-display` title, one `muted` line, a `lg` primary `ButtonLink`.
+- **Home** (`/`, #846): full width, no shell. A hero that is dark in both themes (the `on-photo` class gives it the dark
+  tokens on `photo`): headline, one line, an `xl` primary `ButtonLink`, then a photo of a console's VU meters edge to
+  edge. Below it, in the page's theme: an example project in large type, three points, "Built in the open", the footer.
+  Two exceptions, approved by RG on 2026-12-21, for this page only:
+  - **A photo**, its top edge fading into the background, where principle 1 says no illustrations or gradients.
+  - **Type larger than `text-display`**: the headline (up to 190px) and the example's track titles (64px), with their
+    own tighter tracking. The page also sets its leads (17 to 22px) and small headings (24px) outside the type scale.
 - **Login**: `text-title`, `Field` + `Input`, a primary `Button`; `Alert` for the sent link, which takes focus as it replaces the form.
 - **Projects** (`/projects`, the engineer's home since #199): `PageHeader` with a primary
   "New project", then one **track sheet** table with a row per project: a `TrackMeter` (one bar per track, up to 10),
