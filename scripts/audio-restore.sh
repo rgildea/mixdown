@@ -40,14 +40,15 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export LC_ALL=C # one sort order for comm
 
-# Every object key under a remote path, sorted. Any rclone error stops the script (pipefail).
+# Every object key under a remote path, sorted. Any rclone error stops the script (pipefail). A folder in the backup is
+# passed with a trailing slash: without one, rclone first HEADs it as an object and can take it for a file.
 list() { rclone lsf --recursive --files-only --fast-list "$1" | sort; }
 
 # The nightly folders under deleted/, newest first. No deleted/ yet is "directory not found" to rclone: only that
 # counts as none; any other error stops the script.
 deleted_dates() {
   local out
-  if ! out=$(rclone lsf --dirs-only "$BACKUP/deleted" 2>"$work/err"); then
+  if ! out=$(rclone lsf --dirs-only "$BACKUP/deleted/" 2>"$work/err"); then
     grep -q "directory not found" "$work/err" || { cat "$work/err" >&2; fail "Can't list $BACKUP/deleted"; }
     return 0
   fi
@@ -89,11 +90,11 @@ restore)
   while IFS= read -r d; do sources+=("deleted/$d"); done <"$work/dates"
   for src in "${sources[@]}"; do
     [[ -s $work/missing ]] || break
-    list "$BACKUP/$src" >"$work/source"
+    list "$BACKUP/$src/" >"$work/source"
     comm -12 "$work/missing" "$work/source" >"$work/take"
     [[ -s $work/take ]] || continue
     echo "Copying $(count "$work/take") from $src/"
-    rclone copy "$BACKUP/$src" "$PROD" --files-from-raw "$work/take" --no-traverse --stats-one-line --stats 0
+    rclone copy "$BACKUP/$src/" "$PROD" --files-from-raw "$work/take" --no-traverse --stats-one-line --stats 0
     comm -23 "$work/missing" "$work/take" >"$work/rest"
     mv "$work/rest" "$work/missing"
   done

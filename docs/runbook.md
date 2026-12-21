@@ -85,7 +85,7 @@ r2head mixdown-dev/backup-check/test.txt
 ```
 1. Run the backup (Actions → Audio backup → Run workflow). Then `r2 DELETE mixdown-dev/backup-check/test.txt` and run
    it again.
-2. `rclone lsf -R backup:mixdown-backup/deleted` lists `<today>/backup-check/test.txt`.
+2. `rclone lsf -R backup:mixdown-backup/deleted/` lists `<today>/backup-check/test.txt`.
 3. `echo backup-check/test.txt,true,now > keys.csv && scripts/audio-restore.sh restore keys.csv`, then
    `r2head mixdown-dev/backup-check/test.txt`: 200, and note whether `x-amz-checksum-sha256` is still there.
 4. Clean up: `r2 DELETE mixdown-dev/backup-check/test.txt` (the next run moves it to `deleted/`, gone in 30 days).
