@@ -312,6 +312,7 @@ on each push.
 | Symptom | Look first | Then |
 |---|---|---|
 | An upload fails or hangs | The browser console and the message in the upload row | `createUploadUrl` / `resignUpload` / `finishUpload` in `upload-actions.ts` (Vercel function logs); R2 CORS (`infra/r2-cors.json`; previews `infra/r2-cors-preview.json`) if the PUT itself is blocked |
+| A version or extra file is there but its audio is gone (can't play, failed download) | Whether the key is in R2 (`mixdown-dev`) | The nightly backup, `mixdown-backup` (ADR 0031): [runbook](runbook.md#restore-audio) |
 | A file is refused at pick | `audio-content.ts` (content doesn't match the extension) or `upload-rules.ts` (type, size) | The file's real format, e.g. with `ffprobe` |
 | An AIFF won't finish ("making playback copy") | Console errors from `playback-copy.worker.ts` | `playback-copy.ts` checks; the libFLAC files in `public/vendor/` |
 | No waveform or loudness | `scan-audio.ts` returns null when the browser can't decode a file (by design) | The version row's peaks and loudness columns |
