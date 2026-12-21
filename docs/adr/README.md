@@ -26,7 +26,7 @@ supersedes the old one, which keeps its changelog.
 | [0010](0010-waveform-peaks-computed-at-upload.md) | Waveform peaks, loudness + duration computed in the browser at upload; loudness-matched playback | Accepted (amended 2026-12-04: mastering stats, #190) |
 | [0011](0011-engineer-profiles-and-studio-badge.md) | Engineer profiles table; Studio badge stored on comments, set by a trigger | Accepted |
 | [0012](0012-roles-and-permissions.md) | Studio roles (owner/admin/member) for members; per-song grants for listeners (approve via ADR 0020) | Accepted (amended 2026-11-25) |
-| [0013](0013-comment-edit-delete-resolve.md) | Comment edit, delete and resolve through security-definer functions; no direct update/delete grants | Accepted (amended 2026-12-09: range comments, #607) |
+| [0013](0013-comment-edit-delete-resolve.md) | Comment edit, delete and resolve through security-definer functions; no direct update/delete grants | Accepted (amended 2026-12-09: range comments, #607; replies 2026-12-20, #266) |
 | [0014](0014-notification-email.md) | Notification email: Postgres outbox filled by triggers, sent over SMTP by the Next.js server | Accepted (amended 2026-12-07: files-ready email) |
 | [0015](archive/0015-song-approver-and-approvals.md) | One approver per song via a personal approver link (no login); approvals log + approved pointer | Superseded by 0020 |
 | [0016](0016-archive-and-delete-songs.md) | Projects and tracks: hard delete (database first, then R2), project archive, rename, version names, reorder by definer function | Accepted (amended 2026-11-28) |
@@ -45,3 +45,4 @@ supersedes the old one, which keeps its changelog.
 | [0029](0029-album-play-through.md) | Album play-through: one deck per project page; the first track streams, then decoded copies joined to the sample in Web Audio; element play-on as the fallback | Accepted |
 | [0030](0030-reference-tracks.md) | Reference tracks: their own table per project (up to 5), played beside the versions with their own playhead and loudness-matched, never reviewed, delivered, emailed or downloaded | Accepted |
 | [0031](0031-error-monitoring-and-audio-backup.md) | Production errors go to Sentry (free plan, email alerts); audio copied nightly to a second R2 bucket, deletes kept 30 days | Accepted |
+| [0032](0032-beta-terms-acceptance.md) | Engineers accept the beta Terms at first sign-in: a row per version accepted, written only by `accept_terms()`; the app gates studio pages | Accepted |

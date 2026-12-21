@@ -7,17 +7,23 @@ export type Database = {
           Tables: {
             "comments": {
                   Row: {
-                    "at_ms": number | null,"author_is_studio": boolean,"author_name": string,"author_user_id": string | null,"body": string,"created_at": string,"edited_at": string | null,"end_ms": number | null,"id": string,"resolved_at": string | null,"resolved_by": string | null,"resolved_by_name": string | null,"track_id": string,"version_id": string
+                    "at_ms": number | null,"author_is_studio": boolean,"author_name": string,"author_user_id": string | null,"body": string | null,"created_at": string,"deleted_at": string | null,"edited_at": string | null,"end_ms": number | null,"id": string,"parent_id": string | null,"resolved_at": string | null,"resolved_by": string | null,"resolved_by_name": string | null,"track_id": string,"version_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "at_ms"?: number | null,"author_is_studio"?: boolean,"author_name": string,"author_user_id"?: string | null,"body": string,"created_at"?: string,"edited_at"?: string | null,"end_ms"?: number | null,"id"?: string,"resolved_at"?: string | null,"resolved_by"?: string | null,"resolved_by_name"?: string | null,"track_id": string,"version_id": string
+                    "at_ms"?: number | null,"author_is_studio"?: boolean,"author_name": string,"author_user_id"?: string | null,"body"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"edited_at"?: string | null,"end_ms"?: number | null,"id"?: string,"parent_id"?: string | null,"resolved_at"?: string | null,"resolved_by"?: string | null,"resolved_by_name"?: string | null,"track_id": string,"version_id": string
                   }
                   Update: {
-                    "at_ms"?: number | null,"author_is_studio"?: boolean,"author_name"?: string,"author_user_id"?: string | null,"body"?: string,"created_at"?: string,"edited_at"?: string | null,"end_ms"?: number | null,"id"?: string,"resolved_at"?: string | null,"resolved_by"?: string | null,"resolved_by_name"?: string | null,"track_id"?: string,"version_id"?: string
+                    "at_ms"?: number | null,"author_is_studio"?: boolean,"author_name"?: string,"author_user_id"?: string | null,"body"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"edited_at"?: string | null,"end_ms"?: number | null,"id"?: string,"parent_id"?: string | null,"resolved_at"?: string | null,"resolved_by"?: string | null,"resolved_by_name"?: string | null,"track_id"?: string,"version_id"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "comments_parent_fkey"
+      columns: ["track_id","version_id","parent_id"]
+isOneToOne: false
+      referencedRelation: "comments"
+      referencedColumns: ["track_id","version_id","id"]
+    },{
       foreignKeyName: "comments_track_id_fkey"
       columns: ["track_id"]
 isOneToOne: false
@@ -343,6 +349,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"terms_acceptances": {
+                  Row: {
+                    "accepted_at": string,"user_id": string,"version": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "accepted_at"?: string,"user_id": string,"version": string
+                  }
+                  Update: {
+                    "accepted_at"?: string,"user_id"?: string,"version"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"tracks": {
                   Row: {
                     "created_at": string,"created_by": string,"current_version_id": string | null,"id": string,"next_version_number": number,"position": number,"project_id": string,"title": string,"workspace_id": string
@@ -441,7 +461,10 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "add_delivery_file":
+            "accept_terms":
+{ Args: { "p_version": string }; Returns: undefined
+                           },
+"add_delivery_file":
 { Args: { "p_file_name": string,"p_object_key": string,"p_project_id": string,"p_sha256": string,"p_size": number }; Returns: {
               "file_id": string,"replaced_key": string
             }[]
@@ -475,11 +498,13 @@ isOneToOne: false
 "author_is_studio": boolean,
 "author_name": string,
 "author_user_id": string | null,
-"body": string,
+"body": string | null,
 "created_at": string,
+"deleted_at": string | null,
 "edited_at": string | null,
 "end_ms": number | null,
 "id": string,
+"parent_id": string | null,
 "resolved_at": string | null,
 "resolved_by": string | null,
 "resolved_by_name": string | null,
@@ -509,11 +534,13 @@ isOneToOne: false
 "author_is_studio": boolean,
 "author_name": string,
 "author_user_id": string | null,
-"body": string,
+"body": string | null,
 "created_at": string,
+"deleted_at": string | null,
 "edited_at": string | null,
 "end_ms": number | null,
 "id": string,
+"parent_id": string | null,
 "resolved_at": string | null,
 "resolved_by": string | null,
 "resolved_by_name": string | null,
@@ -584,11 +611,13 @@ isOneToOne: false
 "author_is_studio": boolean,
 "author_name": string,
 "author_user_id": string | null,
-"body": string,
+"body": string | null,
 "created_at": string,
+"deleted_at": string | null,
 "edited_at": string | null,
 "end_ms": number | null,
 "id": string,
+"parent_id": string | null,
 "resolved_at": string | null,
 "resolved_by": string | null,
 "resolved_by_name": string | null,
@@ -616,11 +645,13 @@ isOneToOne: false
 "author_is_studio": boolean,
 "author_name": string,
 "author_user_id": string | null,
-"body": string,
+"body": string | null,
 "created_at": string,
+"deleted_at": string | null,
 "edited_at": string | null,
 "end_ms": number | null,
 "id": string,
+"parent_id": string | null,
 "resolved_at": string | null,
 "resolved_by": string | null,
 "resolved_by_name": string | null,
@@ -633,6 +664,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"resolve_version_comments":
+{ Args: { "p_version_id": string }; Returns: number
+                           },
 "retry_preview":
 { Args: { "p_version_id": string }; Returns: undefined
                            },

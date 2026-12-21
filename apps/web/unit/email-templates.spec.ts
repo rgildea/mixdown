@@ -140,3 +140,15 @@ test("the Supabase sign-in and invite emails are whole documents that declare En
     expect(html.trimEnd(), name).toMatch(/<\/html>$/);
   }
 });
+
+// #266: a client's reply says what it answers, and sorts at its parent's time.
+test("a reply sorts at its parent's time and says what it answers", () => {
+  const reply = c({ body: "Thanks!", at_ms: null, reply_to: { author_name: "R.G.", at_ms: 83_000, end_ms: null }, created_at: "2026-11-23T10:10:00Z" });
+  const list = [c({ body: "v4 2:51", at_ms: 171_000 }), reply, c({ body: "v4 0:42" })];
+  expect(list.toSorted(emailOrder).map((x) => x.body)).toEqual(["v4 0:42", "Thanks!", "v4 2:51"]);
+  expect(emailSubject("Slow dissolve", [reply])).toBe("Slow dissolve: J.M. replied to R.G. at 1:23");
+  const mail = renderClientCommentEmail({ track_title: "Slow dissolve", studio: "S", comments: [reply] }, URL);
+  expect(mail.text).toContain("v4 · Reply to R.G. at 1:23 · J.M.");
+  expect(mail.html).toContain("Reply to R.G.");
+  expect(mail.html).toContain(">1:23<");
+});

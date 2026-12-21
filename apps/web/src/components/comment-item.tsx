@@ -1,14 +1,33 @@
 import "client-only";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
-import { Button, cx, ErrorText } from "@/components/ui";
-import { changeComment, deleteComment } from "@/app/comment-actions";
-import { checkBody, formatCommentTime, MAX_BODY, type CommentRow } from "@/lib/comment-rules";
+import { Button, cx, ErrorText, Input, Tag } from "@/components/ui";
+import { changeComment, deleteComment, postComment } from "@/app/comment-actions";
+import { checkBody, formatCommentTime, isNewReply, MAX_BODY, MAX_NAME, RESOLVE_INVITE, type CommentRow } from "@/lib/comment-rules";
+import { relativeAge } from "@/lib/project-rules";
 
-type Actions = { edit: boolean; resolve: boolean; delete: boolean };
+type Actions = { reply: boolean; edit: boolean; resolve: boolean; delete: boolean };
+
+/** A thread's replies and what replying needs (#266): set on a top-level comment only. */
+export type Thread = {
+  replies: readonly CommentRow[];
+  /** The actions on each reply (its author's Edit and Delete). */
+  replyActions: (r: CommentRow) => Actions;
+  trackId: string;
+  versionId: string;
+  /** The name replies post under; "" asks for one in the reply box, as the composer does (#634). */
+  commenterName: string;
+  /** The client's own comment that the studio has answered: invite them to resolve it ("author confirms"). */
+  invite: boolean;
+};
 
 /** "Nov 23, 2026, 2:02 PM" in the viewer's own time zone, for the "edited" tooltip. */
 function localDateTime(iso: string) {
   return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+/** A reply's time (#266 design): "40 min ago", or the date once it's over a week old. */
+function replyAge(iso: string) {
+  return relativeAge(iso, Date.now()) ?? new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" });
 }
 
 /**
@@ -27,6 +46,8 @@ export function CommentItem({
   onStart,
   onDone,
   versionTag,
+  thread,
+  isNew = false,
 }: {
   c: CommentRow;
   active: boolean;
@@ -38,9 +59,13 @@ export function CommentItem({
   onDone: (change: "resolved" | "reopened" | "deleted") => void;
   /** The comment's version ("v2"), shown first where the list mixes versions (Open, #102). */
   versionTag?: string;
+  /** A top-level comment's thread (#266); none for a reply. */
+  thread?: Thread;
+  /** A reply posted after its thread was resolved (#266). */
+  isNew?: boolean;
 }) {
   const [mode, setMode] = useState<"view" | "edit" | "confirm">("view");
-  const [draft, setDraft] = useState(c.body);
+  const [draft, setDraft] = useState(c.body ?? "");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const textRef = useRef<HTMLTextAreaElement>(null);
@@ -53,6 +78,10 @@ export function CommentItem({
   const refocus = useRef<"edit" | "confirm" | "toggle" | null>(null);
   const questionId = useId();
   const resolved = c.resolved_at !== null;
+  const reply = c.parent_id !== null;
+  const deleted = c.deleted_at !== null;
+  const [replying, setReplying] = useState(false);
+  const replyRef = useRef<HTMLButtonElement>(null);
 
   // Edit opens with the cursor at the end; the confirm strip takes focus so Esc cancels it.
   useEffect(() => {
@@ -80,7 +109,7 @@ export function CommentItem({
 
   function cancel() {
     setMode("view");
-    setDraft(c.body);
+    setDraft(c.body ?? "");
     setError(null);
   }
 
@@ -118,15 +147,17 @@ export function CommentItem({
   }
 
   const trimmed = draft.trim();
-  const hasActions = actions.edit || actions.resolve || actions.delete;
+  const hasActions = actions.reply || actions.edit || actions.resolve || actions.delete;
 
   return (
     <li
       data-comment-id={c.id}
       data-resolved={resolved ? "" : undefined}
+      data-reply={reply ? "" : undefined}
       tabIndex={-1}
       className={cx(
-        "flex flex-col gap-1 px-4 py-3 focus-visible:-outline-offset-2 [&+&]:border-t [&+&]:border-line",
+        "flex flex-col gap-1 focus-visible:-outline-offset-2",
+        reply ? "py-2" : "px-4 py-3 [&+&]:border-t [&+&]:border-line",
         active && "bg-accent-surface",
       )}
     >
@@ -139,14 +170,14 @@ export function CommentItem({
             {versionTag}
           </span>
         )}
-        {c.at_ms !== null ? (
+        {reply ? null : c.at_ms !== null ? (
           <button
             type="button"
             onClick={onSelect}
             aria-label={`Seek to ${formatCommentTime(c.at_ms, c.end_ms)}`}
             className={cx(
               "cursor-pointer rounded-marker px-1.5 py-px font-mono text-xs font-medium leading-4 hover:ring-1 hover:ring-inset",
-              resolved
+              resolved || deleted
                 ? "bg-surface-raised text-subtle hover:ring-line"
                 : "bg-accent-surface text-accent-text hover:ring-accent-line",
             )}
@@ -158,8 +189,28 @@ export function CommentItem({
             Whole mix
           </span>
         )}
-        <span className={cx("font-medium", resolved && "text-muted")}>{c.author_name}</span>
-        {c.author_is_studio && (
+        {deleted ? (
+          <span className="text-sm text-subtle">Comment deleted</span>
+        ) : (
+          <span className={cx("font-medium", resolved && "text-muted")}>{c.author_name}</span>
+        )}
+        {reply && (
+          // Each reply says whose side wrote it (RG, #266), from the database like the Studio tag.
+          <Tag className="min-h-0 py-px" title={c.author_is_studio ? "Posted by the studio" : "Posted by the client"}>
+            {c.author_is_studio ? "Studio" : "Client"}
+          </Tag>
+        )}
+        {reply && (
+          <span className="text-xs text-subtle" title={localDateTime(c.created_at)} suppressHydrationWarning>
+            {replyAge(c.created_at)}
+          </span>
+        )}
+        {isNew && (
+          <Tag tone="accent" className="min-h-0 py-px" title="Posted after the comment was resolved">
+            New
+          </Tag>
+        )}
+        {!reply && !deleted && c.author_is_studio && (
           // From the database (ADR 0011), never from the name: a client can type the engineer's name but can't
           // get this tag.
           <span
@@ -224,7 +275,7 @@ export function CommentItem({
           </div>
         </form>
       ) : (
-        <p className={cx("whitespace-pre-wrap break-words", resolved && "text-muted")}>{c.body}</p>
+        c.body !== null && <p className={cx("whitespace-pre-wrap break-words", resolved && "text-muted")}>{c.body}</p>
       )}
 
       {mode === "confirm" && (
@@ -238,7 +289,7 @@ export function CommentItem({
           }}
         >
           <p id={questionId} className="min-w-44 flex-1 text-sm text-danger-strong">
-            Delete this comment for everyone? This can&apos;t be undone.
+            Delete this {reply ? "reply" : "comment"} for everyone? This can&apos;t be undone.
           </p>
           <Button ref={confirmRef} variant="danger" onClick={remove} disabled={pending} aria-describedby={questionId}>
             {pending ? "Deleting…" : "Delete"}
@@ -249,8 +300,26 @@ export function CommentItem({
         </div>
       )}
 
+      {mode === "view" && thread?.invite && !resolved && (
+        <p className="text-sm text-muted" data-testid="resolve-invite">
+          {RESOLVE_INVITE}
+        </p>
+      )}
+
       {mode === "view" && hasActions && (
         <div className="mt-0.5 flex gap-4">
+          {actions.reply && thread && (
+            <Button
+              ref={replyRef}
+              variant="subtle-link"
+              size="sm"
+              onClick={() => setReplying(true)}
+              disabled={pending || replying}
+              aria-expanded={replying}
+            >
+              Reply
+            </Button>
+          )}
           {actions.edit && (
             <Button ref={editRef} variant="subtle-link" size="sm" onClick={() => open("edit")} disabled={pending}>
               Edit
@@ -276,7 +345,150 @@ export function CommentItem({
         </div>
       )}
       {error && <ErrorText>{error}</ErrorText>}
+
+      {thread && (thread.replies.length > 0 || replying) && (
+        // Replies show open, indented behind a rule (#266 design, R1): threads here are one to three replies.
+        <div className="mt-1.5 ml-1 flex flex-col border-l border-line-strong pl-4">
+          {thread.replies.length > 0 && (
+            <ol aria-label={`Replies to ${deleted ? "a deleted comment" : c.author_name}`} className="flex flex-col">
+              {thread.replies.map((r) => (
+                <CommentItem
+                  key={r.id}
+                  c={r}
+                  active={false}
+                  actions={thread.replyActions(r)}
+                  onSelect={onSelect}
+                  onStart={onStart}
+                  onDone={onDone}
+                  isNew={isNewReply(r, c)}
+                />
+              ))}
+            </ol>
+          )}
+          {replying && (
+            <ReplyBox
+              parent={c}
+              thread={thread}
+              onClose={() => {
+                setReplying(false);
+                // Back to Reply, which shows again a render later.
+                requestAnimationFrame(() => replyRef.current && focusIfLost(replyRef.current));
+              }}
+            />
+          )}
+        </div>
+      )}
     </li>
+  );
+}
+
+/**
+ * The reply box (#266 design, R1): a plain text area at the thread's end, Send reply and Cancel, and "Replying to J.M. ·
+ * no timestamp". No timestamp pill, and seeking never adds one (#46's rule): a reply sits under its parent's pin.
+ * A client who hasn't given a name yet gives it here, once (#634).
+ */
+function ReplyBox({ parent, thread, onClose }: { parent: CommentRow; thread: Thread; onClose: () => void }) {
+  const [text, setText] = useState("");
+  const [typedName, setTypedName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const ids = { name: useId(), hint: useId() };
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  const name = thread.commenterName || typedName;
+
+  useEffect(() => {
+    if (thread.commenterName) textRef.current?.focus();
+  }, [thread.commenterName]);
+
+  function send() {
+    if (pending) return;
+    const checked = checkBody(text);
+    if ("error" in checked) return setError(checked.error);
+    if (name.trim() === "") return setError("Enter your name to post.");
+    start(async () => {
+      setError(null);
+      try {
+        const r = await postComment({
+          trackId: thread.trackId,
+          versionId: thread.versionId,
+          atMs: null,
+          parentId: parent.id,
+          body: checked.body,
+          authorName: name,
+        });
+        if (!r.ok) setError(r.error);
+        else onClose();
+      } catch {
+        setError("Couldn't reach the server. Try again.");
+      }
+    });
+  }
+
+  return (
+    <form
+      aria-label={`Reply to ${parent.deleted_at ? "a deleted comment" : parent.author_name}`}
+      className="flex flex-col gap-1.5 pt-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        send();
+      }}
+    >
+      {!thread.commenterName && (
+        <div className="flex flex-col gap-1">
+          <label htmlFor={ids.name} className="text-sm font-medium">
+            Your name (required)
+          </label>
+          <Input
+            id={ids.name}
+            value={typedName}
+            maxLength={MAX_NAME}
+            autoComplete="name"
+            autoFocus
+            onChange={(e) => {
+              setTypedName(e.target.value);
+              setError(null);
+            }}
+            className="w-full max-w-xs"
+          />
+        </div>
+      )}
+      <div className="flex flex-col rounded-control border border-line-active bg-surface px-3 py-2.5 focus-within:border-focus-ring">
+        <textarea
+          ref={textRef}
+          aria-label="Reply text"
+          aria-describedby={ids.hint}
+          rows={2}
+          maxLength={MAX_BODY}
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            setError(null);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+              e.preventDefault();
+              send();
+            } else if (e.key === "Escape") {
+              e.preventDefault();
+              onClose();
+            }
+          }}
+          className="min-h-11 resize-y bg-transparent text-foreground"
+        />
+      </div>
+      <div className="mt-1 flex flex-wrap items-center gap-3">
+        <Button type="submit" disabled={pending || text.trim() === ""}>
+          {pending ? "Sending…" : "Send reply"}
+        </Button>
+        <Button variant="link" size="sm" onClick={onClose} disabled={pending}>
+          Cancel
+        </Button>
+        <span id={ids.hint} className="ml-auto text-xs text-subtle">
+          Replying to {parent.deleted_at ? "a deleted comment" : parent.author_name} · no timestamp
+        </span>
+      </div>
+      {error && <ErrorText>{error}</ErrorText>}
+    </form>
   );
 }
 

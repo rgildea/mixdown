@@ -12,7 +12,7 @@ import { ClientPreviewLine, ReviewHeader } from "@/components/review-header";
 import { BetaFooter } from "@/components/terms-note";
 import { currentVersion, pickVersion, playLabel } from "@/lib/version-rules";
 import { neighbourTracks, pageTitle, pickTrack, sortTracks, trackCount, trackNumber } from "@/lib/project-rules";
-import { isUuid } from "@/lib/comment-rules";
+import { isUuid, threadCount } from "@/lib/comment-rules";
 import { ReviewSheet } from "./review-sheet";
 import { ReviewProvider, type ReviewTrack } from "./review-context";
 import { ReviewVerdict } from "./review-verdict";
@@ -198,7 +198,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
               : null
           }
         >
-        <CommentCountProvider initial={version ? (comments[version.id]?.length ?? 0) : 0} versionId={version?.id ?? null}>
+        <CommentCountProvider initial={version ? threadCount(comments[version.id] ?? []) : 0} versionId={version?.id ?? null}>
           <div className="flex flex-col gap-1">
             {/* Who sent it (#80, mockup A): one quiet line once the studio has a name; none until then. */}
             {studio && (

@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentWorkspace, getStudioProjectTitle } from "@/lib/workspace";
 import { formatDuration } from "@/lib/waveform-rules";
 import { currentVersion, pickVersion, playbackObjectKey, playLabel } from "@/lib/version-rules";
-import { isUuid } from "@/lib/comment-rules";
+import { isUuid, threadCount, type CommentRow } from "@/lib/comment-rules";
 import { headerAction, neighbourTracks, pageTitle, pickStudioTrack, sortTracks, trackCount, trackHref, trackNumber } from "@/lib/project-rules";
 import { getSessionUser } from "@/lib/auth";
 import { presignPlayback } from "@/lib/r2";
@@ -376,7 +376,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const singleTitled = !album && !!track && track.title === project.title;
   // The "N comments ↓" link to the Comments card in one column (#471), wherever the player shows.
   const commentsLink = !!(track && version && audioUrl);
-  const byVersion: Record<string, readonly unknown[]> = trackComments;
+  const byVersion: Record<string, readonly CommentRow[]> = trackComments;
 
   return (
     <main className="flex flex-col gap-6">
@@ -388,7 +388,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             : null
         }
       >
-      <CommentCountProvider initial={version ? (byVersion[version.id]?.length ?? 0) : 0} versionId={version?.id ?? null}>
+      <CommentCountProvider initial={version ? threadCount(byVersion[version.id] ?? []) : 0} versionId={version?.id ?? null}>
         {/* Files dropped on the page become new tracks; on a track row, its next version (#329). */}
         {/* Manage versions opens from the track's ⋯ menu or the player's version picker (#138, ADR 0022). */}
         {refreshMs !== null && <PreviewRefresh everyMs={refreshMs} />}
