@@ -39,8 +39,7 @@ test("npm run invite emails a sign-in link, again until the first sign-in, then 
   expect(second).not.toBe(first);
 
   await page.goto(second);
-  await expect(page).toHaveURL("/projects");
-  await expect(page.getByRole("banner")).toContainText(email);
+  await expect(page).toHaveURL("/welcome"); // signed in, at the beta Terms step (#734)
 
   // The invite's words were for those two sends only: the login form's email is the plain sign-in one.
   const before = await ids(email);
