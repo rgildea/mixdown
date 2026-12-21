@@ -80,6 +80,10 @@ test("scrubText replaces every email address", () => {
   expect(scrubText("a@example.test, b@example.test")).toBe("[email], [email]");
   expect(scrubText("https://user@example.test/s/abc")).toBe("https://example.test/s/[token]");
   expect(scrubText("not@an-address")).toBe("not@an-address");
+  expect(scrubText("to josé@example.test failed")).toBe("to [email] failed");
+  expect(scrubText("to o'brien@example.test failed")).toBe("to [email] failed");
+  expect(scrubText("to user@exämple.test failed")).toBe("to [email] failed");
+  expect(scrubText("sent to a@example.test.")).toBe("sent to [email].");
 });
 
 test("scrubText leaves text with no URL or path alone", () => {

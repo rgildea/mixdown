@@ -51,8 +51,10 @@ const URL_IN_TEXT = /[a-z][a-z\d+.-]*:\/\/[^\s"'`<>()[\]{}]+/gi;
 // the `//` of a URL).
 const PATH_IN_TEXT = /(^|[\s"'`(=:[{])(\/(?!\/)[^\s"'`<>()[\]{}]*)/g;
 
-// An email address inside free text (a client's address in an SMTP rejection, a Postgres error).
-const EMAIL_IN_TEXT = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g;
+// An email address inside free text (a client's address in an SMTP rejection, a Postgres error). Any letters, not only
+// ASCII (`josé@…`, an IDN domain), and an apostrophe in the local part (`o'brien@…`); it stops at whitespace, brackets,
+// quotes and the other characters that delimit an address in a message.
+const EMAIL_IN_TEXT = /[^\s<>"(),;:@[\]/]+@(?:[^\s<>"'(),;:@[\]/.]+\.)+[^\s<>"'(),;:@[\]/.]+/gu;
 
 export const EMAIL_PLACEHOLDER = "[email]";
 
