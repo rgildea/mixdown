@@ -1019,10 +1019,10 @@ function LiveAccess({ projectId, saved, unpaidDelivery }: { projectId: string; s
 }
 
 /**
- * The two questions (ADR 0025, mockup 427): "Get paid before files go out?" (Yes / No, nothing picked on a first share)
- * with a line on what clients hear and a link to switch, then "Allow downloads before release?" (hidden while clients
- * hear the preview, disabled with a hint while Get paid is Yes or released files wait for payment). Never says
- * "preview copy" to the studio (RG, 2026-12-05).
+ * What clients get before release (ADR 0025): "Get paid before files go out?" (Yes / No, nothing picked on a first
+ * share), "What do clients hear?" (full quality unless the studio picks the preview, whatever the payment answer, #849),
+ * then "Allow downloads before release?" (hidden while clients hear the preview, disabled with a hint while Get paid is
+ * Yes or released files wait for payment). Never says "preview copy" to the studio (RG, 2026-12-05).
  */
 function AccessQuestions({
   answers,
@@ -1035,80 +1035,61 @@ function AccessQuestions({
   unpaidDelivery: boolean;
   disabled: boolean;
 }) {
-  const ids = { paid: useId(), downloads: useId() };
+  const ids = { paid: useId(), hear: useId(), downloads: useId() };
   const dl = downloadsQuestion(answers, unpaidDelivery);
   const preview = answers.access === "preview";
-  const link = (text: string, to: boolean) => (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={() => onChange(setPreview(answers, to))}
-      className="cursor-pointer text-foreground underline decoration-line-active underline-offset-4 hover:decoration-foreground disabled:cursor-default"
+  const choice = (labelId: string, options: { text: string; on: boolean; pick: () => void }[]) => (
+    <div
+      role="group"
+      aria-labelledby={labelId}
+      className="inline-flex gap-0.5 rounded-control bg-surface-sunken p-0.5 ring-1 ring-line-strong ring-inset"
     >
-      {text}
-    </button>
-  );
-  const yesNo = (value: boolean, text: string) => (
-    <button
-      type="button"
-      aria-pressed={answers.paid === value}
-      disabled={disabled}
-      onClick={() => onChange(answerPaid(answers, value))}
-      className={cx(
-        "cursor-pointer rounded-[4px] px-3.5 py-1 text-sm leading-5 max-sm:py-2",
-        answers.paid === value ? "bg-accent-surface text-accent-text ring-1 ring-accent-line ring-inset" : "text-muted hover:text-foreground",
-      )}
-    >
-      {text}
-    </button>
+      {options.map((o) => (
+        <button
+          key={o.text}
+          type="button"
+          aria-pressed={o.on}
+          disabled={disabled}
+          onClick={o.pick}
+          className={cx(
+            "cursor-pointer rounded-[4px] px-3.5 py-1 text-sm leading-5 max-sm:py-2",
+            o.on ? "bg-accent-surface text-accent-text ring-1 ring-accent-line ring-inset" : "text-muted hover:text-foreground",
+          )}
+        >
+          {o.text}
+        </button>
+      ))}
+    </div>
   );
 
   const title = "What clients get before release";
   return (
     <section aria-label={title} className="flex flex-col gap-3" data-testid="client-access">
       <h3 className="font-mono text-xs text-subtle uppercase">{title}</h3>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <p id={ids.paid} className="text-sm font-medium">
+          Get paid before files go out?
+        </p>
+        {choice(ids.paid, [
+          { text: "Yes", on: answers.paid === true, pick: () => onChange(answerPaid(answers, true)) },
+          { text: "No", on: answers.paid === false, pick: () => onChange(answerPaid(answers, false)) },
+        ])}
+      </div>
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <p id={ids.paid} className="text-sm font-medium">
-            Get paid before files go out?
+          <p id={ids.hear} className="text-sm font-medium">
+            What do clients hear?
           </p>
-          <div
-            role="group"
-            aria-labelledby={ids.paid}
-            className="inline-flex gap-0.5 rounded-control bg-surface-sunken p-0.5 ring-1 ring-line-strong ring-inset"
-          >
-            {yesNo(true, "Yes")}
-            {yesNo(false, "No")}
-          </div>
+          {choice(ids.hear, [
+            { text: "Full quality", on: !preview, pick: () => onChange(setPreview(answers, false)) },
+            { text: "Lower-quality preview", on: preview, pick: () => onChange(setPreview(answers, true)) },
+          ])}
         </div>
-        {answers.paid === true && preview && (
-          <p className="border-l-2 border-accent-line pl-3 text-sm text-subtle" data-testid="access-line">
-            Clients hear a lower-quality preview (192 kbps AAC) until you release the files, so your masters stay with you.
-            They can still record what they hear. {link("Let them hear full quality", false)}
-          </p>
-        )}
-        {answers.paid === true && !preview && (
-          <p className="rounded-control border border-accent-line bg-accent-surface px-3 py-2 text-sm text-foreground" data-testid="access-line">
-            <span aria-hidden="true" className="mr-2 text-accent-text">
-              ⚠
-            </span>
-            Clients hear full quality before they pay. Anyone with the link could save the files from the player.{" "}
-            {link("Use a lower-quality preview instead", true)}
-          </p>
-        )}
-        {answers.paid === false && (
-          <p className="border-l-2 border-line-strong pl-3 text-sm text-subtle" data-testid="access-line">
-            {preview ? (
-              <>
-                Clients hear a lower-quality preview (192 kbps AAC) until you release the files, so your masters stay with
-                you. They can still record what they hear. {link("Let them hear full quality", false)}
-              </>
-            ) : (
-              <>
-                Clients hear full quality. Want to keep the masters back until release?{" "}
-                {link("Use a lower-quality preview instead", true)}
-              </>
-            )}
+        {(preview || answers.paid) && (
+          <p className="text-sm text-subtle" data-testid="access-line">
+            {preview
+              ? `192 kbps AAC until ${answers.paid ? "the files are paid for" : "you release the files"}, so your masters stay with you. Clients can still record what they hear.`
+              : "Downloads stay off until the files are paid for. Someone determined could still save what the player streams."}
           </p>
         )}
       </div>

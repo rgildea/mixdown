@@ -91,8 +91,8 @@ There are no other studio or client pages: the old `/songs/*` and `/listen/*` ad
   signs a 5-minute GET for the original's `object_key` (never an AIFF's FLAC copy) with an `attachment` disposition
   naming the original file; the page then opens that URL. A client gets it only on an Open project (`version_audio()`'s
   `download_key`, 403 otherwise, #427).
-- **What clients get before release (#427, ADR 0025):** the Share dialog asks "Get paid before files go out?" and
-  "Allow downloads before release?" on the first share, then under the live link; `set_client_access()` saves
+- **What clients get before release (#427, ADR 0025):** the Share dialog asks "Get paid before files go out?",
+  "What do clients hear?" (full quality unless the studio picks the preview, #849) and "Allow downloads before release?" on the first share, then under the live link; `set_client_access()` saves
   `projects.client_access` (Listen only, Open, Preview) and `payment_required` together (`lib/access-rules.ts`).
 - **Comment:** the `postComment` Server Action (`app/comment-actions.ts`) → insert → `comments_stamp_author` and
   `comments_enqueue_email` triggers → `refresh()`, so the list, pins and counts re-render from the server while the same
