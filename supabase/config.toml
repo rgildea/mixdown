@@ -268,7 +268,7 @@ enabled = false
 # token_hash links (ADR 0009): work across browsers/devices. The hosted projects need the same
 # templates pasted into Authentication -> Emails (Magic Link, Invite user).
 [auth.email.template.magic_link]
-subject = "Your Mixdown sign-in link"
+subject = "{{ if .Data.invite }}Ryan invited you to the Mixdown beta{{ else }}Your Mixdown sign-in link{{ end }}"
 content_path = "./supabase/templates/magic_link.html"
 
 [auth.email.template.invite]

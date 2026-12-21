@@ -16,8 +16,8 @@ export function LoginForm({ next }: { next?: string }) {
   if (state.status === "sent") {
     return (
       <Alert tone="success" tabIndex={-1} ref={focusOnMount}>
-        If <strong>{state.email}</strong> has an account, a sign-in link is on its way. Open it in
-        this browser.
+        If <strong>{state.email}</strong> has an account, a sign-in link is on its way. Open it on
+        any device. On this one, you&apos;ll come back to this page.
       </Alert>
     );
   }

@@ -1,5 +1,7 @@
+import { execFileSync } from "node:child_process";
+import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { messagesTo, requestMagicLink } from "./mailpit";
+import { messagesTo, newLink, requestMagicLink } from "./mailpit";
 import { adminInvite, adminInviteAndCreate, adminUserExists, publicAuth } from "./tamper";
 
 // Invite-only, enforced by the database (ADR 0004). Inviting = allowlist + create the account in one
@@ -14,6 +16,42 @@ test("an invited person signs in and gets their own studio", async ({ page }) =>
   await expect(page).toHaveURL("/projects");
   await expect(page.getByRole("banner")).toContainText(email);
   await expect(page.getByText(/No projects yet/)).toBeVisible();
+});
+
+/** Runs `npm run invite` (scripts/invite.mjs) against the local stack and returns what it printed. */
+const runInvite = (email: string) =>
+  execFileSync("node", ["scripts/invite.mjs", email], { cwd: path.resolve(__dirname, "../../.."), encoding: "utf8" });
+const ids = async (email: string) => new Set((await messagesTo(email)).map((m) => m.ID));
+
+test("npm run invite emails a sign-in link, again until the first sign-in, then never (#733)", async ({ page, browser }) => {
+  const email = unique("emailed");
+  expect(runInvite(email)).toContain("invite email sent");
+  const first = await newLink(email, new Set());
+  expect((await messagesTo(email)).map((m) => m.Subject)).toEqual(["Ryan invited you to the Mixdown beta"]);
+
+  // Not signed in yet: running it again sends a fresh link (Supabase allows one email a second per user).
+  const seen = await ids(email);
+  await new Promise((r) => setTimeout(r, 1_100));
+  expect(runInvite(email)).toContain("invite email sent again");
+  const second = await newLink(email, seen);
+  expect(second).not.toBe(first);
+
+  await page.goto(second);
+  await expect(page).toHaveURL("/projects");
+  await expect(page.getByRole("banner")).toContainText(email);
+
+  // The invite's words were for those two sends only: the login form's email is the plain sign-in one.
+  const before = await ids(email);
+  await new Promise((r) => setTimeout(r, 1_100));
+  const elsewhere = await browser.newPage(); // signed out, like another device
+  await requestMagicLink(elsewhere, email);
+  await elsewhere.close();
+  expect((await messagesTo(email)).filter((m) => !before.has(m.ID)).map((m) => m.Subject)).toEqual(["Your Mixdown sign-in link"]);
+
+  // Signed in once: nothing is sent, and the script says where to get a link.
+  const after = await ids(email);
+  expect(runInvite(email)).toContain("has signed in before");
+  expect(await messagesTo(email)).toHaveLength(after.size);
 });
 
 test("an uninvited email gets the same message but no account and no email", async ({ page }) => {
@@ -59,7 +97,7 @@ test.describe("public auth API can't be used to get around invites", () => {
 
   test("signing up an invited person's email with a password doesn't hijack their account", async () => {
     const email = unique("victim");
-    await adminInviteAndCreate(email);
+    runInvite(email); // the real invite (#733), and before the person has used its link
     const signup = await post("/signup", { email, password: "attacker-pass-123" });
     expect(signup.json.access_token).toBeUndefined();
     const login = await passwordLogin(email, "attacker-pass-123");

@@ -252,7 +252,9 @@ CORS (`infra/r2-cors.json`) must allow the app's domains, or browsers block uplo
 `mixdown-preview` (CORS `infra/r2-cors-preview.json`), so they never touch production audio. Locally RustFS stands in for R2.
 
 **Supabase Auth** (`lib/auth.ts`, `lib/supabase/*`, `proxy.ts`). Supabase runs sign-in for us. Engineers sign in with
-a magic link sent by email. Clients never sign in: opening a review link quietly creates an *anonymous* user. The
+a magic link sent by email; `npm run invite` makes the account, then sends the first link in the invite's words (one
+Magic Link template, switched by an `invite` flag set only for that send, #733). The template is
+`supabase/templates/magic_link.html` (production: pasted into the dashboard, Authentication → Emails). Clients never sign in: opening a review link quietly creates an *anonymous* user. The
 session sits in cookies, and `proxy.ts` refreshes it on each request. Invite-only is enforced by a database trigger
 (`guard_auth_users`), not by a Supabase setting, because anyone can call Supabase's sign-up API directly (ADR 0004).
 
