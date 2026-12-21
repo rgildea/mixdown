@@ -3,6 +3,13 @@
 // account can exist, so each user is invited (service-role RPC) and then created (admin API).
 // Extra users: `npm run db:users -- someone@example.test other@example.test`
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+
+// The current beta Terms version, read from the app's source (a .mjs script can't import its TypeScript cleanly).
+const TERMS_VERSION = readFileSync(new URL("../apps/web/src/lib/terms.ts", import.meta.url), "utf8").match(
+  /export const TERMS_VERSION = "([^"]+)"/,
+)?.[1];
+if (!TERMS_VERSION) throw new Error("TERMS_VERSION not found in apps/web/src/lib/terms.ts");
 
 export const DEV_USERS = ["dev@example.test", "dev2@example.test"];
 
@@ -64,14 +71,36 @@ export async function ensureUser({ url, serviceKey }, email) {
     headers: adminHeaders(serviceKey),
     body: JSON.stringify({ email, email_confirm: true }),
   });
-  if (res.ok) return "created";
   const body = await res.json().catch(() => ({}));
-  if (res.status === 422 && /already/i.test(body.msg ?? body.message ?? "")) return "exists";
-  throw new Error(`Creating ${email} failed: ${res.status} ${JSON.stringify(body)}`);
+  if (!res.ok && !(res.status === 422 && /already/i.test(body.msg ?? body.message ?? ""))) {
+    throw new Error(`Creating ${email} failed: ${res.status} ${JSON.stringify(body)}`);
+  }
+  return res.ok ? "created" : "exists";
+}
+
+/**
+ * Records that a dev user accepted the current beta Terms (ADR 0032, #734), so dev and E2E users go straight to their
+ * projects. Service role only: users accept through accept_terms(). A test of the first sign-in step makes its own user.
+ */
+export async function acceptTermsFor({ url, serviceKey }, email) {
+  const users = await fetch(`${url}/auth/v1/admin/users?per_page=1000`, { headers: adminHeaders(serviceKey) });
+  if (!users.ok) throw new Error(`Listing users failed: ${users.status} ${await users.text()}`);
+  const user = (await users.json()).users.find((u) => u.email === email.toLowerCase());
+  if (!user) throw new Error(`No user ${email}`);
+  const res = await fetch(`${url}/rest/v1/terms_acceptances?on_conflict=user_id,version`, {
+    method: "POST",
+    headers: { ...adminHeaders(serviceKey), Prefer: "resolution=ignore-duplicates" },
+    body: JSON.stringify({ user_id: user.id, version: TERMS_VERSION }),
+  });
+  if (!res.ok) throw new Error(`Accepting the Terms for ${email} failed: ${res.status} ${await res.text()}`);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const sb = localSupabase();
   const emails = [...DEV_USERS, ...process.argv.slice(2)];
-  for (const email of emails) console.log(`${email}: ${await ensureUser(sb, email)}`);
+  for (const email of emails) {
+    const state = await ensureUser(sb, email);
+    await acceptTermsFor(sb, email);
+    console.log(`${email}: ${state}, beta Terms ${TERMS_VERSION} accepted`);
+  }
 }

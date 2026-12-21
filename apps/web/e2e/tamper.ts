@@ -135,7 +135,7 @@ export const isFinishUpload = (a: Args) => "key" in a && !("resend" in a);
 export const isResignUpload = (a: Args) => "key" in a && "resend" in a;
 
 let admin: { url: string; key: string; anon: string } | undefined;
-function localAdmin() {
+export function localAdmin() {
   if (admin) return admin;
   const status = JSON.parse(
     execFileSync("npx", ["supabase", "status", "-o", "json"], {
