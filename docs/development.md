@@ -2,6 +2,8 @@
 
 How to set up a machine, the everyday loop, and every command. Rules for AI tools are in
 [AGENTS.md](../AGENTS.md); this guide is for humans.
+Running the private beta by hand (invites, usage, removing or deleting an account, restores, where errors go) is in
+the [beta runbook](runbook.md).
 
 ## One-time setup
 1. Install Node 22.18+ and a Docker runtime ([OrbStack](https://orbstack.dev) or Docker Desktop). Start it.
