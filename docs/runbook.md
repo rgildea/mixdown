@@ -153,8 +153,9 @@ Find out what deleted them: a project, track or account deleted in the last day,
 - **Meant**: run the backup once by hand with no limit: Actions → Audio backup → Run workflow, `max_delete` `-1`, or
   `gh workflow run audio-backup.yml -f max_delete=-1`. The nightly runs keep the limit of 100.
 
-Not tried on R2 yet: read from rclone v1.76.1's source. On S3 a move into `--backup-dir` counts as two deletes, so the
-workflow passes twice the number of files; the delete past the limit is a fatal error, not retried.
+Tried on R2 (2026-12-22, 234 files gone from production): with the limit of 100 the run copied the new files, moved 96 and
+failed; with `-1` it moved the other 138 and passed. rclone works on several files at once, so it can stop a few short of
+100. It counts a move on R2 as two deletes, so the workflow passes it twice the number of files.
 
 ### Once per machine
 The [ops helpers](development.md#ops-helpers-once-per-machine-842): `.env.ops` holds the two remotes, `prod` with
