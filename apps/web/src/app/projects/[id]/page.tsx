@@ -35,7 +35,8 @@ import { NewerThanDelivered } from "./delivery-notices";
 import { PreviewNotice, PreviewRefresh } from "./preview-notice";
 import { isPreviewState, refreshEveryMs, type PreviewState } from "@/lib/audio-job-rules";
 import { ChangeRequests } from "@/components/change-requests";
-import { DropNotices, EmptyProject, NewTracksSlot, ProjectDrop } from "./project-drop";
+import { DropNotices, EmptyProject, NewTracksSlot, PlayerDropEdge, ProjectDrop } from "./project-drop";
+import { playerTarget } from "@/lib/drop-rules";
 import { AddTracksButton, AddTracksProvider } from "./add-tracks";
 import { NoMixSlot } from "./track-actions";
 import { ExtraFilesLine, ExtraFilesProvider } from "./extra-files-dialog";
@@ -323,7 +324,6 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     versionCount: t.versions.length,
     commentCount: comments(t),
     approvals: approvalsOf.get(t.id) ?? [],
-    ...askOf(t),
   });
   // Manage versions (#138): what would block deleting each version (the database refuses it either way).
   const managedVersions = (t: (typeof tracks)[number]) => ({
@@ -393,7 +393,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
         }
       >
       <CommentCountProvider initial={version ? threadCount(byVersion[version.id] ?? []) : 0} versionId={version?.id ?? null}>
-        {/* Files dropped on the page become new tracks; on a track row, its next version (#329). */}
+        {/* Files dropped on the page become new tracks; on a track row (#329) or the player (#769), its next version. */}
         {/* Manage versions opens from the track's ⋯ menu or the player's version picker (#138, ADR 0022). */}
         {refreshMs !== null && <PreviewRefresh everyMs={refreshMs} />}
         <ManageVersionsProvider>
@@ -565,6 +565,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                 postVariant="secondary"
                 between={sheet}
                 actions={album ? undefined : <TrackActionsBar projectId={project.id} trackId={track.id} title={track.title} {...actionsFor(track)} rename={singleTitled} />}
+                versionDrop={{ target: playerTarget(track.id), edge: <PlayerDropEdge trackId={track.id} /> }}
                 startMs={startAt(at)} // `?t=81` opens at 1:21: times in a change request link here (#93)
                 nowPlaying={{ title: track.title, artist: project.artist || project.title, album: project.title }}
                 tracks={album ? { prev: trackLink(near.prev), next: trackLink(near.next) } : undefined}

@@ -1,4 +1,4 @@
-import { VersionReview, type Version } from "@/components/version-review";
+import { VersionReview, type Version, type VersionDrop } from "@/components/version-review";
 import type { Commenter, CommentRow } from "@/lib/comment-rules";
 import { latestVersion } from "@/lib/version-rules";
 import { matchGains } from "@/lib/loudness-rules";
@@ -22,6 +22,7 @@ export function VersionCard({
   between,
   verdict,
   actions,
+  versionDrop,
   startMs,
   nowPlaying,
   tracks,
@@ -46,6 +47,8 @@ export function VersionCard({
   verdict?: React.ReactNode;
   /** Studio only: a single's Upload and ⋯ menu in the player (#246). */
   actions?: React.ReactNode;
+  /** Studio only (#769): the player takes a dropped file as the track's next version. */
+  versionDrop?: VersionDrop;
   /** Start the playhead here (`?t=`). */
   startMs?: number | null;
   /** The lock screen's names (#105): the track's title, the project's artist (or title), the project. */
@@ -125,6 +128,7 @@ export function VersionCard({
       between={between}
       verdict={verdict}
       actions={actions}
+      versionDrop={versionDrop}
       startMs={startMs}
       nowPlaying={nowPlaying}
       tracks={tracks}

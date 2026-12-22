@@ -8,9 +8,12 @@ import {
   leavesUploads,
   newTracksLabel,
   pendingLine,
+  playerTarget,
   projectRowBadge,
   refusedMessage,
   rowDropState,
+  rowTarget,
+  targetTrackId,
 } from "../src/lib/drop-rules";
 
 test("one file over a track row is its next version", () => {
@@ -50,7 +53,7 @@ test("the badge names what a drop does", () => {
 
 test("the refusal on drop names the track and the count", () => {
   expect(refusedMessage("Long way round", 2)).toBe(
-    "One file per version. Drop a single file on Long way round, or drop these 2 beside the track list to add them as new tracks.",
+    "One file per version. Drop a single file on Long way round, or drop these 2 at the top of the page to add them as new tracks.",
   );
 });
 
@@ -99,4 +102,12 @@ test("a link leaves the uploads only when it goes outside the path that holds th
   expect(leavesUploads("/", "/projects/p1")).toBe(true);
   // The root as the holder keeps every path.
   expect(leavesUploads("/projects", "/")).toBe(false);
+});
+
+test("a track's row and its player are both that track's drop targets; anything else is the page", () => {
+  expect(targetTrackId(rowTarget("abc"))).toBe("abc");
+  expect(targetTrackId(playerTarget("abc"))).toBe("abc");
+  expect(rowTarget("abc")).not.toBe(playerTarget("abc")); // each lights up on its own
+  expect(targetTrackId(null)).toBeNull();
+  expect(targetTrackId("project:abc")).toBeNull();
 });
