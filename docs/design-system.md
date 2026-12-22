@@ -370,14 +370,14 @@ Where a control goes is decided by how often it's used, not by when it was added
   "Create project" or "Create project and upload N tracks". Add tracks (the project header's "Add track", or an empty
   project's Choose files): heading "Add tracks", the project's title and artist under it, the list numbered after the
   last track; secondary Cancel and primary "Add N tracks", which closes it and opens the first new track.
-- **Upload vN** and **Upload mix** (#769) open the same dialog, "Upload v3 of Overpass", with one file (`AddFilesField`'s
-  `one`): the drop zone with "Choose file", then the file's name, size and tags with "Choose another" and ×; secondary
-  Cancel and primary "Upload v3". The file picker never opens bare. On an approved track, once the file is in, the
-  question from #585 shows under it (deliver this file instead, or a new mix for review).
 - **Player card** (the studio's project page and the client's review page): the mix `Card`: the version switcher with
   2+ versions, A/B (`B` flips it while focus is in the card, #701), Match loudness where it applies, the waveform
   player, the details line (file name cut in the middle, length, size, Stats), then the composer. There is no track
   page of its own (old `/songs` URLs are gone, ADR 0024).
+- **Upload vN** and **Upload mix** (#769) open the same dialog as Add tracks, "Upload v3 of Overpass", with one file (`AddFilesField`'s
+  `one`): the drop zone with "Choose file", then the file's name, size and tags with "Choose another" and ×; secondary
+  Cancel and primary "Upload v3". The file picker never opens bare. On an approved track, once the file is in, the
+  question from #585 shows under it (deliver this file instead, or a new mix for review).
 - **Share redeem** (`/s/[token]`): the link pages' header (below), then centered `text-title` ("{Studio} shared mixes
   with you") with the project's title (`font-medium`) and ` · artist` (`muted`) under it when the link has no password
   (#701), one `muted` line, a `lg` primary "Listen". The not-available pages use the same layout.

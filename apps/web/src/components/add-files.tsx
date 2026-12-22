@@ -71,31 +71,6 @@ export function DialogActions({ children }: { children: ReactNode }) {
   return <div className="flex justify-end gap-3 max-sm:flex-col-reverse max-sm:*:w-full">{children}</div>;
 }
 
-type AddFilesProps = {
-  rows: FileListRow[];
-  busy: boolean;
-  /** The line under the empty drop zone: what the files become. */
-  emptyHint: string;
-  /** Files are dragged over the dialog. */
-  dragging: boolean;
-  checking: boolean;
-  leftOut: LeftOut[];
-  /** New project (#199): one file is a single, shown as its own box with this line under it instead of a list. */
-  singleHint?: string;
-  onAdd: (files: File[]) => void;
-  onRemove: (key: string) => void;
-} & (
-  | { one: true }
-  | {
-      one?: false;
-      first?: number;
-      legend: string;
-      hint: string | null;
-      onMove: (from: number, to: number) => void;
-      onChange: (key: string, change: Partial<FileListRow>) => void;
-    }
-);
-
 /**
  * The one "add files" part of New project and Add tracks (#534, review finding S2): with no file, a drop zone with
  * Choose files; with files, the track list (#328, #253), which takes more. `single` (New project's one file, a single)
@@ -167,6 +142,31 @@ export function AddFilesField(props: AddFilesProps) {
     </div>
   );
 }
+
+type AddFilesProps = {
+  rows: FileListRow[];
+  busy: boolean;
+  /** The line under the empty drop zone: what the files become. */
+  emptyHint: string;
+  /** Files are dragged over the dialog. */
+  dragging: boolean;
+  checking: boolean;
+  leftOut: LeftOut[];
+  /** New project (#199): one file is a single, shown as its own box with this line under it instead of a list. */
+  singleHint?: string;
+  onAdd: (files: File[]) => void;
+  onRemove: (key: string) => void;
+} & (
+  | { one: true }
+  | {
+      one?: false;
+      first?: number;
+      legend: string;
+      hint: string | null;
+      onMove: (from: number, to: number) => void;
+      onChange: (key: string, change: Partial<FileListRow>) => void;
+    }
+);
 
 /** New project's one file (#199, #328) or a new version's (#769): its name and size, the button to pick again, × to remove it, its pick note and tags. */
 function SingleFile({
