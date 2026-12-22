@@ -5,9 +5,11 @@ name: Audio backup
 # lifecycle rule empties after 30 days. Restoring: `docs/runbook.md` (Restore audio). Setup: `docs/development.md`
 # (Audio backup bucket).
 #
-# Its own two R2 tokens, as repo secrets: read-only on `mixdown-dev` (BACKUP_SOURCE_*), read and write on
-# `mixdown-backup` (BACKUP_TARGET_*). The app's token never sees the backup bucket. The two remotes hold different
-# tokens, so rclone streams each new file through the runner (R2 charges no egress).
+# Its own two R2 tokens: read-only on `mixdown-dev` (BACKUP_SOURCE_*), read and write on `mixdown-backup`
+# (BACKUP_TARGET_*). They and R2_ACCOUNT_ID are secrets of the GitHub environment `audio-backup`, which only `main` can
+# use, so a workflow on another branch can't read them (#866). Never add them as repo secrets: every branch reads those.
+# The app's token never sees the backup bucket. The two remotes hold different tokens, so rclone streams each new file
+# through the runner (R2 charges no egress).
 #
 # A run that finds more than 100 files gone from production moves about 100, then fails (#845): something may have
 # emptied the bucket. What to do: `docs/runbook.md` (The backup stopped on too many deletes).
@@ -37,6 +39,8 @@ jobs:
   backup:
     name: Back up audio
     runs-on: ubuntu-latest
+    # Holds the keys, for `main` only. No required reviewer: the nightly run starts by itself.
+    environment: audio-backup
     timeout-minutes: 120
     env:
       # Remotes from env (no config file). Each token reaches only its own bucket, so rclone must not try to create

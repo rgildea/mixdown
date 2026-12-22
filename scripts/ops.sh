@@ -54,14 +54,15 @@ s3keys() {
   echo "${created%% *} $(printf %s "${created#* }" | shasum -a 256 | cut -d' ' -f1)"
 }
 
-# gh_secret_pair <prefix>: then paste one s3keys line; saves it as the repo's two <prefix>_* secrets. Needs gh's login.
+# gh_secret_pair <environment> <prefix>: then paste one s3keys line; saves it as the two <prefix>_* secrets of that
+# GitHub environment. Needs gh's login.
 gh_secret_pair() {
-  if [[ $# -ne 1 ]]; then echo "usage: gh_secret_pair <prefix>, then paste the s3keys line" >&2; return 2; fi
+  if [[ $# -ne 2 ]]; then echo "usage: gh_secret_pair <environment> <prefix>, then paste the s3keys line" >&2; return 2; fi
   local id secret
   read -r id secret
   if [[ -z $secret ]]; then echo "gh_secret_pair: expected <Access Key ID> <Secret>" >&2; return 1; fi
-  printf %s "$id" | gh secret set "$1_ACCESS_KEY_ID" --repo rgildea/mixdown &&
-    printf %s "$secret" | gh secret set "$1_SECRET_ACCESS_KEY" --repo rgildea/mixdown
+  printf %s "$id" | gh secret set "$2_ACCESS_KEY_ID" --env "$1" --repo rgildea/mixdown &&
+    printf %s "$secret" | gh secret set "$2_SECRET_ACCESS_KEY" --env "$1" --repo rgildea/mixdown
 }
 
 # _r2_curl <token> <bucket/key> <curl options>: the signed request behind r2 and r2head. No default token: two reach
