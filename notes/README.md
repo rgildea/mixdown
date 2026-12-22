@@ -50,6 +50,7 @@ A story note is a few lines. No client names or details of unreleased music: ini
 | [Sprint 15](s15/README.md) A/B, gapless and the UI/UX review | Dec 15 | A/B button, gapless play-through, accessibility audit and UI/UX review; two days early; 7 of 14 were process chores |
 | [Sprint 16](s16/README.md) Clean house | Dec 16 | Rule audit, AGENTS.md as a contract, checks instead of rules, sprint scripts, three flaky tests fixed; 11 issues closed, no features |
 | [Sprint 17](s17/README.md) Build the review fixes | Dec 18 | UI/UX review and accessibility fixes built, review-flow bugs fixed, flake-once rule; 30 issues closed, 14 unplanned |
+| [Sprint 18](s18/README.md) Open the door | Dec 21 | Invite email, beta Terms, home page, comment replies, Sentry, audio backup, runbook and a clean production; 36 issues closed, the most yet |
 
 ## What the AI got wrong, and the rule each taught
 Grouped by kind, from Week 1 on. From Sprint 16 a repeated mistake becomes a test or check first. Each rule now lives in `AGENTS.md`, the skills in `.claude/skills/` or `docs/plan.md`;
@@ -114,3 +115,6 @@ Grouped by kind, from Week 1 on. From Sprint 16 a repeated mistake becomes a tes
   a tool's current docs before building on how it behaves.
 - **Existing tests left behind.** #688 and #619 changed behaviour that older E2E specs asserted, and the PRs went
   red on CI. `AGENTS.md` asks only for the specs a story edits; spike #766 decides on a check.
+- **A rule that waits for someone to notice.** The flake-once rule (#778) was in the skill, but three tests flaked in seven
+  green runs of Sprint 18 and nobody filed them: a warning on a green run isn't read. Check: the review script lists
+  every flaky test by name (#841).
