@@ -1,13 +1,13 @@
 """Per-project wall time, per-file worker time and the slowest tests, from Playwright's JSON results (#499).
 
 Usage: python3 results-timings.py [--github] <results.json> [<results.json> ...]
-CI uploads the file on every E2E run as the e2e-results-<attempt> artifact (apps/web/test-results/results.json).
+CI uploads the file on every E2E run as the e2e-results-<attempt>-part-<1|2> artifact (apps/web/test-results/results.json).
 Wall time per project runs from its first test's start to its last test's end, retries included, so `serial` is the
 time it adds after chromium. File and test times count passed first attempts only. Given several runs, it ends with
 the median of each project's wall time. --github also prints one GitHub notice per project, which CI shows on the
 run and the check-runs annotations API returns without downloading the artifact, and a GitHub warning when E2E goes
 over its time budget (#633): the serial project over 60 s (it runs after chromium, so every second of it adds to the
-job) or the whole E2E step over 6 minutes. A warning names that project's slowest files; it never fails the run.
+job) or a part's whole E2E step over 5 minutes (it was 6 before E2E ran in two parts, #766). A warning names that project's slowest files; it never fails the run.
 """
 import json, statistics as st, sys
 from collections import defaultdict
@@ -27,7 +27,7 @@ def specs(suite):
 
 # The time budget (#633). CI took ~7 min with serial at ~30-40 s and E2E at ~5 min; it grew to 13 min unnoticed.
 SERIAL_BUDGET_S = 60
-E2E_BUDGET_S = 6 * 60
+E2E_BUDGET_S = 5 * 60
 
 github = sys.argv[1:2] == ["--github"]
 paths = sys.argv[2:] if github else sys.argv[1:]

@@ -104,4 +104,4 @@ and is outside E2E.
 #496 (merged) uploads the report and JSON results when a test fails or is flaky. Uploading the JSON on every run
 as well (a few MB, a few hundred kB zipped) would measure the serial tests and give every Leaner CI PR its
 before/after numbers: #499, kept out of this spike so it changed no CI. Done by #499: every run with E2E uploads the JSON as
-`e2e-results-<attempt>` (14 days), read with [scripts/results-timings.py](scripts/results-timings.py).
+`e2e-results-<attempt>-part-<1|2>` (14 days), read with [scripts/results-timings.py](scripts/results-timings.py).

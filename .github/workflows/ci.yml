@@ -2,7 +2,8 @@ name: CI
 
 # Lint, typecheck, unit tests and build, while the local stack (Supabase + Mailpit + RustFS in Docker on
 # the runner) starts in the background (#442); then pgTAP, the generated database types (#719) and Playwright against
-# it. Issue #71.
+# it. Issue #71. E2E is split over two jobs, each with its own build and stack (#766): "What changed?" decides what runs,
+# the two test jobs run side by side, and the last job, the required check, passes only if they did.
 #
 # Runs on every pull request (each push to a PR branch) and on every push to main. Not on every branch
 # push as well: that would run the same commit twice for each PR push.
@@ -35,14 +36,21 @@ permissions:
   pull-requests: read
 
 jobs:
-  ci:
-    # A required check on `main` (ruleset): renaming this job means updating the ruleset.
-    name: Checks, build, pgTAP and E2E
+  changes:
+    name: What changed?
     # Drafts don't run CI (#341): work in progress doesn't queue runners, and marking the PR ready
     # (`ready_for_review`) starts the run. A draft can't be merged, so the required check never stands in for a run.
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 5
+    outputs:
+      full: ${{ steps.changes.outputs.full }}
+      stack: ${{ steps.changes.outputs.stack }}
+      e2e: ${{ steps.changes.outputs.e2e }}
+      covered: ${{ steps.changes.outputs.covered }}
+      tree: ${{ steps.changes.outputs.tree }}
+      tested_base: ${{ steps.changes.outputs.tested_base }}
+      tested_head: ${{ steps.changes.outputs.tested_head }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -56,7 +64,7 @@ jobs:
       #           as app, since E2E imports some), the encode tests (`apps/web/encode/` and their config, run by the
       #           job below), pgTAP tests and .github/ changed (ci.yml itself always counts as app).
       # The diff is HEAD^1..HEAD: on a PR that's the base vs GitHub's merge commit; on main the previous main vs the
-      # merge. These are skips INSIDE the job, not a `paths` filter on the trigger: with a trigger filter the required
+      # merge. These are skips INSIDE the workflow, not a `paths` filter on the trigger: with one, the required
       # check would never report, and those PRs could never merge.
       #
       # On a PR, first (#419): if docs are the only files that differ between what this PR's newest green tested run
@@ -82,6 +90,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
+          # The required check, the last job below: it holds the result and the "Tested tree" step.
           CHECK: Checks, build, pgTAP and E2E
         run: |
           full=true; stack=true; e2e=true
@@ -186,24 +195,38 @@ jobs:
           { echo "full=$full"; echo "stack=$stack"; echo "e2e=$e2e"; echo "covered=$covered"; echo "tree=$tree"
             echo "tested_base=$(git rev-parse HEAD^1)"; echo "tested_head=$(git rev-parse HEAD^2 2>/dev/null || true)"; } >> "$GITHUB_OUTPUT"
 
+  # Part 1 runs the checks, pgTAP and its half of E2E; part 2 the other half, then the serial project. Which spec files
+  # each half holds: apps/web/e2e/parts.ts. Without E2E there's no part 2.
+  tests:
+    name: ${{ matrix.part == 1 && 'Checks, pgTAP and E2E part 1' || 'E2E part 2' }}
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      # A failure in one part doesn't stop the other, so one run shows everything that fails.
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.changes.outputs.e2e == 'true' && '[1, 2]' || '[1]') }}
+    steps:
+      - uses: actions/checkout@v4
+
       # The local stack's ports (553xx, supabase/config.toml and RustFS) are inside Linux's ephemeral range
       # (32768-60999), so an outgoing connection could hold one when Docker binds it ("address already in
       # use", #233). Reserve them before anything else opens connections, and log anything already on them.
       - name: Reserve local stack ports
-        if: steps.changes.outputs.stack == 'true'
+        if: needs.changes.outputs.stack == 'true'
         run: |
           sudo sysctl -w net.ipv4.ip_local_reserved_ports=55320-55349
           echo "Sockets already on 55320-55349:"
           sudo ss -tanp '( sport >= :55320 and sport <= :55349 )' || true
 
       - uses: actions/setup-node@v4
-        if: steps.changes.outputs.full == 'true'
         with:
           node-version: 22
           cache: npm
 
       - name: npm ci
-        if: steps.changes.outputs.full == 'true'
         run: npm ci
 
       # The stack takes ~65 s, mostly pulling Supabase's images (caching them was measured slower: restoring and loading
@@ -212,7 +235,7 @@ jobs:
       # build do, and "Wait for local stack" below joins it before pgTAP (#442). Its exit code goes to a file, since a
       # background process can't fail the step. setsid: its own session, so nothing ends it when this step's shell does.
       - name: Start local stack (background)
-        if: steps.changes.outputs.stack == 'true'
+        if: needs.changes.outputs.stack == 'true'
         run: |
           setsid bash -c 'npm run db:start > "$RUNNER_TEMP/db-start.log" 2>&1; echo $? > "$RUNNER_TEMP/db-start.exit"' \
             < /dev/null > /dev/null 2>&1 &
@@ -220,23 +243,21 @@ jobs:
 
       # Stack-free steps first, so they fail fast.
       - name: Lint, typecheck, unit tests
-        if: steps.changes.outputs.full == 'true'
+        if: matrix.part == 1
         run: npm run check
 
       # Before the build: NEXT_PUBLIC_* values are inlined at build time, and E2E runs against this build.
       - name: Env file (local values)
-        if: steps.changes.outputs.full == 'true'
         run: cp apps/web/.env.example apps/web/.env.local
 
       - name: Build
-        if: steps.changes.outputs.full == 'true'
         run: npm run build
 
       # Joins the background start above: waits for it to finish (5 minutes at most), prints its whole output, and fails
       # with its exit code. Only reached when check and build passed; if they failed, the stack's log doesn't matter.
       - name: Wait for local stack
         id: stack
-        if: steps.changes.outputs.stack == 'true'
+        if: needs.changes.outputs.stack == 'true'
         run: |
           log="$RUNNER_TEMP/db-start.log"; exit_file="$RUNNER_TEMP/db-start.exit"
           start=$SECONDS
@@ -254,14 +275,14 @@ jobs:
           fi
 
       - name: pgTAP
-        if: steps.changes.outputs.stack == 'true'
+        if: matrix.part == 1 && needs.changes.outputs.stack == 'true'
         run: npm run db:test
 
       # `database.types.ts` is generated from the schema (`npm run db:types`, committed with each migration). This
       # regenerates it from the stack the migrations just built and fails on any difference (#719). It runs even when
       # pgTAP failed, so one run shows both.
       - name: Database types match the migrations
-        if: ${{ !cancelled() && steps.changes.outputs.stack == 'true' && steps.stack.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.part == 1 && needs.changes.outputs.stack == 'true' && steps.stack.outcome == 'success' }}
         run: |
           npm run db:types
           if ! git diff --exit-code -- apps/web/src/lib/database.types.ts; then
@@ -274,11 +295,11 @@ jobs:
       # on any value the two sides answer differently (`apps/web/parity/`, #780). No browser, so it runs before
       # Chromium is installed, and it runs even when pgTAP failed.
       - name: Database checks match the TypeScript rules
-        if: ${{ !cancelled() && steps.changes.outputs.stack == 'true' && steps.stack.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.part == 1 && needs.changes.outputs.stack == 'true' && steps.stack.outcome == 'success' }}
         run: npm run test:parity
 
       - name: Cache Playwright browsers
-        if: steps.changes.outputs.e2e == 'true'
+        if: needs.changes.outputs.e2e == 'true'
         id: playwright
         uses: actions/cache@v4
         with:
@@ -293,7 +314,7 @@ jobs:
       # install-deps, with a warning on the run so the slow path is visible. A library still missing after that fails
       # here, or at the E2E step's first launch, with Playwright's "Host system is missing dependencies" error naming it.
       - name: Install Chromium
-        if: steps.changes.outputs.e2e == 'true'
+        if: needs.changes.outputs.e2e == 'true'
         working-directory: apps/web
         run: |
           if [[ "${{ steps.playwright.outputs.cache-hit }}" != "true" ]]; then
@@ -310,9 +331,10 @@ jobs:
 
       # Against the build from the Build step (`next start`), not `next dev`, which compiles each route on first visit.
       - name: E2E
-        if: steps.changes.outputs.e2e == 'true'
+        if: needs.changes.outputs.e2e == 'true'
         env:
           E2E_SERVER: start
+          E2E_PART: ${{ matrix.part }}
         run: npm run test:e2e
 
       # A flaky test (failed, then passed on its retry) leaves the job green, so on its own `failure()` would never
@@ -320,7 +342,7 @@ jobs:
       # the report below.
       - name: Flaky E2E tests
         id: flaky
-        if: ${{ !cancelled() && steps.changes.outputs.e2e == 'true' }}
+        if: ${{ !cancelled() && needs.changes.outputs.e2e == 'true' }}
         working-directory: apps/web
         run: |
           results=test-results/results.json
@@ -333,11 +355,11 @@ jobs:
           fi
 
       - name: Upload Playwright report
-        if: ${{ !cancelled() && steps.changes.outputs.e2e == 'true' && (failure() || steps.flaky.outputs.flaky == 'true') }}
+        if: ${{ !cancelled() && needs.changes.outputs.e2e == 'true' && (failure() || steps.flaky.outputs.flaky == 'true') }}
         uses: actions/upload-artifact@v4
         with:
-          # One per attempt: a re-run can't upload a second artifact with the same name.
-          name: playwright-report-${{ github.run_attempt }}
+          # One per attempt and part: a re-run can't upload a second artifact with the same name.
+          name: playwright-report-${{ github.run_attempt }}-part-${{ matrix.part }}
           path: |
             apps/web/playwright-report/
             apps/web/test-results/
@@ -348,31 +370,51 @@ jobs:
       # hundred kB zipped) are uploaded for per-test times, read with the same script. Both only measure, so neither can
       # turn a run red (the script is under docs/, so a PR changing only it runs no E2E to catch a mistake).
       - name: E2E timings
-        if: ${{ !cancelled() && steps.changes.outputs.e2e == 'true' && hashFiles('apps/web/test-results/results.json') != '' }}
+        if: ${{ !cancelled() && needs.changes.outputs.e2e == 'true' && hashFiles('apps/web/test-results/results.json') != '' }}
         continue-on-error: true
         run: python3 docs/specs/441-ci-timings/scripts/results-timings.py --github apps/web/test-results/results.json
 
       - name: Upload E2E results
-        if: ${{ !cancelled() && steps.changes.outputs.e2e == 'true' }}
+        if: ${{ !cancelled() && needs.changes.outputs.e2e == 'true' }}
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-results-${{ github.run_attempt }}
+          name: e2e-results-${{ github.run_attempt }}-part-${{ matrix.part }}
           path: apps/web/test-results/results.json
           if-no-files-found: ignore
           retention-days: 14
 
-      # Last step, so it's only reached when everything above passed, and only when everything ran, or a full run
+  # The required check on `main` (ruleset): renaming this job means updating the ruleset. `always()`: without it a failed
+  # test job would skip this one, and GitHub counts a skipped required check as passed.
+  ci:
+    name: Checks, build, pgTAP and E2E
+    needs: [changes, tests]
+    if: ${{ always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The test jobs may only be skipped when "What changed?" said nothing needs testing.
+      - name: Did everything pass?
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          TESTS: ${{ needs.tests.result }}
+          FULL: ${{ needs.changes.outputs.full }}
+        run: |
+          echo "What changed?: $CHANGES. Test jobs: $TESTS (needed: $FULL)."
+          [[ "$CHANGES" == "success" ]]
+          [[ "$TESTS" == "success" || ( "$TESTS" == "skipped" && "$FULL" == "false" ) ]]
+
+      # After the step above, so it's only reached when everything passed, and only when everything ran, or a full run
       # already covered this code (a docs-only or no-app run tested less). On a PR this marks the merge commit's files
       # as tested; when that PR is merged without main moving, main has the same files and its run skips. tested-base
       # and tested-head are the main and branch commits GitHub merged into that tree, so a later PR run can rebuild it
       # (#419). One annotation each, so each message is one line.
       - name: Tested tree
-        if: github.event_name == 'pull_request' && steps.changes.outputs.covered == 'true'
+        if: github.event_name == 'pull_request' && needs.changes.outputs.covered == 'true'
         env:
-          TREE: ${{ steps.changes.outputs.tree }}
-          BASE: ${{ steps.changes.outputs.tested_base }}
-          HEAD_SHA: ${{ steps.changes.outputs.tested_head }}
+          TREE: ${{ needs.changes.outputs.tree }}
+          BASE: ${{ needs.changes.outputs.tested_base }}
+          HEAD_SHA: ${{ needs.changes.outputs.tested_head }}
         run: |
           echo "::notice title=Tested tree::tested-tree=${TREE}"
           echo "::notice title=Tested tree::tested-base=${BASE}"
@@ -380,7 +422,7 @@ jobs:
 
   # The full-size preview encodes (apps/web/encode/, ADR 0026 point 8, #633): two encodes of a file just under 3 hours,
   # at once, both within the 480 s kill, plus one just over 3 hours refused. They take 2-4 minutes and need no stack or
-  # browser, so they run in this job, beside the one above (no added wait), and only when the encode could have changed:
+  # browser, so they run in this job, beside the test jobs (no added wait), and only when the encode could have changed:
   # ffmpeg.ts, audio-job-rules.ts, the worker and its route, these tests, the ffmpeg-static version, or this workflow.
   # Manual runs always run them. Not a required check: a red run here shows on the PR without blocking the merge.
   encode:

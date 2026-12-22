@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { DEV } from "./users";
-import { addTrack as addTrackOnPage, newProject, trackIdOf } from "./projects";
+import { addTrack as addTrackOnPage, newProject, trackIdOf, uploadNextVersion } from "./projects";
 import { wavHeader } from "./share";
 
 // Gapless joins (#658, ADR 0029): spike #609's join check, on the real page. One unbroken 441 Hz tone is cut into two
@@ -172,4 +172,22 @@ test("a seek, a pause and Play keep the decoded copy: it plays on from memory", 
   expect(await decoded(page)).toBe(true);
   await page.getByTestId("play-pause").click();
   await expect.poll(() => page.evaluate(() => (window as Win).__mixdownDeck!.getSnapshot().audio.paused)).toBe(false);
+});
+
+test("a version picked in the player still hands over to its decoded copy (#878)", async ({ page }) => {
+  const stamp = Date.now();
+  await signIn(page, DEV);
+  const path = await newProject(page, `Gapless pick ${stamp}`);
+  const trackA = await addTrack(page, path, `Pick A ${stamp}`, tone(0, 8));
+  await addTrack(page, path, `Pick B ${stamp}`, tone(0, 3));
+  await page.goto(`${path}?track=${trackA}`);
+  await uploadNextVersion(page, 2, { name: "second.wav", mimeType: "audio/wav", buffer: tone(0, 9) }, `Pick A ${stamp}`);
+  const picker = page.getByRole("button", { name: /^Mix version/ });
+  await expect(picker).toHaveAccessibleName(/^Mix version: v2\b/, { timeout: 30_000 });
+  await page.reload();
+  await picker.click();
+  await page.getByRole("option", { name: /^v1\b/ }).click();
+  await expect(picker).toHaveAccessibleName(/^Mix version: v1\b/);
+  await page.getByTestId("play-pause").click();
+  await expect.poll(() => decoded(page), { timeout: 10_000 }).toBe(true);
 });
