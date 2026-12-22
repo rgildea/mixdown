@@ -105,12 +105,13 @@ for (const shell of ["bash", "zsh"]) {
       expect(run(shell, "s3keys", '{"errors":[]}')).toMatchObject({ stdout: "", status: 1 });
     });
 
-    test("gh_secret_pair sends each value on stdin", () => {
-      expect(run(shell, "gh_secret_pair BACKUP_SOURCE", "the-id the-secret\n").log).toBe(
-        "gh secret set BACKUP_SOURCE_ACCESS_KEY_ID --repo rgildea/mixdown\nstdin the-id\n" +
-          "gh secret set BACKUP_SOURCE_SECRET_ACCESS_KEY --repo rgildea/mixdown\nstdin the-secret\n",
+    test("gh_secret_pair sends each value on stdin, to the environment it names", () => {
+      expect(run(shell, "gh_secret_pair audio-backup BACKUP_SOURCE", "the-id the-secret\n").log).toBe(
+        "gh secret set BACKUP_SOURCE_ACCESS_KEY_ID --env audio-backup --repo rgildea/mixdown\nstdin the-id\n" +
+          "gh secret set BACKUP_SOURCE_SECRET_ACCESS_KEY --env audio-backup --repo rgildea/mixdown\nstdin the-secret\n",
       );
-      expect(run(shell, "gh_secret_pair BACKUP_SOURCE", "only-one\n")).toMatchObject({ status: 1, log: "" });
+      expect(run(shell, "gh_secret_pair audio-backup BACKUP_SOURCE", "only-one\n")).toMatchObject({ status: 1, log: "" });
+      expect(run(shell, "gh_secret_pair BACKUP_SOURCE", "the-id the-secret\n")).toMatchObject({ status: 2, log: "" });
     });
 
     test("cf_bucket_policy names one bucket, and needs the account", () => {
