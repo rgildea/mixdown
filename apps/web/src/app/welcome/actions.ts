@@ -15,7 +15,8 @@ export type WelcomeState = { error: string | null; name: string; studio: string 
 /**
  * The first sign-in step's one button, Agree and continue (#734, mockup B of #537): saves the name and the studio
  * name when the form sends them (both optional: an empty field saves nothing), then accepts the Terms version the page
- * showed, then opens the engineer's projects. Names are checked before anything is written.
+ * showed, then opens the engineer's projects, with the New project dialog open on a first sign-in (`?new`, #833).
+ * Names are checked before anything is written.
  */
 export async function acceptTerms(_prev: WelcomeState, form: FormData): Promise<WelcomeState> {
   const user = await getCurrentUser();
@@ -50,5 +51,6 @@ export async function acceptTerms(_prev: WelcomeState, form: FormData): Promise<
     console.error("acceptTerms:", error.code, error.message);
     return { error: "Couldn't save that you agreed. Try again.", ...typed };
   }
-  redirect("/projects");
+  // Only the first sign-in's form asks for a name: after a Terms bump they go back to their projects as they were.
+  redirect(rawName === null ? "/projects" : "/projects?new");
 }

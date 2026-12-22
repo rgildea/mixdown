@@ -30,13 +30,18 @@ export function useNewProject(): OpenNewProject {
 
 /**
  * The Projects page's New project dialog (#534): its button and a drop on the page (#328) open it. Each opening starts
- * a fresh form, with the dropped files if any.
+ * a fresh form, with the dropped files if any. `openOnLoad` (`/projects?new`, where a first sign-in lands, #833) opens it
+ * on arrival, then drops `?new` from the URL so a reload or Back doesn't open it again.
  */
-export function NewProjectProvider({ children }: { children: ReactNode }) {
-  const [opened, setOpened] = useState<{ n: number; files: File[] } | null>(null);
+export function NewProjectProvider({ openOnLoad, children }: { openOnLoad: boolean; children: ReactNode }) {
+  const router = useRouter();
+  const [opened, setOpened] = useState<{ n: number; files: File[] } | null>(openOnLoad ? { n: 0, files: [] } : null);
   const [busy, setBusy] = useState(false);
   const openings = useRef(0);
   const open: OpenNewProject = (files = []) => setOpened({ n: ++openings.current, files });
+  useEffect(() => {
+    if (openOnLoad) router.replace("/projects", { scroll: false });
+  }, [openOnLoad, router]);
   return (
     <NewProjectContext.Provider value={open}>
       {children}

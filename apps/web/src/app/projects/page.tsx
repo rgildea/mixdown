@@ -17,8 +17,9 @@ export const metadata: Metadata = { title: pageTitle("Projects") };
 // Tracks aren't listed here; every row opens its project page, singles too. Archived projects (#136) leave the list
 // for "Archived (n)" below it. #229 adds a Stage column in place of Tracks. New project is a dialog here (#534), and
 // files dropped on the page open it with them (#328); on a project's row, they're added to it as new tracks (#329, ProjectsDrop). From 90% of the studio's
-// storage used, a note under the heading says how much is left (#573).
-export default async function ProjectsPage() {
+// storage used, a note under the heading says how much is left (#573). `?new` (a first sign-in, from /welcome) opens New project (#833).
+export default async function ProjectsPage({ searchParams }: PageProps<"/projects">) {
+  const { new: openNew } = await searchParams;
   const workspace = await getCurrentWorkspace();
   const supabase = await createClient();
   const [projects, archived, usage] = await Promise.all([
@@ -35,7 +36,7 @@ export default async function ProjectsPage() {
 
   return (
     <main className="flex flex-col gap-6">
-      <NewProjectProvider>
+      <NewProjectProvider openOnLoad={openNew !== undefined}>
       <PageHeader title="Projects" actions={<NewProjectButton />} />
       {usage && <StorageWarning usage={usage} />}
       <DeletedAlert />
