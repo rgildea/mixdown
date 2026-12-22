@@ -353,16 +353,20 @@ test("two page refreshes close together after a version switch keep the page, th
     page.on(over as "requestfinished", (r) => r.headers()["rsc"] && !r.headers()["next-router-prefetch"] && refreshed++);
   // What two uploads finishing at once do (track-uploads.tsx); real uploads can't be made to finish together every time.
   await page.evaluate(() => {
-    const { router } = (window as unknown as { next: { router: { refresh(): void } } }).next;
+    const w = window as unknown as { samePage?: true; next: { router: { refresh(): void } } };
+    w.samePage = true; // gone after a page load
+    const { router } = w.next;
     router.refresh();
     router.refresh();
   });
   await expect.poll(() => refreshed >= 2 || pageLoads > 0).toBe(true);
+  await page.waitForTimeout(500); // a page load starts just after the refresh that caused it
   expect(pageLoads).toBe(0);
   await expect(page).toHaveURL(/&v=1$/);
   await expect(box).toHaveValue("Not sent yet");
   await expect(picker(page)).toHaveAccessibleName(/^Mix version: v1\b/);
   expect((await audioState(page)).paused).toBe(false); // a page load would have stopped it
+  expect(await page.evaluate(() => (window as unknown as { samePage?: true }).samePage)).toBe(true);
 });
 
 test("Back to a track from the next one opens the version its URL names (#878)", async ({ page }) => {
