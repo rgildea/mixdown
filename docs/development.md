@@ -6,7 +6,7 @@ Running the private beta by hand (invites, usage, removing or deleting an accoun
 the [beta runbook](runbook.md).
 
 ## One-time setup
-1. Install Node 22.18+ and a Docker runtime ([OrbStack](https://orbstack.dev) or Docker Desktop). Start it.
+1. Install Node 22.19+ and a Docker runtime ([OrbStack](https://orbstack.dev) or Docker Desktop). Start it.
 2. Clone the repo and install dependencies (all workspaces):
    ```bash
    npm install
@@ -34,6 +34,7 @@ For work against the hosted project (`mixdown-dev`, which is production: see [En
   `npx supabase login`, then `npx supabase link --project-ref cvkiynxleqeacsfuoojh`.
 - The 1Password CLI (`op`) signed in, for hosted invites. `.env.invite` (gitignored) holds 1Password
   references for `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+- For R2 and its tokens: the [ops helpers](#ops-helpers-once-per-machine-842).
 
 ## Local services
 | Service | URL | Notes |
@@ -155,6 +156,64 @@ $100/month). DNS stays at the current provider (Resend's records are there); don
    Then the outcome check from "Notification email on production", step 4.
 7. Smoke test on `https://mixdown.audio`: sign in, upload, play, share link in a private window, comment, email.
 
+## Ops helpers (once per machine, #842)
+`scripts/ops.sh` holds the shell helpers the sections below and the [runbook](runbook.md) use on R2, Cloudflare tokens
+and GitHub secrets: `r2`, `r2head`, `cf_group`, `cf_bucket_policy`, `s3keys`, `gh_secret_pair`. Each has a comment there
+on what it does and needs. They work in zsh and bash, from any folder. `op` (1Password) and `gh` are installed and
+signed in per machine; `cf` comes with `npm install`, and `rclone` from the script in step 3.
+1. Add this line to `~/.zshrc`, with this checkout's path, then open a new terminal:
+   ```bash
+   source ~/projects/mixdown/scripts/ops.sh
+   ```
+2. Create `.env.ops` in the repo root (gitignored). It holds 1Password references, never a key: in 1Password, a field's
+   menu → Copy Secret Reference. The account ID isn't a secret (Cloudflare dashboard → Account home → the account's ⋯
+   → Copy account ID). The rclone `PROD` remote uses the same two references as the `prod` token, `BACKUP` the same as
+   `backup-target`:
+   ```bash
+   R2_ACCOUNT_ID=<account id>
+   # prod: mixdown-dev, read and write (the app's own token)
+   R2_PROD_ACCESS_KEY_ID=op://<vault>/<prod item>/<id field>
+   R2_PROD_SECRET_ACCESS_KEY=op://<vault>/<prod item>/<secret field>
+   # preview: mixdown-preview, read and write
+   R2_PREVIEW_ACCESS_KEY_ID=op://<vault>/<preview item>/<id field>
+   R2_PREVIEW_SECRET_ACCESS_KEY=op://<vault>/<preview item>/<secret field>
+   # backup-source: mixdown-dev, read only
+   R2_BACKUP_SOURCE_ACCESS_KEY_ID=op://<vault>/<source item>/<id field>
+   R2_BACKUP_SOURCE_SECRET_ACCESS_KEY=op://<vault>/<source item>/<secret field>
+   # backup-target: mixdown-backup, read and write
+   R2_BACKUP_TARGET_ACCESS_KEY_ID=op://<vault>/<target item>/<id field>
+   R2_BACKUP_TARGET_SECRET_ACCESS_KEY=op://<vault>/<target item>/<secret field>
+   # rclone's two remotes, prod: and backup:
+   RCLONE_S3_NO_CHECK_BUCKET=true
+   RCLONE_CONFIG_PROD_TYPE=s3
+   RCLONE_CONFIG_PROD_PROVIDER=Cloudflare
+   RCLONE_CONFIG_PROD_ENDPOINT=https://<account id>.r2.cloudflarestorage.com
+   RCLONE_CONFIG_PROD_ACCESS_KEY_ID=op://<vault>/<prod item>/<id field>
+   RCLONE_CONFIG_PROD_SECRET_ACCESS_KEY=op://<vault>/<prod item>/<secret field>
+   RCLONE_CONFIG_BACKUP_TYPE=s3
+   RCLONE_CONFIG_BACKUP_PROVIDER=Cloudflare
+   RCLONE_CONFIG_BACKUP_ENDPOINT=https://<account id>.r2.cloudflarestorage.com
+   RCLONE_CONFIG_BACKUP_ACCESS_KEY_ID=op://<vault>/<target item>/<id field>
+   RCLONE_CONFIG_BACKUP_SECRET_ACCESS_KEY=op://<vault>/<target item>/<secret field>
+   ```
+   `op run` fails if any reference is wrong, so add a token's lines only once the token exists.
+3. Install the pinned `rclone` (into `.tools/`, gitignored). Run it again when the version in the script changes:
+   ```bash
+   scripts/rclone.sh install
+   ```
+4. Check it all. Expect `200` four times, then a listing of each bucket:
+   ```bash
+   r2 prod GET 'mixdown-dev?list-type=2&max-keys=1'
+   r2 preview GET 'mixdown-preview?list-type=2&max-keys=1'
+   r2 backup-source GET 'mixdown-dev?list-type=2&max-keys=1'
+   r2 backup-target GET 'mixdown-backup?list-type=2&max-keys=1'
+   op run --env-file=.env.ops -- scripts/rclone.sh lsf --max-depth 1 prod:mixdown-dev
+   op run --env-file=.env.ops -- scripts/rclone.sh lsf --max-depth 1 backup:mixdown-backup
+   ```
+
+`r2` and `r2head` take the token's name first and have no default: two tokens reach `mixdown-dev`, and nothing should
+use production's write token by accident. `op run` gives the keys to that one command only.
+
 ## Preview audio bucket (once, #209)
 Previews get their own R2 bucket, `mixdown-preview`, and a token that reaches only it, so unmerged code on a preview
 can't read, overwrite or delete production audio (ADR 0018). Production keeps `mixdown-dev`. Cost: $0 within R2's free
@@ -178,16 +237,13 @@ tier (10 GB-month, shared with production); the 30-day rule keeps preview audio 
    `R2_ACCOUNT_ID` stays shared. Env changes reach a preview only on its next build, so try it on a preview built
    after this step: push a commit that changes app files. A push that touches only docs, tests, scripts, infra or CI
    skips the build (above), and that preview keeps the old env.
-4. Check the token is refused on production's bucket. In a shell (zsh or bash) with the new token's values in
-   `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` (macOS's curl signs the requests):
+4. Check the token is refused on production's bucket, with the [`r2` helper](#ops-helpers-once-per-machine-842) and the
+   new token's pair in `.env.ops`:
    ```bash
-   r2() { curl -s -o /dev/null -w "%{http_code} $1 $2\n" -X "$1" --aws-sigv4 "aws:amz:auto:s3" \
-     --user "$R2_ACCESS_KEY_ID:$R2_SECRET_ACCESS_KEY" -H "x-amz-content-sha256: UNSIGNED-PAYLOAD" \
-     "${@:3}" "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com/$2"; }
-   r2 GET 'mixdown-preview?list-type=2&max-keys=1'
-   r2 GET 'mixdown-dev?list-type=2&max-keys=1'
-   r2 GET mixdown-dev/r2-preview-check
-   r2 PUT mixdown-dev/r2-preview-check --data-binary x
+   r2 preview GET 'mixdown-preview?list-type=2&max-keys=1'
+   r2 preview GET 'mixdown-dev?list-type=2&max-keys=1'
+   r2 preview GET mixdown-dev/r2-preview-check
+   r2 preview PUT mixdown-dev/r2-preview-check --data-binary x
    ```
    Expect `200` for `mixdown-preview` (the token works on its own bucket), then `403` three times: it can't list,
    read or write production. (No comments on those lines: zsh doesn't treat `#` as a comment when typed.)
@@ -206,7 +262,8 @@ the 2027 price). Its nightly list and copy requests stay inside R2's free 1 mill
 month. Source: [R2 pricing](https://developers.cloudflare.com/r2/pricing/). Actions minutes are free on the public
 repo.
 
-These steps use Cloudflare's `cf` CLI (`npm install --global cf`, then `cf auth login`), and `jq`. Commands print JSON.
+These steps use Cloudflare's `cf` CLI (it comes with `npm install`; `npx cf auth login` once per machine), `jq` and the
+[ops helpers](#ops-helpers-once-per-machine-842). Commands print JSON.
 1. Pick the account for every command below (Cloudflare dashboard → Account home → the account's ⋯ → Copy account ID):
    ```bash
    export CLOUDFLARE_ACCOUNT_ID=<account id>
@@ -215,44 +272,42 @@ These steps use Cloudflare's `cf` CLI (`npm install --global cf`, then `cf auth 
    (rclone uses them for files over 200 MB) after 7 days, the rule R2 gives a new bucket, which `replace` would
    otherwise drop:
    ```bash
-   cf r2 buckets create --name mixdown-backup
-   cf r2 buckets lifecycle replace mixdown-backup --force --rules '[
+   npx cf r2 buckets create --name mixdown-backup
+   npx cf r2 buckets lifecycle replace mixdown-backup --force --rules '[
      {"id": "deleted-after-30-days", "enabled": true, "conditions": {"prefix": "deleted/"},
       "deleteObjectsTransition": {"condition": {"type": "Age", "maxAge": 2592000}}},
      {"id": "abort-multipart-after-7-days", "enabled": true, "conditions": {"prefix": ""},
       "abortMultipartUploadsTransition": {"condition": {"type": "Age", "maxAge": 604800}}}]'
-   cf r2 buckets lifecycle get mixdown-backup
+   npx cf r2 buckets lifecycle get mixdown-backup
    ```
 3. The job's two tokens: read-only on `mixdown-dev`, read and write on `mixdown-backup`. An R2 token's S3 Access Key ID
    is the token's `id` and its Secret Access Key the SHA-256 of its `value`; `s3keys` prints both, once:
    ```bash
-   group() { cf accounts tokens permission-groups list --name "$1" | jq -r '.[0].id'; }
-   READ=$(group "Workers%20R2%20Storage%20Bucket%20Item%20Read")
-   WRITE=$(group "Workers%20R2%20Storage%20Bucket%20Item%20Write")
-   policy() { printf '[{"effect":"allow","permission_groups":[{"id":"%s"}],"resources":{"com.cloudflare.edge.r2.bucket.%s_default_%s":"*"}}]' "$1" "$CLOUDFLARE_ACCOUNT_ID" "$2"; }
-   s3keys() { jq -j '.id, " ", .value' | { read -r id value; echo "$id $(printf %s "$value" | shasum -a 256 | cut -d' ' -f1)"; }; }
-   cf accounts tokens create --name mixdown-backup-source --policies "$(policy "$READ" mixdown-dev)" | s3keys
-   cf accounts tokens create --name mixdown-backup-target --policies "$(policy "$WRITE" mixdown-backup)" | s3keys
+   READ=$(cf_group "Workers%20R2%20Storage%20Bucket%20Item%20Read")
+   WRITE=$(cf_group "Workers%20R2%20Storage%20Bucket%20Item%20Write")
+   npx cf accounts tokens create --name mixdown-backup-source --policies "$(cf_bucket_policy "$READ" mixdown-dev)" | s3keys
+   npx cf accounts tokens create --name mixdown-backup-target --policies "$(cf_bucket_policy "$WRITE" mixdown-backup)" | s3keys
    ```
-   Each prints `<Access Key ID> <Secret Access Key>`. Keep both pairs in 1Password: restores use the target pair.
-4. The repo secrets the workflow reads. Paste each line `s3keys` printed after `read -r` so the pair lands in the
-   right two secrets: the Access Key ID is 32 characters, the secret 64 (R2 answers a swapped pair with
+   Each prints `<Access Key ID> <Secret Access Key>`. Keep both pairs in 1Password and add their references to
+   `.env.ops`: restores use the target pair.
+4. The repo secrets the workflow reads. `gh_secret_pair` waits for you to paste the line `s3keys` printed (first
+   the source's, then the target's), so the pair lands in the right two secrets: the Access Key ID is 32 characters, the secret 64 (R2 answers a swapped pair with
    `Credential access key has length 64, should be 32`, a wrong one with `401 Unauthorized`):
    ```bash
-   gh secret set R2_ACCOUNT_ID --body "$CLOUDFLARE_ACCOUNT_ID"
-   pair() { read -r id secret && gh secret set "$1_ACCESS_KEY_ID" --body "$id" && gh secret set "$1_SECRET_ACCESS_KEY" --body "$secret"; }
-   pair BACKUP_SOURCE   # then paste the source line
-   pair BACKUP_TARGET   # then paste the target line
+   printf %s "$CLOUDFLARE_ACCOUNT_ID" | gh secret set R2_ACCOUNT_ID
+   gh_secret_pair BACKUP_SOURCE
+   gh_secret_pair BACKUP_TARGET
    ```
-5. Check each token reaches only its own bucket, with the `r2` helper from step 4 of the preview bucket above, the
-   source pair in `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`:
+5. Check each token reaches only its own bucket:
    ```bash
-   r2 GET 'mixdown-dev?list-type=2&max-keys=1'
-   r2 PUT mixdown-dev/backup-check --data-binary x
-   r2 GET 'mixdown-backup?list-type=2&max-keys=1'
+   r2 backup-source GET 'mixdown-dev?list-type=2&max-keys=1'
+   r2 backup-source PUT mixdown-dev/backup-check --data-binary x
+   r2 backup-source GET 'mixdown-backup?list-type=2&max-keys=1'
+   r2 backup-target GET 'mixdown-backup?list-type=2&max-keys=1'
+   r2 backup-target GET 'mixdown-dev?list-type=2&max-keys=1'
    ```
-   Expect `200`, then `403` twice: it reads production and can't write it or see the backup. With the target pair:
-   `200` for `mixdown-backup`, `403` for `mixdown-dev`.
+   Expect `200`, then `403` twice: it reads production and can't write it or see the backup. Then
+   `200` and `403`: the target token reaches the backup and not production.
 6. Run it once by hand (Actions → Audio backup → Run workflow, or `gh workflow run audio-backup.yml`) and check it's
    green. Its summary lists objects and bytes in production, `current/` and `deleted/`. After that it runs nightly at
    03:17 UTC; GitHub emails the repo owner when a scheduled run fails. A run stops after moving about 100 files to

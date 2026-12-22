@@ -39,8 +39,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      # No RCLONE_ prefix: rclone reads every RCLONE_<FLAG> variable as that flag (RCLONE_VERSION set --version).
-      INSTALL_RCLONE_VERSION: v1.76.1
       # Remotes from env (no config file). Each token reaches only its own bucket, so rclone must not try to create
       # or check the bucket.
       RCLONE_CONFIG_PROD_TYPE: s3
@@ -55,16 +53,11 @@ jobs:
       RCLONE_CONFIG_BACKUP_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_TARGET_SECRET_ACCESS_KEY }}
       RCLONE_S3_NO_CHECK_BUCKET: "true"
     steps:
+      - uses: actions/checkout@v4
+
+      # The pinned version lives in the script, shared with the restore script and the docs (#842).
       - name: Install rclone
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          zip="rclone-$INSTALL_RCLONE_VERSION-linux-amd64.zip"
-          gh release download "$INSTALL_RCLONE_VERSION" --repo rclone/rclone --pattern "$zip" --pattern SHA256SUMS
-          grep " $zip\$" SHA256SUMS | sha256sum --check --strict -
-          unzip -q "$zip"
-          sudo install "${zip%.zip}/rclone" /usr/local/bin/rclone
-          rclone version
+        run: scripts/rclone.sh install
 
       - name: Copy new audio, keep what production deleted
         env:
@@ -74,8 +67,9 @@ jobs:
           # Trailing slashes: without one, rclone HEADs `current` as an object first and, when that fails and nothing
           # is under it yet (the first run), takes it for a file and stops ("is a file not a directory").
           # --max-delete is twice the files: S3 has no move, so rclone copies a file to deleted/ and then deletes it, and
-          # counts both as deletes (v1.76.1, fs/operations/operations.go). Below 0 stays "no limit".
-          rclone sync prod:mixdown-dev backup:mixdown-backup/current/ \
+          # counts both as deletes (v1.76.1, fs/operations/operations.go). Any number below 0 is no limit:
+          # the check is `ci.MaxDelete >= 0 && s.deletes+1 > ci.MaxDelete` (fs/accounting/stats.go).
+          scripts/rclone.sh sync prod:mixdown-dev backup:mixdown-backup/current/ \
             --backup-dir "backup:mixdown-backup/deleted/$(date -u +%F)/" \
             --max-delete="$((MAX_DELETE * 2))" \
             --fast-list --stats-one-line --stats 0 --verbose
@@ -90,7 +84,7 @@ jobs:
             echo "|---|---|---|"
             for path in prod:mixdown-dev backup:mixdown-backup/current/ backup:mixdown-backup/deleted/; do
               # A prefix with no objects (no deletes yet) is "directory not found" to rclone: only that counts as none.
-              if size=$(rclone size "$path" --fast-list --json 2>err.txt); then
+              if size=$(scripts/rclone.sh size "$path" --fast-list --json 2>err.txt); then
                 jq -r --arg p "$path" '"| `\($p)` | \(.count) | \(.bytes / 1e9 * 1000 | round / 1000) GB |"' <<<"$size"
               elif grep -q "directory not found" err.txt; then
                 echo "| \`$path\` | none yet | |"
