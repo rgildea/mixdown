@@ -138,8 +138,10 @@ test("a preview that gave up shows a retry, and Try again starts it again", asyn
     .toBeLessThan(5);
 
   // The page refreshes itself every 5 s while a preview is due or being made (ADR 0022; every 60 s while one waits out
-  // its backoff): with the job due again, giving up shows the retry without a reload.
-  adminSql(`update private.audio_jobs set attempts = 1, next_attempt_at = null, claimed_until = null, claim_id = null
+  // its backoff): with the preview being made, giving up shows the retry without a reload. The job is leased, as a run
+  // making it would: one only due could be claimed and failed by the worker another test started, and the page would
+  // open on the 60 s pace (#808).
+  adminSql(`update private.audio_jobs set attempts = 1, next_attempt_at = null, claimed_until = now() + interval '1 minute', claim_id = gen_random_uuid()
     where version_id in (select id from public.versions where track_id = '${trackId}')`);
   await page.reload();
   await expect(notice).toContainText("v1 · Making a 192 kbps preview for clients…");

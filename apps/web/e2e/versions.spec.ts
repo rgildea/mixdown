@@ -4,6 +4,7 @@ import { signIn } from "./mailpit";
 import { createProjectLink, unscannableMp3 } from "./share";
 import { adminAddVersion, adminSql, tamperAction, isFinishUpload, recordActions, replayAction, postedTo, expectOriginRefused } from "./tamper";
 import { DEV } from "./users";
+import { untilAudioHolds } from "./loudness-helpers";
 import { addTrack, openAddTrack, uploadNextVersion } from "./projects";
 
 // Uploading v2, v3… of a track (#113). The latest version plays on the track page and the share link, and
@@ -286,6 +287,8 @@ test("A/B flips to the version heard just before, at the same spot; B does too, 
   // Before any switch it names the version below the one playing in the picker's order.
   await expect(picker(page)).toHaveAccessibleName(/^Mix version: v3\b/);
   await expect(ab).toHaveAccessibleName("A/B v2");
+  // All three last 20 s, so the duration alone can be v2's: a seek on its element just as v3's replaces it is lost (#872).
+  await untilAudioHolds(page, 3);
   await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(20, 0);
   await seekTo(page, 12);
   const v3Id = await versionRegion(page).getAttribute("data-version-id");
