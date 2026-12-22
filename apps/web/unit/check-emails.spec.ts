@@ -21,10 +21,15 @@ function commit(file: string, text: string) {
   git("add", file);
   git("commit", "-qm", file);
 }
-function check(ci = "") {
+function check(ci = "", config: [string, string][] = []) {
+  // `git config` as environment variables: they win over every config file.
+  const gitConfig = config.flatMap(([key, value], i) => [
+    [`GIT_CONFIG_KEY_${i}`, key],
+    [`GIT_CONFIG_VALUE_${i}`, value],
+  ]);
   const { status, stdout, stderr } = spawnSync(process.execPath, [SCRIPT], {
     cwd: repo,
-    env: { ...process.env, CI: ci },
+    env: { ...process.env, CI: ci, GIT_CONFIG_COUNT: String(config.length), ...Object.fromEntries(gitConfig) },
     encoding: "utf8",
   });
   return { status, out: stdout + stderr };
@@ -55,6 +60,17 @@ test("an uncommitted address fails, in an edited file and in a new one, and git'
   expect(out).not.toContain(personal("onmain"));
   expect(git("status", "--porcelain")).toBe(" M old.md\n?? new.md\n");
 });
+
+for (const [key, value] of [
+  ["diff.noprefix", "true"],
+  ["diff.external", "true"],
+  ["diff.blank.textconv", "true"],
+])
+  test(`the reader's own git config doesn't change what is read: ${key}`, () => {
+    write(".git/info/attributes", "*.md diff=blank\n");
+    write("old.md", `${personal("onmain")}\n${personal("edited")}\n`);
+    expect(check("", [[key, value]])).toMatchObject({ status: 1, out: expect.stringContaining("old.md:2: email address") });
+  });
 
 test("an address that is staged fails after the file on disk is fixed", () => {
   write("new.md", personal("staged"));

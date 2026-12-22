@@ -16,6 +16,7 @@ export const DIFF_FORMAT = [
   "--unified=0",
   "--no-color",
   "--no-ext-diff",
+  "--no-textconv",
   "--src-prefix=a/",
   "--dst-prefix=b/",
 ];
