@@ -6,8 +6,8 @@ let show: (() => void) | null = null;
 
 /**
  * Next calls this as a page change starts, inside its transition (`onRouterTransitionStart`, instrumentation-client.ts).
- * A `replace` is the app moving itself, not a click: play-on following the album (#432) mustn't move anything while
- * someone listens.
+ * A `replace` shows no line: it's either the app moving itself (play-on following the album, #432, mustn't move anything
+ * while someone listens) or the end of a dialog's action (delete, release), whose busy block (#812) covers the wait.
  */
 export function pageChangeStarted(type: "push" | "replace" | "traverse") {
   if (type !== "replace") show?.();

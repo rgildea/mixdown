@@ -154,8 +154,9 @@ Rows never change height for a move. With reduced motion there's no glow.
 **Page line** (`PageLine`, `src/components/page-line.tsx`, #813, frame A3 of `docs/specs/770-progress-feedback`). In the
 root layout, so on every page: while the next page of an in-app link, a push or back/forward is pending, a 3 px `primary`
 segment (30% wide) sweeps the window's top edge in 1.2 s, linear. It shows only after 200 ms, so a fast page never
-flashes it, and goes when the next page paints. A `router.replace` shows none: that's the app moving itself, like an
-album playing on. With reduced motion it's a full-width line that fades in and out.
+flashes it, and goes when the next page paints. A `router.replace` shows none: it's either the app moving itself, like an
+album playing on, or the end of a dialog's action (delete, release), whose busy block (#812) covers the wait. With reduced
+motion it's a full-width line that fades in and out.
 
 ### Focus
 
