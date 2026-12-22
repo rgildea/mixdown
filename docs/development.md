@@ -11,6 +11,10 @@ the [beta runbook](runbook.md).
    ```bash
    npm install
    ```
+   Use npm 11 or later (`npm -v`; `npm install --global npm@11` updates it). npm 10 rewrites 27 `"dev": true` marks in
+   `package-lock.json` that npm 11 removes again, so the root `package.json` asks for 11 (`devEngines`) and npm 10
+   prints a warning. `npm ci` never writes the lockfile, so CI and Vercel can stay on Node 22's npm 10. To change a
+   dependency on a machine with npm 10: `npx npm@11 install <package>`.
 3. Start the local stack (Supabase, Mailpit, RustFS as the R2 stand-in), apply migrations, seed dev users:
    ```bash
    npm run db:start
