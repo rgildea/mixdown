@@ -29,6 +29,14 @@ Loaded when you work in `apps/web/` (through `CLAUDE.md` beside this file). E2E 
 - Follow the "Control room" design system (`docs/design-system.md`): our own components in `src/components/ui/`,
   never one-off button styles. One amber `primary` action per view (`Button` defaults to `secondary`); timecodes,
   links and file names in mono; dark (the default) and light both defined and checked.
+- Before building or changing a UI pattern (a dialog, form control, table, layout, animation) or browser-side logic
+  (dates, keyboard handling, performance), search Modern Web Guidance and follow the guide it returns:
+  `npx -y modern-web-guidance@1.0.5 search "<2-5 word query>"`, then `retrieve "<id>"`. Name the platform feature,
+  not our component (`"confirm dialog"`, not `"delete track modal"`). The version is pinned: bump it on purpose, here,
+  in `.claude/settings.json`, in `.github/workflows/claude-bugfix.yml` and in ADR 0019.
+- Browser support: a Baseline Widely available feature needs no fallback. A Baseline Newly available one goes behind
+  feature detection with a short fallback of our own, never a polyfill package. iPhone Safari counts as its own target.
+  Next's build targets (Chrome, Edge and Firefox 111+, Safari 16.4+) stay as they are, with no `browserslist`.
 
 ## Code
 - A short doc comment on each exported function: what and why, not how. Other comments only for a non-obvious why

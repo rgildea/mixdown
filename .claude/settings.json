@@ -1,6 +1,9 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "permissions": {
+    "allow": [
+      "Bash(npx -y modern-web-guidance@1.0.5 *)"
+    ],
     "deny": [
       "Bash(supabase db push*)",
       "Bash(supabase * db push*)",
@@ -8,5 +11,25 @@
       "Bash(npm exec *supabase* db push*)",
       "Bash(*node_modules/.bin/supabase* db push*)"
     ]
+  },
+  "enabledPlugins": {
+    "chrome-devtools-mcp@chrome-devtools-plugins": true,
+    "modern-web-guidance@googlechrome": true
+  },
+  "extraKnownMarketplaces": {
+    "chrome-devtools-plugins": {
+      "source": {
+        "source": "github",
+        "repo": "ChromeDevTools/chrome-devtools-mcp",
+        "ref": "926947a31681253ff8630990582988e2a820ab73"
+      }
+    },
+    "googlechrome": {
+      "source": {
+        "source": "github",
+        "repo": "GoogleChrome/modern-web-guidance",
+        "ref": "f86bda736bdb4cf7391e097b74adb0c2c8b700d0"
+      }
+    }
   }
 }
