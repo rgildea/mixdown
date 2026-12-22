@@ -502,8 +502,9 @@ Run from the repo root.
 | `npm run db:test` | pgTAP database tests (RLS policies) |
 | `npm run db:types` | Regenerate `apps/web/src/lib/database.types.ts` |
 | `npm run dev` | App on http://localhost:3000 against the local stack |
-| `npm run check` | Repo rules, lint, Next plugin check, typecheck and unit tests (no stack needed); the middle four run side by side (`apps/web/scripts/parallel.mts`) |
+| `npm run check` | Repo rules, no personal emails, lint, Next plugin check, typecheck and unit tests (no stack needed); the middle four run side by side (`apps/web/scripts/parallel.mts`) |
 | `npm run check:repo` | The repo's file rules alone (part of `check`; see "Checked by") |
+| `npm run check:emails` | No personal email address in the lines your branch adds (part of `check`; see "Checked by") |
 | `npm run check:skills` | Typecheck and lint the `.mts` scripts under `.claude/skills/` (part of `check`) |
 | `npm run lint:next` | Next's TypeScript plugin: the warnings the editor shows that `tsc` and ESLint miss (#299; part of `check`) |
 | `npm run build` / `lint` / `typecheck` | Production build, ESLint, TypeScript |
@@ -617,6 +618,12 @@ Rules a check enforces instead of a sentence an agent must remember (#708). The 
 - Denied packages in any `package.json`: Vercel-only services, state libraries, ORMs, component libraries.
 - The ADR index (`docs/adr/README.md`) lists every ADR, with its file's status.
 - Relative Markdown links point at a tracked file or folder.
+
+`npm run check:emails` (in `npm run check`; the Rules job applies the same rule to the PR, so it runs in both places), #875:
+- No personal email address (test domains, noreply and `mixdown.audio` are fine) in a line your branch adds compared with
+  `origin/main`: edited files, new files, staged changes, and every commit of the branch, because removing an address in
+  a later commit isn't enough. Without `origin/main` it fails and says to fetch it; in CI, whose checkout has no `main`,
+  it says so and leaves it to the Rules job.
 
 `npm run lint` (ESLint, `apps/web/eslint.config.mjs`; in `npm run check`), #719:
 - No deprecated API (`@typescript-eslint/no-deprecated`, with type information), in `apps/web` and `.claude/skills/`.
