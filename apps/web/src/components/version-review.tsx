@@ -3,6 +3,7 @@
 import { createContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { Button, ButtonLink, Card, cx, ErrorText, Input, Popover, Switch, tagClasses, Tooltip } from "@/components/ui";
 import { WaveformPlayer } from "@/components/waveform-player";
+import { getPickedVersion, setPickedVersion } from "@/components/picked-version";
 import { MediaSession, Transport, useMediaTime, usePlaying, type TrackLink } from "@/components/transport";
 import { useProjectPlayer } from "@/components/project-player";
 import { VersionSwitcher } from "@/components/version-switcher";
@@ -90,6 +91,48 @@ export type Version = {
 /** Moves an element's playhead (outside the component: React treats what it renders from as read-only). */
 function setTime(el: DeckMedia, seconds: number) {
   el.currentTime = seconds;
+}
+
+/** The track named in the page's URL; null on a page opened without one. */
+const trackParam = () => new URLSearchParams(window.location.search).get("track");
+
+/**
+ * Puts `?v=N` in the URL without telling Next.js (#878): the browser's own `replaceState`, not the one Next patches onto
+ * `window.history`. After the patched one, Next's next refresh doesn't match the page it has and is fetched twice, and
+ * two refreshes close together (two uploads finishing) load the whole page: playback stops and a draft is lost.
+ * Seen in Next 16.4.6.
+ */
+function writeVersionParam(versionNumber: number) {
+  const params = new URLSearchParams(window.location.search);
+  params.set("v", String(versionNumber));
+  replaceQuery(params);
+}
+
+/** An upload opens its track on the new version: forgets the picked one, and drops its `?v=N` from the URL. */
+export function dropPickedVersion() {
+  setPickedVersion(null);
+  const params = new URLSearchParams(window.location.search);
+  params.delete("v");
+  replaceQuery(params);
+}
+
+function replaceQuery(params: URLSearchParams) {
+  History.prototype.replaceState.call(window.history, window.history.state, "", `?${params}`);
+}
+
+/**
+ * The version to open on when it isn't the server's (#878), which renders the one Next.js knows of: the picked one, when
+ * deleting the newest version re-mounts the player; or the URL's, when Back returns to a page Next.js kept. A track
+ * opened from another one still has that one's URL while it renders, so the URL counts only when it names this track.
+ */
+function openingVersion(trackId: string, versions: Version[]) {
+  if (typeof window === "undefined") return null;
+  const p = getPickedVersion();
+  const picked = p?.trackId === trackId && versions.find((v) => v.id === p.versionId);
+  if (picked) return picked;
+  if (trackParam() !== trackId) return null;
+  const n = new URLSearchParams(window.location.search).get("v");
+  return versions.find((v) => String(v.version_number) === n) ?? null;
 }
 
 /** Per browser (#91): only "off" is stored; anything else, or no storage at all, means on. */
@@ -228,13 +271,20 @@ export function VersionReview({
   // The page's deck (#159, #432): it outlives this player, which a new track or a new upload re-mounts.
   const player = useProjectPlayer();
   const { deck, snapshot, unmatched, tap } = player;
-  const [versionId, setVersionId] = useState(initialVersionId);
+  const [opened] = useState(() => openingVersion(trackId, versions));
+  const [versionId, setVersionId] = useState(opened?.id ?? initialVersionId);
   const version = versions.find((v) => v.id === versionId) ?? versions[0];
   // What was on screen just before this one (#651): where A/B goes back to. Nothing is stored; a page view starts fresh.
   const [lastHeardId, setLastHeardId] = useState<string | null>(null);
   const abId = abTarget(pickerOrder(versions).map((v) => v.id), version.id, lastHeardId);
   const ab = versions.find((v) => v.id === abId) ?? null;
   const label = playLabel(version);
+  // Not the server's version: the page's player starts this one (its effect runs after this).
+  const [serverOpened] = useState(initialVersionId);
+  useEffect(() => {
+    if (opened && opened.id !== serverOpened)
+      setPickedVersion({ trackId, versionId: opened.id, durationMs: opened.duration_ms, trackParam: trackParam() });
+  }, [opened, serverOpened, trackId]);
   // The version on screen plays: switched to within this track (#159). Another track's is the page's to start (#432).
   useEffect(() => {
     deck?.switchTo(trackId, version.id);
@@ -447,10 +497,19 @@ export function VersionReview({
     if (id !== version.id) setLastHeardId(version.id);
     setVersionId(id);
     setActiveId(null);
-    const params = new URLSearchParams(window.location.search);
-    params.set("v", String(next.version_number));
-    window.history.replaceState(null, "", `?${params}`);
+    setPickedVersion({ trackId, versionId: id, durationMs: next.duration_ms, trackParam: trackParam() });
+    writeVersionParam(next.version_number);
   }
+
+  // A page refresh puts back the URL Next.js knows, without the picked version (see `writeVersionParam`). New `versions`
+  // are the refresh's answer: write it again, unless the page has moved on to another track. If the picked version was
+  // deleted, the one on screen instead of it takes its place.
+  useEffect(() => {
+    const p = getPickedVersion();
+    if (p?.trackId !== trackId || p.trackParam !== trackParam()) return;
+    if (p.versionId !== version.id) setPickedVersion({ ...p, versionId: version.id, durationMs: version.duration_ms });
+    writeVersionParam(version.version_number);
+  }, [versions, version, trackId]);
 
   function switchTo(id: string) {
     setCurrentError(null);

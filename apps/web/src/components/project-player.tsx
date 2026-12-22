@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useRouter } from "next/navigation";
 import { PlaybackDeck, type DeckEvents, type DeckSnapshot, type Signed } from "@/components/playback-deck";
 import { JOINED, type JoinedDetail } from "@/components/decoded-media";
+import { getPickedVersion, setPickedVersion, usePickedVersion } from "@/components/picked-version";
 import { useLoudnessMatch, type MeterTap } from "@/components/use-loudness-match";
 import { atTrackEnd, escapeHtml, STALE_MS } from "@/lib/deck-rules";
 
@@ -138,12 +139,20 @@ export function ProjectPlayer({ track, children }: { track: PlayerTrack | null; 
       audio.pause(); // a track with no mix (#629): nothing plays under it
       return;
     }
-    if (t.trackId !== deck.playingTrack) void deck.startTrack(t.trackId, t.versionId, !audio.paused, { url: t.audioUrl, signedAt: clientTime(t.signedAt) });
+    if (t.trackId === deck.playingTrack) return;
+    // Back to a track can open another version than the server's (#878): the deck signs that one itself.
+    const p = getPickedVersion();
+    if (p?.trackId === t.trackId && p.versionId !== t.versionId) void deck.startTrack(t.trackId, p.versionId, !audio.paused);
+    else void deck.startTrack(t.trackId, t.versionId, !audio.paused, { url: t.audioUrl, signedAt: clientTime(t.signedAt) });
   }, [deck, trackId]);
 
-  // What to decode for a gapless join (#658): the track on screen (the version on screen) and the next one.
-  const versionId = track?.versionId ?? null;
-  const durationMs = track?.durationMs ?? null;
+  // What to decode for a gapless join (#658): the track on screen (the version on screen) and the next one. The server
+  // names the version the page was opened on; one picked since is the player's to say (#878).
+  const picked = usePickedVersion();
+  useEffect(() => () => setPickedVersion(null), [trackId]); // another track opens on the server's version
+  const onScreen = picked?.trackId === trackId ? picked : track;
+  const versionId = onScreen?.versionId ?? null;
+  const durationMs = onScreen?.durationMs ?? null;
   const next = track?.next ?? null;
   const nextVersion = next?.versionId ?? null;
   const nextDuration = next?.durationMs ?? null;
