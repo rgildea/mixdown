@@ -80,42 +80,11 @@ export function makingStep(n: number, of: number): BusyStep {
 /**
  * The one "add files" part of New project and Add tracks (#534, review finding S2): with no file, a drop zone with
  * Choose files; with files, the track list (#328, #253), which takes more. `single` (New project's one file, a single)
- * replaces the list with what the form shows for it. Several files at once from the picker, iPhone too.
+ * replaces the list with what the form shows for it. Several files at once from the picker, iPhone too. `one` (a track's
+ * next version, #769) takes a single file: never a list, and picking again replaces it.
  */
-export function AddFilesField({
-  rows,
-  first,
-  busy,
-  legend,
-  hint,
-  emptyHint,
-  dragging,
-  checking,
-  leftOut,
-  singleHint,
-  onAdd,
-  onMove,
-  onChange,
-  onRemove,
-}: {
-  rows: FileListRow[];
-  first?: number;
-  busy: boolean;
-  legend: string;
-  hint: string | null;
-  /** The line under the empty drop zone: what the files become. */
-  emptyHint: string;
-  /** Files are dragged over the dialog. */
-  dragging: boolean;
-  checking: boolean;
-  leftOut: LeftOut[];
-  /** New project (#199): one file is a single, shown as its own box with this line under it instead of a list. */
-  singleHint?: string;
-  onAdd: (files: File[]) => void;
-  onMove: (from: number, to: number) => void;
-  onChange: (key: string, change: Partial<FileListRow>) => void;
-  onRemove: (key: string) => void;
-}) {
+export function AddFilesField(props: AddFilesProps) {
+  const { rows, busy, emptyHint, dragging, checking, leftOut, singleHint, onAdd, onRemove } = props;
   const input = useRef<HTMLInputElement>(null);
   const hintId = useId();
   const pick = () => input.current?.click();
@@ -125,10 +94,10 @@ export function AddFilesField({
       <input
         ref={input}
         type="file"
-        multiple
+        multiple={!props.one}
         accept={ACCEPT_ATTR}
         tabIndex={-1}
-        aria-label={n > 0 ? "Add files" : "Mix files"}
+        aria-label={props.one ? "Mix file" : n > 0 ? "Add files" : "Mix files"}
         data-testid="add-files-input"
         className="sr-only"
         onChange={(e) => {
@@ -147,30 +116,30 @@ export function AddFilesField({
               dragging ? "border-2 border-dashed border-primary bg-accent-surface" : "border border-dashed border-line-strong",
             )}
           >
-            <legend className="sr-only">Mix files</legend>
-            <Button onClick={pick}>Choose files</Button>
+            <legend className="sr-only">{props.one ? "Mix file" : "Mix files"}</legend>
+            <Button onClick={pick}>{props.one ? "Choose file" : "Choose files"}</Button>
             <span className="text-xs text-subtle">
-              <span className="pointer-coarse:hidden">or drop them here · </span>
-              {FORMATS_TEXT}, up to {MAX_UPLOAD_BYTES / 1024 / 1024} MB each
+              <span className="pointer-coarse:hidden">or drop {props.one ? "it" : "them"} here · </span>
+              {FORMATS_TEXT}, up to {MAX_UPLOAD_BYTES / 1024 / 1024} MB{!props.one && " each"}
             </span>
           </fieldset>
           <p id={hintId} className="text-xs text-subtle">
             {emptyHint}
           </p>
         </>
-      ) : singleHint !== undefined && n === 1 ? (
-        <SingleFile row={rows[0]} busy={busy} hint={singleHint} onPick={pick} onRemove={() => onRemove(rows[0].key)} />
+      ) : props.one || (singleHint !== undefined && n === 1) ? (
+        <SingleFile row={rows[0]} busy={busy} pickLabel={props.one ? "Choose another" : "Add files"} hint={singleHint} onPick={pick} onRemove={() => onRemove(rows[0].key)} />
       ) : (
         <TrackFileList
           rows={rows}
-          first={first}
+          first={props.first}
           busy={busy}
-          legend={legend}
-          hint={hint}
+          legend={props.legend}
+          hint={props.hint}
           dragging={dragging}
           onPick={pick}
-          onMove={onMove}
-          onChange={onChange}
+          onMove={props.onMove}
+          onChange={props.onChange}
           onRemove={onRemove}
         />
       )}
@@ -180,13 +149,52 @@ export function AddFilesField({
   );
 }
 
-/** New project's one file (#199, #328): its name and size, Add files for more, × to remove it, its pick note and tags. */
-function SingleFile({ row, busy, hint, onPick, onRemove }: { row: FileListRow; busy: boolean; hint: string; onPick: () => void; onRemove: () => void }) {
+type AddFilesProps = {
+  rows: FileListRow[];
+  busy: boolean;
+  /** The line under the empty drop zone: what the files become. */
+  emptyHint: string;
+  /** Files are dragged over the dialog. */
+  dragging: boolean;
+  checking: boolean;
+  leftOut: LeftOut[];
+  /** New project (#199): one file is a single, shown as its own box with this line under it instead of a list. */
+  singleHint?: string;
+  onAdd: (files: File[]) => void;
+  onRemove: (key: string) => void;
+} & (
+  | { one: true }
+  | {
+      one?: false;
+      first?: number;
+      legend: string;
+      hint: string | null;
+      onMove: (from: number, to: number) => void;
+      onChange: (key: string, change: Partial<FileListRow>) => void;
+    }
+);
+
+/** New project's one file (#199, #328) or a new version's (#769): its name and size, the button to pick again, × to remove it, its pick note and tags. */
+function SingleFile({
+  row,
+  busy,
+  pickLabel,
+  hint,
+  onPick,
+  onRemove,
+}: {
+  row: FileListRow;
+  busy: boolean;
+  pickLabel: string;
+  hint?: string;
+  onPick: () => void;
+  onRemove: () => void;
+}) {
   return (
     <fieldset disabled={busy} className="flex flex-col gap-2 disabled:opacity-50">
       <legend className="sr-only">Mix file</legend>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card border border-dashed border-line-active bg-surface p-4">
-        <Button onClick={onPick}>Add files</Button>
+        <Button onClick={onPick}>{pickLabel}</Button>
         <span className="min-w-0 truncate font-mono text-sm">{row.name}</span>
         <span className="text-sm text-subtle">{formatBytes(row.size)}</span>
         <button
@@ -198,7 +206,7 @@ function SingleFile({ row, busy, hint, onPick, onRemove }: { row: FileListRow; b
           ×
         </button>
       </div>
-      <p className="text-xs text-subtle">{hint}</p>
+      {hint && <p className="text-xs text-subtle">{hint}</p>}
       {row.note && <p className="text-xs text-muted">{row.note}</p>}
       {row.lines.length > 0 && <TagListBox lines={row.lines} label={`Tags in ${row.name}`} />}
     </fieldset>
