@@ -306,7 +306,7 @@ through a signed URL, one thread, one job at a time.
 - **Whether the iPhone failure in #455 is fixable**, and how long the AAC encode takes there once it is.
 - **Machines weaker than RG's.** A 14-core Mac and a recent iPhone are the good case. The slowed-main-thread rows
   above are the only evidence for an old laptop or a budget Android phone, and they don't slow Workers. The
-  [bench page](https://claude.ai/artifact/KcudLhDyWxLh5FwvDXPwYL) runs on any device if one turns up.
+  bench page ([`bench/`](bench/), built as in "The bench") runs on any device if one turns up.
 - **Compressed inputs on Vercel.** The gate read WAV. M4A, MP3, FLAC and AIFF read from R2 over HTTPS (an M4A with
   its index at the end needs ffmpeg to seek) ran here locally but not on Vercel. For #455's tests.
 - **Several jobs on one instance at once.** The gate ran one at a time. ADR 0026 caps it at two.

@@ -36,16 +36,15 @@ lines:
 update auth.users set banned_until = now() + interval '100 years' where email = 'someone@example.com' and not is_anonymous;
 delete from auth.sessions where user_id = (select id from auth.users where email = 'someone@example.com' and not is_anonymous);
 ```
-The app signs them out at their next page load (pages ask Auth, which no longer finds the session). The access token
-they already hold still passes the database API until it expires, up to an hour (`jwt_expiry`). Their clients' review
+The app signs them out at their next page load (pages ask Auth, which no longer finds the session). Removal isn't
+complete at once (#853): allow an hour after the two lines before you treat them as fully out. Their clients' review
 links keep working, and so do the notification emails their clients' comments and reviews send them (the
 email drain doesn't look at `banned_until`). To stop both, revoke the links:
 `update public.share_links set revoked_at = now() where revoked_at is null and project_id in (select id from public.projects where workspace_id = (select workspace_id from public.workspace_members m join auth.users u on u.id = m.user_id where u.email = 'someone@example.com' and m.role = 'owner'));`.
 Undo: `update auth.users set banned_until = null where email = 'someone@example.com' and not is_anonymous;`.
 
 Tried on the local stack (2026-12-21): after the two lines their refresh token was refused (`refresh_token_not_found`),
-a new sign-in link was refused (`user_banned`), and the old access token still read their workspace through the API;
-after the undo a new link signed in.
+and a new sign-in link was refused (`user_banned`); after the undo a new link signed in.
 
 ## Delete an account on request
 By hand until #82. It deletes their studio and everything in it (projects, tracks, versions, comments, review links,
