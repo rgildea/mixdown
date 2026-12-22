@@ -533,7 +533,7 @@ so they fail fast.
   did.
 - In CI, each E2E part stops after 5 tests have failed (Playwright's `maxFailures`; a test counts once its retry has failed too,
   so flaky tests don't), so a broken run ends early. Locally every test runs.
-- Right after the "What changed?" step, each test job reserves ports 55320–55349 (`net.ipv4.ip_local_reserved_ports`) so the runner's outgoing
+- First thing after checkout, each test job reserves ports 55320–55349 (`net.ipv4.ip_local_reserved_ports`) so the runner's outgoing
   connections can't take a port the stack needs (#233).
 - It runs only what the change needs (#341, for faster feedback; minutes were billed while the repo was private). These
   are skips inside the workflow, never a `paths` filter, so the required check always reports:
@@ -577,7 +577,7 @@ so they fail fast.
   notice. `python3 docs/specs/441-ci-timings/scripts/results-timings.py
   <results.json>...` prints each project's wall time (`serial` included), the slowest files and tests, and the median
   over several runs: the before/after numbers a Leaner CI PR quotes (#499). The same step warns on the run when E2E goes
-  over its time budget (#633): `serial` over 60 s (it runs after chromium, so it adds straight to the job) or the
+  over its time budget (#633): `serial` over 60 s (it runs after chromium, so it adds straight to the job) or
   a part's E2E step over 5 minutes, naming the slowest files. A warning, not a failure: look at it before merging.
 - The full-size preview encodes (`apps/web/encode/`, ADR 0026 point 8: two encodes of a file just under 3 hours, at
   once, both inside the 480 s limit) take minutes, so they're not in E2E. A separate job, "Full-size preview
