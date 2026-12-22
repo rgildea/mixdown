@@ -236,11 +236,15 @@ export class DecodedMedia extends EventTarget implements DeckMedia {
     return { track: this.current, time: Math.min(Math.max(0, t), length) };
   }
 
-  /** The join has happened: the next track becomes the playing one, and the page is told. */
+  /** Joins once the clock has passed the end of the playing track. */
   private advance() {
+    if (this.context.currentTime - this.t0 >= lengthOf(this.current)) this.join();
+  }
+
+  /** The join has happened: the next track becomes the playing one, and the page is told. */
+  private join() {
     if (!this.playing || !this.queued || !this.next) return;
     const length = lengthOf(this.current);
-    if (this.context.currentTime - this.t0 < length) return;
     const old = this.playing;
     this.playing = this.queued;
     this.queued = null;
@@ -308,7 +312,10 @@ export class DecodedMedia extends EventTarget implements DeckMedia {
   /** The playing track ran out with nothing joined on: paused at its end, as an element is. */
   private onSourceEnded(p: Playing) {
     if (this.destroyed) return;
-    this.advance();
+    // The track ran out with the next one scheduled on its last sample: that's the join, whatever the clock says. A
+    // browser can report the end while the clock still reads the audio block before it (#798); going by the clock took
+    // that for the end of play, and the page started the next track over, 30 ms late.
+    if (p === this.playing) this.join();
     // Stopped by a seek or a pause (onended was cleared), or the track that just joined out: not the end.
     if (p !== this.playing || this.context.currentTime - this.t0 < lengthOf(this.current) - 0.05) return;
     this.playing = null;

@@ -38,8 +38,8 @@ type Win = Window & { __mixdownDeck?: Deck; __rec?: Float32Array[]; __recNode?: 
 const decoded = (page: Page) => page.evaluate(() => Boolean((window as Win).__mixdownDeck?.getSnapshot().audio.output));
 
 /**
- * Logs every Web Audio source start and stop with the audio clock, so a failed join check says what played when (#798:
- * a 27.5 ms gap seen once on CI, never locally).
+ * Logs every Web Audio source start and stop with the audio clock, so a failed join check says what played when (it
+ * found #798: the next track stopped just after the join and started over, 30 ms late).
  */
 async function logSources(page: Page) {
   await page.addInitScript(() => {
