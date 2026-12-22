@@ -297,14 +297,24 @@ These steps use Cloudflare's `cf` CLI (it comes with `npm install`; `npx cf auth
    ```
    Each prints `<Access Key ID> <Secret Access Key>`. Keep both pairs in 1Password and add their references to
    `.env.ops`: restores use the target pair.
-4. The repo secrets the workflow reads. `gh_secret_pair` waits for you to paste the line `s3keys` printed (first
-   the source's, then the target's), so the pair lands in the right two secrets: the Access Key ID is 32 characters, the secret 64 (R2 answers a swapped pair with
-   `Credential access key has length 64, should be 32`, a wrong one with `401 Unauthorized`):
+4. The GitHub environment `audio-backup`, which holds the workflow's five secrets and which only `main` can use (#866).
+   A repo secret would be readable from a workflow on any pushed branch, so never add these there. No required reviewer,
+   or the nightly run would wait for one:
    ```bash
-   printf %s "$CLOUDFLARE_ACCOUNT_ID" | gh secret set R2_ACCOUNT_ID
-   gh_secret_pair BACKUP_SOURCE
-   gh_secret_pair BACKUP_TARGET
+   gh api -X PUT repos/rgildea/mixdown/environments/audio-backup \
+     -F 'deployment_branch_policy[protected_branches]=false' -F 'deployment_branch_policy[custom_branch_policies]=true'
+   gh api -X POST repos/rgildea/mixdown/environments/audio-backup/deployment-branch-policies -f name=main -f type=branch
    ```
+   Then its secrets. `gh_secret_pair` waits for you to paste the line `s3keys` printed (first the source's, then the
+   target's), so the pair lands in the right two secrets: the Access Key ID is 32 characters, the secret 64 (R2 answers
+   a swapped pair with `Credential access key has length 64, should be 32`, a wrong one with `401 Unauthorized`):
+   ```bash
+   printf %s "$CLOUDFLARE_ACCOUNT_ID" | gh secret set R2_ACCOUNT_ID --env audio-backup --repo rgildea/mixdown
+   gh_secret_pair audio-backup BACKUP_SOURCE
+   gh_secret_pair audio-backup BACKUP_TARGET
+   gh secret list --env audio-backup --repo rgildea/mixdown
+   ```
+   The list shows all five: `R2_ACCOUNT_ID`, `BACKUP_SOURCE_*` and `BACKUP_TARGET_*`.
 5. Check each token reaches only its own bucket:
    ```bash
    r2 backup-source GET 'mixdown-dev?list-type=2&max-keys=1'
