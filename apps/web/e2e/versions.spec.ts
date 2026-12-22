@@ -329,6 +329,40 @@ test("A/B flips to the version heard just before, at the same spot; B does too, 
   await expect(picker(page)).toHaveAccessibleName(/^Mix version: v1\b/);
 });
 
+test("switching versions while the page refreshes keeps the page: playback goes on and typed text stays (#878)", async ({ page }) => {
+  const trackId = await trackWithV1(page, `Refresh ${Date.now()}`, 60);
+  await uploadVersion(page, 2, "second mix.wav", 60);
+  await expect(versionRegion(page)).toContainText("second mix", { timeout: 30_000 });
+  await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(60, 0);
+  const box = page.getByLabel("Comment", { exact: true });
+  await box.fill("Unsent note");
+  await page.locator("audio").evaluate((a: HTMLAudioElement) => a.play());
+  await expect.poll(async () => (await audioState(page)).paused).toBe(false);
+  await page.evaluate(() => ((window as unknown as { marker: number }).marker = 1)); // gone if the page reloads
+
+  // An upload finishing starts two refreshes at once; A/B lands while they're on their way, at a different moment each
+  // round. Before the fix about one round in five reloaded the whole page.
+  for (let round = 0; round < 15; round++) {
+    const to = round % 2 === 0 ? 1 : 2;
+    await page.evaluate(async (wait) => {
+      const router = (window as unknown as { next: { router: { refresh: () => void } } }).next.router;
+      router.refresh();
+      router.refresh();
+      await new Promise((r) => setTimeout(r, wait));
+      document.querySelector<HTMLButtonElement>('[data-testid="ab"]')!.click();
+    }, (round * 53) % 250);
+    await expect(picker(page)).toHaveAccessibleName(new RegExp(`^Mix version: v${to}\\b`));
+    await expect(page).toHaveURL(new RegExp(`\\?track=${trackId}&v=${to}$`));
+  }
+  // The last round's refreshes, and any retry Next makes after them, land within this.
+  await page.waitForTimeout(2_000);
+
+  expect(await page.evaluate(() => (window as unknown as { marker?: number }).marker)).toBe(1);
+  await expect(box).toHaveValue("Unsent note");
+  await expect(picker(page)).toHaveAccessibleName(/^Mix version: v1\b/);
+  expect((await audioState(page)).paused).toBe(false);
+});
+
 test("the open version menu covers the waveform's playhead (#168)", async ({ page }) => {
   // A long menu (6 versions here) reaches down over the waveform. v2–v6 are rows only (no audio), so open v1.
   const trackId = await trackWithV1(page, `Menu layer ${Date.now()}`, 20);
@@ -440,6 +474,7 @@ async function quickSwitchThatFails(page: Page, hold: (route: Route) => Promise<
   await uploadVersion(page, 3, "third mix.wav", 5);
   await expect(versionRegion(page)).toContainText("third mix", { timeout: 30_000 });
   await choose(page, 1);
+  await expect(page).toHaveURL(/[?&]v=1$/); // the router puts ?v=1 in the URL once the server answers (#878)
   await page.reload(); // ?v=1: a fresh page holds only v1's audio, so v3 needs a URL (#159 keeps the last one heard)
   await expect.poll(async () => (await audioState(page)).duration, { timeout: 15_000 }).toBeCloseTo(4, 0);
   await seekTo(page, 3);

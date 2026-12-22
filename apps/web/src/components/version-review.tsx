@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { Button, ButtonLink, Card, cx, ErrorText, Input, Popover, Switch, tagClasses, Tooltip } from "@/components/ui";
 import { WaveformPlayer } from "@/components/waveform-player";
 import { MediaSession, Transport, useMediaTime, usePlaying, type TrackLink } from "@/components/transport";
@@ -190,8 +191,8 @@ export const PlayerVersionContext = createContext<{ versionId: string; show: (id
  *
  * Picking another version keeps this component and the composer's draft: the waveform and the comments change at
  * once, and the audio cross-fades to that version's own element once it's ready at the same time, without a gap
- * (PlaybackDeck, #159). The playhead and play/pause carry over, the URL's `?v=N` follows (replaceState: Back leaves the page, it doesn't step through
- * versions), and an open draft posts to the version on screen when it's sent.
+ * (PlaybackDeck, #159). The playhead and play/pause carry over, the URL's `?v=N` follows (a replace: Back leaves the page, it doesn't step
+ * through versions), and an open draft posts to the version on screen when it's sent.
  * The draft's time follows these rules (Ryan, 2026-11-21):
  * - Focusing the empty composer starts a draft at the playhead (the time at that moment, even mid-playback).
  * - Playback never moves the draft's time; only a seek does (waveform, the transport, a comment's
@@ -224,6 +225,7 @@ export function VersionReview({
   downloads = true,
   studio = null,
 }: Props) {
+  const router = useRouter();
   const textRef = useRef<HTMLTextAreaElement>(null);
   // The page's deck (#159, #432): it outlives this player, which a new track or a new upload re-mounts.
   const player = useProjectPlayer();
@@ -440,7 +442,11 @@ export function VersionReview({
     if (c.at_ms !== null && (version.duration_ms === null || c.at_ms <= version.duration_ms)) seek(c.at_ms);
   }
 
-  /** Puts a version on screen and in the URL. */
+  /**
+   * Puts a version on screen and in the URL. The URL goes through the router, not `history.replaceState`: Next 16 keeps
+   * the old query on the page it holds while taking the new URL, so the next refresh got a page that didn't match and
+   * retried, and two such retries in a row (an upload's refreshes, a Preview's polling) reloaded the page (#878).
+   */
   function showVersion(id: string) {
     const next = versions.find((v) => v.id === id);
     if (!next) return;
@@ -449,7 +455,7 @@ export function VersionReview({
     setActiveId(null);
     const params = new URLSearchParams(window.location.search);
     params.set("v", String(next.version_number));
-    window.history.replaceState(null, "", `?${params}`);
+    router.replace(`?${params}`, { scroll: false });
   }
 
   function switchTo(id: string) {
