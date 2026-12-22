@@ -9,12 +9,12 @@ The review closes a sprint and decides what goes into the next milestone. It doe
 
 Propose the whole review to the lead as one write-up with recommendations, and change nothing in the tracker until they agree.
 
-1. **What shipped.** Run `node .claude/skills/sprint-review/sprint-counts.mts "<milestone>"` and paste its output into the sprint summary: what closed by type and by shape, the heavy work for the lead (spikes, decision records, design reviews), the PRs merged as the light-work count, and what is still open. Link the stories worth reading and note any trend or outlier against earlier sprints. No points, no hour estimates.
+1. **What shipped.** Run `node .claude/skills/sprint-review/sprint-counts.mts "<milestone>"` and paste its output into the sprint summary: what closed by type and by shape, the heavy work for the lead (spikes, decision records, design reviews), the PRs merged as the light-work count, what is still open, the CI table and the flaky tests. Link the stories worth reading and note any trend or outlier against earlier sprints. No points, no hour estimates.
 2. **What was cut or parked.** List it, with where it went.
-3. **What slowed it down.** One line per miss that lowered throughput. For a mistake that repeated, add the test or lint check that would have caught it; a prose rule only when no check can, in the one doc where it applies. No rule "just in case"; every rule names the miss that taught it.
+3. **What slowed it down.** One line per miss that lowered throughput. For a mistake that repeated, add the test or lint check that would have caught it; a prose rule only when no check can, in the one doc where it applies. No rule "just in case"; every rule names the miss that taught it. When the counts script says CI is slow (the sprint's median green run is over 10 minutes), the review must pick a fix: an issue that goes into the next sprint.
 4. **Triage.** Work the project's "needs" filters until each is empty (type first, so an untyped bug gets a severity; the counts script lists what is in each, so run it again until all three say empty), then the oldest-touched backlog:
    - close what no longer matters, and merge duplicates;
-   - a flaky test is never parked: it goes into the next sprint;
+   - a flaky test is never parked: it goes into the next sprint. Check that each flaky test the counts script lists has an issue, open or fixed since, and file the ones that don't;
    - every issue gets a priority and every bug a severity; anything the next milestone depends on is top priority whatever its age;
    - pull into the next milestone what fits alongside its epic, and record what was pulled in and why.
 5. **Notes.** Write the sprint summary from steps 1 to 4 and the story notes (link the ones worth reading), add it to the notes index, and add any new kind of AI mistake to the project's list with the check or rule it taught. Mark each of the sprint's story notes distilled with what it became (a test, a check, a rule, or nothing).
