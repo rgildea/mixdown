@@ -121,8 +121,8 @@ type Uploads = {
   retryDeliveryFile: (id: string) => void;
 };
 
-/** The page and its selected track. */
-const here = () => `${window.location.pathname}?track=${new URLSearchParams(window.location.search).get("track") ?? ""}`;
+/** The page and its selected track; not `?v=N`, which a page refresh drops for a moment (#878). */
+export const here = () => `${window.location.pathname}?track=${new URLSearchParams(window.location.search).get("track") ?? ""}`;
 
 const UploadsContext = createContext<Uploads | null>(null);
 

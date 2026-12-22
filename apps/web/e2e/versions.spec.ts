@@ -332,6 +332,37 @@ test("A/B flips to the version heard just before, at the same spot; B does too, 
   await expect(picker(page)).toHaveAccessibleName(/^Mix version: v1\b/);
 });
 
+test("two page refreshes close together after a version switch keep the page, the typed comment and ?v= (#878)", async ({ page }) => {
+  await trackWithV1(page, `Refresh ${Date.now()}`, 20);
+  await uploadVersion(page, 2, "second mix.wav", 20);
+  await expect(versionRegion(page)).toContainText("second mix", { timeout: 30_000 });
+  await untilAudioHolds(page, 2);
+  await page.reload(); // no refresh left over from the upload
+  await choose(page, 1);
+  await expect(page).toHaveURL(/&v=1$/);
+  await untilAudioHolds(page, 1);
+  await page.locator("audio").evaluate((a: HTMLAudioElement) => a.play());
+  const box = page.getByLabel("Comment", { exact: true });
+  await box.fill("Not sent yet");
+
+  let refreshed = 0;
+  let pageLoads = 0;
+  page.on("request", (r) => r.isNavigationRequest() && r.frame() === page.mainFrame() && pageLoads++);
+  page.on("requestfinished", (r) => r.headers()["rsc"] && !r.headers()["next-router-prefetch"] && refreshed++);
+  // What two uploads finishing at once do (track-uploads.tsx); real uploads can't be made to finish together every time.
+  await page.evaluate(() => {
+    const { router } = (window as unknown as { next: { router: { refresh(): void } } }).next;
+    router.refresh();
+    router.refresh();
+  });
+  await expect.poll(() => refreshed >= 2 || pageLoads > 0).toBe(true);
+  expect(pageLoads).toBe(0);
+  await expect(page).toHaveURL(/&v=1$/);
+  await expect(box).toHaveValue("Not sent yet");
+  await expect(picker(page)).toHaveAccessibleName(/^Mix version: v1\b/);
+  expect((await audioState(page)).paused).toBe(false); // a page load would have stopped it
+});
+
 test("the open version menu covers the waveform's playhead (#168)", async ({ page }) => {
   // A long menu (6 versions here) reaches down over the waveform. v2–v6 are rows only (no audio), so open v1.
   const trackId = await trackWithV1(page, `Menu layer ${Date.now()}`, 20);

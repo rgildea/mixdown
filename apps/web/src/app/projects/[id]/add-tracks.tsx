@@ -8,7 +8,7 @@ import { DropFeedback, filesLabel, useFileDrop } from "@/components/file-drop";
 import { rowTitle, useFileRows } from "@/components/track-file-list";
 import { moveItem, trackHref, trackNumber } from "@/lib/project-rules";
 import { addFiles, badTitleMessage } from "@/lib/track-file-rules";
-import { useUploadQueue } from "../track-uploads";
+import { here, useUploadQueue } from "../track-uploads";
 
 /** Opens Add tracks, with files when they were picked from an empty project's Choose files. */
 type OpenAddTracks = (files?: File[]) => void;
@@ -55,9 +55,6 @@ export function AddTracksProvider({
     </AddTracksContext.Provider>
   );
 }
-
-/** Where the engineer is: page, selected track and anything else in the query. */
-const here = () => window.location.pathname + window.location.search;
 
 /** The header's Add track. */
 export function AddTracksButton() {

@@ -92,6 +92,21 @@ function setTime(el: DeckMedia, seconds: number) {
   el.currentTime = seconds;
 }
 
+/** The track named in the page's URL; null on a page opened without one. */
+const trackParam = () => new URLSearchParams(window.location.search).get("track");
+
+/**
+ * Puts `?v=N` in the URL without telling Next.js (#878): the browser's own `replaceState`, not the one Next patches onto
+ * `window.history`. After the patched one, Next's next refresh doesn't match the page it has and is fetched twice, and
+ * two refreshes close together (two uploads finishing) load the whole page: playback stops and a draft is lost.
+ * Seen in Next 16.4.6.
+ */
+function writeVersionParam(versionNumber: number) {
+  const params = new URLSearchParams(window.location.search);
+  params.set("v", String(versionNumber));
+  History.prototype.replaceState.call(window.history, window.history.state, "", `?${params}`);
+}
+
 /** Per browser (#91): only "off" is stored; anything else, or no storage at all, means on. */
 const MATCH_KEY = "mixdown.matchLoudness";
 const matchListeners = new Set<() => void>();
@@ -232,6 +247,8 @@ export function VersionReview({
   const version = versions.find((v) => v.id === versionId) ?? versions[0];
   // What was on screen just before this one (#651): where A/B goes back to. Nothing is stored; a page view starts fresh.
   const [lastHeardId, setLastHeardId] = useState<string | null>(null);
+  // The version picked here, which the URL names (`?v=N`), and the URL's track then.
+  const picked = useRef<{ trackParam: string | null; versionNumber: number } | null>(null);
   const abId = abTarget(pickerOrder(versions).map((v) => v.id), version.id, lastHeardId);
   const ab = versions.find((v) => v.id === abId) ?? null;
   const label = playLabel(version);
@@ -447,10 +464,15 @@ export function VersionReview({
     if (id !== version.id) setLastHeardId(version.id);
     setVersionId(id);
     setActiveId(null);
-    const params = new URLSearchParams(window.location.search);
-    params.set("v", String(next.version_number));
-    window.history.replaceState(null, "", `?${params}`);
+    picked.current = { trackParam: trackParam(), versionNumber: next.version_number };
+    writeVersionParam(next.version_number);
   }
+
+  // A page refresh puts back the URL Next.js knows, without the picked version (see `writeVersionParam`). New `versions`
+  // are the refresh's answer: write it again, unless the page has moved on to another track.
+  useEffect(() => {
+    if (picked.current && picked.current.trackParam === trackParam()) writeVersionParam(picked.current.versionNumber);
+  }, [versions]);
 
   function switchTo(id: string) {
     setCurrentError(null);
