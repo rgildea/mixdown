@@ -96,7 +96,7 @@ test("one file dropped on a track row is its next version; several are refused a
   await expect(badge(page)).toHaveText("One file per version");
   await overpass.dispatchEvent("drop", { dataTransfer: two });
   await expect(
-    page.getByText("One file per version. Drop a single file on Overpass, or drop these 2 beside the track list to add them as new tracks."),
+    page.getByText("One file per version. Drop a single file on Overpass, or drop these 2 at the top of the page to add them as new tracks."),
   ).toBeVisible();
   await expect(trackRows(page)).toHaveCount(2);
 
@@ -110,6 +110,87 @@ test("one file dropped on a track row is its next version; several are refused a
   await expect(overpass).toContainText("v2", { timeout: 30_000 });
   await expect(overpass).toContainText("2 versions");
   await expect(trackRows(page)).toHaveCount(2);
+});
+
+const player = (page: Page) => page.getByRole("region", { name: "Mix", exact: true });
+const playerEdge = (page: Page) => page.getByTestId("player-drop-edge");
+
+test("one file dropped on a single's player is its next version; several are refused; the comments still make tracks (#769)", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, DEV);
+  const title = `Slack water ${Date.now()}`;
+  await projectWith(page, title, ["Slack water.wav"]); // a single: no track sheet, so no row to drop on
+  await expect(sheet(page)).toHaveCount(0);
+
+  const two = await dragFiles(page, player(page), [audio("a.wav"), audio("b.wav")]);
+  await expect(playerEdge(page)).toHaveClass(/border-danger/);
+  await expect(badge(page)).toHaveText("One file per version");
+  await player(page).dispatchEvent("drop", { dataTransfer: two });
+  await expect(page.getByText(`One file per version. Drop a single file on ${title}, or drop these 2 at the top of the page to add them as new tracks.`)).toBeVisible();
+  await expect(sheet(page)).toHaveCount(0);
+
+  const one = await dragFiles(page, player(page), [audio("Slack water 2.wav", wav(2))]);
+  await expect(playerEdge(page)).toHaveClass(/border-primary/);
+  await expect(badge(page)).toHaveText(`v2 of ${title}`);
+  await player(page).dispatchEvent("drop", { dataTransfer: one });
+  await expect(player(page).getByRole("button", { name: /^Mix version/ })).toContainText("v2", { timeout: 30_000 });
+  await expect(sheet(page)).toHaveCount(0);
+
+  // The comments panel beside the player is still the page: a new track.
+  const comments = page.getByRole("region", { name: /^Comments/ });
+  const three = await dragFiles(page, comments, [audio("Coda.wav")]);
+  await expect(playerEdge(page)).toHaveCount(0);
+  await expect(badge(page)).toHaveText("1 new track");
+  await comments.dispatchEvent("drop", { dataTransfer: three });
+  await expect(trackRows(page)).toHaveCount(2);
+  await expect(page.getByRole("button", { name: /^Upload mix of / })).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.getByTestId("track-upload-status")).toHaveCount(0, { timeout: 30_000 });
+
+  // On an album, the player's version is the open track's, and only the player lights up, not its row.
+  const four = await dragFiles(page, player(page), [audio("Slack water 3.wav", wav(3))]);
+  await expect(badge(page)).toHaveText(`v3 of ${title}`);
+  await expect(page.getByTestId("row-drop-label")).toHaveCount(0);
+  await player(page).dispatchEvent("drop", { dataTransfer: four });
+  await expect(trackRows(page).filter({ hasText: title })).toContainText("v3", { timeout: 30_000 });
+  await expect(trackRows(page)).toHaveCount(2);
+});
+
+test("Upload v2 opens the add-files dialog with one file: picked or dropped, replaced, then uploaded (#769)", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, DEV);
+  const title = `Neap tide ${Date.now()}`;
+  await projectWith(page, title, ["Neap tide.wav"]);
+  const open = page.getByRole("button", { name: `Upload v2 of ${title}` });
+  const dialog = page.getByRole("dialog", { name: `Upload v2 of ${title}` });
+  await open.click();
+  const upload = dialog.getByRole("button", { name: "Upload v2" });
+  await expect(dialog.getByRole("button", { name: "Choose file" })).toBeVisible();
+  await expect(upload).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(open).toBeFocused();
+
+  await open.click();
+  const two = await dragFiles(page, dialog, [audio("a.wav"), audio("b.wav")]);
+  await expect(badge(page)).toHaveText("One file per version");
+  await dialog.dispatchEvent("drop", { dataTransfer: two });
+  await expect(dialog.getByText("One file per version. Drop a single file.")).toBeVisible();
+  await expect(upload).toBeDisabled();
+  await dialog.getByTestId("add-files-input").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("no") });
+  await expect(dialog.getByText("Left out notes.txt: not an audio file we can play.")).toBeVisible();
+
+  // A dropped file shows its name and tags; picking another replaces it.
+  const one = await dragFiles(page, dialog, [audio("take 1.wav", titled("Paper moon"))]);
+  await expect(badge(page)).toHaveText(`v2 of ${title}`);
+  await dialog.dispatchEvent("drop", { dataTransfer: one });
+  await expect(dialog.getByText("take 1.wav", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Paper moon")).toBeVisible();
+  await dialog.getByTestId("add-files-input").setInputFiles({ name: "take 2.wav", mimeType: "audio/wav", buffer: wav(2) });
+  await expect(dialog.getByText("take 2.wav", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("take 1.wav", { exact: true })).toHaveCount(0);
+  await upload.click();
+  await expect(dialog).toBeHidden();
+  await expect(player(page).getByRole("button", { name: /^Mix version/ })).toContainText("v2", { timeout: 30_000 });
 });
 
 test("files dropped on a project row on the Projects page are added to it as new tracks", async ({ page }) => {

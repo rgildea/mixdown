@@ -24,7 +24,8 @@ import { useTrackActions, type TrackActionsProps } from "./track-actions";
 import { useTrackUpload } from "../track-uploads";
 import { TrackTitle, requestRename } from "./track-title";
 import { reorderTracks } from "@/app/project-actions";
-import { DropNotices, NewTracksSlot, trackTarget, useRowDrop } from "./project-drop";
+import { DropNotices, NewTracksSlot, useTargetDrop } from "./project-drop";
+import { rowTarget } from "@/lib/drop-rules";
 import { UploadIcon } from "@/components/upload-icon";
 
 export type StudioSheetTrack = {
@@ -318,7 +319,7 @@ function TrackRow({
   const moves = useMoveItems(place, count, move, busy);
   const { uploadIconButton, menu, status, hidden } = useTrackActions({ projectId, trackId: t.id, title: t.title, ...t.actions }, { rename, moves });
   // Files dragged from the desktop over this row (#329): its next version, or refused.
-  const drop = useRowDrop(t.id);
+  const drop = useTargetDrop(rowTarget(t.id));
   // A track made from a dropped file shows the file's name in place of "No mix yet" until it's uploaded (329-progress).
   const { fileName } = useTrackUpload(t.id);
   // The version, open-comment count and change requests are the server's: Make current refreshes the page (ADR 0022).
@@ -332,7 +333,7 @@ function TrackRow({
   }, [glow]);
   const motion = { "--sort-transform": CSS.Translate.toString(transform) ?? "none", "--sort-transition": transition ?? "none" } as CSSProperties;
   return (
-    <tbody ref={setNodeRef} style={motion} className="sortable-group" data-file-drop={trackTarget(t.id)}>
+    <tbody ref={setNodeRef} style={motion} className="sortable-group" data-file-drop={rowTarget(t.id)}>
       <tr
         ref={rowRef}
         aria-label={t.title}

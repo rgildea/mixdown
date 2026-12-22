@@ -10,25 +10,27 @@ export type RenderAnswer = { deliversFor: string } | "review" | null;
 /** One question: `file` as v`next` of the track `title`, whose current version `approved` is approved. */
 export type RenderQuestion = { file: File; next: number; title: string; approved: RenderAsk; delivered: boolean };
 
+/** The two answers, as the choices hold them. */
+export type RenderPick = "render" | "review";
+
 export type RenderAskHandle = {
   /** Asks about the file; resolves once the engineer picks Upload or Cancel. */
   ask: (q: RenderQuestion) => Promise<RenderAnswer>;
 };
 
 /**
- * Upload vN on an approved track asks first (#585, flow review #541 finding 1, approved frame
+ * A file dropped on an approved track (its row or its player) asks first (#585, flow review #541 finding 1, approved frame
  * studio-upload-asks): "The file to deliver instead of vM" (saved as its delivery render, so it never becomes current
  * and the track stays approved) or "A new mix for review" (current, as any upload). Same choice the question after the
- * upload used to ask, asked before anything changes.
+ * upload used to ask, asked before anything changes. Upload vN asks the same inside its own dialog (`RenderChoices`, #769).
  */
 export const RenderAskDialog = forwardRef<RenderAskHandle>(
   function RenderAskDialog(_props, ref) {
     const dialogRef = useRef<HTMLDialogElement>(null);
     const answer = useRef<((a: RenderAnswer) => void) | null>(null);
     const [asked, setAsked] = useState<RenderQuestion | null>(null);
-    const [pick, setPick] = useState<"render" | "review">("render");
+    const [pick, setPick] = useState<RenderPick>("render");
     const titleId = useId();
-    const name = useId();
 
     useImperativeHandle(ref, () => ({
       ask(q) {
@@ -62,7 +64,7 @@ export const RenderAskDialog = forwardRef<RenderAskHandle>(
         className="m-auto w-[520px] max-w-[calc(100%-2rem)] rounded-card border border-line-strong bg-surface-raised p-5 text-foreground shadow-popover backdrop:bg-scrim"
         data-testid="render-ask"
       >
-        {asked && <Question q={asked} pick={pick} setPick={setPick} titleId={titleId} name={name} onAnswer={close} />}
+        {asked && <Question q={asked} pick={pick} setPick={setPick} titleId={titleId} onAnswer={close} />}
       </dialog>
     );
   },
@@ -73,17 +75,14 @@ function Question({
   pick,
   setPick,
   titleId,
-  name,
   onAnswer,
 }: {
   q: RenderQuestion;
-  pick: "render" | "review";
-  setPick: (p: "render" | "review") => void;
+  pick: RenderPick;
+  setPick: (p: RenderPick) => void;
   titleId: string;
-  name: string;
   onAnswer: (a: RenderAnswer) => void;
 }) {
-  const m = approved.version;
   return (
     <form
       className="flex flex-col gap-3.5"
@@ -95,10 +94,39 @@ function Question({
       <h2 id={titleId} className="text-heading font-semibold">
         Upload v{n} of {title}
       </h2>
+      <RenderChoices fileName={file.name} approved={approved} delivered={delivered} pick={pick} setPick={setPick} />
+      <div className="flex items-center justify-end gap-3">
+        <Button onClick={() => onAnswer(null)}>Cancel</Button>
+        <Button type="submit" variant="primary">
+          Upload v{n}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** The question itself (#585): who approved what, and the two things the file can be. */
+export function RenderChoices({
+  fileName,
+  approved,
+  delivered,
+  pick,
+  setPick,
+}: {
+  fileName: string;
+  approved: RenderAsk;
+  delivered: boolean;
+  pick: RenderPick;
+  setPick: (p: RenderPick) => void;
+}) {
+  const name = useId();
+  const m = approved.version;
+  return (
+    <div className="flex flex-col gap-3.5">
       <p className="text-sm text-muted">
         {approved.by} approved v{m}
         {delivered ? ", and it's in the delivery" : ""}. What is{" "}
-        <span className="inline-block max-w-full font-mono break-all text-foreground">{file.name}?</span>
+        <span className="inline-block max-w-full font-mono break-all text-foreground">{fileName}?</span>
       </p>
       <fieldset className="flex flex-col gap-2.5">
         <legend className="sr-only">What is this file?</legend>
@@ -119,13 +147,7 @@ function Question({
           detail={`It becomes current and ${approved.by} is asked to review it.`}
         />
       </fieldset>
-      <div className="flex items-center justify-end gap-3">
-        <Button onClick={() => onAnswer(null)}>Cancel</Button>
-        <Button type="submit" variant="primary">
-          Upload v{n}
-        </Button>
-      </div>
-    </form>
+    </div>
   );
 }
 
