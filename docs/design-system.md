@@ -351,7 +351,10 @@ Where a control goes is decided by how often it's used, not by when it was added
   its one "Upload mix" (S9: its sheet row shows only ⋯); while its first upload runs the slot shows that upload, its file,
   progress and Cancel (S1). Track rows stay quiet (#464): only the selected row shows its secondary "Upload
   v{n}" (none before its first mix); no row has a pencil (the heading's pencil renames the selected track); each row's ⋯ has Upload v{n}… and
-  Rename…, which selects that track and opens the heading's rename field. Any row still takes a dropped file.
+  Rename…, which selects that track and opens the heading's rename field. Any row still takes a dropped file, and so does
+  the player (#769): while a file is over it, a dashed `primary` edge (`danger` when it refuses several files) and the badge
+  "v3 of Overpass". Nothing on the player hints at it at rest. The comments beside it are the page: a drop there makes new
+  tracks.
   **Share** opens a modal `<dialog>` (bottom sheet under 640px) with the whole share card: "Share with your client" and
   its line, then the link (read-only mono `Input`), secondary Copy link, `danger-link` Revoke, new-version emails, the
   message to the client and the Comments switch, each part under a `line` rule, and a secondary Done. With no link yet
@@ -367,6 +370,10 @@ Where a control goes is decided by how often it's used, not by when it was added
   "Create project" or "Create project and upload N tracks". Add tracks (the project header's "Add track", or an empty
   project's Choose files): heading "Add tracks", the project's title and artist under it, the list numbered after the
   last track; secondary Cancel and primary "Add N tracks", which closes it and opens the first new track.
+- **Upload vN** and **Upload mix** (#769) open the same dialog, "Upload v3 of Overpass", with one file (`AddFilesField`'s
+  `one`): the drop zone with "Choose file", then the file's name, size and tags with "Choose another" and ×; secondary
+  Cancel and primary "Upload v3". The file picker never opens bare. On an approved track, once the file is in, the
+  question from #585 shows under it (deliver this file instead, or a new mix for review).
 - **Player card** (the studio's project page and the client's review page): the mix `Card`: the version switcher with
   2+ versions, A/B (`B` flips it while focus is in the card, #701), Match loudness where it applies, the waveform
   player, the details line (file name cut in the middle, length, size, Stats), then the composer. There is no track

@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { createProjectLink, clientPage } from "./share";
 import { outputRms, sineWav } from "./loudness-helpers";
-import { addTrack as addTrackOnPage, newProject } from "./projects";
+import { addTrack as addTrackOnPage, newProject, uploadNextVersion } from "./projects";
 import { DEV } from "./users";
 import { adminSetClientAccess } from "./tamper";
 import { heard } from "./heard";
@@ -23,10 +23,7 @@ async function addTrack(page: Page, projectPath: string, title: string, dbfs = -
 /** On a phone the Upload button is the ⋯ menu's first item (mockup 105-b). */
 async function uploadFromMenu(page: Page, title: string, n: number, dbfs: number) {
   await expect(page.getByRole("button", { name: `Upload v${n} of ${title}` })).toBeHidden();
-  await page.getByRole("button", { name: `Actions for ${title}` }).click();
-  const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("menuitem", { name: `Upload v${n}…` }).click();
-  await (await chooser).setFiles({ name: `v${n}.wav`, mimeType: "audio/wav", buffer: sineWav(6, dbfs) });
+  await uploadNextVersion(page, n, { name: `v${n}.wav`, mimeType: "audio/wav", buffer: sineWav(6, dbfs) }, title);
   await expect(page.getByRole("button", { name: `Actions for ${title}` })).toBeVisible({ timeout: 30_000 });
   await expect(version(page).getByRole("button", { name: /^Mix version/ })).toContainText(`v${n}`, { timeout: 30_000 });
 }

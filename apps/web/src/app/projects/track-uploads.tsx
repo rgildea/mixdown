@@ -66,7 +66,6 @@ type Uploads = {
    * true once it's saved, false if it failed (its phase says why) or was cancelled.
    */
   send: (projectId: string, trackId: string, file: File, next: number, title: string, deliversFor?: string) => Promise<boolean>;
-  reset: (trackId: string) => void;
   /**
    * Makes a track at the end of the project for each file, in order, then uploads them up to 3 at a time (#329, #338).
    * Every way to add tracks from files ends here (#351): a drop, New project, Add tracks (#534). Resolves once
@@ -541,7 +540,6 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     get: (trackId) => uploads[trackId] ?? IDLE,
     pendingNow: (trackId) => isPending(latest.current[trackId] ?? IDLE),
     send,
-    reset: (trackId) => patch(trackId, IDLE),
     addTracks,
     addFiles,
     note: (projectId) => notes[projectId] ?? NO_NOTE,
@@ -610,8 +608,6 @@ export function useTrackUpload(trackId: string) {
     ...uploads.get(trackId),
     send: (projectId: string, file: File, next: number, title: string, deliversFor?: string) =>
       uploads.send(projectId, trackId, file, next, title, deliversFor),
-    reset: () => uploads.reset(trackId),
-    busyNow: () => uploads.pendingNow(trackId),
     cancel: () => uploads.cancel(trackId),
     stop: () => uploads.stop(trackId),
   };

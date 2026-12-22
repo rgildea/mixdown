@@ -173,6 +173,9 @@ function subscribeMatch(onChange: () => void) {
   };
 }
 
+/** The player as a drop target (#769): its `data-file-drop` value, and the edge it shows while files are over it. */
+export type VersionDrop = { target: string; edge: React.ReactNode };
+
 type Props = {
   trackId: string;
   /** All the track's versions, each with its peaks, so switching needs no round trip but the audio URL (#87). */
@@ -205,6 +208,8 @@ type Props = {
   verdict?: React.ReactNode;
   /** Studio only (#246): a single's Upload and ⋯ menu, at the end of the player's top row. */
   actions?: React.ReactNode;
+  /** Studio only (#769): files dropped on the player, not on the comments beside it. */
+  versionDrop?: VersionDrop;
   /** Studio only (#91): version numbers without a usable measurement, which keep loudness matching off. */
   unmeasured?: { unmeasured: number[]; silent: number[] };
   /** What loudness matching does here (#310), from matchGains on the server: the readout's panel. Null when it doesn't apply. */
@@ -259,6 +264,7 @@ export function VersionReview({
   between,
   verdict,
   actions,
+  versionDrop,
   unmeasured,
   match,
   startMs,
@@ -647,7 +653,8 @@ export function VersionReview({
     // card on the right, sticky and scrolling on its own. Below xl one column in source order: player, sheet, comments.
     <div className="flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,1fr)_24rem] xl:items-start" data-testid="panes">
       <div className="flex min-w-0 flex-col gap-6">
-        <Card aria-label="Mix" data-version-id={version.id} data-ab-scope>
+        <Card aria-label="Mix" data-version-id={version.id} data-ab-scope data-file-drop={versionDrop?.target} className={cx(versionDrop && "relative")}>
+          {versionDrop?.edge}
           <MediaSession
             audio={audio}
             playing={isPlaying}
