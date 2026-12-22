@@ -315,3 +315,13 @@ textarea[data-composer]:focus-visible {
   transform: var(--sort-transform, none);
   transition: var(--sort-transition, none);
 }
+
+/* The line at the top while a page loads (#813) stays hidden for its first 200 ms, so a fast page never flashes it. */
+.page-line {
+  animation: page-line-wait 0s 200ms backwards;
+}
+@keyframes page-line-wait {
+  from {
+    visibility: hidden;
+  }
+}

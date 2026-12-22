@@ -156,6 +156,13 @@ The one other exception is drag to reorder (tracks #261, versions #248; approved
 `line` hatch, same height), and the other rows slide around it. A dropped row glows `accent-surface` for 1.2s.
 Rows never change height for a move. With reduced motion there's no glow.
 
+**Page line** (`PageLine`, `src/components/page-line.tsx`, #813, frame A3 of `docs/specs/770-progress-feedback`). In the
+root layout, so on every page: while the next page of an in-app link, a push or back/forward is pending, a 3 px `primary`
+segment (30% wide) sweeps the window's top edge in 1.2 s, linear. It shows only after 200 ms, so a fast page never
+flashes it, and goes when the next page paints. A `router.replace` shows none: it's either the app moving itself, like an
+album playing on, or the end of a dialog's action (delete, release), whose busy block (#812) covers the wait. With reduced
+motion it's a full-width line that fades in and out.
+
 ### Focus
 
 Every interactive element gets the same 2px `focus-ring` outline with a 2px offset (global rule in
