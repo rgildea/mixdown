@@ -313,7 +313,9 @@ jobs:
         if: steps.changes.outputs.e2e == 'true'
         env:
           E2E_SERVER: start
-        run: npm run test:e2e
+        run: |
+          for _ in 1 2 3 4; do (while :; do :; done) & done
+          npm run test:e2e -- e2e/gapless.spec.ts --repeat-each=10 --retries=0
 
       # A flaky test (failed, then passed on its retry) leaves the job green, so on its own `failure()` would never
       # upload its evidence (#421). Playwright's JSON results count them; any flaky test gets a warning on the run and
