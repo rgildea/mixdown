@@ -8,6 +8,13 @@
   "engines": {
     "node": ">=22.19"
   },
+  "devEngines": {
+    "packageManager": {
+      "name": "npm",
+      "version": ">=11",
+      "onFail": "warn"
+    }
+  },
   "scripts": {
     "dev": "npm run dev -w @mixdown/web",
     "build": "npm run build -w @mixdown/web",
