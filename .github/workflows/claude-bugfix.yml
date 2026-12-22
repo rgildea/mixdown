@@ -199,7 +199,7 @@ jobs:
             --permission-mode default
             --max-turns 120
             --max-budget-usd 10
-            --allowedTools "Read,Grep,Glob,Edit,Write,Bash(npm run check),Bash(npm run lint),Bash(npm run typecheck),Bash(npm run test:unit:*),Bash(npm run build),Bash(git diff:*),Bash(git status:*),Bash(git log:*),Bash(git show:*),Bash(npx -y modern-web-guidance@1.0.5:*)"
+            --allowedTools "Read,Grep,Glob,Edit,Write,Bash(npm run check),Bash(npm run lint),Bash(npm run typecheck),Bash(npm run test:unit:*),Bash(npm run build),Bash(git diff:*),Bash(git status:*),Bash(git log:*),Bash(git show:*),Bash(npx -y modern-web-guidance@1.0.5 *)"
             --disallowedTools "WebFetch,WebSearch,Agent,NotebookEdit,Bash(git push:*),Bash(git commit:*),Bash(git add:*),Bash(gh:*),Bash(curl:*)"
             --json-schema '{"type":"object","required":["outcome","summary","root_cause","test_added","verification","not_verified","escalation_reason","slug"],"properties":{"outcome":{"type":"string","enum":["fixed","blocked"]},"summary":{"type":"string"},"root_cause":{"type":"string"},"test_added":{"type":"string"},"verification":{"type":"string"},"not_verified":{"type":"array","items":{"type":"string"}},"escalation_reason":{"type":"string"},"slug":{"type":"string"}}}'
           # show_full_output / display_report stay off: this repo's Actions logs are public.
