@@ -89,6 +89,12 @@ for (const shell of ["bash", "zsh"]) {
       }
     });
 
+    test("r2 refuses HEAD, which would hang, and names r2head", () => {
+      const { status, stderr, log } = run(shell, "r2 prod HEAD bucket/key");
+      expect({ status, log }).toEqual({ status: 2, log: "" });
+      expect(stderr).toContain("use r2head");
+    });
+
     test("r2head shows the status and the stored SHA-256 only", () => {
       expect(run(shell, "r2head prod bucket/key").stdout).toBe("HTTP/1.1 200 OK\nx-amz-checksum-sha256: abc=\n");
     });

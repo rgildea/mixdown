@@ -14,6 +14,8 @@ MIXDOWN_ROOT=${MIXDOWN_ROOT%/scripts/ops.sh}
 # Needs op and .env.ops. Tokens: prod, preview, backup-source, backup-target.
 r2() {
   if [[ $# -lt 3 ]]; then echo "usage: r2 <token> <method> <bucket/key> [curl options]" >&2; return 2; fi
+  # curl -X HEAD waits for a body that never comes.
+  if [[ $2 == HEAD ]]; then echo "r2 can't send HEAD: use r2head <token> <bucket/key>" >&2; return 2; fi
   local token=$1 method=$2 object=$3
   shift 3
   _r2_curl "$token" "$object" -o /dev/null -w "%{http_code} $method $object\n" -X "$method" "$@"
