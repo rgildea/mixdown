@@ -36,7 +36,7 @@ Loaded when you work in `apps/web/` (through `CLAUDE.md` beside this file). E2E 
 - Every edge case of a pure function in `src/lib` (the `*-rules.ts` modules, `safe-next.ts`, …) gets a unit test in
   `unit/`.
 - A new script (and its helpers) goes in `scripts/` as `.mts`, so `typecheck` covers it and Node runs it as is
-  (`node scripts/x.mts`, Node 22.18+). Import types with `import type` and local files with their real extension
+  (`node scripts/x.mts`, Node 22.19+). Import types with `import type` and local files with their real extension
   (`./helper.mts`). A script can't import `src/` code (it uses `@/` and no extensions); if one needs that logic, ask
   Ryan rather than copy it.
 
