@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { requestMagicLink } from "./mailpit";
+import { PROJECT_URL } from "./projects";
 import { adminInviteAndCreate, adminSql, decodeSession, localAdmin, userRpc } from "./tamper";
 import { TERMS_VERSION } from "../src/lib/terms";
 
@@ -22,7 +23,7 @@ const accepted = (email: string) =>
 
 test.describe.configure({ mode: "parallel" });
 
-test("a new engineer can't reach their projects until they agree; agreeing saves their names and lets them through", async ({ page }) => {
+test("a new engineer can't reach their projects until they agree; agreeing saves their names and opens New project", async ({ page }) => {
   const email = await newEngineer(page, "welcome");
   await page.goto(await requestMagicLink(page, email));
   await expect(page).toHaveURL("/welcome");
@@ -40,24 +41,47 @@ test("a new engineer can't reach their projects until they agree; agreeing saves
   await page.getByLabel("Your name").fill("  J.N.  ");
   await page.getByLabel("Studio name").fill("Northside Studio");
   await agree(page).click();
+  // Their first step is starting a project (#833): the dialog is open, ready to use, and `?new` is gone from the URL.
+  const dialog = page.getByRole("dialog", { name: "New project" });
+  await expect(dialog).toBeVisible();
   await expect(page).toHaveURL("/projects");
-  await expect(page.getByText(/No projects yet/)).toBeVisible();
+  await expect(dialog.getByTestId("add-files-input")).toBeFocused(); // the dialog's first field, as from the button
   expect(accepted(email)).toBe(TERMS_VERSION);
+
+  // Closed, it's the Projects page as ever, and a reload doesn't open it again.
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText(/No projects yet/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/No projects yet/)).toBeVisible();
+  await expect(dialog).toBeHidden();
 
   await page.goto("/profile");
   await expect(page.getByLabel("Display name")).toHaveValue("J.N.");
   await expect(page.getByLabel("Studio name")).toHaveValue("Northside Studio");
-  // Done: the step isn't shown again.
+  // Done: the step isn't shown again, and later visits don't open the dialog.
   await page.goto("/welcome");
   await expect(page).toHaveURL("/projects");
+  await expect(page.getByText(/No projects yet/)).toBeVisible();
+  await expect(dialog).toBeHidden();
 });
 
 test("both names are optional", async ({ page }) => {
   const email = await newEngineer(page, "welcome-empty");
   await page.goto(await requestMagicLink(page, email));
   await agree(page).click();
+  await expect(page.getByRole("dialog", { name: "New project" })).toBeVisible();
   await expect(page).toHaveURL("/projects");
   expect(accepted(email)).toBe(TERMS_VERSION);
+
+  // From there to a first project; Back from it shows Projects, not the dialog again.
+  await page.getByRole("dialog").getByLabel("Title", { exact: true }).fill("First Light");
+  await page.getByRole("dialog").getByRole("button", { name: "Create project" }).click();
+  await expect(page).toHaveURL(PROJECT_URL);
+  await page.goBack();
+  await expect(page).toHaveURL("/projects");
+  await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
+  await expect(page.getByRole("dialog")).toBeHidden();
 });
 
 test("after a Terms bump an engineer is asked again, for the Terms only", async ({ page }) => {
@@ -73,6 +97,8 @@ test("after a Terms bump an engineer is asked again, for the Terms only", async 
   await expect(page.getByText("Not now?")).toBeVisible();
   await agree(page).click();
   await expect(page).toHaveURL("/projects");
+  await expect(page.getByText(/No projects yet/)).toBeVisible();
+  await expect(page.getByRole("dialog")).toBeHidden(); // not a first sign-in: New project stays closed (#833)
   expect(accepted(email)).toBe(`beta-0,${TERMS_VERSION}`);
 });
 

@@ -259,6 +259,7 @@ session sits in cookies, and `proxy.ts` refreshes it on each request. Invite-onl
 (`guard_auth_users`), not by a Supabase setting, because anyone can call Supabase's sign-up API directly (ADR 0004).
 Before their first studio page, an engineer accepts the beta Terms at `/welcome` (`app/welcome/`), and again whenever
 the Terms version changes: `getCurrentWorkspace()` (`lib/workspace.ts`) sends them there until they have (ADR 0032, #734).
+A first sign-in then lands on Projects with the New project dialog open (`/projects?new`, #833).
 
 **Row-level security, RLS** (`supabase/migrations/`, ADR 0004). Postgres checks every query against *policies* that
 say which rows the signed-in user may see or change. "A member of this studio" or "a client with a live grant to this
