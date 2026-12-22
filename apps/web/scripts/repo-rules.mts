@@ -327,7 +327,8 @@ const SAFE_EMAIL = /@(example\.(test|com|org|net)|[\w.-]+\.example|localhost|use
 /** Added lines must not hold a personal email address (the repo is public: use initials). */
 export function personalEmails(path: string, addedLines: { line: number; text: string }[]): string[] {
   return addedLines.flatMap(({ line, text }) =>
-    [...text.matchAll(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g)]
+    // The top-level domain is letters, so a package pinned to a version (#863) isn't an address.
+    [...text.matchAll(/[\w.+-]+@[\w-]+(\.[\w-]+)*\.[a-z]{2,}\b/gi)]
       .filter((m) => !SAFE_EMAIL.test(m[0]))
       .map((m) => `${path}:${line}: email address ${m[0]} (public repo: use initials, no emails)`),
   );
