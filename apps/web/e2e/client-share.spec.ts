@@ -246,9 +246,14 @@ test("a failed session check (offline, 5xx) keeps the client's session instead o
   await expect(client).toHaveURL(/\/review\//);
   const session = await sessionUserId(ctx);
 
-  // Supabase's "who am I" check fails once: first the network, then a server error.
-  for (const fail of ["abort", "500"] as const) {
-    await client.route("**/auth/v1/user", (r) => (fail === "abort" ? r.abort() : r.fulfill({ status: 500, body: "{}" })), { times: 1 });
+  // Supabase's "who am I" check fails: first the network, then a server error. One route for the whole test: adding a
+  // `times: 1` route again as the last one expires sometimes left the page without any, and the check succeeded (#873).
+  let fail: "abort" | "500" | null = null;
+  await client.route("**/auth/v1/user", (r) =>
+    fail === "abort" ? r.abort() : fail === "500" ? r.fulfill({ status: 500, body: "{}" }) : r.continue(),
+  );
+  for (const how of ["abort", "500"] as const) {
+    fail = how;
     await client.goto(sharePath);
     await client.getByRole("button", { name: "Listen" }).click();
     await expect(client.getByText("Couldn't reach the server. Try again.")).toBeVisible();
@@ -256,6 +261,7 @@ test("a failed session check (offline, 5xx) keeps the client's session instead o
   }
 
   // The next click works with the SAME session: still no new anonymous user.
+  fail = null;
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client).toHaveURL(/\/review\//);
   expect(await sessionUserId(ctx)).toBe(session);
