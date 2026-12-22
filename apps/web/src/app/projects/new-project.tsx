@@ -6,10 +6,12 @@ import { Button, ErrorText, Field, Input } from "@/components/ui";
 import { callAction, useUnloadWarning } from "@/components/version-upload";
 import { DropFeedback, filesLabel, useFileDrop } from "@/components/file-drop";
 import { StudioOnly } from "@/components/studio-only";
-import { AddFilesField, DialogActions, FilesDialog } from "@/components/add-files";
+import { BusyActions, type BusyStep } from "@/components/busy-block";
+import { AddFilesField, DialogActions, FilesDialog, makingStep } from "@/components/add-files";
 import { createProject } from "./actions";
 import { useUploadQueue, type NewTrack } from "./track-uploads";
 import { moveItem, trackHref } from "@/lib/project-rules";
+import { plural } from "@/lib/track-delete-rules";
 import { badTitleMessage } from "@/lib/track-file-rules";
 import { LEAVE_SAVING_MESSAGE } from "@/lib/drop-rules";
 import { addInOrder, listOrderText, projectFields, type ListOrder } from "@/lib/tag-rules";
@@ -62,7 +64,8 @@ export function NewProjectButton() {
  * project's title, filled from the file name. Creating makes the project, then hands the files to the upload queue
  * (#351, ADR 0022), which makes the tracks in order and uploads them as a drop on the project does; the project opens on
  * its first track, with each file's progress and Try again in its row, and the uploads carry on wherever the engineer
- * goes in /projects. With no file it opens the empty project.
+ * goes in /projects. With no file it opens the empty project. From Create until that page paints, the busy block names
+ * the step in the action row's place (#812).
  *
  * Tags (#253, mockup A): each file's tags are read as it's added. A title tag replaces the file-name title, typed text
  * replaces both, and clearing a title brings the tag (else the file name) back (`displayedTitle`). Each row says where
@@ -91,7 +94,9 @@ function NewProjectForm({ initial, onBusy, onClose }: { initial: File[]; onBusy:
   const [title, setTitle] = useState<Typed>(null);
   const [artist, setArtist] = useState<Typed>(null);
 
-  const [saving, setSaving] = useState(false);
+  // The step the busy block names, or null: "Opening…" is never cleared, it goes with this page (#812).
+  const [step, setStep] = useState<(BusyStep & { opening?: boolean }) | null>(null);
+  const saving = step !== null;
   const [error, setError] = useState<Failure | null>(null);
   const [created, setCreated] = useState<Created | null>(null);
 
@@ -99,7 +104,7 @@ function NewProjectForm({ initial, onBusy, onClose }: { initial: File[]; onBusy:
   const filled = projectFields(rows, null, null); // what clearing a field goes back to
   const locked = saving || created !== null;
   // Leaving while the tracks are being made would leave a part-made project that Try again can't finish.
-  useUnloadWarning(saving, { message: LEAVE_SAVING_MESSAGE });
+  useUnloadWarning(saving && !step.opening, { message: LEAVE_SAVING_MESSAGE });
   useEffect(() => onBusy(saving), [saving, onBusy]);
 
   function arrange(o: ListOrder) {
@@ -126,6 +131,12 @@ function NewProjectForm({ initial, onBusy, onClose }: { initial: File[]; onBusy:
   }, []);
   const drag = useFileDrop({ enabled: !locked, modal: true, onDrop: (files) => void add(files) });
 
+  function openProject(href: string, made: number) {
+    const title = fields.title.value.trim();
+    setStep({ label: `Opening ${title}…`, detail: made > 0 ? `${plural(made, "track")} made · uploads starting` : undefined, opening: true });
+    router.push(href);
+  }
+
   async function onSubmit(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     if (checking || saving) return;
@@ -140,29 +151,35 @@ function NewProjectForm({ initial, onBusy, onClose }: { initial: File[]; onBusy:
       // the project's title (#199), which the server checks.
       const bad = list.length > 1 ? badTitleMessage(titles) : null;
       if (bad) return setError({ message: bad, retryable: false });
-      setSaving(true);
+      setStep({ label: `Creating ${projectTitle.trim()}…` });
       const p = await callAction(() =>
         createProject({ title: projectTitle, artist: fields.artist.value, clientName: String(form.get("client_name") ?? "") }),
       );
       if (!p.ok) {
-        setSaving(false);
+        setStep(null);
         return setError({ message: p.error, retryable: p.retryable });
       }
       const tracks = list.map((r, i) => ({ title: list.length === 1 ? projectTitle.trim() : titles[i], file: r.file }));
       c = { projectId: p.projectId, tracks, made: [] };
       setCreated(c);
-    } else setSaving(true);
-    if (c.tracks.length === 0) return router.push(`/projects/${c.projectId}`);
+    }
+    if (c.tracks.length === 0) return openProject(`/projects/${c.projectId}`, 0);
 
     // The queue makes the tracks still missing, in order (their positions come from the database), and uploads them.
     // Kept: cancelling one of their uploads leaves the track, as it always did for New project (#351).
-    const r = await uploads.addTracks(c.projectId, c.tracks.slice(c.made.length), { keep: true });
+    const { tracks, made } = c;
+    const r = await uploads.addTracks(c.projectId, tracks.slice(made.length), {
+      keep: true,
+      onMaking: (i) => setStep(makingStep(made.length + i + 1, tracks.length)),
+    });
     c = { ...c, made: [...c.made, ...r.trackIds] };
     setCreated(c);
-    setSaving(false);
-    if (r.error) return setError({ message: r.error, retryable: r.retryable });
+    if (r.error) {
+      setStep(null);
+      return setError({ message: r.error, retryable: r.retryable });
+    }
     uploads.clearNote(c.projectId); // a failed try's note, now made good
-    router.push(trackHref(c.projectId, c.made[0]));
+    openProject(trackHref(c.projectId, c.made[0]), c.made.length);
   }
 
   const n = rows.length;
@@ -191,7 +208,7 @@ function NewProjectForm({ initial, onBusy, onClose }: { initial: File[]; onBusy:
         singleHint="One file makes a single. Add more files to make an album, one track each."
       />
 
-      <fieldset disabled={locked} className="flex flex-col gap-4">
+      <fieldset disabled={locked} className="flex flex-col gap-4 disabled:opacity-50">
         <Field label="Title" htmlFor="title" hint={fields.title.hint}>
           <Input
             id="title"
@@ -214,7 +231,7 @@ function NewProjectForm({ initial, onBusy, onClose }: { initial: File[]; onBusy:
         </Field>
       </fieldset>
 
-      {error && (
+      {error && !saving && (
         <div className="flex flex-col gap-2">
           <ErrorText>{error.message}</ErrorText>
           {created && (
@@ -224,7 +241,7 @@ function NewProjectForm({ initial, onBusy, onClose }: { initial: File[]; onBusy:
                   Try again
                 </Button>
               )}
-              <Button variant="link" onClick={() => router.push(`/projects/${created.projectId}`)}>
+              <Button variant="link" onClick={() => openProject(`/projects/${created.projectId}`, 0)}>
                 Go to the project
               </Button>
             </div>
@@ -232,17 +249,16 @@ function NewProjectForm({ initial, onBusy, onClose }: { initial: File[]; onBusy:
         </div>
       )}
 
-      {created && saving && <p className="text-sm text-muted">Creating the tracks…</p>}
-      {!created && (
-        <DialogActions>
-          <Button onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
-          <Button type="submit" variant="primary" disabled={saving || checking}>
-            {saving ? "Creating…" : n > 1 ? `Create project and upload ${n} tracks` : "Create project"}
-          </Button>
-        </DialogActions>
-      )}
+      <BusyActions step={step}>
+        {!created && (
+          <DialogActions>
+            <Button onClick={onClose}>Cancel</Button>
+            <Button type="submit" variant="primary" disabled={checking}>
+              {n > 1 ? `Create project and upload ${n} tracks` : "Create project"}
+            </Button>
+          </DialogActions>
+        )}
+      </BusyActions>
     </form>
   );
 }

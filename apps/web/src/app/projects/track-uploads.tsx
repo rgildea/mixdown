@@ -56,6 +56,9 @@ export type NewTrack = { title: string; file: File };
 /** What `addTracks` made: the new tracks' ids, in order, and why it stopped early (and whether trying again can help). */
 export type MadeTracks = { trackIds: string[]; error: string | null; retryable: boolean };
 
+/** `keep`: see `addTracks`. `onMaking` hears each track as it starts being made: 0 for the first (#812). */
+type AddTracksOptions = { keep?: boolean; onMaking?: (index: number) => void };
+
 type Uploads = {
   get: (trackId: string) => TrackUpload;
   /** Whether an upload to the track is going or waiting right now, read from the latest state, not a render's (#585). */
@@ -74,7 +77,7 @@ type Uploads = {
    * `keep` (New project): the tracks stay if their uploads are cancelled, as before #351 (Cancel only stops the upload,
    * as for a new version); otherwise they're new tracks that Cancel and Cancel all remove (#344).
    */
-  addTracks: (projectId: string, tracks: NewTrack[], opts?: { keep?: boolean }) => Promise<MadeTracks>;
+  addTracks: (projectId: string, tracks: NewTrack[], opts?: AddTracksOptions) => Promise<MadeTracks>;
   /**
    * Checks dropped files, titles each from its title tag or else its file name, and adds them as new tracks in file-name
    * order (#329). What it left out, and any error, go in the project's note.
@@ -378,12 +381,12 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     });
 
   /** Makes the tracks (counted in the project's note while they're made) and queues their uploads. */
-  async function addTracks(projectId: string, tracks: NewTrack[], { keep = false } = {}) {
+  async function addTracks(projectId: string, tracks: NewTrack[], { keep = false, onMaking }: AddTracksOptions = {}) {
     const gen = genOf(projectId);
     const k = tracks.length;
     // Counted per drop: drops overlap, and the note says "Adding…" until the last one's tracks are made.
     patchNote(projectId, (n) => ({ adding: n.adding + k }));
-    const run = (making.current.get(projectId) ?? Promise.resolve()).then(() => makeTracks(projectId, tracks, gen, keep));
+    const run = (making.current.get(projectId) ?? Promise.resolve()).then(() => makeTracks(projectId, tracks, gen, keep, onMaking));
     making.current.set(projectId, run);
     const r = await run;
     patchNote(projectId, (n) => ({
@@ -403,13 +406,14 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     if (tracks.length > 0) await addTracks(projectId, tracks);
   }
 
-  async function makeTracks(projectId: string, tracks: NewTrack[], gen: number, keep: boolean): Promise<MadeTracks> {
+  async function makeTracks(projectId: string, tracks: NewTrack[], gen: number, keep: boolean, onMaking?: (index: number) => void): Promise<MadeTracks> {
     const trackIds: string[] = [];
     let error: string | null = null;
     let retryable = false;
-    for (const t of tracks) {
+    for (const [i, t] of tracks.entries()) {
       if (!mounted.current) break; // left /projects: make no more tracks that nothing would upload
       if (genOf(projectId) !== gen) break; // Cancel all (#344)
+      onMaking?.(i);
       const r = await callAction(() => createTrack({ projectId, title: t.title }));
       if (!r.ok) {
         ({ error, retryable } = r);

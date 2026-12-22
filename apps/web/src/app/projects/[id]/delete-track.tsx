@@ -1,10 +1,11 @@
 "use client";
 
-import { forwardRef, useId, useImperativeHandle, useRef, useState, useTransition } from "react";
+import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button, ErrorText, Input } from "@/components/ui";
 import { DELETED_KEY, plural, titleConfirmed } from "@/lib/track-delete-rules";
 import { deleteTrack } from "@/app/project-actions";
+import { BusyActions } from "@/components/busy-block";
 import { useRefocusOnError } from "@/components/use-refocus-on-error";
 
 export type DeleteTrackHandle = { open: () => void };
@@ -33,6 +34,14 @@ export const DeleteTrackDialog = forwardRef<
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const ids = { title: useId(), field: useId(), error: useId() };
+  // The dialog closes once the page without the track has painted (#812): `pending` lasts until then. Usually it goes with
+  // its track's row; a header's dialog can stay for the next track.
+  const deleted = useRef(false);
+  useEffect(() => {
+    if (pending || !deleted.current) return;
+    deleted.current = false;
+    dialogRef.current?.close();
+  }, [pending]);
   const fieldRef = useRefocusOnError(error, pending);
   const confirmed = titleConfirmed(typed, title);
 
@@ -59,7 +68,7 @@ export const DeleteTrackDialog = forwardRef<
         sessionStorage.setItem(DELETED_KEY, JSON.stringify({ title: r.title }));
       } catch {}
       // Drop the deleted track's ?track=: the page's alert remounts on the new track count and shows it.
-      dialogRef.current?.close();
+      deleted.current = true;
       router.replace(`/projects/${projectId}`);
     });
   }
@@ -116,14 +125,16 @@ export const DeleteTrackDialog = forwardRef<
             <ErrorText>{error}</ErrorText>
           </div>
         )}
-        <div className="flex justify-end gap-3 max-sm:flex-col-reverse">
-          <Button onClick={close} disabled={pending} className="max-sm:w-full">
-            Cancel
-          </Button>
-          <Button type="submit" variant="danger" disabled={!confirmed || pending} className="max-sm:w-full">
-            {pending ? "Deleting…" : "Delete track"}
-          </Button>
-        </div>
+        <BusyActions step={pending ? { label: `Deleting ${title}…` } : null}>
+          <div className="flex justify-end gap-3 max-sm:flex-col-reverse">
+            <Button onClick={close} className="max-sm:w-full">
+              Cancel
+            </Button>
+            <Button type="submit" variant="danger" disabled={!confirmed} className="max-sm:w-full">
+              Delete track
+            </Button>
+          </div>
+        </BusyActions>
       </form>
     </dialog>
   );

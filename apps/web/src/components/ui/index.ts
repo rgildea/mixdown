@@ -1,4 +1,5 @@
 export { Alert } from "./alert";
+export { BusyBar, type BusyCount } from "./busy-bar";
 export { Button, ButtonLink, buttonClasses, type ButtonSize, type ButtonVariant } from "./button";
 export { Card } from "./card";
 export { cx } from "./cx";

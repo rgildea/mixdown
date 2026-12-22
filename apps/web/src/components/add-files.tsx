@@ -3,6 +3,7 @@ import "client-only";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Button, cx } from "@/components/ui";
 import { ACCEPT_ATTR, formatBytes, FORMATS_TEXT, MAX_UPLOAD_BYTES } from "@/lib/upload-rules";
+import type { BusyStep } from "@/components/busy-block";
 import { TagListBox } from "@/components/tag-list";
 import { LeftOutNote, TrackFileList, type FileListRow, type LeftOut } from "@/components/track-file-list";
 
@@ -71,6 +72,11 @@ export function DialogActions({ children }: { children: ReactNode }) {
   return <div className="flex justify-end gap-3 max-sm:flex-col-reverse max-sm:*:w-full">{children}</div>;
 }
 
+/** The busy block's step while track `n` of `of` is made (#812). One track has no count: its bar would stand still. */
+export function makingStep(n: number, of: number): BusyStep {
+  return of === 1 ? { label: "Making the track…" } : { label: "Making the tracks", count: { n, of } };
+}
+
 /**
  * The one "add files" part of New project and Add tracks (#534, review finding S2): with no file, a drop zone with
  * Choose files; with files, the track list (#328, #253), which takes more. `single` (New project's one file, a single)
@@ -137,7 +143,7 @@ export function AddFilesField({
             disabled={busy}
             aria-describedby={hintId}
             className={cx(
-              "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card p-4",
+              "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card p-4 disabled:opacity-50",
               dragging ? "border-2 border-dashed border-primary bg-accent-surface" : "border border-dashed border-line-strong",
             )}
           >
@@ -177,7 +183,7 @@ export function AddFilesField({
 /** New project's one file (#199, #328): its name and size, Add files for more, × to remove it, its pick note and tags. */
 function SingleFile({ row, busy, hint, onPick, onRemove }: { row: FileListRow; busy: boolean; hint: string; onPick: () => void; onRemove: () => void }) {
   return (
-    <fieldset disabled={busy} className="flex flex-col gap-2">
+    <fieldset disabled={busy} className="flex flex-col gap-2 disabled:opacity-50">
       <legend className="sr-only">Mix file</legend>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card border border-dashed border-line-active bg-surface p-4">
         <Button onClick={onPick}>Add files</Button>
