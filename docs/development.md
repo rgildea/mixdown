@@ -518,20 +518,25 @@ Run from the repo root.
 | `REPO=owner/name scripts/bootstrap-github.sh` | Create or update labels; create missing milestones (re-runnable; creates no issues) |
 
 ## CI
-`.github/workflows/ci.yml` runs on every pull request that isn't a draft and every push to `main`, in one job: `npm ci`,
+`.github/workflows/ci.yml` runs on every pull request that isn't a draft and every push to `main`: `npm ci`,
 `npm run check`, `npm run build`, `npm run db:test`, the database types check, `npm run test:parity` and
 `npm run test:e2e` (Chromium). The stack-free steps come first
 so they fail fast.
+- It's four jobs (#766). "What changed?" decides what runs. Then two run side by side, each with its own build and local
+  stack: "Checks, pgTAP and E2E part 1", and "E2E part 2", which also runs the `serial` project. Last, "Checks, build,
+  pgTAP and E2E" passes only if they did: it's the check `main`'s ruleset requires, and the one "a green run" means below.
+- `E2E_PART=1` or `2` picks the half. `apps/web/e2e/parts.ts` deals the spec files out by number of tests, so a new file
+  needs no setup. A failure in one part doesn't stop the other.
 - `npm run db:start` (the same local stack, in Docker on the runner, ~65 s) starts in the background right after
   `npm ci` and runs alongside check and build (#442). "Wait for local stack" joins it before pgTAP: it prints the
   stack's whole output and fails the job if `db:start` failed, or hasn't finished 5 minutes after check and build
   did.
-- In CI, E2E stops after 5 tests have failed (Playwright's `maxFailures`; a test counts once its retry has failed too,
+- In CI, each E2E part stops after 5 tests have failed (Playwright's `maxFailures`; a test counts once its retry has failed too,
   so flaky tests don't), so a broken run ends early. Locally every test runs.
-- Right after the "What changed?" step, the job reserves ports 55320–55349 (`net.ipv4.ip_local_reserved_ports`) so the runner's outgoing
+- Right after the "What changed?" step, each test job reserves ports 55320–55349 (`net.ipv4.ip_local_reserved_ports`) so the runner's outgoing
   connections can't take a port the stack needs (#233).
 - It runs only what the change needs (#341, for faster feedback; minutes were billed while the repo was private). These
-  are skips inside the job, never a `paths` filter, so the required check always reports:
+  are skips inside the workflow, never a `paths` filter, so the required check always reports:
   - Docs-only (every changed file is Markdown or under `docs/`): skips everything after checkout, green in seconds.
   - No app code (only unit specs `apps/web/unit/*.spec.ts`, `supabase/tests/`, `.github/` other than `ci.yml`, docs):
     runs check and build;
@@ -560,30 +565,30 @@ so they fail fast.
 - It uses `apps/web/.env.example` as the app's env and needs no secrets. It never reaches the hosted
   projects (ADR 0009).
 - npm packages and Playwright's Chromium are cached (keyed on `package-lock.json`). Supabase's Docker
-  images are pulled each run: caching them was measured slower than pulling (PR #126). A full run took ~4 minutes on
-  the public repo's 4-core runners (~9 on the 2-core runners while it was private, 2026-11-25 to 2026-12-01).
+  images are pulled each run: caching them was measured slower than pulling (PR #126). A full run takes 6.4 to 8.0
+  minutes, depending on the runner GitHub gives it (`docs/spikes/2026-12-22-split-e2e.md`).
 - When a step fails, or an E2E test is flaky (fails, then passes on its retry, which leaves the run green), the
-  Playwright HTML report and test results are uploaded as the `playwright-report-<attempt>` artifact on the run
+  Playwright HTML report and test results are uploaded as the `playwright-report-<attempt>-part-<1|2>` artifact on the run
   (Actions → the run → Artifacts; a flaky run also gets a "Flaky E2E" warning). Open it with
   `npx playwright show-report <folder>`. A failed attempt saves a screenshot of the page; the retry records a trace
   (#421).
 - Every run with E2E, green or not, also uploads Playwright's JSON results (per-test times) as the
-  `e2e-results-<attempt>` artifact, kept 14 days, and puts each project's wall time on the run as an "E2E timings"
+  `e2e-results-<attempt>-part-<1|2>` artifact, kept 14 days, and puts each project's wall time on the run as an "E2E timings"
   notice. `python3 docs/specs/441-ci-timings/scripts/results-timings.py
   <results.json>...` prints each project's wall time (`serial` included), the slowest files and tests, and the median
   over several runs: the before/after numbers a Leaner CI PR quotes (#499). The same step warns on the run when E2E goes
   over its time budget (#633): `serial` over 60 s (it runs after chromium, so it adds straight to the job) or the
-  whole E2E step over 6 minutes, naming the slowest files. A warning, not a failure: look at it before merging.
+  a part's E2E step over 5 minutes, naming the slowest files. A warning, not a failure: look at it before merging.
 - The full-size preview encodes (`apps/web/encode/`, ADR 0026 point 8: two encodes of a file just under 3 hours, at
-  once, both inside the 480 s limit) take minutes, so they're not in E2E. The workflow's second job, "Full-size preview
-  encodes", runs them beside the main one only when `ffmpeg.ts`, `audio-job-rules.ts`, `audio-worker.ts`, the
+  once, both inside the 480 s limit) take minutes, so they're not in E2E. A separate job, "Full-size preview
+  encodes", runs them beside the test jobs only when `ffmpeg.ts`, `audio-job-rules.ts`, `audio-worker.ts`, the
   `api/audio` route, the tests themselves, the ffmpeg-static version or `ci.yml` change, on every manual run, and on
   `main` whenever its previous commit wasn't checked green by this job (#633). It isn't a required check. A change
-  only to the encode tests runs no E2E in the main job.
+  only to the encode tests runs no E2E.
 - E2E runs against the production build from the step before (`next start`; `next dev` compiles each route on its
   first visit, which made E2E about twice as slow). Locally it's still `next dev`; `E2E_SERVER=start` after
   `npm run build` runs it the CI way (the workflow sets it on the E2E step; `CI` alone doesn't switch). The env file is copied before the build, since `NEXT_PUBLIC_*` is inlined then.
-- E2E runs with 3 workers, each signed in as its own users, then the `serial` Playwright project
+- Each E2E part runs with 3 workers, each signed in as its own users, then part 2 runs the `serial` Playwright project
   (`*.serial.spec.ts`) alone; how to write tests for that is in `apps/web/e2e/AGENTS.md`. Supabase Realtime isn't started
   (the app doesn't use it).
 

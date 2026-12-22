@@ -46,7 +46,8 @@ Stop and tell the lead, instead of starting, when any of these fail:
 - Keep the docs true in the same PR when the change alters what they describe.
 
 ## 5. Verify, then say what you did not verify
-- Run the project's full local checks and build. Run only the tests you changed locally if the suite is long; let CI run the rest.
+- Run the project's full local checks and build. If the end-to-end suite is long, leave the whole of it to CI.
+- Before the PR goes ready, run the existing end-to-end specs that cover the UI or flow you changed, not only the ones you edited. Search the specs for the labels, routes and components you touched. A spec that fails because the behaviour changed on purpose is updated in the same PR.
 - Try the obvious user path yourself before calling it done.
 - Screenshots show each state a value moves through (before, during, after), not one moment.
 - List every check CI can't do (a real phone, a real email client, a hosted dashboard) as the lead's to do, plainly.
@@ -71,5 +72,7 @@ Then hand over to the pr-watch skill.
   Vercel preview. A new list or card still checks what the page already shows.
 - **Docs to keep true:** a new area, `window` event or cross-area flow, or a renamed concept updates
   `docs/architecture.md`. Database docs: `supabase/AGENTS.md`.
-- **Verify:** the commands in the root `AGENTS.md`. Vercel previews are behind Deployment Protection (login
+- **Verify:** the commands in the root `AGENTS.md`. The specs a change touches: `grep -l "<label or route>" apps/web/e2e/*.spec.ts`, then
+  `npm run test:e2e -- e2e/<file>.spec.ts ...`; if they'd take more than a few minutes together, run the closest ones
+  and say which you left to CI. Vercel previews are behind Deployment Protection (login
   required); production isn't. Test anything "opened on another device" on production or while logged into Vercel.
