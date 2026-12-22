@@ -28,7 +28,7 @@ export function splitSpecs(files: SpecFile[]): Record<1 | 2, string[]> {
 export function leftToOtherPart(dir: string, part: string | undefined): string[] {
   if (part === undefined) return [];
   if (part !== "1" && part !== "2") throw new Error(`E2E_PART must be 1 or 2, not "${part}"`);
-  const files = fs.readdirSync(dir).filter((name) => name.endsWith(".spec.ts")).map((name) => ({
+  const files = fs.readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".spec.ts")).map((name) => ({
     name,
     tests: fs.readFileSync(path.join(dir, name), "utf8").match(/^\s*test\(/gm)?.length ?? 0,
   }));
