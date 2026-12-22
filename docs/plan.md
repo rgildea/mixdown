@@ -87,6 +87,8 @@ that comes up there becomes a `later` issue and waits for the next review.
    reading; leave them in place), add the sprint's row to the index in `notes/README.md`, and fold any new kind of
    AI mistake into its "What the AI got wrong" list with the check or rule it taught. Add a `**Distilled (Sprint <N>
    review):**` line to each of the sprint's story notes saying what it became (a test, a check, a rule, or nothing).
+6. **Re-pin the agent tools.** Check each pinned agent tool for a newer release and bump them all in one PR; where
+   each pin lives is in the sprint-review skill ("In Mixdown").
 
 The review doesn't set the next sprint's goal; the kickoff does.
 
