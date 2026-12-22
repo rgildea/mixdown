@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState, useTransition } from "react";
+import { forwardRef, useId, useImperativeHandle, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button, ErrorText, Input } from "@/components/ui";
 import { DELETED_KEY, plural, titleConfirmed } from "@/lib/track-delete-rules";
@@ -37,7 +37,7 @@ export const DeleteTrackDialog = forwardRef<
   // The dialog closes once the page without the track has painted (#812): `pending` lasts until then. Usually it goes with
   // its track's row; a header's dialog can stay for the next track.
   const deleted = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (pending || !deleted.current) return;
     deleted.current = false;
     dialogRef.current?.close();
