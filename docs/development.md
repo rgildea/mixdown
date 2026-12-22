@@ -564,8 +564,8 @@ so they fail fast.
 - It uses `apps/web/.env.example` as the app's env and needs no secrets. It never reaches the hosted
   projects (ADR 0009).
 - npm packages and Playwright's Chromium are cached (keyed on `package-lock.json`). Supabase's Docker
-  images are pulled each run: caching them was measured slower than pulling (PR #126). A full run took ~4 minutes on
-  the public repo's 4-core runners (~9 on the 2-core runners while it was private, 2026-11-25 to 2026-12-01).
+  images are pulled each run: caching them was measured slower than pulling (PR #126). A full run takes 6.4 to 8.0
+  minutes, depending on the runner GitHub gives it (`docs/spikes/2026-12-22-split-e2e.md`).
 - When a step fails, or an E2E test is flaky (fails, then passes on its retry, which leaves the run green), the
   Playwright HTML report and test results are uploaded as the `playwright-report-<attempt>-part-<1|2>` artifact on the run
   (Actions → the run → Artifacts; a flaky run also gets a "Flaky E2E" warning). Open it with
@@ -577,7 +577,7 @@ so they fail fast.
   <results.json>...` prints each project's wall time (`serial` included), the slowest files and tests, and the median
   over several runs: the before/after numbers a Leaner CI PR quotes (#499). The same step warns on the run when E2E goes
   over its time budget (#633): `serial` over 60 s (it runs after chromium, so it adds straight to the job) or the
-  whole E2E step over 6 minutes, naming the slowest files. A warning, not a failure: look at it before merging.
+  a part's E2E step over 5 minutes, naming the slowest files. A warning, not a failure: look at it before merging.
 - The full-size preview encodes (`apps/web/encode/`, ADR 0026 point 8: two encodes of a file just under 3 hours, at
   once, both inside the 480 s limit) take minutes, so they're not in E2E. A separate job, "Full-size preview
   encodes", runs them beside the test jobs only when `ffmpeg.ts`, `audio-job-rules.ts`, `audio-worker.ts`, the
