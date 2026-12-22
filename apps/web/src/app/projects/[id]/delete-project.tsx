@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button, ErrorText, Input } from "@/components/ui";
 import { DELETED_KEY, plural, titleConfirmed } from "@/lib/track-delete-rules";
 import { deleteProject } from "@/app/project-actions";
+import { BusyActions } from "@/components/busy-block";
 import { useRefocusOnError } from "@/components/use-refocus-on-error";
 
 export type DeleteProjectHandle = { open: () => void };
@@ -116,14 +117,16 @@ export const DeleteProjectDialog = forwardRef<
             <ErrorText>{error}</ErrorText>
           </div>
         )}
-        <div className="flex justify-end gap-3 max-sm:flex-col-reverse">
-          <Button onClick={() => !pending && dialogRef.current?.close()} disabled={pending} className="max-sm:w-full">
-            Cancel
-          </Button>
-          <Button type="submit" variant="danger" disabled={!confirmed || pending} className="max-sm:w-full">
-            {pending ? "Deleting…" : "Delete project"}
-          </Button>
-        </div>
+        <BusyActions step={pending ? { label: `Deleting ${title}${tracks > 0 ? ` and its ${tracks === 1 ? "track" : `${tracks} tracks`}` : ""}…` } : null}>
+          <div className="flex justify-end gap-3 max-sm:flex-col-reverse">
+            <Button onClick={() => dialogRef.current?.close()} className="max-sm:w-full">
+              Cancel
+            </Button>
+            <Button type="submit" variant="danger" disabled={!confirmed} className="max-sm:w-full">
+              Delete project
+            </Button>
+          </div>
+        </BusyActions>
       </form>
     </dialog>
   );

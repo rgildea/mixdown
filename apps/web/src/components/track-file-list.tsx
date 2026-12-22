@@ -172,7 +172,7 @@ export function TrackFileList({
   }
 
   return (
-    <fieldset disabled={busy} className="flex flex-col gap-1">
+    <fieldset disabled={busy} className="flex flex-col gap-1 disabled:opacity-50">
       <legend className="mb-1 text-sm font-medium">
         Tracks
         <span className="font-normal text-subtle">

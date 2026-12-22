@@ -143,9 +143,14 @@ Tailwind's other sizes (`text-lg`, `text-2xl`…): add a step here first if one 
 
 Fast and mechanical, like a fader: 120ms colour transitions on hover and press, 200ms for progress.
 No easing flourishes and no animated waveforms. Nothing moves while someone is listening except the
-playhead.
+playhead and progress of work you started.
 
-The one exception is drag to reorder (tracks #261, versions #248; approved lift-and-placeholder prototype,
+**Heavy and quick work** (#770, #812). Work is **heavy** when it makes more than one request, changes the page after the
+request, or waits for a server job. Heavy work shows feedback that moves, in the place it was started, until the next
+page has painted: the busy block (`BusyActions`, below). Static text alone reads as a stall. One save that stays on the
+page is **quick**: its button's text says it ("Saving…").
+
+The one other exception is drag to reorder (tracks #261, versions #248; approved lift-and-placeholder prototype,
 `src/components/sortable.tsx`, dnd-kit). Pressing the ⠿ handle lifts the row: a `surface-raised` card with a
 `line-active` ring and `shadow-popover`, at 102%. Its place stays as an empty slot (`surface-sunken` with a
 `line` hatch, same height), and the other rows slide around it. A dropped row glows `accent-surface` for 1.2s.
@@ -161,6 +166,7 @@ replacing it.
 
 | Component | Props | Notes |
 | --- | --- | --- |
+| `BusyBar` | `label` (its accessible name), `count` (`{ n, of }`) | A 4 px `role="progressbar"`: `primary` on a `line` track. With a `count` it's a real bar with a value; without one a 30% segment sweeps across in 1.2 s, linear. With reduced motion the sweep is a full-width bar that fades in and out. Usually inside the busy block (#812). |
 | `Button` | `variant`: `secondary` (default), `primary`, `danger`, `ghost`, `link`, `subtle-link`, `danger-link`. `size`: `sm` (default, 13px), `md` (15px), `lg` (44px tall, semibold), `xl` (52px, 17px semibold: the home page only). | `type="button"` unless set. Disabled = 50% opacity. |
 | `ButtonLink` | Same as `Button`, plus Next `Link` props | Navigation that looks like a button |
 | `buttonClasses()` | `{ variant, size, className }` | For an element that's neither of the above |
@@ -242,12 +248,22 @@ name (`rounded-control`, `surface-raised`, `text-xs font-medium` `subtle`, 1px `
 look). It comes from `comments.author_is_studio`, set by the database (ADR 0011), never from the name. An engineer's
 "Posting as" line links to their profile instead of offering "Change name".
 
+**Busy block** (`BusyActions`, `src/components/busy-block.tsx`, #812, frames A1, A2 and A4 of
+`docs/specs/770-progress-feedback`). Wraps an action row; while its `step` is set, a `BusyBar` and a `text-sm` `muted` line
+naming the step take the buttons' place, at the row's height, so nothing jumps. The line's end holds the count ("2 of 3")
+or a quiet detail in `text-xs` `subtle`. The line is a polite live region, read once per step; a count that moves isn't.
+It scrolls into view when it starts (a phone's sheet). Keep `step` set until the next page has painted; an error brings the
+buttons back with its message. Used by New project ("Creating {title}…", "Making the tracks" 2 of 3, "Opening {title}…"),
+Add tracks ("Making the tracks"; then the dialog closes on the first new track), Delete project, Delete track, Release
+files and a review link's Listen. The dialog's fields dim to 50% while it shows. Files dropped on a project page have no
+dialog: a `BusyBar` moves in the page's "Adding 3 tracks…" note, then in the uploads line, until every track is made.
+
 **Confirm dialog** (`src/app/projects/[id]/delete-track.tsx`, #25, mockup A). A native `<dialog>` opened with
 `showModal()` (focus trap and Esc for free): `surface-raised`, `line-strong` border, `rounded-card`, `shadow-popover`,
 over a `scrim` backdrop (new token: black 60% dark, warm 35% light). Title "Delete {title}?", one `muted` line, a
 bordered list of what goes (counts left, `subtle` notes right), then a "Type {title} to confirm" field (case-sensitive,
 spaces around ignored). Buttons right-aligned: `secondary` Cancel and a `danger` action, enabled only on a match;
-"Deleting…" with everything disabled while it runs. Under 640px it's a bottom sheet: full width, square bottom
+the busy block replaces them while it runs (#812). Under 640px it's a bottom sheet: full width, square bottom
 corners, buttons stacked full-width with the action on top. A song's "Delete this song" row is the page's last `Card`.
 
 **Comment actions** (`src/components/comment-item.tsx`, ADR 0013, #121/#122/#115, mockup A). Under each comment's body,
@@ -366,7 +382,7 @@ Where a control goes is decided by how often it's used, not by when it was added
   only); one file is a single (its own box, no list; the track takes the project's title); secondary Cancel and primary
   "Create project" or "Create project and upload N tracks". Add tracks (the project header's "Add track", or an empty
   project's Choose files): heading "Add tracks", the project's title and artist under it, the list numbered after the
-  last track; secondary Cancel and primary "Add N tracks", which closes it and opens the first new track.
+  last track; secondary Cancel and primary "Add N tracks", which shows the busy block, then opens the first new track and closes (#812).
 - **Player card** (the studio's project page and the client's review page): the mix `Card`: the version switcher with
   2+ versions, A/B (`B` flips it while focus is in the card, #701), Match loudness where it applies, the waveform
   player, the details line (file name cut in the middle, length, size, Stats), then the composer. There is no track

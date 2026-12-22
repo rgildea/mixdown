@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useId, useRef, useState, type Rea
 import { DropFeedback, useFileDrop, type FileDrag } from "@/components/file-drop";
 import { checkPickedFile, isBusy } from "@/components/version-upload";
 import { ACCEPT_ATTR, FORMATS_TEXT, MAX_UPLOAD_BYTES } from "@/lib/upload-rules";
-import { Alert, Button, cx } from "@/components/ui";
+import { Alert, BusyBar, Button, cx } from "@/components/ui";
 import { UploadIcon } from "@/components/upload-icon";
 import {
   cancelledNotice,
@@ -227,6 +227,7 @@ export function DropNotices({ className }: { className?: string }) {
           <Button size="sm" onClick={ctx.cancelAll} disabled={ctx.cancelling}>
             Cancel all
           </Button>
+          {ctx.adding > 0 && <BusyBar label="Making the tracks" />}
         </div>
       )}
       {ctx.notice &&
@@ -238,9 +239,12 @@ export function DropNotices({ className }: { className?: string }) {
           </p>
         ))}
       {ctx.adding > 0 && !line && (
-        <p role="status" className="text-sm text-muted">
-          Adding {ctx.adding === 1 ? "the track" : `${ctx.adding} tracks`}…
-        </p>
+        <div className="flex flex-col gap-2">
+          <BusyBar label="Making the tracks" />
+          <p role="status" className="text-sm text-muted">
+            Adding {ctx.adding === 1 ? "the track" : `${ctx.adding} tracks`}…
+          </p>
+        </div>
       )}
       <LeftOutNote leftOut={ctx.leftOut} />
       {ctx.error && <Alert tone="danger">{ctx.error}</Alert>}
