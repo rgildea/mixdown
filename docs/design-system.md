@@ -143,13 +143,19 @@ Tailwind's other sizes (`text-lg`, `text-2xl`…): add a step here first if one 
 
 Fast and mechanical, like a fader: 120ms colour transitions on hover and press, 200ms for progress.
 No easing flourishes and no animated waveforms. Nothing moves while someone is listening except the
-playhead.
+playhead and progress of work you started.
 
 The one exception is drag to reorder (tracks #261, versions #248; approved lift-and-placeholder prototype,
 `src/components/sortable.tsx`, dnd-kit). Pressing the ⠿ handle lifts the row: a `surface-raised` card with a
 `line-active` ring and `shadow-popover`, at 102%. Its place stays as an empty slot (`surface-sunken` with a
 `line` hatch, same height), and the other rows slide around it. A dropped row glows `accent-surface` for 1.2s.
 Rows never change height for a move. With reduced motion there's no glow.
+
+**Page line** (`PageLine`, `src/components/page-line.tsx`, #813, frame A3 of `docs/specs/770-progress-feedback`). In the
+root layout, so on every page: while the next page of an in-app link, a push or back/forward is pending, a 3 px `primary`
+segment (30% wide) sweeps the window's top edge in 1.2 s, linear. It shows only after 200 ms, so a fast page never
+flashes it, and goes when the next page paints. A `router.replace` shows none: that's the app moving itself, like an
+album playing on. With reduced motion it's a full-width line that fades in and out.
 
 ### Focus
 

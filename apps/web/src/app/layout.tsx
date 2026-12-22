@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import "./globals.css";
 import { fontVariables } from "./fonts";
+import { PageLine } from "@/components/page-line";
 import { parseTheme, THEME_COOKIE } from "@/lib/theme-rules";
 import { SITE_DESCRIPTION } from "@/lib/site";
 
@@ -20,7 +21,10 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       data-theme={theme}
       className={`${fontVariables} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        <PageLine />
+        {children}
+      </body>
     </html>
   );
 }
