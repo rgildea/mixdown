@@ -7,6 +7,7 @@ import { trackHref } from "@/lib/project-rules";
 import type { PendingNew } from "@/lib/drop-rules";
 import { compareFileNames, startUploads } from "@/lib/track-file-rules";
 import { checkFiles, rowTitle, type LeftOut } from "@/components/track-file-list";
+import { dropPickedVersion } from "@/components/version-review";
 import type { RunFile } from "@/lib/upload-progress-rules";
 import { createTrack } from "./actions";
 import { deleteTracks } from "@/app/project-actions";
@@ -454,8 +455,10 @@ export function TrackUploads({ children }: { children: ReactNode }) {
           if (u) finishRun(projectId, version ? { ...u, version: Math.max(version.next, u.floor) } : u);
           // A new version opens its track on that version, if the engineer is still where they picked it: drop any
           // ?v=N (#87), then re-render with fresh data.
-          if (version && here() === version.from && window.location.pathname === `/projects/${projectId}`)
+          if (version && here() === version.from && window.location.pathname === `/projects/${projectId}`) {
+            dropPickedVersion();
             router.replace(trackHref(projectId, trackId));
+          }
           refreshFor(projectId);
         })
         .finally(() => {

@@ -363,6 +363,76 @@ test("two page refreshes close together after a version switch keep the page, th
   expect((await audioState(page)).paused).toBe(false); // a page load would have stopped it
 });
 
+test("Back to a track from the next one opens the version its URL names (#878)", async ({ page }) => {
+  const trackId = await trackWithV1(page, `Back ${Date.now()}`);
+  await uploadVersion(page, 2, "second mix.wav", 3);
+  await expect(versionRegion(page)).toContainText("second mix", { timeout: 30_000 });
+  const other = `Next track ${Date.now()}`;
+  await addTrack(page, other, { name: "other.wav", mimeType: "audio/wav", buffer: wav(3) });
+  await page.goto(trackPage(trackId));
+  await choose(page, 1);
+  await expect(page).toHaveURL(/&v=1$/);
+  await comment(page, "On v1"); // refreshes the page
+  await page.getByRole("table", { name: "Tracks" }).getByRole("link", { name: other }).click();
+  await expect(page).not.toHaveURL(new RegExp(trackId));
+  await expect(versionRegion(page)).toContainText("other");
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`track=${trackId}&v=1$`));
+  await expect(picker(page)).toHaveAccessibleName(/^Mix version: v1\b/);
+  await expect(page.getByRole("region", { name: "Comments" }).getByText("On v1")).toBeVisible();
+  await expect.poll(() => duration(page), { timeout: 15_000 }).toBeCloseTo(4, 0);
+});
+
+test("the picked version stays on, playing, as others change: a new current one, the newest deleted, then itself deleted (#878)", async ({ page }) => {
+  await trackWithV1(page, `Pick stays ${Date.now()}`, 60);
+  await uploadVersion(page, 2, "second mix.wav", 2);
+  await expect(versionRegion(page)).toContainText("second mix", { timeout: 30_000 });
+  await uploadVersion(page, 3, "third mix.wav", 3);
+  await expect(versionRegion(page)).toContainText("third mix", { timeout: 30_000 });
+  await page.reload();
+  await choose(page, 1);
+  await untilAudioHolds(page, 1);
+  await comment(page, "On v1");
+  await page.locator("audio").evaluate((a: HTMLAudioElement) => a.play());
+  const dialog = page.getByRole("dialog");
+  const manage = async () => {
+    await picker(page).click();
+    await page.getByRole("button", { name: "Manage versions…" }).click();
+  };
+  const v1Plays = async () => {
+    await expect(picker(page)).toHaveAccessibleName(/^Mix version: v1\b/);
+    await expect(page).toHaveURL(/&v=1$/);
+    await expect(page.getByTestId("comments-link")).toContainText("1 comment");
+    expect(await audioState(page)).toMatchObject({ paused: false });
+    expect(await duration(page)).toBeCloseTo(60, 0);
+  };
+
+  await manage();
+  await dialog.getByRole("button", { name: "Make v2 current" }).click();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toHaveCount(0);
+  await v1Plays();
+
+  // Deleting the newest version re-mounts the player.
+  await manage();
+  await dialog.getByRole("button", { name: "Delete v3" }).click();
+  await dialog.getByRole("button", { name: "Delete v3" }).click();
+  await expect(dialog.getByText("Deleted v3.", { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await v1Plays();
+
+  // The picked version itself deleted: the player and the URL agree on the one that's left.
+  await choose(page, 2);
+  await expect(page).toHaveURL(/&v=2$/);
+  await manage();
+  await dialog.getByRole("button", { name: "Delete v2" }).click();
+  await dialog.getByRole("button", { name: "Delete v2" }).click();
+  await expect(dialog.getByText("Deleted v2.", { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(page).not.toHaveURL(/v=2/);
+  await expect(versionRegion(page)).toContainText("first mix");
+});
+
 test("the open version menu covers the waveform's playhead (#168)", async ({ page }) => {
   // A long menu (6 versions here) reaches down over the waveform. v2–v6 are rows only (no audio), so open v1.
   const trackId = await trackWithV1(page, `Menu layer ${Date.now()}`, 20);
