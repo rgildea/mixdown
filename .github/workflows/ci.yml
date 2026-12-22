@@ -24,7 +24,7 @@ on:
 # GitHub keeps only the NEWEST queued run, so a burst of merges runs the first and the last (#341, so main keeps up with
 # merges; a red main then points at a small range of merges, not always one). Manual runs on main join the same queue.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.run_id }} # TEMPORARY, for measuring (#766)
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
