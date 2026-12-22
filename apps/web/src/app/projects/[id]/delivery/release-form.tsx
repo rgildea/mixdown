@@ -13,6 +13,8 @@ import {
   type TrackApproval,
 } from "@/lib/delivery-rules";
 import { nameList } from "@/lib/review-rules";
+import { plural } from "@/lib/track-delete-rules";
+import { BusyActions } from "@/components/busy-block";
 import { FileHashes } from "@/components/file-hashes";
 import { formatBytes } from "@/lib/upload-rules";
 import type { ClientAccess } from "@/lib/access-rules";
@@ -195,22 +197,26 @@ export function ReleaseForm({
         )}
       </fieldset>
 
-      <div className="flex items-center justify-between gap-4 border-t border-line px-5 py-4 max-sm:flex-col max-sm:items-stretch">
-        <p className="text-xs text-subtle">
-          {uploading
-            ? "Release waits for the extra files to finish uploading."
-            : `${replaces ? "This replaces the delivery you released before. " : ""}You can withdraw or release again later.`}
-        </p>
-        <div className="flex flex-col items-end gap-2">
-          {error && <ErrorText>{error}</ErrorText>}
-          {!payment && <p className="text-xs text-subtle">Choose Free download or Require payment to release.</p>}
-          <div className="flex gap-2 max-sm:w-full max-sm:flex-col-reverse">
-            <ButtonLink href={cancelHref}>Cancel</ButtonLink>
-            <Button type="submit" variant="primary" disabled={!payment || pending || uploading}>
-              {pending ? "Releasing…" : clientName ? `Release to ${clientName}` : "Release files"}
-            </Button>
+      <div className="border-t border-line px-5 py-4">
+        <BusyActions step={pending ? { label: `Releasing ${plural(tracks.length, "track")}…` } : null}>
+          <div className="flex items-center justify-between gap-4 max-sm:flex-col max-sm:items-stretch">
+            <p className="text-xs text-subtle">
+              {uploading
+                ? "Release waits for the extra files to finish uploading."
+                : `${replaces ? "This replaces the delivery you released before. " : ""}You can withdraw or release again later.`}
+            </p>
+            <div className="flex flex-col items-end gap-2">
+              {error && <ErrorText>{error}</ErrorText>}
+              {!payment && <p className="text-xs text-subtle">Choose Free download or Require payment to release.</p>}
+              <div className="flex gap-2 max-sm:w-full max-sm:flex-col-reverse">
+                <ButtonLink href={cancelHref}>Cancel</ButtonLink>
+                <Button type="submit" variant="primary" disabled={!payment || uploading}>
+                  {clientName ? `Release to ${clientName}` : "Release files"}
+                </Button>
+              </div>
+            </div>
           </div>
-        </div>
+        </BusyActions>
       </div>
     </form>
   );

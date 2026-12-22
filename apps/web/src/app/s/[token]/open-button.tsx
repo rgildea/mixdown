@@ -5,6 +5,7 @@ import { useId, useState, useTransition } from "react";
 import { isAuthApiError, isAuthSessionMissingError } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { Button, ErrorText, Input } from "@/components/ui";
+import { BusyActions, type BusyStep } from "@/components/busy-block";
 import { useRefocusOnError } from "@/components/use-refocus-on-error";
 import { redeemSharedVersion } from "./actions";
 
@@ -26,6 +27,7 @@ export function OpenButton({
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const step: BusyStep | null = pending ? { label: "Opening the mixes…" } : null;
   const [typed, setTyped] = useState("");
   const fieldId = useId();
   const errorId = useId();
@@ -126,18 +128,22 @@ export function OpenButton({
             </div>
           )}
         </div>
-        <Button type="submit" variant="primary" size="lg" disabled={pending} className="w-full">
-          {pending ? "Opening…" : label}
-        </Button>
+        <BusyActions step={step} size="lg">
+          <Button type="submit" variant="primary" size="lg" className="w-full">
+            {label}
+          </Button>
+        </BusyActions>
       </form>
     );
   }
 
   return (
-    <div className="flex flex-col items-center gap-3">
-      <Button variant="primary" size="lg" disabled={pending} onClick={open}>
-        {pending ? "Opening…" : label}
-      </Button>
+    <div className="flex w-full flex-col items-center gap-3">
+      <BusyActions step={step} size="lg" className="w-full max-w-80">
+        <Button variant="primary" size="lg" onClick={open} className="self-center">
+          {label}
+        </Button>
+      </BusyActions>
       {error && <ErrorText>{error}</ErrorText>}
     </div>
   );
