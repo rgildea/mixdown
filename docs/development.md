@@ -188,13 +188,15 @@ signed in per machine; `cf` comes with `npm install`, and `rclone` from the scri
    # backup-target: mixdown-backup, read and write
    R2_BACKUP_TARGET_ACCESS_KEY_ID=op://<vault>/<target item>/<id field>
    R2_BACKUP_TARGET_SECRET_ACCESS_KEY=op://<vault>/<target item>/<secret field>
-   # rclone's two remotes, prod: and backup:
+   # rclone, both remotes
    RCLONE_S3_NO_CHECK_BUCKET=true
+   # rclone's prod: remote. Same two references as R2_PROD_*
    RCLONE_CONFIG_PROD_TYPE=s3
    RCLONE_CONFIG_PROD_PROVIDER=Cloudflare
    RCLONE_CONFIG_PROD_ENDPOINT=https://<account id>.r2.cloudflarestorage.com
    RCLONE_CONFIG_PROD_ACCESS_KEY_ID=op://<vault>/<prod item>/<id field>
    RCLONE_CONFIG_PROD_SECRET_ACCESS_KEY=op://<vault>/<prod item>/<secret field>
+   # rclone's backup: remote (the mixdown-backup bucket). Same two references as R2_BACKUP_TARGET_*, not the source
    RCLONE_CONFIG_BACKUP_TYPE=s3
    RCLONE_CONFIG_BACKUP_PROVIDER=Cloudflare
    RCLONE_CONFIG_BACKUP_ENDPOINT=https://<account id>.r2.cloudflarestorage.com
