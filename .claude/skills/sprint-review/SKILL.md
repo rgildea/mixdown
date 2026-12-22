@@ -18,5 +18,19 @@ Propose the whole review to the lead as one write-up with recommendations, and c
    - every issue gets a priority and every bug a severity; anything the next milestone depends on is top priority whatever its age;
    - pull into the next milestone what fits alongside its epic, and record what was pulled in and why.
 5. **Notes.** Write the sprint summary from steps 1 to 4 and the story notes (link the ones worth reading), add it to the notes index, and add any new kind of AI mistake to the project's list with the check or rule it taught. Mark each of the sprint's story notes distilled with what it became (a test, a check, a rule, or nothing).
+6. **Re-pin the agent tools.** For each agent tool the project pins, look for a newer release and skim its changelog for anything that changes what the tool runs or can reach. Bump all of them in one PR, in every place each pin lives. Nothing newer: say so and move on. A skipped sprint costs nothing but staleness.
 
 If a sprint slipped, the lesson is to cut scope, not move the date.
+
+## In Mixdown
+- **Pinned agent tools (step 6).** Dependabot doesn't track these. For the two marketplaces, `ref` is the full commit
+  the release tag points to:
+  `git ls-remote --tags --sort=-v:refname https://github.com/<owner>/<repo> | head`.
+  - `modern-web-guidance` (npm; latest: `npm view modern-web-guidance version`): `.claude/settings.json` (allow rule),
+    `apps/web/AGENTS.md` (the lookup command), `.github/workflows/claude-bugfix.yml` (`--allowedTools`) and
+    `docs/adr/0019-agent-bug-fixer.md` (allowed tools, plus a Changelog row).
+  - The Modern Web Guidance plugin marketplace (`GoogleChrome/modern-web-guidance`): `ref` in `.claude/settings.json`,
+    from its latest release tag (`v*`).
+  - The Chrome DevTools MCP plugin marketplace (`ChromeDevTools/chrome-devtools-mcp`): `ref` in
+    `.claude/settings.json`, from its latest `chrome-devtools-mcp-v*` tag. Its `plugin.json` at that commit pins the MCP
+    server's npm version, so the `ref` covers both.
