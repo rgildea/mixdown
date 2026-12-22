@@ -369,8 +369,8 @@ Where a control goes is decided by how often it's used, not by when it was added
   v{n}" (none before its first mix); no row has a pencil (the heading's pencil renames the selected track); each row's ⋯ has Upload v{n}… and
   Rename…, which selects that track and opens the heading's rename field. Any row still takes a dropped file, and so does
   the player (#769): while a file is over it, a dashed `primary` edge (`danger` when it refuses several files) and the badge
-  "v3 of Overpass". Nothing on the player hints at it at rest. The comments beside it are the page: a drop there makes new
-  tracks.
+  "v3 of Overpass". Nothing on the player hints at it at rest. The comment box inside the card is part of the
+  player; the Comments card beside it is the page: a drop there makes new tracks.
   **Share** opens a modal `<dialog>` (bottom sheet under 640px) with the whole share card: "Share with your client" and
   its line, then the link (read-only mono `Input`), secondary Copy link, `danger-link` Revoke, new-version emails, the
   message to the client and the Comments switch, each part under a `line` rule, and a secondary Done. With no link yet
