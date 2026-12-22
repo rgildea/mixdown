@@ -364,7 +364,8 @@ Where a control goes is decided by how often it's used, not by when it was added
   project has a review), Record client review… (hint "A review the client sent by email or call"; once a track has a
   mix), a divider, Archive project… (until archived: Unarchive is on the archived banner) and Delete project… in danger
   text. Each opens a modal `<dialog>` (bottom sheet under 640px): **Edit details** (Title, Artist (shown to clients),
-  Client (studio only), primary Save, Esc cancels), the recorded review, **Archive** (the confirm dialog's layout,
+  Client (studio only), primary Save, Esc cancels), the recorded review (Approve all with Undo above its tracks when there
+  are several, #518), **Archive** (the confirm dialog's layout,
   "Archive {title}?", one muted line, secondary Cancel and Archive) and **Delete** (the confirm dialog, with track,
   version, comment and link counts, the title typed). Then the selected track's heading (no "Track N of M": the
   sheet's highlighted row says it, #696), its player, the track sheet (an album) or, with no tracks, the empty state as
