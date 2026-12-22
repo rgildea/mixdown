@@ -6,7 +6,7 @@ import { leftToOtherPart, splitSpecs } from "../e2e/parts";
 const dir = path.resolve(__dirname, "../e2e");
 
 test("every spec file runs in exactly one part", () => {
-  const all = fs.readdirSync(dir).filter((name) => name.endsWith(".spec.ts")).map((name) => `**/${name}`);
+  const all = fs.readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".spec.ts")).map((name) => `**/${name}`);
   const left = [...leftToOtherPart(dir, "1"), ...leftToOtherPart(dir, "2")];
   expect(left.sort()).toEqual(all.sort());
 });
