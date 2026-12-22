@@ -348,7 +348,9 @@ test("two page refreshes close together after a version switch keep the page, th
   let refreshed = 0;
   let pageLoads = 0;
   page.on("request", (r) => r.isNavigationRequest() && r.frame() === page.mainFrame() && pageLoads++);
-  page.on("requestfinished", (r) => r.headers()["rsc"] && !r.headers()["next-router-prefetch"] && refreshed++);
+  // Next can close a refresh's response once it has the page, which the browser reports as a failed request.
+  for (const over of ["requestfinished", "requestfailed"] as const)
+    page.on(over as "requestfinished", (r) => r.headers()["rsc"] && !r.headers()["next-router-prefetch"] && refreshed++);
   // What two uploads finishing at once do (track-uploads.tsx); real uploads can't be made to finish together every time.
   await page.evaluate(() => {
     const { router } = (window as unknown as { next: { router: { refresh(): void } } }).next;
