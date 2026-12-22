@@ -238,6 +238,23 @@
   --spacing-control: 36px; /* h-control: buttons and inputs */
   --spacing-control-lg: 44px; /* h-control-lg: large buttons */
   --spacing-control-xl: 52px; /* h-control-xl: the home page's one button (#846) */
+
+  /* BusyBar (#812): work with no count. The segment is 30% of the track, so 334% of itself clears the far end. */
+  --animate-busy-sweep: busy-sweep 1.2s linear infinite;
+  --animate-busy-fade: busy-fade 2.4s ease-in-out infinite; /* reduced motion */
+  @keyframes busy-sweep {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(334%);
+    }
+  }
+  @keyframes busy-fade {
+    50% {
+      opacity: 0.3;
+    }
+  }
 }
 
 body {
