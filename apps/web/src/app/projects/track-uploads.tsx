@@ -7,6 +7,7 @@ import { trackHref } from "@/lib/project-rules";
 import type { PendingNew } from "@/lib/drop-rules";
 import { compareFileNames, startUploads } from "@/lib/track-file-rules";
 import { checkFiles, rowTitle, type LeftOut } from "@/components/track-file-list";
+import { dropPickedVersion } from "@/components/version-review";
 import type { RunFile } from "@/lib/upload-progress-rules";
 import { createTrack } from "./actions";
 import { deleteTracks } from "@/app/project-actions";
@@ -121,8 +122,8 @@ type Uploads = {
   retryDeliveryFile: (id: string) => void;
 };
 
-/** The page and its selected track. */
-const here = () => `${window.location.pathname}?track=${new URLSearchParams(window.location.search).get("track") ?? ""}`;
+/** The page and its selected track; not `?v=N`, which a page refresh drops for a moment (#878). */
+export const here = () => `${window.location.pathname}?track=${new URLSearchParams(window.location.search).get("track") ?? ""}`;
 
 const UploadsContext = createContext<Uploads | null>(null);
 
@@ -454,8 +455,10 @@ export function TrackUploads({ children }: { children: ReactNode }) {
           if (u) finishRun(projectId, version ? { ...u, version: Math.max(version.next, u.floor) } : u);
           // A new version opens its track on that version, if the engineer is still where they picked it: drop any
           // ?v=N (#87), then re-render with fresh data.
-          if (version && here() === version.from && window.location.pathname === `/projects/${projectId}`)
+          if (version && here() === version.from && window.location.pathname === `/projects/${projectId}`) {
+            dropPickedVersion();
             router.replace(trackHref(projectId, trackId));
+          }
           refreshFor(projectId);
         })
         .finally(() => {
