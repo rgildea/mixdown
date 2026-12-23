@@ -123,7 +123,7 @@ test("the engineer deletes the wrong upload: its audio goes, the latest is curre
 
 test("keyboard focus follows the delete confirm: to its heading, back to the delete button, and on after a delete (#901)", async ({ page }) => {
   const title = `Focus ${Date.now()}`;
-  await signIn(page, DEV); // before adminAddVersion, which spends the user's one email a second
+  await signIn(page, DEV);
   const track = await adminCreateTrack(DEV, title);
   await adminAddVersion(DEV, track.id, 1);
   await adminAddVersion(DEV, track.id, 2);
