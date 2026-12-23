@@ -14,7 +14,7 @@
 | Production, client, phone and desktop size, Chromium | Listen, comment, approve two tracks and ask for changes on one, come back for version 2 and approve it, see the files locked, then download. Every downloaded file, and every file in the zip, is identical to the one uploaded | Done |
 | Production, Safari on a Mac | RG: gapless playback, Escape while a change is saving | Done; one bug, #924 |
 | Production, email | RG: the comment and review emails arrived | Done; one finding, F8 |
-| Production, iPhone | RG's hand checks | Not done yet |
+| Production, iPhone | RG: playing on with the phone locked, from the studio and from the review link. Adding a file, commenting and downloading are still to report | Partly done |
 | Local stack, production build, Chromium | The whole path twice on `main` at a8ff007, through the UI only, from the invite email and welcome on. One run had the studio on desktop and the client on a phone, the other the reverse; two more runs with the themes swapped covered every step but the version 2 upload | Done |
 | Local stack, Mailpit | The invite, comment, review, all-approved, new-version and files-ready emails, with the waiting times skipped by backdating the queue | Done |
 
@@ -38,3 +38,8 @@ theme, the approval record, and the studio's list of who downloaded what. No pag
 
 Dropped: a gap of about a second between tracks after seeking to near the end of a track on a slow network. The next
 track had no time to load, and playing through from the start was gapless.
+
+Dropped: the iPhone's lock screen showed no track details for the review link, though the sound carried on. The link was
+to be opened in a private tab, and Safari leaves the title out there on purpose
+([WebKit change 231866](https://trac.webkit.org/r231866)). The studio page showed them, the review page sends the same
+details, and an E2E test covers that.
