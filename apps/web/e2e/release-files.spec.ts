@@ -185,11 +185,12 @@ test("upload a delivery render, release, see it delivered, withdraw", async ({ p
   await page.reload();
   await expect(released.getByTestId("downloads")).toHaveText("1 of 2 files taken · 1001 downloads");
 
-  // The project page says so once: a Delivered tag on the meta line, not a button (#696), and each track's delivered version.
+  // The project page says so once: a Delivered tag on the meta line, which isn't a link, with one in words beside it (#933), and each track's delivered version.
   // No Done button (#700): the back link goes to the project.
   await expect(page.getByRole("link", { name: "Done" })).toHaveCount(0);
   await page.getByRole("link", { name: /^← / }).click();
-  await expect(page.getByRole("link", { name: "Delivered, open the delivery" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "View delivery", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Delivered/ })).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1 }).locator("xpath=..").getByText(/^Delivered/)).toHaveCount(1);
   await expect(page.getByRole("link", { name: "Release files" })).toHaveCount(0);
   await expect(row(page, a).getByTestId("track-status")).toContainText("Delivered v2for approved v1");
@@ -203,7 +204,7 @@ test("upload a delivery render, release, see it delivered, withdraw", async ({ p
   expect(versionsOfA()).toBe("1:-,2:1");
 
   // Withdraw ends it: Release files again.
-  await page.getByRole("link", { name: "Delivered, open the delivery" }).click();
+  await page.getByRole("link", { name: "View delivery", exact: true }).click();
   await page.getByRole("button", { name: "Withdraw…" }).click();
   await page.getByRole("dialog", { name: /Withdraw the delivery/ }).getByRole("button", { name: "Withdraw delivery" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Release files" })).toBeVisible();

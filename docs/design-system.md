@@ -359,8 +359,9 @@ Where a control goes is decided by how often it's used, not by when it was added
   open comments and the status tag, which wraps under them when the line is full. Headers are mono caps `text-xs`
   `subtle` on a `line` rule; numbers in mono. Empty: "No projects yet".
 - **Project** (`/projects/[id]`): back "← Projects", the title, a meta line `artist · N tracks · N of M approved`, ending
-  with the delivery's status as a `Tag` linking to the Delivery page once files are released (`success` "Delivered", or
-  `accent` "Waiting for payment", #696; a 32 px hit area around the tag), then `Client: …` with the `StudioOnly` mark (lock + "Studio only", `text-xs
+  with the delivery's status once files are released: a `Tag`, then a `foreground` underlined link to the Delivery page
+  that says what it's for (`success` "Delivered" and "View delivery", or `accent` "Waiting for payment" and "Mark as paid
+  or withdraw", #933; a 32 px hit area around the link), then `Client: …` with the `StudioOnly` mark (lock + "Studio only", `text-xs
   subtle`); on the right, in a row that wraps so ⋯ stays on screen at 320 px, **Share** (a `success` dot while a link
   is live, named "Share, link on", #463; only once the project has a track or a link is out, #534), "Release files" (until a
   delivery is out), "Add track" (once the project has a track) and the project's ⋯

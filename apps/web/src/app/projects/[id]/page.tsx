@@ -19,7 +19,7 @@ import { ManageVersionsProvider } from "@/components/manage-versions-context";
 import { TrackActionsBar, type TrackActionsProps } from "./track-actions";
 import { DeletedAlert } from "@/components/deleted-alert";
 import { StudioOnly } from "@/components/studio-only";
-import { ButtonLink, tagClasses } from "@/components/ui";
+import { ButtonLink, Tag } from "@/components/ui";
 import { ArchivedBanner } from "./archive-project";
 import { ProjectMenu } from "./project-menu";
 import { ShareButton } from "./share-panel";
@@ -413,16 +413,18 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                 <p className="text-sm text-subtle">
                   <span>{[project.artist, trackCount(tracks.length)].filter(Boolean).join(" · ")}</span>
                   {approved && <span className="text-foreground"> · {approved}</span>}
-                  {/* Delivery status is a tag, not a button (#696): it links to the delivery (#103; waiting for payment, #94). */}
+                  {/* The delivery's status, then a link that says what the Delivery page is for (#933): Mark as paid (#94), Withdraw (#103). */}
                   {delivery && (
-                    <Link
-                      href={`/projects/${project.id}/delivery`}
-                      aria-label={awaitingPayment ? "Waiting for payment, open the delivery" : "Delivered, open the delivery"}
-                      // A 20 px tag, with a 32 px hit area for phones (design system: touch targets).
-                      className={tagClasses(awaitingPayment ? "accent" : "success", "relative ml-2 align-middle hover:underline after:absolute after:inset-x-0 after:-inset-y-1.5")}
-                    >
-                      {awaitingPayment ? "Waiting for payment" : "Delivered"}
-                    </Link>
+                    <span className="ml-2 inline-flex flex-wrap items-center gap-x-2 gap-y-1 align-middle" data-testid="delivery-status">
+                      <Tag tone={awaitingPayment ? "accent" : "success"}>{awaitingPayment ? "Waiting for payment" : "Delivered"}</Tag>
+                      <Link
+                        href={`/projects/${project.id}/delivery`}
+                        // A 20 px line, with a 32 px hit area for phones (design system: touch targets).
+                        className="relative text-foreground underline decoration-line-active underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-1.5 hover:decoration-foreground"
+                      >
+                        {awaitingPayment ? "Mark as paid or withdraw" : "View delivery"}
+                      </Link>
+                    </span>
                   )}
                   {singleTitled && singleStatus && (
                     <span className="ml-2 inline-flex flex-wrap items-center gap-1.5 align-middle" data-testid="track-status">
@@ -471,7 +473,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                   primary={amber === "share"}
                 />
                 )}
-                {/* Until a delivery is out (then the meta line's tag links to it). */}
+                {/* Until a delivery is out (then the meta line links to it, #933). */}
                 {!delivery && playableCount > 0 && (
                   <ButtonLink href={`/projects/${project.id}/delivery`} variant={amber === "release" ? "primary" : "secondary"}>
                     Release files
