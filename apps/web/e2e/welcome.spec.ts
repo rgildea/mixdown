@@ -74,13 +74,14 @@ test("both names are optional", async ({ page }) => {
   await expect(page).toHaveURL("/projects");
   expect(accepted(email)).toBe(TERMS_VERSION);
 
-  // From there to a first project; Back from it shows Projects, not the dialog again.
+  // From there to a first project; Back from it shows Projects with the project in it (#888), not the dialog again.
   await page.getByRole("dialog").getByLabel("Title", { exact: true }).fill("First Light");
   await page.getByRole("dialog").getByRole("button", { name: "Create project" }).click();
   await expect(page).toHaveURL(PROJECT_URL);
   await page.goBack();
   await expect(page).toHaveURL("/projects");
-  await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Projects" }).getByRole("link", { name: "First Light" })).toBeVisible();
+  await expect(page.getByText(/No projects yet/)).toBeHidden();
   await expect(page.getByRole("dialog")).toBeHidden();
 });
 

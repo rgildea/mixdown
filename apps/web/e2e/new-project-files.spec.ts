@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { wav } from "./share";
-import { openNewProject, TRACK_URL } from "./projects";
+import { newProject, openNewProject, TRACK_URL } from "./projects";
 import { DEV } from "./users";
 import { pickedUp } from "./reorder";
 
@@ -62,6 +62,32 @@ test("files dropped on Projects open New project with one track each, in file-na
   await expect(fileRows(page)).toHaveCount(4);
   await expect(fileRows(page).last()).toHaveAttribute("aria-label", "03 Coda.wav");
   await expect(page.getByText("Left out notes.txt")).toHaveCount(0); // the note is about the last drop
+});
+
+test("Back from a project just created shows it on Projects, without files and with them (#888)", async ({ page }) => {
+  await signIn(page, DEV);
+  const row = (title: string) => page.getByRole("table", { name: "Projects" }).getByRole("row").filter({ hasText: title });
+
+  const empty = `Slack tide ${Date.now()}`;
+  await newProject(page, empty);
+  await page.goBack();
+  await expect(page).toHaveURL("/projects");
+  await expect(row(empty)).toBeVisible();
+
+  // The list now has a project in it; the next one is made from files.
+  const album = `Night ferry ${Date.now()}`;
+  const dialog = await openNewProject(page);
+  await dialog
+    .getByTestId("add-files-input")
+    .setInputFiles(["01 Headlights.wav", "02 Overpass.wav"].map((name) => ({ name, mimeType: "audio/wav", buffer: wav(1) })));
+  await dialog.getByLabel("Title", { exact: true }).fill(album);
+  await dialog.getByRole("button", { name: "Create project and upload 2 tracks" }).click();
+  await expect(page).toHaveURL(TRACK_URL);
+  await page.goBack();
+  await expect(page).toHaveURL("/projects");
+  await expect(row(album).getByRole("cell").nth(1)).toHaveText("2"); // its tracks, not the list from before they were made
+  await expect(row(empty)).toBeVisible();
+  await expect(page.getByRole("dialog")).toBeHidden();
 });
 
 test("several files: reorder and rename, create, they upload; a failed file retries without duplicates", async ({ page }) => {

@@ -1,5 +1,6 @@
 "use server";
 
+import { refresh } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentWorkspace } from "@/lib/workspace";
 import { isUuid } from "@/lib/comment-rules";
@@ -12,7 +13,10 @@ import type { Result } from "./upload-actions";
 
 const fail = (error: string, retryable = false) => ({ ok: false as const, error, retryable });
 
-/** New project (#199): title, artist and client; the notes row comes from the database's trigger. */
+/**
+ * New project (#199): title, artist and client; the notes row comes from the database's trigger. Refreshes Projects
+ * (ADR 0022) before the dialog opens the new project, so Back finds it in the list (#888).
+ */
 export async function createProject(input: {
   title: string;
   artist: string;
@@ -41,6 +45,7 @@ export async function createProject(input: {
     // The project exists either way; the client name can be added from Edit details.
     if (notesError) console.error("createProject notes:", notesError.code, notesError.message);
   }
+  refresh();
   return { ok: true, projectId: data.id };
 }
 
