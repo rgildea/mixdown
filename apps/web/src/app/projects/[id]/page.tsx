@@ -414,13 +414,15 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                   <span>{[project.artist, trackCount(tracks.length)].filter(Boolean).join(" · ")}</span>
                   {approved && <span className="text-foreground"> · {approved}</span>}
                   {/* The delivery's status, then a link that says what the Delivery page is for (#933): Mark as paid (#94), Withdraw (#103). */}
+                  {/* An en space, not a margin: it stays at the end of the line above when the status wraps on a phone. */}
+                  {delivery && "\u2002"}
                   {delivery && (
-                    <span className="ml-2 inline-flex flex-wrap items-center gap-x-2 gap-y-1 align-middle" data-testid="delivery-status">
+                    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 align-middle" data-testid="delivery-status">
                       <Tag tone={awaitingPayment ? "accent" : "success"}>{awaitingPayment ? "Waiting for payment" : "Delivered"}</Tag>
                       <Link
                         href={`/projects/${project.id}/delivery`}
-                        // A 20 px line, with a 32 px hit area for phones (design system: touch targets).
-                        className="relative text-foreground underline decoration-line-active underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-1.5 hover:decoration-foreground"
+                        // An 18 px line, with a 34 px hit area for phones (design system: touch targets).
+                        className="relative text-foreground underline decoration-line-active underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-2 hover:decoration-foreground"
                       >
                         {awaitingPayment ? "Mark as paid or withdraw" : "View delivery"}
                       </Link>

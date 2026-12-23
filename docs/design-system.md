@@ -361,7 +361,7 @@ Where a control goes is decided by how often it's used, not by when it was added
 - **Project** (`/projects/[id]`): back "← Projects", the title, a meta line `artist · N tracks · N of M approved`, ending
   with the delivery's status once files are released: a `Tag`, then a `foreground` underlined link to the Delivery page
   that says what it's for (`success` "Delivered" and "View delivery", or `accent` "Waiting for payment" and "Mark as paid
-  or withdraw", #933; a 32 px hit area around the link), then `Client: …` with the `StudioOnly` mark (lock + "Studio only", `text-xs
+  or withdraw", #933; a 34 px hit area around the link), then `Client: …` with the `StudioOnly` mark (lock + "Studio only", `text-xs
   subtle`); on the right, in a row that wraps so ⋯ stays on screen at 320 px, **Share** (a `success` dot while a link
   is live, named "Share, link on", #463; only once the project has a track or a link is out, #534), "Release files" (until a
   delivery is out), "Add track" (once the project has a track) and the project's ⋯
