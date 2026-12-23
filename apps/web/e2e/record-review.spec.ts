@@ -63,7 +63,7 @@ test("the studio records a client's review, the client sees it, and the studio w
   await confirm.getByLabel(/gave this review outside Mixdown/).check();
   // A failed save leaves focus on the button, which ignores another press while it saves (#759).
   await expectFailedSaveKeepsFocus(page, confirm.getByRole("button", { name: /^Record/ }));
-  await expect(confirm.getByText("Couldn't reach the server. Try again.")).toBeVisible();
+  await expect(confirm.getByText("Couldn't record the review. Check your connection and try again.")).toBeVisible();
   await confirm.getByRole("button", { name: "Record review" }).click();
   await expect(confirm).toBeHidden();
 
