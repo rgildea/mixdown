@@ -197,6 +197,10 @@ test("tamper: the route refuses a file until the studio marks it paid, and to an
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 640 });
     await expect(toDelivery).toBeInViewport();
+    // The Opened tag (#727) wraps above the delivery's status, and the two never touch.
+    const opened = (await page.getByTestId("link-opened").boundingBox())!;
+    const status = (await page.getByTestId("delivery-status").boundingBox())!;
+    expect(status.y - (opened.y + opened.height), `${width} px: space between the tags`).toBeGreaterThanOrEqual(4);
     await expect(page.getByRole("button", { name: "Project actions" })).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
