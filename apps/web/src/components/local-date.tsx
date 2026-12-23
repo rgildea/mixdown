@@ -95,11 +95,13 @@ function subscribeMinute(onChange: () => void) {
 
 /**
  * "2 h ago" for the last week, then the date (UPDATED on the Projects list, #697). In the browser only, like LocalDate,
- * with the date in the viewer's time zone; the age follows the viewer's clock, a minute at a time.
+ * with the date in the viewer's time zone; the age follows the viewer's clock, a minute at a time. `midSentence` writes
+ * "just now" after other words ("Opened just now", #727).
  */
-export function RelativeDate({ iso }: { iso: string }) {
+export function RelativeDate({ iso, midSentence = false }: { iso: string; midSentence?: boolean }) {
   const now = useSyncExternalStore(subscribeMinute, readMinute, () => null);
-  return <time dateTime={iso}>{now === null ? null : (relativeAge(iso, now) ?? localDate(iso))}</time>;
+  const age = now === null ? null : (relativeAge(iso, now) ?? localDate(iso));
+  return <time dateTime={iso}>{midSentence && age === "Just now" ? "just now" : age}</time>;
 }
 
 /** The viewer's UTC offset as text, after hydration (the server doesn't know the viewer's time zone). */
