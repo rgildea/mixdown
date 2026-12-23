@@ -209,6 +209,35 @@ test("Approve all in the record dialog: Undo restores the picks, and it records 
   for (const title of [a, b]) await expect(studioRow(page, title).getByTestId("track-status")).toContainText("Approved");
 });
 
+test("Next and Back move keyboard focus to the new step's heading (#901)", async ({ page }) => {
+  const title = `Focus ${Date.now()}`;
+  await signIn(page, DEV); // before adminAddVersion, which spends the user's one email a second
+  const track = await adminCreateTrack(DEV, title);
+  await adminAddVersion(DEV, track.id, 1);
+  await page.goto(`/projects/${track.project_id}`);
+  await projectMenu(page, "Record client review…");
+  const heading = (name: string) => page.getByRole("dialog").getByRole("heading", { name });
+  const approve = page.getByRole("dialog").getByRole("button", { name: "Approve", exact: true });
+  await expect(approve).toBeFocused(); // opening starts on the first control, not the heading
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Next" }).press("Enter");
+  await expect(heading("Record this review for your client?")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByLabel("Client's name")).toBeFocused(); // the keyboard carries on in the new step
+  await page.getByRole("button", { name: "Back" }).press("Enter");
+  await expect(heading("Record a review for your client")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(approve).toBeFocused();
+
+  // Closed on step 2, it opens again on step 1's first control.
+  await page.getByRole("button", { name: "Next" }).press("Enter");
+  await expect(heading("Record this review for your client?")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await projectMenu(page, "Record client review…");
+  await expect(approve).toBeFocused();
+});
+
 test("tamper: a guest or another studio can't record a review for the client (raw API and Server Action)", async ({ page, browser }) => {
   const title = `Tamper record ${Date.now()}`;
   const shared = await adminCreateTrack(DEV, title);

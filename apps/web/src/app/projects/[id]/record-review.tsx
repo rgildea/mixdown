@@ -1,7 +1,9 @@
 import "client-only";
 
 import { forwardRef, useId, useImperativeHandle, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Button, ErrorText, Input, Tag, cx } from "@/components/ui";
+import { focusHeading, openAtFirstControl } from "@/components/step-focus";
 import { VerdictToggle } from "@/components/verdict-toggle";
 import {
   ARRIVED_VIA,
@@ -52,6 +54,7 @@ export const RecordReviewDialog = forwardRef<
   const numberOf = (id: string) => trackNumber(Math.max(0, order.indexOf(id)));
   const tracks = [...unordered].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const ids = { title: useId(), note: useId(), name: useId(), tick: useId() };
   const [step, setStep] = useState<"picks" | "confirm">("picks");
   const [picks, setPicks] = useState<Record<string, Verdict | undefined>>({});
@@ -78,16 +81,19 @@ export const RecordReviewDialog = forwardRef<
 
   useImperativeHandle(ref, () => ({
     open() {
-      setStep("picks");
-      setPicks({});
-      setUndo(null);
-      setShown(false);
-      setNote("");
-      setName(clientName ?? "");
-      setVia(null);
-      setTicked(false);
-      setError(null);
-      dialogRef.current?.showModal();
+      // Rendered first, so the dialog opens on step 1 even if it was closed on step 2 (#901).
+      flushSync(() => {
+        setStep("picks");
+        setPicks({});
+        setUndo(null);
+        setShown(false);
+        setNote("");
+        setName(clientName ?? "");
+        setVia(null);
+        setTicked(false);
+        setError(null);
+      });
+      openAtFirstControl(dialogRef.current, headingRef.current);
     },
   }));
 
@@ -103,12 +109,18 @@ export const RecordReviewDialog = forwardRef<
     setError(null);
   }
 
+  /** Next and Back: the pressed button goes with its step, so focus moves to the new step's heading (#901). */
+  function goTo(to: "picks" | "confirm") {
+    flushSync(() => setStep(to));
+    focusHeading(headingRef.current);
+  }
+
   function next() {
     if (!chosen.length && !note.trim()) return setError("Pick Approve or Request changes on at least one track, or write their note.");
     setShown(missing.length > 0);
     if (missing.length) return setError("Say what should change: comment on each track marked Request changes.");
     setError(null);
-    setStep("confirm");
+    goTo("confirm");
   }
 
   async function record() {
@@ -145,7 +157,7 @@ export const RecordReviewDialog = forwardRef<
             next();
           }}
         >
-          <h2 id={ids.title} className="text-heading font-semibold">
+          <h2 ref={headingRef} id={ids.title} className="text-heading font-semibold">
             Record a review for your client
           </h2>
           <p className="text-sm text-muted">
@@ -237,7 +249,7 @@ export const RecordReviewDialog = forwardRef<
             record();
           }}
         >
-          <h2 id={ids.title} className="text-heading font-semibold">
+          <h2 ref={headingRef} id={ids.title} className="text-heading font-semibold">
             Record this review for your client?
           </h2>
           <p className="text-sm text-muted">
@@ -304,7 +316,7 @@ export const RecordReviewDialog = forwardRef<
           </label>
           {error && <ErrorText>{error}</ErrorText>}
           <div className="flex items-center justify-between gap-3 max-sm:flex-col-reverse max-sm:items-stretch">
-            <Button variant="link" onClick={() => setStep("picks")} disabled={pending}>
+            <Button variant="link" onClick={() => goTo("picks")} disabled={pending}>
               Back
             </Button>
             <Button type="submit" variant="primary" disabled={!ticked || !name.trim() || pending}>

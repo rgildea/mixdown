@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState, useTransition, type CSSProperties, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { DndContext, DragOverlay, closestCenter, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -8,6 +9,7 @@ import { Button, ErrorText, Input, Menu, cx } from "@/components/ui";
 import { CurrentTag } from "@/components/version-switcher";
 import { GripIcon } from "@/components/grip-icon";
 import { LocalDate } from "@/components/local-date";
+import { focusHeading, openAtFirstControl } from "@/components/step-focus";
 import { useManageVersionsOpener } from "@/components/manage-versions-context";
 import { deleteVersion, saveVersions } from "@/app/version-actions";
 import { moveItem } from "@/lib/project-rules";
@@ -77,6 +79,7 @@ export function ManageVersionsDialog({
   currentId: string | null;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   // True while a row is lifted (and a moment after), so Escape cancels the drag, not the dialog.
   const dragging = useRef(false);
   const sensors = useReorderSensors();
@@ -115,11 +118,13 @@ export function ManageVersionsDialog({
   const edit = (patch: Partial<Draft>) => setDraft({ ids, currentId: draftCurrent, names, ...patch });
 
   const open = useCallback(() => {
-    setConfirming(null);
-    setError(null);
-    setNotice(null);
-    setDraft(null);
-    dialogRef.current?.showModal();
+    flushSync(() => {
+      setConfirming(null);
+      setError(null);
+      setNotice(null);
+      setDraft(null);
+    });
+    openAtFirstControl(dialogRef.current, headingRef.current);
   }, []);
 
   useManageVersionsOpener(trackId, open);
@@ -150,14 +155,38 @@ export function ManageVersionsDialog({
     });
   }
 
+  // Each step replaces the button that was pressed, so focus is moved on (#901): to the new step's heading, or back to
+  // the version's delete button when its confirm is left.
+  const deleteButtonId = (id: string) => `${helpId}-delete-${id}`;
+
+  function askDelete(v: ManagedVersion) {
+    flushSync(() => {
+      setNotice(null);
+      setError(null);
+      setConfirming(v);
+    });
+    focusHeading(headingRef.current);
+  }
+
+  function leaveConfirm(v: ManagedVersion) {
+    flushSync(() => {
+      setConfirming(null);
+      setError(null);
+    });
+    document.getElementById(deleteButtonId(v.id))?.focus();
+  }
+
   function remove(v: ManagedVersion) {
     if (pending) return;
     start(async () => {
       setError(null);
       const r = await deleteVersion({ versionId: v.id }).catch(() => ({ ok: false as const, error: "Couldn't reach the server. Try again." }));
       if (!r.ok) return setError(r.error);
-      setConfirming(null);
-      setNotice(`Deleted v${v.version_number}.`);
+      flushSync(() => {
+        setConfirming(null);
+        setNotice(`Deleted v${v.version_number}.`);
+      });
+      focusHeading(headingRef.current); // the version's row is gone
     });
   }
 
@@ -195,10 +224,8 @@ export function ManageVersionsDialog({
       onCancel={(e) => {
         e.preventDefault();
         if (pending || dragging.current) return;
-        if (confirming) {
-          setConfirming(null);
-          setError(null);
-        } else close();
+        if (confirming) leaveConfirm(confirming);
+        else close();
       }}
       className={cx(
         "m-auto max-w-[calc(100%-2rem)] rounded-card border border-line-strong bg-surface-raised p-5 text-foreground shadow-popover backdrop:bg-scrim max-sm:mb-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none",
@@ -207,7 +234,7 @@ export function ManageVersionsDialog({
     >
       {confirming ? (
         <div className="flex flex-col gap-3.5">
-          <h2 id={headingId} className="text-heading font-semibold">
+          <h2 ref={headingRef} id={headingId} className="text-heading font-semibold">
             Delete v{confirming.version_number}?
           </h2>
           <p className="text-muted">
@@ -223,10 +250,7 @@ export function ManageVersionsDialog({
           {error && <ErrorText>{error}</ErrorText>}
           <div className="flex justify-end gap-3 max-sm:flex-col-reverse">
             <Button
-              onClick={() => {
-                setConfirming(null);
-                setError(null);
-              }}
+              onClick={() => leaveConfirm(confirming)}
               disabled={pending}
               className="max-sm:w-full"
             >
@@ -240,7 +264,7 @@ export function ManageVersionsDialog({
       ) : (
         <div className="flex flex-col gap-3.5">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <h2 id={headingId} className="text-heading font-semibold">
+            <h2 ref={headingRef} id={headingId} className="text-heading font-semibold">
               Versions of {title}
             </h2>
             <p className="text-sm text-subtle">
@@ -342,15 +366,12 @@ export function ManageVersionsDialog({
                   </span>
                   <span className="flex flex-col items-start gap-1 pt-2 max-sm:flex-row max-sm:flex-wrap max-sm:items-center">{status}</span>
                   <button
+                    id={deleteButtonId(id)}
                     type="button"
                     disabled={why !== null || pending}
                     title={why ?? `Delete v${v.version_number}`}
                     aria-label={`Delete v${v.version_number}`}
-                    onClick={() => {
-                      setNotice(null);
-                      setError(null);
-                      setConfirming(v);
-                    }}
+                    onClick={() => askDelete(v)}
                     className="mt-0.5 inline-flex size-8 cursor-pointer items-center justify-center justify-self-end rounded-control text-danger hover:bg-surface hover:ring-1 hover:ring-danger-line hover:ring-inset disabled:cursor-default disabled:text-faint disabled:opacity-60 disabled:hover:bg-transparent disabled:hover:ring-0"
                   >
                     <TrashIcon />
