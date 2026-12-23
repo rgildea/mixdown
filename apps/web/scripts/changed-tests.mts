@@ -14,14 +14,17 @@ export function repeatsFor(tests: number): number {
   return Math.max(1, Math.min(MOST_REPEATS, Math.floor(MOST_RUNS / tests)));
 }
 
-/** Every `test(...)` in a spec file. A call ends at the next line indented like its first that starts with `}` or `)`. */
+/**
+ * Every `test(...)` in a spec file. A call ends at the next `});` or `);` line indented like its first. (A wrapped
+ * signature's `}) => {` is indented the same, but doesn't end the call.)
+ */
 export function testSpans(source: string): TestSpan[] {
   const lines = source.split("\n");
   return lines.flatMap((line, i) => {
     const indent = /^(\s*)test\(/.exec(line)?.[1];
     if (indent === undefined) return [];
     if (line.endsWith(");")) return [{ start: i + 1, end: i + 1 }];
-    const length = lines.slice(i + 1).findIndex((l) => l.startsWith(`${indent}}`) || l.startsWith(`${indent})`));
+    const length = lines.slice(i + 1).findIndex((l) => /^[})].*\);$/.test(l.slice(indent.length)) && l.startsWith(indent));
     if (length < 0) throw new Error(`No end found for the test on line ${i + 1}: ${line}`);
     return [{ start: i + 1, end: i + 2 + length }];
   });

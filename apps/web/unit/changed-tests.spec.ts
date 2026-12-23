@@ -4,7 +4,8 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { repeatsFor, testSpans } from "../scripts/changed-tests.mts";
+import ts from "typescript";
+import { repeatsFor, testSpans, type TestSpan } from "../scripts/changed-tests.mts";
 
 const SCRIPT = path.join(__dirname, "../scripts/list-changed-tests.mts");
 const E2E = path.join(__dirname, "../e2e");
@@ -13,12 +14,19 @@ test("each test runs ten times, and fewer when a PR changes many", () => {
   expect([1, 20, 21, 50, 200, 300].map(repeatsFor)).toEqual([10, 10, 9, 4, 1, 1]);
 });
 
-test("every test in the E2E folder has a span, and no two overlap", () => {
+test("every test in the E2E folder has the span TypeScript's parser gives it", () => {
   for (const name of fs.readdirSync(E2E).filter((f) => f.endsWith(".spec.ts"))) {
     const source = fs.readFileSync(path.join(E2E, name), "utf8");
-    const spans = testSpans(source);
-    expect(spans.length, name).toBe(source.match(/^\s*test\(/gm)?.length);
-    spans.slice(1).forEach((span, i) => expect(span.start, `${name}:${span.start}`).toBeGreaterThan(spans[i].end));
+    const file = ts.createSourceFile(name, source, ts.ScriptTarget.Latest);
+    const lineAt = (pos: number) => file.getLineAndCharacterOfPosition(pos).line + 1;
+    const parsed: TestSpan[] = [];
+    const visit = (node: ts.Node) => {
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "test")
+        parsed.push({ start: lineAt(node.getStart(file)), end: lineAt(node.end) });
+      ts.forEachChild(node, visit);
+    };
+    visit(file);
+    expect(testSpans(source), name).toEqual(parsed);
   }
 });
 
@@ -38,6 +46,12 @@ for (const n of [1, 2]) {
 }
 
 test("short", async () => {});
+
+test("wrapped", async ({
+  page,
+}) => {
+  await f();
+});
 `;
 
 let repo: string;
@@ -71,6 +85,11 @@ test("an edited line and a removed line count for the test they are in", () => {
   expect(changed()).toEqual({ tests: "e2e/a.spec.ts:5 e2e/a.spec.ts:10", serial: "", count: "2", repeats: "10" });
 });
 
+test("an edit counts in a test whose signature is wrapped", () => {
+  write("a.spec.ts", SPEC.replace("await f()", "await g()"));
+  expect(changed()).toMatchObject({ tests: "e2e/a.spec.ts:18", count: "1" });
+});
+
 test("a change outside every test, or in a shared helper file, repeats nothing", () => {
   write("a.spec.ts", SPEC.replace("=> 1", "=> 2"));
   write("share.ts", "export {};\n");
@@ -89,5 +108,5 @@ test("a removed test, a deleted file and a file only renamed repeat nothing", ()
 test("a new test repeats, and serial files are listed apart", () => {
   write("a.spec.ts", `${SPEC}\ntest("new", async () => {\n  await e();\n});\n`);
   write("b.serial.spec.ts", 'test("s", async () => {\n});\n');
-  expect(changed()).toEqual({ tests: "e2e/a.spec.ts:18", serial: "e2e/b.serial.spec.ts:1", count: "2", repeats: "10" });
+  expect(changed()).toEqual({ tests: "e2e/a.spec.ts:24", serial: "e2e/b.serial.spec.ts:1", count: "2", repeats: "10" });
 });
