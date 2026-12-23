@@ -74,7 +74,7 @@ export function WelcomeForm({
       )}
       {children}
       <div className="flex flex-col gap-2">
-        <Button type="submit" variant="primary" size="lg" disabled={pending} className="w-full">
+        <Button type="submit" variant="primary" size="lg" busy={pending} className="w-full">
           {pending ? "Saving…" : "Agree and continue"}
         </Button>
         {state.error && <ErrorText>{state.error}</ErrorText>}

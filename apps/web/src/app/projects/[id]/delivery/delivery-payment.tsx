@@ -62,7 +62,7 @@ export function DeliveryPayment({
           </span>
           {error && <ErrorText>{error}</ErrorText>}
         </div>
-        <Button variant="primary" className="shrink-0" onClick={() => save(true)} disabled={pending}>
+        <Button variant="primary" className="shrink-0" onClick={() => save(true)} busy={pending}>
           {pending ? "Saving…" : "Mark as paid"}
         </Button>
       </div>
@@ -122,7 +122,7 @@ export function DeliveryPayment({
             <Button variant="link" onClick={() => !pending && dialogRef.current?.close()} disabled={pending}>
               Cancel
             </Button>
-            <Button type="submit" variant="danger" disabled={pending}>
+            <Button type="submit" variant="danger" busy={pending}>
               {pending ? "Saving…" : "Mark as unpaid"}
             </Button>
           </div>

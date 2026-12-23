@@ -150,6 +150,7 @@ test("B asks after a review; the studio removes the address; the unsubscribe pag
   await client.goto(`/unsubscribe/${token}`);
   await client.getByRole("button", { name: "Unsubscribe" }).click();
   await expect(client.getByText("You're unsubscribed. Your review link still works; you can ask for emails again on it.")).toBeVisible();
+  await expect(client.getByRole("status").filter({ hasText: "You're unsubscribed." })).toBeFocused(); // the button is gone (#756)
   expect(addressOf(projectId)).toBe("");
 
   // Turn off on the card: opt in once more, then Turn off. Back on the link: welcome back, and Open (#619).

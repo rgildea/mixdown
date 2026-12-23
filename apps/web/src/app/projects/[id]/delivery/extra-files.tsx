@@ -243,7 +243,8 @@ function ListedRow({ file, disabled }: { file: ListedFile; disabled: boolean }) 
       action={
         <Button
           variant="subtle-link"
-          disabled={disabled || pending}
+          busy={pending}
+          disabled={disabled}
           aria-label={`Remove ${file.name}`}
           onClick={() =>
             start(async () => {

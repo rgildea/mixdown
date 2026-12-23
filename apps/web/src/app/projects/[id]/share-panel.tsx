@@ -297,7 +297,8 @@ export function ShareButton({
                 <Button
                   ref={createRef}
                   variant="primary"
-                  disabled={pending || draft.paid === null || rowOpen}
+                  busy={pending}
+                  disabled={draft.paid === null || rowOpen}
                   onClick={create}
                   className="max-sm:w-full"
                 >
@@ -415,7 +416,7 @@ function RevokeLinkDialog({
           <Button onClick={() => ref.current?.close()} disabled={pending} className="max-sm:w-full">
             Cancel
           </Button>
-          <Button variant="danger" onClick={revoke} disabled={pending} className="max-sm:w-full">
+          <Button variant="danger" onClick={revoke} busy={pending} className="max-sm:w-full">
             {pending ? "Revoking…" : "Revoke link"}
           </Button>
         </div>
@@ -490,12 +491,13 @@ const rowAction = (
   onClick: () => void,
   {
     label,
+    busy,
     disabled,
     ref,
     danger,
-  }: { label?: string; disabled: boolean; ref?: RefObject<HTMLButtonElement | null>; danger?: boolean },
+  }: { label?: string; busy?: boolean; disabled: boolean; ref?: RefObject<HTMLButtonElement | null>; danger?: boolean },
 ) => (
-  <Button ref={ref} variant={danger ? "danger-link" : "link"} size="sm" disabled={disabled} onClick={onClick} aria-label={label}>
+  <Button ref={ref} variant={danger ? "danger-link" : "link"} size="sm" busy={busy} disabled={disabled} onClick={onClick} aria-label={label}>
     {text}
   </Button>
 );
@@ -533,7 +535,7 @@ function PasswordRow({
       const r = await save(password);
       if (!r.ok) return setError(r.error);
       setValue("");
-      if (row.editing) row.close();
+      row.close(); // Remove or Clear goes away once saved too: focus goes to the row's action (#759)
     });
   }
 
@@ -558,7 +560,7 @@ function PasswordRow({
                   On
                 </span>
                 {rowAction("Change", edit, { label: "Change the password", disabled: busy, ref: row.actionRef })}
-                {rowAction("Remove", () => submit(""), { label: "Remove the password", disabled: busy, danger: true })}
+                {rowAction("Remove", () => submit(""), { label: "Remove the password", busy: pending, disabled, danger: true })}
               </>
             ) : (
               <>
@@ -615,7 +617,7 @@ function PasswordRow({
                     : " Clients already in type it on their next visit too.")}
               </p>
               <div className="flex items-center gap-3">
-                <Button type="submit" disabled={busy || !value}>
+                <Button type="submit" busy={pending} disabled={disabled || !value}>
                   {pending ? "Saving…" : "Set password"}
                 </Button>
                 <Button variant="link" onClick={row.close} disabled={pending}>
@@ -668,7 +670,7 @@ function ClosesRow({
       setError(null);
       const r = await save(at);
       if (!r.ok) return setError(r.error);
-      if (row.editing) row.close();
+      row.close(); // Remove or Clear goes away once saved too: focus goes to the row's action (#759)
     });
   }
 
@@ -698,7 +700,7 @@ function ClosesRow({
                   <LocalDate iso={lastOpenMoment(closesAt)} format="weekday" />
                 </span>
                 {rowAction("Change", edit, { label: "Change the closing date", disabled: busy, ref: row.actionRef })}
-                {rowAction("Clear", () => submit(null), { label: "Clear the closing date", disabled: busy })}
+                {rowAction("Clear", () => submit(null), { label: "Clear the closing date", busy: pending, disabled })}
               </>
             )}
           </RowActions>
@@ -730,7 +732,7 @@ function ClosesRow({
                   busy={pending}
                   className="w-auto"
                 />
-                <Button type="submit" disabled={busy || !day}>
+                <Button type="submit" busy={pending} disabled={disabled || !day}>
                   {pending ? "Saving…" : "Save date"}
                 </Button>
                 <Button variant="link" onClick={row.close} disabled={pending}>
@@ -859,7 +861,7 @@ function MessageRow({
                 </span>
               </div>
               <div className="mt-1 flex items-center gap-3">
-                <Button type="submit" disabled={busy || text.trim() === (message ?? "")}>
+                <Button type="submit" busy={pending} disabled={disabled || text.trim() === (message ?? "")}>
                   {pending ? "Saving…" : "Save message"}
                 </Button>
                 <Button variant="link" onClick={row.close} disabled={pending}>
@@ -950,7 +952,7 @@ function VersionEmails({ projectId, rows }: { projectId: string; rows: VersionEm
             <Button
               variant="danger-link"
               size="sm"
-              disabled={pending}
+              busy={pending}
               aria-label={`Remove ${r.email}`}
               onClick={() =>
                 start(async () => {

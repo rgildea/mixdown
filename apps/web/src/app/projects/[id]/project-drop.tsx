@@ -264,7 +264,7 @@ export function DropNotices({ className }: { className?: string }) {
               </>
             )}
           </p>
-          <Button size="sm" onClick={ctx.cancelAll} disabled={ctx.cancelling}>
+          <Button size="sm" onClick={ctx.cancelAll} busy={ctx.cancelling}>
             Cancel all
           </Button>
           {ctx.adding > 0 && <BusyBar label="Making the tracks" />}

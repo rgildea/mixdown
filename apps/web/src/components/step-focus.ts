@@ -12,6 +12,12 @@ export function focusHeading(heading: HTMLElement | null) {
   heading.focus();
 }
 
+/**
+ * A ref for a message that replaces the control that had focus (`Alert` with `tabIndex={-1}`): focused as it appears,
+ * which also has screen readers read it (a status region that mounts with its text already in it is often skipped).
+ */
+export const focusOnMount = (el: HTMLElement | null) => el?.focus();
+
 /** Opens a dialog of steps on its first control, even if its heading took focus the last time. */
 export function openAtFirstControl(dialog: DialogHandle | null, heading: HTMLElement | null) {
   heading?.removeAttribute("tabindex");
