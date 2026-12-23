@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { clientPage, closeShare, engineerShares, openShare } from "./share";
-import { decodeSession, expectFailedSaveRefocuses, publicAuth } from "./tamper";
+import { decodeSession, expectFailedSaveKeepsFocus, expectFailedSaveRefocuses, publicAuth } from "./tamper";
 import { dayValue } from "../src/lib/link-rules";
 
 // A review link's closing date (#608, ADR 0028, flow review #538). The studio sets it in Share; the client sees "Open
@@ -84,8 +84,12 @@ test("the studio closes the link on a date; the client sees it coming, then a cl
   // Still the project's link: Done, no Create link (that would make nothing and rewrite the access answers).
   await expect(dialog.getByRole("button", { name: "Create link" })).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "Done" })).toBeVisible();
-  await dialog.getByTestId("link-closes").getByRole("button", { name: "Clear the closing date" }).click();
+  // A failed Clear leaves focus on it; once it works, focus goes to the row's Set a date (#759).
+  const clear = dialog.getByTestId("link-closes").getByRole("button", { name: "Clear the closing date" });
+  await expectFailedSaveKeepsFocus(page, clear);
+  await clear.click();
   await expect(dialog.getByTestId("link-closes")).toContainText("Never");
+  await expect(dialog.getByRole("button", { name: "Set a closing date" })).toBeFocused();
   await expect(dialog.getByTestId("link-closed")).toHaveCount(0);
   await closeShare(page);
   await expect(page.getByTestId("share-dot")).toHaveCount(1);

@@ -69,7 +69,7 @@ export const WithdrawApprovalDialog = forwardRef<WithdrawApprovalHandle, { title
             <Button variant="link" onClick={() => !pending && dialogRef.current?.close()} disabled={pending}>
               Cancel
             </Button>
-            <Button type="submit" variant="danger" disabled={pending}>
+            <Button type="submit" variant="danger" busy={pending}>
               {pending ? "Withdrawing…" : "Withdraw approval"}
             </Button>
           </div>

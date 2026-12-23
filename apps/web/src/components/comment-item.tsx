@@ -94,7 +94,7 @@ export function CommentItem({
     }
   }, [mode]);
 
-  // A disabled button can't take focus, so this waits for the change to finish too.
+  // Edit and Delete are disabled during a change and can't take focus, so this waits for it to finish too.
   useEffect(() => {
     if (mode !== "view" || pending || !refocus.current) return;
     const el = { edit: editRef, confirm: deleteRef, toggle: toggleRef }[refocus.current].current;
@@ -265,7 +265,7 @@ export function CommentItem({
             />
           </div>
           <div className="mt-1.5 flex items-center gap-3">
-            <Button type="submit" disabled={pending || trimmed === "" || trimmed === c.body}>
+            <Button type="submit" busy={pending} disabled={trimmed === "" || trimmed === c.body}>
               {pending ? "Saving…" : "Save"}
             </Button>
             <Button variant="link" size="sm" onClick={cancel} disabled={pending}>
@@ -291,7 +291,7 @@ export function CommentItem({
           <p id={questionId} className="min-w-44 flex-1 text-sm text-danger-strong">
             Delete this {reply ? "reply" : "comment"} for everyone? This can&apos;t be undone.
           </p>
-          <Button ref={confirmRef} variant="danger" onClick={remove} disabled={pending} aria-describedby={questionId}>
+          <Button ref={confirmRef} variant="danger" onClick={remove} busy={pending} aria-describedby={questionId}>
             {pending ? "Deleting…" : "Delete"}
           </Button>
           <Button variant="link" size="sm" onClick={cancel} disabled={pending}>
@@ -331,7 +331,7 @@ export function CommentItem({
               variant="subtle-link"
               size="sm"
               onClick={toggleResolved}
-              disabled={pending}
+              busy={pending}
               data-focus="toggle"
             >
               {resolved ? "Reopen" : "Resolve"}
@@ -477,7 +477,7 @@ function ReplyBox({ parent, thread, onClose }: { parent: CommentRow; thread: Thr
         />
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={pending || text.trim() === ""}>
+        <Button type="submit" busy={pending} disabled={text.trim() === ""}>
           {pending ? "Sending…" : "Send reply"}
         </Button>
         <Button variant="link" size="sm" onClick={onClose} disabled={pending}>

@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { clientPage, wav, openShare, closeShare, createLinkIn } from "./share";
 import { addTrack as addTrackOnPage, newProject, projectMenu } from "./projects";
-import { adminAddTrack, adminAddVersion, adminCreateTrack, adminSql, captureAction, decodeSession, publicAuth, replayAction } from "./tamper";
+import { adminAddTrack, adminAddVersion, adminCreateTrack, adminSql, captureAction, decodeSession, expectFailedSaveKeepsFocus, publicAuth, replayAction } from "./tamper";
 import { DEV, DEV2 } from "./users";
 
 // Record a review on the client's behalf (#178, ADR 0020, mockup A): the studio records what the client said outside
@@ -61,6 +61,9 @@ test("the studio records a client's review, the client sees it, and the studio w
   await confirm.getByRole("button", { name: "Email" }).click();
   await expect(confirm.getByRole("button", { name: "Record review" })).toBeDisabled();
   await confirm.getByLabel(/gave this review outside Mixdown/).check();
+  // A failed save leaves focus on the button, which ignores another press while it saves (#759).
+  await expectFailedSaveKeepsFocus(page, confirm.getByRole("button", { name: /^Record/ }));
+  await expect(confirm.getByText("Couldn't record the review. Check your connection and try again.")).toBeVisible();
   await confirm.getByRole("button", { name: "Record review" }).click();
   await expect(confirm).toBeHidden();
 

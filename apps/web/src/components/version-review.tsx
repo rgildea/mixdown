@@ -699,7 +699,7 @@ export function VersionReview({
                 <Button
                   size="sm"
                   onClick={download}
-                  disabled={downloading}
+                  busy={downloading}
                   className="max-sm:w-control max-sm:px-0"
                   data-testid="download"
                 >
@@ -725,7 +725,7 @@ export function VersionReview({
                 )
               )}
               {canSetCurrent && version.id !== currentVersionId && (
-                <Button size="sm" onClick={makeCurrent} disabled={settingCurrent}>
+                <Button size="sm" onClick={makeCurrent} busy={settingCurrent}>
                   {/* The version number is in the picker: a phone keeps the room for it. No aria-label, so the name is
                       what's shown ("Make current" on a phone; WCAG 2.5.3 Label in Name). */}
                   <span>
@@ -980,7 +980,7 @@ export function VersionReview({
 
               {drafting && (
                 <div className="flex items-center gap-3">
-                  <Button type="submit" variant={postVariant} disabled={pending || switching || body.trim() === ""}>
+                  <Button type="submit" variant={postVariant} busy={pending} disabled={switching || body.trim() === ""}>
                     {pending ? "Posting…" : "Post comment"}
                   </Button>
                   <Button variant="link" size="sm" onClick={reset} disabled={pending}>
