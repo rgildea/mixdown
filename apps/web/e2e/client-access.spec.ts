@@ -155,3 +155,29 @@ test("the release page disables Require payment on an Open project and points to
   await page.getByTestId("payment-open-hint").getByRole("link", { name: "Share" }).click();
   await expect(page.getByRole("dialog", { name: "Share with your client" })).toBeVisible();
 });
+
+test("Get paid at Share starts the release page on Require payment, and Free download can still be picked (#928)", async ({ page }) => {
+  await signIn(page, DEV);
+  const track = await adminCreateTrack(DEV, `Paid release ${Date.now()}`);
+  await adminAddVersion(DEV, track.id, 1);
+  await page.goto(`/projects/${track.project_id}`);
+  const required = page.getByRole("radio", { name: /Require payment/ });
+  const free = page.getByRole("radio", { name: /Free download/ });
+  const go = page.getByRole("button", { name: "Release files" });
+
+  const panel = await openShare(page);
+  await panel.getByRole("group", { name: "Get paid before files go out?" }).getByRole("button", { name: "Yes" }).click();
+  await panel.getByRole("button", { name: "Create link" }).click();
+  await expect(panel.getByLabel("Share link")).toHaveValue(/\/s\//);
+  await closeShare(page);
+  await page.getByRole("link", { name: "Release files" }).click();
+  await expect(required).toBeChecked();
+  await expect(go).toBeEnabled();
+
+  // The answer is a start, not a lock: this release goes out free.
+  await free.check();
+  await expect(required).not.toBeChecked();
+  await go.click();
+  await expect(page.getByRole("heading", { level: 1, name: "Delivery" })).toBeVisible();
+  expect(adminSql(`select payment from public.deliveries where project_id = '${track.project_id}'`)).toBe("free");
+});
