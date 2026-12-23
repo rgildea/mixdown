@@ -3,9 +3,8 @@
 - Date: 2026-12-23 (Sprint 20, epic #921)
 - Question: can one project go from the first sign-in to paid delivery without anything blocking, confusing or slowing
   either side, and does anything stop the first invites?
-- Answer: **nothing blocks a project.** Two findings get in the way and are worth fixing early; the rest are small.
-- Status: **in progress**. RG's iPhone check and a look at the emails that arrived are still open, so the answer on
-  invites isn't final.
+- Answer: **nothing blocks a project.** Three findings get in the way and are worth fixing early; the rest are small.
+- Status: **in progress**. RG's iPhone check is still open, so the answer on invites isn't final.
 
 ## What was walked, and where
 
@@ -14,6 +13,7 @@
 | Production, studio, desktop, light | New project with 3 generated tracks, share with payment required, reply, version 2, release, mark as paid. RG did the first steps by hand in Safari; release and mark as paid were done in RG's Chrome | Done |
 | Production, client, phone and desktop size, Chromium | Listen, comment, approve two tracks and ask for changes on one, come back for version 2 and approve it, see the files locked, then download. Every downloaded file, and every file in the zip, is identical to the one uploaded | Done |
 | Production, Safari on a Mac | RG: gapless playback, Escape while a change is saving | Done; one bug, #924 |
+| Production, email | RG: the comment and review emails arrived | Done; one finding, F8 |
 | Production, iPhone | RG's hand checks | Not done yet |
 | Local stack, production build, Chromium | The whole path twice on `main` at a8ff007, through the UI only, from the invite email and welcome on. One run had the studio on desktop and the client on a phone, the other the reverse; two more runs with the themes swapped covered every step but the version 2 upload | Done |
 | Local stack, Mailpit | The invite, comment, review, all-approved, new-version and files-ready emails, with the waiting times skipped by backdating the queue | Done |
@@ -34,6 +34,7 @@ theme, the approval record, and the studio's list of who downloaded what. No pag
 | F5 | Studio | In Safari, Escape while Edit details is saving closes the dialog, and the page shows the old values until a reload. The change is saved. | Small | #924, Later |
 | F6 | Both | The boxes for replying to and editing a comment show two focus outlines. | Small | #925, Later |
 | F7 | Studio | Status badges on the track sheet don't line up when only some have a reviewer's name after them. | Small | #926, Later |
+| F8 | Studio | One client review sent three emails: the review at once, then a comment email per track ten minutes later. The review email only counts the comments, so it can't replace them as it is. | Gets in the way | #931, Later |
 
 Dropped: a gap of about a second between tracks after seeking to near the end of a track on a slow network. The next
 track had no time to load, and playing through from the start was gapless.
