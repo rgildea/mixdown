@@ -164,7 +164,7 @@ test("Upload v2 opens the add-files dialog with one file: picked or dropped, rep
   const dialog = page.getByRole("dialog", { name: `Upload v2 of ${title}` });
   await open.click();
   const upload = dialog.getByRole("button", { name: "Upload v2" });
-  await expect(dialog.getByRole("button", { name: "Choose file" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Choose file" })).toBeFocused(); // never the hidden file input (#889)
   await expect(upload).toBeDisabled();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
