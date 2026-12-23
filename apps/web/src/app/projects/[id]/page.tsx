@@ -406,11 +406,11 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             {/* PageHeader's layout, written out: the client line carries a Studio only tag. */}
             <ExtraFilesProvider projectId={project.id} projectTitle={project.title} listed={extras} delivered={delivery !== null}>
             <div className="flex items-end justify-between gap-4 max-sm:flex-col max-sm:items-start">
-              <div className="flex min-w-0 flex-col gap-1">
+              <div className="flex min-w-0 flex-col gap-1 wrap-break-word">
                 <Link href="/projects" className="text-sm text-subtle hover:text-foreground">
                   ← Projects
                 </Link>
-                <h1 className="wrap-break-word text-title font-semibold">{project.title}</h1>
+                <h1 className="text-title font-semibold">{project.title}</h1>
                 <p className="text-sm text-subtle">
                   <span>{[project.artist, trackCount(tracks.length)].filter(Boolean).join(" · ")}</span>
                   {approved && <span className="text-foreground"> · {approved}</span>}
