@@ -1,6 +1,6 @@
 # 0033. What we record about a client's visit: when a link was first and last opened, and how much of each version was heard
 
-- Status: Proposed
+- Status: Accepted (RG, 2026-12-23)
 - Date: 2026-12-23
 - Stories: #727 (link opened, builds points 1 to 6) and #454 (what was played, builds points 7 to 10)
 
@@ -86,3 +86,4 @@ kept as long as the project's link or version they describe.**
 | Date | Change | Why |
 |---|---|---|
 | 2026-12-23 | Created. | #727, covering #454 too (RG, 2026-12-16: one record for both). |
+| 2026-12-23 | Accepted by the tech lead. | Decision card on PR #939. |
