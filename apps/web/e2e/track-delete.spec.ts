@@ -73,8 +73,8 @@ test("the engineer deletes a track from its ⋯ menu: it and its audio are gone,
   await page.getByRole("menuitem", { name: "Delete track…" }).click();
   await field.fill(`  ${title} `);
   await expect(confirm).toBeEnabled();
-  // A failed delete puts focus back in the field, described by the error (#752): the clicked button is disabled while
-  // it saves, which would otherwise drop focus to the top of the page.
+  // A failed delete puts focus back in the field, described by the error (#752): the busy block takes the
+  // clicked button's place while it saves, which would otherwise drop focus to the top of the page.
   await expectFailedSaveRefocuses(page, field, () => confirm.click());
   await field.press("Enter");
 

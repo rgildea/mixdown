@@ -49,7 +49,7 @@ export function PreviewNotice({ making, gaveUp, tooLong = [] }: PreviewNoticePro
           <span>
             <span className="font-mono">v{g.version}</span> · {PREVIEW_TEXT.gaveUp}
           </span>
-          <Button variant="subtle-link" onClick={() => retry(g.versionId)} disabled={pending}>
+          <Button variant="subtle-link" onClick={() => retry(g.versionId)} busy={pending}>
             {PREVIEW_TEXT.retry}
           </Button>
         </p>

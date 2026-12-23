@@ -70,7 +70,7 @@ function EmailForm({
           }}
           className="h-11 w-full sm:h-control sm:w-80"
         />
-        <Button type="submit" disabled={pending} className="h-11 w-full sm:h-control sm:w-auto">
+        <Button type="submit" busy={pending} className="h-11 w-full sm:h-control sm:w-auto">
           {pending ? "Saving…" : "Email me"}
         </Button>
         {onCancel && (
@@ -118,7 +118,7 @@ export function VersionEmailCard({
             <Button
               variant="link"
               size="sm"
-              disabled={pending}
+              busy={pending}
               onClick={() =>
                 start(async () => {
                   setError(null);

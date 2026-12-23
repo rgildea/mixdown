@@ -73,7 +73,7 @@ export const EditDetailsDialog = forwardRef<
           <Button onClick={() => !pending && dialogRef.current?.close()} disabled={pending} className="max-sm:w-full">
             Cancel
           </Button>
-          <Button type="submit" variant="primary" disabled={pending} className="max-sm:w-full">
+          <Button type="submit" variant="primary" busy={pending} className="max-sm:w-full">
             {pending ? "Saving…" : "Save"}
           </Button>
         </div>

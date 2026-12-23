@@ -254,7 +254,7 @@ export function ManageVersionsDialog({
             >
               Cancel
             </Button>
-            <Button variant="danger" onClick={() => remove(confirming)} disabled={pending} className="max-sm:w-full">
+            <Button variant="danger" onClick={() => remove(confirming)} busy={pending} className="max-sm:w-full">
               {pending ? "Deleting…" : `Delete v${confirming.version_number}`}
             </Button>
           </div>
@@ -411,7 +411,7 @@ export function ManageVersionsDialog({
             <Button onClick={close} disabled={pending} className="max-sm:w-full">
               Cancel
             </Button>
-            <Button variant="primary" onClick={save} disabled={pending} className="max-sm:w-full">
+            <Button variant="primary" onClick={save} busy={pending} className="max-sm:w-full">
               {pending && (renamed.length > 0 || orderChanged || currentChanged) ? "Saving…" : "Save"}
             </Button>
           </div>
