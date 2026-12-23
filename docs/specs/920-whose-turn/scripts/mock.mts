@@ -1,5 +1,5 @@
 // #920 mockups: the real pages on the local stack (seed.spec.ts made the projects), each option drawn by changing
-// their markup. Nothing here ships. Run: node mock.mjs [filter]
+// their markup. Nothing here ships. Run: node mock.mts [filter]
 import { createRequire } from "node:module";
 import { mkdirSync, readFileSync } from "node:fs";
 const require = createRequire("/home/user/mixdown/apps/web/x.js");
