@@ -1,6 +1,6 @@
 # 0025. Delivery: a pinned release of files, and a per-project choice of what clients hear before it
 
-- Status: Accepted
+- Status: Accepted ("The client says they've paid" amendment, #728, proposed 2026-12-23)
 - Amended by: [ADR 0026](0026-audio-worker-in-the-app.md) (2026-12-05): the preview copy is made by a server worker, always AAC. The browser encoder, the MP3 fallback and `preview_codec` are dropped; the text below says so (#455).
 - Date: 2026-12-03
 - Decided by: Ryan (2026-12-03, answers to the nine questions in spike #357; drafted by AI)
@@ -101,6 +101,25 @@ Details:
   `set_client_access` refuses `open` while the active delivery is required and not yet paid; the check constraint
   above refuses `open` while `payment_required` is set. On `listen` the UI says
   plainly that clients hear full quality before paying. pgTAP covers all three refusals.
+- **The client says they've paid (#728, Proposed):** while the active delivery is waiting for payment, a client can press
+  **I've paid**. It tells the studio and unlocks nothing: Mark as paid stays the only step that opens the downloads.
+  - **What is stored:** `deliveries.payment_claimed_at`, and `payment_claimed_name`, the client's display name copied as
+    the download log does (null if they never gave one). No amount, method or reference. A check allows a claim only on
+    a `required` delivery that isn't paid.
+  - **Who writes it:** only `claim_delivery_paid(p_delivery_id)` (definer), for a caller with a live grant on the
+    project. A studio member is refused (42501), so is a withdrawn or replaced delivery (MX410) and a free one (22023).
+    It locks the project row, as `mark_delivery_paid` does. One claim per delivery, whoever presses: a second press, by
+    the same client or another one, changes nothing, and so does a press after the studio marked it paid.
+  - **Who reads it:** members read the delivery's row. A client gets only the time, through `client_delivery`, so
+    everyone on the link sees that the studio was told and nobody is asked to press again.
+  - **When it ends:** Mark as paid clears it. If the studio later marks the delivery unpaid, it waits for payment with
+    no claim, and the client can press again. Releasing again with Require payment keeps the claim, as it keeps paid:
+    a client who paid shouldn't have to say it twice. A withdraw ends it, and the next release starts without one.
+  - **No undo and no confirm step:** a mistaken press costs the studio one email and a look at their account.
+  - **The locks don't read it.** `client_audio`, `version_audio`, `download_delivery_item`, `set_client_access` and the
+    `locked` state are unchanged. pgTAP, through the API roles: after a claim, a client still gets MX402 on a download
+    and the preview on a Preview project; a client can't claim another project's delivery, or through a revoked,
+    closed or locked link; no role can write the columns directly.
 - **Deletes (amends ADR 0016):** deleting a track, version or delivery file that the active delivery lists is refused
   by a `before delete` trigger on each of those tables. **Deleting a project with an active delivery is refused by a
   `before delete` trigger on `projects` itself**, which fires before any cascade, so the order in which Postgres runs
@@ -139,6 +158,13 @@ Details:
 - **DRM (Widevine, FairPlay, PlayReady):** more friction, but decoded audio can still be captured on the listener's
   machine; encrypted media can't pass through Web Audio, so loudness matching breaks; it needs segmented streaming
   (rejected in ADR 0021), a paid licence service and Apple approval for FairPlay (Ryan agreed: no DRM, 2026-12-03).
+- **"I've paid" unlocks the files by itself, or after a few days without an answer (#728):** the lock would then hold
+  only for clients who are honest about paying.
+- **A table of claims, one row per press (#728):** a history nobody has asked for. One fact on the delivery answers
+  "were we told?".
+- **A "payment hasn't arrived" button for the studio (#728):** it would clear the claim so the client can press again.
+  Left out: sorting out missing money is a conversation, and the button would need its own words and email to the
+  client. It can be added later without changing what is stored.
 - **A 16-bit/44.1 lossless preview, an audible watermark, or 30-second clips:** CD quality is a releasable master; the
   other two get in the way of judging a mix.
 - **Require payment forcing Preview** (the first draft): an honest lock, but Ryan expects paid studios on Listen only
@@ -150,6 +176,11 @@ Details:
 - Lossless listening stays the default. A studio that locks a project trades its clients' listening quality on that
   project, until release, knowingly.
 - A preview copy doesn't stop a client recording the music; it keeps the master-quality file back. The UI says so.
+- A claim whose money never arrives stays until the studio marks the delivery paid, withdraws it, or releases it free.
+  The project counts as the studio's turn all that time (#229). (#728)
+- "I've paid" is what somebody with the link said, not proof. Anyone the link was forwarded to can press it, so the
+  words say "says they've paid", never "paid". (#728)
+- The privacy notice (`/terms`) lists the claim, so #728 bumps `TERMS_VERSION` and engineers accept once more (ADR 0032).
 - Every upload makes a client preview on the server: some seconds after the upload, while the row says it is being
   made; Preview clients can play the version once it exists. The engineer can close the tab once the original is up.
 - The same copy can later serve the "data saver" switch for weak connections (ADR 0021).
@@ -185,3 +216,4 @@ Details:
 | 2026-12-07 | Email bullet points at ADR 0014 point 12 (no change to this decision). | The files-ready email amendment (#579). PR #587 |
 | 2026-12-08 | A delivery render is declared before it uploads (#585): Upload vN on an approved track asks "the file to deliver instead of vM" or "a new mix for review"; `finishUpload` saves `delivers_for_version_id` with the version and `versions_make_current` skips it, so it never becomes current. The question after the upload and its `markDeliveryRender` action went; `mark_delivery_render` stays for the API. | Flow review #541 finding 1 (approved by Ryan 2026-12-07): the track flipped into review and back, and a client could see it in between. PR #599 |
 | 2026-12-21 | Clients hear full quality by default even when the studio gets paid first; the preview is a visible second choice ("What do clients hear?"), and the caution box became one quiet line. Existing projects keep their settings. | #849: RG found it wrong to lead with full quality and then default paid projects to the preview. Accepted cost: before paying, a client could save what the player streams. RG accepted it on 2026-12-21. PR #850 |
+| 2026-12-23 | Proposed: a client can say they've paid (`payment_claimed_at`, `payment_claimed_name`, `claim_delivery_paid`); it tells the studio and unlocks nothing, Mark as paid clears it, a re-release that requires payment keeps it. | #728, pulled into Sprint 20 by Ryan so the "whose turn" design (#229) can rely on it. |
