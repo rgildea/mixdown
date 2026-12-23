@@ -602,6 +602,11 @@ isOneToOne: false
               "action": string,"action_id": string,"created_at": string,"display_name": string,"file_sha256": string,"note": string,"recorder": string,"submission_id": string,"track_id": string,"version_number": number,"withdrawn_at": string,"withdrawn_by": string
             }[]
                            },
+"project_progress":
+{ Args: { "p_archived": boolean,"p_workspace_id": string }; Returns: {
+              "approved": number,"changes": number,"project_id": string,"reviewable": number,"updated_at": string
+            }[]
+                           },
 "project_review_status":
 { Args: { "p_project_id": string }; Returns: {
               "also_approved": (string)[],"approved_by": string,"approved_recorder": string,"approved_version_number": number,"current_version_id": string,"current_version_number": number,"live_approvals": Json,"my_approval_id": string,"my_verdict": string,"my_verdict_at": string,"requested_by": (string)[],"requests": Json,"track_id": string,"withdrawn": Json
