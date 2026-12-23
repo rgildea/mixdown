@@ -4,7 +4,7 @@ import { projectMenu } from "./projects";
 import { clientPage, engineerShares } from "./share";
 import { adminProjectTracks, adminSql, captureAction, expectOriginRefused, replayAction } from "./tamper";
 import { DEV2 } from "./users";
-import { pickedUp } from "./reorder";
+import { moveCancelled, pickedUp } from "./reorder";
 
 // Reorder the tracks of a project (#261, ADR 0016): a drag handle on every row (no mode) lifts the row and leaves an
 // empty slot; a drop saves the whole order at once, the numbers follow, and Undo puts it back. The keyboard picks up with Space, moves with the arrows and drops
@@ -108,7 +108,7 @@ test("the engineer drags a track to a new place, undoes it, and moves one with t
   const said = (text: string) => expect(page.getByText(text, { exact: true })).toBeAttached();
   await said("Middle: 01 of 03.");
   await page.keyboard.press("Escape");
-  await said("Middle stays where it was.");
+  await moveCancelled(page, middle, "Middle stays where it was.");
   await page.getByRole("button", { name: "Move Opener" }).focus();
   await page.keyboard.press("Space");
   await lifted(page, "Opener: 01 of 03.");
