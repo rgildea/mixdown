@@ -21,14 +21,16 @@ const slowPage = (page: Page, path: string, ms: number) =>
 
 /**
  * Clicks the header's link and watches every frame until the h1 says `to`: when the line first showed and when the page
- * painted (ms after the click), and how many frames after the line's first had neither.
+ * painted (ms after the click), and how many frames after the line's first had neither. It clicks inside a frame and
+ * counts from that frame's time: the browser starts an animation's clock at a frame's time, not at the moment the line is
+ * added, so counting from a click between two frames can see the 200 ms wait end up to a frame early (#899).
  */
 async function clickAndWatch(page: Page, name: string, to: string) {
   await expect(link(page, name)).toBeVisible();
   return page.evaluate(
     ({ name, to }) =>
       new Promise<{ shownAt: number | null; paintedAt: number; gaps: number }>((done) => {
-        const start = performance.now();
+        let start: number;
         let shownAt: number | null = null;
         let gaps = 0;
         const tick = () => {
@@ -40,8 +42,11 @@ async function clickAndWatch(page: Page, name: string, to: string) {
           else if (shownAt !== null) gaps++;
           requestAnimationFrame(tick);
         };
-        [...document.querySelectorAll<HTMLElement>("header a")].find((a) => a.textContent === name)!.click();
-        requestAnimationFrame(tick);
+        requestAnimationFrame((frame) => {
+          start = frame;
+          [...document.querySelectorAll<HTMLElement>("header a")].find((a) => a.textContent === name)!.click();
+          requestAnimationFrame(tick);
+        });
       }),
     { name, to },
   );
