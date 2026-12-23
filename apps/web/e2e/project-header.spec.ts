@@ -14,7 +14,6 @@ const amber = /bg-primary/;
 
 test("amber follows the project: Choose files, then Share, then none in review, then Release files", async ({ page }) => {
   const stamp = Date.now();
-  // Sign in first: adminAddVersion mints a magic link for DEV, and a sign-in email right after one is refused (1 s apart).
   await signIn(page, DEV);
   const single = await adminCreateTrack(DEV, `Header ${stamp}`);
   const projectId = single.project_id;

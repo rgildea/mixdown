@@ -4,7 +4,7 @@ import { clientPage, engineerShares, wav } from "./share";
 import { adminSql, captureAction, expectOriginRefused, replayAction } from "./tamper";
 import { DEV2 } from "./users";
 import { trackIdOf, uploadNextVersion } from "./projects";
-import { pickedUp } from "./reorder";
+import { moveCancelled, pickedUp } from "./reorder";
 
 // Reorder versions and make one current from Manage versions (#248, ADR 0016, approved mockup): drag a handle (or
 // Space / arrows / Space), press a star; nothing changes until Save, Cancel drops it. The picker lists the saved order
@@ -96,7 +96,7 @@ test("the engineer reorders versions and stars one current; Cancel drops it, Sav
   await page.keyboard.press("ArrowUp");
   await said("v3: 1 of 3.");
   await page.keyboard.press("Escape");
-  await said("v3 stays where it was.");
+  await moveCancelled(page, row(page, 3).getByRole("button", { name: "Move v3" }), "v3 stays where it was.");
   await expect(dialog(page)).toBeVisible();
   expect(await rows(page)).toEqual(["v1", "v3", "v2"]);
   await row(page, 2).getByRole("button", { name: "Move v2" }).focus();

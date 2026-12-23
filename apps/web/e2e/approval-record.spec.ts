@@ -19,7 +19,6 @@ const block = (page: Page, title: string) => page.getByRole("region", { name: ti
 async function setUp(page: Page, stamp: number) {
   const a = `Night drive ${stamp}`;
   const b = `Overpass ${stamp}`;
-  // Sign in first: adminAddVersion mints a magic link for DEV, and a sign-in email right after one is refused (1 s apart).
   await signIn(page, DEV);
   const track = await adminCreateTrack(DEV, a);
   const trackB = await adminAddTrack(DEV, track.project_id, b);
@@ -150,7 +149,7 @@ test("the record lists every review, withdrawn approvals kept, for the studio an
 });
 
 test("tamper: another studio can't read a project's approval record", async ({ page, browser }) => {
-  await signIn(page, DEV); // before adminAddVersion's magic link (see setUp)
+  await signIn(page, DEV);
   const track = await adminCreateTrack(DEV, `Private record ${Date.now()}`);
   await adminAddVersion(DEV, track.id, 1);
   // A review on it, recorded as the studio (setup straight in the database): the record has a row to leak.

@@ -18,7 +18,6 @@ async function setUp(page: Page, { v2 = true } = {}) {
   const stamp = Date.now();
   const a = `Low tide ${stamp}`;
   const b = `Coda ${stamp}`;
-  // Sign in first: adminAddVersion mints a magic link for DEV, and a sign-in email right after one is refused (1 s apart).
   await signIn(page, DEV);
   const track = await adminCreateTrack(DEV, `Album ${stamp}`);
   // adminCreateTrack names the track after the project; rename it so the project is an album of A and B.
