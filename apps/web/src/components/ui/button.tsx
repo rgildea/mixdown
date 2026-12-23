@@ -48,9 +48,30 @@ export function buttonClasses({
 
 type StyleProps = { variant?: ButtonVariant; size?: ButtonSize };
 
-/** A <button>. Defaults to type="button" so it never submits a form by accident. */
-export function Button({ variant, size, className, type = "button", ...props }: ComponentProps<"button"> & StyleProps) {
-  return <button type={type} className={buttonClasses({ variant, size, className })} {...props} />;
+/**
+ * A <button>. Defaults to type="button" so it never submits a form by accident. A `busy` button (the action it started
+ * is running) looks disabled and ignores clicks, a form's Enter key too, but keeps keyboard focus: never `disabled` for
+ * that, as the browser drops focus to the top of the page (#759).
+ */
+export function Button({
+  variant,
+  size,
+  className,
+  type = "button",
+  busy = false,
+  onClick,
+  ...props
+}: ComponentProps<"button"> & StyleProps & { busy?: boolean }) {
+  return (
+    <button
+      type={type}
+      aria-disabled={busy || undefined}
+      // preventDefault stops a submit button's form: Enter in a field clicks it too.
+      onClick={busy ? (e) => e.preventDefault() : onClick}
+      className={buttonClasses({ variant, size, className })}
+      {...props}
+    />
+  );
 }
 
 /** A Next.js <Link> that looks like a button (or a link variant). */

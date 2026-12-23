@@ -534,3 +534,27 @@ export async function expectFailedSaveRefocuses(page: Page, field: Locator, act:
   await expect(field).toHaveAccessibleDescription(new RegExp(`^${error.replace(/[.?]/g, "\\$&")}`));
   await page.unroute("**/*", refuse);
 }
+
+/**
+ * Presses `button` while its Server Action is held, checks that it keeps focus and that a second press sends nothing,
+ * then fails the call as a network error and expects focus still there and the button ready again (#759). `button` must
+ * match its busy label too ("Recording…").
+ */
+export async function expectFailedSaveKeepsFocus(page: Page, button: Locator) {
+  const held: Route[] = [];
+  const hold = (route: Route) => {
+    if (!route.request().headers()["next-action"]) return route.fallback();
+    held.push(route);
+  };
+  await page.route("**/*", hold);
+  await button.click();
+  await expect(button).toHaveAttribute("aria-disabled", "true");
+  await expect(button).toBeFocused();
+  await expect.poll(() => held.length).toBe(1);
+  await page.keyboard.press("Enter");
+  await held[0].abort();
+  await expect(button).not.toHaveAttribute("aria-disabled");
+  await expect(button).toBeFocused();
+  expect(held, "a press while busy sends nothing").toHaveLength(1);
+  await page.unroute("**/*", hold);
+}

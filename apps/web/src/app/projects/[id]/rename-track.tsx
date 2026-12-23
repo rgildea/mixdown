@@ -69,7 +69,7 @@ export const RenameTrackDialog = forwardRef<RenameTrackHandle, { trackId: string
             <Button variant="link" onClick={() => !pending && dialogRef.current?.close()} disabled={pending}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary" disabled={pending}>
+            <Button type="submit" variant="primary" busy={pending}>
               {pending ? "Saving…" : "Save"}
             </Button>
           </div>

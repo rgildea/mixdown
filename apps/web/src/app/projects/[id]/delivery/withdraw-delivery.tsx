@@ -65,7 +65,7 @@ export function WithdrawDelivery({ deliveryId, projectTitle }: { deliveryId: str
             <Button variant="link" onClick={() => !pending && dialogRef.current?.close()} disabled={pending}>
               Cancel
             </Button>
-            <Button type="submit" variant="danger" disabled={pending}>
+            <Button type="submit" variant="danger" busy={pending}>
               {pending ? "Withdrawing…" : "Withdraw delivery"}
             </Button>
           </div>

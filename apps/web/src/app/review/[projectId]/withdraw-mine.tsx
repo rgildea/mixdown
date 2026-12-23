@@ -70,7 +70,7 @@ export function WithdrawMine({ actionId, title, versionNumber }: { actionId: str
             <Button variant="link" onClick={() => !pending && dialogRef.current?.close()} disabled={pending}>
               Keep it
             </Button>
-            <Button type="submit" variant="danger" disabled={pending}>
+            <Button type="submit" variant="danger" busy={pending}>
               {pending ? "Withdrawing…" : "Withdraw approval"}
             </Button>
           </div>
