@@ -27,7 +27,10 @@ starts with a deliberate wipe of production (#738). Prices and sources are in th
      plus one `captureException` in each catch of the audio worker that records a failure, and the console
      integration at level `error` on the server, so errors we log and carry on from are seen too.
    - Browser: `instrumentation-client.ts` and `app/global-error.tsx`.
-   - Nothing private leaves: IP, request bodies and URL query strings off (`dataCollection`). One helper, used by
+   - Nothing private leaves: IP, request bodies and URL query strings off (`dataCollection`), and the visitor's time
+     zone and locale dropped in `beforeSend`. No report keeps a location: Sentry works one out from the IP address a
+     report arrives from, even with its "Prevent Storing of IP Addresses" setting on, so the Sentry project carries a
+     scrubbing rule, `[Remove] [Anything] from [$user.geo.**]`. One helper, used by
      `beforeSend` and `beforeBreadcrumb`, rewrites every URL, breadcrumb and transaction name: query strings dropped
      (a signed R2 URL carries its signature there) and every `[token]` path segment replaced by `[token]` (today
      `/s/`, `/unsubscribe/` and `/api/unsubscribe/`; a review link token opens a client's project), from a
@@ -78,3 +81,4 @@ starts with a deliberate wipe of production (#738). Prices and sources are in th
 |---|---|---|
 | 2026-12-19 | Created (Proposed). | Spike #732 for the private beta (#145). |
 | 2026-12-19 | Accepted by RG (card). Review rounds on PR #805 added: path-token scrubbing, Terms processor list, what the backup recovers, ledger-safe restores. | PR #805 review. |
+| 2026-12-23 | No report keeps a location: the Sentry project removes `$user.geo.**`, and the app drops the visitor's time zone and locale. | #915: the first real production error held a city, with no IP address in it. Sentry works the location out before its IP setting applies. |
