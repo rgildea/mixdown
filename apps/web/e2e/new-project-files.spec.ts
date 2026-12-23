@@ -66,11 +66,13 @@ test("files dropped on Projects open New project with one track each, in file-na
 
 test("New project and Add tracks start on Choose files, which picks files from the keyboard (#889)", async ({ page }) => {
   await signIn(page, DEV);
-  const pickWithKeyboard = async (dialog: Locator, name: string) => {
+  // Listening from the start: a waitForEvent just before Enter can lose the race, and the browser then cancels the picker.
+  let name = "";
+  page.on("filechooser", (chooser) => chooser.setFiles({ name, mimeType: "audio/wav", buffer: wav(1) }));
+  const pickWithKeyboard = async (dialog: Locator, file: string) => {
+    name = file;
     await expect(dialog.getByRole("button", { name: "Choose files" })).toBeFocused();
-    const chooser = page.waitForEvent("filechooser");
     await page.keyboard.press("Enter");
-    await (await chooser).setFiles({ name, mimeType: "audio/wav", buffer: wav(1) });
     await expect(dialog.getByText(name)).toBeVisible();
   };
 
