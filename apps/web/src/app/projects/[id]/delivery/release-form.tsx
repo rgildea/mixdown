@@ -31,9 +31,10 @@ export type ReleaseTrack = {
 };
 
 // The release form (#103, mockup B): Tracks (the version that goes out, picked per track, with its size and why it's
-// the default, the SHA-256s behind Details (#700); an unapproved track warns, never blocks), then Payment with neither choice picked, so Release
-// stays disabled until the studio picks one (ADR 0025: free is chosen, never a default). Extra files (#358) sit between
-// them; Release waits until every one has finished uploading.
+// the default, the SHA-256s behind Details (#700); an unapproved track warns, never blocks), Extra files (#358; Release
+// waits until every one has finished uploading), then Payment. It starts on Require payment when the studio said Yes to
+// "Get paid before files go out?" at Share (#928). Otherwise neither choice is picked and Release stays disabled until
+// the studio picks one (ADR 0025: free is chosen, never a default).
 export function ReleaseForm({
   projectId,
   tracks,
@@ -41,6 +42,7 @@ export function ReleaseForm({
   replaces,
   cancelHref,
   access,
+  paymentRequired,
   files,
 }: {
   projectId: string;
@@ -51,12 +53,14 @@ export function ReleaseForm({
   cancelHref: string;
   /** What clients get before release (#427): Require payment is disabled on Open, and says so on Listen only. */
   access: ClientAccess;
+  /** The answer to "Get paid before files go out?" at Share (#928): the payment choice starts from it. */
+  paymentRequired: boolean;
   /** The project's extra files (#358), as stored. */
   files: ListedFile[];
 }) {
   const router = useRouter();
   const [picked, setPicked] = useState<Record<string, string>>(() => Object.fromEntries(tracks.map((t) => [t.id, t.defaultId])));
-  const [payment, setPayment] = useState<Payment | null>(null);
+  const [payment, setPayment] = useState<Payment | null>(paymentRequired ? "required" : null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const paymentId = useId();

@@ -50,7 +50,7 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
   const { data: project, error } = await supabase
     .from("projects")
     .select(
-      "id, title, artist, client_access, archived_at, project_studio_notes (client_name), tracks!tracks_project_fkey (id, title, position, created_at, current_version_id, versions!versions_track_id_fkey (id, version_number, name, original_filename, size_bytes, sha256, delivers_for_version_id))",
+      "id, title, artist, client_access, payment_required, archived_at, project_studio_notes (client_name), tracks!tracks_project_fkey (id, title, position, created_at, current_version_id, versions!versions_track_id_fkey (id, version_number, name, original_filename, size_bytes, sha256, delivers_for_version_id))",
     )
     .eq("id", id)
     .eq("workspace_id", workspace.id)
@@ -281,6 +281,7 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
           replaces={delivery !== null}
           cancelHref={delivery ? `/projects/${project.id}/delivery` : `/projects/${project.id}`}
           access={isClientAccess(project.client_access) ? project.client_access : "listen"}
+          paymentRequired={project.payment_required}
           files={files}
         />
       )}
