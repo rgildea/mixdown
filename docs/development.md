@@ -532,11 +532,21 @@ Run from the repo root.
 `npm run check`, `npm run build`, `npm run db:test`, the database types check, `npm run test:parity` and
 `npm run test:e2e` (Chromium). The stack-free steps come first
 so they fail fast.
-- It's four jobs (#766). "What changed?" decides what runs. Then two run side by side, each with its own build and local
+- It's four jobs (#766), or five when a PR changes E2E tests. "What changed?" decides what runs. Then two run side by side, each with its own build and local
   stack: "Checks, pgTAP and E2E part 1", and "E2E part 2", which also runs the `serial` project. Last, "Checks, build,
   pgTAP and E2E" passes only if they did: it's the check `main`'s ruleset requires, and the one "a green run" means below.
 - `E2E_PART=1` or `2` picks the half. `apps/web/e2e/parts.ts` deals the spec files out by number of tests, so a new file
   needs no setup. A failure in one part doesn't stop the other.
+- When a PR adds or changes an E2E test, one more job, "Repeat new and changed E2E tests", runs beside those two, with its
+  own build and stack (#914). It runs only those tests, ten times each without retries, and one failure turns the run
+  red: a flaky test is caught before it merges. The run's "Repeated E2E tests" notice names them.
+  - A test counts as changed when a line inside its `test(...)` call changed (`apps/web/scripts/changed-tests.mts`).
+    A change to a shared helper, a `beforeEach` or a file's name repeats nothing.
+  - Measured on PR #932: 6 tests, ten times each, took 2 min 10 s, and the job 4 min 12 s with its build and stack. The E2E
+    parts take 6 to 8 minutes, so it adds no wait, only runner minutes (free while the repo is public).
+  - With more than 20 such tests, each runs fewer times, about 200 runs in all (50 tests: 4 times each). At the 2 s a run
+    measured over the whole suite that is about 7 minutes, so such a PR may wait a minute or two longer. Serial tests
+    run one at a time and take about 4 s a run.
 - `npm run db:start` (the same local stack, in Docker on the runner, ~65 s) starts in the background right after
   `npm ci` and runs alongside check and build (#442). "Wait for local stack" joins it before pgTAP: it prints the
   stack's whole output and fails the job if `db:start` failed, or hasn't finished 5 minutes after check and build
