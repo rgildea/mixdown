@@ -172,6 +172,9 @@ export type ClientDeliveryRow = {
   is_approved_file: boolean | null;
   /** A track item's delivered version (#583); null for an extra file. Optional: older rows in tests have none. */
   version_id?: string | null;
+  delivery_id: string;
+  /** When a client said they've paid (#728), while the files wait for payment. */
+  payment_claimed_at: string | null;
 };
 
 /** A file on the card. */
@@ -190,7 +193,16 @@ export type ClientFile = {
 export type ClientFiles =
   | { state: "none" }
   | { state: "withdrawn"; withdrawnAt: string }
-  | { state: "released" | "locked"; releasedAt: string; files: ClientFile[]; totalBytes: number; checksumsOnRecord: boolean };
+  | {
+      state: "released" | "locked";
+      deliveryId: string;
+      releasedAt: string;
+      /** When a client said they've paid (#728); only while locked. */
+      claimedAt: string | null;
+      files: ClientFile[];
+      totalBytes: number;
+      checksumsOnRecord: boolean;
+    };
 
 /**
  * The card from `client_delivery`'s rows. Files in delivery order (tracks, then extra files, #358); the "checksum is on
@@ -223,7 +235,9 @@ export function clientFiles(rows: readonly ClientDeliveryRow[]): ClientFiles {
   if (files.length === 0) return { state: "none" };
   return {
     state: first.state,
+    deliveryId: first.delivery_id,
     releasedAt: first.released_at,
+    claimedAt: first.payment_claimed_at,
     files,
     totalBytes: files.reduce((n, f) => n + f.sizeBytes, 0),
     checksumsOnRecord: rows.some((r) => r.kind !== "file") && rows.every((r) => r.kind === "file" || r.is_approved_file === true),

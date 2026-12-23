@@ -37,7 +37,7 @@ export async function loadProjects(workspaceId: string, archived: boolean): Prom
     .from("projects")
     .select(
       `id, title, artist, created_at,
-       deliveries!deliveries_project_id_fkey (payment, paid_at),
+       deliveries!deliveries_project_id_fkey (payment, paid_at, payment_claimed_at),
        tracks!tracks_project_fkey (id, created_at,
          current:versions!tracks_current_version_fkey (open:comments!comments_track_id_version_id_fkey (count)))`,
     )

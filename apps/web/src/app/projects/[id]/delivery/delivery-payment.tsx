@@ -3,18 +3,20 @@
 import { useId, useRef, useState, useTransition } from "react";
 import { Button, Dialog, ErrorText, Tag, type DialogHandle } from "@/components/ui";
 import { LocalDate } from "@/components/local-date";
-import { markDeliveryPaid } from "@/app/delivery-actions";
+import { clearPaymentClaim, markDeliveryPaid } from "@/app/delivery-actions";
 
 /**
  * The payment block of a Require payment delivery (#94, mockup approved by RG 2026-12-07): waiting for payment with
  * Mark as paid (one click: it can be undone), or paid with Mark as unpaid… behind a confirm. mark_delivery_paid logs
- * each change. A paid delivery carried over from an earlier release says so.
+ * each change. A paid delivery carried over from an earlier release says so. Once the client says they've paid (#728,
+ * ADR 0025) the block says who and when, and Payment hasn't arrived clears that, so they can say it again later.
  */
 export function DeliveryPayment({
   deliveryId,
   projectTitle,
   client,
   paid,
+  claim,
 }: {
   deliveryId: string;
   projectTitle: string;
@@ -22,12 +24,15 @@ export function DeliveryPayment({
   client: string | null;
   /** null while unpaid. `carried`: paid on an earlier release this one replaced. */
   paid: { at: string; byMe: boolean; carried: boolean } | null;
+  /** The client says they've paid (#728): when, and the name they gave on the link, if any. */
+  claim: { at: string; name: string | null } | null;
 }) {
   const dialogRef = useRef<DialogHandle>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const titleId = useId();
   const who = client ?? "Your client";
+  const paidRef = useRef<HTMLButtonElement>(null);
 
   function save(next: boolean) {
     if (pending) return;
@@ -46,6 +51,20 @@ export function DeliveryPayment({
     });
   }
 
+  function clearClaim() {
+    start(async () => {
+      setError(null);
+      try {
+        const r = await clearPaymentClaim({ deliveryId });
+        if (!r.ok) setError(r.error);
+        // Its own button goes with the claim: keep the keyboard in the block.
+        else paidRef.current?.focus();
+      } catch {
+        setError("Couldn't reach the server. Try again.");
+      }
+    });
+  }
+
   if (!paid) {
     return (
       <div
@@ -53,16 +72,37 @@ export function DeliveryPayment({
         data-testid="delivery-payment"
       >
         <div className="flex flex-col gap-0.5 text-sm">
-          <span className="flex items-center gap-2">
+          <span className="flex flex-wrap items-center gap-2">
             <Tag tone="accent">Waiting for payment</Tag>
+            {claim && (
+              <span>
+                {claim.name ?? who} says they&apos;ve paid, <LocalDate iso={claim.at} format="dayTime" />
+              </span>
+            )}
           </span>
-          <span className="text-muted">
-            {who} sees these files locked. Once the money is in (bank transfer, PayPal, cash), mark the delivery paid
-            and they unlock on the review link.
-          </span>
+          {claim ? (
+            <>
+              <span className="text-muted">
+                The files are still locked. Check that the money is in, then mark the delivery paid and they unlock on the
+                review link.
+              </span>
+              <span className="text-subtle">
+                Not there?{" "}
+                <Button variant="link" onClick={clearClaim} busy={pending}>
+                  Payment hasn&apos;t arrived
+                </Button>{" "}
+                goes back to waiting for them. It doesn&apos;t send anything, so tell them yourself.
+              </span>
+            </>
+          ) : (
+            <span className="text-muted">
+              {who} sees these files locked. Once the money is in (bank transfer, PayPal, cash), mark the delivery paid
+              and they unlock on the review link.
+            </span>
+          )}
           {error && <ErrorText>{error}</ErrorText>}
         </div>
-        <Button variant="primary" className="shrink-0" onClick={() => save(true)} busy={pending}>
+        <Button ref={paidRef} variant="primary" className="shrink-0" onClick={() => save(true)} busy={pending}>
           {pending ? "Saving…" : "Mark as paid"}
         </Button>
       </div>

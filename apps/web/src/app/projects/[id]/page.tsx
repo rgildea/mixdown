@@ -143,7 +143,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     // The active delivery (#103): what each track delivered, for its status and the meta line's Delivered tag (#696).
     supabase
       .from("deliveries")
-      .select("id, payment, paid_at, delivery_items (track_id, version_number, approved_version_number, delivery_file_id)")
+      .select("id, payment, paid_at, payment_claimed_at, delivery_items (track_id, version_number, approved_version_number, delivery_file_id)")
       .eq("project_id", project.id)
       .is("withdrawn_at", null)
       .is("replaced_by", null)
@@ -424,6 +424,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                       {awaitingPayment ? "Waiting for payment" : "Delivered"}
                     </Link>
                   )}
+                  {/* The client pressed I've paid (#728): the studio checks, then marks it paid. */}
+                  {delivery?.payment_claimed_at && <span className="ml-2 text-foreground">Client says they&apos;ve paid</span>}
                   {singleTitled && singleStatus && (
                     <span className="ml-2 inline-flex flex-wrap items-center gap-1.5 align-middle" data-testid="track-status">
                       {singleStatus}

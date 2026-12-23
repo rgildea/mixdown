@@ -99,9 +99,10 @@ test("listStatus: an active delivery wins over the review status", () => {
   const changes = { kind: "changes" } as const;
   expect(listStatus(changes, null)).toEqual(changes);
   expect(listStatus({ kind: "none" }, null)).toEqual({ kind: "none" });
-  expect(listStatus(changes, { payment: "free", paid_at: null })).toEqual({ kind: "released" });
-  expect(listStatus(changes, { payment: "required", paid_at: null })).toEqual({ kind: "payment" });
-  expect(listStatus({ kind: "approved" }, { payment: "required", paid_at: "2026-12-17T12:00:00Z" })).toEqual({ kind: "released" });
+  expect(listStatus(changes, { payment: "free", paid_at: null, payment_claimed_at: null })).toEqual({ kind: "released" });
+  expect(listStatus(changes, { payment: "required", paid_at: null, payment_claimed_at: null })).toEqual({ kind: "payment", claimed: false });
+  expect(listStatus(changes, { payment: "required", paid_at: null, payment_claimed_at: "2026-12-17T11:00:00Z" })).toEqual({ kind: "payment", claimed: true });
+  expect(listStatus({ kind: "approved" }, { payment: "required", paid_at: "2026-12-17T12:00:00Z", payment_claimed_at: null })).toEqual({ kind: "released" });
 });
 
 test("deleteProjectOutcome: database error, no row, deleted", async () => {

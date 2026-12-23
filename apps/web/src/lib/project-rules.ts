@@ -94,15 +94,15 @@ export function relativeAge(iso: string, now: number): string | null {
 }
 
 /** A project's status on the Projects list (#697): its review status, or how far its delivery has gone. */
-export type ListStatus = ProjectStatus | { kind: "payment" } | { kind: "released" };
+export type ListStatus = ProjectStatus | { kind: "payment"; claimed: boolean } | { kind: "released" };
 
 /**
  * The furthest state a project has reached (#697): an active delivery wins over the review status, Waiting for
  * payment until the studio marks it paid, then Released, even with a newer mix in review.
  */
-export function listStatus(review: ProjectStatus, delivery: { payment: string; paid_at: string | null } | null): ListStatus {
+export function listStatus(review: ProjectStatus, delivery: { payment: string; paid_at: string | null; payment_claimed_at: string | null } | null): ListStatus {
   if (!delivery) return review;
-  return delivery.payment === "required" && delivery.paid_at === null ? { kind: "payment" } : { kind: "released" };
+  return delivery.payment === "required" && delivery.paid_at === null ? { kind: "payment", claimed: delivery.payment_claimed_at !== null } : { kind: "released" };
 }
 
 /** What deleteProject answers. Its audio is deleted by the audio worker from the ledger rows the delete wrote (ADR 0027). */
