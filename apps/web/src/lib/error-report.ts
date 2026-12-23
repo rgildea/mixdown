@@ -1,4 +1,4 @@
-import type { BrowserOptions, ExhaustiveDataCollection } from "@sentry/nextjs";
+import type { BrowserOptions, ErrorEvent, ExhaustiveDataCollection } from "@sentry/nextjs";
 import { scrubDeep } from "@/lib/error-report-rules";
 
 // Sentry's options shared by the server (instrumentation.ts) and the browser (instrumentation-client.ts), ADR 0031
@@ -24,10 +24,20 @@ const dataCollection = {
   frameContextLines: 5,
 } satisfies ExhaustiveDataCollection;
 
+/**
+ * An error report without its culture context: the SDK adds the visitor's locale and time zone, and a time zone names a
+ * city (`Europe/Berlin`). No SDK data-collection option covers it (#915). The location Sentry works out from the IP
+ * address never passes through here: a scrubbing rule in the Sentry project removes that (docs/development.md).
+ */
+function dropCulture(event: ErrorEvent): ErrorEvent {
+  delete event.contexts?.culture;
+  return event;
+}
+
 /** The options both runtimes pass to Sentry.init, before each adds its own integrations. */
 export const errorReportOptions = {
   dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
   dataCollection,
-  beforeSend: (event) => scrubDeep(event),
+  beforeSend: (event) => scrubDeep(dropCulture(event)),
   beforeBreadcrumb: (breadcrumb) => scrubDeep(breadcrumb),
 } satisfies BrowserOptions;
