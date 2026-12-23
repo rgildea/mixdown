@@ -2,7 +2,7 @@ import "client-only";
 
 import { forwardRef, useId, useImperativeHandle, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Button, ErrorText, Input, Tag, cx } from "@/components/ui";
+import { Button, Dialog, ErrorText, Input, Tag, cx, type DialogHandle } from "@/components/ui";
 import { focusHeading, openAtFirstControl } from "@/components/step-focus";
 import { VerdictToggle } from "@/components/verdict-toggle";
 import {
@@ -53,7 +53,7 @@ export const RecordReviewDialog = forwardRef<
   const order = trackIds;
   const numberOf = (id: string) => trackNumber(Math.max(0, order.indexOf(id)));
   const tracks = [...unordered].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
-  const dialogRef = useRef<HTMLDialogElement>(null);
+  const dialogRef = useRef<DialogHandle>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const ids = { title: useId(), note: useId(), name: useId(), tick: useId() };
   const [step, setStep] = useState<"picks" | "confirm">("picks");
@@ -141,13 +141,11 @@ export const RecordReviewDialog = forwardRef<
   }
 
   return (
-    <dialog
+    <Dialog
       ref={dialogRef}
       aria-labelledby={ids.title}
-      onCancel={(e) => {
-        if (pending) e.preventDefault();
-      }}
-      className="m-auto w-[560px] max-w-[calc(100%-2rem)] rounded-card border border-line-strong bg-surface-raised p-5 text-foreground shadow-popover backdrop:bg-scrim max-sm:mb-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none"
+      busy={pending}
+      className="w-[560px]"
     >
       {step === "picks" ? (
         <form
@@ -325,6 +323,6 @@ export const RecordReviewDialog = forwardRef<
           </div>
         </form>
       )}
-    </dialog>
+    </Dialog>
   );
 });

@@ -1,7 +1,7 @@
 import "client-only";
 
 import { useEffect, useId, useRef, type ReactNode } from "react";
-import { Button, cx } from "@/components/ui";
+import { Button, Dialog, cx, type DialogHandle } from "@/components/ui";
 import { ACCEPT_ATTR, formatBytes, FORMATS_TEXT, MAX_UPLOAD_BYTES } from "@/lib/upload-rules";
 import type { BusyStep } from "@/components/busy-block";
 import { TagListBox } from "@/components/tag-list";
@@ -9,8 +9,8 @@ import { LeftOutNote, TrackFileList, type FileListRow, type LeftOut } from "@/co
 
 /**
  * The dialog New project and Add tracks open in (#534, RG 2026-12-05: a simple form is a dialog on the page it belongs
- * to). Built like Edit details and Share: a native modal dialog, a bottom sheet on a phone, but wider for the file list,
- * and it scrolls inside when the list is long. Esc closes it unless `busy` (the project or its tracks being made), and the parent's `open` is the dialog's state.
+ * to). Wider than the other dialogs, for the file list, and it scrolls inside when the list is long. It's `busy` while the
+ * project or its tracks are being made, and the parent's `open` is the dialog's state.
  */
 export function FilesDialog({
   open,
@@ -27,7 +27,7 @@ export function FilesDialog({
   onClose: () => void;
   children: ReactNode;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const ref = useRef<DialogHandle>(null);
   const headingId = useId();
   useEffect(() => {
     const d = ref.current;
@@ -36,22 +36,14 @@ export function FilesDialog({
     if (!open && d.open) d.close();
   }, [open]);
   return (
-    <dialog
+    <Dialog
       ref={ref}
       aria-labelledby={headingId}
-      onCancel={(e) => {
-        if (e.target !== e.currentTarget) return; // cancelling the file picker fires cancel on its input, which bubbles here (#906)
-        e.preventDefault(); // closing is the parent's call, so its state never disagrees with the dialog
-        if (!busy) onClose();
-      }}
+      busy={busy}
       onClose={() => {
-        // A close the parent didn't ask for: Chrome lets a second Esc through even when cancel is prevented (close
-        // watchers). Busy, it opens again, so the form and any error stay in view; otherwise the parent hears it.
-        if (!open) return;
-        if (busy) ref.current?.showModal();
-        else onClose();
+        if (open) onClose(); // Esc: the parent hears it. A close the parent asked for has already set `open`.
       }}
-      className="m-auto max-h-[calc(100dvh-2rem)] w-[640px] max-w-[calc(100%-2rem)] overflow-y-auto rounded-card border border-line-strong bg-surface-raised p-5 text-foreground shadow-popover backdrop:bg-scrim max-sm:mb-0 max-sm:max-h-[calc(100dvh-1rem)] max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none"
+      className="max-h-[calc(100dvh-2rem)] w-[640px] overflow-y-auto max-sm:max-h-[calc(100dvh-1rem)]"
     >
       {open && (
         <div className="flex flex-col gap-4">
@@ -64,7 +56,7 @@ export function FilesDialog({
           {children}
         </div>
       )}
-    </dialog>
+    </Dialog>
   );
 }
 

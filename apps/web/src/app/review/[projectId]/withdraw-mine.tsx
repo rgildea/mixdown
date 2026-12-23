@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState, useTransition } from "react";
-import { Button, ErrorText } from "@/components/ui";
+import { Button, Dialog, ErrorText, type DialogHandle } from "@/components/ui";
 import { withdrawApproval } from "@/app/review-actions";
 
 /**
@@ -9,7 +9,7 @@ import { withdrawApproval } from "@/app/review-actions";
  * Withdraw does (#178), since it is sent at once rather than with Submit review. The approval stays in the record.
  */
 export function WithdrawMine({ actionId, title, versionNumber }: { actionId: string; title: string; versionNumber: number | null }) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
+  const dialogRef = useRef<DialogHandle>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const titleId = useId();
@@ -44,13 +44,11 @@ export function WithdrawMine({ actionId, title, versionNumber }: { actionId: str
       >
         Withdraw
       </Button>
-      <dialog
+      <Dialog
         ref={dialogRef}
         aria-labelledby={titleId}
-        onCancel={(e) => {
-          if (pending) e.preventDefault();
-        }}
-        className="m-auto w-[460px] max-w-[calc(100%-2rem)] rounded-card border border-line-strong bg-surface-raised p-5 text-foreground shadow-popover backdrop:bg-scrim max-sm:mb-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none"
+        busy={pending}
+        className="w-[460px]"
       >
         <form
           className="flex flex-col gap-3.5"
@@ -77,7 +75,7 @@ export function WithdrawMine({ actionId, title, versionNumber }: { actionId: str
             </Button>
           </div>
         </form>
-      </dialog>
+      </Dialog>
     </>
   );
 }

@@ -2,7 +2,7 @@
 
 import { forwardRef, useId, useImperativeHandle, useRef, useState, useTransition } from "react";
 import { setArchived } from "@/app/project-actions";
-import { Button, ErrorText } from "@/components/ui";
+import { Button, Dialog, ErrorText, type DialogHandle } from "@/components/ui";
 import { LocalDate } from "@/components/local-date";
 import { clientLinkPhrase } from "@/lib/project-rules";
 
@@ -32,7 +32,7 @@ export type ArchiveProjectHandle = { open: () => void };
 /** "Archive project…" from the project's ⋯ menu (#462): the confirm dialog's layout, both buttons secondary. */
 export const ArchiveProjectDialog = forwardRef<ArchiveProjectHandle, { projectId: string; title: string }>(
   function ArchiveProjectDialog({ projectId, title }, ref) {
-    const dialogRef = useRef<HTMLDialogElement>(null);
+    const dialogRef = useRef<DialogHandle>(null);
     const { set, pending, error, clearError } = useArchive(projectId, () => dialogRef.current?.close());
     const titleId = useId();
 
@@ -44,13 +44,11 @@ export const ArchiveProjectDialog = forwardRef<ArchiveProjectHandle, { projectId
     }));
 
     return (
-      <dialog
+      <Dialog
         ref={dialogRef}
         aria-labelledby={titleId}
-        onCancel={(e) => {
-          if (pending) e.preventDefault();
-        }}
-        className="m-auto w-[460px] max-w-[calc(100%-2rem)] rounded-card border border-line-strong bg-surface-raised p-5 text-foreground shadow-popover backdrop:bg-scrim max-sm:mb-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none"
+        busy={pending}
+        className="w-[460px]"
       >
         <form
           className="flex flex-col gap-3.5"
@@ -75,7 +73,7 @@ export const ArchiveProjectDialog = forwardRef<ArchiveProjectHandle, { projectId
             </Button>
           </div>
         </form>
-      </dialog>
+      </Dialog>
     );
   },
 );

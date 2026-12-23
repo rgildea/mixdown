@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, forwardRef, useContext, useId, useImperativeHandle, useRef, useState, type DragEvent, type ReactNode } from "react";
-import { Button } from "@/components/ui";
+import { Button, Dialog, type DialogHandle } from "@/components/ui";
 import { FileIcon } from "@/components/file-icon";
 import { useUploadQueue } from "@/app/projects/track-uploads";
 import { addExtraFiles, ExtraFiles, type ListedFile } from "./delivery/extra-files";
@@ -20,7 +20,7 @@ export const ExtraFilesDialog = forwardRef<
   ExtraFilesHandle,
   { projectId: string; projectTitle: string; listed: ListedFile[]; delivered: boolean }
 >(function ExtraFilesDialog({ projectId, projectTitle, listed, delivered }, ref) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
+  const dialogRef = useRef<DialogHandle>(null);
   const [open, setOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const depth = useRef(0);
@@ -52,7 +52,7 @@ export const ExtraFilesDialog = forwardRef<
   };
 
   return (
-    <dialog
+    <Dialog
       ref={dialogRef}
       aria-labelledby={heading}
       onClose={() => {
@@ -64,7 +64,7 @@ export const ExtraFilesDialog = forwardRef<
       onDragOver={(e) => onDrag(e, "over")}
       onDragLeave={(e) => onDrag(e, "leave")}
       onDrop={(e) => onDrag(e, "drop")}
-      className="m-auto w-[600px] max-w-[calc(100%-2rem)] rounded-card border border-line-strong bg-surface-raised p-5 text-foreground shadow-popover backdrop:bg-scrim max-sm:mb-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none"
+      className="w-[600px]"
     >
       <div className="flex flex-col gap-4">
         <div className="flex items-start justify-between gap-4">
@@ -99,7 +99,7 @@ export const ExtraFilesDialog = forwardRef<
           <Button onClick={close}>Done</Button>
         </div>
       </div>
-    </dialog>
+    </Dialog>
   );
 });
 

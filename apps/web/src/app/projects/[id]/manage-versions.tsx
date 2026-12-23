@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import { DndContext, DragOverlay, closestCenter, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Button, ErrorText, Input, Menu, cx } from "@/components/ui";
+import { Button, Dialog, ErrorText, Input, Menu, cx, type DialogHandle } from "@/components/ui";
 import { CurrentTag } from "@/components/version-switcher";
 import { GripIcon } from "@/components/grip-icon";
 import { LocalDate } from "@/components/local-date";
@@ -78,7 +78,7 @@ export function ManageVersionsDialog({
   versions: ManagedVersion[];
   currentId: string | null;
 }) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
+  const dialogRef = useRef<DialogHandle>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   // True while a row is lifted (and a moment after), so Escape cancels the drag, not the dialog.
   const dragging = useRef(false);
@@ -218,19 +218,17 @@ export function ManageVersionsDialog({
   const becoming = currentChanged && draftCurrent ? byId.get(draftCurrent) : undefined;
 
   return (
-    <dialog
+    <Dialog
       ref={dialogRef}
       aria-labelledby={headingId}
+      busy={pending}
       onCancel={(e) => {
         e.preventDefault();
-        if (pending || dragging.current) return;
+        if (dragging.current) return;
         if (confirming) leaveConfirm(confirming);
         else close();
       }}
-      className={cx(
-        "m-auto max-w-[calc(100%-2rem)] rounded-card border border-line-strong bg-surface-raised p-5 text-foreground shadow-popover backdrop:bg-scrim max-sm:mb-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none",
-        confirming ? "w-[460px]" : "w-[680px]",
-      )}
+      className={confirming ? "w-[460px]" : "w-[680px]"}
     >
       {confirming ? (
         <div className="flex flex-col gap-3.5">
@@ -419,7 +417,7 @@ export function ManageVersionsDialog({
           </div>
         </div>
       )}
-    </dialog>
+    </Dialog>
   );
 }
 

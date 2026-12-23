@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useTransition, type ReactNode, type RefObject } from "react";
-import { Button, cx, ErrorText, Input, Switch } from "@/components/ui";
+import { Button, Dialog, cx, ErrorText, Input, Switch, type DialogHandle } from "@/components/ui";
 import { answerPaid, downloadsQuestion, setDownloads, setPreview, type AccessAnswers } from "@/lib/access-rules";
 import {
   CLIENT_MESSAGE_MAX,
@@ -113,8 +113,8 @@ export function ShareButton({
   /** The header's amber action (#696): the project has tracks and no live link. */
   primary?: boolean;
 }) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const revokeRef = useRef<HTMLDialogElement>(null);
+  const dialogRef = useRef<DialogHandle>(null);
+  const revokeRef = useRef<DialogHandle>(null);
   const copyRef = useRef<HTMLButtonElement>(null);
   const createRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
@@ -222,14 +222,11 @@ export function ShareButton({
         {live ? <span aria-hidden="true" className="size-2 rounded-full bg-success" data-testid="share-dot" /> : <ShareIcon />}
         Share
       </Button>
-      <dialog
+      <Dialog
         ref={dialogRef}
         aria-labelledby={titleId}
-        onCancel={(e) => {
-          // Like the page's other dialogs: an action's error shows here, so it stays open until the action ends.
-          if (pending) e.preventDefault();
-        }}
-        className="m-auto w-[560px] max-w-[calc(100%-2rem)] rounded-card border border-line-strong bg-surface-raised p-5 text-foreground shadow-popover backdrop:bg-scrim max-sm:mb-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none"
+        busy={pending}
+        className="w-[560px]"
       >
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-3">
@@ -363,7 +360,7 @@ export function ShareButton({
             </Button>
           </div>
         </div>
-      </dialog>
+      </Dialog>
       {hasLink && <RevokeLinkDialog ref={revokeRef} projectId={projectId} linkId={linkId} client={client} />}
     </>
   );
@@ -379,7 +376,7 @@ function RevokeLinkDialog({
   linkId,
   client,
 }: {
-  ref: RefObject<HTMLDialogElement | null>;
+  ref: RefObject<DialogHandle | null>;
   projectId: string;
   linkId: string;
   client: string;
@@ -398,14 +395,12 @@ function RevokeLinkDialog({
   }
 
   return (
-    <dialog
+    <Dialog
       ref={ref}
       aria-labelledby={titleId}
-      onCancel={(e) => {
-        if (pending) e.preventDefault();
-      }}
+      busy={pending}
       onClose={() => setError(null)}
-      className="m-auto w-[440px] max-w-[calc(100%-2rem)] rounded-card border border-line-strong bg-surface-raised p-5 text-foreground shadow-popover backdrop:bg-scrim max-sm:mb-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none"
+      className="w-[440px]"
     >
       <div className="flex flex-col gap-3.5">
         <h2 id={titleId} className="text-heading font-semibold">
@@ -425,7 +420,7 @@ function RevokeLinkDialog({
           </Button>
         </div>
       </div>
-    </dialog>
+    </Dialog>
   );
 }
 
