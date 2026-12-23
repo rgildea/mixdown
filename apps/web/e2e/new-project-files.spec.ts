@@ -56,6 +56,9 @@ test("files dropped on Projects open New project with one track each, in file-na
   await expect(page.getByText("Left out notes.txt: not an audio file we can play.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Create project and upload 3 tracks" })).toBeVisible();
 
+  // The list replaced Choose files, which had focus: it moves to the list's first button (#901).
+  await expect(page.getByRole("button", { name: "Move Headlights", exact: true })).toBeFocused();
+
   // The dialog takes drops too: new files go after the listed ones.
   const more = await dragFiles(page, [audio("03 Coda.wav")]);
   await page.dispatchEvent("main", "drop", { dataTransfer: more });
@@ -64,7 +67,7 @@ test("files dropped on Projects open New project with one track each, in file-na
   await expect(page.getByText("Left out notes.txt")).toHaveCount(0); // the note is about the last drop
 });
 
-test("New project and Add tracks start on Choose files, which picks files from the keyboard (#889)", async ({ page }) => {
+test("New project and Add tracks start on Choose files, and picking from the keyboard keeps focus in the dialog (#889, #901)", async ({ page }) => {
   await signIn(page, DEV);
   // Listening from the start: a waitForEvent just before Enter can lose the race, and the browser then cancels the picker.
   let name = "";
@@ -76,12 +79,20 @@ test("New project and Add tracks start on Choose files, which picks files from t
     await expect(dialog.getByText(name)).toBeVisible();
   };
 
-  await pickWithKeyboard(await openNewProject(page), "Headlights.wav");
+  // The picked file replaces Choose files, and a second one replaces that with the list: focus goes to the first button.
+  const create = await openNewProject(page);
+  await pickWithKeyboard(create, "Headlights.wav");
+  await expect(create.getByRole("button", { name: "Add files" })).toBeFocused();
+  name = "Overpass.wav";
+  await page.keyboard.press("Enter");
+  await expect(fileRows(page)).toHaveCount(2);
+  await expect(create.getByRole("button", { name: "Move Headlights", exact: true })).toBeFocused();
 
   await newProject(page, `Low sun ${Date.now()}`);
   await addTrack(page, "Overpass", { name: "Overpass.wav", mimeType: "audio/wav", buffer: wav(1) }); // so the header has Add track
   await page.getByRole("button", { name: "Add track", exact: true }).click();
   await pickWithKeyboard(page.getByRole("dialog", { name: "Add tracks" }), "Coda.wav");
+  await expect(page.getByRole("button", { name: "Move Coda", exact: true })).toBeFocused();
 });
 
 test("Back from a project just created shows it on Projects, without files and with them (#888)", async ({ page }) => {
@@ -202,9 +213,11 @@ test("one file fills the project title from its name until you type; a second fi
   await page.getByRole("button", { name: "Remove 01 Headlights.wav" }).click();
   await expect(fileRows(page)).toHaveCount(0);
 
-  await titleField.fill("Gold leaf");
+  await titleField.fill("Gold leaf"); // focus is in the field, and stays there when the file arrives (#901)
   await dialog.getByTestId("add-files-input").setInputFiles({ name: "gold leaf.wav", mimeType: "audio/wav", buffer: wav(1) });
+  await expect(page.getByRole("button", { name: "Remove gold leaf.wav" })).toBeVisible();
   await expect(titleField).toHaveValue("Gold leaf"); // typed: kept
+  await expect(titleField).toBeFocused();
   await dialog.getByTestId("add-files-input").setInputFiles({ name: "gold leaf (instrumental).wav", mimeType: "audio/wav", buffer: wav(1) });
   await expect(fileRows(page)).toHaveCount(2);
   await expect(titleField).toHaveValue("Gold leaf");

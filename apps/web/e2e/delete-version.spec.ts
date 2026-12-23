@@ -2,8 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
 import { signIn } from "./mailpit";
 import { clientPage, engineerShares, wav } from "./share";
-import { adminSql, captureAction, expectOriginRefused, postedTo, replayAction } from "./tamper";
-import { DEV2 } from "./users";
+import { adminAddVersion, adminCreateTrack, adminSql, captureAction, expectOriginRefused, postedTo, replayAction } from "./tamper";
+import { DEV, DEV2 } from "./users";
 import { trackIdOf, uploadNextVersion } from "./projects";
 
 // Delete one version (#138, ADR 0016): from the Manage versions dialog (the track's ⋯ menu or the version picker), a
@@ -119,6 +119,44 @@ test("the engineer deletes the wrong upload: its audio goes, the latest is curre
   await expect(client.getByRole("option", { name: /^v3/ })).toHaveCount(0);
   await expect(client.getByRole("button", { name: "Manage versions…" })).toHaveCount(0);
   await ctx.close();
+});
+
+test("keyboard focus follows the delete confirm: to its heading, back to the delete button, and on after a delete (#901)", async ({ page }) => {
+  const title = `Focus ${Date.now()}`;
+  await signIn(page, DEV); // before adminAddVersion, which spends the user's one email a second
+  const track = await adminCreateTrack(DEV, title);
+  await adminAddVersion(DEV, track.id, 1);
+  await adminAddVersion(DEV, track.id, 2);
+  await adminAddVersion(DEV, track.id, 3);
+  await page.goto(`/projects/${track.project_id}`);
+  await versionRegion(page).getByRole("button", { name: `Actions for ${title}` }).click();
+  await page.getByRole("menuitem", { name: "Manage versions…" }).click();
+  const firstControl = row(page, 3).getByRole("button", { name: "Move v3" });
+  await expect(firstControl).toBeFocused(); // opening starts there, not on the heading
+  const trash = row(page, 2).getByRole("button", { name: "Delete v2" });
+  const confirm = dialog(page).getByRole("heading", { name: "Delete v2?" });
+
+  await trash.press("Enter");
+  await expect(confirm).toBeFocused();
+  await dialog(page).getByRole("button", { name: "Cancel" }).press("Enter");
+  await expect(trash).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await expect(confirm).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(trash).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await dialog(page).getByRole("button", { name: "Delete v2" }).press("Enter");
+  await expect(dialog(page).getByText("Deleted v2.", { exact: true })).toBeVisible();
+  await expect(row(page, 2)).toHaveCount(0);
+  await expect(dialog(page).getByRole("heading", { name: `Versions of ${title}` })).toBeFocused(); // its row is gone
+
+  // Opened again, it starts on the first control, not the heading.
+  await page.keyboard.press("Escape");
+  await versionRegion(page).getByRole("button", { name: `Actions for ${title}` }).click();
+  await page.getByRole("menuitem", { name: "Manage versions…" }).click();
+  await expect(firstControl).toBeFocused();
 });
 
 test("a client, another studio and a cross-origin request can't delete a version", async ({ page, browser }) => {

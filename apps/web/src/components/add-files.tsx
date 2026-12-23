@@ -86,12 +86,22 @@ export function makingStep(n: number, of: number): BusyStep {
  */
 export function AddFilesField(props: AddFilesProps) {
   const { rows, busy, emptyHint, dragging, checking, leftOut, singleHint, onAdd, onRemove } = props;
+  const root = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const hintId = useId();
   const pick = () => input.current?.click();
   const n = rows.length;
+  const showing = n === 0 ? "drop-zone" : props.one || (singleHint !== undefined && n === 1) ? "single" : "list";
+  // Drop zone, single file and list replace each other, and the button that had focus goes with the old one: focus moves
+  // to the new one's first button (#901). Focus that's still somewhere, such as the title being typed, stays there.
+  const shown = useRef(showing);
+  useEffect(() => {
+    if (shown.current === showing) return;
+    shown.current = showing;
+    if (document.activeElement === document.body) root.current?.querySelector("button")?.focus();
+  }, [showing]);
   return (
-    <div className="flex flex-col gap-2">
+    <div ref={root} className="flex flex-col gap-2">
       <input
         ref={input}
         type="file"
@@ -105,7 +115,7 @@ export function AddFilesField(props: AddFilesProps) {
           if (files.length > 0) onAdd(files);
         }}
       />
-      {n === 0 ? (
+      {showing === "drop-zone" ? (
         <>
           <fieldset
             disabled={busy}
@@ -126,7 +136,7 @@ export function AddFilesField(props: AddFilesProps) {
             {emptyHint}
           </p>
         </>
-      ) : props.one || (singleHint !== undefined && n === 1) ? (
+      ) : props.one || showing === "single" ? (
         <SingleFile row={rows[0]} busy={busy} pickLabel={props.one ? "Choose another" : "Add files"} hint={singleHint} onPick={pick} onRemove={() => onRemove(rows[0].key)} />
       ) : (
         <TrackFileList

@@ -169,6 +169,9 @@ Every interactive element gets the same 2px `focus-ring` outline with a 2px offs
 `globals.css`); inputs draw it flush and turn their border amber. Never remove an outline without
 replacing it.
 
+When a step replaces the control that had focus, move focus on (#901): in a dialog, to the new step's heading
+(`focusHeading`, `src/components/step-focus.ts`), or back to the control that opened the step when it's left.
+
 ## Components (`apps/web/src/components/ui/`, import from `@/components/ui`)
 
 | Component | Props | Notes |
@@ -388,7 +391,8 @@ Where a control goes is decided by how often it's used, not by when it was added
   inside when it's taller than the screen. Both start with the one add-files part (`AddFilesField`): with no file, a
   dashed drop zone with a secondary "Choose files" and the formats line, and one line saying what the files become;
   with files, the track list (grip, number, title, file name and size, title tag chip, tags, ×) and its "Add files" row.
-  Opened with no file, focus starts on "Choose files" (#889).
+  Opened with no file, focus starts on "Choose files" (#889); once files are in, it moves to the first button of what
+  replaced it (#901).
   The dialog takes dropped files while it's open; the page behind it doesn't. New project (from the Projects page's
   primary "New project", or a drop on that page with the files): the files, then Title, Artist and Client (studio
   only); one file is a single (its own box, no list; the track takes the project's title); secondary Cancel and primary
