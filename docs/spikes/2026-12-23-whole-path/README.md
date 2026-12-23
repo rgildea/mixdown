@@ -9,14 +9,16 @@
 
 | Where | What | State |
 |---|---|---|
-| Local stack, production build, Chromium | The whole path four times, through the UI only: invite email, welcome, New project (3 tracks), share with payment required, listen, comment, review, reply, v2, approve, release, mark as paid, download, approval record. Studio and client each at 1440 px and at iPhone 13 size, each in both themes | Done 2026-12-23 |
+| Local stack, production build, Chromium | The whole path twice on `main` at a8ff007 (Sprint 19 included), through the UI only: invite email, welcome, New project (3 tracks), share with payment required, listen, comment, review, reply, v2, approve, release, mark as paid, download, approval record. One run had the studio at 1440 px and the client at iPhone 13 size, the other the reverse; two more runs with the themes swapped covered every step but the v2 upload | Done 2026-12-23 |
 | Local stack, Mailpit | The invite, comment, review, all-approved, new-version and files-ready emails, with the waiting times skipped by backdating the queue | Done 2026-12-23 |
 | Production | The same path from New project on, in RG's studio with one test project | Not started |
 | Safari on a Mac, iPhone | RG's hand checks | Not started |
 
+Production's public pages (home, sign in, terms, stats help) also load at both widths with no sideways scroll.
+
 ## Findings so far (rehearsal)
 
-Nothing blocked the path. No page scrolled sideways at either width, and the browser console stayed free of errors.
+Nothing blocked the path. No page scrolled sideways at either width, and the browser console stayed free of errors on the local stack.
 
 | # | Side | Finding | Rank |
 |---|---|---|---|
