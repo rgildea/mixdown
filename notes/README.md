@@ -51,6 +51,7 @@ A story note is a few lines. No client names or details of unreleased music: ini
 | [Sprint 16](s16/README.md) Clean house | Dec 16 | Rule audit, AGENTS.md as a contract, checks instead of rules, sprint scripts, three flaky tests fixed; 11 issues closed, no features |
 | [Sprint 17](s17/README.md) Build the review fixes | Dec 18 | UI/UX review and accessibility fixes built, review-flow bugs fixed, flake-once rule; 30 issues closed, 14 unplanned |
 | [Sprint 18](s18/README.md) Open the door | Dec 21 | Invite email, beta Terms, home page, comment replies, Sentry, audio backup, runbook and a clean production; 36 issues closed, the most yet |
+| [Sprint 19](s19/README.md) First project, moving feedback, steadier CI | Dec 23 | New project after the first sign-in, a busy bar and a loading line, two player bugs found through flaky tests, one shared Dialog; CI back to 7.6 min; 25 issues closed |
 
 ## What the AI got wrong, and the rule each taught
 Grouped by kind, from Week 1 on. From Sprint 16 a repeated mistake becomes a test or check first. Each rule now lives in `AGENTS.md`, the skills in `.claude/skills/` or `docs/plan.md`;
@@ -68,7 +69,8 @@ Grouped by kind, from Week 1 on. From Sprint 16 a repeated mistake becomes a tes
   what wasn't verified (habit 8).
 - **Only tested in Chromium.** Blur-to-close on iPhone (#280), FLAC with ID3 in Firefox (#318), iPhone zoom on
   inputs (#324), a menu clipped on the last row (#282). Rule: `ryan:checks` lists real-device checks; tests cover every
-  row, not the first.
+  row, not the first. Again in Sprint 19: six PRs said they weren't tried in Safari and no story carried the label. Check: dialog
+  and focus tests in WebKit (#916).
 - **Design after the build.** #87 shipped a segmented row where I pictured a dropdown (#142); #365 reached a sprint
   without its mockup; #399 offered a filler option drawn to lose. Rule: approved mockup first, only materially
   different options (habit 3).
@@ -118,3 +120,6 @@ Grouped by kind, from Week 1 on. From Sprint 16 a repeated mistake becomes a tes
 - **A rule that waits for someone to notice.** The flake-once rule (#778) was in the skill, but three tests flaked in seven
   green runs of Sprint 18 and nobody filed them: a warning on a green run isn't read. Check: the review script lists
   every flaky test by name (#841).
+- **Tests that arrive flaky.** Three of Sprint 19's five flaky tests were written that sprint: one compared two clocks as if
+  they were one (#899), one listened for the file picker too late (#889). CI's retry kept both
+  runs green, and #899 reached `main`. Check: CI runs each new or changed E2E test ten times (#914).
