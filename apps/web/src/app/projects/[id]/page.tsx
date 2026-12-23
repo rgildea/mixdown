@@ -29,7 +29,7 @@ import { siteUrl } from "@/lib/site-url";
 import { getReviewStatus } from "@/lib/reviews";
 import { approvedCount, projectStatus, showsReviewNotes, startAt, trackStatus, withdrawnLine } from "@/lib/review-rules";
 import { ReviewNotes, type ReviewNote } from "./review-notes";
-import { DeliveredStatus, StatusCell, WithdrawnLine } from "@/components/review-status";
+import { DeliveredStatus, LinkOpenedTag, StatusCell, WithdrawnLine } from "@/components/review-status";
 import { deliveredOnly, newerThanDelivered, renderAsk } from "@/lib/delivery-rules";
 import { NewerThanDelivered } from "./delivery-notices";
 import { PreviewNotice, PreviewRefresh } from "./preview-notice";
@@ -84,7 +84,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   // The project's active share link, if any (readable only by studio members, via RLS). #20: one link per project.
   const { data: link, error: linkError } = await supabase
     .from("share_links")
-    .select("id, token, client_message, clients_can_comment, expires_at, password_set_at")
+    .select("id, token, client_message, clients_can_comment, expires_at, password_set_at, share_link_opens (last_opened_at)")
     .eq("project_id", project.id)
     .is("revoked_at", null)
     .maybeSingle();
@@ -120,6 +120,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     seen.add(r.notify_email.toLowerCase());
     return [{ userId: r.user_id, email: r.notify_email, since: r.notify_since }];
   });
+  const linkClosed = isClosed(link?.expires_at ?? null, new Date());
   // Built from the environment, not request headers, so no proxy header can change the domain (ADR 0005).
   // On a Vercel preview it points at that deployment (#108), which is behind Deployment Protection:
   // send clients links copied on production.
@@ -413,6 +414,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                 <p className="text-sm text-subtle">
                   <span>{[project.artist, trackCount(tracks.length)].filter(Boolean).join(" · ")}</span>
                   {approved && <span className="text-foreground"> · {approved}</span>}
+                  {link && !linkClosed && <LinkOpenedTag at={link.share_link_opens?.last_opened_at ?? null} />}
                   {/* Delivery status is a tag, not a button (#696): it links to the delivery (#103; waiting for payment, #94). */}
                   {delivery && (
                     <Link
@@ -457,7 +459,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                   // The closing date (#608): a passed one means the link is closed, as the database decides it.
                   closesAt={link?.expires_at ?? null}
                   passwordOn={Boolean(link?.password_set_at)}
-                  closed={isClosed(link?.expires_at ?? null, new Date())}
+                  closed={linkClosed}
                   revokedAt={lastRevoked?.revoked_at ?? null}
                   filesReleased={delivery !== null}
                   versionEmails={versionEmails}
