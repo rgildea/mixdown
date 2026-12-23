@@ -45,7 +45,7 @@ test("a new engineer can't reach their projects until they agree; agreeing saves
   const dialog = page.getByRole("dialog", { name: "New project" });
   await expect(dialog).toBeVisible();
   await expect(page).toHaveURL("/projects");
-  await expect(dialog.getByTestId("add-files-input")).toBeFocused(); // the dialog's first field, as from the button
+  await expect(dialog.getByRole("button", { name: "Choose files" })).toBeFocused(); // as from the button (#889)
   expect(accepted(email)).toBe(TERMS_VERSION);
 
   // Closed, it's the Projects page as ever, and a reload doesn't open it again.

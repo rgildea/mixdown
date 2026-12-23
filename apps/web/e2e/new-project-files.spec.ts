@@ -1,7 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { wav } from "./share";
-import { newProject, openNewProject, TRACK_URL } from "./projects";
+import { addTrack, newProject, openNewProject, TRACK_URL } from "./projects";
 import { DEV } from "./users";
 import { pickedUp } from "./reorder";
 
@@ -62,6 +62,24 @@ test("files dropped on Projects open New project with one track each, in file-na
   await expect(fileRows(page)).toHaveCount(4);
   await expect(fileRows(page).last()).toHaveAttribute("aria-label", "03 Coda.wav");
   await expect(page.getByText("Left out notes.txt")).toHaveCount(0); // the note is about the last drop
+});
+
+test("New project and Add tracks start on Choose files, which picks files from the keyboard (#889)", async ({ page }) => {
+  await signIn(page, DEV);
+  const pickWithKeyboard = async (dialog: Locator, name: string) => {
+    await expect(dialog.getByRole("button", { name: "Choose files" })).toBeFocused();
+    const chooser = page.waitForEvent("filechooser");
+    await page.keyboard.press("Enter");
+    await (await chooser).setFiles({ name, mimeType: "audio/wav", buffer: wav(1) });
+    await expect(dialog.getByText(name)).toBeVisible();
+  };
+
+  await pickWithKeyboard(await openNewProject(page), "Headlights.wav");
+
+  await newProject(page, `Low sun ${Date.now()}`);
+  await addTrack(page, "Overpass", { name: "Overpass.wav", mimeType: "audio/wav", buffer: wav(1) }); // so the header has Add track
+  await page.getByRole("button", { name: "Add track", exact: true }).click();
+  await pickWithKeyboard(page.getByRole("dialog", { name: "Add tracks" }), "Coda.wav");
 });
 
 test("Back from a project just created shows it on Projects, without files and with them (#888)", async ({ page }) => {
