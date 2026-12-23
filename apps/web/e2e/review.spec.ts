@@ -29,7 +29,8 @@ async function addTrack(page: Page, projectPath: string, title: string) {
 /** Posts a comment at the playhead on the open track, as a guest who may not have given a name yet. */
 async function comment(page: Page, text: string, name: string) {
   await page.getByLabel("Comment", { exact: true }).focus();
-  const nameField = page.getByLabel("Your name");
+  // The comment form's own: a send dialog that just closed keeps its "Your name" in the page for a moment (#874).
+  const nameField = page.getByRole("region", { name: "Mix", exact: true }).getByLabel("Your name");
   if (await nameField.count()) await nameField.fill(name);
   await page.getByLabel("Comment", { exact: true }).fill(text);
   await page.getByRole("button", { name: "Post comment" }).click();

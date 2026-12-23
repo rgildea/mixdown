@@ -4,15 +4,17 @@ import { createContext, useContext, useEffect, useId, useRef, useState, type Rea
 import { DropFeedback, useFileDrop, type FileDrag } from "@/components/file-drop";
 import { checkPickedFile, isBusy } from "@/components/version-upload";
 import { ACCEPT_ATTR, FORMATS_TEXT, MAX_UPLOAD_BYTES } from "@/lib/upload-rules";
-import { Alert, Button, cx } from "@/components/ui";
+import { Alert, BusyBar, Button, cx } from "@/components/ui";
 import { UploadIcon } from "@/components/upload-icon";
 import {
   cancelledNotice,
   dropBadge,
   newTracksLabel,
   pendingLine,
+  playerTarget,
   refusedMessage,
   rowDropState,
+  targetTrackId,
   type PendingNew,
   type RowDrop,
 } from "@/lib/drop-rules";
@@ -20,16 +22,21 @@ import { useProjectUploads } from "../track-uploads";
 import { LeftOutNote } from "@/components/track-file-list";
 import type { RenderAsk } from "@/lib/delivery-rules";
 import { RenderAskDialog, type RenderAskHandle } from "./render-ask";
+import { VersionDialog } from "./version-dialog";
 import { useAddTracks } from "./add-tracks";
 
-/** A track as a drop on its row needs it: its title and the version the next upload becomes. */
-/** `renderAsk` and `delivered`: a drop on an approved track asks first, as its Upload does (#585). */
+/**
+ * A track as its next version needs it: its title and the version the next upload becomes. `renderAsk` and `delivered`: an
+ * approved track's Upload and drop ask first what the file is (#585).
+ */
 export type DropTrack = { id: string; title: string; nextVersion: number; renderAsk?: RenderAsk | null; delivered?: boolean };
 
 type Ctx = {
   drag: FileDrag | null;
-  /** What a drop on this track's row would do, while files are dragged over it. */
-  row: (trackId: string) => RowDrop | null;
+  /** What a drop on this target (a track's row or player) would do, while files are dragged over it. */
+  over: (target: string) => RowDrop | null;
+  /** Opens the dialog for the track's next version (#769). */
+  openUpload: (trackId: string) => void;
   adding: number;
   leftOut: { name: string; reason: string }[];
   error: string | null;
@@ -42,13 +49,10 @@ type Ctx = {
 
 const DropContext = createContext<Ctx | null>(null);
 
-/** The `data-file-drop` value of a track row (#329). */
-export const trackTarget = (trackId: string) => `track:${trackId}`;
-
 /**
- * Files dropped on a project page (#329, mockup A). Dropped on a track row, one file becomes that track's next version
- * (the same upload as its Upload vN button); several are refused with a message. Dropped anywhere else (header, player,
- * comments), each file becomes a new track at the end, titled from its title tag, else its file name (title tag only:
+ * Files dropped on a project page (#329, mockup A). Dropped on a track row or on the player (#769), one file becomes that
+ * track's next version (the same upload as its Upload vN button, whose dialog this holds too); several are refused with a
+ * message. Dropped anywhere else (header, comments), each file becomes a new track at the end, titled from its title tag, else its file name (title tag only:
  * the project has its artist, and new tracks go at the end whatever their track number tags say, #253), made at once
  * and uploaded up to 3 at a time (#338) with progress in its row (`TrackUploads.addFiles`). Files dropped on this project's
  * row on the Projects page join the same queue there (#365), and their note shows here. While files are dragged, the page's edge (amber for new tracks, grey over a
@@ -73,8 +77,12 @@ export function ProjectDrop({
   const [cancelling, setCancelling] = useState(false);
   const [notice, setNotice] = useState<Ctx["notice"]>(null);
   const askRef = useRef<RenderAskHandle>(null);
+  // The track whose Upload vN dialog is open (#769), and a count that starts each opening afresh. Held here, outside the
+  // player and the sheet: they remount when another upload finishes, and the dialog must not close with them.
+  const [opened, setOpened] = useState<{ n: number; trackId: string | null }>({ n: 0, trackId: null });
   const byId = new Map(tracks.map((t) => [t.id, t]));
-  const trackOf = (target: string | null) => (target?.startsWith("track:") ? (byId.get(target.slice(6)) ?? null) : null);
+  const trackOf = (target: string | null) => byId.get(targetTrackId(target) ?? "") ?? null;
+  const uploadTo = byId.get(opened.trackId ?? "") ?? null;
   const busyRow = (trackId: string) => {
     const u = uploads?.get(trackId);
     return !!u && (isBusy(u.phase) || u.queued === true);
@@ -137,15 +145,14 @@ export function ProjectDrop({
   }
 
   const over = trackOf(drag?.target ?? null);
-  const row = (trackId: string): RowDrop | null =>
-    drag && over?.id === trackId ? rowDropState({ count: drag.count, busy: busyRow(trackId), nextVersion: nextFor(over) }) : null;
-  const overState = over ? row(over.id) : null;
+  const overState = drag && over ? rowDropState({ count: drag.count, busy: busyRow(over.id), nextVersion: nextFor(over) }) : null;
 
   return (
     <DropContext.Provider
       value={{
         drag,
-        row,
+        over: (target) => (drag?.target === target ? overState : null),
+        openUpload: (trackId) => setOpened((o) => ({ n: o.n + 1, trackId })),
         adding: note?.adding ?? 0,
         leftOut: note?.leftOut ?? [],
         error: error ?? note?.error ?? null,
@@ -163,18 +170,51 @@ export function ProjectDrop({
       />
       {children}
       <RenderAskDialog ref={askRef} />
+      <VersionDialog
+        opening={opened.n}
+        track={uploadTo}
+        next={uploadTo ? nextFor(uploadTo) : 1}
+        busy={uploadTo !== null && busyRow(uploadTo.id)}
+        onClose={() => setOpened((o) => ({ ...o, trackId: null }))}
+        onUpload={(file, deliversFor) => {
+          if (uploadTo) void uploads?.send(projectId, uploadTo.id, file, nextFor(uploadTo), uploadTo.title, deliversFor);
+        }}
+      />
     </DropContext.Provider>
   );
 }
 
-/** What a drop on this track's row would do while files are dragged over it, or null. */
-export function useRowDrop(trackId: string): RowDrop | null {
-  return useContext(DropContext)?.row(trackId) ?? null;
+/** What a drop on this target (`rowTarget`, `playerTarget`) would do while files are dragged over it, or null. */
+export function useTargetDrop(target: string): RowDrop | null {
+  return useContext(DropContext)?.over(target) ?? null;
+}
+
+/** `openUpload(trackId)`: the dialog for a track's next version (#769). Only inside `ProjectDrop` (the project page). */
+export function useOpenUpload(): (trackId: string) => void {
+  const ctx = useContext(DropContext);
+  if (!ctx) throw new Error("useOpenUpload needs <ProjectDrop> (the project page)");
+  return ctx.openUpload;
+}
+
+/** The player's dashed edge while files are dragged over it (#769): amber, or red when it refuses them. */
+export function PlayerDropEdge({ trackId }: { trackId: string }) {
+  const drop = useTargetDrop(playerTarget(trackId));
+  if (!drop) return null;
+  return (
+    <div
+      aria-hidden
+      data-testid="player-drop-edge"
+      className={cx(
+        "pointer-events-none absolute inset-0 z-10 rounded-card border-2 border-dashed",
+        drop.kind === "over" ? "border-primary" : "border-danger",
+      )}
+    />
+  );
 }
 
 /**
  * Where new tracks land, at the end of the track sheet (or under a single's player), while files are dragged: amber
- * while a drop adds them ("Drop to add 3 new tracks at the end"), quiet while the pointer is over a row.
+ * while a drop adds them ("Drop to add 3 new tracks at the end"), quiet while the pointer is over a row or the player.
  */
 export function NewTracksSlot({ rows }: { rows: boolean }) {
   const drag = useContext(DropContext)?.drag ?? null;
@@ -227,6 +267,7 @@ export function DropNotices({ className }: { className?: string }) {
           <Button size="sm" onClick={ctx.cancelAll} disabled={ctx.cancelling}>
             Cancel all
           </Button>
+          {ctx.adding > 0 && <BusyBar label="Making the tracks" />}
         </div>
       )}
       {ctx.notice &&
@@ -238,9 +279,12 @@ export function DropNotices({ className }: { className?: string }) {
           </p>
         ))}
       {ctx.adding > 0 && !line && (
-        <p role="status" className="text-sm text-muted">
-          Adding {ctx.adding === 1 ? "the track" : `${ctx.adding} tracks`}…
-        </p>
+        <div className="flex flex-col gap-2">
+          <BusyBar label="Making the tracks" />
+          <p role="status" className="text-sm text-muted">
+            Adding {ctx.adding === 1 ? "the track" : `${ctx.adding} tracks`}…
+          </p>
+        </div>
       )}
       <LeftOutNote leftOut={ctx.leftOut} />
       {ctx.error && <Alert tone="danger">{ctx.error}</Alert>}

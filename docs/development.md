@@ -6,11 +6,15 @@ Running the private beta by hand (invites, usage, removing or deleting an accoun
 the [beta runbook](runbook.md).
 
 ## One-time setup
-1. Install Node 22.18+ and a Docker runtime ([OrbStack](https://orbstack.dev) or Docker Desktop). Start it.
+1. Install Node 22.19+ and a Docker runtime ([OrbStack](https://orbstack.dev) or Docker Desktop). Start it.
 2. Clone the repo and install dependencies (all workspaces):
    ```bash
    npm install
    ```
+   Use npm 11 or later (`npm -v`; `npm install --global npm@11` updates it). npm 10 rewrites 27 `"dev": true` marks in
+   `package-lock.json` that npm 11 removes again, so the root `package.json` asks for 11 (`devEngines`) and npm 10
+   prints a warning. `npm ci` never writes the lockfile, so CI and Vercel can stay on Node 22's npm 10. To change a
+   dependency on a machine with npm 10: `npx npm@11 install <package>`.
 3. Start the local stack (Supabase, Mailpit, RustFS as the R2 stand-in), apply migrations, seed dev users:
    ```bash
    npm run db:start
@@ -31,9 +35,11 @@ the [beta runbook](runbook.md).
 
 For work against the hosted project (`mixdown-dev`, which is production: see [Environments](#environments)) you also need:
 - The Supabase CLI logged in and linked to `mixdown-dev` (both per machine):
-  `npx supabase login`, then `npx supabase link --project-ref cvkiynxleqeacsfuoojh`.
+  `npx supabase login`, then `npx supabase link --project-ref <project-ref>`. The ref is the
+  Project ID in the Supabase dashboard: `mixdown-dev` → Project Settings → General.
 - The 1Password CLI (`op`) signed in, for hosted invites. `.env.invite` (gitignored) holds 1Password
   references for `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+- For R2 and its tokens: the [ops helpers](#ops-helpers-once-per-machine-842).
 
 ## Local services
 | Service | URL | Notes |
@@ -155,6 +161,66 @@ $100/month). DNS stays at the current provider (Resend's records are there); don
    Then the outcome check from "Notification email on production", step 4.
 7. Smoke test on `https://mixdown.audio`: sign in, upload, play, share link in a private window, comment, email.
 
+## Ops helpers (once per machine, #842)
+`scripts/ops.sh` holds the shell helpers the sections below and the [runbook](runbook.md) use on R2, Cloudflare tokens
+and GitHub secrets: `r2`, `r2head`, `cf_group`, `cf_bucket_policy`, `s3keys`, `gh_secret_pair`. Each has a comment there
+on what it does and needs. They work in zsh and bash, from any folder. `op` (1Password) and `gh` are installed and
+signed in per machine; `cf` comes with `npm install`, and `rclone` from the script in step 3.
+1. Add this line to `~/.zshrc`, with this checkout's path, then open a new terminal:
+   ```bash
+   source ~/projects/mixdown/scripts/ops.sh
+   ```
+2. Create `.env.ops` in the repo root (gitignored). It holds 1Password references, never a key: in 1Password, a field's
+   menu → Copy Secret Reference. The account ID isn't a secret (Cloudflare dashboard → Account home → the account's ⋯
+   → Copy account ID). The rclone `PROD` remote uses the same two references as the `prod` token, `BACKUP` the same as
+   `backup-target`:
+   ```bash
+   R2_ACCOUNT_ID=<account id>
+   # prod: mixdown-dev, read and write (the app's own token)
+   R2_PROD_ACCESS_KEY_ID=op://<vault>/<prod item>/<id field>
+   R2_PROD_SECRET_ACCESS_KEY=op://<vault>/<prod item>/<secret field>
+   # preview: mixdown-preview, read and write
+   R2_PREVIEW_ACCESS_KEY_ID=op://<vault>/<preview item>/<id field>
+   R2_PREVIEW_SECRET_ACCESS_KEY=op://<vault>/<preview item>/<secret field>
+   # backup-source: mixdown-dev, read only
+   R2_BACKUP_SOURCE_ACCESS_KEY_ID=op://<vault>/<source item>/<id field>
+   R2_BACKUP_SOURCE_SECRET_ACCESS_KEY=op://<vault>/<source item>/<secret field>
+   # backup-target: mixdown-backup, read and write
+   R2_BACKUP_TARGET_ACCESS_KEY_ID=op://<vault>/<target item>/<id field>
+   R2_BACKUP_TARGET_SECRET_ACCESS_KEY=op://<vault>/<target item>/<secret field>
+   # rclone, both remotes
+   RCLONE_S3_NO_CHECK_BUCKET=true
+   # rclone's prod: remote. Same two references as R2_PROD_*
+   RCLONE_CONFIG_PROD_TYPE=s3
+   RCLONE_CONFIG_PROD_PROVIDER=Cloudflare
+   RCLONE_CONFIG_PROD_ENDPOINT=https://<account id>.r2.cloudflarestorage.com
+   RCLONE_CONFIG_PROD_ACCESS_KEY_ID=op://<vault>/<prod item>/<id field>
+   RCLONE_CONFIG_PROD_SECRET_ACCESS_KEY=op://<vault>/<prod item>/<secret field>
+   # rclone's backup: remote (the mixdown-backup bucket). Same two references as R2_BACKUP_TARGET_*, not the source
+   RCLONE_CONFIG_BACKUP_TYPE=s3
+   RCLONE_CONFIG_BACKUP_PROVIDER=Cloudflare
+   RCLONE_CONFIG_BACKUP_ENDPOINT=https://<account id>.r2.cloudflarestorage.com
+   RCLONE_CONFIG_BACKUP_ACCESS_KEY_ID=op://<vault>/<target item>/<id field>
+   RCLONE_CONFIG_BACKUP_SECRET_ACCESS_KEY=op://<vault>/<target item>/<secret field>
+   ```
+   `op run` fails if any reference is wrong, so add a token's lines only once the token exists.
+3. Install the pinned `rclone` (into `.tools/`, gitignored). Run it again when the version in the script changes:
+   ```bash
+   scripts/rclone.sh install
+   ```
+4. Check it all. Expect `200` four times, then a listing of each bucket:
+   ```bash
+   r2 prod GET 'mixdown-dev?list-type=2&max-keys=1'
+   r2 preview GET 'mixdown-preview?list-type=2&max-keys=1'
+   r2 backup-source GET 'mixdown-dev?list-type=2&max-keys=1'
+   r2 backup-target GET 'mixdown-backup?list-type=2&max-keys=1'
+   op run --env-file=.env.ops -- scripts/rclone.sh lsf --max-depth 1 prod:mixdown-dev
+   op run --env-file=.env.ops -- scripts/rclone.sh lsf --max-depth 1 backup:mixdown-backup
+   ```
+
+`r2` and `r2head` take the token's name first and have no default: two tokens reach `mixdown-dev`, and nothing should
+use production's write token by accident. `op run` gives the keys to that one command only.
+
 ## Preview audio bucket (once, #209)
 Previews get their own R2 bucket, `mixdown-preview`, and a token that reaches only it, so unmerged code on a preview
 can't read, overwrite or delete production audio (ADR 0018). Production keeps `mixdown-dev`. Cost: $0 within R2's free
@@ -178,16 +244,13 @@ tier (10 GB-month, shared with production); the 30-day rule keeps preview audio 
    `R2_ACCOUNT_ID` stays shared. Env changes reach a preview only on its next build, so try it on a preview built
    after this step: push a commit that changes app files. A push that touches only docs, tests, scripts, infra or CI
    skips the build (above), and that preview keeps the old env.
-4. Check the token is refused on production's bucket. In a shell (zsh or bash) with the new token's values in
-   `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` (macOS's curl signs the requests):
+4. Check the token is refused on production's bucket, with the [`r2` helper](#ops-helpers-once-per-machine-842) and the
+   new token's pair in `.env.ops`:
    ```bash
-   r2() { curl -s -o /dev/null -w "%{http_code} $1 $2\n" -X "$1" --aws-sigv4 "aws:amz:auto:s3" \
-     --user "$R2_ACCESS_KEY_ID:$R2_SECRET_ACCESS_KEY" -H "x-amz-content-sha256: UNSIGNED-PAYLOAD" \
-     "${@:3}" "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com/$2"; }
-   r2 GET 'mixdown-preview?list-type=2&max-keys=1'
-   r2 GET 'mixdown-dev?list-type=2&max-keys=1'
-   r2 GET mixdown-dev/r2-preview-check
-   r2 PUT mixdown-dev/r2-preview-check --data-binary x
+   r2 preview GET 'mixdown-preview?list-type=2&max-keys=1'
+   r2 preview GET 'mixdown-dev?list-type=2&max-keys=1'
+   r2 preview GET mixdown-dev/r2-preview-check
+   r2 preview PUT mixdown-dev/r2-preview-check --data-binary x
    ```
    Expect `200` for `mixdown-preview` (the token works on its own bucket), then `403` three times: it can't list,
    read or write production. (No comments on those lines: zsh doesn't treat `#` as a comment when typed.)
@@ -206,7 +269,8 @@ the 2027 price). Its nightly list and copy requests stay inside R2's free 1 mill
 month. Source: [R2 pricing](https://developers.cloudflare.com/r2/pricing/). Actions minutes are free on the public
 repo.
 
-These steps use Cloudflare's `cf` CLI (`npm install --global cf`, then `cf auth login`), and `jq`. Commands print JSON.
+These steps use Cloudflare's `cf` CLI (it comes with `npm install`; `npx cf auth login` once per machine), `jq` and the
+[ops helpers](#ops-helpers-once-per-machine-842). Commands print JSON.
 1. Pick the account for every command below (Cloudflare dashboard → Account home → the account's ⋯ → Copy account ID):
    ```bash
    export CLOUDFLARE_ACCOUNT_ID=<account id>
@@ -215,47 +279,56 @@ These steps use Cloudflare's `cf` CLI (`npm install --global cf`, then `cf auth 
    (rclone uses them for files over 200 MB) after 7 days, the rule R2 gives a new bucket, which `replace` would
    otherwise drop:
    ```bash
-   cf r2 buckets create --name mixdown-backup
-   cf r2 buckets lifecycle replace mixdown-backup --force --rules '[
+   npx cf r2 buckets create --name mixdown-backup
+   npx cf r2 buckets lifecycle replace mixdown-backup --force --rules '[
      {"id": "deleted-after-30-days", "enabled": true, "conditions": {"prefix": "deleted/"},
       "deleteObjectsTransition": {"condition": {"type": "Age", "maxAge": 2592000}}},
      {"id": "abort-multipart-after-7-days", "enabled": true, "conditions": {"prefix": ""},
       "abortMultipartUploadsTransition": {"condition": {"type": "Age", "maxAge": 604800}}}]'
-   cf r2 buckets lifecycle get mixdown-backup
+   npx cf r2 buckets lifecycle get mixdown-backup
    ```
 3. The job's two tokens: read-only on `mixdown-dev`, read and write on `mixdown-backup`. An R2 token's S3 Access Key ID
    is the token's `id` and its Secret Access Key the SHA-256 of its `value`; `s3keys` prints both, once:
    ```bash
-   group() { cf accounts tokens permission-groups list --name "$1" | jq -r '.[0].id'; }
-   READ=$(group "Workers%20R2%20Storage%20Bucket%20Item%20Read")
-   WRITE=$(group "Workers%20R2%20Storage%20Bucket%20Item%20Write")
-   policy() { printf '[{"effect":"allow","permission_groups":[{"id":"%s"}],"resources":{"com.cloudflare.edge.r2.bucket.%s_default_%s":"*"}}]' "$1" "$CLOUDFLARE_ACCOUNT_ID" "$2"; }
-   s3keys() { jq -j '.id, " ", .value' | { read -r id value; echo "$id $(printf %s "$value" | shasum -a 256 | cut -d' ' -f1)"; }; }
-   cf accounts tokens create --name mixdown-backup-source --policies "$(policy "$READ" mixdown-dev)" | s3keys
-   cf accounts tokens create --name mixdown-backup-target --policies "$(policy "$WRITE" mixdown-backup)" | s3keys
+   READ=$(cf_group "Workers%20R2%20Storage%20Bucket%20Item%20Read")
+   WRITE=$(cf_group "Workers%20R2%20Storage%20Bucket%20Item%20Write")
+   npx cf accounts tokens create --name mixdown-backup-source --policies "$(cf_bucket_policy "$READ" mixdown-dev)" | s3keys
+   npx cf accounts tokens create --name mixdown-backup-target --policies "$(cf_bucket_policy "$WRITE" mixdown-backup)" | s3keys
    ```
-   Each prints `<Access Key ID> <Secret Access Key>`. Keep both pairs in 1Password: restores use the target pair.
-4. The repo secrets the workflow reads. Paste each line `s3keys` printed after `read -r` so the pair lands in the
-   right two secrets: the Access Key ID is 32 characters, the secret 64 (R2 answers a swapped pair with
-   `Credential access key has length 64, should be 32`, a wrong one with `401 Unauthorized`):
+   Each prints `<Access Key ID> <Secret Access Key>`. Keep both pairs in 1Password and add their references to
+   `.env.ops`: restores use the target pair.
+4. The GitHub environment `audio-backup`, which holds the workflow's five secrets and which only `main` can use (#866).
+   A repo secret would be readable from a workflow on any pushed branch, so never add these there. No required reviewer,
+   or the nightly run would wait for one:
    ```bash
-   gh secret set R2_ACCOUNT_ID --body "$CLOUDFLARE_ACCOUNT_ID"
-   pair() { read -r id secret && gh secret set "$1_ACCESS_KEY_ID" --body "$id" && gh secret set "$1_SECRET_ACCESS_KEY" --body "$secret"; }
-   pair BACKUP_SOURCE   # then paste the source line
-   pair BACKUP_TARGET   # then paste the target line
+   gh api -X PUT repos/rgildea/mixdown/environments/audio-backup \
+     -F 'deployment_branch_policy[protected_branches]=false' -F 'deployment_branch_policy[custom_branch_policies]=true'
+   gh api -X POST repos/rgildea/mixdown/environments/audio-backup/deployment-branch-policies -f name=main -f type=branch
    ```
-5. Check each token reaches only its own bucket, with the `r2` helper from step 4 of the preview bucket above, the
-   source pair in `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`:
+   Then its secrets. `gh_secret_pair` waits for you to paste the line `s3keys` printed (first the source's, then the
+   target's), so the pair lands in the right two secrets: the Access Key ID is 32 characters, the secret 64 (R2 answers
+   a swapped pair with `Credential access key has length 64, should be 32`, a wrong one with `401 Unauthorized`):
    ```bash
-   r2 GET 'mixdown-dev?list-type=2&max-keys=1'
-   r2 PUT mixdown-dev/backup-check --data-binary x
-   r2 GET 'mixdown-backup?list-type=2&max-keys=1'
+   printf %s "$CLOUDFLARE_ACCOUNT_ID" | gh secret set R2_ACCOUNT_ID --env audio-backup --repo rgildea/mixdown
+   gh_secret_pair audio-backup BACKUP_SOURCE
+   gh_secret_pair audio-backup BACKUP_TARGET
+   gh secret list --env audio-backup --repo rgildea/mixdown
    ```
-   Expect `200`, then `403` twice: it reads production and can't write it or see the backup. With the target pair:
-   `200` for `mixdown-backup`, `403` for `mixdown-dev`.
+   The list shows all five: `R2_ACCOUNT_ID`, `BACKUP_SOURCE_*` and `BACKUP_TARGET_*`.
+5. Check each token reaches only its own bucket:
+   ```bash
+   r2 backup-source GET 'mixdown-dev?list-type=2&max-keys=1'
+   r2 backup-source PUT mixdown-dev/backup-check --data-binary x
+   r2 backup-source GET 'mixdown-backup?list-type=2&max-keys=1'
+   r2 backup-target GET 'mixdown-backup?list-type=2&max-keys=1'
+   r2 backup-target GET 'mixdown-dev?list-type=2&max-keys=1'
+   ```
+   Expect `200`, then `403` twice: it reads production and can't write it or see the backup. Then
+   `200` and `403`: the target token reaches the backup and not production.
 6. Run it once by hand (Actions → Audio backup → Run workflow, or `gh workflow run audio-backup.yml`) and check it's
    green. Its summary lists objects and bytes in production, `current/` and `deleted/`. After that it runs nightly at
-   03:17 UTC; GitHub emails the repo owner when a scheduled run fails.
+   03:17 UTC; GitHub emails the repo owner when a scheduled run fails. A run stops after moving about 100 files to
+   `deleted/` (`max_delete`, #845): [what to do](runbook.md#the-backup-stopped-on-too-many-deletes).
 7. Restore test on real R2, once: [runbook](runbook.md#restore-audio), "Check the restore works".
 
 ## Supabase Branching setup (once, #11; done 2026-11-24)
@@ -439,8 +512,9 @@ Run from the repo root.
 | `npm run db:test` | pgTAP database tests (RLS policies) |
 | `npm run db:types` | Regenerate `apps/web/src/lib/database.types.ts` |
 | `npm run dev` | App on http://localhost:3000 against the local stack |
-| `npm run check` | Repo rules, lint, Next plugin check, typecheck and unit tests (no stack needed); the middle four run side by side (`apps/web/scripts/parallel.mts`) |
+| `npm run check` | Repo rules, no personal emails, lint, Next plugin check, typecheck and unit tests (no stack needed); the middle four run side by side (`apps/web/scripts/parallel.mts`) |
 | `npm run check:repo` | The repo's file rules alone (part of `check`; see "Checked by") |
+| `npm run check:emails` | No personal email address in the lines your branch adds (part of `check`; see "Checked by") |
 | `npm run check:skills` | Typecheck and lint the `.mts` scripts under `.claude/skills/` (part of `check`) |
 | `npm run lint:next` | Next's TypeScript plugin: the warnings the editor shows that `tsc` and ESLint miss (#299; part of `check`) |
 | `npm run build` / `lint` / `typecheck` | Production build, ESLint, TypeScript |
@@ -454,20 +528,25 @@ Run from the repo root.
 | `REPO=owner/name scripts/bootstrap-github.sh` | Create or update labels; create missing milestones (re-runnable; creates no issues) |
 
 ## CI
-`.github/workflows/ci.yml` runs on every pull request that isn't a draft and every push to `main`, in one job: `npm ci`,
+`.github/workflows/ci.yml` runs on every pull request that isn't a draft and every push to `main`: `npm ci`,
 `npm run check`, `npm run build`, `npm run db:test`, the database types check, `npm run test:parity` and
 `npm run test:e2e` (Chromium). The stack-free steps come first
 so they fail fast.
+- It's four jobs (#766). "What changed?" decides what runs. Then two run side by side, each with its own build and local
+  stack: "Checks, pgTAP and E2E part 1", and "E2E part 2", which also runs the `serial` project. Last, "Checks, build,
+  pgTAP and E2E" passes only if they did: it's the check `main`'s ruleset requires, and the one "a green run" means below.
+- `E2E_PART=1` or `2` picks the half. `apps/web/e2e/parts.ts` deals the spec files out by number of tests, so a new file
+  needs no setup. A failure in one part doesn't stop the other.
 - `npm run db:start` (the same local stack, in Docker on the runner, ~65 s) starts in the background right after
   `npm ci` and runs alongside check and build (#442). "Wait for local stack" joins it before pgTAP: it prints the
   stack's whole output and fails the job if `db:start` failed, or hasn't finished 5 minutes after check and build
   did.
-- In CI, E2E stops after 5 tests have failed (Playwright's `maxFailures`; a test counts once its retry has failed too,
+- In CI, each E2E part stops after 5 tests have failed (Playwright's `maxFailures`; a test counts once its retry has failed too,
   so flaky tests don't), so a broken run ends early. Locally every test runs.
-- Right after the "What changed?" step, the job reserves ports 55320–55349 (`net.ipv4.ip_local_reserved_ports`) so the runner's outgoing
+- First thing after checkout, each test job reserves ports 55320–55349 (`net.ipv4.ip_local_reserved_ports`) so the runner's outgoing
   connections can't take a port the stack needs (#233).
 - It runs only what the change needs (#341, for faster feedback; minutes were billed while the repo was private). These
-  are skips inside the job, never a `paths` filter, so the required check always reports:
+  are skips inside the workflow, never a `paths` filter, so the required check always reports:
   - Docs-only (every changed file is Markdown or under `docs/`): skips everything after checkout, green in seconds.
   - No app code (only unit specs `apps/web/unit/*.spec.ts`, `supabase/tests/`, `.github/` other than `ci.yml`, docs):
     runs check and build;
@@ -496,32 +575,45 @@ so they fail fast.
 - It uses `apps/web/.env.example` as the app's env and needs no secrets. It never reaches the hosted
   projects (ADR 0009).
 - npm packages and Playwright's Chromium are cached (keyed on `package-lock.json`). Supabase's Docker
-  images are pulled each run: caching them was measured slower than pulling (PR #126). A full run took ~4 minutes on
-  the public repo's 4-core runners (~9 on the 2-core runners while it was private, 2026-11-25 to 2026-12-01).
+  images are pulled each run: caching them was measured slower than pulling (PR #126). A full run takes 6.4 to 8.0
+  minutes, depending on the runner GitHub gives it (`docs/spikes/2026-12-22-split-e2e.md`).
 - When a step fails, or an E2E test is flaky (fails, then passes on its retry, which leaves the run green), the
-  Playwright HTML report and test results are uploaded as the `playwright-report-<attempt>` artifact on the run
+  Playwright HTML report and test results are uploaded as the `playwright-report-<attempt>-part-<1|2>` artifact on the run
   (Actions → the run → Artifacts; a flaky run also gets a "Flaky E2E" warning). Open it with
   `npx playwright show-report <folder>`. A failed attempt saves a screenshot of the page; the retry records a trace
   (#421).
 - Every run with E2E, green or not, also uploads Playwright's JSON results (per-test times) as the
-  `e2e-results-<attempt>` artifact, kept 14 days, and puts each project's wall time on the run as an "E2E timings"
+  `e2e-results-<attempt>-part-<1|2>` artifact, kept 14 days, and puts each project's wall time on the run as an "E2E timings"
   notice. `python3 docs/specs/441-ci-timings/scripts/results-timings.py
   <results.json>...` prints each project's wall time (`serial` included), the slowest files and tests, and the median
   over several runs: the before/after numbers a Leaner CI PR quotes (#499). The same step warns on the run when E2E goes
-  over its time budget (#633): `serial` over 60 s (it runs after chromium, so it adds straight to the job) or the
-  whole E2E step over 6 minutes, naming the slowest files. A warning, not a failure: look at it before merging.
+  over its time budget (#633): `serial` over 60 s (it runs after chromium, so it adds straight to the job) or
+  a part's E2E step over 5 minutes, naming the slowest files. A warning, not a failure: look at it before merging.
 - The full-size preview encodes (`apps/web/encode/`, ADR 0026 point 8: two encodes of a file just under 3 hours, at
-  once, both inside the 480 s limit) take minutes, so they're not in E2E. The workflow's second job, "Full-size preview
-  encodes", runs them beside the main one only when `ffmpeg.ts`, `audio-job-rules.ts`, `audio-worker.ts`, the
+  once, both inside the 480 s limit) take minutes, so they're not in E2E. A separate job, "Full-size preview
+  encodes", runs them beside the test jobs only when `ffmpeg.ts`, `audio-job-rules.ts`, `audio-worker.ts`, the
   `api/audio` route, the tests themselves, the ffmpeg-static version or `ci.yml` change, on every manual run, and on
   `main` whenever its previous commit wasn't checked green by this job (#633). It isn't a required check. A change
-  only to the encode tests runs no E2E in the main job.
+  only to the encode tests runs no E2E.
 - E2E runs against the production build from the step before (`next start`; `next dev` compiles each route on its
   first visit, which made E2E about twice as slow). Locally it's still `next dev`; `E2E_SERVER=start` after
   `npm run build` runs it the CI way (the workflow sets it on the E2E step; `CI` alone doesn't switch). The env file is copied before the build, since `NEXT_PUBLIC_*` is inlined then.
-- E2E runs with 3 workers, each signed in as its own users, then the `serial` Playwright project
+- Each E2E part runs with 3 workers, each signed in as its own users, then part 2 runs the `serial` Playwright project
   (`*.serial.spec.ts`) alone; how to write tests for that is in `apps/web/e2e/AGENTS.md`. Supabase Realtime isn't started
   (the app doesn't use it).
+
+## What goes in the public docs
+The repo, its issues and its PRs are public (#843). Docs, notes, ADRs and code comments follow one line:
+- **Publish** how things work and why: architecture, decisions, spikes, sprint notes, runbook steps, what each table
+  and bucket is for.
+- **Never publish** a secret or token, a real person's name or email, details of unreleased music, or a private URL
+  (a `claude.ai` page, a signed or review link). Use a placeholder such as `<project-ref>` and say where to find the
+  real value. If a real secret gets in, tell Ryan at once: it has to be rotated, not just deleted.
+- **A known weakness that isn't fixed yet** gets an issue that names it, without steps to exploit it. The doc says
+  only what its reader must know to act safely. Once fixed, describe it in full.
+
+Ryan's own name, `mixdown.audio` and `privacy@mixdown.audio` are public. The automatic part of this (gitleaks,
+personal emails) is under [Checked by](#checked-by); the rest is on the writer.
 
 ## Checked by
 Rules a check enforces instead of a sentence an agent must remember (#708). The rules themselves, one function each:
@@ -541,6 +633,12 @@ Rules a check enforces instead of a sentence an agent must remember (#708). The 
 - Denied packages in any `package.json`: Vercel-only services, state libraries, ORMs, component libraries.
 - The ADR index (`docs/adr/README.md`) lists every ADR, with its file's status.
 - Relative Markdown links point at a tracked file or folder.
+
+`npm run check:emails` (in `npm run check`; the Rules job applies the same rule to the PR, so it runs in both places), #875:
+- No personal email address (test domains, noreply and `mixdown.audio` are fine) in a line your branch adds compared with
+  `origin/main`: edited files, new files, staged changes, and every commit of the branch, because removing an address in
+  a later commit isn't enough. Without `origin/main` it fails and says to fetch it; in CI, whose checkout has no `main`,
+  it says so and leaves it to the Rules job.
 
 `npm run lint` (ESLint, `apps/web/eslint.config.mjs`; in `npm run check`), #719:
 - No deprecated API (`@typescript-eslint/no-deprecated`, with type information), in `apps/web` and `.claude/skills/`.

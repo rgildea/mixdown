@@ -81,6 +81,8 @@ test("an album plays on to the next track in place, stops at the last, and stops
   await expect.poll(() => playing(page)).toBe(true);
   await expect(page).toHaveURL(`${path}?track=${trackA}`);
   await expect(box).toHaveValue("Ring out a bar longer?");
+  // The first stop's line has gone, so the next one seen is the second stop's (#894).
+  await expect(line).toHaveCount(0);
   await nearEnd(page);
   await expect(line).toBeVisible({ timeout: 10_000 });
   // Cleared (or posted), Play goes on with B.

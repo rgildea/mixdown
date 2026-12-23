@@ -1,4 +1,6 @@
+import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
+import { leftToOtherPart } from "./e2e/parts";
 import { runsWholeSuite } from "./e2e/whole-suite";
 
 // Outside CI, a run of the whole suite needs E2E_ALL=1 (#719): it takes minutes, so agents run only the specs they
@@ -9,6 +11,9 @@ if (!process.env.CI && process.env.E2E_ALL !== "1" && !process.env.TEST_WORKER_I
       "or set E2E_ALL=1 to run everything on purpose.",
   );
 }
+
+// The files CI's other E2E job runs (#766). Nothing outside CI, where E2E_PART isn't set.
+const otherPart = leftToOtherPart(path.join(__dirname, "e2e"), process.env.E2E_PART);
 
 // E2E tests run against the LOCAL Supabase stack (`npm run db:start` from the repo root) and
 // read magic-link emails from Mailpit. See docs/adr/0009-local-first-development.md.
@@ -39,13 +44,13 @@ export default defineConfig({
     screenshot: process.env.CI ? "only-on-failure" : "off",
   },
   projects: [
-    { name: "chromium", testIgnore: /\.(serial|phone)\.spec\.ts$/, use: { ...devices["Desktop Chrome"] } },
+    { name: "chromium", testIgnore: [/\.(serial|phone)\.spec\.ts$/, ...otherPart], use: { ...devices["Desktop Chrome"] } },
     // The listen page on a phone (#105): an iPhone's screen, touch and user agent, in Chromium (the only browser CI
     // installs). Runs alongside "chromium".
-    { name: "phone", testMatch: /\.phone\.spec\.ts$/, use: { ...devices["iPhone 13"], browserName: "chromium" } },
+    { name: "phone", testMatch: /\.phone\.spec\.ts$/, testIgnore: otherPart, use: { ...devices["iPhone 13"], browserName: "chromium" } },
     // Tests that assert GLOBAL counts (all anonymous users) or a timing budget. They run after "chromium" has
     // finished, one at a time, when no other worker is creating users or using the CPUs. Run one alone with `--project serial --no-deps`.
-    { name: "serial", testMatch: /\.serial\.spec\.ts$/, dependencies: ["chromium"], workers: 1, use: { ...devices["Desktop Chrome"] } },
+    { name: "serial", testMatch: /\.serial\.spec\.ts$/, testIgnore: otherPart, dependencies: ["chromium"], workers: 1, use: { ...devices["Desktop Chrome"] } },
   ],
   // E2E_SERVER=start (set by the CI workflow, right after its build) tests the production build: no per-route
   // compile on first visit. Only that explicit flag, not `CI`, which other shells set: with a stale `.next` they'd

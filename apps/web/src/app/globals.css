@@ -6,7 +6,9 @@
  * Dark is the default theme, whatever the device (#242); Light (picked, or System on a light device) redefines the same
  * names, nothing else.
  */
-:root {
+:root,
+.on-photo {
+  /* .on-photo (#846): the home page's hero, dark in both themes because its photo is. */
   color-scheme: dark;
 
   /* Surfaces and text */
@@ -51,6 +53,7 @@
 
   --shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.5);
   --scrim: rgba(0, 0, 0, 0.6); /* behind a modal dialog (#25) */
+  --photo: #0b0b09; /* the home page hero: the black its photo fades into (#846) */
 }
 
 /* Light (#242): picked in the header's theme switch, or System on a device set to light. The two blocks must stay the
@@ -146,9 +149,11 @@
 @media print {
   /* `[data-theme]` too, so paper wins over a picked Light theme (#242). */
   :root,
-  :root[data-theme] {
+  :root[data-theme],
+  .on-photo {
     color-scheme: light;
 
+    --photo: #ffffff;
     --background: #ffffff;
     --surface: #ffffff;
     --surface-sunken: #ffffff;
@@ -197,6 +202,7 @@
   --color-success-surface: var(--success-surface);
   --color-success-line: var(--success-line);
   --color-scrim: var(--scrim);
+  --color-photo: var(--photo);
 
   --shadow-popover: var(--shadow-popover);
 
@@ -231,6 +237,24 @@
   --container-shell: 960px; /* one-column pages (max-w-shell, #702): from the wordmark inside the 1280 shell */
   --spacing-control: 36px; /* h-control: buttons and inputs */
   --spacing-control-lg: 44px; /* h-control-lg: large buttons */
+  --spacing-control-xl: 52px; /* h-control-xl: the home page's one button (#846) */
+
+  /* BusyBar (#812): work with no count. The segment is 30% of the track, so 334% of itself clears the far end. */
+  --animate-busy-sweep: busy-sweep 1.2s linear infinite;
+  --animate-busy-fade: busy-fade 2.4s ease-in-out infinite; /* reduced motion */
+  @keyframes busy-sweep {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(334%);
+    }
+  }
+  @keyframes busy-fade {
+    50% {
+      opacity: 0.3;
+    }
+  }
 }
 
 body {
@@ -245,6 +269,17 @@ body {
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
+}
+
+/* The page behind a modal dialog stays still when the wheel moves over the backdrop or inside the dialog (#900). Safari,
+   and older Chrome and Firefox, still scroll it from a dialog too short to scroll. Never lock html or body for this. */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 
 /* iOS Safari zooms the page into any text field under 16px when it gets focus (and a dialog's showModal() focuses its
@@ -290,4 +325,14 @@ textarea[data-composer]:focus-visible {
 .sortable-group > tr > td {
   transform: var(--sort-transform, none);
   transition: var(--sort-transition, none);
+}
+
+/* The line at the top while a page loads (#813) stays hidden for its first 200 ms, so a fast page never flashes it. */
+.page-line {
+  animation: page-line-wait 0s 200ms backwards;
+}
+@keyframes page-line-wait {
+  from {
+    visibility: hidden;
+  }
 }

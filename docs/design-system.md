@@ -81,6 +81,7 @@ check the theme.
 | `success-surface` | `#15241b` | `#e6f2ea` | Success alerts (link sent, link copied) |
 | `success-line` | `#2f5c42` | `#a9d3b8` | Border of success tags and the Approve verdict (#93) |
 | `scrim` | black 60% | `#1a1815` 35% | Behind a modal dialog (#25) |
+| `photo` | `#0b0b09` | `#0b0b09` | The home page hero's background, which its photo fades into (#846) |
 
 The design system also defines tokens for features that don't exist yet (
 `waveform-hover`, `waveform-range`, `approved`, `approved-surface`, `approved-line`). Add each to
@@ -109,7 +110,7 @@ The design system also defines tokens for features that don't exist yet (
 
 | Utility | Size / line | Weight | Use |
 | --- | --- | --- | --- |
-| `text-display` | 40 / 44, −0.02em | `font-semibold` | Landing title only |
+| `text-display` | 40 / 44, −0.02em | `font-semibold` | Home page section headings only |
 | `text-title` | 28 / 34, −0.015em | `font-semibold` | Page title (`PageHeader`, share and login pages) |
 | `text-heading` | 18 / 26, −0.01em | `font-semibold` | Card and section headings, the wordmark |
 | `text-base` | 15 / 22 | normal or `font-medium` | Body (the default), list item titles, labels |
@@ -142,13 +143,25 @@ Tailwind's other sizes (`text-lg`, `text-2xl`…): add a step here first if one 
 
 Fast and mechanical, like a fader: 120ms colour transitions on hover and press, 200ms for progress.
 No easing flourishes and no animated waveforms. Nothing moves while someone is listening except the
-playhead.
+playhead and progress of work you started.
 
-The one exception is drag to reorder (tracks #261, versions #248; approved lift-and-placeholder prototype,
+**Heavy and quick work** (#770, #812). Work is **heavy** when it makes more than one request, changes the page after the
+request, or waits for a server job. Heavy work shows feedback that moves, in the place it was started, until the next
+page has painted: the busy block (`BusyActions`, below). Static text alone reads as a stall. One save that stays on the
+page is **quick**: its button's text says it ("Saving…").
+
+The one other exception is drag to reorder (tracks #261, versions #248; approved lift-and-placeholder prototype,
 `src/components/sortable.tsx`, dnd-kit). Pressing the ⠿ handle lifts the row: a `surface-raised` card with a
 `line-active` ring and `shadow-popover`, at 102%. Its place stays as an empty slot (`surface-sunken` with a
 `line` hatch, same height), and the other rows slide around it. A dropped row glows `accent-surface` for 1.2s.
 Rows never change height for a move. With reduced motion there's no glow.
+
+**Page line** (`PageLine`, `src/components/page-line.tsx`, #813, frame A3 of `docs/specs/770-progress-feedback`). In the
+root layout, so on every page: while the next page of an in-app link, a push or back/forward is pending, a 3 px `primary`
+segment (30% wide) sweeps the window's top edge in 1.2 s, linear. It shows only after 200 ms, so a fast page never
+flashes it, and goes when the next page paints. A `router.replace` shows none: it's either the app moving itself, like an
+album playing on, or the end of a dialog's action (delete, release), whose busy block (#812) covers the wait. With reduced
+motion it's a full-width line that fades in and out.
 
 ### Focus
 
@@ -156,11 +169,15 @@ Every interactive element gets the same 2px `focus-ring` outline with a 2px offs
 `globals.css`); inputs draw it flush and turn their border amber. Never remove an outline without
 replacing it.
 
+When a step replaces the control that had focus, move focus on (#901): in a dialog, to the new step's heading
+(`focusHeading`, `src/components/step-focus.ts`), or back to the control that opened the step when it's left.
+
 ## Components (`apps/web/src/components/ui/`, import from `@/components/ui`)
 
 | Component | Props | Notes |
 | --- | --- | --- |
-| `Button` | `variant`: `secondary` (default), `primary`, `danger`, `ghost`, `link`, `subtle-link`, `danger-link`. `size`: `sm` (default, 13px), `md` (15px), `lg` (44px tall, semibold). | `type="button"` unless set. Disabled = 50% opacity. |
+| `BusyBar` | `label` (its accessible name), `count` (`{ n, of }`) | A 4 px `role="progressbar"`: `primary` on a `line` track. With a `count` it's a real bar with a value; without one a 30% segment sweeps across in 1.2 s, linear. With reduced motion the sweep is a full-width bar that fades in and out. Usually inside the busy block (#812). |
+| `Button` | `variant`: `secondary` (default), `primary`, `danger`, `ghost`, `link`, `subtle-link`, `danger-link`. `size`: `sm` (default, 13px), `md` (15px), `lg` (44px tall, semibold), `xl` (52px, 17px semibold: the home page only). | `type="button"` unless set. Disabled = 50% opacity. |
 | `ButtonLink` | Same as `Button`, plus Next `Link` props | Navigation that looks like a button |
 | `buttonClasses()` | `{ variant, size, className }` | For an element that's neither of the above |
 | `Input` | `<input>` props | `surface` with a `line-active` border (`subtle` on hover); `readOnly` sinks it (`surface-sunken`, `muted` text); `busy` (a controlled field, so its type needs `value`, whose value is being saved or checked) keeps its look and focus, ignores typing and sets `aria-busy`: use it, never `disabled` or `readOnly`, for that (#690); on a device with a touch screen (`any-pointer: coarse`) every editable field (input, textarea, select) is 16 px, or iOS zooms into it on focus (#324, `globals.css`) |
@@ -172,6 +189,7 @@ replacing it.
 | `Popover` | `label` (the panel's name), `trigger`, children, `triggerClassName`, `panelClassName`, `aria-label`, `align` | A panel of details behind a small button (#310: the loudness match readout). Menu look, `position: fixed` under the trigger and right-aligned to it (`align="start"`: left-aligned, #190's Stats) (above when there's no room), inside the page gutter, so it floats over the player and never changes its height. The trigger has `aria-expanded`; opening moves focus to the panel (`tabIndex={-1}`, so the keyboard can scroll it when capped, even in Safari); Esc (focus back to the trigger), a click outside or a second press closes it. A non-modal `dialog`; a scroll area inside it takes focus too (`tabIndex={0}`). Use `Tooltip` for one line of text, `Popover` for a table or more. |
 | `Menu` | `label`, `items` (`label`, `onSelect` or `href`, `hint`, `danger`, `divider`, `disabled`), `variant` (`ghost`, the default, or `secondary`) | A ⋯ actions menu (#246): icon button, list right-aligned below it, WAI-ARIA menu button keys. Destructive items last, in danger text, after a divider (above the first `danger` item, or the item marked `divider`, #462). An `href` item is a link to another page; a `hint` is a muted second line, not part of the item's name. `secondary` draws the trigger as a 36 px secondary button, for a page header (the project's ⋯, #462). |
 | `Card` | `<section>` props | `surface` with a `line` border. Give it an `aria-label`. |
+| `Dialog` | `ref` (a `DialogHandle`: `showModal()`, `close()`, `open`), `busy`, `onCancel`, `onClose`, `className` (its width), `<dialog>` props | The app's one modal dialog (#900): a native `<dialog>` in the confirm dialog's look below, a bottom sheet under 640px. Always use it, never a bare modal `<dialog>`. Set `busy` while its action runs: Esc is refused, and a close the browser forces (a repeated Esc) opens it again, so an error is always seen. Close it with the ref's `close()`, which works while `busy`. A file picker's own `cancel` never closes it (#906). |
 | `EmptyState` | `title`, `description`, `<section>` props | Dashed placeholder |
 | `PageHeader` | `title`, `back`, `meta`, `actions` | Page title block; actions align to the title's baseline row |
 | `Wordmark` | `href` | Four meter bars (the third amber) + "Mixdown" |
@@ -241,12 +259,22 @@ name (`rounded-control`, `surface-raised`, `text-xs font-medium` `subtle`, 1px `
 look). It comes from `comments.author_is_studio`, set by the database (ADR 0011), never from the name. An engineer's
 "Posting as" line links to their profile instead of offering "Change name".
 
-**Confirm dialog** (`src/app/projects/[id]/delete-track.tsx`, #25, mockup A). A native `<dialog>` opened with
+**Busy block** (`BusyActions`, `src/components/busy-block.tsx`, #812, frames A1, A2 and A4 of
+`docs/specs/770-progress-feedback`). Wraps an action row; while its `step` is set, a `BusyBar` and a `text-sm` `muted` line
+naming the step take the buttons' place, at the row's height, so nothing jumps. The line's end holds the count ("2 of 3")
+or a quiet detail in `text-xs` `subtle`. The line is a polite live region, read once per step; a count that moves isn't.
+It scrolls into view when it starts (a phone's sheet). Keep `step` set until the next page has painted; an error brings the
+buttons back with its message. Used by New project ("Creating {title}…", "Making the tracks" 2 of 3, "Opening {title}…"),
+Add tracks ("Making the tracks"; then the dialog closes on the first new track), Delete project, Delete track, Release
+files and a review link's Listen. The dialog's fields dim to 50% while it shows. Files dropped on a project page have no
+dialog: a `BusyBar` moves in the page's "Adding 3 tracks…" note, then in the uploads line, until every track is made.
+
+**Confirm dialog** (`src/app/projects/[id]/delete-track.tsx`, #25, mockup A). A `Dialog` (#900) opened with
 `showModal()` (focus trap and Esc for free): `surface-raised`, `line-strong` border, `rounded-card`, `shadow-popover`,
 over a `scrim` backdrop (new token: black 60% dark, warm 35% light). Title "Delete {title}?", one `muted` line, a
 bordered list of what goes (counts left, `subtle` notes right), then a "Type {title} to confirm" field (case-sensitive,
 spaces around ignored). Buttons right-aligned: `secondary` Cancel and a `danger` action, enabled only on a match;
-"Deleting…" with everything disabled while it runs. Under 640px it's a bottom sheet: full width, square bottom
+the busy block replaces them while it runs (#812). Under 640px it's a bottom sheet: full width, square bottom
 corners, buttons stacked full-width with the action on top. A song's "Delete this song" row is the page's last `Card`.
 
 **Comment actions** (`src/components/comment-item.tsx`, ADR 0013, #121/#122/#115, mockup A). Under each comment's body,
@@ -310,7 +338,13 @@ Where a control goes is decided by how often it's used, not by when it was added
 
 ## Screens
 
-- **Landing** (`/`): `text-display` title, one `muted` line, a `lg` primary `ButtonLink`.
+- **Home** (`/`, #846): full width, no shell. A hero that is dark in both themes (the `on-photo` class gives it the dark
+  tokens on `photo`): headline, one line, an `xl` primary `ButtonLink`, then a photo of a console's VU meters edge to
+  edge. Below it, in the page's theme: an example project in large type, three points, "Built in the open", the footer.
+  Two exceptions, approved by RG on 2026-12-21, for this page only:
+  - **A photo**, its top edge fading into the background, where principle 1 says no illustrations or gradients.
+  - **Type larger than `text-display`**: the headline (up to 190px) and the example's track titles (64px), with their
+    own tighter tracking. The page also sets its leads (17 to 22px) and small headings (24px) outside the type scale.
 - **Login**: `text-title`, `Field` + `Input`, a primary `Button`; `Alert` for the sent link, which takes focus as it replaces the form.
 - **Projects** (`/projects`, the engineer's home since #199): `PageHeader` with a primary
   "New project", then one **track sheet** table with a row per project: a `TrackMeter` (one bar per track, up to 10),
@@ -334,7 +368,8 @@ Where a control goes is decided by how often it's used, not by when it was added
   project has a review), Record client review… (hint "A review the client sent by email or call"; once a track has a
   mix), a divider, Archive project… (until archived: Unarchive is on the archived banner) and Delete project… in danger
   text. Each opens a modal `<dialog>` (bottom sheet under 640px): **Edit details** (Title, Artist (shown to clients),
-  Client (studio only), primary Save, Esc cancels), the recorded review, **Archive** (the confirm dialog's layout,
+  Client (studio only), primary Save, Esc cancels), the recorded review (Approve all with Undo above its tracks when there
+  are several, #518), **Archive** (the confirm dialog's layout,
   "Archive {title}?", one muted line, secondary Cancel and Archive) and **Delete** (the confirm dialog, with track,
   version, comment and link counts, the title typed). Then the selected track's heading (no "Track N of M": the
   sheet's highlighted row says it, #696), its player, the track sheet (an album) or, with no tracks, the empty state as
@@ -344,7 +379,10 @@ Where a control goes is decided by how often it's used, not by when it was added
   its one "Upload mix" (S9: its sheet row shows only ⋯); while its first upload runs the slot shows that upload, its file,
   progress and Cancel (S1). Track rows stay quiet (#464): only the selected row shows its secondary "Upload
   v{n}" (none before its first mix); no row has a pencil (the heading's pencil renames the selected track); each row's ⋯ has Upload v{n}… and
-  Rename…, which selects that track and opens the heading's rename field. Any row still takes a dropped file.
+  Rename…, which selects that track and opens the heading's rename field. Any row still takes a dropped file, and so does
+  the player (#769): while a file is over it, a dashed `primary` edge (`danger` when it refuses several files) and the badge
+  "v3 of Overpass". Nothing on the player hints at it at rest. The comment box inside the card is part of the
+  player; the Comments card beside it is the page: a drop there makes new tracks.
   **Share** opens a modal `<dialog>` (bottom sheet under 640px) with the whole share card: "Share with your client" and
   its line, then the link (read-only mono `Input`), secondary Copy link, `danger-link` Revoke, new-version emails, the
   message to the client and the Comments switch, each part under a `line` rule, and a secondary Done. With no link yet
@@ -354,16 +392,22 @@ Where a control goes is decided by how often it's used, not by when it was added
   inside when it's taller than the screen. Both start with the one add-files part (`AddFilesField`): with no file, a
   dashed drop zone with a secondary "Choose files" and the formats line, and one line saying what the files become;
   with files, the track list (grip, number, title, file name and size, title tag chip, tags, ×) and its "Add files" row.
+  Opened with no file, focus starts on "Choose files" (#889); once files are in, it moves to the first button of what
+  replaced it (#901).
   The dialog takes dropped files while it's open; the page behind it doesn't. New project (from the Projects page's
   primary "New project", or a drop on that page with the files): the files, then Title, Artist and Client (studio
   only); one file is a single (its own box, no list; the track takes the project's title); secondary Cancel and primary
   "Create project" or "Create project and upload N tracks". Add tracks (the project header's "Add track", or an empty
   project's Choose files): heading "Add tracks", the project's title and artist under it, the list numbered after the
-  last track; secondary Cancel and primary "Add N tracks", which closes it and opens the first new track.
+  last track; secondary Cancel and primary "Add N tracks", which shows the busy block, then opens the first new track and closes (#812).
 - **Player card** (the studio's project page and the client's review page): the mix `Card`: the version switcher with
   2+ versions, A/B (`B` flips it while focus is in the card, #701), Match loudness where it applies, the waveform
   player, the details line (file name cut in the middle, length, size, Stats), then the composer. There is no track
   page of its own (old `/songs` URLs are gone, ADR 0024).
+- **Upload vN** and **Upload mix** (#769) open the same dialog as Add tracks, "Upload v3 of Overpass", with one file (`AddFilesField`'s
+  `one`): the drop zone with "Choose file", then the file's name, size and tags with "Choose another" and ×; secondary
+  Cancel and primary "Upload v3". The file picker never opens bare. On an approved track, once the file is in, the
+  question from #585 shows under it (deliver this file instead, or a new mix for review).
 - **Share redeem** (`/s/[token]`): the link pages' header (below), then centered `text-title` ("{Studio} shared mixes
   with you") with the project's title (`font-medium`) and ` · artist` (`muted`) under it when the link has no password
   (#701), one `muted` line, a `lg` primary "Listen". The not-available pages use the same layout.

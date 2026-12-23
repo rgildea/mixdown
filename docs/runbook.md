@@ -36,16 +36,15 @@ lines:
 update auth.users set banned_until = now() + interval '100 years' where email = 'someone@example.com' and not is_anonymous;
 delete from auth.sessions where user_id = (select id from auth.users where email = 'someone@example.com' and not is_anonymous);
 ```
-The app signs them out at their next page load (pages ask Auth, which no longer finds the session). The access token
-they already hold still passes the database API until it expires, up to an hour (`jwt_expiry`). Their clients' review
+The app signs them out at their next page load (pages ask Auth, which no longer finds the session). Removal isn't
+complete at once (#853): allow an hour after the two lines before you treat them as fully out. Their clients' review
 links keep working, and so do the notification emails their clients' comments and reviews send them (the
 email drain doesn't look at `banned_until`). To stop both, revoke the links:
 `update public.share_links set revoked_at = now() where revoked_at is null and project_id in (select id from public.projects where workspace_id = (select workspace_id from public.workspace_members m join auth.users u on u.id = m.user_id where u.email = 'someone@example.com' and m.role = 'owner'));`.
 Undo: `update auth.users set banned_until = null where email = 'someone@example.com' and not is_anonymous;`.
 
 Tried on the local stack (2026-12-21): after the two lines their refresh token was refused (`refresh_token_not_found`),
-a new sign-in link was refused (`user_banned`), and the old access token still read their workspace through the API;
-after the undo a new link signed in.
+and a new sign-in link was refused (`user_banned`); after the undo a new link signed in.
 
 ## Delete an account on request
 By hand until #82. It deletes their studio and everything in it (projects, tracks, versions, comments, review links,
@@ -77,6 +76,8 @@ end $$;
 ```
 - **Their audio**: the audio worker deletes it from `mixdown-dev` on its next run (minutes). The nightly backup keeps
   it in `deleted/<date>/` for 30 days ([Restore audio](#restore-audio)), so it is gone everywhere about 31 days after.
+  More than 100 files stop the next backup: once their audio is gone from `mixdown-dev`, run it by hand with no limit
+  ([how](#the-backup-stopped-on-too-many-deletes)), or the rest stay in the backup longer.
 - **If it fails with `review_submissions_actor_id_fkey` or `review_actions_actor_id_fkey`**, they reviewed another
   studio's project while signed in, and that review is on the other studio's approval record. Nothing was deleted.
   What happens to it is one of #82's open questions: ask before changing anything.
@@ -118,7 +119,8 @@ Not tried: Supabase backups exist only on hosted projects, so nothing here ran o
   (`select version_id, attempts, last_error from private.audio_jobs where done_at is null and last_error is not null;`).
 - **Emails**: a send that failed keeps its `last_error` in `private.email_outbox`
   (`select kind, attempts, last_error from private.email_outbox where sent_at is null and last_error is not null;`).
-- **The nightly audio backup**: GitHub emails the repo owner when a run fails.
+- **The nightly audio backup**: GitHub emails the repo owner when a run fails. If its log says `--max-delete threshold
+  reached`: [The backup stopped on too many deletes](#the-backup-stopped-on-too-many-deletes).
 
 Tried: the two SQL lines on the local stack (no rows). Sentry: checked by its own setup step in development.md.
 
@@ -135,20 +137,34 @@ and lists any key no copy holds. It copies only missing objects. The app never o
 new, and the database refuses a key it already holds), so a damaged object means something outside the app wrote
 it. Before the next nightly run, delete it in production and restore it as missing. After that run `current/` holds
 the damaged bytes too, so copy the good one by hand from the `deleted/<date>/` of the night after the damage:
-`rclone copyto backup:mixdown-backup/deleted/<date>/<key> prod:mixdown-dev/<key>`.
+`op run --env-file=.env.ops -- scripts/rclone.sh copyto backup:mixdown-backup/deleted/<date>/<key> prod:mixdown-dev/<key>`.
+
+### The backup stopped on too many deletes
+A run fails with `--max-delete threshold reached` when more than 100 files the backup holds are gone from production
+(#845). It has already copied anything new, and moved about 100 of the gone files to `deleted/<date>/`; the rest are
+still in `current/`, so nothing is lost yet. But each nightly run moves about 100 more, and each file is deleted for
+good 30 days after it moved, so settle it within 30 days of the first failure. A version can be three files, so deleting
+one big project can be enough. The run's "Sizes" summary shows how many files production and the backup hold.
+
+Find out what deleted them: a project, track or account deleted in the last day, or nothing you know of.
+- **Not meant** (a bug, a bad script, a leaked token): stop the cause first, and replace the token if it leaked. Then
+  restore: ["Everything"](#everything-a-wiped-bucket) below. It looks in `current/` and in every `deleted/<date>/`.
+  The next run then passes.
+- **Meant**: run the backup once by hand with no limit: Actions → Audio backup → Run workflow, `max_delete` `-1`, or
+  `gh workflow run audio-backup.yml -f max_delete=-1`. The nightly runs keep the limit of 100.
+
+Tried on R2 (2026-12-22, 234 files gone from production): with the limit of 100 the run copied the new files, moved 96 and
+failed; with `-1` it moved the other 138 and passed. rclone works on several files at once, so it can stop a few short of
+100. It counts a move on R2 as two deletes, so the workflow passes it twice the number of files.
 
 ### Once per machine
-`brew install rclone`. Then, in the shell you restore from, the account and the two remotes: `prod` with production's own
-token (the app's read and write token on `mixdown-dev`, in 1Password), `backup` with the backup job's target pair:
+The [ops helpers](development.md#ops-helpers-once-per-machine-842): `.env.ops` holds the two remotes, `prod` with
+production's own token (the app's read and write token on `mixdown-dev`) and `backup` with the backup job's target pair,
+and `scripts/rclone.sh install` fetches the repo's pinned rclone. Run the commands below from the repo root;
+`op run --env-file=.env.ops --` in front gives a command the keys while it runs. Check both remotes:
 ```bash
-export R2_ACCOUNT_ID=<account id> RCLONE_S3_NO_CHECK_BUCKET=true
-export RCLONE_CONFIG_PROD_TYPE=s3 RCLONE_CONFIG_PROD_PROVIDER=Cloudflare
-export RCLONE_CONFIG_PROD_ENDPOINT="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
-export RCLONE_CONFIG_PROD_ACCESS_KEY_ID=<production key id> RCLONE_CONFIG_PROD_SECRET_ACCESS_KEY=<production secret>
-export RCLONE_CONFIG_BACKUP_TYPE=s3 RCLONE_CONFIG_BACKUP_PROVIDER=Cloudflare
-export RCLONE_CONFIG_BACKUP_ENDPOINT="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
-export RCLONE_CONFIG_BACKUP_ACCESS_KEY_ID=<target key id> RCLONE_CONFIG_BACKUP_SECRET_ACCESS_KEY=<target secret>
-rclone lsf --max-depth 1 prod:mixdown-dev && rclone lsf --max-depth 1 backup:mixdown-backup
+op run --env-file=.env.ops -- scripts/rclone.sh lsf --max-depth 1 prod:mixdown-dev
+op run --env-file=.env.ops -- scripts/rclone.sh lsf --max-depth 1 backup:mixdown-backup
 ```
 
 ### One file, or a few
@@ -156,7 +172,7 @@ A version or extra file whose rows are there but whose audio is gone ("can't pla
 the version's `object_key` (or `playback_object_key`, `preview_object_key`), or the extra file's `object_key`:
 ```bash
 echo '<key>,true,now' > keys.csv
-scripts/audio-restore.sh restore keys.csv
+op run --env-file=.env.ops -- scripts/audio-restore.sh restore keys.csv
 ```
 
 ### Everything (a wiped bucket)
@@ -173,40 +189,39 @@ scripts/audio-restore.sh restore keys.csv
      union select object_key, false from private.storage_pending
    ) k order by 1;
    ```
-2. `scripts/audio-restore.sh restore keys.csv`. Keys it reports no copy of are lost: their versions show "can't play".
+2. `op run --env-file=.env.ops -- scripts/audio-restore.sh restore keys.csv`. Keys it reports no copy of are lost: their
+   versions show "can't play".
 
 ### After a database restore
 Supabase restores the whole project to an earlier time, so its rows may name files deleted since, and production may
 hold files no restored row names. Restore the database first ([Restore the database](#restore-the-database)), then:
-1. List production's objects first: `scripts/audio-restore.sh list > objects.txt`. Only after it returns, run the query on the
-   restored database and export `keys.csv`, as in "Everything" above, and run `restore keys.csv`. The order matters:
-   the server reserves a key (a ledger row) before it signs an upload, so every object in the listing has a row when
-   the query runs, and an upload that starts after the listing isn't in it, so it can't be deleted below. `reconcile`
-   refuses a query that ran before the listing (the listing's first line and the query's `at`).
-2. List what no row names: `scripts/audio-restore.sh reconcile objects.txt keys.csv`. Objects under a ledger folder
-   row (a key ending in `/`) are kept: the audio worker deletes those.
+1. List production's objects first: `op run --env-file=.env.ops -- scripts/audio-restore.sh list > objects.txt`. Only
+   after it returns, run the query on the restored database and export `keys.csv`, as in "Everything" above, and run
+   `restore keys.csv`. The order matters: the server reserves a key (a ledger row) before it signs an upload, so every
+   object in the listing has a row when the query runs, and an upload that starts after the listing isn't in it, so it
+   can't be deleted below. `reconcile` refuses a query that ran before the listing (the listing's first line and the
+   query's `at`).
+2. List what no row names: `op run --env-file=.env.ops -- scripts/audio-restore.sh reconcile objects.txt keys.csv`.
+   Objects under a ledger folder row (a key ending in `/`) are kept: the audio worker deletes those.
 3. Read the list. If it's what you expect (files uploaded after the restore point), delete them so nothing stored goes
-   uncounted: `scripts/audio-restore.sh reconcile objects.txt keys.csv --delete`. This one delete outside the audio
-   worker is allowed by ADR 0031 (an exception to ADR 0027 point 4).
+   uncounted: `op run --env-file=.env.ops -- scripts/audio-restore.sh reconcile objects.txt keys.csv --delete`. This one
+   delete outside the audio worker is allowed by ADR 0031 (an exception to ADR 0027 point 4).
 
 ### Check the restore works (once, #736)
-On real R2, with the `r2` helper from [development.md](development.md#preview-audio-bucket-once-209) (step 4) and
-production's own token in `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`, plus one more helper that shows the stored
-SHA-256 (ADR 0003):
+On real R2, with the `r2` and `r2head` helpers and production's own token. `r2head` shows the stored SHA-256
+(ADR 0003):
 ```bash
-r2head() { curl -s -I --aws-sigv4 "aws:amz:auto:s3" --user "$R2_ACCESS_KEY_ID:$R2_SECRET_ACCESS_KEY" \
-  -H "x-amz-content-sha256: UNSIGNED-PAYLOAD" -H "x-amz-checksum-mode: ENABLED" \
-  "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com/$1" | grep -i -e '^HTTP' -e 'checksum-sha256'; }
-r2 PUT mixdown-dev/backup-check/test.txt --data-binary hello \
+r2 prod PUT mixdown-dev/backup-check/test.txt --data-binary hello \
   -H "x-amz-checksum-sha256: $(printf hello | openssl dgst -sha256 -binary | base64)"
-r2head mixdown-dev/backup-check/test.txt
+r2head prod mixdown-dev/backup-check/test.txt
 ```
-1. Run the backup (Actions → Audio backup → Run workflow). Then `r2 DELETE mixdown-dev/backup-check/test.txt` and run
-   it again.
-2. `rclone lsf -R backup:mixdown-backup/deleted/` lists `<today>/backup-check/test.txt`.
-3. `echo backup-check/test.txt,true,now > keys.csv && scripts/audio-restore.sh restore keys.csv` says
-   `Copying 1 from deleted/<today>/`. Then `r2head mixdown-dev/backup-check/test.txt` shows `200`.
-4. Clean up: `r2 DELETE mixdown-dev/backup-check/test.txt` (the next run moves it to `deleted/`, gone in 30 days).
+1. Run the backup (Actions → Audio backup → Run workflow). Then `r2 prod DELETE mixdown-dev/backup-check/test.txt` and
+   run it again.
+2. `op run --env-file=.env.ops -- scripts/rclone.sh lsf -R backup:mixdown-backup/deleted/` lists
+   `<today>/backup-check/test.txt`.
+3. `echo backup-check/test.txt,true,now > keys.csv && op run --env-file=.env.ops -- scripts/audio-restore.sh restore keys.csv`
+   says `Copying 1 from deleted/<today>/`. Then `r2head prod mixdown-dev/backup-check/test.txt` shows `200`.
+4. Clean up: `r2 prod DELETE mixdown-dev/backup-check/test.txt` (the next run moves it to `deleted/`, gone in 30 days).
 
 A restored file does NOT keep its stored SHA-256 (checked on R2 2026-12-21: `r2head` showed `200` and no
 `x-amz-checksum-sha256`): the two remotes use different tokens, so rclone copies by download and upload, and sends
@@ -236,8 +251,9 @@ The nightly audio backup keeps each deleted file under `deleted/<date>/` for 30 
    `upload_bytes`, uploads nobody finished, which the worker clears within 24 hours: it reads 0 by the next day.
 4. **Step 3**: deletes every other account, then every workspace with no member and every invite with no account. It
    refuses while the worker is still deleting.
-5. **Storage**: `rclone lsf -R --files-only prod:mixdown-dev` (remotes as in "Restore audio") lists nothing, or only
-   keys step 2's `upload_rows` still name (`select object_key from private.storage_pending`). Anything else predates
-   the storage ledger (#573) and nothing counts it: read the list, save it as `leftovers.txt` and
-   `rclone delete prod:mixdown-dev --files-from-raw leftovers.txt --no-traverse`.
+5. **Storage**: `op run --env-file=.env.ops -- scripts/rclone.sh lsf -R --files-only prod:mixdown-dev` (remotes as in
+   "Restore audio") lists nothing, or only keys step 2's `upload_rows` still name
+   (`select object_key from private.storage_pending`). Anything else predates the storage ledger (#573) and nothing
+   counts it: read the list, save it as `leftovers.txt` and
+   `op run --env-file=.env.ops -- scripts/rclone.sh delete prod:mixdown-dev --files-from-raw leftovers.txt --no-traverse`.
 6. **Check**: sign in, upload a version, share the project, and comment from a private window with the link.

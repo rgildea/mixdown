@@ -61,7 +61,8 @@ defence against an injected instruction in a stranger's issue text (see Conseque
    - `--permission-mode default`, `--model claude-opus-5-5 --effort high`, `--max-turns 120`,
      `--max-budget-usd 10` (runaway guards; hitting one is "blocked: did not finish", never a silent pass);
    - allowed: `Read, Grep, Glob, Edit, Write`, `npm run check|lint|typecheck|test:unit|build`,
-     `git diff|status|log|show`; disallowed: web tools, `Agent`, `git add|commit|push`;
+     `git diff|status|log|show`, `npx -y modern-web-guidance@1.0.5` (the UI guidance lookup `apps/web/AGENTS.md` asks for;
+     pinned, so a new release runs only after a deliberate bump); disallowed: web tools, `Agent`, `git add|commit|push`;
    - structured output: `{outcome: "fixed"|"blocked", summary, root_cause, test_added, verification,
      not_verified, escalation_reason, slug}`.
    The working tree diff is saved as a patch artifact. The model needs a failing test first, then the fix
@@ -168,3 +169,4 @@ ambiguous; `npm run check` or `npm run build` still fails; or a limit was hit.
 | 2026-12-16 | Consequences: the Rules job holds no secret after all (its private-name check was dropped). | Ryan, PR #720: no client names to protect yet. |
 | 2026-12-19 | The gate refuses `radius:migration` and `agent:needs-review`; a retry removes `agent:blocked`; the model job gets the full git history. | #816: the agent can't write migrations, so those runs always end blocked (#380, the first run); a retry over an open draft would open a second PR for the same issue (Claude review of PR #817). |
 | 2026-12-20 | The preview build skip's reason: previews hold the Preview env's secrets; their R2 token now reaches only `mixdown-preview`. The skip itself is unchanged. | #209 gave previews their own bucket and token (ADR 0018). PR #823 |
+| 2026-12-21 | Allowed tools add `npx -y modern-web-guidance@1.0.5`, pinned. | #860: `apps/web/AGENTS.md` asks for a Modern Web Guidance lookup before UI work, and the bug fixer couldn't run it (Claude review of PR #861; Ryan's call). |

@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { adminAddTrack, adminAddVersion, adminCreateTrack, adminSql, captureAction, decodeSession, replayAction } from "./tamper";
 import { DEV, DEV2 } from "./users";
-import { uploadNextVersion } from "./projects";
+import { pickNextVersion } from "./projects";
 import { wav } from "./share";
 
 // Release files (#103, ADR 0025, mockup B): upload a delivery render (asked before it uploads, #585), release one version per track with an explicit
@@ -47,19 +47,38 @@ test("upload a delivery render, release, see it delivered, withdraw", async ({ p
   await expect(release).not.toHaveClass(/bg-primary/);
   await expect(page.getByRole("button", { name: "Share", exact: true })).toHaveClass(/bg-primary/);
 
-  // Upload v2 of an approved track asks first (#585): the file to deliver instead of v1 (picked), or a new mix for review.
+  // Upload v2's dialog on an approved track asks first (#585, #769): the file to deliver instead of v1 (picked), or a new mix for review.
   const file = { name: "a master.wav", mimeType: "audio/wav", buffer: wav(2) };
   const ask = page.getByRole("dialog", { name: `Upload v2 of ${a}` });
-  await uploadNextVersion(page, 2, file, a);
+  await pickNextVersion(page, 2, file, a);
   await expect(ask).toContainText("J.M. approved v1. What is a master.wav?");
   await expect(ask.getByRole("radio", { name: /^The file to deliver instead of v1/ })).toBeChecked();
   await expect(ask.getByRole("radio", { name: /^A new mix for review/ })).not.toBeChecked();
   // Cancel uploads nothing.
   await ask.getByRole("button", { name: "Cancel" }).click();
   await expect(ask).toBeHidden();
+  // A file dropped on the player asks the same (#769), before anything uploads.
+  const player = page.getByRole("region", { name: "Mix", exact: true });
+  const dataTransfer = await page.evaluateHandle((base64) => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], "a master.wav", { type: "audio/wav" }));
+    return dt;
+  }, file.buffer.toString("base64"));
+  for (const type of ["dragenter", "dragover", "drop"]) await player.dispatchEvent(type, { dataTransfer });
+  await expect(page.getByTestId("render-ask")).toContainText("J.M. approved v1. What is a master.wav?");
+  // On a phone it's a bottom sheet with its buttons stacked, as every dialog (#900).
+  const wide = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  const sheetBox = (await page.getByTestId("render-ask").boundingBox())!;
+  expect(sheetBox).toMatchObject({ x: 0, width: 390 });
+  expect(sheetBox.y + sheetBox.height).toBeCloseTo(844, 0);
+  expect((await page.getByTestId("render-ask").getByRole("button", { name: "Cancel" }).boundingBox())!.width).toBeGreaterThan(300);
+  await page.setViewportSize(wide);
+  await page.getByTestId("render-ask").getByRole("button", { name: "Cancel" }).click();
+  await expect(ask).toBeHidden();
   // An answer from a page that's out of date is refused (#585): the approval of v1 is withdrawn while the question is open.
   const approval = adminSql(`select id from public.review_actions where track_id = '${trackA}' and action = 'approve'`);
-  await uploadNextVersion(page, 2, file, a);
+  await pickNextVersion(page, 2, file, a);
   adminSql(`
     insert into public.review_actions (track_id, version_id, action, withdraws_action_id, actor_id, display_name)
     select track_id, version_id, 'withdraw', id, actor_id, display_name from public.review_actions where id = '${approval}';`);
@@ -74,7 +93,7 @@ test("upload a delivery render, release, see it delivered, withdraw", async ({ p
     insert into public.review_actions (submission_id, track_id, version_id, action, actor_id, display_name)
     select s.id, a.track_id, a.version_id, 'approve', a.actor_id, a.display_name from s, public.review_actions a where a.id = '${approval}';`);
   await page.reload();
-  await uploadNextVersion(page, 2, file, a);
+  await pickNextVersion(page, 2, file, a);
   await ask.getByRole("button", { name: "Upload v2" }).click();
   const versionsOfA = () =>
     adminSql(`select string_agg(v.version_number || ':' || coalesce(f.version_number::text, '-'), ',' order by v.version_number)
@@ -177,7 +196,7 @@ test("upload a delivery render, release, see it delivered, withdraw", async ({ p
   await expect(row(page, a).getByTestId("track-status")).toContainText("Delivered v2for approved v1");
   await expect(row(page, b).getByTestId("track-status")).toContainText("Delivered v1");
   // A newer upload of A asks again, now that v1 is in the delivery (#585), and the render says it's newer than delivered.
-  await uploadNextVersion(page, 3, { name: "a master 2.wav", mimeType: "audio/wav", buffer: wav(2) }, a);
+  await pickNextVersion(page, 3, { name: "a master 2.wav", mimeType: "audio/wav", buffer: wav(2) }, a);
   const again = page.getByRole("dialog", { name: `Upload v3 of ${a}` });
   await expect(again).toContainText("J.M. approved v1, and it's in the delivery. What is a master 2.wav?");
   await expect(again.getByRole("radio", { name: /^The file to deliver instead of v1/ })).toHaveAccessibleName(/Release again to send it\.$/);

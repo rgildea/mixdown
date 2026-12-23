@@ -67,18 +67,19 @@ that comes up there becomes a `later` issue and waits for the next review.
 
 ## Sprint review (end of the sprint, 15–20 min, written up as the sprint's `notes/s<N>/README.md`)
 1. What did I ship? Paste the output of `node .claude/skills/sprint-review/sprint-counts.mts "Sprint <N>"` into the
-   sprint summary (what closed by type and shape label, PRs merged, what is still open, the "needs" filters). Note
-   any trend or outlier against earlier sprints (Sprints 10 to 15 are in the frozen [throughput.md](throughput.md)).
+   sprint summary (what closed by type and shape label, PRs merged, what is still open, the "needs" filters, CI times
+   and flaky tests). Note any trend or outlier against earlier sprints (Sprints 10 to 15 are in the frozen [throughput.md](throughput.md)).
 2. What did I cut or move to Later?
 3. What slowed me down? A short retro on the misses that lowered throughput: one line each in the sprint summary.
    A mistake that repeated becomes a test or lint check (`npm run check` or the Rules check); a prose rule only when
    no check can, in the one doc where it applies. If that rule changes how a story, PR, spike or sprint is run,
    update the matching skill in `.claude/skills/` too.
+   When the counts script says CI is slow (a median over 10 minutes), pick a fix for the next sprint (#841).
 4. **Triage.** Work through the three "needs" filters above until all are empty (type first, so an untyped bug gets
    a severity; the counts script lists each), then the backlog filter:
    - Close what no longer matters (reason "not planned"), and merge duplicates.
    - A flaky-test bug is at least `p2` and goes into the next sprint, never Later: retries hide it and every flake
-     costs a rerun.
+     costs a rerun. Each flaky test the counts script lists needs an issue: file the missing ones (#841).
    - Give every issue a priority, and every bug a severity. Anything the next milestone depends on is `p1`,
      whatever its age.
    - Pull into the next sprint what fits alongside its epic: give it the next milestone and drop
@@ -87,6 +88,8 @@ that comes up there becomes a `later` issue and waits for the next review.
    reading; leave them in place), add the sprint's row to the index in `notes/README.md`, and fold any new kind of
    AI mistake into its "What the AI got wrong" list with the check or rule it taught. Add a `**Distilled (Sprint <N>
    review):**` line to each of the sprint's story notes saying what it became (a test, a check, a rule, or nothing).
+6. **Re-pin the agent tools.** Check each pinned agent tool for a newer release and bump them all in one PR; where
+   each pin lives is in the sprint-review skill ("In Mixdown").
 
 The review doesn't set the next sprint's goal; the kickoff does.
 

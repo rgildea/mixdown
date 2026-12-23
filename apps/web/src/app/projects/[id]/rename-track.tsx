@@ -1,7 +1,7 @@
 import "client-only";
 
 import { forwardRef, useId, useImperativeHandle, useRef, useState, useTransition } from "react";
-import { Button, ErrorText, Input } from "@/components/ui";
+import { Button, Dialog, ErrorText, Input, type DialogHandle } from "@/components/ui";
 import { renameTrack } from "@/app/project-actions";
 import { parseTitle, TEXT_MAX } from "@/lib/project-rules";
 
@@ -13,7 +13,7 @@ export type RenameTrackHandle = { open: () => void };
  */
 export const RenameTrackDialog = forwardRef<RenameTrackHandle, { trackId: string; title: string }>(
   function RenameTrackDialog({ trackId, title }, ref) {
-    const dialogRef = useRef<HTMLDialogElement>(null);
+    const dialogRef = useRef<DialogHandle>(null);
     const [draft, setDraft] = useState(title);
     const [error, setError] = useState<string | null>(null);
     const [pending, start] = useTransition();
@@ -42,13 +42,11 @@ export const RenameTrackDialog = forwardRef<RenameTrackHandle, { trackId: string
     }
 
     return (
-      <dialog
+      <Dialog
         ref={dialogRef}
         aria-labelledby={titleId}
-        onCancel={(e) => {
-          if (pending) e.preventDefault();
-        }}
-        className="m-auto w-[460px] max-w-[calc(100%-2rem)] rounded-card border border-line-strong bg-surface-raised p-5 text-foreground shadow-popover backdrop:bg-scrim max-sm:mb-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none"
+        busy={pending}
+        className="w-[460px]"
       >
         <form
           className="flex flex-col gap-3.5"
@@ -76,7 +74,7 @@ export const RenameTrackDialog = forwardRef<RenameTrackHandle, { trackId: string
             </Button>
           </div>
         </form>
-      </dialog>
+      </Dialog>
     );
   },
 );

@@ -38,9 +38,11 @@ export function CommentCountProvider({
 /** The player's This version count, for the link. Does nothing outside a CommentCountProvider. */
 export function useReportCommentCount(count: number) {
   const setCount = useContext(CountContext)?.setCount;
+  // After every render: a refresh that changes the server's version (Make current) resets the count, while the player may
+  // stay on the version picked in it (#878).
   useEffect(() => {
     setCount?.(count);
-  }, [setCount, count]);
+  });
 }
 
 /**

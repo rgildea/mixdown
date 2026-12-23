@@ -7,6 +7,7 @@ import { trackHref } from "@/lib/project-rules";
 import type { PendingNew } from "@/lib/drop-rules";
 import { compareFileNames, startUploads } from "@/lib/track-file-rules";
 import { checkFiles, rowTitle, type LeftOut } from "@/components/track-file-list";
+import { dropPickedVersion } from "@/components/version-review";
 import type { RunFile } from "@/lib/upload-progress-rules";
 import { createTrack } from "./actions";
 import { deleteTracks } from "@/app/project-actions";
@@ -55,6 +56,9 @@ export type NewTrack = { title: string; file: File };
 /** What `addTracks` made: the new tracks' ids, in order, and why it stopped early (and whether trying again can help). */
 export type MadeTracks = { trackIds: string[]; error: string | null; retryable: boolean };
 
+/** `keep`: see `addTracks`. `onMaking` hears each track as it starts being made: 0 for the first (#812). */
+type AddTracksOptions = { keep?: boolean; onMaking?: (index: number) => void };
+
 type Uploads = {
   get: (trackId: string) => TrackUpload;
   /** Whether an upload to the track is going or waiting right now, read from the latest state, not a render's (#585). */
@@ -65,7 +69,6 @@ type Uploads = {
    * true once it's saved, false if it failed (its phase says why) or was cancelled.
    */
   send: (projectId: string, trackId: string, file: File, next: number, title: string, deliversFor?: string) => Promise<boolean>;
-  reset: (trackId: string) => void;
   /**
    * Makes a track at the end of the project for each file, in order, then uploads them up to 3 at a time (#329, #338).
    * Every way to add tracks from files ends here (#351): a drop, New project, Add tracks (#534). Resolves once
@@ -73,7 +76,7 @@ type Uploads = {
    * `keep` (New project): the tracks stay if their uploads are cancelled, as before #351 (Cancel only stops the upload,
    * as for a new version); otherwise they're new tracks that Cancel and Cancel all remove (#344).
    */
-  addTracks: (projectId: string, tracks: NewTrack[], opts?: { keep?: boolean }) => Promise<MadeTracks>;
+  addTracks: (projectId: string, tracks: NewTrack[], opts?: AddTracksOptions) => Promise<MadeTracks>;
   /**
    * Checks dropped files, titles each from its title tag or else its file name, and adds them as new tracks in file-name
    * order (#329). What it left out, and any error, go in the project's note.
@@ -121,8 +124,8 @@ type Uploads = {
   retryDeliveryFile: (id: string) => void;
 };
 
-/** The page and its selected track. */
-const here = () => `${window.location.pathname}?track=${new URLSearchParams(window.location.search).get("track") ?? ""}`;
+/** The page and its selected track; not `?v=N`, which a page refresh drops for a moment (#878). */
+export const here = () => `${window.location.pathname}?track=${new URLSearchParams(window.location.search).get("track") ?? ""}`;
 
 const UploadsContext = createContext<Uploads | null>(null);
 
@@ -377,12 +380,12 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     });
 
   /** Makes the tracks (counted in the project's note while they're made) and queues their uploads. */
-  async function addTracks(projectId: string, tracks: NewTrack[], { keep = false } = {}) {
+  async function addTracks(projectId: string, tracks: NewTrack[], { keep = false, onMaking }: AddTracksOptions = {}) {
     const gen = genOf(projectId);
     const k = tracks.length;
     // Counted per drop: drops overlap, and the note says "Adding…" until the last one's tracks are made.
     patchNote(projectId, (n) => ({ adding: n.adding + k }));
-    const run = (making.current.get(projectId) ?? Promise.resolve()).then(() => makeTracks(projectId, tracks, gen, keep));
+    const run = (making.current.get(projectId) ?? Promise.resolve()).then(() => makeTracks(projectId, tracks, gen, keep, onMaking));
     making.current.set(projectId, run);
     const r = await run;
     patchNote(projectId, (n) => ({
@@ -402,13 +405,14 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     if (tracks.length > 0) await addTracks(projectId, tracks);
   }
 
-  async function makeTracks(projectId: string, tracks: NewTrack[], gen: number, keep: boolean): Promise<MadeTracks> {
+  async function makeTracks(projectId: string, tracks: NewTrack[], gen: number, keep: boolean, onMaking?: (index: number) => void): Promise<MadeTracks> {
     const trackIds: string[] = [];
     let error: string | null = null;
     let retryable = false;
-    for (const t of tracks) {
+    for (const [i, t] of tracks.entries()) {
       if (!mounted.current) break; // left /projects: make no more tracks that nothing would upload
       if (genOf(projectId) !== gen) break; // Cancel all (#344)
+      onMaking?.(i);
       const r = await callAction(() => createTrack({ projectId, title: t.title }));
       if (!r.ok) {
         ({ error, retryable } = r);
@@ -454,8 +458,10 @@ export function TrackUploads({ children }: { children: ReactNode }) {
           if (u) finishRun(projectId, version ? { ...u, version: Math.max(version.next, u.floor) } : u);
           // A new version opens its track on that version, if the engineer is still where they picked it: drop any
           // ?v=N (#87), then re-render with fresh data.
-          if (version && here() === version.from && window.location.pathname === `/projects/${projectId}`)
+          if (version && here() === version.from && window.location.pathname === `/projects/${projectId}`) {
+            dropPickedVersion();
             router.replace(trackHref(projectId, trackId));
+          }
           refreshFor(projectId);
         })
         .finally(() => {
@@ -538,7 +544,6 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     get: (trackId) => uploads[trackId] ?? IDLE,
     pendingNow: (trackId) => isPending(latest.current[trackId] ?? IDLE),
     send,
-    reset: (trackId) => patch(trackId, IDLE),
     addTracks,
     addFiles,
     note: (projectId) => notes[projectId] ?? NO_NOTE,
@@ -607,8 +612,6 @@ export function useTrackUpload(trackId: string) {
     ...uploads.get(trackId),
     send: (projectId: string, file: File, next: number, title: string, deliversFor?: string) =>
       uploads.send(projectId, trackId, file, next, title, deliversFor),
-    reset: () => uploads.reset(trackId),
-    busyNow: () => uploads.pendingNow(trackId),
     cancel: () => uploads.cancel(trackId),
     stop: () => uploads.stop(trackId),
   };

@@ -1,12 +1,16 @@
 import "client-only";
 
 import { forwardRef, useId, useImperativeHandle, useRef, useState } from "react";
-import { Button, ErrorText, Input, Tag, cx } from "@/components/ui";
+import { flushSync } from "react-dom";
+import { Button, Dialog, ErrorText, Input, Tag, cx, type DialogHandle } from "@/components/ui";
+import { focusHeading, openAtFirstControl } from "@/components/step-focus";
 import { VerdictToggle } from "@/components/verdict-toggle";
 import {
   ARRIVED_VIA,
   NAME_MAX,
   NOTE_MAX,
+  approveAll,
+  canApproveAll,
   commentsFromYou,
   say,
   requestsWithoutReason,
@@ -31,7 +35,7 @@ const textarea =
  * confirm step: the client's name (from the project's client), how it arrived, and a tick that they really said it.
  * Saved with the member as recorded_by; the page then refreshes to show "J.M. · recorded by R.G.". What should change
  * goes in comments or their note (#292): a track marked Request changes needs the member's own comment on its current
- * version; their note doesn't count (#637). Opened from the project's ⋯ menu (#462).
+ * version; their note doesn't count (#637). Approve all, with Undo, on a project with several tracks (#518). Opened from the project's ⋯ menu (#462).
  */
 export const RecordReviewDialog = forwardRef<
   RecordReviewHandle,
@@ -49,10 +53,13 @@ export const RecordReviewDialog = forwardRef<
   const order = trackIds;
   const numberOf = (id: string) => trackNumber(Math.max(0, order.indexOf(id)));
   const tracks = [...unordered].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
-  const dialogRef = useRef<HTMLDialogElement>(null);
+  const dialogRef = useRef<DialogHandle>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const ids = { title: useId(), note: useId(), name: useId(), tick: useId() };
   const [step, setStep] = useState<"picks" | "confirm">("picks");
   const [picks, setPicks] = useState<Record<string, Verdict | undefined>>({});
+  // Undo for Approve all: the picks it replaced, until the member changes a track themselves (as on the client's review).
+  const [undo, setUndo] = useState<Record<string, Verdict | undefined> | null>(null);
   const [shown, setShown] = useState(false); // Next was pressed with a reason missing
   const [note, setNote] = useState("");
   const [name, setName] = useState(clientName ?? "");
@@ -61,6 +68,7 @@ export const RecordReviewDialog = forwardRef<
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
+  const listed = tracks.map((t) => t.id);
   const chosen = tracks.filter((t) => picks[t.id]);
   const verdicts = chosen.map((t) => ({
     trackId: t.id,
@@ -68,29 +76,51 @@ export const RecordReviewDialog = forwardRef<
     verdict: picks[t.id]!,
   }));
   const missing = requestsWithoutReason(verdicts, myComments);
-  const counts = reviewCounts(tracks.map((t) => t.id), picks);
+  const counts = reviewCounts(listed, picks);
   const clientLabel = name.trim() || "Your client";
 
   useImperativeHandle(ref, () => ({
     open() {
-      setStep("picks");
-      setPicks({});
-      setShown(false);
-      setNote("");
-      setName(clientName ?? "");
-      setVia(null);
-      setTicked(false);
-      setError(null);
-      dialogRef.current?.showModal();
+      // Rendered first, so the dialog opens on step 1 even if it was closed on step 2 (#901).
+      flushSync(() => {
+        setStep("picks");
+        setPicks({});
+        setUndo(null);
+        setShown(false);
+        setNote("");
+        setName(clientName ?? "");
+        setVia(null);
+        setTicked(false);
+        setError(null);
+      });
+      openAtFirstControl(dialogRef.current, headingRef.current);
     },
   }));
+
+  function toggleApproveAll() {
+    if (undo) {
+      setPicks(undo);
+      setUndo(null);
+      return;
+    }
+    setUndo(picks);
+    setPicks(approveAll(listed, picks));
+    setShown(false);
+    setError(null);
+  }
+
+  /** Next and Back: the pressed button goes with its step, so focus moves to the new step's heading (#901). */
+  function goTo(to: "picks" | "confirm") {
+    flushSync(() => setStep(to));
+    focusHeading(headingRef.current);
+  }
 
   function next() {
     if (!chosen.length && !note.trim()) return setError("Pick Approve or Request changes on at least one track, or write their note.");
     setShown(missing.length > 0);
     if (missing.length) return setError("Say what should change: comment on each track marked Request changes.");
     setError(null);
-    setStep("confirm");
+    goTo("confirm");
   }
 
   async function record() {
@@ -111,13 +141,11 @@ export const RecordReviewDialog = forwardRef<
   }
 
   return (
-    <dialog
+    <Dialog
       ref={dialogRef}
       aria-labelledby={ids.title}
-      onCancel={(e) => {
-        if (pending) e.preventDefault();
-      }}
-      className="m-auto w-[560px] max-w-[calc(100%-2rem)] rounded-card border border-line-strong bg-surface-raised p-5 text-foreground shadow-popover backdrop:bg-scrim max-sm:mb-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none"
+      busy={pending}
+      className="w-[560px]"
     >
       {step === "picks" ? (
         <form
@@ -127,13 +155,29 @@ export const RecordReviewDialog = forwardRef<
             next();
           }}
         >
-          <h2 id={ids.title} className="text-heading font-semibold">
+          <h2 ref={headingRef} id={ids.title} className="text-heading font-semibold">
             Record a review for your client
           </h2>
           <p className="text-sm text-muted">
             For a review your client gave outside Mixdown: by email, text or a call. Pick what they said about each
             track&apos;s current version.
           </p>
+          {trackIds.length > 1 && (
+            <div className="-mb-1.5 flex items-center justify-end gap-2.5 text-xs">
+              <span role="status" className="text-success">
+                {undo && "All approved"}
+              </span>
+              {/* One button that changes its label, so keyboard focus stays on it. */}
+              <Button
+                variant={undo ? "subtle-link" : "link"}
+                className="text-xs"
+                disabled={!undo && !canApproveAll(listed, picks)}
+                onClick={toggleApproveAll}
+              >
+                {undo ? "Undo" : "Approve all"}
+              </Button>
+            </div>
+          )}
           <ul className="flex flex-col rounded-control border border-line text-sm" aria-label="Tracks">
             {tracks.map((t) => (
               <li key={t.id} className="flex flex-col gap-2 border-t border-line px-3 py-2.5 first:border-t-0">
@@ -150,7 +194,10 @@ export const RecordReviewDialog = forwardRef<
                       title={t.title}
                       label={`Client's review of ${t.title}`}
                       value={picks[t.id]}
-                      onChange={(v) => setPicks((p) => ({ ...p, [t.id]: v }))}
+                      onChange={(v) => {
+                        setUndo(null);
+                        setPicks((p) => ({ ...p, [t.id]: v }));
+                      }}
                     />
                   </span>
                 </div>
@@ -200,7 +247,7 @@ export const RecordReviewDialog = forwardRef<
             record();
           }}
         >
-          <h2 id={ids.title} className="text-heading font-semibold">
+          <h2 ref={headingRef} id={ids.title} className="text-heading font-semibold">
             Record this review for your client?
           </h2>
           <p className="text-sm text-muted">
@@ -267,7 +314,7 @@ export const RecordReviewDialog = forwardRef<
           </label>
           {error && <ErrorText>{error}</ErrorText>}
           <div className="flex items-center justify-between gap-3 max-sm:flex-col-reverse max-sm:items-stretch">
-            <Button variant="link" onClick={() => setStep("picks")} disabled={pending}>
+            <Button variant="link" onClick={() => goTo("picks")} disabled={pending}>
               Back
             </Button>
             <Button type="submit" variant="primary" disabled={!ticked || !name.trim() || pending}>
@@ -276,6 +323,6 @@ export const RecordReviewDialog = forwardRef<
           </div>
         </form>
       )}
-    </dialog>
+    </Dialog>
   );
 });

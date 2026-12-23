@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { clientPage, wav, openShare, closeShare, createLinkIn } from "./share";
 import { addTrack as addTrackOnPage, newProject, projectMenu } from "./projects";
-import { adminAddVersion, adminCreateTrack, adminSql, captureAction, decodeSession, publicAuth, replayAction } from "./tamper";
+import { adminAddTrack, adminAddVersion, adminCreateTrack, adminSql, captureAction, decodeSession, publicAuth, replayAction } from "./tamper";
 import { DEV, DEV2 } from "./users";
 
 // Record a review on the client's behalf (#178, ADR 0020, mockup A): the studio records what the client said outside
@@ -153,6 +153,89 @@ test("the studio records a client's review, the client sees it, and the studio w
   await expect(studioRow(page, a).getByTestId("track-status")).toContainText("Changes requested");
   await expect(studioRow(page, a).getByTestId("track-status")).not.toContainText("Approved");
   await guest.ctx.close();
+});
+
+test("Approve all in the record dialog: Undo restores the picks, and it records Approve on every track", async ({ page }) => {
+  const stamp = Date.now();
+  const [a, b] = [`First ${stamp}`, `Second ${stamp}`];
+  const first = await adminCreateTrack(DEV, a);
+  await adminAddVersion(DEV, first.id, 1);
+  await signIn(page, DEV);
+  await page.goto(`/projects/${first.project_id}`);
+  const dialog = page.getByRole("dialog", { name: "Record a review for your client" });
+  const pick = (title: string, name: string) =>
+    dialog.getByRole("group", { name: `Client's review of ${title}` }).getByRole("button", { name, exact: true });
+  const all = dialog.getByRole("button", { name: "Approve all" });
+
+  // One track: nothing to approve in bulk.
+  await projectMenu(page, "Record client review…");
+  await expect(pick(a, "Approve")).toBeVisible();
+  await expect(all).toHaveCount(0);
+
+  await adminAddVersion(DEV, await adminAddTrack(DEV, first.project_id, b), 1);
+  await page.reload();
+  await projectMenu(page, "Record client review…");
+  await pick(b, "Request changes").click();
+  await dialog.getByRole("button", { name: "Next" }).click();
+  const refused = dialog.getByText("Say what should change: comment on each track marked Request changes.");
+  await expect(refused).toBeVisible();
+
+  // Approve all flips Request changes too, and takes its hint and the error with it. Focus stays for Undo.
+  await all.click();
+  await expect(pick(a, "Approve")).toHaveAttribute("aria-pressed", "true");
+  await expect(pick(b, "Approve")).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.getByText(`Comment on ${b} first`, { exact: false })).toHaveCount(0);
+  await expect(refused).toHaveCount(0);
+  const undo = dialog.getByRole("button", { name: "Undo" });
+  await expect(undo).toBeFocused();
+  await undo.click();
+  await expect(pick(a, "Approve")).toHaveAttribute("aria-pressed", "false");
+  await expect(pick(b, "Request changes")).toHaveAttribute("aria-pressed", "true");
+
+  // Changing a track by hand ends Undo; with every track on Approve there is nothing left to approve.
+  await all.click();
+  await pick(b, "Request changes").click();
+  await expect(undo).toHaveCount(0);
+  await pick(b, "Approve").click();
+  await expect(all).toBeDisabled();
+
+  await dialog.getByRole("button", { name: "Next" }).click();
+  const confirm = page.getByRole("dialog", { name: "Record this review for your client?" });
+  await expect(confirm.getByText("Approve 2.")).toBeVisible();
+  await confirm.getByLabel("Client's name").fill("J.M.");
+  await confirm.getByLabel(/gave this review outside Mixdown/).check();
+  await confirm.getByRole("button", { name: "Record review" }).click();
+  await expect(confirm).toBeHidden();
+  for (const title of [a, b]) await expect(studioRow(page, title).getByTestId("track-status")).toContainText("Approved");
+});
+
+test("Next and Back move keyboard focus to the new step's heading (#901)", async ({ page }) => {
+  const title = `Focus ${Date.now()}`;
+  await signIn(page, DEV); // before adminAddVersion, which spends the user's one email a second
+  const track = await adminCreateTrack(DEV, title);
+  await adminAddVersion(DEV, track.id, 1);
+  await page.goto(`/projects/${track.project_id}`);
+  await projectMenu(page, "Record client review…");
+  const heading = (name: string) => page.getByRole("dialog").getByRole("heading", { name });
+  const approve = page.getByRole("dialog").getByRole("button", { name: "Approve", exact: true });
+  await expect(approve).toBeFocused(); // opening starts on the first control, not the heading
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Next" }).press("Enter");
+  await expect(heading("Record this review for your client?")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByLabel("Client's name")).toBeFocused(); // the keyboard carries on in the new step
+  await page.getByRole("button", { name: "Back" }).press("Enter");
+  await expect(heading("Record a review for your client")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(approve).toBeFocused();
+
+  // Closed on step 2, it opens again on step 1's first control.
+  await page.getByRole("button", { name: "Next" }).press("Enter");
+  await expect(heading("Record this review for your client?")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await projectMenu(page, "Record client review…");
+  await expect(approve).toBeFocused();
 });
 
 test("tamper: a guest or another studio can't record a review for the client (raw API and Server Action)", async ({ page, browser }) => {

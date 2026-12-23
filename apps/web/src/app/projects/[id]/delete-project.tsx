@@ -2,9 +2,10 @@ import "client-only";
 
 import { forwardRef, useId, useImperativeHandle, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Button, ErrorText, Input } from "@/components/ui";
+import { Button, Dialog, ErrorText, Input, type DialogHandle } from "@/components/ui";
 import { DELETED_KEY, plural, titleConfirmed } from "@/lib/track-delete-rules";
 import { deleteProject } from "@/app/project-actions";
+import { BusyActions } from "@/components/busy-block";
 import { useRefocusOnError } from "@/components/use-refocus-on-error";
 
 export type DeleteProjectHandle = { open: () => void };
@@ -26,7 +27,7 @@ export const DeleteProjectDialog = forwardRef<
   }
 >(function DeleteProjectDialog({ projectId, title, trackTitles, versionCount, commentCount, activeLinkCount }, ref) {
   const router = useRouter();
-  const dialogRef = useRef<HTMLDialogElement>(null);
+  const dialogRef = useRef<DialogHandle>(null);
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -58,13 +59,11 @@ export const DeleteProjectDialog = forwardRef<
   }
 
   return (
-    <dialog
+    <Dialog
       ref={dialogRef}
       aria-labelledby={ids.title}
-      onCancel={(e) => {
-        if (pending) e.preventDefault();
-      }}
-      className="m-auto w-[480px] max-w-[calc(100%-2rem)] rounded-card border border-line-strong bg-surface-raised p-5 text-foreground shadow-popover backdrop:bg-scrim max-sm:mb-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none"
+      busy={pending}
+      className="w-[480px]"
     >
       <form
         className="flex flex-col gap-3.5"
@@ -116,15 +115,17 @@ export const DeleteProjectDialog = forwardRef<
             <ErrorText>{error}</ErrorText>
           </div>
         )}
-        <div className="flex justify-end gap-3 max-sm:flex-col-reverse">
-          <Button onClick={() => !pending && dialogRef.current?.close()} disabled={pending} className="max-sm:w-full">
-            Cancel
-          </Button>
-          <Button type="submit" variant="danger" disabled={!confirmed || pending} className="max-sm:w-full">
-            {pending ? "Deleting…" : "Delete project"}
-          </Button>
-        </div>
+        <BusyActions step={pending ? { label: `Deleting ${title}${tracks > 0 ? ` and its ${tracks === 1 ? "track" : `${tracks} tracks`}` : ""}…` } : null}>
+          <div className="flex justify-end gap-3 max-sm:flex-col-reverse">
+            <Button onClick={() => dialogRef.current?.close()} className="max-sm:w-full">
+              Cancel
+            </Button>
+            <Button type="submit" variant="danger" disabled={!confirmed} className="max-sm:w-full">
+              Delete project
+            </Button>
+          </div>
+        </BusyActions>
       </form>
-    </dialog>
+    </Dialog>
   );
 });

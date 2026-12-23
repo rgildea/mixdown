@@ -1,7 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { wav } from "./share";
-import { openNewProject, TRACK_URL } from "./projects";
+import { addTrack, newProject, openNewProject, TRACK_URL } from "./projects";
 import { DEV } from "./users";
 import { pickedUp } from "./reorder";
 
@@ -56,12 +56,69 @@ test("files dropped on Projects open New project with one track each, in file-na
   await expect(page.getByText("Left out notes.txt: not an audio file we can play.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Create project and upload 3 tracks" })).toBeVisible();
 
+  // The list replaced Choose files, which had focus: it moves to the list's first button (#901).
+  await expect(page.getByRole("button", { name: "Move Headlights", exact: true })).toBeFocused();
+
   // The dialog takes drops too: new files go after the listed ones.
   const more = await dragFiles(page, [audio("03 Coda.wav")]);
   await page.dispatchEvent("main", "drop", { dataTransfer: more });
   await expect(fileRows(page)).toHaveCount(4);
   await expect(fileRows(page).last()).toHaveAttribute("aria-label", "03 Coda.wav");
   await expect(page.getByText("Left out notes.txt")).toHaveCount(0); // the note is about the last drop
+});
+
+test("New project and Add tracks start on Choose files, and picking from the keyboard keeps focus in the dialog (#889, #901)", async ({ page }) => {
+  await signIn(page, DEV);
+  // Listening from the start: a waitForEvent just before Enter can lose the race, and the browser then cancels the picker.
+  let name = "";
+  page.on("filechooser", (chooser) => chooser.setFiles({ name, mimeType: "audio/wav", buffer: wav(1) }));
+  const pickWithKeyboard = async (dialog: Locator, file: string) => {
+    name = file;
+    await expect(dialog.getByRole("button", { name: "Choose files" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(dialog.getByText(name)).toBeVisible();
+  };
+
+  // The picked file replaces Choose files, and a second one replaces that with the list: focus goes to the first button.
+  const create = await openNewProject(page);
+  await pickWithKeyboard(create, "Headlights.wav");
+  await expect(create.getByRole("button", { name: "Add files" })).toBeFocused();
+  name = "Overpass.wav";
+  await page.keyboard.press("Enter");
+  await expect(fileRows(page)).toHaveCount(2);
+  await expect(create.getByRole("button", { name: "Move Headlights", exact: true })).toBeFocused();
+
+  await newProject(page, `Low sun ${Date.now()}`);
+  await addTrack(page, "Overpass", { name: "Overpass.wav", mimeType: "audio/wav", buffer: wav(1) }); // so the header has Add track
+  await page.getByRole("button", { name: "Add track", exact: true }).click();
+  await pickWithKeyboard(page.getByRole("dialog", { name: "Add tracks" }), "Coda.wav");
+  await expect(page.getByRole("button", { name: "Move Coda", exact: true })).toBeFocused();
+});
+
+test("Back from a project just created shows it on Projects, without files and with them (#888)", async ({ page }) => {
+  await signIn(page, DEV);
+  const row = (title: string) => page.getByRole("table", { name: "Projects" }).getByRole("row").filter({ hasText: title });
+
+  const empty = `Slack tide ${Date.now()}`;
+  await newProject(page, empty);
+  await page.goBack();
+  await expect(page).toHaveURL("/projects");
+  await expect(row(empty)).toBeVisible();
+
+  // The list now has a project in it; the next one is made from files.
+  const album = `Night ferry ${Date.now()}`;
+  const dialog = await openNewProject(page);
+  await dialog
+    .getByTestId("add-files-input")
+    .setInputFiles(["01 Headlights.wav", "02 Overpass.wav"].map((name) => ({ name, mimeType: "audio/wav", buffer: wav(1) })));
+  await dialog.getByLabel("Title", { exact: true }).fill(album);
+  await dialog.getByRole("button", { name: "Create project and upload 2 tracks" }).click();
+  await expect(page).toHaveURL(TRACK_URL);
+  await page.goBack();
+  await expect(page).toHaveURL("/projects");
+  await expect(row(album).getByRole("cell").nth(1)).toHaveText("2"); // its tracks, not the list from before they were made
+  await expect(row(empty)).toBeVisible();
+  await expect(page.getByRole("dialog")).toBeHidden();
 });
 
 test("several files: reorder and rename, create, they upload; a failed file retries without duplicates", async ({ page }) => {
@@ -156,11 +213,48 @@ test("one file fills the project title from its name until you type; a second fi
   await page.getByRole("button", { name: "Remove 01 Headlights.wav" }).click();
   await expect(fileRows(page)).toHaveCount(0);
 
-  await titleField.fill("Gold leaf");
+  await titleField.fill("Gold leaf"); // focus is in the field, and stays there when the file arrives (#901)
   await dialog.getByTestId("add-files-input").setInputFiles({ name: "gold leaf.wav", mimeType: "audio/wav", buffer: wav(1) });
+  await expect(page.getByRole("button", { name: "Remove gold leaf.wav" })).toBeVisible();
   await expect(titleField).toHaveValue("Gold leaf"); // typed: kept
+  await expect(titleField).toBeFocused();
   await dialog.getByTestId("add-files-input").setInputFiles({ name: "gold leaf (instrumental).wav", mimeType: "audio/wav", buffer: wav(1) });
   await expect(fileRows(page)).toHaveCount(2);
   await expect(titleField).toHaveValue("Gold leaf");
   await expect(page.getByRole("button", { name: "Create project and upload 2 tracks" })).toBeVisible();
+});
+
+test("cancelling the file picker keeps the dialog and what was typed; Escape still closes it (#906)", async ({ page }) => {
+  test.setTimeout(60_000);
+  await signIn(page, DEV);
+  // No filechooser listener: headless Chromium then cancels the picker itself, a real cancel event on the input.
+  const cancelPicker = async (dialog: Locator, button: string) => {
+    const input = await dialog.getByTestId("add-files-input").elementHandle();
+    await input!.evaluate((el) => el.addEventListener("cancel", () => el.setAttribute("data-cancelled", ""), { once: true }));
+    await dialog.getByRole("button", { name: button, exact: true }).click();
+    await expect.poll(() => input!.evaluate((el) => el.hasAttribute("data-cancelled"))).toBe(true);
+    await expect(dialog).toBeVisible();
+  };
+  const escape = async (dialog: Locator) => {
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  };
+
+  const create = await openNewProject(page);
+  await create.getByLabel("Title", { exact: true }).fill("Low sun");
+  await cancelPicker(create, "Choose files");
+  await expect(create.getByLabel("Title", { exact: true })).toHaveValue("Low sun");
+  await escape(create);
+
+  await newProject(page, `Low sun ${Date.now()}`);
+  await addTrack(page, "Overpass", { name: "Overpass.wav", mimeType: "audio/wav", buffer: wav(1) });
+  await page.getByRole("button", { name: "Add track", exact: true }).click();
+  const add = page.getByRole("dialog", { name: "Add tracks" });
+  await cancelPicker(add, "Choose files");
+  await escape(add);
+
+  await page.getByRole("button", { name: "Upload v2 of Overpass" }).click();
+  const version = page.getByRole("dialog", { name: "Upload v2 of Overpass" });
+  await cancelPicker(version, "Choose file");
+  await escape(version);
 });

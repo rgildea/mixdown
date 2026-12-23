@@ -132,6 +132,18 @@ test("personal emails fail in added lines; test, bot and app addresses pass", ()
   expect(personalEmails("a.md", lines("dev-w1@example.test", "noreply@anthropic.com", "noreply@perplexity.ai", "hello@mixdown.audio"))).toEqual([]);
 });
 
+test("a package version spec is not an email; an address on a country-code domain still is (#863)", () => {
+  const lines = (...t: string[]) => t.map((text, i) => ({ line: i + 1, text }));
+  // Built at run time, like the test above: main's rules judge this file's PR, and they flag these.
+  const spec = (name: string, version: string) => [name, version].join("@");
+  const specs = [`npx -y ${spec("modern-web-guidance", "1.0.5")} search`, spec("some-pkg", "2.10.3-beta.1"), spec("x", "1.2")];
+  expect(personalEmails("a.md", lines(...specs))).toEqual([]);
+  const personal = ["jane", "mail.co.uk"].join("@");
+  expect(personalEmails("a.md", lines(`mail ${personal}.`))).toEqual([
+    `a.md:1: email address ${personal} (public repo: use initials, no emails)`,
+  ]);
+});
+
 test("every listed database function has its row in docs/database.md, and every row a listed function", () => {
   const test = `insert into documented_functions values
   ('private.helper(p uuid)'),

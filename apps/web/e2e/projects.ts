@@ -84,16 +84,15 @@ export async function openAddTrack(page: Page, opts: { artist?: string; client?:
 }
 
 /**
- * Uploads a new version from the project page (#246) the way the engineer does: the track's "Upload vN" button opens
- * the file chooser and the upload starts. With several tracks, `title` picks the track's row.
+ * Opens the track's Upload vN dialog (#769) from the project page (#246) and picks `file` in it; returns the dialog, with
+ * its Upload button still to press. With several tracks, `title` picks the track's row.
  */
-export async function uploadNextVersion(
+export async function pickNextVersion(
   page: Page,
   n: number,
   file: { name: string; mimeType: string; buffer: Buffer },
   title?: string,
-) {
-  const chooser = page.waitForEvent("filechooser");
+): Promise<Locator> {
   const label = n === 1 ? "Upload mix" : `Upload v${n}`; // a track with no mix yet uploads its first
   const button = page.getByRole("button", { name: title ? `${label} of ${title}` : new RegExp(`^${label} of `) });
   if (await button.isVisible()) await button.click();
@@ -102,7 +101,16 @@ export async function uploadNextVersion(
     await page.getByRole("button", { name: title ? `Actions for ${title}` : /^Actions for / }).click();
     await page.getByRole("menuitem", { name: `${label}…` }).click();
   }
-  await (await chooser).setFiles(file);
+  const dialog = page.getByRole("dialog", { name: title ? `${label} of ${title}` : new RegExp(`^${label} of `) });
+  await dialog.getByTestId("add-files-input").setInputFiles(file);
+  return dialog;
+}
+
+/** Uploads a new version the way the engineer does: `pickNextVersion`, then the dialog's Upload vN. */
+export async function uploadNextVersion(...args: Parameters<typeof pickNextVersion>) {
+  const dialog = await pickNextVersion(...args);
+  await dialog.getByRole("button", { name: /^Upload (mix|v\d+)$/ }).click();
+  await expect(dialog).toBeHidden();
 }
 
 /**
