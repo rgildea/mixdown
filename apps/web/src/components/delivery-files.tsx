@@ -131,7 +131,8 @@ export function DeliveryFiles({
                 className="w-control shrink-0 px-0!"
                 aria-label={`Download ${f.fileName}`}
                 onClick={() => download(f.id)}
-                disabled={busy !== null || all.state.kind === "running"}
+                busy={busy !== null}
+                disabled={all.state.kind === "running"}
               >
                 <DownloadIcon />
               </Button>
@@ -220,7 +221,7 @@ export function FileDownload({ file }: { file: TrackFile }) {
   }
   return (
     <span className="flex flex-col items-start gap-1">
-      <Button size="sm" className="w-control px-0!" aria-label={`Download ${file.fileName}`} onClick={() => download(file.itemId)} disabled={busy !== null || zipping}>
+      <Button size="sm" className="w-control px-0!" aria-label={`Download ${file.fileName}`} onClick={() => download(file.itemId)} busy={busy !== null} disabled={zipping}>
         <DownloadIcon />
       </Button>
       {error && <ErrorText>{error}</ErrorText>}

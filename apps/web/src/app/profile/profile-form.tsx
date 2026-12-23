@@ -63,7 +63,7 @@ export function ProfileForm({ name, studio }: { name: string; studio: string | n
         </Field>
       )}
       <div className="flex items-center gap-3">
-        <Button type="submit" variant="primary" disabled={pending}>
+        <Button type="submit" variant="primary" busy={pending}>
           {pending ? "Saving…" : "Save"}
         </Button>
         {state.message &&

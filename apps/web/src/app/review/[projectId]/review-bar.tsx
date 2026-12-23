@@ -325,7 +325,7 @@ export function ReviewBar() {
               <Button variant="link" onClick={close} disabled={r.pending}>
                 Back
               </Button>
-              <Button type="submit" variant="primary" disabled={r.pending}>
+              <Button type="submit" variant="primary" busy={r.pending}>
                 {r.pending ? "Sending…" : "Send review"}
               </Button>
             </div>

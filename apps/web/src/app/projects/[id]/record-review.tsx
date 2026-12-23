@@ -317,7 +317,7 @@ export const RecordReviewDialog = forwardRef<
             <Button variant="link" onClick={() => goTo("picks")} disabled={pending}>
               Back
             </Button>
-            <Button type="submit" variant="primary" disabled={!ticked || !name.trim() || pending}>
+            <Button type="submit" variant="primary" busy={pending} disabled={!ticked || !name.trim()}>
               {pending ? "Recording…" : "Record review"}
             </Button>
           </div>

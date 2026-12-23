@@ -78,11 +78,13 @@ export function CommentList({
   // each one being changed, noted when the change starts, while it's still on screen. A target can show up a render
   // or two after the change (the refreshed page comes in on its own), so every render tries until one is there.
   // Picking another view drops it.
-  const focusTo = useRef<{ selectors: readonly string[]; orHeading: boolean } | null>(null);
+  const focusTo = useRef<{ selectors: readonly string[]; orHeading: boolean; leaving?: string } | null>(null);
   const around = useRef(new Map<string, string[]>());
   useEffect(() => {
     const want = focusTo.current;
     if (!want) return;
+    // The button pressed keeps focus while it saves (#759): wait until it goes with its row.
+    if (want.leaving && listRef.current?.querySelector(rowSelector(want.leaving))?.contains(document.activeElement)) return;
     const el =
       want.selectors
         .map((s) => listRef.current?.querySelector<HTMLElement>(s))
@@ -129,7 +131,7 @@ export function CommentList({
 
   /** Focus moves on from comment `id`, which is leaving the list. */
   function moveOn(id: string) {
-    focusTo.current = { selectors: around.current.get(id) ?? neighbours(id), orHeading: true };
+    focusTo.current = { selectors: around.current.get(id) ?? neighbours(id), orHeading: true, leaving: id };
   }
 
   function forget(id: string) {
@@ -446,7 +448,7 @@ function Resolved({
           Resolved <span className="font-mono text-xs">{versionTag}</span>
           {c.at_ms !== null && <span className="font-mono text-xs"> {formatCommentTime(c.at_ms, c.end_ms)}</span>} {c.author_name}: {c.body}
         </p>
-        <Button variant="link" size="sm" onClick={undo} disabled={pending} className="shrink-0">
+        <Button variant="link" size="sm" onClick={undo} busy={pending} className="shrink-0">
           Undo
         </Button>
       </div>
@@ -503,7 +505,7 @@ function ResolveAll({ versionId, open, versionNumber }: { versionId: string; ope
           <p className="min-w-44 flex-1 text-sm">
             Resolve all {open} open comments on v{versionNumber}? You can reopen each one afterwards.
           </p>
-          <Button ref={yesRef} onClick={resolveAll} disabled={pending}>
+          <Button ref={yesRef} onClick={resolveAll} busy={pending}>
             {pending ? "Resolving…" : "Resolve all"}
           </Button>
           <Button variant="link" size="sm" onClick={cancel} disabled={pending}>
