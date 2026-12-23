@@ -214,7 +214,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 60
     strategy:
       # A failure in one part doesn't stop the other, so one run shows everything that fails.
       fail-fast: false
@@ -347,7 +347,21 @@ jobs:
         env:
           E2E_SERVER: start
           E2E_PART: ${{ matrix.part }}
-        run: npm run test:e2e
+        run: |
+          cd apps/web
+          bad=0
+          survey() {
+            npx playwright test --repeat-each 3 --retries 0 --max-failures 0 "$@" || bad=1
+            node -e '
+              const r=JSON.parse(require("fs").readFileSync("test-results/results.json","utf8")), out={};let n=0;
+              const w=(s)=>{(s.specs??[]).forEach(p=>p.tests.forEach(t=>t.results.forEach(x=>{n++;if(!["passed","skipped"].includes(x.status)){const k=p.file+":"+p.line+" "+t.projectName;(out[k]??=[]).push((x.error?.message??x.status).replace(/\u001b\[[0-9;]*m/g,"").slice(0,260))}})));(s.suites??[]).forEach(w)};
+              r.suites.forEach(w);
+              const e=Object.entries(out);
+              console.log("::notice title=Survey::"+[process.argv[1]+" "+n+" runs in "+Math.round(r.stats.duration/1000)+"s, "+e.length+" tests failed"].concat(e.map(([k,v])=>k+" x"+v.length+": "+v[0])).join("\n").replace(/%/g,"%25").replace(/\r?\n/g,"%0A"))' "$*"
+          }
+          survey --project chromium --project phone
+          if [[ "$E2E_PART" == 2 ]]; then survey --project serial --no-deps; fi
+          exit $bad
 
       # Playwright gives each repeat its own worker process, so copies of a test run side by side as different users.
       # Serial tests go after, one at a time; --no-deps, or Playwright would run all of chromium first.
