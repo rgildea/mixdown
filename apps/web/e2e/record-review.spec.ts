@@ -211,7 +211,7 @@ test("Approve all in the record dialog: Undo restores the picks, and it records 
 
 test("Next and Back move keyboard focus to the new step's heading (#901)", async ({ page }) => {
   const title = `Focus ${Date.now()}`;
-  await signIn(page, DEV); // before adminAddVersion, which spends the user's one email a second
+  await signIn(page, DEV);
   const track = await adminCreateTrack(DEV, title);
   await adminAddVersion(DEV, track.id, 1);
   await page.goto(`/projects/${track.project_id}`);

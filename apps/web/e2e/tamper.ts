@@ -359,6 +359,12 @@ export async function adminVersionSha256(trackId: string) {
 }
 
 /**
+ * When each user last had a magic link made, in this worker. Supabase allows one per user per second and counts the ones
+ * `adminAddVersion` mints, so `requestMagicLink` waits on this, whichever came last (#911).
+ */
+export const lastMagicLink = new Map<string, number>();
+
+/**
  * Adds the next version of a track as `email`, as a concurrent upload would (test setup only). It goes through the
  * member's own session (a magic link minted and verified here), not the service role: the version-number trigger
  * checks membership with no bypass (#138). `n`, when given, must be the track's next number (a guard on the test).
@@ -376,6 +382,7 @@ export async function adminAddVersion(email: string, trackId: string, n?: number
   const link = (await (
     await fetch(`${url}/auth/v1/admin/generate_link`, { method: "POST", headers: h, body: JSON.stringify({ type: "magiclink", email }) })
   ).json()) as { hashed_token?: string };
+  lastMagicLink.set(email, Date.now());
   if (!link.hashed_token) throw new Error(`no magic link for ${email}`);
   const session = (await (
     await fetch(`${url}/auth/v1/verify`, {

@@ -1,12 +1,11 @@
 // Minimal Mailpit API client: https://mailpit.axllent.org/docs/api-v1/
 import { expect, type Cookie, type Page } from "@playwright/test";
-import { sessionIsLive } from "./tamper";
+import { lastMagicLink, sessionIsLive } from "./tamper";
 
 const MAILPIT = process.env.MAILPIT_URL ?? "http://127.0.0.1:55324";
 const MIN_GAP_MS = 1_100; // Supabase allows one email per user per second (auth.email.max_frequency)
 
 type Summary = { ID: string; Subject: string; To: { Address: string }[] };
-const lastRequest = new Map<string, number>();
 
 export async function messagesTo(email: string): Promise<Summary[]> {
   const res = await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${email}"`)}`);
@@ -37,13 +36,13 @@ export async function newLink(email: string, seenIds: Set<string>, timeoutMs = 2
 
 /** Submits the login form for `email` and returns the magic link from the resulting email. */
 export async function requestMagicLink(page: Page, email: string, path = "/login"): Promise<string> {
-  const wait = (lastRequest.get(email) ?? 0) + MIN_GAP_MS - Date.now();
+  const wait = (lastMagicLink.get(email) ?? 0) + MIN_GAP_MS - Date.now();
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
 
   await page.goto(path);
   await page.getByLabel("Email").fill(email);
   const seenIds = new Set((await messagesTo(email)).map((m) => m.ID));
-  lastRequest.set(email, Date.now());
+  lastMagicLink.set(email, Date.now());
   await page.getByRole("button", { name: "Send magic link" }).click();
   await expect(page.getByRole("status")).toContainText(email);
   return newLink(email, seenIds);
