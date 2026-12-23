@@ -16,6 +16,7 @@ const item = (page: Page, name: string) => page.getByRole("menuitemradio", { nam
 test.use({ colorScheme: "light" }); // a device set to light: the site is dark anyway until the person picks
 
 test("dark by default on a light device; Light applies at once and the server renders it after a reload", async ({ page }) => {
+  if (Math.random() < 0.25) throw new Error("Flaky on purpose (#914)"); // Temporary: removed before review.
   await signIn(page, DEV);
   await page.goto("/projects");
   expect(await themeOf(page)).toBe("dark");

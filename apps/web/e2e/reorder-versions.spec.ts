@@ -61,6 +61,7 @@ async function dragAbove(page: Page, n: number, target: number) {
 }
 
 test("the engineer reorders versions and stars one current; Cancel drops it, Save keeps it, for the client too", async ({ page, browser }) => {
+  // Temporary (#914): a changed line, to time the repeats.
   const title = `Reorder versions ${Date.now()}`;
   const { trackId, sharePath } = await threeVersions(page, title);
   expect(await pickerList(page)).toEqual(["v3", "v2", "v1"]);
