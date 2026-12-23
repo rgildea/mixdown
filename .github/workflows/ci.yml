@@ -51,6 +51,11 @@ jobs:
       tree: ${{ steps.changes.outputs.tree }}
       tested_base: ${{ steps.changes.outputs.tested_base }}
       tested_head: ${{ steps.changes.outputs.tested_head }}
+      # The new and changed E2E tests, for the repeat job (#914). A count of 0, or none on main: no such job.
+      repeat_tests: ${{ steps.repeat.outputs.tests }}
+      repeat_serial: ${{ steps.repeat.outputs.serial }}
+      repeat_count: ${{ steps.repeat.outputs.count }}
+      repeats: ${{ steps.repeat.outputs.repeats }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -195,10 +200,17 @@ jobs:
           { echo "full=$full"; echo "stack=$stack"; echo "e2e=$e2e"; echo "covered=$covered"; echo "tree=$tree"
             echo "tested_base=$(git rev-parse HEAD^1)"; echo "tested_head=$(git rev-parse HEAD^2 2>/dev/null || true)"; } >> "$GITHUB_OUTPUT"
 
+      # The E2E tests this PR adds or changes (#914). `list-changed-tests.mts` needs no `npm ci`: Node runs it as is.
+      - name: New and changed E2E tests
+        id: repeat
+        if: github.event_name == 'pull_request' && steps.changes.outputs.e2e == 'true'
+        run: node apps/web/scripts/list-changed-tests.mts HEAD^1 | tee -a "$GITHUB_OUTPUT"
+
   # Part 1 runs the checks, pgTAP and its half of E2E; part 2 the other half, then the serial project. Which spec files
-  # each half holds: apps/web/e2e/parts.ts. Without E2E there's no part 2.
+  # each half holds: apps/web/e2e/parts.ts. Without E2E there's no part 2. A PR that adds or changes E2E tests gets a
+  # third job, "repeat", with a build and stack of its own: it runs those tests ten times without retries (#914).
   tests:
-    name: ${{ matrix.part == 1 && 'Checks, pgTAP and E2E part 1' || 'E2E part 2' }}
+    name: ${{ matrix.part == 1 && 'Checks, pgTAP and E2E part 1' || matrix.part == 2 && 'E2E part 2' || 'Repeat new and changed E2E tests' }}
     needs: changes
     if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
@@ -207,7 +219,7 @@ jobs:
       # A failure in one part doesn't stop the other, so one run shows everything that fails.
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(needs.changes.outputs.e2e == 'true' && '[1, 2]' || '[1]') }}
+        part: ${{ fromJSON(needs.changes.outputs.e2e != 'true' && '[1]' || needs.changes.outputs.repeat_count > 0 && '[1, 2, "repeat"]' || '[1, 2]') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -331,11 +343,29 @@ jobs:
 
       # Against the build from the Build step (`next start`), not `next dev`, which compiles each route on first visit.
       - name: E2E
-        if: needs.changes.outputs.e2e == 'true'
+        if: needs.changes.outputs.e2e == 'true' && matrix.part != 'repeat'
         env:
           E2E_SERVER: start
           E2E_PART: ${{ matrix.part }}
         run: npm run test:e2e
+
+      # Playwright gives each repeat its own worker process, so copies of a test run side by side as different users.
+      # Serial tests go after, one at a time; --no-deps, or Playwright would run all of chromium first.
+      - name: Repeat new and changed E2E tests
+        if: matrix.part == 'repeat'
+        working-directory: apps/web
+        env:
+          E2E_SERVER: start
+          TESTS: ${{ needs.changes.outputs.repeat_tests }}
+          SERIAL: ${{ needs.changes.outputs.repeat_serial }}
+          COUNT: ${{ needs.changes.outputs.repeat_count }}
+          REPEATS: ${{ needs.changes.outputs.repeats }}
+        run: |
+          echo "::notice title=Repeated E2E tests::$COUNT new or changed, $REPEATS times each, without retries: $TESTS $SERIAL"
+          repeat=(--repeat-each "$REPEATS" --retries 0)
+          # $TESTS and $SERIAL unquoted: one argument per test.
+          if [[ -n "$TESTS" ]]; then npx playwright test $TESTS "${repeat[@]}" --project chromium --project phone; fi
+          if [[ -n "$SERIAL" ]]; then npx playwright test $SERIAL "${repeat[@]}" --project serial --no-deps; fi
 
       # A flaky test (failed, then passed on its retry) leaves the job green, so on its own `failure()` would never
       # upload its evidence (#421). Playwright's JSON results count them; any flaky test gets a warning on the run and
@@ -370,7 +400,7 @@ jobs:
       # hundred kB zipped) are uploaded for per-test times, read with the same script. Both only measure, so neither can
       # turn a run red (the script is under docs/, so a PR changing only it runs no E2E to catch a mistake).
       - name: E2E timings
-        if: ${{ !cancelled() && needs.changes.outputs.e2e == 'true' && hashFiles('apps/web/test-results/results.json') != '' }}
+        if: ${{ !cancelled() && matrix.part != 'repeat' && needs.changes.outputs.e2e == 'true' && hashFiles('apps/web/test-results/results.json') != '' }}
         continue-on-error: true
         run: python3 docs/specs/441-ci-timings/scripts/results-timings.py --github apps/web/test-results/results.json
 
