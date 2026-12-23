@@ -17,6 +17,7 @@ import { ReviewSheet } from "./review-sheet";
 import { ReviewProvider, type ReviewTrack } from "./review-context";
 import { ReviewVerdict } from "./review-verdict";
 import { ReviewBar } from "./review-bar";
+import { RecordOpen } from "./record-open";
 import { getReviewStatus } from "@/lib/reviews";
 import { CommentCountProvider, CommentsLink } from "@/components/comments-link";
 import { getProjectStudioName, getProjectTitle } from "@/lib/workspace";
@@ -174,7 +175,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
     <div className="mx-auto flex w-full max-w-wide flex-col gap-6 px-4 py-8 sm:px-6">
       {/* #83, mockup A: an engineer's own header, a client's mark; a studio member also sees it's the client's page. */}
       <ReviewHeader user={user} />
-      {membership.data && <ClientPreviewLine projectId={project.id} />}
+      {membership.data ? <ClientPreviewLine projectId={project.id} /> : <RecordOpen projectId={project.id} />}
       <main className="flex flex-col gap-6">
         {/* One deck for the page (#432): it outlives the track's player, so a track change keeps playing. */}
         {/* The client's review (#624, #539 B): the verdict in the player, the bar along the bottom, tags in the sheet. */}
@@ -315,7 +316,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
           )}
         </CommentCountProvider>
         </ProjectPlayer>
-        <BetaFooter />
+        <BetaFooter note="The studio can see when this link was opened." />
         <ReviewBar />
         </ReviewProvider>
       </main>

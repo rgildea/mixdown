@@ -3,7 +3,7 @@ import { Tag, Wordmark } from "@/components/ui";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { TERMS_SHORT, TERMS_VERSION, termsUpdatedLabel } from "@/lib/terms";
 
-// The basic beta Terms and privacy notice (#222), text approved by RG on 2026-11-27; client email lines added by #262 and #456; Sentry by #735. Public: no sign-in, no data.
+// The basic beta Terms and privacy notice (#222), text approved by RG on 2026-11-27; client email lines added by #262 and #456; Sentry by #735; link opens by #727. Public: no sign-in, no data.
 // The full Terms of Service and privacy policy replace it before public beta (#146). Changing the text below means
 // bumping TERMS_VERSION and TERMS_UPDATED, and a migration replacing private.terms_version() (ADR 0032).
 export const metadata: Metadata = { title: "Terms and privacy · Mixdown" };
@@ -44,7 +44,7 @@ const STORED: [who: string, what: string][] = [
   ],
   [
     "Anyone with a review link",
-    "An anonymous session (no email or password); the name you type when you comment or submit a review; your comments, notes and approvals, with the time and version; when you told the studio you've paid for released files. If you ask for emails about new versions and files, the address you give and when you gave it.",
+    "An anonymous session (no email or password); the name you type when you comment or submit a review; your comments, notes and approvals, with the time and version; when you told the studio you've paid for released files. If you ask for emails about new versions and files, the address you give and when you gave it. For each link, when it was first and last opened: not who opened it, or how often.",
   ],
   ["Your browser", "Sign-in cookies, an unsent review draft, your loudness-match setting and your theme (dark, light or your device's). No ad or analytics trackers."],
   ["Logs", "Our providers keep standard request logs (IP address, browser, time) for a limited time, for security and fixing problems."],
@@ -161,7 +161,7 @@ export default function TermsPage() {
             <p>
               An engineer and their studio see everything on their projects. Anyone with a project&apos;s review link sees
               its mixes, comments and reviews, including the names people typed. An address you give for emails about new versions and files
-              is seen only by you and the studio.
+              is seen only by you and the studio. When a review link was opened is seen only by the studio.
             </p>
           </Section>
           <Section n="03" title="What it's used for">
@@ -185,7 +185,8 @@ export default function TermsPage() {
               Engineers can delete tracks and projects themselves. To delete your account, or anything you left through a
               review link, email <Mono>{CONTACT}</Mono>. An address for client emails is removed when you turn it off on the
               review link or unsubscribe from an email, when the studio removes it or revokes the link, or when the project is
-              deleted. While a link is expired, its addresses are kept but get no email. Copies in provider backups expire on
+              deleted. While a link is expired, its addresses are kept but get no email. When a link was opened is kept until its
+              project is deleted. Copies in provider backups expire on
               their own schedule.
             </p>
           </Section>

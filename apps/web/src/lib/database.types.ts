@@ -329,6 +329,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"share_link_opens": {
+                  Row: {
+                    "first_opened_at": string,"last_opened_at": string,"share_link_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "first_opened_at"?: string,"last_opened_at"?: string,"share_link_id": string
+                  }
+                  Update: {
+                    "first_opened_at"?: string,"last_opened_at"?: string,"share_link_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "share_link_opens_share_link_id_fkey"
+      columns: ["share_link_id"]
+isOneToOne: true
+      referencedRelation: "share_links"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"share_links": {
                   Row: {
                     "client_message": string | null,"client_message_from": string | null,"clients_can_comment": boolean,"created_at": string,"created_by": string,"expires_at": string | null,"id": string,"password_set_at": string | null,"project_id": string,"revoked_at": string | null,"token": string
@@ -595,6 +615,9 @@ isOneToOne: false
                            },
 "project_studio_name":
 { Args: { "p_project_id": string }; Returns: string
+                           },
+"record_link_open":
+{ Args: { "p_project_id": string }; Returns: undefined
                            },
 "record_review_for_client":
 { Args: { "p_arrived_via": string,"p_client_name": string,"p_note": string,"p_project_id": string,"p_verdicts": Json }; Returns: string

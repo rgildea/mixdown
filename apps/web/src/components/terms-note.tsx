@@ -17,11 +17,11 @@ export function TermsNote({ action, className }: { action: string; className?: s
   );
 }
 
-/** A quiet footer at the bottom of the client's review page (#222). */
-export function BetaFooter() {
+/** A quiet footer at the bottom of the client's pages (#222). `note`: what the studio sees of this page (#727). */
+export function BetaFooter({ note }: { note?: string }) {
   return (
     <footer className="flex flex-wrap justify-between gap-3 border-t border-line pt-3.5 text-xs text-subtle">
-      <span>Mixdown beta</span>
+      <span>Mixdown beta{note && ` · ${note}`}</span>
       <Link href="/terms" className="text-subtle underline decoration-line-active underline-offset-[3px] hover:text-foreground">
         Terms and privacy
       </Link>

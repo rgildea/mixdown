@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Tag, cx } from "@/components/ui";
-import { LocalDate } from "@/components/local-date";
+import { LocalDate, RelativeDate } from "@/components/local-date";
 import { nameList, type TrackStatus, type Withdrawn } from "@/lib/review-rules";
 import type { ListStatus } from "@/lib/project-rules";
 import { deliveredLabel, type DeliveredItem } from "@/lib/delivery-rules";
@@ -79,6 +79,19 @@ export function ProjectStatusTag({ status }: { status: ListStatus }) {
   if (status.kind === "changes") return <Tag tone="danger">Changes requested</Tag>;
   if (status.kind === "partial") return <span className="text-sm text-subtle">{status.approved} of {status.total} approved</span>;
   return <Tag>In review</Tag>;
+}
+
+/**
+ * Whether a client has opened the project's live link (#727, ADR 0033): "Not opened yet", or "Opened 2 h ago" with the
+ * latest time. It never says who: anyone with the link counts.
+ */
+export function LinkOpenedTag({ at }: { at: string | null }) {
+  return (
+    <Tag className="ml-2 align-middle" data-testid="link-opened">
+      <span className="sr-only">Review link: </span>
+      {at ? <span>Opened <RelativeDate iso={at} midSentence /></span> : "Not opened yet"}
+    </Tag>
+  );
 }
 
 /**

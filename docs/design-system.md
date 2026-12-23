@@ -358,7 +358,8 @@ Where a control goes is decided by how often it's used, not by when it was added
   ("2 h ago") for a week, then the date. On a phone only the title cell shows: the title, then artist, track count,
   open comments and the status tag, which wraps under them when the line is full. Headers are mono caps `text-xs`
   `subtle` on a `line` rule; numbers in mono. Empty: "No projects yet".
-- **Project** (`/projects/[id]`): back "← Projects", the title, a meta line `artist · N tracks · N of M approved`, ending
+- **Project** (`/projects/[id]`): back "← Projects", the title, a meta line `artist · N tracks · N of M approved`, then,
+  while a link is live, a neutral `Tag` "Not opened yet" or "Opened 2 h ago" (`LinkOpenedTag`, #727), ending
   with the delivery's status as a `Tag` linking to the Delivery page once files are released (`success` "Delivered", or
   `accent` "Waiting for payment", #696; a 32 px hit area around the tag), then `Client: …` with the `StudioOnly` mark (lock + "Studio only", `text-xs
   subtle`); on the right, in a row that wraps so ⋯ stays on screen at 320 px, **Share** (a `success` dot while a link
