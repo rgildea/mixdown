@@ -16,3 +16,5 @@ locally (`test:e2e` refuses the whole suite outside CI unless `E2E_ALL=1`); CI r
 - Light theme: the `mixdown-theme=light` cookie (`colorScheme` only matters under System).
 - `getByRole("alert")` also matches Next's route announcer; use text locators.
 - Security rules are tested against the raw Supabase API too, not only through the UI (see `invites.spec.ts`).
+- CI runs each test a PR adds or changes ten times without retries, copies side by side (#914). So a test must pass when
+  its users already have data from an earlier copy. Try it first: `npx playwright test e2e/x.spec.ts:<line> --repeat-each 10`.
