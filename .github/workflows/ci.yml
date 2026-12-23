@@ -214,7 +214,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 25
     strategy:
       # A failure in one part doesn't stop the other, so one run shows everything that fails.
       fail-fast: false
@@ -347,9 +347,7 @@ jobs:
         env:
           E2E_SERVER: start
           E2E_PART: ${{ matrix.part }}
-        run: |
-          cd apps/web
-          if [[ "$E2E_PART" == 2 ]]; then npx playwright test --repeat-each 10 --retries 0 --max-failures 0 --project serial --no-deps; fi
+        run: npm run test:e2e
 
       # Playwright gives each repeat its own worker process, so copies of a test run side by side as different users.
       # Serial tests go after, one at a time; --no-deps, or Playwright would run all of chromium first.
@@ -365,7 +363,8 @@ jobs:
         run: |
           echo "::notice title=Repeated E2E tests::$COUNT new or changed, $REPEATS times each, without retries: $TESTS $SERIAL"
           repeat=(--repeat-each "$REPEATS" --retries 0)
-          # $TESTS and $SERIAL unquoted: one argument per test.
+          # $TESTS and $SERIAL unquoted: one argument per test. They go before the options: after a `--`, Playwright ignored them
+          # and ran the whole suite.
           if [[ -n "$TESTS" ]]; then npx playwright test $TESTS "${repeat[@]}" --project chromium --project phone; fi
           if [[ -n "$SERIAL" ]]; then npx playwright test $SERIAL "${repeat[@]}" --project serial --no-deps; fi
 
