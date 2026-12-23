@@ -3,7 +3,7 @@
 -- each member once, and ends when the studio marks it paid, clears it, withdraws, or releases free.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(45);
+select plan(47);
 \ir helpers/app_reserves_storage.psql
 
 delete from vault.secrets where name in ('email_worker_key', 'email_drain_url');
@@ -99,7 +99,14 @@ update public.share_links set revoked_at = now() where id = '72800000-0000-0000-
 select pg_temp.carol();
 select throws_ok(pg_temp.try_claim(), '42501', null, 'a client on a revoked link cannot claim');
 reset role;
-update public.share_links set revoked_at = null where id = '72800000-0000-0000-0000-0000000000f1';
+-- Past the guard that refuses a past date, as time passing would.
+alter table public.share_links disable trigger share_links_check_closing_date;
+update public.share_links set revoked_at = null, expires_at = now() - interval '1 minute' where id = '72800000-0000-0000-0000-0000000000f1';
+alter table public.share_links enable trigger share_links_check_closing_date;
+select pg_temp.carol();
+select throws_ok(pg_temp.try_claim(), '42501', null, 'nor on an expired link');
+reset role;
+update public.share_links set expires_at = null where id = '72800000-0000-0000-0000-0000000000f1';
 select is(pg_temp.claimed(), 'no', 'none of them left a claim');
 select is(pg_temp.queued(), 0, 'or an email');
 
@@ -187,6 +194,7 @@ select throws_ok(pg_temp.try_claim(), '22023', null, 'and takes none');
 select pg_temp.alice();
 create temp table gone as select pg_temp.active() as id;
 select public.withdraw_delivery((select id from gone));
+select throws_ok(format('select public.clear_payment_claim(%L)', (select id from gone)), 'MX410', null, 'a withdrawn delivery has no claim to clear');
 select pg_temp.carol();
 select throws_ok(format('select public.claim_delivery_paid(%L)', (select id from gone)), 'MX410', null, 'a withdrawn delivery takes none either');
 
