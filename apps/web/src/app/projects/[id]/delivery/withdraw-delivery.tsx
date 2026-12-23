@@ -1,12 +1,12 @@
 "use client";
 
 import { useId, useRef, useState, useTransition } from "react";
-import { Button, ErrorText } from "@/components/ui";
+import { Button, Dialog, ErrorText, type DialogHandle } from "@/components/ui";
 import { withdrawDelivery } from "@/app/delivery-actions";
 
 /** Withdraw… on the delivery page (#103): a confirm dialog; withdraw_delivery logs who and when, and it's never undone. */
 export function WithdrawDelivery({ deliveryId, projectTitle }: { deliveryId: string; projectTitle: string }) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
+  const dialogRef = useRef<DialogHandle>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const titleId = useId();
@@ -40,13 +40,11 @@ export function WithdrawDelivery({ deliveryId, projectTitle }: { deliveryId: str
       >
         Withdraw…
       </Button>
-      <dialog
+      <Dialog
         ref={dialogRef}
         aria-labelledby={titleId}
-        onCancel={(e) => {
-          if (pending) e.preventDefault();
-        }}
-        className="m-auto w-[460px] max-w-[calc(100%-2rem)] rounded-card border border-line-strong bg-surface-raised p-5 text-foreground shadow-popover backdrop:bg-scrim max-sm:mb-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none"
+        busy={pending}
+        className="w-[460px]"
       >
         <form
           className="flex flex-col gap-3.5"
@@ -72,7 +70,7 @@ export function WithdrawDelivery({ deliveryId, projectTitle }: { deliveryId: str
             </Button>
           </div>
         </form>
-      </dialog>
+      </Dialog>
     </>
   );
 }

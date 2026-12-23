@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef, useId, useImperativeHandle, useRef, useState, useTransition } from "react";
-import { Button, ErrorText } from "@/components/ui";
+import { Button, Dialog, ErrorText, type DialogHandle } from "@/components/ui";
 import { withdrawApproval } from "@/app/review-actions";
 
 export type WithdrawApprovalHandle = { open: (approval: { id: string; name: string }) => void };
@@ -12,7 +12,7 @@ export type WithdrawApprovalHandle = { open: (approval: { id: string; name: stri
  */
 export const WithdrawApprovalDialog = forwardRef<WithdrawApprovalHandle, { title: string }>(
   function WithdrawApprovalDialog({ title }, ref) {
-    const dialogRef = useRef<HTMLDialogElement>(null);
+    const dialogRef = useRef<DialogHandle>(null);
     const [approval, setApproval] = useState<{ id: string; name: string } | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [pending, start] = useTransition();
@@ -44,13 +44,11 @@ export const WithdrawApprovalDialog = forwardRef<WithdrawApprovalHandle, { title
     }
 
     return (
-      <dialog
+      <Dialog
         ref={dialogRef}
         aria-labelledby={titleId}
-        onCancel={(e) => {
-          if (pending) e.preventDefault();
-        }}
-        className="m-auto w-[460px] max-w-[calc(100%-2rem)] rounded-card border border-line-strong bg-surface-raised p-5 text-foreground shadow-popover backdrop:bg-scrim max-sm:mb-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none"
+        busy={pending}
+        className="w-[460px]"
       >
         <form
           className="flex flex-col gap-3.5"
@@ -76,7 +74,7 @@ export const WithdrawApprovalDialog = forwardRef<WithdrawApprovalHandle, { title
             </Button>
           </div>
         </form>
-      </dialog>
+      </Dialog>
     );
   },
 );

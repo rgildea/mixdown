@@ -1,7 +1,8 @@
 import "client-only";
 
 import { forwardRef, useId, useImperativeHandle, useRef, useState } from "react";
-import { Button, cx } from "@/components/ui";
+import { Button, Dialog, cx, type DialogHandle } from "@/components/ui";
+import { DialogActions } from "@/components/add-files";
 import type { RenderAsk } from "@/lib/delivery-rules";
 
 /** What the engineer said the file is: the approved version's id to deliver it instead of, `review`, or null (Cancel). */
@@ -26,7 +27,7 @@ export type RenderAskHandle = {
  */
 export const RenderAskDialog = forwardRef<RenderAskHandle>(
   function RenderAskDialog(_props, ref) {
-    const dialogRef = useRef<HTMLDialogElement>(null);
+    const dialogRef = useRef<DialogHandle>(null);
     const answer = useRef<((a: RenderAnswer) => void) | null>(null);
     const [asked, setAsked] = useState<RenderQuestion | null>(null);
     const [pick, setPick] = useState<RenderPick>("render");
@@ -52,7 +53,7 @@ export const RenderAskDialog = forwardRef<RenderAskHandle>(
     }
 
     return (
-      <dialog
+      <Dialog
         ref={dialogRef}
         aria-labelledby={titleId}
         onClose={() => {
@@ -61,11 +62,11 @@ export const RenderAskDialog = forwardRef<RenderAskHandle>(
           answer.current = null;
           resolve?.(null);
         }}
-        className="m-auto w-[520px] max-w-[calc(100%-2rem)] rounded-card border border-line-strong bg-surface-raised p-5 text-foreground shadow-popover backdrop:bg-scrim"
+        className="w-[520px]"
         data-testid="render-ask"
       >
         {asked && <Question q={asked} pick={pick} setPick={setPick} titleId={titleId} onAnswer={close} />}
-      </dialog>
+      </Dialog>
     );
   },
 );
@@ -95,12 +96,12 @@ function Question({
         Upload v{n} of {title}
       </h2>
       <RenderChoices fileName={file.name} approved={approved} delivered={delivered} pick={pick} setPick={setPick} />
-      <div className="flex items-center justify-end gap-3">
+      <DialogActions>
         <Button onClick={() => onAnswer(null)}>Cancel</Button>
         <Button type="submit" variant="primary">
           Upload v{n}
         </Button>
-      </div>
+      </DialogActions>
     </form>
   );
 }

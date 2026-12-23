@@ -189,6 +189,7 @@ When a step replaces the control that had focus, move focus on (#901): in a dial
 | `Popover` | `label` (the panel's name), `trigger`, children, `triggerClassName`, `panelClassName`, `aria-label`, `align` | A panel of details behind a small button (#310: the loudness match readout). Menu look, `position: fixed` under the trigger and right-aligned to it (`align="start"`: left-aligned, #190's Stats) (above when there's no room), inside the page gutter, so it floats over the player and never changes its height. The trigger has `aria-expanded`; opening moves focus to the panel (`tabIndex={-1}`, so the keyboard can scroll it when capped, even in Safari); Esc (focus back to the trigger), a click outside or a second press closes it. A non-modal `dialog`; a scroll area inside it takes focus too (`tabIndex={0}`). Use `Tooltip` for one line of text, `Popover` for a table or more. |
 | `Menu` | `label`, `items` (`label`, `onSelect` or `href`, `hint`, `danger`, `divider`, `disabled`), `variant` (`ghost`, the default, or `secondary`) | A ⋯ actions menu (#246): icon button, list right-aligned below it, WAI-ARIA menu button keys. Destructive items last, in danger text, after a divider (above the first `danger` item, or the item marked `divider`, #462). An `href` item is a link to another page; a `hint` is a muted second line, not part of the item's name. `secondary` draws the trigger as a 36 px secondary button, for a page header (the project's ⋯, #462). |
 | `Card` | `<section>` props | `surface` with a `line` border. Give it an `aria-label`. |
+| `Dialog` | `ref` (a `DialogHandle`: `showModal()`, `close()`, `open`), `busy`, `onCancel`, `onClose`, `className` (its width), `<dialog>` props | The app's one modal dialog (#900): a native `<dialog>` in the confirm dialog's look below, a bottom sheet under 640px. Always use it, never a bare modal `<dialog>`. Set `busy` while its action runs: Esc is refused, and a close the browser forces (a repeated Esc) opens it again, so an error is always seen. Close it with the ref's `close()`, which works while `busy`. A file picker's own `cancel` never closes it (#906). |
 | `EmptyState` | `title`, `description`, `<section>` props | Dashed placeholder |
 | `PageHeader` | `title`, `back`, `meta`, `actions` | Page title block; actions align to the title's baseline row |
 | `Wordmark` | `href` | Four meter bars (the third amber) + "Mixdown" |
@@ -268,7 +269,7 @@ Add tracks ("Making the tracks"; then the dialog closes on the first new track),
 files and a review link's Listen. The dialog's fields dim to 50% while it shows. Files dropped on a project page have no
 dialog: a `BusyBar` moves in the page's "Adding 3 tracks…" note, then in the uploads line, until every track is made.
 
-**Confirm dialog** (`src/app/projects/[id]/delete-track.tsx`, #25, mockup A). A native `<dialog>` opened with
+**Confirm dialog** (`src/app/projects/[id]/delete-track.tsx`, #25, mockup A). A `Dialog` (#900) opened with
 `showModal()` (focus trap and Esc for free): `surface-raised`, `line-strong` border, `rounded-card`, `shadow-popover`,
 over a `scrim` backdrop (new token: black 60% dark, warm 35% light). Title "Delete {title}?", one `muted` line, a
 bordered list of what goes (counts left, `subtle` notes right), then a "Type {title} to confirm" field (case-sensitive,

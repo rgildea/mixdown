@@ -2,7 +2,7 @@ import "client-only";
 
 import { forwardRef, useId, useImperativeHandle, useRef, useState, useTransition } from "react";
 import { saveProjectDetails } from "@/app/project-actions";
-import { Button, ErrorText, Field, Input } from "@/components/ui";
+import { Button, Dialog, ErrorText, Field, Input, type DialogHandle } from "@/components/ui";
 import { StudioOnly } from "@/components/studio-only";
 
 export type EditDetailsHandle = { open: () => void };
@@ -16,7 +16,7 @@ export const EditDetailsDialog = forwardRef<
   EditDetailsHandle,
   { projectId: string; title: string; artist: string | null; clientName: string | null }
 >(function EditDetailsDialog({ projectId, title, artist, clientName }, ref) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
+  const dialogRef = useRef<DialogHandle>(null);
   const [form, setForm] = useState({ title, artist: artist ?? "", clientName: clientName ?? "" });
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -41,13 +41,11 @@ export const EditDetailsDialog = forwardRef<
   }
 
   return (
-    <dialog
+    <Dialog
       ref={dialogRef}
       aria-labelledby={ids.heading}
-      onCancel={(e) => {
-        if (pending) e.preventDefault();
-      }}
-      className="m-auto w-[480px] max-w-[calc(100%-2rem)] rounded-card border border-line-strong bg-surface-raised p-5 text-foreground shadow-popover backdrop:bg-scrim max-sm:mb-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none"
+      busy={pending}
+      className="w-[480px]"
     >
       <form
         className="flex flex-col gap-4"
@@ -80,6 +78,6 @@ export const EditDetailsDialog = forwardRef<
           </Button>
         </div>
       </form>
-    </dialog>
+    </Dialog>
   );
 });

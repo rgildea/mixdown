@@ -271,6 +271,17 @@ body {
   outline-offset: 2px;
 }
 
+/* The page behind a modal dialog stays still when the wheel moves over the backdrop or inside the dialog (#900). Safari,
+   and older Chrome and Firefox, still scroll it from a dialog too short to scroll. Never lock html or body for this. */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
 /* iOS Safari zooms the page into any text field under 16px when it gets focus (and a dialog's showModal() focuses its
    first field), cutting off the right side of the screen (#324). On any device with a touch screen (any-pointer, so an
    iPad with a trackpad too), editable fields are 16px. Unlayered, so it beats a field's text-sm; read-only fields (the

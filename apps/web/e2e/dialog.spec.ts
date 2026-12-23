@@ -1,0 +1,48 @@
+import { expect, test, type Page, type Route } from "@playwright/test";
+import { signIn } from "./mailpit";
+import { projectMenu } from "./projects";
+import { adminCreateTrack } from "./tamper";
+import { DEV } from "./users";
+
+// The shared Dialog (#900): browsers close a <dialog> on a repeated Esc even when its cancel is prevented, so one that is
+// saving opens again and its error is seen. Edit details stands in for every dialog with `busy`.
+
+/** Edit details, saving `title`, its Server Action held while Esc is pressed five times, then answered by `answer`. */
+async function saveThenEscape(page: Page, title: string, answer: (action: Route) => Promise<void>) {
+  const dialog = page.getByRole("dialog", { name: "Edit details" });
+  await dialog.getByLabel("Title").fill(title);
+  const held = new Promise<Route>((resolve) =>
+    page.route("**/*", (route) => (route.request().headers()["next-action"] ? resolve(route) : route.fallback())),
+  );
+  await dialog.getByRole("button", { name: "Save" }).click();
+  const route = await held;
+  await expect(dialog.getByRole("button", { name: "Saving…" })).toBeVisible();
+  for (let i = 0; i < 5; i++) await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await answer(route);
+  await page.unroute("**/*");
+}
+
+test("Esc pressed again and again doesn't close a dialog that is saving", async ({ page }) => {
+  const dialog = page.getByRole("dialog", { name: "Edit details" });
+  const title = `Slow save ${Date.now()}`;
+  await signIn(page, DEV);
+  const track = await adminCreateTrack(DEV, title);
+  await page.goto(`/projects/${track.project_id}`);
+  await projectMenu(page, "Edit details…");
+
+  // The save fails: its error shows.
+  await saveThenEscape(page, `${title} b`, (action) => action.abort());
+  await expect(dialog.getByText("Couldn't reach the server. Try again.")).toBeVisible();
+
+  // The save works: the dialog closes, and stays closed.
+  await saveThenEscape(page, `${title} c`, (action) => action.continue());
+  await expect(page.getByRole("heading", { level: 1, name: `${title} c` })).toBeVisible();
+  await expect(dialog).toBeHidden();
+
+  // Nothing saving: one Esc closes it.
+  await projectMenu(page, "Edit details…");
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+});

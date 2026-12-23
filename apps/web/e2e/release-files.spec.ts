@@ -66,6 +66,14 @@ test("upload a delivery render, release, see it delivered, withdraw", async ({ p
   }, file.buffer.toString("base64"));
   for (const type of ["dragenter", "dragover", "drop"]) await player.dispatchEvent(type, { dataTransfer });
   await expect(page.getByTestId("render-ask")).toContainText("J.M. approved v1. What is a master.wav?");
+  // On a phone it's a bottom sheet with its buttons stacked, as every dialog (#900).
+  const wide = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  const sheetBox = (await page.getByTestId("render-ask").boundingBox())!;
+  expect(sheetBox).toMatchObject({ x: 0, width: 390 });
+  expect(sheetBox.y + sheetBox.height).toBeCloseTo(844, 0);
+  expect((await page.getByTestId("render-ask").getByRole("button", { name: "Cancel" }).boundingBox())!.width).toBeGreaterThan(300);
+  await page.setViewportSize(wide);
   await page.getByTestId("render-ask").getByRole("button", { name: "Cancel" }).click();
   await expect(ask).toBeHidden();
   // An answer from a page that's out of date is refused (#585): the approval of v1 is withdrawn while the question is open.

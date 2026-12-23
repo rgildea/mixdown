@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Alert, Button, ErrorText, Input, Tag, cx } from "@/components/ui";
+import { Alert, Button, Dialog, ErrorText, Input, Tag, cx, type DialogHandle } from "@/components/ui";
 import { LocalDate } from "@/components/local-date";
 import { trackNumber } from "@/lib/project-rules";
 import {
@@ -33,7 +33,7 @@ import { useReview } from "./review-context";
 export function ReviewBar() {
   const r = useReview();
   const router = useRouter();
-  const dialogRef = useRef<HTMLDialogElement>(null);
+  const dialogRef = useRef<DialogHandle>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const ids = { title: useId(), note: useId(), name: useId() };
@@ -201,14 +201,12 @@ export function ReviewBar() {
         )}
       </section>
 
-      <dialog
+      <Dialog
         ref={dialogRef}
         aria-labelledby={ids.title}
-        onCancel={(e) => {
-          if (r.pending) e.preventDefault();
-        }}
+        busy={r.pending}
         onClose={() => r.setConfirming(false)}
-        className="m-auto w-[480px] max-w-[calc(100%-2rem)] rounded-card border border-line-strong bg-surface-raised p-5 text-foreground shadow-popover backdrop:bg-scrim max-sm:mb-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none"
+        className="w-[480px]"
       >
         {r.confirming && (
           <form
@@ -333,7 +331,7 @@ export function ReviewBar() {
             </div>
           </form>
         )}
-      </dialog>
+      </Dialog>
     </>
   );
 }
