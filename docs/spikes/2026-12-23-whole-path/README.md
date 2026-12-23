@@ -3,8 +3,9 @@
 - Date: 2026-12-23 (Sprint 20, epic #921)
 - Question: can one project go from the first sign-in to paid delivery without anything blocking, confusing or slowing
   either side, and does anything stop the first invites?
-- Answer: **nothing blocks a project.** Three findings get in the way and are worth fixing early; the rest are small.
-- Status: **in progress**. RG's iPhone check is still open, so the answer on invites isn't final.
+- Answer: **nothing blocks a project, and nothing stops the first invites.** Three findings get in the way. Fix #928
+  before the invites if there is time: it is small, and it decides whether files go out before they are paid for.
+- Status: done
 
 ## What was walked, and where
 
@@ -14,7 +15,7 @@
 | Production, client, phone and desktop size, Chromium | Listen, comment, approve two tracks and ask for changes on one, come back for version 2 and approve it, see the files locked, then download. Every downloaded file, and every file in the zip, is identical to the one uploaded | Done |
 | Production, Safari on a Mac | RG: gapless playback, Escape while a change is saving | Done; one bug, #924 |
 | Production, email | RG: the comment and review emails arrived | Done; one finding, F8 |
-| Production, iPhone | RG: playing on with the phone locked, from the studio and from the review link. Adding a file, commenting and downloading are still to report | Partly done |
+| Production, iPhone | RG: picking a file, commenting while a track plays, playing on with the phone locked, downloading a track into Files | Done; nothing to fix |
 | Local stack, production build, Chromium | The whole path twice on `main` at a8ff007, through the UI only, from the invite email and welcome on. One run had the studio on desktop and the client on a phone, the other the reverse; two more runs with the themes swapped covered every step but the version 2 upload | Done |
 | Local stack, Mailpit | The invite, comment, review, all-approved, new-version and files-ready emails, with the waiting times skipped by backdating the queue | Done |
 
@@ -35,6 +36,7 @@ theme, the approval record, and the studio's list of who downloaded what. No pag
 | F6 | Both | The boxes for replying to and editing a comment show two focus outlines. | Small | #925, Later |
 | F7 | Studio | Status badges on the track sheet don't line up when only some have a reviewer's name after them. | Small | #926, Later |
 | F8 | Studio | One client review sent three emails: the review at once, then a comment email per track ten minutes later. The review email only counts the comments, so it can't replace them as it is. | Gets in the way | #931, Later |
+| F9 | Studio | Mark as paid is only reachable through the small Waiting for payment tag on the project page. RG had to ask where it was. | Small | Not filed: noted on #229, which shows the studio's next step |
 
 Dropped: a gap of about a second between tracks after seeking to near the end of a track on a slow network. The next
 track had no time to load, and playing through from the start was gapless.
