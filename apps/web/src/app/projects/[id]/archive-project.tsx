@@ -68,7 +68,7 @@ export const ArchiveProjectDialog = forwardRef<ArchiveProjectHandle, { projectId
             <Button onClick={() => !pending && dialogRef.current?.close()} disabled={pending} className="max-sm:w-full">
               Cancel
             </Button>
-            <Button type="submit" disabled={pending} className="max-sm:w-full">
+            <Button type="submit" busy={pending} className="max-sm:w-full">
               {pending ? "Archiving…" : "Archive"}
             </Button>
           </div>
@@ -98,7 +98,7 @@ export function ArchivedBanner({
           </strong>{" "}
           Hidden from your Projects list. {clientLinkPhrase(clientName)} still works.
         </p>
-        <Button size="sm" onClick={() => set(false)} disabled={pending}>
+        <Button size="sm" onClick={() => set(false)} busy={pending}>
           {pending ? "Unarchiving…" : "Unarchive"}
         </Button>
       </div>
@@ -112,7 +112,7 @@ export function UnarchiveButton({ projectId, title }: { projectId: string; title
   const { set, pending, error } = useArchive(projectId);
   return (
     <span className="flex flex-col items-end gap-1">
-      <Button size="sm" aria-label={`Unarchive ${title}`} onClick={() => set(false)} disabled={pending}>
+      <Button size="sm" aria-label={`Unarchive ${title}`} onClick={() => set(false)} busy={pending}>
         {pending ? "Unarchiving…" : "Unarchive"}
       </Button>
       {error && <ErrorText>{error}</ErrorText>}

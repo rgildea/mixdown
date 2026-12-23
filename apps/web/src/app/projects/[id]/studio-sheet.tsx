@@ -259,7 +259,7 @@ export function StudioSheet({
           <span>
             Moved <strong className="font-medium">{moved.title}</strong> to {moved.toNumber}. Your client sees the new order.
           </span>
-          <Button variant="link" onClick={undo} disabled={busy}>
+          <Button variant="link" onClick={undo} busy={busy}>
             Undo
           </Button>
         </div>

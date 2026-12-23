@@ -2,11 +2,8 @@
 
 import { useActionState } from "react";
 import { Alert, Button, Field, Input } from "@/components/ui";
+import { focusOnMount } from "@/components/step-focus";
 import { sendMagicLink, type LoginState } from "./actions";
-
-// The confirmation replaces the form, so the button that had focus is gone: focus the confirmation instead, which also
-// has screen readers read it (a status region that mounts with its text already in it is often skipped).
-const focusOnMount = (el: HTMLElement | null) => el?.focus();
 
 export function LoginForm({ next }: { next?: string }) {
   const [state, action, pending] = useActionState<LoginState, FormData>(sendMagicLink, {
@@ -28,7 +25,7 @@ export function LoginForm({ next }: { next?: string }) {
       <Field label="Email" htmlFor="email" error={state.status === "error" ? state.message : undefined}>
         <Input id="email" name="email" type="email" required autoComplete="email" defaultValue={state.email} />
       </Field>
-      <Button type="submit" variant="primary" size="md" disabled={pending}>
+      <Button type="submit" variant="primary" size="md" busy={pending}>
         {pending ? "Sending…" : "Send magic link"}
       </Button>
     </form>
