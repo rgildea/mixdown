@@ -13,6 +13,11 @@ async function expectEngineerHeader(page: Page, email: string) {
   await expect(banner.getByRole("link", { name: "Mixdown" })).toHaveAttribute("href", "/projects");
   await expect(banner.getByRole("link", { name: "Profile" })).toBeVisible();
   await expect(banner).toContainText(email);
+  // The whole address (#919): a subject, and nothing about the project the page shows.
+  await expect(banner.getByRole("link", { name: "Send feedback" })).toHaveAttribute(
+    "href",
+    "mailto:feedback@mixdown.audio?subject=Mixdown%20feedback",
+  );
   await expect(banner.getByRole("button", { name: "Sign out" })).toBeVisible();
 }
 
@@ -21,8 +26,24 @@ async function expectClientHeader(page: Page) {
   await expect(banner).toHaveText("Mixdown");
   await expect(page.getByRole("link", { name: "Mixdown" })).toHaveCount(0); // Projects would only send a client to sign in
   await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Send feedback" })).toHaveCount(0);
   await expect(page.getByText("Client preview.")).toHaveCount(0);
 }
+
+test("every studio page's header has Send feedback, and it fits a 320 px phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  const { projectId } = await engineerShares(page, `Header feedback ${Date.now()}`);
+  const project = `/projects/${projectId}`;
+  for (const path of ["/projects", "/projects/archived", project, `${project}/delivery`, `${project}/record`, "/profile"]) {
+    await page.goto(path);
+    await expectEngineerHeader(page, DEV);
+    // Whole labels, inside the page's 16 px gutter: they wrap onto a second line, never break or run past the edge.
+    const nav = page.getByRole("navigation", { name: "Account" });
+    const boxes = await nav.locator("> *").evaluateAll((els) => els.map((el) => el.getBoundingClientRect().right));
+    expect(Math.max(...boxes), path).toBeLessThanOrEqual(320 - 16);
+    expect((await nav.getByRole("link", { name: "Send feedback" }).boundingBox())!.height, path).toBeLessThan(30);
+  }
+});
 
 test("a studio member previewing the link gets their own header and a way back to the project", async ({ page }) => {
   const title = `Header studio ${Date.now()}`;

@@ -259,6 +259,10 @@ name (`rounded-control`, `surface-raised`, `text-xs font-medium` `subtle`, 1px `
 look). It comes from `comments.author_is_studio`, set by the database (ADR 0011), never from the name. An engineer's
 "Posting as" line links to their profile instead of offering "Change name".
 
+**Studio header** (`SiteHeader`, `src/components/site-header.tsx`): Profile, Send feedback (#919: an email to
+feedback@mixdown.audio with only a subject filled in), the signed-in email, Sign out. On a phone they sit under the mark and wrap
+onto a second line for a long email. Clients never see it.
+
 **Busy block** (`BusyActions`, `src/components/busy-block.tsx`, #812, frames A1, A2 and A4 of
 `docs/specs/770-progress-feedback`). Wraps an action row; while its `step` is set, a `BusyBar` and a `text-sm` `muted` line
 naming the step take the buttons' place, at the row's height, so nothing jumps. The line's end holds the count ("2 of 3")
