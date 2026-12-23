@@ -243,7 +243,7 @@ jobs:
 
       # Stack-free steps first, so they fail fast.
       - name: Lint, typecheck, unit tests
-        if: false && matrix.part == 1
+        if: matrix.part == 1
         run: npm run check
 
       # Before the build: NEXT_PUBLIC_* values are inlined at build time, and E2E runs against this build.
@@ -275,7 +275,7 @@ jobs:
           fi
 
       - name: pgTAP
-        if: false && matrix.part == 1 && needs.changes.outputs.stack == 'true'
+        if: matrix.part == 1 && needs.changes.outputs.stack == 'true'
         run: npm run db:test
 
       # `database.types.ts` is generated from the schema (`npm run db:types`, committed with each migration). This
@@ -334,15 +334,8 @@ jobs:
         if: needs.changes.outputs.e2e == 'true'
         env:
           E2E_SERVER: start
-        working-directory: apps/web
-        run: |
-          # TEMPORARY (#899): part 1 repeats the old test, part 2 the new file
-          if [[ "${{ matrix.part }}" == 1 ]]; then
-            git fetch -q --depth 1 origin main && git show FETCH_HEAD:apps/web/e2e/page-line.spec.ts > e2e/page-line.spec.ts
-            npx playwright test e2e/page-line.spec.ts -g "over 200 ms" --project chromium --repeat-each 60 --retries 0 --max-failures 0
-          else
-            npx playwright test e2e/page-line.spec.ts --project chromium --repeat-each 30 --retries 0 --max-failures 0
-          fi
+          E2E_PART: ${{ matrix.part }}
+        run: npm run test:e2e
 
       # A flaky test (failed, then passed on its retry) leaves the job green, so on its own `failure()` would never
       # upload its evidence (#421). Playwright's JSON results count them; any flaky test gets a warning on the run and
