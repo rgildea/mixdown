@@ -96,10 +96,8 @@ export function AddFilesField(props: AddFilesProps) {
         type="file"
         multiple={!props.one}
         accept={ACCEPT_ATTR}
-        tabIndex={-1}
-        aria-label={props.one ? "Mix file" : n > 0 ? "Add files" : "Mix files"}
         data-testid="add-files-input"
-        className="sr-only"
+        hidden // not just sr-only: a dialog's first focus would land on it, showing no focus ring (#889)
         onChange={(e) => {
           const files = Array.from(e.currentTarget.files ?? []);
           e.currentTarget.value = ""; // picking the same file again still reports it

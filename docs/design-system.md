@@ -388,6 +388,7 @@ Where a control goes is decided by how often it's used, not by when it was added
   inside when it's taller than the screen. Both start with the one add-files part (`AddFilesField`): with no file, a
   dashed drop zone with a secondary "Choose files" and the formats line, and one line saying what the files become;
   with files, the track list (grip, number, title, file name and size, title tag chip, tags, ×) and its "Add files" row.
+  Opened with no file, focus starts on "Choose files" (#889).
   The dialog takes dropped files while it's open; the page behind it doesn't. New project (from the Projects page's
   primary "New project", or a drop on that page with the files): the files, then Title, Artist and Client (studio
   only); one file is a single (its own box, no list; the track takes the project's title); secondary Cancel and primary
