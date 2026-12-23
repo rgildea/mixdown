@@ -19,7 +19,7 @@
 | Local stack, Mailpit | The invite, comment, review, all-approved, new-version and files-ready emails, with the waiting times skipped by backdating the queue | Done |
 
 Walked **only on the local stack**: the invite email and first sign-in, the studio on a phone, the studio in the dark
-theme, and the approval record. No page scrolled sideways at either width, and nothing failed in the client's browser on production.
+theme, the approval record, and the studio's list of who downloaded what. No page scrolled sideways at either width, and nothing failed in the client's browser on production.
 
 ## Findings
 
