@@ -447,22 +447,30 @@ server `console.error`, each failure the audio worker records, and in the browse
 session replay. The SDK adds about 157 KB of browser JavaScript (56 KB gzipped), measured as the growth of
 `.next/static/chunks` in `npm run build`.
 
-Nothing private leaves (`src/lib/error-report.ts`): no IP, headers, cookies, bodies, query strings or stack-frame
-variables, and every string in a report goes through `scrubDeep` (`src/lib/error-report-rules.ts`), which replaces
+Nothing private leaves (`src/lib/error-report.ts`): no IP, headers, cookies, bodies, query strings, stack-frame
+variables or time zone (it names a city), and every string in a report goes through `scrubDeep` (`src/lib/error-report-rules.ts`), which replaces
 email addresses with `[email]`, drops query strings and fragments, and replaces the token after `/s/`,
 `/unsubscribe/` and `/api/unsubscribe/` with `[token]`. A new `[token]` route folder fails `unit/error-report-rules.spec.ts` until it is added to `TOKEN_ROUTES`;
 `unit/error-report.spec.ts` runs the SDK on each token route and checks nothing private is in what it would send.
 
+One thing the app can't stop: Sentry works out the city, region and country from the IP address each report arrives
+from, [even with "Prevent Storing of IP Addresses" on](https://docs.sentry.io/security-legal-pii/scrubbing/server-side-scrubbing/#geographic-information).
+Only a scrubbing rule in the Sentry project removes them (setup step 2, #915).
+
 Setup, once:
 1. **Sentry**: create the account and organization, then a Next.js project. Note the org and project slugs, and the
    DSN (Project Settings → Client Keys). Alerts → check the default "new issue" email alert is on and goes to you.
-2. **Sentry** → Settings → Auth Tokens: an organization token (it can upload source maps and nothing else).
-3. **Vercel**, Production: `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`
+2. **Sentry** → Project Settings → Security & Privacy: turn on "Prevent Storing of IP Addresses". Then Advanced Data
+   Scrubbing → Add Rule: Method `Remove`, Data Type `Anything`, Source `$user.geo.**`, and save. It applies to new events
+   only.
+3. **Sentry** → Settings → Auth Tokens: an organization token (it can upload source maps and nothing else).
+4. **Vercel**, Production: `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`
    (`apps/web/.env.example`). Redeploy. Previews get none of them, so they send nothing; to try it on a preview, set
    `NEXT_PUBLIC_SENTRY_DSN` on Preview too and redeploy it.
-4. **Check**: open one of your review links on the deployment with `?check=1` added, and run
+5. **Check**: open one of your review links on the deployment with `?check=1` added, and run
    `setTimeout(() => { throw new Error("Sentry check") })` in the browser console. The error appears in Sentry within
-   a minute, its URL shows `/s/[token]` with no query string, and the alert email arrives. Source maps: Sentry →
+   a minute, its URL shows `/s/[token]` with no query string, it holds no city, region, country or time zone, and the
+   alert email arrives. Source maps: Sentry →
    Project Settings → Source Maps lists the deployment's upload.
 
 Locally and in CI no DSN is set, so nothing is sent.
