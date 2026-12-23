@@ -489,6 +489,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                   artist={project.artist}
                   clientName={clientName}
                   archived={project.archived_at !== null}
+                  deliveryHref={delivery ? `/projects/${project.id}/delivery` : null}
                   // Every review, withdrawn approvals too (#235), once the project has any.
                   recordHref={(submitted.count ?? 0) > 0 ? recordHref : null}
                   record={{ tracks: recordable, trackIds, myComments }}

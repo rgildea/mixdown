@@ -369,7 +369,7 @@ Where a control goes is decided by how often it's used, not by when it was added
   `headerAction`): no tracks, the empty state's Choose files; tracks but no mix yet, none (each player slot has its
   Upload mix); mixes but no live link, Share (released too: clients collect files through the
   link); every track approved and nothing released,
-  Release files; otherwise none. The ⋯ menu: Edit details…, Approval record (once the
+  Release files; otherwise none. The ⋯ menu: Edit details…, View delivery (while files are released, #933), Approval record (once the
   project has a review), Record client review… (hint "A review the client sent by email or call"; once a track has a
   mix), a divider, Archive project… (until archived: Unarchive is on the archived banner) and Delete project… in danger
   text. Each opens a modal `<dialog>` (bottom sheet under 640px): **Edit details** (Title, Artist (shown to clients),

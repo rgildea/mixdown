@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { adminAddTrack, adminAddVersion, adminCreateTrack, adminSql, captureAction, decodeSession, replayAction } from "./tamper";
 import { DEV, DEV2 } from "./users";
-import { pickNextVersion } from "./projects";
+import { pickNextVersion, projectMenu } from "./projects";
 import { wav } from "./share";
 
 // Release files (#103, ADR 0025, mockup B): upload a delivery render (asked before it uploads, #585), release one version per track with an explicit
@@ -195,6 +195,10 @@ test("upload a delivery render, release, see it delivered, withdraw", async ({ p
   await expect(page.getByRole("link", { name: "Release files" })).toHaveCount(0);
   await expect(row(page, a).getByTestId("track-status")).toContainText("Delivered v2for approved v1");
   await expect(row(page, b).getByTestId("track-status")).toContainText("Delivered v1");
+  // The ⋯ menu opens the delivery too (#933).
+  await projectMenu(page, "View delivery");
+  await expect(page.getByRole("heading", { level: 1, name: "Delivery" })).toBeVisible();
+  await page.getByRole("link", { name: /^← / }).click();
   // A newer upload of A asks again, now that v1 is in the delivery (#585), and the render says it's newer than delivered.
   await pickNextVersion(page, 3, { name: "a master 2.wav", mimeType: "audio/wav", buffer: wav(2) }, a);
   const again = page.getByRole("dialog", { name: `Upload v3 of ${a}` });
