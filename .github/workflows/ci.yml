@@ -204,6 +204,7 @@ jobs:
       - name: New and changed E2E tests
         id: repeat
         if: github.event_name == 'pull_request' && steps.changes.outputs.e2e == 'true'
+        shell: bash # Turns on pipefail, so a script that fails turns the run red instead of leaving the job out.
         run: node apps/web/scripts/list-changed-tests.mts HEAD^1 | tee -a "$GITHUB_OUTPUT"
 
   # Part 1 runs the checks, pgTAP and its half of E2E; part 2 the other half, then the serial project. Which spec files

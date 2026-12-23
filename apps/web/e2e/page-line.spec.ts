@@ -53,7 +53,6 @@ async function clickAndWatch(page: Page, name: string, to: string) {
 }
 
 test("a page that takes over 200 ms shows the line until it paints", async ({ page }) => {
-  // Temporary (#914): a changed line, to time the repeats.
   await signIn(page, DEV);
   await page.goto("/projects");
   await expect(heading(page, "Projects")).toBeVisible();
@@ -72,7 +71,6 @@ test("a page that takes over 200 ms shows the line until it paints", async ({ pa
 });
 
 test("a fast page shows no line", async ({ page }) => {
-  // Temporary (#914): a changed line, to time the repeats.
   await signIn(page, DEV);
   await page.goto("/projects");
   // The server's own answer the first time, then the same one at once.
@@ -98,7 +96,6 @@ test("a fast page shows no line", async ({ page }) => {
 });
 
 test("with reduced motion the line fades in place instead of sweeping", async ({ page }) => {
-  // Temporary (#914): a changed line, to time the repeats.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await signIn(page, DEV);
   await page.goto("/projects");

@@ -542,7 +542,11 @@ so they fail fast.
   red: a flaky test is caught before it merges. The run's "Repeated E2E tests" notice names them.
   - A test counts as changed when a line inside its `test(...)` call changed (`apps/web/scripts/changed-tests.mts`).
     A change to a shared helper, a `beforeEach` or a file's name repeats nothing.
-  - With more than 20 such tests, each runs fewer times, about 200 runs in all (50 tests: 4 times each).
+  - Measured on PR #932: 6 tests, ten times each, took 2 min 10 s, and the job 4 min 12 s with its build and stack. The E2E
+    parts take 6 to 8 minutes, so it adds no wait, only runner minutes (free while the repo is public).
+  - With more than 20 such tests, each runs fewer times, about 200 runs in all (50 tests: 4 times each). At the 2 s a run
+    measured over the whole suite that is about 7 minutes, so such a PR may wait a minute or two longer. Serial tests
+    run one at a time and take about 4 s a run.
 - `npm run db:start` (the same local stack, in Docker on the runner, ~65 s) starts in the background right after
   `npm ci` and runs alongside check and build (#442). "Wait for local stack" joins it before pgTAP: it prints the
   stack's whole output and fails the job if `db:start` failed, or hasn't finished 5 minutes after check and build

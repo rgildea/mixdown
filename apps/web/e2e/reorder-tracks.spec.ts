@@ -58,7 +58,6 @@ async function threeTracks(page: Page) {
 }
 
 test("the engineer drags a track to a new place, undoes it, and moves one with the keyboard; the client sees the order", async ({ page, browser }) => {
-  // Temporary (#914): a changed line, to time the repeats.
   const { projectId, sharePath } = await threeTracks(page);
 
   // Drag Closer by its handle to above Opener. While it's held, the row is lifted and an empty slot keeps its place.
