@@ -40,6 +40,7 @@ export function FilesDialog({
       ref={ref}
       aria-labelledby={headingId}
       onCancel={(e) => {
+        if (e.target !== e.currentTarget) return; // cancelling the file picker fires cancel on its input, which bubbles here (#906)
         e.preventDefault(); // closing is the parent's call, so its state never disagrees with the dialog
         if (!busy) onClose();
       }}

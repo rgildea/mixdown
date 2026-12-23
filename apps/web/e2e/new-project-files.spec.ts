@@ -210,3 +210,38 @@ test("one file fills the project title from its name until you type; a second fi
   await expect(titleField).toHaveValue("Gold leaf");
   await expect(page.getByRole("button", { name: "Create project and upload 2 tracks" })).toBeVisible();
 });
+
+test("cancelling the file picker keeps the dialog and what was typed; Escape still closes it (#906)", async ({ page }) => {
+  test.setTimeout(60_000);
+  await signIn(page, DEV);
+  // No filechooser listener: headless Chromium then cancels the picker itself, a real cancel event on the input.
+  const cancelPicker = async (dialog: Locator, button: string) => {
+    const input = await dialog.getByTestId("add-files-input").elementHandle();
+    await input!.evaluate((el) => el.addEventListener("cancel", () => el.setAttribute("data-cancelled", ""), { once: true }));
+    await dialog.getByRole("button", { name: button, exact: true }).click();
+    await expect.poll(() => input!.evaluate((el) => el.hasAttribute("data-cancelled"))).toBe(true);
+    await expect(dialog).toBeVisible();
+  };
+  const escape = async (dialog: Locator) => {
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  };
+
+  const create = await openNewProject(page);
+  await create.getByLabel("Title", { exact: true }).fill("Low sun");
+  await cancelPicker(create, "Choose files");
+  await expect(create.getByLabel("Title", { exact: true })).toHaveValue("Low sun");
+  await escape(create);
+
+  await newProject(page, `Low sun ${Date.now()}`);
+  await addTrack(page, "Overpass", { name: "Overpass.wav", mimeType: "audio/wav", buffer: wav(1) });
+  await page.getByRole("button", { name: "Add track", exact: true }).click();
+  const add = page.getByRole("dialog", { name: "Add tracks" });
+  await cancelPicker(add, "Choose files");
+  await escape(add);
+
+  await page.getByRole("button", { name: "Upload v2 of Overpass" }).click();
+  const version = page.getByRole("dialog", { name: "Upload v2 of Overpass" });
+  await cancelPicker(version, "Choose file");
+  await escape(version);
+});
