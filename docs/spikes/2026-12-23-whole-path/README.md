@@ -3,8 +3,8 @@
 - Date: 2026-12-23 (Sprint 20, epic #921)
 - Question: can one project go from the first sign-in to paid delivery without anything blocking, confusing or slowing
   either side, and does anything stop the first invites?
-- Answer: **nothing blocks a project, and nothing stops the first invites.** Three findings get in the way. Fix #928
-  before the invites if there is time: it is small, and it decides whether files go out before they are paid for.
+- Answer: **nothing blocks a project, and nothing stops the first invites.** Five findings get in the way. Fix #928
+  before the invites if there is time: it is small, and it is about getting paid.
 - Status: done
 
 ## What was walked, and where
@@ -36,7 +36,8 @@ theme, the approval record, and the studio's list of who downloaded what. No pag
 | F6 | Both | The boxes for replying to and editing a comment show two focus outlines. | Small | #925, Later |
 | F7 | Studio | Status badges on the track sheet don't line up when only some have a reviewer's name after them. | Small | #926, Later |
 | F8 | Studio | One client review sent three emails: the review at once, then a comment email per track ten minutes later. The review email only counts the comments, so it can't replace them as it is. | Gets in the way | #931, Later |
-| F9 | Studio | Mark as paid is only reachable through the small Waiting for payment tag on the project page. RG had to ask where it was. | Small | Not filed: noted on #229, which shows the studio's next step |
+| F9 | Studio | The Delivery page, with Mark as paid and Withdraw, is only reachable through the small status tag on the project page. RG had to look for it twice. | Gets in the way | #933, Later |
+| F10 | Studio | Deleting a project whose files are released stops with an error. The studio has to find the Delivery page, withdraw, and start the delete again. | Gets in the way | #934, Later |
 
 Dropped: a gap of about a second between tracks after seeking to near the end of a track on a slow network. The next
 track had no time to load, and playing through from the start was gapless.
