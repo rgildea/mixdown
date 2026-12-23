@@ -1,12 +1,26 @@
 # Whose turn: the Projects list and the project header (#920, for #229)
 
 - Date: 2026-12-23 (Sprint 20, epic #921). Mockups only, no app code. #229 is built from this in Sprint 21.
-- Status: **waiting for RG's pick**
+- Status: **list A and page A picked by RG** (card, 2026-12-23). RG then asked for the two payment changes below.
 - Frames are the real pages on the local stack, one project per stage, with each option drawn by changing their markup
   (`scripts/`). 1440 px wide and iPhone 13, dark and light. Half size here; full size in the project Library,
   `920-whose-turn/`. Times and "Opened" are drawn: #727 records the real ones. Copy is a proposal.
 
-## Start here
+## What to build
+
+**List A and page A**, in every state: list [dark](frames/list-A-desktop-dark.png), [light](frames/list-A-desktop-light.png),
+[phone dark](frames/list-A-phone-dark.png), [phone light](frames/list-A-phone-light.png); project header
+[dark](frames/picked-project-stages-desktop-dark.png), [light](frames/picked-project-stages-desktop-light.png),
+[phone dark](frames/picked-project-stages-phone-dark.png), [phone light](frames/picked-project-stages-phone-light.png).
+
+Added after the pick (RG, 2026-12-23), on A only:
+- **Approved, on a project that requires payment.** "Release the files" alone reads as handing them over, so the next step
+  says they stay locked until the studio marks it paid. It follows the answer given at Share. The button is still Release
+  files.
+- **The client says they've paid (#728).** The stage stays Waiting for payment and the turn moves to the studio. RG pulled
+  #728 into Sprint 20 so this design can rely on it. #728 owns the client's button, the Delivery page and the exact rule.
+
+## The options, side by side
 
 | | Desktop | Phone |
 |---|---|---|
@@ -43,12 +57,13 @@ separate tabs would hide the client's projects.
 | Draft | No live review link yet | Yours | Share it with your client (or add a mix, when there is none) |
 | In review | Shared, and nothing asks for changes | Client's | "Not opened yet" or "Opened 3 h ago", and how many tracks are approved |
 | Changes requested | Any track's current version has an open request | Yours | Which tracks need a new mix |
-| Approved | Every track with a mix is approved | Yours | Release the files |
+| Approved | Every track with a mix is approved | Yours | Release the files. With payment required: they stay locked until you mark it paid |
 | Waiting for payment | Files are out, payment required, not marked paid | Client's | A link: Mark as paid or withdraw |
+| Waiting for payment, client says they've paid (#728) | The same, and the client pressed "I've paid" | Yours | Check the payment, with the same link |
 | Delivered | Files are out, and free or paid | Nobody's | A link: View delivery |
 
 These are RG's five words (2026-12-03) plus Waiting for payment, which exists today. Nothing new is stored except what
-#727 records.
+#727 and #728 record.
 
 ## What the issue asked, settled in the drawings
 
@@ -63,6 +78,8 @@ These are RG's five words (2026-12-03) plus Waiting for payment, which exists to
   The tag is only a status again. Building either one covers #933.
 
 ## Changes from what #229 says today
+
+Shown to RG with the pick; none was objected to.
 
 1. **A comment alone doesn't make it your turn.** #229's table says new comments do. Comments post live while the client
    is still listening, so the project would jump to Your turn halfway through a review. Here it moves when they send the

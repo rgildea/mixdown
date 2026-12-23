@@ -3,6 +3,7 @@ import glob, sys
 O='/tmp/wt/out/'
 F=lambda s: ImageFont.truetype(sorted(glob.glob('/usr/share/fonts/**/*Sans*.ttf',recursive=True))[0], s)
 S=['draft','unopened','review','changes','approved','payment','delivered']
+PICK=['draft','unopened','review','changes','approved','approved-pay','payment','claimed','delivered']
 for t in ('dark','light'):
     bg,fg=((60,58,54),(236,231,222)) if t=='dark' else ((214,208,198),(26,24,21))
     def sheet(cols,out,gap=40,head=90):
@@ -19,3 +20,6 @@ for t in ('dark','light'):
     # The top of the project page (title to player) in every stage.
     sheet([(n,[op(f'project-{k}-{s}-desktop-{t}').crop((170,190,2710,190+(520 if k=="B" else 320))) for s in S]) for n,k in (('A: a line under the title','A'),('B: a strip above the player','B'))], f'compare-project-stages-desktop-{t}.png')
     sheet([(n,[op(f'project-{k}-{s}-phone-{t}').crop((0,270,1170,270+(1230 if k=="B" else 860))) for s in S]) for n,k in (('A','A'),('B','B'))], f'compare-project-stages-phone-{t}.png')
+    # The picked option in all nine states.
+    sheet([('',[op(f'project-A-{s}-desktop-{t}').crop((170,190,2710,510)) for s in PICK])], f'picked-project-stages-desktop-{t}.png')
+    sheet([('',[op(f'project-A-{s}-phone-{t}').crop((0,270,1170,1130)) for s in PICK])], f'picked-project-stages-phone-{t}.png')

@@ -30,15 +30,16 @@ function base() {
 function drawList(opt) {
   const rows = {
     changes: ["Changes requested", "danger", `Next: new mixes for 2 tracks <span class="whitespace-nowrap">· <span class="font-medium text-accent-text">3 open comments</span></span>`, "2 h ago"],
-    approved: ["Approved", "success", "Next: release the files", "1 d ago"],
+    approved: ["Approved", "success", opt === "A" ? "Next: release the files, locked until paid" : "Next: release the files", "1 d ago"],
+    claimed: ["Waiting for payment", "accent", "Next: check the payment · client says they've paid", "1 h ago"],
     draft: ["Draft", "neutral", "Next: share it with your client", "3 d ago"],
     review: ["In review", "neutral", "Opened 3 h ago · 2 of 4 approved", "3 h ago"],
     unopened: ["In review", "neutral", "Not opened yet", "20 h ago"],
     payment: ["Waiting for payment", "accent", "Files unlock when you mark it paid", "4 d ago"],
     delivered: ["Delivered", "success", "", "Dec 12"],
   };
-  const byTitle = { changes: "Paper Lanterns", approved: "Glass and Wire", draft: "Harbour Lights", review: "Salt and Iron", unopened: "Northbound", payment: "Slow Burn", delivered: "Winter Sessions" };
-  const groups = [["Your turn", ["changes", "approved", "draft"]], ["Client's turn", ["review", "unopened", "payment"]], ["Delivered", ["delivered"]]];
+  const byTitle = { changes: "Paper Lanterns", approved: "Glass and Wire", draft: "Harbour Lights", review: "Salt and Iron", unopened: "Northbound", payment: "Slow Burn", delivered: "Winter Sessions", claimed: "Long Exposure" };
+  const groups = [["Your turn", opt === "A" ? ["claimed", "changes", "approved", "draft"] : ["changes", "approved", "draft"]], ["Client's turn", ["review", "unopened", "payment"]], ["Delivered", ["delivered"]]];
   const table = document.querySelector('table[aria-label="Projects"]');
   const B = opt === "B";
   table.querySelector("thead tr").innerHTML =
@@ -46,6 +47,12 @@ function drawList(opt) {
     (B ? `<th class="px-4 py-2 font-normal max-sm:hidden" style="width:150px"></th>` : "");
   const old = table.querySelector("tbody");
   const src = new Map([...old.querySelectorAll("tr")].map((r) => [r.getAttribute("aria-label"), r]));
+  // #728's state, on a copy of the Waiting for payment row.
+  const copy = src.get("Slow Burn").cloneNode(true);
+  copy.setAttribute("aria-label", "Long Exposure");
+  copy.querySelector("a").textContent = "Long Exposure";
+  copy.querySelector("[data-testid=project-meta]").firstElementChild.textContent = "Ada Vale";
+  src.set("Long Exposure", copy);
   const todo = {
     changes: [["01", "Low Tide", "2 open comments"], ["05", "Coda", "1 open comment"]],
   };
@@ -89,6 +96,8 @@ function drawProject([opt, key]) {
     review: ["In review", "neutral", "Client's turn", "Opened 3 h ago.", 1],
     changes: ["Changes requested", "danger", "Your turn", `upload new mixes of ${link("Low Tide")} and ${link("Coda")}.`, 1, "Go to Low Tide"],
     approved: ["Approved", "success", "Your turn", "release the files.", 2, "Release files"],
+    "approved-pay": ["Approved", "success", "Your turn", "release the files. They stay locked until you mark it paid.", 2, "Release files"],
+    claimed: ["Waiting for payment", "accent", "Your turn", "your client says they've paid.", 3, "Mark as paid"],
     payment: ["Waiting for payment", "accent", "Client's turn", `Files unlock when you mark it paid.`, 3, "Mark as paid"],
     delivered: ["Delivered", "success", "Done", "Files released Dec 12.", 3, "View delivery"],
   }[key];
@@ -105,7 +114,7 @@ function drawProject([opt, key]) {
   const yours = turn === "Your turn";
   const sentence = yours ? `<span class="font-medium text-foreground">${turn}:</span> ${text}` : `<span class="font-medium text-foreground">${turn}.</span> ${text}`;
   if (opt === "A") {
-    const more = { payment: ` ${link("Mark as paid or withdraw")}`, delivered: ` ${link("View delivery")}` }[key] ?? "";
+    const more = { claimed: ` ${link("Mark as paid or withdraw")}`, payment: ` ${link("Mark as paid or withdraw")}`, delivered: ` ${link("View delivery")}` }[key] ?? "";
     h1.insertAdjacentHTML("afterend", `<p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-base text-muted" style="margin:4px 0">${tag(stage, tone)}<span>${sentence}${more}</span></p>`);
     return;
   }
@@ -130,6 +139,8 @@ const jobs = [];
 for (const theme of ["dark", "light"]) for (const size of ["desktop", "phone"]) {
   for (const o of ["today", "A", "B"]) jobs.push({ n: `list-${o}-${size}-${theme}`, theme, size, url: "/projects", draw: o === "today" ? null : [drawList, o] });
   for (const k of Object.keys(P)) for (const o of ["A", "B"]) jobs.push({ n: `project-${o}-${k}-${size}-${theme}`, theme, size, url: `/projects/${P[k].id}`, draw: [drawProject, [o, k]] });
+  // Payment required, and the client's "I've paid" (#728): only on the picked option.
+  for (const [k, page] of [["approved-pay", "approved"], ["claimed", "payment"]]) jobs.push({ n: `project-A-${k}-${size}-${theme}`, theme, size, url: `/projects/${P[page].id}`, draw: [drawProject, ["A", k]] });
 }
 const todo = jobs.filter((j) => !only || only.test(j.n));
 await Promise.all([0, 1, 2].map(async (w) => {
