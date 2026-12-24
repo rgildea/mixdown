@@ -559,6 +559,8 @@ so they fail fast.
   `dialog.spec.ts` and each test that checks where keyboard focus is in a dialog when it opens, changes step, saves or closes.
   - WebKit can't start with the runner's own libraries, so `scripts/webkit-server.sh` runs it from Playwright's Docker
     image, at the version in `node_modules`, and the tests connect to it.
+  - Measured on 2026-12-24 (one run): the job took 3 min 40 s, of which the 20 tests 1 min 26 s and starting WebKit 20 s. The E2E parts took
+    5 min 55 s and 7 min 1 s in that run, so it adds no wait, only runner minutes (free while the repo is public).
   - The "Repeat" job repeats a changed test in Chromium only.
   - To run one yourself on a Mac, from `apps/web`: `npx playwright install webkit` once, then
     `E2E_PART=webkit npx playwright test e2e/dialog.spec.ts`. On Linux, `scripts/webkit-server.sh` prints the command.
